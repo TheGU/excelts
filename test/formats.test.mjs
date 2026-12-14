@@ -45,3 +45,38 @@ test('number formats serialize with deduplicated styles and escaped custom forma
     /PartName="\/xl\/styles\.xml" ContentType="application\/vnd\.openxmlformats-officedocument\.spreadsheetml\.styles\+xml"/,
   );
 });
+
+test('style assignments preserve immutable independent snapshots and share equal XML records', async () => {
+  const book = new Workbook();
+  const s = book.addWorksheet();
+  const style = {
+    font: { name: 'A&B', color: { argb: 'FF123456' }, bold: true },
+    alignment: { horizontal: 'center', vertical: 'middle', wrapText: true },
+    fill: { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEDCBA0' } },
+  };
+  const a = s.getCell('A1'),
+    b = s.getCell('B1');
+  a.style = style;
+  b.style = { ...style, font: { bold: true, color: { argb: 'FF123456' }, name: 'A&B' } };
+  style.font.color.argb = '00000000';
+  assert.equal(a.font.color.argb, 'FF123456');
+  assert.throws(() => {
+    a.style.font.bold = false;
+  }, TypeError);
+  const xml = (await parts(book))['xl/styles.xml'];
+  assert.match(xml, /<fonts count="2">/);
+  assert.match(xml, /<fills count="3">/);
+  assert.match(xml, /<cellXfs count="2">/);
+  assert.match(xml, /name val="A&amp;B"/);
+  assert.match(xml, /vertical="center"/);
+  a.font = { italic: true };
+  assert.equal(b.font.bold, true);
+  assert.equal(a.fill.fgColor.argb, 'FFEDCBA0');
+  assert.throws(() => {
+    a.font = { color: { argb: 'bad' } };
+  });
+  assert.throws(() => {
+    a.alignment = { horizontal: 'wrong' };
+  });
+  assert.equal(a.font.italic, true);
+});

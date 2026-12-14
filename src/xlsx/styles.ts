@@ -1,3 +1,4 @@
+import type { CellStyle, Font, Alignment } from '../core/style.js';
 import { declaration, escapeAttribute, spreadsheet } from './xml.js';
 
 const builtins = new Map<string, number>([
@@ -23,21 +24,85 @@ const builtins = new Map<string, number>([
   ['@', 49],
 ]);
 
-/** Per-archive tables. Excel reserves format IDs below 164. */
+function fontXml(font: Font): string {
+  const { bold, italic, underline, size, name, color } = font;
+  return [
+    '<font>',
+    bold ? '<b/>' : '',
+    italic ? '<i/>' : '',
+    underline ? '<u/>' : '',
+    `<sz val="${size ?? 11}"/>`,
+    color ? `<color rgb="${color.argb}"/>` : '',
+    `<name val="${escapeAttribute(name ?? 'Calibri')}"/></font>`,
+  ].join('');
+}
+
+function alignmentXml({ horizontal, vertical, wrapText }: Alignment): string {
+  const attrs = [
+    horizontal && `horizontal="${horizontal}"`,
+    vertical && `vertical="${vertical === 'middle' ? 'center' : vertical}"`,
+    wrapText && 'wrapText="1"',
+  ].filter(Boolean);
+  return attrs.length ? `<alignment ${attrs.join(' ')}/>` : '';
+}
+
+/** Generated XML has a fixed attribute order, independent of the input object's key order. */
+class Records {
+  readonly #ids = new Map<string, number>();
+  constructor(...defaults: string[]) {
+    for (const record of defaults) this.add(record);
+  }
+  add(record: string): number {
+    const existing = this.#ids.get(record);
+    if (existing !== undefined) return existing;
+    const id = this.#ids.size;
+    this.#ids.set(record, id);
+    return id;
+  }
+  xml(tag: string): string {
+    return `<${tag} count="${this.#ids.size}">${[...this.#ids.keys()].join('')}</${tag}>`;
+  }
+}
+
+const base = '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>';
+
 export class Styles {
   readonly #custom = new Map<string, number>();
-  readonly #formats = new Map<number, number>([[0, 0]]);
+  readonly #fonts = new Records(fontXml({}));
+  readonly #fills = new Records(
+    '<fill><patternFill patternType="none"/></fill>',
+    '<fill><patternFill patternType="gray125"/></fill>',
+  );
+  readonly #formats = new Records(base);
 
-  indexOf(format: string | undefined): number {
+  #formatId(format: string | undefined): number {
     if (!format) return 0;
-    let id = builtins.get(format) ?? this.#custom.get(format);
-    if (id === undefined) {
-      id = 164 + this.#custom.size;
-      this.#custom.set(format, id);
-    }
-    const index = this.#formats.get(id) ?? this.#formats.size;
-    this.#formats.set(id, index);
-    return index;
+    const known = builtins.get(format) ?? this.#custom.get(format);
+    if (known !== undefined) return known;
+    const id = 164 + this.#custom.size;
+    this.#custom.set(format, id);
+    return id;
+  }
+
+  indexOf({ numFmt, font, fill, alignment }: CellStyle, isDate: boolean): number {
+    const formatId = this.#formatId(numFmt ?? (isDate ? 'mm-dd-yy' : undefined));
+    if (!formatId && !font && !fill && !alignment) return 0;
+    const fontId = font ? this.#fonts.add(fontXml(font)) : 0;
+    const fillId = fill
+      ? this.#fills.add(
+          `<fill><patternFill patternType="solid"><fgColor rgb="${fill.fgColor.argb}"/></patternFill></fill>`,
+        )
+      : 0;
+    const align = alignment ? alignmentXml(alignment) : '';
+    const flags = [
+      formatId ? ' applyNumberFormat="1"' : '',
+      fontId ? ' applyFont="1"' : '',
+      fillId ? ' applyFill="1"' : '',
+    ].join('');
+    const attrs = `numFmtId="${formatId}" fontId="${fontId}" fillId="${fillId}" borderId="0" xfId="0"${flags}`;
+    return this.#formats.add(
+      align ? `<xf ${attrs} applyAlignment="1">${align}</xf>` : `<xf ${attrs}/>`,
+    );
   }
 
   toXml(): string {
@@ -45,20 +110,15 @@ export class Styles {
       this.#custom,
       ([code, id]) => `<numFmt numFmtId="${id}" formatCode="${escapeAttribute(code)}"/>`,
     );
-    const formats = Array.from(
-      this.#formats.keys(),
-      (id) =>
-        `<xf numFmtId="${id}" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>`,
-    );
     return [
       declaration,
       `<styleSheet xmlns="${spreadsheet}">`,
       custom.length ? `<numFmts count="${custom.length}">${custom.join('')}</numFmts>` : '',
-      '<fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts>',
-      '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>',
+      this.#fonts.xml('fonts'),
+      this.#fills.xml('fills'),
       '<borders count="1"><border/></borders>',
       '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>',
-      `<cellXfs count="${formats.length}">${formats.join('')}</cellXfs>`,
+      this.#formats.xml('cellXfs'),
       '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>',
       '</styleSheet>',
     ].join('');

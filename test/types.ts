@@ -38,3 +38,11 @@ row.getCell(1).numFmt = 'yyyy-mm-dd';
 row.values = [new Date()];
 // @ts-expect-error Format codes must be text.
 row.getCell(1).numFmt = 3;
+const styled = sheet.getCell('A1');
+styled.style = {
+  font: { bold: true, color: { argb: 'FFFFFFFF' } },
+  alignment: { horizontal: 'center' },
+  fill: { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF004455' } },
+};
+// @ts-expect-error Style snapshots are immutable.
+styled.style.font.bold = false;

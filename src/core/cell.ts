@@ -1,21 +1,48 @@
+import {
+  copyStyle,
+  defaultStyle,
+  type CellStyle,
+  type Font,
+  type Fill,
+  type Alignment,
+} from './style.js';
 import { columnLabel } from './address.js';
 
 export type CellValue = string | number | boolean | Date | null;
 
 export class Cell {
   #value: CellValue = null;
-  #numFmt: string | undefined;
+  #style = defaultStyle;
 
-  get numFmt(): string | undefined {
-    return this.#numFmt;
+  get style(): CellStyle {
+    return this.#style;
   }
-  set numFmt(value: string | undefined) {
-    if (value !== undefined) {
-      checkText(value);
-      if (!value || value.length > 255)
-        throw new RangeError('Expected a format code of 1 to 255 characters');
-    }
-    this.#numFmt = value;
+  set style(style: CellStyle) {
+    this.#style = copyStyle(style);
+  }
+  get numFmt(): string | undefined {
+    return this.style.numFmt;
+  }
+  set numFmt(numFmt: string | undefined) {
+    this.style = { ...this.style, numFmt };
+  }
+  get font(): Font | undefined {
+    return this.style.font;
+  }
+  set font(font: Font | undefined) {
+    this.style = { ...this.style, font };
+  }
+  get fill(): Fill | undefined {
+    return this.style.fill;
+  }
+  set fill(fill: Fill | undefined) {
+    this.style = { ...this.style, fill };
+  }
+  get alignment(): Alignment | undefined {
+    return this.style.alignment;
+  }
+  set alignment(alignment: Alignment | undefined) {
+    this.style = { ...this.style, alignment };
   }
 
   constructor(

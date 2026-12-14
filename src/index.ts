@@ -7,3 +7,5 @@ export type { Row, RowValues } from './core/row.js';
 export type { Cell, CellValue } from './core/cell.js';
 
 export default { Workbook };
+
+export type { CellStyle, Color, Font, Fill, Alignment } from './core/style.js';

@@ -13,10 +13,10 @@ interface ExportContext {
 }
 
 function cellXml(
-  { address, value, numFmt }: Cell,
+  { address, value, style }: Cell,
   { strings, styles, date1904 }: ExportContext,
 ): string {
-  const index = styles.indexOf(numFmt ?? (value instanceof Date ? 'mm-dd-yy' : undefined));
+  const index = styles.indexOf(style, value instanceof Date);
   const attrs = `r="${address}"` + (index ? ` s="${index}"` : '');
   if (value === null) return index ? `<c ${attrs}/>` : '';
   if (typeof value === 'string') return `<c ${attrs} t="s"><v>${strings.indexOf(value)}</v></c>`;
