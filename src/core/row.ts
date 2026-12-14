@@ -1,0 +1,72 @@
+import { checkColumn, columnNumber, MAX_COLUMNS } from './address.js';
+import { Cell, type CellValue } from './cell.js';
+
+export type RowValues =
+  readonly (CellValue | undefined)[] | Readonly<Record<string, CellValue | undefined>>;
+
+export class Row {
+  readonly #cells = new Map<number, Cell>();
+  readonly #keys: ReadonlyMap<string, number>;
+
+  constructor(
+    readonly number: number,
+    keys: ReadonlyMap<string, number>,
+    values?: RowValues,
+  ) {
+    this.#keys = keys;
+    Object.freeze(this);
+    if (values !== undefined) this.#initialize(values);
+  }
+
+  getCell(column: number | string): Cell {
+    const col =
+      typeof column === 'number' ? column : (this.#keys.get(column) ?? columnNumber(column));
+    checkColumn(col);
+    let cell = this.#cells.get(col);
+    if (!cell) {
+      cell = new Cell(this.number, col);
+      this.#cells.set(col, cell);
+    }
+    return cell;
+  }
+
+  get hasValues(): boolean {
+    for (const cell of this.#cells.values()) {
+      if (cell.value !== null) return true;
+    }
+    return false;
+  }
+
+  eachCell(visit: (cell: Cell, column: number) => void): void {
+    const cells = [...this.#cells.values()].sort((a, b) => a.col - b.col);
+    for (const cell of cells) {
+      if (cell.value !== null) visit(cell, cell.col);
+    }
+  }
+
+  get values(): (CellValue | undefined)[] {
+    const values: (CellValue | undefined)[] = [];
+    this.eachCell((cell, col) => {
+      values[col] = cell.value;
+    });
+    return values;
+  }
+
+  #initialize(values: RowValues): void {
+    if (Array.isArray(values)) {
+      // ExcelJS treats a hole at index zero as a one-based sparse array.
+      const offset = Object.hasOwn(values, 0) ? 1 : 0;
+      if (values.length > MAX_COLUMNS + 1 - offset) throw new RangeError('Too many columns');
+      values.forEach((value: CellValue | undefined, index: number) => {
+        if (value !== undefined) this.getCell(index + offset).value = value;
+      });
+      return;
+    }
+    const record = values as Readonly<Record<string, CellValue | undefined>>;
+    for (const [key, col] of this.#keys) {
+      if (!Object.hasOwn(record, key)) continue;
+      const value = record[key];
+      if (value !== undefined) this.getCell(col).value = value;
+    }
+  }
+}

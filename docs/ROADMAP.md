@@ -7,10 +7,10 @@ Work top to bottom unless a production use case changes priorities. Record such 
 ## M0 · Establish a working foundation
 
 - [x] Document the architecture, working agreement, roadmap and restart procedure.
-- [ ] Compile a strict TypeScript package from a clean checkout. Verify default and named imports, modern Node require, and the public type declarations.
-- [ ] Exercise sheet naming, keyed columns, sparse rows, A1 addresses and scalar cells through the public API. Check invalid operations leave the model usable.
-- [ ] Export a real multi-sheet XLSX through memory and Node file output. Verify values, types, order, names, widths, text escaping and blank handling with ExcelJS and an independent reader.
-- [ ] Automate repeatable checks and document unsupported behavior. Keep publishing disabled.
+- [x] Compile a strict TypeScript package from a clean checkout. Verify default and named imports, modern Node require, and the public type declarations.
+- [x] Exercise sheet naming, keyed columns, sparse rows, A1 addresses and scalar cells through the public API. Check invalid operations leave the model usable.
+- [x] Export a real multi-sheet XLSX through memory and Node file output. Verify values, types, order, names, widths, text escaping and blank handling with ExcelJS and an independent reader.
+- [x] Automate repeatable checks and document unsupported behavior. Keep publishing disabled.
 
 **Exit** A new contributor can reproduce the example, tests and compatibility checks from the repo alone. The example opens with both reference readers.
 

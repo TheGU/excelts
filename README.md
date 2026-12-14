@@ -1,0 +1,55 @@
+# ExcelTS
+
+ExcelTS is an early TypeScript implementation of common [ExcelJS](https://github.com/exceljs/exceljs) workflows. It currently creates small XLSX reports in memory. The package is private in `package.json` to prevent accidental publication.
+
+## Try it locally
+
+Use Node.js 22.13+ and npm. From the repository root run `npm ci --ignore-scripts` and `npm run check`. Save the example as `example.mjs` in the root and run `node example.mjs`. It writes `users.xlsx` in the current directory.
+
+```js
+import ExcelTS from 'excelts';
+
+const book = new ExcelTS.Workbook();
+const sheet = book.addWorksheet('Users');
+sheet.columns = [
+  { header: 'ID', key: 'id', width: 10 },
+  { header: 'Name', key: 'name', width: 30 },
+];
+sheet.addRow({ id: 1, name: 'John' });
+sheet.addRow([2, 'Lin']);
+sheet.getCell('B3').value = 'Lin Chen';
+
+await book.xlsx.writeFile('users.xlsx');
+```
+
+Named imports (`import { Workbook } from 'excelts'`) and modern Node `require('excelts')` use the same build. Use `await book.xlsx.writeBuffer()` for a `Uint8Array`.
+
+## Current scope
+
+| Area        | Behavior                                                                                                                                                                                    |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Workbook    | Append sheets and look them up by ID or exact name. Names are unique ignoring case. Invalid names and names over 31 UTF-16 code units are rejected.                                         |
+| Worksheet   | Configure column keys, headers and widths. Add rows by object or array. Get cells by A1 address or one-based row and column.                                                                |
+| Values      | Strings, finite numbers, booleans and null. Empty text is distinct from a blank cell. Strings beginning with `=` stay text. Excel may round long numbers, so use text for long identifiers. |
+| Sparse data | Arrays with a hole at index zero use one-based indexes. Rows return one-based sparse values. Iteration visits populated entries in coordinate order.                                        |
+| Output      | Buffered XLSX with shared strings and multiple sheets. Writing requires at least one sheet. XML generation and ZIP compression occupy the calling thread.                                   |
+
+This subset does not support loading files, styles, dates, formulas, CSV, streaming or the full ExcelJS API. Browser compatibility is unverified. The built-in file adapter targets Node. Reader behavior can differ for control characters encoded with OOXML escapes.
+
+## Contributing and resuming
+
+Start with [AGENTS.md](AGENTS.md), [current handoff](docs/HANDOFF.md), [roadmap](docs/ROADMAP.md) and [architecture decisions](docs/ARCHITECTURE.md). The project uses the MIT license. ExcelJS 4.4.0 serves as an external reference.
+
+- `npm run check` checks formatting, builds declarations and JavaScript, runs Node tests and type-checks a consumer.
+- `npm test` builds and runs the Node tests. `npm run format` formats tracked source and documentation.
+- The optional interoperability checks below use a synthetic workbook. Run them after building, from the repository root in a POSIX shell. They install their own reference tools outside the project. CI runs the openpyxl check. The ExcelJS comparison is opt-in to keep its dependency tree isolated.
+
+```sh
+reference=$(mktemp -d)
+npm install --prefix "$reference" --ignore-scripts --no-audit --no-fund exceljs@4.4.0
+node test/compare.mjs "$reference"
+
+python3 -m venv "$reference/reader"
+"$reference/reader/bin/python" -m pip install openpyxl==3.1.5 et-xmlfile==2.0.0
+"$reference/reader/bin/python" test/readback.py
+```
