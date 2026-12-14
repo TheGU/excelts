@@ -1,3 +1,4 @@
+import { normalizeViews, type FrozenView } from './views.js';
 import { Range } from './range.js';
 import { checkColumn, checkRow, columnNumber, MAX_COLUMNS, parseAddress } from './address.js';
 import type { Cell } from './cell.js';
@@ -12,6 +13,14 @@ export class Worksheet {
   readonly #keys = new Map<string, number>();
   #columns: Column[] = [];
   #lastRow = 0;
+  #views: readonly FrozenView[] = Object.freeze([]);
+
+  get views(): readonly FrozenView[] {
+    return this.#views;
+  }
+  set views(views: readonly FrozenView[]) {
+    this.#views = normalizeViews(views);
+  }
 
   constructor(
     readonly id: number,

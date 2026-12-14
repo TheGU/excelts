@@ -1,3 +1,4 @@
+import type { FrozenView } from './core/views.js';
 import { saveFile } from '#file';
 import { Worksheet } from './core/worksheet.js';
 import { writeXlsx } from './xlsx/write.js';
@@ -11,7 +12,7 @@ export class Workbook {
     return [...this.#sheets.values()];
   }
 
-  addWorksheet(name?: string): Worksheet {
+  addWorksheet(name?: string, options: { views?: readonly FrozenView[] } = {}): Worksheet {
     let id = 1;
     while (this.#sheets.has(id)) id++;
     const sheet = new Worksheet(id, name === undefined ? `sheet${id}` : name);
@@ -20,6 +21,7 @@ export class Workbook {
       if (existing.name.toLowerCase() === normalized)
         throw new Error(`Duplicate worksheet name: ${sheet.name}`);
     }
+    if (options.views) sheet.views = options.views;
     this.#sheets.set(id, sheet);
     return sheet;
   }

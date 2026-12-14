@@ -10,3 +10,4 @@ export default { Workbook };
 
 export type { CellStyle, Color, Font, Fill, Alignment } from './core/style.js';
 export type { Range } from './core/range.js';
+export type { FrozenView } from './core/views.js';

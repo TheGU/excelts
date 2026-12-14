@@ -27,6 +27,19 @@ function cellXml(
 export function worksheetXml(sheet: Worksheet, context: ExportContext): string {
   const xml = [declaration, `<worksheet xmlns="${spreadsheet}">`];
   xml.push(`<dimension ref="${sheet.dimensions.range}"/>`);
+  const view = sheet.views[0];
+  if (view) {
+    const { xSplit, ySplit, topLeftCell } = view;
+    const active = xSplit ? (ySplit ? 'bottomRight' : 'topRight') : 'bottomLeft';
+    const x = xSplit ? ` xSplit="${xSplit}"` : '';
+    const y = ySplit ? ` ySplit="${ySplit}"` : '';
+    xml.push(
+      '<sheetViews><sheetView workbookViewId="0">',
+      `<pane${x}${y} topLeftCell="${topLeftCell}" activePane="${active}" state="frozen"/>`,
+      `<selection pane="${active}" activeCell="${topLeftCell}" sqref="${topLeftCell}"/>`,
+      '</sheetView></sheetViews>',
+    );
+  }
   const columns: string[] = [];
   sheet.columns.forEach(({ width }, index) => {
     if (width !== undefined) {

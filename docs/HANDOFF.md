@@ -8,11 +8,15 @@ Dates and number formats passed local verification with ExcelJS and openpyxl. Th
 
 | Status      | Owner            | Files                                                  | Acceptance                                                                         |
 | ----------- | ---------------- | ------------------------------------------------------ | ---------------------------------------------------------------------------------- |
-| Active      | Lead             | core/style.ts, cell.ts, xlsx/styles.ts and style tests | Immutable font, fill, alignment and number format records, deduplicated per export |
-| Active      | Reference worker | core/range.ts and test/range.test.mjs                  | Validated A1 rectangles and intersection helpers for dimensions and merges         |
-| Active      | Format worker    | core/views.ts and test/views.test.mjs                  | Validate immutable freeze pane settings and correct top-left cell                  |
-| Integrating | Lead             | worksheet, row, XLSX integration                       | Test bounds, merged cells and frozen panes. Verify each step before committing     |
-| Queued      | Lead             | Formula and hyperlink records, reader checks           | Explicit cached results and links, visual and independent checks                   |
+| Complete    | Lead             | core/style.ts, cell.ts, xlsx/styles.ts and style tests | Immutable font, fill, alignment and number format records, deduplicated per export |
+| Complete    | Reference worker | core/range.ts and test/range.test.mjs                  | Validated A1 rectangles and intersection helpers for dimensions and merges         |
+| Complete    | Format worker    | core/views.ts and test/views.test.mjs                  | Validate immutable freeze pane settings and correct top-left cell                  |
+| Complete    | Lead             | worksheet, row, XLSX integration                       | Test bounds, merged cells and frozen panes. Verify each step before committing     |
+| Integrating | Lead             | Formula and hyperlink records, reader checks           | Explicit cached results and links, visual and independent checks                   |
+
+## Next integration
+
+Exercise formula objects with optional cached string, boolean, date and numeric results. Support explicit HTTP(S) and mailto links only. Keep plain strings inert. Implement in core cell/value helpers and XLSX worksheet and relationship serialization. Check XML escaping, readback and a styled report through LibreOffice headless.
 
 ## Last verified checkpoint
 
