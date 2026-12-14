@@ -11,7 +11,8 @@ void output;
 
 // @ts-expect-error A numeric row requires a column.
 sheet.getCell(1);
-// @ts-expect-error Formula objects have no representation yet.
+sheet.getCell('B1').value = { formula: 'SUM(A1:A3)', result: 10 };
+sheet.getCell('B2').value = { text: 'Help', hyperlink: 'https://example.org/' };
 sheet.getCell('A1').value = { formula: '1+1' };
 // @ts-expect-error The lookup can miss.
 const missing: Worksheet = book.getWorksheet('missing');
@@ -46,3 +47,5 @@ styled.style = {
 };
 // @ts-expect-error Style snapshots are immutable.
 styled.style.font.bold = false;
+// @ts-expect-error A formula result cannot contain another expression.
+sheet.getCell('C1').value = { formula: '1', result: { formula: '2' } };

@@ -70,3 +70,15 @@ for (const use1904 of [false, true]) {
   }
 }
 console.log('ExcelJS date systems and formats match for modern dates');
+
+import { orderReport } from '../examples/report.mjs';
+const formatted = await new ExcelJS.Workbook().xlsx.load(await orderReport().xlsx.writeBuffer());
+const orders = formatted.getWorksheet('Orders');
+assert.equal(orders.getCell('E1').master.address, 'A1');
+assert.equal(orders.getCell('A1').font.bold, true);
+assert.equal(orders.getCell('A4').fill.fgColor.argb, 'FF087468');
+assert.equal(orders.getCell('E10').formula, 'SUM(E5:E9)');
+assert.equal(orders.getCell('E10').result, 641.75);
+assert.equal(orders.getCell('A12').hyperlink, 'https://github.com/TheGU/excelts');
+assert.equal(orders.views[0].ySplit, 4);
+console.log('ExcelJS formatted report readback passed');

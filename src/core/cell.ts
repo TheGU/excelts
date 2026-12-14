@@ -8,7 +8,8 @@ import {
 } from './style.js';
 import { columnLabel } from './address.js';
 
-export type CellValue = string | number | boolean | Date | null;
+import { readValue, snapshotValue, type CellValue, type Scalar } from './value.js';
+export type { CellValue } from './value.js';
 
 export class Cell {
   #value: CellValue = null;
@@ -74,30 +75,26 @@ export class Cell {
     return columnLabel(this.col) + this.row;
   }
 
-  get value(): CellValue {
+  get formula(): string | undefined {
     const value = this.master.#value;
-    return value instanceof Date ? new Date(value) : value;
+    return value && typeof value === 'object' && 'formula' in value ? value.formula : undefined;
+  }
+
+  get result(): Scalar | undefined {
+    const value = this.value;
+    return value && typeof value === 'object' && 'formula' in value ? value.result : undefined;
+  }
+
+  get hyperlink(): string | undefined {
+    const value = this.master.#value;
+    return value && typeof value === 'object' && 'hyperlink' in value ? value.hyperlink : undefined;
+  }
+
+  get value(): CellValue {
+    return readValue(this.master.#value);
   }
 
   set value(value: CellValue) {
-    if (value instanceof Date) {
-      const year = value.getUTCFullYear();
-      if (!Number.isFinite(year) || year < 1900 || year > 9999)
-        throw new RangeError('Invalid date for Excel');
-      this.master.#value = new Date(value);
-      return;
-    }
-    if (typeof value === 'string') {
-      checkText(value);
-    } else if (value !== null && typeof value !== 'boolean' && !Number.isFinite(value)) {
-      throw new TypeError('Expected text, a finite number, a Date, a boolean or null');
-    }
-    this.master.#value = value;
+    this.master.#value = snapshotValue(value);
   }
-}
-
-export function checkText(value: string): void {
-  if (typeof value !== 'string') throw new TypeError('Expected a string');
-  if (value.length > 32_767) throw new RangeError('Cell text exceeds 32,767 characters');
-  if (!value.isWellFormed()) throw new TypeError('Cell text contains an unpaired surrogate');
 }

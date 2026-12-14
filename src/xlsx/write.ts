@@ -38,7 +38,7 @@ function workbookParts(sheets: readonly Worksheet[], date1904: boolean): Record<
     '_rels/.rels': relationships([
       `<Relationship Id="rId1" Type="${officeRels}/officeDocument" Target="xl/workbook.xml"/>`,
     ]),
-    'xl/workbook.xml': `${declaration}<workbook xmlns="${spreadsheet}" xmlns:r="${officeRels}">${date1904 ? '<workbookPr date1904="1"/>' : ''}<bookViews><workbookView/></bookViews><sheets>${tabs.join('')}</sheets></workbook>`,
+    'xl/workbook.xml': `${declaration}<workbook xmlns="${spreadsheet}" xmlns:r="${officeRels}">${date1904 ? '<workbookPr date1904="1"/>' : ''}<bookViews><workbookView/></bookViews><sheets>${tabs.join('')}</sheets><calcPr fullCalcOnLoad="1"/></workbook>`,
     'xl/_rels/workbook.xml.rels': relationships(links),
   };
 }
@@ -52,9 +52,12 @@ export function writeXlsx(sheets: readonly Worksheet[], date1904: boolean): Uint
   const strings = new SharedStrings();
   const styles = new Styles();
   for (const sheet of sheets) {
+    const targets: string[] = [];
     files[`xl/worksheets/sheet${sheet.id}.xml`] = strToU8(
-      worksheetXml(sheet, { strings, styles, date1904 }),
+      worksheetXml(sheet, { strings, styles, date1904, links: [], relationships: targets }),
     );
+    if (targets.length)
+      files[`xl/worksheets/_rels/sheet${sheet.id}.xml.rels`] = strToU8(relationships(targets));
   }
   files['xl/styles.xml'] = strToU8(styles.toXml());
   files['xl/sharedStrings.xml'] = strToU8(strings.toXml());

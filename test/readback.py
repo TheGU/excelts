@@ -10,6 +10,7 @@ from openpyxl import load_workbook
 with TemporaryDirectory() as directory:
     target = Path(directory, "report.xlsx")
     edited = Path(directory, "edited.xlsx")
+    styled = Path(directory, "orders.xlsx")
     run(
         [
             "node",
@@ -18,6 +19,8 @@ with TemporaryDirectory() as directory:
             """
             import { Workbook } from 'excelts';
             import { datedReport, report, editedReport } from './test/fixture.mjs';
+            import { orderReport } from './examples/report.mjs';
+            await orderReport().xlsx.writeFile(process.argv[3]);
             await report(Workbook).xlsx.writeFile(process.argv[1]);
             for (const mode of [true,false]) {
               await datedReport(Workbook, mode).xlsx.writeFile(process.argv[1] + mode);
@@ -26,6 +29,7 @@ with TemporaryDirectory() as directory:
             """,
             str(target),
             str(edited),
+            str(styled),
         ],
         check=True,
     )
@@ -62,5 +66,21 @@ with TemporaryDirectory() as directory:
             assert dates.active["B1"].number_format == "0.00%"
             assert dates.active["C1"].number_format == '0.00 "kg"'
             dates.close()
+
+    book = load_workbook(styled)
+    orders = book["Orders"]
+    assert orders.freeze_panes == "A5"
+    assert "A1:E1" in orders.merged_cells
+    assert orders["A1"].font.bold and orders["A1"].font.sz == 19
+    assert orders["A1"].alignment.vertical == "center"
+    assert orders["B4"].fill.fgColor.rgb == "FF087468"
+    assert orders.row_dimensions[1].height == 42
+    assert orders["E10"].value == "=SUM(E5:E9)"
+    assert orders["A12"].hyperlink.target == "https://github.com/TheGU/excelts"
+    book.close()
+    cached = load_workbook(styled, data_only=True)
+    assert cached.active["E10"].value == 641.75
+    assert cached.active["C10"].value == 51
+    cached.close()
 
 print("openpyxl XLSX readback passed")

@@ -1,31 +1,59 @@
 import type { Cell } from '../core/cell.js';
 import type { Worksheet } from '../core/worksheet.js';
-import { declaration, spreadsheet } from './xml.js';
+import { declaration, spreadsheet, escapeText, escapeAttribute, officeRels } from './xml.js';
 import type { SharedStrings } from './shared-strings.js';
 
 import type { Styles } from './styles.js';
 import { dateSerial } from './date.js';
 
 interface ExportContext {
+  links: string[];
+  relationships: string[];
   strings: SharedStrings;
   styles: Styles;
   date1904: boolean;
 }
 
-function cellXml(
-  { address, value, style }: Cell,
-  { strings, styles, date1904 }: ExportContext,
-): string {
+function cellXml({ address, value, style }: Cell, context: ExportContext): string {
+  const { strings, styles, date1904, links, relationships } = context;
+  let formula = '';
+  if (value && typeof value === 'object' && !(value instanceof Date)) {
+    if ('formula' in value) {
+      formula = `<f>${escapeText(value.formula)}</f>`;
+      value = value.result ?? null;
+    } else {
+      const id = `rId${links.length + 1}`;
+      const tip = value.tooltip === undefined ? '' : ` tooltip="${escapeAttribute(value.tooltip)}"`;
+      links.push(`<hyperlink ref="${address}" r:id="${id}"${tip}/>`);
+      // Relationship targets are URIs, not OOXML strings.
+      const target = value.hyperlink
+        .replaceAll('&', '&amp;')
+        .replaceAll('"', '&quot;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;');
+      relationships.push(
+        `<Relationship Id="${id}" Type="${officeRels}/hyperlink" Target="${target}" TargetMode="External"/>`,
+      );
+      value = value.text;
+    }
+  }
   const index = styles.indexOf(style, value instanceof Date);
   const attrs = `r="${address}"` + (index ? ` s="${index}"` : '');
-  if (value === null) return index ? `<c ${attrs}/>` : '';
-  if (typeof value === 'string') return `<c ${attrs} t="s"><v>${strings.indexOf(value)}</v></c>`;
-  if (typeof value === 'boolean') return `<c ${attrs} t="b"><v>${value ? 1 : 0}</v></c>`;
-  return `<c ${attrs}><v>${value instanceof Date ? dateSerial(value, date1904) : value}</v></c>`;
+  if (value === null) {
+    if (formula) return `<c ${attrs}>${formula}</c>`;
+    return index ? `<c ${attrs}/>` : '';
+  }
+  if (typeof value === 'string') {
+    if (formula) return `<c ${attrs} t="str">${formula}<v>${escapeText(value)}</v></c>`;
+    return `<c ${attrs} t="s"><v>${strings.indexOf(value)}</v></c>`;
+  }
+  if (typeof value === 'boolean') return `<c ${attrs} t="b">${formula}<v>${value ? 1 : 0}</v></c>`;
+  const number = value instanceof Date ? dateSerial(value, date1904) : value;
+  return `<c ${attrs}>${formula}<v>${number}</v></c>`;
 }
 
 export function worksheetXml(sheet: Worksheet, context: ExportContext): string {
-  const xml = [declaration, `<worksheet xmlns="${spreadsheet}">`];
+  const xml = [declaration, `<worksheet xmlns="${spreadsheet}" xmlns:r="${officeRels}">`];
   xml.push(`<dimension ref="${sheet.dimensions.range}"/>`);
   const view = sheet.views[0];
   if (view) {
@@ -64,6 +92,7 @@ export function worksheetXml(sheet: Worksheet, context: ExportContext): string {
     for (const merge of merges) xml.push(`<mergeCell ref="${merge.range}"/>`);
     xml.push('</mergeCells>');
   }
+  if (context.links.length) xml.push('<hyperlinks>', context.links.join(''), '</hyperlinks>');
   xml.push('</worksheet>');
   return xml.join('');
 }

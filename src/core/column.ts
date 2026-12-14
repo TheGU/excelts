@@ -1,5 +1,5 @@
 import { columnLabel } from './address.js';
-import { checkText } from './cell.js';
+import { checkText } from './value.js';
 
 export interface ColumnDefinition {
   readonly key?: string | undefined;
