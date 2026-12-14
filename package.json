@@ -28,7 +28,8 @@
     "typecheck": "tsc --noEmit",
     "test": "npm run build && node --test test/*.test.mjs",
     "format": "prettier --write .",
-    "check": "prettier --check . && npm test && npm run typecheck"
+    "check": "prettier --check . && npm test && npm run typecheck",
+    "verify:local": "npm --offline run check && python3 test/readback.py"
   },
   "dependencies": {
     "fflate": "0.8.4"

@@ -40,16 +40,34 @@ This subset does not support loading files, styles, dates, formulas, CSV, stream
 
 Start with [AGENTS.md](AGENTS.md), [current handoff](docs/HANDOFF.md), [roadmap](docs/ROADMAP.md) and [architecture decisions](docs/ARCHITECTURE.md). The project uses the MIT license. ExcelJS 4.4.0 serves as an external reference.
 
-- `npm run check` checks formatting, builds declarations and JavaScript, runs Node tests and type-checks a consumer.
-- `npm test` builds and runs the Node tests. `npm run format` formats tracked source and documentation.
-- The optional interoperability checks below use a synthetic workbook. Run them after building, from the repository root in a POSIX shell. They install their own reference tools outside the project. CI runs the openpyxl check. The ExcelJS comparison is opt-in to keep its dependency tree isolated.
+## Local verification
+
+Run `npm run check` for routine changes. It checks formatting, builds JavaScript and declarations, runs the Node tests and type-checks a consumer. With dependencies installed it works offline. A clean checkout can also use `npm ci --offline --ignore-scripts` if the npm cache already contains the locked packages.
+
+For XLSX changes, set up the reference readers once outside the repository. These setup commands use the network. The ExcelJS installation is optional and isolated from the package dependencies.
 
 ```sh
-reference=$(mktemp -d)
-npm install --prefix "$reference" --ignore-scripts --no-audit --no-fund exceljs@4.4.0
-node test/compare.mjs "$reference"
-
+reference="$HOME/.cache/excelts-reference"
 python3 -m venv "$reference/reader"
 "$reference/reader/bin/python" -m pip install openpyxl==3.1.5 et-xmlfile==2.0.0
-"$reference/reader/bin/python" test/readback.py
+npm install --prefix "$reference" --ignore-scripts --no-audit --no-fund exceljs@4.4.0
 ```
+
+Run the checks offline from the repository root in a POSIX shell. The first check includes `npm run check` and the openpyxl readback. The second compares the same synthetic workbook with ExcelJS.
+
+```sh
+reference="$HOME/.cache/excelts-reference"
+. "$reference/reader/bin/activate"
+npm run verify:local
+node test/compare.mjs "$reference"
+```
+
+For dependency changes, a local Trivy installation with a previously downloaded vulnerability database can scan the lockfile. Refresh the database when online before relying on the result for a release.
+
+```sh
+trivy fs --scanners vuln --offline-scan --skip-db-update --skip-java-db-update --severity HIGH,CRITICAL --exit-code 1 .
+```
+
+## Hosted verification
+
+Pushes and pull requests do not start GitHub Actions. Reserve **Actions → Manual verification → Run workflow** for releases or important checks that require a hosted runner. The default uses one Node 24 job with openpyxl. Select `full_matrix` to add Node 22 and 26. Each job has a 10-minute timeout. The workflow only verifies the code and never publishes a package.

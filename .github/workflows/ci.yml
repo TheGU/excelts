@@ -1,14 +1,23 @@
-name: CI
-on: [push, pull_request]
+name: Manual verification
+
+on:
+  workflow_dispatch:
+    inputs:
+      full_matrix:
+        description: Include Node 22 and 26 for release checks
+        type: boolean
+        default: false
+
 permissions:
   contents: read
 
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     strategy:
       matrix:
-        node: [22, 24, 26]
+        node: ${{ fromJSON(inputs.full_matrix && '[22,24,26]' || '[24]') }}
     steps:
       - uses: actions/checkout@v4
         with:

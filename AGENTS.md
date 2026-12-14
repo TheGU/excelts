@@ -7,6 +7,11 @@
 3. Use a supported Node version and `npm ci --ignore-scripts` on a clean checkout. Start with `npm run check` to distinguish existing failures from regressions. Read package scripts before changing tools.
 4. Choose one small item from the active milestone. **Before editing implementation**, record the intended behavior, relevant files, acceptance check and first step in the handoff. Keep only one shared active plan. For concurrent branches keep each handoff on its own branch and reconcile at merge.
 
+## Keep routine verification local
+
+- Run `npm run check` for routine changes. Use `npm run verify:local` with openpyxl installed for XLSX changes. See the [offline instructions](README.md#local-verification) for setup, ExcelJS comparisons and optional Trivy scans.
+- GitHub Actions minutes are limited. Keep workflows manual. Never trigger or rerun a hosted job for routine pushes, pull requests or handoffs. Reserve manual runs for releases or important checks that cannot be reproduced locally. Use the smallest sufficient matrix.
+
 ## Work in small verified steps
 
 - Establish observed ExcelJS 4.4.0 behavior with a small example. Add a failing test for the desired outcome. Design from TypeScript types and workbook invariants. Avoid translating upstream internals file by file.
