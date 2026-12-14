@@ -5,7 +5,14 @@
 1. Read [the handoff](docs/HANDOFF.md) first. Run `git status --short --branch`, `git log -5 --oneline` and `git diff --stat`. Inspect staged and untracked files too. An interrupted session may have newer work than the handoff. Preserve it and reconcile the record with the checkout.
 2. Read the active milestone in [the roadmap](docs/ROADMAP.md) and relevant decisions in [the architecture notes](docs/ARCHITECTURE.md). Check the latest user instructions. Treat Git and reproducible checks as evidence when they disagree with a note.
 3. Use a supported Node version and `npm ci --ignore-scripts` on a clean checkout. Start with `npm run check` to distinguish existing failures from regressions. Read package scripts before changing tools.
-4. Choose one small item from the active milestone. **Before editing implementation**, record the intended behavior, relevant files, acceptance check and first step in the handoff. Keep only one shared active plan. For concurrent branches keep each handoff on its own branch and reconcile at merge.
+4. Choose one small item per owner from the active milestone. **Before editing implementation**, record the intended behavior, relevant files, acceptance check and first step in the handoff. Keep only one shared active plan. For concurrent branches keep each handoff on its own branch and reconcile at merge.
+
+## Coordinate the team
+
+- On “continue”, the lead reconciles the handoff with Git, picks the next unblocked milestone work and proceeds through implementation, review and local checks without asking for routine confirmations. Pause for a real blocker, a consequential choice that needs the owner, or release approval.
+- The lead owns scope, architecture, shared files, handoff, commits and verification. Record each active task, file owner, expected behavior and acceptance check in the handoff before assigning work. Keep tasks independent. Workers report evidence and issues to the lead. Only the lead changes the shared plan.
+- For bounded work, prefer a lower-cost model such as GPT-6 Luna when available. Give it a brief with the exact paths, reference examples and targeted tests. Avoid passing the entire conversation. Combine related tasks, limit concurrent workers and avoid duplicate full-suite runs. Workers must not delegate, publish, push or run hosted jobs.
+- When a worker stops, check its files and test output before marking the task complete. After an interruption, check for unfinished changes and reclaim abandoned tasks. Record the next concrete step so a new team can resume without old worker sessions.
 
 ## Keep routine verification local
 
