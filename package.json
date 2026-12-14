@@ -2,7 +2,7 @@
   "name": "excelts",
   "version": "0.0.0",
   "private": true,
-  "description": "TypeScript workbook model and XLSX writer with an ExcelJS-compatible API subset",
+  "description": "TypeScript workbook model and XLSX reader and writer with an ExcelJS-compatible API subset",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -32,10 +32,13 @@
     "verify:local": "npm --offline run check && python3 test/readback.py"
   },
   "dependencies": {
-    "fflate": "0.8.4"
+    "@zip.js/zip.js": "2.27.0",
+    "fflate": "0.8.4",
+    "sax": "1.6.1"
   },
   "devDependencies": {
     "@types/node": "22.20.8",
+    "@types/sax": "1.2.7",
     "prettier": "3.10.3",
     "typescript": "7.0.2"
   },

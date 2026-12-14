@@ -1,0 +1,131 @@
+import { checkColumn, parseAddress } from '../../core/address.js';
+import type { CellStyle } from '../../core/style.js';
+import type { Worksheet } from '../../core/worksheet.js';
+import { spreadsheet } from '../xml.js';
+import { type Budget, invalid } from './budget.js';
+import { child, children, type XmlNode } from './node.js';
+import type { Package } from './package.js';
+import { isDateFormat } from './styles.js';
+import { decodeText, readValue } from './values.js';
+
+interface Context {
+  strings: readonly string[];
+  styles: readonly CellStyle[];
+  date1904: boolean;
+  budget: Budget;
+}
+
+export function index(s: string | undefined): number {
+  if (s === undefined || !/^\d+$/.test(s) || !Number.isSafeInteger(Number(s))) invalid();
+  return Number(s);
+}
+
+function readColumns(node: XmlNode, sheet: Worksheet, budget: Budget): void {
+  let last = 0;
+  for (const { attrs } of children(node, 'col')) {
+    const min = index(attrs.min),
+      max = index(attrs.max);
+    checkColumn(max);
+    if (min <= last || max < min) invalid();
+    if (attrs.hidden === '1' || attrs.style || attrs.outlineLevel) invalid('UNSUPPORTED');
+    budget.take('maxColumns', max - last);
+    last = max;
+    if (attrs.width !== undefined) {
+      for (let i = min; i <= max; i++) sheet.getColumn(i).width = Number(attrs.width);
+    }
+  }
+}
+
+function readViews(node: XmlNode, sheet: Worksheet): void {
+  const views = children(node, 'sheetView');
+  if (views.length > 1) invalid('UNSUPPORTED');
+  const pane = views[0] && child(views[0], 'pane');
+  if (!pane) return;
+  const { state, xSplit = '0', ySplit = '0', topLeftCell } = pane.attrs;
+  if (state !== 'frozen') invalid('UNSUPPORTED');
+  sheet.views = [
+    { state, xSplit: index(xSplit), ySplit: index(ySplit), ...(topLeftCell && { topLeftCell }) },
+  ];
+}
+
+const sections = new Set([
+  'sheetPr',
+  'dimension',
+  'sheetViews',
+  'sheetFormatPr',
+  'cols',
+  'sheetData',
+  'mergeCells',
+  'hyperlinks',
+  'pageMargins',
+  'pageSetup',
+  'printOptions',
+]);
+export function readSheet(pkg: Package, path: string, sheet: Worksheet, context: Context): void {
+  const { strings, styles, date1904, budget } = context;
+  const rels = pkg.relationships(path, ['hyperlink']);
+  let previous = 0;
+  const root = pkg.read(path, 'worksheet', (node, parent) => {
+    if (node.uri !== spreadsheet || parent?.uri !== spreadsheet) return false;
+    if (node.name === 'c' && parent.name === 'row') budget.take('maxCells');
+    if (node.name !== 'row' || parent.name !== 'sheetData') return false;
+    budget.take('maxRows');
+    const n = node.attrs.r === undefined ? previous + 1 : index(node.attrs.r);
+    if (n <= previous) invalid();
+    previous = n;
+    const row = sheet.getRow(n);
+    if (node.attrs.hidden === '1' || node.attrs.s || node.attrs.outlineLevel)
+      invalid('UNSUPPORTED');
+    if (node.attrs.ht !== undefined) row.height = Number(node.attrs.ht);
+    let col = 0;
+    for (const c of node.children) {
+      if (c.name !== 'c' || c.uri !== spreadsheet) invalid('UNSUPPORTED');
+      if (c.attrs.r !== undefined) {
+        const ref = parseAddress(c.attrs.r);
+        if (ref.row !== n || ref.col <= col) invalid();
+        col = ref.col;
+      } else col++;
+      const id = index(c.attrs.s ?? '0');
+      const style = styles[id];
+      if (id && !style) invalid();
+      const cell = row.getCell(col);
+      if (style && id) cell.style = style;
+      cell.value = readValue(c, strings, date1904, isDateFormat(style?.numFmt));
+    }
+    return true;
+  });
+  const seen = new Set<string>();
+  for (const section of root.children) {
+    if (section.uri !== spreadsheet || !sections.has(section.name)) invalid('UNSUPPORTED');
+    if (seen.has(section.name)) invalid();
+    seen.add(section.name);
+  }
+  const data = child(root, 'sheetData');
+  if (!data || data.children.length) invalid();
+  const cols = child(root, 'cols');
+  if (cols) readColumns(cols, sheet, budget);
+  const views = child(root, 'sheetViews');
+  if (views) readViews(views, sheet);
+  const links = child(root, 'hyperlinks');
+  if (links)
+    for (const { attrs } of children(links, 'hyperlink')) {
+      const ref = attrs.ref ?? invalid();
+      const rel = rels.get(attrs['r:id'] ?? invalid('UNSUPPORTED'));
+      if (!rel || rel.kind !== 'hyperlink' || attrs.location) invalid('UNSUPPORTED');
+      const cell = sheet.getCell(ref);
+      const text = cell.value;
+      if (typeof text !== 'string') invalid('UNSUPPORTED');
+      cell.value = {
+        text,
+        hyperlink: rel.target,
+        ...(attrs.tooltip !== undefined && { tooltip: decodeText(attrs.tooltip) }),
+      };
+    }
+  const merges = child(root, 'mergeCells');
+  if (merges)
+    for (const merge of children(merges, 'mergeCell')) {
+      budget.take('maxMerges');
+      budget.checkpoint();
+      sheet.mergeCells(merge.attrs.ref ?? invalid());
+    }
+}

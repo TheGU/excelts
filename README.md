@@ -1,6 +1,6 @@
 # ExcelTS
 
-ExcelTS is an early TypeScript implementation of common [ExcelJS](https://github.com/exceljs/exceljs) workflows. It creates formatted XLSX reports in memory. The package is private in `package.json` to prevent accidental publication.
+ExcelTS is an early TypeScript implementation of common [ExcelJS](https://github.com/exceljs/exceljs) workflows. It reads, edits and creates a subset of formatted XLSX reports in memory. The package is private in `package.json` to prevent accidental publication.
 
 ## Try it locally
 
@@ -34,9 +34,22 @@ Named imports (`import { Workbook } from 'excelts'`) and modern Node `require('e
 | Sparse data | Arrays with a hole at index zero use one-based indexes. Rows return one-based sparse values. Iteration visits populated entries in coordinate order. Passing `{ includeEmpty: true }` fills gaps.                                           |
 | Output      | Buffered XLSX with shared strings and multiple sheets. Writing requires at least one sheet. XML generation and ZIP compression occupy the calling thread.                                                                                   |
 
-This subset does not support loading files, CSV, streaming or the full ExcelJS API. The browser bundle passed a local VM check. Browser applications remain untested. The built-in file adapter targets Node. Reader behavior can differ for control characters encoded with OOXML escapes.
+CSV, incremental workbook streaming and many ExcelJS features remain open. The browser bundle passed a local VM check. Browser applications remain untested. The built-in file adapter targets Node. Reader behavior can differ for control characters encoded with OOXML escapes.
 
 See the [compatibility matrix](docs/COMPATIBILITY.md) for examples, differences from ExcelJS 4.4.0 and reproducible checks. [Benchmarks](docs/BENCHMARKS.md) cover both dense and sparse exports.
+
+## Read and edit a workbook
+
+```js
+const imported = new ExcelTS.Workbook();
+await imported.xlsx.readFile('users.xlsx', { limits: { maxCells: 20000 } });
+imported.getWorksheet('Users').getCell('B2').value = 'Johanna';
+await imported.xlsx.writeFile('edited.xlsx');
+```
+
+`xlsx.load(bytes, options)` accepts a Uint8Array, Node Buffer or ArrayBuffer. `xlsx.read(source, options)` consumes an async iterable of byte chunks. `xlsx.write(destination)` ends a Node writable and waits for completion. These methods buffer the entire file. Read options accept an AbortSignal as `signal` and positive integer `limits`. A failed read leaves the previous workbook intact. Parse errors expose `XlsxReadError.code` and the exceeded `limit` when applicable.
+
+**Keep the original file.** Export rebuilds supported workbook data. Document properties, themes, print settings and unsupported formatting can be lost. Unsupported relationships and features such as drawings or shared formulas can prevent import. See [limits and preservation](docs/READER.md) before processing external workbooks.
 
 ## Formatted reports
 

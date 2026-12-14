@@ -27,4 +27,4 @@ For [packed consumer checks](../test/packed.sh), install esbuild separately and 
 
 The [sample report](../examples/report.mjs) was opened with ExcelJS 4.4.0 and openpyxl 3.1.5. LibreOfficeDev 26.8.0.0.alpha0 exported it headlessly to a single PDF page without reporting a workbook repair. Visual review confirmed dates, column widths, banded rows, merged titles and totals of 51 units and $641.75. Desktop Excel has not been tested.
 
-Reading existing workbooks, streams, CSV and editing unsupported OOXML parts remain outside the current contract. See [the roadmap](ROADMAP.md).
+[Reader tests](../test/load.test.mjs) cover buffered load, stream methods, edits, rollback and re-export. [ExcelJS comparison](../test/compare.mjs) checks a complete trip in both directions. [openpyxl](../test/readback.py) supplies a separate inline-string, date, hyperlink, pane and uncached-formula file for Node file input and editing. See the [reader limits and data-loss policy](READER.md). Incremental streaming, CSV and preservation of arbitrary OOXML parts remain open.

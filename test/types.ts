@@ -49,3 +49,11 @@ styled.style = {
 styled.style.font.bold = false;
 // @ts-expect-error A formula result cannot contain another expression.
 sheet.getCell('C1').value = { formula: '1', result: { formula: '2' } };
+const readOptions: import('excelts').XlsxReadOptions = {
+  limits: { maxCells: 1000 },
+  signal: new AbortController().signal,
+};
+const restored: Promise<Workbook> = book.xlsx.load(new Uint8Array(), readOptions);
+void restored;
+// @ts-expect-error XLSX input must be binary.
+book.xlsx.load('data');

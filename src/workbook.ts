@@ -1,18 +1,35 @@
 import type { FrozenView } from './core/views.js';
-import { saveFile } from '#file';
+import { Budget, type XlsxReadOptions } from './xlsx/reader/budget.js';
+import { collectBytes, writeBytes, type ByteSink } from './platform/streams.js';
+import { saveFile, fileSource } from '#file';
 import { Worksheet } from './core/worksheet.js';
 import { writeXlsx } from './xlsx/write.js';
 
+export interface AddWorksheetOptions {
+  views?: readonly FrozenView[];
+}
+export interface WorkbookProperties {
+  date1904: boolean;
+}
+export interface Xlsx {
+  load(input: Uint8Array | ArrayBuffer, options?: XlsxReadOptions): Promise<Workbook>;
+  read(source: AsyncIterable<Uint8Array>, options?: XlsxReadOptions): Promise<Workbook>;
+  readFile(path: string, options?: XlsxReadOptions): Promise<Workbook>;
+  write(stream: ByteSink): Promise<void>;
+  writeBuffer(): Promise<Uint8Array>;
+  writeFile(path: string): Promise<void>;
+}
+
 export class Workbook {
-  readonly properties = { date1904: false };
+  readonly properties: WorkbookProperties = { date1904: false };
   // Map insertion order tracks tabs independently of reusable numeric IDs.
-  readonly #sheets = new Map<number, Worksheet>();
+  #sheets = new Map<number, Worksheet>();
 
   get worksheets(): readonly Worksheet[] {
     return [...this.#sheets.values()];
   }
 
-  addWorksheet(name?: string, options: { views?: readonly FrozenView[] } = {}): Worksheet {
+  addWorksheet(name?: string, options: AddWorksheetOptions = {}): Worksheet {
     let id = 1;
     while (this.#sheets.has(id)) id++;
     const sheet = new Worksheet(id, name === undefined ? `sheet${id}` : name);
@@ -46,7 +63,36 @@ export class Workbook {
     return first;
   }
 
-  readonly xlsx = {
+  async #load(input: Uint8Array, budget: Budget): Promise<Workbook> {
+    const { readXlsx } = await import('./xlsx/reader/load.js');
+    const model = await readXlsx(input, budget);
+    budget.checkpoint();
+    this.properties.date1904 = model.date1904;
+    this.#sheets = model.sheets;
+    return this;
+  }
+
+  readonly xlsx: Xlsx = {
+    load: async (input, options) => {
+      const budget = new Budget(options);
+      budget.checkpoint();
+      if (!(input instanceof Uint8Array || input instanceof ArrayBuffer))
+        throw new TypeError('Expected XLSX bytes');
+      budget.check('maxInputBytes', input.byteLength);
+      const bytes =
+        input instanceof Uint8Array ? new Uint8Array(input) : new Uint8Array(input.slice(0));
+      return this.#load(bytes, budget);
+    },
+    read: async (source, options) => {
+      const budget = new Budget(options);
+      return this.#load(await collectBytes(source, budget), budget);
+    },
+    readFile: async (path, options) => {
+      const budget = new Budget(options);
+      budget.checkpoint();
+      return this.#load(await collectBytes(fileSource(path), budget), budget);
+    },
+    write: async (stream) => writeBytes(stream, await this.xlsx.writeBuffer()),
     writeBuffer: async (): Promise<Uint8Array> =>
       writeXlsx(this.worksheets, this.properties.date1904),
     writeFile: async (path: string): Promise<void> =>

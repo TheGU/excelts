@@ -1,0 +1,116 @@
+import { officeRels, spreadsheet } from '../xml.js';
+import { type Budget, invalid } from './budget.js';
+import { type XmlNode } from './node.js';
+import { resolveTarget, relsPath } from './paths.js';
+import { parseXml } from './xml.js';
+
+const pkg = 'http://schemas.openxmlformats.org/package/2006';
+const content = 'application/vnd.openxmlformats-officedocument.spreadsheetml.';
+const types = {
+  workbook: 'sheet.main',
+  worksheet: 'worksheet',
+  styleSheet: 'styles',
+  sst: 'sharedStrings',
+};
+type Kind = keyof typeof types;
+const metadata = new Set([
+  pkg + '/relationships/metadata/core-properties',
+  officeRels + '/extended-properties',
+  officeRels + '/theme',
+]);
+
+export interface Relationship {
+  kind: string;
+  target: string;
+}
+export type Relationships = Map<string, Relationship>;
+
+export function single(rels: Relationships, kind: string): string | undefined {
+  let result: string | undefined;
+  for (const item of rels.values())
+    if (item.kind === kind) {
+      if (result) invalid('PACKAGE');
+      result = item.target;
+    }
+  return result;
+}
+
+// The supported package graph is acyclic. Each model part is consumed at most once.
+export class Package {
+  readonly #overrides = new Map<string, string>();
+  readonly #defaults = new Map<string, string>();
+  readonly #visited = new Set<string>();
+  constructor(
+    private readonly parts: Map<string, Uint8Array>,
+    private readonly budget: Budget,
+  ) {
+    const root = this.#xml('[Content_Types].xml');
+    if (root.name !== 'Types' || root.uri !== pkg + '/content-types') invalid('PACKAGE');
+    for (const node of root.children) {
+      const { PartName, Extension, ContentType } = node.attrs;
+      if (node.uri !== root.uri || !ContentType) invalid('PACKAGE');
+      if (/macroEnabled|vbaProject/i.test(ContentType)) invalid('UNSUPPORTED');
+      if (node.name === 'Override' && PartName?.startsWith('/')) {
+        const path = resolveTarget('', PartName);
+        if (this.#overrides.has(path)) invalid('PACKAGE');
+        this.#overrides.set(path, ContentType);
+      } else if (node.name === 'Default' && Extension) {
+        const ext = Extension.toLowerCase();
+        if (this.#defaults.has(ext)) invalid('PACKAGE');
+        this.#defaults.set(ext, ContentType);
+      } else invalid('PACKAGE');
+    }
+  }
+  #xml(path: string, consume?: Parameters<typeof parseXml>[2]): XmlNode {
+    const data = this.parts.get(path);
+    if (!data || this.#visited.has(path)) invalid('PACKAGE');
+    this.#visited.add(path);
+    return parseXml(data, this.budget, consume);
+  }
+  #type(path: string): string | undefined {
+    return (
+      this.#overrides.get(path) ??
+      this.#defaults.get(path.slice(path.lastIndexOf('.') + 1).toLowerCase())
+    );
+  }
+  read(path: string, kind: Kind, consume?: Parameters<typeof parseXml>[2]): XmlNode {
+    if (this.#type(path) !== content + types[kind] + '+xml') invalid('PACKAGE');
+    const root = this.#xml(path, consume);
+    if (root.uri !== spreadsheet || root.name !== kind) invalid('PACKAGE');
+    return root;
+  }
+  relationships(source: string, allowed: readonly string[]): Relationships {
+    const path = relsPath(source);
+    const result: Relationships = new Map();
+    if (!this.parts.has(path)) return result;
+    if (this.#type(path) !== 'application/vnd.openxmlformats-package.relationships+xml')
+      invalid('PACKAGE');
+    const root = this.#xml(path);
+    if (root.name !== 'Relationships' || root.uri !== pkg + '/relationships') invalid('PACKAGE');
+    for (const node of root.children) {
+      this.budget.take('maxRelationships');
+      const { Id, Type, Target, TargetMode = 'Internal' } = node.attrs;
+      if (
+        node.uri !== root.uri ||
+        node.name !== 'Relationship' ||
+        !Id ||
+        !Type ||
+        !Target ||
+        result.has(Id)
+      )
+        invalid('PACKAGE');
+      const kind = Type.startsWith(officeRels + '/') ? Type.slice(officeRels.length + 1) : '';
+      if (!allowed.includes(kind) && !metadata.has(Type)) invalid('UNSUPPORTED');
+      if (TargetMode === 'External') {
+        if (kind !== 'hyperlink') invalid('UNSUPPORTED');
+        result.set(Id, { kind, target: Target });
+      } else {
+        if (TargetMode !== 'Internal' || kind === 'hyperlink') invalid('PACKAGE');
+        const target = resolveTarget(source, Target);
+        if (!this.parts.has(target) || target === source) invalid('PACKAGE');
+        result.set(Id, { kind, target });
+      }
+    }
+    return result;
+  }
+}

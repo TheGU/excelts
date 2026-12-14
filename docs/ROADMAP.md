@@ -33,11 +33,11 @@ Work top to bottom unless a production use case changes priorities. Record such 
 
 ## M3 · Bounded XLSX reading
 
-Start with the [proposed reader design and acceptance checks](READER.md).
+Start with the [reader design and acceptance checks](READER.md).
 
-- [ ] Write a threat model and choose maintained ZIP and XML readers. Document limits for compressed and expanded data, entries, depth, relationships, cells, strings and runtime. Enforce limits during processing.
-- [ ] Add bounded input, relationship resolution and typed parse failures. Avoid external resource access. Test malformed or unsupported content with small controlled fixtures.
-- [ ] Support reading the M1 and M2 subsets and compare round trips semantically. Document unknown-part handling and any data-loss risk before enabling editing.
+- [x] Write a threat model and choose maintained ZIP and XML readers. Document limits for compressed and expanded data, entries, depth, relationships, cells, strings and runtime. Enforce limits during processing.
+- [x] Add bounded input, relationship resolution and typed parse failures. Avoid external resource access. Test malformed or unsupported content with small controlled fixtures.
+- [x] Support reading the M1 and M2 subsets and compare round trips semantically. Document unknown-part handling and any data-loss risk before enabling editing.
 
 **Exit** Input handling meets documented resource bounds and passes compatibility, negative and fuzz regression suites. Unsupported content has an explicit policy.
 

@@ -1,10 +1,19 @@
 # XLSX reader design
 
-**Proposed for M3.** ExcelTS currently writes files only. No reader or resource limits described here are available to callers yet.
+**Buffered document reader.** Input is copied into memory. File methods use Node streams. ZIP extraction needs native Web Streams and raw deflate support. The packed consumer runs on supported Node versions and in a browser-like VM. Real browser testing remains open.
+
+## Preservation and errors
+
+The importer follows content-type declarations and internal package relationships. It supports transitional XLSX, shared and inline strings, the documented scalar and formatted report subset, ordinary formulas with optional caches, and inert external hyperlinks. Re-export reconstructs these features. Always save to a new file.
+
+- Unknown workbook or worksheet sections, unrecognized relationship types, external data, macros identified by content type, protected workbooks, shared formulas, rich text, images and many other features can produce `UNSUPPORTED`. Ambiguous or missing parts and invalid values reject the load.
+- Some producer metadata is accepted but discarded. Examples include document properties, themes, workbook and sheet view details, print options, page setup, calculation settings, extensions, unreferenced parts and unsupported style attributes. There is no byte-preservation guarantee.
+- `XlsxReadError` exposes a category of `ARCHIVE`, `XML`, `PACKAGE`, `DATA`, `UNSUPPORTED`, `ABORTED` or `LIMIT`. Limit errors name the limit. Parser errors omit source text and private paths. File and stream errors from the caller’s environment propagate separately. Invalid options throw a RangeError.
+- The time limit and cancellation are cooperative. They cannot interrupt a stalled source or a synchronous parser call. A source may retain resources until it yields. Limits bound specific quantities, with additional memory for decoders, staged models, parser internals, and output buffers. Isolate work in a resource-limited worker or process for hostile input. No independent security audit has been completed.
 
 ## Scope and trust boundary
 
-Treat every input byte as untrusted, including filenames, lengths, encoding, cell references, style indices, hyperlink targets, cached results and relationships. The first reader should accept a bounded byte array, construct an isolated workbook and replace the caller’s state only after all required parts validate. A failed or cancelled read must leave the prior workbook usable. Start with ordinary, unencrypted XLSX files using stored or deflated entries. Postpone file adapters until memory input is sound.
+Treat every input byte as untrusted, including filenames, lengths, encoding, cell references, style indices, hyperlink targets, cached results and relationships. The reader stages an isolated workbook and replaces the caller’s state after validation. A failed or cancelled read must leave the prior workbook usable. Start with ordinary, unencrypted XLSX files using stored or deflated entries.
 
 | Risk                              | Required behavior                                                                                                                                                                                                          | Small local acceptance test                                                                                                            |
 | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
@@ -12,40 +21,31 @@ Treat every input byte as untrusted, including filenames, lengths, encoding, cel
 | Corrupt or ambiguous ZIP          | Validate complete directory and entry boundaries, declared sizes, actual size and CRC. Reject ambiguous names, duplicates, overlaps, unsupported compression, encrypted entries and unsupported ZIP64.                     | Use tiny archives with missing footer, inconsistent metadata, repeated part or incorrect CRC.                                          |
 | Unexpected I/O                    | Never extract to disk, follow external relationships, load entities or evaluate formulas. Resolve internal targets relative to their source part within the package. Preserve supported external hyperlinks as inert data. | Check ordinary relative targets and an external hyperlink with network and file adapters disabled. Reject targets leaving the package. |
 | XML and graph complexity          | Require valid encoding and namespaces. Reject DTDs, entity declarations and malformed documents. Bound element depth, attributes, text and relationship traversal. Track visited parts.                                    | Exercise small invalid or deeply nested fixtures under low test limits.                                                                |
-| Incorrect references or data loss | Check indices and types before use. Preserve sparse coordinates without allocating gaps. Never silently discard unsupported data on editing.                                                                               | Round-trip a small M1 report, the M2 orders example and a sparse sheet. Reject a missing style, string or required part.               |
-| Accidental disclosure             | Typed errors identify the category, part and safe structural location. Never include full cell data, private paths or external URL queries in error messages.                                                              | Verify a synthetic private marker cannot appear in the error text.                                                                     |
+| Incorrect references or data loss | Check indices and types before use. Preserve sparse coordinates without allocating gaps. Document every known data-loss risk on editing.                                                                                   | Round-trip a small M1 report, the M2 orders example and a sparse sheet. Reject a missing style, string or required part.               |
+| Accidental disclosure             | Typed errors identify the category and any exceeded limit. Never include full cell data, private paths or external URL queries in error messages.                                                                          | Verify a synthetic private marker cannot appear in the error text.                                                                     |
 
-## Starting budgets for experiments
+## Default budgets
 
-These values are hypotheses for local measurement. They are not security guarantees. Validate the costs in Node and a browser worker before choosing public defaults. All counts are workbook-wide unless stated otherwise.
+Override individual fields via `options.limits`. See the [budget definitions](../src/xlsx/reader/budget.ts) for exact field names. All counts are workbook-wide unless stated otherwise.
 
-| Resource                   |                                                    Proposed initial ceiling |
-| -------------------------- | --------------------------------------------------------------------------: |
-| Compressed input           |                                                                      16 MiB |
-| Archive entries            |                                                                       1,024 |
-| Expanded bytes             |                                              16 MiB per entry, 64 MiB total |
-| XML nesting and attributes |                                        64 levels, 64 attributes per element |
-| XML elements               |                                                                   2,000,000 |
-| Relationships              |                                                                      10,000 |
-| Worksheets                 |                                                                         128 |
-| Materialized cells         |                                                                     250,000 |
-| Shared string entries      |                                                                     100,000 |
-| Decoded text               |                 32,767 UTF-16 units per cell, 8 million across the workbook |
-| Styles and merged ranges   |                                                              10,000 of each |
-| Time                       | 10 seconds of elapsed work, with cancellation checks between bounded chunks |
+| Resource                        |                                                    Proposed initial ceiling |
+| ------------------------------- | --------------------------------------------------------------------------: |
+| Compressed input                |                                                                      16 MiB |
+| Archive entries                 |                                                                       1,024 |
+| Expanded bytes                  |                                              16 MiB per entry, 64 MiB total |
+| XML nesting and attributes      |                                        64 levels, 64 attributes per element |
+| XML elements                    |                                                                   2,000,000 |
+| Relationships                   |                                                                      10,000 |
+| Worksheets                      |                                                                         128 |
+| Row elements and column handles |                                                         250,000 and 100,000 |
+| Opening tag length              |                    65,536 UTF-16 units, checked at chunk and tag boundaries |
+| Cell elements                   |                                                                     250,000 |
+| Shared string entries           |                                                                     100,000 |
+| Decoded text                    |                 32,767 UTF-16 units per cell, 8 million across the workbook |
+| Cell formats and merged ranges  |                                                              10,000 of each |
+| Time                            | 10 seconds of elapsed work, with cancellation checks between bounded chunks |
 
 A callback that runs after an unbounded allocation cannot enforce a memory limit. Measure peak resident memory on each prototype. A synchronous parser can also delay cancellation. Use a terminable worker for a hard deadline if the adapter cannot yield in bounded steps.
-
-## Dependency decision and first experiments
-
-The writer uses fflate 0.8.4. Its [streaming Unzip interface](https://github.com/101arrowz/fflate/blob/v0.8.4/src/index.ts) permits missing entry sizes and explicitly does not validate ZIP footers. Do not use streaming success as proof of integrity. Whole-archive decompression also allocates too early. Compare a directory-aware, maintained ZIP reader such as zip.js with fflate as a bounded decompressor behind a validated directory reader. Prefer a maintained implementation of archive validation over a custom ZIP parser.
-
-Compare namespace-aware streaming XML readers, starting with saxes and sax. Inspect current maintenance, advisories, bundle size, licensing, DTD handling, limits before token callbacks and cancellation. Use isolated installations for experiments. Record the pinned versions and measurable results before selecting dependencies. No reader dependency has been added.
-
-1. Build a tiny ZIP conformance harness and measure truncation handling, actual byte limits, CRC verification and cancellation. Run the same fixtures against each candidate.
-2. Independently test XML event handling and bounded tokenization. Resolve package parts via content types and relationships, never by assuming the writer’s file layout.
-3. Integrate the selected adapters behind an internal API. Verify resource accounting, rollback and deterministic error categories before adding public loading.
-4. Compare values and formatting in ExcelTS, ExcelJS and openpyxl. Keep unknown content read-only or fail with a clear unsupported-feature error until preservation is implemented. Require explicit decisions for macros, external data, embedded objects and unfamiliar namespaces.
 
 ## Local adapter selection, 2026-12-14
 

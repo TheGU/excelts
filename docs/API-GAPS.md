@@ -2,12 +2,11 @@
 
 Generated from ExcelJS 4.4.0 and the built ExcelTS declarations. This report compares exported names and public member names, including inherited interface members. Overloads, parameter types, enum values, type aliases, runtime exports and behavior require separate checks. An absent type may have a partial inline equivalent. See [workflow coverage](FEATURES.md).
 
-Of 132 upstream exported names including nested namespaces, 118 are absent by name. Another 10 declarations have missing members.
+Of 132 upstream exported names including nested namespaces, 114 are absent by name. Another 12 declarations have missing members.
 
 ## Missing exported names
 
 - `AboveAverageRuleType`
-- `AddWorksheetOptions`
 - `Address`
 - `Anchor`
 - `AutoFilter`
@@ -97,7 +96,6 @@ Of 132 upstream exported names including nested namespaces, 118 are absent by na
 - `Top10RuleType`
 - `ValueType`
 - `WorkbookModel`
-- `WorkbookProperties`
 - `WorkbookView`
 - `WorksheetModel`
 - `WorksheetProperties`
@@ -108,8 +106,6 @@ Of 132 upstream exported names including nested namespaces, 118 are absent by na
 - `WorksheetViewFrozen`
 - `WorksheetViewNormal`
 - `WorksheetViewSplit`
-- `Xlsx`
-- `XlsxReadOptions`
 - `XlsxWriteOptions`
 - `config`
 - `config.setValue`
@@ -127,6 +123,7 @@ Of 132 upstream exported names including nested namespaces, 118 are absent by na
 
 ## Missing members of matching declarations
 
+- **AddWorksheetOptions** — `headerFooter`, `pageSetup`, `properties`, `state`
 - **Alignment** — `indent`, `readingOrder`, `shrinkToFit`, `textRotation`
 - **Cell** — `$col$row`, `addMergeRef`, `addName`, `border`, `dataValidation`, `destroy`, `effectiveType`, `formulaType`, `fullAddress`, `isHyperlink`, `isMergedTo`, `merge`, `model`, `name`, `names`, `note`, `protection`, `release`, `releaseMergeRef`, `removeAllNames`, `removeName`, `sheetName`, `text`, `toCsvString`, `toString`, `type`, `unmerge`, `workbook`, `worksheet`
 - **CellFormulaValue** — `date1904`
@@ -137,6 +134,7 @@ Of 132 upstream exported names including nested namespaces, 118 are absent by na
 - **Row** — `addPageBreak`, `alignment`, `border`, `collapsed`, `commit`, `destroy`, `dimensions`, `fill`, `font`, `getCellEx`, `hidden`, `model`, `numFmt`, `outlineLevel`, `protection`, `splice`, `worksheet`
 - **Workbook** — `addImage`, `calcProperties`, `category`, `clearThemes`, `company`, `created`, `creator`, `csv`, `definedNames`, `description`, `getImage`, `keywords`, `lastModifiedBy`, `lastPrinted`, `manager`, `model`, `modified`, `nextId`, `removeWorksheetEx`, `subject`, `title`, `views`
 - **Worksheet** — `actualColumnCount`, `addBackgroundImage`, `addConditionalFormatting`, `addImage`, `addRows`, `addTable`, `autoFilter`, `columnCount`, `commit`, `deleteColumnKey`, `destroy`, `duplicateRow`, `eachColumnKey`, `fillFormula`, `findCell`, `findRows`, `getBackgroundImageId`, `getColumnKey`, `getImages`, `getSheetValues`, `getTable`, `getTables`, `hasMerges`, `headerFooter`, `insertRow`, `insertRows`, `lastColumn`, `lastRow`, `mergeCellsWithoutStyle`, `model`, `pageSetup`, `properties`, `protect`, `removeConditionalFormatting`, `removeTable`, `setColumnKey`, `spliceColumns`, `spliceRows`, `state`, `unprotect`, `workbook`
+- **XlsxReadOptions** — `ignoreNodes`
 
 ## Reproduce
 

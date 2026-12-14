@@ -21,7 +21,7 @@ The public `Workbook` owns the ordered sheets and exposes the familiar `xlsx` me
 - **Strict TypeScript, npm lockfile, tsc, Node test runner, Prettier.** The initial build needs no bundler or test framework. Add tools when a concrete workflow justifies their maintenance cost.
 - **One-based coordinates and sparse maps.** Stable cell identity and ordered iteration matter. Sort allocated rows and cells during traversal. Measure this cost before introducing indices or caches. Validate bounds before allocating and validate row inputs before attachment.
 - **Shared strings per export.** ExcelJS 4.4.0 loses an empty inline string on read. Shared strings keep empty text distinct from missing cells and deduplicate repeated text. Unique strings consume memory. Revisit this choice for a streaming writer.
-- **One ZIP dependency.** Use fflate for ZIP output. Keep XML construction small and specific to the supported types, with centralized escaping. Never use the writer as an input parser. Only fixed names and internal numeric IDs determine archive paths.
+- **ZIP output.** Use fflate for ZIP output. Keep XML construction small and specific to the supported types, with centralized escaping. Never use the writer as an input parser. Only fixed names and internal numeric IDs determine archive paths.
 - **Buffered first.** The promise-based API preserves familiar call sites. XML generation and compression run synchronously and retain the archive in memory. Streaming needs a separate design driven by measurements.
 
 ## Worksheet mutations · 2026-12-14
@@ -39,6 +39,10 @@ Use UTC milliseconds for dates. ExcelJS 4.4.0 encodes February 28, 1900 as seria
 Merged rectangles store one anchor each. Cells link to it on demand. This prevents a large empty merge from materializing the whole grid. Lookup currently scans merge ranges on creation. Measure this cost before adding an interval index.
 
 Only explicit expression objects create formulas or external links. Links are worksheet-local relationships. Formula results are caller-supplied caches, with recalculation requested from the consuming application. Never evaluate expressions in the library. Preserve this boundary when reading untrusted workbooks.
+
+## XLSX input · 2026-12-14
+
+The reader loads lazily, snapshots input and builds a detached sheet map. Workbook ownership changes once, after validation and a final cancellation check. ZIP validation uses the native zip.js core and XML events use sax. [Adapter experiments](READER.md) record candidate versions, measured costs and tradeoffs. Both dependency families need continued review on upgrades. The reader retains expanded parts during import but releases completed row and shared-string XML subtrees. Promise-based file and byte stream methods use the same bounded document codec. Incremental row processing needs its own lifecycle.
 
 ## Evolving the design
 

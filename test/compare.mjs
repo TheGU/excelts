@@ -82,3 +82,16 @@ assert.equal(orders.getCell('E10').result, 641.75);
 assert.equal(orders.getCell('A12').hyperlink, 'https://github.com/TheGU/excelts');
 assert.equal(orders.views[0].ySplit, 4);
 console.log('ExcelJS formatted report readback passed');
+
+for (const original of [
+  expected,
+  editedReport(ExcelJS.Workbook),
+  datedReport(ExcelJS.Workbook, false),
+  datedReport(ExcelJS.Workbook, true),
+]) {
+  const imported = await new Workbook().xlsx.load(await original.xlsx.writeBuffer());
+  assert.deepEqual(snapshot(imported), snapshot(original));
+  const roundTrip = await new ExcelJS.Workbook().xlsx.load(await imported.xlsx.writeBuffer());
+  assert.deepEqual(snapshot(roundTrip), snapshot(original));
+}
+console.log('ExcelJS to ExcelTS to ExcelJS model round trips passed');

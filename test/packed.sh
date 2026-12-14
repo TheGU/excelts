@@ -26,6 +26,9 @@ sheet.mergeCells('A2:C2');
 sheet.views = [{state:'frozen',ySplit:1}];
 const bytes = await book.xlsx.writeBuffer();
 assert.deepEqual([...bytes.slice(0,4)], [80,75,3,4]);
+const reloaded = await new Workbook().xlsx.load(bytes);
+assert.equal(reloaded.getWorksheet().getCell('E1').result,0);
+assert.equal(reloaded.getWorksheet().getCell('D1').value.toISOString(),'2026-01-01T00:00:00.000Z');
 console.log('Packed consumer passed on', process.version);
 JS
 for runtime in node "$@"; do
@@ -38,11 +41,14 @@ node --input-type=module <<'JS'
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
-const browser = {TextEncoder, TextDecoder, URL};
+const browser = {TextEncoder, TextDecoder, URL, performance, ReadableStream, WritableStream, TransformStream, DecompressionStream, CompressionStream, AbortController, AbortSignal, Blob, crypto, setTimeout, clearTimeout, queueMicrotask};
 runInNewContext(readFileSync('browser.js', 'utf8'), browser);
 const book = new browser.ExcelTS.Workbook();
 book.addWorksheet().addRow(['browser',{text:'web',hyperlink:'https://example.org'}]);
 assert.deepEqual([...(await book.xlsx.writeBuffer()).slice(0,4)], [80,75,3,4]);
+await book.xlsx.load(await book.xlsx.writeBuffer());
+assert.equal(book.getWorksheet().getCell('A1').value, 'browser');
+await assert.rejects(book.xlsx.readFile('unused.xlsx'), /requires Node/);
 await assert.rejects(book.xlsx.writeFile('unused.xlsx'), /requires Node/);
 console.log('Browser bundle passed without Node globals');
 JS

@@ -5,12 +5,21 @@ from pathlib import Path
 from subprocess import run
 from tempfile import TemporaryDirectory
 
-from openpyxl import load_workbook
+from openpyxl import Workbook, load_workbook
 
 with TemporaryDirectory() as directory:
     target = Path(directory, "report.xlsx")
     edited = Path(directory, "edited.xlsx")
     styled = Path(directory, "orders.xlsx")
+    incoming = Path(directory, "incoming.xlsx")
+    outgoing = Path(directory, "outgoing.xlsx")
+    source = Workbook()
+    source.active.append(["inline 李", False, datetime(2024, 2, 29, 12, 34, 56), "=1+1"])
+    source.active.freeze_panes = "B2"
+    source.active["A2"] = "Example"
+    source.active["A2"].hyperlink = "https://example.org"
+    source.save(incoming)
+    source.close()
     run(
         [
             "node",
@@ -20,6 +29,9 @@ with TemporaryDirectory() as directory:
             import { Workbook } from 'excelts';
             import { datedReport, report, editedReport } from './test/fixture.mjs';
             import { orderReport } from './examples/report.mjs';
+            const incoming = await new Workbook().xlsx.readFile(process.argv[4]);
+            incoming.getWorksheet().getCell('B2').value = 'edited';
+            await incoming.xlsx.writeFile(process.argv[5]);
             await orderReport().xlsx.writeFile(process.argv[3]);
             await report(Workbook).xlsx.writeFile(process.argv[1]);
             for (const mode of [true,false]) {
@@ -29,10 +41,16 @@ with TemporaryDirectory() as directory:
             """,
             str(target),
             str(edited),
-            str(styled),
+            str(styled), str(incoming), str(outgoing),
         ],
         check=True,
     )
+    roundtrip = load_workbook(outgoing)
+    assert list(roundtrip.active.values)[0] == ("inline 李", False, datetime(2024, 2, 29, 12, 34, 56), "=1+1")
+    assert roundtrip.active["B2"].value == "edited"
+    assert roundtrip.active["A2"].hyperlink.target == "https://example.org"
+    assert roundtrip.active.freeze_panes == "B2"
+    roundtrip.close()
     book = load_workbook(target)
     assert book.sheetnames == ['R&D "Q4"', "รายงาน"]
     sheet, second = book.worksheets
