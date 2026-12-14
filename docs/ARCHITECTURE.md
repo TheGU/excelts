@@ -1,0 +1,29 @@
+# Architecture and decisions
+
+## Reference behavior
+
+ExcelJS 4.4.0 is the compatibility baseline. Its public examples, declaration file and observed behavior inform our tests. Write new TypeScript from those requirements. Its internals are free to change independently of ours. If incorporating upstream code or tests, review the license and preserve all required notices. Keep a record of the source and revision.
+
+## Module boundaries
+
+| Directory                         | Responsibility                                                 | Dependency rule                                                                 |
+| --------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `src/index.ts`, `src/workbook.ts` | Public exports, workbook ownership and coordination            | Connect model, codecs and platform adapters here                                |
+| `src/core/`                       | Values, bounds, addresses, sparse rows and sheets              | No ZIP, XML, filesystem or environment imports                                  |
+| `src/xlsx/`                       | OOXML parts, relationships, text escaping and archive creation | Read the model through its public surface. Keep export state local to one write |
+| `src/platform/`                   | Environment-specific I/O                                       | Receive bytes. Keep workbook semantics outside this layer                       |
+
+The public `Workbook` owns the ordered sheets and exposes the familiar `xlsx` methods. Keep source types authoritative and generate declarations. Export types for child objects so consumers obtain valid instances through the workbook. Add interfaces at real boundaries when multiple implementations need them.
+
+## Initial decisions
+
+- **One package and one ESM build.** Modern Node can also load it with `require`. This preserves a single identity for classes across import styles. A conditional package import selects file I/O. Browser support needs a real bundling check before it is advertised.
+- **Strict TypeScript, npm lockfile, tsc, Node test runner, Prettier.** The initial build needs no bundler or test framework. Add tools when a concrete workflow justifies their maintenance cost.
+- **One-based coordinates and sparse maps.** Stable cell identity and ordered iteration matter. Sort allocated rows and cells during traversal. Measure this cost before introducing indices or caches. Validate bounds before allocating and validate row inputs before attachment.
+- **Shared strings per export.** ExcelJS 4.4.0 loses an empty inline string on read. Shared strings keep empty text distinct from missing cells and deduplicate repeated text. Unique strings consume memory. Revisit this choice for a streaming writer.
+- **One ZIP dependency.** Use fflate for ZIP output. Keep XML construction small and specific to the supported types, with centralized escaping. Never use the writer as an input parser. Only fixed names and internal numeric IDs determine archive paths.
+- **Buffered first.** The promise-based API preserves familiar call sites. XML generation and compression run synchronously and retain the archive in memory. Streaming needs a separate design driven by measurements.
+
+## Evolving the design
+
+When a change affects multiple modules or the public contract, add a short dated decision here. Include the use case, evidence, alternatives, chosen tradeoff and a way to revisit it. Use [the roadmap](ROADMAP.md) for scope and [the handoff](HANDOFF.md) for current work.

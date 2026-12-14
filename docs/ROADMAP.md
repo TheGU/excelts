@@ -1,0 +1,52 @@
+# ExcelTS roadmap
+
+Build a maintained TypeScript library that lets applications migrate from ExcelJS incrementally. Target the documented ExcelJS 4.4.0 API where practical. Measure compatibility with real workflows and typed examples. A full drop-in replacement is a long-term goal.
+
+Work top to bottom unless a production use case changes priorities. Record such decisions here. Each box is a testable outcome. Split large boxes into one-session tasks in the handoff. Milestones describe capability, without promising a release date.
+
+## M0 · Establish a working foundation
+
+- [x] Document the architecture, working agreement, roadmap and restart procedure.
+- [ ] Compile a strict TypeScript package from a clean checkout. Verify default and named imports, modern Node require, and the public type declarations.
+- [ ] Exercise sheet naming, keyed columns, sparse rows, A1 addresses and scalar cells through the public API. Check invalid operations leave the model usable.
+- [ ] Export a real multi-sheet XLSX through memory and Node file output. Verify values, types, order, names, widths, text escaping and blank handling with ExcelJS and an independent reader.
+- [ ] Automate repeatable checks and document unsupported behavior. Keep publishing disabled.
+
+**Exit** A new contributor can reproduce the example, tests and compatibility checks from the repo alone. The example opens with both reference readers.
+
+## M1 · Make the compatibility contract explicit
+
+- [ ] Build a workflow matrix in `docs/COMPATIBILITY.md` from public examples and sanitized usage supplied by adopters. For each operation list input, expected behavior, upstream version, test path, support level and intentional differences.
+- [ ] Expand the differential suite with column access, row replacement, ranges, iteration and sheet removal. Start with one workflow per change. Test behavior before adding an API.
+- [ ] Implement common scalar export workflows that the matrix prioritizes. Include limits, mutation semantics and TypeScript usage. Publish a reproducible baseline for time, peak memory and output size on dense and sparse sheets.
+- [ ] Verify browser bundling without Node polyfills, consumer types in a clean project, and supported Node releases from the packed artifact.
+
+**Exit** Every supported workflow has a reproducible test. Known deviations and runtime support are visible to users. Benchmark commands and input sizes are recorded.
+
+## M2 · Styles and richer exports
+
+- [ ] Add number formats and dates with explicit tests for both date systems, the 1900 leap-year boundary and time zones.
+- [ ] Add immutable style records, worksheet dimensions, merged cells and freeze panes in separate changes. Test deduplication and accidental shared mutations.
+- [ ] Define explicit types for formulas with cached values and for hyperlinks. Never infer a formula from a plain string. Document how recalculation works.
+
+**Exit** Representative formatted reports open correctly in independent readers. Check repair warnings and visual layout in Excel or LibreOffice and record the application version used.
+
+## M3 · Bounded XLSX reading
+
+- [ ] Write a threat model and choose maintained ZIP and XML readers. Document limits for compressed and expanded data, entries, depth, relationships, cells, strings and runtime. Enforce limits during processing.
+- [ ] Add bounded input, relationship resolution and typed parse failures. Avoid external resource access. Test malformed or unsupported content with small controlled fixtures.
+- [ ] Support reading the M1 and M2 subsets and compare round trips semantically. Document unknown-part handling and any data-loss risk before enabling editing.
+
+**Exit** Input handling meets documented resource bounds and passes compatibility, negative and fuzz regression suites. Unsupported content has an explicit policy.
+
+## M4 · Scale and broader compatibility
+
+- [ ] Plan streaming around backpressure, cancellation, cleanup and measured peak memory. Validate on large generated workbooks.
+- [ ] Select additional capabilities from the matrix. Consider tables, images, validation, conditional formatting and an optional CSV codec independently.
+- [ ] Test migrations in consenting projects using sanitized fixtures. Record API differences, benchmarks and regressions.
+
+**Exit** Published runtime and memory claims are reproducible and migration examples cover actual adopter needs.
+
+## Release readiness
+
+Before any npm release, confirm package naming and ownership, license and attribution, supported runtimes, security reporting, maintainer responsibilities, changelog, versioning and rollback procedure. Verify the packed artifact, CI, provenance and publishing permissions. Require explicit owner approval to remove the publish guard and release. Reserve 1.0 for a documented compatibility target validated by adopters.
