@@ -1,6 +1,6 @@
 # ExcelTS roadmap
 
-Build a maintained TypeScript library that lets applications migrate from ExcelJS incrementally. Target the documented ExcelJS 4.4.0 API where practical. Measure compatibility with real workflows and typed examples. A full drop-in replacement is a long-term goal.
+Build a maintained TypeScript library that lets applications migrate from ExcelJS incrementally. Target the documented ExcelJS 4.4.0 API where practical. Measure compatibility with real workflows and typed examples. The completion target is every public ExcelJS 4.4.0 feature. Track gaps in [the workflow inventory](FEATURES.md) and [declaration report](API-GAPS.md).
 
 Work top to bottom unless a production use case changes priorities. Record such decisions here. Each box is a testable outcome. Split large boxes into one-session tasks in the handoff. Milestones describe capability, without promising a release date.
 
@@ -44,10 +44,16 @@ Start with the [proposed reader design and acceptance checks](READER.md).
 ## M4 · Scale and broader compatibility
 
 - [ ] Plan streaming around backpressure, cancellation, cleanup and measured peak memory. Validate on large generated workbooks.
-- [ ] Select additional capabilities from the matrix. Consider tables, images, validation, conditional formatting and an optional CSV codec independently.
+- [ ] Complete the outstanding workbook, grid, expression, style, annotation, validation, table, image, CSV, stream and distribution workflows in the feature inventory. Verify the public behavior and declarations of each feature.
 - [ ] Test migrations in consenting projects using sanitized fixtures. Record API differences, benchmarks and regressions.
 
 **Exit** Published runtime and memory claims are reproducible and migration examples cover actual adopter needs.
+
+## Full compatibility gate
+
+- [ ] Eliminate missing public exports and API members. Check overloads, type compatibility and runtime behavior separately.
+- [ ] Run the full public workflow inventory through reference comparisons, packaged consumers, independent readers and supported runtime targets. Reconcile every known deviation. Document any owner-approved exceptions explicitly.
+- [ ] Recheck dependencies, resource limits, unsupported input handling, migration notes and reproducible performance before claiming parity.
 
 ## Release readiness
 

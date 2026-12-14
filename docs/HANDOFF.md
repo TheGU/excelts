@@ -2,16 +2,22 @@
 
 Updated 2026-12-14. M0 through M2 complete. Active milestone [M3, bounded XLSX reading](ROADMAP.md#m3--bounded-xlsx-reading). Follow [AGENTS.md](../AGENTS.md) on resume. Keep routine work local and GitHub Actions manual.
 
+## Full compatibility objective
+
+Mirror all ExcelJS 4.4.0 public features and declarations. Keep each missing or partial workflow visible until behavior, interoperability and types are verified. No release or hosted CI is authorized by this work.
+
 ## Resume here
 
 Read [the proposed reader design](READER.md) and verify the checkout and baseline as described in AGENTS.md. The first concrete task is a tiny archive conformance harness. A successful streaming unzip cannot establish that the archive is complete. The installed fflate 0.8.4 explicitly omits ZIP footer checks. No reader implementation or dependency decision has been made.
 
 | Status               | Owner      | Scope                                                      | Acceptance                                                                                           |
 | -------------------- | ---------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Ready                | ZIP worker | Isolated ZIP candidate probes and small synthetic fixtures | Compare valid, truncated and inconsistent files, byte limits, checksums and cancellation             |
-| Ready                | XML worker | Isolated namespace-aware XML candidate probes              | Compare event semantics, token bounds, DTD rejection and cancellation                                |
+| Active               | ZIP worker | Isolated ZIP candidate probes and small synthetic fixtures | Compare valid, truncated and inconsistent files, byte limits, checksums and cancellation             |
+| Active               | XML worker | Isolated namespace-aware XML candidate probes              | Compare event semantics, token bounds, DTD rejection and cancellation                                |
 | Waiting for evidence | Lead       | Dependency decision, budgets and reader error contract     | Record versions, licensing, maintenance, local measurements and tradeoffs before adding dependencies |
 | Queued               | Lead       | Transactional model loading and interoperability           | Failed reads leave the workbook unchanged. Verify M1 and M2 round trips locally.                     |
+
+The inventory worker owns docs/FEATURES.md, comparing the public README and declarations with the current matrix. Lead owns measurable tracking and adapter integration. Start with isolated experiments in test/probes/ using temporary candidate installs outside the project.
 
 ## Last verified checkpoint
 
@@ -26,3 +32,9 @@ Read [the proposed reader design](READER.md) and verify the checkout and baselin
 - No desktop Excel or real browser checks yet. No adopter data supplied. Use synthetic or approved sanitized fixtures.
 - Writing buffers the archive and blocks during compression. Explicit empty iteration materializes gaps. Merge lookup cost can grow with merge count. The [baseline](BENCHMARKS.md) predates M2.
 - No workbook input is supported yet. Avoid claiming full compatibility or safety for untrusted files.
+
+## Checkpoint
+
+Candidate probes and inventory finished. See READER.md and API-GAPS.md. Lead now owns src/xlsx/reader/ and test/reader.test.mjs. First implement the limit/error contract, strict ZIP extraction and bounded XML events. Acceptance requires negative tests for truncation, size, cancellation and XML rejection. Then wire content types, relationships and transactional model loading. Keep the inventory reproducible from isolated reference packages.
+
+Reader slice ownership: style worker implements src/xlsx/reader/styles.ts and test/read-styles.test.mjs for existing M2 styles. Relationship worker implements src/xlsx/reader/paths.ts and test/paths.test.mjs for internal relationship targets. Lead owns the shared XML contract, budget, loader, adapters and integration. First use tiny fixtures to verify bounds and directory handling, then test real workbook parts.

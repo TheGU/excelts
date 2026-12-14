@@ -46,3 +46,11 @@ Compare namespace-aware streaming XML readers, starting with saxes and sax. Insp
 2. Independently test XML event handling and bounded tokenization. Resolve package parts via content types and relationships, never by assuming the writer’s file layout.
 3. Integrate the selected adapters behind an internal API. Verify resource accounting, rollback and deterministic error categories before adding public loading.
 4. Compare values and formatting in ExcelTS, ExcelJS and openpyxl. Keep unknown content read-only or fail with a clear unsupported-feature error until preservation is implemented. Require explicit decisions for macros, external data, embedded objects and unfamiliar namespaces.
+
+## Local adapter selection, 2026-12-14
+
+The isolated npm audit reported no known advisories for the candidates on the test date. The maintenance dates below refer to npm metadata. They do not certify security.
+
+- **@zip.js/zip.js 2.27.0** (BSD-3-Clause, December 2026) rejected missing footers and wrong CRCs in both stored and deflated samples. fflate 0.8.4 streaming returned the five bytes in all four corrupt cases. Select the native zip.js core reader with strict directory validation, signature and overlap checks, web workers disabled and a bounded writable sink. Its minified reader imports measured 134.8 KiB with esbuild 0.25.12. Load the reader lazily. Keep fflate for the existing deterministic writer.
+- **sax 1.6.1** (BlueOak-1.0.0, July 2026) and saxes 6.0.0 (ISC, May 2022) handled namespaces, rejected mismatched tags and stopped at the throwing DTD and cancellation callbacks. With 4 KiB input chunks, sax emitted an 80 KiB text node in two parts of 69,632 and 12,288 characters. saxes emitted one 81,920-character token. Select sax in strict namespace and XML entity mode for earlier text delivery and more recent maintenance. The isolated minified bundles measured 21.6 and 27.5 KiB respectively. Bound input size and decoded output independently of the parser's internal buffers.
+- Reproduce with `npm install --prefix "$prefix" --ignore-scripts @zip.js/zip.js@2.27.0 sax@1.6.1 saxes@6.0.0` in a separate directory, then run `node test/probes/zip.mjs "$prefix"` and `node test/probes/xml.mjs "$prefix"`. The ZIP probe checks a two-byte budget and cancellation before extraction. It does not measure hard memory ceilings or mid-inflate termination.
