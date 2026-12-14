@@ -3,6 +3,7 @@ import { Worksheet } from './core/worksheet.js';
 import { writeXlsx } from './xlsx/write.js';
 
 export class Workbook {
+  readonly properties = { date1904: false };
   // Map insertion order tracks tabs independently of reusable numeric IDs.
   readonly #sheets = new Map<number, Worksheet>();
 
@@ -44,7 +45,9 @@ export class Workbook {
   }
 
   readonly xlsx = {
-    writeBuffer: async (): Promise<Uint8Array> => writeXlsx(this.worksheets),
-    writeFile: async (path: string): Promise<void> => saveFile(path, writeXlsx(this.worksheets)),
+    writeBuffer: async (): Promise<Uint8Array> =>
+      writeXlsx(this.worksheets, this.properties.date1904),
+    writeFile: async (path: string): Promise<void> =>
+      saveFile(path, writeXlsx(this.worksheets, this.properties.date1904)),
   };
 }

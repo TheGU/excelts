@@ -33,5 +33,8 @@ book.eachSheet((tab, id) => {
 });
 // @ts-expect-error Widths are numeric.
 column.width = '20';
-// @ts-expect-error Row replacement accepts only supported scalar values.
+book.properties.date1904 = true;
+row.getCell(1).numFmt = 'yyyy-mm-dd';
 row.values = [new Date()];
+// @ts-expect-error Format codes must be text.
+row.getCell(1).numFmt = 3;

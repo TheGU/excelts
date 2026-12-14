@@ -115,6 +115,11 @@ export class Worksheet {
     return this.getRow(address).getCell(column);
   }
 
+  /** @internal Includes blank entries with formatting, without filling gaps. */
+  allocatedRows(): Row[] {
+    return [...this.#rows.values()].sort((a, b) => a.number - b.number);
+  }
+
   eachRow(visit: RowVisitor): void;
   eachRow(options: { includeEmpty?: boolean }, visit: RowVisitor): void;
   eachRow(options: { includeEmpty?: boolean } | RowVisitor, callback?: RowVisitor): void {
@@ -124,7 +129,7 @@ export class Worksheet {
       for (let row = 1; row <= last; row++) visit(this.getRow(row), row);
       return;
     }
-    const rows = [...this.#rows.values()].sort((a, b) => a.number - b.number);
+    const rows = this.allocatedRows();
     for (const row of rows) {
       if (row.hasValues) visit(row, row.number);
     }

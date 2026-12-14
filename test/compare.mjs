@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { Workbook } from 'excelts';
-import { editedReport, report, snapshot } from './fixture.mjs';
+import { datedReport, editedReport, report, snapshot } from './fixture.mjs';
 
 const prefix = process.argv[2];
 if (!prefix) throw new Error('Usage: node test/compare.mjs <isolated npm prefix>');
@@ -55,3 +55,18 @@ assert.deepEqual(snapshot(loaded), snapshot(original));
 assert.equal(loaded.getWorksheet('Edited').getColumn(1).width, 23);
 assert.equal(loaded.getWorksheet('Edited').getColumn(2).width, 14);
 console.log('ExcelJS column, range, replacement, iteration and removal workflows match');
+
+for (const use1904 of [false, true]) {
+  const book = datedReport(Workbook, use1904);
+  const reference = datedReport(ExcelJS.Workbook, use1904);
+  const read = await new ExcelJS.Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.equal(Boolean(read.properties.date1904), use1904);
+  assert.deepEqual(snapshot(read), snapshot(reference));
+  for (const address of ['A1', 'B1', 'C1']) {
+    assert.equal(
+      read.getWorksheet().getCell(address).numFmt,
+      reference.getWorksheet().getCell(address).numFmt,
+    );
+  }
+}
+console.log('ExcelJS date systems and formats match for modern dates');

@@ -45,3 +45,14 @@ export function editedReport(Workbook) {
   book.addWorksheet().addRow(['Last']);
   return book;
 }
+
+export function datedReport(Workbook, date1904) {
+  const book = new Workbook();
+  book.properties.date1904 = date1904;
+  const sheet = book.addWorksheet('Dates');
+  sheet.addRow([new Date('2024-02-29T12:34:56.000Z'), 0.25, 42]);
+  sheet.getCell('A1').numFmt = 'yyyy-mm-dd hh:mm:ss';
+  sheet.getCell('B1').numFmt = '0.00%';
+  sheet.getCell('C1').numFmt = '0.00 "kg"';
+  return book;
+}

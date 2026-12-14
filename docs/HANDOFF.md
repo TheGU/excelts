@@ -2,18 +2,17 @@
 
 Updated 2026-12-14. M0 and M1 complete. Next milestone [M2, styles and richer exports](ROADMAP.md#m2--styles-and-richer-exports). Follow [AGENTS.md](../AGENTS.md) on resume. No hosted runs, publishing or destructive operations are needed.
 
-## Resume here
+## M2 work in progress
 
-Start by checking Git and running `npm run check` locally. The first M2 task is to establish date behavior before changing the public type. Compare serials for 1900-02-28 and 1900-03-01, a modern UTC timestamp with fractional days, and 1904-01-01 in both systems. Document differences between ExcelJS 4.4.0 and Excel's fictitious 1900-02-29. Decide how to represent the missing day explicitly.
+Dates and number formats passed local verification with ExcelJS and openpyxl. The date tests passed with TZ=UTC and TZ=Asia/Bangkok. ExcelTS writes serials 59 and 61 for February 28 and March 1, 1900. ExcelJS writes 60 and 61. Numeric 60 is available explicitly.
 
-| Status             | Owner            | Scope                                                                                     | Acceptance                                                                         |
-| ------------------ | ---------------- | ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| Ready              | Reference worker | Date examples in a dedicated test fixture                                                 | Observed serials and expected results in UTC and a second time zone                |
-| Ready              | Format worker    | Isolated tests for built-in and custom number formats                                     | Identify the minimum XML parts, indices and relationships for independent readback |
-| Waiting for probes | Lead             | Decide the date contract, then integrate cell types, workbook properties and XLSX writing | Local suite, ExcelJS comparison, openpyxl readback and type checks                 |
-| Queued             | Lead             | Remaining M2 tasks in roadmap order                                                       | Update this table before assigning the next independent tasks                      |
-
-The lead records task status here. No active worker is required to resume. Reconcile partial changes with tests before reassigning a task. Use lower-cost workers for bounded assignments and keep integration review centralized.
+| Status              | Owner            | Files                                                  | Acceptance                                                                         |
+| ------------------- | ---------------- | ------------------------------------------------------ | ---------------------------------------------------------------------------------- |
+| Active              | Lead             | core/style.ts, cell.ts, xlsx/styles.ts and style tests | Immutable font, fill, alignment and number format records, deduplicated per export |
+| Active              | Reference worker | core/range.ts and test/range.test.mjs                  | Validated A1 rectangles and intersection helpers for dimensions and merges         |
+| Active              | Format worker    | core/views.ts and test/views.test.mjs                  | Validate immutable freeze pane settings and correct top-left cell                  |
+| Waiting for helpers | Lead             | worksheet, row, XLSX integration                       | Test bounds, merged cells and frozen panes. Verify each step before committing     |
+| Queued              | Lead             | Formula and hyperlink records, reader checks           | Explicit cached results and links, visual and independent checks                   |
 
 ## Last verified checkpoint
 

@@ -139,7 +139,7 @@ test('invalid data cannot partially attach rows or replace good values', () => {
     NaN,
     Infinity,
     { formula: '1+1' },
-    new Date(),
+    new Date(NaN),
     'a'.repeat(32768),
     '\ud800',
   ]) {

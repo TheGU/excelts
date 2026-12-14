@@ -1,5 +1,6 @@
 """Run from the repository root after npm run build, using openpyxl 3.1.5."""
 
+from datetime import datetime
 from pathlib import Path
 from subprocess import run
 from tempfile import TemporaryDirectory
@@ -16,8 +17,11 @@ with TemporaryDirectory() as directory:
             "-e",
             """
             import { Workbook } from 'excelts';
-            import { report, editedReport } from './test/fixture.mjs';
+            import { datedReport, report, editedReport } from './test/fixture.mjs';
             await report(Workbook).xlsx.writeFile(process.argv[1]);
+            for (const mode of [true,false]) {
+              await datedReport(Workbook, mode).xlsx.writeFile(process.argv[1] + mode);
+            }
             await editedReport(Workbook).xlsx.writeFile(process.argv[2]);
             """,
             str(target),
@@ -49,5 +53,14 @@ with TemporaryDirectory() as directory:
     assert sheet["A5"].value is False and sheet["C5"].value == 5
     assert book["sheet1"]["A1"].value == "Last"
     book.close()
+
+    for mode, year in [("true", 1904), ("false", 1899)]:
+        with open(str(target) + mode, "rb") as stream:
+            dates = load_workbook(stream)
+            assert dates.epoch.year == year
+            assert dates.active["A1"].value == datetime(2024, 2, 29, 12, 34, 56)
+            assert dates.active["B1"].number_format == "0.00%"
+            assert dates.active["C1"].number_format == '0.00 "kg"'
+            dates.close()
 
 print("openpyxl XLSX readback passed")

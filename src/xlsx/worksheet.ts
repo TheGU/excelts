@@ -3,20 +3,28 @@ import type { Worksheet } from '../core/worksheet.js';
 import { declaration, spreadsheet } from './xml.js';
 import type { SharedStrings } from './shared-strings.js';
 
-function cellXml({ address, value }: Cell, strings: SharedStrings): string {
-  switch (typeof value) {
-    case 'string':
-      return `<c r="${address}" t="s"><v>${strings.indexOf(value)}</v></c>`;
-    case 'boolean':
-      return `<c r="${address}" t="b"><v>${value ? 1 : 0}</v></c>`;
-    case 'number':
-      return `<c r="${address}"><v>${value}</v></c>`;
-    default:
-      return '';
-  }
+import type { Styles } from './styles.js';
+import { dateSerial } from './date.js';
+
+interface ExportContext {
+  strings: SharedStrings;
+  styles: Styles;
+  date1904: boolean;
 }
 
-export function worksheetXml(sheet: Worksheet, strings: SharedStrings): string {
+function cellXml(
+  { address, value, numFmt }: Cell,
+  { strings, styles, date1904 }: ExportContext,
+): string {
+  const index = styles.indexOf(numFmt ?? (value instanceof Date ? 'mm-dd-yy' : undefined));
+  const attrs = `r="${address}"` + (index ? ` s="${index}"` : '');
+  if (value === null) return index ? `<c ${attrs}/>` : '';
+  if (typeof value === 'string') return `<c ${attrs} t="s"><v>${strings.indexOf(value)}</v></c>`;
+  if (typeof value === 'boolean') return `<c ${attrs} t="b"><v>${value ? 1 : 0}</v></c>`;
+  return `<c ${attrs}><v>${value instanceof Date ? dateSerial(value, date1904) : value}</v></c>`;
+}
+
+export function worksheetXml(sheet: Worksheet, context: ExportContext): string {
   const xml = [declaration, `<worksheet xmlns="${spreadsheet}">`];
   const columns: string[] = [];
   sheet.columns.forEach(({ width }, index) => {
@@ -27,11 +35,13 @@ export function worksheetXml(sheet: Worksheet, strings: SharedStrings): string {
   });
   if (columns.length) xml.push('<cols>', columns.join(''), '</cols>');
   xml.push('<sheetData>');
-  sheet.eachRow((row, number) => {
-    xml.push(`<row r="${number}">`);
-    row.eachCell((cell) => xml.push(cellXml(cell, strings)));
-    xml.push('</row>');
-  });
+  for (const row of sheet.allocatedRows()) {
+    const cells = row
+      .allocatedCells()
+      .map((cell) => cellXml(cell, context))
+      .join('');
+    if (cells) xml.push(`<row r="${row.number}">${cells}</row>`);
+  }
   xml.push('</sheetData></worksheet>');
   return xml.join('');
 }

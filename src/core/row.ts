@@ -61,6 +61,11 @@ export class Row {
     return this.#cells.get(column);
   }
 
+  /** @internal Includes blank entries with formatting, without filling gaps. */
+  allocatedCells(): Cell[] {
+    return [...this.#cells.values()].sort((a, b) => a.col - b.col);
+  }
+
   eachCell(visit: CellVisitor): void;
   eachCell(options: { includeEmpty?: boolean }, visit: CellVisitor): void;
   eachCell(options: { includeEmpty?: boolean } | CellVisitor, callback?: CellVisitor): void {
@@ -70,7 +75,7 @@ export class Row {
       for (let col = 1; col <= last; col++) visit(this.getCell(col), col);
       return;
     }
-    const cells = [...this.#cells.values()].sort((a, b) => a.col - b.col);
+    const cells = this.allocatedCells();
     for (const cell of cells) {
       if (cell.value !== null) visit(cell, cell.col);
     }

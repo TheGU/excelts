@@ -25,7 +25,7 @@ Work top to bottom unless a production use case changes priorities. Record such 
 
 ## M2 · Styles and richer exports
 
-- [ ] Add number formats and dates with explicit tests for both date systems, the 1900 leap-year boundary and time zones.
+- [x] Add number formats and dates with explicit tests for both date systems, the 1900 leap-year boundary and time zones.
 - [ ] Add immutable style records, worksheet dimensions, merged cells and freeze panes in separate changes. Test deduplication and accidental shared mutations.
 - [ ] Define explicit types for formulas with cached values and for hyperlinks. Never infer a formula from a plain string. Document how recalculation works.
 
