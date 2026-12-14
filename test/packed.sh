@@ -1,0 +1,44 @@
+#!/bin/sh
+# Run from the repository root with esbuild on PATH and optional extra Node binaries.
+set -eu
+root=$PWD
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+npm run build
+archive=$(npm pack --silent --ignore-scripts --pack-destination "$work")
+cp test/types.ts "$work/consumer.mts"
+cd "$work"
+npm install --ignore-scripts --no-audit --no-fund --offline "./$archive"
+"$root/node_modules/.bin/tsc" --strict --target es2022 --module nodenext --noEmit consumer.mts
+cat > smoke.mjs <<'JS'
+import { strict as assert } from 'node:assert';
+import { createRequire } from 'node:module';
+import ExcelTS, { Workbook } from 'excelts';
+assert.equal(Workbook, ExcelTS.Workbook);
+assert.equal(Workbook, createRequire(import.meta.url)('excelts').Workbook);
+const book = new Workbook();
+const sheet = book.addWorksheet();
+sheet.getColumn('B').width = 14;
+sheet.getRow(1).values = [0, false, 'data'];
+const bytes = await book.xlsx.writeBuffer();
+assert.deepEqual([...bytes.slice(0,4)], [80,75,3,4]);
+console.log('Packed consumer passed on', process.version);
+JS
+for runtime in node "$@"; do
+  "$runtime" smoke.mjs
+done
+
+# Execute the browser target in a JS context with Web APIs and no Node globals.
+esbuild excelts --bundle --platform=browser --format=iife --global-name=ExcelTS --outfile=browser.js
+node --input-type=module <<'JS'
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+const browser = {TextEncoder, TextDecoder};
+runInNewContext(readFileSync('browser.js', 'utf8'), browser);
+const book = new browser.ExcelTS.Workbook();
+book.addWorksheet().addRow(['browser']);
+assert.deepEqual([...(await book.xlsx.writeBuffer()).slice(0,4)], [80,75,3,4]);
+await assert.rejects(book.xlsx.writeFile('unused.xlsx'), /requires Node/);
+console.log('Browser bundle passed without Node globals');
+JS

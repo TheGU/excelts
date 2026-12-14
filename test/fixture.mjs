@@ -26,3 +26,22 @@ export function snapshot(book) {
     return { name: sheet.name, id: sheet.id, rows };
   });
 }
+
+// Reuse the first ID without moving the replacement to the first tab.
+export function editedReport(Workbook) {
+  const book = new Workbook();
+  book.addWorksheet('Removed');
+  const sheet = book.addWorksheet('Edited');
+  sheet.columns = [
+    { key: 'name', header: 'Name', width: 11 },
+    { key: 'A', header: 'Score', width: 16 },
+  ];
+  sheet.getCell('A1').value = 'Edited name';
+  sheet.getColumn('name').width = 23;
+  sheet.getColumn('A').width = 14;
+  sheet.addRow(['old', 1, 2]).values = { name: 'Ada', A: 0 };
+  sheet.getRows(4, 2)[1].values = [, false, , 5, null];
+  book.removeWorksheet('Removed');
+  book.addWorksheet().addRow(['Last']);
+  return book;
+}

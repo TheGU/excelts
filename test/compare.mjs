@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { Workbook } from 'excelts';
-import { report, snapshot } from './fixture.mjs';
+import { editedReport, report, snapshot } from './fixture.mjs';
 
 const prefix = process.argv[2];
 if (!prefix) throw new Error('Usage: node test/compare.mjs <isolated npm prefix>');
@@ -23,3 +23,35 @@ for (const col of [1, 2]) {
   );
 }
 console.log('ExcelJS 4.4.0 model and XLSX readback match');
+
+function describeEdits(book) {
+  const sheet = book.getWorksheet('Edited');
+  const tabs = [];
+  book.eachSheet((tab, id) => tabs.push([tab.name, id]));
+  const rows = [];
+  sheet.eachRow({ includeEmpty: true }, (row, number) => {
+    const cells = [];
+    row.eachCell({ includeEmpty: true }, (cell, col) => cells.push([col, cell.value]));
+    rows.push([number, row.cellCount, row.actualCellCount, cells]);
+  });
+  return {
+    firstById: book.getWorksheet().name,
+    tabs,
+    rows,
+    populated: sheet.actualRowCount,
+    columns: [1, 'A', 'B', 'name'].map((key) => {
+      const col = sheet.getColumn(key);
+      return [col.number, col.letter, col.key, col.width];
+    }),
+  };
+}
+
+const edited = editedReport(Workbook);
+const original = editedReport(ExcelJS.Workbook);
+assert.deepEqual(describeEdits(edited), describeEdits(original));
+const loaded = new ExcelJS.Workbook();
+await loaded.xlsx.load(await edited.xlsx.writeBuffer());
+assert.deepEqual(snapshot(loaded), snapshot(original));
+assert.equal(loaded.getWorksheet('Edited').getColumn(1).width, 23);
+assert.equal(loaded.getWorksheet('Edited').getColumn(2).width, 14);
+console.log('ExcelJS column, range, replacement, iteration and removal workflows match');

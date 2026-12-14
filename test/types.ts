@@ -16,3 +16,22 @@ sheet.getCell('A1').value = { formula: '1+1' };
 // @ts-expect-error The lookup can miss.
 const missing: Worksheet = book.getWorksheet('missing');
 void missing;
+
+const column: import('excelts').Column = sheet.getColumn('id');
+column.width = 20;
+row.values = { id: 3 };
+sheet.getRows(1, 2)?.forEach((r) =>
+  r.eachCell({ includeEmpty: true }, (cell, col) => {
+    if (col === 1) cell.value = 4;
+  }),
+);
+sheet.eachRow({ includeEmpty: true }, (r, n) => {
+  if (n === 1) r.findCell(1);
+});
+book.eachSheet((tab, id) => {
+  if (tab.name === 'Users') book.removeWorksheet(id);
+});
+// @ts-expect-error Widths are numeric.
+column.width = '20';
+// @ts-expect-error Row replacement accepts only supported scalar values.
+row.values = [new Date()];

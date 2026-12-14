@@ -1,17 +1,14 @@
-import { checkColumn, checkRow, MAX_COLUMNS, parseAddress } from './address.js';
-import { checkText, type Cell } from './cell.js';
+import { checkColumn, checkRow, columnNumber, MAX_COLUMNS, parseAddress } from './address.js';
+import type { Cell } from './cell.js';
+import { Column, type ColumnDefinition } from './column.js';
 import { Row, type RowValues } from './row.js';
 
-export interface ColumnDefinition {
-  readonly key?: string;
-  readonly header?: string;
-  readonly width?: number;
-}
+type RowVisitor = (row: Row, number: number) => void;
 
 export class Worksheet {
   readonly #rows = new Map<number, Row>();
   readonly #keys = new Map<string, number>();
-  #columns: readonly ColumnDefinition[] = Object.freeze([]);
+  #columns: Column[] = [];
   #lastRow = 0;
 
   constructor(
@@ -33,30 +30,32 @@ export class Worksheet {
     Object.freeze(this);
   }
 
-  get columns(): readonly ColumnDefinition[] {
-    return this.#columns;
+  get columns(): readonly Column[] {
+    return this.#columns.slice();
+  }
+
+  getColumn(column: number | string): Column {
+    const number =
+      typeof column === 'number' ? column : (this.#keys.get(column) ?? columnNumber(column));
+    checkColumn(number);
+    while (this.#columns.length < number) this.#columns.push(new Column(this.#columns.length + 1));
+    return this.#columns[number - 1]!;
   }
 
   set columns(definitions: readonly ColumnDefinition[]) {
     if (definitions.length > MAX_COLUMNS) throw new RangeError('Too many columns');
     const keys = new Map<string, number>();
-    const columns = definitions.map((definition, index) => {
-      const column = Object.freeze({ ...definition });
-      const { key, header, width } = column;
-      if (key !== undefined) {
-        if (typeof key !== 'string' || !key || keys.has(key))
-          throw new RangeError('Invalid or duplicate column key');
-        keys.set(key, index + 1);
+    const columns = Array.from(definitions, (definition, index) => {
+      const column = new Column(index + 1, definition);
+      if (column.key !== undefined) {
+        if (keys.has(column.key)) throw new RangeError('Duplicate column key');
+        keys.set(column.key, column.number);
       }
-      if (width !== undefined && (!Number.isFinite(width) || width <= 0 || width > 255)) {
-        throw new RangeError('Column width must be greater than 0 and at most 255');
-      }
-      if (header !== undefined) checkText(header);
       return column;
     });
 
     // Existing rows resolve keys through this same map, even after reconfiguration.
-    this.#columns = Object.freeze(columns);
+    this.#columns = columns;
     this.#keys.clear();
     for (const [key, col] of keys) this.#keys.set(key, col);
     columns.forEach(({ header }, index) => {
@@ -66,6 +65,20 @@ export class Worksheet {
 
   get rowCount(): number {
     return this.#lastRow;
+  }
+
+  get actualRowCount(): number {
+    let count = 0;
+    for (const row of this.#rows.values()) if (row.hasValues) count++;
+    return count;
+  }
+
+  getRows(start: number, length: number): Row[] | undefined {
+    checkRow(start);
+    if (!Number.isInteger(length)) throw new RangeError('Row count must be an integer');
+    if (length < 1) return undefined;
+    checkRow(start + length - 1);
+    return Array.from({ length }, (_, index) => this.getRow(start + index));
   }
 
   findRow(row: number): Row | undefined {
@@ -102,7 +115,15 @@ export class Worksheet {
     return this.getRow(address).getCell(column);
   }
 
-  eachRow(visit: (row: Row, number: number) => void): void {
+  eachRow(visit: RowVisitor): void;
+  eachRow(options: { includeEmpty?: boolean }, visit: RowVisitor): void;
+  eachRow(options: { includeEmpty?: boolean } | RowVisitor, callback?: RowVisitor): void {
+    const visit = typeof options === 'function' ? options : callback!;
+    if (typeof options !== 'function' && options.includeEmpty) {
+      const last = this.rowCount;
+      for (let row = 1; row <= last; row++) visit(this.getRow(row), row);
+      return;
+    }
     const rows = [...this.#rows.values()].sort((a, b) => a.number - b.number);
     for (const row of rows) {
       if (row.hasValues) visit(row, row.number);

@@ -4,8 +4,10 @@ import { Cell, type CellValue } from './cell.js';
 export type RowValues =
   readonly (CellValue | undefined)[] | Readonly<Record<string, CellValue | undefined>>;
 
+type CellVisitor = (cell: Cell, column: number) => void;
+
 export class Row {
-  readonly #cells = new Map<number, Cell>();
+  #cells = new Map<number, Cell>();
   readonly #keys: ReadonlyMap<string, number>;
 
   constructor(
@@ -37,7 +39,37 @@ export class Row {
     return false;
   }
 
-  eachCell(visit: (cell: Cell, column: number) => void): void {
+  set values(values: RowValues) {
+    const replacement = new Row(this.number, this.#keys, values);
+    this.#cells = replacement.#cells;
+  }
+
+  get cellCount(): number {
+    let last = 0;
+    for (const col of this.#cells.keys()) last = Math.max(last, col);
+    return last;
+  }
+
+  get actualCellCount(): number {
+    let count = 0;
+    for (const cell of this.#cells.values()) if (cell.value !== null) count++;
+    return count;
+  }
+
+  findCell(column: number): Cell | undefined {
+    checkColumn(column);
+    return this.#cells.get(column);
+  }
+
+  eachCell(visit: CellVisitor): void;
+  eachCell(options: { includeEmpty?: boolean }, visit: CellVisitor): void;
+  eachCell(options: { includeEmpty?: boolean } | CellVisitor, callback?: CellVisitor): void {
+    const visit = typeof options === 'function' ? options : callback!;
+    if (typeof options !== 'function' && options.includeEmpty) {
+      const last = this.cellCount;
+      for (let col = 1; col <= last; col++) visit(this.getCell(col), col);
+      return;
+    }
     const cells = [...this.#cells.values()].sort((a, b) => a.col - b.col);
     for (const cell of cells) {
       if (cell.value !== null) visit(cell, cell.col);
