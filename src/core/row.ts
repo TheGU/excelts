@@ -7,6 +7,16 @@ export type RowValues =
 type CellVisitor = (cell: Cell, column: number) => void;
 
 export class Row {
+  #height: number | undefined;
+  get height(): number | undefined {
+    return this.#height;
+  }
+  set height(value: number | undefined) {
+    if (value !== undefined && (!Number.isFinite(value) || value <= 0 || value > 409))
+      throw new RangeError('Row height must be positive and at most 409 points');
+    this.#height = value;
+  }
+
   #cells = new Map<number, Cell>();
   readonly #keys: ReadonlyMap<string, number>;
 

@@ -26,6 +26,7 @@ function cellXml(
 
 export function worksheetXml(sheet: Worksheet, context: ExportContext): string {
   const xml = [declaration, `<worksheet xmlns="${spreadsheet}">`];
+  xml.push(`<dimension ref="${sheet.dimensions.range}"/>`);
   const columns: string[] = [];
   sheet.columns.forEach(({ width }, index) => {
     if (width !== undefined) {
@@ -40,7 +41,8 @@ export function worksheetXml(sheet: Worksheet, context: ExportContext): string {
       .allocatedCells()
       .map((cell) => cellXml(cell, context))
       .join('');
-    if (cells) xml.push(`<row r="${row.number}">${cells}</row>`);
+    const height = row.height === undefined ? '' : ` ht="${row.height}" customHeight="1"`;
+    if (cells || height) xml.push(`<row r="${row.number}"${height}>${cells}</row>`);
   }
   xml.push('</sheetData></worksheet>');
   return xml.join('');

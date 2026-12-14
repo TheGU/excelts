@@ -1,3 +1,4 @@
+import { Range } from './range.js';
 import { checkColumn, checkRow, columnNumber, MAX_COLUMNS, parseAddress } from './address.js';
 import type { Cell } from './cell.js';
 import { Column, type ColumnDefinition } from './column.js';
@@ -61,6 +62,23 @@ export class Worksheet {
     columns.forEach(({ header }, index) => {
       if (header !== undefined) this.getCell(1, index + 1).value = header;
     });
+  }
+
+  get dimensions(): Range {
+    let top = Infinity,
+      left = Infinity,
+      bottom = 0,
+      right = 0;
+    for (const row of this.#rows.values()) {
+      for (const cell of row.allocatedCells()) {
+        if (!cell.used) continue;
+        top = Math.min(top, cell.row);
+        left = Math.min(left, cell.col);
+        bottom = Math.max(bottom, cell.row);
+        right = Math.max(right, cell.col);
+      }
+    }
+    return bottom ? new Range(top, left, bottom, right) : new Range(1, 1, 1, 1);
   }
 
   get rowCount(): number {

@@ -6,13 +6,13 @@ Updated 2026-12-14. M0 and M1 complete. Next milestone [M2, styles and richer ex
 
 Dates and number formats passed local verification with ExcelJS and openpyxl. The date tests passed with TZ=UTC and TZ=Asia/Bangkok. ExcelTS writes serials 59 and 61 for February 28 and March 1, 1900. ExcelJS writes 60 and 61. Numeric 60 is available explicitly.
 
-| Status              | Owner            | Files                                                  | Acceptance                                                                         |
-| ------------------- | ---------------- | ------------------------------------------------------ | ---------------------------------------------------------------------------------- |
-| Active              | Lead             | core/style.ts, cell.ts, xlsx/styles.ts and style tests | Immutable font, fill, alignment and number format records, deduplicated per export |
-| Active              | Reference worker | core/range.ts and test/range.test.mjs                  | Validated A1 rectangles and intersection helpers for dimensions and merges         |
-| Active              | Format worker    | core/views.ts and test/views.test.mjs                  | Validate immutable freeze pane settings and correct top-left cell                  |
-| Waiting for helpers | Lead             | worksheet, row, XLSX integration                       | Test bounds, merged cells and frozen panes. Verify each step before committing     |
-| Queued              | Lead             | Formula and hyperlink records, reader checks           | Explicit cached results and links, visual and independent checks                   |
+| Status      | Owner            | Files                                                  | Acceptance                                                                         |
+| ----------- | ---------------- | ------------------------------------------------------ | ---------------------------------------------------------------------------------- |
+| Active      | Lead             | core/style.ts, cell.ts, xlsx/styles.ts and style tests | Immutable font, fill, alignment and number format records, deduplicated per export |
+| Active      | Reference worker | core/range.ts and test/range.test.mjs                  | Validated A1 rectangles and intersection helpers for dimensions and merges         |
+| Active      | Format worker    | core/views.ts and test/views.test.mjs                  | Validate immutable freeze pane settings and correct top-left cell                  |
+| Integrating | Lead             | worksheet, row, XLSX integration                       | Test bounds, merged cells and frozen panes. Verify each step before committing     |
+| Queued      | Lead             | Formula and hyperlink records, reader checks           | Explicit cached results and links, visual and independent checks                   |
 
 ## Last verified checkpoint
 

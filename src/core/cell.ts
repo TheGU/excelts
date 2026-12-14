@@ -14,6 +14,12 @@ export class Cell {
   #value: CellValue = null;
   #style = defaultStyle;
 
+  /** @internal */
+  get used(): boolean {
+    const { numFmt, font, fill, alignment } = this.#style;
+    return this.#value !== null || Boolean(numFmt || font || fill || alignment);
+  }
+
   get style(): CellStyle {
     return this.#style;
   }
