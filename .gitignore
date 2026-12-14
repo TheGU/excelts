@@ -6,3 +6,4 @@ coverage/
 .DS_Store
 /example.mjs
 /users.xlsx
+/orders.xlsx

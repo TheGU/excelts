@@ -1,6 +1,6 @@
 # ExcelTS
 
-ExcelTS is an early TypeScript implementation of common [ExcelJS](https://github.com/exceljs/exceljs) workflows. It currently creates small XLSX reports in memory. The package is private in `package.json` to prevent accidental publication.
+ExcelTS is an early TypeScript implementation of common [ExcelJS](https://github.com/exceljs/exceljs) workflows. It creates formatted XLSX reports in memory. The package is private in `package.json` to prevent accidental publication.
 
 ## Try it locally
 
@@ -26,17 +26,40 @@ Named imports (`import { Workbook } from 'excelts'`) and modern Node `require('e
 
 ## Current scope
 
-| Area        | Behavior                                                                                                                                                                                          |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Workbook    | Add, remove and iterate sheets. Look up by ID or exact name. Names are unique ignoring case. Invalid names and names over 31 UTF-16 code units are rejected.                                      |
-| Worksheet   | Look up columns by key, letter or number and edit widths. Add or replace rows by object or array. Access row ranges with `getRows`. Get cells by A1 address or one-based row and column.          |
-| Values      | Strings, finite numbers, booleans and null. Empty text is distinct from a blank cell. Strings beginning with `=` stay text. Excel may round long numbers, so use text for long identifiers.       |
-| Sparse data | Arrays with a hole at index zero use one-based indexes. Rows return one-based sparse values. Iteration visits populated entries in coordinate order. Passing `{ includeEmpty: true }` fills gaps. |
-| Output      | Buffered XLSX with shared strings and multiple sheets. Writing requires at least one sheet. XML generation and ZIP compression occupy the calling thread.                                         |
+| Area        | Behavior                                                                                                                                                                                                                                    |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Workbook    | Add, remove and iterate sheets. Look up by ID or exact name. Names are unique ignoring case. Invalid names and names over 31 UTF-16 code units are rejected.                                                                                |
+| Worksheet   | Look up columns by key, letter or number and edit widths. Add or replace rows by object or array. Access row ranges with `getRows`. Get cells by A1 address or one-based row and column.                                                    |
+| Values      | Strings, finite numbers, booleans, dates, explicit formula and hyperlink objects, and null. Empty text is distinct from a blank cell. Strings beginning with `=` stay text. Excel may round long numbers, so use text for long identifiers. |
+| Sparse data | Arrays with a hole at index zero use one-based indexes. Rows return one-based sparse values. Iteration visits populated entries in coordinate order. Passing `{ includeEmpty: true }` fills gaps.                                           |
+| Output      | Buffered XLSX with shared strings and multiple sheets. Writing requires at least one sheet. XML generation and ZIP compression occupy the calling thread.                                                                                   |
 
-This subset does not support loading files, styles, dates, formulas, CSV, streaming or the full ExcelJS API. The browser bundle passed a local VM check. Browser applications remain untested. The built-in file adapter targets Node. Reader behavior can differ for control characters encoded with OOXML escapes.
+This subset does not support loading files, CSV, streaming or the full ExcelJS API. The browser bundle passed a local VM check. Browser applications remain untested. The built-in file adapter targets Node. Reader behavior can differ for control characters encoded with OOXML escapes.
 
 See the [compatibility matrix](docs/COMPATIBILITY.md) for examples, differences from ExcelJS 4.4.0 and reproducible checks. [Benchmarks](docs/BENCHMARKS.md) cover both dense and sparse exports.
+
+## Formatted reports
+
+The [orders example](examples/report.mjs) uses a merged title, custom row heights, a frozen header, dates, currency, cached totals and a link. After building, generate it from the repository root with the following command.
+
+```sh
+node --input-type=module -e "import {orderReport} from './examples/report.mjs'; await orderReport().xlsx.writeFile('orders.xlsx')"
+```
+
+```js
+sheet.views = [{ state: 'frozen', ySplit: 1 }];
+sheet.getCell('A1').font = { bold: true, color: { argb: 'FF173449' } };
+sheet.getCell('B2').value = new Date('2026-12-14T10:30:00Z');
+sheet.getCell('B2').numFmt = 'yyyy-mm-dd hh:mm';
+sheet.getCell('C2').value = { formula: 'SUM(2,3)', result: 5 };
+sheet.getCell('D2').value = { text: 'Project', hyperlink: 'https://github.com/TheGU/excelts' };
+```
+
+- Assign complete style objects or replace individual properties. Stored styles are immutable. Supported options include font, solid pattern fill, basic alignment and number format.
+- Dates use the UTC instant. Set `book.properties.date1904 = true` for a 1904 workbook. In the 1900 system, February 28 maps to 59 and March 1 maps to 61. Use a numeric value of 60 with a date format for Excel’s fictitious leap day.
+- Only use trusted input in formula objects. Omit the leading equals sign. ExcelTS writes an optional cached result and requests recalculation on open. It does not evaluate formulas or update the cache when inputs change. Readers without calculation support depend on that cache.
+- Explicit hyperlinks accept HTTP, HTTPS and mailto destinations. A plain string never creates a formula or a hyperlink.
+- Merge with `sheet.mergeCells('A1:C1')`. The top-left cell owns the value and style. Merges that would discard data or formatting are rejected. Use `sheet.unMergeCells('A1')` before replacing a merged row.
 
 ## Contributing and resuming
 

@@ -30,6 +30,16 @@ ExcelJS 4.4.0 distinguishes tab order from numeric identity. An insertion-ordere
 
 Replacing `row.values` validates a detached row first, then swaps its cell map. ExcelJS also detaches old cells. This trades temporary memory during replacement for atomic validation. Default iteration remains sparse. Explicit `includeEmpty` snapshots the last coordinate and materializes gaps to match ExcelJS.
 
+## Formatting and expressions · 2026-12-14
+
+A cell owns a frozen style snapshot. The XLSX writer builds fresh font, fill, format and shared-string tables per export. Canonically ordered XML records serve as deduplication keys. The codec traverses allocated entries so styled blanks and custom row heights survive even though public iteration normally skips empty data.
+
+Use UTC milliseconds for dates. ExcelJS 4.4.0 encodes February 28, 1900 as serial 60. Excel reserves that number for a fictitious leap day. The writer maps real dates to serial 59 or 61 at the boundary and lets callers supply 60 explicitly as a number.
+
+Merged rectangles store one anchor each. Cells link to it on demand. This prevents a large empty merge from materializing the whole grid. Lookup currently scans merge ranges on creation. Measure this cost before adding an interval index.
+
+Only explicit expression objects create formulas or external links. Links are worksheet-local relationships. Formula results are caller-supplied caches, with recalculation requested from the consuming application. Never evaluate expressions in the library. Preserve this boundary when reading untrusted workbooks.
+
 ## Evolving the design
 
 When a change affects multiple modules or the public contract, add a short dated decision here. Include the use case, evidence, alternatives, chosen tradeoff and a way to revisit it. Use [the roadmap](ROADMAP.md) for scope and [the handoff](HANDOFF.md) for current work.

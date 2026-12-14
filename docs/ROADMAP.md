@@ -26,12 +26,14 @@ Work top to bottom unless a production use case changes priorities. Record such 
 ## M2 · Styles and richer exports
 
 - [x] Add number formats and dates with explicit tests for both date systems, the 1900 leap-year boundary and time zones.
-- [ ] Add immutable style records, worksheet dimensions, merged cells and freeze panes in separate changes. Test deduplication and accidental shared mutations.
-- [ ] Define explicit types for formulas with cached values and for hyperlinks. Never infer a formula from a plain string. Document how recalculation works.
+- [x] Add immutable style records, worksheet dimensions, merged cells and freeze panes in separate changes. Test deduplication and accidental shared mutations.
+- [x] Define explicit types for formulas with cached values and for hyperlinks. Never infer a formula from a plain string. Document how recalculation works.
 
-**Exit** Representative formatted reports open correctly in independent readers. Check repair warnings and visual layout in Excel or LibreOffice and record the application version used.
+**Exit** Representative formatted reports open correctly in independent readers. Check repair warnings and visual layout in Excel or LibreOffice and record the application version used. See [verification results](COMPATIBILITY.md#reproduce).
 
 ## M3 · Bounded XLSX reading
+
+Start with the [proposed reader design and acceptance checks](READER.md).
 
 - [ ] Write a threat model and choose maintained ZIP and XML readers. Document limits for compressed and expanded data, entries, depth, relationships, cells, strings and runtime. Enforce limits during processing.
 - [ ] Add bounded input, relationship resolution and typed parse failures. Avoid external resource access. Test malformed or unsupported content with small controlled fixtures.
