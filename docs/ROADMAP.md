@@ -16,10 +16,10 @@ Work top to bottom unless a production use case changes priorities. Record such 
 
 ## M1 · Make the compatibility contract explicit
 
-- [ ] Build a workflow matrix in `docs/COMPATIBILITY.md` from public examples and sanitized usage supplied by adopters. For each operation list input, expected behavior, upstream version, test path, support level and intentional differences.
-- [ ] Expand the differential suite with column access, row replacement, ranges, iteration and sheet removal. Start with one workflow per change. Test behavior before adding an API.
-- [ ] Implement common scalar export workflows that the matrix prioritizes. Include limits, mutation semantics and TypeScript usage. Publish a reproducible baseline for time, peak memory and output size on dense and sparse sheets.
-- [ ] Verify browser bundling without Node polyfills, consumer types in a clean project, and supported Node releases from the packed artifact.
+- [x] Build a [workflow matrix](COMPATIBILITY.md) from public examples. Add sanitized adopter usage when supplied. For each operation list input, expected behavior, upstream version, test path, support level and intentional differences.
+- [x] Expand the differential suite with column access, row replacement, ranges, iteration and sheet removal. Start with one workflow per change. Test behavior before adding an API.
+- [x] Implement common scalar export workflows that the matrix prioritizes. Include limits, mutation semantics and TypeScript usage. Publish a [reproducible baseline](BENCHMARKS.md) for time, peak memory and output size on dense and sparse sheets.
+- [x] Verify browser bundling without Node polyfills, consumer types in a clean project, and supported Node releases from the packed artifact.
 
 **Exit** Every supported workflow has a reproducible test. Known deviations and runtime support are visible to users. Benchmark commands and input sizes are recorded.
 

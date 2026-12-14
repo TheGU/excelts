@@ -26,15 +26,17 @@ Named imports (`import { Workbook } from 'excelts'`) and modern Node `require('e
 
 ## Current scope
 
-| Area        | Behavior                                                                                                                                                                                    |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Workbook    | Append sheets and look them up by ID or exact name. Names are unique ignoring case. Invalid names and names over 31 UTF-16 code units are rejected.                                         |
-| Worksheet   | Configure column keys, headers and widths. Add rows by object or array. Get cells by A1 address or one-based row and column.                                                                |
-| Values      | Strings, finite numbers, booleans and null. Empty text is distinct from a blank cell. Strings beginning with `=` stay text. Excel may round long numbers, so use text for long identifiers. |
-| Sparse data | Arrays with a hole at index zero use one-based indexes. Rows return one-based sparse values. Iteration visits populated entries in coordinate order.                                        |
-| Output      | Buffered XLSX with shared strings and multiple sheets. Writing requires at least one sheet. XML generation and ZIP compression occupy the calling thread.                                   |
+| Area        | Behavior                                                                                                                                                                                          |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Workbook    | Add, remove and iterate sheets. Look up by ID or exact name. Names are unique ignoring case. Invalid names and names over 31 UTF-16 code units are rejected.                                      |
+| Worksheet   | Look up columns by key, letter or number and edit widths. Add or replace rows by object or array. Access row ranges with `getRows`. Get cells by A1 address or one-based row and column.          |
+| Values      | Strings, finite numbers, booleans and null. Empty text is distinct from a blank cell. Strings beginning with `=` stay text. Excel may round long numbers, so use text for long identifiers.       |
+| Sparse data | Arrays with a hole at index zero use one-based indexes. Rows return one-based sparse values. Iteration visits populated entries in coordinate order. Passing `{ includeEmpty: true }` fills gaps. |
+| Output      | Buffered XLSX with shared strings and multiple sheets. Writing requires at least one sheet. XML generation and ZIP compression occupy the calling thread.                                         |
 
-This subset does not support loading files, styles, dates, formulas, CSV, streaming or the full ExcelJS API. Browser compatibility is unverified. The built-in file adapter targets Node. Reader behavior can differ for control characters encoded with OOXML escapes.
+This subset does not support loading files, styles, dates, formulas, CSV, streaming or the full ExcelJS API. The browser bundle passed a local VM check. Browser applications remain untested. The built-in file adapter targets Node. Reader behavior can differ for control characters encoded with OOXML escapes.
+
+See the [compatibility matrix](docs/COMPATIBILITY.md) for examples, differences from ExcelJS 4.4.0 and reproducible checks. [Benchmarks](docs/BENCHMARKS.md) cover both dense and sparse exports.
 
 ## Contributing and resuming
 

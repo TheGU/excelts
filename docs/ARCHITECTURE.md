@@ -24,6 +24,12 @@ The public `Workbook` owns the ordered sheets and exposes the familiar `xlsx` me
 - **One ZIP dependency.** Use fflate for ZIP output. Keep XML construction small and specific to the supported types, with centralized escaping. Never use the writer as an input parser. Only fixed names and internal numeric IDs determine archive paths.
 - **Buffered first.** The promise-based API preserves familiar call sites. XML generation and compression run synchronously and retain the archive in memory. Streaming needs a separate design driven by measurements.
 
+## Worksheet mutations · 2026-12-14
+
+ExcelJS 4.4.0 distinguishes tab order from numeric identity. An insertion-ordered map allows ID reuse without reordering existing sheets. Default lookup uses the lowest ID. Column handles own their validated widths so resizing never reapplies headers. Assigning the full column list replaces the handles. Row objects keep a shared key lookup across that change.
+
+Replacing `row.values` validates a detached row first, then swaps its cell map. ExcelJS also detaches old cells. This trades temporary memory during replacement for atomic validation. Default iteration remains sparse. Explicit `includeEmpty` snapshots the last coordinate and materializes gaps to match ExcelJS.
+
 ## Evolving the design
 
 When a change affects multiple modules or the public contract, add a short dated decision here. Include the use case, evidence, alternatives, chosen tradeoff and a way to revisit it. Use [the roadmap](ROADMAP.md) for scope and [the handoff](HANDOFF.md) for current work.
