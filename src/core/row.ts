@@ -1,3 +1,4 @@
+import type { Range } from './range.js';
 import { checkColumn, columnNumber, MAX_COLUMNS } from './address.js';
 import { Cell, type CellValue } from './cell.js';
 
@@ -18,14 +19,17 @@ export class Row {
   }
 
   #cells = new Map<number, Cell>();
+  readonly #merges: ReadonlyMap<Range, Cell> | undefined;
   readonly #keys: ReadonlyMap<string, number>;
 
   constructor(
     readonly number: number,
     keys: ReadonlyMap<string, number>,
     values?: RowValues,
+    merges?: ReadonlyMap<Range, Cell>,
   ) {
     this.#keys = keys;
+    this.#merges = merges;
     Object.freeze(this);
     if (values !== undefined) this.#initialize(values);
   }
@@ -37,6 +41,14 @@ export class Row {
     let cell = this.#cells.get(col);
     if (!cell) {
       cell = new Cell(this.number, col);
+      if (this.#merges?.size) {
+        for (const [range, anchor] of this.#merges) {
+          if (range.contains(this.number, col)) {
+            cell.setAnchor(anchor);
+            break;
+          }
+        }
+      }
       this.#cells.set(col, cell);
     }
     return cell;
@@ -50,6 +62,12 @@ export class Row {
   }
 
   set values(values: RowValues) {
+    if (this.#merges?.size) {
+      for (const range of this.#merges.keys()) {
+        if (range.top <= this.number && this.number <= range.bottom)
+          throw new Error('Unmerge cells before replacing this row');
+      }
+    }
     const replacement = new Row(this.number, this.#keys, values);
     this.#cells = replacement.#cells;
   }

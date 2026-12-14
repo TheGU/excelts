@@ -7,6 +7,7 @@ import { Row, type RowValues } from './row.js';
 type RowVisitor = (row: Row, number: number) => void;
 
 export class Worksheet {
+  readonly #merges = new Map<Range, Cell>();
   readonly #rows = new Map<number, Row>();
   readonly #keys = new Map<string, number>();
   #columns: Column[] = [];
@@ -64,6 +65,51 @@ export class Worksheet {
     });
   }
 
+  /** @internal */
+  get mergedRanges(): readonly Range[] {
+    return [...this.#merges.keys()];
+  }
+
+  *#existingCells(range: Range): Generator<Cell> {
+    for (const row of this.#rows.values()) {
+      if (row.number < range.top || row.number > range.bottom) continue;
+      for (const cell of row.allocatedCells()) {
+        if (range.contains(cell.row, cell.col)) yield cell;
+      }
+    }
+  }
+
+  mergeCells(address: string): void;
+  mergeCells(top: number, left: number, bottom: number, right: number): void;
+  mergeCells(...args: [string] | [number, number, number, number]): void {
+    const range = args.length === 1 ? Range.parse(args[0]) : new Range(...args);
+    if (range.top === range.bottom && range.left === range.right)
+      throw new RangeError('Merge needs at least two cells');
+    for (const existing of this.#merges.keys()) {
+      if (existing.intersects(range)) throw new Error('Overlapping merged ranges');
+    }
+    // Validate first, then connect only allocated cells. Future cells link on access.
+    const cells = [...this.#existingCells(range)];
+    for (const cell of cells) {
+      if ((cell.row !== range.top || cell.col !== range.left) && cell.used)
+        throw new Error('Merge would discard cell content or formatting');
+    }
+    const anchor = this.getCell(range.top, range.left);
+    this.#merges.set(range, anchor);
+    anchor.setAnchor(anchor);
+    for (const cell of cells) cell.setAnchor(anchor);
+    this.#lastRow = Math.max(this.#lastRow, range.bottom);
+  }
+
+  unMergeCells(address: string): void {
+    const target = Range.parse(address);
+    for (const range of this.#merges.keys()) {
+      if (!range.intersects(target)) continue;
+      for (const cell of this.#existingCells(range)) cell.setAnchor(undefined);
+      this.#merges.delete(range);
+    }
+  }
+
   get dimensions(): Range {
     let top = Infinity,
       left = Infinity,
@@ -77,6 +123,12 @@ export class Worksheet {
         bottom = Math.max(bottom, cell.row);
         right = Math.max(right, cell.col);
       }
+    }
+    for (const range of this.#merges.keys()) {
+      top = Math.min(top, range.top);
+      left = Math.min(left, range.left);
+      bottom = Math.max(bottom, range.bottom);
+      right = Math.max(right, range.right);
     }
     return bottom ? new Range(top, left, bottom, right) : new Range(1, 1, 1, 1);
   }
@@ -115,7 +167,7 @@ export class Worksheet {
   }
 
   #createRow(number: number, values?: RowValues): Row {
-    const row = new Row(number, this.#keys, values);
+    const row = new Row(number, this.#keys, values, this.#merges);
     this.#rows.set(number, row);
     this.#lastRow = Math.max(this.#lastRow, number);
     return row;

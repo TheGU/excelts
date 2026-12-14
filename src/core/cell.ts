@@ -13,6 +13,18 @@ export type CellValue = string | number | boolean | Date | null;
 export class Cell {
   #value: CellValue = null;
   #style = defaultStyle;
+  #anchor: Cell | undefined;
+
+  get master(): Cell {
+    return this.#anchor ?? this;
+  }
+  get isMerged(): boolean {
+    return this.#anchor !== undefined;
+  }
+  /** @internal */
+  setAnchor(anchor: Cell | undefined): void {
+    this.#anchor = anchor;
+  }
 
   /** @internal */
   get used(): boolean {
@@ -21,10 +33,10 @@ export class Cell {
   }
 
   get style(): CellStyle {
-    return this.#style;
+    return this.master.#style;
   }
   set style(style: CellStyle) {
-    this.#style = copyStyle(style);
+    this.master.#style = copyStyle(style);
   }
   get numFmt(): string | undefined {
     return this.style.numFmt;
@@ -63,7 +75,8 @@ export class Cell {
   }
 
   get value(): CellValue {
-    return this.#value instanceof Date ? new Date(this.#value) : this.#value;
+    const value = this.master.#value;
+    return value instanceof Date ? new Date(value) : value;
   }
 
   set value(value: CellValue) {
@@ -71,7 +84,7 @@ export class Cell {
       const year = value.getUTCFullYear();
       if (!Number.isFinite(year) || year < 1900 || year > 9999)
         throw new RangeError('Invalid date for Excel');
-      this.#value = new Date(value);
+      this.master.#value = new Date(value);
       return;
     }
     if (typeof value === 'string') {
@@ -79,7 +92,7 @@ export class Cell {
     } else if (value !== null && typeof value !== 'boolean' && !Number.isFinite(value)) {
       throw new TypeError('Expected text, a finite number, a Date, a boolean or null');
     }
-    this.#value = value;
+    this.master.#value = value;
   }
 }
 

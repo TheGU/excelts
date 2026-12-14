@@ -39,11 +39,18 @@ export function worksheetXml(sheet: Worksheet, context: ExportContext): string {
   for (const row of sheet.allocatedRows()) {
     const cells = row
       .allocatedCells()
-      .map((cell) => cellXml(cell, context))
+      .map((cell) => (cell.master === cell ? cellXml(cell, context) : ''))
       .join('');
     const height = row.height === undefined ? '' : ` ht="${row.height}" customHeight="1"`;
     if (cells || height) xml.push(`<row r="${row.number}"${height}>${cells}</row>`);
   }
-  xml.push('</sheetData></worksheet>');
+  xml.push('</sheetData>');
+  const merges = sheet.mergedRanges;
+  if (merges.length) {
+    xml.push(`<mergeCells count="${merges.length}">`);
+    for (const merge of merges) xml.push(`<mergeCell ref="${merge.range}"/>`);
+    xml.push('</mergeCells>');
+  }
+  xml.push('</worksheet>');
   return xml.join('');
 }
