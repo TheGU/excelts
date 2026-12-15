@@ -1,10 +1,8 @@
-import {
-  copyStyle,
-  type Alignment,
-  type CellStyle,
-  type Font,
-  type Fill,
-} from '../../core/style.js';
+import { copyStyle, type CellStyle } from '../../core/style.js';
+import { readFont } from '../font.js';
+import { readFill } from '../fill.js';
+import { readBorder } from '../border.js';
+import { readAlignment, readProtection } from '../xf.js';
 import { child, children, type XmlNode } from './node.js';
 
 const MAIN = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
@@ -64,18 +62,6 @@ function referenced<T>(items: T[], id: number): T {
   if (item === undefined) throw new RangeError('Style reference is out of range');
   return item;
 }
-function color(node: XmlNode | undefined): { argb: string } | undefined {
-  if (!node) return undefined;
-  const rgb = node.attrs.rgb;
-  if (rgb) {
-    if (!/^(?:[0-9a-f]{6}|[0-9a-f]{8})$/i.test(rgb)) throw new RangeError('Invalid style color');
-    return { argb: rgb.length === 6 ? `FF${rgb}`.toUpperCase() : rgb.toUpperCase() };
-  }
-  const indexed = Number(node.attrs.indexed);
-  if (Number.isInteger(indexed) && indexed === 64) return undefined;
-  return undefined;
-}
-
 export function readStyles(root: XmlNode): CellStyle[] {
   if (root.name !== 'styleSheet' || root.uri !== MAIN) throw new RangeError('Invalid styles root');
   const custom = new Map<number, string>();
@@ -87,27 +73,9 @@ export function readStyles(root: XmlNode): CellStyle[] {
         throw new RangeError('Invalid custom number format');
       custom.set(id, item.attrs.formatCode);
     }
-  const fonts = entries(root, 'fonts').map((node): Font => {
-    const sz = child(node, 'sz');
-    const name = child(node, 'name');
-    const col = color(child(node, 'color'));
-    const size = sz ? Number(sz.attrs.val) : undefined;
-    if (size !== undefined && !Number.isFinite(size)) throw new RangeError('Invalid font size');
-    return {
-      ...(name && { name: name.attrs.val }),
-      ...(size !== undefined && { size }),
-      bold: !!child(node, 'b'),
-      italic: !!child(node, 'i'),
-      underline: !!child(node, 'u'),
-      ...(col && { color: col }),
-    };
-  });
-  const fills = entries(root, 'fills').map((node): Fill | undefined => {
-    const pattern = child(node, 'patternFill');
-    if (pattern?.attrs.patternType !== 'solid') return undefined;
-    const fg = color(child(pattern, 'fgColor'));
-    return fg ? { type: 'pattern', pattern: 'solid', fgColor: fg } : undefined;
-  });
+  const fonts = entries(root, 'fonts').map((node) => readFont(node));
+  const fills = entries(root, 'fills').map((node) => copyStyle({ fill: readFill(node) }).fill);
+  const borders = entries(root, 'borders').map(readBorder);
   const xfs = child(root, 'cellXfs');
   if (!xfs) throw new RangeError('Missing cell formats');
   return children(xfs, 'xf').map((xf) => {
@@ -118,23 +86,17 @@ export function readStyles(root: XmlNode): CellStyle[] {
     if (fmtId !== 0 && fmt === undefined) throw new RangeError('Unknown number format reference');
     const font = fontId === 0 ? undefined : referenced(fonts, fontId);
     const fill = fillId === 0 ? undefined : referenced(fills, fillId);
-    const alignNode = child(xf, 'alignment');
-    const h = alignNode?.attrs.horizontal;
-    const v = alignNode?.attrs.vertical;
-    const alignment: Alignment | undefined = alignNode
-      ? {
-          ...(h && { horizontal: h as NonNullable<Alignment['horizontal']> }),
-          ...(v && {
-            vertical: (v === 'center' ? 'middle' : v) as NonNullable<Alignment['vertical']>,
-          }),
-          ...(alignNode.attrs.wrapText === '1' && { wrapText: true }),
-        }
-      : undefined;
+    const borderId = numberAttr(xf, 'borderId');
+    const border = borderId ? referenced(borders, borderId) : undefined;
+    const align = child(xf, 'alignment');
+    const protection = child(xf, 'protection');
     return copyStyle({
       ...(fmt !== undefined && { numFmt: fmt }),
       ...(font && { font }),
       ...(fill && { fill }),
-      ...(alignment && { alignment }),
+      ...(align && { alignment: readAlignment(align) }),
+      ...(protection && { protection: readProtection(protection) }),
+      ...(border && { border }),
     });
   });
 }

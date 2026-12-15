@@ -193,3 +193,21 @@ sheet.duplicateRow(3, 1, true);
 sheet.spliceRows(1, 2, [9]);
 sheet.spliceColumns(2, 0, ['column', 1, 2]);
 sheet.addRows([[1], [2]], 'i');
+
+const borders: import('excelts').Borders = {
+  diagonal: { up: true, style: 'thin', color: { theme: 1 } },
+};
+const stops: import('excelts').GradientStop[] = [
+  { position: 0, color: { theme: 2 } },
+  { position: 1, color: { argb: 'FF112233' } },
+];
+const presentation: import('excelts').Style = {
+  border: borders,
+  fill: { type: 'gradient', gradient: 'angle', degree: 90, stops },
+  protection: { locked: false },
+  alignment: { textRotation: 'vertical', readingOrder: 'rtl' },
+  font: { strike: true, underline: 'doubleAccounting' },
+};
+sheet.getCell('A1').style = presentation;
+sheet.getColumn('A').border = borders;
+row.protection = { hidden: true };

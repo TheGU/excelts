@@ -1,70 +1,269 @@
 export interface Color {
-  readonly argb: string;
+  readonly argb?: string;
+  readonly theme?: number;
+  readonly indexed?: number;
+  readonly tint?: number;
+  readonly auto?: boolean;
 }
 export interface Font {
   readonly name?: string;
   readonly size?: number;
+  readonly family?: number;
+  readonly scheme?: 'minor' | 'major' | 'none';
+  readonly charset?: number;
   readonly bold?: boolean;
   readonly italic?: boolean;
-  readonly underline?: boolean;
+  readonly underline?:
+    boolean | 'none' | 'single' | 'double' | 'singleAccounting' | 'doubleAccounting';
+  readonly vertAlign?: 'superscript' | 'subscript';
+  readonly strike?: boolean;
+  readonly outline?: boolean;
   readonly color?: Color;
 }
-
-export interface Fill {
+const patterns = [
+  'none',
+  'solid',
+  'darkVertical',
+  'darkHorizontal',
+  'darkGrid',
+  'darkTrellis',
+  'darkDown',
+  'darkUp',
+  'lightVertical',
+  'lightHorizontal',
+  'lightGrid',
+  'lightTrellis',
+  'lightDown',
+  'lightUp',
+  'darkGray',
+  'mediumGray',
+  'lightGray',
+  'gray125',
+  'gray0625',
+] as const;
+export type FillPatterns = (typeof patterns)[number];
+export interface FillPattern {
   readonly type: 'pattern';
-  readonly pattern: 'solid';
-  readonly fgColor: Color;
+  readonly pattern: FillPatterns;
+  readonly fgColor?: Color;
+  readonly bgColor?: Color;
 }
+export interface GradientStop {
+  readonly position: number;
+  readonly color: Color;
+}
+export interface FillGradientAngle {
+  readonly type: 'gradient';
+  readonly gradient: 'angle';
+  readonly degree: number;
+  readonly stops: readonly GradientStop[];
+}
+export interface FillGradientPath {
+  readonly type: 'gradient';
+  readonly gradient: 'path';
+  readonly center: { readonly left: number; readonly top: number };
+  readonly stops: readonly GradientStop[];
+}
+export type Fill = FillPattern | FillGradientAngle | FillGradientPath;
 
+const lines = [
+  'thin',
+  'dotted',
+  'hair',
+  'medium',
+  'double',
+  'thick',
+  'dashed',
+  'dashDot',
+  'dashDotDot',
+  'slantDashDot',
+  'mediumDashed',
+  'mediumDashDotDot',
+  'mediumDashDot',
+] as const;
+export type BorderStyle = (typeof lines)[number];
+export interface Border {
+  readonly style?: BorderStyle;
+  readonly color?: Color;
+}
+export interface BorderDiagonal extends Border {
+  readonly up?: boolean;
+  readonly down?: boolean;
+}
+export interface Borders {
+  readonly left?: Border;
+  readonly right?: Border;
+  readonly top?: Border;
+  readonly bottom?: Border;
+  readonly diagonal?: BorderDiagonal;
+}
+export interface Protection {
+  readonly locked?: boolean;
+  readonly hidden?: boolean;
+}
 export interface Alignment {
-  readonly horizontal?: 'left' | 'center' | 'right' | 'justify';
-  readonly vertical?: 'top' | 'middle' | 'bottom';
+  readonly horizontal?:
+    'left' | 'center' | 'right' | 'fill' | 'justify' | 'centerContinuous' | 'distributed';
+  readonly vertical?: 'top' | 'middle' | 'bottom' | 'distributed' | 'justify';
   readonly wrapText?: boolean;
+  readonly shrinkToFit?: boolean;
+  readonly indent?: number;
+  readonly readingOrder?: 'rtl' | 'ltr';
+  readonly textRotation?: number | 'vertical';
 }
-
-export interface CellStyle {
+export interface Style {
   readonly numFmt?: string | undefined;
   readonly font?: Font | undefined;
   readonly fill?: Fill | undefined;
   readonly alignment?: Alignment | undefined;
+  readonly border?: Borders | undefined;
+  readonly protection?: Protection | undefined;
 }
+export type CellStyle = Style;
+export const defaultStyle: CellStyle = Object.freeze({});
 
-function color({ argb }: Color): Color {
-  if (typeof argb !== 'string' || !/^[0-9a-f]{8}$/i.test(argb))
-    throw new RangeError('Expected eight hexadecimal ARGB digits');
-  return Object.freeze({ argb: argb.toUpperCase() });
+function option(value: unknown, choices: readonly unknown[]): void {
+  if (value !== undefined && !choices.includes(value)) throw new RangeError('Invalid style option');
 }
-
+function numeric(value: number, min: number, max: number, integer = false): number {
+  if (
+    !Number.isFinite(value) ||
+    value < min ||
+    value > max ||
+    (integer && !Number.isInteger(value))
+  )
+    throw new RangeError('Invalid style number');
+  return value;
+}
+function flags(...values: (boolean | undefined)[]): void {
+  for (const value of values)
+    if (value !== undefined && typeof value !== 'boolean')
+      throw new TypeError('Invalid style flag');
+}
 function checkString(value: string, limit: number): void {
   if (typeof value !== 'string' || !value.isWellFormed() || !value || value.length > limit)
     throw new RangeError(`Expected a style string of 1 to ${limit} characters`);
 }
 
-export const defaultStyle: CellStyle = Object.freeze({});
+export function copyColor({ argb, theme, indexed, auto, tint }: Color): Color {
+  if ([argb, theme, indexed, auto].filter((v) => v !== undefined).length !== 1)
+    throw new RangeError('Expected one color source');
+  if (argb !== undefined && (typeof argb !== 'string' || !/^[\da-f]{8}$/i.test(argb)))
+    throw new RangeError('Expected eight hexadecimal ARGB digits');
+  if (theme !== undefined) numeric(theme, 0, 11, true);
+  if (indexed !== undefined) numeric(indexed, 0, 65, true);
+  if (tint !== undefined) numeric(tint, -1, 1);
+  flags(auto);
+  return Object.freeze({
+    ...(argb !== undefined && { argb: argb.toUpperCase() }),
+    ...(theme !== undefined && { theme }),
+    ...(indexed !== undefined && { indexed }),
+    ...(auto !== undefined && { auto }),
+    ...(tint !== undefined && { tint }),
+  });
+}
 
-export function copyStyle({ numFmt, font, fill, alignment }: CellStyle): CellStyle {
+// A single imported gradient may be referenced by many formats and cells.
+const savedFills = new WeakSet<Fill>();
+function copyFill(fill: Fill): Fill {
+  if (savedFills.has(fill)) return fill;
+  const result = validatedFill(fill);
+  savedFills.add(result);
+  return result;
+}
+function validatedFill(fill: Fill): Fill {
+  if (fill.type === 'pattern') {
+    if (!patterns.includes(fill.pattern)) throw new RangeError('Invalid fill pattern');
+    return Object.freeze({
+      type: fill.type,
+      pattern: fill.pattern,
+      ...(fill.fgColor && { fgColor: copyColor(fill.fgColor) }),
+      ...(fill.bgColor && { bgColor: copyColor(fill.bgColor) }),
+    });
+  }
+  if (fill.type !== 'gradient' || !Array.isArray(fill.stops) || fill.stops.length < 2)
+    throw new RangeError('Invalid gradient fill');
+  const stops = Object.freeze(
+    Array.from(fill.stops, ({ position, color }: GradientStop) =>
+      Object.freeze({ position: numeric(position, 0, 1), color: copyColor(color) }),
+    ),
+  );
+  if (fill.gradient === 'angle')
+    return Object.freeze({
+      type: fill.type,
+      gradient: fill.gradient,
+      degree: numeric(fill.degree, 0, 360),
+      stops,
+    });
+  if (fill.gradient !== 'path') throw new RangeError('Invalid gradient type');
+  const center = Object.freeze({
+    left: numeric(fill.center.left, 0, 1),
+    top: numeric(fill.center.top, 0, 1),
+  });
+  return Object.freeze({ type: fill.type, gradient: fill.gradient, center, stops });
+}
+
+export const borderSides = ['left', 'right', 'top', 'bottom', 'diagonal'] as const;
+function copyBorders(border: Borders): Borders {
+  const result: Partial<Record<keyof Borders, BorderDiagonal>> = {};
+  for (const side of borderSides) {
+    const line = border[side];
+    if (!line) continue;
+    option(line.style, lines);
+    if (side === 'diagonal') flags(border.diagonal?.up, border.diagonal?.down);
+    result[side] = Object.freeze({ ...line, ...(line.color && { color: copyColor(line.color) }) });
+  }
+  return Object.freeze(result);
+}
+const snapshots = new WeakSet<CellStyle>([defaultStyle]);
+export function copyStyle(input: CellStyle): CellStyle {
+  if (snapshots.has(input)) return input;
+  let { numFmt, font, fill, alignment, border, protection } = input;
   if (numFmt !== undefined) checkString(numFmt, 255);
   if (font) {
     if (font.name !== undefined) checkString(font.name, 31);
-    if (
-      font.size !== undefined &&
-      (!Number.isFinite(font.size) || font.size < 1 || font.size > 409)
-    )
-      throw new RangeError('Invalid font size');
-    font = Object.freeze({ ...font, ...(font.color && { color: color(font.color) }) });
+    if (font.size !== undefined) numeric(font.size, 1, 409);
+    if (font.charset !== undefined) numeric(font.charset, 0, 255, true);
+    if (font.family !== undefined) numeric(font.family, 0, 14, true);
+    option(font.scheme, ['minor', 'major', 'none']);
+    option(font.vertAlign, ['superscript', 'subscript']);
+    option(font.underline, [
+      true,
+      false,
+      'none',
+      'single',
+      'double',
+      'singleAccounting',
+      'doubleAccounting',
+    ]);
+    flags(font.strike, font.bold, font.italic, font.outline);
+    font = Object.freeze({ ...font, ...(font.color && { color: copyColor(font.color) }) });
   }
-  if (fill) {
-    if (fill.type !== 'pattern' || fill.pattern !== 'solid')
-      throw new TypeError('Only solid pattern fills are supported');
-    fill = Object.freeze({ type: 'pattern', pattern: 'solid', fgColor: color(fill.fgColor) });
+  if (fill) fill = copyFill(fill);
+  if (border) border = copyBorders(border);
+  if (protection) {
+    flags(protection.locked, protection.hidden);
+    protection = Object.freeze({ ...protection });
   }
   if (alignment) {
-    const { horizontal, vertical } = alignment;
-    if (horizontal !== undefined && !['left', 'center', 'right', 'justify'].includes(horizontal))
-      throw new RangeError('Invalid horizontal alignment');
-    if (vertical !== undefined && !['top', 'middle', 'bottom'].includes(vertical))
-      throw new RangeError('Invalid vertical alignment');
+    option(alignment.horizontal, [
+      'left',
+      'center',
+      'right',
+      'fill',
+      'justify',
+      'centerContinuous',
+      'distributed',
+    ]);
+    option(alignment.vertical, ['top', 'middle', 'bottom', 'distributed', 'justify']);
+    option(alignment.readingOrder, ['ltr', 'rtl']);
+    flags(alignment.shrinkToFit, alignment.wrapText);
+    if (alignment.indent !== undefined) numeric(alignment.indent, 0, 250, true);
+    if (alignment.textRotation !== undefined && alignment.textRotation !== 'vertical')
+      numeric(alignment.textRotation, -90, 90, true);
     alignment = Object.freeze({ ...alignment });
   }
-  return Object.freeze({ numFmt, font, fill, alignment });
+  const snapshot = Object.freeze({ numFmt, font, fill, alignment, border, protection });
+  snapshots.add(snapshot);
+  return snapshot;
 }

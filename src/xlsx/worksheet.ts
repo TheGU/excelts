@@ -1,3 +1,4 @@
+import { colorXml } from './color.js';
 import { formulaGroups, formulaXml } from './formulas.js';
 import { validationsXml } from './validation.js';
 import { pageXml, breaksXml } from './page-setup.js';
@@ -83,7 +84,7 @@ export function worksheetXml(sheet: Worksheet, context: ExportContext): string {
   const { tabColor, outlineProperties, defaultColWidth } = props;
   if (tabColor || outlineProperties || sheet.pageSetup.fitToPage) {
     xml.push('<sheetPr>');
-    if (tabColor) xml.push(`<tabColor rgb="${tabColor.argb}"/>`);
+    if (tabColor) xml.push(colorXml('tabColor', tabColor));
     if (outlineProperties)
       xml.push(
         `<outlinePr summaryBelow="${+outlineProperties.summaryBelow}" summaryRight="${+outlineProperties.summaryRight}"/>`,

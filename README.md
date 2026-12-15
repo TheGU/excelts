@@ -89,7 +89,7 @@ sheet.fillFormula('E2:E4', 'C2:C4*2', [10, 12, 14], 'array');
 sheet.getCell('D2').value = { text: 'Project', hyperlink: 'https://github.com/TheGU/excelts' };
 ```
 
-- Assign complete style objects or replace individual properties. Stored styles are immutable. Supported options include font, solid pattern fill, basic alignment and number format.
+- Assign complete style objects or replace individual properties. Stored styles are immutable. Supported options include fonts, borders, patterns, gradients, alignment, number formats and cell protection flags. Custom theme and palette definitions can be lost. See [style coverage](docs/COMPATIBILITY.md#extended-styles).
 - Dates use the UTC instant. Set `book.properties.date1904 = true` for a 1904 workbook. In the 1900 system, February 28 maps to 59 and March 1 maps to 61. Use a numeric value of 60 with a date format for Excel’s fictitious leap day.
 - Only use trusted input in formula objects. Omit the leading equals sign. ExcelTS writes an optional cached result and requests recalculation on open by default. Set `book.calcProperties.fullCalcOnLoad = false` to disable the request. It does not evaluate formulas or update the cache when inputs change. Readers without calculation support depend on that cache.
 - `fillFormula` accepts a row-major list, a matrix or a callback receiving one-based worksheet coordinates. Shared followers translate A1 references. Array followers hold ordinary cached values. Filling a range allocates cells throughout it.

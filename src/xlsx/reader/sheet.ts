@@ -1,3 +1,4 @@
+import { readColor } from '../color.js';
 import type { Range } from '../../core/range.js';
 import { readValidations } from '../validation.js';
 import { readPage, readBreaks } from '../page-setup.js';
@@ -64,8 +65,8 @@ function readProperties(root: XmlNode, sheet: Worksheet): void {
   }
   const pr = child(root, 'sheetPr');
   if (pr) {
-    const rgb = child(pr, 'tabColor')?.attrs.rgb;
-    if (rgb) properties.tabColor = { argb: rgb };
+    const tabColor = readColor(child(pr, 'tabColor'));
+    if (tabColor) properties.tabColor = tabColor;
     const outline = child(pr, 'outlinePr')?.attrs;
     if (outline)
       properties.outlineProperties = {

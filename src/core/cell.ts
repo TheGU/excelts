@@ -9,6 +9,8 @@ import {
   type Font,
   type Fill,
   type Alignment,
+  type Borders,
+  type Protection,
 } from './style.js';
 import { columnLabel } from './address.js';
 
@@ -78,8 +80,10 @@ export class Cell {
 
   /** @internal */
   get used(): boolean {
-    const { numFmt, font, fill, alignment } = this.#style;
-    return this.#value !== null || Boolean(numFmt || font || fill || alignment);
+    const { numFmt, font, fill, alignment, border, protection } = this.#style;
+    return (
+      this.#value !== null || Boolean(numFmt || font || fill || alignment || border || protection)
+    );
   }
 
   get #styleOwner(): Cell {
@@ -108,6 +112,18 @@ export class Cell {
   }
   set fill(fill: Fill | undefined) {
     this.style = { ...this.style, fill };
+  }
+  get border(): Borders | undefined {
+    return this.style.border;
+  }
+  set border(value: Borders | undefined) {
+    this.style = { ...this.style, border: value };
+  }
+  get protection(): Protection | undefined {
+    return this.style.protection;
+  }
+  set protection(value: Protection | undefined) {
+    this.style = { ...this.style, protection: value };
   }
   get alignment(): Alignment | undefined {
     return this.style.alignment;

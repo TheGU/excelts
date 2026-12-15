@@ -1,17 +1,9 @@
+import { fontProperties } from './font.js';
 import type { CellRichTextValue, RichText } from '../core/value.js';
-import { declaration, escapeText, escapeAttribute, spreadsheet } from './xml.js';
+import { declaration, escapeText, spreadsheet } from './xml.js';
 
 function runXml({ text, font }: RichText): string {
-  const properties = font
-    ? [
-        font.name !== undefined ? `<rFont val="${escapeAttribute(font.name)}"/>` : '',
-        font.bold ? '<b/>' : '',
-        font.italic ? '<i/>' : '',
-        font.color ? `<color rgb="${font.color.argb}"/>` : '',
-        font.size !== undefined ? `<sz val="${font.size}"/>` : '',
-        font.underline ? '<u/>' : '',
-      ].join('')
-    : '';
+  const properties = font ? fontProperties(font, true) : '';
   return (
     '<r>' +
     (properties ? '<rPr>' + properties + '</rPr>' : '') +

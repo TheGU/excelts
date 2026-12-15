@@ -1,3 +1,4 @@
+import { readFont } from '../font.js';
 import { Range } from '../../core/range.js';
 import { fromSerial } from '../date.js';
 import {
@@ -19,24 +20,7 @@ function readRun(run: XmlNode): RichText {
   const text = decodeText(child(run, 't')?.text ?? invalid());
   const props = child(run, 'rPr');
   if (!props) return { text };
-  const name = child(props, 'rFont')?.attrs.val;
-  const size = child(props, 'sz')?.attrs.val;
-  const argb = child(props, 'color')?.attrs.rgb;
-  const enabled = (key: string) => {
-    const item = child(props, key);
-    return !!item && !['false', '0', 'none'].includes(item.attrs.val ?? '');
-  };
-  return {
-    text,
-    font: {
-      ...(name !== undefined && { name: decodeText(name) }),
-      ...(size !== undefined && { size: Number(size) }),
-      ...(argb && { color: { argb } }),
-      ...(enabled('b') && { bold: true }),
-      ...(enabled('i') && { italic: true }),
-      ...(enabled('u') && { underline: true }),
-    },
-  };
+  return { text, font: readFont(props, true) };
 }
 
 export function readString(node: XmlNode): SharedString {

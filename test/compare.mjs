@@ -560,3 +560,59 @@ function gridEdits(Implementation) {
 }
 assert.deepEqual(gridEdits(Workbook), gridEdits(ExcelJS.Workbook));
 console.log('ExcelJS grid editing, row styles and named range shifts match');
+
+for (const [Source, Reader] of [
+  [Workbook, ExcelJS.Workbook],
+  [ExcelJS.Workbook, Workbook],
+]) {
+  const book = new Source(),
+    sheet = book.addWorksheet('Formats');
+  const stops = [
+    { position: 0, color: { argb: 'FF112233' } },
+    { position: 1, color: { theme: 3, tint: 0.25 } },
+  ];
+  const c = sheet.getCell('A1');
+  c.value = 'Title';
+  c.font = {
+    name: 'Aptos',
+    size: 14,
+    bold: true,
+    underline: 'double',
+    vertAlign: 'superscript',
+    family: 2,
+    scheme: 'major',
+    charset: 1,
+    strike: true,
+    outline: true,
+    color: { theme: 4, tint: -0.25 },
+  };
+  c.alignment = {
+    horizontal: 'distributed',
+    vertical: 'justify',
+    readingOrder: 'rtl',
+    textRotation: -45,
+    shrinkToFit: true,
+    indent: 2,
+  };
+  c.border = {
+    left: { style: 'mediumDashDot', color: { argb: 'FF223344' } },
+    diagonal: { style: 'thin', up: true, down: true, color: { theme: 1 } },
+  };
+  c.fill = { type: 'gradient', gradient: 'path', center: { left: 0.15, top: 0.35 }, stops };
+  c.protection = { locked: false, hidden: true };
+  sheet.getCell('B2').fill = { type: 'gradient', gradient: 'angle', degree: 90, stops };
+  sheet.getCell('C3').fill = {
+    type: 'pattern',
+    pattern: 'darkTrellis',
+    fgColor: { theme: 2 },
+    bgColor: { argb: 'FF556677' },
+  };
+  const reopened = (await new Reader().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
+  const copy = reopened.getCell('A1');
+  for (const key of Object.keys(c.font)) assert.deepEqual(copy.font[key], c.font[key], key);
+  for (const key of ['alignment', 'border', 'fill', 'protection'])
+    assert.deepEqual(copy[key], c[key], key);
+  for (const address of ['B2', 'C3'])
+    assert.deepEqual(reopened.getCell(address).fill, sheet.getCell(address).fill);
+}
+console.log('ExcelJS font, fill, alignment, border and protection records match');

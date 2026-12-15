@@ -13,7 +13,24 @@ export { PaperSize };
 export type { PageSetup, Margins, RowBreak } from './core/page-setup.js';
 export default { Workbook, ...enums, PaperSize };
 
-export type { CellStyle, Color, Font, Fill, Alignment } from './core/style.js';
+export type {
+  CellStyle,
+  Style,
+  Color,
+  Font,
+  Fill,
+  Alignment,
+  Border,
+  BorderDiagonal,
+  Borders,
+  BorderStyle,
+  Protection,
+  FillGradientAngle,
+  FillGradientPath,
+  FillPattern,
+  FillPatterns,
+  GradientStop,
+} from './core/style.js';
 export type { Range, Location } from './core/range.js';
 export type {
   FrozenView,

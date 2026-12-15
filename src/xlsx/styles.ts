@@ -1,4 +1,8 @@
-import type { CellStyle, Font, Alignment } from '../core/style.js';
+import { fontProperties } from './font.js';
+import { borderXml } from './border.js';
+import { fillXml } from './fill.js';
+import { alignmentXml, protectionXml } from './xf.js';
+import type { CellStyle, Font, Fill } from '../core/style.js';
 import { declaration, escapeAttribute, spreadsheet } from './xml.js';
 
 const builtins = new Map<string, number>([
@@ -25,25 +29,7 @@ const builtins = new Map<string, number>([
 ]);
 
 function fontXml(font: Font): string {
-  const { bold, italic, underline, size, name, color } = font;
-  return [
-    '<font>',
-    bold ? '<b/>' : '',
-    italic ? '<i/>' : '',
-    underline ? '<u/>' : '',
-    `<sz val="${size ?? 11}"/>`,
-    color ? `<color rgb="${color.argb}"/>` : '',
-    `<name val="${escapeAttribute(name ?? 'Calibri')}"/></font>`,
-  ].join('');
-}
-
-function alignmentXml({ horizontal, vertical, wrapText }: Alignment): string {
-  const attrs = [
-    horizontal && `horizontal="${horizontal}"`,
-    vertical && `vertical="${vertical === 'middle' ? 'center' : vertical}"`,
-    wrapText && 'wrapText="1"',
-  ].filter(Boolean);
-  return attrs.length ? `<alignment ${attrs.join(' ')}/>` : '';
+  return `<font>${fontProperties(font)}</font>`;
 }
 
 /** Generated XML has a fixed attribute order, independent of the input object's key order. */
@@ -69,10 +55,19 @@ const base = '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>';
 export class Styles {
   readonly #custom = new Map<string, number>();
   readonly #fonts = new Records(fontXml({}));
+  readonly #fillIds = new WeakMap<Fill, number>();
+  #fillId(fill: Fill): number {
+    const known = this.#fillIds.get(fill);
+    if (known !== undefined) return known;
+    const id = this.#fills.add(fillXml(fill));
+    this.#fillIds.set(fill, id);
+    return id;
+  }
   readonly #fills = new Records(
     '<fill><patternFill patternType="none"/></fill>',
     '<fill><patternFill patternType="gray125"/></fill>',
   );
+  readonly #borders = new Records('<border/>');
   readonly #formats = new Records(base);
 
   #formatId(format: string | undefined): number {
@@ -84,24 +79,28 @@ export class Styles {
     return id;
   }
 
-  indexOf({ numFmt, font, fill, alignment }: CellStyle, isDate: boolean): number {
+  indexOf(
+    { numFmt, font, fill, alignment, border, protection }: CellStyle,
+    isDate: boolean,
+  ): number {
     const formatId = this.#formatId(numFmt ?? (isDate ? 'mm-dd-yy' : undefined));
-    if (!formatId && !font && !fill && !alignment) return 0;
+    if (!formatId && !font && !fill && !alignment && !border && !protection) return 0;
     const fontId = font ? this.#fonts.add(fontXml(font)) : 0;
-    const fillId = fill
-      ? this.#fills.add(
-          `<fill><patternFill patternType="solid"><fgColor rgb="${fill.fgColor.argb}"/></patternFill></fill>`,
-        )
-      : 0;
+    const fillId = fill ? this.#fillId(fill) : 0;
+    const borderId = border ? this.#borders.add(borderXml(border)) : 0;
+    const protect = protection ? protectionXml(protection) : '';
     const align = alignment ? alignmentXml(alignment) : '';
     const flags = [
       formatId ? ' applyNumberFormat="1"' : '',
       fontId ? ' applyFont="1"' : '',
       fillId ? ' applyFill="1"' : '',
+      borderId ? ' applyBorder="1"' : '',
+      align ? ' applyAlignment="1"' : '',
+      protect ? ' applyProtection="1"' : '',
     ].join('');
-    const attrs = `numFmtId="${formatId}" fontId="${fontId}" fillId="${fillId}" borderId="0" xfId="0"${flags}`;
+    const attrs = `numFmtId="${formatId}" fontId="${fontId}" fillId="${fillId}" borderId="${borderId}" xfId="0"${flags}`;
     return this.#formats.add(
-      align ? `<xf ${attrs} applyAlignment="1">${align}</xf>` : `<xf ${attrs}/>`,
+      align || protect ? `<xf ${attrs}>${align}${protect}</xf>` : `<xf ${attrs}/>`,
     );
   }
 
@@ -116,7 +115,7 @@ export class Styles {
       custom.length ? `<numFmts count="${custom.length}">${custom.join('')}</numFmts>` : '',
       this.#fonts.xml('fonts'),
       this.#fills.xml('fills'),
-      '<borders count="1"><border/></borders>',
+      this.#borders.xml('borders'),
       '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>',
       this.#formats.xml('cellXfs'),
       '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>',

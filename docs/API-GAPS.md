@@ -2,16 +2,12 @@
 
 Generated from ExcelJS 4.4.0 and the built ExcelTS declarations. This report compares exported names and public member names, including inherited interface members. Overloads, parameter types, enum values, type aliases, runtime exports and behavior require separate checks. An absent type may have a partial inline equivalent. See [workflow coverage](FEATURES.md).
 
-Of 132 upstream exported names including nested namespaces, 77 are absent by name. Another 11 declarations have missing members.
+Of 132 upstream exported names including nested namespaces, 66 are absent by name. Another 7 declarations have missing members.
 
 ## Missing exported names
 
 - `AboveAverageRuleType`
 - `Anchor`
-- `Border`
-- `BorderDiagonal`
-- `BorderStyle`
-- `Borders`
 - `Buffer`
 - `CellIsOperators`
 - `CellIsRuleType`
@@ -31,11 +27,6 @@ Of 132 upstream exported names including nested namespaces, 77 are absent by nam
 - `Cvfo`
 - `DataBarRuleType`
 - `ExpressionRuleType`
-- `FillGradientAngle`
-- `FillGradientPath`
-- `FillPattern`
-- `FillPatterns`
-- `GradientStop`
 - `HeaderArray`
 - `HeaderTransformFunction`
 - `IAnchor`
@@ -47,7 +38,6 @@ Of 132 upstream exported names including nested namespaces, 77 are absent by nam
 - `ImageRange`
 - `JSZipGeneratorOptions`
 - `Media`
-- `Protection`
 - `QuoteColumnMap`
 - `QuoteColumns`
 - `RowArray`
@@ -57,7 +47,6 @@ Of 132 upstream exported names including nested namespaces, 77 are absent by nam
 - `RowTransformCallback`
 - `RowTransformFunction`
 - `Rows`
-- `Style`
 - `Table`
 - `TableColumn`
 - `TableColumnProperties`
@@ -86,14 +75,10 @@ Of 132 upstream exported names including nested namespaces, 77 are absent by nam
 
 ## Missing members of matching declarations
 
-- **Alignment** — `indent`, `readingOrder`, `shrinkToFit`, `textRotation`
-- **Cell** — `addMergeRef`, `border`, `destroy`, `merge`, `model`, `note`, `protection`, `release`, `releaseMergeRef`, `unmerge`
-- **Color** — `theme`
-- **Column** — `border`, `protection`
+- **Cell** — `addMergeRef`, `destroy`, `merge`, `model`, `note`, `release`, `releaseMergeRef`, `unmerge`
 - **DefinedNames** — `getMatrix`
-- **Font** — `charset`, `family`, `outline`, `scheme`, `strike`, `vertAlign`
 - **Range** — `decode`, `expand`, `expandRow`, `expandToAddress`, `sheetName`
-- **Row** — `border`, `commit`, `destroy`, `model`, `protection`
+- **Row** — `commit`, `destroy`, `model`
 - **Workbook** — `addImage`, `clearThemes`, `getImage`, `model`
 - **Worksheet** — `addBackgroundImage`, `addConditionalFormatting`, `addImage`, `addTable`, `commit`, `getBackgroundImageId`, `getImages`, `getTable`, `getTables`, `model`, `protect`, `removeConditionalFormatting`, `removeTable`, `unprotect`
 - **XlsxReadOptions** — `ignoreNodes`

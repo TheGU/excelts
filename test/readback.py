@@ -90,6 +90,12 @@ with TemporaryDirectory() as directory:
             grid.insertRow(2,[7,8]);
             grid.duplicateRow(3,1,true);
             grid.spliceColumns(1,0,['a','b','c','d','e']);
+            const header=grid.getCell('A1');
+            header.font={name:'Aptos',strike:true,outline:true,underline:'double',color:{theme:4,tint:-0.25}};
+            header.alignment={readingOrder:'rtl',textRotation:-45,indent:2};
+            header.protection={locked:false,hidden:true};
+            header.border={diagonal:{up:true,down:true,style:'dashed',color:{indexed:3}}};
+            header.fill={type:'gradient',gradient:'path',center:{left:0.15,top:0.35},stops:[{position:0,color:{argb:'FF112233'}},{position:1,color:{theme:3}}]};
             await incoming.xlsx.writeFile(process.argv[5]);
             await orderReport().xlsx.writeFile(process.argv[3]);
             await report(Workbook).xlsx.writeFile(process.argv[1]);
@@ -107,6 +113,15 @@ with TemporaryDirectory() as directory:
     with csv_out.open(encoding="utf-8", newline="") as stream:
         assert list(csv.reader(stream)) == records
     roundtrip = load_workbook(outgoing)
+    header = roundtrip["Grid"]["A1"]
+    assert header.font.strike and header.font.outline and header.font.u == "double"
+    assert header.font.color.theme == 4 and header.font.color.tint == -0.25
+    assert header.alignment.readingOrder == 2 and header.alignment.textRotation == 135
+    assert header.protection.hidden and not header.protection.locked
+    assert header.border.diagonalUp and header.border.diagonalDown
+    assert header.border.diagonal.style == "dashed" and header.border.diagonal.color.indexed == 3
+    assert header.fill.type == "path" and header.fill.left == header.fill.right == 0.15
+    assert header.fill.stop[1].color.theme == 3
     assert roundtrip["Grid"]["C4"].value == 4
     assert roundtrip["Grid"]["C4"].number_format == "0.00"
     assert roundtrip["Grid"].row_dimensions[4].height == 30

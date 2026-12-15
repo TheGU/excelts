@@ -6,6 +6,8 @@ import {
   type Font,
   type Fill,
   type Alignment,
+  type Borders,
+  type Protection,
 } from './style.js';
 
 export function outline(level: number): number {
@@ -66,6 +68,18 @@ export abstract class Axis {
   set fill(value: Fill | undefined) {
     this.#apply('fill', value);
   }
+  get border(): Borders | undefined {
+    return this.style.border;
+  }
+  set border(value: Borders | undefined) {
+    this.#apply('border', value);
+  }
+  get protection(): Protection | undefined {
+    return this.style.protection;
+  }
+  set protection(value: Protection | undefined) {
+    this.#apply('protection', value);
+  }
   get alignment() {
     return this.style.alignment;
   }
@@ -81,6 +95,8 @@ export function inheritedStyle(row: CellStyle, column: CellStyle = defaultStyle)
     font: row.font ?? column.font,
     numFmt: row.numFmt ?? column.numFmt,
     fill: row.fill ?? column.fill,
+    border: row.border ?? column.border,
+    protection: row.protection ?? column.protection,
     alignment: row.alignment ?? column.alignment,
   };
 }

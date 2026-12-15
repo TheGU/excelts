@@ -1,5 +1,5 @@
 import { outline } from './axis.js';
-import type { Color } from './style.js';
+import { copyColor, type Color } from './style.js';
 
 export interface WorksheetProperties {
   defaultRowHeight: number;
@@ -38,7 +38,6 @@ export function sheetProperties(input: Partial<WorksheetProperties> = {}): Works
   )
     throw new RangeError('Invalid default column width');
   if (!Number.isFinite(dyDescent) || dyDescent < 0) throw new RangeError('Invalid font descent');
-  if (tabColor && (typeof tabColor.argb !== 'string' || !/^[a-fA-F0-9]{8}$/.test(tabColor.argb)))
-    throw new RangeError('Invalid worksheet tab color');
+  if (tabColor) properties.tabColor = copyColor(tabColor);
   return properties;
 }
