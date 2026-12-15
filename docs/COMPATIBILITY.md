@@ -23,7 +23,7 @@ Reference version **ExcelJS 4.4.0** throughout. Each row describes a tested work
 
 [Cell type tests](../test/value-types.test.mjs) cover ExcelJS error constants, cached error results, rich text with basic font styling, and value accessors. [Grid tests](../test/grid.test.mjs) cover bulk appends, sparse queries and counts. [Range tests](../test/range-helpers.test.mjs) cover relative and absolute formatting. These workflows also run against ExcelJS 4.4.0 in the reference comparison.
 
-ExcelTS preserves zero, false and error text in formula display helpers, and quotes rich text in `toCsvString()`. ExcelJS 4.4.0 can display empty text for false or zero and throw during rich-text CSV conversion. The full CSV codec is still open. Range snapshots remain immutable and large merges stay sparse, so enumerating unallocated merged followers can differ from ExcelJS.
+ExcelTS preserves zero, false and error text in formula display helpers, and quotes rich text in `toCsvString()`. ExcelJS 4.4.0 can display empty text for false or zero and throw during rich-text CSV conversion. Range snapshots remain immutable and large merges stay sparse, so enumerating unallocated merged followers can differ from ExcelJS.
 
 [Column operations](../test/column-operations.test.mjs) cover header arrays, key changes, sparse values, iteration, inherited formats, visibility, outline levels, row and column defaults, tab color and grid line display. New cells combine defaults per property, with the row taking precedence. Assigning a single property such as font also updates existing cells. Column keys and header definitions are model-only. Header cell contents persist in XLSX.
 
@@ -49,6 +49,15 @@ LibreOfficeDev 26.8.0.0.alpha0 rendered a synthetic A4 landscape worksheet as tw
 
 [Named range tests](../test/names.test.mjs) cover workbook-level cell and range references, multiple names per cell, adjacent rectangles, sheet renames and removal, and sparse exceptions. Named ranges refer to sheet objects, so an ID reused after deletion does not inherit names. Names are case-sensitive in this model. The reader rejects ambiguous overlaps within one name, unsupported sheet-local names, constants and formula expressions. Explicit `forEach` visits every named coordinate and may be expensive on whole columns. It returns address records. The ExcelJS CellMatrix adapter remains open.
 
+## CSV
+
+[CSV tests](../test/csv.test.mjs) cover files, streams, custom mapping, quoting, Unicode chunk boundaries, delimiter and header options, skipping records, size limits and rollback. [Date tests](../test/csv-dates.test.mjs) cover strict calendar dates, offsets and format tokens. [Python csv](../test/readback.py) independently checks a text-preserving round trip. The ExcelJS comparison covers defaults and selected formatting options.
+
+- Read maps and write maps use zero-based field indices. A map replaces the default conversion. Import treats formula-like text as plain text. Export uses cached formula results, retaining false and zero. The optional `escapeFormulas` setting is an ExcelTS extension.
+- Input defaults to UTF-8 with fatal decoding. Byte streams support TextDecoder encodings. Output currently supports UTF-8 only. Reading is incremental and keeps the resulting worksheet in memory. Output is buffered. The deprecated `createInputStream` throws as in ExcelJS 4.4.0.
+- Date formatting supports YYYY, MM, DD, HH, mm, ss, SSS, Z and bracketed literals. Additional Day.js tokens and locales remain open. Dates without offsets use local time. The default input formats follow ExcelJS 4.4.0.
+- Parser header options control header consumption and expected field counts. Imported rows remain positional. Object-mode streams and the complete fast-csv parser, formatter and callback behavior remain unverified. Additional differences include stricter input errors, bounded fields and rollback on failed import.
+
 ## Reproduce
 
 Use [local verification](../README.md#local-verification) for strict types, assertions, ExcelJS model comparisons, XLSX reload and independent openpyxl checks. [Consumer examples](../test/types.ts) exercise the generated declarations. The [benchmark](BENCHMARKS.md) covers dense and sparse exports.
@@ -57,4 +66,4 @@ For [packed consumer checks](../test/packed.sh), install esbuild separately and 
 
 The [sample report](../examples/report.mjs) was opened with ExcelJS 4.4.0 and openpyxl 3.1.5. LibreOfficeDev 26.8.0.0.alpha0 exported it headlessly to a single PDF page without reporting a workbook repair. Visual review confirmed dates, column widths, banded rows, merged titles and totals of 51 units and $641.75. Desktop Excel has not been tested.
 
-[Reader tests](../test/load.test.mjs) cover buffered load, stream methods, edits, rollback and re-export. [ExcelJS comparison](../test/compare.mjs) checks a complete trip in both directions. [openpyxl](../test/readback.py) supplies a separate inline-string, date, hyperlink, pane and uncached-formula file for Node file input and editing. See the [reader limits and data-loss policy](READER.md). Incremental streaming, CSV and preservation of arbitrary OOXML parts remain open.
+[Reader tests](../test/load.test.mjs) cover buffered load, stream methods, edits, rollback and re-export. [ExcelJS comparison](../test/compare.mjs) checks a complete trip in both directions. [openpyxl](../test/readback.py) supplies a separate inline-string, date, hyperlink, pane and uncached-formula file for Node file input and editing. See the [reader limits and data-loss policy](READER.md). Incremental XLSX streaming and preservation of arbitrary OOXML parts remain open.

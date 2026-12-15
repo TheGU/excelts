@@ -1,3 +1,5 @@
+import { csvAdapter } from './csv/index.js';
+import type { Csv } from './csv/types.js';
 import { DefinedNames } from './core/defined-names.js';
 import type { PageSetup } from './core/page-setup.js';
 import type { HeaderFooter } from './core/header-footer.js';
@@ -70,17 +72,22 @@ export class Workbook {
       name === undefined ? `sheet${id}` : name,
       options.properties,
     );
+    if (options.state !== undefined) sheet.state = options.state;
+    if (options.pageSetup) sheet.pageSetup = options.pageSetup;
+    if (options.headerFooter) sheet.headerFooter = options.headerFooter;
+    if (options.views) sheet.views = options.views;
+    this.#attach(sheet);
+    return sheet;
+  }
+
+  #attach(sheet: Worksheet): void {
+    if (this.#sheets.has(sheet.id)) throw new Error('Workbook changed during import');
     const normalized = sheet.name.toLowerCase();
     for (const existing of this.#sheets.values()) {
       if (existing.name.toLowerCase() === normalized)
         throw new Error(`Duplicate worksheet name: ${sheet.name}`);
     }
-    if (options.state !== undefined) sheet.state = options.state;
-    if (options.pageSetup) sheet.pageSetup = options.pageSetup;
-    if (options.headerFooter) sheet.headerFooter = options.headerFooter;
-    if (options.views) sheet.views = options.views;
-    this.#sheets.set(id, sheet);
-    return sheet;
+    this.#sheets.set(sheet.id, sheet);
   }
 
   removeWorksheet(idOrName: number | string): void {
@@ -125,6 +132,8 @@ export class Workbook {
     this.#names = model.definedNames;
     return this;
   }
+
+  readonly csv: Csv = csvAdapter(this, (sheet) => this.#attach(sheet));
 
   readonly xlsx: Xlsx = {
     load: async (input, options) => {

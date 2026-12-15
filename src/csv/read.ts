@@ -1,0 +1,168 @@
+import { MAX_COLUMNS, MAX_ROWS } from '../core/address.js';
+import { ErrorValue } from '../core/enums.js';
+import { checkedError, type CellValue } from '../core/value.js';
+import type { Worksheet } from '../core/worksheet.js';
+import { parseCsvDate } from './dates.js';
+import type { CsvReadOptions } from './types.js';
+
+const errors = new Set<string>(Object.values(ErrorValue));
+function convert(value: string, formats: readonly string[] | undefined): CellValue {
+  if (!value) return null;
+  const numeric = Number(value);
+  if (Number.isFinite(numeric)) return numeric;
+  if (value === 'false' || value === 'true') return value === 'true';
+  if (errors.has(value)) return checkedError(value);
+  return parseCsvDate(value, formats) ?? value;
+}
+
+function size(value: number, min = 0): number {
+  if (!Number.isSafeInteger(value) || value < min) throw new RangeError('Invalid CSV limit');
+  return value;
+}
+
+export async function readCsv(
+  source: AsyncIterable<Uint8Array | string>,
+  sheet: Worksheet,
+  options: CsvReadOptions,
+): Promise<void> {
+  const parser = options.parserOptions ?? {};
+  const { delimiter = ',', quote = '"', escape = quote, comment } = parser;
+  for (const symbol of [delimiter, quote, escape, comment]) {
+    if (
+      symbol != null &&
+      (typeof symbol !== 'string' || symbol.length !== 1 || /[\r\n]/.test(symbol))
+    )
+      throw new RangeError('Invalid CSV delimiter, quote or escape');
+  }
+  if (delimiter === quote || delimiter === comment || (quote !== null && delimiter === escape))
+    throw new RangeError('Conflicting CSV settings');
+  const limit = size(options.maxInputBytes ?? 16 * 1024 * 1024, 1),
+    cellLimit = size(options.maxCells ?? 250000, 1);
+  let skipLines = size(parser.skipLines ?? 0),
+    skipRows = size(parser.skipRows ?? 0);
+  const maxRows = size(parser.maxRows ?? 0) || MAX_ROWS;
+  const decoder = new TextDecoder(parser.encoding ?? 'utf-8', { fatal: true, ignoreBOM: true });
+  const encoder = new TextEncoder();
+  let bytes = 0,
+    cells = 0,
+    columnCount: number | undefined,
+    first = true,
+    pendingCR = false;
+  let field = '',
+    fields: string[] = [],
+    quoted = false,
+    afterQuote = false,
+    escaped = false,
+    ignored = false,
+    started = false;
+  let needHeaders =
+    parser.headers === true || typeof parser.headers === 'function' || parser.renameHeaders;
+  if (Array.isArray(parser.headers)) columnCount = parser.headers.length;
+  const malformed = () => {
+    throw new SyntaxError('Malformed CSV record');
+  };
+  function finishField() {
+    if (fields.length >= MAX_COLUMNS || ++cells > cellLimit)
+      throw new RangeError('CSV field limit exceeded');
+    if (parser.trim || parser.ltrim) field = field.trimStart();
+    if (parser.trim || parser.rtrim) field = field.trimEnd();
+    fields.push(field);
+    field = '';
+    afterQuote = false;
+  }
+  function record() {
+    finishField();
+    const values = fields;
+    fields = [];
+    started = false;
+    if (parser.ignoreEmpty && values.every((v) => !v.trim())) return;
+    if (needHeaders) {
+      const names = typeof parser.headers === 'function' ? parser.headers(values) : values;
+      columnCount ??= names.length;
+      needHeaders = false;
+      return;
+    }
+    if (skipRows) {
+      skipRows--;
+      return;
+    }
+    if (columnCount !== undefined) {
+      if (parser.strictColumnHandling && values.length !== columnCount) malformed();
+      if (parser.discardUnmappedColumns && values.length > columnCount) values.length = columnCount;
+    }
+    const mapped = values.map((value, i) =>
+      options.map ? options.map(value, i) : convert(value, options.dateFormats),
+    );
+    sheet.addRow(mapped);
+  }
+  function consume(text: string): boolean {
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i]!;
+      if (first) {
+        first = false;
+        if (c === '\ufeff') continue;
+      }
+      if (pendingCR) {
+        pendingCR = false;
+        if (c === '\n') continue;
+      }
+      const newline = c === '\r' || c === '\n';
+      if (skipLines || ignored) {
+        if (newline) {
+          if (skipLines) skipLines--;
+          ignored = false;
+          pendingCR = c === '\r';
+        }
+        continue;
+      }
+      if (!started && c === comment) {
+        ignored = true;
+        continue;
+      }
+      started = true;
+      if (quoted) {
+        if (escaped) {
+          if (c !== quote && c !== escape) field += escape;
+          field += c;
+          escaped = false;
+        } else if (c === quote) {
+          quoted = false;
+          afterQuote = true;
+        } else if (c === escape) escaped = true;
+        else field += c;
+      } else if (newline) {
+        record();
+        pendingCR = c === '\r';
+        if (sheet.rowCount >= maxRows) return true;
+      } else if (c === delimiter) finishField();
+      else if (afterQuote) {
+        if (c === quote && quote === escape) {
+          quoted = true;
+          afterQuote = false;
+          field += c;
+        } else if (c !== ' ' && c !== '\t') malformed();
+      } else if (c === quote && !field) quoted = true;
+      else field += c;
+      if (field.length > 32767) throw new RangeError('CSV cell text limit exceeded');
+    }
+    return false;
+  }
+  options.signal?.throwIfAborted();
+  for await (const chunk of source) {
+    options.signal?.throwIfAborted();
+    if (typeof chunk !== 'string' && !(chunk instanceof Uint8Array))
+      throw new TypeError('Expected CSV bytes or text');
+    if (chunk.length > limit - bytes) throw new RangeError('CSV byte limit exceeded');
+    bytes += typeof chunk === 'string' ? encoder.encode(chunk).length : chunk.byteLength;
+    if (bytes > limit) throw new RangeError('CSV byte limit exceeded');
+    const text =
+      typeof chunk === 'string'
+        ? decoder.decode() + chunk
+        : decoder.decode(chunk, { stream: true });
+    if (consume(text)) return;
+  }
+  options.signal?.throwIfAborted();
+  if (consume(decoder.decode())) return;
+  if (quoted || escaped) malformed();
+  if (started) record();
+}

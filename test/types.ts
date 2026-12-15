@@ -147,3 +147,21 @@ grid.getCell('A1').names = ['Label', 'Title'];
 grid.getCell('A1').removeName('Title');
 const nameModel: import('excelts').DefinedNamesModel = names.model;
 void nameModel;
+const csv: import('excelts').Csv = book.csv;
+const csvOptions: import('excelts').CsvReadOptions = {
+  sheetName: 'Import',
+  parserOptions: { delimiter: ';', trim: true },
+  map: (value, index) => (index ? Number(value) : value),
+};
+const csvSheet: Promise<Worksheet> = csv.read(
+  (async function* () {
+    yield 'ID;1';
+  })(),
+  csvOptions,
+);
+void csvSheet;
+void book.csv.writeBuffer({
+  sheetName: 'Grid',
+  formatterOptions: { quoteColumns: [true, false], writeBOM: true },
+  escapeFormulas: true,
+});

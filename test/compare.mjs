@@ -446,3 +446,34 @@ for (const [source, dest] of [
   assert.deepEqual(result.definedNames.getNames("'Input Data'!B3"), ['Totals']);
 }
 console.log('ExcelJS workbook names, cell aliases and rectangular ranges match');
+
+import { Readable } from 'node:stream';
+for (const [text, options] of [
+  ['id,note,flag\r\n001,"two, words",true\r\n\r\n2,"""quote""",false\r\n3,#N/A,2025-01-01', {}],
+  ['#skip\n1; 2 ; 3\n4;5;6', { parserOptions: { comment: '#', delimiter: ';', trim: true } }],
+  ['009,010\n002,004', { map: (value, index) => (index ? Number(value) : value) }],
+]) {
+  const ours = new Workbook(),
+    upstream = new ExcelJS.Workbook();
+  const imported = await ours.csv.read(Readable.from([text]), options);
+  const expected = await upstream.csv.read(Readable.from([text]), options);
+  assert.deepEqual(imported.getSheetValues(), expected.getSheetValues());
+  for (const config of [
+    {},
+    { includeEmptyRows: false, dateFormat: 'YYYY-MM-DD' },
+    {
+      formatterOptions: {
+        delimiter: ';',
+        writeBOM: true,
+        includeEndRowDelimiter: true,
+        quoteColumns: true,
+      },
+    },
+  ]) {
+    assert.equal(
+      new TextDecoder().decode(await ours.csv.writeBuffer(config)),
+      new TextDecoder().decode(await upstream.csv.writeBuffer(config)),
+    );
+  }
+}
+console.log('ExcelJS CSV conversion, sparse rows, maps and quoting match');

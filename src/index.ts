@@ -51,3 +51,10 @@ export type {
   DefinedNamesRanges,
   NamedAddress,
 } from './core/defined-names.js';
+export type {
+  Csv,
+  CsvReadOptions,
+  CsvWriteOptions,
+  FastCsvFormatterOptionsArgs,
+  FastCsvParserOptionsArgs,
+} from './csv/types.js';

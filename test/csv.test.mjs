@@ -1,0 +1,181 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Workbook } from 'excelts';
+import { Readable, Writable } from 'node:stream';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const decode = (bytes) => new TextDecoder().decode(bytes);
+const chunks = async function* (text) {
+  for (const b of new TextEncoder().encode(text)) yield Uint8Array.of(b);
+};
+
+test('CSV handles split UTF-8, quoted CRLF, quotes, delimited and typed fields', async () => {
+  const book = new Workbook();
+  const sheet = await book.csv.read(
+    chunks(
+      '\ufeffname,note,count,flag,err\r\n李,"line 1\r\nline ""2""",002,false,#N/A\r\n\r\n=1+1,,0,true,\r\n',
+    ),
+    { sheetName: 'CSV' },
+  );
+  assert.equal(book.getWorksheet('CSV'), sheet);
+  assert.deepEqual(sheet.getRow(2).values, [
+    ,
+    '李',
+    'line 1\r\nline "2"',
+    2,
+    false,
+    { error: '#N/A' },
+  ]);
+  assert.equal(sheet.rowCount, 4);
+  assert.equal(sheet.getCell('A4').value, '=1+1');
+  assert.equal(sheet.getCell('C4').value, 0);
+  assert.equal(sheet.getCell('D4').value, true);
+  assert.equal(sheet.getCell('B4').value, null);
+});
+test('CSV errors and budgets leave workbook tabs unchanged', async () => {
+  const book = new Workbook();
+  const original = book.addWorksheet('Original');
+  for (const [text, options] of [
+    ['"unterminated', {}],
+    ['"done"junk', {}],
+    ['a,b', { maxCells: 1 }],
+    ['abc', { maxInputBytes: 2 }],
+    ['1', { signal: AbortSignal.abort() }],
+    [
+      '1',
+      {
+        map: () => {
+          throw new Error('mapping failed');
+        },
+      },
+    ],
+  ]) {
+    await assert.rejects(book.csv.read(chunks(text), options));
+    assert.deepEqual(book.worksheets, [original]);
+  }
+  await assert.rejects(book.csv.read(Readable.from([Buffer.from([0xff])])));
+  assert.throws(() => book.csv.createInputStream(), /deprecated/);
+});
+test('CSV formatting supports delimiters, headers, explicit mapping and worksheet selection', async () => {
+  const book = new Workbook();
+  book.addWorksheet('Skip');
+  const s = book.addWorksheet('Selected');
+  s.addRow(['a;b', 'c"d', false]);
+  s.getRow(3).values = [1, 2, '=1+1'];
+  const bytes = await book.csv.writeBuffer({
+    sheetName: 'Selected',
+    formatterOptions: {
+      delimiter: ';',
+      rowDelimiter: '\r\n',
+      headers: ['A', 'B', 'C'],
+      quoteHeaders: true,
+      includeEndRowDelimiter: true,
+      writeBOM: true,
+    },
+  });
+  assert.deepEqual([...bytes.slice(0, 3)], [239, 187, 191]);
+  assert.equal(decode(bytes), '"A";"B";"C"\r\n"a;b";"c""d";false\r\n;;\r\n1;2;=1+1\r\n');
+  assert.equal(
+    decode(
+      await book.csv.writeBuffer({
+        sheetId: s.id,
+        includeEmptyRows: false,
+        map: (v, i) => (i === 0 ? 'mapped' : v),
+        escapeFormulas: true,
+      }),
+    ),
+    'mapped,"c""d",false\nmapped,2,\'=1+1',
+  );
+});
+test('CSV custom dates, whitespace, comments, skip settings and zero-based mapping', async () => {
+  const book = new Workbook();
+  const s = await book.csv.read(
+    Readable.from(['#skip\nignore;header\n 03/04/2024 ; 001 \n\nnext;2']),
+    {
+      dateFormats: ['DD/MM/YYYY'],
+      parserOptions: { comment: '#', delimiter: ';', trim: true, skipRows: 1, ignoreEmpty: true },
+    },
+  );
+  assert.equal(s.getCell('A1').value.getDate(), 3);
+  assert.equal(s.getCell('B1').value, 1);
+  assert.equal(
+    decode(await book.csv.writeBuffer({ dateFormat: 'YYYY-MM-DD' })),
+    '2024-04-03,1\nnext,2',
+  );
+  const ids = await book.csv.read(Readable.from(['001,2']), {
+    map: (value, index) => (index ? Number(value) : value),
+  });
+  assert.deepEqual(ids.getRow(1).values, [, '001', 2]);
+});
+test('file and writable methods produce matching bytes and propagate errors', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'excelts-csv-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const path = join(dir, 'out.csv');
+  const book = new Workbook();
+  book.addWorksheet().addRow(['hello', '世界', 0]);
+  await book.csv.writeFile(path);
+  const copy = await new Workbook().csv.readFile(path);
+  assert.deepEqual(copy.getRow(1).values, book.getWorksheet().getRow(1).values);
+  const bytes = [];
+  await book.csv.write(
+    new Writable({
+      write(chunk, _enc, done) {
+        bytes.push(chunk);
+        done();
+      },
+    }),
+  );
+  assert.equal(Buffer.concat(bytes).toString(), 'hello,世界,0');
+  await assert.rejects(
+    book.csv.write(
+      new Writable({
+        write(chunk, _enc, done) {
+          done(new Error('sink error'));
+        },
+      }),
+    ),
+    /sink error/,
+  );
+});
+
+test('CSV limits terminate the source and protect a concurrent worksheet addition', async () => {
+  const w = new Workbook();
+  let closed = false;
+  const source = async function* () {
+    try {
+      yield '1,2\n';
+      yield '3,4\n';
+    } finally {
+      closed = true;
+    }
+  };
+  const first = await w.csv.read(source(), { parserOptions: { maxRows: 1 } });
+  assert.ok(closed);
+  assert.equal(first.rowCount, 1);
+  const competing = async function* () {
+    yield 'uncommitted';
+    w.addWorksheet('Concurrent');
+  };
+  await assert.rejects(w.csv.read(competing()), /changed during import/);
+  assert.deepEqual(
+    w.worksheets.map((s) => s.name),
+    ['sheet1', 'Concurrent'],
+  );
+});
+test('formatter transform supports callbacks and escaping formulas is opt-in', async () => {
+  const book = new Workbook();
+  book.addWorksheet().addRow(['=1', '+2', '-3', '@name', -3]);
+  assert.equal(decode(await book.csv.writeBuffer()), '=1,+2,-3,@name,-3');
+  assert.equal(
+    decode(await book.csv.writeBuffer({ escapeFormulas: true })),
+    "'=1,'+2,'-3,'@name,-3",
+  );
+  const text = decode(
+    await book.csv.writeBuffer({
+      formatterOptions: { transform: (row, done) => done(null, [row[1], 'x,y']) },
+    }),
+  );
+  assert.equal(text, '+2,"x,y"');
+});

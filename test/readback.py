@@ -1,5 +1,6 @@
 """Run from the repository root after npm run build, using openpyxl 3.1.5."""
 
+import csv
 from datetime import datetime
 from pathlib import Path
 from subprocess import run
@@ -15,6 +16,11 @@ with TemporaryDirectory() as directory:
     styled = Path(directory, "orders.xlsx")
     incoming = Path(directory, "incoming.xlsx")
     outgoing = Path(directory, "outgoing.xlsx")
+    csv_in = Path(directory, "input.csv")
+    csv_out = Path(directory, "output.csv")
+    records = [["ID", "Note"], ["001", 'Ada, "李"'], ["002", "two\nlines"], ["003", "=text"]]
+    with csv_in.open("w", newline="", encoding="utf-8-sig") as stream:
+        csv.writer(stream).writerows(records)
     source = Workbook()
     source.properties.title = "From openpyxl"
     source.create_sheet("Archive").sheet_state = "hidden"
@@ -45,6 +51,9 @@ with TemporaryDirectory() as directory:
             import { Workbook } from 'excelts';
             import { datedReport, report, editedReport } from './test/fixture.mjs';
             import { orderReport } from './examples/report.mjs';
+            const csvBook = new Workbook();
+            await csvBook.csv.readFile(process.argv[6], {map:value=>value});
+            await csvBook.csv.writeFile(process.argv[7]);
             const incoming = await new Workbook().xlsx.readFile(process.argv[4]);
             incoming.getWorksheet().getCell('B2').value = 'edited';
             if(incoming.title !== "From openpyxl") throw new Error("Missing title");
@@ -78,10 +87,12 @@ with TemporaryDirectory() as directory:
             """,
             str(target),
             str(edited),
-            str(styled), str(incoming), str(outgoing),
+            str(styled), str(incoming), str(outgoing), str(csv_in), str(csv_out),
         ],
         check=True,
     )
+    with csv_out.open(encoding="utf-8", newline="") as stream:
+        assert list(csv.reader(stream)) == records
     roundtrip = load_workbook(outgoing)
     assert roundtrip.active.row_dimensions[4].hidden
     assert roundtrip.active.row_dimensions[4].outlineLevel == 1
@@ -170,4 +181,4 @@ with TemporaryDirectory() as directory:
     assert cached.active["C10"].value == 51
     cached.close()
 
-print("openpyxl XLSX readback passed")
+print("openpyxl XLSX and Python CSV readback passed")

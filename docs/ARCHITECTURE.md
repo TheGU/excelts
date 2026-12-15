@@ -44,6 +44,10 @@ Only explicit expression objects create formulas or external links. Links are wo
 
 The reader loads lazily, snapshots input and builds a detached sheet map. Workbook ownership changes once, after validation and a final cancellation check. ZIP validation uses the native zip.js core and XML events use sax. [Adapter experiments](READER.md) record candidate versions, measured costs and tradeoffs. Both dependency families need continued review on upgrades. The reader retains expanded parts during import but releases completed row and shared-string XML subtrees. Promise-based file and byte stream methods use the same bounded document codec. Incremental row processing needs its own lifecycle.
 
+## CSV input and output
+
+The CSV parser maintains field, quote, escape, and line-ending state across decoded chunks. It builds a detached worksheet and commits through workbook ownership checks. This avoids pulling Node stream dependencies into the browser bundle and keeps fields, input bytes and cancellation under local control. The tradeoff is maintaining dialect and date compatibility ourselves. Keep reference comparisons with ExcelJS and independent Python csv tests. Evaluate using a maintained dependency again if parser maintenance or gap closure outweighs the bundle and runtime costs.
+
 ## Evolving the design
 
 When a change affects multiple modules or the public contract, add a short dated decision here. Include the use case, evidence, alternatives, chosen tradeoff and a way to revisit it. Use [the roadmap](ROADMAP.md) for scope and [the handoff](HANDOFF.md) for current work.

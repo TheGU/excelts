@@ -29,6 +29,9 @@ assert.deepEqual([...bytes.slice(0,4)], [80,75,3,4]);
 const reloaded = await new Workbook().xlsx.load(bytes);
 assert.equal(reloaded.getWorksheet().getCell('E1').result,0);
 assert.equal(reloaded.getWorksheet().getCell('D1').value.toISOString(),'2026-01-01T00:00:00.000Z');
+const csvBook=new Workbook();
+await csvBook.csv.read((async function*(){yield 'id,name\n1,"李, Ada"';})());
+assert.equal(new TextDecoder().decode(await csvBook.csv.writeBuffer()), 'id,name\n1,"李, Ada"');
 console.log('Packed consumer passed on', process.version);
 JS
 for runtime in node "$@"; do
@@ -50,5 +53,9 @@ await book.xlsx.load(await book.xlsx.writeBuffer());
 assert.equal(book.getWorksheet().getCell('A1').value, 'browser');
 await assert.rejects(book.xlsx.readFile('unused.xlsx'), /requires Node/);
 await assert.rejects(book.xlsx.writeFile('unused.xlsx'), /requires Node/);
+assert.equal(new TextDecoder().decode(await book.csv.writeBuffer()),'browser,https://example.org');
+const imported=await book.csv.read((async function*(){yield 'x,y\n1,true';})());
+assert.equal(imported.getCell('B2').value,true);
+await assert.rejects(book.csv.readFile('unused.csv'), /requires Node/);
 console.log('Browser bundle passed without Node globals');
 JS
