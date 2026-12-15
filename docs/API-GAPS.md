@@ -2,7 +2,7 @@
 
 Generated from ExcelJS 4.4.0 and the built ExcelTS declarations. This report compares exported names and public member names, including inherited interface members. Overloads, parameter types, enum values, type aliases, runtime exports and behavior require separate checks. An absent type may have a partial inline equivalent. See [workflow coverage](FEATURES.md).
 
-Of 132 upstream exported names including nested namespaces, 114 are absent by name. Another 12 declarations have missing members.
+Of 132 upstream exported names including nested namespaces, 105 are absent by name. Another 11 declarations have missing members.
 
 ## Missing exported names
 
@@ -16,12 +16,10 @@ Of 132 upstream exported names including nested namespaces, 114 are absent by na
 - `Borders`
 - `Buffer`
 - `CalculationProperties`
-- `CellErrorValue`
 - `CellIsOperators`
 - `CellIsRuleType`
 - `CellMatrix`
 - `CellModel`
-- `CellRichTextValue`
 - `CellSharedFormulaValue`
 - `CfvoTypes`
 - `ColorScaleRuleType`
@@ -44,8 +42,6 @@ Of 132 upstream exported names including nested namespaces, 114 are absent by na
 - `DefinedNames`
 - `DefinedNamesModel`
 - `DefinedNamesRanges`
-- `DocumentType`
-- `ErrorValue`
 - `ExpressionRuleType`
 - `FastCsvFormatterOptionsArgs`
 - `FastCsvParserOptionsArgs`
@@ -53,7 +49,6 @@ Of 132 upstream exported names including nested namespaces, 114 are absent by na
 - `FillGradientPath`
 - `FillPattern`
 - `FillPatterns`
-- `FormulaType`
 - `GradientStop`
 - `HeaderArray`
 - `HeaderFooter`
@@ -74,9 +69,6 @@ Of 132 upstream exported names including nested namespaces, 114 are absent by na
 - `Protection`
 - `QuoteColumnMap`
 - `QuoteColumns`
-- `ReadingOrder`
-- `RelationshipType`
-- `RichText`
 - `RowArray`
 - `RowBreak`
 - `RowHashArray`
@@ -94,7 +86,6 @@ Of 132 upstream exported names including nested namespaces, 114 are absent by na
 - `TimePeriodRuleType`
 - `TimePeriodTypes`
 - `Top10RuleType`
-- `ValueType`
 - `WorkbookModel`
 - `WorkbookView`
 - `WorksheetModel`
@@ -125,15 +116,14 @@ Of 132 upstream exported names including nested namespaces, 114 are absent by na
 
 - **AddWorksheetOptions** — `headerFooter`, `pageSetup`, `properties`, `state`
 - **Alignment** — `indent`, `readingOrder`, `shrinkToFit`, `textRotation`
-- **Cell** — `$col$row`, `addMergeRef`, `addName`, `border`, `dataValidation`, `destroy`, `effectiveType`, `formulaType`, `fullAddress`, `isHyperlink`, `isMergedTo`, `merge`, `model`, `name`, `names`, `note`, `protection`, `release`, `releaseMergeRef`, `removeAllNames`, `removeName`, `sheetName`, `text`, `toCsvString`, `toString`, `type`, `unmerge`, `workbook`, `worksheet`
-- **CellFormulaValue** — `date1904`
+- **Cell** — `addMergeRef`, `addName`, `border`, `dataValidation`, `destroy`, `fullAddress`, `merge`, `model`, `name`, `names`, `note`, `protection`, `release`, `releaseMergeRef`, `removeAllNames`, `removeName`, `sheetName`, `unmerge`, `workbook`, `worksheet`
 - **Color** — `theme`
 - **Column** — `alignment`, `border`, `collapsed`, `defn`, `eachCell`, `equivalentTo`, `fill`, `font`, `headerCount`, `headers`, `hidden`, `isCustomWidth`, `isDefault`, `numFmt`, `outlineLevel`, `protection`, `style`, `toString`, `values`, `worksheet`
 - **Font** — `charset`, `family`, `outline`, `scheme`, `strike`, `vertAlign`
-- **Range** — `$b$r`, `$range`, `$shortRange`, `$t$l`, `br`, `containsEx`, `count`, `decode`, `expand`, `expandRow`, `expandToAddress`, `sheetName`, `shortRange`, `tl`, `toString`
+- **Range** — `decode`, `expand`, `expandRow`, `expandToAddress`, `sheetName`
 - **Row** — `addPageBreak`, `alignment`, `border`, `collapsed`, `commit`, `destroy`, `dimensions`, `fill`, `font`, `getCellEx`, `hidden`, `model`, `numFmt`, `outlineLevel`, `protection`, `splice`, `worksheet`
 - **Workbook** — `addImage`, `calcProperties`, `category`, `clearThemes`, `company`, `created`, `creator`, `csv`, `definedNames`, `description`, `getImage`, `keywords`, `lastModifiedBy`, `lastPrinted`, `manager`, `model`, `modified`, `nextId`, `removeWorksheetEx`, `subject`, `title`, `views`
-- **Worksheet** — `actualColumnCount`, `addBackgroundImage`, `addConditionalFormatting`, `addImage`, `addRows`, `addTable`, `autoFilter`, `columnCount`, `commit`, `deleteColumnKey`, `destroy`, `duplicateRow`, `eachColumnKey`, `fillFormula`, `findCell`, `findRows`, `getBackgroundImageId`, `getColumnKey`, `getImages`, `getSheetValues`, `getTable`, `getTables`, `hasMerges`, `headerFooter`, `insertRow`, `insertRows`, `lastColumn`, `lastRow`, `mergeCellsWithoutStyle`, `model`, `pageSetup`, `properties`, `protect`, `removeConditionalFormatting`, `removeTable`, `setColumnKey`, `spliceColumns`, `spliceRows`, `state`, `unprotect`, `workbook`
+- **Worksheet** — `addBackgroundImage`, `addConditionalFormatting`, `addImage`, `addTable`, `autoFilter`, `commit`, `deleteColumnKey`, `destroy`, `duplicateRow`, `eachColumnKey`, `fillFormula`, `getBackgroundImageId`, `getColumnKey`, `getImages`, `getTable`, `getTables`, `headerFooter`, `insertRow`, `insertRows`, `mergeCellsWithoutStyle`, `model`, `pageSetup`, `properties`, `protect`, `removeConditionalFormatting`, `removeTable`, `setColumnKey`, `spliceColumns`, `spliceRows`, `state`, `unprotect`, `workbook`
 - **XlsxReadOptions** — `ignoreNodes`
 
 ## Reproduce

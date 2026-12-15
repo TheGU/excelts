@@ -142,6 +142,57 @@ export class Worksheet {
     return bottom ? new Range(top, left, bottom, right) : new Range(1, 1, 1, 1);
   }
 
+  get hasMerges(): boolean {
+    return this.#merges.size > 0;
+  }
+  get lastRow(): Row | undefined {
+    return this.#rows.get(this.#lastRow);
+  }
+  get lastColumn(): Column | undefined {
+    const count = this.columnCount;
+    return count ? this.getColumn(count) : undefined;
+  }
+  get columnCount(): number {
+    let last = 0;
+    for (const row of this.#rows.values()) if (row.hasValues) last = Math.max(last, row.cellCount);
+    return last;
+  }
+  get actualColumnCount(): number {
+    const columns = new Set<number>();
+    for (const row of this.#rows.values()) row.eachCell((_, col) => columns.add(col));
+    return columns.size;
+  }
+
+  getSheetValues(): RowValues[] {
+    const values: RowValues[] = [];
+    for (const row of this.#rows.values()) values[row.number] = row.values;
+    return values;
+  }
+
+  findRows(start: number, length: number): Row[] {
+    checkRow(start);
+    if (!Number.isSafeInteger(length)) throw new RangeError('Row count must be an integer');
+    const count = Math.max(0, Math.min(length, this.rowCount - start + 1));
+    const result = new Array<Row>(count);
+    for (const [n, row] of this.#rows) if (n >= start && n < start + count) result[n - start] = row;
+    return result;
+  }
+
+  findCell(address: string): Cell | undefined;
+  findCell(row: number, column: number | string): Cell | undefined;
+  findCell(address: string | number, column?: number | string): Cell | undefined {
+    if (typeof address === 'string') {
+      const { row, col } = parseAddress(address);
+      return this.#rows.get(row)?.findCell(col);
+    }
+    checkRow(address);
+    if (column === undefined) throw new TypeError('Missing column number');
+    const col =
+      typeof column === 'number' ? column : (this.#keys.get(column) ?? columnNumber(column));
+    checkColumn(col);
+    return this.#rows.get(address)?.findCell(col);
+  }
+
   get rowCount(): number {
     return this.#lastRow;
   }
@@ -167,6 +218,18 @@ export class Worksheet {
   getRow(row: number): Row {
     checkRow(row);
     return this.#rows.get(row) ?? this.#createRow(row);
+  }
+
+  addRows(values: readonly RowValues[]): Row[] {
+    if (!values.length) return [];
+    checkRow(this.#lastRow + values.length);
+    const rows = Array.from(
+      values,
+      (value, i) => new Row(this.#lastRow + i + 1, this.#keys, value, this.#merges),
+    );
+    for (const row of rows) this.#rows.set(row.number, row);
+    this.#lastRow += rows.length;
+    return rows;
   }
 
   addRow(values: RowValues): Row {

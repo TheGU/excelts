@@ -57,3 +57,16 @@ const restored: Promise<Workbook> = book.xlsx.load(new Uint8Array(), readOptions
 void restored;
 // @ts-expect-error XLSX input must be binary.
 book.xlsx.load('data');
+const runs: import('excelts').RichText[] = [
+  { text: 'Hello', font: { bold: true } },
+  { text: ' world' },
+];
+const rich: import('excelts').CellRichTextValue = { richText: runs };
+const error: import('excelts').CellErrorValue = { error: ExcelTS.ErrorValue.Ref };
+sheet.addRows([[rich, error, { formula: 'NA()', result: error }]]);
+const dataType: import('excelts').ValueType = sheet.getCell('A1').type;
+void dataType;
+sheet.findCell('A1')?.toCsvString();
+sheet.dimensions.contains('A1');
+// @ts-expect-error Invalid Excel error code.
+sheet.getCell('B1').value = { error: '#NOT_REAL' };

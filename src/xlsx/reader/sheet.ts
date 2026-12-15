@@ -6,10 +6,10 @@ import { type Budget, invalid } from './budget.js';
 import { child, children, type XmlNode } from './node.js';
 import type { Package } from './package.js';
 import { isDateFormat } from './styles.js';
-import { decodeText, readValue } from './values.js';
+import { type SharedString, decodeText, readValue } from './values.js';
 
 interface Context {
-  strings: readonly string[];
+  strings: readonly SharedString[];
   styles: readonly CellStyle[];
   date1904: boolean;
   budget: Budget;

@@ -31,6 +31,10 @@ with TemporaryDirectory() as directory:
             import { orderReport } from './examples/report.mjs';
             const incoming = await new Workbook().xlsx.readFile(process.argv[4]);
             incoming.getWorksheet().getCell('B2').value = 'edited';
+            const sheet = incoming.getWorksheet();
+            sheet.getCell('A3').value = {richText:[{text:'Bold',font:{bold:true}},{text:' text'}]};
+            sheet.getCell('B3').value = {error:'#N/A'};
+            sheet.getCell('C3').value = {formula:'1/0',result:{error:'#DIV/0!'}};
             await incoming.xlsx.writeFile(process.argv[5]);
             await orderReport().xlsx.writeFile(process.argv[3]);
             await report(Workbook).xlsx.writeFile(process.argv[1]);
@@ -50,7 +54,13 @@ with TemporaryDirectory() as directory:
     assert roundtrip.active["B2"].value == "edited"
     assert roundtrip.active["A2"].hyperlink.target == "https://example.org"
     assert roundtrip.active.freeze_panes == "B2"
+    assert roundtrip.active["A3"].value == "Bold text"
+    assert roundtrip.active["B3"].data_type == "e" and roundtrip.active["B3"].value == "#N/A"
     roundtrip.close()
+    formatted = load_workbook(outgoing, rich_text=True, data_only=True)
+    assert formatted.active["A3"].value[0].font.b
+    assert formatted.active["C3"].value == "#DIV/0!"
+    formatted.close()
     book = load_workbook(target)
     assert book.sheetnames == ['R&D "Q4"', "รายงาน"]
     sheet, second = book.worksheets

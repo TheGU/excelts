@@ -24,6 +24,34 @@ export class Range {
     return `${columnLabel(this.left)}${this.top}:${columnLabel(this.right)}${this.bottom}`;
   }
 
+  get tl(): string {
+    return `${columnLabel(this.left)}${this.top}`;
+  }
+  get br(): string {
+    return `${columnLabel(this.right)}${this.bottom}`;
+  }
+  get $t$l(): string {
+    return `$${columnLabel(this.left)}$${this.top}`;
+  }
+  get $b$r(): string {
+    return `$${columnLabel(this.right)}$${this.bottom}`;
+  }
+  get $range(): string {
+    return `${this.$t$l}:${this.$b$r}`;
+  }
+  get shortRange(): string {
+    return this.count > 1 ? this.range : this.tl;
+  }
+  get $shortRange(): string {
+    return this.count > 1 ? this.$range : this.$t$l;
+  }
+  get count(): number {
+    return (1 + this.bottom - this.top) * (1 + this.right - this.left);
+  }
+  toString(): string {
+    return this.range;
+  }
+
   static parse(input: string): Range {
     const parts = input.split(':');
     if (parts.length < 1 || parts.length > 2) throw new RangeError('Invalid range address');
@@ -32,10 +60,24 @@ export class Range {
     return new Range(first.row, first.col, last.row, last.col);
   }
 
-  contains(row: number, col: number): boolean {
+  contains(address: string): boolean;
+  contains(row: number, col: number): boolean;
+  contains(row: number | string, col?: number): boolean {
+    if (typeof row === 'string') return this.containsEx(parseAddress(row));
+    if (col === undefined) throw new TypeError('Missing column number');
     checkRow(row);
     checkColumn(col);
     return row >= this.top && row <= this.bottom && col >= this.left && col <= this.right;
+  }
+
+  containsEx(address: { row?: number; col?: number; sheetName?: string }): boolean {
+    if (address.row === undefined || address.col === undefined) return false;
+    return (
+      address.row >= this.top &&
+      address.row <= this.bottom &&
+      address.col >= this.left &&
+      address.col <= this.right
+    );
   }
 
   intersects(other: Range): boolean {

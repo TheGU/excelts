@@ -7,7 +7,7 @@ import { child, children } from './node.js';
 import { Package, single } from './package.js';
 import { index, readSheet } from './sheet.js';
 import { readStyles } from './styles.js';
-import { decodeText, readString } from './values.js';
+import { type SharedString, decodeText, readString } from './values.js';
 
 function readModel(pkg: Package, budget: Budget) {
   const path =
@@ -40,14 +40,14 @@ function readModel(pkg: Package, budget: Budget) {
         }),
       )
     : [];
-  const strings: string[] = [];
+  const strings: SharedString[] = [];
   const stringPath = single(rels, 'sharedStrings');
   if (stringPath) {
     const sst = pkg.read(stringPath, 'sst', (node, parent) => {
       if (node.uri !== spreadsheet || node.name !== 'si' || parent?.name !== 'sst') return false;
       budget.take('maxSharedStrings');
       const text = readString(node);
-      checkText(text);
+      if (typeof text === 'string') checkText(text);
       strings.push(text);
       return true;
     });

@@ -26,13 +26,13 @@ Named imports (`import { Workbook } from 'excelts'`) and modern Node `require('e
 
 ## Current scope
 
-| Area        | Behavior                                                                                                                                                                                                                                    |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Workbook    | Add, remove and iterate sheets. Look up by ID or exact name. Names are unique ignoring case. Invalid names and names over 31 UTF-16 code units are rejected.                                                                                |
-| Worksheet   | Look up columns by key, letter or number and edit widths. Add or replace rows by object or array. Access row ranges with `getRows`. Get cells by A1 address or one-based row and column.                                                    |
-| Values      | Strings, finite numbers, booleans, dates, explicit formula and hyperlink objects, and null. Empty text is distinct from a blank cell. Strings beginning with `=` stay text. Excel may round long numbers, so use text for long identifiers. |
-| Sparse data | Arrays with a hole at index zero use one-based indexes. Rows return one-based sparse values. Iteration visits populated entries in coordinate order. Passing `{ includeEmpty: true }` fills gaps.                                           |
-| Output      | Buffered XLSX with shared strings and multiple sheets. Writing requires at least one sheet. XML generation and ZIP compression occupy the calling thread.                                                                                   |
+| Area        | Behavior                                                                                                                                                                                                                                                       |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Workbook    | Add, remove and iterate sheets. Look up by ID or exact name. Names are unique ignoring case. Invalid names and names over 31 UTF-16 code units are rejected.                                                                                                   |
+| Worksheet   | Look up columns by key, letter or number and edit widths. Add one or many rows by object or array. Query without allocation using findCell and findRows. Access row ranges with `getRows`. Get cells by A1 address or one-based row and column.                |
+| Values      | Strings, finite numbers, booleans, dates, rich text, errors, explicit formula and hyperlink objects, and null. Empty text is distinct from a blank cell. Strings beginning with `=` stay text. Excel may round long numbers, so use text for long identifiers. |
+| Sparse data | Arrays with a hole at index zero use one-based indexes. Rows return one-based sparse values. Iteration visits populated entries in coordinate order. Passing `{ includeEmpty: true }` fills gaps.                                                              |
+| Output      | Buffered XLSX with shared strings and multiple sheets. Writing requires at least one sheet. XML generation and ZIP compression occupy the calling thread.                                                                                                      |
 
 CSV, incremental workbook streaming and many ExcelJS features remain open. The browser bundle passed a local VM check. Browser applications remain untested. The built-in file adapter targets Node. Reader behavior can differ for control characters encoded with OOXML escapes.
 

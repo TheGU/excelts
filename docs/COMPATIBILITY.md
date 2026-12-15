@@ -19,6 +19,12 @@ Reference version **ExcelJS 4.4.0** throughout. Each row describes a tested work
 | Formula with optional result                                     | Store expression and cached scalar separately. Request recalculation on open                                                       | No calculation engine, array formulas, shared formulas or error results                                                                                                                         | [Expressions](../test/expressions.test.mjs)                                  |
 | Explicit hyperlink and optional tooltip                          | Each sheet owns its external relationships                                                                                         | Only HTTP, HTTPS and mailto. No internal workbook links                                                                                                                                         | [Expressions](../test/expressions.test.mjs), [readback](../test/readback.py) |
 
+## Cell values and sparse queries
+
+[Cell type tests](../test/value-types.test.mjs) cover ExcelJS error constants, cached error results, rich text with basic font styling, and value accessors. [Grid tests](../test/grid.test.mjs) cover bulk appends, sparse queries and counts. [Range tests](../test/range-helpers.test.mjs) cover relative and absolute formatting. These workflows also run against ExcelJS 4.4.0 in the reference comparison.
+
+ExcelTS preserves zero, false and error text in formula display helpers, and quotes rich text in `toCsvString()`. ExcelJS 4.4.0 can display empty text for false or zero and throw during rich-text CSV conversion. The full CSV codec is still open. Range snapshots remain immutable and large merges stay sparse, so enumerating unallocated merged followers can differ from ExcelJS.
+
 ## Reproduce
 
 Use [local verification](../README.md#local-verification) for strict types, assertions, ExcelJS model comparisons, XLSX reload and independent openpyxl checks. [Consumer examples](../test/types.ts) exercise the generated declarations. The [benchmark](BENCHMARKS.md) covers dense and sparse exports.

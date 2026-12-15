@@ -21,7 +21,7 @@ function cellXml({ address, value, style }: Cell, context: ExportContext): strin
     if ('formula' in value) {
       formula = `<f>${escapeText(value.formula)}</f>`;
       value = value.result ?? null;
-    } else {
+    } else if ('hyperlink' in value) {
       const id = `rId${links.length + 1}`;
       const tip = value.tooltip === undefined ? '' : ` tooltip="${escapeAttribute(value.tooltip)}"`;
       links.push(`<hyperlink ref="${address}" r:id="${id}"${tip}/>`);
@@ -43,6 +43,10 @@ function cellXml({ address, value, style }: Cell, context: ExportContext): strin
     if (formula) return `<c ${attrs}>${formula}</c>`;
     return index ? `<c ${attrs}/>` : '';
   }
+  if (typeof value === 'object' && 'error' in value)
+    return `<c ${attrs} t="e">${formula}<v>${value.error}</v></c>`;
+  if (typeof value === 'object' && 'richText' in value)
+    return `<c ${attrs} t="s"><v>${strings.indexOf(value)}</v></c>`;
   if (typeof value === 'string') {
     if (formula) return `<c ${attrs} t="str">${formula}<v>${escapeText(value)}</v></c>`;
     return `<c ${attrs} t="s"><v>${strings.indexOf(value)}</v></c>`;

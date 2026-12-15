@@ -6,12 +6,22 @@ export type { Worksheet } from './core/worksheet.js';
 export type { Row, RowValues } from './core/row.js';
 export type { Cell, CellValue } from './core/cell.js';
 
-export default { Workbook };
+import * as enums from './core/enums.js';
+export * from './core/enums.js';
+export default { Workbook, ...enums };
 
 export type { CellStyle, Color, Font, Fill, Alignment } from './core/style.js';
 export type { Range } from './core/range.js';
 export type { FrozenView } from './core/views.js';
-export type { CellFormulaValue, CellHyperlinkValue, Scalar } from './core/value.js';
+export type {
+  CellFormulaValue,
+  CellHyperlinkValue,
+  Scalar,
+  CellErrorValue,
+  RichText,
+  CellRichTextValue,
+  FormulaResult,
+} from './core/value.js';
 export type { Xlsx, WorkbookProperties, AddWorksheetOptions } from './workbook.js';
 export {
   XlsxReadError,

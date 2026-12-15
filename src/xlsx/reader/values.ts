@@ -1,4 +1,11 @@
-import type { CellValue, Scalar } from '../../core/value.js';
+import {
+  richValue,
+  checkedError,
+  type CellValue,
+  type FormulaResult,
+  type CellRichTextValue,
+  type RichText,
+} from '../../core/value.js';
 import { child, children, type XmlNode } from './node.js';
 import { invalid } from './budget.js';
 
@@ -8,10 +15,39 @@ export function decodeText(s: string): string {
   );
 }
 
-export function readString(node: XmlNode): string {
+export type SharedString = string | CellRichTextValue;
+
+function readRun(run: XmlNode): RichText {
+  const text = decodeText(child(run, 't')?.text ?? invalid());
+  const props = child(run, 'rPr');
+  if (!props) return { text };
+  const name = child(props, 'rFont')?.attrs.val;
+  const size = child(props, 'sz')?.attrs.val;
+  const argb = child(props, 'color')?.attrs.rgb;
+  const enabled = (key: string) => {
+    const item = child(props, key);
+    return !!item && !['false', '0', 'none'].includes(item.attrs.val ?? '');
+  };
+  return {
+    text,
+    font: {
+      ...(name !== undefined && { name: decodeText(name) }),
+      ...(size !== undefined && { size: Number(size) }),
+      ...(argb && { color: { argb } }),
+      ...(enabled('b') && { bold: true }),
+      ...(enabled('i') && { italic: true }),
+      ...(enabled('u') && { underline: true }),
+    },
+  };
+}
+
+export function readString(node: XmlNode): SharedString {
   if (node.name !== 'si' && node.name !== 'is') invalid();
   const runs = children(node, 'r');
-  if (runs.length) invalid('UNSUPPORTED');
+  if (runs.length) {
+    if (node.children.length !== runs.length) invalid('UNSUPPORTED');
+    return richValue(runs.map(readRun));
+  }
   const text = child(node, 't');
   if (!text || node.children.length !== 1 || text.children.length) invalid();
   return decodeText(text.text);
@@ -27,10 +63,10 @@ function numberValue(text: string): number {
 function rawValue(
   node: XmlNode,
   type: string | undefined,
-  strings: readonly string[],
+  strings: readonly SharedString[],
   date1904: boolean,
   isDate: boolean,
-): Scalar | null {
+): FormulaResult | CellRichTextValue | null {
   const value = child(node, 'v');
   const text = value?.text ?? '';
   if (type && !['n', 'str', 's', 'inlineStr', 'b', 'd', 'e'].includes(type)) invalid('UNSUPPORTED');
@@ -63,7 +99,7 @@ function rawValue(
     if (text === '1' || text === 'true') return true;
     return invalid();
   }
-  if (type === 'e') return invalid('UNSUPPORTED');
+  if (type === 'e') return checkedError(text);
   if (!value && !child(node, 'f')) return null;
   const number = numberValue(text);
   if (isDate) {
@@ -81,7 +117,7 @@ function rawValue(
 
 export function readValue(
   node: XmlNode,
-  strings: readonly string[],
+  strings: readonly SharedString[],
   date1904: boolean,
   isDate: boolean,
 ): CellValue {
@@ -96,7 +132,7 @@ export function readValue(
   if (tags.has('is') && (node.attrs.t !== 'inlineStr' || tags.size > 1)) invalid();
   if (formula?.attrs.t && formula.attrs.t !== 'normal') invalid('UNSUPPORTED');
   const result = rawValue(node, node.attrs.t, strings, date1904, isDate);
-  return formula
-    ? { formula: decodeText(formula.text), ...(result !== null && { result }) }
-    : result;
+  if (!formula) return result;
+  if (result && typeof result === 'object' && 'richText' in result) invalid('UNSUPPORTED');
+  return { formula: decodeText(formula.text), ...(result !== null && { result }) };
 }

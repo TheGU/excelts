@@ -8,7 +8,15 @@ import {
 } from './style.js';
 import { columnLabel } from './address.js';
 
-import { readValue, snapshotValue, type CellValue, type Scalar } from './value.js';
+import { ValueType, FormulaType } from './enums.js';
+import {
+  readValue,
+  snapshotValue,
+  displayText,
+  valueType,
+  type CellValue,
+  type FormulaResult,
+} from './value.js';
 export type { CellValue } from './value.js';
 
 export class Cell {
@@ -75,12 +83,48 @@ export class Cell {
     return columnLabel(this.col) + this.row;
   }
 
+  get $col$row(): string {
+    return '$' + columnLabel(this.col) + '$' + this.row;
+  }
+  isMergedTo(master: Cell): boolean {
+    return this !== master && this.#anchor === master;
+  }
+  get type(): ValueType {
+    return this.master === this ? valueType(this.#value) : ValueType.Merge;
+  }
+  get effectiveType(): ValueType {
+    if (this.master !== this) return this.master.effectiveType;
+    return this.type === ValueType.Formula ? valueType(this.result ?? null) : this.type;
+  }
+  get formulaType(): FormulaType | undefined {
+    return this.type === ValueType.Formula ? FormulaType.Master : undefined;
+  }
+  get isHyperlink(): boolean {
+    return this.type === ValueType.Hyperlink;
+  }
+  get text(): string {
+    return displayText(this.master.#value);
+  }
+  toString(): string {
+    return this.text;
+  }
+  toCsvString(): string {
+    if (this.type === ValueType.Merge) return '';
+    const value = this.#value;
+    if (value instanceof Date) return value.toISOString();
+    if (typeof value === 'boolean') return value ? '1' : '0';
+    if (this.isHyperlink) return this.hyperlink!;
+    if (typeof value === 'string' || this.type === ValueType.RichText)
+      return '"' + this.text.replaceAll('"', '""') + '"';
+    return this.text;
+  }
+
   get formula(): string | undefined {
     const value = this.master.#value;
     return value && typeof value === 'object' && 'formula' in value ? value.formula : undefined;
   }
 
-  get result(): Scalar | undefined {
+  get result(): FormulaResult | undefined {
     const value = this.value;
     return value && typeof value === 'object' && 'formula' in value ? value.result : undefined;
   }

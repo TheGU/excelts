@@ -95,3 +95,89 @@ for (const original of [
   assert.deepEqual(snapshot(roundTrip), snapshot(original));
 }
 console.log('ExcelJS to ExcelTS to ExcelJS model round trips passed');
+
+import ExcelTS from 'excelts';
+for (const group of [
+  'ValueType',
+  'ErrorValue',
+  'FormulaType',
+  'DocumentType',
+  'RelationshipType',
+  'ReadingOrder',
+]) {
+  for (const [name, value] of Object.entries(ExcelJS[group]))
+    assert.equal(ExcelTS[group][name], value);
+}
+function valueReport(Library) {
+  const book = new Library.Workbook();
+  const sheet = book.addWorksheet('Values');
+  sheet.addRows([
+    [null, 0, 'text', false, { error: '#N/A' }, { formula: '1+2', result: 3 }],
+    [
+      {
+        richText: [
+          { text: 'Times ', font: { bold: true, color: { argb: 'FF010203' } } },
+          { text: 'two' },
+        ],
+      },
+      { formula: '1/0', result: { error: '#DIV/0!' } },
+    ],
+  ]);
+  return book;
+}
+function describeValues(book) {
+  const sheet = book.getWorksheet();
+  return ['A1', 'B1', 'C1', 'D1', 'E1', 'F1', 'A2'].map((address) => {
+    const c = sheet.getCell(address);
+    return [
+      c.type,
+      c.effectiveType,
+      c.text,
+      c.toString(),
+      c.$col$row,
+      c.formulaType,
+      c.isHyperlink,
+    ];
+  });
+}
+const primary = valueReport(ExcelTS),
+  external = valueReport(ExcelJS);
+assert.deepEqual(describeValues(primary), describeValues(external));
+for (const [writer, Reader] of [
+  [primary, ExcelJS],
+  [external, ExcelTS],
+]) {
+  const copy = await new Reader.Workbook().xlsx.load(await writer.xlsx.writeBuffer());
+  assert.deepEqual(describeValues(copy), describeValues(external));
+  assert.equal(copy.getWorksheet().getCell('A2').value.richText[0].font.color.argb, 'FF010203');
+  assert.deepEqual(copy.getWorksheet().getCell('B2').result, { error: '#DIV/0!' });
+}
+function grid(Library) {
+  const sheet = new Library.Workbook().addWorksheet();
+  sheet.getCell('C3').value = 5;
+  sheet.addRows([['A', , 7], ['B']]);
+  const d = sheet.dimensions;
+  return [
+    sheet.getSheetValues(),
+    sheet.actualColumnCount,
+    sheet.columnCount,
+    sheet.lastRow.number,
+    sheet.lastColumn.letter,
+    sheet.hasMerges,
+    sheet.findRows(1, 10).map((r) => r.number),
+    sheet.findCell('C3').value,
+    d.tl,
+    d.br,
+    d.$range,
+    d.shortRange,
+    d.$shortRange,
+    d.count,
+    d.contains('B4'),
+    d.containsEx({ row: 7, col: 1 }),
+    d.toString(),
+  ];
+}
+assert.deepEqual(grid(ExcelTS), grid(ExcelJS));
+console.log(
+  'ExcelJS cell types, rich text, errors and sparse grid helpers match the comparison fixtures',
+);
