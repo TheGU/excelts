@@ -51,3 +51,7 @@ The CSV parser maintains field, quote, escape, and line-ending state across deco
 ## Evolving the design
 
 When a change affects multiple modules or the public contract, add a short dated decision here. Include the use case, evidence, alternatives, chosen tradeoff and a way to revisit it. Use [the roadmap](ROADMAP.md) for scope and [the handoff](HANDOFF.md) for current work.
+
+## Editable dimensions and stored rectangles
+
+Worksheet dimensions return a fresh editable snapshot. Decoding or expanding that object replaces its immutable rectangle. The same bounds checks serve both the public API and the internal model. Merge keys, validations, tables and name registries retain immutable rectangles, so callers cannot change their coverage through a dimensions handle.

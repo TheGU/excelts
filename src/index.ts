@@ -31,7 +31,8 @@ export type {
   FillPatterns,
   GradientStop,
 } from './core/style.js';
-export type { Range, Location } from './core/range.js';
+export type { Location } from './core/range.js';
+export type { Range } from './core/dimensions.js';
 export type {
   FrozenView,
   WorksheetView,

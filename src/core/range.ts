@@ -77,7 +77,7 @@ export class Range implements Location {
     return row >= this.top && row <= this.bottom && col >= this.left && col <= this.right;
   }
 
-  containsEx(address: { row?: number; col?: number; sheetName?: string }): boolean {
+  containsEx(address: { row?: number; col?: number; sheetName?: string | undefined }): boolean {
     if (address.row === undefined || address.col === undefined) return false;
     return (
       address.row >= this.top &&
@@ -87,7 +87,7 @@ export class Range implements Location {
     );
   }
 
-  intersects(other: Range): boolean {
+  intersects(other: Location): boolean {
     return (
       this.top <= other.bottom &&
       this.bottom >= other.top &&

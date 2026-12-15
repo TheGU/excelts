@@ -320,3 +320,14 @@ const transform: RowTransformFunction = (input, done: RowTransformCallback) =>
   done(null, variants[input.length]);
 void book.csv.writeBuffer({ formatterOptions: { quoteColumns: quoted, transform, headers: true } });
 void book.csv.writeBuffer({ formatterOptions: { transform: (row) => ({ id: row[0] }) } });
+const extent: import('excelts').Range = sheet.dimensions;
+extent.decode("'July Data'!B2:C4");
+extent.decode([1, 2, 3, 4, 'Sales']);
+extent.decode('A1', 'C4', 'Sales');
+extent.expandRow(row);
+extent.expandToAddress('E8');
+extent.expand(1, 1, 2, 2);
+extent.sheetName = 'New';
+extent.decode(extent);
+// @ts-expect-error A single numeric coordinate is incomplete.
+extent.decode(1);

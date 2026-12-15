@@ -1,3 +1,5 @@
+import { Range as Dimensions } from './dimensions.js';
+import { checkedSheetName } from './sheet-name.js';
 import { placement, type ImageRange, type ImagePosition, type ImagePlacement } from './image.js';
 import { Table, type TableProperties } from './table.js';
 import { protectSheet, type WorksheetProtection, type SheetProtection } from './protection.js';
@@ -180,7 +182,7 @@ export class Worksheet {
   ) {
     this.properties = sheetProperties(properties);
     this.#book = workbook;
-    this.#name = Worksheet.#checkedName(name);
+    this.#name = checkedSheetName(name);
     Object.freeze(this);
   }
 
@@ -191,7 +193,7 @@ export class Worksheet {
     return this.#name;
   }
   set name(name: string) {
-    const next = Worksheet.#checkedName(name);
+    const next = checkedSheetName(name);
     if (
       this.workbook.worksheets.some(
         (sheet) => sheet !== this && sheet.name.toLowerCase() === next.toLowerCase(),
@@ -211,22 +213,6 @@ export class Worksheet {
   destroy(): void {
     this.workbook.removeWorksheetEx(this);
   }
-  static #checkedName(name: string): string {
-    if (
-      typeof name !== 'string' ||
-      !name.isWellFormed() ||
-      name.length < 1 ||
-      name.length > 31 ||
-      /[*?:/\\[\]\p{Cc}\uFFFE\uFFFF]/u.test(name) ||
-      name.startsWith("'") ||
-      name.endsWith("'") ||
-      name.toLowerCase() === 'history'
-    ) {
-      throw new RangeError('Invalid worksheet name');
-    }
-    return name;
-  }
-
   get columns(): readonly Column[] {
     return this.#columns.slice();
   }
@@ -383,7 +369,7 @@ export class Worksheet {
     }
   }
 
-  get dimensions(): Range {
+  get dimensions(): Dimensions {
     let top = Infinity,
       left = Infinity,
       bottom = 0,
@@ -403,7 +389,7 @@ export class Worksheet {
       bottom = Math.max(bottom, range.bottom);
       right = Math.max(right, range.right);
     }
-    return bottom ? new Range(top, left, bottom, right) : new Range(1, 1, 1, 1);
+    return bottom ? new Dimensions(top, left, bottom, right) : new Dimensions();
   }
 
   get hasMerges(): boolean {

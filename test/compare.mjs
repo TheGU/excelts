@@ -919,3 +919,37 @@ console.log('ExcelJS images, worksheet backgrounds, fractional anchors and links
     }
   console.log('ExcelJS CSV object, pair-list and callback transforms match with quote maps');
 }
+
+{
+  const dimensions = (Book) => {
+    const s = new Book().addWorksheet();
+    const r = s.dimensions,
+      result = [];
+    const save = () =>
+      result.push([
+        r.tl,
+        r.br,
+        r.range,
+        r.$range,
+        r.shortRange,
+        r.$shortRange,
+        r.count,
+        r.contains('C3'),
+        r.contains('Other!C3'),
+      ]);
+    save();
+    r.expandToAddress('F7');
+    save();
+    s.getCell('B3').value = 'Name';
+    s.getCell('D3').value = 3;
+    r.expandRow(s.getRow(3));
+    save();
+    r.decode([4, 4, 2, 2, 'July Data']);
+    save();
+    r.expand(1, 1, 5, 6);
+    save();
+    return result;
+  };
+  assert.deepEqual(dimensions(Workbook), dimensions(ExcelJS.Workbook));
+  console.log('ExcelJS range expansion, sheet names and containment match');
+}

@@ -59,6 +59,10 @@
       selective.getCell('A2').value !== '李'
     )
       throw new Error('Selective import');
+    const extent = loaded.dimensions;
+    extent.decode('B2:D4');
+    extent.expandToAddress('E6');
+    if (extent.range !== 'B2:E6') throw new Error('Range');
     const csv = await copy.csv.writeBuffer();
     const data = await new ExcelTS.Workbook().csv.read(
       (async function* () {
