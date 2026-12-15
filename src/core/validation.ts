@@ -1,0 +1,119 @@
+import { Range } from './range.js';
+import { subtract } from './regions.js';
+import { checkText } from './value.js';
+
+const kinds = ['list', 'whole', 'decimal', 'date', 'textLength', 'custom'] as const;
+const operators = [
+  'between',
+  'notBetween',
+  'equal',
+  'notEqual',
+  'greaterThan',
+  'lessThan',
+  'greaterThanOrEqual',
+  'lessThanOrEqual',
+] as const;
+export type DataValidationOperator = (typeof operators)[number];
+export interface DataValidation {
+  type: (typeof kinds)[number];
+  formulae: readonly (string | number | Date)[];
+  operator?: DataValidationOperator;
+  allowBlank?: boolean;
+  showErrorMessage?: boolean;
+  showInputMessage?: boolean;
+  error?: string;
+  errorTitle?: string;
+  errorStyle?: string;
+  prompt?: string;
+  promptTitle?: string;
+}
+export const validationFlags = ['allowBlank', 'showErrorMessage', 'showInputMessage'] as const;
+export const validationText = [
+  'error',
+  'errorTitle',
+  'errorStyle',
+  'prompt',
+  'promptTitle',
+] as const;
+
+function copy(rule: DataValidation): DataValidation {
+  const { type, operator, formulae } = rule;
+  if (!kinds.includes(type) || (operator !== undefined && !operators.includes(operator)))
+    throw new RangeError('Invalid validation type or operator');
+  const single = type === 'list' || type === 'custom';
+  const needsPair = !single && (!operator || operator === 'between' || operator === 'notBetween');
+  if (!Array.isArray(formulae) || formulae.length !== (needsPair ? 2 : 1))
+    throw new RangeError('Invalid validation formula count');
+  const result: DataValidation = {
+    type,
+    formulae: Array.from(formulae, (value: string | number | Date) => {
+      if (typeof value === 'string') {
+        checkText(value);
+        if (!value) throw new RangeError('Empty validation formula');
+        return value;
+      }
+      if (typeof value === 'number' && Number.isFinite(value)) return value;
+      if (type === 'date' && value instanceof Date && Number.isFinite(value.getTime()))
+        return new Date(value);
+      throw new TypeError('Invalid validation formula');
+    }),
+  };
+  if (!single) result.operator = operator ?? 'between';
+  for (const key of validationFlags) {
+    if (rule[key] === undefined) continue;
+    if (typeof rule[key] !== 'boolean') throw new TypeError('Invalid validation flag');
+    result[key] = rule[key];
+  }
+  for (const key of validationText) {
+    const value = rule[key];
+    if (value === undefined) continue;
+    checkText(value);
+    result[key] = value;
+  }
+  return result;
+}
+
+interface Region {
+  range: Range;
+  rule: DataValidation;
+}
+export class DataValidations {
+  #regions: Region[] = [];
+  add(address: string, validation: DataValidation): DataValidation {
+    const range = Range.parse(address),
+      rule = copy(validation);
+    this.#clear(range);
+    this.#regions.push({ range, rule });
+    return copy(rule);
+  }
+  /** @internal Imported rectangles must be disjoint. Overlap could multiply
+   * the number of stored regions well beyond the input size. */
+  importRange(address: string, validation: DataValidation): void {
+    const range = Range.parse(address);
+    if (this.#regions.some((item) => item.range.intersects(range)))
+      throw new RangeError('Overlapping validation rules');
+    this.#regions.push({ range, rule: copy(validation) });
+  }
+  #clear(target: Range): void {
+    if (!this.#regions.some(({ range }) => range.intersects(target))) return;
+    this.#regions = this.#regions.flatMap(({ range, rule }) =>
+      subtract(range, target).map((part) => ({ range: part, rule })),
+    );
+  }
+  remove(address: string): void {
+    this.#clear(Range.parse(address));
+  }
+  find(address: string): DataValidation | undefined {
+    const target = Range.parse(address);
+    const match = this.#regions.find(
+      ({ range }) =>
+        range.contains(target.top, target.left) && range.contains(target.bottom, target.right),
+    );
+    return match && copy(match.rule);
+  }
+  get model(): Record<string, DataValidation> {
+    return Object.fromEntries(
+      this.#regions.map(({ range, rule }) => [range.shortRange, copy(rule)]),
+    );
+  }
+}

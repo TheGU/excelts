@@ -42,6 +42,7 @@ Override individual fields via `options.limits`. See the [budget definitions](..
 | Cell elements                   |                                                                     250,000 |
 | Shared string entries           |                                                                     100,000 |
 | Decoded text                    |                 32,767 UTF-16 units per cell, 8 million across the workbook |
+| Validation ranges               |                                                                      10,000 |
 | Cell formats and merged ranges  |                                                              10,000 of each |
 | Time                            | 10 seconds of elapsed work, with cancellation checks between bounded chunks |
 

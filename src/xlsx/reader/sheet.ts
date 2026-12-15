@@ -1,3 +1,4 @@
+import { readValidations } from '../validation.js';
 import { readPage, readBreaks } from '../page-setup.js';
 import { readSheetViews } from '../sheet-views.js';
 import { readHeaderFooter } from '../header-footer.js';
@@ -100,6 +101,7 @@ const sections = new Set([
   'sheetData',
   'autoFilter',
   'headerFooter',
+  'dataValidations',
   'mergeCells',
   'hyperlinks',
   'pageMargins',
@@ -166,6 +168,8 @@ export function readSheet(pkg: Package, path: string, sheet: Worksheet, context:
     if (filter.children.length) invalid('UNSUPPORTED');
     sheet.autoFilter = filter.attrs.ref ?? invalid();
   }
+  const validation = child(root, 'dataValidations');
+  if (validation) readValidations(validation, sheet.dataValidations, date1904, budget);
   const header = child(root, 'headerFooter');
   if (header) sheet.headerFooter = readHeaderFooter(header);
   const links = child(root, 'hyperlinks');

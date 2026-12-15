@@ -2,7 +2,7 @@
 
 Generated from ExcelJS 4.4.0 and the built ExcelTS declarations. This report compares exported names and public member names, including inherited interface members. Overloads, parameter types, enum values, type aliases, runtime exports and behavior require separate checks. An absent type may have a partial inline equivalent. See [workflow coverage](FEATURES.md).
 
-Of 132 upstream exported names including nested namespaces, 90 are absent by name. Another 10 declarations have missing members.
+Of 132 upstream exported names including nested namespaces, 88 are absent by name. Another 10 declarations have missing members.
 
 ## Missing exported names
 
@@ -35,8 +35,6 @@ Of 132 upstream exported names including nested namespaces, 90 are absent by nam
 - `CsvWriteOptions`
 - `Cvfo`
 - `DataBarRuleType`
-- `DataValidation`
-- `DataValidationOperator`
 - `DefinedNames`
 - `DefinedNamesModel`
 - `DefinedNamesRanges`
@@ -100,7 +98,7 @@ Of 132 upstream exported names including nested namespaces, 90 are absent by nam
 ## Missing members of matching declarations
 
 - **Alignment** — `indent`, `readingOrder`, `shrinkToFit`, `textRotation`
-- **Cell** — `addMergeRef`, `addName`, `border`, `dataValidation`, `destroy`, `merge`, `model`, `name`, `names`, `note`, `protection`, `release`, `releaseMergeRef`, `removeAllNames`, `removeName`, `unmerge`
+- **Cell** — `addMergeRef`, `addName`, `border`, `destroy`, `merge`, `model`, `name`, `names`, `note`, `protection`, `release`, `releaseMergeRef`, `removeAllNames`, `removeName`, `unmerge`
 - **Color** — `theme`
 - **Column** — `border`, `protection`
 - **Font** — `charset`, `family`, `outline`, `scheme`, `strike`, `vertAlign`

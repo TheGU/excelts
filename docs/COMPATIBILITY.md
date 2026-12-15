@@ -41,6 +41,10 @@ ExcelTS preserves zero, false and error text in formula display helpers, and quo
 
 LibreOfficeDev 26.8.0.0.alpha0 rendered a synthetic A4 landscape worksheet as two pages. The print area was A1:B17 with a manual break after row 9. PDF text inspection showed eight records per page, the repeated first row, header text and correctly numbered footers. A marker in A20 was absent.
 
+## Data validation
+
+[Validation tests](../test/validation.test.mjs) cover list, whole, decimal, date, text length and custom formulas, blank cells, messages, both date systems and large ranges. Setting a cell rule inside an existing range splits the surrounding region. Assign undefined to remove a rule. ExcelTS preserves ranges instead of materializing every coordinate. Overlapping imported rules are rejected. Relative formula references are stored verbatim when splitting a rule and may need updating by the caller. Validation settings are for spreadsheet applications. The library does not execute formulas or enforce them during assignment.
+
 ## Reproduce
 
 Use [local verification](../README.md#local-verification) for strict types, assertions, ExcelJS model comparisons, XLSX reload and independent openpyxl checks. [Consumer examples](../test/types.ts) exercise the generated declarations. The [benchmark](BENCHMARKS.md) covers dense and sparse exports.

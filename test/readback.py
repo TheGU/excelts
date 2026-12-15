@@ -6,6 +6,7 @@ from subprocess import run
 from tempfile import TemporaryDirectory
 
 from openpyxl import Workbook, load_workbook
+from openpyxl.worksheet.datavalidation import DataValidation
 
 with TemporaryDirectory() as directory:
     target = Path(directory, "report.xlsx")
@@ -28,6 +29,9 @@ with TemporaryDirectory() as directory:
     source.active.sheet_view.zoomScale = 130
     source.active["A2"] = "Example"
     source.active["A2"].hyperlink = "https://example.org"
+    rule = DataValidation(type="list", formula1='"Yes,No"', allow_blank=True)
+    rule.add("D5:D10")
+    source.active.add_data_validation(rule)
     source.save(incoming)
     source.close()
     run(
@@ -50,6 +54,8 @@ with TemporaryDirectory() as directory:
             sheet.getCell('A3').value = {richText:[{text:'Bold',font:{bold:true}},{text:' text'}]};
             sheet.getCell('B3').value = {error:'#N/A'};
             sheet.getCell('C3').value = {formula:'1/0',result:{error:'#DIV/0!'}};
+            if (sheet.getCell('D8').dataValidation.type !== 'list') throw new Error('Validation missing');
+            sheet.getCell('E4').dataValidation={type:'whole',operator:'between',formulae:[1,5]};
             sheet.getRow(4).addPageBreak(1, 12);
             sheet.getRow(4).hidden=true;
             sheet.getRow(4).outlineLevel=1;
@@ -96,6 +102,9 @@ with TemporaryDirectory() as directory:
     assert str(roundtrip.active.page_setup.paperSize) == "9"
     assert roundtrip.active.row_breaks.brk[0].id == 4
     assert roundtrip.active.row_breaks.brk[0].max == 11
+    rules = roundtrip.active.data_validations.dataValidation
+    assert len(rules) == 2 and "D8" in rules[0] and rules[0].formula1 == '"Yes,No"'
+    assert "E4" in rules[1] and rules[1].formula2 == "5"
     assert roundtrip.active.oddHeader.center.text == "Orders"
     assert roundtrip.active.sheet_view.zoomScale == 130
     assert roundtrip.active["A3"].value == "Bold text"

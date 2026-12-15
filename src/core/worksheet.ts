@@ -1,3 +1,4 @@
+import { DataValidations } from './validation.js';
 import { pageSetup, type PageSetup, type RowBreak } from './page-setup.js';
 import type { HeaderFooter } from './header-footer.js';
 import { filterRange, type AutoFilter } from './filter.js';
@@ -14,6 +15,7 @@ export type WorksheetState = 'visible' | 'hidden' | 'veryHidden';
 type RowVisitor = (row: Row, number: number) => void;
 
 export class Worksheet {
+  readonly dataValidations = new DataValidations();
   readonly properties: WorksheetProperties;
   readonly rowBreaks: RowBreak[] = [];
   #page = pageSetup();

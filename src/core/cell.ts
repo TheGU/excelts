@@ -1,3 +1,4 @@
+import type { DataValidation } from './validation.js';
 import type { Worksheet } from './worksheet.js';
 import {
   copyStyle,
@@ -25,6 +26,13 @@ export class Cell {
   #style = defaultStyle;
   #anchor: Cell | undefined;
 
+  get dataValidation(): DataValidation | undefined {
+    return this.worksheet.dataValidations.find(this.address);
+  }
+  set dataValidation(value: DataValidation | undefined) {
+    if (value === undefined) this.worksheet.dataValidations.remove(this.address);
+    else this.worksheet.dataValidations.add(this.address, value);
+  }
   get master(): Cell {
     return this.#anchor ?? this;
   }

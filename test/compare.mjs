@@ -393,3 +393,37 @@ for (const [source, dest] of [
   }
 }
 console.log('ExcelJS page setup, print area and repeat titles match');
+
+const validationRules = [
+  {
+    type: 'list',
+    allowBlank: true,
+    formulae: ['"Yes,No"'],
+    showInputMessage: true,
+    promptTitle: 'Order',
+    prompt: 'Choose',
+  },
+  { type: 'whole', operator: 'between', formulae: [1, 5] },
+  { type: 'date', operator: 'greaterThan', formulae: [new Date('2024-01-01Z')] },
+  { type: 'custom', formulae: ['LEN(A1)>0'] },
+  { type: 'textLength', operator: 'lessThan', formulae: [10] },
+  { type: 'decimal', operator: 'equal', formulae: [1.25] },
+];
+for (const [source, dest] of [
+  [ExcelTS, ExcelJS],
+  [ExcelJS, ExcelTS],
+]) {
+  const book = new source.Workbook();
+  const sheet = book.addWorksheet('Rules');
+  validationRules.forEach((rule, i) => {
+    sheet.getCell(1, i + 1).dataValidation = rule;
+  });
+  sheet.dataValidations.add('B2:B10', validationRules[1]);
+  const output = await new dest.Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  const result = output.getWorksheet();
+  validationRules.forEach((rule, i) =>
+    assert.deepEqual(result.getCell(1, i + 1).dataValidation, rule),
+  );
+  assert.deepEqual(result.getCell('B8').dataValidation, validationRules[1]);
+}
+console.log('ExcelJS list, whole, decimal, date, text length and custom validation rules match');

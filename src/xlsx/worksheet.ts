@@ -1,3 +1,4 @@
+import { validationsXml } from './validation.js';
 import { pageXml, breaksXml } from './page-setup.js';
 import { sheetViewsXml } from './sheet-views.js';
 import { headerFooterXml } from './header-footer.js';
@@ -120,6 +121,7 @@ export function worksheetXml(sheet: Worksheet, context: ExportContext): string {
     for (const merge of merges) xml.push(`<mergeCell ref="${merge.range}"/>`);
     xml.push('</mergeCells>');
   }
+  xml.push(validationsXml(sheet.dataValidations, context.date1904));
   if (context.links.length) xml.push('<hyperlinks>', context.links.join(''), '</hyperlinks>');
   xml.push(
     pageXml(sheet.pageSetup),

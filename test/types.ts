@@ -131,3 +131,13 @@ const page: Partial<import('excelts').PageSetup> = {
 };
 grid.pageSetup = page;
 grid.getRow(4).addPageBreak(1, 12);
+const validation: import('excelts').DataValidation = {
+  type: 'list',
+  formulae: ['"One,Two"'],
+  allowBlank: true,
+};
+grid.getCell('A2').dataValidation = validation;
+grid.dataValidations.add('B2:B100', validation);
+grid.getCell('B4').dataValidation = undefined;
+// @ts-expect-error unsupported validation operator
+grid.getCell('B4').dataValidation = { type: 'whole', operator: 'gte', formulae: [5] };

@@ -1,3 +1,4 @@
+import { fromSerial } from '../date.js';
 import {
   richValue,
   checkedError,
@@ -98,16 +99,7 @@ function rawValue(
   if (type === 'e') return checkedError(text);
   if (!value && !child(node, 'f')) return null;
   const number = numberValue(text);
-  if (isDate) {
-    if (!date1904 && number >= 60 && number < 61) return number;
-    const date = new Date(
-      Date.UTC(date1904 ? 1904 : 1899, date1904 ? 0 : 11, date1904 ? 1 : 31) +
-        Math.round(number * 86_400_000) -
-        (!date1904 && number > 60 ? 86_400_000 : 0),
-    );
-    if (!Number.isFinite(date.getTime())) invalid();
-    return date;
-  }
+  if (isDate) return fromSerial(number, date1904);
   return number;
 }
 
