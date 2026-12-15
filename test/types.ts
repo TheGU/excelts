@@ -221,3 +221,12 @@ const conditional: import('excelts').ConditionalFormattingOptions = {
 };
 sheet.addConditionalFormatting(conditional);
 sheet.removeConditionalFormatting((group) => group.ref === 'A1');
+const thresholds: import('excelts').Cvfo[] = [{ type: 'min' }, { type: 'max' }];
+sheet.addConditionalFormatting({
+  ref: 'A1:A4',
+  rules: [
+    { type: 'colorScale', cfvo: thresholds, color: [{ theme: 3 }, { theme: 4 }] },
+    { type: 'iconSet', iconSet: '3Triangles' },
+    { type: 'dataBar', cfvo: thresholds, axisPosition: 'middle', gradient: false },
+  ],
+});

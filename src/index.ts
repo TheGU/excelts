@@ -80,3 +80,12 @@ export type {
 export type { Address } from './core/address.js';
 
 export type * from './core/conditional-formatting.js';
+
+export type {
+  ColorScaleRuleType,
+  IconSetRuleType,
+  DataBarRuleType,
+  Cvfo,
+  CfvoTypes,
+  IconSetTypes,
+} from './core/visual-rules.js';

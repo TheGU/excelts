@@ -1,6 +1,7 @@
 """Run from the repository root after npm run build, using openpyxl 3.1.5."""
 
 import csv
+import warnings
 from datetime import datetime
 from pathlib import Path
 from subprocess import run
@@ -101,6 +102,13 @@ with TemporaryDirectory() as directory:
               {type:'timePeriod',timePeriod:'today'},
               {type:'top10',rank:3,bottom:true}
             ]});
+            const visuals=new Workbook();
+            visuals.addWorksheet().addConditionalFormatting({ref:'B2:B9',rules:[
+              {type:'colorScale',cfvo:[{type:'min'},{type:'max'}],color:[{argb:'FF000000'},{argb:'FFFFFFFF'}]},
+              {type:'iconSet',iconSet:'3Arrows',reverse:true},
+              {type:'dataBar',minLength:7,maxLength:90,showValue:false,color:{argb:'FF112233'}}
+            ]});
+            await visuals.xlsx.writeFile(process.argv[5]+'.visual.xlsx');
             await incoming.xlsx.writeFile(process.argv[5]);
             await orderReport().xlsx.writeFile(process.argv[3]);
             await report(Workbook).xlsx.writeFile(process.argv[1]);
@@ -117,6 +125,16 @@ with TemporaryDirectory() as directory:
     )
     with csv_out.open(encoding="utf-8", newline="") as stream:
         assert list(csv.reader(stream)) == records
+    with warnings.catch_warnings():
+        # openpyxl discards x14 detail. Verify the standard fallback separately.
+        warnings.filterwarnings("ignore", message="(Conditional Formatting|Unknown) extension is not supported.*")
+        visuals = load_workbook(str(outgoing) + ".visual.xlsx")
+    scale, icons, bar = visuals.active.conditional_formatting["B2:B9"]
+    assert scale.colorScale.color[1].rgb == "FFFFFFFF"
+    assert icons.iconSet.reverse and icons.iconSet.iconSet == "3Arrows"
+    assert bar.dataBar.color.rgb == "FF112233" and not bar.dataBar.showValue
+    assert bar.dataBar.minLength == 7 and bar.dataBar.maxLength == 90
+    visuals.close()
     roundtrip = load_workbook(outgoing)
     rules = roundtrip["Grid"].conditional_formatting["B2:C5"]
     assert rules[0].formula == ["1", "9"] and rules[0].dxf.font.bold

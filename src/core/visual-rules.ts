@@ -1,0 +1,157 @@
+import type { ConditionalFormattingBaseRule } from './conditional-formatting.js';
+import { copyColor, type Color } from './style.js';
+import { checkText } from './value.js';
+
+const icons = [
+  '5Arrows',
+  '5ArrowsGray',
+  '5Boxes',
+  '5Quarters',
+  '5Rating',
+  '4Arrows',
+  '4ArrowsGray',
+  '4Rating',
+  '4RedToBlack',
+  '4TrafficLights',
+  'NoIcons',
+  '3Arrows',
+  '3ArrowsGray',
+  '3Flags',
+  '3Signs',
+  '3Stars',
+  '3Symbols',
+  '3Symbols2',
+  '3TrafficLights1',
+  '3TrafficLights2',
+  '3Triangles',
+] as const;
+export type IconSetTypes = (typeof icons)[number];
+export type CfvoTypes =
+  'percentile' | 'percent' | 'num' | 'formula' | 'min' | 'max' | 'autoMin' | 'autoMax';
+export interface Cvfo {
+  readonly type: CfvoTypes;
+  readonly value?: number | string;
+}
+interface VisualBase extends ConditionalFormattingBaseRule {
+  readonly cfvo?: readonly Cvfo[];
+}
+export interface ColorScaleRuleType extends VisualBase {
+  readonly type: 'colorScale';
+  readonly color?: readonly Color[];
+}
+export interface IconSetRuleType extends VisualBase {
+  readonly type: 'iconSet';
+  readonly iconSet?: IconSetTypes;
+  readonly showValue?: boolean;
+  readonly reverse?: boolean;
+  readonly custom?: boolean;
+}
+export interface DataBarRuleType extends VisualBase {
+  readonly type: 'dataBar';
+  readonly color?: Color;
+  readonly gradient?: boolean;
+  readonly minLength?: number;
+  readonly maxLength?: number;
+  readonly showValue?: boolean;
+  readonly border?: boolean;
+  readonly negativeBarColorSameAsPositive?: boolean;
+  readonly negativeBarBorderColorSameAsPositive?: boolean;
+  readonly axisPosition?: 'auto' | 'middle' | 'none';
+  readonly direction?: 'context' | 'leftToRight' | 'rightToLeft';
+}
+export type VisualRule = ColorScaleRuleType | IconSetRuleType | DataBarRuleType;
+
+function threshold({ type, value }: Cvfo): Cvfo {
+  switch (type) {
+    case 'min':
+    case 'max':
+    case 'autoMin':
+    case 'autoMax':
+      return Object.freeze({ type });
+    case 'formula':
+      if (typeof value !== 'string' && !Number.isFinite(value))
+        throw new RangeError('Invalid threshold formula');
+      checkText(String(value));
+      if (!String(value).trim() || String(value).length > 8192)
+        throw new RangeError('Invalid threshold formula');
+      return Object.freeze({ type, value: String(value) });
+    case 'num':
+    case 'percent':
+    case 'percentile':
+      if (
+        typeof value !== 'number' ||
+        !Number.isFinite(value) ||
+        (type !== 'num' && (value < 0 || value > 100))
+      )
+        throw new RangeError('Invalid threshold');
+      return Object.freeze({ type, value });
+    default:
+      throw new RangeError('Unknown threshold');
+  }
+}
+function thresholds(stops: readonly Cvfo[] | undefined, count: number): readonly Cvfo[] {
+  if (!Array.isArray(stops) || count < 2 || count > 5 || stops.length !== count)
+    throw new RangeError('Invalid threshold count');
+  return Object.freeze(Array.from(stops, threshold));
+}
+function bool(value: boolean | undefined, fallback: boolean): boolean {
+  if (value === undefined) return fallback;
+  if (typeof value !== 'boolean') throw new TypeError('Invalid visual rule flag');
+  return value;
+}
+export function checkedVisual(rule: VisualRule): VisualRule {
+  const { type } = rule;
+  if (type === 'colorScale') {
+    if (!Array.isArray(rule.color)) throw new RangeError('Missing scale colors');
+    const cfvo = thresholds(rule.cfvo, rule.color.length);
+    return { type, cfvo, color: Object.freeze(Array.from(rule.color, copyColor)) };
+  }
+  const showValue = bool(rule.showValue, true);
+  if (type === 'iconSet') {
+    const { iconSet = '3TrafficLights1' } = rule;
+    if (!icons.includes(iconSet)) throw new RangeError('Unknown icon set');
+    const count = iconSet === 'NoIcons' ? 3 : Number(iconSet[0]);
+    const stops =
+      rule.cfvo ??
+      Array.from({ length: count }, (_, i) => ({
+        type: 'percent' as const,
+        value: Math.floor((i * 100) / count),
+      }));
+    return {
+      type,
+      iconSet,
+      showValue,
+      reverse: bool(rule.reverse, false),
+      custom: bool(rule.custom, false),
+      cfvo: thresholds(stops, count),
+    };
+  }
+  const { minLength = 0, maxLength = 100, axisPosition = 'auto', direction = 'context' } = rule;
+  if (
+    !Number.isInteger(minLength) ||
+    !Number.isInteger(maxLength) ||
+    minLength < 0 ||
+    minLength > maxLength ||
+    maxLength > 100
+  )
+    throw new RangeError('Invalid bar length');
+  if (
+    !['auto', 'middle', 'none'].includes(axisPosition) ||
+    !['context', 'leftToRight', 'rightToLeft'].includes(direction)
+  )
+    throw new RangeError('Invalid bar layout');
+  return {
+    type,
+    showValue,
+    minLength,
+    maxLength,
+    axisPosition,
+    direction,
+    color: copyColor(rule.color ?? { argb: 'FF638EC6' }),
+    cfvo: thresholds(rule.cfvo ?? [{ type: 'min' }, { type: 'max' }], 2),
+    gradient: bool(rule.gradient, true),
+    border: bool(rule.border, false),
+    negativeBarColorSameAsPositive: bool(rule.negativeBarColorSameAsPositive, true),
+    negativeBarBorderColorSameAsPositive: bool(rule.negativeBarBorderColorSameAsPositive, true),
+  };
+}

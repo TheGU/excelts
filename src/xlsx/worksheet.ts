@@ -133,13 +133,15 @@ export function worksheetXml(sheet: Worksheet, context: ExportContext): string {
     for (const merge of merges) xml.push(`<mergeCell ref="${merge.range}"/>`);
     xml.push('</mergeCells>');
   }
-  xml.push(conditionalXml(sheet.conditionalFormattings, context.styles));
+  const conditional = conditionalXml(sheet.conditionalFormattings, context.styles, sheet.id);
+  xml.push(conditional.standard);
   xml.push(validationsXml(sheet.dataValidations, context.date1904));
   if (context.links.length) xml.push('<hyperlinks>', context.links.join(''), '</hyperlinks>');
   xml.push(
     pageXml(sheet.pageSetup),
     headerFooterXml(sheet.headerFooter),
     breaksXml(sheet.rowBreaks),
+    conditional.extensions,
     '</worksheet>',
   );
   return xml.join('');

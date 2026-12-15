@@ -1,4 +1,5 @@
-import { readConditional } from '../conditional-formatting.js';
+import { x14 } from '../visual-rules.js';
+import { readConditionals } from '../conditional-formatting.js';
 import { readColor } from '../color.js';
 import type { Range } from '../../core/range.js';
 import { readValidations } from '../validation.js';
@@ -112,6 +113,7 @@ const sections = new Set([
   'pageSetup',
   'rowBreaks',
   'printOptions',
+  'extLst',
 ]);
 export function readSheet(pkg: Package, path: string, sheet: Worksheet, context: Context): void {
   const { strings, styles, date1904, budget } = context;
@@ -119,13 +121,14 @@ export function readSheet(pkg: Package, path: string, sheet: Worksheet, context:
   const rels = pkg.relationships(path, ['hyperlink']);
   let previous = 0;
   const root = pkg.read(path, 'worksheet', (node, parent) => {
-    if (node.uri !== spreadsheet || parent?.uri !== spreadsheet) return false;
-    if (node.name === 'cfRule' && parent.name === 'conditionalFormatting')
+    if (
+      node.name === 'cfRule' &&
+      parent?.name === 'conditionalFormatting' &&
+      node.uri === parent.uri &&
+      (node.uri === spreadsheet || node.uri === x14)
+    )
       budget.take('maxConditionalRules');
-    if (node.name === 'conditionalFormatting' && parent.name === 'worksheet') {
-      sheet.addConditionalFormatting(readConditional(node, context.differentials, budget));
-      return true;
-    }
+    if (node.uri !== spreadsheet || parent?.uri !== spreadsheet) return false;
     if (node.name === 'cols' && parent.name === 'worksheet') {
       if (previous) invalid();
       readColumns(node, sheet, context);
@@ -158,10 +161,13 @@ export function readSheet(pkg: Package, path: string, sheet: Worksheet, context:
   });
   const seen = new Set<string>();
   for (const section of root.children) {
+    if (section.uri === spreadsheet && section.name === 'conditionalFormatting') continue;
     if (section.uri !== spreadsheet || !sections.has(section.name)) invalid('UNSUPPORTED');
     if (seen.has(section.name)) invalid();
     seen.add(section.name);
   }
+  for (const group of readConditionals(root, context.differentials, budget))
+    sheet.addConditionalFormatting(group);
   const data = child(root, 'sheetData');
   if (!data || data.children.length) invalid();
   readProperties(root, sheet);

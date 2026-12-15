@@ -1,3 +1,4 @@
+import { VisualWriter, VisualReader } from './visual-rules.js';
 import {
   textConditions,
   type ConditionalFormattingOptions,
@@ -11,7 +12,7 @@ import { Range } from '../core/range.js';
 import { timeFormula } from './time-period.js';
 import { decodeText, escapeText, escapeAttribute } from './xml.js';
 import { invalid, type Budget } from './reader/budget.js';
-import { children, type XmlNode } from './reader/node.js';
+import { child, children, type XmlNode } from './reader/node.js';
 import type { Styles } from './styles.js';
 
 function textFormula(operator: ContainsTextOperators, text: string, anchor: string): string {
@@ -34,11 +35,15 @@ function ruleXml(
   anchor: string,
   priority: number,
   styles: Styles,
+  visual: VisualWriter,
+  ref: string,
 ): string {
   const type = rule.type === 'containsText' ? rule.operator! : rule.type;
   const attrs = [`type="${type}"`, `priority="${priority}"`];
   if (rule.style) attrs.push(`dxfId="${styles.differential(rule.style)}"`);
   if (rule.stopIfTrue) attrs.push('stopIfTrue="1"');
+  if (rule.type === 'iconSet' || rule.type === 'dataBar' || rule.type === 'colorScale')
+    return visual.rule(rule, ref, attrs);
   let formulae = 'formulae' in rule ? rule.formulae : undefined;
   switch (rule.type) {
     case 'cellIs':
@@ -72,19 +77,22 @@ function ruleXml(
 export function conditionalXml(
   groups: readonly ConditionalFormattingOptions[],
   styles: Styles,
-): string {
+  sheetId: number,
+): { standard: string; extensions: string } {
+  const visual = new VisualWriter(sheetId);
   let next = 1;
   for (const group of groups)
     for (const rule of group.rules) if (rule.priority) next = Math.max(next, rule.priority + 1);
-  return groups
+  const standard = groups
     .map(({ ref, rules }) => {
       const anchor = Range.parse(ref.split(' ')[0]!).tl;
       const body = rules
-        .map((rule) => ruleXml(rule, anchor, rule.priority ?? next++, styles))
+        .map((rule) => ruleXml(rule, anchor, rule.priority ?? next++, styles, visual, ref))
         .join('');
-      return `<conditionalFormatting sqref="${ref}">${body}</conditionalFormatting>`;
+      return body ? `<conditionalFormatting sqref="${ref}">${body}</conditionalFormatting>` : '';
     })
     .join('');
+  return { standard, extensions: visual.xml() };
 }
 
 function flag(value: string | undefined, fallback = false): boolean {
@@ -93,7 +101,12 @@ function flag(value: string | undefined, fallback = false): boolean {
   if (value === 'false' || value === '0') return false;
   return invalid();
 }
-function readRule(node: XmlNode, styles: readonly CellStyle[]): ConditionalFormattingRule {
+function readRule(
+  node: XmlNode,
+  styles: readonly CellStyle[],
+  visual: VisualReader,
+  ref: string,
+): ConditionalFormattingRule {
   const {
     type,
     priority,
@@ -118,6 +131,8 @@ function readRule(node: XmlNode, styles: readonly CellStyle[]): ConditionalForma
     ...(style && { style }),
     ...(stopIfTrue !== undefined && { stopIfTrue: flag(stopIfTrue) }),
   };
+  if (type === 'colorScale' || type === 'dataBar' || type === 'iconSet')
+    return { ...common, ...visual.read(node, ref) };
   const formulas = children(node, 'formula');
   if (formulas.length !== node.children.length) invalid('UNSUPPORTED');
   const values = formulas.length ? { formulae: formulas.map((n) => decodeText(n.text)) } : {};
@@ -151,14 +166,29 @@ function readRule(node: XmlNode, styles: readonly CellStyle[]): ConditionalForma
   }
 }
 
-export function readConditional(
-  node: XmlNode,
+export function readConditionals(
+  root: XmlNode,
   styles: readonly CellStyle[],
   budget: Budget,
-): ConditionalFormattingOptions {
-  const ref = node.attrs.sqref ?? invalid();
-  budget.take('maxConditionalRanges', ref.trim().split(/\s+/).length);
-  const rules = children(node, 'cfRule');
-  if (rules.length !== node.children.length) invalid('UNSUPPORTED');
-  return { ref, rules: rules.map((item) => readRule(item, styles)) };
+): ConditionalFormattingOptions[] {
+  const visual = new VisualReader(child(root, 'extLst'), budget);
+  const groups: ConditionalFormattingOptions[] = [];
+  for (const node of children(root, 'conditionalFormatting')) {
+    const ref = node.attrs.sqref ?? invalid();
+    budget.take('maxConditionalRanges', ref.trim().split(/\s+/).length);
+    const rules = children(node, 'cfRule');
+    if (rules.length !== node.children.length) invalid('UNSUPPORTED');
+    const icons = visual.icons.get(ref);
+    if (icons) {
+      rules.push(...icons);
+      visual.icons.delete(ref);
+    }
+    const parsed = rules.map((item) => readRule(item, styles, visual, ref));
+    if (icons) parsed.sort((a, b) => a.priority! - b.priority!);
+    groups.push({ ref, rules: parsed });
+  }
+  for (const [ref, rules] of visual.icons)
+    groups.push({ ref, rules: rules.map((item) => readRule(item, styles, visual, ref)) });
+  visual.finish();
+  return groups;
 }

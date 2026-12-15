@@ -1,3 +1,4 @@
+import { checkedVisual, type VisualRule } from './visual-rules.js';
 import { Range } from './range.js';
 import { copyStyle, type Style } from './style.js';
 import { checkText } from './value.js';
@@ -75,7 +76,8 @@ export type ConditionalFormattingRule =
   | Top10RuleType
   | AboveAverageRuleType
   | ContainsTextRuleType
-  | TimePeriodRuleType;
+  | TimePeriodRuleType
+  | VisualRule;
 export interface ConditionalFormattingOptions {
   readonly ref: string;
   readonly rules: readonly ConditionalFormattingRule[];
@@ -110,6 +112,10 @@ function checkedRule(rule: ConditionalFormattingRule): ConditionalFormattingRule
   };
   const { type } = rule;
   switch (type) {
+    case 'dataBar':
+    case 'colorScale':
+    case 'iconSet':
+      return { ...common, ...checkedVisual(rule) };
     case 'expression':
       return { type, ...common, formulae: formulas(1) };
     case 'cellIs': {

@@ -661,3 +661,46 @@ for (const [Source, Reader] of [
   assert.deepEqual(b.rules[2].formulae, ['NOT(ISERROR(SEARCH("Hello",C2)))']);
 }
 console.log('ExcelJS standard conditional formatting and differential styles match');
+
+for (const [Source, Reader] of [
+  [Workbook, ExcelJS.Workbook],
+  [ExcelJS.Workbook, Workbook],
+]) {
+  const book = new Source(),
+    sheet = book.addWorksheet('Scale');
+  const limits = [{ type: 'min' }, { type: 'max' }];
+  const cfvo = [
+    { type: 'percent', value: 0 },
+    { type: 'percent', value: 33 },
+    { type: 'percent', value: 67 },
+  ];
+  sheet.addConditionalFormatting({
+    ref: 'A1:A6',
+    rules: [
+      { type: 'colorScale', cfvo: limits, color: [{ argb: 'FFAA0000' }, { argb: 'FF00AA00' }] },
+      { type: 'iconSet', iconSet: '3Arrows', showValue: false, reverse: true, cfvo },
+      {
+        type: 'dataBar',
+        minLength: 10,
+        maxLength: 90,
+        gradient: false,
+        border: true,
+        cfvo: limits,
+        color: { argb: 'FF123456' },
+      },
+      { type: 'iconSet', iconSet: '3Stars', cfvo },
+    ],
+  });
+  const copy = (await new Reader().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
+  const rules = copy.conditionalFormattings.flatMap((g) => g.rules);
+  assert.equal(rules.length, 4);
+  assert.equal(rules.find((r) => r.type === 'colorScale').color[1].argb, 'FF00AA00');
+  assert.equal(rules.find((r) => r.iconSet === '3Arrows').showValue, false);
+  assert.deepEqual(rules.find((r) => r.iconSet === '3Stars').cfvo, cfvo);
+  const bar = rules.find((r) => r.type === 'dataBar');
+  assert.equal(bar.minLength, 10);
+  assert.equal(bar.maxLength, 90);
+  assert.equal(bar.border, true);
+  assert.equal(bar.gradient, false);
+}
+console.log('ExcelJS scales, data bars and standard and extended icon sets match');
