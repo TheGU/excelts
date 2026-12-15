@@ -1,7 +1,7 @@
 import type { Worksheet } from '../core/worksheet.js';
 import type { CellValue } from '../core/value.js';
 import { formatCsvDate } from './dates.js';
-import type { CsvWriteOptions, FastCsvFormatterOptionsArgs } from './types.js';
+import type { CsvWriteOptions, RowTransformFunction, TransformResult } from './types.js';
 
 function convert(value: CellValue, options: CsvWriteOptions): unknown {
   if (value === null || typeof value !== 'object') return value;
@@ -12,15 +12,23 @@ function convert(value: CellValue, options: CsvWriteOptions): unknown {
   return JSON.stringify(value);
 }
 
-type Values = readonly unknown[] | Readonly<Record<string, unknown>>;
 async function transformRow(
   row: unknown[],
-  transform: FastCsvFormatterOptionsArgs['transform'],
-): Promise<Values> {
-  if (!transform) return row;
-  if (transform.length < 2) return (transform as (row: unknown[]) => Values)(row);
-  return new Promise((resolve, reject) =>
-    transform(row, (error, result) => (error ? reject(error) : resolve(result ?? []))),
+  transform: RowTransformFunction,
+): Promise<TransformResult> {
+  if (transform.length < 2)
+    return (transform as (row: unknown[]) => TransformResult | Promise<TransformResult>)(row);
+  return new Promise((resolve, reject) => {
+    const pending = transform(row, (error, result) => (error ? reject(error) : resolve(result)));
+    if (pending instanceof Promise) pending.catch(reject);
+  });
+}
+
+function isPairs(row: readonly unknown[]): row is readonly [string, unknown][] {
+  return (
+    row.length > 0 &&
+    Array.isArray(row[0]) &&
+    row.every((pair) => Array.isArray(pair) && pair.length === 2 && typeof pair[0] === 'string')
   );
 }
 
@@ -37,6 +45,15 @@ export async function writeCsv(
     quoteColumns,
     quoteHeaders = quoteColumns,
   } = formatter;
+  for (const setting of [quoteColumns, quoteHeaders]) {
+    if (setting === undefined || typeof setting === 'boolean') continue;
+    if (
+      !setting ||
+      typeof setting !== 'object' ||
+      Object.values(setting).some((value) => typeof value !== 'boolean')
+    )
+      throw new TypeError('Invalid CSV quoting options');
+  }
   const quote =
     formatter.quote === false ? '' : typeof formatter.quote === 'string' ? formatter.quote : '"';
   const escape = formatter.escape ?? quote;
@@ -83,27 +100,48 @@ export async function writeCsv(
     lines.push(line.join(delimiter));
   }
   const rows = sheet?.allocatedRows().filter((row) => row.hasValues) ?? [];
-  if (headers && (rows.length || formatter.alwaysWriteHeaders)) emit(headers, true);
+  let started = false;
+  function record(result: TransformResult) {
+    if (result == null) return;
+    let fields: readonly unknown[];
+    let headerRow = false;
+    if (Array.isArray(result)) {
+      if (isPairs(result)) {
+        // ExcelJS uses the pair labels for inference and the pair order for values.
+        headers ??= result.map(([key]) => key);
+        fields = result.map(([, value]) => value);
+      } else {
+        fields = result;
+        if (!headers && formatter.headers === true) {
+          headers = fields.map((value) => String(value ?? ''));
+          headerRow = true;
+        }
+      }
+    } else {
+      if (typeof result !== 'object') throw new TypeError('Invalid CSV transform result');
+      const obj = result as Readonly<Record<string, unknown>>;
+      headers ??= Object.keys(obj);
+      fields = headers.map((key) => (Object.hasOwn(obj, key) ? obj[key] : undefined));
+    }
+    if (!started && headers && formatter.headers) emit(headers, true);
+    started = true;
+    if (!headerRow) emit(fields);
+  }
   let previous = 0;
+  const transform = formatter.transform;
   for (const row of rows) {
     if (options.includeEmptyRows !== false)
-      for (let n = previous + 1; n < row.number; n++) emit([]);
+      for (let n = previous + 1; n < row.number; n++) {
+        if (transform) record(await transformRow([], transform));
+        else record([]);
+      }
     previous = row.number;
     const data = row.values
       .slice(1)
       .map((v, i) => (options.map ? options.map(v ?? null, i) : convert(v ?? null, options)));
-    const transformed = await transformRow(data, formatter.transform);
-    let fields: readonly unknown[];
-    if (Array.isArray(transformed)) fields = transformed;
-    else {
-      const obj = transformed as Readonly<Record<string, unknown>>;
-      fields = (headers ?? Object.keys(obj)).map((key) => obj[key]);
-    }
-    if (formatter.headers === true && !headers) {
-      headers = fields.map((value) => String(value ?? ''));
-      emit(fields, true);
-    } else emit(fields);
+    record(transform ? await transformRow(data, transform) : data);
   }
+  if (!started && headers && formatter.alwaysWriteHeaders) emit(headers, true);
   const text =
     (formatter.writeBOM && lines.length ? '\ufeff' : '') +
     lines.join(rowDelimiter) +

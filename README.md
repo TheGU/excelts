@@ -72,6 +72,8 @@ await data.csv.writeFile('output.csv', {
 
 `csv.writeBuffer` returns UTF-8 bytes. `csv.write` ends a Node writable. Export buffers the result. Spreadsheet applications may interpret formula-like CSV fields when opening a file. For ExcelJS compatibility, output preserves those strings by default. `escapeFormulas: true` prefixes an apostrophe to strings beginning with equals, plus, minus, at sign, tab or carriage return. Test the resulting file in the intended application when handling untrusted data.
 
+Use `formatterOptions: { headers: true, transform: ([id, name]) => ({ id, name }) }` to export named columns. An explicit header list selects and reorders object fields. A transform can return null to skip a row. See [CSV compatibility](docs/COMPATIBILITY.md#csv).
+
 ## Formatted reports
 
 The [orders example](examples/report.mjs) uses a merged title, custom row heights, a frozen header, dates, currency, cached totals and a link. After building, generate it from the repository root with the following command.

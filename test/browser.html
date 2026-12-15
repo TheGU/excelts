@@ -66,6 +66,10 @@
       })(),
     );
     if (data.getCell('C3').value !== 40) throw new Error('CSV');
+    const projected = await book.csv.writeBuffer({
+      formatterOptions: { headers: true, transform: ([name]) => ({ name }) },
+    });
+    if (!new TextDecoder().decode(projected).startsWith('name\n')) throw new Error('CSV transform');
     status.textContent = 'Passed';
   } catch (error) {
     status.textContent = 'Failed ' + error.message;

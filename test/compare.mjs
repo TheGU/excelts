@@ -892,3 +892,30 @@ console.log('ExcelJS images, worksheet backgrounds, fractional anchors and links
     'ExcelJS worksheet section selection matches for data, merges, columns, links and validations',
   );
 }
+
+{
+  for (const transform of [
+    ([id, name]) => ({ id, name }),
+    ([id, name]) => [
+      ['id', id],
+      ['name', name],
+    ],
+    ([id, name], done) => done(null, id === 1 ? undefined : { id, name }),
+  ])
+    for (const headers of [false, true, ['name', 'id']]) {
+      const write = async (Book) => {
+        const b = new Book();
+        b.addWorksheet().addRows([
+          [1, 'Ada'],
+          [2, 'Ben'],
+        ]);
+        return new TextDecoder().decode(
+          await b.csv.writeBuffer({
+            formatterOptions: { transform, headers, quoteColumns: { name: true } },
+          }),
+        );
+      };
+      assert.equal(await write(Workbook), await write(ExcelJS.Workbook));
+    }
+  console.log('ExcelJS CSV object, pair-list and callback transforms match with quote maps');
+}

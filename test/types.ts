@@ -290,3 +290,33 @@ const selective: import('excelts').XlsxReadOptions = {
 void book.xlsx.load(new Uint8Array(), selective);
 // @ts-expect-error ignoreNodes requires a list.
 void book.xlsx.readFile('in.xlsx', { ignoreNodes: 'drawing' });
+
+import type {
+  HeaderArray,
+  HeaderTransformFunction,
+  QuoteColumnMap,
+  QuoteColumns,
+  RowArray,
+  RowHashArray,
+  RowMap,
+  Rows,
+  RowTransformCallback,
+  RowTransformFunction,
+} from 'excelts';
+const headers: HeaderArray = ['id', null, 'value'];
+const rename: HeaderTransformFunction = (names) => names.map((name) => name?.toLowerCase());
+void book.csv.readFile('a.csv', { parserOptions: { headers } });
+void book.csv.readFile('b.csv', { parserOptions: { headers: rename } });
+const force: QuoteColumnMap = { value: true };
+const quoted: QuoteColumns = force;
+const pairs: RowHashArray = [
+  ['id', 1],
+  ['value', 'a'],
+];
+const fields: RowArray = ['1', 'a'];
+const named: RowMap = { id: 1, value: 'a' };
+const variants: Rows[] = [pairs, fields, named];
+const transform: RowTransformFunction = (input, done: RowTransformCallback) =>
+  done(null, variants[input.length]);
+void book.csv.writeBuffer({ formatterOptions: { quoteColumns: quoted, transform, headers: true } });
+void book.csv.writeBuffer({ formatterOptions: { transform: (row) => ({ id: row[0] }) } });

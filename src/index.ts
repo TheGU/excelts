@@ -71,6 +71,16 @@ export type {
 } from './core/defined-names.js';
 export type {
   Csv,
+  HeaderArray,
+  HeaderTransformFunction,
+  QuoteColumnMap,
+  QuoteColumns,
+  RowArray,
+  RowHashArray,
+  RowMap,
+  Rows,
+  RowTransformCallback,
+  RowTransformFunction,
   CsvReadOptions,
   CsvWriteOptions,
   FastCsvFormatterOptionsArgs,

@@ -2,7 +2,9 @@ import type { CellValue } from '../core/value.js';
 import type { Worksheet } from '../core/worksheet.js';
 import type { ByteSink } from '../platform/streams.js';
 
-type Headers = readonly (string | undefined)[];
+export type HeaderArray = (string | undefined | null)[];
+export type HeaderTransformFunction = (headers: HeaderArray) => HeaderArray;
+type Headers = Readonly<HeaderArray>;
 export interface FastCsvParserOptionsArgs {
   delimiter?: string;
   quote?: string | null;
@@ -22,11 +24,24 @@ export interface FastCsvParserOptionsArgs {
   skipRows?: number;
   objectMode?: boolean;
 }
-type QuoteColumns = boolean | readonly boolean[] | Readonly<Record<string, boolean>>;
-type RecordValues = readonly unknown[] | Readonly<Record<string, unknown>>;
-type Transform =
-  | ((row: unknown[]) => RecordValues | Promise<RecordValues>)
-  | ((row: unknown[], done: (error: Error | null, result?: RecordValues) => void) => void);
+export interface QuoteColumnMap {
+  [key: string]: boolean;
+}
+export type QuoteColumns = boolean | readonly boolean[] | Readonly<QuoteColumnMap>;
+export type RowArray = string[];
+export interface RowMap {
+  [key: string]: unknown;
+}
+export type RowHashArray = [string, unknown][];
+export type Rows = RowArray | RowMap | RowHashArray;
+
+// Mapped worksheet fields may still be numbers, booleans or user-supplied values.
+export type TransformResult = Rows | readonly unknown[] | null | undefined;
+export type RowTransformCallback = (error?: Error | null, row?: TransformResult) => void;
+export type RowTransformFunction = (
+  row: unknown[],
+  callback: RowTransformCallback,
+) => TransformResult | void | Promise<TransformResult | void>;
 export interface FastCsvFormatterOptionsArgs {
   objectMode?: boolean;
   delimiter?: string;
@@ -38,7 +53,7 @@ export interface FastCsvFormatterOptionsArgs {
   headers?: null | boolean | readonly string[];
   includeEndRowDelimiter?: boolean;
   writeBOM?: boolean;
-  transform?: Transform;
+  transform?: RowTransformFunction;
   alwaysWriteHeaders?: boolean;
 }
 export interface CsvReadOptions {

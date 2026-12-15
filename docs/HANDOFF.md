@@ -4,9 +4,11 @@ Updated 2026-12-15. M0 through M3 implemented. Active milestone [M4, broader com
 
 ## Objective and evidence
 
-Mirror the complete ExcelJS 4.4.0 public feature set and declarations. See the [workflow inventory](FEATURES.md), [generated gaps](API-GAPS.md) and [tested behaviors](COMPATIBILITY.md). Names are only a starting point. Track unsupported behavior and missing overloads even when a declaration exists. The current inventory has 29 of 132 names absent and another 6 declarations with missing members.
+Mirror the complete ExcelJS 4.4.0 public feature set and declarations. See the [workflow inventory](FEATURES.md), [generated gaps](API-GAPS.md) and [tested behaviors](COMPATIBILITY.md). Names are only a starting point. Track unsupported behavior and missing overloads even when a declaration exists. The current inventory has 19 of 132 names absent and another 6 declarations with missing members.
 
 ## Last verified checkpoint
+
+- [CSV transform and header types](COMPATIBILITY.md#csv) passed the worker tests and nine ExcelJS comparison cases. Lead corrected null-result behavior against the reference and added own-property projection, stable keys, skipped rows and promise rejection checks.
 
 - [Selective worksheet import](READER.md#selective-worksheet-import) passed the local matrix. The reader still enforces XML, row and cell budgets when skipping sheetData. ExcelJS matched the subset comparison, and openpyxl input exercised the redundant filter name.
 
@@ -47,10 +49,10 @@ Mirror the complete ExcelJS 4.4.0 public feature set and declarations. See the [
 - M4 value and grid subset passed. Includes typed errors, rich strings, enum exports, cell accessors, bulk rows, sparse queries and range helpers. See [differences](COMPATIBILITY.md#cell-values-and-sparse-queries).
 
 - M3 adds transactional XLSX loading from bytes, files and async iterables, and buffered writable output. See [limits, dependencies and preservation risks](READER.md). Earlier worker scopes have been integrated and reviewed.
-- Node 24.22.3, npm 11.19.1 and TypeScript 7.0.2. All 175 tests passed with `node --test --test-isolation=none test/*.test.mjs`. `npm --offline run verify:local` passed including openpyxl 3.1.5 input, edit and readback. `node test/compare.mjs "$prefix"` passed against isolated ExcelJS 4.4.0. Reproduce the API report with the instructions in API-GAPS.md.
+- Node 24.22.3, npm 11.19.1 and TypeScript 7.0.2. All 179 tests passed with `node --test --test-isolation=none test/*.test.mjs`. `npm --offline run verify:local` passed including openpyxl 3.1.5 input, edit and readback. `node test/compare.mjs "$prefix"` passed against isolated ExcelJS 4.4.0. Reproduce the API report with the instructions in API-GAPS.md.
 - Packed Node 22.13.0, 24.22.3 and 26.15.0 plus a browser-like VM using esbuild 0.25.12 passed buffered load and export. Headless Chromium 156.0.8078.79 passed XLSX, CSV, formula, style, data bar and password checks in the offline Playwright 1.62.0 fixture. Desktop Excel is untested. See [setup](../README.md#local-verification).
 - XLSX input and output and CSV output are buffered. CSV input parses chunks incrementally. Timeout and cancellation are cooperative. Some metadata and formatting are discarded during re-export. Extra security review, performance measurements, broader browser coverage and adopter data remain open.
 
 ## Resume here
 
-Next align CSV headers, row transforms and quote column maps. Lead owns src/csv, src/index.ts, types, reference checks, docs and verification. Probe ExcelJS 4.4.0 formatter transforms returning objects and key-value pair arrays with inferred or explicit headers. Cover callback errors, omitted rows, projection order and quoting. A CSV test worker owns only test/csv-transform.test.mjs. Keep conversions typed without importing fast-csv. Verify targeted tests, package consumers and the full local matrix.
+Next implement public Range decoding, sheet names and expansion. Lead owns src/core/range.ts, worksheet and row integration, test/range-api.test.mjs, consumer and reference checks. First probe ExcelJS 4.4.0 worksheet dimensions and constructor behavior, including a blank range, sheet qualifiers and row dimensions. Keep stored workbook rectangles immutable to protect merges and validations. Test failed edits, sheet boundaries, retained snapshots and both package targets before committing.

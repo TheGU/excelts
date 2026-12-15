@@ -50,6 +50,8 @@ assert.equal(reloaded.getWorksheet().getCell('G3').result,6);
 assert.equal(reloaded.getWorksheet().getCell('D1').value.toISOString(),'2026-01-01T00:00:00.000Z');
 const csvBook=new Workbook();
 await csvBook.csv.read((async function*(){yield 'id,name\n1,"李, Ada"';})());
+const mapped = await csvBook.csv.writeBuffer({formatterOptions:{headers:true,transform:([id,name])=>({key:id,value:name})}});
+assert.equal(new TextDecoder().decode(mapped),'key,value\nid,name\n1,"李, Ada"');
 assert.equal(new TextDecoder().decode(await csvBook.csv.writeBuffer()), 'id,name\n1,"李, Ada"');
 console.log('Packed consumer passed on', process.version);
 JS
