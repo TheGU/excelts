@@ -91,3 +91,11 @@ export type {
 } from './core/visual-rules.js';
 
 export type { WorksheetProtection, SheetProtection } from './core/protection.js';
+
+export type {
+  Table,
+  TableProperties,
+  TableColumn,
+  TableColumnProperties,
+  TableStyleProperties,
+} from './core/table.js';

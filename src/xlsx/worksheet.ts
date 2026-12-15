@@ -19,6 +19,7 @@ import { dateSerial } from './date.js';
 
 interface ExportContext {
   links: string[];
+  tableIds: string[];
   relationships: string[];
   strings: SharedStrings;
   styles: Styles;
@@ -37,7 +38,7 @@ function cellXml(
       formula = formulaXml(address, value, groups);
       value = value.result ?? null;
     } else if ('hyperlink' in value) {
-      const id = `rId${links.length + 1}`;
+      const id = `rId${relationships.length + 1}`;
       const tip = value.tooltip === undefined ? '' : ` tooltip="${escapeAttribute(value.tooltip)}"`;
       links.push(`<hyperlink ref="${address}" r:id="${id}"${tip}/>`);
       // Relationship targets are URIs, not OOXML strings.
@@ -142,6 +143,9 @@ export function worksheetXml(sheet: Worksheet, context: ExportContext): string {
     pageXml(sheet.pageSetup),
     headerFooterXml(sheet.headerFooter),
     breaksXml(sheet.rowBreaks),
+    context.tableIds.length
+      ? `<tableParts count="${context.tableIds.length}">${context.tableIds.map((id) => `<tablePart r:id="${id}"/>`).join('')}</tableParts>`
+      : '',
     conditional.extensions,
     '</worksheet>',
   );

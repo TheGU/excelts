@@ -1,3 +1,4 @@
+import { Table, type TableProperties } from './table.js';
 import { protectSheet, type WorksheetProtection, type SheetProtection } from './protection.js';
 import { conditionalGroup, type ConditionalFormattingOptions } from './conditional-formatting.js';
 import { checkSplice } from './splice.js';
@@ -19,6 +20,57 @@ export type WorksheetState = 'visible' | 'hidden' | 'veryHidden';
 type RowVisitor = (row: Row, number: number) => void;
 
 export class Worksheet {
+  readonly #tables = new Set<Table>();
+  addTable(options: TableProperties): Table {
+    const table = new Table(this, options);
+    table.initialize(false);
+    this.#tables.add(table);
+    return table;
+  }
+  /** @internal */
+  importTable(options: TableProperties): void {
+    const table = new Table(this, options);
+    table.initialize(true);
+    this.#tables.add(table);
+  }
+  /** @internal */
+  checkTable(
+    current: Table,
+    name: string,
+    displayName: string,
+    range: Range,
+    importing: boolean,
+  ): void {
+    if (this.mergedRanges.some((merge) => merge.intersects(range)))
+      throw new RangeError('Table overlaps merged cells');
+    for (const other of this.#tables)
+      if (other !== current && other.range.intersects(range))
+        throw new RangeError('Overlapping tables');
+    const keys = [name.toLowerCase(), displayName.toLowerCase()];
+    for (const sheet of importing ? [this] : this.workbook.worksheets) {
+      for (const other of sheet.#tables)
+        if (
+          other !== current &&
+          (keys.includes(other.metadata.name.toLowerCase()) ||
+            keys.includes(other.metadata.displayName.toLowerCase()))
+        )
+          throw new RangeError('Duplicate table name');
+    }
+  }
+  getTable(name: string): Table | undefined {
+    return this.getTables().find((t) => t.metadata.name === name);
+  }
+  getTables(): Table[] {
+    return [...this.#tables];
+  }
+  removeTable(name: string): void {
+    const table = this.getTable(name);
+    if (table) {
+      table.detach();
+      this.#tables.delete(table);
+    }
+  }
+
   #protection: SheetProtection | null = null;
   #protectionVersion = 0;
   get sheetProtection(): SheetProtection | null {
@@ -278,6 +330,8 @@ export class Worksheet {
   }
 
   #merge(range: Range, shareStyle: boolean): void {
+    for (const table of this.#tables)
+      if (table.range.intersects(range)) throw new Error('Merge overlaps table');
     for (const existing of this.#merges.keys()) {
       if (existing.intersects(range)) throw new Error('Overlapping merged ranges');
     }
@@ -412,6 +466,8 @@ export class Worksheet {
     const touched = (range: Range) =>
       (onlyRow === undefined || (range.top <= onlyRow && range.bottom >= onlyRow)) &&
       (axis === 'row' ? range.bottom : range.right) >= start;
+    for (const table of this.#tables)
+      if (touched(table.range)) throw new Error('Edit the table before moving its range');
     for (const range of this.#merges.keys())
       if (touched(range)) throw new Error('Unmerge cells before moving a merged range');
     for (const row of this.#rows.values())

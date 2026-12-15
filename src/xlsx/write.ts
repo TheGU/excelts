@@ -1,3 +1,4 @@
+import { tableXml } from './table.js';
 import { namesXml } from './names.js';
 import { strToU8, zipSync } from 'fflate';
 import type { Workbook } from '../workbook.js';
@@ -34,8 +35,15 @@ function workbookParts(book: Workbook): Record<string, string> {
     `<Relationship Id="strings" Type="${officeRels}/sharedStrings" Target="sharedStrings.xml"/>`,
   ];
   const tabs: string[] = [];
+  let tableId = 0;
 
-  for (const { id, name, state } of sheets) {
+  for (const sheet of sheets) {
+    const { id, name, state } = sheet;
+    for (const _table of sheet.getTables()) {
+      types.push(
+        `<Override PartName="/xl/tables/table${++tableId}.xml" ContentType="${contentType}.table+xml"/>`,
+      );
+    }
     const path = `worksheets/sheet${id}.xml`;
     types.push(`<Override PartName="/xl/${path}" ContentType="${contentType}.worksheet+xml"/>`);
     links.push(`<Relationship Id="rId${id}" Type="${officeRels}/worksheet" Target="${path}"/>`);
@@ -70,10 +78,25 @@ export function writeXlsx(book: Workbook): Uint8Array {
   }
   const strings = new SharedStrings();
   const styles = new Styles();
+  let tableId = 0;
   for (const sheet of sheets) {
     const targets: string[] = [];
+    const tableIds = sheet.getTables().map((table) => {
+      const id = 'rId' + (targets.length + 1);
+      const path = `tables/table${++tableId}.xml`;
+      files['xl/' + path] = strToU8(tableXml(table.metadata, tableId));
+      targets.push(`<Relationship Id="${id}" Type="${officeRels}/table" Target="../${path}"/>`);
+      return id;
+    });
     files[`xl/worksheets/sheet${sheet.id}.xml`] = strToU8(
-      worksheetXml(sheet, { strings, styles, date1904, links: [], relationships: targets }),
+      worksheetXml(sheet, {
+        strings,
+        styles,
+        date1904,
+        links: [],
+        tableIds,
+        relationships: targets,
+      }),
     );
     if (targets.length)
       files[`xl/worksheets/_rels/sheet${sheet.id}.xml.rels`] = strToU8(relationships(targets));

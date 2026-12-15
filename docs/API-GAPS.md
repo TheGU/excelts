@@ -2,7 +2,7 @@
 
 Generated from ExcelJS 4.4.0 and the built ExcelTS declarations. This report compares exported names and public member names, including inherited interface members. Overloads, parameter types, enum values, type aliases, runtime exports and behavior require separate checks. An absent type may have a partial inline equivalent. See [workflow coverage](FEATURES.md).
 
-Of 132 upstream exported names including nested namespaces, 47 are absent by name. Another 7 declarations have missing members.
+Of 132 upstream exported names including nested namespaces, 42 are absent by name. Another 7 declarations have missing members.
 
 ## Missing exported names
 
@@ -32,11 +32,6 @@ Of 132 upstream exported names including nested namespaces, 47 are absent by nam
 - `RowTransformCallback`
 - `RowTransformFunction`
 - `Rows`
-- `Table`
-- `TableColumn`
-- `TableColumnProperties`
-- `TableProperties`
-- `TableStyleProperties`
 - `WorkbookModel`
 - `WorksheetModel`
 - `XlsxWriteOptions`
@@ -61,7 +56,7 @@ Of 132 upstream exported names including nested namespaces, 47 are absent by nam
 - **Range** — `decode`, `expand`, `expandRow`, `expandToAddress`, `sheetName`
 - **Row** — `commit`, `destroy`, `model`
 - **Workbook** — `addImage`, `clearThemes`, `getImage`, `model`
-- **Worksheet** — `addBackgroundImage`, `addImage`, `addTable`, `commit`, `getBackgroundImageId`, `getImages`, `getTable`, `getTables`, `model`, `removeTable`
+- **Worksheet** — `addBackgroundImage`, `addImage`, `commit`, `getBackgroundImageId`, `getImages`, `model`
 - **XlsxReadOptions** — `ignoreNodes`
 
 ## Reproduce

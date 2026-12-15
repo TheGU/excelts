@@ -9,6 +9,7 @@ const content = 'application/vnd.openxmlformats-officedocument.spreadsheetml.';
 const types = {
   workbook: 'sheet.main',
   worksheet: 'worksheet',
+  table: 'table',
   styleSheet: 'styles',
   sst: 'sharedStrings',
 };

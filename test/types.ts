@@ -238,3 +238,17 @@ const permissions: Partial<import('excelts').WorksheetProtection> = {
 const protectedSheet: Promise<void> = sheet.protect('example', permissions);
 void protectedSheet;
 sheet.unprotect();
+const orders: import('excelts').Table = sheet.addTable({
+  name: 'Orders',
+  ref: 'G1',
+  totalsRow: true,
+  columns: [{ name: 'ID' }, { name: 'Quantity', totalsRowFunction: 'sum' }],
+  rows: [[1, 2]],
+});
+orders.addRow([2, 5]);
+orders.getColumn(1).filterButton = true;
+orders.addColumn({ name: 'Tax' }, [3, 4], 1);
+orders.removeColumns(1, 1);
+orders.commit();
+sheet.getTable('Orders')?.removeRows(0, 1);
+sheet.removeTable('Orders');

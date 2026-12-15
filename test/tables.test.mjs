@@ -1,0 +1,143 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Workbook } from 'excelts';
+import { unzipSync, strFromU8, strToU8, zipSync } from 'fflate';
+const sales = () => ({
+  name: 'Sales',
+  ref: 'B2',
+  totalsRow: true,
+  style: { theme: 'TableStyleDark3', showRowStripes: true },
+  columns: [
+    { name: 'Item' },
+    { name: 'Qty', filterButton: true, totalsRowFunction: 'sum', totalsRowResult: 12 },
+    { name: 'Tax', totalsRowFunction: 'custom', totalsRowFormula: 'SUM(D3:D4)' },
+  ],
+  rows: [
+    ['x', 4, 2],
+    ['y', 8, 3],
+  ],
+});
+test('tables write headers, rows, filters, subtotal and custom formula cells on creation', () => {
+  const sheet = new Workbook().addWorksheet(),
+    data = sales(),
+    table = sheet.addTable(data);
+  assert.equal(table, sheet.getTable('Sales'));
+  assert.equal(table.getColumn(1).name, 'Qty');
+  assert.equal(table.getColumn(1).totalsRowFormula, 'SUBTOTAL(109,Sales[Qty])');
+  assert.equal(sheet.getCell('B2').value, 'Item');
+  assert.equal(sheet.getCell('C4').value, 8);
+  assert.equal(sheet.getCell('B5').value, 'Total');
+  assert.equal(sheet.getCell('C5').result, 12);
+  assert.equal(sheet.getCell('D5').formula, 'SUM(D3:D4)');
+  data.rows[0][1] = 900;
+  assert.equal(table.rows[0][1], 4);
+  sheet.removeTable('Sales');
+  assert.deepEqual(sheet.getTables(), []);
+  assert.equal(sheet.getCell('B2').value, 'Item');
+  assert.throws(() => table.commit());
+});
+test('zero-based table changes, movement and resizing apply together at commit', () => {
+  const s = new Workbook().addWorksheet(),
+    t = s.addTable(sales());
+  t.addRow(['new', 5, 2], 1);
+  t.removeRows(0, 1);
+  t.removeColumns(2, 1);
+  t.addColumn({ name: 'Price', totalsRowFunction: 'average' }, [3, 7], 1);
+  t.getColumn(2).name = 'Units';
+  t.showColumnStripes = true;
+  t.ref = 'F6';
+  assert.equal(s.getCell('C4').value, 8);
+  assert.equal(s.findCell('F6'), undefined);
+  t.commit();
+  assert.equal(s.getCell('C4').value, null);
+  assert.deepEqual(s.getRow(6).values.slice(6), ['Item', 'Price', 'Units']);
+  assert.deepEqual(s.getRow(7).values.slice(6), ['new', 3, 5]);
+  assert.equal(s.getCell('G9').formula, 'SUBTOTAL(101,Sales[Price])');
+  assert.equal(s.getCell('H9').formula, 'SUBTOTAL(109,Sales[Units])');
+  t.headerRow = false;
+  t.totalsRow = false;
+  t.commit();
+  assert.equal(s.getCell('F6').value, 'new');
+  assert.equal(s.getCell('H9').value, null);
+});
+test('a workbook-wide table name and range conflict or invalid edit leaves the grid unchanged', () => {
+  const w = new Workbook(),
+    s = w.addWorksheet(),
+    t = s.addTable(sales());
+  assert.throws(() => w.addWorksheet().addTable({ ...sales(), name: 'sales' }));
+  assert.throws(() => s.addTable({ ...sales(), name: 'Other', ref: 'C3' }));
+  assert.throws(() => s.addTable({ ...sales(), name: 'Bad', ref: 'A20', rows: [[1, 2, NaN]] }));
+  assert.equal(s.findCell('A20'), undefined);
+  assert.throws(() => s.mergeCellsWithoutStyle('D5:E5'));
+  assert.throws(() => s.spliceRows(3, 1));
+  t.ref = 'XFD1048576';
+  assert.throws(() => t.commit());
+  assert.equal(s.getCell('B2').value, 'Item');
+  assert.equal(s.getCell('C4').value, 8);
+});
+test('table parts use distinct identities, coexist with links, reload and remain editable', async () => {
+  const w = new Workbook(),
+    s = w.addWorksheet();
+  s.addTable(sales());
+  s.getCell('A1').value = { text: 'link', hyperlink: 'https://example.org' };
+  w.addWorksheet().addTable({ ...sales(), name: 'More', headerRow: false, totalsRow: false });
+  const bytes = await w.xlsx.writeBuffer(),
+    parts = unzipSync(bytes);
+  for (const id of [1, 2])
+    assert.match(strFromU8(parts['xl/tables/table' + id + '.xml']), new RegExp('id="' + id + '"'));
+  const copy = await new Workbook().xlsx.load(bytes);
+  const table = copy.getWorksheet().getTable('Sales');
+  assert.equal(table.ref, 'B2');
+  assert.equal(table.getColumn(1).filterButton, true);
+  assert.equal(table.showRowStripes, true);
+  assert.equal(copy.getWorksheet().getCell('A1').hyperlink, 'https://example.org');
+  assert.equal(copy.getWorksheet(2).getTable('More').headerRow, false);
+  table.addRow(['z', 3, 4]);
+  table.commit();
+  const reopened = await new Workbook().xlsx.load(await copy.xlsx.writeBuffer());
+  assert.equal(reopened.getWorksheet().getCell('B5').value, 'z');
+  assert.equal(reopened.getWorksheet().getCell('C6').formula, 'SUBTOTAL(109,Sales[Qty])');
+  const path = 'xl/tables/table1.xml';
+  parts[path] = strToU8(strFromU8(parts[path]).replace('ref="B2:D5"', 'ref="B2:D1048576"'));
+  await assert.rejects(w.xlsx.load(zipSync(parts)), { code: 'LIMIT' });
+  assert.equal(w.getWorksheet(), s);
+});
+
+test('table dimensions, column styling and edits stay separate from the last committed metadata', async () => {
+  const book = new Workbook(),
+    s = book.addWorksheet();
+  const table = s.addTable(sales());
+  assert.deepEqual(
+    [table.width, table.height, table.filterHeight, table.tableHeight],
+    [3, 2, 3, 4],
+  );
+  const field = table.getColumn(1);
+  field.name = 'Shares';
+  field.style = { font: { bold: true } };
+  const prior = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.equal(prior.getWorksheet().getTable('Sales').getColumn(1).name, 'Qty');
+  table.commit();
+  assert.equal(s.getCell('C4').font.bold, true);
+  assert.equal(s.getCell('C5').formula, 'SUBTOTAL(109,Sales[Shares])');
+  assert.throws(() => table.addRow(['incomplete']));
+  assert.throws(() => table.removeColumns(0, 3));
+  assert.throws(() => table.removeRows(-1, 1));
+  assert.equal(table.height, 2);
+});
+
+test('table count and rectangular cell limits are aggregate across sheets', async () => {
+  const book = new Workbook();
+  book.addWorksheet().addTable(sales());
+  book.addWorksheet().addTable({ ...sales(), name: 'West' });
+  const bytes = await book.xlsx.writeBuffer();
+  for (const [limit, n] of [
+    ['maxTables', 2],
+    ['maxTableCells', 24],
+  ]) {
+    await new Workbook().xlsx.load(bytes, { limits: { [limit]: n } });
+    await assert.rejects(new Workbook().xlsx.load(bytes, { limits: { [limit]: n - 1 } }), {
+      code: 'LIMIT',
+      limit,
+    });
+  }
+});

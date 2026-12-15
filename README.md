@@ -115,6 +115,22 @@ sheet.dataValidations.add('A2:A100', {
 
 Validation rules are written for the spreadsheet application. ExcelTS does not evaluate them during assignment.
 
+## Tables
+
+```js
+const sales = sheet.addTable({
+  name: 'Sales',
+  ref: 'G1',
+  totalsRow: true,
+  columns: [{ name: 'Item' }, { name: 'Units', totalsRowFunction: 'sum' }],
+  rows: [['Pen', 3]],
+});
+sales.addRow(['Ink', 4]);
+sales.commit();
+```
+
+Table edits use zero-based row and column indices. Creation and commit overwrite destination cells. See [table behavior and limits](docs/COMPATIBILITY.md#tables).
+
 ## Display and print settings
 
 ```js

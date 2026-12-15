@@ -75,6 +75,8 @@ function readModel(pkg: Package, budget: Budget, owner: Workbook) {
   }
   const names = new Set<string>();
   const sheets = new Map<number, Worksheet>();
+  const tableNames = new Set<string>(),
+    tableIds = new Set<number>();
   const tabs = children(book, 'sheets');
   if (tabs.length !== 1) invalid('PACKAGE');
   for (const node of tabs[0]!.children) {
@@ -90,7 +92,15 @@ function readModel(pkg: Package, budget: Budget, owner: Workbook) {
     if (!rel || rel.kind !== 'worksheet') invalid('PACKAGE');
     const sheet = new Worksheet(owner, id, name);
     sheet.state = state;
-    readSheet(pkg, rel.target, sheet, { budget, date1904, styles, differentials, strings });
+    readSheet(pkg, rel.target, sheet, {
+      budget,
+      date1904,
+      styles,
+      differentials,
+      strings,
+      tableNames,
+      tableIds,
+    });
     sheets.set(id, sheet);
   }
   const defined = children(book, 'definedNames');

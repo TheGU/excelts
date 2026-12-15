@@ -10,6 +10,7 @@ from tempfile import TemporaryDirectory
 from openpyxl import Workbook, load_workbook
 from openpyxl.workbook.defined_name import DefinedName
 from openpyxl.worksheet.datavalidation import DataValidation
+from openpyxl.worksheet.table import Table, TableStyleInfo
 
 with TemporaryDirectory() as directory:
     target = Path(directory, "report.xlsx")
@@ -41,6 +42,12 @@ with TemporaryDirectory() as directory:
     rule.add("D5:D10")
     source.active.add_data_validation(rule)
     source.defined_names.add(DefinedName("Items", attr_text="'Sheet'!$A$1:$B$3"))
+    archive = source["Archive"]
+    archive.append(["Name", "Units"])
+    archive.append(["Pens", 2])
+    table = Table(displayName="ArchiveList", ref="A1:B2")
+    table.tableStyleInfo = TableStyleInfo(name="TableStyleLight2", showRowStripes=True)
+    archive.add_table(table)
     source.save(incoming)
     source.close()
     run(
@@ -59,6 +66,9 @@ with TemporaryDirectory() as directory:
             incoming.getWorksheet().getCell('B2').value = 'edited';
             if(incoming.title !== "From openpyxl") throw new Error("Missing title");
             incoming.getWorksheet('Archive').state = 'veryHidden';
+            const archiveTable=incoming.getWorksheet('Archive').getTable('ArchiveList');
+            archiveTable.addRow(['Ink',4]);
+            archiveTable.commit();
             incoming.creator = 'ExcelTS';
             incoming.views = [{x:100,y:150,width:12000,height:8000,activeTab:0}];
             incoming.calcProperties.fullCalcOnLoad = false;
@@ -109,6 +119,8 @@ with TemporaryDirectory() as directory:
               {type:'dataBar',minLength:7,maxLength:90,showValue:false,color:{argb:'FF112233'}}
             ]});
             await visuals.xlsx.writeFile(process.argv[5]+'.visual.xlsx');
+            grid.addTable({name:'Totals',ref:'E2',totalsRow:true,style:{theme:'TableStyleDark2',showRowStripes:true},
+              columns:[{name:'Item'},{name:'Quantity',filterButton:true,totalsRowFunction:'sum'}],rows:[['Pen',3],['Ink',4]]});
             await grid.protect('Synthetic 李',{spinCount:5,selectLockedCells:false,sort:true});
             await incoming.xlsx.writeFile(process.argv[5]);
             await orderReport().xlsx.writeFile(process.argv[3]);
@@ -142,6 +154,14 @@ with TemporaryDirectory() as directory:
     assert rules[0].dxf.fill.bgColor.rgb == "FFEEEEDD"
     assert rules[1].formula == ["FLOOR(B2,1)=TODAY()"]
     assert rules[2].bottom and rules[2].rank == 3
+    assert roundtrip["Archive"].tables["ArchiveList"].ref == "A1:B3"
+    assert roundtrip["Archive"]["A3"].value == "Ink"
+    totals = roundtrip["Grid"].tables["Totals"]
+    assert totals.ref == "E2:F5" and totals.autoFilter.ref == "E2:F4"
+    assert totals.tableStyleInfo.showRowStripes and totals.tableStyleInfo.name == "TableStyleDark2"
+    assert not totals.autoFilter.filterColumn[1].hiddenButton
+    assert totals.tableColumns[1].totalsRowFunction == "sum"
+    assert roundtrip["Grid"]["F5"].value == "=SUBTOTAL(109,Totals[Quantity])"
     protection = roundtrip["Grid"].protection
     assert protection.sheet and protection.selectLockedCells and not protection.sort
     assert protection.spinCount == 5 and protection.algorithmName == "SHA-512"

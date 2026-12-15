@@ -91,3 +91,9 @@ The [sample report](../examples/report.mjs) was opened with ExcelJS 4.4.0 and op
 ## Worksheet protection
 
 [Protection tests](../test/protection.test.mjs) cover all fifteen permission flags, password-free protection, Unicode passwords, randomized salts and unprotect during a pending hash. A password uses Web Crypto SHA-512 with 100,000 iterations by default. Await `protect` before exporting. Smaller counts used by synthetic tests are for test speed. The importer validates and preserves supported verifier metadata without hashing or checking a password. It can retain legacy hex verifiers. Permission flags control editing in spreadsheet applications. The data remains readable and the model remains editable. Workbook encryption and workbook-level protection remain unsupported.
+
+## Tables
+
+[Table tests](../test/tables.test.mjs) cover worksheet ownership, zero-based row and column edits, header and totals rows, built-in and custom totals formulas, hidden filter buttons, themes, movement, removal and XLSX editing. ExcelTS writes at creation. Later edits stay in the table until commit. A move or resize clears values in the old area outside the new one. The destination is overwritten. Removing a table leaves its cells intact. Reacquire column handles after a commit. Use the table's rows for data changes before committing. Direct worksheet edits do not refresh the table's staged rows.
+
+ExcelTS rejects overlapping tables, merges in table ranges, sheet splices that would move a table, duplicate names and mismatched row widths. Built-in table themes are supported. Custom themes, sorts, criteria, calculated column definitions and arbitrary table extensions remain outside the supported subset. Column styles apply to worksheet cells. ExcelTS does not recreate the original column style object from the table part. Imported tables count toward both the table and rectangular cell budgets.

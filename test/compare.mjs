@@ -728,3 +728,40 @@ for (const [Source, Reader] of [
   assert.ok(!copy.sheetProtection);
 }
 console.log('ExcelJS worksheet permissions and SHA-512 protection records match');
+
+for (const [Source, Reader] of [
+  [Workbook, ExcelJS.Workbook],
+  [ExcelJS.Workbook, Workbook],
+]) {
+  const book = new Source(),
+    sheet = book.addWorksheet('Orders');
+  const table = sheet.addTable({
+    name: 'OrdersList',
+    ref: 'B2',
+    totalsRow: true,
+    style: { theme: 'TableStyleDark2', showRowStripes: true },
+    columns: [{ name: 'Item' }, { name: 'Units', totalsRowFunction: 'sum', filterButton: true }],
+    rows: [
+      ['Pen', 2],
+      ['Book', 3],
+    ],
+  });
+  assert.equal(sheet.getCell('C5').formula, 'SUBTOTAL(109,OrdersList[Units])');
+  table.addRow(['Ink', 9], 1);
+  table.removeRows(0, 1);
+  table.ref = 'D3';
+  table.commit();
+  const loaded = (await new Reader().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
+  for (const tab of [sheet, loaded]) {
+    const result = tab.getTable('OrdersList');
+    assert.equal(result.name, 'OrdersList');
+    assert.equal(result.getColumn(1).name, 'Units');
+    assert.equal(result.getColumn(1).filterButton, true);
+    assert.equal(result.showRowStripes, true);
+    assert.equal(tab.getCell('D4').value, 'Ink');
+    assert.equal(tab.getCell('E5').value, 3);
+    assert.equal(tab.getCell('E6').formula, 'SUBTOTAL(109,OrdersList[Units])');
+    assert.equal(tab.getCell('B2').value, null);
+  }
+}
+console.log('ExcelJS table headers, filters, relocation, row editing and totals match');

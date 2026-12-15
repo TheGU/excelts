@@ -1,8 +1,9 @@
+import { readTable } from '../table.js';
 import { readProtection } from '../protection.js';
 import { x14 } from '../visual-rules.js';
 import { readConditionals } from '../conditional-formatting.js';
 import { readColor } from '../color.js';
-import type { Range } from '../../core/range.js';
+import { Range } from '../../core/range.js';
 import { readValidations } from '../validation.js';
 import { readPage, readBreaks } from '../page-setup.js';
 import { readSheetViews } from '../sheet-views.js';
@@ -21,6 +22,8 @@ import { type SharedString, decodeText, readValue } from './values.js';
 
 interface Context {
   strings: readonly SharedString[];
+  tableNames: Set<string>;
+  tableIds: Set<number>;
   styles: readonly CellStyle[];
   differentials: readonly CellStyle[];
   date1904: boolean;
@@ -101,6 +104,7 @@ function readColumns(node: XmlNode, sheet: Worksheet, context: Context): void {
 const sections = new Set([
   'sheetPr',
   'sheetProtection',
+  'tableParts',
   'dimension',
   'sheetViews',
   'sheetFormatPr',
@@ -120,7 +124,7 @@ const sections = new Set([
 export function readSheet(pkg: Package, path: string, sheet: Worksheet, context: Context): void {
   const { strings, styles, date1904, budget } = context;
   const shared = new Map<number, Range>();
-  const rels = pkg.relationships(path, ['hyperlink']);
+  const rels = pkg.relationships(path, ['hyperlink', 'table']);
   let previous = 0;
   const root = pkg.read(path, 'worksheet', (node, parent) => {
     if (
@@ -215,4 +219,48 @@ export function readSheet(pkg: Package, path: string, sheet: Worksheet, context:
       budget.checkpoint();
       sheet.mergeCellsWithoutStyle(merge.attrs.ref ?? invalid());
     }
+
+  const parts = child(root, 'tableParts');
+  if (parts) {
+    const entries = children(parts, 'tablePart');
+    if (
+      entries.length !== parts.children.length ||
+      (parts.attrs.count !== undefined && index(parts.attrs.count) !== entries.length)
+    )
+      invalid();
+    for (const item of entries) {
+      budget.take('maxTables');
+      const rel = rels.get(item.attrs['r:id'] ?? invalid());
+      if (!rel || rel.kind !== 'table') invalid('PACKAGE');
+      const part = pkg.read(rel.target, 'table');
+      const id = index(part.attrs.id);
+      if (!id || context.tableIds.has(id)) invalid();
+      context.tableIds.add(id);
+      const metadata = readTable(part);
+      const { headerRow, totalsRow, columns } = metadata;
+      const range = Range.parse(metadata.tableRef);
+      budget.take('maxTableCells', range.count);
+      for (const key of new Set([
+        metadata.name.toLowerCase(),
+        metadata.displayName.toLowerCase(),
+      ])) {
+        if (context.tableNames.has(key)) invalid();
+        context.tableNames.add(key);
+      }
+      const rows = [];
+      if (range.bottom - range.top + 1 < Number(headerRow) + Number(totalsRow)) invalid();
+      for (let r = range.top + Number(headerRow); r <= range.bottom - Number(totalsRow); r++) {
+        if (r % 256 === 0) budget.checkpoint();
+        rows.push(columns.map((_, i) => sheet.findCell(r, range.left + i)?.value ?? null));
+      }
+      if (totalsRow)
+        columns.forEach((column, i) => {
+          const cell = sheet.findCell(range.bottom, range.left + i);
+          if (column.totalsRowFunction === 'custom' && !column.totalsRowFormula && cell?.formula)
+            column.totalsRowFormula = cell.formula;
+          if (cell?.result !== undefined) column.totalsRowResult = cell.result;
+        });
+      sheet.importTable({ ...metadata, ref: range.tl, rows });
+    }
+  }
 }
