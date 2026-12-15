@@ -10,6 +10,7 @@ const types = {
   workbook: 'sheet.main',
   worksheet: 'worksheet',
   table: 'table',
+  comments: 'comments',
   styleSheet: 'styles',
   sst: 'sharedStrings',
 };
@@ -78,6 +79,17 @@ export class Package {
     if (this.#type(path) !== content + types[kind] + '+xml') invalid('PACKAGE');
     const root = this.#xml(path, consume);
     if (root.uri !== spreadsheet || root.name !== kind) invalid('PACKAGE');
+    return root;
+  }
+  noteDrawing(path: string): XmlNode {
+    if (this.#type(path) !== 'application/vnd.openxmlformats-officedocument.vmlDrawing')
+      invalid('PACKAGE');
+    const root = this.#xml(path, (node) => {
+      if (node.uri === 'urn:schemas-microsoft-com:vml' && node.name === 'shape')
+        this.budget.take('maxNoteShapes');
+      return false;
+    });
+    if (root.name !== 'xml') invalid('PACKAGE');
     return root;
   }
   propertyPart(rels: Relationships, kind: keyof typeof propertyTypes): XmlNode | undefined {

@@ -252,3 +252,11 @@ orders.removeColumns(1, 1);
 orders.commit();
 sheet.getTable('Orders')?.removeRows(0, 1);
 sheet.removeTable('Orders');
+const comment: import('excelts').Comment = {
+  texts: [{ text: 'Check', font: { bold: true } }],
+  editAs: 'oneCells',
+  margins: { insetmode: 'custom', inset: [0.1, 0.2, 0.3, 0.4] },
+  protection: { locked: 'True', lockText: 'False' },
+};
+sheet.getCell('A1').note = comment;
+sheet.getCell('B1').note = 'Plain note';

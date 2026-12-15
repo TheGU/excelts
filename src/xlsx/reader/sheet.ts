@@ -1,3 +1,4 @@
+import { readNotes } from '../notes.js';
 import { readTable } from '../table.js';
 import { readProtection } from '../protection.js';
 import { x14 } from '../visual-rules.js';
@@ -16,7 +17,7 @@ import type { Worksheet } from '../../core/worksheet.js';
 import { spreadsheet } from '../xml.js';
 import { type Budget, invalid } from './budget.js';
 import { child, children, type XmlNode } from './node.js';
-import type { Package } from './package.js';
+import { single, type Package } from './package.js';
 import { isDateFormat } from './styles.js';
 import { type SharedString, decodeText, readValue } from './values.js';
 
@@ -105,6 +106,7 @@ const sections = new Set([
   'sheetPr',
   'sheetProtection',
   'tableParts',
+  'legacyDrawing',
   'dimension',
   'sheetViews',
   'sheetFormatPr',
@@ -124,7 +126,7 @@ const sections = new Set([
 export function readSheet(pkg: Package, path: string, sheet: Worksheet, context: Context): void {
   const { strings, styles, date1904, budget } = context;
   const shared = new Map<number, Range>();
-  const rels = pkg.relationships(path, ['hyperlink', 'table']);
+  const rels = pkg.relationships(path, ['hyperlink', 'table', 'comments', 'vmlDrawing']);
   let previous = 0;
   const root = pkg.read(path, 'worksheet', (node, parent) => {
     if (
@@ -220,6 +222,25 @@ export function readSheet(pkg: Package, path: string, sheet: Worksheet, context:
       sheet.mergeCellsWithoutStyle(merge.attrs.ref ?? invalid());
     }
 
+  const comments = single(rels, 'comments');
+  const legacy = child(root, 'legacyDrawing');
+  const drawing = single(rels, 'vmlDrawing');
+  if (legacy || drawing) {
+    if (
+      !drawing ||
+      !legacy ||
+      !comments ||
+      rels.get(legacy.attrs['r:id'] ?? invalid())?.kind !== 'vmlDrawing'
+    )
+      invalid('UNSUPPORTED');
+  }
+  if (comments) {
+    const records = pkg.read(comments, 'comments', (node) => {
+      if (node.name === 'comment') budget.take('maxNotes');
+      return false;
+    });
+    readNotes(sheet, records, drawing ? pkg.noteDrawing(drawing) : undefined);
+  }
   const parts = child(root, 'tableParts');
   if (parts) {
     const entries = children(parts, 'tablePart');

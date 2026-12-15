@@ -765,3 +765,32 @@ for (const [Source, Reader] of [
   }
 }
 console.log('ExcelJS table headers, filters, relocation, row editing and totals match');
+
+for (const [Source, Reader] of [
+  [Workbook, ExcelJS.Workbook],
+  [ExcelJS.Workbook, Workbook],
+]) {
+  const book = new Source(),
+    sheet = book.addWorksheet('Notes');
+  sheet.getCell('A1').value = 'Plain';
+  sheet.getCell('A1').note = 'Notice & text';
+  sheet.getCell('B3').value = 'Rich';
+  sheet.getCell('B3').note = {
+    texts: [
+      { text: 'Bold', font: { bold: true, color: { argb: 'FF112233' } } },
+      { text: ' normal' },
+    ],
+    margins: { insetmode: 'custom', inset: [0.1, 0.2, 0.3, 0.4] },
+    protection: { locked: 'False', lockText: 'True' },
+    editAs: 'oneCells',
+  };
+  const loaded = (await new Reader().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
+  assert.equal(loaded.getCell('A1').note, 'Notice & text');
+  const note = loaded.getCell('B3').note;
+  assert.equal(note.texts[0].font.bold, true);
+  assert.equal(note.texts[1].text, ' normal');
+  assert.equal(note.editAs, 'oneCells');
+  assert.deepEqual(note.margins, sheet.getCell('B3').note.margins);
+  assert.deepEqual(note.protection, sheet.getCell('B3').note.protection);
+}
+console.log('ExcelJS plain notes, rich runs, margins and positioning match');

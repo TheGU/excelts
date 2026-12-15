@@ -19,6 +19,8 @@ const defaults = {
   maxValidationRanges: 10000,
   maxConditionalRules: 10000,
   maxConditionalRanges: 10000,
+  maxNotes: 10000,
+  maxNoteShapes: 10000,
   maxTables: 1024,
   maxTableCells: 250000,
   maxMerges: 10_000,

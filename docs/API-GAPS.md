@@ -2,7 +2,7 @@
 
 Generated from ExcelJS 4.4.0 and the built ExcelTS declarations. This report compares exported names and public member names, including inherited interface members. Overloads, parameter types, enum values, type aliases, runtime exports and behavior require separate checks. An absent type may have a partial inline equivalent. See [workflow coverage](FEATURES.md).
 
-Of 132 upstream exported names including nested namespaces, 42 are absent by name. Another 7 declarations have missing members.
+Of 132 upstream exported names including nested namespaces, 38 are absent by name. Another 7 declarations have missing members.
 
 ## Missing exported names
 
@@ -10,10 +10,6 @@ Of 132 upstream exported names including nested namespaces, 42 are absent by nam
 - `Buffer`
 - `CellMatrix`
 - `CellModel`
-- `Comment`
-- `CommentEditAs`
-- `CommentMargins`
-- `CommentProtection`
 - `HeaderArray`
 - `HeaderTransformFunction`
 - `IAnchor`
@@ -51,7 +47,7 @@ Of 132 upstream exported names including nested namespaces, 42 are absent by nam
 
 ## Missing members of matching declarations
 
-- **Cell** — `addMergeRef`, `destroy`, `merge`, `model`, `note`, `release`, `releaseMergeRef`, `unmerge`
+- **Cell** — `addMergeRef`, `destroy`, `merge`, `model`, `release`, `releaseMergeRef`, `unmerge`
 - **DefinedNames** — `getMatrix`
 - **Range** — `decode`, `expand`, `expandRow`, `expandToAddress`, `sheetName`
 - **Row** — `commit`, `destroy`, `model`

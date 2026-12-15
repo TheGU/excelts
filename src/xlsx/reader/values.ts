@@ -24,7 +24,7 @@ function readRun(run: XmlNode): RichText {
 }
 
 export function readString(node: XmlNode): SharedString {
-  if (node.name !== 'si' && node.name !== 'is') invalid();
+  if (node.name !== 'si' && node.name !== 'is' && node.name !== 'text') invalid();
   const runs = children(node, 'r');
   if (runs.length) {
     if (node.children.length !== runs.length) invalid('UNSUPPORTED');

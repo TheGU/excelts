@@ -37,7 +37,12 @@ export function parseXml(bytes: Uint8Array, budget: Budget, consume?: OnClose): 
     const attrs: Record<string, string> = Object.create(null);
     for (const attr of Object.values(tag.attributes)) {
       if (attr.prefix === 'r' && attr.uri !== officeRels) fail();
-      const key = attr.uri === officeRels ? 'r:' + attr.local : attr.name;
+      const key =
+        attr.uri === officeRels
+          ? 'r:' + attr.local
+          : attr.uri === 'urn:schemas-microsoft-com:office:office'
+            ? 'o:' + attr.local
+            : attr.name;
       if (Object.hasOwn(attrs, key)) fail();
       attrs[key] = attr.value;
     }

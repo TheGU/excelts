@@ -4,9 +4,11 @@ Updated 2026-12-15. M0 through M3 implemented. Active milestone [M4, broader com
 
 ## Objective and evidence
 
-Mirror the complete ExcelJS 4.4.0 public feature set and declarations. See the [workflow inventory](FEATURES.md), [generated gaps](API-GAPS.md) and [tested behaviors](COMPATIBILITY.md). Names are only a starting point. Track unsupported behavior and missing overloads even when a declaration exists. The current inventory has 42 of 132 names absent and another 7 declarations with missing members.
+Mirror the complete ExcelJS 4.4.0 public feature set and declarations. See the [workflow inventory](FEATURES.md), [generated gaps](API-GAPS.md) and [tested behaviors](COMPATIBILITY.md). Names are only a starting point. Track unsupported behavior and missing overloads even when a declaration exists. The current inventory has 38 of 132 names absent and another 7 declarations with missing members.
 
 ## Last verified checkpoint
+
+- [Notes](COMPATIBILITY.md#cell-notes) passed with rich and plain text, margins, positioning, deletion and sparse movement. ExcelJS agreed on populated cells. openpyxl verified blank notes and author preservation on edit.
 
 - [Tables](COMPATIBILITY.md#tables) passed creation, edit, relocation, formula, multiple sheet, limit and both reader checks. Lead corrected worker XML handling of hidden filter buttons, headers, autoFilter ranges and custom totals. An openpyxl-created table was edited and reloaded with its styles and additional row.
 
@@ -39,10 +41,10 @@ Mirror the complete ExcelJS 4.4.0 public feature set and declarations. See the [
 - M4 value and grid subset passed. Includes typed errors, rich strings, enum exports, cell accessors, bulk rows, sparse queries and range helpers. See [differences](COMPATIBILITY.md#cell-values-and-sparse-queries).
 
 - M3 adds transactional XLSX loading from bytes, files and async iterables, and buffered writable output. See [limits, dependencies and preservation risks](READER.md). Earlier worker scopes have been integrated and reviewed.
-- Node 24.22.3, npm 11.19.1 and TypeScript 7.0.2. All 157 tests passed with `node --test --test-isolation=none test/*.test.mjs`. `npm --offline run verify:local` passed including openpyxl 3.1.5 input, edit and readback. `node test/compare.mjs "$prefix"` passed against isolated ExcelJS 4.4.0. Reproduce the API report with the instructions in API-GAPS.md.
+- Node 24.22.3, npm 11.19.1 and TypeScript 7.0.2. All 161 tests passed with `node --test --test-isolation=none test/*.test.mjs`. `npm --offline run verify:local` passed including openpyxl 3.1.5 input, edit and readback. `node test/compare.mjs "$prefix"` passed against isolated ExcelJS 4.4.0. Reproduce the API report with the instructions in API-GAPS.md.
 - Packed Node 22.13.0, 24.22.3 and 26.15.0 plus a browser-like VM using esbuild 0.25.12 passed buffered load and export. Headless Chromium 156.0.8078.79 passed XLSX, CSV, formula, style, data bar and password checks in the offline Playwright 1.62.0 fixture. Desktop Excel is untested. See [setup](../README.md#local-verification).
-- XLSX input and output and CSV output are buffered. CSV input parses chunks incrementally. Timeout and cancellation are cooperative. Some metadata and formatting are discarded during re-export. Extra security review, performance measurements, real-browser checks and adopter data remain open.
+- XLSX input and output and CSV output are buffered. CSV input parses chunks incrementally. Timeout and cancellation are cooperative. Some metadata and formatting are discarded during re-export. Extra security review, performance measurements, broader browser coverage and adopter data remain open.
 
 ## Resume here
 
-Next implement cell notes, plain and rich comments, margins, anchoring and protection. Lead owns core note types and snapshots, cell and grid integration, comments XML, VML packaging and import, test/notes.test.mjs, declarations and interoperability checks. Probe ExcelJS 4.4.0 string and object notes and openpyxl comments. First cover cell ownership, blank cells, editing, deletion, multiple sheets, content types and relationship ids alongside hyperlinks and tables. Keep VML parsing limited to note data and preserve reader budgets.
+Next implement PNG, JPEG and GIF images. Lead owns workbook media and worksheet placements, XLSX packaging, drawing XML, scoped internal relationships, image limits and test/images.test.mjs, consumer and reference checks. Probe ExcelJS 4.4.0 image ids, backgrounds, range, fixed pixel size, fractional anchors and hyperlinks. Explicit caller file paths are Node inputs only. Never fetch relationships or convert imported data into filesystem paths. Anchor worker owns only src/core/anchor.ts and test/anchor.test.mjs. Test both reference libraries and packed Node and Chromium. Keep read publication transactional.

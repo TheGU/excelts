@@ -1,3 +1,4 @@
+import { noteParts } from './notes.js';
 import { tableXml } from './table.js';
 import { namesXml } from './names.js';
 import { strToU8, zipSync } from 'fflate';
@@ -16,12 +17,13 @@ function relationships(entries: string[]): string {
   return `${declaration}<Relationships xmlns="${packageNamespace}/relationships">${entries.join('')}</Relationships>`;
 }
 
-function workbookParts(book: Workbook): Record<string, string> {
+function workbookParts(book: Workbook, extras: ReadonlySet<string>): Record<string, string> {
   const {
     worksheets: sheets,
     properties: { date1904 },
   } = book;
   const types = [
+    ...extras,
     '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>',
     '<Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/>',
     '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>',
@@ -35,15 +37,8 @@ function workbookParts(book: Workbook): Record<string, string> {
     `<Relationship Id="strings" Type="${officeRels}/sharedStrings" Target="sharedStrings.xml"/>`,
   ];
   const tabs: string[] = [];
-  let tableId = 0;
-
   for (const sheet of sheets) {
     const { id, name, state } = sheet;
-    for (const _table of sheet.getTables()) {
-      types.push(
-        `<Override PartName="/xl/tables/table${++tableId}.xml" ContentType="${contentType}.table+xml"/>`,
-      );
-    }
     const path = `worksheets/sheet${id}.xml`;
     types.push(`<Override PartName="/xl/${path}" ContentType="${contentType}.worksheet+xml"/>`);
     links.push(`<Relationship Id="rId${id}" Type="${officeRels}/worksheet" Target="${path}"/>`);
@@ -73,9 +68,7 @@ export function writeXlsx(book: Workbook): Uint8Array {
   } = book;
   if (!sheets.length) throw new Error('Add a worksheet before writing an XLSX file');
   const files: Record<string, Uint8Array> = {};
-  for (const [name, xml] of Object.entries(workbookParts(book))) {
-    files[name] = strToU8(xml);
-  }
+  const extras = new Set<string>();
   const strings = new SharedStrings();
   const styles = new Styles();
   let tableId = 0;
@@ -84,10 +77,32 @@ export function writeXlsx(book: Workbook): Uint8Array {
     const tableIds = sheet.getTables().map((table) => {
       const id = 'rId' + (targets.length + 1);
       const path = `tables/table${++tableId}.xml`;
+      extras.add(`<Override PartName="/xl/${path}" ContentType="${contentType}.table+xml"/>`);
       files['xl/' + path] = strToU8(tableXml(table.metadata, tableId));
       targets.push(`<Relationship Id="${id}" Type="${officeRels}/table" Target="../${path}"/>`);
       return id;
     });
+    const notes = noteParts(sheet);
+    let legacyId: string | undefined;
+    if (notes) {
+      extras.add(
+        '<Default Extension="vml" ContentType="application/vnd.openxmlformats-officedocument.vmlDrawing"/>',
+      );
+      const comments = `comments${sheet.id}.xml`,
+        drawing = `drawings/vmlDrawing${sheet.id}.vml`;
+      extras.add(
+        `<Override PartName="/xl/${comments}" ContentType="${contentType}.comments+xml"/>`,
+      );
+      files['xl/' + comments] = strToU8(notes.comments);
+      files['xl/' + drawing] = strToU8(notes.drawing);
+      targets.push(
+        `<Relationship Id="rId${targets.length + 1}" Type="${officeRels}/comments" Target="../${comments}"/>`,
+      );
+      legacyId = 'rId' + (targets.length + 1);
+      targets.push(
+        `<Relationship Id="${legacyId}" Type="${officeRels}/vmlDrawing" Target="../${drawing}"/>`,
+      );
+    }
     files[`xl/worksheets/sheet${sheet.id}.xml`] = strToU8(
       worksheetXml(sheet, {
         strings,
@@ -95,12 +110,14 @@ export function writeXlsx(book: Workbook): Uint8Array {
         date1904,
         links: [],
         tableIds,
+        legacyId,
         relationships: targets,
       }),
     );
     if (targets.length)
       files[`xl/worksheets/_rels/sheet${sheet.id}.xml.rels`] = strToU8(relationships(targets));
   }
+  for (const [name, xml] of Object.entries(workbookParts(book, extras))) files[name] = strToU8(xml);
   files['xl/styles.xml'] = strToU8(styles.toXml());
   files['xl/sharedStrings.xml'] = strToU8(strings.toXml());
   // ZIP encodes local time. A fixed local date keeps identical exports reproducible.

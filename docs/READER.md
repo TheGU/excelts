@@ -46,6 +46,7 @@ Override individual fields via `options.limits`. See the [budget definitions](..
 | Validation ranges                          |                                                                      10,000 |
 | Conditional rules and ranges including x14 |                                                              10,000 of each |
 | Cell and differential formats combined     |                                                                      10,000 |
+| Notes and VML note shapes                  |                                                              10,000 of each |
 | Tables                                     |                                                                       1,024 |
 | Cells covered by table rectangles          |                                                                     250,000 |
 | Merged ranges                              |                                                                      10,000 |

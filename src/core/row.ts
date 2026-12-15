@@ -123,6 +123,7 @@ export class Row extends Axis {
       }
       const cell = new Cell(this.worksheet, this.number, dest);
       cell.value = source.value;
+      if (source.note !== undefined) cell.attachNote(source.note, source.noteAuthor);
       cell.style = source.style;
       next.set(dest, cell);
     }
@@ -157,7 +158,11 @@ export class Row extends Axis {
     row.hidden = this.hidden;
     row.outlineLevel = this.outlineLevel;
     row.copyFormatting(this, true);
-    for (const cell of this.#cells.values()) row.getCell(cell.col).value = cell.value;
+    for (const cell of this.#cells.values()) {
+      const dest = row.getCell(cell.col);
+      dest.value = cell.value;
+      if (cell.note !== undefined) dest.attachNote(cell.note, cell.noteAuthor);
+    }
     return row;
   }
 

@@ -20,6 +20,7 @@ import { dateSerial } from './date.js';
 interface ExportContext {
   links: string[];
   tableIds: string[];
+  legacyId: string | undefined;
   relationships: string[];
   strings: SharedStrings;
   styles: Styles;
@@ -27,7 +28,7 @@ interface ExportContext {
 }
 
 function cellXml(
-  { address, value, style }: Cell,
+  { address, value, style, note }: Cell,
   context: ExportContext,
   groups: ReturnType<typeof formulaGroups>,
 ): string {
@@ -57,7 +58,7 @@ function cellXml(
   const attrs = `r="${address}"` + (index ? ` s="${index}"` : '');
   if (value === null) {
     if (formula) return `<c ${attrs}>${formula}</c>`;
-    return index ? `<c ${attrs}/>` : '';
+    return index || note !== undefined ? `<c ${attrs}/>` : '';
   }
   if (typeof value === 'object' && 'error' in value)
     return `<c ${attrs} t="e">${formula}<v>${value.error}</v></c>`;
@@ -143,6 +144,7 @@ export function worksheetXml(sheet: Worksheet, context: ExportContext): string {
     pageXml(sheet.pageSetup),
     headerFooterXml(sheet.headerFooter),
     breaksXml(sheet.rowBreaks),
+    context.legacyId ? `<legacyDrawing r:id="${context.legacyId}"/>` : '',
     context.tableIds.length
       ? `<tableParts count="${context.tableIds.length}">${context.tableIds.map((id) => `<tablePart r:id="${id}"/>`).join('')}</tableParts>`
       : '',

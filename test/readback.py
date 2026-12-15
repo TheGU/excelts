@@ -8,6 +8,7 @@ from subprocess import run
 from tempfile import TemporaryDirectory
 
 from openpyxl import Workbook, load_workbook
+from openpyxl.comments import Comment
 from openpyxl.workbook.defined_name import DefinedName
 from openpyxl.worksheet.datavalidation import DataValidation
 from openpyxl.worksheet.table import Table, TableStyleInfo
@@ -48,6 +49,7 @@ with TemporaryDirectory() as directory:
     table = Table(displayName="ArchiveList", ref="A1:B2")
     table.tableStyleInfo = TableStyleInfo(name="TableStyleLight2", showRowStripes=True)
     archive.add_table(table)
+    source.active["B2"].comment = Comment("From Python", "Sample Author")
     source.save(incoming)
     source.close()
     run(
@@ -64,6 +66,10 @@ with TemporaryDirectory() as directory:
             await csvBook.csv.writeFile(process.argv[7]);
             const incoming = await new Workbook().xlsx.readFile(process.argv[4]);
             incoming.getWorksheet().getCell('B2').value = 'edited';
+            if(incoming.getWorksheet().getCell('B2').note!=='From Python')throw new Error('Imported note');
+            incoming.getWorksheet().getCell('B2').note='Edited note';
+            incoming.getWorksheet().getCell('E5').note='Blank cell note';
+            incoming.getWorksheet().getCell('E6').note={texts:[{text:'Bold',font:{bold:true}},{text:' normal'}]};
             if(incoming.title !== "From openpyxl") throw new Error("Missing title");
             incoming.getWorksheet('Archive').state = 'veryHidden';
             const archiveTable=incoming.getWorksheet('Archive').getTable('ArchiveList');
@@ -198,6 +204,10 @@ with TemporaryDirectory() as directory:
     assert roundtrip.calculation.fullCalcOnLoad is False
     assert list(roundtrip.active.values)[0][:4] == ("inline 李", False, datetime(2024, 2, 29, 12, 34, 56), "=1+1")
     assert roundtrip.active["B2"].value == "edited"
+    assert roundtrip.active["B2"].comment.text == "Edited note"
+    assert roundtrip.active["B2"].comment.author == "Sample Author"
+    assert roundtrip.active["E5"].value is None and roundtrip.active["E5"].comment.text == "Blank cell note"
+    assert roundtrip.active["E6"].comment.text == "Bold normal"
     assert roundtrip.active["A2"].hyperlink.target == "https://example.org"
     assert roundtrip.active.freeze_panes == "B2"
     assert roundtrip.active.auto_filter.ref == "A1:D2"

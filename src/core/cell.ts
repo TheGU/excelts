@@ -1,3 +1,4 @@
+import { copyNote, type CellNote } from './note.js';
 import { inheritedStyle } from './axis.js';
 import { translateFormula } from './translate.js';
 import type { DataValidation } from './validation.js';
@@ -30,6 +31,25 @@ export class Cell {
   #style = defaultStyle;
   #anchor: Cell | undefined;
   #shareStyle = true;
+
+  #note: CellNote | undefined;
+  #author = 'Author';
+  get note(): CellNote | undefined {
+    return this.#note;
+  }
+  set note(value: CellNote | null | undefined) {
+    this.#note = value == null ? undefined : copyNote(value);
+    if (value == null) this.#author = 'Author';
+  }
+  /** @internal */
+  get noteAuthor(): string {
+    return this.#author;
+  }
+  /** @internal */
+  attachNote(note: CellNote, author: string): void {
+    this.note = note;
+    this.#author = author;
+  }
 
   get names(): string[] {
     return this.workbook.definedNames.getNamesEx(this);
@@ -82,7 +102,9 @@ export class Cell {
   get used(): boolean {
     const { numFmt, font, fill, alignment, border, protection } = this.#style;
     return (
-      this.#value !== null || Boolean(numFmt || font || fill || alignment || border || protection)
+      this.#note !== undefined ||
+      this.#value !== null ||
+      Boolean(numFmt || font || fill || alignment || border || protection)
     );
   }
 

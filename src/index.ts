@@ -99,3 +99,11 @@ export type {
   TableColumnProperties,
   TableStyleProperties,
 } from './core/table.js';
+
+export type {
+  Comment,
+  CommentMargins,
+  CommentProtection,
+  CommentEditAs,
+  CellNote,
+} from './core/note.js';

@@ -2,7 +2,7 @@ import { fontProperties } from './font.js';
 import type { CellRichTextValue, RichText } from '../core/value.js';
 import { declaration, escapeText, spreadsheet } from './xml.js';
 
-function runXml({ text, font }: RichText): string {
+export function runXml({ text, font }: RichText): string {
   const properties = font ? fontProperties(font, true) : '';
   return (
     '<r>' +
