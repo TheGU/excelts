@@ -1,0 +1,68 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { Workbook } from 'excelts';
+
+function checkOwners(book) {
+  const sheet = book.getWorksheet('Renamed');
+  assert.equal(sheet.workbook, book);
+  assert.equal(sheet.getRow(1).worksheet, sheet);
+  assert.equal(sheet.getColumn(1).worksheet, sheet);
+  const cell = sheet.getCell('B1');
+  assert.equal(cell.worksheet, sheet);
+  assert.equal(cell.workbook, book);
+  assert.equal(cell.sheetName, 'Renamed');
+  assert.deepEqual(cell.fullAddress, { sheetName: 'Renamed', address: 'B1', row: 1, col: 2 });
+}
+
+test('ownership and visibility persist through replacing rows, renaming and loading', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Original');
+  sheet.columns = [{ key: 'id', header: 'ID' }];
+  const existing = sheet.getCell('B1');
+  sheet.name = 'Renamed';
+  assert.equal(existing.fullAddress.sheetName, 'Renamed');
+  sheet.getRow(1).values = [1, 2];
+  book.addWorksheet('Archive', { state: 'hidden' });
+  const other = book.addWorksheet('Private');
+  other.state = 'veryHidden';
+  assert.equal(book.getWorksheet('Original'), undefined);
+  checkOwners(book);
+  const loaded = new Workbook();
+  loaded.addWorksheet('Renamed');
+  await loaded.xlsx.load(await book.xlsx.writeBuffer());
+  checkOwners(loaded);
+  assert.deepEqual(
+    loaded.worksheets.map((s) => s.state),
+    ['visible', 'hidden', 'veryHidden'],
+  );
+});
+test('invalid rename and state retain the prior settings', () => {
+  const book = new Workbook();
+  book.addWorksheet('First');
+  const second = book.addWorksheet('Second');
+  for (const name of ['first', 'bad:name', '', "'quote"]) {
+    assert.throws(() => {
+      second.name = name;
+    });
+    assert.equal(second.name, 'Second');
+  }
+  assert.throws(() => {
+    second.state = 'invisible';
+  });
+  assert.equal(second.state, 'visible');
+  second.name = 'SECOND';
+  assert.equal(book.getWorksheet('SECOND'), second);
+});
+test('a stale sheet cannot remove a new sheet that reused its ID', async () => {
+  const book = new Workbook();
+  const old = book.addWorksheet();
+  assert.equal(book.nextId, 2);
+  old.destroy();
+  assert.equal(book.nextId, 1);
+  const replacement = book.addWorksheet();
+  book.removeWorksheetEx(old);
+  assert.equal(book.getWorksheet(), replacement);
+  await book.xlsx.load(await book.xlsx.writeBuffer());
+  replacement.destroy();
+  assert.equal(book.worksheets.length, 1);
+});

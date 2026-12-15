@@ -25,6 +25,12 @@ Reference version **ExcelJS 4.4.0** throughout. Each row describes a tested work
 
 ExcelTS preserves zero, false and error text in formula display helpers, and quotes rich text in `toCsvString()`. ExcelJS 4.4.0 can display empty text for false or zero and throw during rich-text CSV conversion. The full CSV codec is still open. Range snapshots remain immutable and large merges stay sparse, so enumerating unallocated merged followers can differ from ExcelJS.
 
+## Workbook properties and ownership
+
+[Ownership tests](../test/ownership.test.mjs) check parent links across row replacement and file loading. A removed sheet handle cannot remove another sheet that reused its ID. Tab names remain unique without regard to case. Renaming a tab does not rewrite formulas. Sheet state can be visible, hidden or veryHidden.
+
+[Metadata tests](../test/metadata.test.mjs) cover creator, last editor, title, subject, description, keywords, category, manager, company, created, modified and last printed. Created and modified default to workbook creation time. Assign both dates explicitly for repeatable bytes across separate workbook instances. Window coordinates use the workbook view fields x, y, width and height. The default recalculation request remains enabled unless explicitly disabled. ExcelJS can omit the attribute for false.
+
 ## Reproduce
 
 Use [local verification](../README.md#local-verification) for strict types, assertions, ExcelJS model comparisons, XLSX reload and independent openpyxl checks. [Consumer examples](../test/types.ts) exercise the generated declarations. The [benchmark](BENCHMARKS.md) covers dense and sparse exports.

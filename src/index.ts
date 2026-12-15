@@ -2,7 +2,7 @@ import { Workbook } from './workbook.js';
 
 export { Workbook };
 export type { Column, ColumnDefinition } from './core/column.js';
-export type { Worksheet } from './core/worksheet.js';
+export type { Worksheet, WorksheetState } from './core/worksheet.js';
 export type { Row, RowValues } from './core/row.js';
 export type { Cell, CellValue } from './core/cell.js';
 
@@ -30,3 +30,4 @@ export {
   type XlsxReadOptions,
 } from './xlsx/reader/budget.js';
 export type { ByteSink } from './platform/streams.js';
+export type { WorkbookView, CalculationProperties } from './xlsx/workbook-views.js';

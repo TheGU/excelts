@@ -13,11 +13,11 @@ const types = {
   sst: 'sharedStrings',
 };
 type Kind = keyof typeof types;
-const metadata = new Set([
-  pkg + '/relationships/metadata/core-properties',
-  officeRels + '/extended-properties',
-  officeRels + '/theme',
-]);
+const coreRelationship = pkg + '/relationships/metadata/core-properties';
+const propertyTypes = {
+  'core-properties': 'application/vnd.openxmlformats-package.core-properties+xml',
+  'extended-properties': 'application/vnd.openxmlformats-officedocument.extended-properties+xml',
+};
 
 export interface Relationship {
   kind: string;
@@ -79,6 +79,12 @@ export class Package {
     if (root.uri !== spreadsheet || root.name !== kind) invalid('PACKAGE');
     return root;
   }
+  propertyPart(rels: Relationships, kind: keyof typeof propertyTypes): XmlNode | undefined {
+    const path = single(rels, kind);
+    if (!path) return undefined;
+    if (this.#type(path) !== propertyTypes[kind]) invalid('PACKAGE');
+    return this.#xml(path);
+  }
   relationships(source: string, allowed: readonly string[]): Relationships {
     const path = relsPath(source);
     const result: Relationships = new Map();
@@ -99,8 +105,14 @@ export class Package {
         result.has(Id)
       )
         invalid('PACKAGE');
-      const kind = Type.startsWith(officeRels + '/') ? Type.slice(officeRels.length + 1) : '';
-      if (!allowed.includes(kind) && !metadata.has(Type)) invalid('UNSUPPORTED');
+      const kind =
+        Type === coreRelationship
+          ? 'core-properties'
+          : Type.startsWith(officeRels + '/')
+            ? Type.slice(officeRels.length + 1)
+            : '';
+      if (kind === 'core-properties' && Type !== coreRelationship) invalid('PACKAGE');
+      if (!allowed.includes(kind)) invalid('UNSUPPORTED');
       if (TargetMode === 'External') {
         if (kind !== 'hyperlink') invalid('UNSUPPORTED');
         result.set(Id, { kind, target: Target });

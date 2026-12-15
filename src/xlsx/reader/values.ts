@@ -9,12 +9,8 @@ import {
 import { child, children, type XmlNode } from './node.js';
 import { invalid } from './budget.js';
 
-export function decodeText(s: string): string {
-  return s.replace(/_x([0-9a-fA-F]{4})_/g, (_, hex: string) =>
-    String.fromCharCode(parseInt(hex, 16)),
-  );
-}
-
+import { decodeText } from '../xml.js';
+export { decodeText };
 export type SharedString = string | CellRichTextValue;
 
 function readRun(run: XmlNode): RichText {

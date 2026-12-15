@@ -21,3 +21,9 @@ export function escapeText(value: string): string {
 export function escapeAttribute(value: string): string {
   return escapeText(value).replaceAll('"', '&quot;').replaceAll("'", '&apos;');
 }
+
+export function decodeText(s: string): string {
+  return s.replace(/_x([0-9a-fA-F]{4})_/g, (_, hex: string) =>
+    String.fromCharCode(parseInt(hex, 16)),
+  );
+}

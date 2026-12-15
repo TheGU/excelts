@@ -1,5 +1,7 @@
 import { strToU8, zipSync } from 'fflate';
-import type { Worksheet } from '../core/worksheet.js';
+import type { Workbook } from '../workbook.js';
+import { coreXml, appXml } from './metadata.js';
+import { bookViewsXml, calcXml } from './workbook-views.js';
 import { SharedStrings } from './shared-strings.js';
 import { Styles } from './styles.js';
 import { worksheetXml } from './worksheet.js';
@@ -12,8 +14,14 @@ function relationships(entries: string[]): string {
   return `${declaration}<Relationships xmlns="${packageNamespace}/relationships">${entries.join('')}</Relationships>`;
 }
 
-function workbookParts(sheets: readonly Worksheet[], date1904: boolean): Record<string, string> {
+function workbookParts(book: Workbook): Record<string, string> {
+  const {
+    worksheets: sheets,
+    properties: { date1904 },
+  } = book;
   const types = [
+    '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>',
+    '<Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/>',
     '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>',
     '<Default Extension="xml" ContentType="application/xml"/>',
     `<Override PartName="/xl/workbook.xml" ContentType="${contentType}.sheet.main+xml"/>`,
@@ -26,27 +34,37 @@ function workbookParts(sheets: readonly Worksheet[], date1904: boolean): Record<
   ];
   const tabs: string[] = [];
 
-  for (const { id, name } of sheets) {
+  for (const { id, name, state } of sheets) {
     const path = `worksheets/sheet${id}.xml`;
     types.push(`<Override PartName="/xl/${path}" ContentType="${contentType}.worksheet+xml"/>`);
     links.push(`<Relationship Id="rId${id}" Type="${officeRels}/worksheet" Target="${path}"/>`);
-    tabs.push(`<sheet name="${escapeAttribute(name)}" sheetId="${id}" r:id="rId${id}"/>`);
+    tabs.push(
+      `<sheet name="${escapeAttribute(name)}" sheetId="${id}"${state === 'visible' ? '' : ` state="${state}"`} r:id="rId${id}"/>`,
+    );
   }
 
   return {
+    'docProps/core.xml': coreXml(book),
+    'docProps/app.xml': appXml(book),
     '[Content_Types].xml': `${declaration}<Types xmlns="${packageNamespace}/content-types">${types.join('')}</Types>`,
     '_rels/.rels': relationships([
+      `<Relationship Id="core" Type="${packageNamespace}/relationships/metadata/core-properties" Target="docProps/core.xml"/>`,
+      `<Relationship Id="app" Type="${officeRels}/extended-properties" Target="docProps/app.xml"/>`,
       `<Relationship Id="rId1" Type="${officeRels}/officeDocument" Target="xl/workbook.xml"/>`,
     ]),
-    'xl/workbook.xml': `${declaration}<workbook xmlns="${spreadsheet}" xmlns:r="${officeRels}">${date1904 ? '<workbookPr date1904="1"/>' : ''}<bookViews><workbookView/></bookViews><sheets>${tabs.join('')}</sheets><calcPr fullCalcOnLoad="1"/></workbook>`,
+    'xl/workbook.xml': `${declaration}<workbook xmlns="${spreadsheet}" xmlns:r="${officeRels}">${date1904 ? '<workbookPr date1904="1"/>' : ''}${bookViewsXml(book.views)}<sheets>${tabs.join('')}</sheets>${calcXml(book.calcProperties)}</workbook>`,
     'xl/_rels/workbook.xml.rels': relationships(links),
   };
 }
 
-export function writeXlsx(sheets: readonly Worksheet[], date1904: boolean): Uint8Array {
+export function writeXlsx(book: Workbook): Uint8Array {
+  const {
+    worksheets: sheets,
+    properties: { date1904 },
+  } = book;
   if (!sheets.length) throw new Error('Add a worksheet before writing an XLSX file');
   const files: Record<string, Uint8Array> = {};
-  for (const [name, xml] of Object.entries(workbookParts(sheets, date1904))) {
+  for (const [name, xml] of Object.entries(workbookParts(book))) {
     files[name] = strToU8(xml);
   }
   const strings = new SharedStrings();

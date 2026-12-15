@@ -1,0 +1,99 @@
+import type { XmlNode } from './reader/node.js';
+import { declaration, escapeText, decodeText } from './xml.js';
+
+export interface DocumentProperties {
+  creator?: string | undefined;
+  lastModifiedBy?: string | undefined;
+  title?: string | undefined;
+  subject?: string | undefined;
+  description?: string | undefined;
+  keywords?: string | undefined;
+  category?: string | undefined;
+  company?: string | undefined;
+  manager?: string | undefined;
+  created?: Date | undefined;
+  modified?: Date | undefined;
+  lastPrinted?: Date | undefined;
+}
+
+const core = 'http://schemas.openxmlformats.org/package/2006/metadata/core-properties';
+const dc = 'http://purl.org/dc/elements/1.1/';
+const dcterms = 'http://purl.org/dc/terms/';
+const xsi = 'http://www.w3.org/2001/XMLSchema-instance';
+const app = 'http://schemas.openxmlformats.org/officeDocument/2006/extended-properties';
+const vt = 'http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes';
+
+const coreFields = [
+  ['creator', 'dc:creator', dc],
+  ['lastModifiedBy', 'cp:lastModifiedBy', core],
+  ['title', 'dc:title', dc],
+  ['subject', 'dc:subject', dc],
+  ['description', 'dc:description', dc],
+  ['keywords', 'cp:keywords', core],
+  ['category', 'cp:category', core],
+] as const;
+const dates = [
+  ['created', 'dcterms:created', dcterms],
+  ['modified', 'dcterms:modified', dcterms],
+  ['lastPrinted', 'cp:lastPrinted', core],
+] as const;
+const appFields = [
+  ['company', 'Company', app],
+  ['manager', 'Manager', app],
+] as const;
+
+function field(tag: string, value: string | undefined): string {
+  if (value === undefined) return '';
+  if (typeof value !== 'string' || !value.isWellFormed())
+    throw new TypeError('Invalid document property');
+  return `<${tag}>${escapeText(value)}</${tag}>`;
+}
+export function coreXml(props: DocumentProperties): string {
+  const entries = coreFields.map(([key, tag]) => field(tag, props[key]));
+  for (const [key, tag, uri] of dates) {
+    const date = props[key];
+    if (date === undefined) continue;
+    if (!(date instanceof Date) || !Number.isFinite(date.getTime()))
+      throw new RangeError('Invalid metadata date');
+    const attr = uri === dcterms ? ' xsi:type="dcterms:W3CDTF"' : '';
+    entries.push(`<${tag}${attr}>${date.toISOString()}</${tag}>`);
+  }
+  return `${declaration}<cp:coreProperties xmlns:cp="${core}" xmlns:dc="${dc}" xmlns:dcterms="${dcterms}" xmlns:xsi="${xsi}">${entries.join('')}</cp:coreProperties>`;
+}
+export function appXml(props: DocumentProperties): string {
+  const entries = appFields.map(([key, tag]) => field(tag, props[key]));
+  return `${declaration}<Properties xmlns="${app}" xmlns:vt="${vt}">${entries.join('')}</Properties>`;
+}
+
+function find(root: XmlNode | undefined, tag: string, uri: string): string | undefined {
+  const local = tag.slice(tag.indexOf(':') + 1);
+  const matches = root?.children.filter((node) => node.uri === uri && node.name === local);
+  if (!matches?.length) return undefined;
+  if (matches.length > 1 || matches[0]!.children.length)
+    throw new RangeError('Invalid document property');
+  return decodeText(matches[0]!.text);
+}
+export function readMetadata(
+  coreNode: XmlNode | undefined,
+  appNode: XmlNode | undefined,
+): DocumentProperties {
+  if (coreNode && (coreNode.name !== 'coreProperties' || coreNode.uri !== core))
+    throw new RangeError('Invalid core metadata');
+  if (appNode && (appNode.name !== 'Properties' || appNode.uri !== app))
+    throw new RangeError('Invalid application metadata');
+  const out: DocumentProperties = {};
+  for (const [key, tag, uri] of coreFields) out[key] = find(coreNode, tag, uri);
+  for (const [key, tag, uri] of appFields) out[key] = find(appNode, tag, uri);
+  for (const [key, tag, uri] of dates) {
+    const text = find(coreNode, tag, uri);
+    if (!text) {
+      out[key] = undefined;
+      continue;
+    }
+    const value = new Date(text);
+    if (!/^\d{4}-\d{2}-\d{2}T/.test(text) || !Number.isFinite(value.getTime()))
+      throw new RangeError('Invalid metadata date');
+    out[key] = value;
+  }
+  return out;
+}

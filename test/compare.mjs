@@ -181,3 +181,55 @@ assert.deepEqual(grid(ExcelTS), grid(ExcelJS));
 console.log(
   'ExcelJS cell types, rich text, errors and sparse grid helpers match the comparison fixtures',
 );
+
+const metadata = {
+  creator: 'Ada',
+  lastModifiedBy: 'Lin',
+  title: 'Q4 <report>',
+  subject: 'Orders',
+  category: 'Sales',
+  description: 'Sheet metadata',
+  keywords: 'test',
+  company: 'Acme',
+  manager: 'Editor',
+  created: new Date('2022-01-02T12:34:56Z'),
+  modified: new Date('2023-01-02T00:00:00Z'),
+  lastPrinted: new Date('2023-01-03T00:00:00Z'),
+};
+function windowReport(Library) {
+  const w = Object.assign(new Library.Workbook(), metadata);
+  w.views = [
+    { x: 10, y: 5, width: 12345, height: 6789, activeTab: 1, firstSheet: 0, visibility: 'visible' },
+  ];
+  w.addWorksheet('Old').name = 'First';
+  w.addWorksheet('Second').addRow([1]);
+  w.addWorksheet('Private', { state: 'veryHidden' });
+  return w;
+}
+for (const [writer, reader] of [
+  [ExcelJS, ExcelTS],
+  [ExcelTS, ExcelJS],
+]) {
+  const source = windowReport(writer);
+  const copy = await new reader.Workbook().xlsx.load(await source.xlsx.writeBuffer());
+  for (const [key, value] of Object.entries(metadata)) assert.deepEqual(copy[key], value, key);
+  for (const key of ['x', 'y', 'width', 'height', 'firstSheet', 'activeTab'])
+    assert.equal(copy.views[0][key], source.views[0][key], key);
+  assert.deepEqual(
+    copy.worksheets.map((sheet) => [sheet.name, sheet.state]),
+    [
+      ['First', 'visible'],
+      ['Second', 'visible'],
+      ['Private', 'veryHidden'],
+    ],
+  );
+  const second = copy.getWorksheet('Second');
+  assert.equal(second.getCell('A1').workbook, copy);
+  assert.deepEqual(second.getCell('A1').fullAddress, {
+    sheetName: 'Second',
+    address: 'A1',
+    row: 1,
+    col: 1,
+  });
+}
+console.log('ExcelJS document properties, workbook windows, cell ownership and tab states match');

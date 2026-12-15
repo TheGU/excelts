@@ -14,6 +14,8 @@ with TemporaryDirectory() as directory:
     incoming = Path(directory, "incoming.xlsx")
     outgoing = Path(directory, "outgoing.xlsx")
     source = Workbook()
+    source.properties.title = "From openpyxl"
+    source.create_sheet("Archive").sheet_state = "hidden"
     source.active.append(["inline 李", False, datetime(2024, 2, 29, 12, 34, 56), "=1+1"])
     source.active.freeze_panes = "B2"
     source.active["A2"] = "Example"
@@ -31,6 +33,11 @@ with TemporaryDirectory() as directory:
             import { orderReport } from './examples/report.mjs';
             const incoming = await new Workbook().xlsx.readFile(process.argv[4]);
             incoming.getWorksheet().getCell('B2').value = 'edited';
+            if(incoming.title !== "From openpyxl") throw new Error("Missing title");
+            incoming.getWorksheet('Archive').state = 'veryHidden';
+            incoming.creator = 'ExcelTS';
+            incoming.views = [{x:100,y:150,width:12000,height:8000,activeTab:0}];
+            incoming.calcProperties.fullCalcOnLoad = false;
             const sheet = incoming.getWorksheet();
             sheet.getCell('A3').value = {richText:[{text:'Bold',font:{bold:true}},{text:' text'}]};
             sheet.getCell('B3').value = {error:'#N/A'};
@@ -50,6 +57,11 @@ with TemporaryDirectory() as directory:
         check=True,
     )
     roundtrip = load_workbook(outgoing)
+    assert roundtrip.properties.title == "From openpyxl"
+    assert roundtrip.properties.creator == "ExcelTS"
+    assert roundtrip["Archive"].sheet_state == "veryHidden"
+    assert roundtrip.views[0].windowWidth == 12000 and roundtrip.views[0].yWindow == 150
+    assert roundtrip.calculation.fullCalcOnLoad is False
     assert list(roundtrip.active.values)[0] == ("inline 李", False, datetime(2024, 2, 29, 12, 34, 56), "=1+1")
     assert roundtrip.active["B2"].value == "edited"
     assert roundtrip.active["A2"].hyperlink.target == "https://example.org"

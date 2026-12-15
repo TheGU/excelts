@@ -1,3 +1,6 @@
+import type { Workbook } from '../../workbook.js';
+import { readMetadata } from '../metadata.js';
+import { readBookViews, readCalc } from '../workbook-views.js';
 import { Worksheet } from '../../core/worksheet.js';
 import { checkText } from '../../core/value.js';
 import { spreadsheet } from '../xml.js';
@@ -9,9 +12,17 @@ import { index, readSheet } from './sheet.js';
 import { readStyles } from './styles.js';
 import { type SharedString, decodeText, readString } from './values.js';
 
-function readModel(pkg: Package, budget: Budget) {
-  const path =
-    single(pkg.relationships('', ['officeDocument']), 'officeDocument') ?? invalid('PACKAGE');
+function readModel(pkg: Package, budget: Budget, owner: Workbook) {
+  const rootRels = pkg.relationships('', [
+    'officeDocument',
+    'core-properties',
+    'extended-properties',
+  ]);
+  const path = single(rootRels, 'officeDocument') ?? invalid('PACKAGE');
+  const metadata = readMetadata(
+    pkg.propertyPart(rootRels, 'core-properties'),
+    pkg.propertyPart(rootRels, 'extended-properties'),
+  );
   const book = pkg.read(path, 'workbook');
   for (const section of book.children) {
     if (
@@ -30,7 +41,7 @@ function readModel(pkg: Package, budget: Budget) {
   const flag = child(book, 'workbookPr')?.attrs.date1904 ?? '0';
   if (!['1', '0', 'true', 'false'].includes(flag)) invalid();
   const date1904 = flag === '1' || flag === 'true';
-  const rels = pkg.relationships(path, ['styles', 'sharedStrings', 'worksheet']);
+  const rels = pkg.relationships(path, ['styles', 'sharedStrings', 'worksheet', 'theme']);
   const stylePath = single(rels, 'styles');
   const styles = stylePath
     ? readStyles(
@@ -63,23 +74,25 @@ function readModel(pkg: Package, budget: Budget) {
     const id = index(node.attrs.sheetId);
     const name = decodeText(node.attrs.name ?? invalid());
     if (!id || id > 0xffffffff || sheets.has(id) || names.has(name.toLowerCase())) invalid();
-    if ((node.attrs.state ?? 'visible') !== 'visible') invalid('UNSUPPORTED');
+    const state = node.attrs.state ?? 'visible';
+    if (state !== 'visible' && state !== 'hidden' && state !== 'veryHidden') invalid();
     names.add(name.toLowerCase());
     const rel = rels.get(node.attrs['r:id'] ?? invalid('PACKAGE'));
     if (!rel || rel.kind !== 'worksheet') invalid('PACKAGE');
-    const sheet = new Worksheet(id, name);
+    const sheet = new Worksheet(owner, id, name);
+    sheet.state = state;
     readSheet(pkg, rel.target, sheet, { budget, date1904, styles, strings });
     sheets.set(id, sheet);
   }
   if (!sheets.size) invalid('PACKAGE');
   budget.checkpoint();
-  return { sheets, date1904 };
+  return { sheets, date1904, metadata, views: readBookViews(book), calcProperties: readCalc(book) };
 }
 
-export async function readXlsx(input: Uint8Array, budget: Budget) {
+export async function readXlsx(input: Uint8Array, budget: Budget, owner: Workbook) {
   try {
     const parts = await openArchive(input, budget);
-    return readModel(new Package(parts, budget), budget);
+    return readModel(new Package(parts, budget), budget, owner);
   } catch (error) {
     if (error instanceof XlsxReadError) throw error;
     invalid();

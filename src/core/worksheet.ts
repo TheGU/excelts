@@ -1,3 +1,4 @@
+import type { Workbook } from '../workbook.js';
 import { normalizeViews, type FrozenView } from './views.js';
 import { Range } from './range.js';
 import { checkColumn, checkRow, columnNumber, MAX_COLUMNS, parseAddress } from './address.js';
@@ -5,6 +6,7 @@ import type { Cell } from './cell.js';
 import { Column, type ColumnDefinition } from './column.js';
 import { Row, type RowValues } from './row.js';
 
+export type WorksheetState = 'visible' | 'hidden' | 'veryHidden';
 type RowVisitor = (row: Row, number: number) => void;
 
 export class Worksheet {
@@ -22,10 +24,48 @@ export class Worksheet {
     this.#views = normalizeViews(views);
   }
 
+  #name: string;
+  #state: WorksheetState = 'visible';
+  readonly #book: Workbook;
+
   constructor(
+    workbook: Workbook,
     readonly id: number,
-    readonly name: string,
+    name: string,
   ) {
+    this.#book = workbook;
+    this.#name = Worksheet.#checkedName(name);
+    Object.freeze(this);
+  }
+
+  get workbook(): Workbook {
+    return this.#book;
+  }
+  get name(): string {
+    return this.#name;
+  }
+  set name(name: string) {
+    const next = Worksheet.#checkedName(name);
+    if (
+      this.workbook.worksheets.some(
+        (sheet) => sheet !== this && sheet.name.toLowerCase() === next.toLowerCase(),
+      )
+    )
+      throw new Error('Duplicate worksheet name');
+    this.#name = next;
+  }
+  get state(): WorksheetState {
+    return this.#state;
+  }
+  set state(state: WorksheetState) {
+    if (!['visible', 'hidden', 'veryHidden'].includes(state))
+      throw new RangeError('Invalid worksheet state');
+    this.#state = state;
+  }
+  destroy(): void {
+    this.workbook.removeWorksheetEx(this);
+  }
+  static #checkedName(name: string): string {
     if (
       typeof name !== 'string' ||
       !name.isWellFormed() ||
@@ -38,7 +78,7 @@ export class Worksheet {
     ) {
       throw new RangeError('Invalid worksheet name');
     }
-    Object.freeze(this);
+    return name;
   }
 
   get columns(): readonly Column[] {
@@ -49,7 +89,8 @@ export class Worksheet {
     const number =
       typeof column === 'number' ? column : (this.#keys.get(column) ?? columnNumber(column));
     checkColumn(number);
-    while (this.#columns.length < number) this.#columns.push(new Column(this.#columns.length + 1));
+    while (this.#columns.length < number)
+      this.#columns.push(new Column(this, this.#columns.length + 1));
     return this.#columns[number - 1]!;
   }
 
@@ -57,7 +98,7 @@ export class Worksheet {
     if (definitions.length > MAX_COLUMNS) throw new RangeError('Too many columns');
     const keys = new Map<string, number>();
     const columns = Array.from(definitions, (definition, index) => {
-      const column = new Column(index + 1, definition);
+      const column = new Column(this, index + 1, definition);
       if (column.key !== undefined) {
         if (keys.has(column.key)) throw new RangeError('Duplicate column key');
         keys.set(column.key, column.number);
@@ -225,7 +266,7 @@ export class Worksheet {
     checkRow(this.#lastRow + values.length);
     const rows = Array.from(
       values,
-      (value, i) => new Row(this.#lastRow + i + 1, this.#keys, value, this.#merges),
+      (value, i) => new Row(this, this.#lastRow + i + 1, this.#keys, value, this.#merges),
     );
     for (const row of rows) this.#rows.set(row.number, row);
     this.#lastRow += rows.length;
@@ -239,7 +280,7 @@ export class Worksheet {
   }
 
   #createRow(number: number, values?: RowValues): Row {
-    const row = new Row(number, this.#keys, values, this.#merges);
+    const row = new Row(this, number, this.#keys, values, this.#merges);
     this.#rows.set(number, row);
     this.#lastRow = Math.max(this.#lastRow, number);
     return row;

@@ -1,3 +1,4 @@
+import type { Worksheet } from './worksheet.js';
 import {
   copyStyle,
   defaultStyle,
@@ -72,11 +73,27 @@ export class Cell {
     this.style = { ...this.style, alignment };
   }
 
+  readonly #sheet: Worksheet;
+  get worksheet(): Worksheet {
+    return this.#sheet;
+  }
   constructor(
+    worksheet: Worksheet,
     readonly row: number,
     readonly col: number,
   ) {
+    this.#sheet = worksheet;
     Object.freeze(this);
+  }
+
+  get workbook() {
+    return this.worksheet.workbook;
+  }
+  get sheetName(): string {
+    return this.worksheet.name;
+  }
+  get fullAddress() {
+    return { sheetName: this.sheetName, address: this.address, row: this.row, col: this.col };
   }
 
   get address(): string {

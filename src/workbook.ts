@@ -1,11 +1,13 @@
+import type { WorkbookView, CalculationProperties } from './xlsx/workbook-views.js';
 import type { FrozenView } from './core/views.js';
 import { Budget, type XlsxReadOptions } from './xlsx/reader/budget.js';
 import { collectBytes, writeBytes, type ByteSink } from './platform/streams.js';
 import { saveFile, fileSource } from '#file';
-import { Worksheet } from './core/worksheet.js';
+import { Worksheet, type WorksheetState } from './core/worksheet.js';
 import { writeXlsx } from './xlsx/write.js';
 
 export interface AddWorksheetOptions {
+  state?: WorksheetState;
   views?: readonly FrozenView[];
 }
 export interface WorkbookProperties {
@@ -21,6 +23,20 @@ export interface Xlsx {
 }
 
 export class Workbook {
+  creator: string | undefined;
+  lastModifiedBy: string | undefined;
+  title: string | undefined;
+  subject: string | undefined;
+  description: string | undefined;
+  keywords: string | undefined;
+  category: string | undefined;
+  company: string | undefined = '';
+  manager: string | undefined = '';
+  created = new Date();
+  modified = new Date(this.created);
+  lastPrinted: Date | undefined;
+  views: WorkbookView[] = [];
+  calcProperties: CalculationProperties = { fullCalcOnLoad: true };
   readonly properties: WorkbookProperties = { date1904: false };
   // Map insertion order tracks tabs independently of reusable numeric IDs.
   #sheets = new Map<number, Worksheet>();
@@ -29,15 +45,21 @@ export class Workbook {
     return [...this.#sheets.values()];
   }
 
-  addWorksheet(name?: string, options: AddWorksheetOptions = {}): Worksheet {
+  get nextId(): number {
     let id = 1;
     while (this.#sheets.has(id)) id++;
-    const sheet = new Worksheet(id, name === undefined ? `sheet${id}` : name);
+    return id;
+  }
+
+  addWorksheet(name?: string, options: AddWorksheetOptions = {}): Worksheet {
+    const id = this.nextId;
+    const sheet = new Worksheet(this, id, name === undefined ? `sheet${id}` : name);
     const normalized = sheet.name.toLowerCase();
     for (const existing of this.#sheets.values()) {
       if (existing.name.toLowerCase() === normalized)
         throw new Error(`Duplicate worksheet name: ${sheet.name}`);
     }
+    if (options.state !== undefined) sheet.state = options.state;
     if (options.views) sheet.views = options.views;
     this.#sheets.set(id, sheet);
     return sheet;
@@ -45,7 +67,11 @@ export class Workbook {
 
   removeWorksheet(idOrName: number | string): void {
     const sheet = this.getWorksheet(idOrName);
-    if (sheet) this.#sheets.delete(sheet.id);
+    if (sheet) this.removeWorksheetEx(sheet);
+  }
+
+  removeWorksheetEx(sheet: Worksheet): void {
+    if (this.#sheets.get(sheet.id) === sheet) this.#sheets.delete(sheet.id);
   }
 
   eachSheet(visit: (sheet: Worksheet, id: number) => void): void {
@@ -65,8 +91,14 @@ export class Workbook {
 
   async #load(input: Uint8Array, budget: Budget): Promise<Workbook> {
     const { readXlsx } = await import('./xlsx/reader/load.js');
-    const model = await readXlsx(input, budget);
+    const model = await readXlsx(input, budget, this);
     budget.checkpoint();
+    const { created, modified, ...fields } = model.metadata;
+    Object.assign(this, fields);
+    this.created = created ?? new Date();
+    this.modified = modified ?? new Date(this.created);
+    this.views = model.views;
+    this.calcProperties = model.calcProperties;
     this.properties.date1904 = model.date1904;
     this.#sheets = model.sheets;
     return this;
@@ -93,9 +125,7 @@ export class Workbook {
       return this.#load(await collectBytes(fileSource(path), budget), budget);
     },
     write: async (stream) => writeBytes(stream, await this.xlsx.writeBuffer()),
-    writeBuffer: async (): Promise<Uint8Array> =>
-      writeXlsx(this.worksheets, this.properties.date1904),
-    writeFile: async (path: string): Promise<void> =>
-      saveFile(path, writeXlsx(this.worksheets, this.properties.date1904)),
+    writeBuffer: async (): Promise<Uint8Array> => writeXlsx(this),
+    writeFile: async (path: string): Promise<void> => saveFile(path, writeXlsx(this)),
   };
 }

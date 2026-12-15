@@ -1,3 +1,4 @@
+import type { Worksheet } from './worksheet.js';
 import type { Range } from './range.js';
 import { checkColumn, columnNumber, MAX_COLUMNS } from './address.js';
 import { Cell, type CellValue } from './cell.js';
@@ -22,12 +23,18 @@ export class Row {
   readonly #merges: ReadonlyMap<Range, Cell> | undefined;
   readonly #keys: ReadonlyMap<string, number>;
 
+  readonly #sheet: Worksheet;
+  get worksheet(): Worksheet {
+    return this.#sheet;
+  }
   constructor(
+    worksheet: Worksheet,
     readonly number: number,
     keys: ReadonlyMap<string, number>,
     values?: RowValues,
     merges?: ReadonlyMap<Range, Cell>,
   ) {
+    this.#sheet = worksheet;
     this.#keys = keys;
     this.#merges = merges;
     Object.freeze(this);
@@ -40,7 +47,7 @@ export class Row {
     checkColumn(col);
     let cell = this.#cells.get(col);
     if (!cell) {
-      cell = new Cell(this.number, col);
+      cell = new Cell(this.worksheet, this.number, col);
       if (this.#merges?.size) {
         for (const [range, anchor] of this.#merges) {
           if (range.contains(this.number, col)) {
@@ -68,7 +75,7 @@ export class Row {
           throw new Error('Unmerge cells before replacing this row');
       }
     }
-    const replacement = new Row(this.number, this.#keys, values);
+    const replacement = new Row(this.worksheet, this.number, this.#keys, values);
     this.#cells = replacement.#cells;
   }
 

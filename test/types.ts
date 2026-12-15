@@ -70,3 +70,20 @@ sheet.findCell('A1')?.toCsvString();
 sheet.dimensions.contains('A1');
 // @ts-expect-error Invalid Excel error code.
 sheet.getCell('B1').value = { error: '#NOT_REAL' };
+const state: import('excelts').WorksheetState = 'veryHidden';
+const extra = book.addWorksheet('Extra', { state });
+extra.name = 'Hidden';
+const owner: Workbook = extra.getCell('A2').workbook;
+const view: import('excelts').WorkbookView = {
+  x: 10,
+  y: 20,
+  width: 500,
+  height: 400,
+  activeTab: 0,
+};
+owner.views = [view];
+owner.creator = 'Reporter';
+owner.calcProperties.fullCalcOnLoad = false;
+book.removeWorksheetEx(extra);
+// @ts-expect-error invalid sheet state
+extra.state = 'invisible';

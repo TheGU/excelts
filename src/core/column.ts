@@ -1,3 +1,4 @@
+import type { Worksheet } from './worksheet.js';
 import { columnLabel } from './address.js';
 import { checkText } from './value.js';
 
@@ -12,10 +13,16 @@ export class Column {
   readonly header: string | undefined;
   #width: number | undefined;
 
+  readonly #sheet: Worksheet;
+  get worksheet(): Worksheet {
+    return this.#sheet;
+  }
   constructor(
+    worksheet: Worksheet,
     readonly number: number,
     definition: ColumnDefinition = {},
   ) {
+    this.#sheet = worksheet;
     this.key = definition.key;
     this.header = definition.header;
     if (this.key !== undefined && (typeof this.key !== 'string' || !this.key)) {
