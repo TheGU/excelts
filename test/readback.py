@@ -77,6 +77,9 @@ with TemporaryDirectory() as directory:
             sheet.getColumn(6).numFmt='0.00%';
             sheet.properties.outlineLevelCol=2;
             sheet.properties.tabColor={argb:'FF123456'};
+            sheet.getCell('I5').value='Merged';
+            sheet.getCell('J5').font={italic:true};
+            sheet.mergeCellsWithoutStyle('I5','J5');
             sheet.fillFormula('I2:J3','A1+$A1+A$1+$A$1',[[1,2],[3,4]]);
             sheet.fillFormula('K2:L3','A1:B2*2',[2,4,6,8],'array');
             await incoming.xlsx.writeFile(process.argv[5]);
@@ -96,6 +99,8 @@ with TemporaryDirectory() as directory:
     with csv_out.open(encoding="utf-8", newline="") as stream:
         assert list(csv.reader(stream)) == records
     roundtrip = load_workbook(outgoing)
+    assert "I5:J5" in roundtrip.active.merged_cells
+    assert roundtrip.active["I5"].value == "Merged"
     assert roundtrip.active["J3"].value == "=B2+$A2+B$1+$A$1"
     assert roundtrip.active["K2"].value.ref == "K2:L3"
     assert roundtrip.active["K2"].value.text == "=A1:B2*2"

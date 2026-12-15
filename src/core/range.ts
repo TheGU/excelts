@@ -96,3 +96,29 @@ export class Range implements Location {
     );
   }
 }
+
+type Corners = [topLeft: string, bottomRight: string, sheetName?: string];
+type Bounds = [top: number, left: number, bottom: number, right: number, sheetName?: string];
+export type RangeArguments =
+  [] | [string | Location | Readonly<Corners> | Readonly<Bounds>] | Corners | Bounds;
+
+/** Sheet methods already have an owner. The optional sheet name is descriptive. */
+export function rangeFromArgs(args: RangeArguments): Range {
+  const values = Array.isArray(args[0]) ? args[0] : args;
+  if (!values.length) return Range.parse('A1');
+  const [first, second, third, fourth] = values;
+  if (typeof first === 'string') {
+    if (values.length === 1) return Range.parse(first);
+    if (typeof second === 'string' && values.length <= 3) return Range.parse(first + ':' + second);
+  }
+  if (
+    typeof first === 'number' &&
+    typeof second === 'number' &&
+    typeof third === 'number' &&
+    typeof fourth === 'number'
+  )
+    return new Range(first, second, third, fourth);
+  if (first && typeof first === 'object' && 'top' in first && values.length === 1)
+    return new Range(first.top, first.left, first.bottom, first.right);
+  throw new RangeError('Invalid range arguments');
+}

@@ -112,7 +112,11 @@ export function worksheetXml(sheet: Worksheet, context: ExportContext): string {
   for (const row of sheet.allocatedRows()) {
     const cells = row
       .allocatedCells()
-      .map((cell) => (cell.master === cell ? cellXml(cell, context, groups) : ''))
+      .map((cell) => {
+        if (cell.master === cell) return cellXml(cell, context, groups);
+        const index = context.styles.indexOf(cell.style, false);
+        return index ? `<c r="${cell.address}" s="${index}"/>` : '';
+      })
       .join('');
     const height = row.height === undefined ? '' : ` ht="${row.height}" customHeight="1"`;
     const style = context.styles.indexOf(row.style, false);

@@ -1,3 +1,4 @@
+import { inheritedStyle } from './axis.js';
 import { translateFormula } from './translate.js';
 import type { DataValidation } from './validation.js';
 import type { Worksheet } from './worksheet.js';
@@ -26,6 +27,7 @@ export class Cell {
   #value: CellValue = null;
   #style = defaultStyle;
   #anchor: Cell | undefined;
+  #shareStyle = true;
 
   get names(): string[] {
     return this.workbook.definedNames.getNamesEx(this);
@@ -63,7 +65,14 @@ export class Cell {
     return this.#anchor !== undefined;
   }
   /** @internal */
-  setAnchor(anchor: Cell | undefined): void {
+  setAnchor(anchor: Cell | undefined, shareStyle = true): void {
+    if (!anchor && this.master !== this) {
+      this.#style = inheritedStyle(
+        this.worksheet.getRow(this.row).style,
+        this.worksheet.existingColumn(this.col)?.style,
+      );
+    }
+    this.#shareStyle = shareStyle;
     this.#anchor = anchor;
   }
 
@@ -73,11 +82,14 @@ export class Cell {
     return this.#value !== null || Boolean(numFmt || font || fill || alignment);
   }
 
+  get #styleOwner(): Cell {
+    return this.master.#shareStyle ? this.master : this;
+  }
   get style(): CellStyle {
-    return this.master.#style;
+    return this.#styleOwner.#style;
   }
   set style(style: CellStyle) {
-    this.master.#style = copyStyle(style);
+    this.#styleOwner.#style = copyStyle(style);
   }
   get numFmt(): string | undefined {
     return this.style.numFmt;

@@ -500,3 +500,25 @@ for (const [Source, Reader] of [
   }
 }
 console.log('ExcelJS shared and array formula groups and cached results match');
+
+for (const [Source, Reader] of [
+  [Workbook, ExcelJS.Workbook],
+  [ExcelJS.Workbook, Workbook],
+]) {
+  const book = new Source(),
+    sheet = book.addWorksheet('Data');
+  sheet.getCell('A1').font = { bold: true };
+  sheet.getCell('B2').font = { italic: true };
+  sheet.mergeCellsWithoutStyle('A1', 'B2', 'Data');
+  sheet.getCell('A2').value = 'Title';
+  const loaded = (await new Reader().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
+  for (const tab of [sheet, loaded]) {
+    assert.equal(tab.getCell('B2').master.address, 'A1');
+    assert.equal(tab.getCell('B2').value, 'Title');
+    assert.equal(tab.getCell('B2').font.italic, true);
+    assert.equal(tab.getCell('A1').font.bold, true);
+    tab.unMergeCells([1, 1, 2, 2]);
+    assert.equal(tab.getCell('B2').font, undefined);
+  }
+}
+console.log('ExcelJS merges with independent formatting match');

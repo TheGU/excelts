@@ -6,7 +6,7 @@ import { sheetProperties, type WorksheetProperties } from './properties.js';
 import type { Workbook } from '../workbook.js';
 import { normalizeViews, type WorksheetView } from './views.js';
 import { snapshotValue, type CellValue, type FormulaResult } from './value.js';
-import { Range, type Location } from './range.js';
+import { Range, rangeFromArgs, type RangeArguments, type Location } from './range.js';
 import { checkColumn, checkRow, columnNumber, MAX_COLUMNS, parseAddress } from './address.js';
 import type { Cell } from './cell.js';
 import { Column, type ColumnDefinition } from './column.js';
@@ -232,30 +232,36 @@ export class Worksheet {
     }
   }
 
-  mergeCells(address: string): void;
-  mergeCells(top: number, left: number, bottom: number, right: number): void;
-  mergeCells(...args: [string] | [number, number, number, number]): void {
-    const range = args.length === 1 ? Range.parse(args[0]) : new Range(...args);
-    if (range.top === range.bottom && range.left === range.right)
-      throw new RangeError('Merge needs at least two cells');
+  mergeCells(...args: RangeArguments): void {
+    this.#merge(rangeFromArgs(args), true);
+  }
+
+  mergeCellsWithoutStyle(...args: RangeArguments): void {
+    this.#merge(rangeFromArgs(args), false);
+  }
+
+  #merge(range: Range, shareStyle: boolean): void {
     for (const existing of this.#merges.keys()) {
       if (existing.intersects(range)) throw new Error('Overlapping merged ranges');
     }
     // Validate first, then connect only allocated cells. Future cells link on access.
     const cells = [...this.#existingCells(range)];
     for (const cell of cells) {
-      if ((cell.row !== range.top || cell.col !== range.left) && cell.used)
+      if (
+        (cell.row !== range.top || cell.col !== range.left) &&
+        (shareStyle ? cell.used : cell.value !== null)
+      )
         throw new Error('Merge would discard cell content or formatting');
     }
     const anchor = this.getCell(range.top, range.left);
     this.#merges.set(range, anchor);
-    anchor.setAnchor(anchor);
-    for (const cell of cells) cell.setAnchor(anchor);
+    anchor.setAnchor(anchor, shareStyle);
+    for (const cell of cells) if (cell !== anchor) cell.setAnchor(anchor);
     this.#lastRow = Math.max(this.#lastRow, range.bottom);
   }
 
-  unMergeCells(address: string): void {
-    const target = Range.parse(address);
+  unMergeCells(...args: RangeArguments): void {
+    const target = rangeFromArgs(args);
     for (const range of this.#merges.keys()) {
       if (!range.intersects(target)) continue;
       for (const cell of this.#existingCells(range)) cell.setAnchor(undefined);

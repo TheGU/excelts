@@ -194,6 +194,6 @@ export function readSheet(pkg: Package, path: string, sheet: Worksheet, context:
     for (const merge of children(merges, 'mergeCell')) {
       budget.take('maxMerges');
       budget.checkpoint();
-      sheet.mergeCells(merge.attrs.ref ?? invalid());
+      sheet.mergeCellsWithoutStyle(merge.attrs.ref ?? invalid());
     }
 }

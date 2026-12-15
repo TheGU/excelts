@@ -179,3 +179,7 @@ sheet.fillFormula(
 );
 const follower: import('excelts').CellSharedFormulaValue = { sharedFormula: 'B2', result: false };
 sheet.getCell('B3').value = follower;
+sheet.mergeCells('B2', 'C3', 'Users');
+sheet.unMergeCells(rectangle);
+sheet.mergeCellsWithoutStyle([2, 2, 3, 3] as const);
+sheet.unMergeCells(['B2', 'C3', 'Users']);

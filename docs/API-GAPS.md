@@ -96,7 +96,7 @@ Of 132 upstream exported names including nested namespaces, 78 are absent by nam
 - **Range** — `decode`, `expand`, `expandRow`, `expandToAddress`, `sheetName`
 - **Row** — `border`, `commit`, `destroy`, `getCellEx`, `model`, `protection`, `splice`
 - **Workbook** — `addImage`, `clearThemes`, `getImage`, `model`
-- **Worksheet** — `addBackgroundImage`, `addConditionalFormatting`, `addImage`, `addTable`, `commit`, `duplicateRow`, `getBackgroundImageId`, `getImages`, `getTable`, `getTables`, `insertRow`, `insertRows`, `mergeCellsWithoutStyle`, `model`, `protect`, `removeConditionalFormatting`, `removeTable`, `spliceColumns`, `spliceRows`, `unprotect`
+- **Worksheet** — `addBackgroundImage`, `addConditionalFormatting`, `addImage`, `addTable`, `commit`, `duplicateRow`, `getBackgroundImageId`, `getImages`, `getTable`, `getTables`, `insertRow`, `insertRows`, `model`, `protect`, `removeConditionalFormatting`, `removeTable`, `spliceColumns`, `spliceRows`, `unprotect`
 - **XlsxReadOptions** — `ignoreNodes`
 
 ## Reproduce
