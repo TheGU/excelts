@@ -1,3 +1,6 @@
+import { sheetViewsXml } from './sheet-views.js';
+import { headerFooterXml } from './header-footer.js';
+import { filterRange } from '../core/filter.js';
 import { sheetProperties } from '../core/properties.js';
 import type { Axis } from '../core/axis.js';
 import type { Cell } from '../core/cell.js';
@@ -80,22 +83,7 @@ export function worksheetXml(sheet: Worksheet, context: ExportContext): string {
     xml.push('</sheetPr>');
   }
   xml.push(`<dimension ref="${sheet.dimensions.range}"/>`);
-  const view = sheet.views[0];
-  const grid =
-    props.showGridLines === undefined ? '' : ` showGridLines="${props.showGridLines ? 1 : 0}"`;
-  if (view) {
-    const { xSplit, ySplit, topLeftCell } = view;
-    const active = xSplit ? (ySplit ? 'bottomRight' : 'topRight') : 'bottomLeft';
-    const x = xSplit ? ` xSplit="${xSplit}"` : '';
-    const y = ySplit ? ` ySplit="${ySplit}"` : '';
-    xml.push(
-      `<sheetViews><sheetView workbookViewId="0"${grid}>`,
-      `<pane${x}${y} topLeftCell="${topLeftCell}" activePane="${active}" state="frozen"/>`,
-      `<selection pane="${active}" activeCell="${topLeftCell}" sqref="${topLeftCell}"/>`,
-      '</sheetView></sheetViews>',
-    );
-  }
-  if (!view && grid) xml.push(`<sheetViews><sheetView workbookViewId="0"${grid}/></sheetViews>`);
+  xml.push(sheetViewsXml(sheet.views, props.showGridLines));
   const widthAttr = defaultColWidth === undefined ? '' : ` defaultColWidth="${defaultColWidth}"`;
   xml.push(
     `<sheetFormatPr defaultRowHeight="${props.defaultRowHeight}"${widthAttr} outlineLevelCol="${props.outlineLevelCol}" outlineLevelRow="${props.outlineLevelRow}" xmlns:x14ac="http://schemas.microsoft.com/office/spreadsheetml/2009/9/ac" x14ac:dyDescent="${props.dyDescent}"/>`,
@@ -123,6 +111,7 @@ export function worksheetXml(sheet: Worksheet, context: ExportContext): string {
     if (cells || attrs) xml.push(`<row r="${row.number}"${attrs}>${cells}</row>`);
   }
   xml.push('</sheetData>');
+  if (sheet.autoFilter) xml.push(`<autoFilter ref="${filterRange(sheet.autoFilter)}"/>`);
   const merges = sheet.mergedRanges;
   if (merges.length) {
     xml.push(`<mergeCells count="${merges.length}">`);
@@ -130,6 +119,6 @@ export function worksheetXml(sheet: Worksheet, context: ExportContext): string {
     xml.push('</mergeCells>');
   }
   if (context.links.length) xml.push('<hyperlinks>', context.links.join(''), '</hyperlinks>');
-  xml.push('</worksheet>');
+  xml.push(headerFooterXml(sheet.headerFooter), '</worksheet>');
   return xml.join('');
 }

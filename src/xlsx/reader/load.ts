@@ -1,3 +1,4 @@
+import { readLocalNames } from '../print-names.js';
 import type { Workbook } from '../../workbook.js';
 import { readMetadata } from '../metadata.js';
 import { readBookViews, readCalc } from '../workbook-views.js';
@@ -27,14 +28,16 @@ function readModel(pkg: Package, budget: Budget, owner: Workbook) {
   for (const section of book.children) {
     if (
       section.uri === spreadsheet &&
-      ['definedNames', 'workbookProtection'].includes(section.name) &&
+      section.name === 'workbookProtection' &&
       !section.children.length &&
       !Object.keys(section.attrs).length
     )
       continue;
     if (
       section.uri !== spreadsheet ||
-      !['fileVersion', 'workbookPr', 'bookViews', 'sheets', 'calcPr'].includes(section.name)
+      !['fileVersion', 'workbookPr', 'bookViews', 'sheets', 'calcPr', 'definedNames'].includes(
+        section.name,
+      )
     )
       invalid('UNSUPPORTED');
   }
@@ -84,6 +87,9 @@ function readModel(pkg: Package, budget: Budget, owner: Workbook) {
     readSheet(pkg, rel.target, sheet, { budget, date1904, styles, strings });
     sheets.set(id, sheet);
   }
+  const defined = children(book, 'definedNames');
+  if (defined.length > 1) invalid('PACKAGE');
+  if (defined[0]) readLocalNames(defined[0], [...sheets.values()]);
   if (!sheets.size) invalid('PACKAGE');
   budget.checkpoint();
   return { sheets, date1904, metadata, views: readBookViews(book), calcProperties: readCalc(book) };

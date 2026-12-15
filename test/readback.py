@@ -18,6 +18,9 @@ with TemporaryDirectory() as directory:
     source.create_sheet("Archive").sheet_state = "hidden"
     source.active.append(["inline 李", False, datetime(2024, 2, 29, 12, 34, 56), "=1+1"])
     source.active.freeze_panes = "B2"
+    source.active.auto_filter.ref = "A1:D2"
+    source.active.oddHeader.center.text = "Orders"
+    source.active.sheet_view.zoomScale = 130
     source.active["A2"] = "Example"
     source.active["A2"].hyperlink = "https://example.org"
     source.save(incoming)
@@ -79,6 +82,9 @@ with TemporaryDirectory() as directory:
     assert roundtrip.active["B2"].value == "edited"
     assert roundtrip.active["A2"].hyperlink.target == "https://example.org"
     assert roundtrip.active.freeze_panes == "B2"
+    assert roundtrip.active.auto_filter.ref == "A1:D2"
+    assert roundtrip.active.oddHeader.center.text == "Orders"
+    assert roundtrip.active.sheet_view.zoomScale == 130
     assert roundtrip.active["A3"].value == "Bold text"
     assert roundtrip.active["B3"].data_type == "e" and roundtrip.active["B3"].value == "#N/A"
     roundtrip.close()

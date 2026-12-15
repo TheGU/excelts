@@ -1,3 +1,5 @@
+import { readSheetViews } from '../sheet-views.js';
+import { readHeaderFooter } from '../header-footer.js';
 import { sheetProperties } from '../../core/properties.js';
 import type { Axis } from '../../core/axis.js';
 import { checkColumn, parseAddress } from '../../core/address.js';
@@ -88,20 +90,6 @@ function readColumns(node: XmlNode, sheet: Worksheet, context: Context): void {
   }
 }
 
-function readViews(node: XmlNode, sheet: Worksheet): void {
-  const views = children(node, 'sheetView');
-  if (views.length > 1) invalid('UNSUPPORTED');
-  const grid = views[0]?.attrs.showGridLines;
-  if (grid !== undefined) sheet.properties.showGridLines = flag(grid);
-  const pane = views[0] && child(views[0], 'pane');
-  if (!pane) return;
-  const { state, xSplit = '0', ySplit = '0', topLeftCell } = pane.attrs;
-  if (state !== 'frozen') invalid('UNSUPPORTED');
-  sheet.views = [
-    { state, xSplit: index(xSplit), ySplit: index(ySplit), ...(topLeftCell && { topLeftCell }) },
-  ];
-}
-
 const sections = new Set([
   'sheetPr',
   'dimension',
@@ -109,6 +97,8 @@ const sections = new Set([
   'sheetFormatPr',
   'cols',
   'sheetData',
+  'autoFilter',
+  'headerFooter',
   'mergeCells',
   'hyperlinks',
   'pageMargins',
@@ -161,7 +151,18 @@ export function readSheet(pkg: Package, path: string, sheet: Worksheet, context:
   if (!data || data.children.length) invalid();
   readProperties(root, sheet);
   const views = child(root, 'sheetViews');
-  if (views) readViews(views, sheet);
+  if (views) {
+    sheet.views = readSheetViews(views);
+    const grid = sheet.views[0]?.showGridLines;
+    if (grid !== undefined) sheet.properties.showGridLines = grid;
+  }
+  const filter = child(root, 'autoFilter');
+  if (filter) {
+    if (filter.children.length) invalid('UNSUPPORTED');
+    sheet.autoFilter = filter.attrs.ref ?? invalid();
+  }
+  const header = child(root, 'headerFooter');
+  if (header) sheet.headerFooter = readHeaderFooter(header);
   const links = child(root, 'hyperlinks');
   if (links)
     for (const { attrs } of children(links, 'hyperlink')) {

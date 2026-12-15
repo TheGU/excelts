@@ -2,14 +2,13 @@
 
 Generated from ExcelJS 4.4.0 and the built ExcelTS declarations. This report compares exported names and public member names, including inherited interface members. Overloads, parameter types, enum values, type aliases, runtime exports and behavior require separate checks. An absent type may have a partial inline equivalent. See [workflow coverage](FEATURES.md).
 
-Of 132 upstream exported names including nested namespaces, 101 are absent by name. Another 11 declarations have missing members.
+Of 132 upstream exported names including nested namespaces, 94 are absent by name. Another 11 declarations have missing members.
 
 ## Missing exported names
 
 - `AboveAverageRuleType`
 - `Address`
 - `Anchor`
-- `AutoFilter`
 - `Border`
 - `BorderDiagonal`
 - `BorderStyle`
@@ -50,7 +49,6 @@ Of 132 upstream exported names including nested namespaces, 101 are absent by na
 - `FillPatterns`
 - `GradientStop`
 - `HeaderArray`
-- `HeaderFooter`
 - `HeaderTransformFunction`
 - `IAnchor`
 - `IconSetRuleType`
@@ -88,11 +86,6 @@ Of 132 upstream exported names including nested namespaces, 101 are absent by na
 - `WorkbookModel`
 - `WorksheetModel`
 - `WorksheetProtection`
-- `WorksheetView`
-- `WorksheetViewCommon`
-- `WorksheetViewFrozen`
-- `WorksheetViewNormal`
-- `WorksheetViewSplit`
 - `XlsxWriteOptions`
 - `config`
 - `config.setValue`
@@ -110,7 +103,7 @@ Of 132 upstream exported names including nested namespaces, 101 are absent by na
 
 ## Missing members of matching declarations
 
-- **AddWorksheetOptions** — `headerFooter`, `pageSetup`
+- **AddWorksheetOptions** — `pageSetup`
 - **Alignment** — `indent`, `readingOrder`, `shrinkToFit`, `textRotation`
 - **Cell** — `addMergeRef`, `addName`, `border`, `dataValidation`, `destroy`, `merge`, `model`, `name`, `names`, `note`, `protection`, `release`, `releaseMergeRef`, `removeAllNames`, `removeName`, `unmerge`
 - **Color** — `theme`
@@ -119,7 +112,7 @@ Of 132 upstream exported names including nested namespaces, 101 are absent by na
 - **Range** — `decode`, `expand`, `expandRow`, `expandToAddress`, `sheetName`
 - **Row** — `addPageBreak`, `border`, `commit`, `destroy`, `getCellEx`, `model`, `protection`, `splice`
 - **Workbook** — `addImage`, `clearThemes`, `csv`, `definedNames`, `getImage`, `model`
-- **Worksheet** — `addBackgroundImage`, `addConditionalFormatting`, `addImage`, `addTable`, `autoFilter`, `commit`, `duplicateRow`, `fillFormula`, `getBackgroundImageId`, `getImages`, `getTable`, `getTables`, `headerFooter`, `insertRow`, `insertRows`, `mergeCellsWithoutStyle`, `model`, `pageSetup`, `protect`, `removeConditionalFormatting`, `removeTable`, `spliceColumns`, `spliceRows`, `unprotect`
+- **Worksheet** — `addBackgroundImage`, `addConditionalFormatting`, `addImage`, `addTable`, `commit`, `duplicateRow`, `fillFormula`, `getBackgroundImageId`, `getImages`, `getTable`, `getTables`, `insertRow`, `insertRows`, `mergeCellsWithoutStyle`, `model`, `pageSetup`, `protect`, `removeConditionalFormatting`, `removeTable`, `spliceColumns`, `spliceRows`, `unprotect`
 - **XlsxReadOptions** — `ignoreNodes`
 
 ## Reproduce

@@ -1,0 +1,102 @@
+import type { WorksheetView, WorksheetViewCommon, WorksheetViewSplit } from '../core/views.js';
+import { child, children, type XmlNode } from './reader/node.js';
+import { invalid } from './reader/budget.js';
+import { escapeAttribute } from './xml.js';
+
+const flags = ['rightToLeft', 'showRuler', 'showRowColHeaders', 'showGridLines'] as const;
+const zooms = ['zoomScale', 'zoomScaleNormal'] as const;
+
+function attr(key: string, value: string | number | undefined): string {
+  return value === undefined ? '' : ` ${key}="${escapeAttribute(String(value))}"`;
+}
+
+function viewXml(view: WorksheetView, id: number, grid?: boolean): string {
+  let attrs = attr('workbookViewId', id);
+  for (const key of flags) {
+    const flag = view[key] ?? (key === 'showGridLines' ? grid : undefined);
+    if (flag !== undefined) attrs += attr(key, flag ? 1 : 0);
+  }
+  for (const key of zooms) attrs += attr(key, view[key]);
+  attrs += attr('view', view.style);
+  let pane = '',
+    active: string | undefined;
+  if (view.state === 'frozen' || view.state === 'split') {
+    const { xSplit, ySplit, topLeftCell } = view;
+    active =
+      view.state === 'frozen'
+        ? xSplit
+          ? ySplit
+            ? 'bottomRight'
+            : 'topRight'
+          : 'bottomLeft'
+        : view.activePane;
+    pane =
+      '<pane' +
+      attr('xSplit', xSplit || undefined) +
+      attr('ySplit', ySplit || undefined) +
+      attr('topLeftCell', topLeftCell) +
+      attr('activePane', active) +
+      attr('state', view.state === 'frozen' ? 'frozen' : undefined) +
+      '/>';
+  }
+  const selection =
+    active || view.activeCell
+      ? '<selection' +
+        attr('pane', active) +
+        attr('activeCell', view.activeCell) +
+        attr('sqref', view.activeCell) +
+        '/>'
+      : '';
+  return `<sheetView${attrs}>${pane}${selection}</sheetView>`;
+}
+export function sheetViewsXml(views: readonly WorksheetView[], grid?: boolean): string {
+  if (!views.length && grid === undefined) return '';
+  return (
+    '<sheetViews>' +
+    (views.length ? views : [{}]).map((view, id) => viewXml(view, id, grid)).join('') +
+    '</sheetViews>'
+  );
+}
+
+function parseView(node: XmlNode): WorksheetView {
+  const { attrs } = node;
+  const common: { -readonly [K in keyof WorksheetViewCommon]: WorksheetViewCommon[K] } = {};
+  for (const key of flags) {
+    const value = attrs[key];
+    if (value === undefined) continue;
+    if (!['0', '1', 'false', 'true'].includes(value)) invalid();
+    common[key] = value === '1' || value === 'true';
+  }
+  for (const key of zooms) if (attrs[key] !== undefined) common[key] = Number(attrs[key]);
+  const style = attrs.view;
+  if (style && style !== 'normal' && style !== 'pageLayout' && style !== 'pageBreakPreview')
+    invalid('UNSUPPORTED');
+  const presentation = style === 'pageLayout' || style === 'pageBreakPreview' ? { style } : {};
+  const pane = child(node, 'pane')?.attrs;
+  const selections = children(node, 'selection');
+  const selection =
+    selections.find((item) => item.attrs.pane === pane?.activePane) ?? selections.at(-1);
+  if (selection?.attrs.activeCell) common.activeCell = selection.attrs.activeCell;
+  if (!pane) return { ...common, ...presentation, state: 'normal' } as WorksheetView;
+  const state = pane.state ?? 'split';
+  if (state !== 'split' && state !== 'frozen') invalid('UNSUPPORTED');
+  const position = {
+    xSplit: Number(pane.xSplit ?? 0),
+    ySplit: Number(pane.ySplit ?? 0),
+    ...(pane.topLeftCell && { topLeftCell: pane.topLeftCell }),
+  };
+  if (state === 'split') {
+    const split = {
+      ...common,
+      ...presentation,
+      ...position,
+      state,
+      ...(pane.activePane && { activePane: pane.activePane }),
+    };
+    return split as WorksheetViewSplit;
+  }
+  return { ...common, ...presentation, ...position, state } as WorksheetView;
+}
+export function readSheetViews(container: XmlNode): WorksheetView[] {
+  return children(container, 'sheetView').map(parseView);
+}

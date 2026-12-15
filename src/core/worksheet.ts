@@ -1,6 +1,8 @@
+import type { HeaderFooter } from './header-footer.js';
+import { filterRange, type AutoFilter } from './filter.js';
 import { sheetProperties, type WorksheetProperties } from './properties.js';
 import type { Workbook } from '../workbook.js';
-import { normalizeViews, type FrozenView } from './views.js';
+import { normalizeViews, type WorksheetView } from './views.js';
 import { Range } from './range.js';
 import { checkColumn, checkRow, columnNumber, MAX_COLUMNS, parseAddress } from './address.js';
 import type { Cell } from './cell.js';
@@ -12,17 +14,33 @@ type RowVisitor = (row: Row, number: number) => void;
 
 export class Worksheet {
   readonly properties: WorksheetProperties;
+  #headerFooter: HeaderFooter = {};
+  get headerFooter(): HeaderFooter {
+    return this.#headerFooter;
+  }
+  set headerFooter(value: HeaderFooter) {
+    this.#headerFooter = { ...value };
+  }
+
+  #filter: string | undefined;
+  get autoFilter(): AutoFilter | undefined {
+    return this.#filter;
+  }
+  set autoFilter(value: AutoFilter | undefined) {
+    this.#filter = value === undefined ? undefined : filterRange(value);
+  }
+
   readonly #merges = new Map<Range, Cell>();
   readonly #rows = new Map<number, Row>();
   readonly #keys = new Map<string, number>();
   #columns: Column[] = [];
   #lastRow = 0;
-  #views: readonly FrozenView[] = Object.freeze([]);
+  #views: readonly WorksheetView[] = Object.freeze([]);
 
-  get views(): readonly FrozenView[] {
+  get views(): readonly WorksheetView[] {
     return this.#views;
   }
-  set views(views: readonly FrozenView[]) {
+  set views(views: readonly WorksheetView[]) {
     this.#views = normalizeViews(views);
   }
 

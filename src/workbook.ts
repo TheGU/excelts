@@ -1,6 +1,7 @@
+import type { HeaderFooter } from './core/header-footer.js';
 import type { WorksheetProperties } from './core/properties.js';
 import type { WorkbookView, CalculationProperties } from './xlsx/workbook-views.js';
-import type { FrozenView } from './core/views.js';
+import type { WorksheetView } from './core/views.js';
 import { Budget, type XlsxReadOptions } from './xlsx/reader/budget.js';
 import { collectBytes, writeBytes, type ByteSink } from './platform/streams.js';
 import { saveFile, fileSource } from '#file';
@@ -10,7 +11,8 @@ import { writeXlsx } from './xlsx/write.js';
 export interface AddWorksheetOptions {
   state?: WorksheetState;
   properties?: Partial<WorksheetProperties>;
-  views?: readonly FrozenView[];
+  headerFooter?: HeaderFooter;
+  views?: readonly WorksheetView[];
 }
 export interface WorkbookProperties {
   date1904: boolean;
@@ -67,6 +69,7 @@ export class Workbook {
         throw new Error(`Duplicate worksheet name: ${sheet.name}`);
     }
     if (options.state !== undefined) sheet.state = options.state;
+    if (options.headerFooter) sheet.headerFooter = options.headerFooter;
     if (options.views) sheet.views = options.views;
     this.#sheets.set(id, sheet);
     return sheet;

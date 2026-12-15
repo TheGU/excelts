@@ -302,3 +302,55 @@ for (const [source, Destination] of [
   assert.deepEqual(axes(result.getWorksheet()), axes(theirGrid.getWorksheet()));
 }
 console.log('ExcelJS outlines, inherited styles, column iteration and multi-row headers match');
+
+function displayReport(Library) {
+  const book = new Library.Workbook();
+  const normal = book.addWorksheet('Normal', {
+    views: [
+      {
+        state: 'normal',
+        rightToLeft: true,
+        showGridLines: false,
+        showRowColHeaders: false,
+        showRuler: false,
+        activeCell: 'C3',
+        zoomScale: 120,
+        zoomScaleNormal: 90,
+        style: 'pageLayout',
+      },
+    ],
+    headerFooter: { differentFirst: true, firstHeader: '&CPrivate', oddFooter: '&LPage &P of &N' },
+  });
+  normal.autoFilter = { from: 'B2', to: { row: 4, column: 5 } };
+  book.addWorksheet('Split', {
+    views: [
+      {
+        state: 'split',
+        xSplit: 1250,
+        ySplit: 800,
+        topLeftCell: 'C7',
+        activePane: 'topRight',
+        activeCell: 'G2',
+      },
+    ],
+  });
+  return book;
+}
+for (const [source, dest] of [
+  [ExcelTS, ExcelJS],
+  [ExcelJS, ExcelTS],
+]) {
+  const original = displayReport(source);
+  const copy = await new dest.Workbook().xlsx.load(await original.xlsx.writeBuffer());
+  for (const sheet of original.worksheets) {
+    const expected = sheet.views[0];
+    const actual = copy.getWorksheet(sheet.name).views[0];
+    for (const key of Object.keys(expected))
+      if (key !== 'workbookViewId') assert.equal(actual[key], expected[key], key);
+  }
+  const sheet = copy.getWorksheet('Normal');
+  assert.equal(sheet.autoFilter, 'B2:E4');
+  assert.equal(sheet.headerFooter.firstHeader, '&CPrivate');
+  assert.equal(sheet.headerFooter.oddFooter, '&LPage &P of &N');
+}
+console.log('ExcelJS normal and split views, autofilter, headers and footers match');

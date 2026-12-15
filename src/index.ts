@@ -12,7 +12,14 @@ export default { Workbook, ...enums };
 
 export type { CellStyle, Color, Font, Fill, Alignment } from './core/style.js';
 export type { Range } from './core/range.js';
-export type { FrozenView } from './core/views.js';
+export type {
+  FrozenView,
+  WorksheetView,
+  WorksheetViewCommon,
+  WorksheetViewFrozen,
+  WorksheetViewNormal,
+  WorksheetViewSplit,
+} from './core/views.js';
 export type {
   CellFormulaValue,
   CellHyperlinkValue,
@@ -32,3 +39,5 @@ export {
 export type { ByteSink } from './platform/streams.js';
 export type { WorkbookView, CalculationProperties } from './xlsx/workbook-views.js';
 export type { WorksheetProperties } from './core/properties.js';
+export type { HeaderFooter } from './core/header-footer.js';
+export type { AutoFilter } from './core/filter.js';
