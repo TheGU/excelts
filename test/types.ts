@@ -122,3 +122,12 @@ grid.autoFilter = { from: 'A1', to: { row: 2, column: 4 } };
 grid.headerFooter.oddHeader = '&CReport';
 // @ts-expect-error Split panes use one of the four known positions.
 grid.views = [{ state: 'split', activePane: 'middle' }];
+const page: Partial<import('excelts').PageSetup> = {
+  paperSize: ExcelTS.PaperSize.A4,
+  orientation: 'landscape',
+  printArea: 'A1:G12',
+  printTitlesColumn: 'A:B',
+  fitToWidth: 1,
+};
+grid.pageSetup = page;
+grid.getRow(4).addPageBreak(1, 12);

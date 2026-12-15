@@ -1,3 +1,4 @@
+import { rowBreak } from './page-setup.js';
 import { Axis, inheritedStyle } from './axis.js';
 import { defaultStyle } from './style.js';
 import type { Worksheet } from './worksheet.js';
@@ -11,6 +12,9 @@ export type RowValues =
 type CellVisitor = (cell: Cell, column: number) => void;
 
 export class Row extends Axis {
+  addPageBreak(left = 1, right = MAX_COLUMNS): void {
+    this.worksheet.rowBreaks.push(rowBreak(this.number, left - 1, right - 1));
+  }
   get collapsed(): boolean {
     return this.outlineLevel > 0 && this.outlineLevel >= this.worksheet.properties.outlineLevelRow;
   }

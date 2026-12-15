@@ -1,3 +1,4 @@
+import { readPage, readBreaks } from '../page-setup.js';
 import { readSheetViews } from '../sheet-views.js';
 import { readHeaderFooter } from '../header-footer.js';
 import { sheetProperties } from '../../core/properties.js';
@@ -103,6 +104,7 @@ const sections = new Set([
   'hyperlinks',
   'pageMargins',
   'pageSetup',
+  'rowBreaks',
   'printOptions',
 ]);
 export function readSheet(pkg: Package, path: string, sheet: Worksheet, context: Context): void {
@@ -150,6 +152,9 @@ export function readSheet(pkg: Package, path: string, sheet: Worksheet, context:
   const data = child(root, 'sheetData');
   if (!data || data.children.length) invalid();
   readProperties(root, sheet);
+  sheet.pageSetup = readPage(root);
+  const breaks = child(root, 'rowBreaks');
+  if (breaks) for (const brk of readBreaks(breaks)) sheet.rowBreaks.push(brk);
   const views = child(root, 'sheetViews');
   if (views) {
     sheet.views = readSheetViews(views);

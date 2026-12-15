@@ -37,6 +37,10 @@ ExcelTS preserves zero, false and error text in formula display helpers, and quo
 
 [View tests](../test/views.test.mjs) cover active cells, grid lines, row and column headings, zoom, layout, right-to-left display and pane selection. Autofilter accepts a range string or two endpoints. It returns a normalized range string. The reader accepts matching openpyxl filter names and rejects filter rules it cannot preserve. [Header and footer tests](../test/header-footer.test.mjs) exercise first, odd and even page content and flags.
 
+[Page setup](../test/page-setup.test.mjs) covers margins, orientation, paper size, scaling and fit options, print headers and grid lines, centering, manual row breaks, print areas and repeated titles. Join multiple print areas with `&&`. ExcelTS stores one local print area name containing a union of ranges. ExcelJS 4.4.0 can write separate names. The reader accepts both. Break bounds are one-based column numbers in the public API and zero-based in XML. The default ends at XFD, including when reading ExcelJS’s out-of-grid default.
+
+LibreOfficeDev 26.8.0.0.alpha0 rendered a synthetic A4 landscape worksheet as two pages. The print area was A1:B17 with a manual break after row 9. PDF text inspection showed eight records per page, the repeated first row, header text and correctly numbered footers. A marker in A20 was absent.
+
 ## Reproduce
 
 Use [local verification](../README.md#local-verification) for strict types, assertions, ExcelJS model comparisons, XLSX reload and independent openpyxl checks. [Consumer examples](../test/types.ts) exercise the generated declarations. The [benchmark](BENCHMARKS.md) covers dense and sparse exports.

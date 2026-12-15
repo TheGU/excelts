@@ -1,3 +1,4 @@
+import type { PageSetup } from './core/page-setup.js';
 import type { HeaderFooter } from './core/header-footer.js';
 import type { WorksheetProperties } from './core/properties.js';
 import type { WorkbookView, CalculationProperties } from './xlsx/workbook-views.js';
@@ -12,6 +13,7 @@ export interface AddWorksheetOptions {
   state?: WorksheetState;
   properties?: Partial<WorksheetProperties>;
   headerFooter?: HeaderFooter;
+  pageSetup?: Partial<PageSetup>;
   views?: readonly WorksheetView[];
 }
 export interface WorkbookProperties {
@@ -69,6 +71,7 @@ export class Workbook {
         throw new Error(`Duplicate worksheet name: ${sheet.name}`);
     }
     if (options.state !== undefined) sheet.state = options.state;
+    if (options.pageSetup) sheet.pageSetup = options.pageSetup;
     if (options.headerFooter) sheet.headerFooter = options.headerFooter;
     if (options.views) sheet.views = options.views;
     this.#sheets.set(id, sheet);

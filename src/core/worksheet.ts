@@ -1,3 +1,4 @@
+import { pageSetup, type PageSetup, type RowBreak } from './page-setup.js';
 import type { HeaderFooter } from './header-footer.js';
 import { filterRange, type AutoFilter } from './filter.js';
 import { sheetProperties, type WorksheetProperties } from './properties.js';
@@ -14,6 +15,14 @@ type RowVisitor = (row: Row, number: number) => void;
 
 export class Worksheet {
   readonly properties: WorksheetProperties;
+  readonly rowBreaks: RowBreak[] = [];
+  #page = pageSetup();
+  get pageSetup(): PageSetup {
+    return this.#page;
+  }
+  set pageSetup(settings: Partial<PageSetup>) {
+    this.#page = pageSetup(settings);
+  }
   #headerFooter: HeaderFooter = {};
   get headerFooter(): HeaderFooter {
     return this.#headerFooter;

@@ -1,3 +1,4 @@
+import { pageXml, breaksXml } from './page-setup.js';
 import { sheetViewsXml } from './sheet-views.js';
 import { headerFooterXml } from './header-footer.js';
 import { filterRange } from '../core/filter.js';
@@ -73,13 +74,14 @@ export function worksheetXml(sheet: Worksheet, context: ExportContext): string {
   const xml = [declaration, `<worksheet xmlns="${spreadsheet}" xmlns:r="${officeRels}">`];
   const props = sheetProperties(sheet.properties);
   const { tabColor, outlineProperties, defaultColWidth } = props;
-  if (tabColor || outlineProperties) {
+  if (tabColor || outlineProperties || sheet.pageSetup.fitToPage) {
     xml.push('<sheetPr>');
     if (tabColor) xml.push(`<tabColor rgb="${tabColor.argb}"/>`);
     if (outlineProperties)
       xml.push(
         `<outlinePr summaryBelow="${+outlineProperties.summaryBelow}" summaryRight="${+outlineProperties.summaryRight}"/>`,
       );
+    if (sheet.pageSetup.fitToPage) xml.push('<pageSetUpPr fitToPage="1"/>');
     xml.push('</sheetPr>');
   }
   xml.push(`<dimension ref="${sheet.dimensions.range}"/>`);
@@ -119,6 +121,11 @@ export function worksheetXml(sheet: Worksheet, context: ExportContext): string {
     xml.push('</mergeCells>');
   }
   if (context.links.length) xml.push('<hyperlinks>', context.links.join(''), '</hyperlinks>');
-  xml.push(headerFooterXml(sheet.headerFooter), '</worksheet>');
+  xml.push(
+    pageXml(sheet.pageSetup),
+    headerFooterXml(sheet.headerFooter),
+    breaksXml(sheet.rowBreaks),
+    '</worksheet>',
+  );
   return xml.join('');
 }

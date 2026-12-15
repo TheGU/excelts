@@ -354,3 +354,42 @@ for (const [source, dest] of [
   assert.equal(sheet.headerFooter.oddFooter, '&LPage &P of &N');
 }
 console.log('ExcelJS normal and split views, autofilter, headers and footers match');
+
+for (const [source, dest] of [
+  [ExcelTS, ExcelJS],
+  [ExcelJS, ExcelTS],
+]) {
+  const book = new source.Workbook();
+  const sheet = book.addWorksheet('Print Report', {
+    pageSetup: {
+      orientation: 'landscape',
+      fitToPage: true,
+      fitToWidth: 1,
+      fitToHeight: 2,
+      paperSize: 9,
+      printArea: 'B2:G15',
+      printTitlesRow: '1:2',
+      printTitlesColumn: 'A:B',
+      showGridLines: true,
+      horizontalCentered: true,
+    },
+  });
+  sheet.getRow(6).addPageBreak(2, 9);
+  const copy = await new dest.Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  const result = copy.getWorksheet();
+  for (const key of [
+    'orientation',
+    'fitToPage',
+    'fitToWidth',
+    'fitToHeight',
+    'paperSize',
+    'printArea',
+    'printTitlesRow',
+    'printTitlesColumn',
+    'showGridLines',
+    'horizontalCentered',
+  ]) {
+    assert.equal(result.pageSetup[key], sheet.pageSetup[key], key);
+  }
+}
+console.log('ExcelJS page setup, print area and repeat titles match');

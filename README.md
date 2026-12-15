@@ -49,7 +49,7 @@ await imported.xlsx.writeFile('edited.xlsx');
 
 `xlsx.load(bytes, options)` accepts a Uint8Array, Node Buffer or ArrayBuffer. `xlsx.read(source, options)` consumes an async iterable of byte chunks. `xlsx.write(destination)` ends a Node writable and waits for completion. These methods buffer the entire file. Read options accept an AbortSignal as `signal` and positive integer `limits`. A failed read leaves the previous workbook intact. Parse errors expose `XlsxReadError.code` and the exceeded `limit` when applicable.
 
-**Keep the original file.** Export rebuilds supported workbook data. Custom document properties, themes, print settings and unsupported formatting can be lost. Unsupported relationships and features such as drawings or shared formulas can prevent import. See [limits and preservation](docs/READER.md) before processing external workbooks.
+**Keep the original file.** Export rebuilds supported workbook data. Custom document properties, themes, unsupported print settings and unsupported formatting can be lost. Unsupported relationships and features such as drawings or shared formulas can prevent import. See [limits and preservation](docs/READER.md) before processing external workbooks.
 
 ## Formatted reports
 
@@ -73,6 +73,17 @@ sheet.getCell('D2').value = { text: 'Project', hyperlink: 'https://github.com/Th
 - Only use trusted input in formula objects. Omit the leading equals sign. ExcelTS writes an optional cached result and requests recalculation on open by default. Set `book.calcProperties.fullCalcOnLoad = false` to disable the request. It does not evaluate formulas or update the cache when inputs change. Readers without calculation support depend on that cache.
 - Explicit hyperlinks accept HTTP, HTTPS and mailto destinations. A plain string never creates a formula or a hyperlink.
 - Merge with `sheet.mergeCells('A1:C1')`. The top-left cell owns the value and style. Merges that would discard data or formatting are rejected. Use `sheet.unMergeCells('A1')` before replacing a merged row.
+
+## Display and print settings
+
+```js
+sheet.autoFilter = { from: 'A1', to: { row: 3, column: 2 } };
+sheet.views = [{ state: 'frozen', ySplit: 1, zoomScale: 110 }];
+sheet.pageSetup = { orientation: 'landscape', fitToWidth: 1, fitToHeight: 0 };
+sheet.pageSetup.printArea = 'A1:B3';
+sheet.pageSetup.printTitlesRow = '1:1';
+sheet.headerFooter.oddFooter = '&RPage &P of &N';
+```
 
 ## Contributing and resuming
 

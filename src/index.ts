@@ -8,7 +8,10 @@ export type { Cell, CellValue } from './core/cell.js';
 
 import * as enums from './core/enums.js';
 export * from './core/enums.js';
-export default { Workbook, ...enums };
+import { PaperSize } from './core/page-setup.js';
+export { PaperSize };
+export type { PageSetup, Margins, RowBreak } from './core/page-setup.js';
+export default { Workbook, ...enums, PaperSize };
 
 export type { CellStyle, Color, Font, Fill, Alignment } from './core/style.js';
 export type { Range } from './core/range.js';

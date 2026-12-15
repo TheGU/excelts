@@ -19,6 +19,11 @@ with TemporaryDirectory() as directory:
     source.active.append(["inline 李", False, datetime(2024, 2, 29, 12, 34, 56), "=1+1"])
     source.active.freeze_panes = "B2"
     source.active.auto_filter.ref = "A1:D2"
+    source.active.print_area = "A1:D12"
+    source.active.print_title_rows = "1:2"
+    source.active.print_title_cols = "A:B"
+    source.active.page_setup.orientation = "landscape"
+    source.active.page_setup.paperSize = "9"
     source.active.oddHeader.center.text = "Orders"
     source.active.sheet_view.zoomScale = 130
     source.active["A2"] = "Example"
@@ -45,6 +50,7 @@ with TemporaryDirectory() as directory:
             sheet.getCell('A3').value = {richText:[{text:'Bold',font:{bold:true}},{text:' text'}]};
             sheet.getCell('B3').value = {error:'#N/A'};
             sheet.getCell('C3').value = {formula:'1/0',result:{error:'#DIV/0!'}};
+            sheet.getRow(4).addPageBreak(1, 12);
             sheet.getRow(4).hidden=true;
             sheet.getRow(4).outlineLevel=1;
             sheet.getColumn(6).hidden=true;
@@ -83,6 +89,13 @@ with TemporaryDirectory() as directory:
     assert roundtrip.active["A2"].hyperlink.target == "https://example.org"
     assert roundtrip.active.freeze_panes == "B2"
     assert roundtrip.active.auto_filter.ref == "A1:D2"
+    assert str(roundtrip.active.print_area).endswith("!$A$1:$D$12")
+    assert roundtrip.active.print_title_rows == "$1:$2"
+    assert roundtrip.active.print_title_cols == "$A:$B"
+    assert roundtrip.active.page_setup.orientation == "landscape"
+    assert str(roundtrip.active.page_setup.paperSize) == "9"
+    assert roundtrip.active.row_breaks.brk[0].id == 4
+    assert roundtrip.active.row_breaks.brk[0].max == 11
     assert roundtrip.active.oddHeader.center.text == "Orders"
     assert roundtrip.active.sheet_view.zoomScale == 130
     assert roundtrip.active["A3"].value == "Bold text"
