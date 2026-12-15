@@ -49,7 +49,7 @@ await imported.xlsx.writeFile('edited.xlsx');
 
 `xlsx.load(bytes, options)` accepts a Uint8Array, Node Buffer or ArrayBuffer. `xlsx.read(source, options)` consumes an async iterable of byte chunks. `xlsx.write(destination)` ends a Node writable and waits for completion. These methods buffer the entire file. Read options accept an AbortSignal as `signal` and positive integer `limits`. A failed read leaves the previous workbook intact. Parse errors expose `XlsxReadError.code` and the exceeded `limit` when applicable.
 
-**Keep the original file.** Export rebuilds supported workbook data. Custom document properties, themes, unsupported print settings and unsupported formatting can be lost. Unsupported relationships and features such as drawings or shared formulas can prevent import. See [limits and preservation](docs/READER.md) before processing external workbooks.
+**Keep the original file.** Export rebuilds supported workbook data. Custom document properties, themes, unsupported print settings and unsupported formatting can be lost. Unsupported relationships and features such as drawings or data tables can prevent import. See [limits and preservation](docs/READER.md) before processing external workbooks.
 
 ## CSV files and streams
 
@@ -84,12 +84,15 @@ sheet.getCell('A1').font = { bold: true, color: { argb: 'FF173449' } };
 sheet.getCell('B2').value = new Date('2026-12-14T10:30:00Z');
 sheet.getCell('B2').numFmt = 'yyyy-mm-dd hh:mm';
 sheet.getCell('C2').value = { formula: 'SUM(2,3)', result: 5 };
+sheet.fillFormula('D2:D4', 'C2*2', [10, 12, 14]);
+sheet.fillFormula('E2:E4', 'C2:C4*2', [10, 12, 14], 'array');
 sheet.getCell('D2').value = { text: 'Project', hyperlink: 'https://github.com/TheGU/excelts' };
 ```
 
 - Assign complete style objects or replace individual properties. Stored styles are immutable. Supported options include font, solid pattern fill, basic alignment and number format.
 - Dates use the UTC instant. Set `book.properties.date1904 = true` for a 1904 workbook. In the 1900 system, February 28 maps to 59 and March 1 maps to 61. Use a numeric value of 60 with a date format for Excel’s fictitious leap day.
 - Only use trusted input in formula objects. Omit the leading equals sign. ExcelTS writes an optional cached result and requests recalculation on open by default. Set `book.calcProperties.fullCalcOnLoad = false` to disable the request. It does not evaluate formulas or update the cache when inputs change. Readers without calculation support depend on that cache.
+- `fillFormula` accepts a row-major list, a matrix or a callback receiving one-based worksheet coordinates. Shared followers translate A1 references. Array followers hold ordinary cached values. Filling a range allocates cells throughout it.
 - Explicit hyperlinks accept HTTP, HTTPS and mailto destinations. A plain string never creates a formula or a hyperlink.
 - Merge with `sheet.mergeCells('A1:C1')`. The top-left cell owns the value and style. Merges that would discard data or formatting are rejected. Use `sheet.unMergeCells('A1')` before replacing a merged row.
 

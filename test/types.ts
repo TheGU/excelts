@@ -165,3 +165,17 @@ void book.csv.writeBuffer({
   formatterOptions: { quoteColumns: [true, false], writeBOM: true },
   escapeFormulas: true,
 });
+
+const rectangle: import('excelts').Location = { top: 2, left: 2, bottom: 3, right: 3 };
+sheet.fillFormula(rectangle, 'A1*2', (r, c) => r + c);
+sheet.fillFormula(
+  'D1:E2',
+  'A1:B2',
+  [
+    [1, 2],
+    [3, 4],
+  ],
+  'array',
+);
+const follower: import('excelts').CellSharedFormulaValue = { sharedFormula: 'B2', result: false };
+sheet.getCell('B3').value = follower;

@@ -1,3 +1,4 @@
+import { Range } from '../../core/range.js';
 import { fromSerial } from '../date.js';
 import {
   richValue,
@@ -108,6 +109,8 @@ export function readValue(
   strings: readonly SharedString[],
   date1904: boolean,
   isDate: boolean,
+  address: string,
+  shared: Map<number, Range>,
 ): CellValue {
   if (node.name !== 'c') invalid();
   const formula = child(node, 'f');
@@ -118,9 +121,28 @@ export function readValue(
     tags.add(item.name);
   }
   if (tags.has('is') && (node.attrs.t !== 'inlineStr' || tags.size > 1)) invalid();
-  if (formula?.attrs.t && formula.attrs.t !== 'normal') invalid('UNSUPPORTED');
   const result = rawValue(node, node.attrs.t, strings, date1904, isDate);
   if (!formula) return result;
   if (result && typeof result === 'object' && 'richText' in result) invalid('UNSUPPORTED');
-  return { formula: decodeText(formula.text), ...(result !== null && { result }) };
+  if (formula.children.length) invalid();
+  const cache = result === null ? {} : { result };
+  const { t = 'normal', si, ref } = formula.attrs;
+  const text = decodeText(formula.text);
+  if (t === 'normal') return { formula: text, ...cache };
+  if (t !== 'array' && t !== 'shared') invalid('UNSUPPORTED');
+  if (t === 'shared') {
+    if (si === undefined || !/^\d{1,10}$/.test(si) || Number(si) > 0xffffffff) invalid();
+    const index = Number(si);
+    const master = shared.get(index);
+    if (!text) {
+      if (!master || ref !== undefined || !master.contains(address)) invalid();
+      return { sharedFormula: master.tl, ...cache };
+    }
+    if (master) invalid();
+  } else if (si !== undefined) invalid();
+  if (!ref) invalid();
+  const range = Range.parse(ref);
+  if (range.tl !== address) invalid();
+  if (t === 'shared') shared.set(Number(si), range);
+  return { formula: text, shareType: t, ref: range.range, ...cache };
 }

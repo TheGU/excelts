@@ -5,7 +5,8 @@ import { filterRange, type AutoFilter } from './filter.js';
 import { sheetProperties, type WorksheetProperties } from './properties.js';
 import type { Workbook } from '../workbook.js';
 import { normalizeViews, type WorksheetView } from './views.js';
-import { Range } from './range.js';
+import { snapshotValue, type CellValue, type FormulaResult } from './value.js';
+import { Range, type Location } from './range.js';
 import { checkColumn, checkRow, columnNumber, MAX_COLUMNS, parseAddress } from './address.js';
 import type { Cell } from './cell.js';
 import { Column, type ColumnDefinition } from './column.js';
@@ -173,6 +174,48 @@ export class Worksheet {
     if (key !== undefined) this.setColumnKey(key, column);
     if (column.key !== undefined && column.key !== key && this.getColumnKey(column.key) === column)
       this.deleteColumnKey(column.key);
+  }
+
+  fillFormula(
+    target: string | Location | Range,
+    formula: string,
+    results?:
+      | readonly FormulaResult[]
+      | readonly (readonly FormulaResult[])[]
+      | ((row: number, col: number) => FormulaResult | undefined),
+    shareType: 'shared' | 'array' = 'shared',
+  ): void {
+    const range =
+      typeof target === 'string'
+        ? Range.parse(target)
+        : new Range(target.top, target.left, target.bottom, target.right);
+    for (const merge of this.#merges.keys())
+      if (merge.intersects(range)) throw new Error('Unmerge cells before filling formulas');
+    const { top, left, bottom, right, tl, range: ref } = range;
+    const pending: CellValue[] = [];
+    const matrix = typeof results !== 'function' && Array.isArray(results?.[0]);
+    for (let r = top; r <= bottom; r++) {
+      for (let c = left; c <= right; c++) {
+        const result =
+          typeof results === 'function'
+            ? results(r, c)
+            : matrix
+              ? (results as readonly (readonly FormulaResult[])[])[r - top]?.[c - left]
+              : (results as readonly FormulaResult[] | undefined)?.[pending.length];
+        const cache = result === undefined ? {} : { result };
+        const value =
+          pending.length === 0
+            ? { formula, shareType, ref, ...cache }
+            : shareType === 'shared'
+              ? { sharedFormula: tl, ...cache }
+              : (result ?? null);
+        pending.push(snapshotValue(value));
+      }
+    }
+    let index = 0;
+    for (let row = top; row <= bottom; row++) {
+      for (let col = left; col <= right; col++) this.getCell(row, col).value = pending[index++]!;
+    }
   }
 
   /** @internal */

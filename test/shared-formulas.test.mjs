@@ -1,0 +1,94 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Workbook, FormulaType, ValueType } from 'excelts';
+import { strFromU8, unzipSync, zipSync, strToU8 } from 'fflate';
+
+test('shared formula followers shift relative references and retain individual cached results', async () => {
+  const book = new Workbook(),
+    sheet = book.addWorksheet();
+  sheet.fillFormula('B2:C3', 'A1+$A1+A$1+$A$1', [
+    [1, 2],
+    [3, 4],
+  ]);
+  const master = sheet.getCell('B2');
+  assert.deepEqual(master.value, {
+    formula: 'A1+$A1+A$1+$A$1',
+    ref: 'B2:C3',
+    shareType: 'shared',
+    result: 1,
+  });
+  assert.equal(master.formulaType, FormulaType.Master);
+  const follower = sheet.getCell('C3');
+  assert.equal(follower.formulaType, FormulaType.Shared);
+  assert.equal(follower.type, ValueType.Formula);
+  assert.equal(follower.formula, 'B2+$A2+B$1+$A$1');
+  assert.deepEqual(follower.value, { sharedFormula: 'B2', result: 4 });
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.equal(copy.getWorksheet().getCell('C3').formula, follower.formula);
+  assert.deepEqual(copy.getWorksheet().getCell('B2').value, master.value);
+});
+test('array formula caches remain scalar and callbacks use worksheet coordinates', async () => {
+  const w = new Workbook(),
+    s = w.addWorksheet();
+  s.fillFormula({ top: 2, left: 2, bottom: 3, right: 3 }, 'A1:B2*2', (r, c) => r * 10 + c, 'array');
+  const copy = (await new Workbook().xlsx.load(await w.xlsx.writeBuffer())).getWorksheet();
+  assert.deepEqual(copy.getCell('B2').value, {
+    formula: 'A1:B2*2',
+    result: 22,
+    shareType: 'array',
+    ref: 'B2:C3',
+  });
+  assert.equal(copy.getCell('C3').value, 33);
+  assert.equal(copy.getCell('C3').formula, undefined);
+});
+test('manually linked formulas infer the range and preserve zero, false, error and date caches', async () => {
+  const w = new Workbook(),
+    s = w.addWorksheet();
+  s.getCell('B2').value = { formula: 'A2', result: 0 };
+  for (const [i, result] of [false, { error: '#N/A' }, new Date('2025-01-01Z')].entries())
+    s.getCell(3 + i, 2).value = { sharedFormula: '$B$2', result };
+  const copy = (await new Workbook().xlsx.load(await w.xlsx.writeBuffer())).getWorksheet();
+  assert.equal(copy.getCell('B2').value.ref, 'B2:B5');
+  for (let i = 2; i <= 5; i++) {
+    assert.equal(copy.getCell(i, 2).formula, 'A' + i);
+    assert.deepEqual(copy.getCell(i, 2).result, s.getCell(i, 2).result);
+  }
+});
+test('bad masters and invalid fills cannot publish partial changes', async () => {
+  const w = new Workbook(),
+    s = w.addWorksheet();
+  s.getCell('A1').value = 'prior';
+  assert.throws(() => s.fillFormula('A1:B2', '1', [1, 2, 3, Infinity]));
+  assert.equal(s.getCell('A1').value, 'prior');
+  s.fillFormula('A1:B2', '1');
+  const files = unzipSync(await w.xlsx.writeBuffer());
+  const path = 'xl/worksheets/sheet1.xml';
+  files[path] = strToU8(strFromU8(files[path]).replace(/si="0"\/>/, 'si="999"/>'));
+  await assert.rejects(w.xlsx.load(zipSync(files)));
+  assert.equal(w.getWorksheet(), s);
+  s.getCell('A1').value = null;
+  await assert.rejects(w.xlsx.writeBuffer(), /shared formula/i);
+});
+
+test('group identifiers are local to a sheet and chains cannot recurse', async () => {
+  const book = new Workbook();
+  for (const name of ['One', 'Two']) {
+    const sheet = book.addWorksheet(name);
+    sheet.fillFormula('B2:C3', name === 'One' ? 'A1' : '$A1', [0, false, 2, '']);
+    sheet.fillFormula('F2:F3', 'B1');
+    assert.equal(sheet.getCell('C3').result, '');
+    assert.equal(sheet.getCell('F3').result, undefined);
+  }
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.equal(copy.getWorksheet('One').getCell('C3').formula, 'B2');
+  const sheet = copy.getWorksheet('Two');
+  assert.equal(sheet.getCell('C3').formula, '$A2');
+  assert.equal(sheet.getCell('F3').formula, 'B2');
+  assert.equal(sheet.getCell('C3').result, '');
+  sheet.getCell('D4').value = { sharedFormula: 'B2' };
+  await assert.rejects(copy.xlsx.writeBuffer(), /outside/);
+  sheet.getCell('D4').value = { sharedFormula: 'E4' };
+  sheet.getCell('E4').value = { sharedFormula: 'D4' };
+  assert.equal(sheet.getCell('D4').formula, undefined);
+  await assert.rejects(copy.xlsx.writeBuffer(), /shared formula/i);
+});

@@ -2,7 +2,7 @@
 
 Generated from ExcelJS 4.4.0 and the built ExcelTS declarations. This report compares exported names and public member names, including inherited interface members. Overloads, parameter types, enum values, type aliases, runtime exports and behavior require separate checks. An absent type may have a partial inline equivalent. See [workflow coverage](FEATURES.md).
 
-Of 132 upstream exported names including nested namespaces, 80 are absent by name. Another 11 declarations have missing members.
+Of 132 upstream exported names including nested namespaces, 78 are absent by name. Another 11 declarations have missing members.
 
 ## Missing exported names
 
@@ -18,7 +18,6 @@ Of 132 upstream exported names including nested namespaces, 80 are absent by nam
 - `CellIsRuleType`
 - `CellMatrix`
 - `CellModel`
-- `CellSharedFormulaValue`
 - `CfvoTypes`
 - `ColorScaleRuleType`
 - `Comment`
@@ -48,7 +47,6 @@ Of 132 upstream exported names including nested namespaces, 80 are absent by nam
 - `ImagePosition`
 - `ImageRange`
 - `JSZipGeneratorOptions`
-- `Location`
 - `Media`
 - `Protection`
 - `QuoteColumnMap`
@@ -98,7 +96,7 @@ Of 132 upstream exported names including nested namespaces, 80 are absent by nam
 - **Range** — `decode`, `expand`, `expandRow`, `expandToAddress`, `sheetName`
 - **Row** — `border`, `commit`, `destroy`, `getCellEx`, `model`, `protection`, `splice`
 - **Workbook** — `addImage`, `clearThemes`, `getImage`, `model`
-- **Worksheet** — `addBackgroundImage`, `addConditionalFormatting`, `addImage`, `addTable`, `commit`, `duplicateRow`, `fillFormula`, `getBackgroundImageId`, `getImages`, `getTable`, `getTables`, `insertRow`, `insertRows`, `mergeCellsWithoutStyle`, `model`, `protect`, `removeConditionalFormatting`, `removeTable`, `spliceColumns`, `spliceRows`, `unprotect`
+- **Worksheet** — `addBackgroundImage`, `addConditionalFormatting`, `addImage`, `addTable`, `commit`, `duplicateRow`, `getBackgroundImageId`, `getImages`, `getTable`, `getTables`, `insertRow`, `insertRows`, `mergeCellsWithoutStyle`, `model`, `protect`, `removeConditionalFormatting`, `removeTable`, `spliceColumns`, `spliceRows`, `unprotect`
 - **XlsxReadOptions** — `ignoreNodes`
 
 ## Reproduce

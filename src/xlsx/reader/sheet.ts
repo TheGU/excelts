@@ -1,3 +1,4 @@
+import type { Range } from '../../core/range.js';
 import { readValidations } from '../validation.js';
 import { readPage, readBreaks } from '../page-setup.js';
 import { readSheetViews } from '../sheet-views.js';
@@ -111,6 +112,7 @@ const sections = new Set([
 ]);
 export function readSheet(pkg: Package, path: string, sheet: Worksheet, context: Context): void {
   const { strings, styles, date1904, budget } = context;
+  const shared = new Map<number, Range>();
   const rels = pkg.relationships(path, ['hyperlink']);
   let previous = 0;
   const root = pkg.read(path, 'worksheet', (node, parent) => {
@@ -141,7 +143,7 @@ export function readSheet(pkg: Package, path: string, sheet: Worksheet, context:
       if (id && !style) invalid();
       const cell = row.getCell(col);
       if (style && id) cell.style = style;
-      cell.value = readValue(c, strings, date1904, isDateFormat(cell.numFmt));
+      cell.value = readValue(c, strings, date1904, isDateFormat(cell.numFmt), cell.address, shared);
     }
     return true;
   });

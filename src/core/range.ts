@@ -1,7 +1,14 @@
 import { checkColumn, checkRow, columnLabel, parseAddress } from './address.js';
 
+export interface Location {
+  top: number;
+  left: number;
+  bottom: number;
+  right: number;
+}
+
 /** An immutable rectangular range of worksheet cells. */
-export class Range {
+export class Range implements Location {
   readonly top: number;
   readonly left: number;
   readonly bottom: number;

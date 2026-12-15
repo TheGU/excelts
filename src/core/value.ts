@@ -1,3 +1,4 @@
+import { Range } from './range.js';
 import { ErrorValue, ValueType } from './enums.js';
 import { copyStyle, type Font } from './style.js';
 
@@ -38,6 +39,15 @@ export type Scalar = string | number | boolean | Date;
 
 export interface CellFormulaValue {
   readonly formula: string;
+  readonly shareType?: 'shared' | 'array';
+  readonly ref?: string;
+  readonly result?: FormulaResult;
+  readonly date1904?: boolean;
+}
+
+export interface CellSharedFormulaValue {
+  readonly sharedFormula: string;
+  readonly formula?: never;
   readonly result?: FormulaResult;
   readonly date1904?: boolean;
 }
@@ -49,7 +59,12 @@ export interface CellHyperlinkValue {
 }
 
 export type CellValue =
-  FormulaResult | CellRichTextValue | CellFormulaValue | CellHyperlinkValue | null;
+  | FormulaResult
+  | CellRichTextValue
+  | CellFormulaValue
+  | CellSharedFormulaValue
+  | CellHyperlinkValue
+  | null;
 
 export function checkText(value: string): void {
   if (typeof value !== 'string') throw new TypeError('Expected a string');
@@ -74,30 +89,42 @@ export function snapshotValue(value: CellValue): CellValue {
   if (value === null) return null;
   if (typeof value !== 'object' || value instanceof Date) return scalar(value);
   if (
-    ['richText', 'error', 'formula', 'hyperlink'].filter((key) => Object.hasOwn(value, key))
-      .length !== 1
+    ['richText', 'error', 'formula', 'sharedFormula', 'hyperlink'].filter((key) =>
+      Object.hasOwn(value, key),
+    ).length !== 1
   )
     throw new TypeError('Expected a single cell value');
   if ('richText' in value) return snapshots.has(value) ? value : richValue(value.richText);
   if ('error' in value) return checkedError(value.error);
-  if ('formula' in value && Object.hasOwn(value, 'formula') && !('hyperlink' in value)) {
-    const { formula, result } = value;
-    checkText(formula);
-    if (!formula.trim() || formula.trimStart().startsWith('=') || formula.length > 8192)
-      throw new RangeError(
-        'Provide a formula without a leading equals sign, up to 8192 characters',
-      );
+  if ('sharedFormula' in value || 'formula' in value) {
+    const { result, date1904 } = value;
     const cached =
       result === undefined
         ? undefined
         : result && typeof result === 'object' && 'error' in result
           ? checkedError(result.error)
           : scalar(result);
-    return Object.freeze({
-      formula,
+    const metadata = {
       ...(cached !== undefined && { result: cached }),
-      ...(value.date1904 !== undefined && { date1904: value.date1904 }),
-    });
+      ...(date1904 !== undefined && { date1904 }),
+    };
+    if ('sharedFormula' in value) {
+      if (!Object.hasOwn(value, 'sharedFormula')) throw new TypeError('Invalid shared formula');
+      const range = Range.parse(value.sharedFormula);
+      if (range.count !== 1) throw new RangeError('Expected a shared formula master address');
+      return Object.freeze({ sharedFormula: range.tl, ...metadata });
+    }
+    const { formula, shareType, ref } = value;
+    checkText(formula);
+    if (!formula.trim() || formula.trimStart().startsWith('=') || formula.length > 8192)
+      throw new RangeError(
+        'Provide a formula without a leading equals sign, up to 8192 characters',
+      );
+    if (shareType === undefined && ref === undefined)
+      return Object.freeze({ formula, ...metadata });
+    if ((shareType !== 'shared' && shareType !== 'array') || !ref)
+      throw new RangeError('A shared or array formula requires a range');
+    return Object.freeze({ formula, shareType, ref: Range.parse(ref).range, ...metadata });
   }
   if ('hyperlink' in value && Object.hasOwn(value, 'hyperlink') && !('formula' in value)) {
     const { text, hyperlink, tooltip } = value;
@@ -116,7 +143,7 @@ export function snapshotValue(value: CellValue): CellValue {
 // A frozen Date is still mutable through setTime and related methods.
 export function readValue(value: CellValue): CellValue {
   if (value instanceof Date) return new Date(value);
-  if (value && typeof value === 'object' && 'formula' in value && value.result instanceof Date)
+  if (value && typeof value === 'object' && 'result' in value && value.result instanceof Date)
     return Object.freeze({ ...value, result: new Date(value.result) });
   return value;
 }
@@ -129,7 +156,7 @@ export function valueType(value: CellValue): ValueType {
   if (value instanceof Date) return ValueType.Date;
   if ('error' in value) return ValueType.Error;
   if ('richText' in value) return ValueType.RichText;
-  if ('formula' in value) return ValueType.Formula;
+  if ('sharedFormula' in value || 'formula' in value) return ValueType.Formula;
   return ValueType.Hyperlink;
 }
 
@@ -138,6 +165,6 @@ export function displayText(value: CellValue): string {
   if (typeof value !== 'object' || value instanceof Date) return String(value);
   if ('error' in value) return value.error;
   if ('richText' in value) return value.richText.map((run) => run.text).join('');
-  if ('formula' in value) return displayText(value.result ?? null);
+  if ('sharedFormula' in value || 'formula' in value) return displayText(value.result ?? null);
   return value.text;
 }

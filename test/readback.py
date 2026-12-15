@@ -77,6 +77,8 @@ with TemporaryDirectory() as directory:
             sheet.getColumn(6).numFmt='0.00%';
             sheet.properties.outlineLevelCol=2;
             sheet.properties.tabColor={argb:'FF123456'};
+            sheet.fillFormula('I2:J3','A1+$A1+A$1+$A$1',[[1,2],[3,4]]);
+            sheet.fillFormula('K2:L3','A1:B2*2',[2,4,6,8],'array');
             await incoming.xlsx.writeFile(process.argv[5]);
             await orderReport().xlsx.writeFile(process.argv[3]);
             await report(Workbook).xlsx.writeFile(process.argv[1]);
@@ -94,6 +96,9 @@ with TemporaryDirectory() as directory:
     with csv_out.open(encoding="utf-8", newline="") as stream:
         assert list(csv.reader(stream)) == records
     roundtrip = load_workbook(outgoing)
+    assert roundtrip.active["J3"].value == "=B2+$A2+B$1+$A$1"
+    assert roundtrip.active["K2"].value.ref == "K2:L3"
+    assert roundtrip.active["K2"].value.text == "=A1:B2*2"
     assert roundtrip.active.row_dimensions[4].hidden
     assert roundtrip.active.row_dimensions[4].outlineLevel == 1
     assert roundtrip.active.column_dimensions["F"].hidden
@@ -107,7 +112,7 @@ with TemporaryDirectory() as directory:
     assert roundtrip["Archive"].sheet_state == "veryHidden"
     assert roundtrip.views[0].windowWidth == 12000 and roundtrip.views[0].yWindow == 150
     assert roundtrip.calculation.fullCalcOnLoad is False
-    assert list(roundtrip.active.values)[0] == ("inline 李", False, datetime(2024, 2, 29, 12, 34, 56), "=1+1")
+    assert list(roundtrip.active.values)[0][:4] == ("inline 李", False, datetime(2024, 2, 29, 12, 34, 56), "=1+1")
     assert roundtrip.active["B2"].value == "edited"
     assert roundtrip.active["A2"].hyperlink.target == "https://example.org"
     assert roundtrip.active.freeze_panes == "B2"
@@ -128,6 +133,8 @@ with TemporaryDirectory() as directory:
     assert roundtrip.active["B3"].data_type == "e" and roundtrip.active["B3"].value == "#N/A"
     roundtrip.close()
     formatted = load_workbook(outgoing, rich_text=True, data_only=True)
+    assert formatted.active["J3"].value == 4
+    assert formatted.active["L3"].value == 8
     assert formatted.active["A3"].value[0].font.b
     assert formatted.active["C3"].value == "#DIV/0!"
     formatted.close()

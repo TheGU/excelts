@@ -1,3 +1,4 @@
+import { translateFormula } from './translate.js';
 import type { DataValidation } from './validation.js';
 import type { Worksheet } from './worksheet.js';
 import {
@@ -144,7 +145,11 @@ export class Cell {
     return this.type === ValueType.Formula ? valueType(this.result ?? null) : this.type;
   }
   get formulaType(): FormulaType | undefined {
-    return this.type === ValueType.Formula ? FormulaType.Master : undefined;
+    if (this.type !== ValueType.Formula) return undefined;
+    const value = this.#value;
+    return value && typeof value === 'object' && 'sharedFormula' in value
+      ? FormulaType.Shared
+      : FormulaType.Master;
   }
   get isHyperlink(): boolean {
     return this.type === ValueType.Hyperlink;
@@ -168,12 +173,31 @@ export class Cell {
 
   get formula(): string | undefined {
     const value = this.master.#value;
-    return value && typeof value === 'object' && 'formula' in value ? value.formula : undefined;
+    if (!value || typeof value !== 'object') return undefined;
+    if ('sharedFormula' in value) {
+      const origin = this.worksheet.findCell(value.sharedFormula);
+      if (!origin) return undefined;
+      const source = origin.#value;
+      if (
+        !source ||
+        typeof source !== 'object' ||
+        !('formula' in source) ||
+        'sharedFormula' in source ||
+        source.shareType === 'array'
+      )
+        return undefined;
+      return translateFormula(
+        source.formula,
+        this.master.row - origin.row,
+        this.master.col - origin.col,
+      );
+    }
+    return 'formula' in value ? value.formula : undefined;
   }
 
   get result(): FormulaResult | undefined {
     const value = this.value;
-    return value && typeof value === 'object' && 'formula' in value ? value.result : undefined;
+    return value && typeof value === 'object' && 'result' in value ? value.result : undefined;
   }
 
   get hyperlink(): string | undefined {

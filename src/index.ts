@@ -14,7 +14,7 @@ export type { PageSetup, Margins, RowBreak } from './core/page-setup.js';
 export default { Workbook, ...enums, PaperSize };
 
 export type { CellStyle, Color, Font, Fill, Alignment } from './core/style.js';
-export type { Range } from './core/range.js';
+export type { Range, Location } from './core/range.js';
 export type {
   FrozenView,
   WorksheetView,
@@ -25,6 +25,7 @@ export type {
 } from './core/views.js';
 export type {
   CellFormulaValue,
+  CellSharedFormulaValue,
   CellHyperlinkValue,
   Scalar,
   CellErrorValue,

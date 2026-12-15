@@ -477,3 +477,26 @@ for (const [text, options] of [
   }
 }
 console.log('ExcelJS CSV conversion, sparse rows, maps and quoting match');
+
+for (const [Source, Reader] of [
+  [Workbook, ExcelJS.Workbook],
+  [ExcelJS.Workbook, Workbook],
+]) {
+  const book = new Source();
+  const sheet = book.addWorksheet('Expressions');
+  sheet.fillFormula('B2:C3', 'A1+$A1+A$1+$A$1', [
+    [1, 2],
+    [3, 4],
+  ]);
+  sheet.fillFormula('D2:E3', 'A1:B2*2', (r, c) => r * 10 + c, 'array');
+  const copy = await new Reader().xlsx.load(await book.xlsx.writeBuffer());
+  for (const target of [sheet, copy.getWorksheet()]) {
+    assert.equal(target.getCell('C3').formula, 'B2+$A2+B$1+$A$1');
+    assert.equal(target.getCell('C3').result, 4);
+    assert.equal(target.getCell('C3').value.sharedFormula, 'B2');
+    assert.equal(target.getCell('B2').value.ref, 'B2:C3');
+    assert.equal(target.getCell('D2').value.shareType, 'array');
+    assert.equal(target.getCell('E3').value, 35);
+  }
+}
+console.log('ExcelJS shared and array formula groups and cached results match');

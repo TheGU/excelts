@@ -1,3 +1,4 @@
+import { formulaGroups, formulaXml } from './formulas.js';
 import { validationsXml } from './validation.js';
 import { pageXml, breaksXml } from './page-setup.js';
 import { sheetViewsXml } from './sheet-views.js';
@@ -21,12 +22,16 @@ interface ExportContext {
   date1904: boolean;
 }
 
-function cellXml({ address, value, style }: Cell, context: ExportContext): string {
+function cellXml(
+  { address, value, style }: Cell,
+  context: ExportContext,
+  groups: ReturnType<typeof formulaGroups>,
+): string {
   const { strings, styles, date1904, links, relationships } = context;
   let formula = '';
   if (value && typeof value === 'object' && !(value instanceof Date)) {
-    if ('formula' in value) {
-      formula = `<f>${escapeText(value.formula)}</f>`;
+    if ('formula' in value || 'sharedFormula' in value) {
+      formula = formulaXml(address, value, groups);
       value = value.result ?? null;
     } else if ('hyperlink' in value) {
       const id = `rId${links.length + 1}`;
@@ -72,6 +77,7 @@ function axisAttrs(axis: Axis & { readonly collapsed: boolean }): string {
 }
 
 export function worksheetXml(sheet: Worksheet, context: ExportContext): string {
+  const groups = formulaGroups(sheet);
   const xml = [declaration, `<worksheet xmlns="${spreadsheet}" xmlns:r="${officeRels}">`];
   const props = sheetProperties(sheet.properties);
   const { tabColor, outlineProperties, defaultColWidth } = props;
@@ -106,7 +112,7 @@ export function worksheetXml(sheet: Worksheet, context: ExportContext): string {
   for (const row of sheet.allocatedRows()) {
     const cells = row
       .allocatedCells()
-      .map((cell) => (cell.master === cell ? cellXml(cell, context) : ''))
+      .map((cell) => (cell.master === cell ? cellXml(cell, context, groups) : ''))
       .join('');
     const height = row.height === undefined ? '' : ` ht="${row.height}" customHeight="1"`;
     const style = context.styles.indexOf(row.style, false);

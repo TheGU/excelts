@@ -8,7 +8,7 @@ function convert(value: CellValue, options: CsvWriteOptions): unknown {
   if (value instanceof Date) return formatCsvDate(value, options.dateFormat, options.dateUTC);
   if ('error' in value) return value.error;
   if ('hyperlink' in value) return value.hyperlink;
-  if ('formula' in value) return convert(value.result ?? null, options);
+  if ('formula' in value || 'sharedFormula' in value) return convert(value.result ?? null, options);
   return JSON.stringify(value);
 }
 
