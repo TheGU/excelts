@@ -73,6 +73,7 @@ function readModel(pkg: Package, budget: Budget, owner: Workbook) {
     });
     if (sst.children.length) invalid('UNSUPPORTED');
   }
+  const { images, imageIds } = pkg.media();
   const names = new Set<string>();
   const sheets = new Map<number, Worksheet>();
   const tableNames = new Set<string>(),
@@ -100,6 +101,7 @@ function readModel(pkg: Package, budget: Budget, owner: Workbook) {
       strings,
       tableNames,
       tableIds,
+      imageIds,
     });
     sheets.set(id, sheet);
   }
@@ -111,6 +113,7 @@ function readModel(pkg: Package, budget: Budget, owner: Workbook) {
   budget.checkpoint();
   return {
     sheets,
+    images,
     definedNames,
     date1904,
     metadata,

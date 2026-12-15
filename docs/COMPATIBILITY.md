@@ -101,3 +101,9 @@ ExcelTS rejects overlapping tables, merges in table ranges, sheet splices that w
 ## Cell notes
 
 [Note tests](../test/notes.test.mjs) cover strings, rich runs, margins in centimeters, movement and protection flags, blank cells, removal, sparse movement and mixed table and hyperlink relationships. Set `cell.note` to undefined or null to remove it. Existing authors survive text replacement. New notes use the author name Author. ExcelJS can discard notes on blank cells during its own reload. ExcelTS retains them. Single unformatted runs with default settings read back as strings. ExcelTS generates new VML shapes and anchor offsets. Existing geometry, custom shapes and threaded comments are outside the supported subset.
+
+## Images
+
+[Picture tests](../test/images.test.mjs) cover zero-based image IDs, backgrounds, reuse across sheets, base64 with or without a matching data URI prefix, byte arrays and explicit Node file paths. Files are read at export with a 16 MiB per-file limit. JPEG, PNG and GIF payloads are copied without decoding. [Independent PNG verification](../test/image-readback.py) checks an openpyxl workbook after editing. The ExcelJS comparison covers placement and hyperlinks in both directions.
+
+Range strings include both endpoint cells. Object positions use zero-based [fractional or native coordinates](../test/anchor.test.mjs). Supply tl with either br for a two-cell anchor or ext for a fixed width and height in pixels at 96 dpi. Two-cell anchors support editAs. Fixed-size anchors reload as oneCell. HTTP, HTTPS and mailto targets use the same rules as cell links. Anchors are immutable and structural edits do not reposition them. ExcelTS rebuilds the drawing and drops image effects, cropping and original object metadata. Linked external pictures and non-picture drawing objects are unsupported.

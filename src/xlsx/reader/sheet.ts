@@ -1,3 +1,4 @@
+import { readDrawing, imageRef } from '../drawing.js';
 import { readNotes } from '../notes.js';
 import { readTable } from '../table.js';
 import { readProtection } from '../protection.js';
@@ -25,6 +26,7 @@ interface Context {
   strings: readonly SharedString[];
   tableNames: Set<string>;
   tableIds: Set<number>;
+  imageIds: ReadonlyMap<string, number>;
   styles: readonly CellStyle[];
   differentials: readonly CellStyle[];
   date1904: boolean;
@@ -107,6 +109,8 @@ const sections = new Set([
   'sheetProtection',
   'tableParts',
   'legacyDrawing',
+  'drawing',
+  'picture',
   'dimension',
   'sheetViews',
   'sheetFormatPr',
@@ -126,7 +130,14 @@ const sections = new Set([
 export function readSheet(pkg: Package, path: string, sheet: Worksheet, context: Context): void {
   const { strings, styles, date1904, budget } = context;
   const shared = new Map<number, Range>();
-  const rels = pkg.relationships(path, ['hyperlink', 'table', 'comments', 'vmlDrawing']);
+  const rels = pkg.relationships(path, [
+    'hyperlink',
+    'table',
+    'comments',
+    'vmlDrawing',
+    'drawing',
+    'image',
+  ]);
   let previous = 0;
   const root = pkg.read(path, 'worksheet', (node, parent) => {
     if (
@@ -222,6 +233,21 @@ export function readSheet(pkg: Package, path: string, sheet: Worksheet, context:
       sheet.mergeCellsWithoutStyle(merge.attrs.ref ?? invalid());
     }
 
+  const picture = child(root, 'picture'),
+    drawingRef = child(root, 'drawing');
+  const background = picture ? imageRef(rels, context.imageIds, picture.attrs['r:id']) : undefined;
+  const drawingPath = single(rels, 'drawing');
+  if (drawingRef || drawingPath) {
+    if (
+      !drawingRef ||
+      !drawingPath ||
+      rels.get(drawingRef.attrs['r:id'] ?? invalid())?.kind !== 'drawing'
+    )
+      invalid('PACKAGE');
+    const drawingRoot = pkg.drawing(drawingPath);
+    const drawingRels = pkg.relationships(drawingPath, ['image', 'hyperlink']);
+    sheet.loadImages(readDrawing(sheet, drawingRoot, drawingRels, context.imageIds), background);
+  } else if (background !== undefined) sheet.loadImages([], background);
   const comments = single(rels, 'comments');
   const legacy = child(root, 'legacyDrawing');
   const drawing = single(rels, 'vmlDrawing');

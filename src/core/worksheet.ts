@@ -1,3 +1,4 @@
+import { placement, type ImageRange, type ImagePosition, type ImagePlacement } from './image.js';
 import { Table, type TableProperties } from './table.js';
 import { protectSheet, type WorksheetProtection, type SheetProtection } from './protection.js';
 import { conditionalGroup, type ConditionalFormattingOptions } from './conditional-formatting.js';
@@ -20,6 +21,28 @@ export type WorksheetState = 'visible' | 'hidden' | 'veryHidden';
 type RowVisitor = (row: Row, number: number) => void;
 
 export class Worksheet {
+  readonly #images: ImagePlacement[] = [];
+  #background: number | undefined;
+  addImage(imageId: number, range: string | ImageRange | ImagePosition): void {
+    this.workbook.checkImage(imageId);
+    this.#images.push(placement(this, imageId, range));
+  }
+  getImages(): ImagePlacement[] {
+    return this.#images.slice();
+  }
+  addBackgroundImage(imageId: number): void {
+    this.workbook.checkImage(imageId);
+    this.#background = imageId;
+  }
+  getBackgroundImageId(): number | undefined {
+    return this.#background;
+  }
+  /** @internal Only after package relationship validation. */
+  loadImages(entries: readonly ImagePlacement[], background: number | undefined): void {
+    for (const entry of entries) this.#images.push(entry);
+    this.#background = background;
+  }
+
   readonly #tables = new Set<Table>();
   addTable(options: TableProperties): Table {
     const table = new Table(this, options);

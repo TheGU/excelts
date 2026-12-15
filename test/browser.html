@@ -18,9 +18,17 @@
     sheet.getCell('B2').alignment = { textRotation: -45 };
     sheet.addConditionalFormatting({ ref: 'B2:B3', rules: [{ type: 'dataBar', gradient: false }] });
     sheet.addTable({ name: 'Items', ref: 'E1', columns: [{ name: 'Name' }], rows: [['Pen']] });
+    const imageId = book.addImage({
+      extension: 'png',
+      base64:
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+    });
+    sheet.addImage(imageId, 'G1:H3');
     await sheet.protect('Synthetic', { spinCount: 5, sort: true });
     const copy = await new ExcelTS.Workbook().xlsx.load(await book.xlsx.writeBuffer());
     const loaded = copy.getWorksheet();
+    if (loaded.getImages()[0].range.br.col !== 8 || copy.getImage(0).buffer.length !== 68)
+      throw new Error('Picture');
     if (loaded.getCell('B2').note !== 'Amount') throw new Error('Note');
     if (loaded.getTable('Items').rows[0][0] !== 'Pen') throw new Error('Table');
     if (loaded.getCell('A2').value !== '李' || loaded.getCell('C3').formula !== 'B3*2')

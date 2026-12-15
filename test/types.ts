@@ -260,3 +260,14 @@ const comment: import('excelts').Comment = {
 };
 sheet.getCell('A1').note = comment;
 sheet.getCell('B1').note = 'Plain note';
+const pixel: import('excelts').Image = { extension: 'png', buffer: new Uint8Array([1, 2]) };
+const pictureId = book.addImage(pixel);
+sheet.addImage(pictureId, 'B2:C3');
+sheet.addImage(pictureId, {
+  tl: { col: 0.5, row: 1 },
+  ext: { width: 200, height: 100 },
+  hyperlinks: { hyperlink: 'https://example.org' },
+});
+sheet.addBackgroundImage(pictureId);
+const origin: import('excelts').IAnchor | undefined = sheet.getImages()[0]?.range.tl;
+void origin;

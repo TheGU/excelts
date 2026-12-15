@@ -21,6 +21,8 @@ interface ExportContext {
   links: string[];
   tableIds: string[];
   legacyId: string | undefined;
+  drawingId: string | undefined;
+  backgroundId: string | undefined;
   relationships: string[];
   strings: SharedStrings;
   styles: Styles;
@@ -144,7 +146,9 @@ export function worksheetXml(sheet: Worksheet, context: ExportContext): string {
     pageXml(sheet.pageSetup),
     headerFooterXml(sheet.headerFooter),
     breaksXml(sheet.rowBreaks),
+    context.drawingId ? `<drawing r:id="${context.drawingId}"/>` : '',
     context.legacyId ? `<legacyDrawing r:id="${context.legacyId}"/>` : '',
+    context.backgroundId ? `<picture r:id="${context.backgroundId}"/>` : '',
     context.tableIds.length
       ? `<tableParts count="${context.tableIds.length}">${context.tableIds.map((id) => `<tablePart r:id="${id}"/>`).join('')}</tableParts>`
       : '',

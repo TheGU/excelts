@@ -49,7 +49,7 @@ await imported.xlsx.writeFile('edited.xlsx');
 
 `xlsx.load(bytes, options)` accepts a Uint8Array, Node Buffer or ArrayBuffer. `xlsx.read(source, options)` consumes an async iterable of byte chunks. `xlsx.write(destination)` ends a Node writable and waits for completion. These methods buffer the entire file. Read options accept an AbortSignal as `signal` and positive integer `limits`. A failed read leaves the previous workbook intact. Parse errors expose `XlsxReadError.code` and the exceeded `limit` when applicable.
 
-**Keep the original file.** Export rebuilds supported workbook data. Custom document properties, themes, unsupported print settings and unsupported formatting can be lost. Unsupported relationships and features such as drawings or data tables can prevent import. See [limits and preservation](docs/READER.md) before processing external workbooks.
+**Keep the original file.** Export rebuilds supported workbook data. Custom document properties, themes, unsupported print settings and unsupported formatting can be lost. Unsupported relationships and features such as non-picture drawings or what-if data tables can prevent import. See [limits and preservation](docs/READER.md) before processing external workbooks.
 
 ## CSV files and streams
 
@@ -97,6 +97,7 @@ sheet.getCell('D2').value = { text: 'Project', hyperlink: 'https://github.com/Th
 - `insertRow`, `insertRows`, `duplicateRow`, `spliceRows`, `spliceColumns` and `row.splice` use one-based positions. Use `i` to inherit the preceding row's style or `o` to copy the original row's style on insertion. Append `+` to include formatted blanks. Review [reference movement and restrictions](docs/COMPATIBILITY.md#grid-editing) before editing.
 - Use `sheet.addConditionalFormatting({ref: 'C2:C100', rules: [{type: 'cellIs', operator: 'lessThan', formulae: [0], style: {font: {color: {argb: 'FFCC0000'}}}}]})` to highlight negative values. See [supported rules](docs/COMPATIBILITY.md#conditional-formatting).
 - Use `await sheet.protect(password, {sort: true})` to restrict editing and `sheet.unprotect()` to remove the restriction. Passwords require Web Crypto. [Worksheet protection](docs/COMPATIBILITY.md#worksheet-protection) leaves the file readable.
+- Register a picture with `const id = workbook.addImage({ extension: 'png', buffer: bytes })`, then use `sheet.addImage(id, 'A1:C5')` or `sheet.addBackgroundImage(id)`. See [image sources and placement](docs/COMPATIBILITY.md#images).
 - Set `cell.note = 'Check source'` or assign a [rich note](docs/COMPATIBILITY.md#cell-notes). Set it to undefined to remove the note.
 - Merge with `sheet.mergeCells('A1:C1')`. The top-left cell owns the value and style. Use `sheet.mergeCellsWithoutStyle('A1', 'C1')` to keep independent cell formatting until unmerge. Merges that would discard data or formatting are rejected. Use `sheet.unMergeCells('A1')` before replacing a merged row.
 
@@ -168,6 +169,8 @@ reference="$HOME/.cache/excelts-reference"
 npm run verify:local
 node test/compare.mjs "$reference"
 ```
+
+For an optional independent drawing check, install Pillow 13.0.0 in the same virtual environment and run `python3 test/image-readback.py` offline.
 
 With esbuild on PATH and the npm cache populated, `sh test/packed.sh` installs the tarball offline and verifies a TypeScript consumer, Node and the browser bundle in a VM. Pass additional Node executable paths as arguments. For an optional real browser test, install Python Playwright separately and set the path to a local Chromium executable.
 

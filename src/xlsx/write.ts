@@ -1,3 +1,5 @@
+import type { Media } from '../core/image.js';
+import { drawingXml } from './drawing.js';
 import { noteParts } from './notes.js';
 import { tableXml } from './table.js';
 import { namesXml } from './names.js';
@@ -61,7 +63,7 @@ function workbookParts(book: Workbook, extras: ReadonlySet<string>): Record<stri
   };
 }
 
-export function writeXlsx(book: Workbook): Uint8Array {
+export function writeXlsx(book: Workbook, media: readonly Media[]): Uint8Array {
   const {
     worksheets: sheets,
     properties: { date1904 },
@@ -69,6 +71,10 @@ export function writeXlsx(book: Workbook): Uint8Array {
   if (!sheets.length) throw new Error('Add a worksheet before writing an XLSX file');
   const files: Record<string, Uint8Array> = {};
   const extras = new Set<string>();
+  for (const image of media) {
+    extras.add(`<Default Extension="${image.extension}" ContentType="image/${image.extension}"/>`);
+    files[`xl/media/${image.name}.${image.extension}`] = image.buffer;
+  }
   const strings = new SharedStrings();
   const styles = new Styles();
   let tableId = 0;
@@ -82,6 +88,29 @@ export function writeXlsx(book: Workbook): Uint8Array {
       targets.push(`<Relationship Id="${id}" Type="${officeRels}/table" Target="../${path}"/>`);
       return id;
     });
+    const images = sheet.getImages(),
+      background = sheet.getBackgroundImageId();
+    let drawingId: string | undefined, backgroundId: string | undefined;
+    if (images.length) {
+      const name = `drawing${sheet.id}.xml`;
+      const refs: string[] = [];
+      files['xl/drawings/' + name] = strToU8(drawingXml(images, media, refs));
+      files[`xl/drawings/_rels/${name}.rels`] = strToU8(relationships(refs));
+      extras.add(
+        `<Override PartName="/xl/drawings/${name}" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>`,
+      );
+      drawingId = 'rId' + (targets.length + 1);
+      targets.push(
+        `<Relationship Id="${drawingId}" Type="${officeRels}/drawing" Target="../drawings/${name}"/>`,
+      );
+    }
+    if (background !== undefined) {
+      const image = media[background]!;
+      backgroundId = 'rId' + (targets.length + 1);
+      targets.push(
+        `<Relationship Id="${backgroundId}" Type="${officeRels}/image" Target="../media/${image.name}.${image.extension}"/>`,
+      );
+    }
     const notes = noteParts(sheet);
     let legacyId: string | undefined;
     if (notes) {
@@ -111,6 +140,8 @@ export function writeXlsx(book: Workbook): Uint8Array {
         links: [],
         tableIds,
         legacyId,
+        drawingId,
+        backgroundId,
         relationships: targets,
       }),
     );

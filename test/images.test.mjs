@@ -1,0 +1,141 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Workbook } from 'excelts';
+import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { unzipSync, zipSync, strFromU8, strToU8 } from 'fflate';
+const tiny =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+const png = () => Uint8Array.from(Buffer.from(tiny, 'base64'));
+
+test('shared PNG media round trips as backgrounds, cell ranges and fixed sizes with links', async () => {
+  const book = new Workbook(),
+    s = book.addWorksheet(),
+    b = book.addWorksheet();
+  const bytes = png(),
+    id = book.addImage({ extension: 'png', buffer: bytes });
+  assert.equal(id, 0);
+  assert.equal(book.getImage(id).type, 'image');
+  bytes.fill(0);
+  assert.deepEqual(book.getImage(id).buffer, png());
+  s.getColumn(2).width = 20;
+  s.getRow(3).height = 32;
+  s.addImage(id, 'A1:C4');
+  s.addImage(id, {
+    tl: { col: 1.5, row: 2.25 },
+    ext: { width: 120, height: 80 },
+    hyperlinks: { hyperlink: 'https://example.org/?x=1&y=2', tooltip: 'Open & view' },
+  });
+  s.addBackgroundImage(id);
+  b.addBackgroundImage(id);
+  s.getCell('A1').value = { text: 'Home', hyperlink: 'https://example.org' };
+  s.getCell('B1').note = 'Sample';
+  s.addTable({ name: 'Data', ref: 'G2', columns: [{ name: 'Title' }], rows: [['A']] });
+  const data = await book.xlsx.writeBuffer();
+  const parts = unzipSync(data);
+  assert.deepEqual(parts['xl/media/image1.png'], png());
+  assert.equal(Object.keys(parts).filter((p) => p.startsWith('xl/media/')).length, 1);
+  const copy = await new Workbook().xlsx.load(data);
+  assert.deepEqual(copy.getImage(0).buffer, png());
+  const sheet = copy.getWorksheet();
+  assert.equal(sheet.getBackgroundImageId(), 0);
+  assert.equal(copy.getWorksheet(2).getBackgroundImageId(), 0);
+  const [range, fixed] = sheet.getImages();
+  assert.equal(range.range.br.row, 4);
+  assert.equal(range.range.br.col, 3);
+  assert.equal(range.range.editAs, 'oneCell');
+  assert.equal(fixed.range.tl.nativeColOff, 100000);
+  assert.equal(fixed.range.tl.nativeRowOff, 80000);
+  assert.equal(fixed.range.tl.row, 2.25);
+  assert.deepEqual(fixed.range.ext, { width: 120, height: 80 });
+  assert.equal(fixed.range.hyperlinks.tooltip, 'Open & view');
+  assert.equal(fixed.range.hyperlinks.hyperlink, 'https://example.org/?x=1&y=2');
+  assert.equal(sheet.getCell('B1').note, 'Sample');
+  assert.equal(sheet.getCell('A1').hyperlink, 'https://example.org');
+  assert.equal(sheet.getTable('Data').ref, 'G2');
+});
+test('base64, explicit files and raw buffers keep stable numeric indices', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'excelts-img-'));
+  try {
+    const filename = join(dir, 'synthetic.png');
+    await writeFile(filename, png());
+    const b = new Workbook(),
+      s = b.addWorksheet();
+    for (const [i, source] of [
+      { base64: 'data:image/png;base64,' + tiny },
+      { filename },
+      { base64: tiny },
+    ].entries()) {
+      const id = b.addImage({ extension: 'png', ...source });
+      assert.equal(id, i);
+      s.addImage(id, { tl: { col: i, row: 1 }, br: { col: i + 1, row: 2.5 }, editAs: 'absolute' });
+    }
+    const copy = await new Workbook().xlsx.load(await b.xlsx.writeBuffer());
+    assert.deepEqual(
+      copy
+        .getWorksheet()
+        .getImages()
+        .map((x) => x.imageId),
+      [0, 1, 2],
+    );
+    assert.equal(copy.getWorksheet().getImages()[2].range.editAs, 'absolute');
+    assert.deepEqual(copy.getImage(1).buffer, png());
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+test('invalid sources, unsupported links, media budgets and missing parts preserve previous state', async () => {
+  const b = new Workbook(),
+    s = b.addWorksheet();
+  for (const value of [
+    { extension: 'svg', buffer: png() },
+    { extension: 'png', base64: '***' },
+    { extension: 'png', filename: 'x', buffer: png() },
+  ])
+    assert.throws(() => b.addImage(value));
+  const id = b.addImage({ extension: 'png', buffer: png() });
+  assert.throws(() => s.addImage(900, 'A1:B2'));
+  assert.throws(() =>
+    s.addImage(id, {
+      tl: { row: 0, col: 0 },
+      ext: { width: 1, height: 1 },
+      hyperlinks: { hyperlink: 'file:///x' },
+    }),
+  );
+  assert.throws(() => s.addImage(id, { tl: { row: 0, col: 0 }, ext: { width: 0, height: 1 } }));
+  assert.throws(() =>
+    s.addImage(id, { tl: { row: 0, col: 0 }, ext: { width: 0.00001, height: 1 } }),
+  );
+  s.addImage(id, 'A1:B2');
+  s.addImage(id, 'C2:E3');
+  const bytes = await b.xlsx.writeBuffer();
+  await assert.rejects(b.xlsx.load(bytes, { limits: { maxImageBytes: 1 } }), { code: 'LIMIT' });
+  await assert.rejects(b.xlsx.load(bytes, { limits: { maxImageAnchors: 1 } }), { code: 'LIMIT' });
+  const parts = unzipSync(bytes);
+  const path = 'xl/drawings/_rels/drawing1.xml.rels';
+  parts[path] = strToU8(
+    strFromU8(parts[path]).replace('../media/image1.png', '../media/missing.png'),
+  );
+  await assert.rejects(b.xlsx.load(zipSync(parts)), { code: 'PACKAGE' });
+  assert.equal(b.getWorksheet(), s);
+  assert.deepEqual(b.getImage(0).buffer, png());
+});
+test('GIF and JPEG package parts retain declared types and opaque payloads', async () => {
+  const w = new Workbook(),
+    s = w.addWorksheet();
+  const samples = [
+    ['gif', Uint8Array.from([71, 73, 70, 56, 57, 97])],
+    ['jpeg', Uint8Array.from([255, 216, 255, 217])],
+  ];
+  for (const [extension, buffer] of samples) {
+    const id = w.addImage({ extension, buffer });
+    s.addImage(id, 'A1:B2');
+  }
+  const bytes = await w.xlsx.writeBuffer();
+  const copy = await new Workbook().xlsx.load(bytes);
+  for (const [i, [extension, buffer]] of samples.entries()) {
+    assert.equal(copy.getImage(i).extension, extension);
+    assert.deepEqual(copy.getImage(i).buffer, buffer);
+  }
+});

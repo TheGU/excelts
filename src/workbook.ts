@@ -1,3 +1,4 @@
+import { imageSnapshot, decodeImage, type Image, type Media } from './core/image.js';
 import { csvAdapter } from './csv/index.js';
 import type { Csv } from './csv/types.js';
 import { DefinedNames } from './core/defined-names.js';
@@ -47,6 +48,32 @@ export class Workbook {
   views: WorkbookView[] = [];
   calcProperties: CalculationProperties = { fullCalcOnLoad: true };
   readonly properties: WorkbookProperties = { date1904: false };
+  #images: Image[] = [];
+  addImage(image: Image): number {
+    return this.#images.push(imageSnapshot(image)) - 1;
+  }
+  getImage(id: number): (Image & { readonly type: 'image' }) | undefined {
+    const image = this.#images[id];
+    return image && Object.freeze({ ...imageSnapshot(image), type: 'image' as const });
+  }
+  /** @internal */
+  checkImage(id: number): void {
+    if (!Number.isInteger(id) || !this.#images[id]) throw new RangeError('Unknown workbook image');
+  }
+  async #media(): Promise<Media[]> {
+    const result: Media[] = [];
+    for (const [index, image] of this.#images.entries()) {
+      const { extension, base64, filename } = image;
+      const buffer =
+        image.buffer ??
+        (base64 !== undefined
+          ? decodeImage(base64, extension)
+          : await collectBytes(fileSource(filename!), new Budget()));
+      if (!buffer.length) throw new RangeError('Empty image source');
+      result.push({ type: 'image', name: 'image' + (index + 1), extension, buffer });
+    }
+    return result;
+  }
   // Map insertion order tracks tabs independently of reusable numeric IDs.
   #sheets = new Map<number, Worksheet>();
   #names = new DefinedNames(this.#sheets);
@@ -129,6 +156,7 @@ export class Workbook {
     this.calcProperties = model.calcProperties;
     this.properties.date1904 = model.date1904;
     this.#sheets = model.sheets;
+    this.#images = model.images;
     this.#names = model.definedNames;
     return this;
   }
@@ -156,7 +184,8 @@ export class Workbook {
       return this.#load(await collectBytes(fileSource(path), budget), budget);
     },
     write: async (stream) => writeBytes(stream, await this.xlsx.writeBuffer()),
-    writeBuffer: async (): Promise<Uint8Array> => writeXlsx(this),
-    writeFile: async (path: string): Promise<void> => saveFile(path, writeXlsx(this)),
+    writeBuffer: async (): Promise<Uint8Array> =>
+      writeXlsx(this, this.#images.length ? await this.#media() : []),
+    writeFile: async (path: string): Promise<void> => saveFile(path, await this.xlsx.writeBuffer()),
   };
 }

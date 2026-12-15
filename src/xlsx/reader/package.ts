@@ -1,3 +1,5 @@
+import type { Image } from '../../core/image.js';
+import { drawingNs } from '../drawing.js';
 import { officeRels, spreadsheet } from '../xml.js';
 import { type Budget, invalid } from './budget.js';
 import { type XmlNode } from './node.js';
@@ -79,6 +81,43 @@ export class Package {
     if (this.#type(path) !== content + types[kind] + '+xml') invalid('PACKAGE');
     const root = this.#xml(path, consume);
     if (root.uri !== spreadsheet || root.name !== kind) invalid('PACKAGE');
+    return root;
+  }
+  media(): { images: Image[]; imageIds: Map<string, number> } {
+    const images: Image[] = [],
+      imageIds = new Map<string, number>();
+    const paths = [...this.parts.keys()].filter((path) => path.startsWith('xl/media/'));
+    // ZIP directory order need not match image registration order.
+    paths.sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+    for (const path of paths) {
+      const type = this.#type(path);
+      const extension =
+        type === 'image/png'
+          ? 'png'
+          : type === 'image/gif'
+            ? 'gif'
+            : type === 'image/jpeg' || type === 'image/jpg'
+              ? 'jpeg'
+              : undefined;
+      if (!extension) invalid('UNSUPPORTED');
+      const buffer = this.parts.get(path)!;
+      if (!buffer.length) invalid();
+      this.budget.take('maxImages');
+      this.budget.take('maxImageBytes', buffer.length);
+      imageIds.set(path, images.length);
+      images.push({ extension, buffer });
+      this.#visited.add(path);
+    }
+    return { images, imageIds };
+  }
+  drawing(path: string): XmlNode {
+    if (this.#type(path) !== 'application/vnd.openxmlformats-officedocument.drawing+xml')
+      invalid('PACKAGE');
+    const root = this.#xml(path, (_node, parent) => {
+      if (parent?.name === 'wsDr' && parent.uri === drawingNs) this.budget.take('maxImageAnchors');
+      return false;
+    });
+    if (root.name !== 'wsDr' || root.uri !== drawingNs) invalid('PACKAGE');
     return root;
   }
   noteDrawing(path: string): XmlNode {

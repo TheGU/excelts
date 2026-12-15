@@ -6,7 +6,7 @@
 
 The importer follows content-type declarations and internal package relationships. It supports transitional XLSX, shared and inline strings, rich-text runs, Excel error values, the documented scalar and formatted report subset, ordinary, shared and array formulas with optional caches, and inert external hyperlinks. Re-export reconstructs these features. Always save to a new file.
 
-- Unknown workbook or worksheet sections, unrecognized relationship types, external data, macros identified by content type, protected workbooks, what-if data tables, images and many other features can produce `UNSUPPORTED`. Ambiguous or missing parts and invalid values reject the load.
+- Unknown workbook or worksheet sections, unrecognized relationship types, external data, macros identified by content type, protected workbooks, what-if data tables, non-picture drawings and many other features can produce `UNSUPPORTED`. Ambiguous or missing parts and invalid values reject the load.
 - Some producer metadata is accepted but discarded. Examples include custom document properties, themes, additional workbook and sheet view details, unsupported print settings, calculation settings beyond fullCalcOnLoad, extensions, unreferenced parts and unsupported style attributes. There is no byte-preservation guarantee.
 - `XlsxReadError` exposes a category of `ARCHIVE`, `XML`, `PACKAGE`, `DATA`, `UNSUPPORTED`, `ABORTED` or `LIMIT`. Limit errors name the limit. Parser errors omit source text and private paths. File and stream errors from the caller’s environment propagate separately. Invalid options throw a RangeError.
 - The time limit and cancellation are cooperative. They cannot interrupt a stalled source or a synchronous parser call. A source may retain resources until it yields. Limits bound specific quantities, with additional memory for decoders, staged models, parser internals, and output buffers. Isolate work in a resource-limited worker or process for hostile input. No independent security audit has been completed.
@@ -28,29 +28,30 @@ Treat every input byte as untrusted, including filenames, lengths, encoding, cel
 
 Override individual fields via `options.limits`. See the [budget definitions](../src/xlsx/reader/budget.ts) for exact field names. All counts are workbook-wide unless stated otherwise.
 
-| Resource                                   |                                                    Proposed initial ceiling |
-| ------------------------------------------ | --------------------------------------------------------------------------: |
-| Compressed input                           |                                                                      16 MiB |
-| Archive entries                            |                                                                       1,024 |
-| Expanded bytes                             |                                              16 MiB per entry, 64 MiB total |
-| XML nesting and attributes                 |                                        64 levels, 64 attributes per element |
-| XML elements                               |                                                                   2,000,000 |
-| Relationships                              |                                                                      10,000 |
-| Worksheets                                 |                                                                         128 |
-| Row elements and column handles            |                                                         250,000 and 100,000 |
-| Opening tag length                         |                    65,536 UTF-16 units, checked at chunk and tag boundaries |
-| Cell elements                              |                                                                     250,000 |
-| Shared string entries                      |                                                                     100,000 |
-| Decoded text                               |                 32,767 UTF-16 units per cell, 8 million across the workbook |
-| Defined ranges including print settings    |                                                                      10,000 |
-| Validation ranges                          |                                                                      10,000 |
-| Conditional rules and ranges including x14 |                                                              10,000 of each |
-| Cell and differential formats combined     |                                                                      10,000 |
-| Notes and VML note shapes                  |                                                              10,000 of each |
-| Tables                                     |                                                                       1,024 |
-| Cells covered by table rectangles          |                                                                     250,000 |
-| Merged ranges                              |                                                                      10,000 |
-| Time                                       | 10 seconds of elapsed work, with cancellation checks between bounded chunks |
+| Resource                                               |                                                    Proposed initial ceiling |
+| ------------------------------------------------------ | --------------------------------------------------------------------------: |
+| Compressed input                                       |                                                                      16 MiB |
+| Archive entries                                        |                                                                       1,024 |
+| Expanded bytes                                         |                                              16 MiB per entry, 64 MiB total |
+| XML nesting and attributes                             |                                        64 levels, 64 attributes per element |
+| XML elements                                           |                                                                   2,000,000 |
+| Relationships                                          |                                                                      10,000 |
+| Worksheets                                             |                                                                         128 |
+| Row elements and column handles                        |                                                         250,000 and 100,000 |
+| Opening tag length                                     |                    65,536 UTF-16 units, checked at chunk and tag boundaries |
+| Cell elements                                          |                                                                     250,000 |
+| Shared string entries                                  |                                                                     100,000 |
+| Decoded text                                           |                 32,767 UTF-16 units per cell, 8 million across the workbook |
+| Defined ranges including print settings                |                                                                      10,000 |
+| Validation ranges                                      |                                                                      10,000 |
+| Conditional rules and ranges including x14             |                                                              10,000 of each |
+| Cell and differential formats combined                 |                                                                      10,000 |
+| Workbook images, total media bytes and drawing anchors |                               1,024 images, 16 MiB total and 10,000 anchors |
+| Notes and VML note shapes                              |                                                              10,000 of each |
+| Tables                                                 |                                                                       1,024 |
+| Cells covered by table rectangles                      |                                                                     250,000 |
+| Merged ranges                                          |                                                                      10,000 |
+| Time                                                   | 10 seconds of elapsed work, with cancellation checks between bounded chunks |
 
 A callback that runs after an unbounded allocation cannot enforce a memory limit. Measure peak resident memory on each prototype. A synchronous parser can also delay cancellation. Use a terminable worker for a hard deadline if the adapter cannot yield in bounded steps.
 
@@ -61,3 +62,7 @@ The isolated npm audit reported no known advisories for the candidates on the te
 - **@zip.js/zip.js 2.27.0** (BSD-3-Clause, December 2026) rejected missing footers and wrong CRCs in both stored and deflated samples. fflate 0.8.4 streaming returned the five bytes in all four corrupt cases. Select the native zip.js core reader with strict directory validation, signature and overlap checks, web workers disabled and a bounded writable sink. Its minified reader imports measured 134.8 KiB with esbuild 0.25.12. Load the reader lazily. Keep fflate for the existing deterministic writer.
 - **sax 1.6.1** (BlueOak-1.0.0, July 2026) and saxes 6.0.0 (ISC, May 2022) handled namespaces, rejected mismatched tags and stopped at the throwing DTD and cancellation callbacks. With 4 KiB input chunks, sax emitted an 80 KiB text node in two parts of 69,632 and 12,288 characters. saxes emitted one 81,920-character token. Select sax in strict namespace and XML entity mode for earlier text delivery and more recent maintenance. The isolated minified bundles measured 21.6 and 27.5 KiB respectively. Bound input size and decoded output independently of the parser's internal buffers.
 - Reproduce with `npm install --prefix "$prefix" --ignore-scripts @zip.js/zip.js@2.27.0 sax@1.6.1 saxes@6.0.0` in a separate directory, then run `node test/probes/zip.mjs "$prefix"` and `node test/probes/xml.mjs "$prefix"`. The ZIP probe checks a two-byte budget and cancellation before extraction. It does not measure hard memory ceilings or mid-inflate termination.
+
+## Embedded pictures
+
+PNG, GIF and JPEG data in xl/media are treated as opaque bytes. The reader checks the declared content type and enforces `maxImages`, `maxImageBytes` and `maxImageAnchors` alongside archive and XML limits. It does not decode pixels or validate image contents. Only internal image relationships are supported. Imported bytes are never interpreted as local filenames. See [placement limits](COMPATIBILITY.md#images).

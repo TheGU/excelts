@@ -107,3 +107,13 @@ export type {
   CommentEditAs,
   CellNote,
 } from './core/note.js';
+
+export { Anchor, type IAnchor } from './core/anchor.js';
+export type {
+  Image,
+  Media,
+  ImageRange,
+  ImagePosition,
+  ImageHyperlinkValue,
+  ImagePlacement,
+} from './core/image.js';

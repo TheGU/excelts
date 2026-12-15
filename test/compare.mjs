@@ -794,3 +794,40 @@ for (const [Source, Reader] of [
   assert.deepEqual(note.protection, sheet.getCell('B3').note.protection);
 }
 console.log('ExcelJS plain notes, rich runs, margins and positioning match');
+
+for (const [Source, Reader] of [
+  [ExcelJS.Workbook, Workbook],
+  [Workbook, ExcelJS.Workbook],
+]) {
+  const data = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+    'base64',
+  );
+  const book = new Source(),
+    sheet = book.addWorksheet();
+  const id = book.addImage({ extension: 'png', buffer: data });
+  assert.equal(id, 0);
+  sheet.addImage(id, 'B2:D4');
+  sheet.addImage(id, {
+    tl: { col: 1.5, row: 2.25 },
+    ext: { width: 120, height: 80 },
+    hyperlinks: { hyperlink: 'https://example.org', tooltip: 'Open' },
+  });
+  sheet.addBackgroundImage(id);
+  const copy = await new Reader().xlsx.load(await book.xlsx.writeBuffer());
+  const loaded = copy.getWorksheet();
+  assert.equal(loaded.getBackgroundImageId(), 0);
+  assert.deepEqual(Buffer.from(copy.getImage(0).buffer), data);
+  const [rect, fixed] = loaded.getImages();
+  assert.equal(rect.range.br.col, 4);
+  assert.equal(rect.range.br.row, 4);
+  assert.deepEqual(fixed.range.tl.model, {
+    nativeCol: 1,
+    nativeRow: 2,
+    nativeColOff: 320000,
+    nativeRowOff: 45000,
+  });
+  assert.deepEqual(fixed.range.ext, { width: 120, height: 80 });
+  assert.deepEqual(fixed.range.hyperlinks, { hyperlink: 'https://example.org', tooltip: 'Open' });
+}
+console.log('ExcelJS images, worksheet backgrounds, fractional anchors and links match');
