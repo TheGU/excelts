@@ -1,3 +1,4 @@
+import type { WorksheetProperties } from './core/properties.js';
 import type { WorkbookView, CalculationProperties } from './xlsx/workbook-views.js';
 import type { FrozenView } from './core/views.js';
 import { Budget, type XlsxReadOptions } from './xlsx/reader/budget.js';
@@ -8,6 +9,7 @@ import { writeXlsx } from './xlsx/write.js';
 
 export interface AddWorksheetOptions {
   state?: WorksheetState;
+  properties?: Partial<WorksheetProperties>;
   views?: readonly FrozenView[];
 }
 export interface WorkbookProperties {
@@ -53,7 +55,12 @@ export class Workbook {
 
   addWorksheet(name?: string, options: AddWorksheetOptions = {}): Worksheet {
     const id = this.nextId;
-    const sheet = new Worksheet(this, id, name === undefined ? `sheet${id}` : name);
+    const sheet = new Worksheet(
+      this,
+      id,
+      name === undefined ? `sheet${id}` : name,
+      options.properties,
+    );
     const normalized = sheet.name.toLowerCase();
     for (const existing of this.#sheets.values()) {
       if (existing.name.toLowerCase() === normalized)

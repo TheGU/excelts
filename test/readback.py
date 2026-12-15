@@ -42,6 +42,13 @@ with TemporaryDirectory() as directory:
             sheet.getCell('A3').value = {richText:[{text:'Bold',font:{bold:true}},{text:' text'}]};
             sheet.getCell('B3').value = {error:'#N/A'};
             sheet.getCell('C3').value = {formula:'1/0',result:{error:'#DIV/0!'}};
+            sheet.getRow(4).hidden=true;
+            sheet.getRow(4).outlineLevel=1;
+            sheet.getColumn(6).hidden=true;
+            sheet.getColumn(6).outlineLevel=2;
+            sheet.getColumn(6).numFmt='0.00%';
+            sheet.properties.outlineLevelCol=2;
+            sheet.properties.tabColor={argb:'FF123456'};
             await incoming.xlsx.writeFile(process.argv[5]);
             await orderReport().xlsx.writeFile(process.argv[3]);
             await report(Workbook).xlsx.writeFile(process.argv[1]);
@@ -57,6 +64,12 @@ with TemporaryDirectory() as directory:
         check=True,
     )
     roundtrip = load_workbook(outgoing)
+    assert roundtrip.active.row_dimensions[4].hidden
+    assert roundtrip.active.row_dimensions[4].outlineLevel == 1
+    assert roundtrip.active.column_dimensions["F"].hidden
+    assert roundtrip.active.column_dimensions["F"].outlineLevel == 2
+    assert roundtrip.active.column_dimensions["F"].number_format == "0.00%"
+    assert roundtrip.active.sheet_properties.tabColor.rgb == "FF123456"
     assert roundtrip.properties.title == "From openpyxl"
     assert roundtrip.properties.creator == "ExcelTS"
     assert roundtrip["Archive"].sheet_state == "veryHidden"

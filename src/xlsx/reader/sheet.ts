@@ -1,3 +1,5 @@
+import { sheetProperties } from '../../core/properties.js';
+import type { Axis } from '../../core/axis.js';
 import { checkColumn, parseAddress } from '../../core/address.js';
 import type { CellStyle } from '../../core/style.js';
 import type { Worksheet } from '../../core/worksheet.js';
@@ -20,18 +22,68 @@ export function index(s: string | undefined): number {
   return Number(s);
 }
 
-function readColumns(node: XmlNode, sheet: Worksheet, budget: Budget): void {
+function flag(value: string): boolean {
+  if (value === '1' || value === 'true') return true;
+  if (value === '0' || value === 'false') return false;
+  return invalid();
+}
+
+function readAxis(
+  target: Axis,
+  attrs: XmlNode['attrs'],
+  context: Context,
+  styleIndex: string | undefined,
+): void {
+  if (attrs.hidden !== undefined) target.hidden = flag(attrs.hidden);
+  if (attrs.outlineLevel !== undefined) target.outlineLevel = index(attrs.outlineLevel);
+  if (styleIndex !== undefined) {
+    const id = index(styleIndex);
+    if (id) target.style = context.styles[id] ?? invalid();
+  }
+}
+
+function readProperties(root: XmlNode, sheet: Worksheet): void {
+  const format = child(root, 'sheetFormatPr')?.attrs;
+  const properties = sheet.properties;
+  if (format) {
+    for (const key of [
+      'outlineLevelRow',
+      'outlineLevelCol',
+      'defaultColWidth',
+      'defaultRowHeight',
+    ] as const) {
+      if (format[key] !== undefined) properties[key] = Number(format[key]);
+    }
+    if (format['x14ac:dyDescent'] !== undefined)
+      properties.dyDescent = Number(format['x14ac:dyDescent']);
+  }
+  const pr = child(root, 'sheetPr');
+  if (pr) {
+    const rgb = child(pr, 'tabColor')?.attrs.rgb;
+    if (rgb) properties.tabColor = { argb: rgb };
+    const outline = child(pr, 'outlinePr')?.attrs;
+    if (outline)
+      properties.outlineProperties = {
+        summaryBelow: flag(outline.summaryBelow ?? '1'),
+        summaryRight: flag(outline.summaryRight ?? '1'),
+      };
+  }
+  sheetProperties(properties);
+}
+
+function readColumns(node: XmlNode, sheet: Worksheet, context: Context): void {
   let last = 0;
   for (const { attrs } of children(node, 'col')) {
     const min = index(attrs.min),
       max = index(attrs.max);
     checkColumn(max);
     if (min <= last || max < min) invalid();
-    if (attrs.hidden === '1' || attrs.style || attrs.outlineLevel) invalid('UNSUPPORTED');
-    budget.take('maxColumns', max - last);
+    context.budget.take('maxColumns', max - last);
     last = max;
-    if (attrs.width !== undefined) {
-      for (let i = min; i <= max; i++) sheet.getColumn(i).width = Number(attrs.width);
+    for (let i = min; i <= max; i++) {
+      const column = sheet.getColumn(i);
+      if (attrs.width !== undefined) column.width = Number(attrs.width);
+      readAxis(column, attrs, context, attrs.style);
     }
   }
 }
@@ -39,6 +91,8 @@ function readColumns(node: XmlNode, sheet: Worksheet, budget: Budget): void {
 function readViews(node: XmlNode, sheet: Worksheet): void {
   const views = children(node, 'sheetView');
   if (views.length > 1) invalid('UNSUPPORTED');
+  const grid = views[0]?.attrs.showGridLines;
+  if (grid !== undefined) sheet.properties.showGridLines = flag(grid);
   const pane = views[0] && child(views[0], 'pane');
   if (!pane) return;
   const { state, xSplit = '0', ySplit = '0', topLeftCell } = pane.attrs;
@@ -67,6 +121,10 @@ export function readSheet(pkg: Package, path: string, sheet: Worksheet, context:
   let previous = 0;
   const root = pkg.read(path, 'worksheet', (node, parent) => {
     if (node.uri !== spreadsheet || parent?.uri !== spreadsheet) return false;
+    if (node.name === 'cols' && parent.name === 'worksheet') {
+      if (previous) invalid();
+      readColumns(node, sheet, context);
+    }
     if (node.name === 'c' && parent.name === 'row') budget.take('maxCells');
     if (node.name !== 'row' || parent.name !== 'sheetData') return false;
     budget.take('maxRows');
@@ -74,8 +132,7 @@ export function readSheet(pkg: Package, path: string, sheet: Worksheet, context:
     if (n <= previous) invalid();
     previous = n;
     const row = sheet.getRow(n);
-    if (node.attrs.hidden === '1' || node.attrs.s || node.attrs.outlineLevel)
-      invalid('UNSUPPORTED');
+    readAxis(row, node.attrs, context, node.attrs.s);
     if (node.attrs.ht !== undefined) row.height = Number(node.attrs.ht);
     let col = 0;
     for (const c of node.children) {
@@ -90,7 +147,7 @@ export function readSheet(pkg: Package, path: string, sheet: Worksheet, context:
       if (id && !style) invalid();
       const cell = row.getCell(col);
       if (style && id) cell.style = style;
-      cell.value = readValue(c, strings, date1904, isDateFormat(style?.numFmt));
+      cell.value = readValue(c, strings, date1904, isDateFormat(cell.numFmt));
     }
     return true;
   });
@@ -102,8 +159,7 @@ export function readSheet(pkg: Package, path: string, sheet: Worksheet, context:
   }
   const data = child(root, 'sheetData');
   if (!data || data.children.length) invalid();
-  const cols = child(root, 'cols');
-  if (cols) readColumns(cols, sheet, budget);
+  readProperties(root, sheet);
   const views = child(root, 'sheetViews');
   if (views) readViews(views, sheet);
   const links = child(root, 'hyperlinks');

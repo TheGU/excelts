@@ -1,3 +1,5 @@
+import { sheetProperties } from '../core/properties.js';
+import type { Axis } from '../core/axis.js';
 import type { Cell } from '../core/cell.js';
 import type { Worksheet } from '../core/worksheet.js';
 import { declaration, spreadsheet, escapeText, escapeAttribute, officeRels } from './xml.js';
@@ -56,29 +58,58 @@ function cellXml({ address, value, style }: Cell, context: ExportContext): strin
   return `<c ${attrs}>${formula}<v>${number}</v></c>`;
 }
 
+function axisAttrs(axis: Axis & { readonly collapsed: boolean }): string {
+  return (
+    (axis.hidden ? ' hidden="1"' : '') +
+    (axis.outlineLevel ? ` outlineLevel="${axis.outlineLevel}"` : '') +
+    (axis.collapsed ? ' collapsed="1"' : '')
+  );
+}
+
 export function worksheetXml(sheet: Worksheet, context: ExportContext): string {
   const xml = [declaration, `<worksheet xmlns="${spreadsheet}" xmlns:r="${officeRels}">`];
+  const props = sheetProperties(sheet.properties);
+  const { tabColor, outlineProperties, defaultColWidth } = props;
+  if (tabColor || outlineProperties) {
+    xml.push('<sheetPr>');
+    if (tabColor) xml.push(`<tabColor rgb="${tabColor.argb}"/>`);
+    if (outlineProperties)
+      xml.push(
+        `<outlinePr summaryBelow="${+outlineProperties.summaryBelow}" summaryRight="${+outlineProperties.summaryRight}"/>`,
+      );
+    xml.push('</sheetPr>');
+  }
   xml.push(`<dimension ref="${sheet.dimensions.range}"/>`);
   const view = sheet.views[0];
+  const grid =
+    props.showGridLines === undefined ? '' : ` showGridLines="${props.showGridLines ? 1 : 0}"`;
   if (view) {
     const { xSplit, ySplit, topLeftCell } = view;
     const active = xSplit ? (ySplit ? 'bottomRight' : 'topRight') : 'bottomLeft';
     const x = xSplit ? ` xSplit="${xSplit}"` : '';
     const y = ySplit ? ` ySplit="${ySplit}"` : '';
     xml.push(
-      '<sheetViews><sheetView workbookViewId="0">',
+      `<sheetViews><sheetView workbookViewId="0"${grid}>`,
       `<pane${x}${y} topLeftCell="${topLeftCell}" activePane="${active}" state="frozen"/>`,
       `<selection pane="${active}" activeCell="${topLeftCell}" sqref="${topLeftCell}"/>`,
       '</sheetView></sheetViews>',
     );
   }
+  if (!view && grid) xml.push(`<sheetViews><sheetView workbookViewId="0"${grid}/></sheetViews>`);
+  const widthAttr = defaultColWidth === undefined ? '' : ` defaultColWidth="${defaultColWidth}"`;
+  xml.push(
+    `<sheetFormatPr defaultRowHeight="${props.defaultRowHeight}"${widthAttr} outlineLevelCol="${props.outlineLevelCol}" outlineLevelRow="${props.outlineLevelRow}" xmlns:x14ac="http://schemas.microsoft.com/office/spreadsheetml/2009/9/ac" x14ac:dyDescent="${props.dyDescent}"/>`,
+  );
   const columns: string[] = [];
-  sheet.columns.forEach(({ width }, index) => {
-    if (width !== undefined) {
-      const col = index + 1;
-      columns.push(`<col min="${col}" max="${col}" width="${width}" customWidth="1"/>`);
-    }
-  });
+  for (const column of sheet.columns) {
+    const { number, width } = column;
+    const style = context.styles.indexOf(column.style, false);
+    const attrs =
+      axisAttrs(column) +
+      (width === undefined ? '' : ` width="${width}" customWidth="1"`) +
+      (style ? ` style="${style}"` : '');
+    if (attrs) columns.push(`<col min="${number}" max="${number}"${attrs}/>`);
+  }
   if (columns.length) xml.push('<cols>', columns.join(''), '</cols>');
   xml.push('<sheetData>');
   for (const row of sheet.allocatedRows()) {
@@ -87,7 +118,9 @@ export function worksheetXml(sheet: Worksheet, context: ExportContext): string {
       .map((cell) => (cell.master === cell ? cellXml(cell, context) : ''))
       .join('');
     const height = row.height === undefined ? '' : ` ht="${row.height}" customHeight="1"`;
-    if (cells || height) xml.push(`<row r="${row.number}"${height}>${cells}</row>`);
+    const style = context.styles.indexOf(row.style, false);
+    const attrs = height + axisAttrs(row) + (style ? ` s="${style}" customFormat="1"` : '');
+    if (cells || attrs) xml.push(`<row r="${row.number}"${attrs}>${cells}</row>`);
   }
   xml.push('</sheetData>');
   const merges = sheet.mergedRanges;

@@ -31,3 +31,4 @@ export {
 } from './xlsx/reader/budget.js';
 export type { ByteSink } from './platform/streams.js';
 export type { WorkbookView, CalculationProperties } from './xlsx/workbook-views.js';
+export type { WorksheetProperties } from './core/properties.js';

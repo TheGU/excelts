@@ -1,50 +1,178 @@
 import type { Worksheet } from './worksheet.js';
-import { columnLabel } from './address.js';
-import { checkText } from './value.js';
+import { columnLabel, MAX_ROWS } from './address.js';
+import { checkText, snapshotValue, type CellValue } from './value.js';
+import type { Cell } from './cell.js';
+import type { CellStyle } from './style.js';
+import { Axis } from './axis.js';
 
+type Header = string | readonly string[];
+type Visitor = (cell: Cell, rowNumber: number) => void;
 export interface ColumnDefinition {
   readonly key?: string | undefined;
-  readonly header?: string | undefined;
+  readonly header?: Header | undefined;
   readonly width?: number | undefined;
+  readonly hidden?: boolean;
+  readonly outlineLevel?: number;
+  readonly style?: CellStyle;
 }
 
-export class Column {
-  readonly key: string | undefined;
-  readonly header: string | undefined;
-  #width: number | undefined;
-
-  readonly #sheet: Worksheet;
-  get worksheet(): Worksheet {
-    return this.#sheet;
+function checkedHeader(value: Header | undefined): Header | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value === 'string') {
+    checkText(value);
+    return value;
   }
+  if (!Array.isArray(value) || value.length > MAX_ROWS)
+    throw new TypeError('Invalid column header');
+  const lines = Array.from(value);
+  for (const line of lines) checkText(line);
+  return Object.freeze(lines);
+}
+
+function checkKey(value: string | undefined): void {
+  if (value !== undefined && (typeof value !== 'string' || !value))
+    throw new RangeError('Invalid column key');
+}
+
+export class Column extends Axis {
+  #key: string | undefined;
+  #header: Header | undefined;
+  #width: number | undefined;
+  readonly #sheet: Worksheet;
+
   constructor(
     worksheet: Worksheet,
     readonly number: number,
-    definition: ColumnDefinition = {},
+    definition?: ColumnDefinition,
   ) {
+    super();
     this.#sheet = worksheet;
-    this.key = definition.key;
-    this.header = definition.header;
-    if (this.key !== undefined && (typeof this.key !== 'string' || !this.key)) {
-      throw new RangeError('Invalid column key');
+    if (definition) {
+      checkKey(definition.key);
+      this.#key = definition.key;
+      this.#header = checkedHeader(definition.header);
+      this.width = definition.width ?? 9;
+      this.hidden = definition.hidden ?? false;
+      this.outlineLevel = definition.outlineLevel ?? 0;
+      if (definition.style) this.style = definition.style;
     }
-    if (this.header !== undefined) checkText(this.header);
-    this.width = definition.width;
     Object.freeze(this);
   }
 
+  get worksheet(): Worksheet {
+    return this.#sheet;
+  }
   get letter(): string {
     return columnLabel(this.number);
   }
-
+  get key(): string | undefined {
+    return this.#key;
+  }
+  set key(key: string | undefined) {
+    checkKey(key);
+    this.worksheet.changeColumnKey(this, key);
+    this.#key = key;
+  }
+  get header(): Header | undefined {
+    return this.#header;
+  }
+  set header(value: Header | undefined) {
+    this.#header = checkedHeader(value);
+    this.applyHeader();
+  }
+  get headers(): readonly (string | undefined)[] {
+    return typeof this.#header === 'string' || this.#header === undefined
+      ? [this.#header]
+      : this.#header;
+  }
+  get headerCount(): number {
+    return this.headers.length;
+  }
+  /** @internal */
+  applyHeader(): void {
+    this.headers.forEach((text, i) => {
+      if (text !== undefined) this.worksheet.getCell(i + 1, this.number).value = text;
+    });
+  }
   get width(): number | undefined {
     return this.#width;
   }
-
   set width(value: number | undefined) {
-    if (value !== undefined && (!Number.isFinite(value) || value <= 0 || value > 255)) {
+    if (value !== undefined && (!Number.isFinite(value) || value <= 0 || value > 255))
       throw new RangeError('Column width must be greater than 0 and at most 255');
-    }
     this.#width = value;
+  }
+  get collapsed(): boolean {
+    return this.outlineLevel > 0 && this.outlineLevel >= this.worksheet.properties.outlineLevelCol;
+  }
+  get isCustomWidth(): boolean {
+    return this.width !== undefined && this.width !== 9;
+  }
+  get isDefault(): boolean {
+    return (
+      !this.isCustomWidth &&
+      !this.hidden &&
+      !this.outlineLevel &&
+      !Object.values(this.style).some(Boolean)
+    );
+  }
+  get defn(): ColumnDefinition {
+    return {
+      header: this.header,
+      key: this.key,
+      width: this.width,
+      style: this.style,
+      hidden: this.hidden,
+      outlineLevel: this.outlineLevel,
+    };
+  }
+  set defn(value: ColumnDefinition) {
+    const next = new Column(this.worksheet, this.number, value);
+    this.key = next.key;
+    this.width = next.width;
+    this.hidden = next.hidden;
+    this.outlineLevel = next.outlineLevel;
+    this.style = next.style;
+    this.header = next.header;
+  }
+  equivalentTo(other: Column): boolean {
+    return (
+      this.width === other.width &&
+      this.hidden === other.hidden &&
+      this.outlineLevel === other.outlineLevel &&
+      JSON.stringify(this.style) === JSON.stringify(other.style)
+    );
+  }
+  override toString(): string {
+    return JSON.stringify({ key: this.key, width: this.width, headers: this.headers });
+  }
+  protected visitExisting(visit: (cell: Cell) => void): void {
+    for (const row of this.worksheet.allocatedRows()) {
+      const cell = row.findCell(this.number);
+      if (cell) visit(cell);
+    }
+  }
+  eachCell(visit: Visitor): void;
+  eachCell(options: { includeEmpty?: boolean }, visit: Visitor): void;
+  eachCell(options: Visitor | { includeEmpty?: boolean }, callback?: Visitor): void {
+    const visit = typeof options === 'function' ? options : callback!;
+    this.worksheet.eachRow(typeof options === 'function' ? {} : options, (row, n) =>
+      visit(row.getCell(this.number), n),
+    );
+  }
+  get values(): (CellValue | undefined)[] {
+    const result: (CellValue | undefined)[] = [];
+    this.visitExisting((cell) => {
+      if (cell.value !== null) result[cell.row] = cell.value;
+    });
+    return result;
+  }
+  set values(values: readonly (CellValue | undefined)[]) {
+    const offset = Object.hasOwn(values, 0) ? 1 : 0;
+    if (values.length > MAX_ROWS + 1 - offset) throw new RangeError('Too many rows');
+    const pending = values.map((value) => (value === undefined ? undefined : snapshotValue(value)));
+    pending.forEach((value, i) => {
+      if (value !== undefined) this.worksheet.getCell(i + offset, this.number).value = value;
+    });
   }
 }

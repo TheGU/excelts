@@ -87,3 +87,28 @@ owner.calcProperties.fullCalcOnLoad = false;
 book.removeWorksheetEx(extra);
 // @ts-expect-error invalid sheet state
 extra.state = 'invisible';
+const grid = book.addWorksheet('Grid', {
+  properties: { outlineLevelRow: 2, defaultRowHeight: 18 },
+});
+grid.columns = [
+  {
+    key: 'person',
+    header: ['Group', 'Name'],
+    hidden: true,
+    outlineLevel: 1,
+    style: { font: { bold: true } },
+  },
+];
+const first = grid.getColumn(1);
+first.key = 'customer';
+first.header = ['Org', 'Customer'];
+first.values = [, 'A', 'B'];
+first.eachCell((cell, i) => {
+  if (i === 1) cell.numFmt = '@';
+});
+grid.getRow(3).hidden = true;
+grid.getRow(3).outlineLevel = 2;
+grid.getRow(3).font = { italic: true };
+grid.eachColumnKey((col, key) => {
+  if (key === 'customer') col.width = 24;
+});

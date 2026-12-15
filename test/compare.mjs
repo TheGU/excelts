@@ -233,3 +233,72 @@ for (const [writer, reader] of [
   });
 }
 console.log('ExcelJS document properties, workbook windows, cell ownership and tab states match');
+
+function outlined(Library) {
+  const book = new Library.Workbook();
+  const sheet = book.addWorksheet('Grid', {
+    properties: {
+      defaultRowHeight: 18,
+      defaultColWidth: 14,
+      outlineLevelRow: 2,
+      outlineLevelCol: 1,
+      tabColor: { argb: 'FF123456' },
+      outlineProperties: { summaryBelow: false, summaryRight: true },
+    },
+  });
+  sheet.columns = [
+    {
+      key: 'label',
+      header: ['Top', 'Bottom'],
+      width: 21,
+      hidden: true,
+      outlineLevel: 1,
+      style: { font: { bold: true } },
+    },
+    { key: 'score', width: 15 },
+  ];
+  const column = sheet.getColumn('label');
+  column.values = [, , 'replaced', , 'four'];
+  column.key = 'updated';
+  sheet.getRow(4).hidden = true;
+  sheet.getRow(4).outlineLevel = 1;
+  sheet.getRow(4).numFmt = '0.00%';
+  sheet.getCell('B4').value = 0.5;
+  return book;
+}
+function axes(sheet) {
+  const c = sheet.getColumn(1);
+  const row = sheet.getRow(4);
+  const visits = [];
+  c.eachCell((cell, i) => visits.push([i, cell.value]));
+  return [
+    c.hidden,
+    c.outlineLevel,
+    c.collapsed,
+    c.width,
+    c.isCustomWidth,
+    c.values,
+    visits,
+    row.hidden,
+    row.outlineLevel,
+    row.collapsed,
+    row.dimensions,
+    row.numFmt,
+    sheet.getCell('A1').font.bold,
+    sheet.getCell('B4').numFmt,
+    sheet.properties.tabColor.argb,
+    sheet.properties.defaultRowHeight,
+    sheet.properties.outlineLevelRow,
+  ];
+}
+const ourGrid = outlined(ExcelTS),
+  theirGrid = outlined(ExcelJS);
+assert.deepEqual(axes(ourGrid.getWorksheet()), axes(theirGrid.getWorksheet()));
+for (const [source, Destination] of [
+  [ourGrid, ExcelJS],
+  [theirGrid, ExcelTS],
+]) {
+  const result = await new Destination.Workbook().xlsx.load(await source.xlsx.writeBuffer());
+  assert.deepEqual(axes(result.getWorksheet()), axes(theirGrid.getWorksheet()));
+}
+console.log('ExcelJS outlines, inherited styles, column iteration and multi-row headers match');

@@ -1,3 +1,5 @@
+import { Axis, inheritedStyle } from './axis.js';
+import { defaultStyle } from './style.js';
 import type { Worksheet } from './worksheet.js';
 import type { Range } from './range.js';
 import { checkColumn, columnNumber, MAX_COLUMNS } from './address.js';
@@ -8,7 +10,23 @@ export type RowValues =
 
 type CellVisitor = (cell: Cell, column: number) => void;
 
-export class Row {
+export class Row extends Axis {
+  get collapsed(): boolean {
+    return this.outlineLevel > 0 && this.outlineLevel >= this.worksheet.properties.outlineLevelRow;
+  }
+  get dimensions(): { min: number; max: number } | null {
+    let min = Infinity,
+      max = 0;
+    for (const [n, cell] of this.#cells)
+      if (cell.value !== null) {
+        min = Math.min(min, n);
+        max = Math.max(max, n);
+      }
+    return max ? { min, max } : null;
+  }
+  protected visitExisting(visit: (cell: Cell) => void): void {
+    for (const cell of this.#cells.values()) visit(cell);
+  }
   #height: number | undefined;
   get height(): number | undefined {
     return this.#height;
@@ -34,6 +52,7 @@ export class Row {
     values?: RowValues,
     merges?: ReadonlyMap<Range, Cell>,
   ) {
+    super();
     this.#sheet = worksheet;
     this.#keys = keys;
     this.#merges = merges;
@@ -48,6 +67,8 @@ export class Row {
     let cell = this.#cells.get(col);
     if (!cell) {
       cell = new Cell(this.worksheet, this.number, col);
+      const style = inheritedStyle(this.style, this.worksheet.existingColumn(col)?.style);
+      if (style !== defaultStyle) cell.style = style;
       if (this.#merges?.size) {
         for (const [range, anchor] of this.#merges) {
           if (range.contains(this.number, col)) {
@@ -75,7 +96,9 @@ export class Row {
           throw new Error('Unmerge cells before replacing this row');
       }
     }
-    const replacement = new Row(this.worksheet, this.number, this.#keys, values);
+    const replacement = new Row(this.worksheet, this.number, this.#keys);
+    if (this.style !== defaultStyle) replacement.style = this.style;
+    replacement.#initialize(values);
     this.#cells = replacement.#cells;
   }
 

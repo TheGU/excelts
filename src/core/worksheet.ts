@@ -1,3 +1,4 @@
+import { sheetProperties, type WorksheetProperties } from './properties.js';
 import type { Workbook } from '../workbook.js';
 import { normalizeViews, type FrozenView } from './views.js';
 import { Range } from './range.js';
@@ -10,6 +11,7 @@ export type WorksheetState = 'visible' | 'hidden' | 'veryHidden';
 type RowVisitor = (row: Row, number: number) => void;
 
 export class Worksheet {
+  readonly properties: WorksheetProperties;
   readonly #merges = new Map<Range, Cell>();
   readonly #rows = new Map<number, Row>();
   readonly #keys = new Map<string, number>();
@@ -32,7 +34,9 @@ export class Worksheet {
     workbook: Workbook,
     readonly id: number,
     name: string,
+    properties?: Partial<WorksheetProperties>,
   ) {
+    this.properties = sheetProperties(properties);
     this.#book = workbook;
     this.#name = Worksheet.#checkedName(name);
     Object.freeze(this);
@@ -110,9 +114,36 @@ export class Worksheet {
     this.#columns = columns;
     this.#keys.clear();
     for (const [key, col] of keys) this.#keys.set(key, col);
-    columns.forEach(({ header }, index) => {
-      if (header !== undefined) this.getCell(1, index + 1).value = header;
-    });
+    for (const column of columns) column.applyHeader();
+  }
+  /** @internal */
+  existingColumn(n: number): Column | undefined {
+    return this.#columns[n - 1];
+  }
+
+  getColumnKey(key: string): Column | undefined {
+    const n = this.#keys.get(key);
+    return n === undefined ? undefined : this.#columns[n - 1];
+  }
+  setColumnKey(key: string, column: Column): void {
+    if (!key || typeof key !== 'string' || this.existingColumn(column.number) !== column)
+      throw new RangeError('Invalid column key or owner');
+    const existing = this.getColumnKey(key);
+    if (existing && existing !== column) throw new RangeError('Duplicate column key');
+    this.#keys.set(key, column.number);
+  }
+  deleteColumnKey(key: string): void {
+    this.#keys.delete(key);
+  }
+  eachColumnKey(visit: (column: Column, key: string) => void): void {
+    for (const [key, n] of [...this.#keys]) visit(this.#columns[n - 1]!, key);
+  }
+  /** @internal */
+  changeColumnKey(column: Column, key: string | undefined): void {
+    if (this.existingColumn(column.number) !== column) throw new RangeError('Detached column');
+    if (key !== undefined) this.setColumnKey(key, column);
+    if (column.key !== undefined && column.key !== key && this.getColumnKey(column.key) === column)
+      this.deleteColumnKey(column.key);
   }
 
   /** @internal */
