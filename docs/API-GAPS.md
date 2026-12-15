@@ -2,7 +2,7 @@
 
 Generated from ExcelJS 4.4.0 and the built ExcelTS declarations. This report compares exported names and public member names, including inherited interface members. Overloads, parameter types, enum values, type aliases, runtime exports and behavior require separate checks. An absent type may have a partial inline equivalent. See [workflow coverage](FEATURES.md).
 
-Of 132 upstream exported names including nested namespaces, 29 are absent by name. Another 7 declarations have missing members.
+Of 132 upstream exported names including nested namespaces, 29 are absent by name. Another 6 declarations have missing members.
 
 ## Missing exported names
 
@@ -44,7 +44,6 @@ Of 132 upstream exported names including nested namespaces, 29 are absent by nam
 - **Row** — `commit`, `destroy`, `model`
 - **Workbook** — `clearThemes`, `model`
 - **Worksheet** — `commit`, `model`
-- **XlsxReadOptions** — `ignoreNodes`
 
 ## Reproduce
 

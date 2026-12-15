@@ -3,7 +3,7 @@ import { type Budget, invalid, XlsxReadError } from './budget.js';
 import type { XmlNode } from './node.js';
 import { officeRels } from '../xml.js';
 
-type OnClose = (node: XmlNode, parent: XmlNode | undefined) => boolean;
+type OnClose = (node: XmlNode, parent: XmlNode, section: XmlNode) => boolean;
 
 // A consumer can discard completed cell, row and shared string subtrees immediately.
 export function parseXml(bytes: Uint8Array, budget: Budget, consume?: OnClose): XmlNode {
@@ -59,7 +59,8 @@ export function parseXml(bytes: Uint8Array, budget: Budget, consume?: OnClose): 
     const node = stack.pop()!;
     const parent = stack.at(-1);
     if (!parent) root = node;
-    else if (!consume?.(node, parent)) parent.children.push(node);
+    // The direct child of the part root identifies the section even for nested records.
+    else if (!consume?.(node, parent, stack[1] ?? node)) parent.children.push(node);
   };
   const decoder = new TextDecoder('utf-8', { fatal: true });
   try {

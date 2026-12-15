@@ -47,6 +47,18 @@
       (await new ExcelTS.Workbook().xlsx.load(simple)).getWorksheet().getCell('A2').value !== '李'
     )
       throw new Error('Write options');
+    const selective = (
+      await new ExcelTS.Workbook().xlsx.load(simple, {
+        ignoreNodes: ['drawing', 'tableParts', 'conditionalFormatting'],
+      })
+    ).getWorksheet();
+    if (
+      selective.getImages().length ||
+      selective.getTables().length ||
+      selective.conditionalFormattings.length ||
+      selective.getCell('A2').value !== '李'
+    )
+      throw new Error('Selective import');
     const csv = await copy.csv.writeBuffer();
     const data = await new ExcelTS.Workbook().csv.read(
       (async function* () {

@@ -138,6 +138,7 @@ export class VisualReader {
     if (!entries.length || entries.length !== extList.children.length) invalid('UNSUPPORTED');
     for (const ext of entries) {
       if (ext.attrs.uri !== extensionUri) invalid('UNSUPPORTED');
+      if (budget.ignores('conditionalFormatting')) continue;
       const formats = foreign(ext, x14, 'conditionalFormattings') ?? invalid();
       for (const group of children(formats, 'conditionalFormatting')) {
         const ref = foreign(group, xm, 'sqref')?.text.trim() ?? invalid();

@@ -284,3 +284,9 @@ const writeOptions: import('excelts').XlsxWriteOptions = {
 void book.xlsx.writeBuffer(writeOptions);
 // @ts-expect-error Unsupported ZIP compression method.
 void book.xlsx.writeFile('out.xlsx', { zip: { compression: 'BZIP2' } });
+const selective: import('excelts').XlsxReadOptions = {
+  ignoreNodes: ['dataValidations', 'sheetViews'],
+};
+void book.xlsx.load(new Uint8Array(), selective);
+// @ts-expect-error ignoreNodes requires a list.
+void book.xlsx.readFile('in.xlsx', { ignoreNodes: 'drawing' });

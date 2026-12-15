@@ -64,6 +64,8 @@ with TemporaryDirectory() as directory:
             const csvBook = new Workbook();
             await csvBook.csv.readFile(process.argv[6], {map:value=>value});
             await csvBook.csv.writeFile(process.argv[7]);
+            const selective = await new Workbook().xlsx.readFile(process.argv[4], {ignoreNodes:['autoFilter','dataValidations','tableParts','hyperlinks']});
+            if(selective.getWorksheet().autoFilter || selective.getWorksheet().getCell('D5').dataValidation || selective.getWorksheet().getCell('A2').value!=='Example' || selective.getWorksheet('Archive').getTables().length) throw new Error('Selective import');
             const incoming = await new Workbook().xlsx.readFile(process.argv[4]);
             incoming.getWorksheet().getCell('B2').value = 'edited';
             if(incoming.getWorksheet().getCell('B2').note!=='From Python')throw new Error('Imported note');

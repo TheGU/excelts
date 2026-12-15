@@ -139,7 +139,8 @@ export function readSheet(pkg: Package, path: string, sheet: Worksheet, context:
     'image',
   ]);
   let previous = 0;
-  const root = pkg.read(path, 'worksheet', (node, parent) => {
+  const skipData = budget.ignores('sheetData');
+  const root = pkg.read(path, 'worksheet', (node, parent, section) => {
     if (
       node.name === 'cfRule' &&
       parent?.name === 'conditionalFormatting' &&
@@ -147,14 +148,28 @@ export function readSheet(pkg: Package, path: string, sheet: Worksheet, context:
       (node.uri === spreadsheet || node.uri === x14)
     )
       budget.take('maxConditionalRules');
-    if (node.uri !== spreadsheet || parent?.uri !== spreadsheet) return false;
+    if (node.uri === spreadsheet && parent.uri === spreadsheet) {
+      if (node.name === 'c' && parent.name === 'row') budget.take('maxCells');
+      if (node.name === 'row' && parent.name === 'sheetData') budget.take('maxRows');
+    }
+    if (section.uri === spreadsheet && budget.ignores(section.name)) {
+      // Keep the required sheetData shell and check linked drawing references below.
+      if (section.name === 'sheetData') return node !== section;
+      if (
+        section.name === 'conditionalFormatting' ||
+        (sections.has(section.name) &&
+          section.name !== 'drawing' &&
+          section.name !== 'legacyDrawing')
+      )
+        return true;
+    }
+    if (node.uri !== spreadsheet || parent.uri !== spreadsheet) return false;
+    if (node.name === 'extLst' && parent.name === 'cfRule' && budget.ignores('extLst')) return true;
     if (node.name === 'cols' && parent.name === 'worksheet') {
       if (previous) invalid();
       readColumns(node, sheet, context);
     }
-    if (node.name === 'c' && parent.name === 'row') budget.take('maxCells');
     if (node.name !== 'row' || parent.name !== 'sheetData') return false;
-    budget.take('maxRows');
     const n = node.attrs.r === undefined ? previous + 1 : index(node.attrs.r);
     if (n <= previous) invalid();
     previous = n;
@@ -211,7 +226,7 @@ export function readSheet(pkg: Package, path: string, sheet: Worksheet, context:
   const header = child(root, 'headerFooter');
   if (header) sheet.headerFooter = readHeaderFooter(header);
   const links = child(root, 'hyperlinks');
-  if (links)
+  if (links && !skipData)
     for (const { attrs } of children(links, 'hyperlink')) {
       const ref = attrs.ref ?? invalid();
       const rel = rels.get(attrs['r:id'] ?? invalid('UNSUPPORTED'));
@@ -246,7 +261,12 @@ export function readSheet(pkg: Package, path: string, sheet: Worksheet, context:
       invalid('PACKAGE');
     const drawingRoot = pkg.drawing(drawingPath);
     const drawingRels = pkg.relationships(drawingPath, ['image', 'hyperlink']);
-    sheet.loadImages(readDrawing(sheet, drawingRoot, drawingRels, context.imageIds), background);
+    sheet.loadImages(
+      budget.ignores('drawing')
+        ? []
+        : readDrawing(sheet, drawingRoot, drawingRels, context.imageIds),
+      background,
+    );
   } else if (background !== undefined) sheet.loadImages([], background);
   const comments = single(rels, 'comments');
   const legacy = child(root, 'legacyDrawing');
@@ -265,7 +285,8 @@ export function readSheet(pkg: Package, path: string, sheet: Worksheet, context:
       if (node.name === 'comment') budget.take('maxNotes');
       return false;
     });
-    readNotes(sheet, records, drawing ? pkg.noteDrawing(drawing) : undefined);
+    const shapes = drawing ? pkg.noteDrawing(drawing) : undefined;
+    if (!skipData) readNotes(sheet, records, shapes);
   }
   const parts = child(root, 'tableParts');
   if (parts) {

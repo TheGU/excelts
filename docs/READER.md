@@ -1,6 +1,6 @@
 # XLSX reader design
 
-**Buffered document reader.** Input is copied into memory. File methods use Node streams. ZIP extraction needs native Web Streams and raw deflate support. The packed consumer runs on supported Node versions and in a browser-like VM and in an optional headless Chromium test. Real browser testing remains open.
+**Buffered document reader.** Input is copied into memory. File methods use Node streams. ZIP extraction needs native Web Streams and raw deflate support. The packed consumer runs on supported Node versions and in a browser-like VM and in an optional headless Chromium test. Broader browser coverage remains open.
 
 ## Preservation and errors
 
@@ -66,3 +66,11 @@ The isolated npm audit reported no known advisories for the candidates on the te
 ## Embedded pictures
 
 PNG, GIF and JPEG data in xl/media are treated as opaque bytes. The reader checks the declared content type and enforces `maxImages`, `maxImageBytes` and `maxImageAnchors` alongside archive and XML limits. It does not decode pixels or validate image contents. Only internal image relationships are supported. Imported bytes are never interpreted as local filenames. See [placement limits](COMPATIBILITY.md#images).
+
+## Selective worksheet import
+
+`ignoreNodes` accepts a list of exact, case-sensitive top-level worksheet section names. The list is snapshotted for each load, read or readFile. Unrecognized names have no effect. It covers sheetPr, dimension, sheetViews, sheetFormatPr, cols, sheetData, autoFilter, mergeCells, rowBreaks, hyperlinks, pageMargins, dataValidations, pageSetup, headerFooter, printOptions, picture, drawing, sheetProtection, tableParts, conditionalFormatting and extLst. Ignoring a section removes it from subsequent exports. Save to a new file.
+
+Ignoring sheetData skips cell values, row properties and attached notes and links. Other sections such as merges, table definitions and workbook names are independent. Ignoring drawing or picture skips placement while workbook media remains available. Ignoring conditionalFormatting drops both standard and extended rules. ExcelJS 4.4.0 can retain extended rules in this case. Ignoring only extLst keeps standard fallback rules. Ignoring autoFilter also skips matching the redundant filter name used by openpyxl.
+
+The [selection checks](../test/ignore-nodes.test.mjs) exercise whole operations and rollback. The parser still validates the XML structure and counts physical rows, cells, rules and XML resources. Package, relationship, media and shared string processing still runs. Excluded data bypasses semantic decoding and the associated model allocation limits. Selection is not a security boundary.

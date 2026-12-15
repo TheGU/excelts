@@ -33,6 +33,7 @@ export type XlsxReadLimits = Readonly<typeof defaults>;
 export interface XlsxReadOptions {
   limits?: Partial<XlsxReadLimits>;
   signal?: AbortSignal;
+  ignoreNodes?: readonly string[];
 }
 
 export type XlsxErrorCode =
@@ -57,7 +58,16 @@ export class Budget {
   readonly #end: number;
   readonly #used = new Map<keyof XlsxReadLimits, number>();
 
-  constructor({ limits, signal }: XlsxReadOptions = {}) {
+  readonly #ignored: ReadonlySet<string>;
+
+  ignores(name: string): boolean {
+    return this.#ignored.has(name);
+  }
+
+  constructor({ limits, signal, ignoreNodes = [] }: XlsxReadOptions = {}) {
+    if (!Array.isArray(ignoreNodes) || ignoreNodes.some((name) => typeof name !== 'string'))
+      throw new RangeError('Expected worksheet section names');
+    this.#ignored = new Set(ignoreNodes);
     const settings = { ...defaults, ...limits };
     for (const [key, value] of Object.entries(settings)) {
       if (!Object.hasOwn(defaults, key) || !Number.isSafeInteger(value) || value < 1)

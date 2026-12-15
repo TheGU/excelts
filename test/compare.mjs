@@ -860,3 +860,35 @@ console.log('ExcelJS images, worksheet backgrounds, fractional anchors and links
   }
   console.log('ExcelJS reads inline text, rich runs, dates and links with both compression modes');
 }
+
+{
+  const b = new ExcelJS.Workbook();
+  const s = b.addWorksheet('Selective');
+  s.getCell('A1').value = { text: 'Go', hyperlink: 'https://example.org/' };
+  s.getCell('A2').value = 'Visible';
+  s.getCell('B1').dataValidation = { type: 'list', formulae: ['"A,B"'] };
+  s.mergeCells('C1:D1');
+  s.getColumn(1).width = 30;
+  const bytes = await b.xlsx.writeBuffer();
+  for (const ignoreNodes of [
+    ['mergeCells', 'cols', 'hyperlinks', 'dataValidations'],
+    ['sheetData', 'mergeCells'],
+    ['row'],
+  ]) {
+    const summary = async (Book) => {
+      const sheet = (await new Book().xlsx.load(bytes, { ignoreNodes })).getWorksheet(1);
+      return [
+        sheet.rowCount,
+        sheet.getColumn(1).width,
+        sheet.getCell('A1').value,
+        sheet.getCell('A2').value,
+        sheet.getCell('B1').dataValidation?.type,
+        sheet.getCell('D1').isMerged,
+      ];
+    };
+    assert.deepEqual(await summary(Workbook), await summary(ExcelJS.Workbook));
+  }
+  console.log(
+    'ExcelJS worksheet section selection matches for data, merges, columns, links and validations',
+  );
+}
