@@ -953,3 +953,26 @@ console.log('ExcelJS images, worksheet backgrounds, fractional anchors and links
   assert.deepEqual(dimensions(Workbook), dimensions(ExcelJS.Workbook));
   console.log('ExcelJS range expansion, sheet names and containment match');
 }
+
+{
+  const inspect = (Book) => {
+    const b = new Book();
+    const s = b.addWorksheet('Data');
+    const names = b.definedNames;
+    const m = names.getMatrix('Area');
+    const missing = m.findCell('Data!B2');
+    m.addCell('Data!C3');
+    m.getCell('Data!B2');
+    m.getCellAt('Data', 3, 2);
+    m.addCell('Data!C2');
+    return [
+      missing,
+      s.rowCount,
+      { ...m.findCell('Data!B2') },
+      m.map((c) => c.address),
+      names.getRanges('Alias', m),
+    ];
+  };
+  assert.deepEqual(inspect(Workbook), inspect(ExcelJS.Workbook));
+  console.log('ExcelJS named matrix point access, iteration and ranges match');
+}

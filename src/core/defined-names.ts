@@ -1,3 +1,4 @@
+import { CellMatrix } from './cell-matrix.js';
 import { spliceRange } from './splice.js';
 import { columnLabel } from './address.js';
 import { Range } from './range.js';
@@ -180,7 +181,23 @@ export class DefinedNames {
       if (entries.some((e) => e.sheet === sheet && e.range.intersects(range))) names.push(name);
     return names;
   }
-  getRanges(name: string): DefinedNamesRanges {
+  readonly #matrices = new Map<string, CellMatrix>();
+  getMatrix(name: string): CellMatrix {
+    checkName(name);
+    let matrix = this.#matrices.get(name);
+    if (!matrix) {
+      matrix = new CellMatrix(
+        this,
+        name,
+        (input) => this.#resolve(input),
+        () => this.#entries.get(name) ?? [],
+      );
+      this.#matrices.set(name, matrix);
+    }
+    return matrix;
+  }
+  getRanges(name: string, matrix?: CellMatrix): DefinedNamesRanges {
+    if (matrix) return { name, ranges: matrix.ranges() };
     const ranges = (this.#entries.get(name) ?? []).map(
       ({ sheet, range }) => label(sheet.name) + '!' + range.$shortRange,
     );

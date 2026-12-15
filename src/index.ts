@@ -130,3 +130,5 @@ export type {
 } from './core/image.js';
 
 export type { JSZipGeneratorOptions, XlsxWriteOptions } from './xlsx/write-options.js';
+
+export type { CellMatrix, MatrixAddress } from './core/cell-matrix.js';

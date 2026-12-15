@@ -59,6 +59,9 @@
       selective.getCell('A2').value !== '李'
     )
       throw new Error('Selective import');
+    const area = copy.definedNames.getMatrix('Report');
+    area.getCellAt(loaded.name, 2, 1);
+    if (area.map((cell) => cell.address)[0] !== 'A2') throw new Error('Name matrix');
     const extent = loaded.dimensions;
     extent.decode('B2:D4');
     extent.expandToAddress('E6');

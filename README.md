@@ -93,6 +93,7 @@ sheet.fillFormula('E2:E4', 'C2:C4*2', [10, 12, 14], 'array');
 sheet.getCell('D2').value = { text: 'Project', hyperlink: 'https://github.com/TheGU/excelts' };
 ```
 
+- Use `workbook.definedNames.getMatrix('Totals').findCell('Orders!C3')` to look up a named address without creating it. Use `getCell` on the matrix to add the address.
 - Use `const area = sheet.dimensions` to get an [editable range snapshot](docs/COMPATIBILITY.md#editable-dimensions). Calling `area.expandToAddress('F12')` changes only that snapshot.
 - Assign complete style objects or replace individual properties. Stored styles are immutable. Supported options include fonts, borders, patterns, gradients, alignment, number formats and cell protection flags. Custom theme and palette definitions can be lost. See [style coverage](docs/COMPATIBILITY.md#extended-styles).
 - Dates use the UTC instant. Set `book.properties.date1904 = true` for a 1904 workbook. In the 1900 system, February 28 maps to 59 and March 1 maps to 61. Use a numeric value of 60 with a date format for Excel’s fictitious leap day.

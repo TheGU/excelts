@@ -1,0 +1,92 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Workbook } from 'excelts';
+
+test('matrix lookups and edits share the live defined name without allocating worksheet cells', async () => {
+  const b = new Workbook(),
+    s = b.addWorksheet('Data'),
+    names = b.definedNames,
+    m = names.getMatrix('Area');
+  assert.equal(names.getMatrix('Area'), m);
+  assert.deepEqual(names.model, []);
+  assert.equal(m.findCell('Data!B2'), undefined);
+  assert.deepEqual(m.getCell('Data!B2'), {
+    sheetName: 'Data',
+    address: 'B2',
+    row: 2,
+    col: 2,
+    $col$row: '$B$2',
+  });
+  m.addCell('Data!C2');
+  m.addCellEx({ sheetName: 'Data', row: 3, col: 2 });
+  m.getCellAt('Data', 3, 3);
+  assert.deepEqual(names.getRanges('Alias', m), { name: 'Alias', ranges: ['Data!$B$2:$C$3'] });
+  assert.equal(s.rowCount, 0);
+  assert.deepEqual(
+    m.map((c) => c.address),
+    ['B2', 'C2', 'B3', 'C3'],
+  );
+  m.removeCellEx({ sheetName: 'Data', row: 2, col: 2 });
+  assert.equal(m.findCellAt('Data', 2, 2), undefined);
+  assert.equal(m.findCellEx('Data!B2', true).address, 'B2');
+  assert.equal(m.getCellEx('Data!B2').address, 'B2');
+  const copy = await new Workbook().xlsx.load(await b.xlsx.writeBuffer());
+  assert.deepEqual(
+    copy.definedNames.getMatrix('Area').map((c) => c.address),
+    ['B2', 'C2', 'B3', 'C3'],
+  );
+});
+test('named matrix tracks splices, deletion and sheet identity and supports sparse sheet helpers', () => {
+  const b = new Workbook(),
+    s = b.addWorksheet('Data'),
+    m = b.definedNames.getMatrix('Rows');
+  m.addCell('Data!D4');
+  s.spliceRows(2, 0, ['new']);
+  s.name = "O'Brien";
+  const address = { sheetName: s.name, row: 5, col: 4 };
+  const grid = m.findSheet(address, false);
+  const row = m.findSheetRow(grid, address, false);
+  assert.equal(row[4].address, 'D5');
+  assert.equal(m.findRowCell(row, address, false).address, 'D5');
+  assert.equal(m.findCell("'O''Brien'!D5").address, 'D5');
+  b.removeWorksheet(s.id);
+  b.addWorksheet(s.name);
+  assert.equal(m.findCellAt(s.name, 5, 4), undefined);
+  assert.throws(() => m.getCell('Missing!A1'), RangeError);
+  assert.throws(() => m.getCell('A1'), RangeError);
+});
+test('large named areas stay sparse and point edits preserve neighboring addresses', () => {
+  const b = new Workbook(),
+    s = b.addWorksheet('Sheet');
+  b.definedNames.add('Sheet!A1:B1048576', 'Large');
+  const m = b.definedNames.getMatrix('Large');
+  assert.equal(m.findCellAt('Sheet', 1048576, 2).address, 'B1048576');
+  m.removeCellEx('Sheet!A500');
+  assert.equal(m.findCell('Sheet!A500'), undefined);
+  assert.equal(m.findCell('Sheet!A501').row, 501);
+  assert.equal(s.rowCount, 0);
+  assert.throws(() => m.getCell('Sheet!A0'), RangeError);
+  assert.throws(() => m.getCell('Sheet!A1:A5'), RangeError);
+  assert.equal(m.findCellAt('Sheet', 1, 1).address, 'A1');
+});
+
+test('low-level sparse views support one-based queries and deliberate creation', () => {
+  const b = new Workbook(),
+    s = b.addWorksheet('Data'),
+    m = b.definedNames.getMatrix('View');
+  const p = { sheetName: 'Data', row: 4, col: 3 };
+  assert.equal(m.findSheet(p, false), undefined);
+  const sheet = m.findSheet(p, true);
+  assert.equal(m.findSheetRow(sheet, p, false), undefined);
+  const row = m.findSheetRow(sheet, p, true);
+  assert.equal(m.findRowCell(row, p, false), undefined);
+  assert.equal(m.findRowCell(row, p, true).address, 'C4');
+  assert.equal(m.findCell('Data!C4').address, 'C4');
+  assert.equal(s.rowCount, 0);
+  b.definedNames.add('Data!A1:A1048576', 'View');
+  const large = m.findSheet(p, false);
+  assert.equal(large[1048576][1].address, 'A1048576');
+  assert.equal(large[1048576][2], undefined);
+  assert.equal(large[4][3].address, 'C4');
+  assert.equal(s.rowCount, 0);
+});

@@ -331,3 +331,9 @@ extent.sheetName = 'New';
 extent.decode(extent);
 // @ts-expect-error A single numeric coordinate is incomplete.
 extent.decode(1);
+const matrix: import('excelts').CellMatrix = book.definedNames.getMatrix('Items');
+const targetCell = matrix.getCellAt('Users', 1, 2);
+matrix.removeCellEx(targetCell);
+matrix.findCellEx({ sheetName: 'Users', row: 1, col: 3 }, true);
+matrix.map((addr) => addr.$col$row);
+book.definedNames.getRanges('Alias', matrix);
