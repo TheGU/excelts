@@ -1,3 +1,4 @@
+import { readProtection } from '../protection.js';
 import { x14 } from '../visual-rules.js';
 import { readConditionals } from '../conditional-formatting.js';
 import { readColor } from '../color.js';
@@ -99,6 +100,7 @@ function readColumns(node: XmlNode, sheet: Worksheet, context: Context): void {
 
 const sections = new Set([
   'sheetPr',
+  'sheetProtection',
   'dimension',
   'sheetViews',
   'sheetFormatPr',
@@ -171,6 +173,8 @@ export function readSheet(pkg: Package, path: string, sheet: Worksheet, context:
   const data = child(root, 'sheetData');
   if (!data || data.children.length) invalid();
   readProperties(root, sheet);
+  const protection = child(root, 'sheetProtection');
+  if (protection) sheet.loadProtection(readProtection(protection));
   sheet.pageSetup = readPage(root);
   const breaks = child(root, 'rowBreaks');
   if (breaks) for (const brk of readBreaks(breaks)) sheet.rowBreaks.push(brk);

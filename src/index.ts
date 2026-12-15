@@ -89,3 +89,5 @@ export type {
   CfvoTypes,
   IconSetTypes,
 } from './core/visual-rules.js';
+
+export type { WorksheetProtection, SheetProtection } from './core/protection.js';

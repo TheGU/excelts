@@ -1,3 +1,4 @@
+import { protectionXml } from './protection.js';
 import { conditionalXml } from './conditional-formatting.js';
 import { colorXml } from './color.js';
 import { formulaGroups, formulaXml } from './formulas.js';
@@ -125,7 +126,7 @@ export function worksheetXml(sheet: Worksheet, context: ExportContext): string {
     const attrs = height + axisAttrs(row) + (style ? ` s="${style}" customFormat="1"` : '');
     if (cells || attrs) xml.push(`<row r="${row.number}"${attrs}>${cells}</row>`);
   }
-  xml.push('</sheetData>');
+  xml.push('</sheetData>', protectionXml(sheet.sheetProtection));
   if (sheet.autoFilter) xml.push(`<autoFilter ref="${filterRange(sheet.autoFilter)}"/>`);
   const merges = sheet.mergedRanges;
   if (merges.length) {

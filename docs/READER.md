@@ -1,6 +1,6 @@
 # XLSX reader design
 
-**Buffered document reader.** Input is copied into memory. File methods use Node streams. ZIP extraction needs native Web Streams and raw deflate support. The packed consumer runs on supported Node versions and in a browser-like VM. Real browser testing remains open.
+**Buffered document reader.** Input is copied into memory. File methods use Node streams. ZIP extraction needs native Web Streams and raw deflate support. The packed consumer runs on supported Node versions and in a browser-like VM and in an optional headless Chromium test. Real browser testing remains open.
 
 ## Preservation and errors
 

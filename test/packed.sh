@@ -27,11 +27,13 @@ sheet.mergeCells('A2:C2');
 sheet.fillFormula('F2:G3','A1*2',[0,2,4,6]);
 sheet.views = [{state:'frozen',ySplit:1}];
 sheet.addConditionalFormatting({ref:'A1:A3',rules:[{type:'iconSet',iconSet:'3Stars'},{type:'dataBar',gradient:false}]});
+await sheet.protect('Synthetic',{spinCount:5,sort:true});
 const bytes = await book.xlsx.writeBuffer();
 assert.deepEqual([...bytes.slice(0,4)], [80,75,3,4]);
 const reloaded = await new Workbook().xlsx.load(bytes);
 assert.equal(reloaded.getWorksheet().conditionalFormattings[0].rules[0].iconSet,'3Stars');
 assert.equal(reloaded.getWorksheet().conditionalFormattings[0].rules[1].gradient,false);
+assert.equal(reloaded.getWorksheet().sheetProtection.sort,true);
 assert.equal(reloaded.getWorksheet().getCell('E1').result,0);
 assert.equal(reloaded.getWorksheet().getCell('A1').border.bottom.color.theme,1);
 assert.equal(reloaded.getWorksheet().getCell('G3').formula,'B2*2');
@@ -52,14 +54,16 @@ node --input-type=module <<'JS'
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
-const browser = {TextEncoder, TextDecoder, URL, performance, ReadableStream, WritableStream, TransformStream, DecompressionStream, CompressionStream, AbortController, AbortSignal, Blob, crypto, setTimeout, clearTimeout, queueMicrotask};
+const browser = {atob,btoa,TextEncoder, TextDecoder, URL, performance, ReadableStream, WritableStream, TransformStream, DecompressionStream, CompressionStream, AbortController, AbortSignal, Blob, crypto, setTimeout, clearTimeout, queueMicrotask};
 runInNewContext(readFileSync('browser.js', 'utf8'), browser);
 const book = new browser.ExcelTS.Workbook();
 book.addWorksheet().addRow(['browser',{text:'web',hyperlink:'https://example.org'}]);
 book.getWorksheet().getCell('A1').alignment={textRotation:-45};
 book.getWorksheet().addConditionalFormatting({ref:'A1:B2',rules:[{type:'expression',formulae:['A1>0'],style:{font:{bold:true}}}]});
 assert.deepEqual([...(await book.xlsx.writeBuffer()).slice(0,4)], [80,75,3,4]);
+await book.getWorksheet().protect('Synthetic',{spinCount:5});
 await book.xlsx.load(await book.xlsx.writeBuffer());
+assert.equal(book.getWorksheet().sheetProtection.spinCount,5);
 assert.equal(book.getWorksheet().getCell('A1').value, 'browser');
 assert.equal(book.getWorksheet().conditionalFormattings[0].rules[0].style.font.bold,true);
 assert.equal(book.getWorksheet().getCell('A1').alignment.textRotation,-45);
@@ -71,3 +75,9 @@ assert.equal(imported.getCell('B2').value,true);
 await assert.rejects(book.csv.readFile('unused.csv'), /requires Node/);
 console.log('Browser bundle passed without Node globals');
 JS
+
+# Optional real browser check with a fresh profile and only local test assets.
+if [ -n "${EXCELTS_CHROMIUM:-}" ]; then
+  cp "$root/test/browser.html" .
+  python3 "$root/test/browser.py"
+fi

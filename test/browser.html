@@ -1,0 +1,39 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>ExcelTS packed browser check</title>
+<output id="result">Pending</output>
+<script src="browser.js"></script>
+<script type="module">
+  const status = document.getElementById('result');
+  try {
+    const book = new ExcelTS.Workbook();
+    const sheet = book.addWorksheet('Browser');
+    sheet.addRows([
+      ['id', 'amount'],
+      ['李', 10],
+      ['Ada', 20],
+    ]);
+    sheet.fillFormula('C2:C3', 'B2*2', [20, 40]);
+    sheet.getCell('B2').alignment = { textRotation: -45 };
+    sheet.addConditionalFormatting({ ref: 'B2:B3', rules: [{ type: 'dataBar', gradient: false }] });
+    await sheet.protect('Synthetic', { spinCount: 5, sort: true });
+    const copy = await new ExcelTS.Workbook().xlsx.load(await book.xlsx.writeBuffer());
+    const loaded = copy.getWorksheet();
+    if (loaded.getCell('A2').value !== '李' || loaded.getCell('C3').formula !== 'B3*2')
+      throw new Error('Cells');
+    if (loaded.getCell('B2').alignment.textRotation !== -45) throw new Error('Style');
+    if (loaded.conditionalFormattings[0].rules[0].gradient !== false) throw new Error('Bars');
+    if (!loaded.sheetProtection.sort || loaded.sheetProtection.spinCount !== 5)
+      throw new Error('Protection');
+    const csv = await copy.csv.writeBuffer();
+    const data = await new ExcelTS.Workbook().csv.read(
+      (async function* () {
+        yield csv;
+      })(),
+    );
+    if (data.getCell('C3').value !== 40) throw new Error('CSV');
+    status.textContent = 'Passed';
+  } catch (error) {
+    status.textContent = 'Failed ' + error.message;
+  }
+</script>

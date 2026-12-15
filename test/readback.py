@@ -109,6 +109,7 @@ with TemporaryDirectory() as directory:
               {type:'dataBar',minLength:7,maxLength:90,showValue:false,color:{argb:'FF112233'}}
             ]});
             await visuals.xlsx.writeFile(process.argv[5]+'.visual.xlsx');
+            await grid.protect('Synthetic 李',{spinCount:5,selectLockedCells:false,sort:true});
             await incoming.xlsx.writeFile(process.argv[5]);
             await orderReport().xlsx.writeFile(process.argv[3]);
             await report(Workbook).xlsx.writeFile(process.argv[1]);
@@ -141,6 +142,9 @@ with TemporaryDirectory() as directory:
     assert rules[0].dxf.fill.bgColor.rgb == "FFEEEEDD"
     assert rules[1].formula == ["FLOOR(B2,1)=TODAY()"]
     assert rules[2].bottom and rules[2].rank == 3
+    protection = roundtrip["Grid"].protection
+    assert protection.sheet and protection.selectLockedCells and not protection.sort
+    assert protection.spinCount == 5 and protection.algorithmName == "SHA-512"
     header = roundtrip["Grid"]["A1"]
     assert header.font.strike and header.font.outline and header.font.u == "double"
     assert header.font.color.theme == 4 and header.font.color.tint == -0.25

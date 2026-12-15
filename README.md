@@ -34,7 +34,7 @@ Named imports (`import { Workbook } from 'excelts'`) and modern Node `require('e
 | Sparse data | Arrays with a hole at index zero use one-based indexes. Rows return one-based sparse values. Iteration visits populated entries in coordinate order. Passing `{ includeEmpty: true }` fills gaps.                                                                                                |
 | Output      | Buffered XLSX with shared strings and multiple sheets. Writing requires at least one sheet. XML generation and ZIP compression occupy the calling thread.                                                                                                                                        |
 
-Incremental XLSX streaming and many ExcelJS features remain open. The browser bundle passed a local VM check. Browser applications remain untested. The built-in file adapter targets Node. Reader behavior can differ for control characters encoded with OOXML escapes.
+Incremental XLSX streaming and many ExcelJS features remain open. The packed browser bundle passed local VM and Chromium smoke tests. Other browsers remain untested. The built-in file adapter targets Node. Reader behavior can differ for control characters encoded with OOXML escapes.
 
 See the [compatibility matrix](docs/COMPATIBILITY.md) for examples, differences from ExcelJS 4.4.0 and reproducible checks. [Benchmarks](docs/BENCHMARKS.md) cover both dense and sparse exports.
 
@@ -96,6 +96,7 @@ sheet.getCell('D2').value = { text: 'Project', hyperlink: 'https://github.com/Th
 - Explicit hyperlinks accept HTTP, HTTPS and mailto destinations. A plain string never creates a formula or a hyperlink.
 - `insertRow`, `insertRows`, `duplicateRow`, `spliceRows`, `spliceColumns` and `row.splice` use one-based positions. Use `i` to inherit the preceding row's style or `o` to copy the original row's style on insertion. Append `+` to include formatted blanks. Review [reference movement and restrictions](docs/COMPATIBILITY.md#grid-editing) before editing.
 - Use `sheet.addConditionalFormatting({ref: 'C2:C100', rules: [{type: 'cellIs', operator: 'lessThan', formulae: [0], style: {font: {color: {argb: 'FFCC0000'}}}}]})` to highlight negative values. See [supported rules](docs/COMPATIBILITY.md#conditional-formatting).
+- Use `await sheet.protect(password, {sort: true})` to restrict editing and `sheet.unprotect()` to remove the restriction. Passwords require Web Crypto. [Worksheet protection](docs/COMPATIBILITY.md#worksheet-protection) leaves the file readable.
 - Merge with `sheet.mergeCells('A1:C1')`. The top-left cell owns the value and style. Use `sheet.mergeCellsWithoutStyle('A1', 'C1')` to keep independent cell formatting until unmerge. Merges that would discard data or formatting are rejected. Use `sheet.unMergeCells('A1')` before replacing a merged row.
 
 ## Names and validation
@@ -149,6 +150,12 @@ reference="$HOME/.cache/excelts-reference"
 . "$reference/reader/bin/activate"
 npm run verify:local
 node test/compare.mjs "$reference"
+```
+
+With esbuild on PATH and the npm cache populated, `sh test/packed.sh` installs the tarball offline and verifies a TypeScript consumer, Node and the browser bundle in a VM. Pass additional Node executable paths as arguments. For an optional real browser test, install Python Playwright separately and set the path to a local Chromium executable.
+
+```sh
+EXCELTS_CHROMIUM=/usr/bin/chromium sh test/packed.sh
 ```
 
 For dependency changes, a local Trivy installation with a previously downloaded vulnerability database can scan the lockfile. Refresh the database when online before relying on the result for a release.

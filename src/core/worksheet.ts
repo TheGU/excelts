@@ -1,3 +1,4 @@
+import { protectSheet, type WorksheetProtection, type SheetProtection } from './protection.js';
 import { conditionalGroup, type ConditionalFormattingOptions } from './conditional-formatting.js';
 import { checkSplice } from './splice.js';
 import { DataValidations } from './validation.js';
@@ -18,6 +19,26 @@ export type WorksheetState = 'visible' | 'hidden' | 'veryHidden';
 type RowVisitor = (row: Row, number: number) => void;
 
 export class Worksheet {
+  #protection: SheetProtection | null = null;
+  #protectionVersion = 0;
+  get sheetProtection(): SheetProtection | null {
+    return this.#protection;
+  }
+  async protect(password: string, options: Partial<WorksheetProtection> = {}): Promise<void> {
+    const version = ++this.#protectionVersion;
+    const current = () => this.#protectionVersion === version;
+    const next = await protectSheet(password, options, current);
+    if (current()) this.#protection = next;
+  }
+  unprotect(): void {
+    this.#protectionVersion++;
+    this.#protection = null;
+  }
+  /** @internal Prevalidated metadata from an imported worksheet. */
+  loadProtection(value: SheetProtection): void {
+    this.#protection = value;
+  }
+
   #conditional: ConditionalFormattingOptions[] = [];
   get conditionalFormattings(): readonly ConditionalFormattingOptions[] {
     return this.#conditional.slice();

@@ -1,12 +1,14 @@
 # Session handoff
 
-Updated 2026-12-14. M0 through M3 implemented. Active milestone [M4, broader compatibility](ROADMAP.md#m4--scale-and-broader-compatibility). Read [AGENTS.md](../AGENTS.md). Keep routine checks local, Actions manual and publishing disabled.
+Updated 2026-12-15. M0 through M3 implemented. Active milestone [M4, broader compatibility](ROADMAP.md#m4--scale-and-broader-compatibility). Read [AGENTS.md](../AGENTS.md). Keep routine checks local, Actions manual and publishing disabled.
 
 ## Objective and evidence
 
-Mirror the complete ExcelJS 4.4.0 public feature set and declarations. See the [workflow inventory](FEATURES.md), [generated gaps](API-GAPS.md) and [tested behaviors](COMPATIBILITY.md). Names are only a starting point. Track unsupported behavior and missing overloads even when a declaration exists. The current inventory has 48 of 132 names absent and another 7 declarations with missing members.
+Mirror the complete ExcelJS 4.4.0 public feature set and declarations. See the [workflow inventory](FEATURES.md), [generated gaps](API-GAPS.md) and [tested behaviors](COMPATIBILITY.md). Names are only a starting point. Track unsupported behavior and missing overloads even when a declaration exists. The current inventory has 47 of 132 names absent and another 7 declarations with missing members.
 
 ## Last verified checkpoint
+
+- [Worksheet protection](COMPATIBILITY.md#worksheet-protection) passed password, permission, rollback, cancellation, ExcelJS and openpyxl checks. The opt-in real browser check in test/packed.sh serves the tarball bundle and test/browser.html on an offline localhost origin. Direct file URLs were blocked in this environment.
 
 - Color scales, standard and extended icon sets and data bars passed the ExcelJS 4.4.0 comparison. openpyxl checks the standard fallback and discards extensions. The reader charges both standard and x14 markup to conditional budgets and rejects mismatched links. See [coverage](COMPATIBILITY.md#conditional-formatting).
 
@@ -35,10 +37,10 @@ Mirror the complete ExcelJS 4.4.0 public feature set and declarations. See the [
 - M4 value and grid subset passed. Includes typed errors, rich strings, enum exports, cell accessors, bulk rows, sparse queries and range helpers. See [differences](COMPATIBILITY.md#cell-values-and-sparse-queries).
 
 - M3 adds transactional XLSX loading from bytes, files and async iterables, and buffered writable output. See [limits, dependencies and preservation risks](READER.md). Earlier worker scopes have been integrated and reviewed.
-- Node 24.22.3, npm 11.19.1 and TypeScript 7.0.2. All 145 tests passed with `node --test --test-isolation=none test/*.test.mjs`. `npm --offline run verify:local` passed including openpyxl 3.1.5 input, edit and readback. `node test/compare.mjs "$prefix"` passed against isolated ExcelJS 4.4.0. Reproduce the API report with the instructions in API-GAPS.md.
-- Packed Node 22.13.0, 24.22.3 and 26.15.0 plus a browser-like VM using esbuild 0.25.12 passed buffered load and export. No real browser or desktop Excel checks yet. See [setup](../README.md#local-verification).
+- Node 24.22.3, npm 11.19.1 and TypeScript 7.0.2. All 149 tests passed with `node --test --test-isolation=none test/*.test.mjs`. `npm --offline run verify:local` passed including openpyxl 3.1.5 input, edit and readback. `node test/compare.mjs "$prefix"` passed against isolated ExcelJS 4.4.0. Reproduce the API report with the instructions in API-GAPS.md.
+- Packed Node 22.13.0, 24.22.3 and 26.15.0 plus a browser-like VM using esbuild 0.25.12 passed buffered load and export. Headless Chromium 156.0.8078.79 passed XLSX, CSV, formula, style, data bar and password checks in the offline Playwright 1.62.0 fixture. Desktop Excel is untested. See [setup](../README.md#local-verification).
 - XLSX input and output and CSV output are buffered. CSV input parses chunks incrementally. Timeout and cancellation are cooperative. Some metadata and formatting are discarded during re-export. Extra security review, performance measurements, real-browser checks and adopter data remain open.
 
 ## Resume here
 
-Next implement worksheet protection and unprotect. Lead owns core/protection.ts, worksheet.ts, XML handling, platform digest adapter if needed, public types and test/protection.test.mjs. Probe ExcelJS 4.4.0 default and inverted permission flags and synthetic passwords. Check encoding, generated salts, spin counts, both reference readers, cancellation by unprotect, invalid input and no hashing of imported data. Distinguish worksheet UI restrictions from encryption.
+Next implement Excel tables. Lead owns core/table.ts, worksheet methods and public types, worksheet, package, relationship and content-type integration, test/tables.test.mjs and interoperability. Probe ExcelJS 4.4.0 add/get/remove, header and total rows, filter flags, style, zero-based edits, move and commit. Stage destructive edits, reject overlaps, bound table import and keep table ids workbook-wide. Table XML worker owns only src/xlsx/table.ts and test/table-xml.test.mjs. Verify the part with ExcelJS and openpyxl in both directions.

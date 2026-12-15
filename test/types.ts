@@ -230,3 +230,11 @@ sheet.addConditionalFormatting({
     { type: 'dataBar', cfvo: thresholds, axisPosition: 'middle', gradient: false },
   ],
 });
+
+const permissions: Partial<import('excelts').WorksheetProtection> = {
+  spinCount: 100000,
+  sort: true,
+};
+const protectedSheet: Promise<void> = sheet.protect('example', permissions);
+void protectedSheet;
+sheet.unprotect();

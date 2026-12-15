@@ -704,3 +704,27 @@ for (const [Source, Reader] of [
   assert.equal(bar.gradient, false);
 }
 console.log('ExcelJS scales, data bars and standard and extended icon sets match');
+
+for (const [Source, Reader] of [
+  [Workbook, ExcelJS.Workbook],
+  [ExcelJS.Workbook, Workbook],
+]) {
+  const book = new Source(),
+    sheet = book.addWorksheet('Protected');
+  const settings = {
+    spinCount: 10,
+    objects: false,
+    selectLockedCells: false,
+    insertRows: true,
+    sort: true,
+    autoFilter: true,
+  };
+  await sheet.protect('Synthetic 李', settings);
+  const copy = (await new Reader().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
+  assert.equal(copy.sheetProtection.sheet, true);
+  for (const key of [...Object.keys(settings), 'saltValue', 'hashValue', 'algorithmName'])
+    assert.equal(copy.sheetProtection[key], sheet.sheetProtection[key], key);
+  copy.unprotect();
+  assert.ok(!copy.sheetProtection);
+}
+console.log('ExcelJS worksheet permissions and SHA-512 protection records match');
