@@ -37,6 +37,16 @@
     if (loaded.conditionalFormattings[0].rules[0].gradient !== false) throw new Error('Bars');
     if (!loaded.sheetProtection.sort || loaded.sheetProtection.spinCount !== 5)
       throw new Error('Protection');
+    const simple = await book.xlsx.writeBuffer({
+      useSharedStrings: false,
+      useStyles: false,
+      zip: { compression: 'STORE' },
+    });
+    if (
+      simple[8] !== 0 ||
+      (await new ExcelTS.Workbook().xlsx.load(simple)).getWorksheet().getCell('A2').value !== '李'
+    )
+      throw new Error('Write options');
     const csv = await copy.csv.writeBuffer();
     const data = await new ExcelTS.Workbook().csv.read(
       (async function* () {

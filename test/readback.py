@@ -134,6 +134,11 @@ with TemporaryDirectory() as directory:
             for (const mode of [true,false]) {
               await datedReport(Workbook, mode).xlsx.writeFile(process.argv[1] + mode);
             }
+            const simple = new Workbook();
+            const simpleSheet = simple.addWorksheet();
+            simpleSheet.addRow(['  text Ω ', {richText:[{font:{bold:true},text:'Bold'},{text:' text'}]},new Date('2024-06-01T00:00:00Z')]);
+            simpleSheet.getCell('A1').font={italic:true};
+            await simple.xlsx.writeFile(process.argv[1]+'.inline.xlsx',{useSharedStrings:false,useStyles:false,zip:{compression:'STORE'}});
             await editedReport(Workbook).xlsx.writeFile(process.argv[2]);
             """,
             str(target),
@@ -281,5 +286,12 @@ with TemporaryDirectory() as directory:
     assert cached.active["E10"].value == 641.75
     assert cached.active["C10"].value == 51
     cached.close()
+    simple = load_workbook(str(target)+".inline.xlsx", rich_text=True)
+    assert simple.active["A1"].value == "  text Ω "
+    assert not simple.active["A1"].font.italic
+    assert str(simple.active["B1"].value) == "Bold text"
+    assert simple.active["B1"].value[0].font.bold
+    assert simple.active["C1"].value == datetime(2024, 6, 1)
+    simple.close()
 
 print("openpyxl XLSX and Python CSV readback passed")

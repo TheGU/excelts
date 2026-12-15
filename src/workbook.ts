@@ -11,6 +11,7 @@ import { Budget, type XlsxReadOptions } from './xlsx/reader/budget.js';
 import { collectBytes, writeBytes, type ByteSink } from './platform/streams.js';
 import { saveFile, fileSource } from '#file';
 import { Worksheet, type WorksheetState } from './core/worksheet.js';
+import { writeSettings, type XlsxWriteOptions } from './xlsx/write-options.js';
 import { writeXlsx } from './xlsx/write.js';
 
 export interface AddWorksheetOptions {
@@ -27,9 +28,9 @@ export interface Xlsx {
   load(input: Uint8Array | ArrayBuffer, options?: XlsxReadOptions): Promise<Workbook>;
   read(source: AsyncIterable<Uint8Array>, options?: XlsxReadOptions): Promise<Workbook>;
   readFile(path: string, options?: XlsxReadOptions): Promise<Workbook>;
-  write(stream: ByteSink): Promise<void>;
-  writeBuffer(): Promise<Uint8Array>;
-  writeFile(path: string): Promise<void>;
+  write(stream: ByteSink, options?: XlsxWriteOptions): Promise<void>;
+  writeBuffer(options?: XlsxWriteOptions): Promise<Uint8Array>;
+  writeFile(path: string, options?: XlsxWriteOptions): Promise<void>;
 }
 
 export class Workbook {
@@ -183,9 +184,11 @@ export class Workbook {
       budget.checkpoint();
       return this.#load(await collectBytes(fileSource(path), budget), budget);
     },
-    write: async (stream) => writeBytes(stream, await this.xlsx.writeBuffer()),
-    writeBuffer: async (): Promise<Uint8Array> =>
-      writeXlsx(this, this.#images.length ? await this.#media() : []),
-    writeFile: async (path: string): Promise<void> => saveFile(path, await this.xlsx.writeBuffer()),
+    write: async (stream, options) => writeBytes(stream, await this.xlsx.writeBuffer(options)),
+    writeBuffer: async (options): Promise<Uint8Array> => {
+      const settings = writeSettings(options);
+      return writeXlsx(this, this.#images.length ? await this.#media() : [], settings);
+    },
+    writeFile: async (path, options) => saveFile(path, await this.xlsx.writeBuffer(options)),
   };
 }

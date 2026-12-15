@@ -831,3 +831,32 @@ for (const [Source, Reader] of [
   assert.deepEqual(fixed.range.hyperlinks, { hyperlink: 'https://example.org', tooltip: 'Open' });
 }
 console.log('ExcelJS images, worksheet backgrounds, fractional anchors and links match');
+
+{
+  const b = new Workbook();
+  const s = b.addWorksheet('Options');
+  s.addRow([
+    ' spaced 李 ',
+    { richText: [{ text: 'Blue', font: { bold: true } }, { text: ' text' }] },
+    { text: 'Link', hyperlink: 'https://example.org/' },
+    new Date('2024-03-01T00:00:00Z'),
+  ]);
+  s.getCell('A1').font = { bold: true };
+  for (const compression of ['STORE', 'DEFLATE']) {
+    const bytes = await b.xlsx.writeBuffer({
+      useSharedStrings: false,
+      useStyles: false,
+      zip: { compression },
+    });
+    assert.equal(bytes[8], compression === 'STORE' ? 0 : 8);
+    const other = await new ExcelJS.Workbook().xlsx.load(bytes);
+    const row = other.getWorksheet(1).getRow(1);
+    assert.equal(row.getCell(1).value, ' spaced 李 ');
+    assert.equal(row.getCell(1).font?.bold, undefined);
+    assert.equal(row.getCell(2).text, 'Blue text');
+    assert.equal(row.getCell(2).value.richText[0].font.bold, true);
+    assert.equal(row.getCell(3).hyperlink, 'https://example.org/');
+    assert.deepEqual(row.getCell(4).value, s.getCell('D1').value);
+  }
+  console.log('ExcelJS reads inline text, rich runs, dates and links with both compression modes');
+}

@@ -12,7 +12,7 @@ import type { Axis } from '../core/axis.js';
 import type { Cell } from '../core/cell.js';
 import type { Worksheet } from '../core/worksheet.js';
 import { declaration, spreadsheet, escapeText, escapeAttribute, officeRels } from './xml.js';
-import type { SharedStrings } from './shared-strings.js';
+import { stringXml, type SharedStrings } from './shared-strings.js';
 
 import type { Styles } from './styles.js';
 import { dateSerial } from './date.js';
@@ -24,7 +24,7 @@ interface ExportContext {
   drawingId: string | undefined;
   backgroundId: string | undefined;
   relationships: string[];
-  strings: SharedStrings;
+  strings: SharedStrings | undefined;
   styles: Styles;
   date1904: boolean;
 }
@@ -64,10 +64,10 @@ function cellXml(
   }
   if (typeof value === 'object' && 'error' in value)
     return `<c ${attrs} t="e">${formula}<v>${value.error}</v></c>`;
-  if (typeof value === 'object' && 'richText' in value)
-    return `<c ${attrs} t="s"><v>${strings.indexOf(value)}</v></c>`;
-  if (typeof value === 'string') {
-    if (formula) return `<c ${attrs} t="str">${formula}<v>${escapeText(value)}</v></c>`;
+  if (typeof value === 'string' && formula)
+    return `<c ${attrs} t="str">${formula}<v>${escapeText(value)}</v></c>`;
+  if (typeof value === 'string' || (typeof value === 'object' && 'richText' in value)) {
+    if (!strings) return `<c ${attrs} t="inlineStr"><is>${stringXml(value)}</is></c>`;
     return `<c ${attrs} t="s"><v>${strings.indexOf(value)}</v></c>`;
   }
   if (typeof value === 'boolean') return `<c ${attrs} t="b">${formula}<v>${value ? 1 : 0}</v></c>`;

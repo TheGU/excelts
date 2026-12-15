@@ -271,3 +271,16 @@ sheet.addImage(pictureId, {
 sheet.addBackgroundImage(pictureId);
 const origin: import('excelts').IAnchor | undefined = sheet.getImages()[0]?.range.tl;
 void origin;
+
+const zipSettings: import('excelts').JSZipGeneratorOptions = {
+  compression: 'DEFLATE',
+  compressionOptions: { level: 2 },
+};
+const writeOptions: import('excelts').XlsxWriteOptions = {
+  zip: zipSettings,
+  useSharedStrings: false,
+  useStyles: false,
+};
+void book.xlsx.writeBuffer(writeOptions);
+// @ts-expect-error Unsupported ZIP compression method.
+void book.xlsx.writeFile('out.xlsx', { zip: { compression: 'BZIP2' } });

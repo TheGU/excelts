@@ -1,3 +1,4 @@
+import type { writeSettings } from './write-options.js';
 import type { Media } from '../core/image.js';
 import { drawingXml } from './drawing.js';
 import { noteParts } from './notes.js';
@@ -19,7 +20,11 @@ function relationships(entries: string[]): string {
   return `${declaration}<Relationships xmlns="${packageNamespace}/relationships">${entries.join('')}</Relationships>`;
 }
 
-function workbookParts(book: Workbook, extras: ReadonlySet<string>): Record<string, string> {
+function workbookParts(
+  book: Workbook,
+  extras: ReadonlySet<string>,
+  shared: boolean,
+): Record<string, string> {
   const {
     worksheets: sheets,
     properties: { date1904 },
@@ -32,12 +37,16 @@ function workbookParts(book: Workbook, extras: ReadonlySet<string>): Record<stri
     '<Default Extension="xml" ContentType="application/xml"/>',
     `<Override PartName="/xl/workbook.xml" ContentType="${contentType}.sheet.main+xml"/>`,
     `<Override PartName="/xl/styles.xml" ContentType="${contentType}.styles+xml"/>`,
-    `<Override PartName="/xl/sharedStrings.xml" ContentType="${contentType}.sharedStrings+xml"/>`,
   ];
-  const links = [
-    `<Relationship Id="styles" Type="${officeRels}/styles" Target="styles.xml"/>`,
-    `<Relationship Id="strings" Type="${officeRels}/sharedStrings" Target="sharedStrings.xml"/>`,
-  ];
+  const links = [`<Relationship Id="styles" Type="${officeRels}/styles" Target="styles.xml"/>`];
+  if (shared) {
+    types.push(
+      `<Override PartName="/xl/sharedStrings.xml" ContentType="${contentType}.sharedStrings+xml"/>`,
+    );
+    links.push(
+      `<Relationship Id="strings" Type="${officeRels}/sharedStrings" Target="sharedStrings.xml"/>`,
+    );
+  }
   const tabs: string[] = [];
   for (const sheet of sheets) {
     const { id, name, state } = sheet;
@@ -63,7 +72,11 @@ function workbookParts(book: Workbook, extras: ReadonlySet<string>): Record<stri
   };
 }
 
-export function writeXlsx(book: Workbook, media: readonly Media[]): Uint8Array {
+export function writeXlsx(
+  book: Workbook,
+  media: readonly Media[],
+  { useStyles, useSharedStrings, level }: ReturnType<typeof writeSettings>,
+): Uint8Array {
   const {
     worksheets: sheets,
     properties: { date1904 },
@@ -75,8 +88,8 @@ export function writeXlsx(book: Workbook, media: readonly Media[]): Uint8Array {
     extras.add(`<Default Extension="${image.extension}" ContentType="image/${image.extension}"/>`);
     files[`xl/media/${image.name}.${image.extension}`] = image.buffer;
   }
-  const strings = new SharedStrings();
-  const styles = new Styles();
+  const strings = useSharedStrings ? new SharedStrings() : undefined;
+  const styles = new Styles(useStyles);
   let tableId = 0;
   for (const sheet of sheets) {
     const targets: string[] = [];
@@ -148,9 +161,10 @@ export function writeXlsx(book: Workbook, media: readonly Media[]): Uint8Array {
     if (targets.length)
       files[`xl/worksheets/_rels/sheet${sheet.id}.xml.rels`] = strToU8(relationships(targets));
   }
-  for (const [name, xml] of Object.entries(workbookParts(book, extras))) files[name] = strToU8(xml);
+  for (const [name, xml] of Object.entries(workbookParts(book, extras, useSharedStrings)))
+    files[name] = strToU8(xml);
   files['xl/styles.xml'] = strToU8(styles.toXml());
-  files['xl/sharedStrings.xml'] = strToU8(strings.toXml());
+  if (strings) files['xl/sharedStrings.xml'] = strToU8(strings.toXml());
   // ZIP encodes local time. A fixed local date keeps identical exports reproducible.
-  return zipSync(files, { mtime: new Date(2000, 0, 1) });
+  return zipSync(files, { level, mtime: new Date(2000, 0, 1) });
 }

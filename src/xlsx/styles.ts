@@ -54,6 +54,7 @@ class Records {
 const base = '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>';
 
 export class Styles {
+  constructor(private readonly useStyles = true) {}
   readonly #custom = new Map<string, number>();
   readonly #fonts = new Records(fontXml({}));
   readonly #fillIds = new WeakMap<Fill, number>();
@@ -84,10 +85,9 @@ export class Styles {
     return id;
   }
 
-  indexOf(
-    { numFmt, font, fill, alignment, border, protection }: CellStyle,
-    isDate: boolean,
-  ): number {
+  indexOf(style: CellStyle, isDate: boolean): number {
+    if (!this.useStyles && !isDate) return 0;
+    const { numFmt, font, fill, alignment, border, protection } = this.useStyles ? style : {};
     const formatId = this.#formatId(numFmt ?? (isDate ? 'mm-dd-yy' : undefined));
     if (!formatId && !font && !fill && !alignment && !border && !protection) return 0;
     const fontId = font ? this.#fonts.add(fontXml(font)) : 0;

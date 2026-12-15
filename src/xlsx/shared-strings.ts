@@ -11,6 +11,12 @@ export function runXml({ text, font }: RichText): string {
   );
 }
 
+export function stringXml(value: string | CellRichTextValue): string {
+  return typeof value === 'string'
+    ? `<t xml:space="preserve">${escapeText(value)}</t>`
+    : value.richText.map(runXml).join('');
+}
+
 /** One table per export. Plain values and formatted runs have distinct XML keys. */
 export class SharedStrings {
   readonly #indices = new Map<string, number>();
@@ -18,10 +24,7 @@ export class SharedStrings {
 
   indexOf(value: string | CellRichTextValue): number {
     this.#count++;
-    const key =
-      typeof value === 'string'
-        ? `<t xml:space="preserve">${escapeText(value)}</t>`
-        : value.richText.map(runXml).join('');
+    const key = stringXml(value);
     const existing = this.#indices.get(key);
     if (existing !== undefined) return existing;
     const index = this.#indices.size;

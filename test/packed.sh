@@ -31,6 +31,9 @@ sheet.addTable({name:'Sales',ref:'H1',totalsRow:true,columns:[{name:'Item'},{nam
 await sheet.protect('Synthetic',{spinCount:5,sort:true});
 const bytes = await book.xlsx.writeBuffer();
 assert.deepEqual([...bytes.slice(0,4)], [80,75,3,4]);
+const simple = await book.xlsx.writeBuffer({useSharedStrings:false,useStyles:false,zip:{compression:'STORE'}});
+assert.equal(simple[8],0);
+assert.equal((await new Workbook().xlsx.load(simple)).getWorksheet().getCell('C1').value,'data');
 const reloaded = await new Workbook().xlsx.load(bytes);
 assert.equal(reloaded.getWorksheet().conditionalFormattings[0].rules[0].iconSet,'3Stars');
 assert.equal(reloaded.getWorksheet().conditionalFormattings[0].rules[1].gradient,false);

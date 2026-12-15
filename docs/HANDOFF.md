@@ -4,9 +4,11 @@ Updated 2026-12-15. M0 through M3 implemented. Active milestone [M4, broader com
 
 ## Objective and evidence
 
-Mirror the complete ExcelJS 4.4.0 public feature set and declarations. See the [workflow inventory](FEATURES.md), [generated gaps](API-GAPS.md) and [tested behaviors](COMPATIBILITY.md). Names are only a starting point. Track unsupported behavior and missing overloads even when a declaration exists. The current inventory has 31 of 132 names absent and another 7 declarations with missing members.
+Mirror the complete ExcelJS 4.4.0 public feature set and declarations. See the [workflow inventory](FEATURES.md), [generated gaps](API-GAPS.md) and [tested behaviors](COMPATIBILITY.md). Names are only a starting point. Track unsupported behavior and missing overloads even when a declaration exists. The current inventory has 29 of 132 names absent and another 7 declarations with missing members.
 
 ## Last verified checkpoint
+
+- [Buffered write options](COMPATIBILITY.md#xlsx-write-options) passed the worker tests after lead corrected the expected minimal date format and added ZIP method and empty string checks. Both readers verified inline strings and dates.
 
 - [Images](COMPATIBILITY.md#images) support workbook media, sheet backgrounds, fractional and pixel placement and links. Lead reviewed the anchor worker and corrected default dimensions and tiny grid sizes. `python3 test/image-readback.py` with Pillow 13.0.0 verified PNG bytes across an openpyxl edit. The Chromium fixture includes a picture, note and table.
 
@@ -43,10 +45,10 @@ Mirror the complete ExcelJS 4.4.0 public feature set and declarations. See the [
 - M4 value and grid subset passed. Includes typed errors, rich strings, enum exports, cell accessors, bulk rows, sparse queries and range helpers. See [differences](COMPATIBILITY.md#cell-values-and-sparse-queries).
 
 - M3 adds transactional XLSX loading from bytes, files and async iterables, and buffered writable output. See [limits, dependencies and preservation risks](READER.md). Earlier worker scopes have been integrated and reviewed.
-- Node 24.22.3, npm 11.19.1 and TypeScript 7.0.2. All 169 tests passed with `node --test --test-isolation=none test/*.test.mjs`. `npm --offline run verify:local` passed including openpyxl 3.1.5 input, edit and readback. `node test/compare.mjs "$prefix"` passed against isolated ExcelJS 4.4.0. Reproduce the API report with the instructions in API-GAPS.md.
+- Node 24.22.3, npm 11.19.1 and TypeScript 7.0.2. All 172 tests passed with `node --test --test-isolation=none test/*.test.mjs`. `npm --offline run verify:local` passed including openpyxl 3.1.5 input, edit and readback. `node test/compare.mjs "$prefix"` passed against isolated ExcelJS 4.4.0. Reproduce the API report with the instructions in API-GAPS.md.
 - Packed Node 22.13.0, 24.22.3 and 26.15.0 plus a browser-like VM using esbuild 0.25.12 passed buffered load and export. Headless Chromium 156.0.8078.79 passed XLSX, CSV, formula, style, data bar and password checks in the offline Playwright 1.62.0 fixture. Desktop Excel is untested. See [setup](../README.md#local-verification).
 - XLSX input and output and CSV output are buffered. CSV input parses chunks incrementally. Timeout and cancellation are cooperative. Some metadata and formatting are discarded during re-export. Extra security review, performance measurements, broader browser coverage and adopter data remain open.
 
 ## Resume here
 
-Next implement buffered XLSX write options. Lead owns src/workbook.ts, src/index.ts, src/xlsx/ and reference, independent and type checks. First inspect ExcelJS 4.4.0 output for inline strings, rich text, dates, hyperlinks and formatting with useSharedStrings or useStyles disabled. Support STORE and DEFLATE through existing fflate. A test worker owns only test/write-options.test.mjs for package entries, defaults, invalid options, per-write isolation, file and stream methods. Require local checks, reference comparisons and packed Node and Chromium before committing.
+Next implement XlsxReadOptions.ignoreNodes. Lead owns src/xlsx/reader, tests, docs and verification. First probe ExcelJS 4.4.0 top-level worksheet exclusions, including validation, links, merges and sheetData. Keep archive, XML and relationship checks active and preserve atomic load. Test load, read and readFile including invalid options, ignored malformed sections, budget enforcement and retained neighboring nodes. Check both readers and the packed matrix.
