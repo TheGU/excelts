@@ -522,3 +522,41 @@ for (const [Source, Reader] of [
   }
 }
 console.log('ExcelJS merges with independent formatting match');
+
+function gridEdits(Implementation) {
+  const book = new Implementation();
+  const sheet = book.addWorksheet('Data');
+  sheet.columns = [
+    { key: 'id', width: 11 },
+    { key: 'tag', width: 22 },
+    { key: 'qty', width: 33 },
+  ];
+  sheet.addRows([
+    [1, 'abc', 2],
+    [2, 'def', 4],
+    [3, 'ghi', 6],
+  ]);
+  sheet.getRow(1).height = 16;
+  sheet.getCell('B1').font = { bold: true };
+  sheet.getCell('B2').numFmt = '0.00';
+  sheet.getCell('E1').font = { italic: true };
+  book.definedNames.add('Data!B1:B3', 'Items');
+  const rows = sheet.insertRows(2, [[7], [8]], 'i+');
+  const result = [
+    rows.map((row) => [row.height, row.getCell('B').font?.bold, row.getCell('E').font?.italic]),
+    book.definedNames.getRanges('Items'),
+  ];
+  sheet.duplicateRow(4, 1, true);
+  sheet.spliceColumns(2, 0, ['X', 'Y']);
+  result.push(
+    sheet.getColumn('tag').number,
+    sheet.getColumn('tag').width,
+    sheet.getCell('C5').numFmt,
+  );
+  sheet.getRow(4).splice(1, 1, 7, 8);
+  sheet.spliceRows(2, 1);
+  for (let r = 1; r <= sheet.rowCount; r++) result.push(sheet.getRow(r).values.slice(1));
+  return result;
+}
+assert.deepEqual(gridEdits(Workbook), gridEdits(ExcelJS.Workbook));
+console.log('ExcelJS grid editing, row styles and named range shifts match');

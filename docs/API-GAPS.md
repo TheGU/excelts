@@ -2,12 +2,11 @@
 
 Generated from ExcelJS 4.4.0 and the built ExcelTS declarations. This report compares exported names and public member names, including inherited interface members. Overloads, parameter types, enum values, type aliases, runtime exports and behavior require separate checks. An absent type may have a partial inline equivalent. See [workflow coverage](FEATURES.md).
 
-Of 132 upstream exported names including nested namespaces, 78 are absent by name. Another 11 declarations have missing members.
+Of 132 upstream exported names including nested namespaces, 77 are absent by name. Another 11 declarations have missing members.
 
 ## Missing exported names
 
 - `AboveAverageRuleType`
-- `Address`
 - `Anchor`
 - `Border`
 - `BorderDiagonal`
@@ -94,9 +93,9 @@ Of 132 upstream exported names including nested namespaces, 78 are absent by nam
 - **DefinedNames** — `getMatrix`
 - **Font** — `charset`, `family`, `outline`, `scheme`, `strike`, `vertAlign`
 - **Range** — `decode`, `expand`, `expandRow`, `expandToAddress`, `sheetName`
-- **Row** — `border`, `commit`, `destroy`, `getCellEx`, `model`, `protection`, `splice`
+- **Row** — `border`, `commit`, `destroy`, `model`, `protection`
 - **Workbook** — `addImage`, `clearThemes`, `getImage`, `model`
-- **Worksheet** — `addBackgroundImage`, `addConditionalFormatting`, `addImage`, `addTable`, `commit`, `duplicateRow`, `getBackgroundImageId`, `getImages`, `getTable`, `getTables`, `insertRow`, `insertRows`, `model`, `protect`, `removeConditionalFormatting`, `removeTable`, `spliceColumns`, `spliceRows`, `unprotect`
+- **Worksheet** — `addBackgroundImage`, `addConditionalFormatting`, `addImage`, `addTable`, `commit`, `getBackgroundImageId`, `getImages`, `getTable`, `getTables`, `model`, `protect`, `removeConditionalFormatting`, `removeTable`, `unprotect`
 - **XlsxReadOptions** — `ignoreNodes`
 
 ## Reproduce

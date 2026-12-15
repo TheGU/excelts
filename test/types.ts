@@ -183,3 +183,13 @@ sheet.mergeCells('B2', 'C3', 'Users');
 sheet.unMergeCells(rectangle);
 sheet.mergeCellsWithoutStyle([2, 2, 3, 3] as const);
 sheet.unMergeCells(['B2', 'C3', 'Users']);
+
+const address: import('excelts').Address = { row: '1', col: '1', address: 'A1', $col$row: '$A$1' };
+row.getCellEx(address);
+row.splice(1, 0, 'text', false);
+sheet.insertRow(1, { id: 5 }, 'o+');
+sheet.insertRows(2, [[3], [4]], 'i+');
+sheet.duplicateRow(3, 1, true);
+sheet.spliceRows(1, 2, [9]);
+sheet.spliceColumns(2, 0, ['column', 1, 2]);
+sheet.addRows([[1], [2]], 'i');

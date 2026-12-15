@@ -1,3 +1,4 @@
+import { spliceRange } from './splice.js';
 import { columnLabel } from './address.js';
 import { Range } from './range.js';
 import { subtract } from './regions.js';
@@ -141,6 +142,25 @@ export class DefinedNames {
     for (const name of names) checkName(name);
     this.removeAllNames(input);
     for (const name of names) this.addEx(input, name);
+  }
+  /** @internal Validate every range before replacing the name registry. */
+  splice(
+    sheet: Worksheet,
+    axis: 'row' | 'column',
+    start: number,
+    remove: number,
+    insert: number,
+  ): void {
+    const next = new Map<string, Entry[]>();
+    for (const [name, entries] of this.#entries) {
+      const moved = entries.flatMap((entry) =>
+        entry.sheet === sheet
+          ? spliceRange(entry.range, axis, start, remove, insert).map((range) => ({ sheet, range }))
+          : [entry],
+      );
+      if (moved.length) next.set(name, moved);
+    }
+    this.#entries = next;
   }
   /** @internal */
   removeSheet(sheet: Worksheet): void {

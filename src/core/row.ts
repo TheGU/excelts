@@ -3,7 +3,8 @@ import { Axis, inheritedStyle } from './axis.js';
 import { defaultStyle } from './style.js';
 import type { Worksheet } from './worksheet.js';
 import type { Range } from './range.js';
-import { checkColumn, columnNumber, MAX_COLUMNS } from './address.js';
+import { checkSplice } from './splice.js';
+import { checkColumn, columnNumber, MAX_COLUMNS, parseAddress, type Address } from './address.js';
 import { Cell, type CellValue } from './cell.js';
 
 export type RowValues =
@@ -84,6 +85,80 @@ export class Row extends Axis {
       this.#cells.set(col, cell);
     }
     return cell;
+  }
+
+  getCellEx(address: Pick<Address, 'address' | 'col' | 'row'>): Cell {
+    const { row, col } = parseAddress(address.address);
+    if (row !== this.number || Number(address.col) !== col || Number(address.row) !== row)
+      throw new RangeError('Inconsistent cell coordinates');
+    return this.getCell(col);
+  }
+
+  splice(start: number, count: number, ...insert: (CellValue | undefined)[]): void {
+    checkSplice('column', start, count, insert.length);
+    if (!count && !insert.length) return;
+    this.worksheet.checkGridEdit('column', start, this.number);
+    this.prepareSplice(start, count, insert, true)();
+  }
+
+  /** @internal Stage changes so a later invalid row cannot leave a partial column edit. */
+  prepareSplice(
+    start: number,
+    count: number,
+    insert: readonly (CellValue | undefined)[],
+    useColumnStyle = false,
+  ): () => void {
+    const next = new Map<number, Cell>();
+    for (const [col, source] of this.#cells) {
+      if (col < start) {
+        next.set(col, source);
+        continue;
+      }
+      if (col < start + count) continue;
+      const dest = col + insert.length - count;
+      checkColumn(dest);
+      if (dest === col) {
+        next.set(col, source);
+        continue;
+      }
+      const cell = new Cell(this.worksheet, this.number, dest);
+      cell.value = source.value;
+      cell.style = source.style;
+      next.set(dest, cell);
+    }
+    insert.forEach((value, index) => {
+      if (value === undefined) return;
+      const col = start + index;
+      const cell = new Cell(this.worksheet, this.number, col);
+      cell.style = inheritedStyle(
+        this.style,
+        useColumnStyle ? this.worksheet.existingColumn(col)?.style : undefined,
+      );
+      cell.value = value;
+      next.set(col, cell);
+    });
+    return () => {
+      this.#cells = next;
+    };
+  }
+
+  /** @internal */
+  copyFormatting(source: Row, includeEmpty: boolean): void {
+    this.height = source.height;
+    this.style = source.style;
+    for (const cell of source.#cells.values()) {
+      if (includeEmpty || cell.value !== null) this.getCell(cell.col).style = cell.style;
+    }
+  }
+
+  /** @internal */
+  relocated(number: number): Row {
+    const row = new Row(this.worksheet, number, this.#keys, undefined, this.#merges);
+    row.hidden = this.hidden;
+    row.outlineLevel = this.outlineLevel;
+    row.copyFormatting(this, true);
+    for (const cell of this.#cells.values()) row.getCell(cell.col).value = cell.value;
+    return row;
   }
 
   get hasValues(): boolean {

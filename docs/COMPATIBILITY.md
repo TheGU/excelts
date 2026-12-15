@@ -75,3 +75,7 @@ The [sample report](../examples/report.mjs) was opened with ExcelJS 4.4.0 and op
 ## Merge options
 
 [Overload tests](../test/merge-options.test.mjs) cover corner pairs, coordinate tuples and location records. An optional sheet name leaves the current sheet as the owner. `mergeCellsWithoutStyle` keeps the style on each covered cell. Unmerging restores the row and column defaults on followers. Unlike ExcelJS, an operation that would discard a value or overwrite existing follower formatting fails before changing the range. XLSX stores styles on individual cells. On load they remain independent, as in ExcelJS.
+
+## Grid editing
+
+[Grid edits](../test/grid-editing.test.mjs) and [range movement](../test/splice-range.test.mjs) cover insertion, replacement, duplication, style inheritance and key movement. Worksheet splices move workbook names and leave inserted coordinates outside those names. Row-local splices leave names in place. The library rejects edits touching a merge or grouped formula and rejects grid overflow, including names. Reacquire handles after an edit. Hidden and outline settings move with the source rows. ExcelJS can leave these settings at the old coordinates. Standard formulas, validation rules, page breaks, filters and print areas retain their original references. Adjust them explicitly after editing.

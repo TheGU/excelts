@@ -94,6 +94,7 @@ sheet.getCell('D2').value = { text: 'Project', hyperlink: 'https://github.com/Th
 - Only use trusted input in formula objects. Omit the leading equals sign. ExcelTS writes an optional cached result and requests recalculation on open by default. Set `book.calcProperties.fullCalcOnLoad = false` to disable the request. It does not evaluate formulas or update the cache when inputs change. Readers without calculation support depend on that cache.
 - `fillFormula` accepts a row-major list, a matrix or a callback receiving one-based worksheet coordinates. Shared followers translate A1 references. Array followers hold ordinary cached values. Filling a range allocates cells throughout it.
 - Explicit hyperlinks accept HTTP, HTTPS and mailto destinations. A plain string never creates a formula or a hyperlink.
+- `insertRow`, `insertRows`, `duplicateRow`, `spliceRows`, `spliceColumns` and `row.splice` use one-based positions. Use `i` to inherit the preceding row's style or `o` to copy the original row's style on insertion. Append `+` to include formatted blanks. Review [reference movement and restrictions](docs/COMPATIBILITY.md#grid-editing) before editing.
 - Merge with `sheet.mergeCells('A1:C1')`. The top-left cell owns the value and style. Use `sheet.mergeCellsWithoutStyle('A1', 'C1')` to keep independent cell formatting until unmerge. Merges that would discard data or formatting are rejected. Use `sheet.unMergeCells('A1')` before replacing a merged row.
 
 ## Names and validation

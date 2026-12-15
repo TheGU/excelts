@@ -1,3 +1,4 @@
+import { checkSplice } from './splice.js';
 import { DataValidations } from './validation.js';
 import { pageSetup, type PageSetup, type RowBreak } from './page-setup.js';
 import type { HeaderFooter } from './header-footer.js';
@@ -370,22 +371,164 @@ export class Worksheet {
     return this.#rows.get(row) ?? this.#createRow(row);
   }
 
-  addRows(values: readonly RowValues[]): Row[] {
+  /** @internal Grouped cells carry absolute references that cannot be moved individually. */
+  checkGridEdit(axis: 'row' | 'column', start: number, onlyRow?: number): void {
+    const touched = (range: Range) =>
+      (onlyRow === undefined || (range.top <= onlyRow && range.bottom >= onlyRow)) &&
+      (axis === 'row' ? range.bottom : range.right) >= start;
+    for (const range of this.#merges.keys())
+      if (touched(range)) throw new Error('Unmerge cells before moving a merged range');
+    for (const row of this.#rows.values())
+      for (const cell of row.allocatedCells()) {
+        const value = cell.value;
+        if (!value || typeof value !== 'object') continue;
+        if ('sharedFormula' in value) {
+          if (touched(Range.parse(value.sharedFormula)) || touched(Range.parse(cell.address)))
+            throw new Error('Cannot move shared formula cells');
+        } else if ('formula' in value && value.ref && touched(Range.parse(value.ref)))
+          throw new Error('Cannot move a grouped formula range');
+      }
+  }
+
+  insertRow(pos: number, value: RowValues, style = 'n'): Row {
+    return this.insertRows(pos, [value], style)[0]!;
+  }
+
+  insertRows(pos: number, values: readonly RowValues[], style = 'n'): Row[] {
+    return this.#editRows(pos, 0, values, style);
+  }
+
+  spliceRows(start: number, count: number, ...insert: RowValues[]): void {
+    this.#editRows(start, count, insert, 'n');
+  }
+
+  duplicateRow(rowNum: number, count: number, insert = false): void {
+    checkRow(rowNum);
+    if (!Number.isSafeInteger(count) || count < 0) throw new RangeError('Invalid duplicate count');
+    if (!count) return;
+    checkRow(rowNum + count);
+    const source = this.findRow(rowNum);
+    for (const cell of source?.allocatedCells() ?? []) {
+      const value = cell.value;
+      if (
+        cell.isMerged ||
+        (value &&
+          typeof value === 'object' &&
+          ('sharedFormula' in value || ('formula' in value && value.shareType)))
+      )
+        throw new Error('Cannot duplicate a row containing merged or grouped cells');
+    }
+    const values = source?.values ?? [];
+    this.#editRows(rowNum + 1, insert ? 0 : count, Array<RowValues>(count).fill(values), 'i+');
+  }
+
+  #editRows(start: number, count: number, values: readonly RowValues[], style: string): Row[] {
+    checkSplice('row', start, count, values.length);
+    if (!count && !values.length) return [];
+    this.checkGridEdit('row', start);
+    const delta = values.length - count;
+    const pending = new Map<number, Row>();
+    for (const [number, row] of this.#rows) {
+      if (number < start) continue;
+      if (number >= start + count) {
+        checkRow(number + delta);
+        pending.set(number + delta, delta ? row.relocated(number + delta) : row);
+      }
+    }
+    const added = Array.from(values, (value, i) => {
+      const row = new Row(this, start + i, this.#keys, value, this.#merges);
+      const source = style.startsWith('i')
+        ? this.findRow(start - 1)
+        : style.startsWith('o')
+          ? this.findRow(start + i)
+          : undefined;
+      if (source) row.copyFormatting(source, style.endsWith('+'));
+      return row;
+    });
+    this.workbook.definedNames.splice(this, 'row', start, count, values.length);
+    for (const n of this.#rows.keys()) if (n >= start) this.#rows.delete(n);
+    for (const row of added) this.#rows.set(row.number, row);
+    for (const [n, row] of pending) this.#rows.set(n, row);
+    this.#lastRow = 0;
+    for (const n of this.#rows.keys()) this.#lastRow = Math.max(this.#lastRow, n);
+    for (const range of this.#merges.keys()) this.#lastRow = Math.max(this.#lastRow, range.bottom);
+    return added;
+  }
+
+  spliceColumns(
+    start: number,
+    count: number,
+    ...insert: (readonly (CellValue | undefined)[])[]
+  ): void {
+    checkSplice('column', start, count, insert.length);
+    if (!count && !insert.length) return;
+    this.checkGridEdit('column', start);
+    const delta = insert.length - count;
+    const columns = this.#columns.slice(0, start - 1);
+    const ensure = (number: number) => {
+      checkColumn(number);
+      while (columns.length < number) columns.push(new Column(this, columns.length + 1));
+    };
+    if (insert.length) ensure(start + insert.length - 1);
+    for (const source of this.#columns.slice(start - 1 + count)) {
+      const number = source.number + delta;
+      ensure(number);
+      const column = new Column(this, number, source.defn);
+      column.width = source.width;
+      columns[number - 1] = column;
+    }
+    const keys = new Map<string, number>();
+    for (const [key, n] of this.#keys) {
+      if (n < start) keys.set(key, n);
+      else if (n >= start + count) keys.set(key, n + delta);
+    }
+    const rows = new Map(this.#rows);
+    for (const values of insert) {
+      if (values.length) checkRow(values.length);
+      values.forEach((value, i) => {
+        if (value !== undefined && !rows.has(i + 1))
+          rows.set(i + 1, new Row(this, i + 1, this.#keys, undefined, this.#merges));
+      });
+    }
+    const commits = [];
+    for (const [number, row] of rows) {
+      commits.push(
+        row.prepareSplice(
+          start,
+          count,
+          insert.map((values) => values[number - 1]),
+        ),
+      );
+    }
+    this.workbook.definedNames.splice(this, 'column', start, count, insert.length);
+    this.#columns = columns;
+    this.#keys.clear();
+    for (const [key, n] of keys) this.#keys.set(key, n);
+    for (const commit of commits) commit();
+    for (const [n, row] of rows) {
+      this.#rows.set(n, row);
+      this.#lastRow = Math.max(n, this.#lastRow);
+    }
+  }
+
+  addRows(values: readonly RowValues[], style = 'n'): Row[] {
     if (!values.length) return [];
     checkRow(this.#lastRow + values.length);
-    const rows = Array.from(
-      values,
-      (value, i) => new Row(this, this.#lastRow + i + 1, this.#keys, value, this.#merges),
-    );
+    const rows: Row[] = [];
+    let previous = this.lastRow;
+    for (const value of values) {
+      const row = new Row(this, this.#lastRow + rows.length + 1, this.#keys, value, this.#merges);
+      if (previous && style.startsWith('i')) row.copyFormatting(previous, style.endsWith('+'));
+      rows.push(row);
+      previous = row;
+    }
     for (const row of rows) this.#rows.set(row.number, row);
     this.#lastRow += rows.length;
     return rows;
   }
 
-  addRow(values: RowValues): Row {
-    const number = this.#lastRow + 1;
-    checkRow(number);
-    return this.#createRow(number, values);
+  addRow(values: RowValues, style = 'n'): Row {
+    return this.addRows([values], style)[0]!;
   }
 
   #createRow(number: number, values?: RowValues): Row {

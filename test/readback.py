@@ -82,6 +82,14 @@ with TemporaryDirectory() as directory:
             sheet.mergeCellsWithoutStyle('I5','J5');
             sheet.fillFormula('I2:J3','A1+$A1+A$1+$A$1',[[1,2],[3,4]]);
             sheet.fillFormula('K2:L3','A1:B2*2',[2,4,6,8],'array');
+            const grid=incoming.addWorksheet('Grid');
+            grid.addRows([[1,2],[3,4],[5,6]]);
+            grid.getCell('B2').numFmt='0.00';
+            grid.getRow(2).height=30;
+            grid.getCell('B2').name='MovedQuantity';
+            grid.insertRow(2,[7,8]);
+            grid.duplicateRow(3,1,true);
+            grid.spliceColumns(1,0,['a','b','c','d','e']);
             await incoming.xlsx.writeFile(process.argv[5]);
             await orderReport().xlsx.writeFile(process.argv[3]);
             await report(Workbook).xlsx.writeFile(process.argv[1]);
@@ -99,6 +107,10 @@ with TemporaryDirectory() as directory:
     with csv_out.open(encoding="utf-8", newline="") as stream:
         assert list(csv.reader(stream)) == records
     roundtrip = load_workbook(outgoing)
+    assert roundtrip["Grid"]["C4"].value == 4
+    assert roundtrip["Grid"]["C4"].number_format == "0.00"
+    assert roundtrip["Grid"].row_dimensions[4].height == 30
+    assert list(roundtrip.defined_names["MovedQuantity"].destinations) == [("Grid", "$C$3")]
     assert "I5:J5" in roundtrip.active.merged_cells
     assert roundtrip.active["I5"].value == "Merged"
     assert roundtrip.active["J3"].value == "=B2+$A2+B$1+$A$1"

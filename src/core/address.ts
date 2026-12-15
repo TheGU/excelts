@@ -41,3 +41,11 @@ export function parseAddress(address: string): { row: number; col: number } {
   checkRow(row);
   return { row, col: columnNumber(match[1]!) };
 }
+
+export interface Address {
+  sheetName?: string;
+  address: string;
+  col: string | number;
+  row: string | number;
+  $col$row: string;
+}

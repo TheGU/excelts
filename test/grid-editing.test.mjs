@@ -1,0 +1,134 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Workbook } from 'excelts';
+
+function fixture() {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Data');
+  sheet.columns = [
+    { key: 'id', width: 11 },
+    { key: 'tag', width: 22 },
+    { key: 'qty', width: 33 },
+  ];
+  sheet.addRows([
+    [1, 'abc', 2],
+    [2, 'def', 4],
+    [3, 'ghi', 6],
+  ]);
+  sheet.getRow(1).height = 16;
+  sheet.getRow(2).height = 21;
+  sheet.getCell('B1').font = { bold: true };
+  sheet.getCell('B2').numFmt = '0.00';
+  sheet.getCell('E1').font = { italic: true };
+  book.definedNames.add('Data!B1:B3', 'Items');
+  return sheet;
+}
+test('row insertion inherits previous or original formatting including optional blank cells', () => {
+  const s = fixture();
+  const inserted = s.insertRows(2, [[7], { id: 8 }], 'i+');
+  assert.deepEqual(
+    inserted.map((r) => r.number),
+    [2, 3],
+  );
+  assert.equal(inserted[1].getCell('id').value, 8);
+  assert.equal(inserted[1].height, 16);
+  assert.equal(inserted[0].getCell('B').font.bold, true);
+  assert.equal(inserted[1].getCell('E').font.italic, true);
+  assert.equal(s.getCell('B4').numFmt, '0.00');
+  assert.deepEqual(s.workbook.definedNames.getRanges('Items').ranges, [
+    'Data!$B$1',
+    'Data!$B$4:$B$5',
+  ]);
+  const original = s.insertRow(4, [9, 'old'], 'o');
+  assert.equal(original.height, 21);
+  assert.equal(original.getCell('B').numFmt, '0.00');
+  const appended = s.addRow([10], 'i');
+  assert.equal(appended.number, 7);
+  const t = fixture();
+  t.spliceRows(2, 2);
+  const more = t.addRows([[1], [2]], 'i');
+  assert.equal(more[0].getCell('B').font.bold, true);
+  assert.equal(more[1].getCell('B').font, undefined);
+  assert.equal(more[0].getCell('E').font, undefined);
+});
+test('duplicate with insertion and overwrite preserves values, blank styles and heights', async () => {
+  const s = fixture();
+  s.duplicateRow(1, 2, true);
+  assert.equal(s.rowCount, 5);
+  assert.equal(s.getCell('A4').value, 2);
+  assert.equal(s.getCell('E3').font.italic, true);
+  s.duplicateRow(4, 1, false);
+  assert.equal(s.rowCount, 5);
+  assert.equal(s.getCell('B5').value, 'def');
+  s.getCell('B5').value = 'copy';
+  assert.equal(s.getCell('B4').value, 'def');
+  const copy = (await new Workbook().xlsx.load(await s.workbook.xlsx.writeBuffer())).getWorksheet();
+  assert.equal(copy.getCell('B5').numFmt, '0.00');
+  assert.equal(copy.getRow(5).height, 21);
+});
+test('column splicing moves keys, values, formats and names without replaying headers', () => {
+  const s = fixture();
+  s.getColumn(2).header = 'Title';
+  s.getCell('B1').value = 'edited';
+  s.spliceColumns(2, 0, ['X', 'Y']);
+  assert.equal(s.getColumn('tag').number, 3);
+  assert.equal(s.getColumn(3).width, 22);
+  assert.equal(s.getCell('C1').value, 'edited');
+  assert.equal(s.getCell('B2').value, 'Y');
+  assert.equal(s.getCell('B3').value, null);
+  assert.equal(s.getCell('C2').numFmt, '0.00');
+  assert.deepEqual(s.workbook.definedNames.getRanges('Items').ranges, ['Data!$C$1:$C$3']);
+  s.spliceColumns(3, 1);
+  assert.equal(s.getColumnKey('tag'), undefined);
+  assert.equal(s.getColumn('qty').number, 3);
+  assert.deepEqual(s.workbook.definedNames.getRanges('Items').ranges, []);
+});
+test('single-row splice shifts cells and styles on that row only', () => {
+  const s = fixture(),
+    row = s.getRow(2);
+  row.splice(1, 1, 7, 8);
+  assert.deepEqual(row.values.slice(1), [7, 8, 'def', 4]);
+  assert.equal(row.getCell(3).numFmt, '0.00');
+  assert.equal(s.getCell('B1').value, 'abc');
+  row.splice(2, 2);
+  assert.deepEqual(row.values.slice(1), [7, 4]);
+});
+test('invalid or overflowing edits preserve sparse rows, columns and existing names', () => {
+  const s = fixture();
+  s.getCell('XFD1048576').value = 'edge';
+  assert.throws(() => s.insertRow(1, ['bad']));
+  assert.throws(() => s.spliceColumns(2, 0, ['bad']));
+  assert.equal(s.getCell('XFD1048576').value, 'edge');
+  assert.equal(s.findRow(500000), undefined);
+  assert.throws(() => s.spliceRows(2, 1, [1], [NaN]));
+  assert.throws(() => s.spliceColumns(1, 1, [1, NaN]));
+  assert.equal(s.getCell('A1').value, 1);
+  assert.equal(s.getCell('B2').value, 'def');
+  s.spliceRows(2, 1);
+  assert.equal(s.getCell('XFD1048575').value, 'edge');
+  assert.equal(s.findRow(500000), undefined);
+  assert.deepEqual(s.workbook.definedNames.getRanges('Items').ranges, ['Data!$B$1:$B$2']);
+});
+test('grid edits protect merged ranges and grouped formulas from broken references', () => {
+  const s = fixture();
+  s.mergeCells('B8:C9');
+  assert.throws(() => s.spliceRows(8, 1));
+  assert.throws(() => s.getRow(8).splice(1, 0, 2));
+  s.unMergeCells('B8');
+  s.fillFormula('A11:B12', 'C2');
+  assert.throws(() => s.insertRow(12, []));
+  assert.throws(() => s.spliceColumns(1, 1));
+  assert.equal(s.getCell('B12').formula, 'D3');
+});
+
+test('named range overflow aborts the entire edit and row address records resolve the same cell', () => {
+  const s = fixture();
+  const cell = s.getCell('B2');
+  assert.equal(s.getRow(2).getCellEx(cell.fullAddress), cell);
+  assert.throws(() => s.getRow(1).getCellEx(cell.fullAddress));
+  s.workbook.definedNames.add('Data!XFD8', 'Edge');
+  assert.throws(() => s.spliceColumns(2, 0, ['new']));
+  assert.equal(s.getCell('B2'), cell);
+  assert.equal(s.getColumn('tag').number, 2);
+  assert.deepEqual(s.workbook.definedNames.getRanges('Items').ranges, ['Data!$B$1:$B$3']);
+});

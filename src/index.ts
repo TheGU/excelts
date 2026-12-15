@@ -59,3 +59,5 @@ export type {
   FastCsvFormatterOptionsArgs,
   FastCsvParserOptionsArgs,
 } from './csv/types.js';
+
+export type { Address } from './core/address.js';
