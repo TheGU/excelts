@@ -96,6 +96,11 @@ with TemporaryDirectory() as directory:
             header.protection={locked:false,hidden:true};
             header.border={diagonal:{up:true,down:true,style:'dashed',color:{indexed:3}}};
             header.fill={type:'gradient',gradient:'path',center:{left:0.15,top:0.35},stops:[{position:0,color:{argb:'FF112233'}},{position:1,color:{theme:3}}]};
+            grid.addConditionalFormatting({ref:'B2:C5',rules:[
+              {type:'cellIs',operator:'between',formulae:[1,9],style:{font:{bold:true},fill:{type:'pattern',pattern:'solid',bgColor:{argb:'FFEEEEDD'}}}},
+              {type:'timePeriod',timePeriod:'today'},
+              {type:'top10',rank:3,bottom:true}
+            ]});
             await incoming.xlsx.writeFile(process.argv[5]);
             await orderReport().xlsx.writeFile(process.argv[3]);
             await report(Workbook).xlsx.writeFile(process.argv[1]);
@@ -113,6 +118,11 @@ with TemporaryDirectory() as directory:
     with csv_out.open(encoding="utf-8", newline="") as stream:
         assert list(csv.reader(stream)) == records
     roundtrip = load_workbook(outgoing)
+    rules = roundtrip["Grid"].conditional_formatting["B2:C5"]
+    assert rules[0].formula == ["1", "9"] and rules[0].dxf.font.bold
+    assert rules[0].dxf.fill.bgColor.rgb == "FFEEEEDD"
+    assert rules[1].formula == ["FLOOR(B2,1)=TODAY()"]
+    assert rules[2].bottom and rules[2].rank == 3
     header = roundtrip["Grid"]["A1"]
     assert header.font.strike and header.font.outline and header.font.u == "double"
     assert header.font.color.theme == 4 and header.font.color.tint == -0.25

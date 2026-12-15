@@ -1,3 +1,4 @@
+import { readDifferentials } from '../differential.js';
 import { DefinedNames } from '../../core/defined-names.js';
 import { readNames } from '../names.js';
 import type { Workbook } from '../../workbook.js';
@@ -47,14 +48,18 @@ function readModel(pkg: Package, budget: Budget, owner: Workbook) {
   const date1904 = flag === '1' || flag === 'true';
   const rels = pkg.relationships(path, ['styles', 'sharedStrings', 'worksheet', 'theme']);
   const stylePath = single(rels, 'styles');
-  const styles = stylePath
-    ? readStyles(
-        pkg.read(stylePath, 'styleSheet', (node, parent) => {
-          if (node.name === 'xf' && parent?.name === 'cellXfs') budget.take('maxStyles');
-          return false;
-        }),
-      )
-    : [];
+  const styleRoot = stylePath
+    ? pkg.read(stylePath, 'styleSheet', (node, parent) => {
+        if (
+          (node.name === 'xf' && parent?.name === 'cellXfs') ||
+          (node.name === 'dxf' && parent?.name === 'dxfs')
+        )
+          budget.take('maxStyles');
+        return false;
+      })
+    : undefined;
+  const styles = styleRoot ? readStyles(styleRoot) : [];
+  const differentials = styleRoot ? readDifferentials(styleRoot) : [];
   const strings: SharedString[] = [];
   const stringPath = single(rels, 'sharedStrings');
   if (stringPath) {
@@ -85,7 +90,7 @@ function readModel(pkg: Package, budget: Budget, owner: Workbook) {
     if (!rel || rel.kind !== 'worksheet') invalid('PACKAGE');
     const sheet = new Worksheet(owner, id, name);
     sheet.state = state;
-    readSheet(pkg, rel.target, sheet, { budget, date1904, styles, strings });
+    readSheet(pkg, rel.target, sheet, { budget, date1904, styles, differentials, strings });
     sheets.set(id, sheet);
   }
   const defined = children(book, 'definedNames');

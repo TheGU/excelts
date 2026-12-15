@@ -1,3 +1,4 @@
+import { differentialXml } from './differential.js';
 import { fontProperties } from './font.js';
 import { borderXml } from './border.js';
 import { fillXml } from './fill.js';
@@ -69,6 +70,10 @@ export class Styles {
   );
   readonly #borders = new Records('<border/>');
   readonly #formats = new Records(base);
+  readonly #differentials = new Records();
+  differential(style: CellStyle): number {
+    return this.#differentials.add(differentialXml(style, this.#formatId(style.numFmt)));
+  }
 
   #formatId(format: string | undefined): number {
     if (!format) return 0;
@@ -119,6 +124,7 @@ export class Styles {
       '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>',
       this.#formats.xml('cellXfs'),
       '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>',
+      this.#differentials.xml('dxfs'),
       '</styleSheet>',
     ].join('');
   }

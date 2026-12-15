@@ -4,9 +4,11 @@ Updated 2026-12-14. M0 through M3 implemented. Active milestone [M4, broader com
 
 ## Objective and evidence
 
-Mirror the complete ExcelJS 4.4.0 public feature set and declarations. See the [workflow inventory](FEATURES.md), [generated gaps](API-GAPS.md) and [tested behaviors](COMPATIBILITY.md). Names are only a starting point. Track unsupported behavior and missing overloads even when a declaration exists. The current inventory has 66 of 132 names absent and another 7 declarations with missing members.
+Mirror the complete ExcelJS 4.4.0 public feature set and declarations. See the [workflow inventory](FEATURES.md), [generated gaps](API-GAPS.md) and [tested behaviors](COMPATIBILITY.md). Names are only a starting point. Track unsupported behavior and missing overloads even when a declaration exists. The current inventory has 54 of 132 names absent and another 7 declarations with missing members.
 
 ## Last verified checkpoint
+
+- [Standard conditional rules](COMPATIBILITY.md#conditional-formatting) passed in both directions with ExcelJS, including differential styles. The lead integrated and checked the time rule worker's ten formulas. Missing differential references and excessive rule counts roll back on import.
 
 - [Extended styles](COMPATIBILITY.md#extended-styles) cover fonts, rich runs, borders, alignment, cell protection and gradients. The lead implemented the missing font codec, integrated the fill worker output, corrected its parser test and added independent checks. Shared immutable gradients avoid expanding repeated stops on load.
 
@@ -31,10 +33,10 @@ Mirror the complete ExcelJS 4.4.0 public feature set and declarations. See the [
 - M4 value and grid subset passed. Includes typed errors, rich strings, enum exports, cell accessors, bulk rows, sparse queries and range helpers. See [differences](COMPATIBILITY.md#cell-values-and-sparse-queries).
 
 - M3 adds transactional XLSX loading from bytes, files and async iterables, and buffered writable output. See [limits, dependencies and preservation risks](READER.md). Earlier worker scopes have been integrated and reviewed.
-- Node 24.22.3, npm 11.19.1 and TypeScript 7.0.2. All 136 tests passed with `node --test --test-isolation=none test/*.test.mjs`. `npm --offline run verify:local` passed including openpyxl 3.1.5 input, edit and readback. `node test/compare.mjs "$prefix"` passed against isolated ExcelJS 4.4.0. Reproduce the API report with the instructions in API-GAPS.md.
+- Node 24.22.3, npm 11.19.1 and TypeScript 7.0.2. All 142 tests passed with `node --test --test-isolation=none test/*.test.mjs`. `npm --offline run verify:local` passed including openpyxl 3.1.5 input, edit and readback. `node test/compare.mjs "$prefix"` passed against isolated ExcelJS 4.4.0. Reproduce the API report with the instructions in API-GAPS.md.
 - Packed Node 22.13.0, 24.22.3 and 26.15.0 plus a browser-like VM using esbuild 0.25.12 passed buffered load and export. No real browser or desktop Excel checks yet. See [setup](../README.md#local-verification).
 - XLSX input and output and CSV output are buffered. CSV input parses chunks incrementally. Timeout and cancellation are cooperative. Some metadata and formatting are discarded during re-export. Extra security review, performance measurements, real-browser checks and adopter data remain open.
 
 ## Resume here
 
-Next implement worksheet conditional formatting, beginning with standard OOXML expression, cell comparison, above average, top ten, text and time rules plus differential styles. Probe ExcelJS 4.4.0 priorities, deletion, formulas and dxf markup first. Lead owns core/conditional-formatting.ts, worksheet.ts, style and sheet codecs, public types, test/conditional-formatting.test.mjs, reference comparison and openpyxl. Preserve rule order, validate before mutation, avoid range expansion and enforce reader budgets. Follow with color scales, icon sets, bars and extension records. Do not report full parity based on declaration counts.
+Next add visual conditional formats. Lead owns core/conditional-formatting.ts, src/xlsx/conditional-formatting.ts and visual rule codecs, worksheet integration, test/visual-rules.test.mjs, types and reference checks. Probe ExcelJS 4.4.0 icon sets, cfvo thresholds, color scales and standard and x14 data bars. Start with standard OOXML before implementing extension records. Keep extension relationships scoped and limited, and test invalid references and independent readback.

@@ -1,3 +1,4 @@
+import { conditionalGroup, type ConditionalFormattingOptions } from './conditional-formatting.js';
 import { checkSplice } from './splice.js';
 import { DataValidations } from './validation.js';
 import { pageSetup, type PageSetup, type RowBreak } from './page-setup.js';
@@ -17,6 +18,20 @@ export type WorksheetState = 'visible' | 'hidden' | 'veryHidden';
 type RowVisitor = (row: Row, number: number) => void;
 
 export class Worksheet {
+  #conditional: ConditionalFormattingOptions[] = [];
+  get conditionalFormattings(): readonly ConditionalFormattingOptions[] {
+    return this.#conditional.slice();
+  }
+  addConditionalFormatting(options: ConditionalFormattingOptions): void {
+    this.#conditional.push(conditionalGroup(options));
+  }
+  removeConditionalFormatting(
+    filter?: number | ((group: ConditionalFormattingOptions, index: number) => boolean),
+  ): void {
+    if (typeof filter === 'number') this.#conditional.splice(filter, 1);
+    else if (typeof filter === 'function') this.#conditional = this.#conditional.filter(filter);
+    else this.#conditional = [];
+  }
   readonly dataValidations = new DataValidations();
   readonly properties: WorksheetProperties;
   readonly rowBreaks: RowBreak[] = [];

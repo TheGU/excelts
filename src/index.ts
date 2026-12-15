@@ -78,3 +78,5 @@ export type {
 } from './csv/types.js';
 
 export type { Address } from './core/address.js';
+
+export type * from './core/conditional-formatting.js';

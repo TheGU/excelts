@@ -1,0 +1,182 @@
+import { Range } from './range.js';
+import { copyStyle, type Style } from './style.js';
+import { checkText } from './value.js';
+
+const comparisons = [
+  'equal',
+  'notEqual',
+  'greaterThan',
+  'greaterThanOrEqual',
+  'lessThan',
+  'lessThanOrEqual',
+  'between',
+  'notBetween',
+] as const;
+export type CellIsOperators = (typeof comparisons)[number];
+export const textConditions = [
+  'containsText',
+  'containsBlanks',
+  'notContainsBlanks',
+  'containsErrors',
+  'notContainsErrors',
+] as const;
+export type ContainsTextOperators = (typeof textConditions)[number];
+const periods = [
+  'lastWeek',
+  'thisWeek',
+  'nextWeek',
+  'yesterday',
+  'today',
+  'tomorrow',
+  'last7Days',
+  'lastMonth',
+  'thisMonth',
+  'nextMonth',
+] as const;
+export type TimePeriodTypes = (typeof periods)[number];
+
+export interface ConditionalFormattingBaseRule {
+  readonly priority?: number;
+  readonly style?: Style;
+  readonly stopIfTrue?: boolean;
+}
+interface FormulaCondition extends ConditionalFormattingBaseRule {
+  readonly formulae?: readonly (string | number)[];
+}
+export interface ExpressionRuleType extends FormulaCondition {
+  readonly type: 'expression';
+}
+export interface CellIsRuleType extends FormulaCondition {
+  readonly type: 'cellIs';
+  readonly operator?: CellIsOperators;
+}
+export interface Top10RuleType extends ConditionalFormattingBaseRule {
+  readonly type: 'top10';
+  readonly rank?: number;
+  readonly percent?: boolean;
+  readonly bottom?: boolean;
+}
+export interface AboveAverageRuleType extends ConditionalFormattingBaseRule {
+  readonly type: 'aboveAverage';
+  readonly aboveAverage?: boolean;
+}
+export interface ContainsTextRuleType extends FormulaCondition {
+  readonly type: 'containsText';
+  readonly operator?: ContainsTextOperators;
+  readonly text?: string;
+}
+export interface TimePeriodRuleType extends FormulaCondition {
+  readonly type: 'timePeriod';
+  readonly timePeriod?: TimePeriodTypes;
+}
+export type ConditionalFormattingRule =
+  | ExpressionRuleType
+  | CellIsRuleType
+  | Top10RuleType
+  | AboveAverageRuleType
+  | ContainsTextRuleType
+  | TimePeriodRuleType;
+export interface ConditionalFormattingOptions {
+  readonly ref: string;
+  readonly rules: readonly ConditionalFormattingRule[];
+}
+
+function checkedRule(rule: ConditionalFormattingRule): ConditionalFormattingRule {
+  const { priority, style, stopIfTrue } = rule;
+  if (
+    priority !== undefined &&
+    (!Number.isSafeInteger(priority) || priority < 1 || priority > 2147483647)
+  )
+    throw new RangeError('Invalid conditional priority');
+  if (stopIfTrue !== undefined && typeof stopIfTrue !== 'boolean')
+    throw new TypeError('Invalid stop flag');
+  const common = {
+    ...(priority !== undefined && { priority }),
+    ...(style && { style: copyStyle(style) }),
+    ...(stopIfTrue !== undefined && { stopIfTrue }),
+  };
+  const formulas = (count: number) => {
+    if (!('formulae' in rule) || !Array.isArray(rule.formulae) || rule.formulae.length !== count)
+      throw new RangeError('Invalid conditional formula count');
+    return Object.freeze(
+      Array.from(rule.formulae, (value: string | number) => {
+        if (typeof value === 'number' && Number.isFinite(value)) return value;
+        if (typeof value !== 'string' || !value.trim() || value.length > 8192)
+          throw new RangeError('Invalid conditional formula');
+        checkText(value);
+        return value;
+      }),
+    );
+  };
+  const { type } = rule;
+  switch (type) {
+    case 'expression':
+      return { type, ...common, formulae: formulas(1) };
+    case 'cellIs': {
+      const operator = rule.operator ?? 'equal';
+      if (!comparisons.includes(operator)) throw new RangeError('Invalid comparison');
+      return {
+        type,
+        ...common,
+        operator,
+        formulae: formulas(operator === 'between' || operator === 'notBetween' ? 2 : 1),
+      };
+    }
+    case 'aboveAverage': {
+      const { aboveAverage = true } = rule;
+      if (typeof aboveAverage !== 'boolean') throw new TypeError('Invalid aboveAverage flag');
+      return { type, ...common, aboveAverage };
+    }
+    case 'top10': {
+      const { rank = 10, percent = false, bottom = false } = rule;
+      if (
+        !Number.isSafeInteger(rank) ||
+        rank < 1 ||
+        rank > (percent ? 100 : 1000) ||
+        typeof percent !== 'boolean' ||
+        typeof bottom !== 'boolean'
+      )
+        throw new RangeError('Invalid top ten rule');
+      return { type, ...common, rank, percent, bottom };
+    }
+    case 'containsText': {
+      const { operator = 'containsText', text } = rule;
+      if (!textConditions.includes(operator)) throw new RangeError('Invalid text criterion');
+      if (text !== undefined) checkText(text);
+      if (operator === 'containsText' && text === undefined && !rule.formulae)
+        throw new RangeError('Missing conditional text');
+      return {
+        type,
+        ...common,
+        operator,
+        ...(text !== undefined && { text }),
+        ...(rule.formulae && { formulae: formulas(1) }),
+      };
+    }
+    case 'timePeriod': {
+      const { timePeriod } = rule;
+      if (!timePeriod || !periods.includes(timePeriod))
+        throw new RangeError('Invalid conditional time period');
+      return { type, ...common, timePeriod, ...(rule.formulae && { formulae: formulas(1) }) };
+    }
+    default:
+      throw new RangeError('Unknown conditional rule');
+  }
+}
+
+export function conditionalGroup({
+  ref,
+  rules,
+}: ConditionalFormattingOptions): ConditionalFormattingOptions {
+  checkText(ref);
+  const ranges = ref
+    .trim()
+    .split(/\s+/)
+    .map((item) => Range.parse(item).shortRange);
+  if (!Array.isArray(rules) || !rules.length)
+    throw new RangeError('Conditional formatting requires rules');
+  return Object.freeze({
+    ref: ranges.join(' '),
+    rules: Object.freeze(Array.from(rules, (rule) => Object.freeze(checkedRule(rule)))),
+  });
+}

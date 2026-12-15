@@ -211,3 +211,13 @@ const presentation: import('excelts').Style = {
 sheet.getCell('A1').style = presentation;
 sheet.getColumn('A').border = borders;
 row.protection = { hidden: true };
+const conditional: import('excelts').ConditionalFormattingOptions = {
+  ref: 'A1:A10',
+  rules: [
+    { type: 'expression', formulae: ['A1>1'], style: { font: { bold: true } } },
+    { type: 'timePeriod', timePeriod: 'lastMonth' },
+    { type: 'cellIs', operator: 'between', formulae: [1, 5] },
+  ],
+};
+sheet.addConditionalFormatting(conditional);
+sheet.removeConditionalFormatting((group) => group.ref === 'A1');

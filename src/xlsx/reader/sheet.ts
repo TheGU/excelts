@@ -1,3 +1,4 @@
+import { readConditional } from '../conditional-formatting.js';
 import { readColor } from '../color.js';
 import type { Range } from '../../core/range.js';
 import { readValidations } from '../validation.js';
@@ -19,6 +20,7 @@ import { type SharedString, decodeText, readValue } from './values.js';
 interface Context {
   strings: readonly SharedString[];
   styles: readonly CellStyle[];
+  differentials: readonly CellStyle[];
   date1904: boolean;
   budget: Budget;
 }
@@ -118,6 +120,12 @@ export function readSheet(pkg: Package, path: string, sheet: Worksheet, context:
   let previous = 0;
   const root = pkg.read(path, 'worksheet', (node, parent) => {
     if (node.uri !== spreadsheet || parent?.uri !== spreadsheet) return false;
+    if (node.name === 'cfRule' && parent.name === 'conditionalFormatting')
+      budget.take('maxConditionalRules');
+    if (node.name === 'conditionalFormatting' && parent.name === 'worksheet') {
+      sheet.addConditionalFormatting(readConditional(node, context.differentials, budget));
+      return true;
+    }
     if (node.name === 'cols' && parent.name === 'worksheet') {
       if (previous) invalid();
       readColumns(node, sheet, context);

@@ -17,6 +17,8 @@ const defaults = {
   maxStyles: 10_000,
   maxDefinedRanges: 10000,
   maxValidationRanges: 10000,
+  maxConditionalRules: 10000,
+  maxConditionalRanges: 10000,
   maxMerges: 10_000,
   timeoutMs: 10000,
 };

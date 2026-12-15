@@ -616,3 +616,48 @@ for (const [Source, Reader] of [
     assert.deepEqual(reopened.getCell(address).fill, sheet.getCell(address).fill);
 }
 console.log('ExcelJS font, fill, alignment, border and protection records match');
+
+for (const [Source, Reader] of [
+  [Workbook, ExcelJS.Workbook],
+  [ExcelJS.Workbook, Workbook],
+]) {
+  const book = new Source(),
+    sheet = book.addWorksheet('Rules');
+  sheet.addConditionalFormatting({
+    ref: 'B2:B8',
+    rules: [
+      {
+        type: 'expression',
+        formulae: ['B2<0'],
+        priority: 1,
+        style: {
+          font: { bold: true },
+          fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFEEEEDD' } },
+        },
+      },
+      { type: 'cellIs', operator: 'between', formulae: [0, 10], priority: 2 },
+      { type: 'aboveAverage', aboveAverage: false, priority: 3 },
+      { type: 'top10', rank: 2, percent: true, bottom: true, priority: 4 },
+    ],
+  });
+  sheet.addConditionalFormatting({
+    ref: 'C2:C8',
+    rules: [
+      { type: 'timePeriod', timePeriod: 'yesterday', priority: 5 },
+      { type: 'containsText', operator: 'containsErrors', priority: 6 },
+      { type: 'containsText', operator: 'containsText', text: 'Hello', priority: 7 },
+    ],
+  });
+  const copy = (await new Reader().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
+  const [a, b] = copy.conditionalFormattings;
+  assert.equal(a.ref, 'B2:B8');
+  assert.equal(a.rules[0].style.font.bold, true);
+  assert.equal(a.rules[0].style.fill.bgColor.argb, 'FFEEEEDD');
+  assert.deepEqual(a.rules[1].formulae, ['0', '10']);
+  assert.equal(a.rules[2].aboveAverage, false);
+  assert.equal(a.rules[3].rank, 2);
+  assert.equal(b.rules[0].timePeriod, 'yesterday');
+  assert.equal(b.rules[1].operator, 'containsErrors');
+  assert.deepEqual(b.rules[2].formulae, ['NOT(ISERROR(SEARCH("Hello",C2)))']);
+}
+console.log('ExcelJS standard conditional formatting and differential styles match');

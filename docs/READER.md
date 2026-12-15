@@ -4,7 +4,7 @@
 
 ## Preservation and errors
 
-The importer follows content-type declarations and internal package relationships. It supports transitional XLSX, shared and inline strings, basic rich-text runs, Excel error values, the documented scalar and formatted report subset, ordinary, shared and array formulas with optional caches, and inert external hyperlinks. Re-export reconstructs these features. Always save to a new file.
+The importer follows content-type declarations and internal package relationships. It supports transitional XLSX, shared and inline strings, rich-text runs, Excel error values, the documented scalar and formatted report subset, ordinary, shared and array formulas with optional caches, and inert external hyperlinks. Re-export reconstructs these features. Always save to a new file.
 
 - Unknown workbook or worksheet sections, unrecognized relationship types, external data, macros identified by content type, protected workbooks, data tables, images and many other features can produce `UNSUPPORTED`. Ambiguous or missing parts and invalid values reject the load.
 - Some producer metadata is accepted but discarded. Examples include custom document properties, themes, additional workbook and sheet view details, unsupported print settings, calculation settings beyond fullCalcOnLoad, extensions, unreferenced parts and unsupported style attributes. There is no byte-preservation guarantee.
@@ -28,24 +28,26 @@ Treat every input byte as untrusted, including filenames, lengths, encoding, cel
 
 Override individual fields via `options.limits`. See the [budget definitions](../src/xlsx/reader/budget.ts) for exact field names. All counts are workbook-wide unless stated otherwise.
 
-| Resource                                |                                                    Proposed initial ceiling |
-| --------------------------------------- | --------------------------------------------------------------------------: |
-| Compressed input                        |                                                                      16 MiB |
-| Archive entries                         |                                                                       1,024 |
-| Expanded bytes                          |                                              16 MiB per entry, 64 MiB total |
-| XML nesting and attributes              |                                        64 levels, 64 attributes per element |
-| XML elements                            |                                                                   2,000,000 |
-| Relationships                           |                                                                      10,000 |
-| Worksheets                              |                                                                         128 |
-| Row elements and column handles         |                                                         250,000 and 100,000 |
-| Opening tag length                      |                    65,536 UTF-16 units, checked at chunk and tag boundaries |
-| Cell elements                           |                                                                     250,000 |
-| Shared string entries                   |                                                                     100,000 |
-| Decoded text                            |                 32,767 UTF-16 units per cell, 8 million across the workbook |
-| Defined ranges including print settings |                                                                      10,000 |
-| Validation ranges                       |                                                                      10,000 |
-| Cell formats and merged ranges          |                                                              10,000 of each |
-| Time                                    | 10 seconds of elapsed work, with cancellation checks between bounded chunks |
+| Resource                                 |                                                    Proposed initial ceiling |
+| ---------------------------------------- | --------------------------------------------------------------------------: |
+| Compressed input                         |                                                                      16 MiB |
+| Archive entries                          |                                                                       1,024 |
+| Expanded bytes                           |                                              16 MiB per entry, 64 MiB total |
+| XML nesting and attributes               |                                        64 levels, 64 attributes per element |
+| XML elements                             |                                                                   2,000,000 |
+| Relationships                            |                                                                      10,000 |
+| Worksheets                               |                                                                         128 |
+| Row elements and column handles          |                                                         250,000 and 100,000 |
+| Opening tag length                       |                    65,536 UTF-16 units, checked at chunk and tag boundaries |
+| Cell elements                            |                                                                     250,000 |
+| Shared string entries                    |                                                                     100,000 |
+| Decoded text                             |                 32,767 UTF-16 units per cell, 8 million across the workbook |
+| Defined ranges including print settings  |                                                                      10,000 |
+| Validation ranges                        |                                                                      10,000 |
+| Conditional rules and conditional ranges |                                                              10,000 of each |
+| Cell and differential formats combined   |                                                                      10,000 |
+| Merged ranges                            |                                                                      10,000 |
+| Time                                     | 10 seconds of elapsed work, with cancellation checks between bounded chunks |
 
 A callback that runs after an unbounded allocation cannot enforce a memory limit. Measure peak resident memory on each prototype. A synchronous parser can also delay cancellation. Use a terminable worker for a hard deadline if the adapter cannot yield in bounded steps.
 
