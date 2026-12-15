@@ -141,3 +141,9 @@ grid.dataValidations.add('B2:B100', validation);
 grid.getCell('B4').dataValidation = undefined;
 // @ts-expect-error unsupported validation operator
 grid.getCell('B4').dataValidation = { type: 'whole', operator: 'gte', formulae: [5] };
+const names: import('excelts').DefinedNames = book.definedNames;
+names.add('Grid!$C$2:$C$10', 'Values');
+grid.getCell('A1').names = ['Label', 'Title'];
+grid.getCell('A1').removeName('Title');
+const nameModel: import('excelts').DefinedNamesModel = names.model;
+void nameModel;

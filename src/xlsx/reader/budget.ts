@@ -15,6 +15,7 @@ const defaults = {
   maxSharedStrings: 100_000,
   maxText: 8_000_000,
   maxStyles: 10_000,
+  maxDefinedRanges: 10000,
   maxValidationRanges: 10000,
   maxMerges: 10_000,
   timeoutMs: 10000,

@@ -28,23 +28,24 @@ Treat every input byte as untrusted, including filenames, lengths, encoding, cel
 
 Override individual fields via `options.limits`. See the [budget definitions](../src/xlsx/reader/budget.ts) for exact field names. All counts are workbook-wide unless stated otherwise.
 
-| Resource                        |                                                    Proposed initial ceiling |
-| ------------------------------- | --------------------------------------------------------------------------: |
-| Compressed input                |                                                                      16 MiB |
-| Archive entries                 |                                                                       1,024 |
-| Expanded bytes                  |                                              16 MiB per entry, 64 MiB total |
-| XML nesting and attributes      |                                        64 levels, 64 attributes per element |
-| XML elements                    |                                                                   2,000,000 |
-| Relationships                   |                                                                      10,000 |
-| Worksheets                      |                                                                         128 |
-| Row elements and column handles |                                                         250,000 and 100,000 |
-| Opening tag length              |                    65,536 UTF-16 units, checked at chunk and tag boundaries |
-| Cell elements                   |                                                                     250,000 |
-| Shared string entries           |                                                                     100,000 |
-| Decoded text                    |                 32,767 UTF-16 units per cell, 8 million across the workbook |
-| Validation ranges               |                                                                      10,000 |
-| Cell formats and merged ranges  |                                                              10,000 of each |
-| Time                            | 10 seconds of elapsed work, with cancellation checks between bounded chunks |
+| Resource                                |                                                    Proposed initial ceiling |
+| --------------------------------------- | --------------------------------------------------------------------------: |
+| Compressed input                        |                                                                      16 MiB |
+| Archive entries                         |                                                                       1,024 |
+| Expanded bytes                          |                                              16 MiB per entry, 64 MiB total |
+| XML nesting and attributes              |                                        64 levels, 64 attributes per element |
+| XML elements                            |                                                                   2,000,000 |
+| Relationships                           |                                                                      10,000 |
+| Worksheets                              |                                                                         128 |
+| Row elements and column handles         |                                                         250,000 and 100,000 |
+| Opening tag length                      |                    65,536 UTF-16 units, checked at chunk and tag boundaries |
+| Cell elements                           |                                                                     250,000 |
+| Shared string entries                   |                                                                     100,000 |
+| Decoded text                            |                 32,767 UTF-16 units per cell, 8 million across the workbook |
+| Defined ranges including print settings |                                                                      10,000 |
+| Validation ranges                       |                                                                      10,000 |
+| Cell formats and merged ranges          |                                                              10,000 of each |
+| Time                                    | 10 seconds of elapsed work, with cancellation checks between bounded chunks |
 
 A callback that runs after an unbounded allocation cannot enforce a memory limit. Measure peak resident memory on each prototype. A synchronous parser can also delay cancellation. Use a terminable worker for a hard deadline if the adapter cannot yield in bounded steps.
 

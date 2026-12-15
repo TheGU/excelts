@@ -6,6 +6,7 @@ from subprocess import run
 from tempfile import TemporaryDirectory
 
 from openpyxl import Workbook, load_workbook
+from openpyxl.workbook.defined_name import DefinedName
 from openpyxl.worksheet.datavalidation import DataValidation
 
 with TemporaryDirectory() as directory:
@@ -32,6 +33,7 @@ with TemporaryDirectory() as directory:
     rule = DataValidation(type="list", formula1='"Yes,No"', allow_blank=True)
     rule.add("D5:D10")
     source.active.add_data_validation(rule)
+    source.defined_names.add(DefinedName("Items", attr_text="'Sheet'!$A$1:$B$3"))
     source.save(incoming)
     source.close()
     run(
@@ -56,6 +58,8 @@ with TemporaryDirectory() as directory:
             sheet.getCell('C3').value = {formula:'1/0',result:{error:'#DIV/0!'}};
             if (sheet.getCell('D8').dataValidation.type !== 'list') throw new Error('Validation missing');
             sheet.getCell('E4').dataValidation={type:'whole',operator:'between',formulae:[1,5]};
+            if (sheet.getCell('A1').name !== 'Items') throw new Error('Missing name');
+            sheet.getCell('G3').name = 'TaxRate';
             sheet.getRow(4).addPageBreak(1, 12);
             sheet.getRow(4).hidden=true;
             sheet.getRow(4).outlineLevel=1;
@@ -85,6 +89,8 @@ with TemporaryDirectory() as directory:
     assert roundtrip.active.column_dimensions["F"].outlineLevel == 2
     assert roundtrip.active.column_dimensions["F"].number_format == "0.00%"
     assert roundtrip.active.sheet_properties.tabColor.rgb == "FF123456"
+    assert list(roundtrip.defined_names["Items"].destinations) == [("Sheet", "$A$1:$B$3")]
+    assert list(roundtrip.defined_names["TaxRate"].destinations) == [("Sheet", "$G$3")]
     assert roundtrip.properties.title == "From openpyxl"
     assert roundtrip.properties.creator == "ExcelTS"
     assert roundtrip["Archive"].sheet_state == "veryHidden"

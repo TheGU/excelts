@@ -1,0 +1,185 @@
+import { columnLabel } from './address.js';
+import { Range } from './range.js';
+import { subtract } from './regions.js';
+import type { Worksheet } from './worksheet.js';
+
+export interface DefinedNamesRanges {
+  name: string;
+  ranges: string[];
+}
+export type DefinedNamesModel = DefinedNamesRanges[];
+export interface NamedAddress {
+  sheetName: string;
+  row: number;
+  col: number;
+  address: string;
+}
+type Input = string | { sheetName: string; row: number; col: number; worksheet?: Worksheet };
+interface Entry {
+  sheet: Worksheet;
+  range: Range;
+}
+
+function label(name: string): string {
+  return /^[a-z0-9_]+$/i.test(name) ? name : "'" + name.replaceAll("'", "''") + "'";
+}
+function checkName(name: string): void {
+  if (
+    typeof name !== 'string' ||
+    !name.isWellFormed() ||
+    name.length > 255 ||
+    !/^[_\\\p{L}][_\\.\p{L}\p{N}\p{M}]*$/u.test(name) ||
+    /^_xlnm\./i.test(name)
+  )
+    throw new RangeError('Invalid defined name');
+}
+
+// Coalesce only rectangles with a shared full edge. An L-shaped set remains disjoint.
+function join(a: Range, b: Range): Range | undefined {
+  if (
+    a.left === b.left &&
+    a.right === b.right &&
+    (a.bottom + 1 === b.top || b.bottom + 1 === a.top)
+  )
+    return new Range(Math.min(a.top, b.top), a.left, Math.max(a.bottom, b.bottom), a.right);
+  if (
+    a.top === b.top &&
+    a.bottom === b.bottom &&
+    (a.right + 1 === b.left || b.right + 1 === a.left)
+  )
+    return new Range(a.top, Math.min(a.left, b.left), a.bottom, Math.max(a.right, b.right));
+  return undefined;
+}
+
+export class DefinedNames {
+  #entries = new Map<string, Entry[]>();
+  constructor(private readonly sheets: ReadonlyMap<number, Worksheet>) {}
+
+  #resolve(input: Input): Entry {
+    let sheetName: string, range: Range;
+    if (typeof input === 'string') {
+      const separator = input.lastIndexOf('!');
+      if (separator <= 0) throw new RangeError('A sheet-qualified reference is required');
+      sheetName = input.slice(0, separator);
+      if (sheetName.startsWith("'") && sheetName.endsWith("'"))
+        sheetName = sheetName.slice(1, -1).replaceAll("''", "'");
+      range = Range.parse(input.slice(separator + 1));
+    } else {
+      range = new Range(input.row, input.col, input.row, input.col);
+      sheetName = input.sheetName;
+      if (input.worksheet) {
+        if (this.sheets.get(input.worksheet.id) !== input.worksheet)
+          throw new RangeError('Detached worksheet');
+        return { sheet: input.worksheet, range };
+      }
+    }
+    const key = sheetName.toLowerCase();
+    for (const sheet of this.sheets.values())
+      if (sheet.name.toLowerCase() === key) return { sheet, range };
+    throw new RangeError('Unknown worksheet in defined name');
+  }
+
+  add(address: string, name: string): void {
+    this.addEx(address, name);
+  }
+  addEx(input: Input, name: string): void {
+    checkName(name);
+    const { sheet, range } = this.#resolve(input);
+    const entries = this.#entries.get(name) ?? [];
+    let pending = [range];
+    for (const item of entries) {
+      if (item.sheet === sheet && item.range.intersects(range))
+        pending = pending.flatMap((piece) => subtract(piece, item.range));
+      if (!pending.length) return;
+    }
+    for (let next of pending) {
+      let changed = true;
+      while (changed) {
+        changed = false;
+        for (const [i, item] of entries.entries()) {
+          if (item.sheet !== sheet) continue;
+          const merged = join(next, item.range);
+          if (!merged) continue;
+          entries.splice(i, 1);
+          next = merged;
+          changed = true;
+          break;
+        }
+      }
+      entries.push({ sheet, range: next });
+    }
+    this.#entries.set(name, entries);
+  }
+  /** @internal Reject ambiguous overlapping definitions before editing. */
+  importRange(address: string, name: string): void {
+    checkName(name);
+    const item = this.#resolve(address);
+    const entries = this.#entries.get(name) ?? [];
+    if (entries.some((e) => e.sheet === item.sheet && e.range.intersects(item.range)))
+      throw new RangeError('Overlapping name ranges');
+    entries.push(item);
+    this.#entries.set(name, entries);
+  }
+  remove(input: Input, name: string): void {
+    this.removeEx(input, name);
+  }
+  removeEx(input: Input, name: string): void {
+    const { sheet, range } = this.#resolve(input);
+    const entries = this.#entries.get(name);
+    if (!entries) return;
+    const next = entries.flatMap((e) =>
+      e.sheet === sheet ? subtract(e.range, range).map((part) => ({ sheet, range: part })) : [e],
+    );
+    if (next.length) this.#entries.set(name, next);
+    else this.#entries.delete(name);
+  }
+  removeAllNames(input: Input): void {
+    for (const name of this.getNamesEx(input)) this.removeEx(input, name);
+  }
+  /** @internal */
+  replace(input: Input, names: readonly string[]): void {
+    for (const name of names) checkName(name);
+    this.removeAllNames(input);
+    for (const name of names) this.addEx(input, name);
+  }
+  /** @internal */
+  removeSheet(sheet: Worksheet): void {
+    for (const [name, entries] of this.#entries) {
+      const next = entries.filter((e) => e.sheet !== sheet);
+      if (next.length) this.#entries.set(name, next);
+      else this.#entries.delete(name);
+    }
+  }
+  getNames(address: string): string[] {
+    return this.getNamesEx(address);
+  }
+  getNamesEx(input: Input): string[] {
+    const { sheet, range } = this.#resolve(input);
+    const names: string[] = [];
+    for (const [name, entries] of this.#entries)
+      if (entries.some((e) => e.sheet === sheet && e.range.intersects(range))) names.push(name);
+    return names;
+  }
+  getRanges(name: string): DefinedNamesRanges {
+    const ranges = (this.#entries.get(name) ?? []).map(
+      ({ sheet, range }) => label(sheet.name) + '!' + range.$shortRange,
+    );
+    return { name, ranges };
+  }
+  forEach(visit: (name: string, cell: NamedAddress) => void): void {
+    for (const [name, entries] of this.#entries)
+      for (const { sheet, range } of entries) {
+        for (let row = range.top; row <= range.bottom; row++)
+          for (let col = range.left; col <= range.right; col++)
+            visit(name, { sheetName: sheet.name, row, col, address: columnLabel(col) + row });
+      }
+  }
+  get model(): DefinedNamesModel {
+    return Array.from(this.#entries.keys(), (name) => this.getRanges(name));
+  }
+  set model(model: DefinedNamesModel) {
+    const next = new DefinedNames(this.sheets);
+    for (const { name, ranges } of model) for (const address of ranges) next.add(address, name);
+    this.#entries = next.#entries;
+  }
+}

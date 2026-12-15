@@ -45,3 +45,9 @@ export type { WorksheetProperties } from './core/properties.js';
 export type { HeaderFooter } from './core/header-footer.js';
 export type { AutoFilter } from './core/filter.js';
 export type { DataValidation, DataValidationOperator, DataValidations } from './core/validation.js';
+export type {
+  DefinedNames,
+  DefinedNamesModel,
+  DefinedNamesRanges,
+  NamedAddress,
+} from './core/defined-names.js';

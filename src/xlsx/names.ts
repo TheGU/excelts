@@ -1,9 +1,11 @@
+import type { DefinedNames } from '../core/defined-names.js';
+import type { Budget } from './reader/budget.js';
 import { checkRow, columnLabel, columnNumber } from '../core/address.js';
 import { Range } from '../core/range.js';
 import type { Worksheet } from '../core/worksheet.js';
 import type { XmlNode } from './reader/node.js';
 import { invalid } from './reader/budget.js';
-import { escapeText, decodeText } from './xml.js';
+import { escapeAttribute, escapeText, decodeText } from './xml.js';
 
 function prefix(sheet: Worksheet): string {
   return "'" + sheet.name.replaceAll("'", "''") + "'!";
@@ -38,8 +40,11 @@ function titles(text: string, rows: boolean): string {
   return rows ? start + ':' + end : columnLabel(start) + ':' + columnLabel(end);
 }
 
-export function printNames(sheets: readonly Worksheet[]): string {
-  const names: string[] = [];
+export function namesXml(sheets: readonly Worksheet[], defined: DefinedNames): string {
+  const names = defined.model.map(
+    ({ name, ranges }) =>
+      `<definedName name="${escapeAttribute(name)}">${escapeText(ranges.join(','))}</definedName>`,
+  );
   sheets.forEach((sheet, i) => {
     const { printArea, printTitlesColumn, printTitlesRow } = sheet.pageSetup;
     const write = (name: string, refs: string[]) => {
@@ -61,14 +66,51 @@ export function printNames(sheets: readonly Worksheet[]): string {
   return names.length ? '<definedNames>' + names.join('') + '</definedNames>' : '';
 }
 
-export function readLocalNames(container: XmlNode, sheets: readonly Worksheet[]): void {
+// Split unions outside quoted sheet names. A doubled apostrophe is a literal.
+function* references(text: string): Generator<string> {
+  let start = 0,
+    quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === "'") {
+      if (quoted && text[i + 1] === "'") {
+        i++;
+        continue;
+      }
+      quoted = !quoted;
+    } else if (text[i] === ',' && !quoted) {
+      yield text.slice(start, i).trim();
+      start = i + 1;
+    }
+  }
+  if (quoted) invalid();
+  yield text.slice(start).trim();
+}
+
+export function readNames(
+  container: XmlNode,
+  sheets: readonly Worksheet[],
+  defined: DefinedNames,
+  budget: Budget,
+): void {
   const areas = new Map<Worksheet, string[]>();
   for (const node of container.children) {
     if (node.uri !== container.uri || node.name !== 'definedName') invalid('PACKAGE');
     const { name, localSheetId } = node.attrs;
-    if (localSheetId === undefined || !/^\d+$/.test(localSheetId)) invalid('UNSUPPORTED');
+    if (!name) invalid();
+    if (localSheetId === undefined) {
+      for (const ref of references(decodeText(node.text))) {
+        budget.take('maxDefinedRanges');
+        budget.checkpoint();
+        if (!ref.includes('!')) invalid('UNSUPPORTED');
+        defined.importRange(ref, decodeText(name));
+      }
+      continue;
+    }
+    if (!/^\d+$/.test(localSheetId)) invalid('UNSUPPORTED');
     const sheet = sheets[Number(localSheetId)] ?? invalid();
     for (const ref of locations(sheet, decodeText(node.text))) {
+      budget.take('maxDefinedRanges');
+      budget.checkpoint();
       switch (name) {
         case '_xlnm._FilterDatabase':
           // openpyxl records the filter range a second time as a hidden local name.

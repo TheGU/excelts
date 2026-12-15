@@ -427,3 +427,22 @@ for (const [source, dest] of [
   assert.deepEqual(result.getCell('B8').dataValidation, validationRules[1]);
 }
 console.log('ExcelJS list, whole, decimal, date, text length and custom validation rules match');
+
+for (const [source, dest] of [
+  [ExcelTS, ExcelJS],
+  [ExcelJS, ExcelTS],
+]) {
+  const book = new source.Workbook();
+  const sheet = book.addWorksheet('Input Data');
+  sheet.getCell('A1').name = 'TaxRate';
+  sheet.getCell('A1').addName('DefaultRate');
+  book.definedNames.add("'Input Data'!$B$2:$C$4", 'Totals');
+  const result = await new dest.Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.deepEqual(result.getWorksheet().getCell('A1').names, ['TaxRate', 'DefaultRate']);
+  assert.deepEqual(result.definedNames.getRanges('Totals'), {
+    name: 'Totals',
+    ranges: ["'Input Data'!$B$2:$C$4"],
+  });
+  assert.deepEqual(result.definedNames.getNames("'Input Data'!B3"), ['Totals']);
+}
+console.log('ExcelJS workbook names, cell aliases and rectangular ranges match');

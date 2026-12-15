@@ -26,6 +26,28 @@ export class Cell {
   #style = defaultStyle;
   #anchor: Cell | undefined;
 
+  get names(): string[] {
+    return this.workbook.definedNames.getNamesEx(this);
+  }
+  set names(names: readonly string[]) {
+    this.workbook.definedNames.replace(this, names);
+  }
+  get name(): string | undefined {
+    return this.names[0];
+  }
+  set name(value: string | undefined) {
+    this.names = value === undefined ? [] : [value];
+  }
+  addName(name: string): void {
+    this.workbook.definedNames.addEx(this, name);
+  }
+  removeName(name: string): void {
+    this.workbook.definedNames.removeEx(this, name);
+  }
+  removeAllNames(): void {
+    this.workbook.definedNames.removeAllNames(this);
+  }
+
   get dataValidation(): DataValidation | undefined {
     return this.worksheet.dataValidations.find(this.address);
   }

@@ -2,7 +2,7 @@
 
 Generated from ExcelJS 4.4.0 and the built ExcelTS declarations. This report compares exported names and public member names, including inherited interface members. Overloads, parameter types, enum values, type aliases, runtime exports and behavior require separate checks. An absent type may have a partial inline equivalent. See [workflow coverage](FEATURES.md).
 
-Of 132 upstream exported names including nested namespaces, 88 are absent by name. Another 10 declarations have missing members.
+Of 132 upstream exported names including nested namespaces, 85 are absent by name. Another 11 declarations have missing members.
 
 ## Missing exported names
 
@@ -35,9 +35,6 @@ Of 132 upstream exported names including nested namespaces, 88 are absent by nam
 - `CsvWriteOptions`
 - `Cvfo`
 - `DataBarRuleType`
-- `DefinedNames`
-- `DefinedNamesModel`
-- `DefinedNamesRanges`
 - `ExpressionRuleType`
 - `FastCsvFormatterOptionsArgs`
 - `FastCsvParserOptionsArgs`
@@ -98,13 +95,14 @@ Of 132 upstream exported names including nested namespaces, 88 are absent by nam
 ## Missing members of matching declarations
 
 - **Alignment** — `indent`, `readingOrder`, `shrinkToFit`, `textRotation`
-- **Cell** — `addMergeRef`, `addName`, `border`, `destroy`, `merge`, `model`, `name`, `names`, `note`, `protection`, `release`, `releaseMergeRef`, `removeAllNames`, `removeName`, `unmerge`
+- **Cell** — `addMergeRef`, `border`, `destroy`, `merge`, `model`, `note`, `protection`, `release`, `releaseMergeRef`, `unmerge`
 - **Color** — `theme`
 - **Column** — `border`, `protection`
+- **DefinedNames** — `getMatrix`
 - **Font** — `charset`, `family`, `outline`, `scheme`, `strike`, `vertAlign`
 - **Range** — `decode`, `expand`, `expandRow`, `expandToAddress`, `sheetName`
 - **Row** — `border`, `commit`, `destroy`, `getCellEx`, `model`, `protection`, `splice`
-- **Workbook** — `addImage`, `clearThemes`, `csv`, `definedNames`, `getImage`, `model`
+- **Workbook** — `addImage`, `clearThemes`, `csv`, `getImage`, `model`
 - **Worksheet** — `addBackgroundImage`, `addConditionalFormatting`, `addImage`, `addTable`, `commit`, `duplicateRow`, `fillFormula`, `getBackgroundImageId`, `getImages`, `getTable`, `getTables`, `insertRow`, `insertRows`, `mergeCellsWithoutStyle`, `model`, `protect`, `removeConditionalFormatting`, `removeTable`, `spliceColumns`, `spliceRows`, `unprotect`
 - **XlsxReadOptions** — `ignoreNodes`
 

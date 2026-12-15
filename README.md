@@ -74,6 +74,22 @@ sheet.getCell('D2').value = { text: 'Project', hyperlink: 'https://github.com/Th
 - Explicit hyperlinks accept HTTP, HTTPS and mailto destinations. A plain string never creates a formula or a hyperlink.
 - Merge with `sheet.mergeCells('A1:C1')`. The top-left cell owns the value and style. Merges that would discard data or formatting are rejected. Use `sheet.unMergeCells('A1')` before replacing a merged row.
 
+## Names and validation
+
+```js
+sheet.getCell('B2').name = 'FirstUser';
+book.definedNames.add('Users!$B$2:$B$3', 'UserNames');
+sheet.dataValidations.add('A2:A100', {
+  type: 'whole',
+  operator: 'greaterThan',
+  formulae: [0],
+  showErrorMessage: true,
+  error: 'Choose a positive ID',
+});
+```
+
+Validation rules are written for the spreadsheet application. ExcelTS does not evaluate them during assignment.
+
 ## Display and print settings
 
 ```js

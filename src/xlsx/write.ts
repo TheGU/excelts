@@ -1,4 +1,4 @@
-import { printNames } from './print-names.js';
+import { namesXml } from './names.js';
 import { strToU8, zipSync } from 'fflate';
 import type { Workbook } from '../workbook.js';
 import { coreXml, appXml } from './metadata.js';
@@ -53,7 +53,7 @@ function workbookParts(book: Workbook): Record<string, string> {
       `<Relationship Id="app" Type="${officeRels}/extended-properties" Target="docProps/app.xml"/>`,
       `<Relationship Id="rId1" Type="${officeRels}/officeDocument" Target="xl/workbook.xml"/>`,
     ]),
-    'xl/workbook.xml': `${declaration}<workbook xmlns="${spreadsheet}" xmlns:r="${officeRels}">${date1904 ? '<workbookPr date1904="1"/>' : ''}${bookViewsXml(book.views)}<sheets>${tabs.join('')}</sheets>${printNames(sheets)}${calcXml(book.calcProperties)}</workbook>`,
+    'xl/workbook.xml': `${declaration}<workbook xmlns="${spreadsheet}" xmlns:r="${officeRels}">${date1904 ? '<workbookPr date1904="1"/>' : ''}${bookViewsXml(book.views)}<sheets>${tabs.join('')}</sheets>${namesXml(sheets, book.definedNames)}${calcXml(book.calcProperties)}</workbook>`,
     'xl/_rels/workbook.xml.rels': relationships(links),
   };
 }

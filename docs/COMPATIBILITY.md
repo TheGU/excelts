@@ -45,6 +45,10 @@ LibreOfficeDev 26.8.0.0.alpha0 rendered a synthetic A4 landscape worksheet as tw
 
 [Validation tests](../test/validation.test.mjs) cover list, whole, decimal, date, text length and custom formulas, blank cells, messages, both date systems and large ranges. Setting a cell rule inside an existing range splits the surrounding region. Assign undefined to remove a rule. ExcelTS preserves ranges instead of materializing every coordinate. Overlapping imported rules are rejected. Relative formula references are stored verbatim when splitting a rule and may need updating by the caller. Validation settings are for spreadsheet applications. The library does not execute formulas or enforce them during assignment.
 
+## Defined names
+
+[Named range tests](../test/names.test.mjs) cover workbook-level cell and range references, multiple names per cell, adjacent rectangles, sheet renames and removal, and sparse exceptions. Named ranges refer to sheet objects, so an ID reused after deletion does not inherit names. Names are case-sensitive in this model. The reader rejects ambiguous overlaps within one name, unsupported sheet-local names, constants and formula expressions. Explicit `forEach` visits every named coordinate and may be expensive on whole columns. It returns address records. The ExcelJS CellMatrix adapter remains open.
+
 ## Reproduce
 
 Use [local verification](../README.md#local-verification) for strict types, assertions, ExcelJS model comparisons, XLSX reload and independent openpyxl checks. [Consumer examples](../test/types.ts) exercise the generated declarations. The [benchmark](BENCHMARKS.md) covers dense and sparse exports.

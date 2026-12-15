@@ -1,3 +1,4 @@
+import { DefinedNames } from './core/defined-names.js';
 import type { PageSetup } from './core/page-setup.js';
 import type { HeaderFooter } from './core/header-footer.js';
 import type { WorksheetProperties } from './core/properties.js';
@@ -46,6 +47,10 @@ export class Workbook {
   readonly properties: WorkbookProperties = { date1904: false };
   // Map insertion order tracks tabs independently of reusable numeric IDs.
   #sheets = new Map<number, Worksheet>();
+  #names = new DefinedNames(this.#sheets);
+  get definedNames(): DefinedNames {
+    return this.#names;
+  }
 
   get worksheets(): readonly Worksheet[] {
     return [...this.#sheets.values()];
@@ -84,7 +89,10 @@ export class Workbook {
   }
 
   removeWorksheetEx(sheet: Worksheet): void {
-    if (this.#sheets.get(sheet.id) === sheet) this.#sheets.delete(sheet.id);
+    if (this.#sheets.get(sheet.id) === sheet) {
+      this.#names.removeSheet(sheet);
+      this.#sheets.delete(sheet.id);
+    }
   }
 
   eachSheet(visit: (sheet: Worksheet, id: number) => void): void {
@@ -114,6 +122,7 @@ export class Workbook {
     this.calcProperties = model.calcProperties;
     this.properties.date1904 = model.date1904;
     this.#sheets = model.sheets;
+    this.#names = model.definedNames;
     return this;
   }
 

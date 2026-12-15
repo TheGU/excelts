@@ -1,4 +1,5 @@
-import { readLocalNames } from '../print-names.js';
+import { DefinedNames } from '../../core/defined-names.js';
+import { readNames } from '../names.js';
 import type { Workbook } from '../../workbook.js';
 import { readMetadata } from '../metadata.js';
 import { readBookViews, readCalc } from '../workbook-views.js';
@@ -89,10 +90,18 @@ function readModel(pkg: Package, budget: Budget, owner: Workbook) {
   }
   const defined = children(book, 'definedNames');
   if (defined.length > 1) invalid('PACKAGE');
-  if (defined[0]) readLocalNames(defined[0], [...sheets.values()]);
+  const definedNames = new DefinedNames(sheets);
+  if (defined[0]) readNames(defined[0], [...sheets.values()], definedNames, budget);
   if (!sheets.size) invalid('PACKAGE');
   budget.checkpoint();
-  return { sheets, date1904, metadata, views: readBookViews(book), calcProperties: readCalc(book) };
+  return {
+    sheets,
+    definedNames,
+    date1904,
+    metadata,
+    views: readBookViews(book),
+    calcProperties: readCalc(book),
+  };
 }
 
 export async function readXlsx(input: Uint8Array, budget: Budget, owner: Workbook) {
