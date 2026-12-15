@@ -1,3 +1,9 @@
+import {
+  workbookModel,
+  restoreWorkbook,
+  type WorkbookModel,
+  type ModelDetails,
+} from './workbook-model.js';
 import { imageSnapshot, decodeImage, type Image, type Media } from './core/image.js';
 import { csvAdapter } from './csv/index.js';
 import type { Csv } from './csv/types.js';
@@ -149,6 +155,20 @@ export class Workbook {
     const { readXlsx } = await import('./xlsx/reader/load.js');
     const model = await readXlsx(input, budget, this);
     budget.checkpoint();
+    this.#publish(model);
+    return this;
+  }
+  #details: ModelDetails = {};
+  get model(): WorkbookModel {
+    return workbookModel(this, this.#images, this.#details);
+  }
+  set model(input: WorkbookModel) {
+    this.#publish(restoreWorkbook(this, input));
+  }
+  #publish(
+    model: Omit<ReturnType<typeof restoreWorkbook>, 'details'> & { details?: ModelDetails },
+  ): void {
+    this.#details = model.details ?? {};
     const { created, modified, ...fields } = model.metadata;
     Object.assign(this, fields);
     this.created = created ?? new Date();
@@ -159,7 +179,6 @@ export class Workbook {
     this.#sheets = model.sheets;
     this.#images = model.images;
     this.#names = model.definedNames;
-    return this;
   }
 
   readonly csv: Csv = csvAdapter(this, (sheet) => this.#attach(sheet));

@@ -1,0 +1,222 @@
+import type { Worksheet, WorksheetState } from './worksheet.js';
+import type { WorksheetProperties } from './properties.js';
+import { rowBreak, type PageSetup, type RowBreak } from './page-setup.js';
+import type { AutoFilter } from './filter.js';
+import type { HeaderFooter } from './header-footer.js';
+import type { WorksheetView } from './views.js';
+import type { TableProperties } from './table.js';
+import type { ColumnDefinition } from './column.js';
+import { type RowModel, styleModel } from './cell-model.js';
+import type { DataValidation } from './validation.js';
+import type { ConditionalFormattingOptions } from './conditional-formatting.js';
+import { protectionSettings, type SheetProtection } from './protection.js';
+import { checkColumn, checkRow, parseAddress } from './address.js';
+import { ValueType } from './enums.js';
+import {
+  placement,
+  type ImagePosition,
+  type ImageRange,
+  type ImageHyperlinkValue,
+} from './image.js';
+import { checkText } from './value.js';
+
+type SheetMedia =
+  | { type: 'background'; imageId: number }
+  | {
+      type: 'image';
+      imageId: number;
+      range: ImagePosition | ImageRange;
+      hyperlinks?: ImageHyperlinkValue;
+    };
+type ColumnModel = ColumnDefinition & { min: number; max: number };
+export interface WorksheetModel {
+  id: number;
+  name: string;
+  state: WorksheetState;
+  properties: WorksheetProperties;
+  pageSetup: Partial<PageSetup>;
+  headerFooter: HeaderFooter;
+  rowBreaks: RowBreak[];
+  views: WorksheetView[];
+  autoFilter: AutoFilter | null;
+  media: SheetMedia[];
+  merges: string[];
+  mergeCells?: string[];
+  rows: RowModel[];
+  cols?: ColumnModel[];
+  tables: TableProperties[];
+  dataValidations: Record<string, DataValidation>;
+  conditionalFormattings: ConditionalFormattingOptions[];
+  sheetProtection: SheetProtection | null;
+}
+
+export function worksheetModel(sheet: Worksheet): WorksheetModel {
+  const media: SheetMedia[] = sheet.getImages().map(({ imageId, range }) => {
+    const { tl, br, ext, hyperlinks, editAs } = range;
+    const start = { tl: tl.model, editAs };
+    return {
+      type: 'image',
+      imageId,
+      ...(hyperlinks && { hyperlinks }),
+      range: br ? { ...start, br: br.model } : { ...start, ext: ext! },
+    };
+  });
+  const background = sheet.getBackgroundImageId();
+  if (background !== undefined) media.push({ type: 'background', imageId: background });
+  const snapshot = structuredClone({
+    id: sheet.id,
+    name: sheet.name,
+    state: sheet.state,
+    properties: sheet.properties,
+    pageSetup: sheet.pageSetup,
+    headerFooter: sheet.headerFooter,
+    rowBreaks: sheet.rowBreaks,
+    views: [...sheet.views],
+    autoFilter: sheet.autoFilter ?? null,
+    media,
+    merges: sheet.mergedRanges.map((r) => r.range),
+    cols: sheet.columns.map((c) => ({
+      ...c.defn,
+      style: styleModel(c.style),
+      min: c.number,
+      max: c.number,
+    })),
+    tables: sheet
+      .getTables()
+      .map((table) => ({ ...table.metadata, ref: table.range.tl, rows: table.rows })),
+    dataValidations: sheet.dataValidations.model,
+    conditionalFormattings: [...sheet.conditionalFormattings],
+    sheetProtection: sheet.sheetProtection,
+  });
+  return {
+    ...snapshot,
+    mergeCells: snapshot.merges,
+    rows: sheet.allocatedRows().flatMap((row) => row.model ?? []),
+  };
+}
+
+function checkedProtection(value: SheetProtection): SheetProtection {
+  const { sheet, algorithmName, hashValue, saltValue, password, spinCount } = value;
+  if (typeof sheet !== 'boolean') throw new TypeError('Invalid protection flag');
+  const settings = protectionSettings(value);
+  if (password !== undefined && !/^[a-f0-9]{1,4}$/i.test(password))
+    throw new RangeError('Invalid worksheet verifier');
+  if (algorithmName !== undefined || saltValue !== undefined || hashValue !== undefined) {
+    const size = new Map([
+      ['SHA-1', 20],
+      ['SHA-256', 32],
+      ['SHA-384', 48],
+      ['SHA-512', 64],
+    ]).get(algorithmName?.toUpperCase() ?? '');
+    if (
+      password !== undefined ||
+      !size ||
+      !hashValue ||
+      !saltValue ||
+      spinCount === undefined ||
+      hashValue.length > 1024 ||
+      saltValue.length > 1024 ||
+      atob(hashValue).length !== size ||
+      !atob(saltValue).length
+    )
+      throw new RangeError('Invalid worksheet verifier');
+  }
+  return Object.freeze({ ...value, ...settings });
+}
+
+function restoreRows(sheet: Worksheet, model: WorksheetModel) {
+  const seen = new Set<number>();
+  const followers = new Map<string, string>();
+  for (const row of model.rows ?? []) {
+    checkRow(row.number);
+    if (seen.has(row.number)) throw new RangeError('Duplicate row in worksheet model');
+    seen.add(row.number);
+    const cells = row.cells.map((cell) => {
+      if (cell.type !== ValueType.Merge) return cell;
+      if (!cell.master) throw new RangeError('Missing merge master');
+      followers.set(cell.address, cell.master);
+      return { address: cell.address, type: ValueType.Null, style: cell.style };
+    });
+    sheet.getRow(row.number).model = { ...row, cells };
+  }
+  for (const ref of model.merges ?? model.mergeCells ?? []) sheet.mergeCellsWithoutStyle(ref);
+  for (const [address, master] of followers) {
+    const cell = sheet.findCell(address);
+    if (!cell || cell.master === cell || cell.master.address !== master)
+      throw new RangeError('Invalid merge master');
+  }
+}
+
+export function applyWorksheetModel(
+  sheet: Worksheet,
+  model: WorksheetModel,
+  checkImage: (id: number) => void,
+): void {
+  sheet.state = model.state ?? 'visible';
+  sheet.pageSetup = model.pageSetup ?? {};
+  sheet.headerFooter = model.headerFooter ?? {};
+  for (const [key, value] of Object.entries(sheet.headerFooter)) {
+    if (key === 'differentOddEven' || key === 'differentFirst') {
+      if (typeof value !== 'boolean') throw new TypeError('Invalid header/footer setting');
+    } else if (value != null) checkText(value);
+  }
+  sheet.views = model.views ?? [];
+  sheet.autoFilter = model.autoFilter ?? undefined;
+  for (const b of model.rowBreaks ?? []) sheet.rowBreaks.push(rowBreak(b.id, b.min, b.max, b.man));
+  if (model.sheetProtection) sheet.loadProtection(checkedProtection(model.sheetProtection));
+  let last = 0;
+  const columns: ColumnDefinition[] = [];
+  for (const c of model.cols ?? []) {
+    checkColumn(c.min);
+    checkColumn(c.max);
+    if (c.min <= last || c.max < c.min) throw new RangeError('Invalid worksheet column range');
+    for (let i = c.min; i <= c.max; i++) columns[i - 1] = c;
+    last = c.max;
+  }
+  sheet.loadColumns(columns);
+  restoreRows(sheet, model);
+  for (const [ref, rule] of Object.entries(model.dataValidations ?? {}))
+    sheet.dataValidations.importRange(ref, rule);
+  for (const group of model.conditionalFormattings ?? []) sheet.addConditionalFormatting(group);
+  for (const table of model.tables ?? []) {
+    parseAddress(table.ref);
+    sheet.importTable(table);
+  }
+  let background: number | undefined;
+  const images = [];
+  for (const item of model.media ?? []) {
+    checkImage(item.imageId);
+    if (item.type === 'background') {
+      if (background !== undefined) throw new RangeError('Duplicate background');
+      background = item.imageId;
+    } else if (item.type === 'image') {
+      const { tl, editAs } = item.range;
+      const hyperlinks = item.hyperlinks ?? item.range.hyperlinks;
+      const base = {
+        tl,
+        ...(editAs !== undefined && { editAs }),
+        ...(hyperlinks && { hyperlinks }),
+      };
+      const input =
+        'br' in item.range && item.range.br
+          ? { ...base, br: item.range.br }
+          : { ...base, ext: (item.range as ImagePosition).ext };
+      images.push(placement(sheet, item.imageId, input));
+    } else throw new RangeError('Unknown worksheet media');
+  }
+  sheet.loadImages(images, background);
+}
+
+export function checkTableNames(sheets: Iterable<Worksheet>): void {
+  const used = new Set<string>();
+  for (const sheet of sheets)
+    for (const table of sheet.getTables()) {
+      for (const key of new Set([
+        table.metadata.name.toLowerCase(),
+        table.metadata.displayName.toLowerCase(),
+      ])) {
+        if (used.has(key)) throw new RangeError('Duplicate table name');
+        used.add(key);
+      }
+    }
+}

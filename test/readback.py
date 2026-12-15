@@ -141,7 +141,9 @@ with TemporaryDirectory() as directory:
             simpleSheet.addRow(['  text Ω ', {richText:[{font:{bold:true},text:'Bold'},{text:' text'}]},new Date('2024-06-01T00:00:00Z')]);
             simpleSheet.getCell('A1').font={italic:true};
             simpleSheet.getRow(3).model=simpleSheet.getRow(1).model;
-            await simple.xlsx.writeFile(process.argv[1]+'.inline.xlsx',{useSharedStrings:false,useStyles:false,zip:{compression:'STORE'}});
+            const simpleCopy = new Workbook();
+            simpleCopy.model=simple.model;
+            await simpleCopy.xlsx.writeFile(process.argv[1]+'.inline.xlsx',{useSharedStrings:false,useStyles:false,zip:{compression:'STORE'}});
             await editedReport(Workbook).xlsx.writeFile(process.argv[2]);
             """,
             str(target),

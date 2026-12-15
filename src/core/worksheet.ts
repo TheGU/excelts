@@ -1,3 +1,9 @@
+import {
+  worksheetModel,
+  applyWorksheetModel,
+  checkTableNames,
+  type WorksheetModel,
+} from './worksheet-model.js';
 import { Range as Dimensions } from './dimensions.js';
 import { checkedSheetName } from './sheet-name.js';
 import { placement, type ImageRange, type ImagePosition, type ImagePlacement } from './image.js';
@@ -130,9 +136,18 @@ export class Worksheet {
     else if (typeof filter === 'function') this.#conditional = this.#conditional.filter(filter);
     else this.#conditional = [];
   }
-  readonly dataValidations = new DataValidations();
-  readonly properties: WorksheetProperties;
-  readonly rowBreaks: RowBreak[] = [];
+  #validations = new DataValidations();
+  #properties: WorksheetProperties;
+  #breaks: RowBreak[] = [];
+  get dataValidations() {
+    return this.#validations;
+  }
+  get properties() {
+    return this.#properties;
+  }
+  get rowBreaks() {
+    return this.#breaks;
+  }
   #page = pageSetup();
   get pageSetup(): PageSetup {
     return this.#page;
@@ -180,12 +195,40 @@ export class Worksheet {
     name: string,
     properties?: Partial<WorksheetProperties>,
   ) {
-    this.properties = sheetProperties(properties);
+    this.#properties = sheetProperties(properties);
     this.#book = workbook;
     this.#name = checkedSheetName(name);
     Object.freeze(this);
   }
 
+  get model(): WorksheetModel {
+    return worksheetModel(this);
+  }
+  set model(input: WorksheetModel) {
+    const model = structuredClone(input);
+    if (model.id !== this.id) throw new RangeError('Cannot change worksheet identity');
+    const others = this.workbook.worksheets.filter((sheet) => sheet !== this);
+    const draft = new Worksheet(this.workbook, this.id, model.name, model.properties);
+    if (others.some((sheet) => sheet.name.toLowerCase() === draft.name.toLowerCase()))
+      throw new Error('Duplicate worksheet name');
+    const checkImage = (id: number) => this.workbook.checkImage(id);
+    applyWorksheetModel(draft, model, checkImage);
+    checkTableNames([...others, draft]);
+    // Replay the validated plain data to bind child handles to this worksheet.
+    this.#name = draft.name;
+    this.#properties = draft.properties;
+    this.#validations = new DataValidations();
+    this.#breaks = [];
+    this.#images.length = 0;
+    this.#conditional = [];
+    this.unprotect();
+    for (const table of this.#tables) table.detach();
+    this.#tables.clear();
+    this.#merges.clear();
+    this.#rows.clear();
+    this.#lastRow = 0;
+    applyWorksheetModel(this, model, checkImage);
+  }
   get workbook(): Workbook {
     return this.#book;
   }
@@ -227,6 +270,16 @@ export class Worksheet {
   }
 
   set columns(definitions: readonly ColumnDefinition[]) {
+    this.#setColumns(definitions, true);
+  }
+  /** @internal Restore column definitions without overwriting edited headers. */
+  loadColumns(definitions: readonly ColumnDefinition[]): void {
+    this.#setColumns(definitions, false);
+    this.#columns.forEach((column, i) => {
+      column.width = definitions[i]?.width;
+    });
+  }
+  #setColumns(definitions: readonly ColumnDefinition[], applyHeaders: boolean) {
     if (definitions.length > MAX_COLUMNS) throw new RangeError('Too many columns');
     const keys = new Map<string, number>();
     const columns = Array.from(definitions, (definition, index) => {
@@ -242,7 +295,7 @@ export class Worksheet {
     this.#columns = columns;
     this.#keys.clear();
     for (const [key, col] of keys) this.#keys.set(key, col);
-    for (const column of columns) column.applyHeader();
+    if (applyHeaders) for (const column of columns) column.applyHeader();
   }
   /** @internal */
   existingColumn(n: number): Column | undefined {

@@ -1,0 +1,113 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Workbook } from 'excelts';
+
+async function sample() {
+  const b = new Workbook();
+  b.title = 'Sales';
+  b.properties.date1904 = true;
+  b.views = [{ activeTab: 0 }];
+  const s = b.addWorksheet('Orders'),
+    other = b.addWorksheet('Archive', { state: 'hidden' });
+  s.columns = [
+    { key: 'item', header: 'Item', width: 25 },
+    { key: 'amount', header: 'Amount', width: 15 },
+  ];
+  s.getCell('A1').value = 'Edited';
+  s.addRow({ item: 'Pen', amount: 3 });
+  s.getCell('B2').note = 'Units';
+  s.getCell('B2').name = 'Total';
+  s.getCell('A3').value = new Date('2025-01-01');
+  s.getCell('C2').value = { formula: 'B2*2', result: 6 };
+  s.getCell('A5').value = 'Together';
+  s.mergeCells('A5:C5');
+  s.getCell('B5');
+  s.views = [{ state: 'frozen', ySplit: 1 }];
+  s.headerFooter = { oddHeader: 'Sales' };
+  s.pageSetup = { orientation: 'landscape' };
+  s.autoFilter = 'A1:B2';
+  s.getRow(2).addPageBreak();
+  s.getCell('B2').dataValidation = { type: 'whole', operator: 'greaterThan', formulae: [0] };
+  s.addConditionalFormatting({ ref: 'B2:B3', rules: [{ type: 'dataBar' }] });
+  s.addTable({ name: 'Stock', ref: 'F2', columns: [{ name: 'Id' }], rows: [[1]] });
+  const id = b.addImage({ extension: 'png', buffer: new Uint8Array([1, 2, 3]) });
+  s.addImage(id, 'G2:I4');
+  other.addBackgroundImage(id);
+  await s.protect('abc', { spinCount: 1, sort: true });
+  return b;
+}
+test('workbook snapshots transfer sparse sheets, owned records, metadata and media', async () => {
+  const original = await sample(),
+    m = original.model;
+  const b = new Workbook();
+  b.model = m;
+  m.worksheets[0].rows[0].cells[0].value = 'changed';
+  m.media[0].buffer.fill(0);
+  assert.equal(original.getWorksheet().getCell('A1').value, 'Edited');
+  assert.equal(b.getWorksheet().getCell('A1').value, 'Edited');
+  assert.equal(b.getWorksheet().getColumn('item').width, 25);
+  assert.equal(b.getWorksheet().getCell('B5').master.address, 'A5');
+  assert.equal(b.getWorksheet().getCell('B2').workbook, b);
+  assert.equal(b.getWorksheet().getCell('B2').name, 'Total');
+  assert.equal(b.getWorksheet().getCell('B2').note, 'Units');
+  assert.equal(b.getWorksheet().getCell('C2').result, 6);
+  assert.equal(b.getWorksheet().getCell('B2').dataValidation.type, 'whole');
+  assert.equal(b.getWorksheet().conditionalFormattings.length, 1);
+  assert.equal(b.getWorksheet().sheetProtection.sort, true);
+  assert.equal(b.getWorksheet().getTable('Stock').rows[0][0], 1);
+  assert.equal(b.getWorksheet().getImages()[0].range.tl.worksheet, b.getWorksheet());
+  assert.equal(b.getWorksheet(2).getBackgroundImageId(), 0);
+  assert.equal(b.getImage(0).buffer[0], 1);
+  assert.equal(b.getWorksheet(2).state, 'hidden');
+  assert.equal(b.title, 'Sales');
+  assert.equal(b.properties.date1904, true);
+  const copy = await new Workbook().xlsx.load(await b.xlsx.writeBuffer());
+  assert.equal(copy.getWorksheet().getCell('A3').value.toISOString(), '2025-01-01T00:00:00.000Z');
+  assert.equal(copy.getWorksheet().getCell('B5').master.address, 'A5');
+  assert.equal(copy.getWorksheet().rowBreaks.length, 1);
+  assert.equal(copy.getWorksheet().getTable('Stock').name, 'Stock');
+});
+test('invalid workbook model references leave the previous graph intact', async () => {
+  const b = await sample(),
+    s = b.getWorksheet();
+  for (const corrupt of [
+    (m) => (m.worksheets[1].id = 1),
+    (m) => (m.worksheets[1].name = 'orders'),
+    (m) => (m.worksheets[0].media[0].imageId = 999),
+    (m) => (m.worksheets[0].rows.find((r) => r.number === 5).cells[1].master = 'D1'),
+    (m) => (m.media[0] = { extension: 'png', type: 'image', filename: 'untrusted-path.png' }),
+    (m) => (m.definedNames[0].ranges = ['Missing!A1']),
+    (m) => (m.worksheets[1].tables = m.worksheets[0].tables),
+  ]) {
+    const model = b.model;
+    corrupt(model);
+    assert.throws(() => {
+      b.model = model;
+    });
+    assert.equal(b.getWorksheet(), s);
+    assert.equal(s.getCell('B2').name, 'Total');
+  }
+});
+test('worksheet replacement preserves the handle and validates before rebuilding children', async () => {
+  const b = await sample(),
+    s = b.getWorksheet(),
+    old = s.getCell('B2');
+  const invalid = s.model;
+  invalid.rows.push(invalid.rows[0]);
+  assert.throws(() => {
+    s.model = invalid;
+  });
+  assert.equal(s.getCell('B2'), old);
+  const updated = s.model;
+  updated.name = 'Renamed';
+  updated.rows.find((r) => r.number === 2).cells.find((c) => c.address === 'B2').value = 8;
+  s.model = updated;
+  assert.equal(b.getWorksheet('Renamed'), s);
+  assert.equal(s.getCell('B2').value, 8);
+  assert.equal(s.getCell('B2').name, 'Total');
+  assert.equal(s.getCell('B2').worksheet, s);
+  assert.equal(s.getImages().length, 1);
+  assert.equal(s.getTables().length, 1);
+  assert.equal(s.getCell('C5').master, s.getCell('A5'));
+  assert.equal(s.rowBreaks.length, 1);
+});

@@ -134,3 +134,6 @@ export type { JSZipGeneratorOptions, XlsxWriteOptions } from './xlsx/write-optio
 export type { CellMatrix, MatrixAddress } from './core/cell-matrix.js';
 
 export type { CellModel, RowModel } from './core/cell-model.js';
+
+export type { WorksheetModel } from './core/worksheet-model.js';
+export type { WorkbookModel } from './workbook-model.js';

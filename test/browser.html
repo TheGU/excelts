@@ -59,6 +59,13 @@
       selective.getCell('A2').value !== '李'
     )
       throw new Error('Selective import');
+    const modeled = new ExcelTS.Workbook();
+    modeled.model = copy.model;
+    if (
+      modeled.getWorksheet().getImages().length !== 1 ||
+      modeled.getWorksheet().getTable('Items').name !== 'Items'
+    )
+      throw new Error('Workbook model');
     const rowState = loaded.getRow(2).model;
     if (
       rowState.cells.find((item) => item.address === 'B2').comment.note.texts[0].text !== 'Amount'

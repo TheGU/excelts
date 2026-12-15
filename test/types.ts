@@ -346,3 +346,8 @@ row.model = rowState;
 row.model = { height: 18, hidden: false };
 // @ts-expect-error Cell models use A1 address strings.
 row.getCell(1).model = { ...cellState, address: 1 };
+const workbookSnapshot: import('excelts').WorkbookModel = book.model;
+const worksheetSnapshot: import('excelts').WorksheetModel = sheet.model;
+worksheetSnapshot.name = 'Changed';
+sheet.model = worksheetSnapshot;
+new Workbook().model = workbookSnapshot;

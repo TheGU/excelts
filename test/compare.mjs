@@ -1009,3 +1009,52 @@ console.log('ExcelJS images, worksheet backgrounds, fractional anchors and links
   assert.deepEqual(snapshot(upstream), snapshot(expected));
   console.log('ExcelJS typed cell models and sparse row replacement match in both directions');
 }
+
+{
+  function source(Book) {
+    const b = new Book(),
+      s = b.addWorksheet('Orders');
+    b.title = 'Report';
+    s.columns = [
+      { header: 'Item', key: 'item', width: 19 },
+      { header: 'Units', key: 'units', width: 14 },
+    ];
+    s.addRow(['Pen', 4]);
+    s.getCell('B2').name = 'Quantity';
+    s.getCell('B2').note = 'Units';
+    s.getCell('C2').value = { formula: 'B2*2', result: 8 };
+    s.getCell('A4').value = 'Span';
+    s.mergeCells('A4:C4');
+    s.getCell('B2').dataValidation = { type: 'whole', operator: 'greaterThan', formulae: [0] };
+    s.views = [{ state: 'frozen', ySplit: 1 }];
+    return b;
+  }
+  const summary = (b) => {
+    const s = b.getWorksheet(1);
+    return [
+      b.title,
+      s.name,
+      s.getColumn(1).width,
+      s.getCell('A1').value,
+      s.getCell('B2').value,
+      s.getCell('B2').note,
+      s.getCell('B2').name,
+      s.getCell('C2').result,
+      s.getCell('C4').master.address,
+      s.getCell('B2').dataValidation.type,
+      s.views[0].ySplit,
+    ];
+  };
+  for (const [From, To] of [
+    [Workbook, ExcelJS.Workbook],
+    [ExcelJS.Workbook, Workbook],
+  ]) {
+    const original = source(From);
+    const copy = new To();
+    copy.model = original.model;
+    assert.deepEqual(summary(copy), summary(original));
+    const reloaded = await new From().xlsx.load(await copy.xlsx.writeBuffer());
+    assert.deepEqual(summary(reloaded), summary(original));
+  }
+  console.log('ExcelJS workbook and worksheet models transfer, including merges and names');
+}

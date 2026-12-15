@@ -22,7 +22,7 @@ const coordinates = [
   ['activeTab', 'activeTab'],
 ] as const;
 
-function validate(view: WorkbookView): void {
+export function validateWorkbookView(view: WorkbookView): void {
   for (const [key] of coordinates) {
     const n = view[key];
     if (n === undefined) continue;
@@ -43,7 +43,7 @@ function validate(view: WorkbookView): void {
 
 export function bookViewsXml(views: readonly WorkbookView[]): string {
   const body = views.map((view) => {
-    validate(view);
+    validateWorkbookView(view);
     const attrs = coordinates
       .map(([key, attr]) => (view[key] === undefined ? '' : ` ${attr}="${view[key]}"`))
       .join('');
@@ -71,7 +71,7 @@ export function readBookViews(workbook: XmlNode): WorkbookView[] {
     }
     if (attrs.visibility !== undefined)
       view.visibility = attrs.visibility as NonNullable<WorkbookView['visibility']>;
-    validate(view);
+    validateWorkbookView(view);
     return view;
   });
 }
