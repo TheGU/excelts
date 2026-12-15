@@ -118,3 +118,9 @@ Use `zip.compression` with STORE or DEFLATE and `zip.compressionOptions.level` f
 ## Editable dimensions
 
 [Worksheet dimensions](../test/range-api.test.mjs) are detached snapshots. Decode strings, coordinate tuples, location objects or other ranges, expand to an address, rectangle or populated row, and test intersections or containment. An empty extent displays A1 until the first expansion. Ranges with explicit, differing worksheet names do not intersect. ExcelTS quotes embedded apostrophes in sheet names and validates edited coordinates before committing them. The public decode method accepts the declared overloads directly. In ExcelJS 4.4.0 the runtime method expects an argument array for several forms.
+
+## Cell and row models
+
+[Model tests](../test/cell-model.test.mjs) cover detached snapshots, typed values, notes, rich strings, links, formula caches, sparse rows, merge references, copy and rollback. ExcelJS 4.4.0 and ExcelTS accept each other's sample row models. The cell model follows the observed runtime with an A1 string address, a string value type for rich runs and a comment wrapper for notes. Unlike the upstream declarations these fields are optional when unused. ExcelTS retains row metadata even without cells. Empty rows without metadata return null.
+
+Model assignment validates a replacement before changing the target. Copying to another row keeps destination coordinates and preserves formula text verbatim. Row replacement detaches old cell handles. Names and data validations are worksheet records. Large merged regions only expose already allocated followers. A merge reference describes an existing worksheet merge. Use worksheet merge methods to change topology, and unmerge before replacing affected rows. Rich notes with one unformatted run and default settings can normalize to plain strings.

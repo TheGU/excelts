@@ -1,3 +1,4 @@
+import { cellModel, decodeCell, type CellModel } from './cell-model.js';
 import { copyNote, type CellNote } from './note.js';
 import { inheritedStyle } from './axis.js';
 import { translateFormula } from './translate.js';
@@ -253,6 +254,19 @@ export class Cell {
   get hyperlink(): string | undefined {
     const value = this.master.#value;
     return value && typeof value === 'object' && 'hyperlink' in value ? value.hyperlink : undefined;
+  }
+
+  get model(): CellModel {
+    return cellModel(this);
+  }
+  set model(model: CellModel) {
+    if (this.master !== this || model.type === ValueType.Merge)
+      throw new Error('Use worksheet methods for merged cells');
+    const next = decodeCell(model);
+    this.#value = next.value;
+    this.#style = next.style;
+    this.#note = next.note;
+    this.#author = next.author;
   }
 
   get value(): CellValue {

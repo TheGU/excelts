@@ -1,10 +1,18 @@
+import { styleModel, type RowModel } from './cell-model.js';
 import { rowBreak } from './page-setup.js';
 import { Axis, inheritedStyle } from './axis.js';
 import { defaultStyle } from './style.js';
 import type { Worksheet } from './worksheet.js';
 import type { Range } from './range.js';
 import { checkSplice } from './splice.js';
-import { checkColumn, columnNumber, MAX_COLUMNS, parseAddress, type Address } from './address.js';
+import {
+  checkRow,
+  checkColumn,
+  columnNumber,
+  MAX_COLUMNS,
+  parseAddress,
+  type Address,
+} from './address.js';
 import { Cell, type CellValue } from './cell.js';
 
 export type RowValues =
@@ -173,13 +181,67 @@ export class Row extends Axis {
     return false;
   }
 
-  set values(values: RowValues) {
+  #checkReplacement(): void {
     if (this.#merges?.size) {
       for (const range of this.#merges.keys()) {
         if (range.top <= this.number && this.number <= range.bottom)
           throw new Error('Unmerge cells before replacing this row');
       }
     }
+  }
+
+  get model(): RowModel | null {
+    const allocated = this.allocatedCells();
+    const style = styleModel(this.style);
+    if (
+      !allocated.length &&
+      this.height === undefined &&
+      !this.hidden &&
+      !this.outlineLevel &&
+      !Object.keys(style).length
+    )
+      return null;
+    return {
+      cells: allocated.map((cell) => cell.model),
+      number: this.number,
+      min: allocated[0]?.col ?? 0,
+      max: allocated.at(-1)?.col ?? 0,
+      height: this.height,
+      style,
+      hidden: this.hidden,
+      outlineLevel: this.outlineLevel,
+      collapsed: this.collapsed,
+    };
+  }
+
+  set model(input: Partial<RowModel> | null) {
+    this.#checkReplacement();
+    const model = input ?? {};
+    const next = new Row(this.worksheet, this.number, this.#keys);
+    next.height = model.height;
+    next.hidden = model.hidden ?? false;
+    next.outlineLevel = model.outlineLevel ?? 0;
+    next.style = model.style ?? defaultStyle;
+    const source = model.number ?? this.number;
+    checkRow(source);
+    const cells = model.cells ?? [];
+    if (!Array.isArray(cells) || cells.length > MAX_COLUMNS)
+      throw new RangeError('Invalid row model cells');
+    for (const item of cells) {
+      const { row, col } = parseAddress(item.address);
+      if (row !== source || next.#cells.has(col))
+        throw new RangeError('Inconsistent row model addresses');
+      next.getCell(col).model = item;
+    }
+    this.style = next.style;
+    this.height = next.height;
+    this.hidden = next.hidden;
+    this.outlineLevel = next.outlineLevel;
+    this.#cells = next.#cells;
+  }
+
+  set values(values: RowValues) {
+    this.#checkReplacement();
     const replacement = new Row(this.worksheet, this.number, this.#keys);
     if (this.style !== defaultStyle) replacement.style = this.style;
     replacement.#initialize(values);

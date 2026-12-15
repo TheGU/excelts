@@ -337,3 +337,12 @@ matrix.removeCellEx(targetCell);
 matrix.findCellEx({ sheetName: 'Users', row: 1, col: 3 }, true);
 matrix.map((addr) => addr.$col$row);
 book.definedNames.getRanges('Alias', matrix);
+
+const cellState: import('excelts').CellModel = row.getCell(1).model;
+if (cellState.style.font) cellState.style.font.bold = true;
+row.getCell(1).model = cellState;
+const rowState: import('excelts').RowModel | null = row.model;
+row.model = rowState;
+row.model = { height: 18, hidden: false };
+// @ts-expect-error Cell models use A1 address strings.
+row.getCell(1).model = { ...cellState, address: 1 };

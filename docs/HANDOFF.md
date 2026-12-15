@@ -4,9 +4,11 @@ Updated 2026-12-15. M0 through M3 implemented. Active milestone [M4, broader com
 
 ## Objective and evidence
 
-Mirror the complete ExcelJS 4.4.0 public feature set and declarations. See the [workflow inventory](FEATURES.md), [generated gaps](API-GAPS.md) and [tested behaviors](COMPATIBILITY.md). Names are only a starting point. Track unsupported behavior and missing overloads even when a declaration exists. The current inventory has 18 of 132 names absent and another 4 declarations with missing members.
+Mirror the complete ExcelJS 4.4.0 public feature set and declarations. See the [workflow inventory](FEATURES.md), [generated gaps](API-GAPS.md) and [tested behaviors](COMPATIBILITY.md). Names are only a starting point. Track unsupported behavior and missing overloads even when a declaration exists. The current inventory has 16 of 132 names absent and another 4 declarations with missing members.
 
 ## Last verified checkpoint
+
+- [Cell and row models](COMPATIBILITY.md#cell-and-row-models) passed model transfers in both directions with ExcelJS, openpyxl readback and package checks. Lead reclaimed the worker test scope and added detached mutation, invalid assignment, sparse rows, shared and array formulas and merge cases.
 
 - [Named matrices](COMPATIBILITY.md#defined-names) passed direct and packaged consumer checks, including sparse lookups on a million-row range and XLSX persistence. Low-level array views are detached. ExcelJS point records were compared before its range traversal added internal markers.
 
@@ -53,10 +55,10 @@ Mirror the complete ExcelJS 4.4.0 public feature set and declarations. See the [
 - M4 value and grid subset passed. Includes typed errors, rich strings, enum exports, cell accessors, bulk rows, sparse queries and range helpers. See [differences](COMPATIBILITY.md#cell-values-and-sparse-queries).
 
 - M3 adds transactional XLSX loading from bytes, files and async iterables, and buffered writable output. See [limits, dependencies and preservation risks](READER.md). Earlier worker scopes have been integrated and reviewed.
-- Node 24.22.3, npm 11.19.1 and TypeScript 7.0.2. All 186 tests passed with `node --test --test-isolation=none test/*.test.mjs`. `npm --offline run verify:local` passed including openpyxl 3.1.5 input, edit and readback. `node test/compare.mjs "$prefix"` passed against isolated ExcelJS 4.4.0. Reproduce the API report with the instructions in API-GAPS.md.
+- Node 24.22.3, npm 11.19.1 and TypeScript 7.0.2. All 190 tests passed with `node --test --test-isolation=none test/*.test.mjs`. `npm --offline run verify:local` passed including openpyxl 3.1.5 input, edit and readback. `node test/compare.mjs "$prefix"` passed against isolated ExcelJS 4.4.0. Reproduce the API report with the instructions in API-GAPS.md.
 - Packed Node 22.13.0, 24.22.3 and 26.15.0 plus a browser-like VM using esbuild 0.25.12 passed buffered load and export. Headless Chromium 156.0.8078.79 passed XLSX, CSV, formula, style, data bar and password checks in the offline Playwright 1.62.0 fixture. Desktop Excel is untested. See [setup](../README.md#local-verification).
 - XLSX input and output and CSV output are buffered. CSV input parses chunks incrementally. Timeout and cancellation are cooperative. Some metadata and formatting are discarded during re-export. Extra security review, performance measurements, broader browser coverage and adopter data remain open.
 
 ## Resume here
 
-Next implement Cell.model and Row.model. Lead owns src/core/cell.ts, src/core/row.ts, model codecs, exports, reference and type checks. Probe ExcelJS 4.4.0 values, formula results including zero, rich runs, notes, styles, nulls, sparse rows and merges. Test detached snapshots and failed model replacement before expanding to worksheet and workbook models. Model import must not turn data into filesystem paths. A test worker owns only test/cell-model.test.mjs for cell and row behavior. Verify the local suite, both readers and the package matrix.
+Next implement Worksheet.model and Workbook.model as detached, validated snapshots. Lead owns workbook and worksheet integration, model codecs, public declarations, synthetic fixtures and checks. Probe ExcelJS 4.4.0 runtime shapes first. Preserve owner identity, sparse rows and merges, model metadata, names, tables, images and saved relationships. Reject model-supplied filesystem paths. Check rollback for inconsistent addresses, IDs and references and verify with the local suite, both readers and packed consumer matrix. Model transfer and XLSX import are separate trust boundaries.

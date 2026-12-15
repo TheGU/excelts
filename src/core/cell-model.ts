@@ -1,0 +1,167 @@
+import { parseAddress } from './address.js';
+import type { Cell } from './cell.js';
+import { ValueType } from './enums.js';
+import { copyNote, type Comment, type CellNote } from './note.js';
+import { copyStyle, defaultStyle, type CellStyle } from './style.js';
+import {
+  checkText,
+  snapshotValue,
+  valueType,
+  type CellValue,
+  type FormulaResult,
+} from './value.js';
+
+type Editable<T> = T extends Date
+  ? Date
+  : T extends object
+    ? { -readonly [K in keyof T]: Editable<T[K]> }
+    : T;
+export interface CellModel {
+  address: string;
+  style: Editable<CellStyle>;
+  type: ValueType;
+  value?: Editable<CellValue>;
+  text?: string;
+  hyperlink?: string;
+  tooltip?: string;
+  master?: string;
+  formula?: string;
+  sharedFormula?: string;
+  result?: Editable<FormulaResult>;
+  shareType?: 'shared' | 'array';
+  ref?: string;
+  date1904?: boolean;
+  comment?: { type: 'note'; note: Editable<Comment>; author?: string };
+}
+
+export interface RowModel {
+  cells: CellModel[];
+  number: number;
+  min: number;
+  max: number;
+  height?: number | undefined;
+  style: Editable<CellStyle>;
+  hidden: boolean;
+  outlineLevel: number;
+  collapsed: boolean;
+}
+
+export function styleModel(style: CellStyle): Editable<CellStyle> {
+  return structuredClone(
+    Object.fromEntries(Object.entries(style).filter(([, entry]) => entry !== undefined)),
+  );
+}
+
+const defaultInset = [0.13, 0.13, 0.25, 0.25];
+function commentModel(note: CellNote, author: string): NonNullable<CellModel['comment']> {
+  const content = typeof note === 'string' ? { texts: [{ text: note }] } : note;
+  return {
+    type: 'note',
+    ...(author !== 'Author' && { author }),
+    note: structuredClone({
+      texts: content.texts ?? [],
+      margins: { insetmode: 'auto', inset: defaultInset, ...content.margins },
+      protection: { locked: 'True', lockText: 'True', ...content.protection },
+      editAs: content.editAs ?? 'absolute',
+    }) as Editable<Comment>,
+  };
+}
+
+export function cellModel(cell: Cell): CellModel {
+  const { address, type, style, note } = cell;
+  const base = {
+    address,
+    type,
+    style: styleModel(style),
+    ...(note !== undefined && { comment: commentModel(note, cell.noteAuthor) }),
+  };
+  if (type === ValueType.Merge) return { ...base, master: cell.master.address };
+  const value = cell.value;
+  if (value === null) return base;
+  if (
+    typeof value === 'object' &&
+    ('formula' in value || 'sharedFormula' in value || 'hyperlink' in value)
+  )
+    return { ...base, ...structuredClone(value) };
+  return {
+    ...base,
+    type: type === ValueType.RichText ? ValueType.String : type,
+    value: structuredClone(value) as Editable<CellValue>,
+  };
+}
+
+function decodeValue(model: CellModel): CellValue {
+  const {
+    type,
+    formula,
+    sharedFormula,
+    result,
+    shareType,
+    ref,
+    date1904,
+    hyperlink,
+    text,
+    tooltip,
+  } = model;
+  if (type === ValueType.Null) return null;
+  if (type === ValueType.Hyperlink) {
+    if (text === undefined || hyperlink === undefined)
+      throw new TypeError('Incomplete hyperlink model');
+    return snapshotValue({ text, hyperlink, ...(tooltip !== undefined && { tooltip }) });
+  }
+  if (type === ValueType.Formula) {
+    const extra = {
+      ...(result !== undefined && { result }),
+      ...(date1904 !== undefined && { date1904 }),
+    };
+    if (
+      sharedFormula !== undefined &&
+      formula === undefined &&
+      shareType === undefined &&
+      ref === undefined
+    )
+      return snapshotValue({ sharedFormula, ...extra });
+    if (formula === undefined || sharedFormula !== undefined)
+      throw new TypeError('Invalid formula model');
+    return snapshotValue({
+      formula,
+      ...extra,
+      ...(shareType !== undefined && { shareType }),
+      ...(ref !== undefined && { ref }),
+    });
+  }
+  if (model.value === undefined) throw new TypeError('Missing cell model value');
+  const value = snapshotValue(model.value);
+  const actual = valueType(value);
+  if (actual !== type && !(actual === ValueType.RichText && type === ValueType.String))
+    throw new TypeError('Cell model type mismatch');
+  return value;
+}
+
+function decodeNote(comment: NonNullable<CellModel['comment']>): CellNote {
+  if (comment.type !== 'note') throw new TypeError('Invalid cell comment type');
+  const note = copyNote(comment.note);
+  if (typeof note === 'string') return note;
+  const { texts, margins, protection, editAs } = note;
+  if (
+    texts?.length === 1 &&
+    !texts[0]!.font &&
+    (!editAs || editAs === 'absolute') &&
+    (!margins?.insetmode || margins.insetmode === 'auto') &&
+    (!margins?.inset || margins.inset.every((n, i) => n === defaultInset[i])) &&
+    protection?.locked !== 'False' &&
+    protection?.lockText !== 'False'
+  )
+    return texts[0]!.text;
+  return note;
+}
+
+export function decodeCell(model: CellModel) {
+  parseAddress(model.address);
+  const value = decodeValue(model);
+  const style = copyStyle(model.style ?? defaultStyle);
+  const note = model.comment === undefined ? undefined : decodeNote(model.comment);
+  const author = model.comment?.author ?? 'Author';
+  checkText(author);
+  return { value, style, note, author };
+}

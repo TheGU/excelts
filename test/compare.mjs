@@ -976,3 +976,36 @@ console.log('ExcelJS images, worksheet backgrounds, fractional anchors and links
   assert.deepEqual(inspect(Workbook), inspect(ExcelJS.Workbook));
   console.log('ExcelJS named matrix point access, iteration and ranges match');
 }
+
+{
+  function sampleRow(Book) {
+    const s = new Book().addWorksheet('Models');
+    const r = s.addRow([
+      null,
+      2,
+      'Text',
+      false,
+      new Date('2024-03-01'),
+      { text: 'Visit', hyperlink: 'https://example.org/', tooltip: 'Link' },
+      { formula: '1-1', result: 0 },
+      { error: '#DIV/0!' },
+      { richText: [{ text: 'Rich', font: { bold: true } }] },
+    ]);
+    r.height = 23;
+    r.getCell(1).note = 'plain';
+    r.getCell(2).font = { bold: true };
+    return r;
+  }
+  // Ignore optional properties set to undefined on the ExcelJS model.
+  const snapshot = (row) => JSON.parse(JSON.stringify(row.model));
+  const expected = sampleRow(ExcelJS.Workbook);
+  const actual = sampleRow(Workbook);
+  assert.deepEqual(snapshot(actual), snapshot(expected));
+  const row = new Workbook().addWorksheet('Models').getRow(1);
+  row.model = expected.model;
+  assert.deepEqual(snapshot(row), snapshot(expected));
+  const upstream = new ExcelJS.Workbook().addWorksheet('Models').getRow(1);
+  upstream.model = actual.model;
+  assert.deepEqual(snapshot(upstream), snapshot(expected));
+  console.log('ExcelJS typed cell models and sparse row replacement match in both directions');
+}

@@ -29,6 +29,8 @@ sheet.views = [{state:'frozen',ySplit:1}];
 sheet.addConditionalFormatting({ref:'A1:A3',rules:[{type:'iconSet',iconSet:'3Stars'},{type:'dataBar',gradient:false}]});
 sheet.addTable({name:'Sales',ref:'H1',totalsRow:true,columns:[{name:'Item'},{name:'Units',totalsRowFunction:'sum'}],rows:[['Pen',5]]});
 await sheet.protect('Synthetic',{spinCount:5,sort:true});
+const rowState=sheet.getRow(1).model;
+assert.equal(rowState.cells.find(item=>item.address==='E1').result,0);
 const area = book.definedNames.getMatrix('Report');
 area.getCellAt(sheet.name,1,3);
 assert.equal(area.findCellAt(sheet.name,1,3).address,'C1');
@@ -73,7 +75,7 @@ node --input-type=module <<'JS'
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
-const browser = {atob,btoa,TextEncoder, TextDecoder, URL, performance, ReadableStream, WritableStream, TransformStream, DecompressionStream, CompressionStream, AbortController, AbortSignal, Blob, crypto, setTimeout, clearTimeout, queueMicrotask};
+const browser = {atob,btoa,structuredClone,TextEncoder, TextDecoder, URL, performance, ReadableStream, WritableStream, TransformStream, DecompressionStream, CompressionStream, AbortController, AbortSignal, Blob, crypto, setTimeout, clearTimeout, queueMicrotask};
 runInNewContext(readFileSync('browser.js', 'utf8'), browser);
 const book = new browser.ExcelTS.Workbook();
 book.addWorksheet().addRow(['browser',{text:'web',hyperlink:'https://example.org'}]);

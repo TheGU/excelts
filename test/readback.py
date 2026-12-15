@@ -140,6 +140,7 @@ with TemporaryDirectory() as directory:
             const simpleSheet = simple.addWorksheet();
             simpleSheet.addRow(['  text Ω ', {richText:[{font:{bold:true},text:'Bold'},{text:' text'}]},new Date('2024-06-01T00:00:00Z')]);
             simpleSheet.getCell('A1').font={italic:true};
+            simpleSheet.getRow(3).model=simpleSheet.getRow(1).model;
             await simple.xlsx.writeFile(process.argv[1]+'.inline.xlsx',{useSharedStrings:false,useStyles:false,zip:{compression:'STORE'}});
             await editedReport(Workbook).xlsx.writeFile(process.argv[2]);
             """,
@@ -294,6 +295,8 @@ with TemporaryDirectory() as directory:
     assert str(simple.active["B1"].value) == "Bold text"
     assert simple.active["B1"].value[0].font.bold
     assert simple.active["C1"].value == datetime(2024, 6, 1)
+    assert simple.active["A3"].value == "  text Ω "
+    assert simple.active["C3"].value == datetime(2024, 6, 1)
     simple.close()
 
 print("openpyxl XLSX and Python CSV readback passed")
