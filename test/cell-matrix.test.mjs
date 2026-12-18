@@ -90,3 +90,56 @@ test('low-level sparse views support one-based queries and deliberate creation',
   assert.equal(large[4][3].address, 'C4');
   assert.equal(s.rowCount, 0);
 });
+
+test('direct splices move one matrix or every name without changing the worksheet', () => {
+  const b = new Workbook(),
+    s = b.addWorksheet('Data'),
+    other = b.addWorksheet('Other');
+  const names = b.definedNames,
+    m = names.getMatrix('Sample');
+  m.addCell('Data!A1:B2');
+  m.addCellEx({ sheetName: 'Data', top: 3, bottom: 3, left: 3, right: 3 });
+  m.addCell('Other!A2');
+  names.add('Data!C3', 'Second');
+  m.spliceRows('Data', 2, 0, 1);
+  names.normaliseMatrix(m, 'Data');
+  names.spliceColumns('Data', 2, 0, 1);
+  const cells = [];
+  m.forEachInSheet('Data', (cell, row, col) => cells.push([cell.address, row, col]));
+  assert.deepEqual(cells, [
+    ['A1', 1, 1],
+    ['C1', 1, 3],
+    ['A3', 3, 1],
+    ['C3', 3, 3],
+    ['D4', 4, 4],
+  ]);
+  assert.deepEqual(names.getNames('Data!D3'), ['Second']);
+  assert.equal(m.findCell('Other!A2').address, 'A2');
+  m.spliceColumns('Data', 2, 1, 0);
+  names.spliceRows('Data', 2, 1, 0);
+  assert.equal(m.findCell('Data!C3').address, 'C3');
+  assert.equal(s.rowCount + other.rowCount, 0);
+});
+test('named splices roll back all ranges on overflow and normalize foreign addresses', () => {
+  const b = new Workbook(),
+    s = b.addWorksheet('Data'),
+    names = b.definedNames;
+  names.add('Data!A4', 'Early');
+  names.add('Data!Z1048576', 'Late');
+  const before = names.model;
+  assert.throws(() => names.spliceRows('Data', 1, 0, 1), RangeError);
+  assert.throws(() => names.spliceColumns('Data', 1, 0, -1), RangeError);
+  assert.deepEqual(names.model, before);
+  const stale = { sheetName: 'Data', address: 'A1', row: 1, col: 1 };
+  names.normaliseMatrix(
+    {
+      forEachInSheet(sheet, visit) {
+        assert.equal(sheet, s.name);
+        visit(stale, 4, 3);
+      },
+    },
+    s.name,
+  );
+  assert.equal(stale.address, 'C4');
+  assert.equal(stale.col, 3);
+});

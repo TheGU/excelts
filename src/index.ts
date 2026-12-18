@@ -113,6 +113,7 @@ export type { WorksheetProtection, SheetProtection } from './core/protection.js'
 export type {
   Table,
   TableProperties,
+  TableModel,
   TableColumn,
   TableColumnProperties,
   TableStyleProperties,

@@ -9,7 +9,8 @@ export function checkSplice(
 ): void {
   const check = axis === 'row' ? checkRow : checkColumn;
   check(start);
-  if (!Number.isSafeInteger(remove) || remove < 0) throw new RangeError('Invalid splice count');
+  if (![remove, insert].every((n) => Number.isSafeInteger(n) && n >= 0))
+    throw new RangeError('Invalid splice count');
   if (remove || insert) check(start + Math.max(remove, insert) - 1);
 }
 

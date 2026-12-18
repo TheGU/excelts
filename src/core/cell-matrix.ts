@@ -1,10 +1,11 @@
 import { columnLabel } from './address.js';
 import type { DefinedNames, NamedAddress } from './defined-names.js';
-import type { Range } from './range.js';
+import type { Range, Location } from './range.js';
 import type { Worksheet } from './worksheet.js';
 
 type Point = { sheetName: string; row: number; col: number };
 type Input = string | Point;
+type Visitor = (cell: MatrixAddress, row: number, col: number) => void;
 type Entry = { sheet: Worksheet; range: Range };
 type MatrixRow = (MatrixAddress | undefined)[];
 type MatrixSheet = (MatrixRow | undefined)[];
@@ -82,8 +83,8 @@ export class CellMatrix {
   addCell(input: string): void {
     this.addCellEx(input);
   }
-  addCellEx(input: Input): void {
-    this.owner.addEx(this.#point(input), this.name);
+  addCellEx(input: Input | (Location & { sheetName: string })): void {
+    this.owner.addEx(input, this.name);
   }
   removeCellEx(input: Input): void {
     this.owner.removeEx(this.#point(input), this.name);
@@ -112,14 +113,27 @@ export class CellMatrix {
       return undefined;
     return address(p.sheetName, p.row, p.col);
   }
-  forEach(visit: (cell: MatrixAddress) => void): void {
+  spliceRows(sheetName: string, start: number, remove: number, insert: number): void {
+    this.owner.spliceNames(sheetName, 'row', start, remove, insert, this.name);
+  }
+  spliceColumns(sheetName: string, start: number, remove: number, insert: number): void {
+    this.owner.spliceNames(sheetName, 'column', start, remove, insert, this.name);
+  }
+  forEachInSheet(sheetName: string, visit: Visitor): void {
+    const ranges = this.entries()
+      .filter((entry) => entry.sheet.name === sheetName)
+      .map((entry) => entry.range);
+    visitRanges(sheetName, ranges, (cell) => visit(cell, cell.row, cell.col));
+  }
+  forEach(visit: Visitor): void {
     const groups = new Map<string, Range[]>();
     for (const { sheet, range } of this.entries()) {
       const group = groups.get(sheet.name) ?? [];
       group.push(range);
       groups.set(sheet.name, group);
     }
-    for (const [name, ranges] of groups) visitRanges(name, ranges, visit);
+    for (const [name, ranges] of groups)
+      visitRanges(name, ranges, (cell) => visit(cell, cell.row, cell.col));
   }
   map<T>(visit: (cell: MatrixAddress) => T): T[] {
     const result: T[] = [];

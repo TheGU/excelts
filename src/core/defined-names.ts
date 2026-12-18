@@ -1,7 +1,7 @@
 import { CellMatrix } from './cell-matrix.js';
-import { spliceRange } from './splice.js';
-import { columnLabel } from './address.js';
-import { Range } from './range.js';
+import { checkSplice, spliceRange } from './splice.js';
+import { columnLabel, checkRow } from './address.js';
+import { Range, type Location } from './range.js';
 import { subtract } from './regions.js';
 import type { Worksheet } from './worksheet.js';
 
@@ -16,7 +16,10 @@ export interface NamedAddress {
   col: number;
   address: string;
 }
-type Input = string | { sheetName: string; row: number; col: number; worksheet?: Worksheet };
+type Input =
+  | string
+  | (Location & { sheetName: string; worksheet?: Worksheet })
+  | { sheetName: string; row: number; col: number; worksheet?: Worksheet };
 interface Entry {
   sheet: Worksheet;
   range: Range;
@@ -67,7 +70,10 @@ export class DefinedNames {
         sheetName = sheetName.slice(1, -1).replaceAll("''", "'");
       range = Range.parse(input.slice(separator + 1));
     } else {
-      range = new Range(input.row, input.col, input.row, input.col);
+      range =
+        'top' in input
+          ? new Range(input.top, input.left, input.bottom, input.right)
+          : new Range(input.row, input.col, input.row, input.col);
       sheetName = input.sheetName;
       if (input.worksheet) {
         if (this.sheets.get(input.worksheet.id) !== input.worksheet)
@@ -144,6 +150,44 @@ export class DefinedNames {
     this.removeAllNames(input);
     for (const name of names) this.addEx(input, name);
   }
+  /** ExcelTS matrices derive addresses from immutable ranges. Legacy matrix
+   * adapters may instead carry stale coordinates after an array splice. */
+  normaliseMatrix(
+    matrix: {
+      forEachInSheet(
+        sheetName: string,
+        visit: (cell: NamedAddress, row: number, col: number) => void,
+      ): void;
+    },
+    sheetName: string,
+  ): void {
+    if (matrix instanceof CellMatrix) return;
+    matrix.forEachInSheet(sheetName, (cell, row, col) => {
+      if (!cell || (cell.row === row && cell.col === col)) return;
+      checkRow(row);
+      const address = columnLabel(col) + row;
+      Object.assign(cell, { row, col, address });
+    });
+  }
+  spliceRows(sheetName: string, start: number, remove: number, insert: number): void {
+    this.spliceNames(sheetName, 'row', start, remove, insert);
+  }
+  spliceColumns(sheetName: string, start: number, remove: number, insert: number): void {
+    this.spliceNames(sheetName, 'column', start, remove, insert);
+  }
+  /** @internal */
+  spliceNames(
+    sheetName: string,
+    axis: 'row' | 'column',
+    start: number,
+    remove: number,
+    insert: number,
+    only?: string,
+  ): void {
+    checkSplice(axis, start, remove, insert);
+    const sheet = [...this.sheets.values()].find((candidate) => candidate.name === sheetName);
+    if (sheet) this.splice(sheet, axis, start, remove, insert, only);
+  }
   /** @internal Validate every range before replacing the name registry. */
   splice(
     sheet: Worksheet,
@@ -151,9 +195,14 @@ export class DefinedNames {
     start: number,
     remove: number,
     insert: number,
+    only?: string,
   ): void {
     const next = new Map<string, Entry[]>();
     for (const [name, entries] of this.#entries) {
+      if (only !== undefined && name !== only) {
+        next.set(name, entries);
+        continue;
+      }
       const moved = entries.flatMap((entry) =>
         entry.sheet === sheet
           ? spliceRange(entry.range, axis, start, remove, insert).map((range) => ({ sheet, range }))

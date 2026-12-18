@@ -1209,3 +1209,47 @@ console.log('ExcelJS images, worksheet backgrounds, fractional anchors and links
   assert.deepEqual(await runtime(ExcelTS), await runtime(ExcelJS));
   console.log('ExcelJS Node exports, enum values, model container, HTML and range callbacks match');
 }
+
+{
+  function runtimeEdits(lib) {
+    const book = new lib.Workbook(),
+      sheet = book.addWorksheet('Data'),
+      copy = book.addWorksheet('Copy');
+    const names = book.definedNames,
+      matrix = names.getMatrix('Sample');
+    matrix.addCell('Data!A1:B2');
+    matrix.addCell('Data!C3');
+    matrix.spliceRows('Data', 2, 0, 1);
+    names.normaliseMatrix(matrix, 'Data');
+    names.spliceColumns('Data', 2, 0, 1);
+    const addresses = [];
+    matrix.forEachInSheet('Data', (cell, row, col) => addresses.push([cell.address, row, col]));
+    const table = sheet.addTable({
+      name: 'Sales',
+      ref: 'D5',
+      totalsRow: true,
+      columns: [{ name: 'Item' }, { name: 'Units', totalsRowFunction: 'sum' }],
+      rows: [['Pen', 5]],
+    });
+    const column = table.getColumn(1);
+    table.cacheState();
+    table.model.rows[0][1] = 8;
+    table.validate();
+    table.load(copy);
+    table.store();
+    column.name = 'Pieces';
+    table.commit();
+    const { autoFilterRef, tableRef, tl } = table.model;
+    return {
+      addresses,
+      autoFilterRef,
+      tableRef,
+      tl,
+      header: sheet.getCell('E5').value,
+      value: copy.getCell('E6').value,
+      formula: table.getFormula(column),
+    };
+  }
+  assert.deepEqual(runtimeEdits(ExcelTS), runtimeEdits(ExcelJS));
+  console.log('ExcelJS named matrix splices, table model, validation, copy and store match');
+}

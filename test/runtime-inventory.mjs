@@ -49,6 +49,7 @@ async function samples(lib) {
     Xlsx,
     Csv,
     DefinedNames,
+    CellMatrix: DefinedNames.getMatrix('Probe'),
     Range: Worksheet.dimensions,
     DataValidations: Worksheet.dataValidations,
     WorkbookWriter,

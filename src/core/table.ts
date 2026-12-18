@@ -2,7 +2,7 @@ import { Range } from './range.js';
 import { checkText, snapshotValue } from './value.js';
 import { copyStyle } from './style.js';
 import type { Worksheet } from './worksheet.js';
-import { parseAddress } from './address.js';
+import { columnLabel, parseAddress } from './address.js';
 
 import type { CellValue, FormulaResult } from './value.js';
 import type { Style } from './style.js';
@@ -14,7 +14,14 @@ export interface TableStyleProperties {
   showRowStripes?: boolean;
   showColumnStripes?: boolean;
 }
-export interface TableColumnProperties {
+// A field is a live edit handle. Keep optional properties available even before
+// the user assigns a style or a totals formula.
+class TableField {
+  constructor(input: TableColumnProperties) {
+    this.name = input.name;
+    for (const key of Object.keys(this) as (keyof TableField)[])
+      if (Object.hasOwn(input, key)) Reflect.set(this, key, input[key]);
+  }
   name: string;
   filterButton?: boolean;
   totalsRowLabel?: string;
@@ -33,6 +40,7 @@ export interface TableColumnProperties {
   totalsRowResult?: FormulaResult;
   style?: Style;
 }
+export type TableColumnProperties = TableField;
 export type TableColumn = TableColumnProperties;
 export interface TableProperties {
   name: string;
@@ -154,33 +162,141 @@ function checkedColumn(
   return result;
 }
 
-interface Layout {
-  metadata: TableMetadata;
-  range: Range;
-  rows: CellValue[][];
-}
-export class Table {
+export interface TableModel {
   name: string;
   displayName: string;
   ref: string;
   headerRow: boolean;
   totalsRow: boolean;
   style: TableStyleProperties;
-  columns: TableColumnProperties[];
   rows: CellValue[][];
+  columns: TableColumnProperties[];
+  tl: { address: string; row: number; col: number; $col$row: string };
+  tableRef: string;
+  autoFilterRef: string;
+}
+function draft(options: TableProperties): TableModel {
+  const { row, col } = parseAddress(options.ref);
+  const label = columnLabel(col);
+  return {
+    name: options.name,
+    displayName: options.displayName ?? options.name,
+    ref: options.ref,
+    headerRow: options.headerRow ?? true,
+    totalsRow: options.totalsRow ?? false,
+    style: checkedStyle(options.style ?? {}),
+    columns: options.columns.map((column) => new TableField(column)),
+    rows: options.rows.map((row) => Array.from(row)),
+    tl: { row, col, address: label + row, $col$row: '$' + label + '$' + row },
+    autoFilterRef: options.ref,
+    tableRef: options.ref,
+  };
+}
+interface Layout {
+  metadata: TableMetadata;
+  range: Range;
+  rows: CellValue[][];
+}
+export class Table {
+  #draft: TableModel;
   readonly #sheet: Worksheet;
   #layout: Layout | undefined;
+  #cached: Range | undefined;
   #detached = false;
   constructor(sheet: Worksheet, options: TableProperties) {
     this.#sheet = sheet;
-    this.name = options.name;
-    this.displayName = options.displayName ?? options.name;
-    this.ref = options.ref;
-    this.headerRow = options.headerRow ?? true;
-    this.totalsRow = options.totalsRow ?? false;
-    this.style = checkedStyle(options.style ?? {});
-    this.columns = options.columns.map((c) => ({ ...c }));
-    this.rows = options.rows.map((row) => Array.from(row));
+    this.#draft = draft(options);
+  }
+  get model(): TableModel {
+    return this.#draft;
+  }
+  set model(input: TableProperties) {
+    const previous = this.#draft;
+    this.#draft = draft(input);
+    try {
+      this.validate();
+    } catch (error) {
+      this.#draft = previous;
+      throw error;
+    }
+  }
+  get worksheet() {
+    return this.#sheet;
+  }
+  /** @deprecated Legacy spelling in the Node build. */
+  set displayNamename(value: string) {
+    this.displayName = value;
+  }
+  getFormula(column: TableColumnProperties): string | null {
+    if (column.totalsRowFunction === undefined) throw new RangeError('Missing totals function');
+    return checkedColumn(column, 1, tableName(this.name)).totalsRowFormula ?? null;
+  }
+  validate(): void {
+    this.#normalize(this.#prepare(false));
+  }
+  cacheState(): void {
+    if (this.#detached) throw new Error('Detached table');
+    this.#cached ??= this.#layout?.range;
+  }
+  store(): void {
+    this.commit();
+  }
+  load(target: Worksheet): void {
+    if (target === this.#sheet) {
+      this.store();
+      return;
+    }
+    const layout = this.#prepare(false);
+    target.checkTable(this, this.name, this.displayName, layout.range, true);
+    this.#apply(layout, target);
+  }
+  get name() {
+    return this.#draft.name;
+  }
+  set name(value: TableModel['name']) {
+    this.#draft.name = value;
+  }
+  get displayName() {
+    return this.#draft.displayName;
+  }
+  set displayName(value: TableModel['displayName']) {
+    this.#draft.displayName = value;
+  }
+  get ref() {
+    return this.#draft.ref;
+  }
+  set ref(value: TableModel['ref']) {
+    this.#draft.ref = value;
+  }
+  get headerRow() {
+    return this.#draft.headerRow;
+  }
+  set headerRow(value: TableModel['headerRow']) {
+    this.#draft.headerRow = value;
+  }
+  get totalsRow() {
+    return this.#draft.totalsRow;
+  }
+  set totalsRow(value: TableModel['totalsRow']) {
+    this.#draft.totalsRow = value;
+  }
+  get style() {
+    return this.#draft.style;
+  }
+  set style(value: TableModel['style']) {
+    this.#draft.style = value;
+  }
+  get columns() {
+    return this.#draft.columns;
+  }
+  set columns(value: TableModel['columns']) {
+    this.#draft.columns = value;
+  }
+  get rows() {
+    return this.#draft.rows;
+  }
+  set rows(value: TableModel['rows']) {
+    this.#draft.rows = value;
   }
   get width(): number {
     return this.columns.length;
@@ -244,7 +360,7 @@ export class Table {
   ): void {
     position(index, 0, this.columns.length);
     const data = checkedRow(values, this.rows.length);
-    this.columns.splice(index, 0, { ...column });
+    this.columns.splice(index, 0, new TableField(column));
     this.rows.forEach((row, i) => row.splice(index, 0, data[i]!));
   }
   removeColumns(index: number, count = 1): void {
@@ -312,15 +428,33 @@ export class Table {
     this.#publish(layout);
   }
   #publish(layout: Layout): void {
+    this.#normalize(layout);
     this.#layout = layout;
-    this.ref = layout.range.tl;
-    this.columns = layout.metadata.columns.map((c) => ({ ...c }));
-    this.rows = layout.rows;
-    this.style = { ...layout.metadata.style };
+    this.#cached = undefined;
   }
-  #apply({ range, metadata, rows }: Layout): void {
+  #normalize(layout: Layout): void {
+    const { range, metadata } = layout;
+    const row = range.top,
+      col = range.left;
+    this.ref = range.tl;
+    this.#draft.tl = { row, col, address: range.tl, $col$row: '$' + columnLabel(col) + '$' + row };
+    this.#draft.tableRef = range.range;
+    this.#draft.autoFilterRef = new Range(
+      row,
+      col,
+      range.bottom - Number(metadata.totalsRow),
+      range.right,
+    ).range;
+    this.columns.forEach((column, index) => {
+      const checked = metadata.columns[index]!;
+      Object.assign(column, new TableField(checked));
+    });
+    this.rows = layout.rows;
+    this.style = { ...metadata.style };
+  }
+  #apply({ range, metadata, rows }: Layout, target = this.#sheet): void {
     const { columns, headerRow, totalsRow } = metadata;
-    const previous = this.#layout?.range;
+    const previous = target === this.#sheet ? (this.#cached ?? this.#layout?.range) : undefined;
     if (previous) {
       for (let row = previous.top; row <= previous.bottom; row++)
         for (let col = previous.left; col <= previous.right; col++) {
@@ -331,7 +465,7 @@ export class Table {
         }
     }
     const write = (row: number, i: number, value: CellValue) => {
-      const cell = this.#sheet.getCell(row, range.left + i);
+      const cell = target.getCell(row, range.left + i);
       cell.value = value;
       const style = columns[i]!.style;
       if (style) cell.style = style;

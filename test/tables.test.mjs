@@ -141,3 +141,47 @@ test('table count and rectangular cell limits are aggregate across sheets', asyn
     });
   }
 });
+
+test('table model, explicit validation, load and store keep sheet edits behind commit', async () => {
+  const book = new Workbook(),
+    s = book.addWorksheet('Sales'),
+    target = book.addWorksheet('Copy');
+  const table = s.addTable(sales());
+  assert.equal(table.model.tableRef, 'B2:D5');
+  assert.equal(table.model.autoFilterRef, 'B2:D4');
+  assert.equal(table.model.tl.$col$row, '$B$2');
+  const units = table.getColumn(1);
+  assert.equal(table.getFormula(units), 'SUBTOTAL(109,Sales[Qty])');
+  assert.equal(table.getFormula({ name: 'x', totalsRowFunction: 'none' }), null);
+  assert.equal(table.getFormula(table.getColumn(2)), 'SUM(D3:D4)');
+  assert.throws(() => table.getFormula({ name: 'x', totalsRowFunction: 'invalid' }));
+  table.cacheState();
+  table.model.ref = 'E7';
+  table.model.rows[0][1] = 10;
+  table.validate();
+  assert.equal(table.model.tableRef, 'E7:G10');
+  assert.equal(s.findCell('E7'), undefined);
+  table.load(target);
+  assert.equal(target.getCell('F8').value, 10);
+  assert.equal(target.getCell('F10').formula, 'SUBTOTAL(109,Sales[Qty])');
+  assert.equal(target.getTables().length, 0);
+  table.store();
+  assert.equal(s.getCell('B2').value, null);
+  assert.equal(s.getCell('F8').value, 10);
+  units.name = 'Pieces';
+  table.commit();
+  assert.equal(s.getCell('F7').value, 'Pieces');
+  assert.equal(s.getCell('F10').formula, 'SUBTOTAL(109,Sales[Pieces])');
+  table.displayNamename = 'SalesDisplay';
+  assert.equal(table.displayName, 'SalesDisplay');
+  const before = structuredClone(table.model);
+  assert.throws(() => {
+    table.model = { ...before, ref: 'XFD1048576' };
+  });
+  assert.equal(table.ref, 'E7');
+  table.model = { ...before, ref: 'A1' };
+  table.commit();
+  assert.equal(s.getCell('B2').value, 10);
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.equal(copy.getWorksheet().getTable('Sales').ref, 'A1');
+});

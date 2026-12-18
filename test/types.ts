@@ -433,3 +433,20 @@ void escaped;
 sheet.dimensions.setTLBR('A1', 'B2');
 sheet.dimensions.setTLBR(2, 2, 1, 1, 'Sheet');
 sheet.dimensions.forEachAddress((address, r, c) => void [address, r, c]);
+
+const runtimeMatrix = book.definedNames.getMatrix('Sample');
+runtimeMatrix.addCellEx({ sheetName: 'Users', top: 2, left: 1, bottom: 4, right: 2 });
+runtimeMatrix.spliceRows('Users', 1, 0, 1);
+runtimeMatrix.forEachInSheet('Users', (cell, r, c) => void [cell.address, r, c]);
+book.definedNames.normaliseMatrix(runtimeMatrix, 'Users');
+book.definedNames.spliceColumns('Users', 1, 0, 1);
+const runtimeTable = sheet.getTable('Sample');
+if (runtimeTable) {
+  const state: import('excelts').TableModel = runtimeTable.model;
+  runtimeTable.model = state;
+  runtimeTable.validate();
+  runtimeTable.cacheState();
+  runtimeTable.load(sheet);
+  runtimeTable.store();
+  void runtimeTable.getFormula(runtimeTable.getColumn(1));
+}
