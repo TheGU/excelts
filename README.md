@@ -22,7 +22,9 @@ sheet.getCell('B3').value = 'Lin Chen';
 await book.xlsx.writeFile('users.xlsx');
 ```
 
-Named imports (`import { Workbook } from 'excelts'`) and modern Node `require('excelts')` use the same build. Use `await book.xlsx.writeBuffer()` for a `Uint8Array`.
+Named imports (`import { Workbook } from 'excelts'`) and modern Node `require('excelts')` use the same build. Use `await book.xlsx.writeBuffer()` for a Node Buffer or browser Uint8Array. The portable return type is Uint8Array. Node Buffer slices share storage. Use `Uint8Array.from(bytes)` for an independent copy.
+
+The [runtime inventory](docs/RUNTIME-GAPS.md) covers APIs missing from the ExcelJS declarations. `new ExcelTS.ModelContainer(book.model)` provides XLSX operations on a plain model. The documented `ExcelTS.config.setValue('promise', Constructor)` selects a Promise implementation for public operations across this package instance. Use `Promise` to restore native promises. See [compatibility notes](docs/COMPATIBILITY.md#runtime-exports-and-types).
 
 ## Current scope
 
@@ -208,6 +210,7 @@ reference="$HOME/.cache/excelts-reference"
 npm run verify:local
 node test/compare.mjs "$reference"
 node test/compare-stream-reader.mjs "$reference"
+CHECK_INVENTORY=1 node test/runtime-inventory.mjs "$reference"
 ```
 
 For an optional independent drawing check, install Pillow 13.0.0 in the same virtual environment and run `python3 test/image-readback.py` offline.

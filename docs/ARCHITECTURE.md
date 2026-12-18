@@ -63,3 +63,7 @@ The [Node writer](STREAMING.md) shares worksheet XML, cell typing and package re
 ## Streaming input
 
 Reuse ZIP directory policy, expanded-byte accounting, relationship resolution, tab catalog, XML decoder and row parsing across document and streaming inputs. The Node streaming path stages compressed input for random access. It reads selected metadata into memory and connects worksheet and shared-string decompression to a pull-driven channel. This allows early termination and avoids retaining entire expanded worksheets. A row iterator cannot promise transactional import. See the [reader lifecycle](STREAMING.md#reader).
+
+## Compatibility adapters
+
+Keep binary input portable and use conditional platform modules to return exact-length Node Buffer views or browser bytes. Adapt the public promise at API boundaries so internal async functions and global Promise remain unchanged. ModelContainer translates between a model reference and short-lived workbook instances, keeping document validation and serialization in one place. Compare actual Node exports separately from the static declaration surface.

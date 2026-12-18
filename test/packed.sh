@@ -91,6 +91,15 @@ let rows=0;
 for await(const sheet of reader)for await(const row of sheet)assert.equal(row.number,++rows);
 assert.equal(rows,900);
 assert.equal(written.getWorksheet().getCell('B900').value,900);
+assert.ok(Buffer.isBuffer(await written.xlsx.writeBuffer()));
+assert.ok(Buffer.isBuffer(await written.csv.writeBuffer()));
+class Alternative extends Promise {}
+ExcelTS.config.setValue('promise',Alternative);
+const boxed=new ExcelTS.ModelContainer(written.model);
+const alternate=boxed.xlsx.writeBuffer();
+assert.ok(alternate instanceof Alternative);
+await alternate;
+ExcelTS.config.setValue('promise',Promise);
 console.log('Packed consumer passed on', process.version);
 JS
 for runtime in node "$@"; do
@@ -108,6 +117,8 @@ runInNewContext(readFileSync('browser.js', 'utf8'), browser);
 assert.throws(()=>new browser.ExcelTS.stream.xlsx.WorkbookWriter(), /require Node/);
 assert.throws(()=>new browser.ExcelTS.stream.xlsx.WorkbookReader('input.xlsx'), /require Node/);
 const book = new browser.ExcelTS.Workbook();
+assert.equal(typeof browser.ExcelTS.config.setValue,'function');
+assert.equal(typeof browser.ExcelTS.ModelContainer,'function');
 book.addWorksheet().addRow(['browser',{text:'web',hyperlink:'https://example.org'}]);
 book.getWorksheet().getCell('A1').alignment={textRotation:-45};
 book.getWorksheet().addConditionalFormatting({ref:'A1:B2',rules:[{type:'expression',formulae:['A1>0'],style:{font:{bold:true}}}]});

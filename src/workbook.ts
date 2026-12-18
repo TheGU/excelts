@@ -15,7 +15,8 @@ import type { WorkbookView, CalculationProperties } from './xlsx/workbook-views.
 import type { WorksheetView } from './core/views.js';
 import { Budget, type XlsxReadOptions } from './xlsx/reader/budget.js';
 import { collectBytes, writeBytes, type ByteSink } from './platform/streams.js';
-import { saveFile, fileSource } from '#file';
+import { promised } from './promise.js';
+import { saveFile, fileSource, outputBytes } from '#file';
 import { Worksheet, type WorksheetState } from './core/worksheet.js';
 import { writeSettings, type XlsxWriteOptions } from './xlsx/write-options.js';
 import { writeXlsx } from './xlsx/write.js';
@@ -30,13 +31,30 @@ export interface AddWorksheetOptions {
 export interface WorkbookProperties {
   date1904: boolean;
 }
-export interface Xlsx {
-  load(input: Uint8Array | ArrayBuffer, options?: XlsxReadOptions): Promise<Workbook>;
-  read(source: AsyncIterable<Uint8Array>, options?: XlsxReadOptions): Promise<Workbook>;
-  readFile(path: string, options?: XlsxReadOptions): Promise<Workbook>;
+export interface Xlsx<Owner = Workbook> {
+  /** @deprecated Use read instead. */
+  createInputStream(options?: XlsxReadOptions): never;
+  load(input: Uint8Array | ArrayBuffer, options?: XlsxReadOptions): Promise<Owner>;
+  read(source: AsyncIterable<Uint8Array>, options?: XlsxReadOptions): Promise<Owner>;
+  readFile(path: string, options?: XlsxReadOptions): Promise<Owner>;
   write(stream: ByteSink, options?: XlsxWriteOptions): Promise<void>;
   writeBuffer(options?: XlsxWriteOptions): Promise<Uint8Array>;
   writeFile(path: string, options?: XlsxWriteOptions): Promise<void>;
+}
+
+/** @internal */
+export function xlsxAdapter<T>(methods: Omit<Xlsx<T>, 'createInputStream'>): Xlsx<T> {
+  return {
+    createInputStream() {
+      throw new Error('XLSX#createInputStream is deprecated. Use xlsx.read instead.');
+    },
+    load: promised(methods.load),
+    read: promised(methods.read),
+    readFile: promised(methods.readFile),
+    write: promised(methods.write),
+    writeFile: promised(methods.writeFile),
+    writeBuffer: promised(methods.writeBuffer),
+  };
 }
 
 export class Workbook {
@@ -77,7 +95,7 @@ export class Workbook {
     for (const [index, image] of this.#images.entries()) {
       const { extension, base64, filename } = image;
       const buffer =
-        image.buffer ??
+        (image.buffer instanceof ArrayBuffer ? new Uint8Array(image.buffer) : image.buffer) ??
         (base64 !== undefined
           ? decodeImage(base64, extension)
           : await collectBytes(fileSource(filename!), new Budget()));
@@ -191,7 +209,7 @@ export class Workbook {
 
   readonly csv: Csv = csvAdapter(this, (sheet) => this.#attach(sheet));
 
-  readonly xlsx: Xlsx = {
+  readonly xlsx: Xlsx = xlsxAdapter<Workbook>({
     load: async (input, options) => {
       const budget = new Budget(options);
       budget.checkpoint();
@@ -214,13 +232,15 @@ export class Workbook {
     write: async (stream, options) => writeBytes(stream, await this.xlsx.writeBuffer(options)),
     writeBuffer: async (options): Promise<Uint8Array> => {
       const settings = writeSettings(options);
-      return writeXlsx(
-        this,
-        this.#images.length ? await this.mediaForExport() : [],
-        settings,
-        this.#details.themes?.theme1,
+      return outputBytes(
+        writeXlsx(
+          this,
+          this.#images.length ? await this.mediaForExport() : [],
+          settings,
+          this.#details.themes?.theme1,
+        ),
       );
     },
     writeFile: async (path, options) => saveFile(path, await this.xlsx.writeBuffer(options)),
-  };
+  });
 }

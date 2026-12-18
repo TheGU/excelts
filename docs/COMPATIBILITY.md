@@ -144,3 +144,12 @@ The buffered row and worksheet commit methods retain editable data. In ExcelJS 4
 ## Node streaming reader
 
 [Reader tests](../test/stream-reader.test.mjs) cover nested async iteration, file and stream inputs, cached formats, shared formulas, events, skips, rejection and early return. The [reference probe](../test/compare-stream-reader.mjs) compares sparse values, styles, entry order, hyperlink reader IDs and shared-string emission with ExcelJS 4.4.0. Openpyxl supplies an independent two-sheet input. See [differences and lifetime requirements](STREAMING.md#reader).
+
+## Runtime exports and types
+
+[Local tests](../test/runtime.test.mjs) and [ExcelJS comparisons](../test/compare.mjs) cover Node export keys, enum values, model containers, HTML escaping, editable row snapshots, blank keyed rows and [range callbacks](../test/range-runtime.test.mjs). The [runtime inventory](RUNTIME-GAPS.md) examines additional prototype names. The [declaration report](API-GAPS.md) includes common properties of type aliases. Neither report proves source compatibility.
+
+- XLSX and CSV writes return Node Buffer instances on Node and Uint8Array in the browser. Portable declarations use Uint8Array for output. The exported Buffer input type accepts Uint8Array or ArrayBuffer. Workbook load and embedded images copy caller bytes. Node Buffer slice creates a view.
+- ModelContainer holds a caller-supplied model by reference and validates a snapshot on export. Successful import replaces the model and resolves to the container. Its model is the ExcelTS document snapshot. Raw parser records and filename-based model images are unsupported.
+- ExcelJS 4.4.0 declares and documents a promise provider but the tested Node build omits config. ExcelTS supports config.setValue with a Promise constructor for XLSX and CSV adapters, worksheet protection, streaming commit and reader read calls. The provider is shared across the module instance. Configure it during application startup. Async iterators retain native semantics. The tests use a Promise subclass. Bluebird remains unverified.
+- Legacy worksheet.tabColor forwards to properties.tabColor without logging a stack trace. The deprecated XLSX createInputStream throws. Cell HTML escapes five special characters. Range setTLBR normalizes the corners and forEachAddress visits rows within each column.

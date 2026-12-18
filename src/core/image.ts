@@ -7,7 +7,7 @@ import { MAX_COLUMNS, MAX_ROWS } from './address.js';
 export interface Image {
   readonly extension: 'jpeg' | 'gif' | 'png';
   readonly base64?: string;
-  readonly buffer?: Uint8Array;
+  readonly buffer?: Uint8Array | ArrayBuffer;
   readonly filename?: string;
 }
 export interface Media {
@@ -64,6 +64,7 @@ export function imageSnapshot({ extension, filename, base64, buffer }: Image): I
     if (!decodeImage(base64, extension).length) throw new RangeError('Empty image');
     return Object.freeze({ extension, base64 });
   }
+  if (buffer instanceof ArrayBuffer) buffer = new Uint8Array(buffer);
   if (!(buffer instanceof Uint8Array) || !buffer.length)
     throw new TypeError('Expected image bytes');
   return Object.freeze({ extension, buffer: new Uint8Array(buffer) });

@@ -14,3 +14,10 @@ export { createSpool } from './spool-node.js';
 
 export { stageInput } from './input-node.js';
 export { EventEmitter as ReaderEvents } from 'node:events';
+
+export function outputBytes(data: Uint8Array): Uint8Array {
+  // Keep the backing store exact even for tiny CSV files and sliced encoders.
+  if (data.byteOffset !== 0 || data.byteLength !== data.buffer.byteLength)
+    data = Uint8Array.from(data);
+  return Buffer.from(data.buffer, data.byteOffset, data.byteLength);
+}

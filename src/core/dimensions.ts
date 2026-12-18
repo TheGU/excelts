@@ -1,4 +1,4 @@
-import { parseAddress } from './address.js';
+import { parseAddress, columnLabel } from './address.js';
 import { Range as Rectangle, type Location, type RangeArguments } from './range.js';
 import { checkedSheetName } from './sheet-name.js';
 import type { Row } from './row.js';
@@ -95,6 +95,16 @@ export class Range implements Location {
     const { rect, name } = decode(args);
     this.#rect = rect;
     this.#name = name;
+  }
+  setTLBR(...args: [string, string, string?] | [number, number, number, number, string?]): void {
+    this.decode(...args);
+  }
+  forEachAddress(visit: (address: string, row: number, column: number) => void): void {
+    const { top, left, bottom, right } = this.#extent;
+    for (let col = left; col <= right; col++) {
+      const label = columnLabel(col);
+      for (let row = top; row <= bottom; row++) visit(label + row, row, col);
+    }
   }
   get sheetName() {
     return this.#name;

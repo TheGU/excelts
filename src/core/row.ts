@@ -16,7 +16,8 @@ import {
 import { Cell, type CellValue } from './cell.js';
 
 export type RowValues =
-  readonly (CellValue | undefined)[] | Readonly<Record<string, CellValue | undefined>>;
+  (CellValue | undefined)[] | Record<string, CellValue | undefined> | null | undefined;
+export type RowInput = Readonly<RowValues>;
 
 type CellVisitor = (cell: Cell, column: number) => void;
 
@@ -62,7 +63,7 @@ export class Row extends Axis {
     worksheet: Worksheet,
     readonly number: number,
     keys: ReadonlyMap<string, number>,
-    values?: RowValues,
+    values?: RowInput,
     merges?: ReadonlyMap<Range, Cell>,
   ) {
     super();
@@ -258,7 +259,7 @@ export class Row extends Axis {
     this.#cells = next.#cells;
   }
 
-  set values(values: RowValues) {
+  set values(values: RowInput) {
     this.#checkReplacement();
     const replacement = new Row(this.worksheet, this.number, this.#keys);
     if (this.style !== defaultStyle) replacement.style = this.style;
@@ -311,7 +312,8 @@ export class Row extends Axis {
     return values;
   }
 
-  #initialize(values: RowValues): void {
+  #initialize(values: RowInput): void {
+    if (values == null) return;
     if (Array.isArray(values)) {
       // ExcelJS treats a hole at index zero as a one-based sparse array.
       const offset = Object.hasOwn(values, 0) ? 1 : 0;

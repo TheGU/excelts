@@ -1,3 +1,8 @@
+import * as config from './config.js';
+import { ModelContainer } from './model-container.js';
+export { config, ModelContainer };
+/** Binary input accepted by XLSX and embedded images in Node and browsers. */
+export type Buffer = Uint8Array | ArrayBuffer;
 import * as stream from './stream/index.js';
 export { stream };
 import { Workbook } from './workbook.js';
@@ -13,7 +18,7 @@ export * from './core/enums.js';
 import { PaperSize } from './core/page-setup.js';
 export { PaperSize };
 export type { PageSetup, Margins, RowBreak } from './core/page-setup.js';
-export default { Workbook, stream, ...enums, PaperSize };
+export default { Workbook, ModelContainer, config, stream, ...enums, PaperSize };
 
 export type {
   CellStyle,

@@ -20,7 +20,7 @@ test('file and buffer exports agree and a second write reflects edits', async (t
   const file = join(directory, 'test.xlsx');
   const book = report(Workbook);
   await book.xlsx.writeFile(file);
-  assert.deepEqual(new Uint8Array(await readFile(file)), await book.xlsx.writeBuffer());
+  assert.deepEqual(await readFile(file), await book.xlsx.writeBuffer());
   book.getWorksheet().getCell('B2').value = 'edited';
   const xml = (await parts(book))['xl/sharedStrings.xml'];
   assert.match(xml, /edited/);

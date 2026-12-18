@@ -21,3 +21,7 @@ export class ReaderEvents {
 export function stageInput(): never {
   throw new Error('Streaming workbooks require Node.js');
 }
+
+export function outputBytes(data: Uint8Array): Uint8Array {
+  return data;
+}

@@ -1165,3 +1165,47 @@ console.log('ExcelJS images, worksheet backgrounds, fractional anchors and links
     'ExcelJS streaming output, commit order and formatted cells match in both directions',
   );
 }
+
+{
+  assert.equal(ExcelJS.config, undefined);
+  for (const key of Object.keys(ExcelJS)) assert.ok(key in ExcelTS, 'Missing Node export ' + key);
+  for (const name of [
+    'ValueType',
+    'FormulaType',
+    'RelationshipType',
+    'DocumentType',
+    'ReadingOrder',
+    'ErrorValue',
+  ])
+    for (const [key, value] of Object.entries(ExcelJS[name]))
+      assert.equal(ExcelTS[name][key], value);
+  async function runtime(lib) {
+    const book = new lib.Workbook();
+    const sheet = book.addWorksheet('Data');
+    sheet.getColumn(1).key = 'item';
+    sheet.addRow({ item: '<sample>\'&"' });
+    const html = sheet.getCell('A1').html;
+    const range = sheet.dimensions;
+    range.setTLBR(3, 3, 2, 2, 'Sample');
+    const visited = [];
+    range.forEachAddress((...args) => visited.push(args));
+    const model = book.model;
+    const container = new lib.ModelContainer(model);
+    assert.equal(container.model, model);
+    const bytes = await container.xlsx.writeBuffer();
+    const empty = new lib.ModelContainer();
+    assert.equal(await empty.xlsx.load(bytes), empty);
+    assert.throws(() => book.xlsx.createInputStream(), /deprecated/);
+    sheet.getRow(1).values = null;
+    return {
+      visited,
+      html,
+      range: range.range,
+      blank: sheet.getRow(1).values,
+      bytes: Buffer.isBuffer(bytes),
+      value: empty.model.worksheets[0].rows[0].cells[0].value,
+    };
+  }
+  assert.deepEqual(await runtime(ExcelTS), await runtime(ExcelJS));
+  console.log('ExcelJS Node exports, enum values, model container, HTML and range callbacks match');
+}

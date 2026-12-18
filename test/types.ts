@@ -409,3 +409,27 @@ const sheetReader = new stream.xlsx.WorksheetReader(sheetReaderOptions);
 void sheetReader.parse();
 // @ts-expect-error Reader styles have no emit mode.
 new stream.xlsx.WorkbookReader('report.xlsx', { styles: 'emit' });
+
+import { ModelContainer, config, type Buffer as ExcelBuffer, type RowValues } from 'excelts';
+const bufferData: ExcelBuffer = await book.xlsx.writeBuffer();
+const arrayData: ExcelBuffer = new ArrayBuffer(4);
+void book.xlsx.load(bufferData.slice(0, bufferData.byteLength));
+book.addImage({ extension: 'png', buffer: arrayData });
+const modelBox = new ModelContainer(book.model);
+const again: Promise<ModelContainer> = modelBox.xlsx.load(bufferData);
+void again;
+config.setValue('promise', Promise);
+class CustomPromise<T> extends Promise<T> {}
+ExcelTS.config.setValue('promise', CustomPromise);
+// @ts-expect-error Only the legacy promise configuration key is supported.
+config.setValue('date', Promise);
+const detached: RowValues = [1, 2];
+detached.push(3);
+sheet.addRows([detached, null, undefined]);
+sheet.getRow(1).values = null;
+sheet.tabColor = { argb: 'FF010203' };
+const escaped: string = sheet.getCell('A1').html;
+void escaped;
+sheet.dimensions.setTLBR('A1', 'B2');
+sheet.dimensions.setTLBR(2, 2, 1, 1, 'Sheet');
+sheet.dimensions.forEachAddress((address, r, c) => void [address, r, c]);

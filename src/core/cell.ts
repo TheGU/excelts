@@ -260,6 +260,14 @@ export class Cell {
   get isHyperlink(): boolean {
     return this.type === ValueType.Hyperlink;
   }
+  get html(): string {
+    return this.text
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;')
+      .replaceAll("'", '&apos;');
+  }
   get text(): string {
     return displayText(this.master.#value);
   }

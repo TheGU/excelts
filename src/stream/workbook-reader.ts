@@ -1,3 +1,4 @@
+import { adapt } from '../promise.js';
 import type { Tab } from '../xlsx/reader/catalog.js';
 import { stageInput } from '#file';
 import { Workbook } from '../workbook.js';
@@ -199,7 +200,10 @@ export class WorkbookReader extends Workbook {
     for await (const event of this.parse())
       if ('eventType' in event && event.eventType === 'worksheet') yield event.value;
   }
-  async read(
+  read(input = this.input, options: WorkbookStreamReaderOptions = this.options): Promise<void> {
+    return adapt(this.#read(input, options));
+  }
+  async #read(
     input = this.input,
     options: WorkbookStreamReaderOptions = this.options,
   ): Promise<void> {

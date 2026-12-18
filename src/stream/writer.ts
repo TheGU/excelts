@@ -1,4 +1,5 @@
 /// <reference lib="esnext.disposable" preserve="true" />
+import { adapt } from '../promise.js';
 import { createOutput, createSpool } from '#file';
 import { Workbook, type AddWorksheetOptions } from '../workbook.js';
 import type { ByteSink } from '../platform/streams.js';
@@ -203,7 +204,10 @@ export class WorkbookWriter extends Workbook {
   // Supplemental part methods seal the worksheet set and stage the named part
   // once. The final commit writes all remaining parts and the ZIP directory.
   readonly #first = new Set<string>();
-  async #stage(name: string) {
+  #stage(name: string) {
+    return adapt(this.#prepare(name));
+  }
+  async #prepare(name: string) {
     if (this.#completion) throw new Error('Workbook already finalized');
     this.#cancel.signal.throwIfAborted();
     const parts = await (this.#parts ??= this.#build());
@@ -237,7 +241,7 @@ export class WorkbookWriter extends Workbook {
     return this.#stage('xl/workbook.xml');
   }
   commit(): Promise<void> {
-    return (this.#completion ??= this.#finish());
+    return (this.#completion ??= adapt(this.#finish()));
   }
   async #finish() {
     try {

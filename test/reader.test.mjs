@@ -89,7 +89,7 @@ test('small deterministic mutations leave the prior model intact on rejection', 
   const bytes = await seed.xlsx.writeBuffer();
   let rejected = 0;
   for (let i = 1; i <= 32; i++) {
-    const modified = bytes.slice();
+    const modified = Uint8Array.from(bytes);
     modified[Math.floor((i * bytes.length) / 33)] ^= 1 << (i % 8);
     const dest = new Workbook();
     const old = dest.addWorksheet('old');

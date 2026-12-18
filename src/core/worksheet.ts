@@ -1,3 +1,5 @@
+import { copyColor } from './style.js';
+import { adapt } from '../promise.js';
 import {
   worksheetModel,
   applyWorksheetModel,
@@ -23,7 +25,7 @@ import { Range, rangeFromArgs, type RangeArguments, type Location } from './rang
 import { checkColumn, checkRow, columnNumber, MAX_COLUMNS, parseAddress } from './address.js';
 import type { Cell } from './cell.js';
 import { Column, type ColumnDefinition } from './column.js';
-import { Row, type RowValues } from './row.js';
+import { Row, type RowValues, type RowInput } from './row.js';
 
 export type WorksheetState = 'visible' | 'hidden' | 'veryHidden';
 type RowVisitor = (row: Row, number: number) => void;
@@ -147,7 +149,10 @@ export class Worksheet {
   get sheetProtection(): SheetProtection | null {
     return this.#protection;
   }
-  async protect(password: string, options: Partial<WorksheetProtection> = {}): Promise<void> {
+  protect(password: string, options: Partial<WorksheetProtection> = {}): Promise<void> {
+    return adapt(this.#protect(password, options));
+  }
+  async #protect(password: string, options: Partial<WorksheetProtection>): Promise<void> {
     const version = ++this.#protectionVersion;
     const current = () => this.#protectionVersion === version;
     const next = await protectSheet(password, options, current);
@@ -181,6 +186,14 @@ export class Worksheet {
   #breaks: RowBreak[] = [];
   get dataValidations() {
     return this.#validations;
+  }
+  /** @deprecated Use properties.tabColor. */
+  get tabColor() {
+    return this.#properties.tabColor;
+  }
+  set tabColor(value: WorksheetProperties['tabColor']) {
+    if (value === undefined) delete this.#properties.tabColor;
+    else this.#properties.tabColor = copyColor(value);
   }
   get properties() {
     return this.#properties;
@@ -605,15 +618,15 @@ export class Worksheet {
       }
   }
 
-  insertRow(pos: number, value: RowValues, style = 'n'): Row {
+  insertRow(pos: number, value: RowInput, style = 'n'): Row {
     return this.insertRows(pos, [value], style)[0]!;
   }
 
-  insertRows(pos: number, values: readonly RowValues[], style = 'n'): Row[] {
+  insertRows(pos: number, values: readonly RowInput[], style = 'n'): Row[] {
     return this.#editRows(pos, 0, values, style);
   }
 
-  spliceRows(start: number, count: number, ...insert: RowValues[]): void {
+  spliceRows(start: number, count: number, ...insert: RowInput[]): void {
     this.#editRows(start, count, insert, 'n');
   }
 
@@ -634,10 +647,10 @@ export class Worksheet {
         throw new Error('Cannot duplicate a row containing merged or grouped cells');
     }
     const values = source?.values ?? [];
-    this.#editRows(rowNum + 1, insert ? 0 : count, Array<RowValues>(count).fill(values), 'i+');
+    this.#editRows(rowNum + 1, insert ? 0 : count, Array<RowInput>(count).fill(values), 'i+');
   }
 
-  #editRows(start: number, count: number, values: readonly RowValues[], style: string): Row[] {
+  #editRows(start: number, count: number, values: readonly RowInput[], style: string): Row[] {
     checkSplice('row', start, count, values.length);
     if (!count && !values.length) return [];
     this.checkGridEdit('row', start);
@@ -724,7 +737,7 @@ export class Worksheet {
     }
   }
 
-  addRows(values: readonly RowValues[], style = 'n'): Row[] {
+  addRows(values: readonly RowInput[], style = 'n'): Row[] {
     if (!values.length) return [];
     this.#checkOpen(this.#lastRow + 1);
     checkRow(this.#lastRow + values.length);
@@ -741,11 +754,11 @@ export class Worksheet {
     return rows;
   }
 
-  addRow(values: RowValues, style = 'n'): Row {
+  addRow(values: RowInput, style = 'n'): Row {
     return this.addRows([values], style)[0]!;
   }
 
-  #createRow(number: number, values?: RowValues): Row {
+  #createRow(number: number, values?: RowInput): Row {
     const row = new Row(this, number, this.#keys, values, this.#merges);
     this.#rows.set(number, row);
     this.#lastRow = Math.max(this.#lastRow, number);

@@ -1,3 +1,4 @@
+import { adapt } from '../promise.js';
 import type { Workbook } from '../workbook.js';
 import { Worksheet, type WorksheetState } from '../core/worksheet.js';
 import { Range } from '../core/dimensions.js';
@@ -189,7 +190,10 @@ export class WorksheetReader extends Worksheet {
           yield event.value;
         }
   }
-  async read(): Promise<void> {
+  read(): Promise<void> {
+    return adapt(this.#read());
+  }
+  async #read(): Promise<void> {
     try {
       for await (const batch of this.parse())
         for (const event of batch) {

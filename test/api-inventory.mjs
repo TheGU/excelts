@@ -31,7 +31,10 @@ function inspect(file) {
       ) {
         api.set(name, []);
         visit(target, name + '.');
-      } else if (target.flags & (ts.SymbolFlags.Interface | ts.SymbolFlags.Class)) {
+      } else if (
+        target.flags &
+        (ts.SymbolFlags.Interface | ts.SymbolFlags.Class | ts.SymbolFlags.TypeAlias)
+      ) {
         const type = checker.getDeclaredTypeOfSymbol(target);
         api.set(
           name,
@@ -65,6 +68,8 @@ const upstream = inspect(input),
   current = inspect(output);
 assert.ok(
   upstream.get('Worksheet')?.includes('getCell') &&
+    upstream.get('Buffer')?.includes('byteLength') &&
+    upstream.get('RowValues')?.includes('push') &&
     current.get('Workbook')?.includes('addWorksheet'),
 );
 const absent = [],
@@ -79,7 +84,7 @@ for (const [name, members] of upstream) {
 const lines = [
   '# Public declaration gaps',
   '',
-  'Generated from ExcelJS 4.4.0 and the built ExcelTS declarations. This report compares exported names and public member names, including inherited interface members. Overloads, parameter types, enum values, type aliases, runtime exports and behavior require separate checks. An absent type may have a partial inline equivalent. See [workflow coverage](FEATURES.md).',
+  'Generated from ExcelJS 4.4.0 and the built ExcelTS declarations. This report compares exported names and public member names, including inherited interface members and properties common to type alias alternatives. Overloads, parameter types, enum values, type assignability, runtime exports and behavior require separate checks. An absent type may have a partial inline equivalent. See [workflow coverage](FEATURES.md).',
   '',
   `Of ${upstream.size} upstream exported names including nested namespaces, ${absent.length} are absent by name. The scan found missing members in ${partial.length} matching declarations.`,
   '',
