@@ -1,3 +1,5 @@
+import * as stream from './stream/index.js';
+export { stream };
 import { Workbook } from './workbook.js';
 
 export { Workbook };
@@ -11,7 +13,7 @@ export * from './core/enums.js';
 import { PaperSize } from './core/page-setup.js';
 export { PaperSize };
 export type { PageSetup, Margins, RowBreak } from './core/page-setup.js';
-export default { Workbook, ...enums, PaperSize };
+export default { Workbook, stream, ...enums, PaperSize };
 
 export type {
   CellStyle,

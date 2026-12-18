@@ -1,0 +1,262 @@
+/// <reference lib="esnext.disposable" preserve="true" />
+import { createOutput, createSpool } from '#file';
+import { Workbook, type AddWorksheetOptions } from '../workbook.js';
+import type { ByteSink } from '../platform/streams.js';
+import type { Row } from '../core/row.js';
+import type { Worksheet } from '../core/worksheet.js';
+import { Range as Dimensions } from '../core/dimensions.js';
+import { Range } from '../core/range.js';
+import { Styles } from '../xlsx/styles.js';
+import { SharedStrings } from '../xlsx/shared-strings.js';
+import type { formulaGroups } from '../xlsx/formulas.js';
+import { rowXml } from '../xlsx/worksheet.js';
+import { packageParts, type StagedRows } from '../xlsx/write.js';
+import { streamZip, zipOptions, type ArchiverZipOptions, type Part } from './zip.js';
+
+export interface WorkbookWriterOptions {
+  stream?: ByteSink;
+  filename?: string;
+  useStyles?: boolean;
+  useSharedStrings?: boolean;
+}
+export interface WorkbookStreamWriterOptions extends WorkbookWriterOptions {
+  zip?: Partial<ArchiverZipOptions>;
+  signal?: AbortSignal;
+}
+
+class SheetRows implements StagedRows {
+  readonly spool = createSpool();
+  readonly notes: StagedRows['notes'] = [];
+  readonly context: StagedRows['context'];
+  readonly #groups: ReturnType<typeof formulaGroups> = new Map();
+  readonly #extent = new Dimensions();
+  #closed = false;
+  end = '';
+  get dimension() {
+    return this.#extent.range;
+  }
+  constructor(
+    readonly sheet: Worksheet,
+    strings: SharedStrings | undefined,
+    styles: Styles,
+  ) {
+    this.context = {
+      strings,
+      styles,
+      links: [],
+      relationships: [],
+      date1904: sheet.workbook.properties.date1904,
+      tableIds: [],
+      drawingId: undefined,
+      legacyId: undefined,
+      backgroundId: undefined,
+    };
+  }
+  commit(through?: Row) {
+    if (this.#closed) return;
+    const { sheet } = this;
+    for (const row of sheet.allocatedRows()) {
+      if (through && row.number > through.number) break;
+      for (const cell of row.allocatedCells()) {
+        if (cell.used) this.#extent.expand(row.number, cell.col, row.number, cell.col);
+        if (cell.note !== undefined) {
+          const { row, col, address, note, noteAuthor } = cell;
+          this.notes.push({ row, col, address, note, noteAuthor });
+        }
+        if (cell.master !== cell) continue;
+        const value = cell.value;
+        if (!value || typeof value !== 'object') continue;
+        if ('sharedFormula' in value) {
+          const group = this.#groups.get(value.sharedFormula);
+          if (!group?.range.containsEx(cell))
+            throw new Error('Declare the shared formula range before committing its followers');
+        } else if ('formula' in value && value.shareType) {
+          const range = Range.parse(value.ref!);
+          if (range.tl !== cell.address) throw new Error('Invalid formula master');
+          if (value.shareType === 'shared')
+            this.#groups.set(cell.address, { range, declared: true, index: this.#groups.size });
+        }
+      }
+      this.spool.append(rowXml(row, this.context, this.#groups));
+      sheet.releaseThrough(row.number);
+    }
+    if (!through) {
+      for (const region of sheet.mergedRanges)
+        this.#extent.expand(region.top, region.left, region.bottom, region.right);
+      sheet.closeRows();
+      this.#closed = true;
+    }
+  }
+}
+
+export class WorkbookWriter extends Workbook {
+  readonly #output: ReturnType<typeof createOutput>;
+  readonly #styles: Styles;
+  readonly #strings: SharedStrings | undefined;
+  readonly #sheets = new Map<number, SheetRows>();
+  readonly #zip: ReturnType<typeof zipOptions>;
+  readonly #signal: AbortSignal | undefined;
+  readonly #cancel = new AbortController();
+  #completion: Promise<void> | undefined;
+  #parts: Promise<Map<string, Part>> | undefined;
+  #done = false;
+  #started = false;
+  readonly #abort = () => this.abort(this.#signal?.reason);
+  constructor(options: WorkbookStreamWriterOptions = {}) {
+    super();
+    const { stream, filename, useStyles = false, useSharedStrings = false, signal } = options;
+    if (typeof useStyles !== 'boolean' || typeof useSharedStrings !== 'boolean')
+      throw new TypeError('Invalid streaming writer options');
+    this.#zip = zipOptions(options.zip);
+    this.#signal = signal;
+    signal?.throwIfAborted();
+    this.#styles = new Styles(useStyles);
+    this.#strings = useSharedStrings ? new SharedStrings() : undefined;
+    this.#output = createOutput(stream, filename, (error) => this.abort(error));
+    signal?.addEventListener('abort', this.#abort, { once: true });
+  }
+  get stream(): ByteSink & { read?: () => Uint8Array; toBuffer?: () => Uint8Array } {
+    return this.#output.stream;
+  }
+  override addWorksheet(name?: string, options?: AddWorksheetOptions): Worksheet {
+    this.#cancel.signal.throwIfAborted();
+    if (this.#started) throw new Error('Workbook already finalized');
+    const sheet = super.addWorksheet(name, options);
+    const rows = new SheetRows(sheet, this.#strings, this.#styles);
+    this.#sheets.set(sheet.id, rows);
+    sheet.onCommit((row) => {
+      try {
+        this.#cancel.signal.throwIfAborted();
+        if (rows.context.date1904 !== this.properties.date1904)
+          throw new Error('Set the date system before creating streaming worksheets');
+        rows.commit(row);
+      } catch (error) {
+        this.abort(error);
+        throw error;
+      }
+    });
+    return sheet;
+  }
+  override removeWorksheetEx(sheet: Worksheet): void {
+    if (this.#started) throw new Error('Workbook already finalized');
+    const rows = this.#sheets.get(sheet.id);
+    if (rows?.sheet === sheet) {
+      rows.spool.dispose();
+      sheet.closeRows();
+      this.#sheets.delete(sheet.id);
+    }
+    super.removeWorksheetEx(sheet);
+  }
+  #cleanup() {
+    this.#signal?.removeEventListener('abort', this.#abort);
+    for (const rows of this.#sheets.values()) {
+      rows.sheet.closeRows();
+      rows.spool.dispose();
+    }
+    this.#parts = undefined;
+  }
+  abort(reason: unknown = new DOMException('Workbook write aborted', 'AbortError')): void {
+    if (this.#done || this.#cancel.signal.aborted) return;
+    this.#cancel.abort(reason);
+    this.#output.abort(
+      reason instanceof Error ? reason : new Error('Workbook write aborted', { cause: reason }),
+    );
+    this.#cleanup();
+  }
+  async [Symbol.asyncDispose](): Promise<void> {
+    this.abort();
+  }
+  async #build() {
+    this.#cancel.signal.throwIfAborted();
+    this.#started = true;
+    try {
+      for (const sheet of this.worksheets) {
+        if (this.#sheets.get(sheet.id)?.sheet !== sheet)
+          throw new Error('Unexpected streaming worksheet');
+        sheet.commit();
+      }
+      const media = await this.mediaForExport();
+      this.#cancel.signal.throwIfAborted();
+      const files = packageParts(
+        this,
+        media,
+        this.#styles,
+        this.#strings,
+        this.themeForExport,
+        this.#sheets,
+      );
+      const parts = new Map<string, Part>();
+      for (const [name, bytes] of Object.entries(files)) {
+        const match = /^xl\/worksheets\/sheet(\d+)\.xml$/.exec(name);
+        const rows = match && this.#sheets.get(Number(match[1]));
+        parts.set(
+          name,
+          rows ? { name, bytes, body: rows.spool.read(), end: rows.end } : { name, bytes },
+        );
+      }
+      return parts;
+    } catch (error) {
+      this.abort(error);
+      throw error;
+    }
+  }
+  // Supplemental part methods seal the worksheet set and stage the named part
+  // once. The final commit writes all remaining parts and the ZIP directory.
+  readonly #first = new Set<string>();
+  async #stage(name: string) {
+    if (this.#completion) throw new Error('Workbook already finalized');
+    this.#cancel.signal.throwIfAborted();
+    const parts = await (this.#parts ??= this.#build());
+    if (parts.has(name)) this.#first.add(name);
+  }
+  addStyles() {
+    return this.#stage('xl/styles.xml');
+  }
+  addThemes() {
+    return this.#stage('xl/theme/theme1.xml');
+  }
+  addOfficeRels() {
+    return this.#stage('_rels/.rels');
+  }
+  addContentTypes() {
+    return this.#stage('[Content_Types].xml');
+  }
+  addApp() {
+    return this.#stage('docProps/app.xml');
+  }
+  addCore() {
+    return this.#stage('docProps/core.xml');
+  }
+  addSharedStrings() {
+    return this.#stage('xl/sharedStrings.xml');
+  }
+  addWorkbookRels() {
+    return this.#stage('xl/_rels/workbook.xml.rels');
+  }
+  addWorkbook() {
+    return this.#stage('xl/workbook.xml');
+  }
+  commit(): Promise<void> {
+    return (this.#completion ??= this.#finish());
+  }
+  async #finish() {
+    try {
+      this.#cancel.signal.throwIfAborted();
+      const parts = await (this.#parts ??= this.#build());
+      const order = new Set([...this.#first, ...parts.keys()]);
+      await streamZip(
+        [...order].map((name) => parts.get(name)!),
+        this.#zip,
+        this.#output.write,
+        this.#cancel.signal,
+      );
+      await this.#output.finish();
+      this.#done = true;
+    } catch (error) {
+      this.abort(error);
+      throw error;
+    } finally {
+      this.#cleanup();
+    }
+  }
+}

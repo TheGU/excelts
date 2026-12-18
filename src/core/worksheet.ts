@@ -29,6 +29,21 @@ export type WorksheetState = 'visible' | 'hidden' | 'veryHidden';
 type RowVisitor = (row: Row, number: number) => void;
 
 export class Worksheet {
+  #committedThrough = 0;
+  #closed = false;
+  /** @internal */
+  releaseThrough(number: number): void {
+    this.#rows.delete(number);
+    this.#committedThrough = number;
+  }
+  /** @internal */
+  closeRows(): void {
+    this.#closed = true;
+  }
+  #checkOpen(number: number): void {
+    if (this.#closed || number <= this.#committedThrough)
+      throw new Error('Worksheet or row already committed');
+  }
   #commitHandler: ((row?: Row) => void) | undefined;
   /** @internal Buffered sheets keep every row. Streaming adapters own the commit boundary. */
   onCommit(handler: (row?: Row) => void): void {
@@ -36,6 +51,7 @@ export class Worksheet {
   }
   /** @internal */
   commitRow(row: Row): void {
+    if (this.#commitHandler && row.number <= this.#committedThrough) return;
     if (this.findRow(row.number) !== row) throw new Error('Detached row');
     this.#commitHandler?.(row);
   }
@@ -49,7 +65,7 @@ export class Worksheet {
     if (row.number === this.#lastRow) this.#recountRows();
   }
   #recountRows(): void {
-    this.#lastRow = 0;
+    this.#lastRow = this.#committedThrough;
     for (const n of this.#rows.keys()) this.#lastRow = Math.max(this.#lastRow, n);
     for (const range of this.#merges.keys()) this.#lastRow = Math.max(this.#lastRow, range.bottom);
   }
@@ -545,11 +561,14 @@ export class Worksheet {
 
   getRow(row: number): Row {
     checkRow(row);
+    this.#checkOpen(row);
     return this.#rows.get(row) ?? this.#createRow(row);
   }
 
   /** @internal Grouped cells carry absolute references that cannot be moved individually. */
   checkGridEdit(axis: 'row' | 'column', start: number, onlyRow?: number): void {
+    if (this.#commitHandler && (this.#closed || this.#committedThrough))
+      throw new Error('Cannot splice after row commit');
     const touched = (range: Range) =>
       (onlyRow === undefined || (range.top <= onlyRow && range.bottom >= onlyRow)) &&
       (axis === 'row' ? range.bottom : range.right) >= start;
@@ -692,6 +711,7 @@ export class Worksheet {
 
   addRows(values: readonly RowValues[], style = 'n'): Row[] {
     if (!values.length) return [];
+    this.#checkOpen(this.#lastRow + 1);
     checkRow(this.#lastRow + values.length);
     const rows: Row[] = [];
     let previous = this.lastRow;

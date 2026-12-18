@@ -13,7 +13,8 @@ const vml = 'urn:schemas-microsoft-com:vml';
 const office = 'urn:schemas-microsoft-com:office:office';
 const excel = 'urn:schemas-microsoft-com:office:excel';
 
-function noteShape(cell: Cell, id: number): string {
+export type NoteCell = Pick<Cell, 'col' | 'row' | 'address' | 'note' | 'noteAuthor'>;
+function noteShape(cell: NoteCell, id: number): string {
   const {
     margins,
     protection,
@@ -37,22 +38,27 @@ function noteShape(cell: Cell, id: number): string {
   ].join('');
 }
 
-export function noteParts(sheet: Worksheet): { comments: string; drawing: string } | undefined {
+function* allocated(sheet: Worksheet) {
+  for (const row of sheet.allocatedRows()) yield* row.allocatedCells();
+}
+export function noteParts(
+  sheet: Worksheet,
+  cells: Iterable<NoteCell> = allocated(sheet),
+): { comments: string; drawing: string } | undefined {
   const authors = new Map<string, number>();
   const notes: string[] = [],
     shapes: string[] = [];
-  for (const row of sheet.allocatedRows())
-    for (const cell of row.allocatedCells()) {
-      const note = cell.note;
-      if (note === undefined) continue;
-      const author = cell.noteAuthor;
-      if (!authors.has(author)) authors.set(author, authors.size);
-      const runs = typeof note === 'string' ? [{ text: note }] : note.texts!;
-      notes.push(
-        `<comment ref="${cell.address}" authorId="${authors.get(author)}"><text>${runs.map(runXml).join('')}</text></comment>`,
-      );
-      shapes.push(noteShape(cell, 1025 + shapes.length));
-    }
+  for (const cell of cells) {
+    const note = cell.note;
+    if (note === undefined) continue;
+    const author = cell.noteAuthor;
+    if (!authors.has(author)) authors.set(author, authors.size);
+    const runs = typeof note === 'string' ? [{ text: note }] : note.texts!;
+    notes.push(
+      `<comment ref="${cell.address}" authorId="${authors.get(author)}"><text>${runs.map(runXml).join('')}</text></comment>`,
+    );
+    shapes.push(noteShape(cell, 1025 + shapes.length));
+  }
   if (!notes.length) return undefined;
   const names = Array.from(authors.keys(), (name) => `<author>${escapeText(name)}</author>`).join(
     '',

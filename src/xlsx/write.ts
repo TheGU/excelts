@@ -2,7 +2,7 @@ import { themeContentType } from './theme.js';
 import type { writeSettings } from './write-options.js';
 import type { Media } from '../core/image.js';
 import { drawingXml } from './drawing.js';
-import { noteParts } from './notes.js';
+import { noteParts, type NoteCell } from './notes.js';
 import { tableXml } from './table.js';
 import { namesXml } from './names.js';
 import { strToU8, zipSync } from 'fflate';
@@ -11,7 +11,7 @@ import { coreXml, appXml } from './metadata.js';
 import { bookViewsXml, calcXml } from './workbook-views.js';
 import { SharedStrings } from './shared-strings.js';
 import { Styles } from './styles.js';
-import { worksheetXml } from './worksheet.js';
+import { worksheetXml, worksheetStart, worksheetEnd, type ExportContext } from './worksheet.js';
 import { declaration, escapeAttribute, officeRels, spreadsheet } from './xml.js';
 
 const packageNamespace = 'http://schemas.openxmlformats.org/package/2006';
@@ -78,12 +78,21 @@ function workbookParts(
   };
 }
 
-export function writeXlsx(
+export interface StagedRows {
+  context: ExportContext;
+  notes: NoteCell[];
+  dimension: string;
+  end: string;
+}
+
+export function packageParts(
   book: Workbook,
   media: readonly Media[],
-  { useStyles, useSharedStrings, level }: ReturnType<typeof writeSettings>,
+  styles: Styles,
+  strings: SharedStrings | undefined,
   theme?: string,
-): Uint8Array {
+  staged?: ReadonlyMap<number, StagedRows>,
+) {
   const {
     worksheets: sheets,
     properties: { date1904 },
@@ -96,11 +105,11 @@ export function writeXlsx(
     extras.add(`<Default Extension="${image.extension}" ContentType="image/${image.extension}"/>`);
     files[`xl/media/${image.name}.${image.extension}`] = image.buffer;
   }
-  const strings = useSharedStrings ? new SharedStrings() : undefined;
-  const styles = new Styles(useStyles);
+
   let tableId = 0;
   for (const sheet of sheets) {
-    const targets: string[] = [];
+    const rows = staged?.get(sheet.id);
+    const targets: string[] = rows?.context.relationships ?? [];
     const tableIds = sheet.getTables().map((table) => {
       const id = 'rId' + (targets.length + 1);
       const path = `tables/table${++tableId}.xml`;
@@ -132,7 +141,7 @@ export function writeXlsx(
         `<Relationship Id="${backgroundId}" Type="${officeRels}/image" Target="../media/${image.name}.${image.extension}"/>`,
       );
     }
-    const notes = noteParts(sheet);
+    const notes = noteParts(sheet, rows?.notes);
     let legacyId: string | undefined;
     if (notes) {
       extras.add(
@@ -153,26 +162,44 @@ export function writeXlsx(
         `<Relationship Id="${legacyId}" Type="${officeRels}/vmlDrawing" Target="../${drawing}"/>`,
       );
     }
+    const context: ExportContext = {
+      strings,
+      styles,
+      date1904,
+      links: rows?.context.links ?? [],
+      tableIds,
+      legacyId,
+      drawingId,
+      backgroundId,
+      relationships: targets,
+    };
     files[`xl/worksheets/sheet${sheet.id}.xml`] = strToU8(
-      worksheetXml(sheet, {
-        strings,
-        styles,
-        date1904,
-        links: [],
-        tableIds,
-        legacyId,
-        drawingId,
-        backgroundId,
-        relationships: targets,
-      }),
+      rows ? worksheetStart(sheet, context, rows.dimension) : worksheetXml(sheet, context),
     );
+    if (rows) rows.end = worksheetEnd(sheet, context);
     if (targets.length)
       files[`xl/worksheets/_rels/sheet${sheet.id}.xml.rels`] = strToU8(relationships(targets));
   }
-  for (const [name, xml] of Object.entries(workbookParts(book, extras, useSharedStrings, !!theme)))
+  for (const [name, xml] of Object.entries(workbookParts(book, extras, !!strings, !!theme)))
     files[name] = strToU8(xml);
   files['xl/styles.xml'] = strToU8(styles.toXml());
   if (strings) files['xl/sharedStrings.xml'] = strToU8(strings.toXml());
+  return files;
+}
+
+export function writeXlsx(
+  book: Workbook,
+  media: readonly Media[],
+  { useStyles, useSharedStrings, level }: ReturnType<typeof writeSettings>,
+  theme?: string,
+): Uint8Array {
+  const files = packageParts(
+    book,
+    media,
+    new Styles(useStyles),
+    useSharedStrings ? new SharedStrings() : undefined,
+    theme,
+  );
   // ZIP encodes local time. A fixed local date keeps identical exports reproducible.
   return zipSync(files, { level, mtime: new Date(2000, 0, 1) });
 }

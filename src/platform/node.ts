@@ -8,3 +8,6 @@ export function saveFile(path: string, bytes: Uint8Array): Promise<void> {
 export function fileSource(path: string): AsyncIterable<Uint8Array> {
   return createReadStream(path);
 }
+
+export { createOutput } from './output-node.js';
+export { createSpool } from './spool-node.js';

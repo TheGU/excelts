@@ -79,6 +79,13 @@ await csvBook.csv.read((async function*(){yield 'id,name\n1,"李, Ada"';})());
 const mapped = await csvBook.csv.writeBuffer({formatterOptions:{headers:true,transform:([id,name])=>({key:id,value:name})}});
 assert.equal(new TextDecoder().decode(mapped),'key,value\nid,name\n1,"李, Ada"');
 assert.equal(new TextDecoder().decode(await csvBook.csv.writeBuffer()), 'id,name\n1,"李, Ada"');
+const writer=new ExcelTS.stream.xlsx.WorkbookWriter({useStyles:true});
+const log=writer.addWorksheet('Records');
+for (let n=1;n<=900;n++)log.addRow(['User '+n,n]).commit();
+assert.equal(log.findRow(1),undefined);
+await writer.commit();
+const written=await new Workbook().xlsx.load(writer.stream.read());
+assert.equal(written.getWorksheet().getCell('B900').value,900);
 console.log('Packed consumer passed on', process.version);
 JS
 for runtime in node "$@"; do
@@ -93,6 +100,7 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 const browser = {atob,btoa,structuredClone,TextEncoder, TextDecoder, URL, performance, ReadableStream, WritableStream, TransformStream, DecompressionStream, CompressionStream, AbortController, AbortSignal, Blob, crypto, setTimeout, clearTimeout, queueMicrotask};
 runInNewContext(readFileSync('browser.js', 'utf8'), browser);
+assert.throws(()=>new browser.ExcelTS.stream.xlsx.WorkbookWriter(), /require Node/);
 const book = new browser.ExcelTS.Workbook();
 book.addWorksheet().addRow(['browser',{text:'web',hyperlink:'https://example.org'}]);
 book.getWorksheet().getCell('A1').alignment={textRotation:-45};

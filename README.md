@@ -34,7 +34,7 @@ Named imports (`import { Workbook } from 'excelts'`) and modern Node `require('e
 | Sparse data | Arrays with a hole at index zero use one-based indexes. Rows return one-based sparse values. Iteration visits populated entries in coordinate order. Passing `{ includeEmpty: true }` fills gaps.                                                                                                |
 | Output      | Buffered XLSX with shared strings and multiple sheets. Writing requires at least one sheet. XML generation and ZIP compression occupy the calling thread.                                                                                                                                        |
 
-Incremental XLSX streaming and many ExcelJS features remain open. The packed browser bundle passed local VM and Chromium smoke tests. Other browsers remain untested. The built-in file adapter targets Node. Reader behavior can differ for control characters encoded with OOXML escapes.
+Incremental XLSX input and other ExcelJS features remain open. The packed browser bundle passed local VM and Chromium smoke tests. Other browsers remain untested. The built-in file adapter targets Node. Reader behavior can differ for control characters encoded with OOXML escapes.
 
 See the [compatibility matrix](docs/COMPATIBILITY.md) for examples, differences from ExcelJS 4.4.0 and reproducible checks. [Benchmarks](docs/BENCHMARKS.md) cover both dense and sparse exports.
 
@@ -52,6 +52,23 @@ await imported.xlsx.writeFile('edited.xlsx');
 The buffered methods `writeBuffer(options)`, `writeFile(path, options)` and `write(destination, options)` accept the same [write options](docs/COMPATIBILITY.md#xlsx-write-options). For example, `await workbook.xlsx.writeBuffer({ useSharedStrings: false, zip: { compression: 'STORE' } })` writes inline text without compression.
 
 **Keep the original file.** Export rebuilds supported workbook data. Custom document properties, theme extensions, unsupported print settings and unsupported formatting can be lost. Unsupported relationships and features such as non-picture drawings or what-if data tables can prevent import. See [limits and preservation](docs/READER.md) before processing external workbooks.
+
+## Write a large XLSX file on Node
+
+```js
+import { stream } from 'excelts';
+
+const writer = new stream.xlsx.WorkbookWriter({ filename: 'rows.xlsx' });
+try {
+  const sheet = writer.addWorksheet('Rows');
+  for (let i = 1; i <= 100000; i++) sheet.addRow([i, 'Row ' + i]).commit();
+  await writer.commit();
+} finally {
+  writer.abort();
+}
+```
+
+A row commit releases rows through that number. Finish edits before committing. Row XML spills to private temporary storage and can block on disk writes. Workbook commit sends the ZIP to the file or writable stream. Omit both destinations to collect bytes with `writer.stream.read()`. Styles and shared strings default off. See the [streaming lifecycle and limits](docs/STREAMING.md) and [measurements](docs/BENCHMARKS.md).
 
 ## CSV files and streams
 

@@ -14,3 +14,17 @@ One paired run on Linux x86_64 with Node 24.22.3 on 2026-12-14 gave these result
 | Sparse |           2,500 |     26,797 |   23.21 ms |                54,042,624 |
 
 Use repeated runs on the same machine for comparisons. CPU load, runtime version and allocator behavior can affect these measurements. They are illustrative and do not set performance limits.
+
+## Node streaming and document exports
+
+Run `npm run build` first. Each command below starts a fresh Node process. Set `BENCH_VERIFY=1` to check every generated value with openpyxl after timing. The streaming writer commits every row. Both cases generate six columns alternating unique strings and numbers, use inline strings, disable custom styles and write a compressed file at level six. Elapsed time includes generation and output. Peak RSS covers the Node process only. Temporary files are removed after the run.
+
+One Linux x86_64 run on Node 24.22.3 on 2026-12-18 gave the following results. Other checks were running concurrently. Treat these as samples, not throughput guarantees.
+
+| Command                                              |    Rows | XLSX bytes | Elapsed ms | Peak RSS bytes |
+| ---------------------------------------------------- | ------: | ---------: | ---------: | -------------: |
+| `BENCH_VERIFY=1 node benchmark/stream.mjs stream`    | 100,000 |  2,878,201 |      1,593 |    136,265,728 |
+| `node benchmark/stream.mjs document`                 | 100,000 |  2,849,975 |      3,260 |    440,614,912 |
+| `BENCH_ROWS=500000 node benchmark/stream.mjs stream` | 500,000 | 14,488,850 |      8,592 |    287,268,864 |
+
+Openpyxl checked all 600,000 values in the first case. Peak memory still grows. Include temporary disk capacity and retained metadata when sizing a workload.

@@ -20,9 +20,9 @@ The public `Workbook` owns the ordered sheets and exposes the familiar `xlsx` me
 - **One package and one ESM build.** Modern Node can also load it with `require`. This preserves a single identity for classes across import styles. A conditional package import selects file I/O. Browser support needs a real bundling check before it is advertised.
 - **Strict TypeScript, npm lockfile, tsc, Node test runner, Prettier.** The initial build needs no bundler or test framework. Add tools when a concrete workflow justifies their maintenance cost.
 - **One-based coordinates and sparse maps.** Stable cell identity and ordered iteration matter. Sort allocated rows and cells during traversal. Measure this cost before introducing indices or caches. Validate bounds before allocating and validate row inputs before attachment.
-- **Shared strings per export.** ExcelJS 4.4.0 loses an empty inline string on read. Shared strings keep empty text distinct from missing cells and deduplicate repeated text. Unique strings consume memory. Revisit this choice for a streaming writer.
+- **Shared strings per export.** ExcelJS 4.4.0 loses an empty inline string on read. Shared strings keep empty text distinct from missing cells and deduplicate repeated text. Unique strings consume memory. The streaming writer defaults to inline text.
 - **ZIP output.** Use fflate for ZIP output. Keep XML construction small and specific to the supported types, with centralized escaping. Never use the writer as an input parser. Only fixed names and internal numeric IDs determine archive paths.
-- **Buffered first.** The promise-based API preserves familiar call sites. XML generation and compression run synchronously and retain the archive in memory. Streaming needs a separate design driven by measurements.
+- **Buffered first.** The promise-based API preserves familiar call sites. XML generation and compression run synchronously and retain the archive in memory. The Node writer has a separate commit lifecycle.
 
 ## Worksheet mutations · 2026-12-14
 
@@ -55,3 +55,7 @@ When a change affects multiple modules or the public contract, add a short dated
 ## Editable dimensions and stored rectangles
 
 Worksheet dimensions return a fresh editable snapshot. Decoding or expanding that object replaces its immutable rectangle. The same bounds checks serve both the public API and the internal model. Merge keys, validations, tables and name registries retain immutable rectangles, so callers cannot change their coverage through a dimensions handle.
+
+## Streaming output
+
+The [Node writer](STREAMING.md) shares worksheet XML, cell typing and package relationships with document export. Separate per-sheet spools bound pending row data while allowing interleaved synchronous producers. This trades temporary disk space and synchronous local writes for lower peak memory. The archive stage awaits writable drain and streams each staged file through fflate. Version 0.8.4 omits the local data descriptor flag from the streamed central directory. Validate that generated layout and set the flag there. Keep strict ZIP checks for external inputs. Recheck the workaround on dependency upgrades.

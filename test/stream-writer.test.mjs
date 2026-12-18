@@ -1,0 +1,195 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Writable } from 'node:stream';
+import ExcelTS, { Workbook } from 'excelts';
+import { unzipSync, strFromU8 } from 'fflate';
+
+const Writer = (options) => new ExcelTS.stream.xlsx.WorkbookWriter(options);
+
+test('stream writer releases committed sparse rows and writes interleaved sheets', async () => {
+  const writer = Writer({ useStyles: true, useSharedStrings: true, zip: { store: true } });
+  const a = writer.addWorksheet('A');
+  const b = writer.addWorksheet('B');
+  a.getRow(1).getCell(1).value = 'first';
+  a.getRow(1).commit();
+  assert.throws(() => a.getRow(1));
+  b.getRow(1).getCell(3).value = 'other';
+  b.getRow(1).commit();
+  a.getRow(4).getCell(2).value = { formula: '1+1', result: 2 };
+  a.getRow(4).commit();
+  a.commit();
+  b.commit();
+  await writer.commit();
+  const bytes = writer.stream.read();
+  assert.equal(bytes[8], 0);
+  const files = unzipSync(bytes);
+  assert.match(strFromU8(files['xl/sharedStrings.xml']), /first/);
+  const copy = await new Workbook().xlsx.load(bytes);
+  assert.equal(copy.getWorksheet('A').getCell('B4').result, 2);
+  assert.equal(copy.getWorksheet('B').getCell('C1').value, 'other');
+});
+
+test('stream writer honors writable backpressure and reports sink errors', async () => {
+  const writer = Writer({
+    stream: new Writable({
+      highWaterMark: 1,
+      write(_c, _e, cb) {
+        setTimeout(cb, 2);
+      },
+    }),
+  });
+  const sheet = writer.addWorksheet('Slow');
+  sheet.addRow(['value']).commit();
+  sheet.commit();
+  await writer.commit();
+  const failed = Writer({
+    stream: new Writable({
+      write(_c, _e, cb) {
+        cb(new Error('sink failed'));
+      },
+    }),
+  });
+  failed.addWorksheet('Bad').addRow(['x']).commit();
+  await assert.rejects(failed.commit(), /sink failed/);
+});
+
+import { mkdtemp, rm, readFile, readdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+
+test('filename writer spills large sheets, accepts sequential commits and preserves rich metadata', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'writer-'));
+  try {
+    const filename = join(dir, 'result.xlsx');
+    const w = Writer({
+      filename,
+      useStyles: true,
+      zip: { comment: 'example', zlib: { level: 2 } },
+    });
+    const sheet = w.addWorksheet('Sales', { views: [{ state: 'frozen', ySplit: 1 }] });
+    sheet.columns = [
+      { header: 'User', key: 'user', width: 20 },
+      { header: 'Units', key: 'units' },
+    ];
+    sheet.getCell('C1').note = 'Header';
+    sheet.getCell('C2').value = { text: 'Link', hyperlink: 'https://example.org/' };
+    sheet.getCell('A2').value = '梅';
+    sheet.getCell('A2').font = { bold: true };
+    sheet.getCell('B2').value = 3;
+    sheet.fillFormula('D2:D4', 'B2*2', [6, 8, 10]);
+    sheet.mergeCells('F2:G3');
+    sheet.getCell('F2').value = 'Title';
+    const r = sheet.getRow(2);
+    r.commit();
+    r.commit();
+    assert.equal(sheet.findRow(1), undefined);
+    assert.equal(sheet.findRow(2), undefined);
+    assert.throws(() => sheet.getCell('A2'));
+    sheet.getRow(3).getCell(2).value = 4;
+    sheet.getRow(4).getCell(2).value = 5;
+    sheet.getRow(4).commit();
+    for (let i = 5; i <= 2005; i++) sheet.addRow(['line ' + i, i]).commit();
+    sheet.commit();
+    assert.throws(() => sheet.addRow(['late']));
+    for (const method of [
+      'addCore',
+      'addContentTypes',
+      'addStyles',
+      'addThemes',
+      'addApp',
+      'addSharedStrings',
+      'addOfficeRels',
+      'addWorkbookRels',
+      'addWorkbook',
+    ])
+      await w[method]();
+    await w.commit();
+    await w.commit();
+    const data = await readFile(filename);
+    assert.equal(data[8], 8);
+    assert.equal(data.subarray(-7).toString(), 'example');
+    const copy = await new Workbook().xlsx.readFile(filename);
+    const s = copy.getWorksheet();
+    assert.equal(s.getCell('A2005').value, 'line 2005');
+    assert.equal(s.getCell('C2').hyperlink, 'https://example.org/');
+    assert.equal(s.getCell('C1').note, 'Header');
+    assert.equal(s.getCell('G3').master.address, 'F2');
+    assert.equal(s.getCell('D4').formula, 'B4*2');
+    assert.equal(s.getCell('D4').result, 10);
+    assert.equal(s.getCell('A2').font.bold, true);
+    assert.equal(s.getColumn(1).width, 20);
+    assert.equal(s.views[0].ySplit, 1);
+    assert.deepEqual(await readdir(dir), ['result.xlsx']);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('default inline strings, no applied styles, dates, and idempotent completion', async () => {
+  const w = Writer(),
+    s = w.addWorksheet('Test');
+  const row = s.addRow([new Date('2024-12-01T00:00:00Z'), ' text ']);
+  row.getCell(2).font = { bold: true };
+  await Promise.all([w.commit(), w.commit()]);
+  const bytes = w.stream.read();
+  const files = unzipSync(bytes);
+  assert.equal(files['xl/sharedStrings.xml'], undefined);
+  const sheet = (await new Workbook().xlsx.load(bytes)).getWorksheet();
+  assert.equal(sheet.getCell('A1').value.toISOString(), '2024-12-01T00:00:00.000Z');
+  assert.equal(sheet.getCell('B1').value, ' text ');
+  assert.equal(sheet.getCell('B1').font, undefined);
+  assert.throws(() => w.addWorksheet());
+});
+
+test('streaming cancellation rejects pending backpressure and cleans up committed sheets', async () => {
+  const controller = new AbortController();
+  let notify;
+  const first = new Promise((resolve) => {
+    notify = resolve;
+  });
+  const sink = new Writable({
+    highWaterMark: 1,
+    write() {
+      notify();
+    },
+  });
+  const w = Writer({ stream: sink, signal: controller.signal });
+  const s = w.addWorksheet();
+  for (let i = 0; i < 100; i++) s.addRow(['x'.repeat(1000)]).commit();
+  const pending = w.commit();
+  await first;
+  controller.abort(new Error('stop stream'));
+  await assert.rejects(pending, /stop stream/);
+  assert.ok(sink.destroyed);
+  assert.throws(() => w.addWorksheet());
+  await w[Symbol.asyncDispose]();
+});
+
+test('invalid options and unsupported formula followers fail without publishing a ZIP', async () => {
+  assert.throws(() => Writer({ zip: { forceZip64: true } }));
+  assert.throws(() => Writer({ zip: { zlib: { level: 11 } } }));
+  const w = Writer();
+  const s = w.addWorksheet();
+  s.getCell('A1').value = { sharedFormula: 'A2' };
+  assert.throws(() => s.getRow(1).commit(), /shared formula/);
+  await assert.rejects(w.commit(), /shared formula/);
+});
+
+test('writer detects early close and errors between commits', async () => {
+  const sink = new Writable({
+    highWaterMark: 1,
+    write() {
+      this.destroy();
+    },
+  });
+  const writer = Writer({ stream: sink });
+  writer.addWorksheet().addRow(['row']).commit();
+  await assert.rejects(writer.commit(), /closed/);
+  const w = Writer();
+  const s = w.addWorksheet();
+  const r = s.addRow([1]);
+  r.commit();
+  w.abort();
+  assert.throws(() => s.addRow(['late']));
+  await assert.rejects(w.commit(), { name: 'AbortError' });
+});

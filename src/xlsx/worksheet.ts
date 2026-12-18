@@ -1,3 +1,4 @@
+import type { Row } from '../core/row.js';
 import { protectionXml } from './protection.js';
 import { conditionalXml } from './conditional-formatting.js';
 import { colorXml } from './color.js';
@@ -17,7 +18,7 @@ import { stringXml, type SharedStrings } from './shared-strings.js';
 import type { Styles } from './styles.js';
 import { dateSerial } from './date.js';
 
-interface ExportContext {
+export interface ExportContext {
   links: string[];
   tableIds: string[];
   legacyId: string | undefined;
@@ -83,8 +84,11 @@ function axisAttrs(axis: Axis & { readonly collapsed: boolean }): string {
   );
 }
 
-export function worksheetXml(sheet: Worksheet, context: ExportContext): string {
-  const groups = formulaGroups(sheet);
+export function worksheetStart(
+  sheet: Worksheet,
+  context: ExportContext,
+  dimension = sheet.dimensions.range,
+): string {
   const xml = [declaration, `<worksheet xmlns="${spreadsheet}" xmlns:r="${officeRels}">`];
   const props = sheetProperties(sheet.properties);
   const { tabColor, outlineProperties, defaultColWidth } = props;
@@ -98,7 +102,7 @@ export function worksheetXml(sheet: Worksheet, context: ExportContext): string {
     if (sheet.pageSetup.fitToPage) xml.push('<pageSetUpPr fitToPage="1"/>');
     xml.push('</sheetPr>');
   }
-  xml.push(`<dimension ref="${sheet.dimensions.range}"/>`);
+  xml.push(`<dimension ref="${dimension}"/>`);
   xml.push(sheetViewsXml(sheet.views, props.showGridLines));
   const widthAttr = defaultColWidth === undefined ? '' : ` defaultColWidth="${defaultColWidth}"`;
   xml.push(
@@ -116,21 +120,30 @@ export function worksheetXml(sheet: Worksheet, context: ExportContext): string {
   }
   if (columns.length) xml.push('<cols>', columns.join(''), '</cols>');
   xml.push('<sheetData>');
-  for (const row of sheet.allocatedRows()) {
-    const cells = row
-      .allocatedCells()
-      .map((cell) => {
-        if (cell.master === cell) return cellXml(cell, context, groups);
-        const index = context.styles.indexOf(cell.style, false);
-        return index ? `<c r="${cell.address}" s="${index}"/>` : '';
-      })
-      .join('');
-    const height = row.height === undefined ? '' : ` ht="${row.height}" customHeight="1"`;
-    const style = context.styles.indexOf(row.style, false);
-    const attrs = height + axisAttrs(row) + (style ? ` s="${style}" customFormat="1"` : '');
-    if (cells || attrs) xml.push(`<row r="${row.number}"${attrs}>${cells}</row>`);
-  }
-  xml.push('</sheetData>', protectionXml(sheet.sheetProtection));
+  return xml.join('');
+}
+
+export function rowXml(
+  row: Row,
+  context: ExportContext,
+  groups: ReturnType<typeof formulaGroups>,
+): string {
+  const cells = row
+    .allocatedCells()
+    .map((cell) => {
+      if (cell.master === cell) return cellXml(cell, context, groups);
+      const index = context.styles.indexOf(cell.style, false);
+      return index ? `<c r="${cell.address}" s="${index}"/>` : '';
+    })
+    .join('');
+  const height = row.height === undefined ? '' : ` ht="${row.height}" customHeight="1"`;
+  const style = context.styles.indexOf(row.style, false);
+  const attrs = height + axisAttrs(row) + (style ? ` s="${style}" customFormat="1"` : '');
+  return cells || attrs ? `<row r="${row.number}"${attrs}>${cells}</row>` : '';
+}
+
+export function worksheetEnd(sheet: Worksheet, context: ExportContext): string {
+  const xml = ['</sheetData>', protectionXml(sheet.sheetProtection)];
   if (sheet.autoFilter) xml.push(`<autoFilter ref="${filterRange(sheet.autoFilter)}"/>`);
   const merges = sheet.mergedRanges;
   if (merges.length) {
@@ -156,4 +169,13 @@ export function worksheetXml(sheet: Worksheet, context: ExportContext): string {
     '</worksheet>',
   );
   return xml.join('');
+}
+
+export function worksheetXml(sheet: Worksheet, context: ExportContext): string {
+  const groups = formulaGroups(sheet);
+  return [
+    worksheetStart(sheet, context),
+    ...sheet.allocatedRows().map((row) => rowXml(row, context, groups)),
+    worksheetEnd(sheet, context),
+  ].join('');
 }

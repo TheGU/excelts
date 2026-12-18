@@ -67,7 +67,7 @@ For [packed consumer checks](../test/packed.sh), install esbuild separately and 
 
 The [sample report](../examples/report.mjs) was opened with ExcelJS 4.4.0 and openpyxl 3.1.5. LibreOfficeDev 26.8.0.0.alpha0 exported it headlessly to a single PDF page without reporting a workbook repair. Visual review confirmed dates, column widths, banded rows, merged titles and totals of 51 units and $641.75. Desktop Excel has not been tested.
 
-[Reader tests](../test/load.test.mjs) cover buffered load, stream methods, edits, rollback and re-export. [ExcelJS comparison](../test/compare.mjs) checks a complete trip in both directions. [openpyxl](../test/readback.py) supplies a separate inline-string, date, hyperlink, pane and uncached-formula file for Node file input and editing. See the [reader limits and data-loss policy](READER.md). Incremental XLSX streaming and preservation of arbitrary OOXML parts remain open.
+[Reader tests](../test/load.test.mjs) cover buffered load, stream methods, edits, rollback and re-export. [ExcelJS comparison](../test/compare.mjs) checks a complete trip in both directions. [openpyxl](../test/readback.py) supplies a separate inline-string, date, hyperlink, pane and uncached-formula file for Node file input and editing. See the [reader limits and data-loss policy](READER.md). Incremental XLSX reading and preservation of arbitrary OOXML parts remain open.
 
 ## Formula groups
 
@@ -136,3 +136,7 @@ Models are in-memory records for trusted application code. They include Date obj
 [Direct cell links](../test/lifecycle.test.mjs) share a master value and, by default, its style. The ignoreStyle argument retains the follower's formatting. A direct link creates no rectangular merge record. Use worksheet merge methods for visible XLSX merges. Direct links survive ExcelTS model transfers. Manual merge reference counts are separate from live links. ExcelTS rejects cycles, cross-sheet targets, detached cells and structural changes that would leave dangling links. Unmerging a worksheet follower removes the corresponding rectangular merge.
 
 The buffered row and worksheet commit methods retain editable data. In ExcelJS 4.4.0 the buffered row commit is inert. Worksheet commit and cell release are declared but absent on the corresponding document objects at runtime. ExcelTS release detaches a direct link. Destroy removes a cell or row handle from the grid without shifting coordinates. ExcelJS can leave an unusable handle in its parent after destruction. Unmerge first when disposing an anchor or part of a rectangular merge.
+
+## Node streaming writer
+
+[Writer tests](../test/stream-writer.test.mjs) exercise memory, file and writable destinations, row release, interleaving, sink failures, cancellation, metadata and compression. ExcelJS reads the output and ExcelTS reads ExcelJS writer output. Openpyxl verifies a generated 3,000-row file. The [large export benchmark](BENCHMARKS.md) includes optional full data readback. Row commits are synchronous. Output starts at workbook commit. See [limitations and cleanup](STREAMING.md).

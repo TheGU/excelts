@@ -1,0 +1,71 @@
+import { execFileSync } from 'node:child_process';
+import { stream, Workbook } from 'excelts';
+import { mkdtemp, rm, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import assert from 'node:assert/strict';
+
+const rows = Number(process.env.BENCH_ROWS ?? 100000);
+const columns = Number(process.env.BENCH_COLUMNS ?? 6);
+const mode = process.argv[2] ?? 'stream';
+assert.ok(['stream', 'document'].includes(mode));
+assert.ok(Number.isInteger(rows) && rows >= 1 && rows <= 1048576);
+assert.ok(Number.isInteger(columns) && columns >= 1 && columns <= 16384);
+const directory = await mkdtemp(join(tmpdir(), 'excelts-bench-'));
+const file = join(directory, 'output.xlsx');
+const start = performance.now();
+const b = mode === 'stream' ? new stream.xlsx.WorkbookWriter({ filename: file }) : new Workbook();
+try {
+  const sheet = b.addWorksheet('Generated');
+  for (let r = 1; r <= rows; r++) {
+    const row = sheet.addRow(
+      Array.from({ length: columns }, (_, c) => (c % 2 ? r * columns + c : 'r' + r + 'c' + c)),
+    );
+    if (mode === 'stream') row.commit();
+  }
+  if (mode === 'stream') {
+    assert.equal(sheet.findRow(rows), undefined);
+    await b.commit();
+  } else await b.xlsx.writeFile(file, { useSharedStrings: false, useStyles: false });
+  const elapsed = performance.now() - start;
+  console.log(
+    JSON.stringify({
+      mode,
+      rows,
+      columns,
+      elapsedMs: Math.round(elapsed),
+      bytes: (await stat(file)).size,
+      peakRssBytes: process.resourceUsage().maxRSS * 1024,
+      node: process.version,
+    }),
+  );
+  if (process.env.BENCH_VERIFY === '1') {
+    execFileSync(
+      'python3',
+      [
+        '-c',
+        `
+import sys
+from openpyxl import load_workbook
+book = load_workbook(sys.argv[1], read_only=True)
+count, width = map(int, sys.argv[2:])
+try:
+    sheet = book['Generated']
+    for n, row in enumerate(sheet.values, 1):
+        assert row == tuple(n * width + i if i % 2 else f'r{n}c{i}' for i in range(width)), n
+    assert n == count
+    print('Verified', n * width, 'values with openpyxl')
+finally:
+    book.close()
+`,
+        file,
+        String(rows),
+        String(columns),
+      ],
+      { stdio: 'inherit' },
+    );
+  }
+} finally {
+  if (mode === 'stream') b.abort();
+  await rm(directory, { recursive: true, force: true });
+}

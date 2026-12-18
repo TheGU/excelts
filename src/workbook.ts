@@ -67,7 +67,12 @@ export class Workbook {
   checkImage(id: number): void {
     if (!Number.isInteger(id) || !this.#images[id]) throw new RangeError('Unknown workbook image');
   }
-  async #media(): Promise<Media[]> {
+  /** @internal */
+  get themeForExport(): string | undefined {
+    return this.#details.themes?.theme1;
+  }
+  /** @internal */
+  async mediaForExport(): Promise<Media[]> {
     const result: Media[] = [];
     for (const [index, image] of this.#images.entries()) {
       const { extension, base64, filename } = image;
@@ -211,7 +216,7 @@ export class Workbook {
       const settings = writeSettings(options);
       return writeXlsx(
         this,
-        this.#images.length ? await this.#media() : [],
+        this.#images.length ? await this.mediaForExport() : [],
         settings,
         this.#details.themes?.theme1,
       );

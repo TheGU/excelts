@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
-import { Workbook } from 'excelts';
+import ExcelTS, { Workbook } from 'excelts';
 import { datedReport, editedReport, report, snapshot } from './fixture.mjs';
 
 const prefix = process.argv[2];
@@ -96,7 +96,6 @@ for (const original of [
 }
 console.log('ExcelJS to ExcelTS to ExcelJS model round trips passed');
 
-import ExcelTS from 'excelts';
 for (const group of [
   'ValueType',
   'ErrorValue',
@@ -1112,4 +1111,57 @@ console.log('ExcelJS images, worksheet backgrounds, fractional anchors and links
   for (const ignoreStyle of [false, true])
     assert.deepEqual(direct(Workbook, ignoreStyle), direct(ExcelJS.Workbook, ignoreStyle));
   console.log('ExcelJS direct cell links, independent styles, merge counts and unmerge match');
+}
+
+{
+  const inspect = (b) => {
+    const s = b.getWorksheet('Rows');
+    return [
+      s.getCell('A1').value,
+      s.getCell('B2').value,
+      s.getCell('A2').value,
+      s.getCell('B2').numFmt,
+      s.getCell('A2').font.bold,
+      s.getCell('C2').result,
+      s.getCell('D2').hyperlink,
+      b.getWorksheet('Other').getCell('B3').value,
+    ];
+  };
+  for (const [From, To] of [
+    [ExcelJS, ExcelTS],
+    [ExcelTS, ExcelJS],
+  ]) {
+    const w = new From.stream.xlsx.WorkbookWriter({ useStyles: true, useSharedStrings: true });
+    const s = w.addWorksheet('Rows'),
+      other = w.addWorksheet('Other');
+    s.addRow(['Name', 'Units']).commit();
+    other.getRow(3).getCell(2).value = 'Second';
+    const row = s.addRow([
+      '梅',
+      4,
+      { formula: 'B2*2', result: 8 },
+      { text: 'Site', hyperlink: 'https://example.org/' },
+    ]);
+    row.getCell(1).font = { bold: true };
+    row.getCell(2).numFmt = '0.00';
+    row.commit();
+    assert.throws(() => s.getRow(1));
+    s.commit();
+    other.commit();
+    await w.commit();
+    const reloaded = await new To.Workbook().xlsx.load(w.stream.read());
+    assert.deepEqual(inspect(reloaded), [
+      'Name',
+      4,
+      '梅',
+      '0.00',
+      true,
+      8,
+      'https://example.org/',
+      'Second',
+    ]);
+  }
+  console.log(
+    'ExcelJS streaming output, commit order and formatted cells match in both directions',
+  );
 }

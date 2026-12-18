@@ -60,7 +60,17 @@ with TemporaryDirectory() as directory:
             "--input-type=module",
             "-e",
             """
-            import { Workbook } from 'excelts';
+            import { Workbook,stream } from 'excelts';
+            const streaming = new stream.xlsx.WorkbookWriter({filename:process.argv[1]+'.stream.xlsx',useStyles:true});
+            const streamed = streaming.addWorksheet('Large');
+            streamed.addRow(['Name','Count']).commit();
+            for(let i=2;i<=3000;i++){
+              const row=streamed.addRow(['User '+i,i]);
+              row.getCell(2).numFmt='0.00';
+              if(i===3)row.getCell(1).note='Row note';
+              row.commit();
+            }
+            await streaming.commit();
             import { datedReport, report, editedReport } from './test/fixture.mjs';
             import { orderReport } from './examples/report.mjs';
             const csvBook = new Workbook();
@@ -294,6 +304,12 @@ with TemporaryDirectory() as directory:
     assert cached.active["E10"].value == 641.75
     assert cached.active["C10"].value == 51
     cached.close()
+    streamed = load_workbook(str(target)+".stream.xlsx")
+    assert streamed.active["A3"].comment.text == "Row note"
+    assert streamed.active["B3000"].value == 3000
+    assert streamed.active["B3000"].number_format == "0.00"
+    assert streamed.active.max_row == 3000
+    streamed.close()
     simple = load_workbook(str(target)+".inline.xlsx", rich_text=True)
     assert simple.active["A1"].value == "  text Ω "
     assert not simple.active["A1"].font.italic

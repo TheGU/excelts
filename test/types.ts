@@ -366,3 +366,19 @@ link.destroy();
 row.commit();
 sheet.commit();
 row.destroy();
+
+import { stream } from 'excelts';
+const compression: Partial<stream.xlsx.ZlibOptions> = { level: 5 };
+const streamZip: Partial<stream.xlsx.ArchiverZipOptions> = { zlib: compression };
+const writerOptions: stream.xlsx.WorkbookStreamWriterOptions = {
+  useSharedStrings: true,
+  useStyles: true,
+  zip: streamZip,
+};
+const streamWriter: stream.xlsx.WorkbookWriter = new ExcelTS.stream.xlsx.WorkbookWriter(
+  writerOptions,
+);
+streamWriter.addWorksheet().addRow([1, 'hello']).commit();
+void streamWriter.commit();
+// @ts-expect-error Streaming compression level must be numeric.
+new stream.xlsx.WorkbookWriter({ zip: { zlib: { level: 'fast' } } });
