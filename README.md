@@ -95,6 +95,7 @@ sheet.getCell('D2').value = { text: 'Project', hyperlink: 'https://github.com/Th
 
 - Use `workbook.definedNames.getMatrix('Totals').findCell('Orders!C3')` to look up a named address without creating it. Use `getCell` on the matrix to add the address.
 - Use `copy.model = workbook.model` to [transfer an in-memory workbook](docs/COMPATIBILITY.md#worksheet-and-workbook-models). Embed file-based pictures as bytes first. Use trusted records and reacquire worksheet handles after replacement.
+- Use worksheet methods for visible XLSX merges. [Direct cell links](docs/COMPATIBILITY.md#cell-and-row-lifecycle) share the value in memory and can keep separate styles.
 - Copy a sparse row with `sheet.getRow(5).model = sheet.getRow(2).model`. [Cell and row models](docs/COMPATIBILITY.md#cell-and-row-models) are detached snapshots. Unmerge affected rows before replacing them.
 - Use `const area = sheet.dimensions` to get an [editable range snapshot](docs/COMPATIBILITY.md#editable-dimensions). Calling `area.expandToAddress('F12')` changes only that snapshot.
 - Assign complete style objects or replace individual properties. Stored styles are immutable. Supported options include fonts, borders, patterns, gradients, alignment, number formats and cell protection flags. Standalone [workbook themes](docs/READER.md#workbook-themes) survive edits. Use `workbook.clearThemes()` to remove the theme. Custom palettes can be lost. See [style coverage](docs/COMPATIBILITY.md#extended-styles).

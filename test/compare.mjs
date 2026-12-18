@@ -1075,3 +1075,41 @@ console.log('ExcelJS images, worksheet backgrounds, fractional anchors and links
   assert.equal(imported.model.themes, other.model.themes);
   console.log('ExcelJS theme color edits and clearing match');
 }
+{
+  function direct(Book, ignoreStyle) {
+    const b = new Book(),
+      s = b.addWorksheet('Direct'),
+      r = s.getRow(1),
+      a = r.getCell(1),
+      f = r.getCell(2);
+    a.font = { bold: true };
+    f.font = { italic: true };
+    a.value = 12;
+    const log = [];
+    const save = () =>
+      log.push([
+        a.isMerged,
+        f.isMerged,
+        f.master.address,
+        f.value,
+        f.font?.bold,
+        f.font?.italic,
+        s.hasMerges,
+      ]);
+    a.addMergeRef();
+    save();
+    a.releaseMergeRef();
+    save();
+    f.merge(a, ignoreStyle);
+    save();
+    f.value = 22;
+    save();
+    f.unmerge();
+    save();
+    r.commit();
+    return log;
+  }
+  for (const ignoreStyle of [false, true])
+    assert.deepEqual(direct(Workbook, ignoreStyle), direct(ExcelJS.Workbook, ignoreStyle));
+  console.log('ExcelJS direct cell links, independent styles, merge counts and unmerge match');
+}

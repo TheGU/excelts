@@ -127,6 +127,7 @@ function checkedProtection(value: SheetProtection): SheetProtection {
 function restoreRows(sheet: Worksheet, model: WorksheetModel) {
   const seen = new Set<number>();
   const followers = new Map<string, string>();
+  const direct: { address: string; master: string; independent: boolean }[] = [];
   for (const row of model.rows ?? []) {
     checkRow(row.number);
     if (seen.has(row.number)) throw new RangeError('Duplicate row in worksheet model');
@@ -134,12 +135,26 @@ function restoreRows(sheet: Worksheet, model: WorksheetModel) {
     const cells = row.cells.map((cell) => {
       if (cell.type !== ValueType.Merge) return cell;
       if (!cell.master) throw new RangeError('Missing merge master');
-      followers.set(cell.address, cell.master);
+      if (cell.directMerge !== undefined) {
+        if (!['shared', 'independent'].includes(cell.directMerge))
+          throw new RangeError('Invalid direct merge style');
+        direct.push({
+          address: cell.address,
+          master: cell.master,
+          independent: cell.directMerge === 'independent',
+        });
+      } else followers.set(cell.address, cell.master);
       return { address: cell.address, type: ValueType.Null, style: cell.style };
     });
     sheet.getRow(row.number).model = { ...row, cells };
   }
   for (const ref of model.merges ?? model.mergeCells ?? []) sheet.mergeCellsWithoutStyle(ref);
+  for (const { address, master, independent } of direct) {
+    const cell = sheet.findCell(address),
+      anchor = sheet.findCell(master);
+    if (!cell || !anchor) throw new RangeError('Missing direct merge cell');
+    cell.merge(anchor, independent);
+  }
   for (const [address, master] of followers) {
     const cell = sheet.findCell(address);
     if (!cell || cell.master === cell || cell.master.address !== master)

@@ -29,6 +29,30 @@ export type WorksheetState = 'visible' | 'hidden' | 'veryHidden';
 type RowVisitor = (row: Row, number: number) => void;
 
 export class Worksheet {
+  #commitHandler: ((row?: Row) => void) | undefined;
+  /** @internal Buffered sheets keep every row. Streaming adapters own the commit boundary. */
+  onCommit(handler: (row?: Row) => void): void {
+    this.#commitHandler = handler;
+  }
+  /** @internal */
+  commitRow(row: Row): void {
+    if (this.findRow(row.number) !== row) throw new Error('Detached row');
+    this.#commitHandler?.(row);
+  }
+  commit(): void {
+    this.#commitHandler?.();
+  }
+  /** @internal */
+  dropRow(row: Row): void {
+    if (this.#rows.get(row.number) !== row) return;
+    this.#rows.delete(row.number);
+    if (row.number === this.#lastRow) this.#recountRows();
+  }
+  #recountRows(): void {
+    this.#lastRow = 0;
+    for (const n of this.#rows.keys()) this.#lastRow = Math.max(this.#lastRow, n);
+    for (const range of this.#merges.keys()) this.#lastRow = Math.max(this.#lastRow, range.bottom);
+  }
   readonly #images: ImagePlacement[] = [];
   #background: number | undefined;
   addImage(imageId: number, range: string | ImageRange | ImagePosition): void {
@@ -400,6 +424,7 @@ export class Worksheet {
     // Validate first, then connect only allocated cells. Future cells link on access.
     const cells = [...this.#existingCells(range)];
     for (const cell of cells) {
+      if (cell.isMerged) throw new Error('Overlapping merged cells');
       if (
         (cell.row !== range.top || cell.col !== range.left) &&
         (shareStyle ? cell.used : cell.value !== null)
@@ -534,6 +559,8 @@ export class Worksheet {
       if (touched(range)) throw new Error('Unmerge cells before moving a merged range');
     for (const row of this.#rows.values())
       for (const cell of row.allocatedCells()) {
+        if (cell.isMerged && touched(Range.parse(cell.address)))
+          throw new Error('Unmerge cells before moving a linked cell');
         const value = cell.value;
         if (!value || typeof value !== 'object') continue;
         if ('sharedFormula' in value) {
@@ -603,9 +630,7 @@ export class Worksheet {
     for (const n of this.#rows.keys()) if (n >= start) this.#rows.delete(n);
     for (const row of added) this.#rows.set(row.number, row);
     for (const [n, row] of pending) this.#rows.set(n, row);
-    this.#lastRow = 0;
-    for (const n of this.#rows.keys()) this.#lastRow = Math.max(this.#lastRow, n);
-    for (const range of this.#merges.keys()) this.#lastRow = Math.max(this.#lastRow, range.bottom);
+    this.#recountRows();
     return added;
   }
 

@@ -66,6 +66,11 @@
       modeled.getWorksheet().getTable('Items').name !== 'Items'
     )
       throw new Error('Workbook model');
+    const follower = modeled.getWorksheet().getCell('K1');
+    follower.merge(modeled.getWorksheet().getCell('A2'));
+    if (follower.value !== '李') throw new Error('Cell merge');
+    follower.unmerge();
+    follower.destroy();
     modeled.clearThemes();
     if (modeled.model.themes) throw new Error('Theme clearing');
     const rowState = loaded.getRow(2).model;

@@ -25,6 +25,7 @@ export interface CellModel {
   hyperlink?: string;
   tooltip?: string;
   master?: string;
+  directMerge?: 'shared' | 'independent';
   formula?: string;
   sharedFormula?: string;
   result?: Editable<FormulaResult>;
@@ -75,7 +76,12 @@ export function cellModel(cell: Cell): CellModel {
     style: styleModel(style),
     ...(note !== undefined && { comment: commentModel(note, cell.noteAuthor) }),
   };
-  if (type === ValueType.Merge) return { ...base, master: cell.master.address };
+  if (type === ValueType.Merge)
+    return {
+      ...base,
+      master: cell.master.address,
+      ...(cell.directMerge && { directMerge: cell.directMerge }),
+    };
   const value = cell.value;
   if (value === null) return base;
   if (

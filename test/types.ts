@@ -355,3 +355,14 @@ new Workbook().model = workbookSnapshot;
 book.clearThemes();
 if (book.model.themes) void book.model.themes.theme1;
 void book.xlsx.readFile('theme.xlsx', { limits: { maxThemeBytes: 100000 } });
+
+const link = sheet.getCell('C9');
+link.merge(sheet.getCell('A9'), true);
+link.unmerge();
+link.addMergeRef();
+link.releaseMergeRef();
+link.release();
+link.destroy();
+row.commit();
+sheet.commit();
+row.destroy();

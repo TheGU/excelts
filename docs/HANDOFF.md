@@ -4,9 +4,11 @@ Updated 2026-12-18. M0 through M3 implemented. Active milestone [M4, broader com
 
 ## Objective and evidence
 
-Mirror the complete ExcelJS 4.4.0 public feature set and declarations. See the [workflow inventory](FEATURES.md), [generated gaps](API-GAPS.md) and [tested behaviors](COMPATIBILITY.md). Names are only a starting point. Track unsupported behavior and missing overloads even when a declaration exists. The current inventory has 14 of 132 names absent and another 3 declarations with missing members.
+Mirror the complete ExcelJS 4.4.0 public feature set and declarations. See the [workflow inventory](FEATURES.md), [generated gaps](API-GAPS.md) and [tested behaviors](COMPATIBILITY.md). Names are only a starting point. Track unsupported behavior and missing overloads even when a declaration exists. The current inventory has 14 of 132 names absent. The member scan found no missing members among matching names.
 
 ## Last verified checkpoint
+
+- [Direct links and lifecycle](COMPATIBILITY.md#cell-and-row-lifecycle) passed local and packed checks. Lead corrected the test worker's assumption about releasing a reference on the follower. The comparison checks reference counts on the master, ignoreStyle and unmerge. Buffered commit retains data.
 
 - [Theme import, edit and clearing](READER.md#workbook-themes) passed with ExcelJS, openpyxl and local package checks. ExcelTS rebuilds standalone DrawingML, strips vendor extension lists and rejects relationship-bearing themes. The default theme budget is 1 MiB.
 
@@ -59,10 +61,10 @@ Mirror the complete ExcelJS 4.4.0 public feature set and declarations. See the [
 - M4 value and grid subset passed. Includes typed errors, rich strings, enum exports, cell accessors, bulk rows, sparse queries and range helpers. See [differences](COMPATIBILITY.md#cell-values-and-sparse-queries).
 
 - M3 adds transactional XLSX loading from bytes, files and async iterables, and buffered writable output. See [limits, dependencies and preservation risks](READER.md). Earlier worker scopes have been integrated and reviewed.
-- Node 24.22.3, npm 11.19.1 and TypeScript 7.0.2. All 195 tests passed with `node --test --test-isolation=none test/*.test.mjs`. `npm --offline run verify:local` passed including openpyxl 3.1.5 input, edit and readback. `node test/compare.mjs "$prefix"` passed against isolated ExcelJS 4.4.0. Reproduce the API report with the instructions in API-GAPS.md.
+- Node 24.22.3, npm 11.19.1 and TypeScript 7.0.2. All 201 tests passed with `node --test --test-isolation=none test/*.test.mjs`. `npm --offline run verify:local` passed including openpyxl 3.1.5 input, edit and readback. `node test/compare.mjs "$prefix"` passed against isolated ExcelJS 4.4.0. Reproduce the API report with the instructions in API-GAPS.md.
 - Packed Node 22.13.0, 24.22.3 and 26.15.0 plus a browser-like VM using esbuild 0.25.12 passed buffered load and export. Headless Chromium 156.0.8078.79 passed XLSX, CSV, formula, style, data bar and password checks in the offline Playwright 1.62.0 fixture. Desktop Excel is untested. See [setup](../README.md#local-verification).
 - XLSX input and output and CSV output are buffered. CSV input parses chunks incrementally. Timeout and cancellation are cooperative. Some metadata and formatting are discarded during re-export. Extra security review, performance measurements, broader browser coverage and adopter data remain open.
 
 ## Resume here
 
-Next implement the remaining cell and row lifecycle methods. Lead owns src/core/cell.ts, row.ts, worksheet.ts, declarations, integration tests and comparisons. Probe direct merge, unmerge, reference counts, disposal and buffered commit behavior. Preserve worksheet merge invariants, prevent cycles and reject operations that would corrupt stored regions. A lifecycle test worker owns only test/lifecycle.test.mjs for direct cell merges, ignoreStyle, release of references and invalid targets. Check the upstream declarations separately where ExcelJS 4.4.0 lacks a runtime method. Verify targeted tests, the full local suite and packaged consumers before committing.
+Next plan and implement Node streaming. Lead owns docs/STREAMING.md, package boundaries, worksheet commit hooks, row encoding, ZIP and workbook integration, benchmarks and acceptance. First probe ExcelJS 4.4.0 writer commits, options, streams and reader events. Record the memory, backpressure, abort and cleanup design before implementation. Test sparse rows, out-of-order commits, failures and generated large workbooks. Keep the packed browser free of Node imports. Check the XLSX document path and reference readers throughout. Remaining non-stream names include Buffer and the legacy declaration-only config.setValue API. Do not infer parity from the generated inventory.

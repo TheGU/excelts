@@ -32,6 +32,9 @@ export class Cell {
   #style = defaultStyle;
   #anchor: Cell | undefined;
   #shareStyle = true;
+  #direct = false;
+  #dependents = 0;
+  #references = 0;
 
   #note: CellNote | undefined;
   #author = 'Author';
@@ -85,7 +88,58 @@ export class Cell {
     return this.#anchor ?? this;
   }
   get isMerged(): boolean {
-    return this.#anchor !== undefined;
+    return this.#anchor !== undefined || this.#dependents > 0 || this.#references > 0;
+  }
+  /** @internal */
+  get directMerge(): 'shared' | 'independent' | undefined {
+    return this.#direct ? (this.#shareStyle ? 'shared' : 'independent') : undefined;
+  }
+
+  addMergeRef(): void {
+    this.#references++;
+  }
+  releaseMergeRef(): void {
+    if (this.#references) this.#references--;
+  }
+
+  merge(master: Cell, ignoreStyle = false): void {
+    if (
+      master === this ||
+      master.worksheet !== this.worksheet ||
+      this.#dependents ||
+      this.#references ||
+      master.#anchor ||
+      (this.#anchor && !this.#direct) ||
+      this.worksheet.findCell(this.address) !== this ||
+      this.worksheet.findCell(master.address) !== master
+    )
+      throw new Error('Invalid direct cell merge');
+    if (this.#direct) this.release();
+    this.#value = null;
+    this.#direct = true;
+    this.setAnchor(master, !ignoreStyle);
+    master.#dependents++;
+  }
+  release(): void {
+    if (!this.#direct) return;
+    this.master.#dependents--;
+    this.#direct = false;
+    this.setAnchor(undefined);
+  }
+  unmerge(): void {
+    if (this.#direct) this.release();
+    else if (this.#anchor) this.worksheet.unMergeCells(this.address);
+  }
+  destroy(): void {
+    if (this.#dependents || this.#references || (this.#anchor && !this.#direct))
+      throw new Error('Unmerge cells before destroying this cell');
+    const row = this.worksheet.findRow(this.row);
+    if (row?.findCell(this.col) !== this) return;
+    this.release();
+    row.dropCell(this);
+    this.#value = null;
+    this.#note = undefined;
+    this.#style = defaultStyle;
   }
   /** @internal */
   setAnchor(anchor: Cell | undefined, shareStyle = true): void {
@@ -110,7 +164,8 @@ export class Cell {
   }
 
   get #styleOwner(): Cell {
-    return this.master.#shareStyle ? this.master : this;
+    const shared = this.#direct ? this.#shareStyle : this.master.#shareStyle;
+    return shared ? this.master : this;
   }
   get style(): CellStyle {
     return this.#styleOwner.#style;

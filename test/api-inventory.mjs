@@ -81,14 +81,16 @@ const lines = [
   '',
   'Generated from ExcelJS 4.4.0 and the built ExcelTS declarations. This report compares exported names and public member names, including inherited interface members. Overloads, parameter types, enum values, type aliases, runtime exports and behavior require separate checks. An absent type may have a partial inline equivalent. See [workflow coverage](FEATURES.md).',
   '',
-  `Of ${upstream.size} upstream exported names including nested namespaces, ${absent.length} are absent by name. Another ${partial.length} declarations have missing members.`,
+  `Of ${upstream.size} upstream exported names including nested namespaces, ${absent.length} are absent by name. The scan found missing members in ${partial.length} matching declarations.`,
   '',
   '## Missing exported names',
   '',
+  ...(absent.length ? [] : ['No missing exported names detected.']),
   ...absent.sort().map((name) => `- \`${name}\``),
   '',
   '## Missing members of matching declarations',
   '',
+  ...(partial.length ? [] : ['No missing member names detected.']),
   ...partial
     .sort(([a], [b]) => a.localeCompare(b))
     .map(

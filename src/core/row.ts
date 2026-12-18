@@ -181,7 +181,25 @@ export class Row extends Axis {
     return false;
   }
 
+  commit(): void {
+    this.worksheet.commitRow(this);
+  }
+
+  destroy(): void {
+    if (this.worksheet.findRow(this.number) !== this) return;
+    this.#checkReplacement();
+    this.worksheet.dropRow(this);
+    this.#cells.clear();
+  }
+
+  /** @internal */
+  dropCell(cell: Cell): void {
+    if (this.#cells.get(cell.col) === cell) this.#cells.delete(cell.col);
+  }
+
   #checkReplacement(): void {
+    for (const cell of this.#cells.values())
+      if (cell.isMerged) throw new Error('Unmerge cells before replacing this row');
     if (this.#merges?.size) {
       for (const range of this.#merges.keys()) {
         if (range.top <= this.number && this.number <= range.bottom)
