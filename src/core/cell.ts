@@ -281,19 +281,10 @@ export class Cell {
     const value = this.master.#value;
     if (!value || typeof value !== 'object') return undefined;
     if ('sharedFormula' in value) {
-      const origin = this.worksheet.findCell(value.sharedFormula);
+      const origin = this.worksheet.formulaSource(value.sharedFormula);
       if (!origin) return undefined;
-      const source = origin.#value;
-      if (
-        !source ||
-        typeof source !== 'object' ||
-        !('formula' in source) ||
-        'sharedFormula' in source ||
-        source.shareType === 'array'
-      )
-        return undefined;
       return translateFormula(
-        source.formula,
+        origin.formula,
         this.master.row - origin.row,
         this.master.col - origin.col,
       );

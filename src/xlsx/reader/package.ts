@@ -78,8 +78,11 @@ export class Package {
       this.#defaults.get(path.slice(path.lastIndexOf('.') + 1).toLowerCase())
     );
   }
-  read(path: string, kind: Kind, consume?: Parameters<typeof parseXml>[2]): XmlNode {
+  checkType(path: string, kind: Kind): void {
     if (this.#type(path) !== content + types[kind] + '+xml') invalid('PACKAGE');
+  }
+  read(path: string, kind: Kind, consume?: Parameters<typeof parseXml>[2]): XmlNode {
+    this.checkType(path, kind);
     const root = this.#xml(path, consume);
     if (root.uri !== spreadsheet || root.name !== kind) invalid('PACKAGE');
     return root;

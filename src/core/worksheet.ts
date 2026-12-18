@@ -522,6 +522,21 @@ export class Worksheet {
     return result;
   }
 
+  /** @internal A streaming sheet can retain a formula without retaining its row. */
+  formulaSource(address: string): { formula: string; row: number; col: number } | undefined {
+    const origin = this.findCell(address);
+    const value = origin?.value;
+    if (
+      !origin ||
+      !value ||
+      typeof value !== 'object' ||
+      !('formula' in value) ||
+      'sharedFormula' in value ||
+      value.shareType === 'array'
+    )
+      return undefined;
+    return { formula: value.formula, row: origin.row, col: origin.col };
+  }
   findCell(address: string): Cell | undefined;
   findCell(row: number, column: number | string): Cell | undefined;
   findCell(address: string | number, column?: number | string): Cell | undefined {

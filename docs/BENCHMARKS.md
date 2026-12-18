@@ -28,3 +28,14 @@ One Linux x86_64 run on Node 24.22.3 on 2026-12-18 gave the following results. O
 | `BENCH_ROWS=500000 node benchmark/stream.mjs stream` | 500,000 | 14,488,850 |      8,592 |    287,268,864 |
 
 Openpyxl checked all 600,000 values in the first case. Peak memory still grows. Include temporary disk capacity and retained metadata when sizing a workload.
+
+## Streaming reads
+
+Set `BENCH_VERIFY=reader` to start a fresh Node process on the generated file. The child checks every row number, width and value as it iterates. The measurements below include staging and verification in that process. The benchmark raises selected limits explicitly for known synthetic files. Production limits are unchanged.
+
+| Command                                                                                  |    Rows | Columns | Read and verify ms | Peak RSS bytes |
+| ---------------------------------------------------------------------------------------- | ------: | ------: | -----------------: | -------------: |
+| `BENCH_VERIFY=reader node benchmark/stream.mjs stream`                                   | 100,000 |       6 |              4,889 |    221,364,224 |
+| `BENCH_VERIFY=reader BENCH_ROWS=1000 BENCH_COLUMNS=300 node benchmark/stream.mjs stream` |   1,000 |     300 |              1,510 |    160,354,304 |
+
+These are single Linux x86_64 samples with Node 24.22.3 on 2026-12-18. Skips and delayed consumers have separate regression coverage in [reader tests](../test/stream-reader.test.mjs).

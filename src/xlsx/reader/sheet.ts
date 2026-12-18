@@ -22,15 +22,20 @@ import { single, type Package } from './package.js';
 import { isDateFormat } from './styles.js';
 import { type SharedString, decodeText, readValue } from './values.js';
 
-interface Context {
+interface RowContext {
+  styles: readonly CellStyle[];
+  date1904: boolean;
+  budget: Budget;
   strings: readonly SharedString[];
+  ignoreStyles?: boolean;
+  indexes?: boolean;
+  sharedMaster?: (address: string, master: { formula: string; row: number; col: number }) => void;
+}
+interface Context extends RowContext {
   tableNames: Set<string>;
   tableIds: Set<number>;
   imageIds: ReadonlyMap<string, number>;
-  styles: readonly CellStyle[];
   differentials: readonly CellStyle[];
-  date1904: boolean;
-  budget: Budget;
 }
 
 export function index(s: string | undefined): number {
@@ -47,12 +52,12 @@ function flag(value: string): boolean {
 function readAxis(
   target: Axis,
   attrs: XmlNode['attrs'],
-  context: Context,
+  context: RowContext,
   styleIndex: string | undefined,
 ): void {
   if (attrs.hidden !== undefined) target.hidden = flag(attrs.hidden);
   if (attrs.outlineLevel !== undefined) target.outlineLevel = index(attrs.outlineLevel);
-  if (styleIndex !== undefined) {
+  if (!context.ignoreStyles && styleIndex !== undefined) {
     const id = index(styleIndex);
     if (id) target.style = context.styles[id] ?? invalid();
   }
@@ -87,7 +92,7 @@ function readProperties(root: XmlNode, sheet: Worksheet): void {
   sheetProperties(properties);
 }
 
-function readColumns(node: XmlNode, sheet: Worksheet, context: Context): void {
+function readColumns(node: XmlNode, sheet: Worksheet, context: RowContext): void {
   let last = 0;
   for (const { attrs } of children(node, 'col')) {
     const min = index(attrs.min),
@@ -102,6 +107,66 @@ function readColumns(node: XmlNode, sheet: Worksheet, context: Context): void {
       readAxis(column, attrs, context, attrs.style);
     }
   }
+}
+
+export function rowDecoder(sheet: Worksheet, context: RowContext) {
+  const { styles, strings, date1904 } = context;
+  const shared = new Map<number, Range>();
+  let previous = 0;
+  let hasColumns = false;
+  return {
+    columns(node: XmlNode) {
+      if (previous || hasColumns) invalid();
+      hasColumns = true;
+      readColumns(node, sheet, context);
+    },
+    row(node: XmlNode) {
+      const n = node.attrs.r === undefined ? previous + 1 : index(node.attrs.r);
+      if (n <= previous) invalid();
+      previous = n;
+      const row = sheet.getRow(n);
+      readAxis(row, node.attrs, context, node.attrs.s);
+      if (node.attrs.ht !== undefined) row.height = Number(node.attrs.ht);
+      let col = 0;
+      for (const c of node.children) {
+        if (c.name !== 'c' || c.uri !== spreadsheet) invalid('UNSUPPORTED');
+        if (c.attrs.r !== undefined) {
+          const ref = parseAddress(c.attrs.r);
+          if (ref.row !== n || ref.col <= col) invalid();
+          col = ref.col;
+        } else col++;
+        const id = context.ignoreStyles ? 0 : index(c.attrs.s ?? '0');
+        const style = styles[id];
+        if (id && !style) invalid();
+        const cell = row.getCell(col);
+        if (style && id) cell.style = style;
+        if (context.indexes && c.attrs.t === 's') {
+          if (c.children.length !== 1) invalid();
+          cell.value = { sharedString: index(child(c, 'v')?.text) };
+        } else {
+          const value = readValue(
+            c,
+            strings,
+            date1904,
+            isDateFormat(cell.numFmt),
+            cell.address,
+            shared,
+          );
+          cell.value = value;
+          if (
+            context.sharedMaster &&
+            value &&
+            typeof value === 'object' &&
+            'shareType' in value &&
+            value.shareType === 'shared'
+          )
+            context.sharedMaster(cell.address, { formula: value.formula, row: n, col });
+        }
+      }
+
+      return row;
+    },
+  };
 }
 
 const sections = new Set([
@@ -128,8 +193,8 @@ const sections = new Set([
   'extLst',
 ]);
 export function readSheet(pkg: Package, path: string, sheet: Worksheet, context: Context): void {
-  const { strings, styles, date1904, budget } = context;
-  const shared = new Map<number, Range>();
+  const { date1904, budget } = context;
+  const decoder = rowDecoder(sheet, context);
   const rels = pkg.relationships(path, [
     'hyperlink',
     'table',
@@ -138,7 +203,6 @@ export function readSheet(pkg: Package, path: string, sheet: Worksheet, context:
     'drawing',
     'image',
   ]);
-  let previous = 0;
   const skipData = budget.ignores('sheetData');
   const root = pkg.read(path, 'worksheet', (node, parent, section) => {
     if (
@@ -166,31 +230,10 @@ export function readSheet(pkg: Package, path: string, sheet: Worksheet, context:
     if (node.uri !== spreadsheet || parent.uri !== spreadsheet) return false;
     if (node.name === 'extLst' && parent.name === 'cfRule' && budget.ignores('extLst')) return true;
     if (node.name === 'cols' && parent.name === 'worksheet') {
-      if (previous) invalid();
-      readColumns(node, sheet, context);
+      decoder.columns(node);
     }
     if (node.name !== 'row' || parent.name !== 'sheetData') return false;
-    const n = node.attrs.r === undefined ? previous + 1 : index(node.attrs.r);
-    if (n <= previous) invalid();
-    previous = n;
-    const row = sheet.getRow(n);
-    readAxis(row, node.attrs, context, node.attrs.s);
-    if (node.attrs.ht !== undefined) row.height = Number(node.attrs.ht);
-    let col = 0;
-    for (const c of node.children) {
-      if (c.name !== 'c' || c.uri !== spreadsheet) invalid('UNSUPPORTED');
-      if (c.attrs.r !== undefined) {
-        const ref = parseAddress(c.attrs.r);
-        if (ref.row !== n || ref.col <= col) invalid();
-        col = ref.col;
-      } else col++;
-      const id = index(c.attrs.s ?? '0');
-      const style = styles[id];
-      if (id && !style) invalid();
-      const cell = row.getCell(col);
-      if (style && id) cell.style = style;
-      cell.value = readValue(c, strings, date1904, isDateFormat(cell.numFmt), cell.address, shared);
-    }
+    decoder.row(node);
     return true;
   });
   const seen = new Set<string>();

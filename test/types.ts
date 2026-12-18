@@ -382,3 +382,30 @@ streamWriter.addWorksheet().addRow([1, 'hello']).commit();
 void streamWriter.commit();
 // @ts-expect-error Streaming compression level must be numeric.
 new stream.xlsx.WorkbookWriter({ zip: { zlib: { level: 'fast' } } });
+
+const streamReadOptions: stream.xlsx.WorkbookStreamReaderOptions = {
+  styles: 'cache',
+  entries: 'emit',
+  sharedStrings: 'emit',
+};
+const streamReader: stream.xlsx.WorkbookReader = new ExcelTS.stream.xlsx.WorkbookReader(
+  'report.xlsx',
+  streamReadOptions,
+);
+streamReader.on('worksheet', (s) => s.on('row', (r) => void r.values));
+for await (const s of streamReader) {
+  const column: import('excelts').Column = s.getColumn(2);
+  for await (const r of s) void r.getCell(column.number).text;
+}
+const sheetReaderOptions: stream.xlsx.WorksheetReaderOptions = {
+  workbook: book,
+  id: 1,
+  entry: (async function* () {
+    yield new Uint8Array();
+  })(),
+  options: streamReadOptions,
+};
+const sheetReader = new stream.xlsx.WorksheetReader(sheetReaderOptions);
+void sheetReader.parse();
+// @ts-expect-error Reader styles have no emit mode.
+new stream.xlsx.WorkbookReader('report.xlsx', { styles: 'emit' });

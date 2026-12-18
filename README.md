@@ -34,7 +34,7 @@ Named imports (`import { Workbook } from 'excelts'`) and modern Node `require('e
 | Sparse data | Arrays with a hole at index zero use one-based indexes. Rows return one-based sparse values. Iteration visits populated entries in coordinate order. Passing `{ includeEmpty: true }` fills gaps.                                                                                                |
 | Output      | Buffered XLSX with shared strings and multiple sheets. Writing requires at least one sheet. XML generation and ZIP compression occupy the calling thread.                                                                                                                                        |
 
-Incremental XLSX input and other ExcelJS features remain open. The packed browser bundle passed local VM and Chromium smoke tests. Other browsers remain untested. The built-in file adapter targets Node. Reader behavior can differ for control characters encoded with OOXML escapes.
+Some ExcelJS workflows remain open. See the [feature inventory](docs/FEATURES.md). The packed browser bundle passed local VM and Chromium smoke tests. Other browsers remain untested. The built-in file adapter targets Node. Reader behavior can differ for control characters encoded with OOXML escapes.
 
 See the [compatibility matrix](docs/COMPATIBILITY.md) for examples, differences from ExcelJS 4.4.0 and reproducible checks. [Benchmarks](docs/BENCHMARKS.md) cover both dense and sparse exports.
 
@@ -69,6 +69,19 @@ try {
 ```
 
 A row commit releases rows through that number. Finish edits before committing. Row XML spills to private temporary storage and can block on disk writes. Workbook commit sends the ZIP to the file or writable stream. Omit both destinations to collect bytes with `writer.stream.read()`. Styles and shared strings default off. See the [streaming lifecycle and limits](docs/STREAMING.md) and [measurements](docs/BENCHMARKS.md).
+
+## Read XLSX rows on Node
+
+```js
+import { stream } from 'excelts';
+
+const reader = new stream.xlsx.WorkbookReader('users.xlsx', { styles: 'cache' });
+for await (const sheet of reader) {
+  for await (const row of sheet) console.log(sheet.name, row.number, row.values);
+}
+```
+
+A filename or async byte stream is staged on private temporary storage before the first sheet. Consume each sheet once before moving to the next. By default the reader caches shared strings and ignores styles. Set `styles: 'cache'` for date conversion. The [input limits](docs/READER.md) also apply here. Rows can arrive before the worksheet checksum or later records have been verified. See [events, cleanup and limits](docs/STREAMING.md#reader).
 
 ## CSV files and streams
 
@@ -194,6 +207,7 @@ reference="$HOME/.cache/excelts-reference"
 . "$reference/reader/bin/activate"
 npm run verify:local
 node test/compare.mjs "$reference"
+node test/compare-stream-reader.mjs "$reference"
 ```
 
 For an optional independent drawing check, install Pillow 13.0.0 in the same virtual environment and run `python3 test/image-readback.py` offline.

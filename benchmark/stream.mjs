@@ -39,6 +39,10 @@ try {
       node: process.version,
     }),
   );
+  if (process.env.BENCH_VERIFY === 'reader')
+    execFileSync(process.execPath, ['benchmark/read.mjs', file, String(rows), String(columns)], {
+      stdio: 'inherit',
+    });
   if (process.env.BENCH_VERIFY === '1') {
     execFileSync(
       'python3',

@@ -12,3 +12,12 @@ export function createSpool(): never {
 export function createOutput(): never {
   throw new Error('Streaming workbooks require Node.js');
 }
+
+export class ReaderEvents {
+  constructor() {
+    throw new Error('Streaming workbooks require Node.js');
+  }
+}
+export function stageInput(): never {
+  throw new Error('Streaming workbooks require Node.js');
+}

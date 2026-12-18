@@ -78,6 +78,17 @@ with TemporaryDirectory() as directory:
             await csvBook.csv.writeFile(process.argv[7]);
             const selective = await new Workbook().xlsx.readFile(process.argv[4], {ignoreNodes:['autoFilter','dataValidations','tableParts','hyperlinks']});
             if(selective.getWorksheet().autoFilter || selective.getWorksheet().getCell('D5').dataValidation || selective.getWorksheet().getCell('A2').value!=='Example' || selective.getWorksheet('Archive').getTables().length) throw new Error('Selective import');
+            const readRows = new stream.xlsx.WorkbookReader(process.argv[4], {styles:'cache'});
+            const seen = [];
+            for await (const tab of readRows) {
+              for await (const row of tab) {
+                seen.push([tab.name,row.number,row.getCell(1).value]);
+                if(tab.name==='Sheet'&&row.number===1){
+                  if(row.getCell(2).value!==false || row.getCell(3).value.toISOString()!=='2024-02-29T12:34:56.000Z' || row.getCell(4).formula!=='1+1')throw new Error('Streaming cell types');
+                }
+              }
+            }
+            if(JSON.stringify(seen)!==JSON.stringify([['Sheet',1,'inline 李'],['Sheet',2,'Example'],['Archive',1,'Name'],['Archive',2,'Pens']]))throw new Error('Streaming rows');
             const incoming = await new Workbook().xlsx.readFile(process.argv[4]);
             incoming.getWorksheet().getCell('B2').value = 'edited';
             if(incoming.getWorksheet().getCell('B2').note!=='From Python')throw new Error('Imported note');

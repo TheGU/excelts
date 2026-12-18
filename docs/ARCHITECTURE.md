@@ -42,7 +42,7 @@ Only explicit expression objects create formulas or external links. Links are wo
 
 ## XLSX input · 2026-12-14
 
-The reader loads lazily, snapshots input and builds a detached sheet map. Workbook ownership changes once, after validation and a final cancellation check. ZIP validation uses the native zip.js core and XML events use sax. [Adapter experiments](READER.md) record candidate versions, measured costs and tradeoffs. Both dependency families need continued review on upgrades. The reader retains expanded parts during import but releases completed row and shared-string XML subtrees. Promise-based file and byte stream methods use the same bounded document codec. Incremental row processing needs its own lifecycle.
+The reader loads lazily, snapshots input and builds a detached sheet map. Workbook ownership changes once, after validation and a final cancellation check. ZIP validation uses the native zip.js core and XML events use sax. [Adapter experiments](READER.md) record candidate versions, measured costs and tradeoffs. Both dependency families need continued review on upgrades. The reader retains expanded parts during import but releases completed row and shared-string XML subtrees. Promise-based file and byte stream methods use the same bounded document codec. The separate streaming reader owns its input until iteration ends.
 
 ## CSV input and output
 
@@ -59,3 +59,7 @@ Worksheet dimensions return a fresh editable snapshot. Decoding or expanding tha
 ## Streaming output
 
 The [Node writer](STREAMING.md) shares worksheet XML, cell typing and package relationships with document export. Separate per-sheet spools bound pending row data while allowing interleaved synchronous producers. This trades temporary disk space and synchronous local writes for lower peak memory. The archive stage awaits writable drain and streams each staged file through fflate. Version 0.8.4 omits the local data descriptor flag from the streamed central directory. Validate that generated layout and set the flag there. Keep strict ZIP checks for external inputs. Recheck the workaround on dependency upgrades.
+
+## Streaming input
+
+Reuse ZIP directory policy, expanded-byte accounting, relationship resolution, tab catalog, XML decoder and row parsing across document and streaming inputs. The Node streaming path stages compressed input for random access. It reads selected metadata into memory and connects worksheet and shared-string decompression to a pull-driven channel. This allows early termination and avoids retaining entire expanded worksheets. A row iterator cannot promise transactional import. See the [reader lifecycle](STREAMING.md#reader).

@@ -78,6 +78,28 @@ export class Budget {
     this.signal = signal;
     this.#end = performance.now() + settings.timeoutMs;
   }
+  // Bound a pending iterator.next() even when the source never yields a byte.
+  async next<T>(iterator: AsyncIterator<T>): Promise<IteratorResult<T>> {
+    this.checkpoint();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let stop: () => void = () => {};
+    const stopped = new Promise<never>((_, reject) => {
+      stop = () => reject(new XlsxReadError('ABORTED'));
+      const timeout = () => {
+        const left = this.#end - performance.now();
+        if (left <= 0) reject(new XlsxReadError('LIMIT', 'timeoutMs'));
+        else timer = setTimeout(timeout, Math.min(Math.ceil(left), 2147483647));
+      };
+      timeout();
+      this.signal?.addEventListener('abort', stop, { once: true });
+    });
+    try {
+      return await Promise.race([iterator.next(), stopped]);
+    } finally {
+      clearTimeout(timer);
+      this.signal?.removeEventListener('abort', stop);
+    }
+  }
   checkpoint(): void {
     if (this.signal?.aborted) invalid('ABORTED');
     if (performance.now() >= this.#end) throw new XlsxReadError('LIMIT', 'timeoutMs');

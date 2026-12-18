@@ -6,7 +6,11 @@ import { officeRels } from '../xml.js';
 type OnClose = (node: XmlNode, parent: XmlNode, section: XmlNode) => boolean;
 
 // A consumer can discard completed cell, row and shared string subtrees immediately.
-export function parseXml(bytes: Uint8Array, budget: Budget, consume?: OnClose): XmlNode {
+export function xmlDecoder(
+  budget: Budget,
+  consume?: OnClose,
+  expected?: { name: string; uri: string },
+) {
   const options = { xmlns: true, strictEntities: true };
   const parser = sax.parser(true, options);
   const stack: XmlNode[] = [];
@@ -32,6 +36,8 @@ export function parseXml(bytes: Uint8Array, budget: Budget, consume?: OnClose): 
   };
   parser.onopentag = (tag) => {
     if (!('local' in tag) || root || start === undefined) return fail();
+    if (!stack.length && expected && (tag.local !== expected.name || tag.uri !== expected.uri))
+      invalid('PACKAGE');
     budget.check('maxTagLength', parser.position - start);
     start = undefined;
     const attrs: Record<string, string> = Object.create(null);
@@ -63,18 +69,61 @@ export function parseXml(bytes: Uint8Array, budget: Budget, consume?: OnClose): 
     else if (!consume?.(node, parent, stack[1] ?? node)) parent.children.push(node);
   };
   const decoder = new TextDecoder('utf-8', { fatal: true });
-  try {
-    for (let i = 0; i < bytes.length; i += 4096) {
+  return {
+    write(bytes: Uint8Array) {
       budget.checkpoint();
-      const chunk = decoder.decode(bytes.subarray(i, i + 4096), { stream: true });
-      if (illegal.test(chunk)) fail();
-      parser.write(chunk);
-      if (start !== undefined) budget.check('maxTagLength', parser.position - start);
+      try {
+        const chunk = decoder.decode(bytes, { stream: true });
+        if (illegal.test(chunk)) fail();
+        parser.write(chunk);
+        if (start !== undefined) budget.check('maxTagLength', parser.position - start);
+      } catch (error) {
+        if (error instanceof XlsxReadError) throw error;
+        fail();
+      }
+    },
+    finish(): XmlNode {
+      budget.checkpoint();
+      try {
+        parser.write(decoder.decode()).close();
+      } catch (error) {
+        if (error instanceof XlsxReadError) throw error;
+        fail();
+      }
+      return root ?? fail();
+    },
+  };
+}
+
+export function parseXml(bytes: Uint8Array, budget: Budget, consume?: OnClose): XmlNode {
+  const decoder = xmlDecoder(budget, consume);
+  for (let i = 0; i < bytes.length; i += 4096) decoder.write(bytes.subarray(i, i + 4096));
+  return decoder.finish();
+}
+
+export async function* xmlEvents<T>(
+  source: AsyncIterable<Uint8Array>,
+  budget: Budget,
+  rootName: string,
+  uri: string,
+  consume: (emit: (event: T) => void) => OnClose,
+) {
+  let events: T[] = [];
+  const decoder = xmlDecoder(
+    budget,
+    consume((event) => events.push(event)),
+    { name: rootName, uri },
+  );
+  for await (const bytes of source) {
+    for (let i = 0; i < bytes.length; i += 4096) {
+      decoder.write(bytes.subarray(i, i + 4096));
+      if (events.length) {
+        yield events;
+        events = [];
+      }
     }
-    parser.write(decoder.decode()).close();
-  } catch (error) {
-    if (error instanceof XlsxReadError) throw error;
-    fail();
   }
-  return root ?? fail();
+  const root = decoder.finish();
+  if (root.name !== rootName || root.uri !== uri) invalid('PACKAGE');
+  if (events.length) yield events;
 }

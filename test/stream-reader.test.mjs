@@ -1,0 +1,217 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Readable } from 'node:stream';
+import { Workbook, stream, XlsxReadError } from 'excelts';
+import { strToU8, unzipSync, zipSync } from 'fflate';
+
+async function sample() {
+  const book = new Workbook();
+  book.properties.date1904 = true;
+  const s = book.addWorksheet('First');
+  s.getColumn(2).width = 18;
+  s.getCell('B2').value = 'Hello 梅';
+  s.getCell('C2').value = new Date('2025-12-05T00:00:00Z');
+  s.getCell('B2').font = { bold: true };
+  s.getCell('C5').value = { formula: '1+2', result: 3 };
+  s.getCell('D5').value = { text: 'site', hyperlink: 'https://example.org/' };
+  book.addWorksheet('Last', { state: 'hidden' }).addRow([true, false]);
+  return book.xlsx.writeBuffer();
+}
+const open = (data, options) => new stream.xlsx.WorkbookReader(Readable.from([data]), options);
+test('stream reader yields sparse rows, cached styles, column widths, links and sheet metadata', async () => {
+  const reader = open(await sample(), { styles: 'cache', hyperlinks: 'cache' });
+  const tabs = [];
+  for await (const sheet of reader) {
+    tabs.push([sheet.name, sheet.state]);
+    const seen = [];
+    for await (const row of sheet) {
+      seen.push(row.number);
+      assert.equal(row.worksheet, sheet);
+      if (row.number === 2) {
+        assert.equal(row.getCell('B').value, 'Hello 梅');
+        assert.equal(row.getCell('B').font.bold, true);
+        assert.equal(row.getCell('C').value.toISOString(), '2025-12-05T00:00:00.000Z');
+      } else if (row.number === 5)
+        assert.deepEqual(row.getCell('C').value, { formula: '1+2', result: 3 });
+      else assert.equal(row.getCell(2).value, false);
+    }
+    if (sheet.id === 1) {
+      assert.deepEqual(seen, [2, 5]);
+      assert.equal(sheet.getColumn(2).width, 18);
+      assert.equal(sheet.dimensions.range, 'B2:D5');
+      assert.equal(sheet.hyperlinks.D5.ref, 'D5');
+      assert.equal(sheet.findRow(5), undefined);
+    }
+  }
+  assert.deepEqual(tabs, [
+    ['First', 'visible'],
+    ['Last', 'hidden'],
+  ]);
+});
+test('stream reader honors byte, XML, row and cancellation budgets', async () => {
+  const data = await sample();
+  for (const key of [
+    'maxInputBytes',
+    'maxEntryBytes',
+    'maxExpandedBytes',
+    'maxCells',
+    'maxRows',
+    'maxDepth',
+    'maxSharedStrings',
+  ]) {
+    const reader = open(data, { limits: { [key]: 1 } });
+    await assert.rejects(reader.read(), (e) => e instanceof XlsxReadError && e.limit === key);
+  }
+  const controller = new AbortController();
+  const reader = open(data, { signal: controller.signal });
+  reader.on('worksheet', (sheet) => sheet.once('row', () => controller.abort()));
+  await assert.rejects(reader.read(), { code: 'ABORTED' });
+  const files = unzipSync(data);
+  files['xl/worksheets/sheet1.xml'] = strToU8('<!DOCTYPE root><root/>');
+  await assert.rejects(open(zipSync(files)).read(), { code: 'XML' });
+});
+
+import { mkdtemp, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+test('file iteration can stop early, skip sheets, and resume with a fresh read', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'reader-test-'));
+  try {
+    const filename = join(folder, 'data.xlsx');
+    const writer = new stream.xlsx.WorkbookWriter({ filename });
+    const sheet = writer.addWorksheet('Many');
+    for (let i = 1; i <= 7000; i++) sheet.addRow([i, '行' + i]).commit();
+    writer.addWorksheet('Second').addRow(['done']).commit();
+    await writer.commit();
+    const reader = new stream.xlsx.WorkbookReader(filename);
+    let first;
+    for await (const s of reader) {
+      first = s;
+      for await (const row of s) {
+        assert.equal(row.getCell(1).value, 1);
+        break;
+      }
+      break;
+    }
+    await assert.rejects(first.read(), /no longer/);
+    const seen = [];
+    for await (const s of reader) {
+      if (s.id === 1) continue;
+      for await (const row of s) seen.push(row.getCell(1).value);
+    }
+    assert.deepEqual(seen, ['done']);
+    let count = 0;
+    for await (const s of reader) {
+      if (s.id !== 1) continue;
+      for await (const row of s) {
+        count++;
+        assert.equal(row.getCell(2).value, '行' + count);
+        if (count % 1500 === 0) await new Promise((resolve) => setTimeout(resolve, 2));
+      }
+    }
+    assert.equal(count, 7000);
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
+});
+
+test('read and parse expose worksheet, hyperlink, index, entry and terminal events', async () => {
+  const data = await sample();
+  const reader = open(data, { entries: 'emit', hyperlinks: 'emit', sharedStrings: 'emit' });
+  const entries = [],
+    events = [],
+    links = [],
+    targets = [];
+  reader.on('entry', (info) => entries.push(info.type));
+  reader.on('hyperlinks', (linksReader) => {
+    linksReader.on('hyperlink', (link) => targets.push(link.target));
+    void linksReader.read();
+  });
+  reader.on('worksheet', (sheet) => {
+    events.push(sheet.name);
+    sheet.on('row', (row) => {
+      events.push(row.number);
+      if (row.number === 2) {
+        assert.deepEqual(row.getCell('B').value, { sharedString: 0 });
+        assert.equal(typeof row.getCell('C').value, 'number');
+      }
+    });
+    sheet.on('hyperlink', (link) => links.push(link.ref));
+    sheet.on('finished', () => events.push('sheet finished'));
+  });
+  reader.once('end', () => events.push('end')).on('finished', () => events.push('finished'));
+  await reader.read();
+  assert.deepEqual(events, [
+    'First',
+    2,
+    5,
+    'sheet finished',
+    'Last',
+    1,
+    'sheet finished',
+    'end',
+    'finished',
+  ]);
+  assert.deepEqual(links, ['D5']);
+  assert.deepEqual(targets, ['https://example.org/']);
+  assert.ok(entries.includes('workbook') && entries.includes('shared-strings'));
+  const strings = [];
+  for await (const event of open(data, { sharedStrings: 'emit', worksheets: 'ignore' }).parse())
+    strings.push(event);
+  assert.deepEqual(strings, [
+    { index: 0, text: 'Hello 梅' },
+    { index: 1, text: 'site' },
+  ]);
+  const ignored = open(data, { sharedStrings: 'ignore', worksheets: 'ignore' });
+  ignored.on('worksheet', () => assert.fail('worksheet was not skipped'));
+  await ignored.read();
+  assert.equal(ignored.sharedStrings, undefined);
+});
+
+test('standalone worksheet reader handles tiny byte chunks and inline UTF-8', async () => {
+  const book = new Workbook();
+  book.addWorksheet().addRow(['Hello 梅', 123]);
+  const bytes = unzipSync(await book.xlsx.writeBuffer({ useSharedStrings: false }))[
+    'xl/worksheets/sheet1.xml'
+  ];
+  const reader = new stream.xlsx.WorksheetReader({
+    workbook: book,
+    id: 4,
+    entry: Readable.from(Array.from(bytes, (x) => Uint8Array.of(x))),
+    options: {},
+  });
+  const result = [];
+  for await (const batch of reader.parse())
+    for (const event of batch) result.push(event.value.getCell(1).value);
+  assert.deepEqual(result, ['Hello 梅']);
+});
+test('reader rejects malformed archives, damaged worksheet CRC and errors without swallowing failures', async () => {
+  const data = await sample();
+  const files = unzipSync(data);
+  const corrupt = zipSync(files, { level: 0 });
+  const pos = Buffer.from(corrupt).indexOf(Buffer.from('1+2'));
+  assert.ok(pos > 0);
+  corrupt[pos] = 51;
+  await assert.rejects(open(corrupt).read(), { code: 'ARCHIVE' });
+  let error;
+  const reader = open(new Uint8Array([1, 2, 3]));
+  reader.on('error', (e) => {
+    error = e;
+  });
+  reader.on('finished', () => assert.fail('failed reader completed'));
+  await reader.read();
+  assert.equal(error.code, 'ARCHIVE');
+  assert.throws(() => open(data, { styles: 'bogus' }), RangeError);
+});
+
+test('shared formula followers remain readable after releasing their master row', async () => {
+  const book = new Workbook();
+  const s = book.addWorksheet();
+  s.fillFormula('B2:B4', 'A2*2', [2, 4, 6]);
+  const rows = [];
+  for await (const tab of open(await book.xlsx.writeBuffer()))
+    for await (const row of tab) rows.push(row);
+  assert.equal(rows[2].getCell('B').formula, 'A4*2');
+  assert.deepEqual(rows[2].getCell('B').value, { sharedFormula: 'B2', result: 6 });
+  assert.equal(rows[2].worksheet.findRow(2), undefined);
+});

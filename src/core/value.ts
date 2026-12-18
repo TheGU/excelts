@@ -64,6 +64,7 @@ export type CellValue =
   | CellFormulaValue
   | CellSharedFormulaValue
   | CellHyperlinkValue
+  | { readonly sharedString: number }
   | null;
 
 export function checkText(value: string): void {
@@ -89,11 +90,16 @@ export function snapshotValue(value: CellValue): CellValue {
   if (value === null) return null;
   if (typeof value !== 'object' || value instanceof Date) return scalar(value);
   if (
-    ['richText', 'error', 'formula', 'sharedFormula', 'hyperlink'].filter((key) =>
+    ['sharedString', 'richText', 'error', 'formula', 'sharedFormula', 'hyperlink'].filter((key) =>
       Object.hasOwn(value, key),
     ).length !== 1
   )
     throw new TypeError('Expected a single cell value');
+  if ('sharedString' in value) {
+    if (!Number.isSafeInteger(value.sharedString) || value.sharedString < 0)
+      throw new RangeError('Invalid shared string index');
+    return Object.freeze({ sharedString: value.sharedString });
+  }
   if ('richText' in value) return snapshots.has(value) ? value : richValue(value.richText);
   if ('error' in value) return checkedError(value.error);
   if ('sharedFormula' in value || 'formula' in value) {
@@ -154,6 +160,7 @@ export function valueType(value: CellValue): ValueType {
   if (typeof value === 'number') return ValueType.Number;
   if (typeof value === 'boolean') return ValueType.Boolean;
   if (value instanceof Date) return ValueType.Date;
+  if ('sharedString' in value) return ValueType.SharedString;
   if ('error' in value) return ValueType.Error;
   if ('richText' in value) return ValueType.RichText;
   if ('sharedFormula' in value || 'formula' in value) return ValueType.Formula;
@@ -163,6 +170,7 @@ export function valueType(value: CellValue): ValueType {
 export function displayText(value: CellValue): string {
   if (value === null) return '';
   if (typeof value !== 'object' || value instanceof Date) return String(value);
+  if ('sharedString' in value) return String(value.sharedString);
   if ('error' in value) return value.error;
   if ('richText' in value) return value.richText.map((run) => run.text).join('');
   if ('sharedFormula' in value || 'formula' in value) return displayText(value.result ?? null);

@@ -9,11 +9,12 @@ import { checkText } from '../../core/value.js';
 import { spreadsheet } from '../xml.js';
 import { openArchive } from './archive.js';
 import { type Budget, invalid, XlsxReadError } from './budget.js';
-import { child, children } from './node.js';
+import { children } from './node.js';
+import { catalog, styleSheet, uses1904 } from './catalog.js';
 import { Package, single } from './package.js';
-import { index, readSheet } from './sheet.js';
+import { readSheet } from './sheet.js';
 import { readStyles } from './styles.js';
-import { type SharedString, decodeText, readString } from './values.js';
+import { type SharedString, readString } from './values.js';
 
 function readModel(pkg: Package, budget: Budget, owner: Workbook) {
   const rootRels = pkg.relationships('', [
@@ -43,23 +44,12 @@ function readModel(pkg: Package, budget: Budget, owner: Workbook) {
     )
       invalid('UNSUPPORTED');
   }
-  const flag = child(book, 'workbookPr')?.attrs.date1904 ?? '0';
-  if (!['1', '0', 'true', 'false'].includes(flag)) invalid();
-  const date1904 = flag === '1' || flag === 'true';
+  const date1904 = uses1904(book);
   const rels = pkg.relationships(path, ['styles', 'sharedStrings', 'worksheet', 'theme']);
   const themePath = single(rels, 'theme');
   const details = themePath ? { themes: { theme1: pkg.theme(themePath) } } : {};
   const stylePath = single(rels, 'styles');
-  const styleRoot = stylePath
-    ? pkg.read(stylePath, 'styleSheet', (node, parent) => {
-        if (
-          (node.name === 'xf' && parent?.name === 'cellXfs') ||
-          (node.name === 'dxf' && parent?.name === 'dxfs')
-        )
-          budget.take('maxStyles');
-        return false;
-      })
-    : undefined;
+  const styleRoot = stylePath ? styleSheet(pkg, stylePath, budget) : undefined;
   const styles = styleRoot ? readStyles(styleRoot) : [];
   const differentials = styleRoot ? readDifferentials(styleRoot) : [];
   const strings: SharedString[] = [];
@@ -76,26 +66,14 @@ function readModel(pkg: Package, budget: Budget, owner: Workbook) {
     if (sst.children.length) invalid('UNSUPPORTED');
   }
   const { images, imageIds } = pkg.media();
-  const names = new Set<string>();
   const sheets = new Map<number, Worksheet>();
   const tableNames = new Set<string>(),
     tableIds = new Set<number>();
-  const tabs = children(book, 'sheets');
-  if (tabs.length !== 1) invalid('PACKAGE');
-  for (const node of tabs[0]!.children) {
-    budget.take('maxWorksheets');
-    if (node.name !== 'sheet' || node.uri !== spreadsheet) invalid('PACKAGE');
-    const id = index(node.attrs.sheetId);
-    const name = decodeText(node.attrs.name ?? invalid());
-    if (!id || id > 0xffffffff || sheets.has(id) || names.has(name.toLowerCase())) invalid();
-    const state = node.attrs.state ?? 'visible';
-    if (state !== 'visible' && state !== 'hidden' && state !== 'veryHidden') invalid();
-    names.add(name.toLowerCase());
-    const rel = rels.get(node.attrs['r:id'] ?? invalid('PACKAGE'));
-    if (!rel || rel.kind !== 'worksheet') invalid('PACKAGE');
+  const { tabs } = catalog(pkg, book, rels, budget);
+  for (const { id, name, state, path } of tabs.values()) {
     const sheet = new Worksheet(owner, id, name);
     sheet.state = state;
-    readSheet(pkg, rel.target, sheet, {
+    readSheet(pkg, path, sheet, {
       budget,
       date1904,
       styles,

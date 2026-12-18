@@ -38,6 +38,7 @@ function cellXml(
   const { strings, styles, date1904, links, relationships } = context;
   let formula = '';
   if (value && typeof value === 'object' && !(value instanceof Date)) {
+    if ('sharedString' in value) throw new Error('Resolve shared string indexes before export');
     if ('formula' in value || 'sharedFormula' in value) {
       formula = formulaXml(address, value, groups);
       value = value.result ?? null;

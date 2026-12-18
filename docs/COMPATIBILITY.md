@@ -67,7 +67,7 @@ For [packed consumer checks](../test/packed.sh), install esbuild separately and 
 
 The [sample report](../examples/report.mjs) was opened with ExcelJS 4.4.0 and openpyxl 3.1.5. LibreOfficeDev 26.8.0.0.alpha0 exported it headlessly to a single PDF page without reporting a workbook repair. Visual review confirmed dates, column widths, banded rows, merged titles and totals of 51 units and $641.75. Desktop Excel has not been tested.
 
-[Reader tests](../test/load.test.mjs) cover buffered load, stream methods, edits, rollback and re-export. [ExcelJS comparison](../test/compare.mjs) checks a complete trip in both directions. [openpyxl](../test/readback.py) supplies a separate inline-string, date, hyperlink, pane and uncached-formula file for Node file input and editing. See the [reader limits and data-loss policy](READER.md). Incremental XLSX reading and preservation of arbitrary OOXML parts remain open.
+[Reader tests](../test/load.test.mjs) cover buffered load, stream methods, edits, rollback and re-export. [ExcelJS comparison](../test/compare.mjs) checks a complete trip in both directions. [openpyxl](../test/readback.py) supplies a separate inline-string, date, hyperlink, pane and uncached-formula file for Node file input and editing. See the [reader limits and data-loss policy](READER.md). Preservation of arbitrary OOXML parts remains open.
 
 ## Formula groups
 
@@ -140,3 +140,7 @@ The buffered row and worksheet commit methods retain editable data. In ExcelJS 4
 ## Node streaming writer
 
 [Writer tests](../test/stream-writer.test.mjs) exercise memory, file and writable destinations, row release, interleaving, sink failures, cancellation, metadata and compression. ExcelJS reads the output and ExcelTS reads ExcelJS writer output. Openpyxl verifies a generated 3,000-row file. The [large export benchmark](BENCHMARKS.md) includes optional full data readback. Row commits are synchronous. Output starts at workbook commit. See [limitations and cleanup](STREAMING.md).
+
+## Node streaming reader
+
+[Reader tests](../test/stream-reader.test.mjs) cover nested async iteration, file and stream inputs, cached formats, shared formulas, events, skips, rejection and early return. The [reference probe](../test/compare-stream-reader.mjs) compares sparse values, styles, entry order, hyperlink reader IDs and shared-string emission with ExcelJS 4.4.0. Openpyxl supplies an independent two-sheet input. See [differences and lifetime requirements](STREAMING.md#reader).

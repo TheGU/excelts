@@ -1,0 +1,83 @@
+import { directory, partBytes, partChunks } from '../xlsx/reader/archive.js';
+import { type Budget, invalid } from '../xlsx/reader/budget.js';
+import { catalog, styleSheet, uses1904, type Tab } from '../xlsx/reader/catalog.js';
+import { Package, single } from '../xlsx/reader/package.js';
+import { relsPath } from '../xlsx/reader/paths.js';
+import { readStyles } from '../xlsx/reader/styles.js';
+import { readString, type SharedString } from '../xlsx/reader/values.js';
+import { checkText } from '../core/value.js';
+import { xmlEvents } from '../xlsx/reader/xml.js';
+import { spreadsheet } from '../xlsx/xml.js';
+
+export type StringEvent = { index: number; text: SharedString };
+type Archive = Awaited<ReturnType<typeof directory>>;
+
+export async function readPackage({ entries }: Archive, budget: Budget, cacheStyles: boolean) {
+  // Package resolves internal targets using part existence. Only load the small
+  // metadata parts it needs. Worksheet and shared-string XML use pull streams.
+  const parts = new Map<string, Uint8Array>();
+  const empty = new Uint8Array();
+  for (const name of entries.keys()) parts.set(name, empty);
+  const entry = (name: string) => entries.get(name) ?? invalid('PACKAGE');
+  async function load(name: string) {
+    parts.set(name, await partBytes(entry(name), budget));
+  }
+  await load('[Content_Types].xml');
+  const pkg = new Package(parts, budget);
+  await load(relsPath(''));
+  const root = pkg.relationships('', ['officeDocument', 'core-properties', 'extended-properties']);
+  const workbook = single(root, 'officeDocument') ?? invalid('PACKAGE');
+  await load(workbook);
+  await load(relsPath(workbook));
+  const book = pkg.read(workbook, 'workbook');
+  const date1904 = uses1904(book);
+  const rels = pkg.relationships(workbook, ['styles', 'sharedStrings', 'worksheet', 'theme']);
+  const stylesPath = single(rels, 'styles'),
+    stringsPath = single(rels, 'sharedStrings');
+  if (stylesPath && cacheStyles) await load(stylesPath);
+  const styles = stylesPath && cacheStyles ? readStyles(styleSheet(pkg, stylesPath, budget)) : [];
+  if (stringsPath) pkg.checkType(stringsPath, 'sst');
+  const { tabs, relationships } = catalog(pkg, book, rels, budget);
+  async function links(tab: Tab) {
+    await load(relsPath(tab.path));
+    return pkg.relationships(tab.path, [
+      'hyperlink',
+      'table',
+      'comments',
+      'vmlDrawing',
+      'drawing',
+      'image',
+    ]);
+  }
+  async function* strings() {
+    if (!stringsPath) return;
+    let count = 0;
+    for await (const batch of xmlEvents<StringEvent>(
+      partChunks(entry(stringsPath), budget),
+      budget,
+      'sst',
+      spreadsheet,
+      (emit) => (node, parent, section) => {
+        if (node !== section) return false;
+        if (node.name !== 'si' || parent.name !== 'sst' || node.uri !== spreadsheet) invalid();
+        budget.take('maxSharedStrings');
+        const text = readString(node);
+        if (typeof text === 'string') checkText(text);
+        emit({ index: count++, text });
+        return true;
+      },
+    ))
+      yield* batch;
+  }
+  return {
+    workbook,
+    stylesPath,
+    stringsPath,
+    tabs,
+    relationships,
+    links,
+    strings,
+    styles,
+    date1904,
+  };
+}
