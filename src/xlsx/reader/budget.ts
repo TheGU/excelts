@@ -19,6 +19,7 @@ const defaults = {
   maxValidationRanges: 10000,
   maxConditionalRules: 10000,
   maxConditionalRanges: 10000,
+  maxThemeBytes: 1024 * 1024,
   maxImages: 1024,
   maxImageBytes: 16 * 1024 * 1024,
   maxImageAnchors: 10000,

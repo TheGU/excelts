@@ -351,3 +351,7 @@ const worksheetSnapshot: import('excelts').WorksheetModel = sheet.model;
 worksheetSnapshot.name = 'Changed';
 sheet.model = worksheetSnapshot;
 new Workbook().model = workbookSnapshot;
+
+book.clearThemes();
+if (book.model.themes) void book.model.themes.theme1;
+void book.xlsx.readFile('theme.xlsx', { limits: { maxThemeBytes: 100000 } });

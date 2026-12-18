@@ -159,6 +159,9 @@ export class Workbook {
     return this;
   }
   #details: ModelDetails = {};
+  clearThemes(): void {
+    delete this.#details.themes;
+  }
   get model(): WorkbookModel {
     return workbookModel(this, this.#images, this.#details);
   }
@@ -206,7 +209,12 @@ export class Workbook {
     write: async (stream, options) => writeBytes(stream, await this.xlsx.writeBuffer(options)),
     writeBuffer: async (options): Promise<Uint8Array> => {
       const settings = writeSettings(options);
-      return writeXlsx(this, this.#images.length ? await this.#media() : [], settings);
+      return writeXlsx(
+        this,
+        this.#images.length ? await this.#media() : [],
+        settings,
+        this.#details.themes?.theme1,
+      );
     },
     writeFile: async (path, options) => saveFile(path, await this.xlsx.writeBuffer(options)),
   };

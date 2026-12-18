@@ -9,6 +9,7 @@ from tempfile import TemporaryDirectory
 
 from openpyxl import Workbook, load_workbook
 from openpyxl.comments import Comment
+from openpyxl.writer.theme import theme_xml
 from openpyxl.workbook.defined_name import DefinedName
 from openpyxl.worksheet.datavalidation import DataValidation
 from openpyxl.worksheet.table import Table, TableStyleInfo
@@ -50,6 +51,7 @@ with TemporaryDirectory() as directory:
     table.tableStyleInfo = TableStyleInfo(name="TableStyleLight2", showRowStripes=True)
     archive.add_table(table)
     source.active["B2"].comment = Comment("From Python", "Sample Author")
+    source.loaded_theme = theme_xml.replace("4F81BD", "EA0234").encode("utf-8")
     source.save(incoming)
     source.close()
     run(
@@ -165,6 +167,7 @@ with TemporaryDirectory() as directory:
     assert bar.dataBar.minLength == 7 and bar.dataBar.maxLength == 90
     visuals.close()
     roundtrip = load_workbook(outgoing)
+    assert b"EA0234" in roundtrip.loaded_theme
     rules = roundtrip["Grid"].conditional_formatting["B2:C5"]
     assert rules[0].formula == ["1", "9"] and rules[0].dxf.font.bold
     assert rules[0].dxf.fill.bgColor.rgb == "FFEEEEDD"

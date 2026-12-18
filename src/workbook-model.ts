@@ -1,3 +1,4 @@
+import { modelTheme } from './xlsx/theme.js';
 import type { Workbook, WorkbookProperties } from './workbook.js';
 import { DefinedNames, type DefinedNamesModel } from './core/defined-names.js';
 import { Worksheet } from './core/worksheet.js';
@@ -96,15 +97,7 @@ export function restoreWorkbook(book: Workbook, input: WorkbookModel) {
       throw new TypeError('Invalid revision');
     details.revision = revision;
   }
-  if (model.themes !== undefined) {
-    if (
-      !model.themes ||
-      typeof model.themes !== 'object' ||
-      Object.values(model.themes).some((v) => typeof v !== 'string')
-    )
-      throw new TypeError('Invalid themes');
-    details.themes = model.themes;
-  }
+  if (model.themes !== undefined) details.themes = modelTheme(model.themes);
   const date1904 = model.properties?.date1904 ?? false;
   const fullCalcOnLoad = model.calcProperties?.fullCalcOnLoad ?? true;
   if (typeof date1904 !== 'boolean' || typeof fullCalcOnLoad !== 'boolean')

@@ -7,7 +7,7 @@
 The importer follows content-type declarations and internal package relationships. It supports transitional XLSX, shared and inline strings, rich-text runs, Excel error values, the documented scalar and formatted report subset, ordinary, shared and array formulas with optional caches, and inert external hyperlinks. Re-export reconstructs these features. Always save to a new file.
 
 - Unknown workbook or worksheet sections, unrecognized relationship types, external data, macros identified by content type, protected workbooks, what-if data tables, non-picture drawings and many other features can produce `UNSUPPORTED`. Ambiguous or missing parts and invalid values reject the load.
-- Some producer metadata is accepted but discarded. Examples include custom document properties, themes, additional workbook and sheet view details, unsupported print settings, calculation settings beyond fullCalcOnLoad, extensions, unreferenced parts and unsupported style attributes. There is no byte-preservation guarantee.
+- Some producer metadata is accepted but discarded. Examples include custom document properties, theme extensions, additional workbook and sheet view details, unsupported print settings, calculation settings beyond fullCalcOnLoad, extensions, unreferenced parts and unsupported style attributes. There is no byte-preservation guarantee.
 - `XlsxReadError` exposes a category of `ARCHIVE`, `XML`, `PACKAGE`, `DATA`, `UNSUPPORTED`, `ABORTED` or `LIMIT`. Limit errors name the limit. Parser errors omit source text and private paths. File and stream errors from the caller’s environment propagate separately. Invalid options throw a RangeError.
 - The time limit and cancellation are cooperative. They cannot interrupt a stalled source or a synchronous parser call. A source may retain resources until it yields. Limits bound specific quantities, with additional memory for decoders, staged models, parser internals, and output buffers. Isolate work in a resource-limited worker or process for hostile input. No independent security audit has been completed.
 
@@ -46,6 +46,7 @@ Override individual fields via `options.limits`. See the [budget definitions](..
 | Validation ranges                                      |                                                                      10,000 |
 | Conditional rules and ranges including x14             |                                                              10,000 of each |
 | Cell and differential formats combined                 |                                                                      10,000 |
+| Workbook theme                                         |                                                                       1 MiB |
 | Workbook images, total media bytes and drawing anchors |                               1,024 images, 16 MiB total and 10,000 anchors |
 | Notes and VML note shapes                              |                                                              10,000 of each |
 | Tables                                                 |                                                                       1,024 |
@@ -74,3 +75,9 @@ PNG, GIF and JPEG data in xl/media are treated as opaque bytes. The reader check
 Ignoring sheetData skips cell values, row properties and attached notes and links. Other sections such as merges, table definitions and workbook names are independent. Ignoring drawing or picture skips placement while workbook media remains available. Ignoring conditionalFormatting drops both standard and extended rules. ExcelJS 4.4.0 can retain extended rules in this case. Ignoring only extLst keeps standard fallback rules. Ignoring autoFilter also skips matching the redundant filter name used by openpyxl.
 
 The [selection checks](../test/ignore-nodes.test.mjs) exercise whole operations and rollback. The parser still validates the XML structure and counts physical rows, cells, rules and XML resources. Package, relationship, media and shared string processing still runs. Excluded data bypasses semantic decoding and the associated model allocation limits. Selection is not a security boundary.
+
+## Workbook themes
+
+[Theme tests](../test/themes.test.mjs) cover a single standalone DrawingML theme, exposed as `workbook.model.themes.theme1`. ExcelTS checks the package content type, XML structure, namespace and presence of the color, font and formatting schemes. It rebuilds the theme with normalized namespace declarations and drops vendor extension lists. Themes with their own relationships or unsupported namespaces outside extension lists are rejected. These checks do not validate every DrawingML style against the schema.
+
+The default `maxThemeBytes` limit is 1 MiB for both the source and the rebuilt theme. Model assignment uses the default limits. Calling `workbook.clearThemes()` removes the theme from subsequent exports. Color references remain in styles and the spreadsheet application chooses the fallback theme. Both ExcelJS and openpyxl verified edited theme colors.

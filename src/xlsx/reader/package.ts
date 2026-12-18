@@ -1,3 +1,4 @@
+import { themeContentType, themeXml } from '../theme.js';
 import type { Image } from '../../core/image.js';
 import { drawingNs } from '../drawing.js';
 import { officeRels, spreadsheet } from '../xml.js';
@@ -82,6 +83,12 @@ export class Package {
     const root = this.#xml(path, consume);
     if (root.uri !== spreadsheet || root.name !== kind) invalid('PACKAGE');
     return root;
+  }
+  theme(path: string): string {
+    if (this.#type(path) !== themeContentType) invalid('PACKAGE');
+    this.budget.check('maxThemeBytes', this.parts.get(path)?.length ?? invalid('PACKAGE'));
+    this.relationships(path, []);
+    return themeXml(this.#xml(path), this.budget);
   }
   media(): { images: Image[]; imageIds: Map<string, number> } {
     const images: Image[] = [],

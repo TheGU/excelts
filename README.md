@@ -51,7 +51,7 @@ await imported.xlsx.writeFile('edited.xlsx');
 
 The buffered methods `writeBuffer(options)`, `writeFile(path, options)` and `write(destination, options)` accept the same [write options](docs/COMPATIBILITY.md#xlsx-write-options). For example, `await workbook.xlsx.writeBuffer({ useSharedStrings: false, zip: { compression: 'STORE' } })` writes inline text without compression.
 
-**Keep the original file.** Export rebuilds supported workbook data. Custom document properties, themes, unsupported print settings and unsupported formatting can be lost. Unsupported relationships and features such as non-picture drawings or what-if data tables can prevent import. See [limits and preservation](docs/READER.md) before processing external workbooks.
+**Keep the original file.** Export rebuilds supported workbook data. Custom document properties, theme extensions, unsupported print settings and unsupported formatting can be lost. Unsupported relationships and features such as non-picture drawings or what-if data tables can prevent import. See [limits and preservation](docs/READER.md) before processing external workbooks.
 
 ## CSV files and streams
 
@@ -97,7 +97,7 @@ sheet.getCell('D2').value = { text: 'Project', hyperlink: 'https://github.com/Th
 - Use `copy.model = workbook.model` to [transfer an in-memory workbook](docs/COMPATIBILITY.md#worksheet-and-workbook-models). Embed file-based pictures as bytes first. Use trusted records and reacquire worksheet handles after replacement.
 - Copy a sparse row with `sheet.getRow(5).model = sheet.getRow(2).model`. [Cell and row models](docs/COMPATIBILITY.md#cell-and-row-models) are detached snapshots. Unmerge affected rows before replacing them.
 - Use `const area = sheet.dimensions` to get an [editable range snapshot](docs/COMPATIBILITY.md#editable-dimensions). Calling `area.expandToAddress('F12')` changes only that snapshot.
-- Assign complete style objects or replace individual properties. Stored styles are immutable. Supported options include fonts, borders, patterns, gradients, alignment, number formats and cell protection flags. Custom theme and palette definitions can be lost. See [style coverage](docs/COMPATIBILITY.md#extended-styles).
+- Assign complete style objects or replace individual properties. Stored styles are immutable. Supported options include fonts, borders, patterns, gradients, alignment, number formats and cell protection flags. Standalone [workbook themes](docs/READER.md#workbook-themes) survive edits. Use `workbook.clearThemes()` to remove the theme. Custom palettes can be lost. See [style coverage](docs/COMPATIBILITY.md#extended-styles).
 - Dates use the UTC instant. Set `book.properties.date1904 = true` for a 1904 workbook. In the 1900 system, February 28 maps to 59 and March 1 maps to 61. Use a numeric value of 60 with a date format for Excel’s fictitious leap day.
 - Only use trusted input in formula objects. Omit the leading equals sign. ExcelTS writes an optional cached result and requests recalculation on open by default. Set `book.calcProperties.fullCalcOnLoad = false` to disable the request. It does not evaluate formulas or update the cache when inputs change. Readers without calculation support depend on that cache.
 - `fillFormula` accepts a row-major list, a matrix or a callback receiving one-based worksheet coordinates. Shared followers translate A1 references. Array followers hold ordinary cached values. Filling a range allocates cells throughout it.

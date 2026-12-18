@@ -66,6 +66,8 @@
       modeled.getWorksheet().getTable('Items').name !== 'Items'
     )
       throw new Error('Workbook model');
+    modeled.clearThemes();
+    if (modeled.model.themes) throw new Error('Theme clearing');
     const rowState = loaded.getRow(2).model;
     if (
       rowState.cells.find((item) => item.address === 'B2').comment.note.texts[0].text !== 'Amount'

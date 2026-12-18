@@ -1,3 +1,4 @@
+import { themeContentType } from './theme.js';
 import type { writeSettings } from './write-options.js';
 import type { Media } from '../core/image.js';
 import { drawingXml } from './drawing.js';
@@ -24,6 +25,7 @@ function workbookParts(
   book: Workbook,
   extras: ReadonlySet<string>,
   shared: boolean,
+  hasTheme: boolean,
 ): Record<string, string> {
   const {
     worksheets: sheets,
@@ -39,6 +41,10 @@ function workbookParts(
     `<Override PartName="/xl/styles.xml" ContentType="${contentType}.styles+xml"/>`,
   ];
   const links = [`<Relationship Id="styles" Type="${officeRels}/styles" Target="styles.xml"/>`];
+  if (hasTheme) {
+    types.push(`<Override PartName="/xl/theme/theme1.xml" ContentType="${themeContentType}"/>`);
+    links.push(`<Relationship Id="theme" Type="${officeRels}/theme" Target="theme/theme1.xml"/>`);
+  }
   if (shared) {
     types.push(
       `<Override PartName="/xl/sharedStrings.xml" ContentType="${contentType}.sharedStrings+xml"/>`,
@@ -76,6 +82,7 @@ export function writeXlsx(
   book: Workbook,
   media: readonly Media[],
   { useStyles, useSharedStrings, level }: ReturnType<typeof writeSettings>,
+  theme?: string,
 ): Uint8Array {
   const {
     worksheets: sheets,
@@ -84,6 +91,7 @@ export function writeXlsx(
   if (!sheets.length) throw new Error('Add a worksheet before writing an XLSX file');
   const files: Record<string, Uint8Array> = {};
   const extras = new Set<string>();
+  if (theme) files['xl/theme/theme1.xml'] = strToU8(theme);
   for (const image of media) {
     extras.add(`<Default Extension="${image.extension}" ContentType="image/${image.extension}"/>`);
     files[`xl/media/${image.name}.${image.extension}`] = image.buffer;
@@ -161,7 +169,7 @@ export function writeXlsx(
     if (targets.length)
       files[`xl/worksheets/_rels/sheet${sheet.id}.xml.rels`] = strToU8(relationships(targets));
   }
-  for (const [name, xml] of Object.entries(workbookParts(book, extras, useSharedStrings)))
+  for (const [name, xml] of Object.entries(workbookParts(book, extras, useSharedStrings, !!theme)))
     files[name] = strToU8(xml);
   files['xl/styles.xml'] = strToU8(styles.toXml());
   if (strings) files['xl/sharedStrings.xml'] = strToU8(strings.toXml());

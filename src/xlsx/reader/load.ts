@@ -47,6 +47,8 @@ function readModel(pkg: Package, budget: Budget, owner: Workbook) {
   if (!['1', '0', 'true', 'false'].includes(flag)) invalid();
   const date1904 = flag === '1' || flag === 'true';
   const rels = pkg.relationships(path, ['styles', 'sharedStrings', 'worksheet', 'theme']);
+  const themePath = single(rels, 'theme');
+  const details = themePath ? { themes: { theme1: pkg.theme(themePath) } } : {};
   const stylePath = single(rels, 'styles');
   const styleRoot = stylePath
     ? pkg.read(stylePath, 'styleSheet', (node, parent) => {
@@ -117,6 +119,7 @@ function readModel(pkg: Package, budget: Budget, owner: Workbook) {
     definedNames,
     date1904,
     metadata,
+    details,
     views: readBookViews(book),
     calcProperties: readCalc(book),
   };

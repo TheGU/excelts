@@ -1058,3 +1058,20 @@ console.log('ExcelJS images, worksheet backgrounds, fractional anchors and links
   }
   console.log('ExcelJS workbook and worksheet models transfer, including merges and names');
 }
+{
+  const b = new ExcelJS.Workbook();
+  b.addWorksheet('Colors').getCell('A1').font = { color: { theme: 4 } };
+  const imported = await new Workbook().xlsx.load(await b.xlsx.writeBuffer());
+  const model = imported.model;
+  assert.match(model.themes.theme1, /4F81BD/);
+  model.themes.theme1 = model.themes.theme1.replace('4F81BD', '016E79');
+  imported.model = model;
+  imported.getWorksheet().getCell('A1').value = 'Theme';
+  const other = await new ExcelJS.Workbook().xlsx.load(await imported.xlsx.writeBuffer());
+  assert.match(other.model.themes.theme1, /016E79/);
+  assert.equal(other.getWorksheet(1).getCell('A1').font.color.theme, 4);
+  other.clearThemes();
+  imported.clearThemes();
+  assert.equal(imported.model.themes, other.model.themes);
+  console.log('ExcelJS theme color edits and clearing match');
+}
