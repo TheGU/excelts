@@ -8,6 +8,8 @@ Mirror the complete ExcelJS 4.4.0 public feature set and declarations. See the [
 
 ## Last verified checkpoint
 
+- [README section inventory](WORKFLOWS.md) tracks 116 headings and 99 fenced blocks from the published reference. `CHECK_INVENTORY=1 node test/workflow-inventory.mjs "$prefix"` checks exact reproduction, classification and linked test files. Evidence links are leads for further work. They do not demonstrate every example.
+
 - [Matrix splices and table models](COMPATIBILITY.md#runtime-table-and-named-matrix-edits) passed comparison, local and packed checks. Both generated inventories include these surfaces. The runtime report now includes CellMatrix. Keep the two statistical totals code differences visible.
 
 - [Runtime exports and types](COMPATIBILITY.md#runtime-exports-and-types) passed ExcelJS probes, both generated reports and packed tests. The lead reclaimed range implementation after the worker identified upstream visitor order. The improved scan exposed a RowValues mismatch. Detached arrays are editable and null input clears keyed rows. Node Buffer outputs share storage when sliced. ModelContainer validates snapshots. Promise configuration is documented upstream but absent in its Node build.
@@ -75,4 +77,4 @@ Mirror the complete ExcelJS 4.4.0 public feature set and declarations. See the [
 
 ## Resume here
 
-Next expand [workflow coverage](FEATURES.md) to track every relevant README heading with evidence and remaining checks. Lead owns test/workflow-inventory.mjs, docs/WORKFLOWS.md, the runtime gap reports and comparisons. First enumerate sections of the isolated ExcelJS 4.4.0 README, validate test links and enforce a reproducible report. Then prioritize gaps in user-facing workflows. The runtime scan still lists raw XLSX part helpers, worksheet writer stream and WorkbookWriter.addMedia. Verify the exposed operations separately from internal package transforms.
+Active work covers the README’s internal hyperlink example. Lead owns src/core/value.ts, the worksheet XML codecs, tests and interoperability. ExcelJS writes a fragment target and location. Validate sheet-qualified A1 references, preserve URI restrictions and check both reference directions plus location-only files, protected input failures and streaming. Update the three reports and run the full local and packed matrix. The runtime scan still lists raw XLSX part helpers, worksheet writer stream and WorkbookWriter.addMedia.

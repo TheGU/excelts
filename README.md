@@ -211,6 +211,7 @@ npm run verify:local
 node test/compare.mjs "$reference"
 node test/compare-stream-reader.mjs "$reference"
 CHECK_INVENTORY=1 node test/runtime-inventory.mjs "$reference"
+CHECK_INVENTORY=1 node test/workflow-inventory.mjs "$reference"
 ```
 
 For an optional independent drawing check, install Pillow 13.0.0 in the same virtual environment and run `python3 test/image-readback.py` offline.

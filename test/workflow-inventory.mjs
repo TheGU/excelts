@@ -1,0 +1,265 @@
+// Classify headings from the published README without executing its examples.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { resolve } from 'node:path';
+import { format } from 'prettier';
+
+const prefix = process.argv[2];
+if (!prefix) throw new Error('Pass the isolated ExcelJS prefix');
+const ref = createRequire(resolve(prefix, 'package.json'));
+assert.equal(ref('exceljs/package.json').version, '4.4.0');
+const text = readFileSync(ref.resolve('exceljs/README.md'), 'utf8');
+const sections = new Map();
+let section;
+let fenced = false;
+for (const [i, line] of text.split(/\r?\n/).entries()) {
+  if (line.startsWith('```')) {
+    if (!fenced && section) section.examples++;
+    fenced = !fenced;
+  }
+  if (fenced || !/^#{1,6} /.test(line)) continue;
+  const title = line
+    .replace(/^#+ /, '')
+    .split(/(?:\[⬆\])?\(#contents\)/)[0]
+    .trim();
+  assert.ok(!sections.has(title), title);
+  section = { line: i + 1, examples: 0 };
+  sections.set(title, section);
+}
+assert.equal(fenced, false);
+const skip = new Set([
+  'ExcelJS',
+  'Translations',
+  'New Features!',
+  'Contributions',
+  "Let's chat together:",
+  'Contents',
+  'Release History',
+]);
+const topics = new Map();
+function track(titles, files, remaining) {
+  for (const title of titles.split('|')) {
+    assert.ok(sections.has(title), 'Unknown heading ' + title);
+    assert.ok(!topics.has(title), 'Duplicate heading ' + title);
+    const links = files
+      .split(' ')
+      .filter(Boolean)
+      .map((file) => {
+        const path = 'test/' + (file.includes('.') ? file : file + '.test.mjs');
+        assert.ok(readFileSync(path).length > 0, path);
+        return '[' + file + '](../' + path + ')';
+      });
+    topics.set(title, { links, remaining });
+  }
+}
+track(
+  'Installation|Importing|Interface|Create a Workbook',
+  'packed.sh types.ts',
+  'Private package. Verify final install name before release.',
+);
+track('ES5 Imports|Browserify', '', 'Legacy builds and polyfills are unavailable.');
+track('Set Workbook Properties', 'metadata workbook-model', 'Custom and unsupported metadata.');
+track(
+  'Set Calculation Properties|Workbook Views',
+  'workbook-views',
+  'Additional calculation flags and window behavior.',
+);
+track(
+  'Add a Worksheet|Remove a Worksheet|Access Worksheets|Worksheet State',
+  'sheets ownership',
+  'Sheet name edge cases and legacy overloads.',
+);
+track(
+  'Worksheet Properties|Worksheet Metrics',
+  'metadata grid runtime',
+  'Extra worksheet properties and sparse metric differences.',
+);
+track('Page Setup', 'page-setup', 'Additional print settings and printer behavior.');
+track('Headers and Footers', 'header-footer', 'Rendering and vendor-specific tokens.');
+track('Worksheet Views|Frozen Views|Split Views', 'views', 'Validate panes in desktop Excel.');
+track('Auto filters', 'views', 'Filter criteria and compound filters.');
+track(
+  'Columns|Outline Levels',
+  'columns column-operations',
+  'Style inheritance and outline edge cases.',
+);
+track(
+  'Rows|Add Rows|Worksheet.eachRow|Worksheet.getRow',
+  'rows grid runtime',
+  'Additional sparse and object input cases.',
+);
+track(
+  'Handling Individual Cells|cell.model',
+  'cell-model lifecycle runtime',
+  'Address overloads and mutable handles.',
+);
+track(
+  'Merged Cells|Splice vs Merge',
+  'merges merge-options grid-editing',
+  'Edits across merged regions are restricted.',
+);
+track(
+  'Insert Rows|Splice|Duplicate a Row',
+  'grid-editing rows',
+  'Broader reference shifting and formatting behavior.',
+);
+track(
+  'Defined Names',
+  'names cell-matrix',
+  'Sheet-local and formula names, mutable matrix arrays.',
+);
+track('Data Validations', 'validation', 'Additional validation attributes and formulas.');
+track(
+  'Cell Comments|Cell Comments Properties|Cell Comments Margins|Supported Margins Properties|Cell Comments Protection|Supported Protection Properties|Cell Comments EditAs',
+  'notes readback.py',
+  'Custom geometry and unsupported VML shapes.',
+);
+track(
+  'Tables|Table Properties|Table Column Properties|Modifying Tables',
+  'tables table-xml',
+  'Calculated columns and filter criteria.',
+);
+track('Table Style Properties|Table Style Themes', 'tables', 'Custom themes and styled columns.');
+track(
+  'Totals Functions',
+  'tables compare.mjs',
+  'Variance and standard deviation use corrected SUBTOTAL codes.',
+);
+track(
+  'Styles|Number Formats',
+  'formats read-styles',
+  'Mutable style sharing and display formatting.',
+);
+track('Fonts', 'font-codec extended-styles', 'Palette and theme extensions.');
+track(
+  'Alignment|Borders|Cell Protection',
+  'extended-styles',
+  'Display edge cases and mutation semantics.',
+);
+track(
+  'Fills|Pattern Fills|Gradient Fills',
+  'fill-codec extended-styles',
+  'Asymmetric gradient paths.',
+);
+track(
+  'Rich Text|Rich Text Value',
+  'value-types read-values',
+  'Rich run formatting in external applications.',
+);
+track(
+  'Conditional Formatting|Expression|Cell Is|Top 10|Above Average|Contains Text',
+  'conditional-formatting',
+  'Additional rule combinations and unsupported extensions.',
+);
+track('Color Scale|Icon Set|Data Bar', 'visual-rules', 'Custom icons and extended bar colors.');
+track('Time Period', 'time-period', 'Locale and time-zone boundary cases.');
+track(
+  'Images|Add Image to Workbook|Add image background to worksheet|Add image over a range|Add image to a cell|Add image with hyperlinks',
+  'images anchor image-readback.py',
+  'Absolute anchors, effects, crops and external image sources.',
+);
+track(
+  'Sheet Protection|Sheet Protection Options',
+  'protection',
+  'Additional hash algorithms and application compatibility.',
+);
+track(
+  'File I/O|XLSX|Reading XLSX',
+  'load reader ignore-nodes readback.py',
+  'Unknown OOXML part preservation and resource limits.',
+);
+track(
+  'Writing XLSX',
+  'xlsx write-options',
+  'More ZIP options and preservation of external extensions.',
+);
+track('CSV|Reading CSV', 'csv csv-dates', 'Parser dialects, date tokens and object mode.');
+track('Writing CSV', 'csv csv-transform', 'Non-UTF-8 output and remaining formatter options.');
+track(
+  'Streaming I/O|Streaming XLSX|Streaming XLSX Writer',
+  'stream-writer spool',
+  'Direct row-time ZIP output, ZIP64 and zlib tuning.',
+);
+track(
+  'Streaming XLSX Reader|Iterating over all events|Readable stream',
+  'stream-reader compare-stream-reader.mjs',
+  'Staged input, EventEmitter methods and documentation versus runtime event differences.',
+);
+track(
+  'Browser|Testing with Puppeteer',
+  'packed.sh browser.py',
+  'Other browser engines and bundlers.',
+);
+track(
+  'Prebundled|Caveats|Dist Folder',
+  '',
+  'No prebuilt browser globals or legacy distribution files.',
+);
+track(
+  'Value Types|Null Value|Number Value|String Value|Boolean Value|Error Value',
+  'value-types model',
+  'Text coercion and additional value edge cases.',
+);
+track('Merge Cell', 'merges lifecycle', 'Detached handle behavior.');
+track('Date Value', 'dates', 'Calendar boundaries and date formatting.');
+track('Hyperlink Value', 'expressions', 'Internal links and additional URI schemes.');
+track(
+  'Formula Value|Shared Formula|Formula Type|Array Formula',
+  'expressions shared-formulas translate',
+  'Whole-axis and 3D references. No calculation engine.',
+);
+track(
+  'Interface Changes|0.1.0|0.1.1|0.2.44',
+  'rows cell-model runtime',
+  'Historical notes. Target the 4.4.0 runtime.',
+);
+track('Config', 'runtime', 'Promise subclass tested. Bluebird remains unverified.');
+track('Known Issues', 'grid-editing packed.sh', 'Follow issues specific to the source release.');
+
+const records = [];
+let examples = 0;
+for (const [title, data] of sections) {
+  if (skip.has(title)) continue;
+  const task = topics.get(title);
+  assert.ok(task, 'Classify ' + title);
+  const url = 'https://github.com/exceljs/exceljs/blob/v4.4.0/README.md#L' + data.line;
+  records.push(
+    '| [' +
+      title +
+      '](' +
+      url +
+      ') | ' +
+      data.examples +
+      ' | ' +
+      (task.links.join(', ') || 'Open') +
+      ' | ' +
+      task.remaining +
+      ' |',
+  );
+  examples += data.examples;
+}
+assert.equal(sections.size, topics.size + skip.size);
+const report = await format(
+  [
+    '# Documented workflows',
+    '',
+    'The published ExcelJS 4.4.0 README contains ' +
+      topics.size +
+      ' tracked headings and ' +
+      examples +
+      ' fenced blocks under those headings. This includes section introductions, examples, option tables and migration notes. The project title, translations, announcements, contribution links, contents and release history are excluded.',
+    '',
+    'Each row links to the reference section and nearby local checks. A link identifies related evidence only. It does not certify every option or example. Counted blocks are assigned to their nearest preceding heading. They are never executed by this scanner. See the [feature inventory](FEATURES.md), [runtime scan](RUNTIME-GAPS.md) and [declaration scan](API-GAPS.md) for complementary checks.',
+    '',
+    '| Reference | Blocks | Related checks | Remaining checks or differences |',
+    '| --- | ---: | --- | --- |',
+    ...records,
+    '',
+    'Regenerate with `node test/workflow-inventory.mjs "$prefix" >docs/WORKFLOWS.md`. Set `CHECK_INVENTORY=1` and omit the redirection to verify the committed report. The scanner rejects unclassified headings and missing linked tests.',
+    '',
+  ].join('\n'),
+  { parser: 'markdown' },
+);
+if (process.env.CHECK_INVENTORY) assert.equal(report, readFileSync('docs/WORKFLOWS.md', 'utf8'));
+else process.stdout.write(report);
