@@ -8,7 +8,9 @@ Mirror the complete ExcelJS 4.4.0 public feature set and declarations. See the [
 
 ## Last verified checkpoint
 
-- [Internal workbook links](COMPATIBILITY.md#internal-workbook-links) passed local, ExcelJS, openpyxl, streaming and packaged runtime checks. Cell links preserve tooltips ExcelJS drops during import. npm pack dry-run revealed four ignored, obsolete dist/xlsx/print-names artifacts from an earlier build. Rebuild and recheck before distributing any tarball.
+- [Release readiness](RELEASE-READINESS.md) now includes a local pilot workflow. The new pack check first rejected all four obsolete compiler files. After a clean rebuild it verified exactly 493 files and the packed runtime matrix passed. Reproduce with EXCELTS_PACK_OUT set to an unused filename. This environment used a writable npm cache for offline dry runs. No dependencies changed. npm audit --omit=dev reported zero known production vulnerabilities on 2026-12-19. Trivy and its local database were unavailable.
+
+- [Internal workbook links](COMPATIBILITY.md#internal-workbook-links) passed local, ExcelJS, openpyxl, streaming and packaged runtime checks. Cell links preserve tooltips ExcelJS drops during import. The subsequent clean package verification covers the new XML code.
 
 - [README section inventory](WORKFLOWS.md) tracks 116 headings and 99 fenced blocks from the published reference. `CHECK_INVENTORY=1 node test/workflow-inventory.mjs "$prefix"` checks exact reproduction, classification and linked test files. Evidence links are leads for further work. They do not demonstrate every example.
 
@@ -79,4 +81,4 @@ Mirror the complete ExcelJS 4.4.0 public feature set and declarations. See the [
 
 ## Resume here
 
-Next verify package contents from a clean build. Lead owns test/package-contents.mjs, test/packed.sh, package scripts and docs/RELEASE-READINESS.md. First demonstrate failure on the four obsolete compiler outputs, preserve the old generated tree outside the package, then build from scratch. Require the packed file list to match the current TypeScript tree and expected package metadata. Repeat the packed runtime and local checks and record release gates. Keep private true, version 0.0.0 and workflows manual. The runtime scan still lists raw XLSX part helpers, worksheet writer stream and WorkbookWriter.addMedia.
+Next test consumer type compatibility by compiling the same TypeScript source against isolated ExcelJS 4.4.0 and the packed ExcelTS declarations. Lead owns test/consumer-compatibility.mjs, its fixtures, public exports and the report. First probe a default import used as a type namespace, then cover legacy import forms, workbook and sheet types, sparse rows, CSV and streaming examples. Check the published name inventory and full matrix after fixes. The runtime scan still lists raw XLSX part helpers, worksheet writer stream and WorkbookWriter.addMedia. Keep publishing disabled and Actions manual.

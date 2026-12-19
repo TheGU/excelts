@@ -1,6 +1,6 @@
 # ExcelTS
 
-ExcelTS is an early TypeScript implementation of common [ExcelJS](https://github.com/exceljs/exceljs) workflows. It reads, edits and creates a subset of formatted XLSX reports in memory. The package is private in `package.json` to prevent accidental publication.
+ExcelTS is an early TypeScript implementation of common [ExcelJS](https://github.com/exceljs/exceljs) workflows. It reads, edits and creates a subset of formatted XLSX reports in memory. The package is private in `package.json` to prevent accidental publication. See [release readiness](https://github.com/TheGU/excelts/blob/main/docs/RELEASE-READINESS.md) for the current pilot scope and outstanding checks.
 
 ## Try it locally
 
@@ -24,7 +24,7 @@ await book.xlsx.writeFile('users.xlsx');
 
 Named imports (`import { Workbook } from 'excelts'`) and modern Node `require('excelts')` use the same build. Use `await book.xlsx.writeBuffer()` for a Node Buffer or browser Uint8Array. The portable return type is Uint8Array. Node Buffer slices share storage. Use `Uint8Array.from(bytes)` for an independent copy.
 
-The [runtime inventory](docs/RUNTIME-GAPS.md) covers APIs missing from the ExcelJS declarations. `new ExcelTS.ModelContainer(book.model)` provides XLSX operations on a plain model. The documented `ExcelTS.config.setValue('promise', Constructor)` selects a Promise implementation for public operations across this package instance. Use `Promise` to restore native promises. See [compatibility notes](docs/COMPATIBILITY.md#runtime-exports-and-types).
+The [runtime inventory](https://github.com/TheGU/excelts/blob/main/docs/RUNTIME-GAPS.md) covers APIs missing from the ExcelJS declarations. `new ExcelTS.ModelContainer(book.model)` provides XLSX operations on a plain model. The documented `ExcelTS.config.setValue('promise', Constructor)` selects a Promise implementation for public operations across this package instance. Use `Promise` to restore native promises. See [compatibility notes](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#runtime-exports-and-types).
 
 ## Current scope
 
@@ -36,9 +36,9 @@ The [runtime inventory](docs/RUNTIME-GAPS.md) covers APIs missing from the Excel
 | Sparse data | Arrays with a hole at index zero use one-based indexes. Rows return one-based sparse values. Iteration visits populated entries in coordinate order. Passing `{ includeEmpty: true }` fills gaps.                                                                                                |
 | Output      | Buffered XLSX with shared strings and multiple sheets. Writing requires at least one sheet. XML generation and ZIP compression occupy the calling thread.                                                                                                                                        |
 
-Some ExcelJS workflows remain open. See the [feature inventory](docs/FEATURES.md). The packed browser bundle passed local VM and Chromium smoke tests. Other browsers remain untested. The built-in file adapter targets Node. Reader behavior can differ for control characters encoded with OOXML escapes.
+Some ExcelJS workflows remain open. See the [feature inventory](https://github.com/TheGU/excelts/blob/main/docs/FEATURES.md). The packed browser bundle passed local VM and Chromium smoke tests. Other browsers remain untested. The built-in file adapter targets Node. Reader behavior can differ for control characters encoded with OOXML escapes.
 
-See the [compatibility matrix](docs/COMPATIBILITY.md) for examples, differences from ExcelJS 4.4.0 and reproducible checks. [Benchmarks](docs/BENCHMARKS.md) cover both dense and sparse exports.
+See the [compatibility matrix](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md) for examples, differences from ExcelJS 4.4.0 and reproducible checks. [Benchmarks](https://github.com/TheGU/excelts/blob/main/docs/BENCHMARKS.md) cover both dense and sparse exports.
 
 ## Read and edit a workbook
 
@@ -49,11 +49,11 @@ imported.getWorksheet('Users').getCell('B2').value = 'Johanna';
 await imported.xlsx.writeFile('edited.xlsx');
 ```
 
-`xlsx.load(bytes, options)` accepts a Uint8Array, Node Buffer or ArrayBuffer. `xlsx.read(source, options)` consumes an async iterable of byte chunks. `xlsx.write(destination)` ends a Node writable and waits for completion. These methods buffer the entire file. Use `{ ignoreNodes: ['dataValidations', 'sheetViews'] }` to [skip worksheet sections](docs/READER.md#selective-worksheet-import) on every sheet. Read options accept an AbortSignal as `signal` and positive integer `limits`. A failed read leaves the previous workbook intact. Parse errors expose `XlsxReadError.code` and the exceeded `limit` when applicable.
+`xlsx.load(bytes, options)` accepts a Uint8Array, Node Buffer or ArrayBuffer. `xlsx.read(source, options)` consumes an async iterable of byte chunks. `xlsx.write(destination)` ends a Node writable and waits for completion. These methods buffer the entire file. Use `{ ignoreNodes: ['dataValidations', 'sheetViews'] }` to [skip worksheet sections](https://github.com/TheGU/excelts/blob/main/docs/READER.md#selective-worksheet-import) on every sheet. Read options accept an AbortSignal as `signal` and positive integer `limits`. A failed read leaves the previous workbook intact. Parse errors expose `XlsxReadError.code` and the exceeded `limit` when applicable.
 
-The buffered methods `writeBuffer(options)`, `writeFile(path, options)` and `write(destination, options)` accept the same [write options](docs/COMPATIBILITY.md#xlsx-write-options). For example, `await workbook.xlsx.writeBuffer({ useSharedStrings: false, zip: { compression: 'STORE' } })` writes inline text without compression.
+The buffered methods `writeBuffer(options)`, `writeFile(path, options)` and `write(destination, options)` accept the same [write options](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#xlsx-write-options). For example, `await workbook.xlsx.writeBuffer({ useSharedStrings: false, zip: { compression: 'STORE' } })` writes inline text without compression.
 
-**Keep the original file.** Export rebuilds supported workbook data. Custom document properties, theme extensions, unsupported print settings and unsupported formatting can be lost. Unsupported relationships and features such as non-picture drawings or what-if data tables can prevent import. See [limits and preservation](docs/READER.md) before processing external workbooks.
+**Keep the original file.** Export rebuilds supported workbook data. Custom document properties, theme extensions, unsupported print settings and unsupported formatting can be lost. Unsupported relationships and features such as non-picture drawings or what-if data tables can prevent import. See [limits and preservation](https://github.com/TheGU/excelts/blob/main/docs/READER.md) before processing external workbooks.
 
 ## Write a large XLSX file on Node
 
@@ -70,7 +70,7 @@ try {
 }
 ```
 
-A row commit releases rows through that number. Finish edits before committing. Row XML spills to private temporary storage and can block on disk writes. Workbook commit sends the ZIP to the file or writable stream. Omit both destinations to collect bytes with `writer.stream.read()`. Styles and shared strings default off. See the [streaming lifecycle and limits](docs/STREAMING.md) and [measurements](docs/BENCHMARKS.md).
+A row commit releases rows through that number. Finish edits before committing. Row XML spills to private temporary storage and can block on disk writes. Workbook commit sends the ZIP to the file or writable stream. Omit both destinations to collect bytes with `writer.stream.read()`. Styles and shared strings default off. See the [streaming lifecycle and limits](https://github.com/TheGU/excelts/blob/main/docs/STREAMING.md) and [measurements](https://github.com/TheGU/excelts/blob/main/docs/BENCHMARKS.md).
 
 ## Read XLSX rows on Node
 
@@ -83,7 +83,7 @@ for await (const sheet of reader) {
 }
 ```
 
-A filename or async byte stream is staged on private temporary storage before the first sheet. Consume each sheet once before moving to the next. By default the reader caches shared strings and ignores styles. Set `styles: 'cache'` for date conversion. The [input limits](docs/READER.md) also apply here. Rows can arrive before the worksheet checksum or later records have been verified. See [events, cleanup and limits](docs/STREAMING.md#reader).
+A filename or async byte stream is staged on private temporary storage before the first sheet. Consume each sheet once before moving to the next. By default the reader caches shared strings and ignores styles. Set `styles: 'cache'` for date conversion. The [input limits](https://github.com/TheGU/excelts/blob/main/docs/READER.md) also apply here. Rows can arrive before the worksheet checksum or later records have been verified. See [events, cleanup and limits](https://github.com/TheGU/excelts/blob/main/docs/STREAMING.md#reader).
 
 ## CSV files and streams
 
@@ -104,11 +104,11 @@ await data.csv.writeFile('output.csv', {
 
 `csv.writeBuffer` returns UTF-8 bytes. `csv.write` ends a Node writable. Export buffers the result. Spreadsheet applications may interpret formula-like CSV fields when opening a file. For ExcelJS compatibility, output preserves those strings by default. `escapeFormulas: true` prefixes an apostrophe to strings beginning with equals, plus, minus, at sign, tab or carriage return. Test the resulting file in the intended application when handling untrusted data.
 
-Use `formatterOptions: { headers: true, transform: ([id, name]) => ({ id, name }) }` to export named columns. An explicit header list selects and reorders object fields. A transform can return null to skip a row. See [CSV compatibility](docs/COMPATIBILITY.md#csv).
+Use `formatterOptions: { headers: true, transform: ([id, name]) => ({ id, name }) }` to export named columns. An explicit header list selects and reorders object fields. A transform can return null to skip a row. See [CSV compatibility](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#csv).
 
 ## Formatted reports
 
-The [orders example](examples/report.mjs) uses a merged title, custom row heights, a frozen header, dates, currency, cached totals and a link. After building, generate it from the repository root with the following command.
+The [orders example](https://github.com/TheGU/excelts/blob/main/examples/report.mjs) uses a merged title, custom row heights, a frozen header, dates, currency, cached totals and a link. After building, generate it from the repository root with the following command.
 
 ```sh
 node --input-type=module -e "import {orderReport} from './examples/report.mjs'; await orderReport().xlsx.writeFile('orders.xlsx')"
@@ -126,20 +126,20 @@ sheet.getCell('D2').value = { text: 'Project', hyperlink: 'https://github.com/Th
 ```
 
 - Use `workbook.definedNames.getMatrix('Totals').findCell('Orders!C3')` to look up a named address without creating it. Use `getCell` on the matrix to add the address.
-- Use `copy.model = workbook.model` to [transfer an in-memory workbook](docs/COMPATIBILITY.md#worksheet-and-workbook-models). Embed file-based pictures as bytes first. Use trusted records and reacquire worksheet handles after replacement.
-- Use worksheet methods for visible XLSX merges. [Direct cell links](docs/COMPATIBILITY.md#cell-and-row-lifecycle) share the value in memory and can keep separate styles.
-- Copy a sparse row with `sheet.getRow(5).model = sheet.getRow(2).model`. [Cell and row models](docs/COMPATIBILITY.md#cell-and-row-models) are detached snapshots. Unmerge affected rows before replacing them.
-- Use `const area = sheet.dimensions` to get an [editable range snapshot](docs/COMPATIBILITY.md#editable-dimensions). Calling `area.expandToAddress('F12')` changes only that snapshot.
-- Assign complete style objects or replace individual properties. Stored styles are immutable. Supported options include fonts, borders, patterns, gradients, alignment, number formats and cell protection flags. Standalone [workbook themes](docs/READER.md#workbook-themes) survive edits. Use `workbook.clearThemes()` to remove the theme. Custom palettes can be lost. See [style coverage](docs/COMPATIBILITY.md#extended-styles).
+- Use `copy.model = workbook.model` to [transfer an in-memory workbook](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#worksheet-and-workbook-models). Embed file-based pictures as bytes first. Use trusted records and reacquire worksheet handles after replacement.
+- Use worksheet methods for visible XLSX merges. [Direct cell links](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#cell-and-row-lifecycle) share the value in memory and can keep separate styles.
+- Copy a sparse row with `sheet.getRow(5).model = sheet.getRow(2).model`. [Cell and row models](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#cell-and-row-models) are detached snapshots. Unmerge affected rows before replacing them.
+- Use `const area = sheet.dimensions` to get an [editable range snapshot](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#editable-dimensions). Calling `area.expandToAddress('F12')` changes only that snapshot.
+- Assign complete style objects or replace individual properties. Stored styles are immutable. Supported options include fonts, borders, patterns, gradients, alignment, number formats and cell protection flags. Standalone [workbook themes](https://github.com/TheGU/excelts/blob/main/docs/READER.md#workbook-themes) survive edits. Use `workbook.clearThemes()` to remove the theme. Custom palettes can be lost. See [style coverage](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#extended-styles).
 - Dates use the UTC instant. Set `book.properties.date1904 = true` for a 1904 workbook. In the 1900 system, February 28 maps to 59 and March 1 maps to 61. Use a numeric value of 60 with a date format for Excel’s fictitious leap day.
 - Only use trusted input in formula objects. Omit the leading equals sign. ExcelTS writes an optional cached result and requests recalculation on open by default. Set `book.calcProperties.fullCalcOnLoad = false` to disable the request. It does not evaluate formulas or update the cache when inputs change. Readers without calculation support depend on that cache.
 - `fillFormula` accepts a row-major list, a matrix or a callback receiving one-based worksheet coordinates. Shared followers translate A1 references. Array followers hold ordinary cached values. Filling a range allocates cells throughout it.
 - Explicit hyperlinks accept HTTP, HTTPS, mailto and workbook cell or range targets such as `#'Sales 2025'!A1`. Use two apostrophes for a literal apostrophe in a quoted sheet name. A plain string never creates a formula or a hyperlink.
-- `insertRow`, `insertRows`, `duplicateRow`, `spliceRows`, `spliceColumns` and `row.splice` use one-based positions. Use `i` to inherit the preceding row's style or `o` to copy the original row's style on insertion. Append `+` to include formatted blanks. Review [reference movement and restrictions](docs/COMPATIBILITY.md#grid-editing) before editing.
-- Use `sheet.addConditionalFormatting({ref: 'C2:C100', rules: [{type: 'cellIs', operator: 'lessThan', formulae: [0], style: {font: {color: {argb: 'FFCC0000'}}}}]})` to highlight negative values. See [supported rules](docs/COMPATIBILITY.md#conditional-formatting).
-- Use `await sheet.protect(password, {sort: true})` to restrict editing and `sheet.unprotect()` to remove the restriction. Passwords require Web Crypto. [Worksheet protection](docs/COMPATIBILITY.md#worksheet-protection) leaves the file readable.
-- Register a picture with `const id = workbook.addImage({ extension: 'png', buffer: bytes })`, then use `sheet.addImage(id, 'A1:C5')` or `sheet.addBackgroundImage(id)`. See [image sources and placement](docs/COMPATIBILITY.md#images).
-- Set `cell.note = 'Check source'` or assign a [rich note](docs/COMPATIBILITY.md#cell-notes). Set it to undefined to remove the note.
+- `insertRow`, `insertRows`, `duplicateRow`, `spliceRows`, `spliceColumns` and `row.splice` use one-based positions. Use `i` to inherit the preceding row's style or `o` to copy the original row's style on insertion. Append `+` to include formatted blanks. Review [reference movement and restrictions](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#grid-editing) before editing.
+- Use `sheet.addConditionalFormatting({ref: 'C2:C100', rules: [{type: 'cellIs', operator: 'lessThan', formulae: [0], style: {font: {color: {argb: 'FFCC0000'}}}}]})` to highlight negative values. See [supported rules](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#conditional-formatting).
+- Use `await sheet.protect(password, {sort: true})` to restrict editing and `sheet.unprotect()` to remove the restriction. Passwords require Web Crypto. [Worksheet protection](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#worksheet-protection) leaves the file readable.
+- Register a picture with `const id = workbook.addImage({ extension: 'png', buffer: bytes })`, then use `sheet.addImage(id, 'A1:C5')` or `sheet.addBackgroundImage(id)`. See [image sources and placement](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#images).
+- Set `cell.note = 'Check source'` or assign a [rich note](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#cell-notes). Set it to undefined to remove the note.
 - Merge with `sheet.mergeCells('A1:C1')`. The top-left cell owns the value and style. Use `sheet.mergeCellsWithoutStyle('A1', 'C1')` to keep independent cell formatting until unmerge. Merges that would discard data or formatting are rejected. Use `sheet.unMergeCells('A1')` before replacing a merged row.
 
 ## Names and validation
@@ -172,7 +172,7 @@ sales.addRow(['Ink', 4]);
 sales.commit();
 ```
 
-Table edits use zero-based row and column indices. Creation and commit overwrite destination cells. See [table behavior and limits](docs/COMPATIBILITY.md#tables).
+Table edits use zero-based row and column indices. Creation and commit overwrite destination cells. See [table behavior and limits](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#tables).
 
 ## Display and print settings
 
@@ -187,7 +187,7 @@ sheet.headerFooter.oddFooter = '&RPage &P of &N';
 
 ## Contributing and resuming
 
-Start with [AGENTS.md](AGENTS.md), [current handoff](docs/HANDOFF.md), [roadmap](docs/ROADMAP.md) and [architecture decisions](docs/ARCHITECTURE.md). The project uses the MIT license. ExcelJS 4.4.0 serves as an external reference.
+Start with [AGENTS.md](https://github.com/TheGU/excelts/blob/main/AGENTS.md), [current handoff](https://github.com/TheGU/excelts/blob/main/docs/HANDOFF.md), [roadmap](https://github.com/TheGU/excelts/blob/main/docs/ROADMAP.md) and [architecture decisions](https://github.com/TheGU/excelts/blob/main/docs/ARCHITECTURE.md). The project uses the MIT license. ExcelJS 4.4.0 serves as an external reference.
 
 ## Local verification
 
@@ -214,6 +214,8 @@ CHECK_INVENTORY=1 node test/runtime-inventory.mjs "$reference"
 CHECK_INVENTORY=1 node test/workflow-inventory.mjs "$reference"
 ```
 
+`npm run check:package` verifies that the offline npm dry run contains exactly the expected sources, JavaScript, declarations, source maps and package metadata. It runs in `verify:local`. If obsolete compiler output is detected, move the previous `dist` directory aside and rebuild.
+
 For an optional independent drawing check, install Pillow 13.0.0 in the same virtual environment and run `python3 test/image-readback.py` offline.
 
 With esbuild on PATH and the npm cache populated, `sh test/packed.sh` installs the tarball offline and verifies a TypeScript consumer, Node and the browser bundle in a VM. Pass additional Node executable paths as arguments. For an optional real browser test, install Python Playwright separately and set the path to a local Chromium executable.
@@ -221,6 +223,8 @@ With esbuild on PATH and the npm cache populated, `sh test/packed.sh` installs t
 ```sh
 EXCELTS_CHROMIUM=/usr/bin/chromium sh test/packed.sh
 ```
+
+Set `EXCELTS_PACK_OUT` to a new local filename ending in `.tgz` when running `test/packed.sh` to retain the tested archive for an isolated migration pilot. A file at that path is never overwritten.
 
 For dependency changes, a local Trivy installation with a previously downloaded vulnerability database can scan the lockfile. Refresh the database when online before relying on the result for a release.
 

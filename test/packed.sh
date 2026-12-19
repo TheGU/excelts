@@ -5,7 +5,8 @@ root=$PWD
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 npm run build
-archive=$(npm pack --silent --ignore-scripts --pack-destination "$work")
+npm pack --offline --json --ignore-scripts --pack-destination "$work" >"$work/manifest.json"
+archive=$(node test/package-contents.mjs "$work/manifest.json")
 cp test/types.ts "$work/consumer.mts"
 cd "$work"
 npm install --ignore-scripts --no-audit --no-fund --offline "./$archive"
@@ -145,4 +146,16 @@ JS
 if [ -n "${EXCELTS_CHROMIUM:-}" ]; then
   cp "$root/test/browser.html" .
   python3 "$root/test/browser.py"
+fi
+
+# Optional local pilot. Preserve only the exact tarball that passed the checks.
+if [ -n "${EXCELTS_PACK_OUT:-}" ]; then
+  node --input-type=module - "$archive" "$EXCELTS_PACK_OUT" "$root" <<'JS'
+import {copyFileSync, constants} from 'node:fs';
+import {resolve} from 'node:path';
+const [, , archive, path, root]=process.argv;
+const target=resolve(root,path);
+copyFileSync(archive,target,constants.COPYFILE_EXCL);
+console.log('Saved verified local package',target);
+JS
 fi

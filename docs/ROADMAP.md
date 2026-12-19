@@ -57,4 +57,4 @@ Start with the [reader design and acceptance checks](READER.md).
 
 ## Release readiness
 
-Before any npm release, confirm package naming and ownership, license and attribution, supported runtimes, security reporting, maintainer responsibilities, changelog, versioning and rollback procedure. Verify the packed artifact, CI, provenance and publishing permissions. Require explicit owner approval to remove the publish guard and release. Reserve 1.0 for a documented compatibility target validated by adopters.
+See the [current release checklist and local pilot instructions](RELEASE-READINESS.md). Before any npm release, confirm package naming and ownership, license and attribution, supported runtimes, security reporting, maintainer responsibilities, changelog, versioning and rollback procedure. Verify the packed artifact, CI, provenance and publishing permissions. Require explicit owner approval to remove the publish guard and release. Reserve 1.0 for a documented compatibility target validated by adopters.
