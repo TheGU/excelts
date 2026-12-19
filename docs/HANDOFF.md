@@ -8,6 +8,8 @@ Mirror the complete ExcelJS 4.4.0 public feature set and declarations. See the [
 
 ## Last verified checkpoint
 
+- [TypeScript migration fixtures](COMPATIBILITY.md#typescript-migration-fixtures) caught 15 default import namespace errors. The public entry now exports the same module namespace for default and named consumers. Four unchanged fixtures compiled against both declarations using TypeScript 5.9.3 with library checking and against the installed tarball using 7.0.2. Run `node test/consumer-compatibility.mjs "$prefix" "$compiler"`. The isolated `node test/promise-provider.mjs "$prefix"` check also passed with Bluebird 3.4.7. Updated packed artifact contains 498 files with the extra public API module. Keep the artifact private.
+
 - [Release readiness](RELEASE-READINESS.md) now includes a local pilot workflow. The new pack check first rejected all four obsolete compiler files. After a clean rebuild it verified exactly 493 files and the packed runtime matrix passed. Reproduce with EXCELTS_PACK_OUT set to an unused filename. This environment used a writable npm cache for offline dry runs. No dependencies changed. npm audit --omit=dev reported zero known production vulnerabilities on 2026-12-19. Trivy and its local database were unavailable.
 
 - [Internal workbook links](COMPATIBILITY.md#internal-workbook-links) passed local, ExcelJS, openpyxl, streaming and packaged runtime checks. Cell links preserve tooltips ExcelJS drops during import. The subsequent clean package verification covers the new XML code.
@@ -81,4 +83,4 @@ Mirror the complete ExcelJS 4.4.0 public feature set and declarations. See the [
 
 ## Resume here
 
-Next test consumer type compatibility by compiling the same TypeScript source against isolated ExcelJS 4.4.0 and the packed ExcelTS declarations. Lead owns test/consumer-compatibility.mjs, its fixtures, public exports and the report. First probe a default import used as a type namespace, then cover legacy import forms, workbook and sheet types, sparse rows, CSV and streaming examples. Check the published name inventory and full matrix after fixes. The runtime scan still lists raw XLSX part helpers, worksheet writer stream and WorkbookWriter.addMedia. Keep publishing disabled and Actions manual.
+Next address runtime WorkbookWriter.addMedia in src/stream/writer.ts and test/stream-writer.test.mjs. Lead owns staging, public comparisons, type and package checks. Probe the upstream method with a small synthetic image, verify placement and media bytes, prevent duplicate parts, and test failure cleanup. Then review raw worksheet writer stream and XLSX helper APIs in RUNTIME-GAPS.md. Keep the full migration checklist and real adopter tests open. Keep npm private and Actions manual.

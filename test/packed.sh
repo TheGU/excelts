@@ -8,9 +8,12 @@ npm run build
 npm pack --offline --json --ignore-scripts --pack-destination "$work" >"$work/manifest.json"
 archive=$(node test/package-contents.mjs "$work/manifest.json")
 cp test/types.ts "$work/consumer.mts"
+for fixture in test/consumers/*.mts test/consumers/*.cts; do
+  sed "s/'exceljs'/'excelts'/g" "$fixture" >"$work/${fixture##*/}"
+done
 cd "$work"
 npm install --ignore-scripts --no-audit --no-fund --offline "./$archive"
-"$root/node_modules/.bin/tsc" --strict --target es2022 --module nodenext --noEmit consumer.mts
+"$root/node_modules/.bin/tsc" --strict --target es2022 --module nodenext --noEmit ./*.mts ./*.cts
 cat > smoke.mjs <<'JS'
 import { strict as assert } from 'node:assert';
 import { createRequire } from 'node:module';

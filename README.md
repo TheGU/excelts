@@ -22,7 +22,7 @@ sheet.getCell('B3').value = 'Lin Chen';
 await book.xlsx.writeFile('users.xlsx');
 ```
 
-Named imports (`import { Workbook } from 'excelts'`) and modern Node `require('excelts')` use the same build. Use `await book.xlsx.writeBuffer()` for a Node Buffer or browser Uint8Array. The portable return type is Uint8Array. Node Buffer slices share storage. Use `Uint8Array.from(bytes)` for an independent copy.
+The default import works as a type namespace in TypeScript, including `ExcelTS.Workbook`, `ExcelTS.Worksheet` and `ExcelTS.CellValue`. Named imports (`import { Workbook } from 'excelts'`) and modern Node `require('excelts')` use the same build. Use `await book.xlsx.writeBuffer()` for a Node Buffer or browser Uint8Array. The portable return type is Uint8Array. Node Buffer slices share storage. Use `Uint8Array.from(bytes)` for an independent copy.
 
 The [runtime inventory](https://github.com/TheGU/excelts/blob/main/docs/RUNTIME-GAPS.md) covers APIs missing from the ExcelJS declarations. `new ExcelTS.ModelContainer(book.model)` provides XLSX operations on a plain model. The documented `ExcelTS.config.setValue('promise', Constructor)` selects a Promise implementation for public operations across this package instance. Use `Promise` to restore native promises. See [compatibility notes](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#runtime-exports-and-types).
 
@@ -215,6 +215,8 @@ CHECK_INVENTORY=1 node test/workflow-inventory.mjs "$reference"
 ```
 
 `npm run check:package` verifies that the offline npm dry run contains exactly the expected sources, JavaScript, declarations, source maps and package metadata. It runs in `verify:local`. If obsolete compiler output is detected, move the previous `dist` directory aside and rebuild.
+
+To [check TypeScript migrations](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#typescript-migration-fixtures), install TypeScript 5.9.3 in the isolated reference prefix and run `node test/consumer-compatibility.mjs "$reference"`. Pass a second prefix if the compiler is installed separately. With Bluebird available in the isolated prefix, run `node test/promise-provider.mjs "$reference"` to check the optional Promise integration.
 
 For an optional independent drawing check, install Pillow 13.0.0 in the same virtual environment and run `python3 test/image-readback.py` offline.
 

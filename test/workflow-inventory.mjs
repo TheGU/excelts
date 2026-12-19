@@ -55,7 +55,7 @@ function track(titles, files, remaining) {
 }
 track(
   'Installation|Importing|Interface|Create a Workbook',
-  'packed.sh types.ts',
+  'packed.sh types.ts consumer-compatibility.mjs',
   'Private package. Verify final install name before release.',
 );
 track('ES5 Imports|Browserify', '', 'Legacy builds and polyfills are unavailable.');
@@ -218,7 +218,11 @@ track(
   'rows cell-model runtime',
   'Historical notes. Target the 4.4.0 runtime.',
 );
-track('Config', 'runtime', 'Promise subclass tested. Bluebird remains unverified.');
+track(
+  'Config',
+  'runtime promise-provider.mjs',
+  'Promise subclass and Bluebird tested. The reference Node build omits config.',
+);
 track('Known Issues', 'grid-editing packed.sh', 'Follow issues specific to the source release.');
 
 const records = [];

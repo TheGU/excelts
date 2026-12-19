@@ -1,0 +1,43 @@
+import {
+  Workbook,
+  ValueType,
+  stream,
+  type CellValue,
+  type Worksheet,
+  type RowValues,
+  type WorksheetState,
+} from 'exceljs';
+const workbook = new Workbook();
+workbook.creator = 'Reports';
+const sheet: Worksheet = workbook.addWorksheet('Orders');
+const state: WorksheetState = 'visible';
+sheet.state = state;
+const sparse: RowValues = [];
+sparse[4] = 'Item';
+sheet.addRow(sparse);
+sheet.addRows([
+  [1, false],
+  [2, true],
+]);
+sheet.spliceRows(2, 1, ['Note']);
+sheet.getColumn('A').numFmt = '0.00';
+const values: CellValue[] = [
+  new Date(),
+  { formula: 'A2*2', result: 2 },
+  { text: 'Report', hyperlink: 'https://example.org' },
+];
+sheet.addRow(values);
+sheet.getCell('D1').font = { name: 'Arial', bold: true };
+sheet.getCell('D1').alignment = { horizontal: 'center', wrapText: true };
+sheet.mergeCells('A6:C6');
+sheet.unMergeCells('A6:C6');
+sheet.eachRow({ includeEmpty: true }, (row, n) => {
+  row.eachCell((cell, col) => {
+    if (cell.type === ValueType.String) void [cell.text, n, col];
+  });
+});
+const options: stream.xlsx.WorkbookStreamReaderOptions = {
+  sharedStrings: 'cache',
+  entries: 'emit',
+};
+await new stream.xlsx.WorkbookReader('data.xlsx', options).read();
