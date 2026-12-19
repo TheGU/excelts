@@ -450,3 +450,5 @@ if (runtimeTable) {
   runtimeTable.store();
   void runtimeTable.getFormula(runtimeTable.getColumn(1));
 }
+
+sheet.getCell('D4').value = { text: 'Sheet2', hyperlink: "#'Sheet2'!A1", tooltip: 'Details' };

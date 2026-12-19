@@ -4,7 +4,7 @@
 
 ## Preservation and errors
 
-The importer follows content-type declarations and internal package relationships. It supports transitional XLSX, shared and inline strings, rich-text runs, Excel error values, the documented scalar and formatted report subset, ordinary, shared and array formulas with optional caches, and inert external hyperlinks. Re-export reconstructs these features. Always save to a new file.
+The importer follows content-type declarations and internal package relationships. It supports transitional XLSX, shared and inline strings, rich-text runs, Excel error values, the documented scalar and formatted report subset, ordinary, shared and array formulas with optional caches, and inert external and [internal A1 hyperlinks](COMPATIBILITY.md#internal-workbook-links). Re-export reconstructs these features. Always save to a new file.
 
 - Unknown workbook or worksheet sections, unrecognized relationship types, external data, macros identified by content type, protected workbooks, what-if data tables, non-picture drawings and many other features can produce `UNSUPPORTED`. Ambiguous or missing parts and invalid values reject the load.
 - Some producer metadata is accepted but discarded. Examples include custom document properties, theme extensions, additional workbook and sheet view details, unsupported print settings, calculation settings beyond fullCalcOnLoad, extensions, unreferenced parts and unsupported style attributes. There is no byte-preservation guarantee.

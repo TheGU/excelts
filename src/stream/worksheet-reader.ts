@@ -1,3 +1,4 @@
+import { internalLink } from '../core/hyperlink.js';
 import { adapt } from '../promise.js';
 import type { Workbook } from '../workbook.js';
 import { Worksheet, type WorksheetState } from '../core/worksheet.js';
@@ -5,7 +6,7 @@ import { Range } from '../core/dimensions.js';
 import { parseAddress } from '../core/address.js';
 import type { CellStyle } from '../core/style.js';
 import type { Row } from '../core/row.js';
-import { spreadsheet } from '../xlsx/xml.js';
+import { spreadsheet, decodeText } from '../xlsx/xml.js';
 import { Budget, invalid, type XlsxReadLimits } from '../xlsx/reader/budget.js';
 import type { SharedString } from '../xlsx/reader/values.js';
 import { rowDecoder } from '../xlsx/reader/sheet.js';
@@ -27,7 +28,7 @@ export interface WorksheetReaderOptions {
   entry: AsyncIterable<Uint8Array>;
   options: WorkbookStreamReaderOptions;
 }
-type SheetLink = { ref: string; rId: string };
+type SheetLink = { ref: string; rId?: string; location?: string };
 type Event = { eventType: 'row'; value: Row } | { eventType: 'hyperlink'; value: SheetLink };
 type SheetEvents = { row: Row; hyperlink: SheetLink; finished: void; error: unknown };
 type Context = {
@@ -163,9 +164,15 @@ export class WorksheetReader extends Worksheet {
         ) {
           budget.take('maxRelationships');
           const ref = node.attrs.ref ?? invalid(),
-            rId = node.attrs['r:id'] ?? invalid();
+            rId = node.attrs['r:id'];
           parseAddress(ref);
-          const value = { ref, rId };
+          const value: SheetLink = { ref };
+          if (rId) value.rId = rId;
+          if (node.attrs.location !== undefined) {
+            value.location = decodeText(node.attrs.location);
+            internalLink(value.location);
+          }
+          if (!rId && !value.location) invalid();
           if (options.hyperlinks === 'emit') emit({ eventType: 'hyperlink', value });
           else this.#links[ref] = value;
         }

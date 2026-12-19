@@ -1,3 +1,4 @@
+import { internalLink } from './hyperlink.js';
 import { Range } from './range.js';
 import { ErrorValue, ValueType } from './enums.js';
 import { copyStyle, type Font } from './style.js';
@@ -137,7 +138,8 @@ export function snapshotValue(value: CellValue): CellValue {
     checkText(text);
     checkText(hyperlink);
     if (tooltip !== undefined) checkText(tooltip);
-    if (!/^(?:https?:\/\/|mailto:)[^\s\p{Cc}]+$/iu.test(hyperlink) || !URL.canParse(hyperlink))
+    if (hyperlink.startsWith('#')) internalLink(hyperlink);
+    else if (!/^(?:https?:\/\/|mailto:)[^\s\p{Cc}]+$/iu.test(hyperlink) || !URL.canParse(hyperlink))
       throw new TypeError('Expected an HTTP, HTTPS or mailto link');
     return Object.freeze(
       tooltip === undefined ? { text, hyperlink } : { text, hyperlink, tooltip },

@@ -203,7 +203,11 @@ track(
 );
 track('Merge Cell', 'merges lifecycle', 'Detached handle behavior.');
 track('Date Value', 'dates', 'Calendar boundaries and date formatting.');
-track('Hyperlink Value', 'expressions', 'Internal links and additional URI schemes.');
+track(
+  'Hyperlink Value',
+  'expressions internal-links compare.mjs',
+  'Named destinations and additional URI schemes. ExcelJS drops tooltips on read.',
+);
 track(
   'Formula Value|Shared Formula|Formula Type|Array Formula',
   'expressions shared-formulas translate',

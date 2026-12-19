@@ -45,7 +45,10 @@ function cellXml(
     } else if ('hyperlink' in value) {
       const id = `rId${relationships.length + 1}`;
       const tip = value.tooltip === undefined ? '' : ` tooltip="${escapeAttribute(value.tooltip)}"`;
-      links.push(`<hyperlink ref="${address}" r:id="${id}"${tip}/>`);
+      const location = value.hyperlink.startsWith('#')
+        ? ` location="${escapeAttribute(value.hyperlink)}"`
+        : '';
+      links.push(`<hyperlink ref="${address}" r:id="${id}"${location}${tip}/>`);
       // Relationship targets are URIs, not OOXML strings.
       const target = value.hyperlink
         .replaceAll('&', '&amp;')

@@ -1,3 +1,4 @@
+import { internalLink } from '../../core/hyperlink.js';
 import { readDrawing, imageRef } from '../drawing.js';
 import { readNotes } from '../notes.js';
 import { readTable } from '../table.js';
@@ -272,14 +273,19 @@ export function readSheet(pkg: Package, path: string, sheet: Worksheet, context:
   if (links && !skipData)
     for (const { attrs } of children(links, 'hyperlink')) {
       const ref = attrs.ref ?? invalid();
-      const rel = rels.get(attrs['r:id'] ?? invalid('UNSUPPORTED'));
-      if (!rel || rel.kind !== 'hyperlink' || attrs.location) invalid('UNSUPPORTED');
+      const id = attrs['r:id'];
+      const rel = id === undefined ? undefined : rels.get(id);
+      if (id !== undefined && rel?.kind !== 'hyperlink') invalid('PACKAGE');
+      const location =
+        attrs.location === undefined ? undefined : internalLink(decodeText(attrs.location));
+      if (location && rel && location !== rel.target) invalid('UNSUPPORTED');
+      const hyperlink = rel?.target ?? location ?? invalid('PACKAGE');
       const cell = sheet.getCell(ref);
       const text = cell.value;
       if (typeof text !== 'string') invalid('UNSUPPORTED');
       cell.value = {
         text,
-        hyperlink: rel.target,
+        hyperlink,
         ...(attrs.tooltip !== undefined && { tooltip: decodeText(attrs.tooltip) }),
       };
     }

@@ -1,12 +1,14 @@
 # Session handoff
 
-Updated 2026-12-18. M0 through M3 implemented. Active milestone [M4, broader compatibility](ROADMAP.md#m4--scale-and-broader-compatibility). Read [AGENTS.md](../AGENTS.md). Keep routine checks local, Actions manual and publishing disabled.
+Updated 2026-12-19. M0 through M3 implemented. Active milestone [M4, broader compatibility](ROADMAP.md#m4--scale-and-broader-compatibility). Read [AGENTS.md](../AGENTS.md). Keep routine checks local, Actions manual and publishing disabled.
 
 ## Objective and evidence
 
 Mirror the complete ExcelJS 4.4.0 public feature set and declarations. See the [workflow inventory](FEATURES.md), [generated gaps](API-GAPS.md) and [tested behaviors](COMPATIBILITY.md). Names are only a starting point. Track unsupported behavior and missing overloads even when a declaration exists. All 132 upstream declaration names and scanned members are present, including common type alias properties. [Node runtime comparison](RUNTIME-GAPS.md) found no missing top-level or streaming namespace exports. Prototype gaps remain.
 
 ## Last verified checkpoint
+
+- [Internal workbook links](COMPATIBILITY.md#internal-workbook-links) passed local, ExcelJS, openpyxl, streaming and packaged runtime checks. Cell links preserve tooltips ExcelJS drops during import. npm pack dry-run revealed four ignored, obsolete dist/xlsx/print-names artifacts from an earlier build. Rebuild and recheck before distributing any tarball.
 
 - [README section inventory](WORKFLOWS.md) tracks 116 headings and 99 fenced blocks from the published reference. `CHECK_INVENTORY=1 node test/workflow-inventory.mjs "$prefix"` checks exact reproduction, classification and linked test files. Evidence links are leads for further work. They do not demonstrate every example.
 
@@ -71,10 +73,10 @@ Mirror the complete ExcelJS 4.4.0 public feature set and declarations. See the [
 - M4 value and grid subset passed. Includes typed errors, rich strings, enum exports, cell accessors, bulk rows, sparse queries and range helpers. See [differences](COMPATIBILITY.md#cell-values-and-sparse-queries).
 
 - M3 adds transactional XLSX loading from bytes, files and async iterables, and buffered writable output. See [limits, dependencies and preservation risks](READER.md). Earlier worker scopes have been integrated and reviewed.
-- Node 24.22.3, npm 11.19.1 and TypeScript 7.0.2. All 230 tests passed with `node --test --test-isolation=none test/*.test.mjs`. `npm --offline run verify:local` passed including openpyxl 3.1.5 input, edit and readback. `node test/compare.mjs "$prefix"` passed against isolated ExcelJS 4.4.0. Reproduce the API report with the instructions in API-GAPS.md.
+- Node 24.22.3, npm 11.19.1 and TypeScript 7.0.2. All 233 tests passed with `node --test --test-isolation=none test/*.test.mjs`. `npm --offline run verify:local` passed including openpyxl 3.1.5 input, edit and readback. `node test/compare.mjs "$prefix"` passed against isolated ExcelJS 4.4.0. Reproduce the API report with the instructions in API-GAPS.md.
 - Packed Node 22.13.0, 24.22.3 and 26.15.0 plus a browser-like VM using esbuild 0.25.12 passed buffered load and export. All three Node versions also passed packed streaming writer and reader checks. Headless Chromium 156.0.8078.79 passed XLSX, CSV, formula, style, data bar and password checks in the offline Playwright 1.62.0 fixture. Desktop Excel is untested. See [setup](../README.md#local-verification).
 - Document XLSX input and output and CSV output are buffered. CSV input parses chunks incrementally. Timeout and cancellation are cooperative. Some metadata and formatting are discarded during re-export. Extra security review, performance measurements, broader browser coverage and adopter data remain open.
 
 ## Resume here
 
-Active work covers the README’s internal hyperlink example. Lead owns src/core/value.ts, the worksheet XML codecs, tests and interoperability. ExcelJS writes a fragment target and location. Validate sheet-qualified A1 references, preserve URI restrictions and check both reference directions plus location-only files, protected input failures and streaming. Update the three reports and run the full local and packed matrix. The runtime scan still lists raw XLSX part helpers, worksheet writer stream and WorkbookWriter.addMedia.
+Next verify package contents from a clean build. Lead owns test/package-contents.mjs, test/packed.sh, package scripts and docs/RELEASE-READINESS.md. First demonstrate failure on the four obsolete compiler outputs, preserve the old generated tree outside the package, then build from scratch. Require the packed file list to match the current TypeScript tree and expected package metadata. Repeat the packed runtime and local checks and record release gates. Keep private true, version 0.0.0 and workflows manual. The runtime scan still lists raw XLSX part helpers, worksheet writer stream and WorkbookWriter.addMedia.

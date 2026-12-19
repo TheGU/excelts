@@ -1253,3 +1253,19 @@ console.log('ExcelJS images, worksheet backgrounds, fractional anchors and links
   assert.deepEqual(runtimeEdits(ExcelTS), runtimeEdits(ExcelJS));
   console.log('ExcelJS named matrix splices, table model, validation, copy and store match');
 }
+
+for (const [Source, Reader] of [
+  [Workbook, ExcelJS.Workbook],
+  [ExcelJS.Workbook, Workbook],
+]) {
+  const book = new Source();
+  const link = { text: 'Sheet2', hyperlink: "#'Sheet2'!A1", tooltip: 'Details' };
+  book.addWorksheet('First').getCell('A1').value = link;
+  book.addWorksheet('Sheet2').addRow([5]);
+  const loaded = await new Reader().xlsx.load(await book.xlsx.writeBuffer());
+  // ExcelJS writes tooltip XML but drops it on its own read path.
+  const expectedLink =
+    Reader === ExcelJS.Workbook ? { text: link.text, hyperlink: link.hyperlink } : link;
+  assert.deepEqual(loaded.getWorksheet(1).getCell('A1').value, expectedLink);
+}
+console.log('ExcelJS README internal hyperlink example matches in both directions');
