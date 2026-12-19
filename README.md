@@ -53,6 +53,8 @@ await imported.xlsx.writeFile('edited.xlsx');
 
 The buffered methods `writeBuffer(options)`, `writeFile(path, options)` and `write(destination, options)` accept the same [write options](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#xlsx-write-options). For example, `await workbook.xlsx.writeBuffer({ useSharedStrings: false, zip: { compression: 'STORE' } })` writes inline text without compression.
 
+The [document properties](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#workbook-properties-and-ownership) include `language`, `contentStatus` and `revision`. A revision such as `42` reads back as a number. Labels such as `"0020"` keep their leading zeros.
+
 **Keep the original file.** Export rebuilds supported workbook data. Custom document properties, theme extensions, unsupported print settings and unsupported formatting can be lost. Unsupported relationships and features such as non-picture drawings or what-if data tables can prevent import. See [limits and preservation](https://github.com/TheGU/excelts/blob/main/docs/READER.md) before processing external workbooks.
 
 For a single uncompressed XML part, `xlsx.parseWorkbook`, `xlsx.parseRels` and `xlsx.parseSharedStrings` accept async byte streams and optional read limits. They require standard OOXML namespaces and return [detached records](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#standalone-xml-parts). Relationship targets are untrusted strings. These helpers do not open links or validate the surrounding package.

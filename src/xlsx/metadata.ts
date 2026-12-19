@@ -9,6 +9,9 @@ export interface DocumentProperties {
   description?: string | undefined;
   keywords?: string | undefined;
   category?: string | undefined;
+  language?: string | undefined;
+  revision?: string | number | Date | undefined;
+  contentStatus?: string | undefined;
   company?: string | undefined;
   manager?: string | undefined;
   created?: Date | undefined;
@@ -31,6 +34,8 @@ const coreFields = [
   ['description', 'dc:description', dc],
   ['keywords', 'cp:keywords', core],
   ['category', 'cp:category', core],
+  ['language', 'dc:language', dc],
+  ['contentStatus', 'cp:contentStatus', core],
 ] as const;
 const dates = [
   ['created', 'dcterms:created', dcterms],
@@ -48,8 +53,27 @@ function field(tag: string, value: string | undefined): string {
     throw new TypeError('Invalid document property');
   return `<${tag}>${escapeText(value)}</${tag}>`;
 }
+// OOXML stores revision as text. ExcelJS reads ordinary revision numbers as
+// integers, while its public model declaration also accepts Date.
+export function copyRevision(value: DocumentProperties['revision']) {
+  if (value === undefined || (typeof value === 'string' && value.isWellFormed())) return value;
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (value instanceof Date && Number.isFinite(value.getTime())) return new Date(value);
+  throw new TypeError('Invalid revision');
+}
+function readRevision(value: string | undefined) {
+  if (value === undefined) return undefined;
+  const number = Number(value);
+  return Number.isSafeInteger(number) && String(number) === value ? number : value;
+}
+
 export function coreXml(props: DocumentProperties): string {
   const entries = coreFields.map(([key, tag]) => field(tag, props[key]));
+  const revision = copyRevision(props.revision);
+  if (revision !== undefined)
+    entries.push(
+      field('cp:revision', revision instanceof Date ? revision.toISOString() : String(revision)),
+    );
   for (const [key, tag, uri] of dates) {
     const date = props[key];
     if (date === undefined) continue;
@@ -89,7 +113,7 @@ export function readMetadata(
     throw new RangeError('Invalid core metadata');
   if (appNode && (appNode.name !== 'Properties' || appNode.uri !== app))
     throw new RangeError('Invalid application metadata');
-  const out: DocumentProperties = {};
+  const out: DocumentProperties = { revision: readRevision(find(coreNode, 'cp:revision', core)) };
   for (const [key, tag, uri] of coreFields) out[key] = find(coreNode, tag, uri);
   for (const [key, tag, uri] of appFields) out[key] = find(appNode, tag, uri);
   for (const [key, tag, uri] of dates) {

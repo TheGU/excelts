@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Workbook, XlsxReadError } from 'excelts';
+import { Workbook, XlsxReadError, ModelContainer, stream } from 'excelts';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 
 const props = {
@@ -11,6 +11,9 @@ const props = {
   description: 'One\nTwo',
   keywords: 'test',
   category: 'Report',
+  language: 'th-TH',
+  revision: 42,
+  contentStatus: 'QA & <Draft>',
   company: 'Company',
   manager: 'Manager',
   created: new Date('2022-01-01T12:00:00Z'),
@@ -61,6 +64,9 @@ test('absent document properties clear previous values and invalid settings reje
   source.addWorksheet();
   await dest.xlsx.load(await source.xlsx.writeBuffer());
   assert.equal(dest.title, undefined);
+  assert.equal(dest.language, undefined);
+  assert.equal(dest.revision, undefined);
+  assert.equal(dest.contentStatus, undefined);
   assert.equal(dest.lastPrinted, undefined);
   for (const view of [{ x: NaN }, { width: -10 }, { activeTab: 1.5 }, { visibility: 'invalid' }]) {
     source.views = [view];
@@ -69,4 +75,66 @@ test('absent document properties clear previous values and invalid settings reje
   source.views = [];
   source.created = new Date(NaN);
   await assert.rejects(source.xlsx.writeBuffer(), RangeError);
+});
+
+test('revision labels preserve significant characters and use safe numeric values only', async () => {
+  for (const revision of [0, 42, '0020', '9007199254740993', 'QA & <draft>', '_x0001_', '']) {
+    const book = sample();
+    book.revision = revision;
+    const model = book.model;
+    assert.equal(model.revision, revision);
+    const copy = await new Workbook().xlsx.load(await new ModelContainer(model).xlsx.writeBuffer());
+    assert.equal(copy.revision, revision);
+    assert.equal(copy.model.language, props.language);
+    assert.equal(copy.model.contentStatus, props.contentStatus);
+  }
+});
+test('date revisions are detached in models and exported as precise UTC text', async () => {
+  const book = sample();
+  const original = new Date('2024-02-29T02:03:04.123Z');
+  book.model = { ...book.model, revision: original };
+  book.model.revision.setTime(0);
+  assert.deepEqual(book.revision, original);
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.equal(copy.revision, original.toISOString());
+  for (const revision of [new Date(NaN), Infinity, {}, false]) {
+    assert.throws(() => {
+      book.model = { ...book.model, revision };
+    });
+    assert.deepEqual(book.revision, original);
+    await assert.rejects(
+      book.xlsx.addCore(
+        {
+          append() {
+            assert.fail('bad metadata written');
+          },
+        },
+        { revision },
+      ),
+      TypeError,
+    );
+  }
+});
+test('streaming and prepared core properties retain language, revision and status', async () => {
+  const writer = Object.assign(new stream.xlsx.WorkbookWriter(), props);
+  writer.addWorksheet('First').addRow(['OK']).commit();
+  await writer.commit();
+  const copy = await new Workbook().xlsx.load(writer.stream.read());
+  assert.equal(copy.language, props.language);
+  assert.equal(copy.revision, props.revision);
+  assert.equal(copy.contentStatus, props.contentStatus);
+  const model = copy.model;
+  copy.xlsx.prepareModel(model, {});
+  let xml;
+  await copy.xlsx.addCore(
+    {
+      append(text) {
+        xml = text;
+      },
+    },
+    model,
+  );
+  assert.match(xml, /<dc:language>th-TH<\/dc:language>/);
+  assert.match(xml, /<cp:revision>42<\/cp:revision>/);
+  assert.match(xml, /QA &amp; &lt;Draft&gt;/);
 });

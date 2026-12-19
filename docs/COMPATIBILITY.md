@@ -31,7 +31,9 @@ ExcelTS preserves zero, false and error text in formula display helpers, and quo
 
 [Ownership tests](../test/ownership.test.mjs) check parent links across row replacement and file loading. A removed sheet handle cannot remove another sheet that reused its ID. Tab names remain unique without regard to case. Renaming a tab does not rewrite formulas. Sheet state can be visible, hidden or veryHidden.
 
-[Metadata tests](../test/metadata.test.mjs) cover creator, last editor, title, subject, description, keywords, category, manager, company, created, modified and last printed. Created and modified default to workbook creation time. Assign both dates explicitly for repeatable bytes across separate workbook instances. Window coordinates use the workbook view fields x, y, width and height. The default recalculation request remains enabled unless explicitly disabled. ExcelJS can omit the attribute for false.
+[Metadata tests](../test/metadata.test.mjs) cover creator, last editor, title, subject, description, keywords, category, language, revision, content status, manager, company, created, modified and last printed. Created and modified default to workbook creation time. Assign both dates explicitly for repeatable bytes across separate workbook instances. Window coordinates use the workbook view fields x, y, width and height. The default recalculation request remains enabled unless explicitly disabled. ExcelJS can omit the attribute for false.
+
+ExcelJS 4.4.0 declares a Date revision on WorkbookModel, writes it as display text and parses revision text with integer conversion. ExcelTS reads canonical safe integers as numbers. It preserves zero, leading zeros, large integer strings and nonnumeric labels without truncating them. Dates stay detached Date instances in memory and export as UTC ISO text. The paired fixture checks a numeric revision, language and escaped content status. [Independent readback](../test/readback.py) verifies all three through openpyxl.
 
 ## Worksheet display and filtering
 
@@ -129,7 +131,7 @@ Model assignment validates a replacement before changing the target. Copying to 
 
 [Model transfers](../test/workbook-model.test.mjs) reconstruct worksheets, sparse rows, names, tables, images, filters, rules and print settings. Worksheet replacement validates a draft before rebuilding children on the original sheet handle. Workbook replacement builds an entirely new graph, so reacquire sheet and cell handles afterwards. The worksheets array is authoritative. The sheets array is an ExcelJS compatibility view. Worksheet output includes both merges and mergeCells to accommodate the ExcelJS getter and setter. Model imports preserve independently styled followers. They do not recreate live style sharing.
 
-Models are in-memory records for trusted application code. They include Date objects and typed arrays and are not a JSON interchange format. Assigning a model cannot start file reads. Replace explicit filename media with embedded bytes or base64 before transferring a workbook. Model-only fields include language, revision and content status. The cross-library fixture covers a report with columns, names, merges, validation, notes, formulas and a frozen view. ExcelJS-specific model details outside those fixtures remain unverified.
+Models are in-memory records for trusted application code. They include Date objects and typed arrays and are not a JSON interchange format. Assigning a model cannot start file reads. Replace explicit filename media with embedded bytes or base64 before transferring a workbook. The cross-library fixture covers a report with columns, names, merges, validation, notes, formulas and a frozen view. ExcelJS-specific model details outside those fixtures remain unverified.
 
 ## Cell and row lifecycle
 

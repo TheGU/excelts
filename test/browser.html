@@ -26,6 +26,9 @@
       .catch((error) => error);
     if (failure.code !== 'ABORTED' || !cancelled || stalled.locked)
       throw new Error('Input cancellation');
+    book.language = 'th-TH';
+    book.revision = '0020';
+    book.contentStatus = 'QA & Draft';
     const sheet = book.addWorksheet('Browser');
     sheet.addRows([
       ['id', 'amount'],
@@ -65,6 +68,12 @@
     )
       throw new Error('Prepared package parts');
     const copy = await new ExcelTS.Workbook().xlsx.load(await book.xlsx.writeBuffer());
+    if (
+      copy.language !== 'th-TH' ||
+      copy.revision !== '0020' ||
+      copy.contentStatus !== 'QA & Draft'
+    )
+      throw new Error('Workbook metadata');
     const loaded = copy.getWorksheet();
     if (loaded.getImages()[0].range.br.col !== 8 || copy.getImage(0).buffer.length !== 68)
       throw new Error('Picture');

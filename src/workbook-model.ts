@@ -14,12 +14,9 @@ import {
   type WorkbookView,
   type CalculationProperties,
 } from './xlsx/workbook-views.js';
-import type { DocumentProperties } from './xlsx/metadata.js';
+import { copyRevision, type DocumentProperties } from './xlsx/metadata.js';
 
 export interface ModelDetails {
-  language?: string;
-  revision?: string | number | Date;
-  contentStatus?: string;
   themes?: Record<string, string>;
 }
 
@@ -42,12 +39,15 @@ const labels = [
   'subject',
   'keywords',
   'category',
+  'language',
+  'contentStatus',
   'description',
   'company',
   'manager',
 ] as const;
 function metadata(source: DocumentProperties): DocumentProperties {
-  const result: DocumentProperties = {};
+  const result: DocumentProperties = { revision: copyRevision(source.revision) };
+  if (typeof result.revision === 'string') checkText(result.revision);
   for (const key of labels) {
     const value = source[key];
     if (value !== undefined) checkText(value);
@@ -85,20 +85,6 @@ export function restoreWorkbook(book: Workbook, input: WorkbookModel) {
   const model = structuredClone(input);
   const fields = metadata(model);
   const details: ModelDetails = {};
-  for (const key of ['language', 'contentStatus'] as const) {
-    const text = model[key];
-    if (text !== undefined) {
-      checkText(text);
-      details[key] = text;
-    }
-  }
-  if (model.revision !== undefined) {
-    const revision = model.revision;
-    if (typeof revision === 'string') checkText(revision);
-    else if (!Number.isFinite(revision instanceof Date ? revision.getTime() : revision))
-      throw new TypeError('Invalid revision');
-    details.revision = revision;
-  }
   if (model.themes !== undefined) details.themes = modelTheme(model.themes);
   const date1904 = model.properties?.date1904 ?? false;
   const fullCalcOnLoad = model.calcProperties?.fullCalcOnLoad ?? true;

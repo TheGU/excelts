@@ -28,6 +28,9 @@ with TemporaryDirectory() as directory:
         csv.writer(stream).writerows(records)
     source = Workbook()
     source.properties.title = "From openpyxl"
+    source.properties.language = "th-TH"
+    source.properties.revision = "42"
+    source.properties.contentStatus = "Waiting & reviewed"
     source.create_sheet("Archive").sheet_state = "hidden"
     source.active.append(["inline 李", False, datetime(2024, 2, 29, 12, 34, 56), "=1+1"])
     source.active.freeze_panes = "B2"
@@ -102,6 +105,7 @@ with TemporaryDirectory() as directory:
             incoming.getWorksheet().getCell('B2').note='Edited note';
             incoming.getWorksheet().getCell('E5').note='Blank cell note';
             incoming.getWorksheet().getCell('E6').note={texts:[{text:'Bold',font:{bold:true}},{text:' normal'}]};
+            if(incoming.language !== 'th-TH' || incoming.revision !== 42 || incoming.contentStatus !== 'Waiting & reviewed') throw new Error('Lost source metadata');
             if(incoming.title !== "From openpyxl") throw new Error("Missing title");
             incoming.getWorksheet('Archive').state = 'veryHidden';
             const archiveTable=incoming.getWorksheet('Archive').getTable('ArchiveList');
@@ -239,6 +243,9 @@ with TemporaryDirectory() as directory:
     assert list(roundtrip.defined_names["Items"].destinations) == [("Sheet", "$A$1:$B$3")]
     assert list(roundtrip.defined_names["TaxRate"].destinations) == [("Sheet", "$G$3")]
     assert roundtrip.properties.title == "From openpyxl"
+    assert roundtrip.properties.language == "th-TH"
+    assert roundtrip.properties.revision == "42"
+    assert roundtrip.properties.contentStatus == "Waiting & reviewed"
     assert roundtrip.properties.creator == "ExcelTS"
     assert roundtrip["Archive"].sheet_state == "veryHidden"
     assert roundtrip.views[0].windowWidth == 12000 and roundtrip.views[0].yWindow == 150

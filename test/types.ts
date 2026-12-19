@@ -492,3 +492,11 @@ void [drawResult, tableResult];
 void book.xlsx.addCore({}, partsModel);
 // @ts-expect-error Preparation uses boolean flags.
 book.xlsx.prepareModel(partsModel, { useStyles: 0 });
+
+book.language = 'th-TH';
+book.revision = 42;
+book.contentStatus = 'Reviewed';
+book.revision = 'r2';
+book.revision = new Date();
+// @ts-expect-error Revision accepts text, a number or a date.
+book.revision = true;

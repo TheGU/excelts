@@ -71,6 +71,9 @@ export class Workbook {
   description: string | undefined;
   keywords: string | undefined;
   category: string | undefined;
+  language: string | undefined;
+  revision: string | number | Date | undefined;
+  contentStatus: string | undefined;
   company: string | undefined = '';
   manager: string | undefined = '';
   created = new Date();
