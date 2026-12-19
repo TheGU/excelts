@@ -90,15 +90,18 @@ export class Workbook {
     return this.#details.themes?.theme1;
   }
   /** @internal */
-  async mediaForExport(): Promise<Media[]> {
+  async mediaForExport(start = 0, signal?: AbortSignal): Promise<Media[]> {
     const result: Media[] = [];
-    for (const [index, image] of this.#images.entries()) {
+    const count = this.#images.length;
+    for (let index = start; index < count; index++) {
+      signal?.throwIfAborted();
+      const image = this.#images[index]!;
       const { extension, base64, filename } = image;
       const buffer =
         (image.buffer instanceof ArrayBuffer ? new Uint8Array(image.buffer) : image.buffer) ??
         (base64 !== undefined
           ? decodeImage(base64, extension)
-          : await collectBytes(fileSource(filename!), new Budget()));
+          : await collectBytes(fileSource(filename!), new Budget(signal ? { signal } : {})));
       if (!buffer.length) throw new RangeError('Empty image source');
       result.push({ type: 'image', name: 'image' + (index + 1), extension, buffer });
     }

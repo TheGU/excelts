@@ -84,12 +84,17 @@ const mapped = await csvBook.csv.writeBuffer({formatterOptions:{headers:true,tra
 assert.equal(new TextDecoder().decode(mapped),'key,value\nid,name\n1,"李, Ada"');
 assert.equal(new TextDecoder().decode(await csvBook.csv.writeBuffer()), 'id,name\n1,"李, Ada"');
 const writer=new ExcelTS.stream.xlsx.WorkbookWriter({useStyles:true});
+const mediaId=writer.addImage({extension:'png',base64:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='});
+await writer.addMedia();
 const log=writer.addWorksheet('Records');
+log.addBackgroundImage(mediaId);
 for (let n=1;n<=900;n++)log.addRow(['User '+n,n]).commit();
 assert.equal(log.findRow(1),undefined);
 await writer.commit();
 const streamed=writer.stream.read();
 const written=await new Workbook().xlsx.load(streamed);
+assert.equal(written.getWorksheet().getBackgroundImageId(),0);
+assert.equal(written.getImage(0).buffer.length,68);
 written.getWorksheet().getCell('C1').value={text:'Jump',hyperlink:"#'Records'!B900"};
 const jump=await new Workbook().xlsx.load(await written.xlsx.writeBuffer());
 assert.equal(jump.getWorksheet().getCell('C1').hyperlink,"#'Records'!B900");

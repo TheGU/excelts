@@ -15,7 +15,9 @@ ExcelJS 4.4.0 exposes the streaming classes on Node. In a local writer probe, co
 
 The Node writer buffers up to 64 KiB of row XML per worksheet before spilling. A single row is serialized as a unit. Use `abort()`, an AbortSignal or asynchronous disposal to abandon output. File destinations can retain partial files on failure. Keep synchronous row commits short enough for your workload. Cancellation cannot interrupt synchronous work. Finish edits before committing. Retained row handles no longer affect serialized data. Set the date system before creating sheets and declare shared formula ranges before committing their masters.
 
-Styles and shared strings are workbook options. Their dictionaries, links, notes, media, shared formula groups and other metadata can still grow with the workbook. Supplying no destination also retains the archive. Supplemental add methods seal the sheets and stage package entries for final output. ZIP comments, STORE and compression levels are supported. Timestamps are fixed, forceLocalTime has no effect and ZIP64 and additional zlib tuning are rejected. See [measured costs](BENCHMARKS.md).
+Use `await writer.addMedia()` to capture the bytes of registered image files before their paths change. This call leaves sheets open and can be repeated after registering more images. Workbook commit automatically stages pending images. Each image ID is packaged once. The promise resolves after staging, with no Archiver handles. Other supplemental part methods seal the worksheet set. ExcelJS returns an array of Archiver handles from addMedia and calling it explicitly before its automatic commit can emit duplicate entries.
+
+Styles and shared strings are workbook options. Their dictionaries, links, notes, media, shared formula groups and other metadata can still grow with the workbook. Supplying no destination also retains the archive. ZIP comments, STORE and compression levels are supported. Timestamps are fixed, forceLocalTime has no effect and ZIP64 and additional zlib tuning are rejected. See [measured costs](BENCHMARKS.md).
 
 ## Reader
 

@@ -3,6 +3,7 @@ import { adapt } from '../promise.js';
 import { createOutput, createSpool } from '#file';
 import { Workbook, type AddWorksheetOptions } from '../workbook.js';
 import type { ByteSink } from '../platform/streams.js';
+import type { Image, Media } from '../core/image.js';
 import type { Row } from '../core/row.js';
 import type { Worksheet } from '../core/worksheet.js';
 import { Range as Dimensions } from '../core/dimensions.js';
@@ -100,6 +101,8 @@ export class WorkbookWriter extends Workbook {
   readonly #cancel = new AbortController();
   #completion: Promise<void> | undefined;
   #parts: Promise<Map<string, Part>> | undefined;
+  readonly #media: Media[] = [];
+  #pendingMedia: Promise<void> = Promise.resolve();
   #done = false;
   #started = false;
   readonly #abort = () => this.abort(this.#signal?.reason);
@@ -118,6 +121,31 @@ export class WorkbookWriter extends Workbook {
   }
   get stream(): ByteSink & { read?: () => Uint8Array; toBuffer?: () => Uint8Array } {
     return this.#output.stream;
+  }
+  override addImage(image: Image): number {
+    this.#cancel.signal.throwIfAborted();
+    if (this.#started) throw new Error('Workbook already finalized');
+    return super.addImage(image);
+  }
+  // Resolve files once, independently of row commits. A later call can append
+  // newly registered images without reopening the earlier paths.
+  #stageMedia(): Promise<void> {
+    return (this.#pendingMedia = this.#pendingMedia.then(async () => {
+      const signal = this.#cancel.signal;
+      signal.throwIfAborted();
+      try {
+        const next = await this.mediaForExport(this.#media.length, signal);
+        signal.throwIfAborted();
+        for (const image of next) this.#media.push(image);
+      } catch (error) {
+        this.abort(error);
+        throw error;
+      }
+    }));
+  }
+  addMedia(): Promise<void> {
+    if (this.#started) return adapt(Promise.reject(new Error('Workbook already finalized')));
+    return adapt(this.#stageMedia());
   }
   override addWorksheet(name?: string, options?: AddWorksheetOptions): Worksheet {
     this.#cancel.signal.throwIfAborted();
@@ -155,6 +183,7 @@ export class WorkbookWriter extends Workbook {
       rows.spool.dispose();
     }
     this.#parts = undefined;
+    this.#media.length = 0;
   }
   abort(reason: unknown = new DOMException('Workbook write aborted', 'AbortError')): void {
     if (this.#done || this.#cancel.signal.aborted) return;
@@ -176,11 +205,11 @@ export class WorkbookWriter extends Workbook {
           throw new Error('Unexpected streaming worksheet');
         sheet.commit();
       }
-      const media = await this.mediaForExport();
+      await this.#stageMedia();
       this.#cancel.signal.throwIfAborted();
       const files = packageParts(
         this,
-        media,
+        this.#media,
         this.#styles,
         this.#strings,
         this.themeForExport,

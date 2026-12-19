@@ -1269,3 +1269,27 @@ for (const [Source, Reader] of [
   assert.deepEqual(loaded.getWorksheet(1).getCell('A1').value, expectedLink);
 }
 console.log('ExcelJS README internal hyperlink example matches in both directions');
+
+{
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+    'base64',
+  );
+  for (const [lib, Reader] of [
+    [ExcelJS, Workbook],
+    [ExcelTS, ExcelJS.Workbook],
+  ]) {
+    const writer = new lib.stream.xlsx.WorkbookWriter();
+    const id = writer.addImage({ extension: 'png', buffer: png });
+    // ExcelJS calls addMedia internally. Explicit staging there would add a duplicate member.
+    if (lib === ExcelTS) await writer.addMedia();
+    const sheet = writer.addWorksheet('Logo');
+    sheet.addBackgroundImage(id);
+    sheet.addRow(['Sample']).commit();
+    await writer.commit();
+    const loaded = await new Reader().xlsx.load(writer.stream.read());
+    const background = loaded.getWorksheet(1).getBackgroundImageId();
+    assert.deepEqual(Buffer.from(loaded.getImage(Number(background)).buffer), png);
+  }
+  console.log('ExcelJS streaming background image bytes match in both directions');
+}

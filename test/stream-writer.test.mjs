@@ -53,7 +53,7 @@ test('stream writer honors writable backpressure and reports sink errors', async
   await assert.rejects(failed.commit(), /sink failed/);
 });
 
-import { mkdtemp, rm, readFile, readdir } from 'node:fs/promises';
+import { mkdtemp, rm, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
@@ -192,4 +192,61 @@ test('writer detects early close and errors between commits', async () => {
   w.abort();
   assert.throws(() => s.addRow(['late']));
   await assert.rejects(w.commit(), { name: 'AbortError' });
+});
+
+test('addMedia snapshots pending files before sheets, without duplicating ZIP entries', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'stream-media-'));
+  const writer = Writer();
+  try {
+    const png = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+      'base64',
+    );
+    const filename = join(dir, 'picture.png');
+    await writeFile(filename, png);
+    const id = writer.addImage({ filename, extension: 'png' });
+    await Promise.all([writer.addMedia(), writer.addMedia()]);
+    await rm(filename);
+    const sheet = writer.addWorksheet('Report');
+    sheet.addBackgroundImage(id);
+    const second = writer.addImage({ base64: png.toString('base64'), extension: 'png' });
+    sheet.addImage(second, 'B1:C2');
+    sheet.addRow(['item']).commit();
+    await writer.addMedia();
+    sheet.addRow(['second']).commit();
+    await writer.commit();
+    const bytes = writer.stream.read();
+    const files = unzipSync(bytes);
+    assert.deepEqual(
+      Object.keys(files)
+        .filter((name) => name.startsWith('xl/media/'))
+        .sort(),
+      ['xl/media/image1.png', 'xl/media/image2.png'],
+    );
+    assert.deepEqual(Buffer.from(files['xl/media/image1.png']), png);
+    const copy = await new Workbook().xlsx.load(bytes);
+    assert.equal(copy.getWorksheet().getBackgroundImageId(), 0);
+    assert.equal(copy.getWorksheet().getImages()[0].imageId, 1);
+    assert.equal(copy.getWorksheet().getCell('A2').value, 'second');
+    assert.throws(() => writer.addImage({ buffer: png, extension: 'png' }));
+    await assert.rejects(writer.addMedia(), /finalized/);
+  } finally {
+    writer.abort();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+test('failed explicit media staging rejects future commits and releases spooled sheets', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'stream-media-'));
+  const writer = Writer();
+  try {
+    const sheet = writer.addWorksheet();
+    for (let i = 0; i < 100; i++) sheet.addRow(['x'.repeat(1024)]).commit();
+    writer.addImage({ extension: 'png', filename: join(dir, 'missing.png') });
+    await assert.rejects(writer.addMedia(), { code: 'ENOENT' });
+    assert.throws(() => sheet.addRow(['late']));
+    await assert.rejects(writer.commit(), { code: 'ENOENT' });
+  } finally {
+    writer.abort();
+    await rm(dir, { recursive: true, force: true });
+  }
 });

@@ -378,6 +378,7 @@ const writerOptions: stream.xlsx.WorkbookStreamWriterOptions = {
 const streamWriter: stream.xlsx.WorkbookWriter = new ExcelTS.stream.xlsx.WorkbookWriter(
   writerOptions,
 );
+void streamWriter.addMedia();
 streamWriter.addWorksheet().addRow([1, 'hello']).commit();
 void streamWriter.commit();
 // @ts-expect-error Streaming compression level must be numeric.
