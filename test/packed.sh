@@ -21,6 +21,10 @@ import ExcelTS, { Workbook } from 'excelts';
 assert.equal(Workbook, ExcelTS.Workbook);
 assert.equal(Workbook, createRequire(import.meta.url)('excelts').Workbook);
 const book = new Workbook();
+const {PassThrough} = await import('node:stream');
+const stalled = new PassThrough();
+await assert.rejects(book.xlsx.read(stalled, {limits:{timeoutMs:25}}), {code:'LIMIT',limit:'timeoutMs'});
+assert.equal(stalled.destroyed,true);
 const xmlPart = async function* () {
   yield Buffer.from('<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><workbookPr date1904="1"/></workbook>');
 };

@@ -13,7 +13,9 @@ Reviewed 2026-12-19 against ExcelJS 4.4.0. The project is in [M4](ROADMAP.md#m4-
 | Interoperability      | Local workbook comparisons use ExcelJS 4.4.0 and openpyxl. Packed smoke tests use Node 22, 24 and 26, a browser-like VM and Chromium. See the [handoff](HANDOFF.md) for exact versions.                                          |
 | Scaling               | [Streaming benchmarks](BENCHMARKS.md) cover long and wide sheets. The [streaming lifecycle](STREAMING.md) requires temporary disk space and allows errors after rows have been delivered.                                        |
 | Dependency advisories | On 2026-12-19, `npm audit --omit=dev --ignore-scripts` reported zero known vulnerabilities for the locked runtime dependencies. Repeat with fresh data before release. Code review and input handling tests are separate checks. |
-| Package contents      | The [manifest check](../test/package-contents.mjs) compares npm's package file list to the current sources and compiler outputs. A stale build was caught and rebuilt.                                                           |
+| Package contents      | The [manifest check](../test/package-contents.mjs) compares npm's package file list to the current sources and compiler outputs. A clean offline rebuild produced a byte-identical copy of the tested pilot.                     |
+
+The current pilot passed 241 local tests. A fresh copy of the staged sources, built with Node 24.22.3, npm 11.19.1 and TypeScript 7.0.2, produced the same 508-file archive as the packed runtime checks. Reproduce from a clean checkout with `npm ci --offline --ignore-scripts`, `npm run build` and `npm pack --offline --ignore-scripts` using a populated npm cache. Compare the resulting archive with the saved pilot from the same revision and toolchain. The private guard remains in place.
 
 ## Before a public prerelease
 

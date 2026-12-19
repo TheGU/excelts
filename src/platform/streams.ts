@@ -1,3 +1,4 @@
+import { stopInput } from '#file';
 import type { Budget } from '../xlsx/reader/budget.js';
 
 // A structural subset of Node Writable keeps the published API usable without Node types.
@@ -8,18 +9,58 @@ export interface ByteSink {
   removeListener(event: string, listener: (...args: unknown[]) => void): unknown;
 }
 
+// Read through the same deadline for every chunk. An arbitrary iterator can
+// ignore return(), so never wait for it to settle on the failure path.
+export async function* inputChunks(source: AsyncIterable<Uint8Array>, budget: Budget) {
+  budget.checkpoint();
+  const reader: ReadableStreamDefaultReader<Uint8Array> | undefined =
+    typeof ReadableStream !== 'undefined' && source instanceof ReadableStream
+      ? source.getReader()
+      : undefined;
+  const iterator: AsyncIterator<Uint8Array> = reader
+    ? {
+        async next() {
+          const item = await reader.read();
+          return item.done ? { done: true, value: undefined } : { done: false, value: item.value };
+        },
+      }
+    : source[Symbol.asyncIterator]();
+  let complete = false;
+  try {
+    while (true) {
+      const step = await budget.next(iterator);
+      budget.checkpoint();
+      if (step.done) {
+        complete = true;
+        return;
+      }
+      if (!(step.value instanceof Uint8Array)) throw new TypeError('Expected byte stream');
+      budget.take('maxInputBytes', step.value.byteLength);
+      yield step.value;
+    }
+  } finally {
+    if (reader) {
+      if (!complete) void reader.cancel().catch(() => {});
+      reader.releaseLock();
+    } else if (!complete) {
+      try {
+        stopInput(source);
+        void iterator.return?.().catch(() => {});
+      } catch {
+        // Preserve the original read failure if a custom source throws on close.
+      }
+    }
+  }
+}
+
 export async function collectBytes(
   source: AsyncIterable<Uint8Array>,
   budget: Budget,
 ): Promise<Uint8Array> {
   let bytes = new Uint8Array(0);
   let total = 0;
-  budget.checkpoint();
-  for await (const chunk of source) {
-    budget.checkpoint();
-    if (!(chunk instanceof Uint8Array)) throw new TypeError('Expected byte stream');
+  for await (const chunk of inputChunks(source, budget)) {
     const size = total + chunk.byteLength;
-    budget.check('maxInputBytes', size);
     if (size > bytes.length) {
       const capacity = Math.min(
         budget.limits.maxInputBytes,

@@ -1,3 +1,5 @@
+import { PassThrough } from 'node:stream';
+import { Workbook } from 'excelts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
@@ -57,3 +59,61 @@ test('writeBytes resolves on finish and rejects asynchronous stream errors', asy
   }
   await assert.rejects(writeBytes(new Broken(), Uint8Array.of(1)), /write failed/);
 });
+
+test(
+  'buffered reads stop waiting for silent input without replacing existing sheets',
+  { timeout: 1500 },
+  async () => {
+    const book = new Workbook();
+    const sheet = book.addWorksheet('Keep');
+    let returned = false;
+    const stalled = {
+      [Symbol.asyncIterator]() {
+        return this;
+      },
+      next() {
+        return new Promise(() => {});
+      },
+      return() {
+        returned = true;
+        return new Promise(() => {});
+      },
+    };
+    await assert.rejects(book.xlsx.read(stalled, { limits: { timeoutMs: 25 } }), {
+      code: 'LIMIT',
+      limit: 'timeoutMs',
+    });
+    assert.equal(returned, true);
+    assert.equal(book.getWorksheet(), sheet);
+  },
+);
+test(
+  'aborting a pending Node or web stream read releases its source',
+  { timeout: 1500 },
+  async () => {
+    const book = new Workbook();
+    for (const operation of ['read', 'parseSharedStrings']) {
+      const node = new PassThrough();
+      const stop = new AbortController();
+      const reading = book.xlsx[operation](node, { signal: stop.signal });
+      setImmediate(() => stop.abort());
+      await assert.rejects(reading, { code: 'ABORTED' });
+      assert.equal(node.destroyed, true);
+      const cancel = new AbortController();
+      let cancelled = false;
+      const web = new ReadableStream({
+        pull() {
+          cancel.abort();
+        },
+        cancel() {
+          cancelled = true;
+        },
+      });
+      await assert.rejects(book.xlsx[operation](web, { signal: cancel.signal }), {
+        code: 'ABORTED',
+      });
+      assert.equal(cancelled, true);
+      assert.equal(web.locked, false);
+    }
+  },
+);

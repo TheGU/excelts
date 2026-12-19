@@ -25,3 +25,6 @@ export function stageInput(): never {
 export function outputBytes(data: Uint8Array): Uint8Array {
   return data;
 }
+
+// Web stream cancellation is handled by the reader that owns the lock.
+export function stopInput(_source: AsyncIterable<Uint8Array>): void {}

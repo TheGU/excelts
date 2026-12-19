@@ -1,3 +1,4 @@
+import { Readable } from 'node:stream';
 import { writeFile } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 
@@ -20,4 +21,9 @@ export function outputBytes(data: Uint8Array): Uint8Array {
   if (data.byteOffset !== 0 || data.byteLength !== data.buffer.byteLength)
     data = Uint8Array.from(data);
   return Buffer.from(data.buffer, data.byteOffset, data.byteLength);
+}
+
+// An async iterator's return() alone can wait forever behind a pending read.
+export function stopInput(source: AsyncIterable<Uint8Array>): void {
+  if (source instanceof Readable) source.destroy();
 }

@@ -1,3 +1,4 @@
+import { inputChunks } from '../../platform/streams.js';
 import sax from 'sax';
 import { type Budget, invalid, XlsxReadError } from './budget.js';
 import type { XmlNode } from './node.js';
@@ -130,20 +131,9 @@ export async function* xmlEvents<T>(
 
 // For uncompressed XML supplied directly by a caller, outside the package reader.
 export async function* partBytes(source: AsyncIterable<Uint8Array>, budget: Budget) {
-  let size = 0;
-  const iterator = source[Symbol.asyncIterator]();
-  try {
-    while (true) {
-      const item = await budget.next(iterator);
-      if (item.done) return;
-      if (!(item.value instanceof Uint8Array)) throw new TypeError('Expected byte stream');
-      size += item.value.length;
-      budget.check('maxInputBytes', size);
-      budget.check('maxEntryBytes', size);
-      budget.take('maxExpandedBytes', item.value.length);
-      yield item.value;
-    }
-  } finally {
-    void iterator.return?.().catch(() => {});
+  for await (const bytes of inputChunks(source, budget)) {
+    budget.take('maxEntryBytes', bytes.length);
+    budget.take('maxExpandedBytes', bytes.length);
+    yield bytes;
   }
 }
