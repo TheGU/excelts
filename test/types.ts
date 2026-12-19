@@ -500,3 +500,14 @@ book.revision = 'r2';
 book.revision = new Date();
 // @ts-expect-error Revision accepts text, a number or a date.
 book.revision = true;
+
+const intermediate: import('excelts').XlsxReconcileModel = {
+  ...(await book.xlsx.parseWorkbook(xmlPart)),
+  workbookRels: await book.xlsx.parseRels(xmlPart),
+  sharedStrings: await book.xlsx.parseSharedStrings(xmlPart),
+  worksheetHash: { 'xl/worksheets/sheet1.xml': { sheetNo: 1, rows: [] } },
+};
+const reconciled: void = modelBox.xlsx.reconcile(intermediate, { limits: { maxCells: 10 } });
+void reconciled;
+// @ts-expect-error raw XML is not a parser record graph.
+book.xlsx.reconcile('xml');

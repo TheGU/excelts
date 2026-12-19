@@ -17,7 +17,7 @@ No missing Node export keys detected.
 | Column          |      23 | None                       |
 | Table           |      27 | None                       |
 | TableColumn     |       7 | None                       |
-| Xlsx            |      25 | `reconcile`                |
+| Xlsx            |      25 | None                       |
 | Csv             |       6 | None                       |
 | DefinedNames    |      14 | None                       |
 | CellMatrix      |      17 | None                       |

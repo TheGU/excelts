@@ -1,3 +1,4 @@
+import { reconcile } from './reconcile.js';
 import { promised } from '../../promise.js';
 import type { WorksheetState } from '../../core/worksheet.js';
 import { references } from '../names.js';
@@ -11,24 +12,24 @@ import { readString, type SharedString } from './values.js';
 import { partBytes, xmlDecoder } from './xml.js';
 
 type Source = AsyncIterable<Uint8Array>;
-interface Relationship {
+export interface Relationship {
   Id: string;
   Type: string;
   Target: string;
   TargetMode?: string;
 }
-interface PartSheet {
+export interface PartSheet {
   id: number;
   name: string;
   rId: string;
-  state: WorksheetState | undefined;
+  state?: WorksheetState | undefined;
 }
-interface PartName {
+export interface PartName {
   name: string;
   ranges: string[];
   localSheetId?: number;
 }
-interface WorkbookPart {
+export interface WorkbookPart {
   sheets: PartSheet[] | undefined;
   views: WorkbookView[] | undefined;
   properties: { date1904?: boolean };
@@ -141,6 +142,7 @@ async function parseWorkbook(source: Source, options?: XlsxReadOptions): Promise
 }
 
 export const partReaders = {
+  reconcile,
   parseRels: promised(parseRels),
   parseWorkbook: promised(parseWorkbook),
   parseSharedStrings: promised(parseSharedStrings),

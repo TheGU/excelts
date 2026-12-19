@@ -59,6 +59,8 @@ The [document properties](https://github.com/TheGU/excelts/blob/main/docs/COMPAT
 
 For a single uncompressed XML part, `xlsx.parseWorkbook`, `xlsx.parseRels` and `xlsx.parseSharedStrings` accept async byte streams and optional read limits. They require standard OOXML namespaces and return [detached records](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#standalone-xml-parts). Relationship targets are untrusted strings. These helpers do not open links or validate the surrounding package.
 
+Use [`xlsx.reconcile(records)`](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#intermediate-records) only for trusted, detached ExcelJS parser records. It connects sheets, shared values and related parts in place. Use `xlsx.load` or `xlsx.read` for workbook files.
+
 For an existing archive integration, [individual part writers](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#individual-package-writers) accept a destination with `append(data, { name })`. Prepare a detached model once and use the same adapter for all parts. This buffers the package in memory and requires embedded images. The caller closes the archive.
 
 ## Write a large XLSX file on Node
@@ -218,6 +220,7 @@ node test/compare.mjs "$reference"
 node test/compare-stream-reader.mjs "$reference"
 node test/compare-parts.mjs "$reference"
 node test/compare-part-writers.mjs "$reference"
+node test/compare-reconcile.mjs "$reference"
 CHECK_INVENTORY=1 node test/runtime-inventory.mjs "$reference"
 CHECK_INVENTORY=1 node test/workflow-inventory.mjs "$reference"
 ```

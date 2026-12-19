@@ -1,0 +1,227 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Workbook, ModelContainer, ValueType as T } from 'excelts';
+import { Readable } from 'node:stream';
+
+const ns = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+const rel = (Id, kind, Target) => ({ Id, Type: ns + '/' + kind, Target });
+function fixture() {
+  const sheet = {
+    sheetNo: '8',
+    rows: [
+      null,
+      {
+        number: 2,
+        cells: [
+          { address: 'A2', type: T.String, value: 0 },
+          null,
+          { address: 'B2', type: T.Number, value: 1, styleId: 1 },
+          {
+            address: 'C2',
+            type: T.Formula,
+            shareType: 'shared',
+            si: '0',
+            formula: 'B2',
+            result: 1,
+            ref: 'C2:D2',
+          },
+          { address: 'D2', type: T.Formula, shareType: 'shared', si: '0', result: 2 },
+        ],
+      },
+    ],
+    hyperlinks: [{ address: 'A2', rId: 'external' }],
+  };
+  return {
+    properties: { date1904: true },
+    sheets: [
+      { id: 2, name: 'Report', state: 'hidden', rId: 'b' },
+      { id: 1, name: 'Totals', state: 'visible', rId: 'a' },
+    ],
+    workbookRels: [
+      rel('a', 'worksheet', 'worksheets/sheet1.xml'),
+      rel('b', 'worksheet', '/xl/worksheets/sheet8.xml'),
+    ],
+    worksheetHash: {
+      'xl/worksheets/sheet1.xml': { sheetNo: 1, rows: [] },
+      'xl/worksheets/sheet8.xml': sheet,
+    },
+    worksheetRels: {
+      8: [{ ...rel('external', 'hyperlink', 'https://example.org'), TargetMode: 'External' }],
+    },
+    definedNames: [
+      { name: '_xlnm.Print_Area', localSheetId: 0, ranges: ["'Report'!$A$1:$D$2"] },
+      { name: '_xlnm.Print_Titles', localSheetId: 0, ranges: ["'Report'!$A:$B", "'Report'!$1:$2"] },
+      { name: 'Sales', ranges: ['Report!$B$2'] },
+    ],
+    sharedStrings: { values: ['Website'], count: 1 },
+    styles: {
+      getStyleModel(id) {
+        if (id === 1) return { numFmt: 'yyyy-mm-dd' };
+      },
+    },
+    media: [],
+  };
+}
+test('reconciliation binds sheet order and print settings and resolves cell records', () => {
+  for (const { xlsx } of [new Workbook(), new ModelContainer()]) {
+    const model = fixture();
+    assert.equal(xlsx.reconcile(model, {}), undefined);
+    assert.deepEqual(
+      model.worksheets.map((s) => [s.id, s.name, s.state]),
+      [
+        [2, 'Report', 'hidden'],
+        [1, 'Totals', 'visible'],
+      ],
+    );
+    assert.deepEqual(model.definedNames, [{ name: 'Sales', ranges: ['Report!$B$2'] }]);
+    const [sheet] = model.worksheets;
+    assert.deepEqual(sheet.pageSetup, {
+      printArea: 'A1:D2',
+      printTitlesRow: '1:2',
+      printTitlesColumn: 'A:B',
+    });
+    const [a, b, c, d] = sheet.rows[0].cells;
+    assert.equal(a.type, T.Hyperlink);
+    assert.equal(a.hyperlink, 'https://example.org');
+    assert.equal(a.text, 'Website');
+    assert.equal(b.type, T.Date);
+    assert.equal(b.value.toISOString(), '1904-01-02T00:00:00.000Z');
+    assert.equal(c.formula, 'B2');
+    assert.equal(d.sharedFormula, 'C2');
+    for (const key of ['styles', 'workbookRels', 'sharedStrings', 'worksheetHash', 'worksheetRels'])
+      assert.ok(!(key in model));
+  }
+});
+test('reconciliation accepts standalone XML parser results for names, relationships and strings', async () => {
+  const { xlsx } = new Workbook();
+  const input = (xml) => Readable.from([Buffer.from(xml)]);
+  const main = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+  const model = {
+    ...(await xlsx.parseWorkbook(
+      input(
+        `<workbook xmlns="${main}" xmlns:r="${ns}"><sheets><sheet name="First" sheetId="1" r:id="a"/></sheets></workbook>`,
+      ),
+    )),
+    workbookRels: await xlsx.parseRels(
+      input(
+        `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="a" Type="${ns}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`,
+      ),
+    ),
+    sharedStrings: await xlsx.parseSharedStrings(
+      input(`<sst xmlns="${main}"><si><t>Value</t></si></sst>`),
+    ),
+    worksheetHash: {
+      'xl/worksheets/sheet1.xml': {
+        sheetNo: '1',
+        rows: [{ number: 1, cells: [{ address: 'A1', value: 0, type: T.String }] }],
+      },
+    },
+  };
+  xlsx.reconcile(model);
+  assert.equal(model.worksheets[0].rows[0].cells[0].value, 'Value');
+});
+test('failed reconciliation leaves the source records and owner intact', () => {
+  const book = new Workbook();
+  const keep = book.addWorksheet('Keep');
+  for (const mutate of [
+    (m) => (m.workbookRels[1].Target = '../../other.xml'),
+    (m) => (m.workbookRels[1].TargetMode = 'External'),
+    (m) => (m.workbookRels[0].Id = 'b'),
+    (m) => (m.worksheetRels[8] = []),
+    (m) => (m.sharedStrings.values = []),
+    (m) => (m.worksheetHash['xl/worksheets/sheet8.xml'].rows[1].cells[4].si = '8'),
+    (m) => (m.sheets[1].rId = 'missing'),
+  ]) {
+    const model = fixture();
+    mutate(model);
+    const before = JSON.stringify(model);
+    assert.throws(() => book.xlsx.reconcile(model));
+    assert.equal(JSON.stringify(model), before);
+    assert.equal(book.getWorksheet(), keep);
+  }
+});
+test('reconciliation enforces record limits, cancellation and ambiguous cell failures', () => {
+  const { xlsx } = new Workbook();
+  for (const limit of ['maxWorksheets', 'maxCells', 'maxRelationships', 'maxDefinedRanges']) {
+    const model = fixture();
+    assert.throws(() => xlsx.reconcile(model, { limits: { [limit]: 1 } }), {
+      code: 'LIMIT',
+      limit,
+    });
+    assert.ok(model.worksheetHash);
+    assert.equal(model.worksheets, undefined);
+  }
+  assert.throws(() => xlsx.reconcile(fixture(), { signal: AbortSignal.abort() }), {
+    code: 'ABORTED',
+  });
+  for (const mutate of [
+    (row) => row.cells.push({ ...row.cells[0] }),
+    (row) => {
+      row.cells[3].ref = 'C2:C4';
+    },
+    (row) => {
+      row.cells[2].address = 'B3';
+    },
+    (row) => {
+      row.cells[0].value = -1;
+    },
+  ]) {
+    const model = fixture();
+    mutate(model.worksheetHash['xl/worksheets/sheet8.xml'].rows[1]);
+    assert.throws(() => xlsx.reconcile(model));
+    assert.ok(model.worksheetHash);
+  }
+});
+test('raw picture relationships, rich strings, differential styles and cell comments resolve together', () => {
+  const { xlsx } = new Workbook(),
+    model = fixture();
+  const sheet = model.worksheetHash['xl/worksheets/sheet8.xml'];
+  const value = { richText: [{ text: 'styled', font: { bold: true } }] };
+  sheet.rows[1].cells.push({ address: 'E2', type: T.String, value: 1 });
+  model.sharedStrings.values.push(value);
+  sheet.drawing = { rId: 'drawing' };
+  sheet.background = { rId: 'bg' };
+  sheet.tables = [{ rId: 'table' }];
+  sheet.conditionalFormattings = [{ rules: [{ dxfId: 0 }] }];
+  model.styles.getDxfStyle = () => ({ font: { bold: true } });
+  model.worksheetRels[8].push(
+    rel('drawing', 'drawing', '../drawings/drawing1.xml'),
+    rel('bg', 'image', '../media/image1.png'),
+    rel('table', 'table', '../tables/table1.xml'),
+    rel('note', 'comments', '../comments8.xml'),
+    rel('shapes', 'vmlDrawing', '../drawings/vmlDrawing8.vml'),
+  );
+  model.comments = {
+    '../comments8.xml': { comments: [{ ref: 'B2', note: { texts: [{ text: 'Note' }] } }] },
+  };
+  model.vmlDrawings = { '../drawings/vmlDrawing8.vml': { comments: [{ editAs: 'absolute' }] } };
+  model.tables = { '../tables/table1.xml': { name: 'Table1', columns: [{ dxfId: 0 }] } };
+  model.media = [{ type: 'image', name: 'image1', extension: 'png', buffer: Uint8Array.of(1, 2) }];
+  model.mediaIndex = { 'image1.png': 0 };
+  model.drawings = {
+    drawing1: {
+      anchors: [
+        {
+          range: { tl: { col: 1, row: 1 }, br: { col: 2, row: 2 } },
+          picture: { rId: 'image', hyperlinks: { rId: 'jump' } },
+        },
+      ],
+    },
+  };
+  model.drawingRels = {
+    drawing1: [
+      rel('image', 'image', '../media/image1.png'),
+      rel('jump', 'hyperlink', 'https://example.org'),
+    ],
+  };
+  xlsx.reconcile(model);
+  const [record] = model.worksheets;
+  assert.equal(record.media[0].imageId, 0);
+  assert.deepEqual(record.media[0].hyperlinks, { hyperlink: 'https://example.org' });
+  assert.deepEqual(record.media[1], { type: 'background', imageId: 0 });
+  assert.equal(record.tables[0].columns[0].style.font.bold, true);
+  assert.equal(record.conditionalFormattings[0].rules[0].style.font.bold, true);
+  assert.equal(record.rows[0].cells[1].comment.note.editAs, 'absolute');
+  assert.equal(record.rows[0].cells[4].type, T.RichText);
+  assert.deepEqual(record.rows[0].cells[4].value, value);
+});

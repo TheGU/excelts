@@ -25,7 +25,7 @@ function* locations(sheet: Worksheet, text: string): Generator<string> {
   } while (offset <= text.length);
 }
 
-function titles(text: string, rows: boolean): string {
+export function titles(text: string, rows: boolean): string {
   const match = (
     rows ? /^\$?([1-9]\d{0,6}):\$?([1-9]\d{0,6})$/ : /^\$?([a-z]{1,3}):\$?([a-z]{1,3})$/i
   ).exec(text);

@@ -44,6 +44,13 @@ sheet.views = [{state:'frozen',ySplit:1}];
 sheet.addConditionalFormatting({ref:'A1:A3',rules:[{type:'iconSet',iconSet:'3Stars'},{type:'dataBar',gradient:false}]});
 sheet.addTable({name:'Sales',ref:'H1',totalsRow:true,columns:[{name:'Item'},{name:'Units',totalsRowFunction:'sum'}],rows:[['Pen',5]]});
 await sheet.protect('Synthetic',{spinCount:5,sort:true});
+const parsed={
+  sheets:[{id:1,name:'Items',rId:'rId1'}],
+  workbookRels:[{Id:'rId1',Type:'http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet',Target:'worksheets/sheet1.xml'}],
+  worksheetHash:{'xl/worksheets/sheet1.xml':{sheetNo:1,rows:[]}}
+};
+book.xlsx.reconcile(parsed);
+assert.equal(parsed.worksheets[0].name,'Items');
 const exportModel=book.model;
 book.xlsx.prepareModel(exportModel,{});
 const parts=new Map();

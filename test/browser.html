@@ -11,6 +11,28 @@
       '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><t>李</t></si></sst>';
     const strings = await book.xlsx.parseSharedStrings(new Blob([xml]).stream());
     if (strings.count !== 1 || strings.values[0] !== '李') throw new Error('Shared string XML');
+    const records = {
+      sheets: [{ id: 1, name: 'First', rId: 'a' }],
+      workbookRels: [
+        {
+          Id: 'a',
+          Type: 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet',
+          Target: 'worksheets/sheet1.xml',
+        },
+      ],
+      sharedStrings: strings,
+      worksheetHash: {
+        'xl/worksheets/sheet1.xml': {
+          sheetNo: 1,
+          rows: [
+            { number: 1, cells: [{ address: 'A1', value: 0, type: ExcelTS.ValueType.String }] },
+          ],
+        },
+      },
+    };
+    book.xlsx.reconcile(records);
+    if (records.worksheets[0].rows[0].cells[0].value !== '李')
+      throw new Error('Record reconciliation');
     const controller = new AbortController();
     let cancelled = false;
     const stalled = new ReadableStream({
