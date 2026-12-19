@@ -419,6 +419,15 @@ book.addImage({ extension: 'png', buffer: arrayData });
 const modelBox = new ModelContainer(book.model);
 const again: Promise<ModelContainer> = modelBox.xlsx.load(bufferData);
 void again;
+declare const xmlPart: AsyncIterable<Uint8Array>;
+const tabId: string | undefined = (await book.xlsx.parseWorkbook(xmlPart)).sheets?.[0]?.rId;
+const target: string | undefined = (await modelBox.xlsx.parseRels(xmlPart))[0]?.Target;
+const sharedCount: number = (
+  await book.xlsx.parseSharedStrings(xmlPart, { limits: { maxSharedStrings: 100 } })
+).count;
+void [tabId, target, sharedCount];
+// @ts-expect-error Standalone XML part readers take a byte stream.
+void book.xlsx.parseRels('workbook.xml.rels');
 config.setValue('promise', Promise);
 class CustomPromise<T> extends Promise<T> {}
 ExcelTS.config.setValue('promise', CustomPromise);

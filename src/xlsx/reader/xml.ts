@@ -127,3 +127,23 @@ export async function* xmlEvents<T>(
   if (root.name !== rootName || root.uri !== uri) invalid('PACKAGE');
   if (events.length) yield events;
 }
+
+// For uncompressed XML supplied directly by a caller, outside the package reader.
+export async function* partBytes(source: AsyncIterable<Uint8Array>, budget: Budget) {
+  let size = 0;
+  const iterator = source[Symbol.asyncIterator]();
+  try {
+    while (true) {
+      const item = await budget.next(iterator);
+      if (item.done) return;
+      if (!(item.value instanceof Uint8Array)) throw new TypeError('Expected byte stream');
+      size += item.value.length;
+      budget.check('maxInputBytes', size);
+      budget.check('maxEntryBytes', size);
+      budget.take('maxExpandedBytes', item.value.length);
+      yield item.value;
+    }
+  } finally {
+    void iterator.return?.().catch(() => {});
+  }
+}

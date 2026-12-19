@@ -7,6 +7,10 @@
   const status = document.getElementById('result');
   try {
     const book = new ExcelTS.Workbook();
+    const xml =
+      '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><t>李</t></si></sst>';
+    const strings = await book.xlsx.parseSharedStrings(new Blob([xml]).stream());
+    if (strings.count !== 1 || strings.values[0] !== '李') throw new Error('Shared string XML');
     const sheet = book.addWorksheet('Browser');
     sheet.addRows([
       ['id', 'amount'],

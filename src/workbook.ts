@@ -15,6 +15,7 @@ import type { WorkbookView, CalculationProperties } from './xlsx/workbook-views.
 import type { WorksheetView } from './core/views.js';
 import { Budget, type XlsxReadOptions } from './xlsx/reader/budget.js';
 import { collectBytes, writeBytes, type ByteSink } from './platform/streams.js';
+import { partReaders, type PartReaders } from './xlsx/reader/parts.js';
 import { promised } from './promise.js';
 import { saveFile, fileSource, outputBytes } from '#file';
 import { Worksheet, type WorksheetState } from './core/worksheet.js';
@@ -31,7 +32,7 @@ export interface AddWorksheetOptions {
 export interface WorkbookProperties {
   date1904: boolean;
 }
-export interface Xlsx<Owner = Workbook> {
+export interface Xlsx<Owner = Workbook> extends PartReaders {
   /** @deprecated Use read instead. */
   createInputStream(options?: XlsxReadOptions): never;
   load(input: Uint8Array | ArrayBuffer, options?: XlsxReadOptions): Promise<Owner>;
@@ -43,8 +44,11 @@ export interface Xlsx<Owner = Workbook> {
 }
 
 /** @internal */
-export function xlsxAdapter<T>(methods: Omit<Xlsx<T>, 'createInputStream'>): Xlsx<T> {
+export function xlsxAdapter<T>(
+  methods: Omit<Xlsx<T>, 'createInputStream' | keyof PartReaders>,
+): Xlsx<T> {
   return {
+    ...partReaders,
     createInputStream() {
       throw new Error('XLSX#createInputStream is deprecated. Use xlsx.read instead.');
     },

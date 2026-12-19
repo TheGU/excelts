@@ -167,3 +167,9 @@ The buffered row and worksheet commit methods retain editable data. In ExcelJS 4
 ## TypeScript migration fixtures
 
 [Four source files](../test/consumers) exercise the default import as a type namespace, named imports, a CommonJS import and a formatted report with views, table edits, validation, rich text, image placement and protection. The [comparison](../test/consumer-compatibility.mjs) uses strict TypeScript 5.9.3 with library checks enabled. It compiles identical sources against the 4.4.0 entry and built ExcelTS declarations by changing only module resolution. The package matrix separately compiles those fixtures with the pinned project compiler and a fresh consumer installation using excelts as the package name. These are compile checks. See the runtime comparisons for behavior. Additional overloads and real application migrations remain open.
+
+## Standalone XML parts
+
+[Paired probes](../test/compare-parts.mjs) cover workbook sheet identifiers and visibility, date flags, view defaults, range names, plain and rich strings and raw internal and external relationships. [Local tests](../test/parts.test.mjs) cover both Workbook and ModelContainer, split UTF-8, quotas, malformed input and cancellation. Each call reads one uncompressed OOXML byte stream. It leaves the owner unchanged and returns unresolved records. The string count reflects parsed entries, including duplicates. The workbook reader returns an empty calcProperties object as ExcelJS does. Defined names split on commas outside quoted sheet names. Formula names and extension records have no parity guarantee.
+
+These low-level methods require namespaced XML and enforce the XML, byte, time and applicable record limits from the document reader. They do not resolve package paths, validate a workbook graph or fetch link targets. Use xlsx.load or xlsx.read for complete workbooks.

@@ -67,7 +67,7 @@ export function namesXml(sheets: readonly Worksheet[], defined: DefinedNames): s
 }
 
 // Split unions outside quoted sheet names. A doubled apostrophe is a literal.
-function* references(text: string): Generator<string> {
+export function* references(text: string): Generator<string> {
   let start = 0,
     quoted = false;
   for (let i = 0; i < text.length; i++) {

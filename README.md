@@ -55,6 +55,8 @@ The buffered methods `writeBuffer(options)`, `writeFile(path, options)` and `wri
 
 **Keep the original file.** Export rebuilds supported workbook data. Custom document properties, theme extensions, unsupported print settings and unsupported formatting can be lost. Unsupported relationships and features such as non-picture drawings or what-if data tables can prevent import. See [limits and preservation](https://github.com/TheGU/excelts/blob/main/docs/READER.md) before processing external workbooks.
 
+For a single uncompressed XML part, `xlsx.parseWorkbook`, `xlsx.parseRels` and `xlsx.parseSharedStrings` accept async byte streams and optional read limits. They require standard OOXML namespaces and return [detached records](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#standalone-xml-parts). Relationship targets are untrusted strings. These helpers do not open links or validate the surrounding package.
+
 ## Write a large XLSX file on Node
 
 ```js
@@ -210,6 +212,7 @@ reference="$HOME/.cache/excelts-reference"
 npm run verify:local
 node test/compare.mjs "$reference"
 node test/compare-stream-reader.mjs "$reference"
+node test/compare-parts.mjs "$reference"
 CHECK_INVENTORY=1 node test/runtime-inventory.mjs "$reference"
 CHECK_INVENTORY=1 node test/workflow-inventory.mjs "$reference"
 ```

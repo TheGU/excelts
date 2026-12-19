@@ -21,6 +21,10 @@ import ExcelTS, { Workbook } from 'excelts';
 assert.equal(Workbook, ExcelTS.Workbook);
 assert.equal(Workbook, createRequire(import.meta.url)('excelts').Workbook);
 const book = new Workbook();
+const xmlPart = async function* () {
+  yield Buffer.from('<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><workbookPr date1904="1"/></workbook>');
+};
+assert.equal((await book.xlsx.parseWorkbook(xmlPart())).properties.date1904, true);
 const sheet = book.addWorksheet();
 sheet.getColumn('B').width = 14;
 sheet.getRow(1).values = [0, false, 'data', new Date('2026-01-01T00:00:00Z')];

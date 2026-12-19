@@ -10,7 +10,7 @@ import { spreadsheet, decodeText } from '../xlsx/xml.js';
 import { Budget, invalid, type XlsxReadLimits } from '../xlsx/reader/budget.js';
 import type { SharedString } from '../xlsx/reader/values.js';
 import { rowDecoder } from '../xlsx/reader/sheet.js';
-import { xmlEvents } from '../xlsx/reader/xml.js';
+import { partBytes, xmlEvents } from '../xlsx/reader/xml.js';
 import { Listeners } from './reader-events.js';
 
 export interface WorkbookStreamReaderOptions {
@@ -39,24 +39,6 @@ type Context = {
   state: WorksheetState;
 };
 
-async function* standalone(source: AsyncIterable<Uint8Array>, budget: Budget) {
-  let size = 0;
-  const iterator = source[Symbol.asyncIterator]();
-  try {
-    while (true) {
-      const item = await budget.next(iterator);
-      if (item.done) return;
-      if (!(item.value instanceof Uint8Array)) throw new TypeError('Expected byte stream');
-      size += item.value.length;
-      budget.check('maxInputBytes', size);
-      budget.check('maxEntryBytes', size);
-      budget.take('maxExpandedBytes', item.value.length);
-      yield item.value;
-    }
-  } finally {
-    void iterator.return?.().catch(() => {});
-  }
-}
 export class WorksheetReader extends Worksheet {
   readonly #events = new Listeners<SheetEvents>();
   readonly #extent = new Range();
@@ -111,7 +93,7 @@ export class WorksheetReader extends Worksheet {
     this.#started = true;
     const options = this.#options;
     const budget = this.#context?.budget ?? new Budget(options);
-    const source = this.#context ? this.#source : standalone(this.#source, budget);
+    const source = this.#context ? this.#source : partBytes(this.#source, budget);
     const decoder = rowDecoder(this, {
       budget,
       styles: this.#context?.styles ?? [],
