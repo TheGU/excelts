@@ -51,6 +51,16 @@ export function decodeImage(source: string, extension: Image['extension']): Uint
   if (!data) throw new RangeError('Empty base64 image');
   return Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
 }
+// Only a validated image and its registration index determine the part name.
+export function imageMedia(image: Image, index: number, fileBytes?: Uint8Array): Media {
+  const { extension, buffer, base64 } = image;
+  const bytes =
+    (buffer instanceof ArrayBuffer ? new Uint8Array(buffer) : buffer) ??
+    (base64 !== undefined ? decodeImage(base64, extension) : fileBytes);
+  if (!bytes?.length) throw new RangeError('Empty image source');
+  return { type: 'image', name: 'image' + (index + 1), extension, buffer: bytes };
+}
+
 export function imageSnapshot({ extension, filename, base64, buffer }: Image): Image {
   if (!['jpeg', 'png', 'gif'].includes(extension)) throw new RangeError('Unsupported image format');
   if ([buffer, filename, base64].filter((v) => v !== undefined).length !== 1)

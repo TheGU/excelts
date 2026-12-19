@@ -21,12 +21,35 @@ function relationships(entries: string[]): string {
   return `${declaration}<Relationships xmlns="${packageNamespace}/relationships">${entries.join('')}</Relationships>`;
 }
 
+export const officeRelsXml = relationships([
+  `<Relationship Id="rId1" Type="${officeRels}/officeDocument" Target="xl/workbook.xml"/>`,
+  `<Relationship Id="rId2" Type="${packageNamespace}/relationships/metadata/core-properties" Target="docProps/core.xml"/>`,
+  `<Relationship Id="rId3" Type="${officeRels}/extended-properties" Target="docProps/app.xml"/>`,
+]);
+
+export type PartGroup =
+  | 'core'
+  | 'app'
+  | 'contentTypes'
+  | 'officeRels'
+  | 'workbook'
+  | 'workbookRels'
+  | 'themes'
+  | 'media'
+  | 'tables'
+  | 'drawings'
+  | 'worksheets'
+  | 'styles'
+  | 'sharedStrings';
+type Emit = (group: PartGroup, name: string, content: string | Uint8Array) => void;
+
 function workbookParts(
+  emit: Emit,
   book: Workbook,
   extras: ReadonlySet<string>,
   shared: boolean,
   hasTheme: boolean,
-): Record<string, string> {
+): void {
   const {
     worksheets: sheets,
     properties: { date1904 },
@@ -64,18 +87,20 @@ function workbookParts(
     );
   }
 
-  return {
-    'docProps/core.xml': coreXml(book),
-    'docProps/app.xml': appXml(book),
-    '[Content_Types].xml': `${declaration}<Types xmlns="${packageNamespace}/content-types">${types.join('')}</Types>`,
-    '_rels/.rels': relationships([
-      `<Relationship Id="core" Type="${packageNamespace}/relationships/metadata/core-properties" Target="docProps/core.xml"/>`,
-      `<Relationship Id="app" Type="${officeRels}/extended-properties" Target="docProps/app.xml"/>`,
-      `<Relationship Id="rId1" Type="${officeRels}/officeDocument" Target="xl/workbook.xml"/>`,
-    ]),
-    'xl/workbook.xml': `${declaration}<workbook xmlns="${spreadsheet}" xmlns:r="${officeRels}">${date1904 ? '<workbookPr date1904="1"/>' : ''}${bookViewsXml(book.views)}<sheets>${tabs.join('')}</sheets>${namesXml(sheets, book.definedNames)}${calcXml(book.calcProperties)}</workbook>`,
-    'xl/_rels/workbook.xml.rels': relationships(links),
-  };
+  emit('core', 'docProps/core.xml', coreXml(book));
+  emit('app', 'docProps/app.xml', appXml(book));
+  emit(
+    'contentTypes',
+    '[Content_Types].xml',
+    `${declaration}<Types xmlns="${packageNamespace}/content-types">${types.join('')}</Types>`,
+  );
+  emit('officeRels', '_rels/.rels', officeRelsXml);
+  emit(
+    'workbook',
+    'xl/workbook.xml',
+    `${declaration}<workbook xmlns="${spreadsheet}" xmlns:r="${officeRels}">${date1904 ? '<workbookPr date1904="1"/>' : ''}${bookViewsXml(book.views)}<sheets>${tabs.join('')}</sheets>${namesXml(sheets, book.definedNames)}${calcXml(book.calcProperties)}</workbook>`,
+  );
+  emit('workbookRels', 'xl/_rels/workbook.xml.rels', relationships(links));
 }
 
 export interface StagedRows {
@@ -93,17 +118,42 @@ export function packageParts(
   theme?: string,
   staged?: ReadonlyMap<number, StagedRows>,
 ) {
+  const files: Record<string, Uint8Array> = {};
+  renderPackage(
+    (_, name, content) => {
+      files[name] = typeof content === 'string' ? strToU8(content) : content;
+    },
+    book,
+    media,
+    styles,
+    strings,
+    theme,
+    staged,
+  );
+  return files;
+}
+
+// Assign parts to their owning operation at the point of generation. The
+// archive and append adapters share all relationship IDs and XML codecs.
+export function renderPackage(
+  emit: Emit,
+  book: Workbook,
+  media: readonly Media[],
+  styles: Styles,
+  strings: SharedStrings | undefined,
+  theme?: string,
+  staged?: ReadonlyMap<number, StagedRows>,
+) {
   const {
     worksheets: sheets,
     properties: { date1904 },
   } = book;
   if (!sheets.length) throw new Error('Add a worksheet before writing an XLSX file');
-  const files: Record<string, Uint8Array> = {};
   const extras = new Set<string>();
-  if (theme) files['xl/theme/theme1.xml'] = strToU8(theme);
+  if (theme) emit('themes', 'xl/theme/theme1.xml', theme);
   for (const image of media) {
     extras.add(`<Default Extension="${image.extension}" ContentType="image/${image.extension}"/>`);
-    files[`xl/media/${image.name}.${image.extension}`] = image.buffer;
+    emit('media', `xl/media/${image.name}.${image.extension}`, image.buffer);
   }
 
   let tableId = 0;
@@ -114,7 +164,7 @@ export function packageParts(
       const id = 'rId' + (targets.length + 1);
       const path = `tables/table${++tableId}.xml`;
       extras.add(`<Override PartName="/xl/${path}" ContentType="${contentType}.table+xml"/>`);
-      files['xl/' + path] = strToU8(tableXml(table.metadata, tableId));
+      emit('tables', 'xl/' + path, tableXml(table.metadata, tableId));
       targets.push(`<Relationship Id="${id}" Type="${officeRels}/table" Target="../${path}"/>`);
       return id;
     });
@@ -124,8 +174,8 @@ export function packageParts(
     if (images.length) {
       const name = `drawing${sheet.id}.xml`;
       const refs: string[] = [];
-      files['xl/drawings/' + name] = strToU8(drawingXml(images, media, refs));
-      files[`xl/drawings/_rels/${name}.rels`] = strToU8(relationships(refs));
+      emit('drawings', 'xl/drawings/' + name, drawingXml(images, media, refs));
+      emit('drawings', `xl/drawings/_rels/${name}.rels`, relationships(refs));
       extras.add(
         `<Override PartName="/xl/drawings/${name}" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>`,
       );
@@ -152,8 +202,8 @@ export function packageParts(
       extras.add(
         `<Override PartName="/xl/${comments}" ContentType="${contentType}.comments+xml"/>`,
       );
-      files['xl/' + comments] = strToU8(notes.comments);
-      files['xl/' + drawing] = strToU8(notes.drawing);
+      emit('worksheets', 'xl/' + comments, notes.comments);
+      emit('worksheets', 'xl/' + drawing, notes.drawing);
       targets.push(
         `<Relationship Id="rId${targets.length + 1}" Type="${officeRels}/comments" Target="../${comments}"/>`,
       );
@@ -173,18 +223,18 @@ export function packageParts(
       backgroundId,
       relationships: targets,
     };
-    files[`xl/worksheets/sheet${sheet.id}.xml`] = strToU8(
+    emit(
+      'worksheets',
+      `xl/worksheets/sheet${sheet.id}.xml`,
       rows ? worksheetStart(sheet, context, rows.dimension) : worksheetXml(sheet, context),
     );
     if (rows) rows.end = worksheetEnd(sheet, context);
     if (targets.length)
-      files[`xl/worksheets/_rels/sheet${sheet.id}.xml.rels`] = strToU8(relationships(targets));
+      emit('worksheets', `xl/worksheets/_rels/sheet${sheet.id}.xml.rels`, relationships(targets));
   }
-  for (const [name, xml] of Object.entries(workbookParts(book, extras, !!strings, !!theme)))
-    files[name] = strToU8(xml);
-  files['xl/styles.xml'] = strToU8(styles.toXml());
-  if (strings) files['xl/sharedStrings.xml'] = strToU8(strings.toXml());
-  return files;
+  workbookParts(emit, book, extras, !!strings, !!theme);
+  emit('styles', 'xl/styles.xml', styles.toXml());
+  if (strings) emit('sharedStrings', 'xl/sharedStrings.xml', strings.toXml());
 }
 
 export function writeXlsx(

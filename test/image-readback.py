@@ -14,6 +14,7 @@ with TemporaryDirectory() as directory:
     original = Path(directory, "source.xlsx")
     edited = Path(directory, "edited.xlsx")
     streamed = Path(directory, "streamed.xlsx")
+    assembled = Path(directory, "parts.xlsx")
     book = Workbook()
     book.active.add_image(Image(BytesIO(png)), "C2")
     book.save(original)
@@ -38,7 +39,19 @@ with TemporaryDirectory() as directory:
         output.addRow(['Image']).commit();
         output.addImage(id,'C2:D3');
         await writer.commit();
-        """, str(original), str(edited), str(streamed)
+        import { writeFile } from 'node:fs/promises';
+        import { zipSync, strToU8 } from 'fflate';
+        sheet.getCell('A1').note='Packed note';
+        sheet.addTable({ name:'Orders',ref:'A3',columns:[{name:'Item'}],rows:[['Pen']] });
+        const model=book.model;
+        const entries={};
+        const sink={append(data,{name}){entries[name]=typeof data==='string'?strToU8(data):data;}};
+        book.xlsx.prepareModel(model,{});
+        for (const method of ['addContentTypes','addOfficeRels','addWorkbookRels','addWorksheets',
+          'addSharedStrings','addDrawings','addTables','addThemes','addStyles',
+          'addMedia','addApp','addCore','addWorkbook']) await book.xlsx[method](sink,model);
+        await writeFile(process.argv[4],zipSync(entries));
+        """, str(original), str(edited), str(streamed), str(assembled)
     ], check=True)
     book = load_workbook(edited)
     # openpyxl exposes drawings on the worksheet's internal image collection.
@@ -56,4 +69,11 @@ with TemporaryDirectory() as directory:
     assert image.anchor._from.col == 2 and image.anchor._from.row == 1
     assert image.anchor.to.col == 4 and image.anchor.to.row == 3
     book.close()
-print("openpyxl image input, document and streaming placement readback passed")
+    book = load_workbook(assembled)
+    assert len(book.active._images) == 3
+    assert all(image._data() == png for image in book.active._images)
+    assert book.active["A1"].comment.text == "Packed note"
+    assert book.active.tables["Orders"].ref == "A3:A4"
+    assert book.active["A4"].value == "Pen"
+    book.close()
+print("openpyxl document, stream and assembled package image, table and note checks passed")

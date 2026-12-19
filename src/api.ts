@@ -51,6 +51,7 @@ export type {
   CellRichTextValue,
   FormulaResult,
 } from './core/value.js';
+export type { XlsxPartSink } from './xlsx/part-writers.js';
 export type { Xlsx, WorkbookProperties, AddWorksheetOptions } from './workbook.js';
 export {
   XlsxReadError,

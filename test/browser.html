@@ -47,6 +47,23 @@
     });
     sheet.addImage(imageId, 'G1:H3');
     await sheet.protect('Synthetic', { spinCount: 5, sort: true });
+    const parts = new Map();
+    const sink = {
+      append(content, { name }) {
+        parts.set(name, content);
+      },
+    };
+    const model = book.model;
+    book.xlsx.prepareModel(model, {});
+    await book.xlsx.addMedia(sink, model);
+    book.xlsx.addDrawings(sink, model);
+    await book.xlsx.addSharedStrings(sink, model);
+    if (
+      parts.get('xl/media/image1.png').length !== 68 ||
+      !parts.get('xl/drawings/drawing1.xml').includes('r:embed') ||
+      !parts.get('xl/sharedStrings.xml').includes('李')
+    )
+      throw new Error('Prepared package parts');
     const copy = await new ExcelTS.Workbook().xlsx.load(await book.xlsx.writeBuffer());
     const loaded = copy.getWorksheet();
     if (loaded.getImages()[0].range.br.col !== 8 || copy.getImage(0).buffer.length !== 68)

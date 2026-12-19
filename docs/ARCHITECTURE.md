@@ -67,3 +67,7 @@ Reuse ZIP directory policy, expanded-byte accounting, relationship resolution, t
 ## Compatibility adapters
 
 Keep binary input portable and use conditional platform modules to return exact-length Node Buffer views or browser bytes. Adapt the public promise at API boundaries so internal async functions and global Promise remain unchanged. ModelContainer translates between a model reference and short-lived workbook instances, keeping document validation and serialization in one place. Compare actual Node exports separately from the static declaration surface.
+
+## XLSX package assembly
+
+The serializer emits each part with a group, fixed package path and XML or binary payload. Document writes encode these directly into the ZIP file map. Streaming writes attach staged rows between worksheet fragments. Low-level append helpers retain the groups in a weak map keyed by the detached model on its adapter. This keeps the same relationship IDs across interleaved exports and lets the model and rendered parts be collected together. Re-preparing replaces the snapshot. Standalone preparation trades memory for a consistent set of parts and does not expose writable codec objects or accept caller-provided ZIP paths.

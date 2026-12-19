@@ -462,3 +462,33 @@ if (runtimeTable) {
 }
 
 sheet.getCell('D4').value = { text: 'Sheet2', hyperlink: "#'Sheet2'!A1", tooltip: 'Details' };
+
+const partSink: import('excelts').XlsxPartSink = {
+  append(data, { name }) {
+    const payload: string | Uint8Array = data;
+    void [payload, name];
+  },
+};
+const partsModel = book.model;
+book.xlsx.prepareModel(partsModel, { useStyles: true });
+const preparedFlag: boolean | undefined = partsModel.useStyles;
+void preparedFlag;
+const partResult: Promise<void> = modelBox.xlsx.addOfficeRels(partSink);
+void partResult;
+void book.xlsx.addCore(partSink, { creator: 'Ada' });
+void book.xlsx.addApp(partSink, { worksheets: [{ name: 'Data' }] });
+void book.xlsx.addWorkbook(partSink, partsModel);
+void book.xlsx.addWorkbookRels(partSink, partsModel);
+void book.xlsx.addContentTypes(partSink, partsModel);
+void book.xlsx.addSharedStrings(partSink, partsModel);
+void book.xlsx.addStyles(partSink, partsModel);
+void book.xlsx.addThemes(partSink, partsModel);
+void book.xlsx.addMedia(partSink, partsModel);
+void book.xlsx.addWorksheets(partSink, partsModel);
+const drawResult: void = book.xlsx.addDrawings(partSink, partsModel);
+const tableResult: void = book.xlsx.addTables(partSink, partsModel);
+void [drawResult, tableResult];
+// @ts-expect-error An archive destination must implement append.
+void book.xlsx.addCore({}, partsModel);
+// @ts-expect-error Preparation uses boolean flags.
+book.xlsx.prepareModel(partsModel, { useStyles: 0 });

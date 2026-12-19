@@ -24,6 +24,8 @@ export interface ModelDetails {
 }
 
 export interface WorkbookModel extends DocumentProperties, ModelDetails {
+  useStyles?: boolean;
+  useSharedStrings?: boolean;
   properties: WorkbookProperties;
   worksheets: WorksheetModel[];
   sheets: WorksheetModel[];

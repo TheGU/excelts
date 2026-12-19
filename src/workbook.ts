@@ -4,7 +4,7 @@ import {
   type WorkbookModel,
   type ModelDetails,
 } from './workbook-model.js';
-import { imageSnapshot, decodeImage, type Image, type Media } from './core/image.js';
+import { imageSnapshot, imageMedia, type Image, type Media } from './core/image.js';
 import { csvAdapter } from './csv/index.js';
 import type { Csv } from './csv/types.js';
 import { DefinedNames } from './core/defined-names.js';
@@ -15,6 +15,7 @@ import type { WorkbookView, CalculationProperties } from './xlsx/workbook-views.
 import type { WorksheetView } from './core/views.js';
 import { Budget, type XlsxReadOptions } from './xlsx/reader/budget.js';
 import { collectBytes, writeBytes, type ByteSink } from './platform/streams.js';
+import { createPartWriters, type PartWriters } from './xlsx/part-writers.js';
 import { partReaders, type PartReaders } from './xlsx/reader/parts.js';
 import { promised } from './promise.js';
 import { saveFile, fileSource, outputBytes } from '#file';
@@ -32,7 +33,7 @@ export interface AddWorksheetOptions {
 export interface WorkbookProperties {
   date1904: boolean;
 }
-export interface Xlsx<Owner = Workbook> extends PartReaders {
+export interface Xlsx<Owner = Workbook> extends PartReaders, PartWriters {
   /** @deprecated Use read instead. */
   createInputStream(options?: XlsxReadOptions): never;
   load(input: Uint8Array | ArrayBuffer, options?: XlsxReadOptions): Promise<Owner>;
@@ -45,10 +46,11 @@ export interface Xlsx<Owner = Workbook> extends PartReaders {
 
 /** @internal */
 export function xlsxAdapter<T>(
-  methods: Omit<Xlsx<T>, 'createInputStream' | keyof PartReaders>,
+  methods: Omit<Xlsx<T>, 'createInputStream' | keyof PartReaders | keyof PartWriters>,
 ): Xlsx<T> {
   return {
     ...partReaders,
+    ...createPartWriters(() => new Workbook()),
     createInputStream() {
       throw new Error('XLSX#createInputStream is deprecated. Use xlsx.read instead.');
     },
@@ -100,14 +102,11 @@ export class Workbook {
     for (let index = start; index < count; index++) {
       signal?.throwIfAborted();
       const image = this.#images[index]!;
-      const { extension, base64, filename } = image;
-      const buffer =
-        (image.buffer instanceof ArrayBuffer ? new Uint8Array(image.buffer) : image.buffer) ??
-        (base64 !== undefined
-          ? decodeImage(base64, extension)
-          : await collectBytes(fileSource(filename!), new Budget(signal ? { signal } : {})));
-      if (!buffer.length) throw new RangeError('Empty image source');
-      result.push({ type: 'image', name: 'image' + (index + 1), extension, buffer });
+      const bytes =
+        image.filename === undefined
+          ? undefined
+          : await collectBytes(fileSource(image.filename), new Budget(signal ? { signal } : {}));
+      result.push(imageMedia(image, index, bytes));
     }
     return result;
   }
