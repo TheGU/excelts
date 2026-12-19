@@ -43,6 +43,8 @@ with TemporaryDirectory() as directory:
     source.active["A2"].hyperlink = "https://example.org"
     source.active["C2"] = "Archive"
     source.active["C2"].hyperlink = Hyperlink(ref="C2", location="'Archive'!A1")
+    source.active["D2"] = "Items"
+    source.active["D2"].hyperlink = Hyperlink(ref="D2", location="Items")
     rule = DataValidation(type="list", formula1='"Yes,No"', allow_blank=True)
     rule.add("D5:D10")
     source.active.add_data_validation(rule)
@@ -94,6 +96,7 @@ with TemporaryDirectory() as directory:
             if(JSON.stringify(seen)!==JSON.stringify([['Sheet',1,'inline 李'],['Sheet',2,'Example'],['Archive',1,'Name'],['Archive',2,'Pens']]))throw new Error('Streaming rows');
             const incoming = await new Workbook().xlsx.readFile(process.argv[4]);
             if(incoming.getWorksheet().getCell('C2').hyperlink!=="#'Archive'!A1")throw new Error('Location-only link');
+            if(incoming.getWorksheet().getCell('D2').hyperlink!=="#Items")throw new Error('Named hyperlink');
             incoming.getWorksheet().getCell('B2').value = 'edited';
             if(incoming.getWorksheet().getCell('B2').note!=='From Python')throw new Error('Imported note');
             incoming.getWorksheet().getCell('B2').note='Edited note';
@@ -248,6 +251,8 @@ with TemporaryDirectory() as directory:
     assert roundtrip.active["E6"].comment.text == "Bold normal"
     assert roundtrip.active["A2"].hyperlink.target == "https://example.org"
     assert roundtrip.active["C2"].hyperlink.location == "#'Archive'!A1"
+    assert roundtrip.active["D2"].hyperlink.location == "#Items"
+    assert roundtrip.active["D2"].hyperlink.target == "#Items"
     assert roundtrip.active["C2"].hyperlink.target == "#'Archive'!A1"
     assert roundtrip.active.freeze_panes == "B2"
     assert roundtrip.active.auto_filter.ref == "A1:D2"

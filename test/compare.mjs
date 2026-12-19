@@ -1262,13 +1262,18 @@ for (const [Source, Reader] of [
   const link = { text: 'Sheet2', hyperlink: "#'Sheet2'!A1", tooltip: 'Details' };
   book.addWorksheet('First').getCell('A1').value = link;
   book.addWorksheet('Sheet2').addRow([5]);
+  book.getWorksheet(2).getCell('A1').name = 'Item.Price';
+  const named = { text: 'Price', hyperlink: '#Item.Price' };
+  book.getWorksheet(1).getCell('B1').value = named;
   const loaded = await new Reader().xlsx.load(await book.xlsx.writeBuffer());
   // ExcelJS writes tooltip XML but drops it on its own read path.
   const expectedLink =
     Reader === ExcelJS.Workbook ? { text: link.text, hyperlink: link.hyperlink } : link;
   assert.deepEqual(loaded.getWorksheet(1).getCell('A1').value, expectedLink);
+  assert.deepEqual(loaded.getWorksheet(1).getCell('B1').value, named);
+  assert.equal(loaded.getWorksheet(2).getCell('A1').name, 'Item.Price');
 }
-console.log('ExcelJS README internal hyperlink example matches in both directions');
+console.log('ExcelJS internal A1 and defined name hyperlinks match in both directions');
 
 {
   const png = Buffer.from(

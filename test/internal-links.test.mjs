@@ -61,6 +61,12 @@ test('malformed internal destinations cannot introduce external references', () 
     '#',
     '#A0',
     '#XFE1',
+    '#A1048577',
+    '#R1C1',
+    '#_xlnm.Print_Area',
+    '#\\remote\\file',
+    '#Data!Item.Price',
+    '#' + 'a'.repeat(256),
     '#Sheet!A2:B1',
     "#'bad'name'!A1",
     '#[other.xlsx]Data!A1',
@@ -73,5 +79,26 @@ test('malformed internal destinations cannot introduce external references', () 
       cell.value = { text: 'x', hyperlink };
     });
     assert.equal(cell.value, 'original');
+  }
+});
+
+test('workbook name hyperlinks can precede their definitions in document and streaming sheets', async () => {
+  for (const book of [new Workbook(), new stream.xlsx.WorkbookWriter()]) {
+    const sheet = book.addWorksheet('Index');
+    const names = ['Item.Price', '東京_円', 'N'.repeat(255)];
+    sheet.addRow(names.map((name) => ({ text: name, hyperlink: '#' + name }))).commit();
+    const data = book.addWorksheet('Data');
+    for (const [i, name] of names.entries()) {
+      data.getCell(i + 1, 1).value = i;
+      data.getCell(i + 1, 1).name = name;
+    }
+    const bytes = book.commit
+      ? await book.commit().then(() => book.stream.read())
+      : await book.xlsx.writeBuffer();
+    const copy = await new Workbook().xlsx.load(bytes);
+    for (const [i, name] of names.entries()) {
+      assert.equal(copy.getWorksheet('Index').getCell(1, i + 1).hyperlink, '#' + name);
+      assert.equal(copy.getWorksheet('Data').getCell(i + 1, 1).name, name);
+    }
   }
 });

@@ -1,3 +1,4 @@
+import { checkName } from './defined-name.js';
 import { CellMatrix } from './cell-matrix.js';
 import { checkSplice, spliceRange } from './splice.js';
 import { columnLabel, checkRow } from './address.js';
@@ -28,17 +29,6 @@ interface Entry {
 function label(name: string): string {
   return /^[a-z0-9_]+$/i.test(name) ? name : "'" + name.replaceAll("'", "''") + "'";
 }
-function checkName(name: string): void {
-  if (
-    typeof name !== 'string' ||
-    !name.isWellFormed() ||
-    name.length > 255 ||
-    !/^[_\\\p{L}][_\\.\p{L}\p{N}\p{M}]*$/u.test(name) ||
-    /^_xlnm\./i.test(name)
-  )
-    throw new RangeError('Invalid defined name');
-}
-
 // Coalesce only rectangles with a shared full edge. An L-shaped set remains disjoint.
 function join(a: Range, b: Range): Range | undefined {
   if (

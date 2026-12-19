@@ -162,7 +162,7 @@ The buffered row and worksheet commit methods retain editable data. In ExcelJS 4
 
 ## Internal workbook links
 
-[Tests](../test/internal-links.test.mjs) cover relative and absolute A1 cells, ranges, quoted worksheet names, rejected file and malformed destinations, streaming and location-only OOXML. ExcelTS writes the location and fragment relationship used by ExcelJS 4.4.0. The paired comparison verifies text and destination in both directions. ExcelJS writes the tooltip but drops it on read. ExcelTS preserves it. Openpyxl independently verifies both attributes and supplies a location-only file. Link targets are inert text. Renaming a sheet does not update link strings.
+[Tests](../test/internal-links.test.mjs) cover relative and absolute A1 cells, ranges, quoted worksheet names, workbook-scoped names, rejected file and malformed destinations, streaming and location-only OOXML. ExcelTS writes the location and fragment relationship used by ExcelJS 4.4.0. The paired comparison verifies text and destination in both directions. ExcelJS writes the tooltip but drops it on read. ExcelTS preserves it. Openpyxl independently verifies both attributes and supplies a location-only file. Link targets are inert text. Names may be assigned after a link is created. The destination is never looked up or rewritten on rename. Names that resemble invalid A1 cells, use backslashes, use R1C1 addresses or specify a local sheet scope are excluded. The paired test checks a link to Item.Price in both directions. Openpyxl supplies a location-only link to Items and verifies the exported attributes.
 
 ## TypeScript migration fixtures
 

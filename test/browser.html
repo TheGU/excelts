@@ -19,6 +19,8 @@
     ]);
     sheet.fillFormula('C2:C3', 'B2*2', [20, 40]);
     sheet.getCell('B2').note = 'Amount';
+    sheet.getCell('B2').name = 'Sale.Amount';
+    sheet.getCell('D2').value = { text: 'Sale', hyperlink: '#Sale.Amount' };
     sheet.getCell('D1').value = { text: 'Jump', hyperlink: "#'Browser'!A2" };
     sheet.getCell('B2').alignment = { textRotation: -45 };
     sheet.addConditionalFormatting({ ref: 'B2:B3', rules: [{ type: 'dataBar', gradient: false }] });
@@ -35,6 +37,11 @@
     if (loaded.getImages()[0].range.br.col !== 8 || copy.getImage(0).buffer.length !== 68)
       throw new Error('Picture');
     if (loaded.getCell('D1').hyperlink !== "#'Browser'!A2") throw new Error('Internal hyperlink');
+    if (
+      loaded.getCell('D2').hyperlink !== '#Sale.Amount' ||
+      loaded.getCell('B2').name !== 'Sale.Amount'
+    )
+      throw new Error('Defined name link');
     if (loaded.getCell('B2').note !== 'Amount') throw new Error('Note');
     if (loaded.getTable('Items').rows[0][0] !== 'Pen') throw new Error('Table');
     if (loaded.getCell('A2').value !== '李' || loaded.getCell('C3').formula !== 'B3*2')
