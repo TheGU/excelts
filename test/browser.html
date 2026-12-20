@@ -110,6 +110,13 @@
       base64:
         'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
     });
+    const background = book.addImage({
+      extension: 'gif',
+      base64: 'R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==',
+    });
+    sheet.addBackgroundImage(imageId);
+    sheet.addBackgroundImage(background);
+    if (sheet.getBackgroundImageId() !== imageId) throw new Error('Document background');
     sheet.addImage(imageId, {
       tl: new ExcelTS.Anchor({ col: 6, row: 0 }),
       br: new ExcelTS.Anchor({ col: 8, row: 3 }),
@@ -140,6 +147,8 @@
     )
       throw new Error('Workbook metadata');
     const loaded = copy.getWorksheet();
+    if (copy.getImage(loaded.getBackgroundImageId()).extension !== 'gif')
+      throw new Error('Exported background');
     if (loaded.getImages()[0].range.br.col !== 8 || copy.getImage(0).buffer.length !== 68)
       throw new Error('Picture');
     if (loaded.getCell('D1').hyperlink !== "#'Browser'!A2") throw new Error('Internal hyperlink');

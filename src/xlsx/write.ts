@@ -169,7 +169,7 @@ export function renderPackage(
       return id;
     });
     const images = sheet.getImages(),
-      background = sheet.getBackgroundImageId();
+      background = sheet.backgroundForExport();
     let drawingId: string | undefined, backgroundId: string | undefined;
     if (images.length) {
       const name = `drawing${sheet.id}.xml`;

@@ -51,7 +51,9 @@ export interface WorksheetModel {
 }
 
 export function worksheetModel(sheet: Worksheet): WorksheetModel {
-  const media: SheetMedia[] = sheet.getImages().map(({ imageId, range }) => {
+  const media: SheetMedia[] = Array.from(sheet.mediaEntries(), (entry) => {
+    if (entry.type === 'background') return { type: entry.type, imageId: entry.imageId };
+    const { imageId, range } = entry;
     const { tl, br, ext, hyperlinks, editAs } = range;
     const start = { tl: tl.model, editAs };
     return {
@@ -61,8 +63,6 @@ export function worksheetModel(sheet: Worksheet): WorksheetModel {
       range: br ? { ...start, br: br.model } : { ...start, ext: ext! },
     };
   });
-  const background = sheet.getBackgroundImageId();
-  if (background !== undefined) media.push({ type: 'background', imageId: background });
   const snapshot = structuredClone({
     id: sheet.id,
     name: sheet.name,
@@ -197,13 +197,11 @@ export function applyWorksheetModel(
     parseAddress(table.ref);
     sheet.importTable(table);
   }
-  let background: number | undefined;
   const images = [];
   for (const item of model.media ?? []) {
     checkImage(item.imageId);
     if (item.type === 'background') {
-      if (background !== undefined) throw new RangeError('Duplicate background');
-      background = item.imageId;
+      images.push(Object.freeze({ type: 'background', imageId: item.imageId }));
     } else if (item.type === 'image') {
       const { tl, editAs } = item.range;
       const hyperlinks = item.hyperlinks ?? item.range.hyperlinks;
@@ -219,7 +217,7 @@ export function applyWorksheetModel(
       images.push(placement(sheet, item.imageId, input));
     } else throw new RangeError('Unknown worksheet media');
   }
-  sheet.loadImages(images, background);
+  sheet.loadImages(images);
 }
 
 export function checkTableNames(sheets: Iterable<Worksheet>): void {

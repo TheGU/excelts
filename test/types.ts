@@ -295,6 +295,8 @@ sheet.addImage(pictureId, {
   hyperlinks: { hyperlink: 'https://example.org' },
 });
 sheet.addBackgroundImage(pictureId);
+const backgroundId: number | undefined = sheet.getBackgroundImageId();
+if (backgroundId !== undefined) void book.getImage(backgroundId);
 const origin: import('excelts').IAnchor | undefined = sheet.getImages()[0]?.range.tl;
 void origin;
 

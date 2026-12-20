@@ -115,6 +115,9 @@ export class WorksheetWriter extends Worksheet {
     super(owner, id, name, properties);
     this.#stream = new WorksheetStream(this, (error) => owner.abort(error));
   }
+  override getBackgroundImageId(): number | undefined {
+    return this.backgroundForExport();
+  }
   get stream() {
     return this.#stream;
   }

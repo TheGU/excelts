@@ -957,6 +957,72 @@ for (const [Source, Reader] of [
 console.log('ExcelJS images, worksheet backgrounds, fractional anchors and links match');
 
 {
+  const backgrounds = [
+    {
+      extension: 'png',
+      buffer: Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+        'base64',
+      ),
+    },
+    {
+      extension: 'gif',
+      buffer: Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', 'base64'),
+    },
+  ];
+  function verifyBackground(book) {
+    const id = book.getWorksheet(1).getBackgroundImageId();
+    assert.equal(typeof id, 'number');
+    assert.deepEqual(Buffer.from(book.getImage(id).buffer), backgrounds[1].buffer);
+  }
+  for (const [Source, Reader] of [
+    [ExcelJS.Workbook, Workbook],
+    [Workbook, ExcelJS.Workbook],
+  ]) {
+    const book = new Source();
+    const sheet = book.addWorksheet('Backgrounds');
+    const ids = backgrounds.map((image) => book.addImage({ ...image }));
+    assert.equal(sheet.getBackgroundImageId(), undefined);
+    assert.equal(sheet.model.media.length, 0);
+    sheet.addBackgroundImage(ids[0]);
+    assert.equal(sheet.getBackgroundImageId(), ids[0]);
+    assert.deepEqual(
+      sheet.model.media.map((item) => item.imageId),
+      [ids[0]],
+    );
+    sheet.addBackgroundImage(ids[1]);
+    // Both document implementations expose the first assignment through the getter.
+    assert.equal(sheet.getBackgroundImageId(), ids[0]);
+    assert.deepEqual(
+      sheet.model.media.map((item) => item.imageId),
+      ids,
+    );
+    const loaded = await new Reader().xlsx.load(await book.xlsx.writeBuffer());
+    verifyBackground(loaded);
+  }
+  for (const [lib, Reader] of [
+    [ExcelJS, Workbook],
+    [ExcelTS, ExcelJS.Workbook],
+  ]) {
+    const writer = new lib.stream.xlsx.WorkbookWriter();
+    const ids = backgrounds.map((image) => writer.addImage({ ...image }));
+    // ExcelJS calls addMedia internally. Explicit staging there would add a duplicate member.
+    if (lib === ExcelTS) await writer.addMedia();
+    const sheet = writer.addWorksheet('Logo');
+    assert.equal(sheet.getBackgroundImageId(), undefined);
+    sheet.addBackgroundImage(ids[0]);
+    assert.equal(sheet.getBackgroundImageId(), ids[0]);
+    sheet.addBackgroundImage(ids[1]);
+    assert.equal(sheet.getBackgroundImageId(), ids[1]);
+    sheet.addRow(['Sample']).commit();
+    await writer.commit();
+    const loaded = await new Reader().xlsx.load(writer.stream.read());
+    verifyBackground(loaded);
+  }
+  console.log('ExcelJS repeated document and streaming backgrounds preserve the final image bytes');
+}
+
+{
   const b = new Workbook();
   const s = b.addWorksheet('Options');
   s.addRow([
@@ -1399,30 +1465,6 @@ for (const [Source, Reader] of [
   assert.equal(loaded.getWorksheet(2).getCell('A1').name, 'Item.Price');
 }
 console.log('ExcelJS internal A1 and defined name hyperlinks match in both directions');
-
-{
-  const png = Buffer.from(
-    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
-    'base64',
-  );
-  for (const [lib, Reader] of [
-    [ExcelJS, Workbook],
-    [ExcelTS, ExcelJS.Workbook],
-  ]) {
-    const writer = new lib.stream.xlsx.WorkbookWriter();
-    const id = writer.addImage({ extension: 'png', buffer: png });
-    // ExcelJS calls addMedia internally. Explicit staging there would add a duplicate member.
-    if (lib === ExcelTS) await writer.addMedia();
-    const sheet = writer.addWorksheet('Logo');
-    sheet.addBackgroundImage(id);
-    sheet.addRow(['Sample']).commit();
-    await writer.commit();
-    const loaded = await new Reader().xlsx.load(writer.stream.read());
-    const background = loaded.getWorksheet(1).getBackgroundImageId();
-    assert.deepEqual(Buffer.from(loaded.getImage(Number(background)).buffer), png);
-  }
-  console.log('ExcelJS streaming background image bytes match in both directions');
-}
 
 for (const [source, receiver] of [
   [ExcelJS, ExcelTS],

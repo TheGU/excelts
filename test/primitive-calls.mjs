@@ -32,6 +32,36 @@ function choices(ts, type) {
   return [...atoms];
 }
 
+// Only emit closed scalar types in the generated consumer. Compare the
+// assignment from the method result into the type expected by upstream code.
+function scalarResults(ts, checker, properties) {
+  const results = new Map();
+  for (const [member, type] of properties) {
+    const dot = member.lastIndexOf('.');
+    const owner = member.slice(0, dot),
+      method = member.slice(dot + 1);
+    if (
+      !owners.has(owner) &&
+      ![
+        'stream.xlsx.WorksheetReader',
+        'stream.xlsx.WorkbookReader',
+        'stream.xlsx.WorkbookWriter',
+      ].includes(owner)
+    )
+      continue;
+    const signature = checker
+      .getNonNullableType(type)
+      .getCallSignatures()
+      .find((sig) => sig.minArgumentCount === 0 && !sig.typeParameters);
+    if (!signature) continue;
+    const returned = signature.getReturnType();
+    if (!choices(ts, returned)) continue;
+    const expected = checker.typeToString(returned, undefined, ts.TypeFormatFlags.InTypeAlias);
+    results.set(member + '() → ' + expected, { owner, method, args: [], expected });
+  }
+  return results;
+}
+
 function samples(ts, checker, properties) {
   const cases = new Map();
   for (const [member, type] of properties) {
@@ -77,9 +107,10 @@ function check(ts, entry, cases) {
     paths: { exceljs: [entry] },
   };
   const lines = ["import type * as API from 'exceljs';"];
-  for (const [i, { owner, method, args }] of [...cases.values()].entries()) {
+  for (const [i, { owner, method, args, expected }] of [...cases.values()].entries()) {
+    const assignment = expected ? `const result${i}: ${expected} = ` : '';
     lines.push(
-      `declare const o${i}: API.${owner}; declare const a${i}: [${args.join(', ')}]; o${i}.${method}(...a${i});`,
+      `declare const o${i}: API.${owner}; declare const a${i}: [${args.join(', ')}]; ${assignment}o${i}.${method}(...a${i});`,
     );
   }
   const source = ts.createSourceFile(file, lines.join('\n'), options.target, true);
@@ -104,6 +135,15 @@ export function primitiveCalls(ts, checker, properties, input, output) {
   assert.ok(cases.has('Worksheet.getCell(number | string, number | string)'));
   assert.ok(cases.has('Worksheet.getCell(string, undefined)'));
   assert.ok(cases.has('Range.decode(number, number, number, number)'));
-  assert.deepEqual(check(ts, input, cases), [], 'Generated calls must compile against ExcelJS');
-  return { count: cases.size, failed: check(ts, output, cases) };
+  const returns = scalarResults(ts, checker, properties);
+  assert.ok(returns.has('Worksheet.getBackgroundImageId() → string'));
+  const all = new Map([...cases, ...returns]);
+  assert.deepEqual(check(ts, input, all), [], 'Generated calls must compile against ExcelJS');
+  const failures = check(ts, output, all);
+  return {
+    count: cases.size,
+    failed: failures.filter((key) => cases.has(key)),
+    resultCount: returns.size,
+    resultGaps: failures.filter((key) => returns.has(key)),
+  };
 }

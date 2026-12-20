@@ -29,6 +29,7 @@ import { Row, type RowValues, type RowInput } from './row.js';
 
 export type WorksheetState = 'visible' | 'hidden' | 'veryHidden';
 type RowVisitor = (row: Row, number: number) => void;
+type SheetImage = ImagePlacement | { readonly type: 'background'; readonly imageId: number };
 
 export class Worksheet {
   #committedThrough = 0;
@@ -71,26 +72,34 @@ export class Worksheet {
     for (const n of this.#rows.keys()) this.#lastRow = Math.max(this.#lastRow, n);
     for (const range of this.#merges.keys()) this.#lastRow = Math.max(this.#lastRow, range.bottom);
   }
-  readonly #images: ImagePlacement[] = [];
-  #background: number | undefined;
+  readonly #media: SheetImage[] = [];
   addImage(imageId: number, range: string | ImageRange | ImagePosition): void {
     this.workbook.checkImage(imageId);
-    this.#images.push(placement(this, imageId, range));
+    this.#media.push(placement(this, imageId, range));
   }
   getImages(): ImagePlacement[] {
-    return this.#images.slice();
+    return this.#media.filter((entry) => entry.type === 'image');
   }
   addBackgroundImage(imageId: number): void {
     this.workbook.checkImage(imageId);
-    this.#background = imageId;
+    this.#media.push(Object.freeze({ type: 'background', imageId }));
   }
   getBackgroundImageId(): number | undefined {
-    return this.#background;
+    return this.#media.find((entry) => entry.type === 'background')?.imageId;
   }
-  /** @internal Only after package relationship validation. */
-  loadImages(entries: readonly ImagePlacement[], background: number | undefined): void {
-    for (const entry of entries) this.#images.push(entry);
-    this.#background = background;
+  /** @internal XLSX has one background. ExcelJS writes the last assignment. */
+  backgroundForExport(): number | undefined {
+    return this.#media.findLast((entry) => entry.type === 'background')?.imageId;
+  }
+  /** @internal Preserve interleaved drawing and background records in model snapshots. */
+  mediaEntries() {
+    return this.#media.values();
+  }
+  /** @internal Only after validating the referenced workbook images. */
+  loadImages(entries: readonly SheetImage[], background?: number): void {
+    for (const entry of entries) this.#media.push(entry);
+    if (background !== undefined)
+      this.#media.push(Object.freeze({ type: 'background', imageId: background }));
   }
 
   readonly #tables = new Set<Table>();
@@ -272,7 +281,7 @@ export class Worksheet {
     this.#properties = draft.properties;
     this.#validations = new DataValidations();
     this.#breaks = [];
-    this.#images.length = 0;
+    this.#media.length = 0;
     this.#conditional = [];
     this.unprotect();
     for (const table of this.#tables) table.detach();

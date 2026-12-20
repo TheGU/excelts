@@ -54,6 +54,16 @@ The [coordinate comparison](../test/compare.mjs) confirms that a numeric row wit
 - `Worksheet.getCell(number | string, undefined)`
 - `Worksheet.getCell(number | string, number | string | undefined)`
 
+## Scalar return assignments
+
+Checked 7 calls without arguments that return scalar values. Found 3 differences when assigning each result to the type expected by ExcelJS consumers. This covers the eight interfaces and classes above and the streaming readers and workbook writer. The type after the arrow is the ExcelJS declaration.
+
+- `Worksheet.getBackgroundImageId() → string`
+- `stream.xlsx.WorksheetReader.dimensions() → number`
+- `stream.xlsx.WorksheetReader.columns() → number`
+
+See the paired [background tests](COMPATIBILITY.md#images) and [reader getter notes](COMPATIBILITY.md#typescript-migration-fixtures). These three ExcelTS types follow the observed Node runtime.
+
 ## Reproduce
 
 Install ExcelJS 4.4.0 and TypeScript 5.9.3 in a separate npm prefix. Build ExcelTS and run `node test/api-inventory.mjs "$prefix"`. Pass a second prefix for TypeScript if the tools are installed separately. TypeScript 5 supplies the compiler API for this isolated check. The project build uses the compiler pinned in package.json.

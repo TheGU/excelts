@@ -139,3 +139,50 @@ test('GIF and JPEG package parts retain declared types and opaque payloads', asy
     assert.deepEqual(copy.getImage(i).buffer, buffer);
   }
 });
+
+test('ordered backgrounds survive model transfer and only the latest one is exported', async () => {
+  const book = new Workbook(),
+    sheet = book.addWorksheet();
+  const first = book.addImage({ extension: 'png', buffer: png() });
+  const last = book.addImage({
+    extension: 'gif',
+    base64: 'R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==',
+  });
+  assert.equal(sheet.getBackgroundImageId(), undefined);
+  sheet.addBackgroundImage(first);
+  sheet.addImage(first, 'B2:C3');
+  sheet.addBackgroundImage(last);
+  assert.equal(sheet.getBackgroundImageId(), first);
+  assert.equal(sheet.getImages().length, 1);
+  const model = sheet.model;
+  assert.deepEqual(
+    model.media.map((m) => [m.type, m.imageId]),
+    [
+      ['background', first],
+      ['image', first],
+      ['background', last],
+    ],
+  );
+  sheet.model = model;
+  const copy = new Workbook();
+  copy.model = book.model;
+  assert.deepEqual(copy.getWorksheet().model.media, model.media);
+  model.media[2].imageId = 77;
+  assert.throws(() => {
+    sheet.model = model;
+  }, /Unknown workbook image/);
+  assert.equal(sheet.model.media[2].imageId, last);
+  assert.equal(sheet.getBackgroundImageId(), first);
+  const bytes = await copy.xlsx.writeBuffer();
+  const parts = unzipSync(bytes);
+  const xml = strFromU8(parts['xl/worksheets/sheet1.xml']);
+  assert.equal(xml.match(/<picture /g).length, 1);
+  assert.match(strFromU8(parts['xl/worksheets/_rels/sheet1.xml.rels']), /image2\.gif/);
+  const loaded = await new Workbook().xlsx.load(bytes);
+  assert.equal(loaded.getImage(loaded.getWorksheet().getBackgroundImageId()).extension, 'gif');
+  assert.equal(loaded.getWorksheet().getImages().length, 1);
+  assert.equal(copy.getWorksheet().getBackgroundImageId(), first);
+  sheet.model = { ...sheet.model, media: [] };
+  assert.equal(sheet.getBackgroundImageId(), undefined);
+  assert.deepEqual(sheet.getImages(), []);
+});

@@ -5,11 +5,30 @@ from io import BytesIO
 from pathlib import Path
 from subprocess import run
 from tempfile import TemporaryDirectory
+from xml.etree import ElementTree
+from zipfile import ZipFile
 
 from openpyxl import Workbook, load_workbook
 from openpyxl.drawing.image import Image
 
 png = b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=")
+gif_source = 'R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='
+gif = b64decode(gif_source)
+
+
+def check_background(path):
+    # openpyxl exposes placed drawings but has no background getter.
+    main = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+    office = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+    with ZipFile(path) as archive:
+        sheet = ElementTree.fromstring(archive.read("xl/worksheets/sheet1.xml"))
+        picture, = sheet.findall(main + "picture")
+        rels = ElementTree.fromstring(archive.read("xl/worksheets/_rels/sheet1.xml.rels"))
+        target, = [rel.get("Target") for rel in rels if rel.get("Id") == picture.get(office + "id")]
+        assert target == "../media/image2.gif"
+        assert archive.read("xl/media/image2.gif") == gif
+
+
 with TemporaryDirectory() as directory:
     original = Path(directory, "source.xlsx")
     edited = Path(directory, "edited.xlsx")
@@ -31,13 +50,19 @@ with TemporaryDirectory() as directory:
         assert.equal(picture.range.ext.width,1);
         sheet.addImage(picture.imageId,'E3:G6');
         sheet.addImage(picture.imageId,{tl:new Anchor({col:1.5,row:3.25}),ext:{width:100,height:25}});
+        const background = {extension:'gif',base64:process.argv[5]};
+        sheet.addBackgroundImage(picture.imageId);
+        sheet.addBackgroundImage(book.addImage(background));
         await book.xlsx.writeFile(process.argv[2]);
         const writer=new stream.xlsx.WorkbookWriter({filename:process.argv[3]});
         const id=writer.addImage(book.getImage(picture.imageId));
+        const latest=writer.addImage(background);
         await writer.addMedia();
         const output=writer.addWorksheet('Images');
         output.addRow(['Image']).commit();
         output.addImage(id,'C2:D3');
+        output.addBackgroundImage(id);
+        output.addBackgroundImage(latest);
         await writer.commit();
         import { writeFile } from 'node:fs/promises';
         import { zipSync, strToU8 } from 'fflate';
@@ -51,8 +76,10 @@ with TemporaryDirectory() as directory:
           'addSharedStrings','addDrawings','addTables','addThemes','addStyles',
           'addMedia','addApp','addCore','addWorkbook']) await book.xlsx[method](sink,model);
         await writeFile(process.argv[4],zipSync(entries));
-        """, str(original), str(edited), str(streamed), str(assembled)
+        """, str(original), str(edited), str(streamed), str(assembled), gif_source
     ], check=True)
+    for path in (edited, streamed, assembled):
+        check_background(path)
     book = load_workbook(edited)
     # openpyxl exposes drawings on the worksheet's internal image collection.
     images = book.active._images
