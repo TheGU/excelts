@@ -50,3 +50,11 @@ for (const [row, column] of coordinates) {
   sheet.getCell(row, column).value = 'Qty';
   void sheet.findCell(row, column)?.value;
 }
+
+// A wrapper may pass an optional column through to single-address lookups.
+function lookup(addressOrRow: string, column?: number | string) {
+  return sheet.getCell(addressOrRow, column);
+}
+void lookup('C2').address;
+void lookup('2', 3).address;
+void sheet.getCell('C2', undefined).address;

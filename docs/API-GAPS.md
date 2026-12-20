@@ -41,6 +41,19 @@ Checked 8 additional call signatures by argument count. Found 0 with uncovered c
 - `new stream.xlsx.WorksheetReader` accepts 1 in ExcelJS and 1 in ExcelTS.
 - `stream.xlsx.WorksheetReader[Symbol.asyncIterator]` accepts 0 in ExcelJS and 0 in ExcelTS.
 
+## Primitive call probes
+
+The [strict call probes](../test/primitive-calls.mjs) compiled 122 calls against ExcelJS. ExcelTS rejected 6 of those calls. The probes cover Workbook, Worksheet, Row, Column, Cell, Range, DefinedNames and CellMatrix. They use fixed argument lists of strings, numbers, booleans, optional undefined and unions, including calls that omit optional parameters. They exclude zero-argument, generic and rest signatures and do not check return types.
+
+The [coordinate comparison](../test/compare.mjs) confirms that a numeric row without a column throws in both runtimes. ExcelTS requires a column when the row can be numeric. Narrow the row to a string for a standalone A1 address.
+
+- `Worksheet.getCell(number)`
+- `Worksheet.getCell(number | string)`
+- `Worksheet.getCell(number, undefined)`
+- `Worksheet.getCell(number, number | string | undefined)`
+- `Worksheet.getCell(number | string, undefined)`
+- `Worksheet.getCell(number | string, number | string | undefined)`
+
 ## Reproduce
 
 Install ExcelJS 4.4.0 and TypeScript 5.9.3 in a separate npm prefix. Build ExcelTS and run `node test/api-inventory.mjs "$prefix"`. Pass a second prefix for TypeScript if the tools are installed separately. TypeScript 5 supplies the compiler API for this isolated check. The project build uses the compiler pinned in package.json.

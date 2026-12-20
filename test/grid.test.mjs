@@ -60,6 +60,7 @@ test('two-coordinate cell access normalizes decimal strings and shares keyed loo
     assert.equal(sheet.findCell(...pair), cell);
   }
   assert.equal(sheet.getCell('$C$2'), cell);
+  assert.equal(sheet.getCell('$C$2', undefined), cell);
   sheet.getColumn(1).key = 'C';
   sheet.getColumn(4).key = '3';
   for (const [key, address] of [
@@ -76,6 +77,10 @@ test('two-coordinate cell access normalizes decimal strings and shares keyed loo
 
 test('invalid coordinate pairs never allocate sparse rows', () => {
   const sheet = new Workbook().addWorksheet();
+  for (const pair of [[2], [2, undefined]]) {
+    assert.throws(() => sheet.getCell(...pair), TypeError);
+    assert.throws(() => sheet.findCell(...pair), TypeError);
+  }
   for (const pair of [
     [true, 1],
     [1, ['2']],

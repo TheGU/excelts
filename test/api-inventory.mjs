@@ -1,5 +1,6 @@
 // Isolated reference installation keeps ExcelJS and the compiler API outside our dependency tree.
 import assert from 'node:assert/strict';
+import { primitiveCalls } from './primitive-calls.mjs';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { readFileSync } from 'node:fs';
@@ -229,6 +230,7 @@ for (const [name, members] of upstream) {
     if (missing.length) partial.push([name, missing]);
   }
 }
+const probes = primitiveCalls(ts, checker, reference.properties, input, output);
 const lines = [
   '# Public declaration gaps',
   '',
@@ -293,6 +295,14 @@ const lines = [
       '- \`' + name + '\` accepts ' + expected + ' in ExcelJS and ' + actual + ' in ExcelTS.',
   ),
   '',
+  '## Primitive call probes',
+  '',
+  `The [strict call probes](../test/primitive-calls.mjs) compiled ${probes.count} calls against ExcelJS. ExcelTS rejected ${probes.failed.length} of those calls. The probes cover Workbook, Worksheet, Row, Column, Cell, Range, DefinedNames and CellMatrix. They use fixed argument lists of strings, numbers, booleans, optional undefined and unions, including calls that omit optional parameters. They exclude zero-argument, generic and rest signatures and do not check return types.`,
+  '',
+  'The [coordinate comparison](../test/compare.mjs) confirms that a numeric row without a column throws in both runtimes. ExcelTS requires a column when the row can be numeric. Narrow the row to a string for a standalone A1 address.',
+  '',
+  ...probes.failed.map((label) => '- \`' + label + '\`'),
+  ...(probes.failed.length ? [''] : []),
   '## Reproduce',
   '',
   'Install ExcelJS 4.4.0 and TypeScript 5.9.3 in a separate npm prefix. Build ExcelTS and run `node test/api-inventory.mjs "$prefix"`. Pass a second prefix for TypeScript if the tools are installed separately. TypeScript 5 supplies the compiler API for this isolated check. The project build uses the compiler pinned in package.json.',

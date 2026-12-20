@@ -778,7 +778,7 @@ export class Worksheet {
     return row;
   }
 
-  getCell(address: string): Cell;
+  getCell(addressOrRow: string, column?: number | string): Cell;
   getCell(row: number | string, column: number | string): Cell;
   getCell(address: string | number, column?: number | string): Cell {
     const { row, col } = this.#coordinates(address, column);

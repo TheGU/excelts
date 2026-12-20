@@ -37,6 +37,9 @@ for (const [Source, Reader] of [
   for (const tab of [sheet, copy.getWorksheet()]) {
     const cell = tab.getCell('$C$2');
     assert.equal(cell.value, 'stored');
+    assert.equal(tab.getCell('$C$2', undefined), cell);
+    assert.throws(() => tab.getCell(2));
+    assert.throws(() => tab.getCell(2, undefined));
     for (const [row, col] of [
       ['2', 3],
       [2, '3'],

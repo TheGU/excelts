@@ -11,6 +11,8 @@ void output;
 
 // @ts-expect-error A numeric row requires a column.
 sheet.getCell(1);
+// @ts-expect-error Explicit undefined still leaves a numeric row without a column.
+sheet.getCell(1, undefined);
 sheet.getCell('B1').value = { formula: 'SUM(A1:A3)', result: 10 };
 sheet.getCell('B2').value = { text: 'Help', hyperlink: 'https://example.org/' };
 sheet.getCell('A1').value = { formula: '1+1' };
