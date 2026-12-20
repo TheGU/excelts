@@ -127,6 +127,7 @@
       throw new Error('Defined name link');
     if (loaded.getCell('B2').note !== 'Amount') throw new Error('Note');
     if (loaded.getTable('Items').rows[0][0] !== 'Pen') throw new Error('Table');
+    if (loaded.getCell('2', '1') !== loaded.findCell(2, '1')) throw new Error('String coordinates');
     if (loaded.getCell('A2').value !== '李' || loaded.getCell('C3').formula !== 'B3*2')
       throw new Error('Cells');
     if (loaded.getCell('B2').alignment.textRotation !== -45) throw new Error('Style');

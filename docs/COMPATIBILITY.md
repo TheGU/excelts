@@ -21,7 +21,7 @@ Reference version **ExcelJS 4.4.0** throughout. Each row describes a tested work
 
 ## Cell values and sparse queries
 
-[Cell type tests](../test/value-types.test.mjs) cover ExcelJS error constants, cached error results, rich text with font styling, and value accessors. [Grid tests](../test/grid.test.mjs) cover bulk appends, sparse queries and counts. [Range tests](../test/range-helpers.test.mjs) cover relative and absolute formatting. These workflows also run against ExcelJS 4.4.0 in the reference comparison.
+[Cell type tests](../test/value-types.test.mjs) cover ExcelJS error constants, cached error results, rich text with font styling, and value accessors. [Grid tests](../test/grid.test.mjs) cover bulk appends, sparse queries and counts. The two-argument forms of `getCell` and `findCell` accept decimal strings as coordinates. A column key takes precedence over a numeric string or column label. ExcelTS also accepts column letters in this form, where ExcelJS 4.4.0 can throw. Use numeric column indices for portable code. ExcelTS rejects mixed, fractional or signed row strings before allocating rows. [Range tests](../test/range-helpers.test.mjs) cover relative and absolute formatting. These workflows also run against ExcelJS 4.4.0 in the reference comparison.
 
 ExcelTS preserves zero, false and error text in formula display helpers, and quotes rich text in `toCsvString()`. ExcelJS 4.4.0 can display empty text for false or zero and throw during rich-text CSV conversion. Range snapshots remain immutable and large merges stay sparse, so enumerating unallocated merged followers can differ from ExcelJS.
 

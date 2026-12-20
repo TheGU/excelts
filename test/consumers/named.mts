@@ -41,3 +41,12 @@ const options: stream.xlsx.WorkbookStreamReaderOptions = {
   entries: 'emit',
 };
 await new stream.xlsx.WorkbookReader('data.xlsx', options).read();
+const coordinates: [number | string, number | string][] = [
+  ['2', 3],
+  [2, '3'],
+  ['2', '3'],
+];
+for (const [row, column] of coordinates) {
+  sheet.getCell(row, column).value = 'Qty';
+  void sheet.findCell(row, column)?.value;
+}

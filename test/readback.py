@@ -133,7 +133,7 @@ with TemporaryDirectory() as directory:
             sheet.getColumn(6).numFmt='0.00%';
             sheet.properties.outlineLevelCol=2;
             sheet.properties.tabColor={argb:'FF123456'};
-            sheet.getCell('I5').value='Merged';
+            sheet.getCell('5','9').value='Merged';
             sheet.getCell('J5').font={italic:true};
             sheet.mergeCellsWithoutStyle('I5','J5');
             sheet.fillFormula('I2:J3','A1+$A1+A$1+$A$1',[[1,2],[3,4]]);

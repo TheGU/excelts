@@ -550,19 +550,32 @@ export class Worksheet {
       return undefined;
     return { formula: value.formula, row: origin.row, col: origin.col };
   }
-  findCell(address: string): Cell | undefined;
-  findCell(row: number, column: number | string): Cell | undefined;
-  findCell(address: string | number, column?: number | string): Cell | undefined {
-    if (typeof address === 'string') {
-      const { row, col } = parseAddress(address);
-      return this.#rows.get(row)?.findCell(col);
+  // Resolve and validate both coordinates before getRow can allocate anything.
+  // An explicit column key wins over a label or decimal index, as on Row.
+  #coordinates(address: number | string, column: number | string | undefined) {
+    if (column === undefined) {
+      if (typeof address !== 'string') throw new TypeError('Missing column number');
+      return parseAddress(address);
     }
-    checkRow(address);
-    if (column === undefined) throw new TypeError('Missing column number');
+    if (typeof address !== 'number' && (typeof address !== 'string' || !/^\d{1,7}$/.test(address)))
+      throw new RangeError('Invalid row coordinate');
+    if (typeof column !== 'number' && typeof column !== 'string')
+      throw new RangeError('Invalid column coordinate');
+    const row = typeof address === 'number' ? address : Number(address);
+    checkRow(row);
     const col =
-      typeof column === 'number' ? column : (this.#keys.get(column) ?? columnNumber(column));
+      typeof column === 'number'
+        ? column
+        : (this.#keys.get(column) ??
+          (/^\d{1,5}$/.test(column) ? Number(column) : columnNumber(column)));
     checkColumn(col);
-    return this.#rows.get(address)?.findCell(col);
+    return { row, col };
+  }
+  findCell(address: string): Cell | undefined;
+  findCell(row: number | string, column: number | string): Cell | undefined;
+  findCell(address: string | number, column?: number | string): Cell | undefined {
+    const { row, col } = this.#coordinates(address, column);
+    return this.#rows.get(row)?.findCell(col);
   }
 
   get rowCount(): number {
@@ -766,15 +779,10 @@ export class Worksheet {
   }
 
   getCell(address: string): Cell;
-  getCell(row: number, column: number): Cell;
-  getCell(address: string | number, column?: number): Cell {
-    if (typeof address === 'string') {
-      const { row, col } = parseAddress(address);
-      return this.getRow(row).getCell(col);
-    }
-    if (column === undefined) throw new TypeError('Missing column number');
-    checkColumn(column);
-    return this.getRow(address).getCell(column);
+  getCell(row: number | string, column: number | string): Cell;
+  getCell(address: string | number, column?: number | string): Cell {
+    const { row, col } = this.#coordinates(address, column);
+    return this.getRow(row).getCell(col);
   }
 
   /** @internal Includes blank entries with formatting, without filling gaps. */

@@ -115,6 +115,7 @@ assert.equal(reloaded.getWorksheet().sheetProtection.sort,true);
 assert.equal(reloaded.getWorksheet().getCell('E1').result,0);
 assert.equal(reloaded.getWorksheet().getCell('A1').border.bottom.color.theme,1);
 assert.equal(reloaded.getWorksheet().getCell('G3').formula,'B2*2');
+assert.equal(reloaded.getWorksheet().getCell('3','7'),reloaded.getWorksheet().findCell(3,'7'));
 assert.equal(reloaded.getWorksheet().getCell('L5').formula,'SUM($A:C,$1:3)');
 assert.equal(reloaded.getWorksheet().getCell('G3').result,6);
 assert.equal(reloaded.getWorksheet().getCell('D1').value.toISOString(),'2026-01-01T00:00:00.000Z');

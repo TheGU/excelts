@@ -41,3 +41,64 @@ test('addRows validates an entire batch before attaching rows', () => {
   assert.equal(sheet.rowCount, 3);
   assert.equal(sheet.findRow(4), undefined);
 });
+
+test('two-coordinate cell access normalizes decimal strings and shares keyed lookup', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Grid');
+  assert.equal(sheet.findCell('2', '3'), undefined);
+  assert.equal(sheet.rowCount, 0);
+  const cell = sheet.getCell('2', '3');
+  cell.value = 'stored';
+  for (const pair of [
+    [2, 3],
+    ['2', 3],
+    [2, '3'],
+    [2, 'C'],
+    ['2', 'c'],
+  ]) {
+    assert.equal(sheet.getCell(...pair), cell);
+    assert.equal(sheet.findCell(...pair), cell);
+  }
+  assert.equal(sheet.getCell('$C$2'), cell);
+  sheet.getColumn(1).key = 'C';
+  sheet.getColumn(4).key = '3';
+  for (const [key, address] of [
+    ['C', 'A2'],
+    ['3', 'D2'],
+  ]) {
+    const keyed = sheet.getCell('2', key);
+    assert.equal(keyed, sheet.getCell(address));
+    assert.equal(sheet.findCell(2, key), keyed);
+  }
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.equal(copy.getWorksheet().findCell('2', '3').value, 'stored');
+});
+
+test('invalid coordinate pairs never allocate sparse rows', () => {
+  const sheet = new Workbook().addWorksheet();
+  for (const pair of [
+    [true, 1],
+    [1, ['2']],
+    ['2.5', 3],
+    ['-2', 1],
+    [' 2', 1],
+    ['1e2', 1],
+    ['2', 0],
+    ['0', 2],
+    ['A1', 2],
+    ['1048577', 1],
+    [2, '0'],
+    [2, '-2'],
+    [2, 'XFE'],
+    [2, '16385'],
+    [2, '2.0'],
+    [2, '1e2'],
+    [2, ''],
+  ]) {
+    assert.throws(() => sheet.getCell(...pair), RangeError);
+    assert.throws(() => sheet.findCell(...pair), RangeError);
+  }
+  assert.equal(sheet.rowCount, 0);
+  assert.equal(sheet.columnCount, 0);
+  assert.equal(sheet.getCell('1048576', '16384').address, 'XFD1048576');
+});

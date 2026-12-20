@@ -24,6 +24,31 @@ for (const col of [1, 2]) {
 }
 console.log('ExcelJS 4.4.0 model and XLSX readback match');
 
+for (const [Source, Reader] of [
+  [Workbook, ExcelJS.Workbook],
+  [ExcelJS.Workbook, Workbook],
+]) {
+  const book = new Source();
+  const sheet = book.addWorksheet('Coordinates');
+  assert.equal(sheet.findCell('2', '3'), undefined);
+  assert.equal(sheet.rowCount, 0);
+  sheet.getCell('2', '3').value = 'stored';
+  const copy = await new Reader().xlsx.load(await book.xlsx.writeBuffer());
+  for (const tab of [sheet, copy.getWorksheet()]) {
+    const cell = tab.getCell('$C$2');
+    assert.equal(cell.value, 'stored');
+    for (const [row, col] of [
+      ['2', 3],
+      [2, '3'],
+      ['2', '3'],
+    ]) {
+      assert.equal(tab.getCell(row, col), cell);
+      assert.equal(tab.findCell(row, col), cell);
+    }
+  }
+}
+console.log('ExcelJS two-coordinate string lookups match across both readers');
+
 function describeEdits(book) {
   const sheet = book.getWorksheet('Edited');
   const tabs = [];
