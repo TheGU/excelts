@@ -165,6 +165,9 @@ with TemporaryDirectory() as directory:
             grid.addTable({name:'Totals',ref:'E2',totalsRow:true,style:{theme:'TableStyleDark2',showRowStripes:true},
               columns:[{name:'Item'},{name:'Quantity',filterButton:true,totalsRowFunction:'sum'}],rows:[['Pen',3],['Ink',4]]});
             await grid.protect('Synthetic 李',{spinCount:5,selectLockedCells:false,sort:true});
+            incoming.addWorksheet('A1');
+            incoming.addWorksheet('B2');
+            sheet.fillFormula('M4:N5','SUM(A1:B2!C3,$A:B,$1:2)',[1,2,3,4]);
             await incoming.xlsx.writeFile(process.argv[5]);
             await orderReport().xlsx.writeFile(process.argv[3]);
             await report(Workbook).xlsx.writeFile(process.argv[1]);
@@ -233,6 +236,8 @@ with TemporaryDirectory() as directory:
     assert "I5:J5" in roundtrip.active.merged_cells
     assert roundtrip.active["I5"].value == "Merged"
     assert roundtrip.active["J3"].value == "=B2+$A2+B$1+$A$1"
+    assert roundtrip.active["M4"].value == "=SUM(A1:B2!C3,$A:B,$1:2)"
+    assert roundtrip.active["N5"].value == "=SUM(A1:B2!D4,$A:C,$1:3)"
     assert roundtrip.active["K2"].value.ref == "K2:L3"
     assert roundtrip.active["K2"].value.text == "=A1:B2*2"
     assert roundtrip.active.row_dimensions[4].hidden

@@ -491,6 +491,10 @@ for (const [Source, Reader] of [
     [3, 4],
   ]);
   sheet.fillFormula('D2:E3', 'A1:B2*2', (r, c) => r * 10 + c, 'array');
+  book.addWorksheet('A1');
+  book.addWorksheet('B2');
+  const master = 'SUM(A1:B2!C3,$A:B,$1:2)';
+  sheet.fillFormula('F4:G5', master, [1, 2, 3, 4]);
   const copy = await new Reader().xlsx.load(await book.xlsx.writeBuffer());
   for (const target of [sheet, copy.getWorksheet()]) {
     assert.equal(target.getCell('C3').formula, 'B2+$A2+B$1+$A$1');
@@ -499,6 +503,13 @@ for (const [Source, Reader] of [
     assert.equal(target.getCell('B2').value.ref, 'B2:C3');
     assert.equal(target.getCell('D2').value.shareType, 'array');
     assert.equal(target.getCell('E3').value, 35);
+    assert.equal(target.getCell('F4').formula, master);
+    const child = target.getCell('G5');
+    assert.equal(child.result, 4);
+    assert.equal(child.value.sharedFormula, 'F4');
+    // The XML group is identical. ExcelJS shifts a sheet name and leaves axes fixed.
+    const ours = target === sheet ? Source === Workbook : Reader === Workbook;
+    assert.equal(child.formula, ours ? 'SUM(A1:B2!D4,$A:C,$1:3)' : 'SUM(B2:B2!D4,$A:B,$1:2)');
   }
 }
 console.log('ExcelJS shared and array formula groups and cached results match');

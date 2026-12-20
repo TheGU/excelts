@@ -29,3 +29,29 @@ test('preserves escaped sheet names, long identifiers, Unicode and out-of-grid n
   const expression = `'O''Neil A1'!A1+ΔA1+ZZZ1+A1048577+Table[[A1]:[C3]]+${name}`;
   assert.equal(translateFormula(expression, 1, 1), expression.replace('!A1', '!B2'));
 });
+
+test('whole axes shift each relative end and validate grid boundaries', () => {
+  assert.equal(translateFormula('SUM(A:B,$D:E,1:3,$5:7)', 2, 1), 'SUM(B:C,$D:F,3:5,$5:9)');
+  assert.equal(
+    translateFormula('COUNT($A:$B,$2:$3,Sheet1!a:c)', 3, 2),
+    'COUNT($A:$B,$2:$3,Sheet1!C:E)',
+  );
+  assert.equal(
+    translateFormula('A:A+1:1+XFD:XFD+1048576:1048576', 1, 1),
+    'B:B+2:2+#REF!:#REF!+#REF!:#REF!',
+  );
+  assert.equal(translateFormula('SUM(A:B,1:2)', -1, -1), 'SUM(#REF!:A,#REF!:1)');
+  const untouched = 'SUM("A:B",Table[[A:B]:[C:D]],A:ZZZ,1:1048577,Name.A:B,A:B_name,Δ1:2)';
+  assert.equal(translateFormula(untouched, 2, 2), untouched);
+});
+
+test('3D sheet spans keep their names when they look like cells or axes', () => {
+  assert.equal(
+    translateFormula("SUM(A1:B2!C3,A:B!C:D,1:2!3:4,'Jan 1:Mar 1'!A1:B2)", 1, 1),
+    "SUM(A1:B2!D4,A:B!D:E,1:2!4:5,'Jan 1:Mar 1'!B2:C3)",
+  );
+  assert.equal(
+    translateFormula('SUM([Book.xlsx]A1:B2!$C3,A1:Δ!A1,Jan:Mar!B$5)', 1, 1),
+    'SUM([Book.xlsx]A1:B2!$C4,A1:Δ!B2,Jan:Mar!C$5)',
+  );
+});

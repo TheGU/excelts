@@ -92,3 +92,18 @@ test('group identifiers are local to a sheet and chains cannot recurse', async (
   assert.equal(sheet.getCell('D4').formula, undefined);
   await assert.rejects(copy.xlsx.writeBuffer(), /shared formula/i);
 });
+
+test('shared formula axes and 3D sheet spans survive reload with their caches', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Report');
+  book.addWorksheet('A1');
+  book.addWorksheet('B2');
+  const master = 'SUM(A1:B2!C3,$A:B,$1:2)';
+  sheet.fillFormula('D4:E5', master, [1, 2, 3, 4]);
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  for (const target of [sheet, copy.getWorksheet('Report')]) {
+    assert.equal(target.getCell('D4').formula, master);
+    assert.equal(target.getCell('E5').formula, 'SUM(A1:B2!D4,$A:C,$1:3)');
+    assert.deepEqual(target.getCell('E5').value, { sharedFormula: 'D4', result: 4 });
+  }
+});

@@ -8,6 +8,8 @@ Mirror the complete ExcelJS 4.4.0 public feature set and declarations. See the [
 
 ## Last verified checkpoint
 
+- [Shared formulas](COMPATIBILITY.md#formula-groups) shift whole axes and preserve 3D sheet identifiers. ExcelJS left axes fixed and shifted the first sheet when its name resembled a cell. ExcelTS follows the openpyxl result. Paired transfers retain the shared master, link and result. All 269 tests passed, including openpyxl readback in the separate local verification step. The 528-file pilot passed packed Node, VM, Chromium and a byte-identical clean offline rebuild.
+
 - [Custom CSV dates](COMPATIBILITY.md#csv) support English names, the two-digit year pivot, variable widths, 12-hour clocks, weekdays and compact offsets. Lead review added the DST gap, noon, short years and summer dates to the worker comparison. Run `TZ=America/New_York node test/compare-csv-dates.mjs "$prefix"` and repeat for UTC and Asia/Kathmandu. All three passed against ExcelJS. The 528-file pilot passed packed Node, VM, Chromium and byte-identical clean offline rebuild checks. No runtime dependencies were added.
 
 - [CSV output](COMPATIBILITY.md#csv) matches the observed UTF-8 bytes for buffer, stream and file writes, including BOM and encoding labels. The worker probe initially found 18 differences. Lead review corrected the BOM option location and added error timing assertions. Run `node test/compare-csv-encoding.mjs "$prefix"` for all 30 cases. Local tests verify that invalid file labels fail before touching a file. The 528-file archive passed Node 22, 24, 26, VM and Chromium checks and a byte-identical clean offline rebuild.
@@ -20,10 +22,10 @@ Previous verified changes and limitations are in [tested behaviors](COMPATIBILIT
 
 ## Verification baseline
 
-- Node 24.22.3, npm 11.19.1 and TypeScript 7.0.2. All 266 tests passed with `node --test --test-isolation=none test/*.test.mjs`. `npm --offline run verify:local` passed including openpyxl 3.1.5 input, edit and readback. `node test/compare.mjs "$prefix"` passed against isolated ExcelJS 4.4.0. Reproduce the API report with the instructions in API-GAPS.md.
+- Node 24.22.3, npm 11.19.1 and TypeScript 7.0.2. All 269 tests passed with `node --test --test-isolation=none test/*.test.mjs`. `npm --offline run verify:local` passed including openpyxl 3.1.5 input, edit and readback. `node test/compare.mjs "$prefix"` passed against isolated ExcelJS 4.4.0. Reproduce the API report with the instructions in API-GAPS.md.
 - Packed Node 22.13.0, 24.22.3 and 26.15.0 plus a browser-like VM using esbuild 0.25.12 passed buffered load and export. All three Node versions also passed packed streaming writer and reader checks. Headless Chromium 156.0.8078.79 passed XLSX, CSV, formula, style, data bar and password checks in the offline Playwright 1.62.0 fixture. Desktop Excel is untested. See [setup](../README.md#local-verification).
 - Document XLSX input and output and CSV output are buffered. CSV input parses chunks incrementally. Timeout and cancellation are cooperative. Some metadata and formatting are discarded during re-export. Extra security review, performance measurements, broader browser coverage and adopter data remain open.
 
 ## Resume here
 
-The lead owns src/core/translate.ts, test/translate.test.mjs, shared formula regression cases, independent readback and docs. Probe ExcelJS 4.4.0 and openpyxl translation of whole-column, whole-row and 3D references. Check shared formula followers after fill and round trips. Keep quoted strings, structured references, sheet names, absolute coordinates and defined names intact. Preserve grid bounds and linear scanning. Record reference differences explicitly. Keep npm private and Actions manual.
+The lead owns test/consumers/csv.mts and compatibility docs. Add a strict migration fixture for CSV parser and formatter settings, maps, dates, encoding, shared formula overloads and buffer typing. Compile the same consumer against ExcelJS 4.4.0 and ExcelTS using test/consumer-compatibility.mjs, then repeat with the installed tarball. Keep npm private and Actions manual.
