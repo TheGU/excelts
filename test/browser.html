@@ -110,7 +110,10 @@
       base64:
         'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
     });
-    sheet.addImage(imageId, 'G1:H3');
+    sheet.addImage(imageId, {
+      tl: new ExcelTS.Anchor({ col: 6, row: 0 }),
+      br: new ExcelTS.Anchor({ col: 8, row: 3 }),
+    });
     await sheet.protect('Synthetic', { spinCount: 5, sort: true });
     const parts = new Map();
     const sink = {

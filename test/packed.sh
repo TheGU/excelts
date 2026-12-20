@@ -13,13 +13,21 @@ for fixture in test/consumers/*.mts test/consumers/*.cts; do
 done
 cd "$work"
 npm install --ignore-scripts --no-audit --no-fund --offline "./$archive"
+# Keep the general consumer check independent of Node declarations. Only
+# fixtures importing Node built-ins need the project's pinned @types/node.
+mkdir node
+mv constructors.mts node/
 "$root/node_modules/.bin/tsc" --strict --target es2022 --module nodenext --noEmit ./*.mts ./*.cts
+"$root/node_modules/.bin/tsc" --strict --target es2022 --module nodenext --noEmit \
+  --typeRoots "$root/node_modules/@types" --types node ./node/*.mts
 cat > smoke.mjs <<'JS'
 import { strict as assert } from 'node:assert';
 import { createRequire } from 'node:module';
 import ExcelTS, { Workbook } from 'excelts';
 assert.equal(Workbook, ExcelTS.Workbook);
 assert.equal(Workbook, createRequire(import.meta.url)('excelts').Workbook);
+assert.equal(new ExcelTS.Anchor().col,0);
+assert.equal(new ExcelTS.Anchor({col:1.5,row:2.25}).nativeRowOff,45000);
 const book = new Workbook();
 const {PassThrough} = await import('node:stream');
 const stalled = new PassThrough();

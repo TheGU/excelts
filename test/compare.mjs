@@ -927,8 +927,10 @@ for (const [Source, Reader] of [
   const id = book.addImage({ extension: 'png', buffer: data });
   assert.equal(id, 0);
   sheet.addImage(id, 'B2:D4');
+  const position = { col: 1.5, row: 2.25 };
+  assert.equal(ExcelJS.Anchor, undefined);
   sheet.addImage(id, {
-    tl: { col: 1.5, row: 2.25 },
+    tl: Source === Workbook ? new ExcelTS.Anchor(position) : position,
     ext: { width: 120, height: 80 },
     hyperlinks: { hyperlink: 'https://example.org', tooltip: 'Open' },
   });

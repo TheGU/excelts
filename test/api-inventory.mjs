@@ -22,8 +22,8 @@ const checker = program.getTypeChecker();
 
 // Merge overlapping arities so an optional parameter and two overloads
 // accepting the same argument counts compare equally.
-function acceptedCounts(type) {
-  const spans = type.getCallSignatures().map((signature) => {
+function acceptedCounts(signatures) {
+  const spans = signatures.map((signature) => {
     const rest = signature.parameters.at(-1)?.valueDeclaration?.dotDotDotToken;
     return [signature.minArgumentCount, rest ? Infinity : signature.parameters.length];
   });
@@ -48,6 +48,7 @@ function describe(spans) {
 function inspect(file) {
   const api = new Map(),
     calls = new Map(),
+    special = new Map(),
     enums = new Map(),
     aliases = new Map(),
     properties = new Map();
@@ -55,6 +56,12 @@ function inspect(file) {
     for (const item of checker.getExportsOfModule(symbol)) {
       const name = prefix + item.name;
       const target = item.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(item) : item;
+      if (target.flags & (ts.SymbolFlags.Class | ts.SymbolFlags.Function)) {
+        const value = checker.getTypeOfSymbolAtLocation(target, target.valueDeclaration ?? source);
+        if (target.flags & ts.SymbolFlags.Class)
+          special.set('new ' + name, acceptedCounts(value.getConstructSignatures()));
+        else special.set(name, acceptedCounts(value.getCallSignatures()));
+      }
       if (
         target.flags & ts.SymbolFlags.NamespaceModule ||
         target.flags & ts.SymbolFlags.ValueModule
@@ -67,7 +74,7 @@ function inspect(file) {
       ) {
         const type = checker.getDeclaredTypeOfSymbol(target);
         if (target.flags & ts.SymbolFlags.TypeAlias) aliases.set(name, type);
-        const members = checker
+        const publicMembers = checker
           .getPropertiesOfType(checker.getNonNullableType(type))
           .filter(
             (prop) =>
@@ -76,8 +83,23 @@ function inspect(file) {
                   ts.getCombinedModifierFlags(node) &
                   (ts.ModifierFlags.Private | ts.ModifierFlags.Protected),
               ),
-          )
-          .filter((prop) => !prop.name.startsWith('__@'));
+          );
+        const members = publicMembers.filter((prop) => !prop.name.startsWith('__@'));
+        const iterator = publicMembers.find((prop) =>
+          prop.declarations?.some(
+            (node) =>
+              node.name &&
+              ts.isComputedPropertyName(node.name) &&
+              node.name.expression.getText() === 'Symbol.asyncIterator',
+          ),
+        );
+        if (iterator) {
+          const value = checker.getTypeOfSymbolAtLocation(
+            iterator,
+            iterator.valueDeclaration ?? source,
+          );
+          special.set(name + '[Symbol.asyncIterator]', acceptedCounts(value.getCallSignatures()));
+        }
         api.set(
           name,
           members.map((prop) => prop.name),
@@ -86,7 +108,7 @@ function inspect(file) {
           const value = checker.getTypeOfSymbolAtLocation(prop, prop.valueDeclaration ?? source);
           const member = name + '.' + prop.name;
           properties.set(member, value);
-          calls.set(member, acceptedCounts(checker.getNonNullableType(value)));
+          calls.set(member, acceptedCounts(checker.getNonNullableType(value).getCallSignatures()));
         }
       } else if (target.flags & ts.SymbolFlags.Enum) {
         const constants = new Map();
@@ -103,7 +125,7 @@ function inspect(file) {
   const source = program.getSourceFile(file);
   assert.ok(source, 'Build ExcelTS first');
   visit(checker.getSymbolAtLocation(source), '');
-  return { api, calls, enums, aliases, properties };
+  return { api, calls, enums, aliases, properties, special };
 }
 const reference = inspect(input),
   candidate = inspect(output);
@@ -161,6 +183,24 @@ assert.equal(
   propertyChecks.find((row) => row.name === 'TableStyleProperties.theme').values.length,
   60,
 );
+function covers(expected, actual) {
+  return expected.every(([min, max]) => actual.some(([lo, hi]) => lo <= min && hi >= max));
+}
+const specialChecks = [...reference.special].map(([name, expected]) => {
+  const actual = candidate.special.get(name) ?? [];
+  return {
+    name,
+    expected: describe(expected),
+    actual: actual.length ? describe(actual) : 'absent',
+    matches: covers(expected, actual),
+  };
+});
+assert.equal(reference.special.size, 8);
+assert.equal(describe(reference.special.get('new Anchor')), '0–1');
+assert.equal(
+  describe(reference.special.get('stream.xlsx.WorkbookReader[Symbol.asyncIterator]')),
+  '0',
+);
 const callGaps = [];
 let scanned = 0;
 for (const [name, expected] of expectedCalls) {
@@ -168,7 +208,7 @@ for (const [name, expected] of expectedCalls) {
   scanned++;
   const actual = actualCalls.get(name);
   if (!actual) continue; // Already listed under missing names.
-  if (expected.some(([min, max]) => !actual.some(([lo, hi]) => lo <= min && hi >= max))) {
+  if (!covers(expected, actual)) {
     callGaps.push([name, describe(expected), describe(actual)]);
   }
 }
@@ -243,6 +283,15 @@ const lines = [
         (actual === 'property' ? 'a property' : 'a function taking ' + actual + ' arguments') +
         '.',
     ),
+  '',
+  '## Constructors, namespace functions and asynchronous iterators',
+  '',
+  `Checked ${specialChecks.length} additional call signatures by argument count. Found ${specialChecks.filter((row) => !row.matches).length} with uncovered counts. The [consumer fixture](../test/consumers/constructors.mts) checks representative typed calls. ExcelJS declares Anchor but omits it from the Node exports.`,
+  '',
+  ...specialChecks.map(
+    ({ name, expected, actual }) =>
+      '- \`' + name + '\` accepts ' + expected + ' in ExcelJS and ' + actual + ' in ExcelTS.',
+  ),
   '',
   '## Reproduce',
   '',

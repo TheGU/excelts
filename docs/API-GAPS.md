@@ -28,6 +28,19 @@ Checked 774 callable members across declarations, including inherited methods an
 - `stream.xlsx.WorksheetReader.columns` accepts 0 arguments in ExcelJS. ExcelTS exposes a property.
 - `stream.xlsx.WorksheetReader.dimensions` accepts 0 arguments in ExcelJS. ExcelTS exposes a property.
 
+## Constructors, namespace functions and asynchronous iterators
+
+Checked 8 additional call signatures by argument count. Found 0 with uncovered counts. The [consumer fixture](../test/consumers/constructors.mts) checks representative typed calls. ExcelJS declares Anchor but omits it from the Node exports.
+
+- `new Anchor` accepts 0–1 in ExcelJS and 0–2 in ExcelTS.
+- `new Workbook` accepts 0 in ExcelJS and 0 in ExcelTS.
+- `config.setValue` accepts 2 in ExcelJS and 2 in ExcelTS.
+- `new stream.xlsx.WorkbookWriter` accepts 1 in ExcelJS and 0–1 in ExcelTS.
+- `new stream.xlsx.WorkbookReader` accepts 2 in ExcelJS and 1–2 in ExcelTS.
+- `stream.xlsx.WorkbookReader[Symbol.asyncIterator]` accepts 0 in ExcelJS and 0 in ExcelTS.
+- `new stream.xlsx.WorksheetReader` accepts 1 in ExcelJS and 1 in ExcelTS.
+- `stream.xlsx.WorksheetReader[Symbol.asyncIterator]` accepts 0 in ExcelJS and 0 in ExcelTS.
+
 ## Reproduce
 
 Install ExcelJS 4.4.0 and TypeScript 5.9.3 in a separate npm prefix. Build ExcelTS and run `node test/api-inventory.mjs "$prefix"`. Pass a second prefix for TypeScript if the tools are installed separately. TypeScript 5 supplies the compiler API for this isolated check. The project build uses the compiler pinned in package.json.
