@@ -191,6 +191,8 @@ sales.addRow(['Ink', 4]);
 sales.commit();
 ```
 
+Set `style.theme` to `TableStyleLight1` through `TableStyleLight21`, `TableStyleMedium1` through `TableStyleMedium28`, or `TableStyleDark1` through `TableStyleDark11`. Use `null` for no theme. When storing options in a separate TypeScript object, use `satisfies TableProperties` to retain literal theme names.
+
 Table edits use zero-based row and column indices. Creation and commit overwrite destination cells. See [table behavior and limits](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#tables).
 
 ## Display and print settings

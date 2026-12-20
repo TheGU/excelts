@@ -859,6 +859,29 @@ for (const [Source, Reader] of [
     assert.equal(tab.getCell('E6').formula, 'SUBTOTAL(109,OrdersList[Units])');
     assert.equal(tab.getCell('B2').value, null);
   }
+  const themes = [null];
+  for (const [shade, max] of [
+    ['Light', 21],
+    ['Medium', 28],
+    ['Dark', 11],
+  ])
+    for (let n = 1; n <= max; n++) themes.push('TableStyle' + shade + n);
+  const catalog = new Source(),
+    styles = catalog.addWorksheet('Themes');
+  for (const [i, theme] of themes.entries())
+    styles.addTable({
+      name: 'Sample_' + i,
+      ref: 'A' + (i * 3 + 1),
+      columns: [{ name: 'Item' }],
+      rows: [['x']],
+      style: { theme },
+    });
+  const imported = (await new Reader().xlsx.load(await catalog.xlsx.writeBuffer())).getWorksheet();
+  for (const [i, theme] of themes.entries()) {
+    const item = imported.getTable('Sample_' + i);
+    // ExcelJS's theme getter reads style.name while its reader stores style.theme.
+    assert.equal(Reader === Workbook ? item.theme : item.table.style.theme, theme);
+  }
 }
 console.log('ExcelJS table headers, filters, relocation, row editing and totals match');
 

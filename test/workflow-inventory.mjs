@@ -120,7 +120,11 @@ track(
   'tables table-xml',
   'Calculated columns and filter criteria.',
 );
-track('Table Style Properties|Table Style Themes', 'tables', 'Custom themes and styled columns.');
+track(
+  'Table Style Properties|Table Style Themes',
+  'tables table-xml compare.mjs',
+  'ExcelJS getter reads a different field. Custom themes remain unsupported.',
+);
 track(
   'Totals Functions',
   'tables compare.mjs',

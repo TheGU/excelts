@@ -16,6 +16,7 @@ const program = ts.createProgram([input, output], {
   target: ts.ScriptTarget.ES2022,
   module: ts.ModuleKind.NodeNext,
   skipLibCheck: true,
+  strictNullChecks: true,
 });
 const checker = program.getTypeChecker();
 
@@ -44,8 +45,12 @@ function describe(spans) {
     .join(', ');
 }
 
-function inspect(file, calls) {
-  const api = new Map();
+function inspect(file) {
+  const api = new Map(),
+    calls = new Map(),
+    enums = new Map(),
+    aliases = new Map(),
+    properties = new Map();
   function visit(symbol, prefix) {
     for (const item of checker.getExportsOfModule(symbol)) {
       const name = prefix + item.name;
@@ -61,8 +66,9 @@ function inspect(file, calls) {
         (ts.SymbolFlags.Interface | ts.SymbolFlags.Class | ts.SymbolFlags.TypeAlias)
       ) {
         const type = checker.getDeclaredTypeOfSymbol(target);
+        if (target.flags & ts.SymbolFlags.TypeAlias) aliases.set(name, type);
         const members = checker
-          .getPropertiesOfType(type)
+          .getPropertiesOfType(checker.getNonNullableType(type))
           .filter(
             (prop) =>
               !prop.declarations?.some(
@@ -78,25 +84,83 @@ function inspect(file, calls) {
         );
         for (const prop of members) {
           const value = checker.getTypeOfSymbolAtLocation(prop, prop.valueDeclaration ?? source);
-          calls.set(name + '.' + prop.name, acceptedCounts(checker.getNonNullableType(value)));
+          const member = name + '.' + prop.name;
+          properties.set(member, value);
+          calls.set(member, acceptedCounts(checker.getNonNullableType(value)));
         }
       } else if (target.flags & ts.SymbolFlags.Enum) {
-        api.set(
-          name,
-          checker.getExportsOfModule(target).map((member) => member.name),
-        );
+        const constants = new Map();
+        for (const item of checker.getExportsOfModule(target)) {
+          const declaration = item.valueDeclaration;
+          if (declaration && ts.isEnumMember(declaration))
+            constants.set(item.name, checker.getConstantValue(declaration));
+        }
+        enums.set(name, constants);
+        api.set(name, [...constants.keys()]);
       } else api.set(name, []);
     }
   }
   const source = program.getSourceFile(file);
   assert.ok(source, 'Build ExcelTS first');
   visit(checker.getSymbolAtLocation(source), '');
-  return api;
+  return { api, calls, enums, aliases, properties };
 }
-const expectedCalls = new Map(),
-  actualCalls = new Map();
-const upstream = inspect(input, expectedCalls),
-  current = inspect(output, actualCalls);
+const reference = inspect(input),
+  candidate = inspect(output);
+const { api: upstream, calls: expectedCalls } = reference;
+const { api: current, calls: actualCalls } = candidate;
+
+function literalValues(type) {
+  const defined = checker.getNonNullableType(type);
+  const values = defined.isUnion() ? defined.types : [defined];
+  if (!values.every((t) => t.isStringLiteral() && !(t.flags & ts.TypeFlags.EnumLiteral))) return;
+  return values.map((t) => t.value).sort();
+}
+function valueDifferences(expected, actual) {
+  const results = [];
+  for (const [name, type] of expected) {
+    const values = literalValues(type);
+    if (!values) continue;
+    const other = actual.get(name);
+    const missing = values.filter(
+      (value) => !other || !checker.isTypeAssignableTo(checker.getStringLiteralType(value), other),
+    );
+    const accepted = other && literalValues(other);
+    const extra = accepted?.filter((value) => !values.includes(value));
+    results.push({ name, values, missing, extra, other: other && checker.typeToString(other) });
+  }
+  return results;
+}
+const aliasChecks = valueDifferences(reference.aliases, candidate.aliases);
+const propertyChecks = valueDifferences(reference.properties, candidate.properties);
+const literals = [...aliasChecks, ...propertyChecks];
+const literalDifferences = [];
+for (const { name, missing, extra, other } of literals) {
+  const label = '- `' + name + '` ';
+  if (missing.length) literalDifferences.push(label + 'is missing ' + missing.join(', ') + '.');
+  if (extra?.length) literalDifferences.push(label + 'also accepts ' + extra.join(', ') + '.');
+  if (!extra && other)
+    literalDifferences.push(label + 'uses `' + other + '` instead of a finite literal type.');
+}
+const enumGaps = [];
+let constantCount = 0;
+for (const [name, constants] of reference.enums) {
+  for (const [key, value] of constants) {
+    assert.notEqual(value, undefined);
+    constantCount++;
+    const actual = candidate.enums.get(name)?.get(key);
+    if (actual !== value) enumGaps.push([name + '.' + key, value, actual]);
+  }
+}
+assert.equal(reference.enums.size, 7);
+assert.equal(reference.enums.get('PaperSize').get('A4'), 9);
+assert.equal(reference.enums.get('ErrorValue').get('Ref'), '#REF!');
+assert.equal(aliasChecks.find((row) => row.name === 'IconSetTypes').values.length, 21);
+assert.equal(propertyChecks.find((row) => row.name === 'FillPattern.pattern').values.length, 19);
+assert.equal(
+  propertyChecks.find((row) => row.name === 'TableStyleProperties.theme').values.length,
+  60,
+);
 const callGaps = [];
 let scanned = 0;
 for (const [name, expected] of expectedCalls) {
@@ -128,7 +192,7 @@ for (const [name, members] of upstream) {
 const lines = [
   '# Public declaration gaps',
   '',
-  'Generated from ExcelJS 4.4.0 and the built ExcelTS declarations. This report compares exported names and public member names, including inherited interface members and properties common to type alias alternatives. The callable member section checks argument counts across overloads. Parameter types, enum values, type assignability, runtime exports and behavior require separate checks. An absent type may have a partial inline equivalent. See [workflow coverage](FEATURES.md).',
+  'Generated from ExcelJS 4.4.0 and the built ExcelTS declarations. This report compares exported names and public member names, including inherited interface members and properties common to type alias alternatives. The callable member section checks argument counts across overloads. The value checks compare enum constants and finite string literals. Full signature assignability, runtime exports and behavior require separate checks. An absent type may have a partial inline equivalent. See [workflow coverage](FEATURES.md).',
   '',
   `Of ${upstream.size} upstream exported names including nested namespaces, ${absent.length} are absent by name. The scan found missing members in ${partial.length} matching declarations.`,
   '',
@@ -150,6 +214,19 @@ const lines = [
           .join(', ')}`,
     ),
   '',
+  '## Declaration values',
+  '',
+  `Checked ${constantCount} constants in ${reference.enums.size} enums. Found ${enumGaps.length} missing or changed values. This includes the ExcelJS const enum \`PaperSize\`. The [runtime comparison](../test/compare.mjs) checks the six enum objects present in the Node package separately.`,
+  '',
+  ...enumGaps.map(
+    ([name, expected, actual]) =>
+      '- \`' + name + '\` expects \`' + expected + '\` and found \`' + actual + '\`.',
+  ),
+  ...(enumGaps.length ? [''] : []),
+  `Checked ${aliasChecks.length} exported aliases and ${propertyChecks.length} properties whose non-null types consist entirely of string literals. Found ${literals.reduce((n, row) => n + row.missing.length, 0)} literals that cannot be assigned to the corresponding ExcelTS types. This includes read-only properties and inherited members. It does not prove the direction of assignments in consumer code or validate runtime inputs.`,
+  '',
+  ...literalDifferences,
+  ...(literalDifferences.length ? [''] : []),
   '## Callable member checks',
   '',
   `Checked ${scanned} callable members across declarations, including inherited methods and callable properties. Found ${callGaps.length} matching names where ExcelTS accepts fewer argument counts or exposes a property. Counts combine overloads and treat a rest parameter as unbounded. A property has no call signature. The check excludes constructors, static methods and symbol keys. It does not compare parameter or return types, or establish runtime compatibility.`,

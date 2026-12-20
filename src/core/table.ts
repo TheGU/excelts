@@ -7,8 +7,26 @@ import { columnLabel, parseAddress } from './address.js';
 import type { CellValue, FormulaResult } from './value.js';
 import type { Style } from './style.js';
 
+type DarkNumber = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
+type LightNumber = DarkNumber | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21;
+type MediumNumber = LightNumber | 22 | 23 | 24 | 25 | 26 | 27 | 28;
+type TableTheme =
+  | `TableStyleDark${DarkNumber}`
+  | `TableStyleLight${LightNumber}`
+  | `TableStyleMedium${MediumNumber}`;
+
+export function isTableTheme(value: unknown): value is TableTheme | null {
+  return (
+    value === null ||
+    (typeof value === 'string' &&
+      /^TableStyle(?:Light(?:[1-9]|1\d|2[01])|Medium(?:[1-9]|1\d|2[0-8])|Dark(?:[1-9]|1[01]))$/.test(
+        value,
+      ))
+  );
+}
+
 export interface TableStyleProperties {
-  theme?: string | null;
+  theme?: TableTheme | null;
   showFirstColumn?: boolean;
   showLastColumn?: boolean;
   showRowStripes?: boolean;
@@ -95,14 +113,7 @@ function checkedStyle(style: TableStyleProperties): TableStyleProperties {
     showRowStripes = false,
     showColumnStripes = false,
   } = style;
-  if (
-    theme !== null &&
-    (typeof theme !== 'string' ||
-      !/^TableStyle(?:Light(?:[1-9]|1\d|2[01])|Medium(?:[1-9]|1\d|2[0-8])|Dark(?:[1-9]|1[01]))$/.test(
-        theme,
-      ))
-  )
-    throw new RangeError('Invalid table theme');
+  if (!isTableTheme(theme)) throw new RangeError('Invalid table theme');
   if (
     [showFirstColumn, showLastColumn, showRowStripes, showColumnStripes].some(
       (v) => typeof v !== 'boolean',
@@ -313,7 +324,7 @@ export class Table {
   get theme() {
     return this.style.theme;
   }
-  set theme(value: string | null | undefined) {
+  set theme(value: TableStyleProperties['theme']) {
     if (value === undefined) delete this.style.theme;
     else this.style.theme = value;
   }

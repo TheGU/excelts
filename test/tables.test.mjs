@@ -185,3 +185,27 @@ test('table model, explicit validation, load and store keep sheet edits behind c
   const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
   assert.equal(copy.getWorksheet().getTable('Sales').ref, 'A1');
 });
+
+test('table themes distinguish no theme from the default and reject unsupported imports atomically', async () => {
+  const book = new Workbook(),
+    sheet = book.addWorksheet(),
+    table = sheet.addTable(sales());
+  for (const [draft, expected] of [
+    ['TableStyleLight21', 'TableStyleLight21'],
+    ['TableStyleMedium28', 'TableStyleMedium28'],
+    ['TableStyleDark11', 'TableStyleDark11'],
+    [null, null],
+    [undefined, 'TableStyleMedium2'],
+  ]) {
+    table.theme = draft;
+    table.commit();
+    const loaded = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+    assert.equal(loaded.getWorksheet().getTable('Sales').theme, expected);
+  }
+  const parts = unzipSync(await book.xlsx.writeBuffer()),
+    path = 'xl/tables/table1.xml';
+  parts[path] = strToU8(strFromU8(parts[path]).replace('TableStyleMedium2', 'TableStyleMedium29'));
+  await assert.rejects(book.xlsx.load(zipSync(parts)), { code: 'UNSUPPORTED' });
+  assert.equal(book.getWorksheet(), sheet);
+  assert.equal(sheet.getTable('Sales'), table);
+});

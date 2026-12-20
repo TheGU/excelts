@@ -53,3 +53,29 @@ test('table import rejects filter criteria', () => {
   );
   assert.throws(() => readTable(parseXml(xml)), /UNSUPPORTED/);
 });
+
+test('the table part reader rejects unsupported theme names before returning metadata', () => {
+  const table = {
+    name: 'Items',
+    displayName: 'Items',
+    tableRef: 'A1:A2',
+    headerRow: true,
+    totalsRow: false,
+    columns: [{ name: 'Item' }],
+    style: { theme: 'TableStyleDark1' },
+  };
+  const xml = tableXml(table, 1);
+  for (const invalid of [
+    'TableStyleLight0',
+    'TableStyleDark12',
+    'TableStyleMedium29',
+    'TableStyleLight22',
+    'TableStyleLight01',
+    'Custom',
+  ]) {
+    assert.throws(
+      () => readTable(parseXml(xml.replace('TableStyleDark1', invalid))),
+      /UNSUPPORTED/,
+    );
+  }
+});

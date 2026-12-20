@@ -1,4 +1,4 @@
-import type { TableMetadata, TableColumnProperties } from '../core/table.js';
+import { isTableTheme, type TableMetadata, type TableColumnProperties } from '../core/table.js';
 import { Range } from '../core/range.js';
 import { child, children, type XmlNode } from './reader/node.js';
 import { invalid } from './reader/budget.js';
@@ -85,6 +85,7 @@ export function readTable(node: XmlNode): TableMetadata {
   });
   const info = child(node, 'tableStyleInfo');
   const theme = info?.attrs.name ?? null;
+  if (!isTableTheme(theme)) invalid('UNSUPPORTED');
   const style = { theme, ...Object.fromEntries(flags.map((key) => [key, flag(info?.attrs[key])])) };
   return { name, displayName, tableRef: range.range, headerRow, totalsRow, columns, style };
 }

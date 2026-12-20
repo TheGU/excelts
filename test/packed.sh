@@ -52,7 +52,7 @@ sheet.fillFormula('F2:G3','A1*2',[0,2,4,6]);
 sheet.fillFormula('K4:L5','SUM($A:B,$1:2)',[1,2,3,4]);
 sheet.views = [{state:'frozen',ySplit:1}];
 sheet.addConditionalFormatting({ref:'A1:A3',rules:[{type:'iconSet',iconSet:'3Stars',custom:true,icons:[{iconSet:'NoIcons'},{iconSet:'3Flags'},{iconSet:'5Boxes',iconId:4}]},{type:'dataBar',gradient:false,negativeBarColorSameAsPositive:false,negativeFillColor:{argb:'FFFF0000'}}]});
-sheet.addTable({name:'Sales',ref:'H1',totalsRow:true,columns:[{name:'Item'},{name:'Units',totalsRowFunction:'sum'}],rows:[['Pen',5]]});
+sheet.addTable({name:'Sales',ref:'H1',totalsRow:true,style:{theme:'TableStyleMedium28'},columns:[{name:'Item'},{name:'Units',totalsRowFunction:'sum'}],rows:[['Pen',5]]});
 await sheet.protect('Synthetic',{spinCount:5,sort:true});
 const parsed={
   sheets:[{id:1,name:'Items',rId:'rId1'}],
@@ -116,6 +116,7 @@ assert.deepEqual(reloaded.getWorksheet().conditionalFormattings[0].rules[0].icon
 assert.equal(reloaded.getWorksheet().conditionalFormattings[0].rules[1].gradient,false);
 assert.equal(reloaded.getWorksheet().conditionalFormattings[0].rules[1].negativeFillColor.argb,'FFFF0000');
 assert.equal(reloaded.getWorksheet().getTable('Sales').getColumn(1).name,'Units');
+assert.equal(reloaded.getWorksheet().getTable('Sales').theme,'TableStyleMedium28');
 assert.equal(reloaded.getWorksheet().sheetProtection.sort,true);
 assert.equal(reloaded.getWorksheet().getCell('E1').result,0);
 assert.equal(reloaded.getWorksheet().getCell('A1').border.bottom.color.theme,1);

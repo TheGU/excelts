@@ -1,6 +1,6 @@
 # Public declaration gaps
 
-Generated from ExcelJS 4.4.0 and the built ExcelTS declarations. This report compares exported names and public member names, including inherited interface members and properties common to type alias alternatives. The callable member section checks argument counts across overloads. Parameter types, enum values, type assignability, runtime exports and behavior require separate checks. An absent type may have a partial inline equivalent. See [workflow coverage](FEATURES.md).
+Generated from ExcelJS 4.4.0 and the built ExcelTS declarations. This report compares exported names and public member names, including inherited interface members and properties common to type alias alternatives. The callable member section checks argument counts across overloads. The value checks compare enum constants and finite string literals. Full signature assignability, runtime exports and behavior require separate checks. An absent type may have a partial inline equivalent. See [workflow coverage](FEATURES.md).
 
 Of 132 upstream exported names including nested namespaces, 0 are absent by name. The scan found missing members in 0 matching declarations.
 
@@ -11,6 +11,15 @@ No missing exported names detected.
 ## Missing members of matching declarations
 
 No missing member names detected.
+
+## Declaration values
+
+Checked 44 constants in 7 enums. Found 0 missing or changed values. This includes the ExcelJS const enum `PaperSize`. The [runtime comparison](../test/compare.mjs) checks the six enum objects present in the Node package separately.
+
+Checked 10 exported aliases and 63 properties whose non-null types consist entirely of string literals. Found 0 literals that cannot be assigned to the corresponding ExcelTS types. This includes read-only properties and inherited members. It does not prove the direction of assignments in consumer code or validate runtime inputs.
+
+- `CellIsOperators` also accepts greaterThanOrEqual, lessThanOrEqual, notBetween, notEqual.
+- `CellIsRuleType.operator` also accepts greaterThanOrEqual, lessThanOrEqual, notBetween, notEqual.
 
 ## Callable member checks
 

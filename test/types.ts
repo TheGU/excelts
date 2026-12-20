@@ -580,3 +580,16 @@ void directFormatter.transform!({ sku: 'a' });
 void book.csv.writeBuffer({
   formatterOptions: { transform: async ([key, qty]) => ({ key, qty }) },
 });
+
+const tableTheme: import('excelts').TableStyleProperties = { theme: 'TableStyleDark11' };
+tableTheme.theme = 'TableStyleLight21';
+tableTheme.theme = 'TableStyleMedium28';
+tableTheme.theme = null;
+// @ts-expect-error The last built-in dark theme is 11.
+tableTheme.theme = 'TableStyleDark12';
+// @ts-expect-error The last built-in light theme is 21.
+tableTheme.theme = 'TableStyleLight22';
+// @ts-expect-error The last built-in medium theme is 28.
+tableTheme.theme = 'TableStyleMedium29';
+// @ts-expect-error Zero-padded themes are not defined.
+tableTheme.theme = 'TableStyleDark01';
