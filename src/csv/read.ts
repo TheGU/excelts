@@ -51,7 +51,8 @@ export async function readCsv(
   let field = '',
     fields: string[] = [],
     quoted = false,
-    afterQuote = false,
+    onlySpace = true,
+    afterQuote: 'closed' | 'padding' | undefined,
     escaped = false,
     ignored = false,
     started = false;
@@ -68,7 +69,8 @@ export async function readCsv(
     if (parser.trim || parser.rtrim) field = field.trimEnd();
     fields.push(field);
     field = '';
-    afterQuote = false;
+    onlySpace = true;
+    afterQuote = undefined;
   }
   function record() {
     finishField();
@@ -76,6 +78,12 @@ export async function readCsv(
     fields = [];
     started = false;
     if (parser.ignoreEmpty && values.every((v) => !v.trim())) return;
+    // fast-csv skips parsed records, excluding comments and ignored empty rows.
+    // Skipped fields are still subject to the same input limits.
+    if (skipLines) {
+      skipLines--;
+      return;
+    }
     if (needHeaders) {
       const names = typeof parser.headers === 'function' ? parser.headers(values) : values;
       columnCount ??= names.length;
@@ -107,9 +115,8 @@ export async function readCsv(
         if (c === '\n') continue;
       }
       const newline = c === '\r' || c === '\n';
-      if (skipLines || ignored) {
+      if (ignored) {
         if (newline) {
-          if (skipLines) skipLines--;
           ignored = false;
           pendingCR = c === '\r';
         }
@@ -127,7 +134,7 @@ export async function readCsv(
           escaped = false;
         } else if (c === quote) {
           quoted = false;
-          afterQuote = true;
+          afterQuote = 'closed';
         } else if (c === escape) escaped = true;
         else field += c;
       } else if (newline) {
@@ -136,13 +143,20 @@ export async function readCsv(
         if (sheet.rowCount >= maxRows) return true;
       } else if (c === delimiter) finishField();
       else if (afterQuote) {
-        if (c === quote && quote === escape) {
+        if (afterQuote === 'closed' && c === quote && quote === escape) {
           quoted = true;
-          afterQuote = false;
+          afterQuote = undefined;
           field += c;
-        } else if (c !== ' ' && c !== '\t') malformed();
-      } else if (c === quote && !field) quoted = true;
-      else field += c;
+        } else if (/\s/u.test(c)) afterQuote = 'padding';
+        else malformed();
+      } else if (c === quote && onlySpace) {
+        // Discard the leading space only after confirming a quoted field.
+        field = '';
+        quoted = true;
+      } else {
+        if (onlySpace && !/\s/u.test(c)) onlySpace = false;
+        field += c;
+      }
       if (field.length > 32767) throw new RangeError('CSV cell text limit exceeded');
     }
     return false;

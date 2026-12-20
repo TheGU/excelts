@@ -117,6 +117,8 @@ assert.equal(parsedDates.getCell('A1').value.getHours(),12);
 assert.equal(String(await dates.csv.writeBuffer({dateFormat:'ddd D MMMM YY h:mm a'})), 'Thu 29 February 24 12:03 pm');
 dates.definedNames.add('sheet1!A1');
 assert.deepEqual(parsedDates.getCell('A1').names,['undefined']);
+const spaced=await new Workbook().csv.read((async function*(){yield ' "skip\nline",header\n1,  '; yield '"a,b"';})(),{parserOptions:{skipLines:1}});
+assert.deepEqual(spaced.getRow(1).values,[,1,'a,b']);
 const csvBook=new Workbook();
 await csvBook.csv.read((async function*(){yield 'id,name\n1,"李, Ada"';})());
 const mapped = await csvBook.csv.writeBuffer({formatterOptions:{headers:true,transform:([id,name])=>({key:id,value:name})}});

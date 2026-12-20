@@ -112,6 +112,8 @@ await data.csv.writeFile('output.csv', {
 
 `csv.read` accepts async chunks of bytes or text. Import creates one worksheet after parsing succeeds. The defaults allow 16 MiB and 250,000 fields. Configure `maxInputBytes`, `maxCells` or `signal` as needed. Without a custom map, empty fields become blank and recognized numbers, dates, lowercase booleans and Excel errors become typed values.
 
+The parser ignores whitespace outside quoted fields. Unquoted values retain their whitespace unless trimming is enabled. `skipLines` counts complete records before headers, so a quoted newline stays within one record. Header options keep values in positional columns. See the [CSV behavior differences](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#csv) for strict column checks and object mode.
+
 All CSV writers return or send UTF-8 bytes, even with `encoding: 'latin1'` or `encoding: 'utf16le'`. As in ExcelJS 4.4.0, only `csv.writeFile` validates the encoding label. Use `formatterOptions: { writeBOM: true }` to include a UTF-8 byte order mark. `csv.write` ends a Node writable. Export buffers the result. Spreadsheet applications may interpret formula-like CSV fields when opening a file. For ExcelJS compatibility, output preserves those strings by default. `escapeFormulas: true` prefixes an apostrophe to strings beginning with equals, plus, minus, at sign, tab or carriage return. Test the resulting file in the intended application when handling untrusted data.
 
 Use `dateFormats: ['DD MMM YYYY h:mm A']` to import dates such as `29 Feb 2024 12:03 PM`. For UTC output, use `dateUTC: true` with `dateFormat: 'YYYY-MM-DD[T]HH:mm:ss[Z]'`. Month and weekday names use English.
@@ -225,6 +227,7 @@ node test/compare.mjs "$reference"
 node test/compare-stream-reader.mjs "$reference"
 node test/compare-reader-events.mjs "$reference"
 node test/compare-csv-encoding.mjs "$reference"
+node test/compare-csv-parser.mjs "$reference"
 for zone in UTC America/New_York Asia/Kathmandu; do
   TZ="$zone" node test/compare-csv-dates.mjs "$reference"
 done

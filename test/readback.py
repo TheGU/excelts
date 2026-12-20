@@ -26,6 +26,8 @@ with TemporaryDirectory() as directory:
     records = [["ID", "Note"], ["001", 'Ada, "李"'], ["002", "two\nlines"], ["003", "=text"]]
     with csv_in.open("w", newline="", encoding="utf-8-sig") as stream:
         csv.writer(stream).writerows(records)
+        stream.write('004,  " preserved, inside "  \r\n')
+    records.append(["004", " preserved, inside "])
     source = Workbook()
     source.properties.title = "From openpyxl"
     source.properties.language = "th-TH"

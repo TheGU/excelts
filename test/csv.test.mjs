@@ -221,3 +221,47 @@ test('CSV file output validates encoding before mapping or replacing an existing
     assert.deepEqual(await readFile(path), Buffer.from('雪'));
   }
 });
+
+test('CSV whitespace outside quotes is separate from data even at byte boundaries', async () => {
+  const book = new Workbook();
+  const text = '\ufeff \t"  x,李  "\u00a0,  other  ,\t"a""b"\r\n  "two\r\nlines",  abc"def,  ""';
+  const sheet = await book.csv.read(chunks(text), { map: (value) => value });
+  assert.deepEqual(sheet.getRow(1).values, [, '  x,李  ', '  other  ', 'a"b']);
+  assert.deepEqual(sheet.getRow(2).values, [, 'two\r\nlines', '  abc"def', '']);
+  const custom = await book.csv.read(chunks("  'a\\'b'; \t' x '  "), {
+    parserOptions: { quote: "'", escape: '\\', delimiter: ';', ltrim: true },
+  });
+  assert.deepEqual(custom.getRow(1).values, [, "a'b", 'x ']);
+  const literal = await book.csv.read(chunks('  "a",b'), { parserOptions: { quote: null } });
+  assert.equal(literal.getCell('A1').value, '  "a"');
+});
+
+test('CSV skipLines counts parsed records before headers, skipRows and maxRows', async () => {
+  const book = new Workbook();
+  const text = '# comment\r\n , \r\n "first\r\nrow",intro\r\nname,qty\r\nA,1\r\nB,2\r\nC,3';
+  const sheet = await book.csv.read(chunks(text), {
+    parserOptions: {
+      comment: '#',
+      ignoreEmpty: true,
+      skipLines: 1,
+      headers: true,
+      skipRows: 1,
+      maxRows: 1,
+    },
+  });
+  assert.equal(sheet.rowCount, 1);
+  assert.deepEqual(sheet.getRow(1).values, [, 'B', 2]);
+});
+
+test('CSV invalid spaced quotes and skipped record limits roll back the import', async () => {
+  const book = new Workbook();
+  book.addWorksheet('Original');
+  for (const text of ['x,  "open', 'x, "a"  "b"', '  "a"junk,b']) {
+    await assert.rejects(book.csv.read(chunks(text)), SyntaxError);
+  }
+  await assert.rejects(
+    book.csv.read(chunks('a,b,c\n1,2'), { maxCells: 2, parserOptions: { skipLines: 1 } }),
+    /field limit/,
+  );
+  assert.equal(book.worksheets.length, 1);
+});
