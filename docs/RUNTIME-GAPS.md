@@ -24,7 +24,7 @@ No missing Node export keys detected.
 | Range           |      24 | None                       |
 | DataValidations |       3 | None                       |
 | WorkbookWriter  |      17 | None                       |
-| WorksheetWriter |      26 | `stream`                   |
+| WorksheetWriter |      26 | None                       |
 | WorkbookReader  |       2 | None                       |
 | WorksheetReader |      10 | None                       |
 

@@ -131,13 +131,22 @@ export class Workbook {
   }
 
   addWorksheet(name?: string, options: AddWorksheetOptions = {}): Worksheet {
+    return this.addSheet(Worksheet, name, options);
+  }
+
+  /** @internal Document and streaming sheets share registration and option handling. */
+  protected addSheet<T extends Worksheet>(
+    Sheet: new (
+      owner: this,
+      id: number,
+      name: string,
+      properties?: Partial<WorksheetProperties>,
+    ) => T,
+    name?: string,
+    options: AddWorksheetOptions = {},
+  ): T {
     const id = this.nextId;
-    const sheet = new Worksheet(
-      this,
-      id,
-      name === undefined ? `sheet${id}` : name,
-      options.properties,
-    );
+    const sheet = new Sheet(this, id, name === undefined ? `sheet${id}` : name, options.properties);
     if (options.state !== undefined) sheet.state = options.state;
     if (options.pageSetup) sheet.pageSetup = options.pageSetup;
     if (options.headerFooter) sheet.headerFooter = options.headerFooter;

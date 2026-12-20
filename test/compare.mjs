@@ -1301,3 +1301,25 @@ console.log('ExcelJS internal A1 and defined name hyperlinks match in both direc
   }
   console.log('ExcelJS streaming background image bytes match in both directions');
 }
+
+for (const [source, receiver] of [
+  [ExcelJS, ExcelTS],
+  [ExcelTS, ExcelJS],
+]) {
+  const writer = new source.stream.xlsx.WorkbookWriter();
+  const sheet = writer.addWorksheet('Rows');
+  const input = sheet.stream;
+  assert.equal(input, sheet.stream);
+  assert.equal(input.isPaused(), true);
+  const events = [];
+  input.on('finish', () => events.push('finish'));
+  input.once('zipped', () => events.push('zipped'));
+  sheet.addRow(['ordinary']).commit();
+  assert.equal(await input.write('<row r="2"><c r="A2"><v>21</v></c></row>'), true);
+  sheet.commit();
+  assert.deepEqual(events, ['zipped', 'finish']);
+  await writer.commit();
+  const book = await new receiver.Workbook().xlsx.load(writer.stream.read());
+  assert.equal(book.getWorksheet(1).getCell('A2').value, 21);
+}
+console.log('ExcelJS worksheet XML writes and completion events match in both directions');

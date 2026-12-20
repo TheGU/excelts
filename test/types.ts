@@ -379,7 +379,16 @@ const streamWriter: stream.xlsx.WorkbookWriter = new ExcelTS.stream.xlsx.Workboo
   writerOptions,
 );
 void streamWriter.addMedia();
-streamWriter.addWorksheet().addRow([1, 'hello']).commit();
+const streamSheet: stream.xlsx.WorksheetWriter = streamWriter.addWorksheet();
+streamSheet.addRow([1, 'hello']).commit();
+const fragmentStream: stream.xlsx.WorksheetStream = streamSheet.stream;
+fragmentStream.once('finish', () => {}).on('zipped', () => {});
+const fragmentResult: Promise<boolean> = fragmentStream.write('<row r="2"/>');
+void fragmentResult;
+// @ts-expect-error Worksheet row fragments must be XML strings or bytes.
+void fragmentStream.write(1);
+// @ts-expect-error Document worksheets do not have a row fragment stream.
+void sheet.stream;
 void streamWriter.commit();
 // @ts-expect-error Streaming compression level must be numeric.
 new stream.xlsx.WorkbookWriter({ zip: { zlib: { level: 'fast' } } });

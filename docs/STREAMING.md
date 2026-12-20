@@ -19,6 +19,12 @@ Use `await writer.addMedia()` to capture the bytes of registered image files bef
 
 Styles and shared strings are workbook options. Their dictionaries, links, notes, media, shared formula groups and other metadata can still grow with the workbook. Supplying no destination also retains the archive. ZIP comments, STORE and compression levels are supported. Timestamps are fixed, forceLocalTime has no effect and ZIP64 and additional zlib tuning are rejected. See [measured costs](BENCHMARKS.md).
 
+### Worksheet row streams
+
+The [worksheet stream](../test/worksheet-stream.test.mjs) accepts one or more complete UTF-8 row elements per write. Pass a string, Uint8Array or ArrayBuffer. Supply explicit row numbers above the current row count. Inline strings, ordinary values and formulas use the existing XML decoder and commit path. Per-call XML limits apply. The worksheet releases the committed rows. An invalid fragment aborts the workbook and disposes its spools.
+
+The stream starts paused, as observed in ExcelJS 4.4.0. Pause state does not prevent writing. Calling end or committing the sheet emits zipped followed by finish once. These events mean the sheet is closed for editing. Await workbook commit for archive completion. ExcelTS keeps the raw spool private. Reading, piping, partial XML tokens across writes, external string or style indices and arbitrary worksheet markup are unsupported.
+
 ## Reader
 
 The Node reader stages the complete compressed file or async byte source in a private file. The first row is available after input EOF, directory checks and required metadata. Worksheet and shared-string XML pass through an incremental decoder in chunks of at most 4,096 bytes. Pulling the next batch lets decompression continue. The XML decoder discards complete rows and keeps shared formula sources separately. [Input budgets](READER.md) apply to compressed bytes, declared and observed expansion, XML, cells, shared strings and time. The deadline includes consumer time. Stalled input waits observe abort and timeout. An input iterator under user control may ignore its return request.

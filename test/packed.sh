@@ -119,9 +119,14 @@ const mediaId=writer.addImage({extension:'png',base64:'iVBORw0KGgoAAAANSUhEUgAAA
 await writer.addMedia();
 const log=writer.addWorksheet('Records');
 log.addBackgroundImage(mediaId);
-for (let n=1;n<=900;n++)log.addRow(['User '+n,n]).commit();
+const sheetEvents=[];
+log.stream.once('finish',()=>sheetEvents.push('finish'));
+log.stream.once('zipped',()=>sheetEvents.push('zipped'));
+for (let n=1;n<900;n++)log.addRow(['User '+n,n]).commit();
+assert.equal(await log.stream.write('<row r="900"><c r="B900"><v>900</v></c></row>'),true);
 assert.equal(log.findRow(1),undefined);
 await writer.commit();
+assert.deepEqual(sheetEvents,['zipped','finish']);
 const streamed=writer.stream.read();
 const written=await new Workbook().xlsx.load(streamed);
 assert.equal(written.getWorksheet().getBackgroundImageId(),0);

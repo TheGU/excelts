@@ -78,6 +78,7 @@ with TemporaryDirectory() as directory:
               if(i===3)row.getCell(1).note='Row note';
               row.commit();
             }
+            await streamed.stream.write('<row r="3001"><c r="A3001" t="inlineStr"><is><t>A &amp; 李</t></is></c><c r="B3001"><v>3001</v></c></row>');
             await streaming.commit();
             import { datedReport, report, editedReport } from './test/fixture.mjs';
             import { orderReport } from './examples/report.mjs';
@@ -337,7 +338,9 @@ with TemporaryDirectory() as directory:
     assert streamed.active["A3"].comment.text == "Row note"
     assert streamed.active["B3000"].value == 3000
     assert streamed.active["B3000"].number_format == "0.00"
-    assert streamed.active.max_row == 3000
+    assert streamed.active.max_row == 3001
+    assert streamed.active["A3001"].value == "A & 李"
+    assert streamed.active["B3001"].value == 3001
     streamed.close()
     simple = load_workbook(str(target)+".inline.xlsx", rich_text=True)
     assert simple.active["A1"].value == "  text Ω "

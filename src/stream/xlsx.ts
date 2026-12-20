@@ -10,3 +10,4 @@ export {
   type WorksheetReaderOptions,
   type WorkbookStreamReaderOptions,
 } from './worksheet-reader.js';
+export type { WorksheetStream, WorksheetWriter } from './worksheet-stream.js';

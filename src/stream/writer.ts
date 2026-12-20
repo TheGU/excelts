@@ -1,4 +1,5 @@
 /// <reference lib="esnext.disposable" preserve="true" />
+import { WorksheetWriter } from './worksheet-stream.js';
 import { adapt } from '../promise.js';
 import { createOutput, createSpool } from '#file';
 import { Workbook, type AddWorksheetOptions } from '../workbook.js';
@@ -38,7 +39,7 @@ class SheetRows implements StagedRows {
     return this.#extent.range;
   }
   constructor(
-    readonly sheet: Worksheet,
+    readonly sheet: WorksheetWriter,
     strings: SharedStrings | undefined,
     styles: Styles,
   ) {
@@ -87,7 +88,14 @@ class SheetRows implements StagedRows {
         this.#extent.expand(region.top, region.left, region.bottom, region.right);
       sheet.closeRows();
       this.#closed = true;
+      this.sheet.stream.close(true);
     }
+  }
+  dispose() {
+    this.#closed = true;
+    this.sheet.stream.close(false);
+    this.sheet.closeRows();
+    this.spool.dispose();
   }
 }
 
@@ -147,10 +155,10 @@ export class WorkbookWriter extends Workbook {
     if (this.#started) return adapt(Promise.reject(new Error('Workbook already finalized')));
     return adapt(this.#stageMedia());
   }
-  override addWorksheet(name?: string, options?: AddWorksheetOptions): Worksheet {
+  override addWorksheet(name?: string, options?: AddWorksheetOptions): WorksheetWriter {
     this.#cancel.signal.throwIfAborted();
     if (this.#started) throw new Error('Workbook already finalized');
-    const sheet = super.addWorksheet(name, options);
+    const sheet = this.addSheet(WorksheetWriter, name, options);
     const rows = new SheetRows(sheet, this.#strings, this.#styles);
     this.#sheets.set(sheet.id, rows);
     sheet.onCommit((row) => {
@@ -170,8 +178,7 @@ export class WorkbookWriter extends Workbook {
     if (this.#started) throw new Error('Workbook already finalized');
     const rows = this.#sheets.get(sheet.id);
     if (rows?.sheet === sheet) {
-      rows.spool.dispose();
-      sheet.closeRows();
+      rows.dispose();
       this.#sheets.delete(sheet.id);
     }
     super.removeWorksheetEx(sheet);
@@ -179,8 +186,7 @@ export class WorkbookWriter extends Workbook {
   #cleanup() {
     this.#signal?.removeEventListener('abort', this.#abort);
     for (const rows of this.#sheets.values()) {
-      rows.sheet.closeRows();
-      rows.spool.dispose();
+      rows.dispose();
     }
     this.#parts = undefined;
     this.#media.length = 0;

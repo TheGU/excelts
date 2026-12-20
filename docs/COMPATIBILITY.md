@@ -141,7 +141,7 @@ The buffered row and worksheet commit methods retain editable data. In ExcelJS 4
 
 ## Node streaming writer
 
-[Writer tests](../test/stream-writer.test.mjs) exercise memory, file and writable destinations, row release, interleaving, sink failures, cancellation, metadata and compression. ExcelJS reads the output and ExcelTS reads ExcelJS writer output. Openpyxl verifies a generated 3,000-row file. Background image bytes agree in both directions with ExcelJS. Openpyxl verifies a streamed picture and its anchor. The [large export benchmark](BENCHMARKS.md) includes optional full data readback. Row commits are synchronous. Output starts at workbook commit. See [limitations and cleanup](STREAMING.md).
+[Writer tests](../test/stream-writer.test.mjs) exercise memory, file and writable destinations, row release, interleaving, sink failures, cancellation, metadata and compression. ExcelJS reads the output and ExcelTS reads ExcelJS writer output. Openpyxl verifies a 3,001-row file including an XML fragment with escaped Unicode text. The paired worksheet stream probe checks the initial pause state, row value and completion event order. Background image bytes agree in both directions with ExcelJS. Openpyxl verifies a streamed picture and its anchor. The [large export benchmark](BENCHMARKS.md) includes optional full data readback. Row commits are synchronous. Output starts at workbook commit. See [limitations and cleanup](STREAMING.md).
 
 ## Node streaming reader
 
