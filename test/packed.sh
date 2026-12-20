@@ -25,6 +25,13 @@ const {PassThrough} = await import('node:stream');
 const stalled = new PassThrough();
 await assert.rejects(book.xlsx.read(stalled, {limits:{timeoutMs:25}}), {code:'LIMIT',limit:'timeoutMs'});
 assert.equal(stalled.destroyed,true);
+const pendingCsv=new PassThrough();
+const stopCsv=new AbortController();
+const importing=book.csv.read(pendingCsv,{signal:stopCsv.signal});
+setImmediate(()=>stopCsv.abort());
+await assert.rejects(importing,{name:'AbortError'});
+assert.equal(pendingCsv.destroyed,true);
+assert.equal(book.worksheets.length,0);
 const xmlPart = async function* () {
   yield Buffer.from('<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><workbookPr date1904="1"/></workbook>');
 };

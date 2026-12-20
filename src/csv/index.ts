@@ -8,10 +8,13 @@ import { writeCsv } from './write.js';
 import type { Csv, CsvReadOptions, CsvWriteOptions } from './types.js';
 
 export function csvAdapter(book: Workbook, attach: (sheet: Worksheet) => void): Csv {
-  async function read(source: AsyncIterable<string | Uint8Array>, options: CsvReadOptions = {}) {
+  async function read(
+    open: () => AsyncIterable<string | Uint8Array>,
+    options: CsvReadOptions = {},
+  ) {
     const id = book.nextId;
     const sheet = new Worksheet(book, id, options.sheetName ?? 'sheet' + id);
-    await readCsv(source, sheet, options);
+    await readCsv(open, sheet, options);
     options.signal?.throwIfAborted();
     attach(sheet);
     return sheet;
@@ -22,14 +25,13 @@ export function csvAdapter(book: Workbook, attach: (sheet: Worksheet) => void): 
     );
   }
   return {
-    read: promised(read),
-    readFile: promised(async (path: string, options?: CsvReadOptions) => {
-      // Open the file only once parser settings and the target sheet are validated.
-      async function* input() {
-        yield* fileSource(path);
-      }
-      return read(input(), options);
-    }),
+    // Open inputs only after parser settings and the target sheet are validated.
+    read: promised((source: AsyncIterable<string | Uint8Array>, options?: CsvReadOptions) =>
+      read(() => source, options),
+    ),
+    readFile: promised((path: string, options?: CsvReadOptions) =>
+      read(() => fileSource(path), options),
+    ),
     createInputStream() {
       throw new Error('CSV#createInputStream is deprecated. Use csv.read instead.');
     },

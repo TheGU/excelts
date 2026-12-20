@@ -9,15 +9,17 @@ export interface ByteSink {
   removeListener(event: string, listener: (...args: unknown[]) => void): unknown;
 }
 
-// Read through the same deadline for every chunk. An arbitrary iterator can
-// ignore return(), so never wait for it to settle on the failure path.
-export async function* inputChunks(source: AsyncIterable<Uint8Array>, budget: Budget) {
-  budget.checkpoint();
-  const reader: ReadableStreamDefaultReader<Uint8Array> | undefined =
+// Each format controls its own deadline and cancellation errors. Keep the
+// reader lock and the cleanup path here, including early loop termination.
+export async function* sourceChunks<T>(
+  source: AsyncIterable<T>,
+  next: (iterator: AsyncIterator<T>) => Promise<IteratorResult<T>>,
+) {
+  const reader: ReadableStreamDefaultReader<T> | undefined =
     typeof ReadableStream !== 'undefined' && source instanceof ReadableStream
       ? source.getReader()
       : undefined;
-  const iterator: AsyncIterator<Uint8Array> = reader
+  const iterator: AsyncIterator<T> = reader
     ? {
         async next() {
           const item = await reader.read();
@@ -28,14 +30,11 @@ export async function* inputChunks(source: AsyncIterable<Uint8Array>, budget: Bu
   let complete = false;
   try {
     while (true) {
-      const step = await budget.next(iterator);
-      budget.checkpoint();
+      const step = await next(iterator);
       if (step.done) {
         complete = true;
         return;
       }
-      if (!(step.value instanceof Uint8Array)) throw new TypeError('Expected byte stream');
-      budget.take('maxInputBytes', step.value.byteLength);
       yield step.value;
     }
   } finally {
@@ -44,6 +43,7 @@ export async function* inputChunks(source: AsyncIterable<Uint8Array>, budget: Bu
       reader.releaseLock();
     } else if (!complete) {
       try {
+        // A stalled custom iterator can also ignore return().
         stopInput(source);
         void iterator.return?.().catch(() => {});
       } catch {
@@ -51,6 +51,17 @@ export async function* inputChunks(source: AsyncIterable<Uint8Array>, budget: Bu
       }
     }
   }
+}
+
+export async function* inputChunks(source: AsyncIterable<Uint8Array>, budget: Budget) {
+  budget.checkpoint();
+  for await (const chunk of sourceChunks(source, (iterator) => budget.next(iterator))) {
+    budget.checkpoint();
+    if (!(chunk instanceof Uint8Array)) throw new TypeError('Expected byte stream');
+    budget.take('maxInputBytes', chunk.byteLength);
+    yield chunk;
+  }
+  budget.checkpoint();
 }
 
 export async function collectBytes(

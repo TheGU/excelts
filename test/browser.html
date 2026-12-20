@@ -48,6 +48,26 @@
       .catch((error) => error);
     if (failure.code !== 'ABORTED' || !cancelled || stalled.locked)
       throw new Error('Input cancellation');
+    const stopCsv = new AbortController();
+    let csvCancelled = false;
+    const csvSource = new ReadableStream({
+      pull() {
+        stopCsv.abort();
+      },
+      cancel() {
+        csvCancelled = true;
+      },
+    });
+    const csvFailure = await book.csv
+      .read(csvSource, { signal: stopCsv.signal })
+      .catch((error) => error);
+    if (
+      csvFailure !== stopCsv.signal.reason ||
+      !csvCancelled ||
+      csvSource.locked ||
+      book.worksheets.length
+    )
+      throw new Error('CSV input cancellation');
     book.language = 'th-TH';
     book.revision = '0020';
     book.contentStatus = 'QA & Draft';

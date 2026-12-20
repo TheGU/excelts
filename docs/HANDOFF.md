@@ -8,6 +8,8 @@ Mirror the complete ExcelJS 4.4.0 public feature set and declarations. See the [
 
 ## Last verified checkpoint
 
+- [CSV cancellation](COMPATIBILITY.md#csv) interrupts pending reads, preserves the abort reason and releases sources without attaching a partial sheet. Three stalled reads hit their 1,500 ms test timeouts before this fix. The shared stream cleanup path passed CSV and XLSX tests, all comparisons, independent readback and packaged Node 22, 24, 26, VM and Chromium checks.
+
 - [CSV parsing](COMPATIBILITY.md#csv) handles whitespace outside quoted cells, adjacent quote escapes, comments and skipLines on complete records. The reviewed worker probe runs in process after confirming the ExcelJS errors are catchable. Run `node test/compare-csv-parser.mjs "$prefix"` for 19 matches and six intentional differences. Byte-boundary regressions, the independent Python CSV round trip, the full local suite and packed Node 22, 24, 26, VM and Chromium checks passed.
 
 - The [formatter transform fixture](../test/consumers/csv.mts) now compiles against both declaration sets. Named formatters support direct calls and callbacks. Inline options and CsvWriteOptions retain contextual callback types and one-argument asynchronous transforms. The paired runtime probe verifies the number of arguments passed and the resulting bytes. All 270 tests, inventory checks, paired comparisons and packed Node 22, 24, 26, VM and Chromium passed. The two remaining argument-count differences are upstream reader getters.
@@ -31,10 +33,10 @@ Previous verified changes and limitations are in [tested behaviors](COMPATIBILIT
 
 ## Verification baseline
 
-- Node 24.22.3, npm 11.19.1 and TypeScript 7.0.2. All 273 tests passed with `node --test --test-isolation=none test/*.test.mjs`. `npm --offline run verify:local` passed including openpyxl 3.1.5 input, edit and readback. `node test/compare.mjs "$prefix"` passed against isolated ExcelJS 4.4.0. Reproduce the API report with the instructions in API-GAPS.md.
+- Node 24.22.3, npm 11.19.1 and TypeScript 7.0.2. All 280 tests passed with `node --test --test-isolation=none test/*.test.mjs`. `npm --offline run verify:local` passed including openpyxl 3.1.5 input, edit and readback. `node test/compare.mjs "$prefix"` passed against isolated ExcelJS 4.4.0. Reproduce the API report with the instructions in API-GAPS.md.
 - Packed Node 22.13.0, 24.22.3 and 26.15.0 plus a browser-like VM using esbuild 0.25.12 passed buffered load and export. All three Node versions also passed packed streaming writer and reader checks. Headless Chromium 156.0.8078.79 passed XLSX, CSV, formula, style, data bar and password checks in the offline Playwright 1.62.0 fixture. Desktop Excel is untested. See [setup](../README.md#local-verification).
 - Document XLSX input and output and CSV output are buffered. CSV input parses chunks incrementally. Timeout and cancellation are cooperative. Some metadata and formatting are discarded during re-export. Extra security review, performance measurements, broader browser coverage and adopter data remain open.
 
 ## Resume here
 
-The lead owns CSV pending read cancellation in src/csv, src/platform/streams.ts and the Node/browser platform adapters. Reproduce cancellation while awaiting the first chunk, then share the workbook stream cleanup path across CSV and XLSX. Preserve the CSV signal reason and XLSX error codes, release web reader locks, request iterator return, destroy pending Node streams, and avoid attaching partial sheets. Verify early row limits, malformed input, Node, browser and paired reads. Keep Actions manual and publishing disabled.
+The lead owns src/core/worksheet.ts, test/grid.test.mjs, the paired check and docs. Isolated ExcelJS accepts decimal strings as row and column coordinates in getCell and findCell. Check identity with A1 addresses across reloads and reject invalid coordinates before allocating a row. Keep existing column key precedence and A1 behavior. Verify the same migration fixture on both declaration sets and the installed tarball. Keep Actions manual and publishing disabled.

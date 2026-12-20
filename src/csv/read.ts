@@ -2,6 +2,7 @@ import { MAX_COLUMNS, MAX_ROWS } from '../core/address.js';
 import { ErrorValue } from '../core/enums.js';
 import { checkedError, type CellValue } from '../core/value.js';
 import type { Worksheet } from '../core/worksheet.js';
+import { sourceChunks } from '../platform/streams.js';
 import { parseCsvDate } from './dates.js';
 import type { CsvReadOptions } from './types.js';
 
@@ -20,11 +21,27 @@ function size(value: number, min = 0): number {
   return value;
 }
 
+async function nextChunk<T>(iterator: AsyncIterator<T>, signal: AbortSignal) {
+  signal.throwIfAborted();
+  let abort: (() => void) | undefined;
+  try {
+    return await new Promise<IteratorResult<T>>((resolve, reject) => {
+      abort = () => reject(signal.reason);
+      signal.addEventListener('abort', abort, { once: true });
+      // Install the listener first. A user iterator can abort inside next().
+      Promise.resolve(iterator.next()).then(resolve, reject);
+    });
+  } finally {
+    if (abort) signal.removeEventListener('abort', abort);
+  }
+}
+
 export async function readCsv(
-  source: AsyncIterable<Uint8Array | string>,
+  open: () => AsyncIterable<Uint8Array | string>,
   sheet: Worksheet,
   options: CsvReadOptions,
 ): Promise<void> {
+  const { signal } = options;
   const parser = options.parserOptions ?? {};
   const { delimiter = ',', quote = '"', escape = quote, comment } = parser;
   for (const symbol of [delimiter, quote, escape, comment]) {
@@ -86,6 +103,7 @@ export async function readCsv(
     }
     if (needHeaders) {
       const names = typeof parser.headers === 'function' ? parser.headers(values) : values;
+      signal?.throwIfAborted();
       columnCount ??= names.length;
       needHeaders = false;
       return;
@@ -98,9 +116,12 @@ export async function readCsv(
       if (parser.strictColumnHandling && values.length !== columnCount) malformed();
       if (parser.discardUnmappedColumns && values.length > columnCount) values.length = columnCount;
     }
-    const mapped = values.map((value, i) =>
-      options.map ? options.map(value, i) : convert(value, options.dateFormats),
-    );
+    const mapped = values.map((value, i) => {
+      if (!options.map) return convert(value, options.dateFormats);
+      const result = options.map(value, i);
+      signal?.throwIfAborted();
+      return result;
+    });
     sheet.addRow(mapped);
   }
   function consume(text: string): boolean {
@@ -161,9 +182,12 @@ export async function readCsv(
     }
     return false;
   }
-  options.signal?.throwIfAborted();
-  for await (const chunk of source) {
-    options.signal?.throwIfAborted();
+  signal?.throwIfAborted();
+  const chunks = sourceChunks(open(), (iterator) =>
+    signal ? nextChunk(iterator, signal) : iterator.next(),
+  );
+  for await (const chunk of chunks) {
+    signal?.throwIfAborted();
     if (typeof chunk !== 'string' && !(chunk instanceof Uint8Array))
       throw new TypeError('Expected CSV bytes or text');
     if (chunk.length > limit - bytes) throw new RangeError('CSV byte limit exceeded');
@@ -175,7 +199,7 @@ export async function readCsv(
         : decoder.decode(chunk, { stream: true });
     if (consume(text)) return;
   }
-  options.signal?.throwIfAborted();
+  signal?.throwIfAborted();
   if (consume(decoder.decode())) return;
   if (quoted || escaped) malformed();
   if (started) record();

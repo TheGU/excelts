@@ -110,7 +110,7 @@ await data.csv.writeFile('output.csv', {
 });
 ```
 
-`csv.read` accepts async chunks of bytes or text. Import creates one worksheet after parsing succeeds. The defaults allow 16 MiB and 250,000 fields. Configure `maxInputBytes`, `maxCells` or `signal` as needed. Without a custom map, empty fields become blank and recognized numbers, dates, lowercase booleans and Excel errors become typed values.
+`csv.read` accepts async chunks of bytes or text. Import creates one worksheet after parsing succeeds. The defaults allow 16 MiB and 250,000 fields. Configure `maxInputBytes`, `maxCells` or `signal` as needed. Aborting a pending CSV read rejects with the signal reason and leaves the workbook unchanged. ExcelTS destroys the active Node input or cancels and unlocks its web stream. Without a custom map, empty fields become blank and recognized numbers, dates, lowercase booleans and Excel errors become typed values.
 
 The parser ignores whitespace outside quoted fields. Unquoted values retain their whitespace unless trimming is enabled. `skipLines` counts complete records before headers, so a quoted newline stays within one record. Header options keep values in positional columns. See the [CSV behavior differences](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#csv) for strict column checks and object mode.
 

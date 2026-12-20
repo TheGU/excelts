@@ -31,6 +31,6 @@ export function outputBytes(data: Uint8Array): Uint8Array {
 }
 
 // An async iterator's return() alone can wait forever behind a pending read.
-export function stopInput(source: AsyncIterable<Uint8Array>): void {
+export function stopInput(source: AsyncIterable<unknown>): void {
   if (source instanceof Readable) source.destroy();
 }

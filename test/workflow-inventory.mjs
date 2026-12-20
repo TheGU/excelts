@@ -174,17 +174,35 @@ track(
   'xlsx write-options',
   'More ZIP options and preservation of external extensions.',
 );
-track('CSV|Reading CSV', 'csv csv-dates', 'Parser dialects, date tokens and object mode.');
-track('Writing CSV', 'csv csv-transform', 'Non-UTF-8 output and remaining formatter options.');
+track(
+  'CSV',
+  'csv csv-dates compare-csv-dates.mjs',
+  'Header object behavior, strict column handling and additional date formats.',
+);
+track(
+  'Reading CSV',
+  'csv csv-cancellation compare-csv-parser.mjs',
+  'Header object behavior and strict column handling.',
+);
+track(
+  'Writing CSV',
+  'csv-transform compare-csv-encoding.mjs consumers/csv.mts',
+  'Both libraries emit UTF-8. Check additional formatter options.',
+);
 track(
   'Streaming I/O|Streaming XLSX|Streaming XLSX Writer',
-  'stream-writer spool',
+  'stream-writer worksheet-stream spool',
   'Direct row-time ZIP output, ZIP64 and zlib tuning.',
 );
 track(
-  'Streaming XLSX Reader|Iterating over all events|Readable stream',
+  'Streaming XLSX Reader|Readable stream',
   'stream-reader compare-stream-reader.mjs',
-  'Staged input, EventEmitter methods and documentation versus runtime event differences.',
+  'Staged input and temporary file lifetime.',
+);
+track(
+  'Iterating over all events',
+  'reader-events compare-reader-events.mjs',
+  'Staged input, emitter inheritance and declaration differences.',
 );
 track(
   'Browser|Testing with Puppeteer',
