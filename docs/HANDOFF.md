@@ -8,7 +8,9 @@ Mirror the complete ExcelJS 4.4.0 public feature set and declarations. See the [
 
 ## Last verified checkpoint
 
-- [Shared formulas](COMPATIBILITY.md#formula-groups) shift whole axes and preserve 3D sheet identifiers. ExcelJS left axes fixed and shifted the first sheet when its name resembled a cell. ExcelTS follows the openpyxl result. Paired transfers retain the shared master, link and result. All 269 tests passed, including openpyxl readback in the separate local verification step. The 528-file pilot passed packed Node, VM, Chromium and a byte-identical clean offline rebuild.
+- [Five migration fixtures](COMPATIBILITY.md#typescript-migration-fixtures) compiled against both libraries with strict TypeScript 5.9.3 and against a fresh ExcelTS installation with TypeScript 7.0.2. Reproduce with `node test/consumer-compatibility.mjs "$prefix" "$compiler"` and the packed checks in README. The latest fixture covers CSV settings, maps, dates, buffer output and shared formula overloads. The second packed run with that fixture produced the same 528-file archive as the clean offline rebuild.
+
+- [Shared formulas](COMPATIBILITY.md#formula-groups) shift whole axes and preserve 3D sheet identifiers. ExcelJS left axes fixed and shifted the first sheet when its name resembled a cell. ExcelTS follows the openpyxl result. Paired transfers retain the shared master, link and result. All 269 tests passed. The separate openpyxl readback step passed too. The 528-file pilot passed packed Node, VM, Chromium and a byte-identical clean offline rebuild.
 
 - [Custom CSV dates](COMPATIBILITY.md#csv) support English names, the two-digit year pivot, variable widths, 12-hour clocks, weekdays and compact offsets. Lead review added the DST gap, noon, short years and summer dates to the worker comparison. Run `TZ=America/New_York node test/compare-csv-dates.mjs "$prefix"` and repeat for UTC and Asia/Kathmandu. All three passed against ExcelJS. The 528-file pilot passed packed Node, VM, Chromium and byte-identical clean offline rebuild checks. No runtime dependencies were added.
 
@@ -28,4 +30,4 @@ Previous verified changes and limitations are in [tested behaviors](COMPATIBILIT
 
 ## Resume here
 
-The lead owns test/consumers/csv.mts and compatibility docs. Add a strict migration fixture for CSV parser and formatter settings, maps, dates, encoding, shared formula overloads and buffer typing. Compile the same consumer against ExcelJS 4.4.0 and ExcelTS using test/consumer-compatibility.mjs, then repeat with the installed tarball. Keep npm private and Actions manual.
+The lead owns the next TypeScript comparison in test/api-inventory.mjs and the generated API report. First inspect callable versus non-callable members on the two reader types. ExcelJS declares WorksheetReader.columns() and dimensions() but its runtime exposes getters. Classify such mismatches separately from absent names and compare accepted argument counts for methods and overloads. Verify any suspected migration break with a small source fixture before changing public types. Retain the existing name checks, run the reference and packed type checks and link discrepancies from FEATURES.md. Keep npm private and Actions manual.
