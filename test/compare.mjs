@@ -550,6 +550,15 @@ for (const [Source, Reader] of [
   book.addWorksheet('B2');
   const master = 'SUM(A1:B2!C3,$A:B,$1:2)';
   sheet.fillFormula('F4:G5', master, [1, 2, 3, 4]);
+  sheet.addTable({
+    name: 'Costs',
+    ref: 'L1',
+    columns: [{ name: 'Cost [ Q1' }, { name: 'Cost ] Q2' }],
+    rows: [[1, 2]],
+  });
+  const escaped = "SUM(Costs[Cost '[ Q1],C1,Costs[Cost '] Q2],D1)";
+  sheet.fillFormula('I4:J5', escaped, [1, 2, 3, 4]);
+  sheet.fillFormula('I7:J8', 'SUM(A : B,$D: E,1 :3,$5 : 7,A1 : B2,C:D 2:3)', [1, 2, 3, 4]);
   const copy = await new Reader().xlsx.load(await book.xlsx.writeBuffer());
   for (const target of [sheet, copy.getWorksheet()]) {
     assert.equal(target.getCell('C3').formula, 'B2+$A2+B$1+$A$1');
@@ -559,11 +568,26 @@ for (const [Source, Reader] of [
     assert.equal(target.getCell('D2').value.shareType, 'array');
     assert.equal(target.getCell('E3').value, 35);
     assert.equal(target.getCell('F4').formula, master);
+    const ours = target === sheet ? Source === Workbook : Reader === Workbook;
+    assert.equal(target.getCell('I4').formula, escaped);
+    assert.equal(
+      target.getCell('J5').formula,
+      ours
+        ? "SUM(Costs[Cost '[ Q1],D2,Costs[Cost '] Q2],E2)"
+        : "SUM(Costs[Cost '[ R2],D2,Costs[Cost '] R3],E2)",
+    );
+    assert.equal(target.getCell('J5').value.sharedFormula, 'I4');
+    assert.equal(target.getCell('J5').result, 4);
+    assert.equal(
+      target.getCell('J8').formula,
+      ours
+        ? 'SUM(A : B,$D: E,1 :3,$5 : 7,B2 : C3,D:E 3:4)'
+        : 'SUM(A : B,$D: E,1 :3,$5 : 7,B2 : C3,C:D 2:3)',
+    );
     const child = target.getCell('G5');
     assert.equal(child.result, 4);
     assert.equal(child.value.sharedFormula, 'F4');
     // The XML group is identical. ExcelJS shifts a sheet name and leaves axes fixed.
-    const ours = target === sheet ? Source === Workbook : Reader === Workbook;
     assert.equal(child.formula, ours ? 'SUM(A1:B2!D4,$A:C,$1:3)' : 'SUM(B2:B2!D4,$A:B,$1:2)');
   }
 }

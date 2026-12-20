@@ -239,7 +239,10 @@
     expressions.addWorksheet('A1');
     expressions.addWorksheet('B2');
     formulas.fillFormula('D4:E5', 'SUM(A1:B2!C3,$A:B,$1:2)', [1, 2, 3, 4]);
+    formulas.fillFormula('G4:H5', "SUM(Costs[Cost '[ Q1],C1)", [1, 2, 3, 4]);
     const reloaded = await new ExcelTS.Workbook().xlsx.load(await expressions.xlsx.writeBuffer());
+    if (reloaded.getWorksheet('Report').getCell('H5').formula !== "SUM(Costs[Cost '[ Q1],D2)")
+      throw new Error('Structured reference');
     if (reloaded.getWorksheet('Report').getCell('E5').formula !== 'SUM(A1:B2!D4,$A:C,$1:3)')
       throw new Error('Shared formula translation');
     const dates = new ExcelTS.Workbook();

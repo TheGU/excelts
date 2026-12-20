@@ -45,6 +45,12 @@ export function translateFormula(formula: string, rowDelta: number, colDelta: nu
       i++;
       let depth = 1;
       while (i < formula.length && depth) {
+        // An apostrophe escapes a literal bracket or another apostrophe in
+        // a structured reference. Neither character changes the nesting.
+        if (formula[i] === "'" && ["'", '[', ']'].includes(formula[i + 1] ?? '')) {
+          i += 2;
+          continue;
+        }
         if (formula[i] === '[') depth++;
         if (formula[i] === ']') depth--;
         i++;

@@ -240,9 +240,14 @@ track(
   'Named destinations and additional URI schemes. ExcelJS drops tooltips on read.',
 );
 track(
-  'Formula Value|Shared Formula|Formula Type|Array Formula',
+  'Formula Value|Formula Type|Array Formula',
   'expressions shared-formulas translate',
-  'Whole-axis and 3D references. No calculation engine.',
+  'External workbook qualifiers. No calculation engine.',
+);
+track(
+  'Shared Formula',
+  'shared-formulas compare.mjs readback.py',
+  'ExcelJS can shift header text and leave whole axes fixed.',
 );
 track(
   'Interface Changes|0.1.0|0.1.1|0.2.44',

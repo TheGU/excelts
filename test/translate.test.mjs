@@ -55,3 +55,34 @@ test('3D sheet spans keep their names when they look like cells or axes', () => 
     'SUM([Book.xlsx]A1:B2!$C4,A1:Δ!B2,Jan:Mar!C$5)',
   );
 });
+
+test('spaced axes stay fixed while cells and intersecting ranges shift independently', () => {
+  assert.equal(
+    translateFormula('SUM(A : B,$D: E,1 :3,$5 : 7,A1 : B2,C:D 2:3)', 1, 1),
+    'SUM(A : B,$D: E,1 :3,$5 : 7,B2 : C3,D:E 3:4)',
+  );
+  assert.equal(
+    translateFormula("SUM('Budget A1'!A1 : B2, A1:B3 B1:C4)", 1, 1),
+    "SUM('Budget A1'!B2 : C3, B2:C4 C2:D5)",
+  );
+  assert.equal(
+    translateFormula('SUM(A1 : $B$2,A : B,"C4",Table1[Q1 : Q2])', -1, -1),
+    'SUM(#REF! : $B$2,A : B,"C4",Table1[Q1 : Q2])',
+  );
+});
+
+test('escaped brackets in table headers stay literal and do not absorb later references', () => {
+  for (const ref of [
+    "Table1[Cost '[ Q1]",
+    "Table1[Cost '] Q1]",
+    "Table1[[#Headers],[O''Brien '[ Q1]]",
+    "Table1[Final '']",
+    "Table1[Cost '''[ Q1]",
+    "Table1[[Cost '] Q1]:[Cost '[ Q2]]",
+  ]) {
+    assert.equal(
+      translateFormula('SUM(' + ref + ',C1,$C1,C$1)', 1, 1),
+      'SUM(' + ref + ',D2,$C2,D$1)',
+    );
+  }
+});

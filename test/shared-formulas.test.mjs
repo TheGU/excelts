@@ -107,3 +107,24 @@ test('shared formula axes and 3D sheet spans survive reload with their caches', 
     assert.deepEqual(target.getCell('E5').value, { sharedFormula: 'D4', result: 4 });
   }
 });
+
+test('literal brackets in table headers survive shared formula storage and reload', async () => {
+  const book = new Workbook(),
+    sheet = book.addWorksheet('Cases');
+  sheet.addTable({
+    name: 'Costs',
+    ref: 'A1',
+    columns: [{ name: 'Cost [ Q1' }, { name: 'Cost ] Q2' }],
+    rows: [[1, 2]],
+  });
+  const master = "SUM(Costs[Cost '[ Q1],C1,Costs[Cost '] Q2],D1)";
+  sheet.fillFormula('G8:H9', master, [1, 2, 3, 4]);
+  const bytes = await book.xlsx.writeBuffer();
+  assert.ok(strFromU8(unzipSync(bytes)['xl/worksheets/sheet1.xml']).includes(master));
+  const loaded = await new Workbook().xlsx.load(bytes);
+  for (const target of [sheet, loaded.getWorksheet()]) {
+    assert.equal(target.getCell('G8').formula, master);
+    assert.deepEqual(target.getCell('H9').value, { sharedFormula: 'G8', result: 4 });
+    assert.equal(target.getCell('H9').formula, "SUM(Costs[Cost '[ Q1],D2,Costs[Cost '] Q2],E2)");
+  }
+});
