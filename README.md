@@ -30,13 +30,13 @@ The [runtime inventory](https://github.com/TheGU/excelts/blob/main/docs/RUNTIME-
 
 ## Current scope
 
-| Area        | Behavior                                                                                                                                                                                                                                                                                         |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Workbook    | Add, rename, hide, remove and iterate sheets. Set document properties, window views and recalculation preferences. Look up by ID or exact name. Names are unique ignoring case. Invalid names and names over 31 UTF-16 code units are rejected.                                                  |
-| Worksheet   | Edit column keys, widths, values and multi-row headers. Set visibility, outlines and row or column styles. Add one or many rows by object or array. Query without allocation using findCell and findRows. Access row ranges with `getRows`. Get cells by A1 address or one-based row and column. |
-| Values      | Strings, finite numbers, booleans, dates, rich text, errors, explicit formula and hyperlink objects, and null. Empty text is distinct from a blank cell. Strings beginning with `=` stay text. Excel may round long numbers, so use text for long identifiers.                                   |
-| Sparse data | Arrays with a hole at index zero use one-based indexes. Rows return one-based sparse values. Iteration visits populated entries in coordinate order. Passing `{ includeEmpty: true }` fills gaps.                                                                                                |
-| Output      | Buffered XLSX with shared strings and multiple sheets. Writing requires at least one sheet. XML generation and ZIP compression occupy the calling thread.                                                                                                                                        |
+| Area        | Behavior                                                                                                                                                                                                                                                                                                        |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Workbook    | Add, rename, hide, remove and iterate sheets. Set document properties, window views and recalculation preferences. Look up by ID or exact name. Names are unique ignoring case. Invalid names and names over 31 UTF-16 code units are rejected.                                                                 |
+| Worksheet   | Edit column keys, widths, values and multi-row headers. Set visibility, outlines and row or column styles. Add one or many rows by object or array. Query without allocation using findCell and findRows. Access row ranges with `getRows`. Get cells by A1 address or one-based row and column.                |
+| Values      | Strings, finite numbers, booleans, dates, rich text, errors, explicit formula and hyperlink objects, and null. Assigning `undefined` clears the cell to `null`. Empty text is distinct from a blank cell. Strings beginning with `=` stay text. Excel may round long numbers, so use text for long identifiers. |
+| Sparse data | Arrays with a hole at index zero use one-based indexes. Rows return one-based sparse values. Iteration visits populated entries in coordinate order. Passing `{ includeEmpty: true }` fills gaps.                                                                                                               |
+| Output      | Buffered XLSX with shared strings and multiple sheets. Writing requires at least one sheet. XML generation and ZIP compression occupy the calling thread.                                                                                                                                                       |
 
 Some ExcelJS workflows remain open. See the [feature inventory](https://github.com/TheGU/excelts/blob/main/docs/FEATURES.md). The packed browser bundle passed local VM and Chromium smoke tests. Other browsers remain untested. The built-in file adapter targets Node. Reader behavior can differ for control characters encoded with OOXML escapes.
 
@@ -141,6 +141,7 @@ sheet.fillFormula('E2:E4', 'C2:C4*2', [10, 12, 14], 'array');
 sheet.getCell('D2').value = { text: 'Project', hyperlink: 'https://github.com/TheGU/excelts' };
 ```
 
+- `cell.toCsvString()` returns one string. Booleans become `'0'` or `'1'` and rich text is quoted. For CSV files, use `workbook.csv.writeBuffer()` or a writer. These methods handle delimiters and row formatting separately.
 - Pass an explicit name to `workbook.definedNames.add(address, name)`. Omitting it creates the literal workbook name `undefined` for compatibility with ExcelJS 4.4.0.
 - Use `workbook.definedNames.getMatrix('Totals').findCell('Orders!C3')` to look up a named address without creating it. Use `getCell` on the matrix to add the address.
 - Use `copy.model = workbook.model` to [transfer an in-memory workbook](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#worksheet-and-workbook-models). Embed file-based pictures as bytes first. Use trusted records and reacquire worksheet handles after replacement.
@@ -237,6 +238,8 @@ node test/compare-reader-events.mjs "$reference"
 node test/compare-csv-encoding.mjs "$reference"
 node test/compare-csv-parser.mjs "$reference"
 for zone in UTC America/New_York Asia/Kathmandu; do
+  TZ="$zone" node test/compare-cell-display.mjs "$reference"
+  TZ="$zone" node test/compare-csv-values.mjs "$reference"
   TZ="$zone" node test/compare-csv-dates.mjs "$reference"
 done
 node test/compare-parts.mjs "$reference"

@@ -189,7 +189,7 @@ track(
 );
 track(
   'CSV',
-  'csv csv-dates compare-csv-dates.mjs',
+  'csv compare-csv-dates.mjs compare-csv-values.mjs',
   'Header object behavior, strict column handling and additional date formats.',
 );
 track(
@@ -200,7 +200,7 @@ track(
 track(
   'Writing CSV',
   'csv-transform compare-csv-encoding.mjs consumers/csv.mts',
-  'Both libraries emit UTF-8. Check additional formatter options.',
+  'Merged followers, cached results and additional formatter options.',
 );
 track(
   'Streaming I/O|Streaming XLSX|Streaming XLSX Writer',
@@ -229,8 +229,8 @@ track(
 );
 track(
   'Value Types|Null Value|Number Value|String Value|Boolean Value|Error Value',
-  'value-types model',
-  'Text coercion and additional value edge cases.',
+  'value-types model compare-cell-display.mjs',
+  'Boolean CSV helper return type and cached result differences.',
 );
 track('Merge Cell', 'merges lifecycle', 'Detached handle behavior.');
 track('Date Value', 'dates', 'Calendar boundaries and date formatting.');

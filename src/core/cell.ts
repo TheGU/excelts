@@ -23,12 +23,13 @@ import {
   displayText,
   valueType,
   type CellValue,
+  type StoredCellValue,
   type FormulaResult,
 } from './value.js';
 export type { CellValue } from './value.js';
 
 export class Cell {
-  #value: CellValue = null;
+  #value: StoredCellValue = null;
   #style = defaultStyle;
   #anchor: Cell | undefined;
   #shareStyle = true;
@@ -323,7 +324,7 @@ export class Cell {
     this.#author = next.author;
   }
 
-  get value(): CellValue {
+  get value(): StoredCellValue {
     return readValue(this.master.#value);
   }
 

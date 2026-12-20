@@ -75,3 +75,38 @@ test('rich strings preserve runs and formatting, are immutable and deduplicate s
     };
   });
 });
+
+test('undefined clears values without removing cell metadata or changing merge ownership', async () => {
+  const book = new Workbook(),
+    sheet = book.addWorksheet('Clear');
+  const cell = sheet.getCell('A1');
+  cell.value = { formula: '1+1', result: 2 };
+  cell.font = { bold: true };
+  cell.note = 'keep me';
+  cell.value = undefined;
+  assert.equal(cell.value, null);
+  assert.equal(cell.type, ValueType.Null);
+  assert.equal(cell.effectiveType, ValueType.Null);
+  assert.equal(cell.formula, undefined);
+  assert.equal(cell.result, undefined);
+  assert.deepEqual([cell.text, cell.html, cell.toString(), cell.toCsvString()], ['', '', '', '']);
+  assert.equal(cell.model.type, ValueType.Null);
+  sheet.mergeCells('B2:C2');
+  const master = sheet.getCell('B2'),
+    follower = sheet.getCell('C2');
+  master.value = { text: 'URL', hyperlink: 'https://example.org' };
+  follower.value = undefined;
+  assert.equal(follower.master, master);
+  assert.equal(follower.type, ValueType.Merge);
+  assert.equal(master.hyperlink, undefined);
+  assert.equal(master.value, null);
+  assert.equal(sheet.getRow(2).actualCellCount, 0);
+  const restored = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  for (const tab of [sheet, restored.getWorksheet()]) {
+    assert.equal(tab.getCell('A1').value, null);
+    assert.equal(tab.getCell('A1').note, 'keep me');
+    assert.equal(tab.getCell('A1').font.bold, true);
+    assert.equal(tab.getCell('C2').master, tab.getCell('B2'));
+    assert.equal(tab.getCell('C2').text, '');
+  }
+});

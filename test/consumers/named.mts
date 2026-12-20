@@ -58,3 +58,9 @@ function lookup(addressOrRow: string, column?: number | string) {
 void lookup('C2').address;
 void lookup('2', 3).address;
 void sheet.getCell('C2', undefined).address;
+
+const clear: CellValue = undefined;
+const cleared = sheet.getCell('H2');
+cleared.value = clear;
+const csvText: string = cleared.toCsvString();
+void csvText;

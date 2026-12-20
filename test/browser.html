@@ -77,6 +77,11 @@
       ['李', 10],
       ['Ada', 20],
     ]);
+    const clear = sheet.getCell('E1');
+    clear.value = { formula: '1=2', result: false };
+    if (clear.text !== 'false') throw new Error('Cached boolean');
+    clear.value = undefined;
+    if (clear.value !== null || clear.toCsvString() !== '') throw new Error('Cleared cell');
     sheet.fillFormula('C2:C3', 'B2*2', [20, 40]);
     sheet.getCell('A2').fill = {
       type: 'gradient',

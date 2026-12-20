@@ -7,7 +7,7 @@ import {
   checkText,
   snapshotValue,
   valueType,
-  type CellValue,
+  type StoredCellValue,
   type FormulaResult,
 } from './value.js';
 
@@ -20,7 +20,7 @@ export interface CellModel {
   address: string;
   style: Editable<CellStyle>;
   type: ValueType;
-  value?: Editable<CellValue>;
+  value?: Editable<StoredCellValue>;
   text?: string;
   hyperlink?: string;
   tooltip?: string;
@@ -92,11 +92,11 @@ export function cellModel(cell: Cell): CellModel {
   return {
     ...base,
     type: type === ValueType.RichText ? ValueType.String : type,
-    value: structuredClone(value) as Editable<CellValue>,
+    value: structuredClone(value) as Editable<StoredCellValue>,
   };
 }
 
-function decodeValue(model: CellModel): CellValue {
+function decodeValue(model: CellModel): StoredCellValue {
   const {
     type,
     formula,

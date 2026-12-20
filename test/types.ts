@@ -5,6 +5,8 @@ const sheet: Worksheet = book.addWorksheet('Users');
 sheet.columns = [{ header: 'ID', key: 'id', width: 12 }];
 const row: Row = sheet.addRow({ id: 1 });
 const value: CellValue = row.getCell('id').value;
+const normalized: Exclude<CellValue, undefined> = sheet.getCell('Z1').value;
+void normalized;
 sheet.addRow([value, false, null] as const);
 const output: Promise<Uint8Array> = book.xlsx.writeBuffer();
 void output;

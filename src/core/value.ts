@@ -59,7 +59,9 @@ export interface CellHyperlinkValue {
   readonly tooltip?: string;
 }
 
-export type CellValue =
+// A direct undefined assignment clears the cell. Stored blanks always read as null.
+export type CellValue = StoredCellValue | undefined;
+export type StoredCellValue =
   | FormulaResult
   | CellRichTextValue
   | CellFormulaValue
@@ -87,8 +89,8 @@ function scalar(value: Scalar): Scalar {
   return value;
 }
 
-export function snapshotValue(value: CellValue): CellValue {
-  if (value === null) return null;
+export function snapshotValue(value: CellValue): StoredCellValue {
+  if (value === null || value === undefined) return null;
   if (typeof value !== 'object' || value instanceof Date) return scalar(value);
   if (
     ['sharedString', 'richText', 'error', 'formula', 'sharedFormula', 'hyperlink'].filter((key) =>
@@ -149,14 +151,14 @@ export function snapshotValue(value: CellValue): CellValue {
 }
 
 // A frozen Date is still mutable through setTime and related methods.
-export function readValue(value: CellValue): CellValue {
+export function readValue(value: StoredCellValue): StoredCellValue {
   if (value instanceof Date) return new Date(value);
   if (value && typeof value === 'object' && 'result' in value && value.result instanceof Date)
     return Object.freeze({ ...value, result: new Date(value.result) });
   return value;
 }
 
-export function valueType(value: CellValue): ValueType {
+export function valueType(value: StoredCellValue): ValueType {
   if (value === null) return ValueType.Null;
   if (typeof value === 'string') return ValueType.String;
   if (typeof value === 'number') return ValueType.Number;
@@ -169,7 +171,7 @@ export function valueType(value: CellValue): ValueType {
   return ValueType.Hyperlink;
 }
 
-export function displayText(value: CellValue): string {
+export function displayText(value: StoredCellValue): string {
   if (value === null) return '';
   if (typeof value !== 'object' || value instanceof Date) return String(value);
   if ('sharedString' in value) return String(value.sharedString);
