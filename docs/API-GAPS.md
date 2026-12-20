@@ -14,9 +14,8 @@ No missing member names detected.
 
 ## Callable member checks
 
-Checked 774 callable members across declarations, including inherited methods and callable properties. Found 3 matching names where ExcelTS accepts fewer argument counts or exposes a property. Counts combine overloads and treat a rest parameter as unbounded. A property has no call signature. The check excludes constructors, static methods and symbol keys. It does not compare parameter or return types, or establish runtime compatibility.
+Checked 774 callable members across declarations, including inherited methods and callable properties. Found 2 matching names where ExcelTS accepts fewer argument counts or exposes a property. Counts combine overloads and treat a rest parameter as unbounded. A property has no call signature. The check excludes constructors, static methods and symbol keys. It does not compare parameter or return types, or establish runtime compatibility.
 
-- `FastCsvFormatterOptionsArgs.transform` accepts 1–2 arguments in ExcelJS. ExcelTS exposes a function taking 2 arguments.
 - `stream.xlsx.WorksheetReader.columns` accepts 0 arguments in ExcelJS. ExcelTS exposes a property.
 - `stream.xlsx.WorksheetReader.dimensions` accepts 0 arguments in ExcelJS. ExcelTS exposes a property.
 

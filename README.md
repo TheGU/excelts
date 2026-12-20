@@ -116,7 +116,7 @@ All CSV writers return or send UTF-8 bytes, even with `encoding: 'latin1'` or `e
 
 Use `dateFormats: ['DD MMM YYYY h:mm A']` to import dates such as `29 Feb 2024 12:03 PM`. For UTC output, use `dateUTC: true` with `dateFormat: 'YYYY-MM-DD[T]HH:mm:ss[Z]'`. Month and weekday names use English.
 
-Use `formatterOptions: { headers: true, transform: ([id, name]) => ({ id, name }) }` to export named columns. An explicit header list selects and reorders object fields. A transform can return null to skip a row. See [CSV compatibility](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#csv).
+Use `formatterOptions: { headers: true, transform: ([id, name]) => ({ id, name }) }` to export named columns. An explicit header list selects and reorders object fields. A transform can return null to skip a row. For callback-only transforms, type the options as `CsvWriteOptions` or pass them directly to the writer. The named `FastCsvFormatterOptionsArgs` interface requires a transform that also accepts a single argument. See [CSV compatibility](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#csv).
 
 ## Formatted reports
 

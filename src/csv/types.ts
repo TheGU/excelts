@@ -42,7 +42,15 @@ export type RowTransformFunction = (
   row: unknown[],
   callback: RowTransformCallback,
 ) => TransformResult | void | Promise<TransformResult | void>;
-export interface FastCsvFormatterOptionsArgs {
+
+// The named ExcelJS formatter permits direct calls with either arity. A
+// callback-only function cannot safely satisfy its one-argument signature.
+type FormatterRow = unknown[] | RowMap;
+interface CallableTransform {
+  (row: FormatterRow, callback: RowTransformCallback): void;
+  (row: FormatterRow): FormatterRow;
+}
+interface FormatterOptions<Transform> {
   objectMode?: boolean;
   delimiter?: string;
   rowDelimiter?: string;
@@ -53,9 +61,11 @@ export interface FastCsvFormatterOptionsArgs {
   headers?: null | boolean | readonly string[];
   includeEndRowDelimiter?: boolean;
   writeBOM?: boolean;
-  transform?: RowTransformFunction;
+  transform?: Transform;
   alwaysWriteHeaders?: boolean;
 }
+export interface FastCsvFormatterOptionsArgs extends FormatterOptions<CallableTransform> {}
+
 export interface CsvReadOptions {
   dateFormats?: readonly string[];
   map?: (value: string, index: number) => CellValue | undefined;
@@ -74,7 +84,8 @@ export interface CsvWriteOptions {
   encoding?: string;
   map?: (value: CellValue, index: number) => unknown;
   includeEmptyRows?: boolean;
-  formatterOptions?: FastCsvFormatterOptionsArgs;
+  /** Accept callback-only and async transforms when writing mapped worksheet rows. */
+  formatterOptions?: FormatterOptions<RowTransformFunction>;
   escapeFormulas?: boolean;
 }
 export interface Csv {

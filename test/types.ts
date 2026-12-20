@@ -537,3 +537,22 @@ const reconciled: void = modelBox.xlsx.reconcile(intermediate, { limits: { maxCe
 void reconciled;
 // @ts-expect-error raw XML is not a parser record graph.
 book.xlsx.reconcile('xml');
+
+const csvCallback: import('excelts').CsvWriteOptions = {
+  formatterOptions: {
+    transform(input, done) {
+      done(null, input);
+    },
+  },
+};
+void book.csv.writeBuffer(csvCallback);
+// @ts-expect-error Callback-only transforms must be given a completion function.
+csvCallback.formatterOptions!.transform!(['a']);
+const directFormatter: import('excelts').FastCsvFormatterOptionsArgs = {
+  transform: (input) => input,
+};
+void directFormatter.transform!(['a']);
+void directFormatter.transform!({ sku: 'a' });
+void book.csv.writeBuffer({
+  formatterOptions: { transform: async ([key, qty]) => ({ key, qty }) },
+});

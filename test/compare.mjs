@@ -483,6 +483,30 @@ for (const [text, options] of [
 }
 console.log('ExcelJS CSV conversion, sparse rows, maps and quoting match');
 
+for (const Lib of [ExcelJS, ExcelTS]) {
+  const book = new Lib.Workbook();
+  book.addWorksheet('Records').addRows([
+    [1, 'Ada'],
+    [2, 'Ben'],
+  ]);
+  const calls = [];
+  for (const transform of [
+    function direct(row) {
+      calls.push(arguments.length);
+      return row;
+    },
+    function callback(row, done) {
+      calls.push(arguments.length);
+      queueMicrotask(() => done(null, row));
+    },
+  ]) {
+    const bytes = await book.csv.writeBuffer({ formatterOptions: { transform } });
+    assert.equal(new TextDecoder().decode(bytes), '1,Ada\n2,Ben');
+  }
+  assert.deepEqual(calls, [1, 1, 2, 2]);
+}
+console.log('ExcelJS CSV direct and callback transform arguments and rows match');
+
 for (const [Source, Reader] of [
   [Workbook, ExcelJS.Workbook],
   [ExcelJS.Workbook, Workbook],

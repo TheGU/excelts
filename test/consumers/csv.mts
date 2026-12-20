@@ -38,3 +38,13 @@ await workbook.csv.writeFile('export.csv', {
     return index === 0 ? String(value) : value;
   },
 });
+
+// Consumers can store an ExcelJS formatter and call the transform directly.
+const identity: Partial<Excel.FastCsvFormatterOptionsArgs> = { transform: (row) => row };
+if (identity.transform) {
+  const direct = identity.transform(['sku', 'quantity']);
+  identity.transform(direct, (error, row) => void [error, row]);
+  identity.transform({ sku: 'ABC' });
+  identity.transform([['sku', 'ABC']]);
+}
+await workbook.csv.writeBuffer({ formatterOptions: identity });
