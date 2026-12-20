@@ -112,7 +112,7 @@ await data.csv.writeFile('output.csv', {
 
 `csv.read` accepts async chunks of bytes or text. Import creates one worksheet after parsing succeeds. The defaults allow 16 MiB and 250,000 fields. Configure `maxInputBytes`, `maxCells` or `signal` as needed. Without a custom map, empty fields become blank and recognized numbers, dates, lowercase booleans and Excel errors become typed values.
 
-`csv.writeBuffer` returns UTF-8 bytes. `csv.write` ends a Node writable. Export buffers the result. Spreadsheet applications may interpret formula-like CSV fields when opening a file. For ExcelJS compatibility, output preserves those strings by default. `escapeFormulas: true` prefixes an apostrophe to strings beginning with equals, plus, minus, at sign, tab or carriage return. Test the resulting file in the intended application when handling untrusted data.
+All CSV writers return or send UTF-8 bytes, even with `encoding: 'latin1'` or `encoding: 'utf16le'`. As in ExcelJS 4.4.0, only `csv.writeFile` validates the encoding label. Use `formatterOptions: { writeBOM: true }` to include a UTF-8 byte order mark. `csv.write` ends a Node writable. Export buffers the result. Spreadsheet applications may interpret formula-like CSV fields when opening a file. For ExcelJS compatibility, output preserves those strings by default. `escapeFormulas: true` prefixes an apostrophe to strings beginning with equals, plus, minus, at sign, tab or carriage return. Test the resulting file in the intended application when handling untrusted data.
 
 Use `formatterOptions: { headers: true, transform: ([id, name]) => ({ id, name }) }` to export named columns. An explicit header list selects and reorders object fields. A transform can return null to skip a row. See [CSV compatibility](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#csv).
 
@@ -221,6 +221,7 @@ npm run verify:local
 node test/compare.mjs "$reference"
 node test/compare-stream-reader.mjs "$reference"
 node test/compare-reader-events.mjs "$reference"
+node test/compare-csv-encoding.mjs "$reference"
 node test/compare-parts.mjs "$reference"
 node test/compare-part-writers.mjs "$reference"
 node test/compare-reconcile.mjs "$reference"

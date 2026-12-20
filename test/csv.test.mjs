@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Workbook } from 'excelts';
 import { Readable, Writable } from 'node:stream';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -178,4 +178,46 @@ test('formatter transform supports callbacks and escaping formulas is opt-in', a
     }),
   );
   assert.equal(text, '+2,"x,y"');
+});
+
+test('CSV byte and stream output stays UTF-8 regardless of file encoding hints', async () => {
+  const book = new Workbook();
+  book.addWorksheet().addRow(['café 雪', 'naïve']);
+  const expected = Buffer.from('\ufeffcafé 雪,naïve');
+  for (const encoding of ['utf16le', 'latin1', 'bogus']) {
+    const options = { encoding, formatterOptions: { writeBOM: true } };
+    assert.deepEqual(await book.csv.writeBuffer(options), expected);
+    const chunks = [];
+    await book.csv.write(
+      new Writable({
+        write(chunk, _encoding, done) {
+          chunks.push(chunk);
+          done();
+        },
+      }),
+      options,
+    );
+    assert.deepEqual(Buffer.concat(chunks), expected);
+  }
+});
+test('CSV file output validates encoding before mapping or replacing an existing file', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'excelts-csv-labels-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const path = join(dir, 'data.csv');
+  const book = new Workbook();
+  book.addWorksheet().addRow(['雪']);
+  for (const encoding of ['utf-8', 'ucs-2', 'latin1', 'base64url', '']) {
+    await book.csv.writeFile(path, { encoding });
+    assert.deepEqual(await readFile(path), Buffer.from('雪'));
+  }
+  for (const [encoding, code] of [
+    ['bogus', 'ERR_INVALID_ARG_VALUE'],
+    ['buffer', 'ERR_UNKNOWN_ENCODING'],
+  ]) {
+    assert.throws(
+      () => book.csv.writeFile(path, { encoding, map: () => assert.fail('unexpected mapping') }),
+      { name: 'TypeError', code },
+    );
+    assert.deepEqual(await readFile(path), Buffer.from('雪'));
+  }
 });

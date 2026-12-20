@@ -2,6 +2,13 @@ import { Readable } from 'node:stream';
 import { writeFile } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 
+export function validateFileEncoding(encoding?: string) {
+  if (!encoding || Buffer.isEncoding(encoding)) return;
+  // Node fs accepts the special label "buffer" for reads only.
+  const code = encoding === 'buffer' ? 'ERR_UNKNOWN_ENCODING' : 'ERR_INVALID_ARG_VALUE';
+  throw Object.assign(new TypeError('Invalid file encoding: ' + encoding), { code });
+}
+
 export function saveFile(path: string, bytes: Uint8Array): Promise<void> {
   return writeFile(path, bytes);
 }

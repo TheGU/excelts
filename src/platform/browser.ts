@@ -1,3 +1,6 @@
+// The file adapter rejects output on this platform, regardless of the label.
+export function validateFileEncoding(_encoding?: string): void {}
+
 export async function saveFile(_path: string, _bytes: Uint8Array): Promise<void> {
   throw new Error('File output requires Node.js. Use xlsx.writeBuffer() in the browser.');
 }

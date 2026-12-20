@@ -70,6 +70,7 @@ export interface CsvWriteOptions {
   dateUTC?: boolean;
   sheetName?: string;
   sheetId?: number;
+  /** Node file stream label. All CSV output is formatted as UTF-8 bytes. */
   encoding?: string;
   map?: (value: CellValue, index: number) => unknown;
   includeEmptyRows?: boolean;

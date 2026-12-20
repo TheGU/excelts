@@ -114,6 +114,8 @@ await csvBook.csv.read((async function*(){yield 'id,name\n1,"李, Ada"';})());
 const mapped = await csvBook.csv.writeBuffer({formatterOptions:{headers:true,transform:([id,name])=>({key:id,value:name})}});
 assert.equal(new TextDecoder().decode(mapped),'key,value\nid,name\n1,"李, Ada"');
 assert.equal(new TextDecoder().decode(await csvBook.csv.writeBuffer()), 'id,name\n1,"李, Ada"');
+assert.deepEqual(await csvBook.csv.writeBuffer({encoding:'latin1'}),await csvBook.csv.writeBuffer());
+assert.throws(()=>csvBook.csv.writeFile('unused.csv',{encoding:'bogus'}),{code:'ERR_INVALID_ARG_VALUE'});
 const writer=new ExcelTS.stream.xlsx.WorkbookWriter({useStyles:true});
 const mediaId=writer.addImage({extension:'png',base64:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='});
 await writer.addMedia();
@@ -194,6 +196,8 @@ assert.equal(new TextDecoder().decode(await book.csv.writeBuffer()),'browser,htt
 const imported=await book.csv.read((async function*(){yield 'x,y\n1,true';})());
 assert.equal(imported.getCell('B2').value,true);
 await assert.rejects(book.csv.readFile('unused.csv'), /requires Node/);
+await assert.rejects(book.csv.writeFile('unused.csv'), /requires Node/);
+assert.equal(new TextDecoder().decode(await book.csv.writeBuffer({encoding:'utf16le'})),'browser,https://example.org');
 console.log('Browser bundle passed without Node globals');
 JS
 

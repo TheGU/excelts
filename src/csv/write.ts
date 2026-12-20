@@ -37,8 +37,6 @@ export async function writeCsv(
   options: CsvWriteOptions,
 ): Promise<Uint8Array> {
   const formatter = options.formatterOptions ?? {};
-  if (options.encoding && !/^utf-?8$/i.test(options.encoding))
-    throw new RangeError('CSV output requires UTF-8');
   const {
     delimiter = ',',
     rowDelimiter = '\n',

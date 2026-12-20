@@ -1,5 +1,5 @@
 import { promised } from '../promise.js';
-import { fileSource, saveFile, outputBytes } from '#file';
+import { fileSource, saveFile, outputBytes, validateFileEncoding } from '#file';
 import type { Workbook } from '../workbook.js';
 import { Worksheet } from '../core/worksheet.js';
 import { writeBytes, type ByteSink } from '../platform/streams.js';
@@ -34,8 +34,10 @@ export function csvAdapter(book: Workbook, attach: (sheet: Worksheet) => void): 
       throw new Error('CSV#createInputStream is deprecated. Use csv.read instead.');
     },
     writeBuffer: promised(writeBuffer),
-    writeFile: promised(async (path: string, options?: CsvWriteOptions) => {
-      await saveFile(path, await writeBuffer(options));
+    writeFile: promised((path: string, options?: CsvWriteOptions) => {
+      // ExcelJS passes the label to the file stream, but writes pre-encoded bytes.
+      validateFileEncoding(options?.encoding);
+      return writeBuffer(options).then((bytes) => saveFile(path, bytes));
     }),
     write: promised(async (stream: ByteSink, options?: CsvWriteOptions) => {
       await writeBytes(stream, await writeBuffer(options));
