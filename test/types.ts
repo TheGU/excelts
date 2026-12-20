@@ -233,8 +233,25 @@ sheet.addConditionalFormatting({
   ref: 'A1:A4',
   rules: [
     { type: 'colorScale', cfvo: thresholds, color: [{ theme: 3 }, { theme: 4 }] },
-    { type: 'iconSet', iconSet: '3Triangles' },
-    { type: 'dataBar', cfvo: thresholds, axisPosition: 'middle', gradient: false },
+    {
+      type: 'iconSet',
+      iconSet: '3Triangles',
+      custom: true,
+      icons: [{ iconSet: '3Arrows', iconId: 2 }, { iconSet: 'NoIcons' }, { iconSet: '5Boxes' }],
+    },
+    {
+      type: 'dataBar',
+      cfvo: thresholds,
+      axisPosition: 'middle',
+      gradient: false,
+      border: true,
+      borderColor: { theme: 3 },
+      negativeBarColorSameAsPositive: false,
+      negativeBarBorderColorSameAsPositive: false,
+      negativeFillColor: { argb: 'FF990000' },
+      negativeBorderColor: { indexed: 4 },
+      axisColor: { theme: 2, tint: 0.25 },
+    },
   ],
 });
 

@@ -6,6 +6,7 @@ import type {
   IconSetTypes,
   VisualRule,
 } from '../core/visual-rules.js';
+import { barColorKeys, type BarColors } from '../core/visual-rules.js';
 import { colorXml, readColor } from './color.js';
 import { escapeText, escapeAttribute, decodeText } from './xml.js';
 import { child, children, type XmlNode } from './reader/node.js';
@@ -35,7 +36,11 @@ function iconsXml(rule: IconSetRuleType, extended: boolean): string {
     !rule.showValue && 'showValue="0"',
     rule.custom && 'custom="1"',
   ].filter(Boolean);
-  return `<${tag} ${attrs.join(' ')}>${stopsXml(rule.cfvo!, extended)}</${tag}>`;
+  const icons =
+    rule.icons
+      ?.map(({ iconSet, iconId }) => `<x14:cfIcon iconSet="${iconSet}" iconId="${iconId}"/>`)
+      .join('') ?? '';
+  return `<${tag} ${attrs.join(' ')}>${stopsXml(rule.cfvo!, extended)}${icons}</${tag}>`;
 }
 function barXml(rule: DataBarRuleType, extended: boolean): string {
   const attrs = [
@@ -51,7 +56,12 @@ function barXml(rule: DataBarRuleType, extended: boolean): string {
   ] as const)
     attrs.push(`${key}="${Number(rule[key])}"`);
   attrs.push(`axisPosition="${rule.axisPosition}" direction="${rule.direction}"`);
-  return `<x14:dataBar ${attrs.join(' ')}>${stopsXml(rule.cfvo!, true)}${rule.border ? colorXml('x14:borderColor', rule.color!) : ''}</x14:dataBar>`;
+  let colors = '';
+  for (const key of barColorKeys) {
+    const color = rule[key] ?? (key === 'borderColor' && rule.border ? rule.color : undefined);
+    if (color) colors += colorXml(`x14:${key}`, color);
+  }
+  return `<x14:dataBar ${attrs.join(' ')}>${stopsXml(rule.cfvo!, true)}${colors}</x14:dataBar>`;
 }
 
 /** Collect extension records at the end of this worksheet, after the standard rules. */
@@ -117,13 +127,20 @@ function flag(text: string | undefined, fallback: boolean): boolean {
 function readIcons(rule: XmlNode): IconSetRuleType {
   const node = child(rule, 'iconSet') ?? invalid();
   const { iconSet, reverse, showValue, custom } = node.attrs;
+  const entries = children(node, 'cfIcon');
+  if (entries.length > 5) invalid();
+  const icons = entries.map(({ attrs }) => {
+    if (node.uri !== x14 || !attrs.iconSet || !/^\d+$/.test(attrs.iconId ?? '')) invalid();
+    return { iconSet: attrs.iconSet as IconSetTypes, iconId: Number(attrs.iconId) };
+  });
   return {
     type: 'iconSet',
     ...(iconSet && { iconSet: iconSet as IconSetTypes }),
     cfvo: readStops(node),
     reverse: flag(reverse, false),
     showValue: flag(showValue, true),
-    custom: flag(custom, false),
+    custom: flag(custom, icons.length > 0),
+    ...(icons.length && { icons }),
   };
 }
 
@@ -185,11 +202,20 @@ export class VisualReader {
     }
     const attrs = { ...basic.attrs, ...detail?.attrs };
     const color = readColor(child(basic, 'color'));
+    const colors: BarColors = {};
+    if (detail) {
+      for (const key of barColorKeys) {
+        const entries = children(detail, key);
+        if (entries.length > 1) invalid();
+        if (entries.length) colors[key] = readColor(entries[0]) ?? invalid();
+      }
+    }
     const stops = detail ? readStops(detail) : [];
     return {
       type: 'dataBar',
       cfvo: stops.length ? stops : readStops(basic),
       ...(color && { color }),
+      ...colors,
       minLength: Number(attrs.minLength ?? 0),
       maxLength: Number(attrs.maxLength ?? 100),
       showValue: flag(attrs.showValue, true),

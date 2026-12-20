@@ -746,6 +746,13 @@ for (const [Source, Reader] of [
   const book = new Source(),
     sheet = book.addWorksheet('Scale');
   const limits = [{ type: 'min' }, { type: 'max' }];
+  const mapping = [{ iconSet: '3Arrows' }, { iconSet: 'NoIcons' }, { iconSet: '5Boxes' }];
+  const palette = {
+    borderColor: { argb: 'FF001122' },
+    negativeFillColor: { argb: 'FFFF1133' },
+    negativeBorderColor: { theme: 4, tint: 0.25 },
+    axisColor: { argb: 'FF330011' },
+  };
   const cfvo = [
     { type: 'percent', value: 0 },
     { type: 'percent', value: 33 },
@@ -762,15 +769,23 @@ for (const [Source, Reader] of [
         maxLength: 90,
         gradient: false,
         border: true,
+        negativeBarColorSameAsPositive: false,
+        negativeBarBorderColorSameAsPositive: false,
+        ...structuredClone(palette),
         cfvo: limits,
         color: { argb: 'FF123456' },
       },
       { type: 'iconSet', iconSet: '3Stars', cfvo },
+      { type: 'iconSet', iconSet: '3Flags', custom: true, cfvo, icons: structuredClone(mapping) },
     ],
   });
   const copy = (await new Reader().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
   const rules = copy.conditionalFormattings.flatMap((g) => g.rules);
-  assert.equal(rules.length, 4);
+  assert.equal(rules.length, 5);
+  assert.deepEqual(
+    rules.find((r) => r.iconSet === '3Flags').icons,
+    mapping.map(({ iconSet }, iconId) => ({ iconSet, iconId })),
+  );
   assert.equal(rules.find((r) => r.type === 'colorScale').color[1].argb, 'FF00AA00');
   assert.equal(rules.find((r) => r.iconSet === '3Arrows').showValue, false);
   assert.deepEqual(rules.find((r) => r.iconSet === '3Stars').cfvo, cfvo);
@@ -779,6 +794,10 @@ for (const [Source, Reader] of [
   assert.equal(bar.maxLength, 90);
   assert.equal(bar.border, true);
   assert.equal(bar.gradient, false);
+  assert.equal(bar.color.argb, 'FF123456');
+  assert.equal(bar.negativeBarColorSameAsPositive, false);
+  assert.equal(bar.negativeBarBorderColorSameAsPositive, false);
+  for (const [key, value] of Object.entries(palette)) assert.deepEqual(bar[key], value, key);
 }
 console.log('ExcelJS scales, data bars and standard and extended icon sets match');
 

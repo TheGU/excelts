@@ -114,3 +114,149 @@ test('invalid thresholds and mismatched extension ids cannot partially publish a
   await assert.rejects(w.xlsx.load(zipSync(parts)));
   assert.equal(w.getWorksheet(), s);
 });
+
+const barColors = {
+  borderColor: { argb: 'FF001122' },
+  negativeFillColor: { theme: 3, tint: -0.25 },
+  negativeBorderColor: { indexed: 4 },
+  axisColor: { argb: 'FF999999' },
+};
+test('extended bar colors are independent snapshots and survive a workbook edit', async () => {
+  const book = new Workbook(),
+    sheet = book.addWorksheet();
+  const palette = structuredClone(barColors);
+  sheet.addConditionalFormatting({
+    ref: 'A1:A4',
+    rules: [{ ...bar, ...palette, negativeBarColorSameAsPositive: false }, bar],
+  });
+  palette.borderColor.argb = 'FF123456';
+  palette.negativeFillColor.tint = 1;
+  function verify(target) {
+    const [first, second] = target.conditionalFormattings[0].rules;
+    for (const [key, value] of Object.entries(barColors)) {
+      assert.deepEqual(first[key], value, key);
+      assert.ok(Object.isFrozen(first[key]));
+    }
+    assert.equal(first.negativeBarColorSameAsPositive, false);
+    assert.equal(first.negativeBarBorderColorSameAsPositive, false);
+    assert.equal(second.negativeFillColor, undefined);
+    assert.deepEqual(first.color, bar.color);
+  }
+  verify(sheet);
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  verify(copy.getWorksheet());
+  copy.getWorksheet().getCell('C1').value = 2;
+  const edited = await new Workbook().xlsx.load(await copy.xlsx.writeBuffer());
+  verify(edited.getWorksheet());
+  assert.deepEqual(edited.getWorksheet().conditionalFormattings[0].rules[1].borderColor, bar.color);
+});
+
+test('invalid or duplicate data bar colors fail without publishing partial changes', async () => {
+  const book = new Workbook(),
+    sheet = book.addWorksheet();
+  for (const key of Object.keys(barColors)) {
+    assert.throws(() =>
+      sheet.addConditionalFormatting({
+        ref: 'A1:A4',
+        rules: [bar, { ...bar, [key]: { theme: 12 } }],
+      }),
+    );
+  }
+  assert.equal(sheet.conditionalFormattings.length, 0);
+  sheet.addConditionalFormatting({
+    ref: 'A1:A4',
+    rules: [{ ...bar, ...barColors, negativeBarColorSameAsPositive: false }],
+  });
+  const parts = unzipSync(await book.xlsx.writeBuffer()),
+    path = 'xl/worksheets/sheet1.xml',
+    xml = strFromU8(parts[path]);
+  for (const replacement of [
+    '<x14:axisColor/>',
+    '<x14:axisColor rgb="bad"/>',
+    '<x14:axisColor theme="4" indexed="3"/>',
+    '<x14:axisColor theme="4"/><x14:axisColor theme="5"/>',
+  ]) {
+    const changed = xml.replace(/<x14:axisColor [^>]*\/>/, replacement);
+    assert.notEqual(changed, xml);
+    parts[path] = strToU8(changed);
+    await assert.rejects(book.xlsx.load(zipSync(parts)));
+    assert.equal(book.getWorksheet(), sheet);
+  }
+});
+
+const mappings = [
+  { iconSet: '3Arrows', iconId: 2 },
+  { iconSet: 'NoIcons' },
+  { iconSet: '5Boxes', iconId: 4 },
+];
+test('custom icons retain family, explicit index and hidden positions without mutating input', async () => {
+  const book = new Workbook(),
+    sheet = book.addWorksheet();
+  const icons = structuredClone(mappings);
+  sheet.addConditionalFormatting({ ref: 'A1:A3', rules: [{ ...arrows, icons }] });
+  const expected = [mappings[0], { iconSet: 'NoIcons', iconId: 1 }, mappings[2]];
+  assert.deepEqual(icons, mappings);
+  icons[0].iconId = 0;
+  function verify(target) {
+    const [rule] = target.conditionalFormattings[0].rules;
+    assert.equal(rule.custom, true);
+    assert.deepEqual(rule.icons, expected);
+    assert.ok(Object.isFrozen(rule.icons) && rule.icons.every(Object.isFrozen));
+    assert.equal(rule.reverse, true);
+    assert.equal(rule.showValue, false);
+  }
+  verify(sheet);
+  const bytes = await book.xlsx.writeBuffer();
+  const xml = strFromU8(unzipSync(bytes)['xl/worksheets/sheet1.xml']);
+  assert.ok(
+    xml.includes(
+      '<x14:cfIcon iconSet="3Arrows" iconId="2"/><x14:cfIcon iconSet="NoIcons" iconId="1"/><x14:cfIcon iconSet="5Boxes" iconId="4"/>',
+    ),
+  );
+  verify((await new Workbook().xlsx.load(bytes)).getWorksheet());
+});
+test('invalid icon mappings reject atomically on assignment and load', async () => {
+  const book = new Workbook(),
+    sheet = book.addWorksheet();
+  assert.throws(() =>
+    sheet.addConditionalFormatting({
+      ref: 'A1:A3',
+      rules: [{ ...arrows, custom: false, icons: mappings }],
+    }),
+  );
+  for (const icons of [
+    [],
+    mappings.slice(1),
+    [...mappings, ...mappings],
+    ...[
+      { iconSet: '3Other' },
+      { iconSet: '3Stars', iconId: 3 },
+      { iconSet: '5Boxes', iconId: -1 },
+      { iconSet: '4Rating', iconId: 0.5 },
+    ].map((first) => [first, ...mappings.slice(1)]),
+  ]) {
+    assert.throws(() =>
+      sheet.addConditionalFormatting({ ref: 'A1:A3', rules: [{ ...arrows, custom: true, icons }] }),
+    );
+  }
+  assert.equal(sheet.conditionalFormattings.length, 0);
+  sheet.addConditionalFormatting({
+    ref: 'A1:A3',
+    rules: [{ ...arrows, custom: true, icons: mappings }],
+  });
+  const parts = unzipSync(await book.xlsx.writeBuffer()),
+    path = 'xl/worksheets/sheet1.xml',
+    xml = strFromU8(parts[path]);
+  for (const replacement of [
+    '',
+    '<x14:cfIcon iconId="1"/>',
+    '<x14:cfIcon iconSet="3Arrows" iconId=""/>',
+    '<x14:cfIcon iconSet="3Arrows" iconId="5"/>',
+  ]) {
+    const changed = xml.replace(/<x14:cfIcon [^>]*\/>/, replacement);
+    assert.notEqual(changed, xml);
+    parts[path] = strToU8(changed);
+    await assert.rejects(book.xlsx.load(zipSync(parts)));
+    assert.equal(book.getWorksheet(), sheet);
+  }
+});

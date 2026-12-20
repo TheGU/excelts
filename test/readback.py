@@ -2,10 +2,12 @@
 
 import csv
 import warnings
+import xml.etree.ElementTree as ET
 from datetime import datetime
 from pathlib import Path
 from subprocess import run
 from tempfile import TemporaryDirectory
+from zipfile import ZipFile
 
 from openpyxl import Workbook, load_workbook
 from openpyxl.comments import Comment
@@ -161,7 +163,13 @@ with TemporaryDirectory() as directory:
             visuals.addWorksheet().addConditionalFormatting({ref:'B2:B9',rules:[
               {type:'colorScale',cfvo:[{type:'min'},{type:'max'}],color:[{argb:'FF000000'},{argb:'FFFFFFFF'}]},
               {type:'iconSet',iconSet:'3Arrows',reverse:true},
-              {type:'dataBar',minLength:7,maxLength:90,showValue:false,color:{argb:'FF112233'}}
+              {type:'iconSet',iconSet:'3Flags',custom:true,icons:[
+                {iconSet:'3Arrows',iconId:2},{iconSet:'NoIcons'},{iconSet:'5Boxes',iconId:4}
+              ]},
+              {type:'dataBar',minLength:7,maxLength:90,showValue:false,color:{argb:'FF112233'},
+                gradient:false,border:true,negativeBarColorSameAsPositive:false,negativeBarBorderColorSameAsPositive:false,
+                borderColor:{argb:'FF223344'},negativeFillColor:{argb:'FF334455'},
+                negativeBorderColor:{argb:'FF445566'},axisColor:{argb:'FF556677'}}
             ]});
             await visuals.xlsx.writeFile(process.argv[5]+'.visual.xlsx');
             grid.addTable({name:'Totals',ref:'E2',totalsRow:true,style:{theme:'TableStyleDark2',showRowStripes:true},
@@ -203,7 +211,36 @@ with TemporaryDirectory() as directory:
     assert icons.iconSet.reverse and icons.iconSet.iconSet == "3Arrows"
     assert bar.dataBar.color.rgb == "FF112233" and not bar.dataBar.showValue
     assert bar.dataBar.minLength == 7 and bar.dataBar.maxLength == 90
+    # The openpyxl-facing standard dataBar remains the original fallback.
     visuals.close()
+    with ZipFile(str(outgoing) + ".visual.xlsx") as archive:
+        sheet_xml = ET.fromstring(archive.read("xl/worksheets/sheet1.xml"))
+    ns = {
+        "s": "http://schemas.openxmlformats.org/spreadsheetml/2006/main",
+        "x14": "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main",
+        "xm": "http://schemas.microsoft.com/office/excel/2006/main",
+    }
+    standard = sheet_xml.find("s:conditionalFormatting", ns)
+    link = standard.findtext("s:cfRule[@type='dataBar']/s:extLst/s:ext/x14:id", namespaces=ns)
+    extended = sheet_xml.find(".//x14:conditionalFormatting", ns)
+    assert extended.findtext("xm:sqref", namespaces=ns) == standard.attrib["sqref"] == "B2:B9"
+    custom = extended.find("x14:cfRule[@type='iconSet']/x14:iconSet", ns)
+    assert custom.attrib["custom"] == "1"
+    assert [(item.get("iconSet"), item.get("iconId")) for item in custom.findall("x14:cfIcon", ns)] == [
+        ("3Arrows", "2"), ("NoIcons", "1"), ("5Boxes", "4"),
+    ]
+    extended_rule = extended.find("x14:cfRule[@type='dataBar']", ns)
+    assert link and link == extended_rule.attrib["id"]
+    extended_bar = extended_rule.find("x14:dataBar", ns)
+    assert extended_bar.attrib["gradient"] == "0" and extended_bar.attrib["border"] == "1"
+    assert extended_bar.attrib["negativeBarColorSameAsPositive"] == "0"
+    assert extended_bar.attrib["negativeBarBorderColorSameAsPositive"] == "0"
+    assert [(node.tag, node.get("rgb")) for node in extended_bar[2:]] == [
+        ("{" + ns["x14"] + "}" + name, color) for name, color in [
+            ("borderColor", "FF223344"), ("negativeFillColor", "FF334455"),
+            ("negativeBorderColor", "FF445566"), ("axisColor", "FF556677"),
+        ]
+    ]
     roundtrip = load_workbook(outgoing)
     assert b"EA0234" in roundtrip.loaded_theme
     rules = roundtrip["Grid"].conditional_formatting["B2:C5"]

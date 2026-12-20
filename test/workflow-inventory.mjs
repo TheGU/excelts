@@ -152,7 +152,16 @@ track(
   'conditional-formatting',
   'Additional rule combinations and unsupported extensions.',
 );
-track('Color Scale|Icon Set|Data Bar', 'visual-rules', 'Custom icons and extended bar colors.');
+track(
+  'Color Scale|Data Bar',
+  'visual-rules readback.py',
+  'Desktop rendering and unrelated extensions.',
+);
+track(
+  'Icon Set',
+  'visual-rules readback.py',
+  'Explicit IDs survive export. ExcelJS assigns positional IDs.',
+);
 track('Time Period', 'time-period', 'Locale and time-zone boundary cases.');
 track(
   'Images|Add Image to Workbook|Add image background to worksheet|Add image over a range|Add image to a cell|Add image with hyperlinks',

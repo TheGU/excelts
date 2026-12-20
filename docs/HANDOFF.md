@@ -8,6 +8,8 @@ Mirror the complete ExcelJS 4.4.0 public feature set and declarations. See the [
 
 ## Last verified checkpoint
 
+- [Visual rules](COMPATIBILITY.md#conditional-formatting) retain four independent data bar colors and custom icon families. ExcelJS overwrites explicit IDs, while ExcelTS uses positional defaults and preserves supplied IDs. The reviewed worker fixture checks the standard fallback, x14 IDs, xm:sqref, color order and mixed icons. All 290 tests, both ExcelJS directions, packed Node 22, 24, 26, VM and Chromium passed. A clean offline build reproduced the 528-file archive, SHA-256 `81de43aea074d7d4207b0596c6f8efbac50ed22fcdc3a2b56cf1608f046caf26`.
+
 - [Path gradients](COMPATIBILITY.md#extended-styles) now preserve independent edges and explicit zeros. The worker’s openpyxl fixture first recovered 0.1 and 0.2 for right and bottom instead of 0.8 and 0.9. The reviewed fixture now checks style identity and stop positions after editing an unrelated cell. It runs in verify:local. All 286 tests, both ExcelJS directions and packed Node 22, 24, 26, VM and Chromium passed. A clean offline build reproduced the 528-file archive, SHA-256 `dbd80135d9793449e5c523a170bc64854f2dc7c8242d2d930801cd1f907d2483`.
 
 - [Grid lookups](COMPATIBILITY.md#cell-values-and-sparse-queries) now accept decimal strings in both coordinates. Both readers preserve identity after a paired transfer. Numeric column keys take precedence over string labels, and invalid coordinates leave the sparse grid untouched. Five migration fixtures compiled against both declarations. All 282 tests, local comparisons, Python and packed Node 22, 24, 26, VM and Chromium passed. The clean offline build reproduced the 528-file archive with SHA-256 `b5b9734988342655ee6c921beeca6cb53f1a1ba49dd7ab5ca7a8535b9ccd9ed8`.
@@ -23,10 +25,10 @@ Mirror the complete ExcelJS 4.4.0 public feature set and declarations. See the [
 
 ## Verification baseline
 
-- Node 24.22.3, npm 11.19.1 and TypeScript 7.0.2. All 286 tests passed with `node --test --test-isolation=none test/*.test.mjs`. `npm --offline run verify:local` passed including openpyxl 3.1.5 input, edit and readback. `node test/compare.mjs "$prefix"` passed against isolated ExcelJS 4.4.0. Reproduce the API report with the instructions in API-GAPS.md.
+- Node 24.22.3, npm 11.19.1 and TypeScript 7.0.2. All 290 tests passed with `node --test --test-isolation=none test/*.test.mjs`. `npm --offline run verify:local` passed including openpyxl 3.1.5 input, edit and readback. `node test/compare.mjs "$prefix"` passed against isolated ExcelJS 4.4.0. Reproduce the API report with the instructions in API-GAPS.md.
 - Packed Node 22.13.0, 24.22.3 and 26.15.0 plus a browser-like VM using esbuild 0.25.12 passed buffered load and export. All three Node versions also passed packed streaming writer and reader checks. Headless Chromium 156.0.8078.79 passed XLSX, CSV, formula, style, data bar and password checks in the offline Playwright 1.62.0 fixture. Desktop Excel is untested. See [setup](../README.md#local-verification).
 - Document XLSX input and output and CSV output are buffered. CSV input parses chunks incrementally. Timeout and cancellation are cooperative. Some metadata and formatting are discarded during re-export. Extra security review, performance measurements, broader browser coverage and adopter data remain open.
 
 ## Resume here
 
-The lead owns the next ExcelJS runtime compatibility check in src/core/visual-rules.ts and src/xlsx/visual-rules.ts. Probe borderColor, negativeFillColor, negativeBorderColor and axisColor on a data bar with gradient false, border enabled and separate negative colors. Verify the standard fallback, linked x14 extension XML, inline and imported color validation, immutable snapshots, both reader directions and packed types. Keep unrelated extensions unsupported. Keep Actions manual and publishing disabled.
+The lead owns declaration value comparisons in test/api-inventory.mjs. Compare the seven exported ExcelJS enum families by constant value and the exported string literal unions by accepted values. First inspect the actual enum values in both packages. Flag differences without conflating runtime constants, type-only exports and string aliases. Check the generated docs/API-GAPS.md from both prefixes and document the next signature gap. Keep Actions manual and publishing disabled.

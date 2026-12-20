@@ -45,8 +45,17 @@ export interface IconSetRuleType extends VisualBase {
   readonly showValue?: boolean;
   readonly reverse?: boolean;
   readonly custom?: boolean;
+  readonly icons?: readonly { readonly iconSet: IconSetTypes; readonly iconId?: number }[];
 }
-export interface DataBarRuleType extends VisualBase {
+export const barColorKeys = [
+  'borderColor',
+  'negativeFillColor',
+  'negativeBorderColor',
+  'axisColor',
+] as const;
+export type BarColors = Partial<Record<(typeof barColorKeys)[number], Color>>;
+
+export interface DataBarRuleType extends VisualBase, Readonly<BarColors> {
   readonly type: 'dataBar';
   readonly color?: Color;
   readonly gradient?: boolean;
@@ -99,6 +108,20 @@ function bool(value: boolean | undefined, fallback: boolean): boolean {
   if (typeof value !== 'boolean') throw new TypeError('Invalid visual rule flag');
   return value;
 }
+function iconMappings(entries: NonNullable<IconSetRuleType['icons']>, count: number) {
+  if (!Array.isArray(entries) || entries.length !== count)
+    throw new RangeError('Expected one icon per threshold');
+  return Object.freeze(
+    Array.from(entries, (entry: (typeof entries)[number], position) => {
+      const { iconSet, iconId = position } = entry;
+      if (!icons.includes(iconSet)) throw new RangeError('Unknown custom icon set');
+      const limit = iconSet === 'NoIcons' ? 5 : Number(iconSet[0]);
+      if (!Number.isInteger(iconId) || iconId < 0 || iconId >= limit)
+        throw new RangeError('Invalid custom icon index');
+      return Object.freeze({ iconSet, iconId });
+    }),
+  );
+}
 export function checkedVisual(rule: VisualRule): VisualRule {
   const { type } = rule;
   if (type === 'colorScale') {
@@ -111,6 +134,8 @@ export function checkedVisual(rule: VisualRule): VisualRule {
     const { iconSet = '3TrafficLights1' } = rule;
     if (!icons.includes(iconSet)) throw new RangeError('Unknown icon set');
     const count = iconSet === 'NoIcons' ? 3 : Number(iconSet[0]);
+    const custom = bool(rule.custom, rule.icons !== undefined);
+    if (!custom && rule.icons !== undefined) throw new RangeError('Custom icons disabled');
     const stops =
       rule.cfvo ??
       Array.from({ length: count }, (_, i) => ({
@@ -122,7 +147,8 @@ export function checkedVisual(rule: VisualRule): VisualRule {
       iconSet,
       showValue,
       reverse: bool(rule.reverse, false),
-      custom: bool(rule.custom, false),
+      custom,
+      ...(rule.icons !== undefined && { icons: iconMappings(rule.icons, count) }),
       cfvo: thresholds(stops, count),
     };
   }
@@ -140,6 +166,11 @@ export function checkedVisual(rule: VisualRule): VisualRule {
     !['context', 'leftToRight', 'rightToLeft'].includes(direction)
   )
     throw new RangeError('Invalid bar layout');
+  const colors: BarColors = {};
+  for (const key of barColorKeys) {
+    const color = rule[key];
+    if (color !== undefined) colors[key] = copyColor(color);
+  }
   return {
     type,
     showValue,
@@ -148,6 +179,7 @@ export function checkedVisual(rule: VisualRule): VisualRule {
     axisPosition,
     direction,
     color: copyColor(rule.color ?? { argb: 'FF638EC6' }),
+    ...colors,
     cfvo: thresholds(rule.cfvo ?? [{ type: 'min' }, { type: 'max' }], 2),
     gradient: bool(rule.gradient, true),
     border: bool(rule.border, false),
