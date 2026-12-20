@@ -201,6 +201,13 @@ const stops: import('excelts').GradientStop[] = [
   { position: 0, color: { theme: 2 } },
   { position: 1, color: { argb: 'FF112233' } },
 ];
+const pathFill: import('excelts').FillGradientPath = {
+  type: 'gradient',
+  gradient: 'path',
+  center: { left: 0.2, top: 0.15, right: 0, bottom: 0.75 },
+  stops,
+};
+sheet.getCell('A4').fill = pathFill;
 const presentation: import('excelts').Style = {
   border: borders,
   fill: { type: 'gradient', gradient: 'angle', degree: 90, stops },

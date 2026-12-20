@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Workbook } from 'excelts';
-import { unzipSync, strFromU8 } from 'fflate';
+import { unzipSync, strFromU8, strToU8, zipSync } from 'fflate';
 
 const stops = [
   { position: 0, color: { argb: 'FF112233' } },
@@ -153,5 +153,55 @@ test('all pattern and border names round-trip through the shared style table', a
     const cell = sheet.getCell(i + 1, 1);
     assert.equal(cell.fill.pattern, pattern);
     assert.equal(cell.border?.right.style, borders[i]);
+  }
+});
+
+test('path gradients preserve asymmetric centers through frozen snapshots and model transfers', async () => {
+  const book = new Workbook(),
+    sheet = book.addWorksheet('Colors');
+  const first = { left: 0.2, top: 0.3, right: 0, bottom: 0.5 };
+  const second = { left: 0.2, top: 0.3, right: 0.7, bottom: 0 };
+  const mutable = { ...first };
+  sheet.getCell('A1').fill = { ...extended.fill, center: mutable };
+  sheet.getCell('B1').fill = { ...extended.fill, center: second };
+  mutable.right = 0.8;
+  const modelBook = new Workbook();
+  modelBook.model = book.model;
+  const copy = await new Workbook().xlsx.load(await modelBook.xlsx.writeBuffer());
+  for (const s of [sheet, modelBook.getWorksheet(), copy.getWorksheet()]) {
+    assert.deepEqual(s.getCell('A1').fill.center, first);
+    assert.deepEqual(s.getCell('B1').fill.center, second);
+    assert.ok(Object.isFrozen(s.getCell('B1').fill.center));
+  }
+});
+
+test('invalid path bounds cannot replace a valid gradient', () => {
+  const cell = new Workbook().addWorksheet().getCell('A1');
+  cell.fill = extended.fill;
+  const before = cell.fill;
+  for (const key of ['left', 'top', 'right', 'bottom']) {
+    for (const bad of [-0.1, 1.1, Infinity, NaN, null, '0.5']) {
+      assert.throws(() => {
+        cell.fill = { ...extended.fill, center: { ...extended.fill.center, [key]: bad } };
+      }, RangeError);
+      assert.equal(cell.fill, before);
+    }
+  }
+});
+
+test('invalid imported gradient edges cannot replace an existing workbook', async () => {
+  const source = new Workbook();
+  source.addWorksheet().getCell('A1').fill = extended.fill;
+  const files = unzipSync(await source.xlsx.writeBuffer());
+  const xml = strFromU8(files['xl/styles.xml']);
+  const target = new Workbook(),
+    keep = target.addWorksheet('Keep');
+  for (const bad of ['right="-0.2"', 'bottom="1.2"', 'right="NaN"', 'bottom=""']) {
+    const key = bad.split('=')[0];
+    const updated = xml.replace(new RegExp(key + '="[^"]*"'), bad);
+    assert.notEqual(updated, xml);
+    files['xl/styles.xml'] = strToU8(updated);
+    await assert.rejects(target.xlsx.load(zipSync(files)));
+    assert.equal(target.getWorksheet(), keep);
   }
 });

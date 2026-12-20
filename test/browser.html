@@ -78,6 +78,15 @@
       ['Ada', 20],
     ]);
     sheet.fillFormula('C2:C3', 'B2*2', [20, 40]);
+    sheet.getCell('A2').fill = {
+      type: 'gradient',
+      gradient: 'path',
+      center: { left: 0.2, top: 0.3, right: 0, bottom: 0.55 },
+      stops: [
+        { position: 0, color: { argb: 'FF112233' } },
+        { position: 1, color: { argb: 'FF99CCFF' } },
+      ],
+    };
     sheet.getCell('B2').note = 'Amount';
     sheet.getCell('B2').name = 'Sale.Amount';
     sheet.getCell('D2').value = { text: 'Sale', hyperlink: '#Sale.Amount' };
@@ -127,6 +136,8 @@
       throw new Error('Defined name link');
     if (loaded.getCell('B2').note !== 'Amount') throw new Error('Note');
     if (loaded.getTable('Items').rows[0][0] !== 'Pen') throw new Error('Table');
+    const edges = loaded.getCell('A2').fill.center;
+    if (edges.right !== 0 || edges.bottom !== 0.55) throw new Error('Path gradient bounds');
     if (loaded.getCell('2', '1') !== loaded.findCell(2, '1')) throw new Error('String coordinates');
     if (loaded.getCell('A2').value !== '李' || loaded.getCell('C3').formula !== 'B3*2')
       throw new Error('Cells');

@@ -61,7 +61,13 @@ export interface FillGradientAngle {
 export interface FillGradientPath {
   readonly type: 'gradient';
   readonly gradient: 'path';
-  readonly center: { readonly left: number; readonly top: number };
+  /** Relative path edges. The opposite edges default to left and top on assignment. */
+  readonly center: {
+    readonly left: number;
+    readonly top: number;
+    readonly right?: number;
+    readonly bottom?: number;
+  };
   readonly stops: readonly GradientStop[];
 }
 export type Fill = FillPattern | FillGradientAngle | FillGradientPath;
@@ -163,6 +169,22 @@ export function copyColor({ argb, theme, indexed, auto, tint }: Color): Color {
   });
 }
 
+// Keep the conventional two-coordinate shape for symmetric gradients. This
+// also gives equivalent paths one style key regardless of how they were built.
+export function pathCenter({
+  left,
+  top,
+  right = left,
+  bottom = top,
+}: FillGradientPath['center']): FillGradientPath['center'] {
+  return Object.freeze({
+    left: numeric(left, 0, 1),
+    top: numeric(top, 0, 1),
+    ...(right !== left && { right: numeric(right, 0, 1) }),
+    ...(bottom !== top && { bottom: numeric(bottom, 0, 1) }),
+  });
+}
+
 // A single imported gradient may be referenced by many formats and cells.
 const savedFills = new WeakSet<Fill>();
 function copyFill(fill: Fill): Fill {
@@ -196,10 +218,7 @@ function validatedFill(fill: Fill): Fill {
       stops,
     });
   if (fill.gradient !== 'path') throw new RangeError('Invalid gradient type');
-  const center = Object.freeze({
-    left: numeric(fill.center.left, 0, 1),
-    top: numeric(fill.center.top, 0, 1),
-  });
+  const center = pathCenter(fill.center);
   return Object.freeze({ type: fill.type, gradient: fill.gradient, center, stops });
 }
 

@@ -1,4 +1,4 @@
-import type { Fill, FillPatterns } from '../core/style.js';
+import { pathCenter, type Fill, type FillPatterns } from '../core/style.js';
 import { colorXml, readColor } from './color.js';
 import { child, children, type XmlNode } from './reader/node.js';
 
@@ -16,8 +16,15 @@ export function fillXml(fill: Fill): string {
     .join('');
   if (fill.gradient === 'angle')
     return `<fill><gradientFill${attr('type', 'linear')}${attr('degree', fill.degree)}>${stops}</gradientFill></fill>`;
-  const { left, top } = fill.center;
-  return `<fill><gradientFill type="path" left="${left}" right="${left}" top="${top}" bottom="${top}">${stops}</gradientFill></fill>`;
+  const { left, top, right = left, bottom = top } = fill.center;
+  return `<fill><gradientFill type="path" left="${left}" right="${right}" top="${top}" bottom="${bottom}">${stops}</gradientFill></fill>`;
+}
+
+// In OOXML each omitted edge defaults independently to zero.
+function pathEdge(value: string | undefined) {
+  if (value === undefined) return 0;
+  if (!value.trim()) throw new RangeError('Invalid path gradient edge');
+  return Number(value);
 }
 
 export function readFill(node: XmlNode): Fill | undefined {
@@ -47,7 +54,12 @@ export function readFill(node: XmlNode): Fill | undefined {
     return {
       type: 'gradient',
       gradient: 'path',
-      center: { left: Number(gradient.attrs.left ?? 0.5), top: Number(gradient.attrs.top ?? 0.5) },
+      center: pathCenter({
+        left: pathEdge(gradient.attrs.left),
+        top: pathEdge(gradient.attrs.top),
+        right: pathEdge(gradient.attrs.right),
+        bottom: pathEdge(gradient.attrs.bottom),
+      }),
       stops,
     };
   }

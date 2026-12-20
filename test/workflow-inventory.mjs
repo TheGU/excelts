@@ -139,8 +139,8 @@ track(
 );
 track(
   'Fills|Pattern Fills|Gradient Fills',
-  'fill-codec extended-styles',
-  'Asymmetric gradient paths.',
+  'fill-codec extended-styles gradient-readback.py',
+  'Rendered colors and palette differences in desktop applications.',
 );
 track(
   'Rich Text|Rich Text Value',

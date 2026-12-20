@@ -8,6 +8,8 @@ Mirror the complete ExcelJS 4.4.0 public feature set and declarations. See the [
 
 ## Last verified checkpoint
 
+- [Path gradients](COMPATIBILITY.md#extended-styles) now preserve independent edges and explicit zeros. The worker’s openpyxl fixture first recovered 0.1 and 0.2 for right and bottom instead of 0.8 and 0.9. The reviewed fixture now checks style identity and stop positions after editing an unrelated cell. It runs in verify:local. All 286 tests, both ExcelJS directions and packed Node 22, 24, 26, VM and Chromium passed. A clean offline build reproduced the 528-file archive, SHA-256 `dbd80135d9793449e5c523a170bc64854f2dc7c8242d2d930801cd1f907d2483`.
+
 - [Grid lookups](COMPATIBILITY.md#cell-values-and-sparse-queries) now accept decimal strings in both coordinates. Both readers preserve identity after a paired transfer. Numeric column keys take precedence over string labels, and invalid coordinates leave the sparse grid untouched. Five migration fixtures compiled against both declarations. All 282 tests, local comparisons, Python and packed Node 22, 24, 26, VM and Chromium passed. The clean offline build reproduced the 528-file archive with SHA-256 `b5b9734988342655ee6c921beeca6cb53f1a1ba49dd7ab5ca7a8535b9ccd9ed8`.
 
 - [CSV cancellation](COMPATIBILITY.md#csv) interrupts pending reads, preserves the abort reason and releases sources without attaching a partial sheet. Three stalled reads hit their 1,500 ms test timeouts before this fix. The shared stream cleanup path passed CSV and XLSX tests, all comparisons, independent readback and packaged Node 22, 24, 26, VM and Chromium checks.
@@ -21,10 +23,10 @@ Mirror the complete ExcelJS 4.4.0 public feature set and declarations. See the [
 
 ## Verification baseline
 
-- Node 24.22.3, npm 11.19.1 and TypeScript 7.0.2. All 282 tests passed with `node --test --test-isolation=none test/*.test.mjs`. `npm --offline run verify:local` passed including openpyxl 3.1.5 input, edit and readback. `node test/compare.mjs "$prefix"` passed against isolated ExcelJS 4.4.0. Reproduce the API report with the instructions in API-GAPS.md.
+- Node 24.22.3, npm 11.19.1 and TypeScript 7.0.2. All 286 tests passed with `node --test --test-isolation=none test/*.test.mjs`. `npm --offline run verify:local` passed including openpyxl 3.1.5 input, edit and readback. `node test/compare.mjs "$prefix"` passed against isolated ExcelJS 4.4.0. Reproduce the API report with the instructions in API-GAPS.md.
 - Packed Node 22.13.0, 24.22.3 and 26.15.0 plus a browser-like VM using esbuild 0.25.12 passed buffered load and export. All three Node versions also passed packed streaming writer and reader checks. Headless Chromium 156.0.8078.79 passed XLSX, CSV, formula, style, data bar and password checks in the offline Playwright 1.62.0 fixture. Desktop Excel is untested. See [setup](../README.md#local-verification).
 - Document XLSX input and output and CSV output are buffered. CSV input parses chunks incrementally. Timeout and cancellation are cooperative. Some metadata and formatting are discarded during re-export. Extra security review, performance measurements, broader browser coverage and adopter data remain open.
 
 ## Resume here
 
-The lead owns src/core/style.ts, src/xlsx/fill.ts, style tests, type tests and the package checks. Probe an openpyxl path gradient with unequal left, right, top and bottom. The current writer copies the left and top values into the opposite edges and the reader discards those edges. Preserve independent edge values, retain the existing ExcelJS-compatible two-value center API, validate limits, compare paired imports, and verify the edited workbook with openpyxl. The readback worker owns only test/gradient-readback.py. Verify the current loss with the independent Python fixture before implementation. Keep Actions manual and npm private.
+The lead owns the next ExcelJS runtime compatibility check in src/core/visual-rules.ts and src/xlsx/visual-rules.ts. Probe borderColor, negativeFillColor, negativeBorderColor and axisColor on a data bar with gradient false, border enabled and separate negative colors. Verify the standard fallback, linked x14 extension XML, inline and imported color validation, immutable snapshots, both reader directions and packed types. Keep unrelated extensions unsupported. Keep Actions manual and publishing disabled.

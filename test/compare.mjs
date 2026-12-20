@@ -664,6 +664,18 @@ for (const [Source, Reader] of [
     diagonal: { style: 'thin', up: true, down: true, color: { theme: 1 } },
   };
   c.fill = { type: 'gradient', gradient: 'path', center: { left: 0.15, top: 0.35 }, stops };
+  sheet.getCell('D4').fill = {
+    type: 'gradient',
+    gradient: 'path',
+    center: { left: 0.2, top: 0.35, right: 0, bottom: 0.6 },
+    stops,
+  };
+  sheet.getCell('E5').fill = {
+    type: 'gradient',
+    gradient: 'path',
+    center: { left: 0, top: 0 },
+    stops,
+  };
   c.protection = { locked: false, hidden: true };
   sheet.getCell('B2').fill = { type: 'gradient', gradient: 'angle', degree: 90, stops };
   sheet.getCell('C3').fill = {
@@ -677,7 +689,7 @@ for (const [Source, Reader] of [
   for (const key of Object.keys(c.font)) assert.deepEqual(copy.font[key], c.font[key], key);
   for (const key of ['alignment', 'border', 'fill', 'protection'])
     assert.deepEqual(copy[key], c[key], key);
-  for (const address of ['B2', 'C3'])
+  for (const address of ['B2', 'C3', 'D4', 'E5'])
     assert.deepEqual(reopened.getCell(address).fill, sheet.getCell(address).fill);
 }
 console.log('ExcelJS font, fill, alignment, border and protection records match');
