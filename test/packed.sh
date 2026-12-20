@@ -109,6 +109,10 @@ assert.equal(reloaded.getWorksheet().getCell('A1').border.bottom.color.theme,1);
 assert.equal(reloaded.getWorksheet().getCell('G3').formula,'B2*2');
 assert.equal(reloaded.getWorksheet().getCell('G3').result,6);
 assert.equal(reloaded.getWorksheet().getCell('D1').value.toISOString(),'2026-01-01T00:00:00.000Z');
+const dates=new Workbook();
+const parsedDates=await dates.csv.read((async function*(){yield '29 Feb 2024 12:03 PM';})(),{dateFormats:['DD MMM YYYY h:mm A']});
+assert.equal(parsedDates.getCell('A1').value.getHours(),12);
+assert.equal(String(await dates.csv.writeBuffer({dateFormat:'ddd D MMMM YY h:mm a'})), 'Thu 29 February 24 12:03 pm');
 const csvBook=new Workbook();
 await csvBook.csv.read((async function*(){yield 'id,name\n1,"李, Ada"';})());
 const mapped = await csvBook.csv.writeBuffer({formatterOptions:{headers:true,transform:([id,name])=>({key:id,value:name})}});
@@ -198,6 +202,9 @@ assert.equal(imported.getCell('B2').value,true);
 await assert.rejects(book.csv.readFile('unused.csv'), /requires Node/);
 await assert.rejects(book.csv.writeFile('unused.csv'), /requires Node/);
 assert.equal(new TextDecoder().decode(await book.csv.writeBuffer({encoding:'utf16le'})),'browser,https://example.org');
+const dates=new browser.ExcelTS.Workbook();
+await dates.csv.read((async function*(){ yield '2024-02-29 12:03:00 +0000'; })(),{dateFormats:['YYYY-MM-DD HH:mm:ss ZZ']});
+assert.equal(new TextDecoder().decode(await dates.csv.writeBuffer({dateUTC:true,dateFormat:'D MMMM YYYY h:mm a ZZ'})), '29 February 2024 12:03 pm +0000');
 console.log('Browser bundle passed without Node globals');
 JS
 

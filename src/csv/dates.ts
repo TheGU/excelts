@@ -1,6 +1,46 @@
 const defaults = ['YYYY-MM-DD[T]HH:mm:ssZ', 'YYYY-MM-DD[T]HH:mm:ss', 'MM-DD-YYYY', 'YYYY-MM-DD'];
-const tokens = ['YYYY', 'SSS', 'MM', 'DD', 'HH', 'mm', 'ss', 'Z'] as const;
-type Token = (typeof tokens)[number];
+const months =
+  'January February March April May June July August September October November December'.split(
+    ' ',
+  );
+const days = 'Sunday Monday Tuesday Wednesday Thursday Friday Saturday'.split(' ');
+const names = {
+  MMMM: months,
+  MMM: months.map((name) => name.slice(0, 3)),
+  dddd: days,
+  ddd: days.map((name) => name.slice(0, 3)),
+  dd: days.map((name) => name.slice(0, 2)),
+  d: days.map((_, index) => String(index)),
+  A: ['AM', 'PM'],
+  a: ['am', 'pm'],
+};
+const numeric = {
+  YYYY: 'year',
+  YY: 'year',
+  M: 'month',
+  MM: 'month',
+  D: 'day',
+  DD: 'day',
+  H: 'hour',
+  HH: 'hour',
+  h: 'hour',
+  hh: 'hour',
+  m: 'minute',
+  mm: 'minute',
+  s: 'second',
+  ss: 'second',
+  SSS: 'ms',
+} as const;
+
+type Token = keyof typeof numeric | keyof typeof names | 'Z' | 'ZZ';
+function named(token: Token): token is keyof typeof names {
+  return Object.hasOwn(names, token);
+}
+
+// Match the longest token first. A bracketed literal bypasses tokenization.
+const tokens = (Object.keys({ ...numeric, ...names, Z: 0, ZZ: 0 }) as Token[]).sort(
+  (a, b) => b.length - a.length,
+);
 type Segment = { token: Token } | { literal: string };
 
 function* segments(format: string): Generator<Segment> {
@@ -24,62 +64,122 @@ const pad = (n: number, len = 2) => String(n).padStart(len, '0');
 export function formatCsvDate(date: Date, format?: string, utc = false): string {
   const offset = utc ? 0 : -date.getTimezoneOffset();
   const clock = new Date(date.getTime() + offset * 60000);
+  const year = clock.getUTCFullYear();
+  const month = clock.getUTCMonth();
+  const day = clock.getUTCDate();
+  const weekday = clock.getUTCDay();
+  const hour = clock.getUTCHours();
+  const minute = clock.getUTCMinutes();
+  const second = clock.getUTCSeconds();
+  const zone = (offset < 0 ? '-' : '+') + pad(Math.floor(Math.abs(offset) / 60));
+  const zoneMinutes = pad(Math.abs(offset) % 60);
   const values: Record<Token, string> = {
-    YYYY: pad(clock.getUTCFullYear(), 4),
-    MM: pad(clock.getUTCMonth() + 1),
-    DD: pad(clock.getUTCDate()),
-    HH: pad(clock.getUTCHours()),
-    mm: pad(clock.getUTCMinutes()),
-    ss: pad(clock.getUTCSeconds()),
+    YYYY: pad(year, 4),
+    YY: pad(year % 100),
+    M: String(month + 1),
+    MM: pad(month + 1),
+    MMM: names.MMM[month]!,
+    MMMM: months[month]!,
+    D: String(day),
+    DD: pad(day),
+    d: String(weekday),
+    dd: names.dd[weekday]!,
+    ddd: names.ddd[weekday]!,
+    dddd: days[weekday]!,
+    H: String(hour),
+    HH: pad(hour),
+    h: String(hour % 12 || 12),
+    hh: pad(hour % 12 || 12),
+    m: String(minute),
+    mm: pad(minute),
+    s: String(second),
+    ss: pad(second),
     SSS: pad(clock.getUTCMilliseconds(), 3),
-    Z:
-      (offset < 0 ? '-' : '+') +
-      pad(Math.floor(Math.abs(offset) / 60)) +
-      ':' +
-      pad(Math.abs(offset) % 60),
+    A: hour < 12 ? 'AM' : 'PM',
+    a: hour < 12 ? 'am' : 'pm',
+    Z: zone + ':' + zoneMinutes,
+    ZZ: zone + zoneMinutes,
   };
   let text = '';
-  for (const part of segments(format ?? (utc ? 'YYYY-MM-DD[T]HH:mm:ss[Z]' : defaults[0]!)))
+  for (const part of segments(format || (utc ? 'YYYY-MM-DD[T]HH:mm:ss[Z]' : defaults[0]!)))
     text += 'token' in part ? values[part.token] : part.literal;
   return text;
 }
 
 function parse(text: string, format: string): Date | undefined {
-  const fields = { YYYY: 1970, MM: 1, DD: 1, HH: 0, mm: 0, ss: 0, SSS: 0 };
-  let position = 0,
-    offset: number | undefined;
+  const fields = { year: 1970, month: 1, day: 1, hour: 0, minute: 0, second: 0, ms: 0 };
+  let position = 0;
+  let offset: number | undefined;
+  let weekday: number | undefined;
+  let period: number | undefined;
+  let twelve = false;
   for (const part of segments(format)) {
     if ('literal' in part) {
       if (!text.startsWith(part.literal, position)) return;
       position += part.literal.length;
-    } else if (part.token === 'Z') {
-      const zone = text.slice(position, position + 6);
-      if (!/^[+-](?:[01]\d|2[0-3]):[0-5]\d$/.test(zone)) return;
-      offset = (Number(zone.slice(1, 3)) * 60 + Number(zone.slice(4))) * (zone[0] === '-' ? -1 : 1);
-      position += 6;
+      continue;
+    }
+    const token = part.token;
+    if (token === 'Z' || token === 'ZZ') {
+      const zone = text.slice(position, position + (token === 'Z' ? 6 : 5));
+      const pattern =
+        token === 'Z' ? /^[+-](?:[01]\d|2[0-3]):[0-5]\d$/ : /^[+-](?:[01]\d|2[0-3])[0-5]\d$/;
+      if (!pattern.test(zone)) return;
+      offset =
+        (Number(zone.slice(1, 3)) * 60 + Number(zone.slice(-2))) * (zone[0] === '-' ? -1 : 1);
+      position += zone.length;
+    } else if (named(token)) {
+      const choices = names[token];
+      const index = choices.findIndex((value) => text.startsWith(value, position));
+      if (index < 0) return;
+      position += choices[index]!.length;
+      if (token === 'MMM' || token === 'MMMM') fields.month = index + 1;
+      else if (token === 'A' || token === 'a') period = index;
+      else {
+        if (weekday !== undefined && weekday !== index) return;
+        weekday = index;
+      }
     } else {
-      const digits = text.slice(position, position + part.token.length);
-      if (digits.length !== part.token.length || !/^\d+$/.test(digits)) return;
-      fields[part.token] = Number(digits);
-      position += digits.length;
+      const variable = token.length === 1;
+      const width = variable && /[0-9]/.test(text[position + 1] ?? '') ? 2 : token.length;
+      const digits = text.slice(position, position + width);
+      if (
+        digits.length !== width ||
+        !/^\d+$/.test(digits) ||
+        (variable && width === 2 && digits[0] === '0')
+      )
+        return;
+      const value = Number(digits);
+      if (token === 'YY') fields.year = value + (value > 68 ? 1900 : 2000);
+      else fields[numeric[token]] = value;
+      if (token === 'hh' || token === 'h') twelve = true;
+      position += width;
     }
   }
   if (position !== text.length) return;
-  const { YYYY, MM, DD, HH, mm, ss, SSS } = fields;
-  const check = new Date(Date.UTC(YYYY, MM - 1, DD, HH, mm, ss, SSS));
+  if (twelve && (fields.hour < 1 || fields.hour > 12)) return;
+  if (period !== undefined) {
+    if (twelve) fields.hour = (fields.hour % 12) + 12 * period;
+    else if (Number(fields.hour >= 12) !== period) return;
+  }
+  const { year, month, day, hour, minute, second, ms } = fields;
+  const check = new Date(Date.UTC(year, month - 1, day, hour, minute, second, ms));
   if (
-    YYYY < 1900 ||
-    check.getUTCFullYear() !== YYYY ||
-    check.getUTCMonth() !== MM - 1 ||
-    check.getUTCDate() !== DD ||
-    HH > 23 ||
-    mm > 59 ||
-    ss > 59
+    year < 1900 ||
+    check.getUTCFullYear() !== year ||
+    check.getUTCMonth() !== month - 1 ||
+    check.getUTCDate() !== day ||
+    hour > 23 ||
+    minute > 59 ||
+    second > 59 ||
+    (weekday !== undefined && check.getUTCDay() !== weekday)
   )
     return;
-  return offset === undefined
-    ? new Date(YYYY, MM - 1, DD, HH, mm, ss, SSS)
-    : new Date(check.getTime() - offset * 60000);
+  if (offset !== undefined) return new Date(check.getTime() - offset * 60000);
+  const local = new Date(year, month - 1, day, hour, minute, second, ms);
+  // A wall clock time skipped by a daylight saving change is not a valid match.
+  if (local.getHours() !== hour || local.getMinutes() !== minute || local.getDate() !== day) return;
+  return local;
 }
 
 export function parseCsvDate(

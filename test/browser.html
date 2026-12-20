@@ -168,6 +168,15 @@
       })(),
     );
     if (data.getCell('C3').value !== 40) throw new Error('CSV');
+    const dates = new ExcelTS.Workbook();
+    dates.addWorksheet().addRow([new Date('2024-02-29T12:03:00Z')]);
+    const formatted = await dates.csv.writeBuffer({
+      dateUTC: true,
+      dateFormat: 'ddd D MMMM YYYY h:mm a ZZ',
+      encoding: 'latin1',
+    });
+    if (new TextDecoder().decode(formatted) !== 'Thu 29 February 2024 12:03 pm +0000')
+      throw new Error('CSV date format');
     const projected = await book.csv.writeBuffer({
       formatterOptions: { headers: true, transform: ([name]) => ({ name }) },
     });
