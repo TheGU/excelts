@@ -19,7 +19,32 @@ const program = ts.createProgram([input, output], {
 });
 const checker = program.getTypeChecker();
 
-function inspect(file) {
+// Merge overlapping arities so an optional parameter and two overloads
+// accepting the same argument counts compare equally.
+function acceptedCounts(type) {
+  const spans = type.getCallSignatures().map((signature) => {
+    const rest = signature.parameters.at(-1)?.valueDeclaration?.dotDotDotToken;
+    return [signature.minArgumentCount, rest ? Infinity : signature.parameters.length];
+  });
+  const merged = [];
+  for (const [min, max] of spans.sort(([a], [b]) => a - b)) {
+    const last = merged.at(-1);
+    if (last && min <= last[1] + 1) last[1] = Math.max(last[1], max);
+    else merged.push([min, max]);
+  }
+  return merged;
+}
+
+function describe(spans) {
+  if (!spans.length) return 'property';
+  return spans
+    .map(([min, max]) =>
+      min === max ? String(min) : max === Infinity ? min + '+' : min + '–' + max,
+    )
+    .join(', ');
+}
+
+function inspect(file, calls) {
   const api = new Map();
   function visit(symbol, prefix) {
     for (const item of checker.getExportsOfModule(symbol)) {
@@ -36,21 +61,25 @@ function inspect(file) {
         (ts.SymbolFlags.Interface | ts.SymbolFlags.Class | ts.SymbolFlags.TypeAlias)
       ) {
         const type = checker.getDeclaredTypeOfSymbol(target);
+        const members = checker
+          .getPropertiesOfType(type)
+          .filter(
+            (prop) =>
+              !prop.declarations?.some(
+                (node) =>
+                  ts.getCombinedModifierFlags(node) &
+                  (ts.ModifierFlags.Private | ts.ModifierFlags.Protected),
+              ),
+          )
+          .filter((prop) => !prop.name.startsWith('__@'));
         api.set(
           name,
-          checker
-            .getPropertiesOfType(type)
-            .filter(
-              (prop) =>
-                !prop.declarations?.some(
-                  (node) =>
-                    ts.getCombinedModifierFlags(node) &
-                    (ts.ModifierFlags.Private | ts.ModifierFlags.Protected),
-                ),
-            )
-            .map((prop) => prop.name)
-            .filter((n) => !n.startsWith('__@')),
+          members.map((prop) => prop.name),
         );
+        for (const prop of members) {
+          const value = checker.getTypeOfSymbolAtLocation(prop, prop.valueDeclaration ?? source);
+          calls.set(name + '.' + prop.name, acceptedCounts(checker.getNonNullableType(value)));
+        }
       } else if (target.flags & ts.SymbolFlags.Enum) {
         api.set(
           name,
@@ -64,8 +93,23 @@ function inspect(file) {
   visit(checker.getSymbolAtLocation(source), '');
   return api;
 }
-const upstream = inspect(input),
-  current = inspect(output);
+const expectedCalls = new Map(),
+  actualCalls = new Map();
+const upstream = inspect(input, expectedCalls),
+  current = inspect(output, actualCalls);
+const callGaps = [];
+let scanned = 0;
+for (const [name, expected] of expectedCalls) {
+  if (!expected.length) continue;
+  scanned++;
+  const actual = actualCalls.get(name);
+  if (!actual) continue; // Already listed under missing names.
+  if (expected.some(([min, max]) => !actual.some(([lo, hi]) => lo <= min && hi >= max))) {
+    callGaps.push([name, describe(expected), describe(actual)]);
+  }
+}
+assert.equal(describe(expectedCalls.get('stream.xlsx.WorksheetReader.columns')), '0');
+assert.equal(describe(expectedCalls.get('Worksheet.fillFormula')), '2–3');
 assert.ok(
   upstream.get('Worksheet')?.includes('getCell') &&
     upstream.get('Buffer')?.includes('byteLength') &&
@@ -84,7 +128,7 @@ for (const [name, members] of upstream) {
 const lines = [
   '# Public declaration gaps',
   '',
-  'Generated from ExcelJS 4.4.0 and the built ExcelTS declarations. This report compares exported names and public member names, including inherited interface members and properties common to type alias alternatives. Overloads, parameter types, enum values, type assignability, runtime exports and behavior require separate checks. An absent type may have a partial inline equivalent. See [workflow coverage](FEATURES.md).',
+  'Generated from ExcelJS 4.4.0 and the built ExcelTS declarations. This report compares exported names and public member names, including inherited interface members and properties common to type alias alternatives. The callable member section checks argument counts across overloads. Parameter types, enum values, type assignability, runtime exports and behavior require separate checks. An absent type may have a partial inline equivalent. See [workflow coverage](FEATURES.md).',
   '',
   `Of ${upstream.size} upstream exported names including nested namespaces, ${absent.length} are absent by name. The scan found missing members in ${partial.length} matching declarations.`,
   '',
@@ -104,6 +148,23 @@ const lines = [
           .sort()
           .map((n) => '\`' + n + '\`')
           .join(', ')}`,
+    ),
+  '',
+  '## Callable member checks',
+  '',
+  `Checked ${scanned} callable members across declarations, including inherited methods and callable properties. Found ${callGaps.length} matching names where ExcelTS accepts fewer argument counts or exposes a property. Counts combine overloads and treat a rest parameter as unbounded. A property has no call signature. The check excludes constructors, static methods and symbol keys. It does not compare parameter or return types, or establish runtime compatibility.`,
+  '',
+  ...callGaps
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(
+      ([name, expected, actual]) =>
+        '- `' +
+        name +
+        '` accepts ' +
+        expected +
+        ' arguments in ExcelJS. ExcelTS exposes ' +
+        (actual === 'property' ? 'a property' : 'a function taking ' + actual + ' arguments') +
+        '.',
     ),
   '',
   '## Reproduce',

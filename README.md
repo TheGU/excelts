@@ -137,6 +137,7 @@ sheet.fillFormula('E2:E4', 'C2:C4*2', [10, 12, 14], 'array');
 sheet.getCell('D2').value = { text: 'Project', hyperlink: 'https://github.com/TheGU/excelts' };
 ```
 
+- Pass an explicit name to `workbook.definedNames.add(address, name)`. Omitting it creates the literal workbook name `undefined` for compatibility with ExcelJS 4.4.0.
 - Use `workbook.definedNames.getMatrix('Totals').findCell('Orders!C3')` to look up a named address without creating it. Use `getCell` on the matrix to add the address.
 - Use `copy.model = workbook.model` to [transfer an in-memory workbook](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#worksheet-and-workbook-models). Embed file-based pictures as bytes first. Use trusted records and reacquire worksheet handles after replacement.
 - Use worksheet methods for visible XLSX merges. [Direct cell links](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#cell-and-row-lifecycle) share the value in memory and can keep separate styles.

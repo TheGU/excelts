@@ -77,7 +77,8 @@ export class DefinedNames {
     throw new RangeError('Unknown worksheet in defined name');
   }
 
-  add(address: string, name: string): void {
+  /** ExcelJS 4.4.0 stores the literal name "undefined" when this argument is omitted. */
+  add(address: string, name = 'undefined'): void {
     this.addEx(address, name);
   }
   addEx(input: Input, name: string): void {
@@ -255,7 +256,7 @@ export class DefinedNames {
   }
   set model(model: DefinedNamesModel) {
     const next = new DefinedNames(this.sheets);
-    for (const { name, ranges } of model) for (const address of ranges) next.add(address, name);
+    for (const { name, ranges } of model) for (const address of ranges) next.addEx(address, name);
     this.#entries = next.#entries;
   }
 }

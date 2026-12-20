@@ -71,3 +71,21 @@ test('user names and print names share one workbook part', async () => {
   assert.equal(copy.getWorksheet().pageSetup.printArea, 'A1:C5');
   assert.deepEqual(copy.getWorksheet().getCell('B2').names, ['Inputs']);
 });
+
+test('omitted names follow the one-argument ExcelJS API without relaxing model validation', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Input');
+  const names = book.definedNames;
+  names.add('Input!A1');
+  names.add('Input!A2', undefined);
+  assert.deepEqual(sheet.getCell('A1').names, ['undefined']);
+  const before = [{ name: 'undefined', ranges: ['Input!$A$1:$A$2'] }];
+  assert.deepEqual(names.model, before);
+  assert.throws(() => names.addEx('Input!A3', undefined), /Invalid defined name/);
+  assert.throws(() => {
+    names.model = [{ ranges: ['Input!A3'] }];
+  }, /Invalid defined name/);
+  assert.deepEqual(names.model, before);
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.deepEqual(copy.definedNames.model, before);
+});

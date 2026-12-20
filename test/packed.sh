@@ -115,6 +115,8 @@ const dates=new Workbook();
 const parsedDates=await dates.csv.read((async function*(){yield '29 Feb 2024 12:03 PM';})(),{dateFormats:['DD MMM YYYY h:mm A']});
 assert.equal(parsedDates.getCell('A1').value.getHours(),12);
 assert.equal(String(await dates.csv.writeBuffer({dateFormat:'ddd D MMMM YY h:mm a'})), 'Thu 29 February 24 12:03 pm');
+dates.definedNames.add('sheet1!A1');
+assert.deepEqual(parsedDates.getCell('A1').names,['undefined']);
 const csvBook=new Workbook();
 await csvBook.csv.read((async function*(){yield 'id,name\n1,"李, Ada"';})());
 const mapped = await csvBook.csv.writeBuffer({formatterOptions:{headers:true,transform:([id,name])=>({key:id,value:name})}});

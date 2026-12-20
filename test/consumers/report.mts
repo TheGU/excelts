@@ -2,6 +2,7 @@ import * as Excel from 'exceljs';
 
 const book = new Excel.Workbook();
 const worksheet = book.addWorksheet('Report', { views: [{ state: 'frozen', ySplit: 1 }] });
+book.definedNames.add('Report!D2');
 const options: Excel.TableProperties = {
   name: 'Orders',
   ref: 'A1',

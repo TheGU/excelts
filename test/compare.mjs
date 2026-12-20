@@ -439,8 +439,11 @@ for (const [source, dest] of [
   sheet.getCell('A1').name = 'TaxRate';
   sheet.getCell('A1').addName('DefaultRate');
   book.definedNames.add("'Input Data'!$B$2:$C$4", 'Totals');
+  book.definedNames.add("'Input Data'!D2");
+  assert.deepEqual(sheet.getCell('D2').names, ['undefined']);
   const result = await new dest.Workbook().xlsx.load(await book.xlsx.writeBuffer());
   assert.deepEqual(result.getWorksheet().getCell('A1').names, ['TaxRate', 'DefaultRate']);
+  assert.deepEqual(result.getWorksheet().getCell('D2').names, ['undefined']);
   assert.deepEqual(result.definedNames.getRanges('Totals'), {
     name: 'Totals',
     ranges: ["'Input Data'!$B$2:$C$4"],

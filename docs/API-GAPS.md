@@ -1,6 +1,6 @@
 # Public declaration gaps
 
-Generated from ExcelJS 4.4.0 and the built ExcelTS declarations. This report compares exported names and public member names, including inherited interface members and properties common to type alias alternatives. Overloads, parameter types, enum values, type assignability, runtime exports and behavior require separate checks. An absent type may have a partial inline equivalent. See [workflow coverage](FEATURES.md).
+Generated from ExcelJS 4.4.0 and the built ExcelTS declarations. This report compares exported names and public member names, including inherited interface members and properties common to type alias alternatives. The callable member section checks argument counts across overloads. Parameter types, enum values, type assignability, runtime exports and behavior require separate checks. An absent type may have a partial inline equivalent. See [workflow coverage](FEATURES.md).
 
 Of 132 upstream exported names including nested namespaces, 0 are absent by name. The scan found missing members in 0 matching declarations.
 
@@ -11,6 +11,14 @@ No missing exported names detected.
 ## Missing members of matching declarations
 
 No missing member names detected.
+
+## Callable member checks
+
+Checked 774 callable members across declarations, including inherited methods and callable properties. Found 3 matching names where ExcelTS accepts fewer argument counts or exposes a property. Counts combine overloads and treat a rest parameter as unbounded. A property has no call signature. The check excludes constructors, static methods and symbol keys. It does not compare parameter or return types, or establish runtime compatibility.
+
+- `FastCsvFormatterOptionsArgs.transform` accepts 1–2 arguments in ExcelJS. ExcelTS exposes a function taking 2 arguments.
+- `stream.xlsx.WorksheetReader.columns` accepts 0 arguments in ExcelJS. ExcelTS exposes a property.
+- `stream.xlsx.WorksheetReader.dimensions` accepts 0 arguments in ExcelJS. ExcelTS exposes a property.
 
 ## Reproduce
 
