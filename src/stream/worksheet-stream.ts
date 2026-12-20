@@ -6,7 +6,7 @@ import { spreadsheet } from '../xlsx/xml.js';
 import { Budget, invalid } from '../xlsx/reader/budget.js';
 import { index, rowDecoder } from '../xlsx/reader/sheet.js';
 import { xmlDecoder } from '../xlsx/reader/xml.js';
-import { Listeners } from './reader-events.js';
+import { StreamEvents } from './reader-events.js';
 
 type Chunk = string | Uint8Array | ArrayBuffer;
 type Events = { zipped: void; finish: void };
@@ -54,15 +54,16 @@ function appendRows(sheet: Worksheet, chunk: Chunk) {
 }
 
 /** A write-only row fragment stream. Worksheet completion is separate from ZIP delivery. */
-export class WorksheetStream {
-  readonly #events = new Listeners<Events>();
+export class WorksheetStream extends StreamEvents<Events> {
   #closed = false;
   #paused = true;
   /** @internal */
   constructor(
     private readonly sheet: Worksheet,
     private readonly abort: (error: unknown) => void,
-  ) {}
+  ) {
+    super();
+  }
   get paused() {
     return this.#paused;
   }
@@ -74,18 +75,6 @@ export class WorksheetStream {
   }
   isPaused() {
     return this.#paused;
-  }
-  on(name: keyof Events, fn: () => void) {
-    this.#events.add(name, fn);
-    return this;
-  }
-  once(name: keyof Events, fn: () => void) {
-    this.#events.add(name, fn, true);
-    return this;
-  }
-  removeListener(name: keyof Events, fn: () => void) {
-    this.#events.off(name, fn);
-    return this;
   }
   #append(chunk: Chunk) {
     if (this.#closed) throw new Error('Worksheet stream is closed');
@@ -109,8 +98,8 @@ export class WorksheetStream {
     if (this.#closed) return;
     this.#closed = true;
     if (committed) {
-      this.#events.emit('zipped', undefined);
-      this.#events.emit('finish', undefined);
+      this.emit('zipped');
+      this.emit('finish');
     }
   }
 }

@@ -7,20 +7,20 @@ import { Budget } from '../xlsx/reader/budget.js';
 import { directory, partChunks, randomAccess } from '../xlsx/reader/archive.js';
 import type { Relationships } from '../xlsx/reader/package.js';
 import type { SharedString } from '../xlsx/reader/values.js';
-import { Listeners } from './reader-events.js';
+import { StreamEvents, initializeEvents, installEvents } from './reader-events.js';
 import { readPackage, type StringEvent } from './read-package.js';
 import { WorksheetReader, type WorkbookStreamReaderOptions } from './worksheet-reader.js';
 
 type Input = string | AsyncIterable<Uint8Array>;
 type Link = { type: RelationshipType; rId: string; target: string; targetMode: 'External' };
 type LinkEvents = { hyperlink: Link; finished: void; error: unknown };
-class HyperlinkReader {
-  readonly #events = new Listeners<LinkEvents>();
+class HyperlinkReader extends StreamEvents<LinkEvents> {
   readonly #links: Link[] = [];
   constructor(
     readonly id: string,
     rels: Relationships,
   ) {
+    super();
     for (const [rId, rel] of rels)
       if (rel.kind === 'hyperlink')
         this.#links.push({
@@ -36,16 +36,12 @@ class HyperlinkReader {
   each(visit: (link: Link) => void) {
     this.#links.forEach(visit);
   }
-  on<K extends keyof LinkEvents>(name: K, listener: (value: LinkEvents[K]) => void) {
-    this.#events.add(name, listener);
-    return this;
-  }
   async read() {
     try {
-      this.each((link) => this.#events.emit('hyperlink', link));
-      this.#events.emit('finished', undefined);
+      this.each((link) => this.emit('hyperlink', link));
+      this.emit('finished');
     } catch (error) {
-      this.#events.emit('error', error);
+      this.emit('error', error);
     }
   }
 }
@@ -90,9 +86,9 @@ function settings(options: WorkbookStreamReaderOptions) {
   return Object.freeze(result);
 }
 
+export interface WorkbookReader extends StreamEvents<Events> {}
 export class WorkbookReader extends Workbook {
   static readonly Options = modes;
-  readonly #events = new Listeners<Events>();
   readonly options: ReturnType<typeof settings>;
   sharedStrings: SharedString[] | undefined;
   #active = false;
@@ -101,19 +97,8 @@ export class WorkbookReader extends Workbook {
     options: WorkbookStreamReaderOptions = {},
   ) {
     super();
+    initializeEvents(this);
     this.options = settings(options);
-  }
-  on<K extends keyof Events>(name: K, listener: (value: Events[K]) => void) {
-    this.#events.add(name, listener);
-    return this;
-  }
-  once<K extends keyof Events>(name: K, listener: (value: Events[K]) => void) {
-    this.#events.add(name, listener, true);
-    return this;
-  }
-  off<K extends keyof Events>(name: K, listener: (value: Events[K]) => void) {
-    this.#events.off(name, listener);
-    return this;
   }
   async *parse(
     input = this.input,
@@ -132,7 +117,7 @@ export class WorkbookReader extends Workbook {
           const model = await readPackage(archive, budget, config.styles === 'cache');
           this.properties.date1904 = model.date1904;
           const entry = (info: Entry) => {
-            if (config.entries === 'emit') this.#events.emit('entry', info);
+            if (config.entries === 'emit') this.emit('entry', info);
           };
           const deferred: Tab[] = [];
           const owner = this;
@@ -211,14 +196,16 @@ export class WorkbookReader extends Workbook {
       for await (const event of this.parse(input, options)) {
         if (!('eventType' in event)) continue;
         if (event.eventType === 'worksheet') {
-          this.#events.emit('worksheet', event.value);
+          this.emit('worksheet', event.value);
           await event.value.read();
-        } else this.#events.emit('hyperlinks', event.value);
+        } else this.emit('hyperlinks', event.value);
       }
-      this.#events.emit('end', undefined);
-      this.#events.emit('finished', undefined);
+      this.emit('end');
+      this.emit('finished');
     } catch (error) {
-      this.#events.emit('error', error);
+      this.emit('error', error);
     }
   }
 }
+
+installEvents(WorkbookReader.prototype);

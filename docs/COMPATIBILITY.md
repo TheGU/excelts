@@ -145,7 +145,7 @@ The buffered row and worksheet commit methods retain editable data. In ExcelJS 4
 
 ## Node streaming reader
 
-[Reader tests](../test/stream-reader.test.mjs) cover nested async iteration, file and stream inputs, cached formats, shared formulas, events, skips, rejection and early return. The [reference probe](../test/compare-stream-reader.mjs) compares sparse values, styles, entry order, hyperlink reader IDs and shared-string emission with ExcelJS 4.4.0. Openpyxl supplies an independent two-sheet input. See [differences and lifetime requirements](STREAMING.md#reader).
+[Reader tests](../test/stream-reader.test.mjs) cover nested async iteration, file and stream inputs, cached formats, shared formulas, events, skips, rejection and early return. The [reference probe](../test/compare-stream-reader.mjs) compares sparse values, styles, entry order, hyperlink reader IDs and shared-string emission with ExcelJS 4.4.0. The [event comparison](../test/compare-reader-events.mjs) checks receiver identity, prepending, single-use listeners, limits and removal on both reader types. Openpyxl supplies an independent two-sheet input. See [differences and lifetime requirements](STREAMING.md#reader).
 
 ## Runtime exports and types
 

@@ -138,6 +138,17 @@ const reader=new ExcelTS.stream.xlsx.WorkbookReader((async function*(){yield str
 let rows=0;
 for await(const sheet of reader)for await(const row of sheet)assert.equal(row.number,++rows);
 assert.equal(rows,900);
+const callbacks=new ExcelTS.stream.xlsx.WorkbookReader((async function*(){yield streamed;})());
+let firstRow;
+function first(row){assert.equal(this.name,'Records');firstRow=row.number;}
+callbacks.prependOnceListener('worksheet',function(tab){
+  assert.equal(this,callbacks);
+  tab.once('row',first);
+  assert.equal(tab.rawListeners('row')[0].listener,first);
+});
+await callbacks.read();
+assert.equal(firstRow,1);
+assert.equal(callbacks.listenerCount('worksheet'),0);
 assert.equal(written.getWorksheet().getCell('B900').value,900);
 assert.ok(Buffer.isBuffer(await written.xlsx.writeBuffer()));
 assert.ok(Buffer.isBuffer(await written.csv.writeBuffer()));

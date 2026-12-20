@@ -11,7 +11,7 @@ import { Budget, invalid, type XlsxReadLimits } from '../xlsx/reader/budget.js';
 import type { SharedString } from '../xlsx/reader/values.js';
 import { rowDecoder } from '../xlsx/reader/sheet.js';
 import { partBytes, xmlEvents } from '../xlsx/reader/xml.js';
-import { Listeners } from './reader-events.js';
+import { StreamEvents, initializeEvents, installEvents } from './reader-events.js';
 
 export interface WorkbookStreamReaderOptions {
   worksheets?: 'emit' | 'ignore';
@@ -39,8 +39,8 @@ type Context = {
   state: WorksheetState;
 };
 
+export interface WorksheetReader extends StreamEvents<SheetEvents> {}
 export class WorksheetReader extends Worksheet {
-  readonly #events = new Listeners<SheetEvents>();
   readonly #extent = new Range();
   readonly #options: WorkbookStreamReaderOptions;
   readonly #source: AsyncIterable<Uint8Array>;
@@ -58,6 +58,7 @@ export class WorksheetReader extends Worksheet {
   constructor(options: WorksheetReaderOptions, context: Context);
   constructor({ workbook, id, entry, options }: WorksheetReaderOptions, context?: Context) {
     super(workbook, id, context?.name ?? 'Sheet' + id);
+    initializeEvents(this);
     this.state = context?.state ?? 'visible';
     this.#options = options;
     this.#source = entry;
@@ -71,18 +72,6 @@ export class WorksheetReader extends Worksheet {
   }
   override get dimensions() {
     return this.#extent;
-  }
-  on<K extends keyof SheetEvents>(event: K, listener: (value: SheetEvents[K]) => void) {
-    this.#events.add(event, listener);
-    return this;
-  }
-  once<K extends keyof SheetEvents>(event: K, listener: (value: SheetEvents[K]) => void) {
-    this.#events.add(event, listener, true);
-    return this;
-  }
-  off<K extends keyof SheetEvents>(event: K, listener: (value: SheetEvents[K]) => void) {
-    this.#events.off(event, listener);
-    return this;
   }
   /** @internal */
   expire() {
@@ -187,11 +176,14 @@ export class WorksheetReader extends Worksheet {
       for await (const batch of this.parse())
         for (const event of batch) {
           this.#context?.budget.checkpoint();
-          this.#events.emit(event.eventType, event.value);
+          if (event.eventType === 'row') this.emit('row', event.value);
+          else this.emit('hyperlink', event.value);
         }
-      this.#events.emit('finished', undefined);
+      this.emit('finished');
     } catch (error) {
-      this.#events.emit('error', error);
+      this.emit('error', error);
     }
   }
 }
+
+installEvents(WorksheetReader.prototype);

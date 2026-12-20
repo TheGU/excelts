@@ -417,6 +417,23 @@ const sheetReaderOptions: stream.xlsx.WorksheetReaderOptions = {
 };
 const sheetReader = new stream.xlsx.WorksheetReader(sheetReaderOptions);
 void sheetReader.parse();
+streamReader.prependOnceListener('worksheet', function (s) {
+  this.removeAllListeners('worksheet');
+  s.prependListener('row', function (row) {
+    void this.getColumn(row.number);
+  });
+  s.rawListeners('row').forEach((fn) => s.off('row', fn));
+});
+streamReader.addListener('finished', () => {}).setMaxListeners(12);
+const streamSignal = Symbol('progress');
+streamReader.on(streamSignal, (value) => void value).emit(streamSignal, 1);
+void streamReader.listeners('worksheet');
+void streamReader.eventNames();
+void streamReader.listenerCount('finished');
+// @ts-expect-error Worksheet events require a worksheet reader.
+streamReader.emit('worksheet', 123);
+// @ts-expect-error A row listener receives a Row.
+sheetReader.on('row', (n: number) => void n);
 // @ts-expect-error Reader styles have no emit mode.
 new stream.xlsx.WorkbookReader('report.xlsx', { styles: 'emit' });
 

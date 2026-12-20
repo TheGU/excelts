@@ -220,6 +220,7 @@ reference="$HOME/.cache/excelts-reference"
 npm run verify:local
 node test/compare.mjs "$reference"
 node test/compare-stream-reader.mjs "$reference"
+node test/compare-reader-events.mjs "$reference"
 node test/compare-parts.mjs "$reference"
 node test/compare-part-writers.mjs "$reference"
 node test/compare-reconcile.mjs "$reference"

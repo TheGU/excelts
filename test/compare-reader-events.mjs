@@ -1,0 +1,100 @@
+#!/usr/bin/env node
+// Paired EventEmitter behavior probe for streaming XLSX readers.
+// Usage: node test/compare-reader-events.mjs /tmp/excelts-reference [--reference]
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { resolve } from 'node:path';
+import { Readable } from 'node:stream';
+
+const referenceOnly = process.argv.includes('--reference');
+const refPath = process.argv.find((arg, i) => i > 1 && arg !== '--reference');
+if (!refPath) throw new Error('Pass the isolated ExcelJS package path');
+const requireRef = createRequire(resolve(refPath, 'package.json'));
+const ExcelJS = requireRef('exceljs');
+assert.equal(requireRef('exceljs/package.json').version, '4.4.0');
+
+const data = await (async () => {
+  const wb = new ExcelJS.Workbook();
+  wb.addWorksheet('Events').addRow(['event row']);
+  return wb.xlsx.writeBuffer();
+})();
+
+function listenerProbe(target) {
+  target.setMaxListeners(8);
+  const calls = [];
+  function first(value) {
+    calls.push(['first', this === target, value]);
+  }
+  function middle(value) {
+    calls.push(['middle', this === target, value]);
+  }
+  function last(value) {
+    calls.push(['last', this === target, value]);
+  }
+  target.on('custom-probe', first);
+  target.on('custom-probe', middle);
+  target.prependListener('custom-probe', last);
+  const registered = {
+    count: target.listenerCount('custom-probe'),
+    names: target.eventNames().map(String),
+    listeners: target
+      .listeners('custom-probe')
+      .map((f) =>
+        f === first ? 'first' : f === middle ? 'middle' : f === last ? 'last' : 'other',
+      ),
+    raw: target.rawListeners('custom-probe').map((f) => (f.listener ? 'wrapper' : 'plain')),
+    limit: target.getMaxListeners(),
+  };
+  target.emit('custom-probe', 1);
+  target.once('custom-probe', function once(value) {
+    calls.push(['once', this === target, value]);
+  });
+  target.prependOnceListener('custom-probe', function prependOnce(value) {
+    calls.push(['prependOnce', this === target, value]);
+  });
+  const raw = target.rawListeners('custom-probe');
+  assert.equal(raw[0].listener.name, 'prependOnce');
+  assert.equal(raw[1], last);
+  assert.equal(raw.at(-1).listener.name, 'once');
+  target.emit('custom-probe', 2);
+  target.removeListener('custom-probe', middle);
+  const removed = {
+    count: target.listenerCount('custom-probe'),
+    names: target.eventNames().map(String),
+  };
+  target.removeAllListeners('custom-probe');
+  return { registered, calls, removed, finalCount: target.listenerCount('custom-probe') };
+}
+
+async function probe(lib) {
+  const Reader = lib.stream.xlsx.WorkbookReader;
+  const options = { styles: 'cache', sharedStrings: 'cache', hyperlinks: 'cache' };
+  const fresh = new Reader(Readable.from([data]), options);
+  const custom = listenerProbe(fresh);
+  const actualReader = new Reader(Readable.from([data]), options);
+  const emitted = [];
+  let sheetProbe;
+  actualReader.on('worksheet', function (sheet) {
+    emitted.push(['worksheet', this === actualReader, sheet.name]);
+    sheetProbe = listenerProbe(sheet);
+    sheet.on('row', function (row) {
+      emitted.push(['row', this === sheet, row.number]);
+    });
+  });
+  await actualReader.read();
+  assert.ok(sheetProbe);
+  assert.deepEqual(emitted, [
+    ['worksheet', true, 'Events'],
+    ['row', true, 1],
+  ]);
+  return { custom, emitted, sheetProbe };
+}
+const ref = await probe(ExcelJS);
+if (referenceOnly) console.log(JSON.stringify(ref, null, 2));
+if (!referenceOnly) {
+  const actual = await probe(await import('excelts'));
+  assert.deepEqual(actual, ref);
+  console.log(
+    'ExcelTS reader event registration, introspection and emitted receivers match ExcelJS',
+  );
+}
