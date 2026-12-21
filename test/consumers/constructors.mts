@@ -31,3 +31,18 @@ for await (const row of worksheetReader) {
 }
 
 void [emptyAnchor.col, objectAnchor.row, writer, reader];
+
+// Exercise all seven document I/O examples using their declared return types.
+const document = new Excel.Workbook();
+const outputBytes: Excel.Buffer = await document.xlsx.writeBuffer();
+const fileWrite: Promise<void> = document.xlsx.writeFile('example.xlsx');
+const streamWrite: Promise<void> = document.xlsx.write(new PassThrough());
+const fromFile: Excel.Workbook = await new Excel.Workbook().xlsx.readFile('example.xlsx');
+const fromStream: Excel.Workbook = await new Excel.Workbook().xlsx.read(
+  Readable.from([outputBytes]),
+);
+const fromBuffer: Excel.Workbook = await new Excel.Workbook().xlsx.load(outputBytes);
+const selective: Excel.Workbook = await new Excel.Workbook().xlsx.load(outputBytes, {
+  ignoreNodes: ['dataValidations'],
+});
+void [fileWrite, streamWrite, fromFile, fromStream, fromBuffer, selective];

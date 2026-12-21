@@ -179,12 +179,12 @@ track(
 );
 track(
   'File I/O|XLSX|Reading XLSX',
-  'load reader ignore-nodes readback.py',
+  'load ignore-nodes compare-xlsx-examples.mjs',
   'Unknown OOXML part preservation and resource limits.',
 );
 track(
   'Writing XLSX',
-  'xlsx write-options',
+  'xlsx write-options compare-xlsx-examples.mjs',
   'More ZIP options and preservation of external extensions.',
 );
 track(
