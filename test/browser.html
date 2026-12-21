@@ -171,7 +171,16 @@
       ext: { width: 500, height: 200 },
       hyperlinks: new PictureLink(),
     });
-    await sheet.protect('Synthetic', { spinCount: 5, sort: true });
+    const protecting = sheet.protect('Synthetic', { spinCount: 5, sort: true });
+    await sheet.protect('Invalid', { sort: 1 }).then(
+      () => {
+        throw new Error('Accepted invalid permission');
+      },
+      (error) => {
+        if (!(error instanceof TypeError)) throw error;
+      },
+    );
+    await protecting;
     const parts = new Map();
     const sink = {
       append(content, { name }) {

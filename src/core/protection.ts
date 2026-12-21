@@ -44,7 +44,8 @@ export function protectionSettings(
     if (typeof value !== 'boolean') throw new TypeError('Invalid worksheet permission');
     result[key] = value;
   }
-  if (options.spinCount !== undefined) result.spinCount = checkedSpins(options.spinCount);
+  const { spinCount } = options;
+  if (spinCount !== undefined) result.spinCount = checkedSpins(spinCount);
   return result;
 }
 
@@ -58,8 +59,7 @@ export async function protectSheet(
   options: Partial<WorksheetProtection>,
   current: () => boolean,
 ): Promise<SheetProtection | null> {
-  if (typeof password !== 'string') throw new TypeError('Expected a worksheet password');
-  const { spinCount = 100000, ...settings } = protectionSettings(options);
+  const { spinCount = 100000, ...settings } = options;
   if (!password) return Object.freeze({ sheet: true, ...settings });
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const initial = new Uint8Array(salt.length + password.length * 2);

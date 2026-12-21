@@ -199,7 +199,9 @@ sheet.getCell('I2').numFmt='0.00';
 const salesTable=sheet.getTable('Sales');
 salesTable.getColumn(1).style={font:{bold:true,name:'Comic Sans MS'}};
 salesTable.commit();
-await sheet.protect('Synthetic',{spinCount:5,sort:true});
+const protecting=sheet.protect('Synthetic',{spinCount:5,sort:true});
+await assert.rejects(sheet.protect('Invalid',{sort:1}),TypeError);
+await protecting;
 const parsed={
   sheets:[{id:1,name:'Items',rId:'rId1'}],
   workbookRels:[{Id:'rId1',Type:'http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet',Target:'worksheets/sheet1.xml'}],
@@ -437,7 +439,9 @@ book.getWorksheet().addConditionalFormatting({ref:'A1:B2',rules:[{type:'expressi
 assert.deepEqual([...(await book.xlsx.writeBuffer()).slice(0,4)], [80,75,3,4]);
 const gif=book.addImage({extension:'gif',base64:'R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='});
 book.getWorksheet().addImage(gif,{tl:{col:1.5,row:1.5},br:{col:3.5,row:5.5},hyperlinks:{get hyperlink(){return 'https://example.org/report'}}});
-await book.getWorksheet().protect('Synthetic',{spinCount:5});
+const protecting=book.getWorksheet().protect('Synthetic',{spinCount:5});
+await assert.rejects(book.getWorksheet().protect('Invalid',{formatRows:1}),{name:'TypeError'});
+await protecting;
 await book.xlsx.load(await book.xlsx.writeBuffer());
 assert.deepEqual({...book.views[0]},{x:0,y:0,width:12000,height:24000,visibility:'visible',activeTab:0});
 assert.equal(book.getWorksheet().headerFooter.oddHeader,'&C&A');
@@ -445,6 +449,8 @@ assert.equal(book.getWorksheet().views[0].zoomScaleNormal,100);
 assert.equal(book.getWorksheet().views[0].activeCell,'A1');
 assert.equal(book.getWorksheet().autoFilter,'A1:C1');
 assert.equal(book.getWorksheet().sheetProtection.spinCount,5);
+book.getWorksheet().unprotect();
+assert.equal(book.getWorksheet().sheetProtection,null);
 assert.equal(book.getWorksheet().getImages()[0].range.hyperlinks.hyperlink,'https://example.org/report');
 assert.equal(book.getWorksheet().getImages()[0].range.br.row,5.5);
 assert.equal(book.creator,'Unknown');

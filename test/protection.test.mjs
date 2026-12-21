@@ -95,3 +95,34 @@ test('import preserves legacy marks without hashing and rejects incomplete moder
   await assert.rejects(w.xlsx.load(zipSync(parts)));
   assert.equal(w.getWorksheet(), s);
 });
+
+test('rejected protection requests leave a pending valid request in force', async () => {
+  const book = new Workbook(),
+    sheet = book.addWorksheet();
+  const pending = sheet.protect('Sample', { spinCount: 5, sort: true });
+  await assert.rejects(sheet.protect('Invalid', { sort: 1 }), TypeError);
+  await assert.rejects(sheet.protect('Invalid', { spinCount: 0.5 }), RangeError);
+  await assert.rejects(sheet.protect(null, {}), TypeError);
+  await pending;
+  assert.equal(sheet.sheetProtection?.sort, true);
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.equal(copy.getWorksheet().sheetProtection.sort, true);
+});
+
+test('the latest valid protection request wins and reads each setting once', async () => {
+  const sheet = new Workbook().addWorksheet();
+  const first = sheet.protect('Sample', { spinCount: 5, sort: true });
+  let reads = 0;
+  const latest = sheet.protect('Sample', {
+    get spinCount() {
+      reads++;
+      return 3;
+    },
+    formatCells: true,
+  });
+  await Promise.all([first, latest]);
+  assert.equal(reads, 1);
+  assert.equal(sheet.sheetProtection.spinCount, 3);
+  assert.equal(sheet.sheetProtection.formatCells, true);
+  assert.equal(sheet.sheetProtection.sort, undefined);
+});

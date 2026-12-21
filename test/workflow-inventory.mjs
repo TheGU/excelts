@@ -227,8 +227,8 @@ track(
 );
 track(
   'Sheet Protection|Sheet Protection Options',
-  'protection',
-  'Additional hash algorithms and application compatibility.',
+  'compare-protection-examples.mjs consumers/protection.mts',
+  'Desktop permission behavior and other verifier formats.',
 );
 track(
   'File I/O|XLSX',

@@ -10,7 +10,12 @@ import { Range as Dimensions } from './dimensions.js';
 import { checkedSheetName } from './sheet-name.js';
 import { placement, type ImageRange, type ImagePosition, type ImagePlacement } from './image.js';
 import { Table, type TableProperties } from './table.js';
-import { protectSheet, type WorksheetProtection, type SheetProtection } from './protection.js';
+import {
+  protectSheet,
+  protectionSettings,
+  type WorksheetProtection,
+  type SheetProtection,
+} from './protection.js';
 import { conditionalGroup, type ConditionalFormattingOptions } from './conditional-formatting.js';
 import { checkSplice } from './splice.js';
 import { DataValidations } from './validation.js';
@@ -177,9 +182,12 @@ export class Worksheet {
     return adapt(this.#protect(password, options));
   }
   async #protect(password: string, options: Partial<WorksheetProtection>): Promise<void> {
+    // A rejected request must not cancel a valid operation already in progress.
+    if (typeof password !== 'string') throw new TypeError('Expected a worksheet password');
+    const settings = protectionSettings(options);
     const version = ++this.#protectionVersion;
     const current = () => this.#protectionVersion === version;
-    const next = await protectSheet(password, options, current);
+    const next = await protectSheet(password, settings, current);
     if (current()) this.#protection = next;
   }
   unprotect(): void {

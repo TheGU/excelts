@@ -204,6 +204,8 @@ with TemporaryDirectory() as directory:
             const expressionRule = priority => ({type:'expression',formulae:['TRUE'],priority});
             priorities.addConditionalFormatting({ref:'B2',rules:[expressionRule(2147483647),expressionRule(),expressionRule(1)]});
             priorities.properties.outlineProperties={summaryRight:false};
+            import { addProtectionExamples } from './test/protection-examples.mjs';
+            await addProtectionExamples(windows);
             await windows.xlsx.writeFile(process.argv[7] + '.windows.xlsx');
             const mergeBook = new Workbook();
             const mergeSheet = mergeBook.addWorksheet();
@@ -544,6 +546,17 @@ with TemporaryDirectory() as directory:
     assert [r.priority for r in limits.conditional_formatting["B2"]] == [2147483647, 2, 1]
     assert limits.sheet_properties.outlinePr.summaryBelow is True
     assert limits.sheet_properties.outlinePr.summaryRight is False
+    # openpyxl exposes restrictions. The public ExcelJS options allow actions.
+    for name in ("Permissions", "Permission defaults", "No password"):
+        permissions = windows[name].protection
+        assert permissions.sheet
+        for key in ("objects", "scenarios", "selectLockedCells", "selectUnlockedCells"):
+            assert getattr(permissions, key) == (name == "Permissions"), key
+        for key in ("formatCells", "formatRows", "formatColumns", "insertRows", "insertColumns",
+                    "insertHyperlinks", "deleteColumns", "deleteRows", "sort", "autoFilter", "pivotTables"):
+            assert getattr(permissions, key) == (name != "Permissions"), key
+        assert permissions.spinCount == (None if name == "No password" else 5)
+    assert not windows["Removed"].protection.sheet
     windows.close()
     copies = load_workbook(str(csv_out) + ".copies.xlsx")
     assert copies.properties.creator == "Unknown" and copies.properties.lastModifiedBy == "Unknown"

@@ -172,7 +172,7 @@ sheet.getCell('D2').value = { text: 'Project', hyperlink: 'https://github.com/Th
 - On a data bar, `color` sets the standard fill. Set `negativeBarColorSameAsPositive: false` and `negativeFillColor: { argb: 'FFCC0000' }` to distinguish negative values. Custom icon sets take an `icons` array with one entry per threshold. Use `{ iconSet: 'NoIcons' }` to hide a position.
 - Set `sheet.properties.outlineProperties = {summaryBelow: false, summaryRight: false}` for summaries above rows and to the left of columns. Each flag defaults to true when omitted in JavaScript. Grouped blank rows survive export.
 - Use `sheet.addConditionalFormatting({ref: 'C2:C100', rules: [{type: 'cellIs', operator: 'lessThan', formulae: [0], style: {font: {color: {argb: 'FFCC0000'}}}}]})` to highlight negative values. Omitted priorities follow explicit ones unless they would exceed 2147483647. In that case they take the lowest unused positive numbers and may run first. See [supported rules](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#conditional-formatting).
-- Use `await sheet.protect(password, {sort: true})` to restrict editing and `sheet.unprotect()` to remove the restriction. Passwords require Web Crypto. [Worksheet protection](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#worksheet-protection) leaves the file readable.
+- Use `await sheet.protect(password, {sort: true})` to restrict editing and `sheet.unprotect()` to remove the restriction. Passwords require Web Crypto. Await protection before exporting. Invalid settings do not cancel an earlier valid request. [Worksheet protection](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#worksheet-protection) leaves the file readable.
 - Use `new Anchor()` for the origin or `new Anchor({ col: 1.5, row: 2.25 })` for a fixed position using default cell sizes. Pass the sheet first to use its column widths and row heights.
 - A worksheet can display one background. If you call `addBackgroundImage` more than once, the document getter returns the first ID and the exported file uses the last image. The streaming writer returns the latest ID.
 - Register a picture with `const id = workbook.addImage({ extension: 'png', buffer: bytes })`, then use `sheet.addImage(id, 'A1:C5')` or `sheet.addBackgroundImage(id)`. For a clickable picture, pass `{tl: {col: 0, row: 0}, ext: {width: 500, height: 200}, hyperlinks: {hyperlink: "https://example.org", tooltip: "Report"}}` as the second argument to `sheet.addImage`. The target and tooltip are copied at placement. See [image sources and placement](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#images).
@@ -245,46 +245,13 @@ python3 -m venv "$reference/reader"
 npm install --prefix "$reference" --ignore-scripts --no-audit --no-fund exceljs@4.4.0
 ```
 
-Run the checks offline from the repository root in a POSIX shell. The first check includes `npm run check` and the openpyxl readback. The second compares the same synthetic workbook with ExcelJS.
+Run the checks offline from the repository root in a POSIX shell. The first check includes `npm run check` and the openpyxl readback. The second runs every ExcelJS runtime comparison, repeats date-sensitive examples in three time zones and verifies the runtime and workflow inventories. It stops on the first error. To repeat one comparison, run its printed filename with Node and the reference prefix, for example `node test/compare-image-examples.mjs "$reference"`.
 
 ```sh
 reference="$HOME/.cache/excelts-reference"
 . "$reference/reader/bin/activate"
 npm run verify:local
-node test/compare.mjs "$reference"
-node test/compare-xlsx-examples.mjs "$reference"
-node test/compare-page-examples.mjs "$reference"
-node test/compare-view-examples.mjs "$reference"
-node test/compare-outline-examples.mjs "$reference"
-node test/compare-image-examples.mjs "$reference"
-node test/compare-decoration-examples.mjs "$reference"
-node test/compare-style-examples.mjs "$reference"
-node test/compare-table-examples.mjs "$reference"
-node test/compare-note-examples.mjs "$reference"
-node test/compare-column-examples.mjs "$reference"
-node test/compare-ignore-nodes.mjs "$reference"
-node test/compare-merge-grid.mjs "$reference"
-node test/compare-stream-reader.mjs "$reference"
-node test/compare-reader-events.mjs "$reference"
-node test/compare-csv-encoding.mjs "$reference"
-node test/compare-csv-formatter.mjs "$reference"
-node test/compare-csv-parser.mjs "$reference"
-for zone in UTC America/New_York Asia/Kathmandu; do
-  TZ="$zone" node test/compare-workbook-examples.mjs "$reference"
-  TZ="$zone" node test/compare-row-examples.mjs "$reference"
-  TZ="$zone" node test/compare-insert-examples.mjs "$reference"
-  TZ="$zone" node test/compare-validation-examples.mjs "$reference"
-  TZ="$zone" node test/compare-cell-examples.mjs "$reference"
-  TZ="$zone" node test/compare-cell-display.mjs "$reference"
-  TZ="$zone" node test/compare-csv-examples.mjs "$reference"
-  TZ="$zone" node test/compare-csv-values.mjs "$reference"
-  TZ="$zone" node test/compare-csv-dates.mjs "$reference"
-done
-node test/compare-parts.mjs "$reference"
-node test/compare-part-writers.mjs "$reference"
-node test/compare-reconcile.mjs "$reference"
-CHECK_INVENTORY=1 node test/runtime-inventory.mjs "$reference"
-CHECK_INVENTORY=1 node test/workflow-inventory.mjs "$reference"
+sh test/compare-all.sh "$reference"
 ```
 
 `npm run check:package` verifies that the offline npm dry run contains exactly the expected sources, JavaScript, declarations, source maps and package metadata. It runs in `verify:local`. If obsolete compiler output is detected, move the previous `dist` directory aside and rebuild.
