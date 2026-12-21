@@ -171,6 +171,25 @@ export class Row extends Axis {
     };
   }
 
+  /** @internal Include lazy follower styles without materializing them in the sheet. */
+  duplicationStyles(): Row {
+    let template: Row | undefined;
+    if (this.#merges?.size) {
+      for (const [range, anchor] of this.#merges) {
+        if (range.bottom !== this.number) continue;
+        for (let col = range.left; col <= range.right; col++) {
+          if (this.#cells.has(col)) continue;
+          if (!template) {
+            template = new Row(this.worksheet, this.number, this.#keys);
+            template.copyFormatting(this, true);
+          }
+          template.getCell(col).setAnchor(anchor);
+        }
+      }
+    }
+    return template ?? this;
+  }
+
   /** @internal */
   copyFormatting(source: Row, includeEmpty: boolean): void {
     this.height = source.height;

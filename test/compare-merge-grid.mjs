@@ -197,3 +197,54 @@ for (const master of [
   for (const restored of actual.restored) assert.deepEqual(restored, expected.restored[0]);
 }
 console.log('Matched merged row, column and worksheet values in six cases and both XLSX readers');
+
+function duplicateExample(lib, insert) {
+  const sheet = new lib.Workbook().addWorksheet('duplicateTest');
+  for (const [i, name] of ['One', 'Two', 'Three', 'Four'].entries())
+    sheet.getCell('A' + (i + 1)).value = name;
+  sheet.duplicateRow(1, 2, insert);
+  return sheet.getColumn(1).values.slice(1);
+}
+for (const insert of [false, true]) {
+  const expected = ['One', 'One', 'One', ...(insert ? ['Two', 'Three'] : []), 'Four'];
+  for (const lib of [ExcelJS, ExcelTS]) assert.deepEqual(duplicateExample(lib, insert), expected);
+}
+
+async function duplicateMerge(lib, method, insert, touched, horizontal, value) {
+  const book = new lib.Workbook();
+  const sheet = book.addWorksheet('Copies');
+  const first = horizontal ? 'B2' : 'B1';
+  sheet.getCell(first).value = value;
+  sheet.getCell(first).font = { bold: true };
+  if (method === 'mergeCellsWithoutStyle') sheet.getCell('C2').font = { italic: true };
+  sheet[method](first + ':D2');
+  sheet.getCell('A5').value = 'tail';
+  if (touched) sheet.getCell('D2');
+  sheet.duplicateRow(2, 2, insert);
+  function observe(s) {
+    const rows = [3, 4].map((n) =>
+      ['B', 'C', 'D'].map((col) => {
+        const cell = s.getCell(col + n);
+        return [cell.value, !!cell.font?.bold, !!cell.font?.italic, cell.isMerged];
+      }),
+    );
+    return [rows, s.getCell('D2').master.address, s.getCell(insert ? 'A7' : 'A5').value];
+  }
+  const results = [observe(sheet)];
+  const bytes = await book.xlsx.writeBuffer();
+  for (const reader of [ExcelJS, ExcelTS])
+    results.push(observe((await new reader.Workbook().xlsx.load(bytes)).getWorksheet()));
+  return results;
+}
+let copies = 0;
+for (const method of ['mergeCells', 'mergeCellsWithoutStyle'])
+  for (const insert of [true, false])
+    for (const touched of [true, false])
+      for (const horizontal of [true, false])
+        for (const value of [null, false, 'One']) {
+          const args = [method, insert, touched, horizontal, value];
+          const expected = await duplicateMerge(ExcelJS, ...args);
+          assert.deepEqual(await duplicateMerge(ExcelTS, ...args), expected, JSON.stringify(args));
+          copies++;
+        }
+console.log('Matched README row duplication and ' + copies + ' merged copies through both readers');

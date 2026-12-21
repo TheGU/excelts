@@ -682,22 +682,35 @@ export class Worksheet {
     if (!Number.isSafeInteger(count) || count < 0) throw new RangeError('Invalid duplicate count');
     if (!count) return;
     checkRow(rowNum + count);
-    const source = this.findRow(rowNum);
-    for (const cell of source?.allocatedCells() ?? []) {
-      const value = cell.value;
+    const source =
+      this.findRow(rowNum) ?? new Row(this, rowNum, this.#keys, undefined, this.#merges);
+    if (source.allocatedCells().some((cell) => cell.hasMergeLinks))
+      throw new Error('Cannot duplicate a row containing linked cells');
+    const values = source.values;
+    for (const value of values) {
       if (
-        cell.isMerged ||
-        (value &&
-          typeof value === 'object' &&
-          ('sharedFormula' in value || ('formula' in value && value.shareType)))
+        value &&
+        typeof value === 'object' &&
+        ('sharedFormula' in value || ('formula' in value && value.shareType))
       )
-        throw new Error('Cannot duplicate a row containing merged or grouped cells');
+        throw new Error('Cannot duplicate a row containing grouped cells');
     }
-    const values = source?.values ?? [];
-    this.#editRows(rowNum + 1, insert ? 0 : count, Array<RowInput>(count).fill(values), 'i+');
+    this.#editRows(
+      rowNum + 1,
+      insert ? 0 : count,
+      Array<RowInput>(count).fill(values),
+      'i+',
+      source.duplicationStyles(),
+    );
   }
 
-  #editRows(start: number, count: number, values: readonly RowInput[], style: string): Row[] {
+  #editRows(
+    start: number,
+    count: number,
+    values: readonly RowInput[],
+    style: string,
+    previous = this.findRow(start - 1),
+  ): Row[] {
     checkSplice('row', start, count, values.length);
     if (!count && !values.length) return [];
     this.checkGridEdit('row', start);
@@ -713,7 +726,7 @@ export class Worksheet {
     const added = Array.from(values, (value, i) => {
       const row = new Row(this, start + i, this.#keys, value, this.#merges);
       const source = style.startsWith('i')
-        ? this.findRow(start - 1)
+        ? previous
         : style.startsWith('o')
           ? this.findRow(start + i)
           : undefined;

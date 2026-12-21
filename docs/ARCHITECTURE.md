@@ -36,7 +36,7 @@ A cell owns a frozen style snapshot. The XLSX writer builds fresh font, fill, fo
 
 Use UTC milliseconds for dates. ExcelJS 4.4.0 encodes February 28, 1900 as serial 60. Excel reserves that number for a fictitious leap day. The writer maps real dates to serial 59 or 61 at the boundary and lets callers supply 60 explicitly as a number.
 
-Merged rectangles store one anchor each. Cells link to it on demand. This prevents a large empty merge from materializing the whole grid. Lookup currently scans merge ranges on creation. Measure this cost before adding an interval index.
+Merged rectangles store one anchor each. Cells link to it on demand. This prevents a large empty merge from materializing the whole grid. Lookup currently scans merge ranges on creation. Measure this cost before adding an interval index. When duplicating a row with implicit followers, a temporary row supplies their effective styles. It never enters the worksheet. This lets all copies reuse the same source and keeps rejected edits from allocating handles in the original grid.
 
 Only explicit expression objects create formulas or external links. Links are worksheet-local relationships. Formula results are caller-supplied caches, with recalculation requested from the consuming application. Never evaluate expressions in the library. Preserve this boundary when reading untrusted workbooks.
 

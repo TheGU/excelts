@@ -87,7 +87,7 @@ track(
 track(
   'Rows|Add Rows|Worksheet.eachRow|Worksheet.getRow',
   'rows grid runtime merged-values',
-  'Merged traversal, row duplication and object inputs.',
+  'Merged traversal and object inputs.',
 );
 track(
   'Handling Individual Cells|cell.model',
@@ -100,9 +100,14 @@ track(
   'Edits across merged regions are restricted.',
 );
 track(
-  'Insert Rows|Splice|Duplicate a Row',
+  'Insert Rows|Splice',
   'grid-editing rows',
   'Broader reference shifting and formatting behavior.',
+);
+track(
+  'Duplicate a Row',
+  'duplicate-merged compare-merge-grid.mjs',
+  'Pass all three arguments. Moving or splitting a merge is restricted.',
 );
 track(
   'Defined Names',

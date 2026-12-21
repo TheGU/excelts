@@ -44,6 +44,7 @@ const arrayRows: RowValues[] = sheet.getSheetValues();
 const columnValues: ReadonlyArray<CellValue> = sheet.getColumn(2).values;
 const rowValues: RowValues = mergedRow.values;
 void [populated, counts, arrayRows, columnValues, rowValues];
+sheet.duplicateRow(6, 2, false);
 sheet.unMergeCells('A6:C6');
 sheet.eachRow({ includeEmpty: true }, (row, n) => {
   row.eachCell((cell, col) => {

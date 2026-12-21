@@ -101,6 +101,9 @@ with TemporaryDirectory() as directory:
                 quoteColumns: {label: true}, transform: row => ({count: row.length, label: row[1]})
               }
             });
+            mergeSheet.getCell('B2').font = { bold: true };
+            mergeSheet.duplicateRow(3, 2, true);
+            await mergeBook.xlsx.writeFile(process.argv[7] + '.copies.xlsx');
             const tsv = new Workbook();
             await tsv.csv.readFile(process.argv[6] + '.tsv', {
               parserOptions: {delimiter:'\\t', quote:false},
@@ -233,6 +236,12 @@ with TemporaryDirectory() as directory:
         assert list(csv.reader(stream)) == [["", "李, Ada", "李, Ada"]] * 2
     with Path(str(csv_out) + ".mapped.csv").open(encoding="utf-8", newline="") as stream:
         assert list(csv.reader(stream, delimiter=";")) == [["李, Ada", "3"]] * 2
+    copies = load_workbook(str(csv_out) + ".copies.xlsx")
+    assert str(copies.active.merged_cells) == "B2:C3"
+    for address in ("B4", "C4", "B5", "C5"):
+        cell = copies.active[address]
+        assert cell.value == "李, Ada" and cell.font.bold
+    copies.close()
     with csv_out.open(encoding="utf-8", newline="") as stream:
         assert list(csv.reader(stream)) == records
     with warnings.catch_warnings():

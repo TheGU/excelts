@@ -1,12 +1,14 @@
 # Session handoff
 
-Updated 2026-12-20. M0 through M3 implemented. Active milestone [M4, broader compatibility](ROADMAP.md#m4--scale-and-broader-compatibility). Read [AGENTS.md](../AGENTS.md). Keep routine checks local, Actions manual and publishing disabled.
+Updated 2026-12-21. M0 through M3 implemented. Active milestone [M4, broader compatibility](ROADMAP.md#m4--scale-and-broader-compatibility). Read [AGENTS.md](../AGENTS.md). Keep routine checks local, Actions manual and publishing disabled.
 
 ## Objective and evidence
 
 Mirror the complete ExcelJS 4.4.0 public feature set and declarations. See the [workflow inventory](FEATURES.md), [generated gaps](API-GAPS.md) and [tested behaviors](COMPATIBILITY.md). Names are only a starting point. Track unsupported behavior and missing overloads even when a declaration exists. All 132 upstream declaration names and scanned members are present, including common type alias properties. [Node runtime comparison](RUNTIME-GAPS.md) found no missing top-level or streaming namespace exports. All compared prototype names are present, including inherited Node listener methods. Signatures and behavioral differences remain under review.
 
 ## Last verified checkpoint
+
+- [Row duplication](COMPATIBILITY.md#grid-editing) copies merged sources into ordinary cells when the edit leaves the original rectangle intact. Three worker tests initially failed. Lead review corrected the untouched follower fixture and added link and group guards. Both readers matched the README example and 48 merged copy scenarios. Independent readback verified the original rectangle and four styled copies. All 328 tests, ExcelJS comparisons, Python readback, inventories and packed runtime checks passed. A clean offline build reproduced the 533-file archive, SHA-256 `5a17ba0590172aaefc67362002f63bece5d563efeb0101ef4daeb15fea430fba`.
 
 - [Merged value arrays](COMPATIBILITY.md#editable-dimensions) now include lazy followers without allocating handles. The reviewed snapshot regressions cover holes, date isolation and links. Differential checks cover 150 mixed grids and six value cases through both readers. Sheet snapshots share the CSV position budget. All 323 tests, ExcelJS comparisons, Python readback, inventories and packed runtime checks passed. A clean offline build reproduced the 533-file archive, SHA-256 `2509f9311cd45d76b1550b428ce7bedd45dd7fe49c79bea79139919f006874c6`.
 
@@ -18,16 +20,14 @@ Mirror the complete ExcelJS 4.4.0 public feature set and declarations. See the [
 
 - [XLSX document examples](COMPATIBILITY.md#xlsx-document-examples) now exercise all seven README calls and their return types. Lead review found that the first worker draft only checked same-library reads. The corrected probe counts 48 distinct combinations including both transfer directions. The installed Node consumer exercises files and a PassThrough. Chromium checks selective Blob input. All 310 tests, ExcelJS comparisons, Python readback, inventories and packed runtime checks passed. A clean offline build reproduced the 528-file archive, SHA-256 `0888ce8f6f2db9adc5c0c7c1eb7e3d6c32289352742910e753de825af42ca2bd`.
 
-- [CSV reading examples](COMPATIBILITY.md#csv) now support quote false for literal TSV. The runtime, TypeScript and direct comparison previously rejected the documented JSON import. All four reading and five writing examples passed across three time zones. Python generated TSV and openpyxl verified the resulting quoted text, formula and cache. The parser probe now covers 21 matches and six tracked differences. All 310 tests, ExcelJS comparisons, Python readback, inventories and packed runtime checks passed. A clean offline build reproduced the 528-file archive, SHA-256 `e7faa9b8d14dda0514001e015d8e352c9c0ab8c9e3f034c8000ec2f44a1eb5cc`.
-
 Previous verified changes and limitations are in [tested behaviors](COMPATIBILITY.md), [streaming](STREAMING.md), [reader policy](READER.md), [benchmarks](BENCHMARKS.md) and Git history. Keep the newest checkpoints here and move lasting findings into the relevant topic document.
 
 ## Verification baseline
 
-- Node 24.22.3, npm 11.19.1 and TypeScript 7.0.2. All 323 tests passed with `node --test --test-isolation=none test/*.test.mjs`. `npm --offline run verify:local` passed including openpyxl 3.1.5 input, edit and readback. `node test/compare.mjs "$prefix"` passed against isolated ExcelJS 4.4.0. Reproduce the API report with the instructions in API-GAPS.md.
+- Node 24.22.3, npm 11.19.1 and TypeScript 7.0.2. All 328 tests passed with `node --test --test-isolation=none test/*.test.mjs`. `npm --offline run verify:local` passed including openpyxl 3.1.5 input, edit and readback. `node test/compare.mjs "$prefix"` passed against isolated ExcelJS 4.4.0. Reproduce the API report with the instructions in API-GAPS.md.
 - Packed Node 22.13.0, 24.22.3 and 26.15.0 plus a browser-like VM using esbuild 0.25.12 passed buffered load and export. All three Node versions also passed packed streaming writer and reader checks. Headless Chromium 156.0.8078.79 passed XLSX, CSV, formula, style, data bar and password checks in the offline Playwright 1.62.0 fixture. Desktop Excel is untested. See [setup](../README.md#local-verification).
 - Document XLSX input and output and CSV output are buffered. CSV input parses chunks incrementally. Timeout and cancellation are cooperative. Some metadata and formatting are discarded during re-export. Extra security review, performance measurements, broader browser coverage and adopter data remain open.
 
 ## Resume here
 
-The lead will compare duplicateRow on merged sources in test/compare-merge-grid.mjs, then fix row snapshots and style copying in src/core/worksheet.ts and src/core/row.ts. Preserve the source merge and reject edits that split or move merges, direct links or grouped formulas. First probe ExcelJS insert and overwrite behavior with and without accessed followers. A lower-cost worker will own focused regressions in test/duplicate-merged.test.mjs for values, styles and rejected changes before implementation. The lead owns independent readback, packed verification and docs. Traversal and static property checks remain separate. Keep Actions manual and publishing disabled.
+Next the lead will compare default worksheet.eachRow, row.eachCell and column.eachCell traversal of merged cells in test/compare-merge-grid.mjs against ExcelJS 4.4.0. First check blank followers, sparse ordering, overlapping projections, includeEmpty, callback mutations and stream commit boundaries. Extend src/core/{range,row,worksheet}.ts to visit lazy coordinates in order without preallocating a rectangle. The lower-cost worker owns focused failing regressions in test/merged-traversal.test.mjs. Lead owns stream and scale checks, types, packages and docs. Keep static property assignments as a follow-up. Actions stay manual and publishing disabled.

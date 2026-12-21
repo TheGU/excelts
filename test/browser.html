@@ -269,6 +269,15 @@
       ) !== '"x",x\n"x",x'
     )
       throw new Error('CSV hidden headers');
+    mergeSheet.getCell('A1').font = { bold: true };
+    mergeSheet.duplicateRow(2, 1, true);
+    if (
+      mergeSheet.getCell('B3').value !== 'x' ||
+      mergeSheet.getCell('B3').isMerged ||
+      !mergeSheet.getCell('B3').font.bold ||
+      mergeSheet.findCell('B2')
+    )
+      throw new Error('Merged row duplication');
     const literalTsv = await new ExcelTS.Workbook().csv.read(
       (async function* () {
         yield '"李"\t{"formula":';

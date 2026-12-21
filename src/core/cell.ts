@@ -90,11 +90,11 @@ export class Cell {
     return this.#anchor === 'single' ? this : (this.#anchor ?? this);
   }
   get isMerged(): boolean {
-    return (
-      (this.#anchor !== undefined && this.#anchor !== 'single') ||
-      this.#dependents > 0 ||
-      this.#references > 0
-    );
+    return (this.#anchor !== undefined && this.#anchor !== 'single') || this.hasMergeLinks;
+  }
+  /** @internal Individual cell links and manual references outside rectangular merges. */
+  get hasMergeLinks(): boolean {
+    return this.#direct || this.#dependents > 0 || this.#references > 0;
   }
   /** @internal */
   get directMerge(): 'shared' | 'independent' | undefined {
