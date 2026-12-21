@@ -54,31 +54,38 @@ function track(titles, files, remaining) {
   }
 }
 track(
-  'Installation|Importing|Interface|Create a Workbook',
+  'Installation|Importing|Interface',
   'packed.sh types.ts consumer-compatibility.mjs',
   'Private package. Verify final install name before release.',
 );
 track('ES5 Imports|Browserify', '', 'Legacy builds and polyfills are unavailable.');
+const workbookExamples = 'compare-workbook-examples.mjs';
+track(
+  'Create a Workbook',
+  workbookExamples + ' consumers/workbook.mts',
+  'More combinations of initial options.',
+);
 track(
   'Set Workbook Properties',
-  'metadata workbook-model compare.mjs',
+  'metadata ' + workbookExamples,
   'Custom metadata and timestamp precision.',
 );
 track(
   'Set Calculation Properties|Workbook Views',
-  'workbook-views',
+  'workbook-views ' + workbookExamples,
   'Additional calculation flags and window behavior.',
 );
 track(
   'Add a Worksheet|Remove a Worksheet|Access Worksheets|Worksheet State',
-  'sheets ownership',
-  'Sheet name edge cases and legacy overloads.',
+  'sheets ownership ' + workbookExamples,
+  'Sheet names and legacy overloads. Use eight-digit ARGB for tab colors.',
 );
 track(
-  'Worksheet Properties|Worksheet Metrics',
-  'metadata grid compare-merge-grid.mjs',
-  'Extra worksheet properties and edits to merge geometry.',
+  'Worksheet Properties',
+  'metadata ' + workbookExamples,
+  'Extra worksheet properties and streaming edits.',
 );
+track('Worksheet Metrics', 'metadata grid compare-merge-grid.mjs', 'Edits to merge geometry.');
 track('Page Setup', 'page-setup', 'Additional print settings and printer behavior.');
 track('Headers and Footers', 'header-footer', 'Rendering and vendor-specific tokens.');
 track('Worksheet Views|Frozen Views|Split Views', 'views', 'Validate panes in desktop Excel.');

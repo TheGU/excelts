@@ -78,7 +78,7 @@ with TemporaryDirectory() as directory:
             """
             import { Workbook,stream } from 'excelts';
             const streaming = new stream.xlsx.WorkbookWriter({filename:process.argv[1]+'.stream.xlsx',useStyles:true,creator:'Reporter',created:new Date('2024-03-21T01:02:03Z'),lastPrinted:new Date('2024-04-01T02:03:04Z')});
-            const streamed = streaming.addWorksheet('Large');
+            const streamed = streaming.addWorksheet('Large', { properties: { outlineLevelCol: 1 } });
             streamed.addRow(['Name','Count']).commit();
             for(let i=2;i<=3000;i++){
               const row=streamed.addRow(['User '+i,i]);
@@ -90,6 +90,17 @@ with TemporaryDirectory() as directory:
             await streaming.commit();
             import { datedReport, report, editedReport } from './test/fixture.mjs';
             import { orderReport } from './examples/report.mjs';
+            const windows = new Workbook();
+            windows.views = [{activeTab: 0}];
+            windows.properties.date1904 = true;
+            windows.calcProperties.fullCalcOnLoad = true;
+            const windowSheet = windows.addWorksheet('Window', {
+              properties: {tabColor: {argb: 'FFFF0000'}},
+              views: [{state: 'frozen', xSplit: 1, ySplit: 1, showGridLines: false}],
+              pageSetup: {paperSize: 9, orientation: 'landscape'},
+            });
+            windowSheet.getCell('A1').value = new Date('2024-01-01T00:00:00Z');
+            await windows.xlsx.writeFile(process.argv[7] + '.windows.xlsx');
             const mergeBook = new Workbook();
             const mergeSheet = mergeBook.addWorksheet();
             mergeSheet.getCell('B2').value = '李, Ada';
@@ -249,6 +260,19 @@ with TemporaryDirectory() as directory:
         assert list(csv.reader(stream)) == [["", "李, Ada", "李, Ada"]] * 2
     with Path(str(csv_out) + ".mapped.csv").open(encoding="utf-8", newline="") as stream:
         assert list(csv.reader(stream, delimiter=";")) == [["李, Ada", "3"]] * 2
+    windows = load_workbook(str(csv_out) + ".windows.xlsx")
+    view, = windows.views
+    assert (view.xWindow, view.yWindow, view.windowWidth, view.windowHeight) == (0, 0, 12000, 24000)
+    assert (view.visibility, view.activeTab) == ("visible", 0)
+    assert windows.epoch == datetime(1904, 1, 1)
+    assert windows.calculation.fullCalcOnLoad
+    assert windows.active["A1"].value == datetime(2024, 1, 1)
+    assert windows.active.sheet_properties.tabColor.rgb == "FFFF0000"
+    assert windows.active.freeze_panes == "B2"
+    assert windows.active.sheet_view.showGridLines is False
+    assert str(windows.active.page_setup.paperSize) == "9"
+    assert windows.active.page_setup.orientation == "landscape"
+    windows.close()
     copies = load_workbook(str(csv_out) + ".copies.xlsx")
     assert copies.properties.creator == "Unknown" and copies.properties.lastModifiedBy == "Unknown"
     assert str(copies.active.merged_cells) == "B2:C3"
@@ -444,6 +468,7 @@ with TemporaryDirectory() as directory:
     assert cached.active["C10"].value == 51
     cached.close()
     streamed = load_workbook(str(target)+".stream.xlsx")
+    assert streamed.active.sheet_format.outlineLevelCol == 1
     assert streamed.properties.creator == "Reporter"
     assert streamed.properties.lastModifiedBy == "ExcelJS"
     assert streamed.properties.created == streamed.properties.modified == datetime(2024, 3, 21, 1, 2, 3)

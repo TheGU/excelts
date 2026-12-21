@@ -44,13 +44,22 @@ export function validateWorkbookView(view: WorkbookView): void {
 export function bookViewsXml(views: readonly WorkbookView[]): string {
   const body = views.map((view) => {
     validateWorkbookView(view);
+    // ExcelJS uses different window dimensions on write and on import.
+    const normalized = {
+      ...view,
+      x: view.x ?? 0,
+      y: view.y ?? 0,
+      width: view.width || 12000,
+      height: view.height || 24000,
+    };
     const attrs = coordinates
-      .map(([key, attr]) => (view[key] === undefined ? '' : ` ${attr}="${view[key]}"`))
+      .map(([key, attr]) => (normalized[key] === undefined ? '' : ` ${attr}="${normalized[key]}"`))
       .join('');
-    const visibility = view.visibility ? ` visibility="${view.visibility}"` : '';
+    const visibility =
+      view.visibility && view.visibility !== 'visible' ? ` visibility="${view.visibility}"` : '';
     return `<workbookView${attrs}${visibility}/>`;
   });
-  return '<bookViews>' + (body.join('') || '<workbookView/>') + '</bookViews>';
+  return body.length ? '<bookViews>' + body.join('') + '</bookViews>' : '';
 }
 
 export function calcXml(calc: CalculationProperties): string {
@@ -62,7 +71,7 @@ export function readBookViews(workbook: XmlNode): WorkbookView[] {
   const container = child(workbook, 'bookViews');
   if (!container) return [];
   return children(container, 'workbookView').map(({ attrs }) => {
-    const view: WorkbookView = {};
+    const view: WorkbookView = { x: 0, y: 0, width: 25000, height: 10000, visibility: 'visible' };
     for (const [key, attr] of coordinates) {
       const value = attrs[attr];
       if (value === undefined) continue;

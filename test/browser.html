@@ -7,6 +7,7 @@
   const status = document.getElementById('result');
   try {
     const book = new ExcelTS.Workbook();
+    book.views = [{ activeTab: 0 }];
     const xml =
       '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><t>李</t></si></sst>';
     const strings = await book.xlsx.parseSharedStrings(new Blob([xml]).stream());
@@ -155,6 +156,16 @@
       throw new Error('Prepared package parts');
     const documentBytes = await book.xlsx.writeBuffer();
     const copy = await new ExcelTS.Workbook().xlsx.load(documentBytes);
+    const view = copy.views[0];
+    if (
+      view.x !== 0 ||
+      view.y !== 0 ||
+      view.width !== 12000 ||
+      view.height !== 24000 ||
+      view.visibility !== 'visible' ||
+      view.activeTab !== 0
+    )
+      throw new Error('Workbook window defaults');
     if (
       book.creator !== undefined ||
       book.title !== '' ||

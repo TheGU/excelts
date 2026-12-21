@@ -99,14 +99,7 @@ function sheetRecord({ attrs }: XmlNode): PartSheet {
 function partViews(root: XmlNode): WorkbookView[] | undefined {
   if (!child(root, 'bookViews')) return undefined;
   try {
-    return readBookViews(root).map((view) => ({
-      x: 0,
-      y: 0,
-      width: 25000,
-      height: 10000,
-      visibility: 'visible',
-      ...view,
-    }));
+    return readBookViews(root);
   } catch (error) {
     if (error instanceof RangeError) invalid();
     throw error;

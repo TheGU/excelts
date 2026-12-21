@@ -149,6 +149,7 @@ sheet.getCell('D2').value = { text: 'Project', hyperlink: 'https://github.com/Th
 - Pass an explicit name to `workbook.definedNames.add(address, name)`. Omitting it creates the literal workbook name `undefined` for compatibility with ExcelJS 4.4.0.
 - Use `cell.worksheet.name` or `cell.fullAddress.sheetName` for the owning tab. Earlier ExcelTS pilots also returned that name from `cell.sheetName`. This property now matches ExcelJS as a temporary label that starts unset and is omitted from XLSX. To clear row or column grouping, set `outlineLevel` to `undefined` or `0`.
 - Use `workbook.definedNames.getMatrix('Totals').findCell('Orders!C3')` to look up a named address without creating it. Use `getCell` on the matrix to add the address.
+- Set `book.views = [{ activeTab: 0 }]` to select the first tab. An empty list leaves workbook window settings to the spreadsheet application. For a red worksheet tab use `properties: { tabColor: { argb: 'FFFF0000' } }`. The seven-digit color in the ExcelJS example fails ExcelTS validation.
 - Set `creator` and `lastModifiedBy` explicitly for reports that need attribution. Document snapshots and exports use `Unknown` for missing or empty authors. The streaming writer defaults both to `ExcelJS` for compatibility. You can pass both names and the creation, modification and last print dates in [writer options](https://github.com/TheGU/excelts/blob/main/docs/STREAMING.md).
 - Use `copy.model = workbook.model` to [transfer an in-memory workbook](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#worksheet-and-workbook-models). Embed file-based pictures as bytes first. Use trusted records and reacquire worksheet handles after replacement.
 - Use worksheet methods for visible XLSX merges. [Direct cell links](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#cell-and-row-lifecycle) share the value in memory and can keep separate styles.
@@ -250,6 +251,7 @@ node test/compare-csv-encoding.mjs "$reference"
 node test/compare-csv-formatter.mjs "$reference"
 node test/compare-csv-parser.mjs "$reference"
 for zone in UTC America/New_York Asia/Kathmandu; do
+  TZ="$zone" node test/compare-workbook-examples.mjs "$reference"
   TZ="$zone" node test/compare-cell-display.mjs "$reference"
   TZ="$zone" node test/compare-csv-examples.mjs "$reference"
   TZ="$zone" node test/compare-csv-values.mjs "$reference"

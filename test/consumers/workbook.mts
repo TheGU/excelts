@@ -1,0 +1,64 @@
+import * as Excel from 'exceljs';
+
+const workbook: Excel.Workbook = new Excel.Workbook();
+workbook.creator = 'Me';
+workbook.lastModifiedBy = 'Her';
+workbook.created = new Date(1985, 8, 30);
+workbook.modified = new Date();
+workbook.lastPrinted = new Date(2016, 9, 27);
+workbook.properties.date1904 = true;
+workbook.calcProperties.fullCalcOnLoad = true;
+workbook.views = [
+  {
+    x: 0,
+    y: 0,
+    width: 10000,
+    height: 20000,
+    firstSheet: 0,
+    activeTab: 1,
+    visibility: 'visible',
+  },
+];
+
+const basicSheet: Excel.Worksheet = workbook.addWorksheet('Basic Sheet');
+const coloredSheet: Excel.Worksheet = workbook.addWorksheet('Colored Sheet', {
+  properties: { tabColor: { argb: 'FFFF0000' } },
+});
+const gridSheet: Excel.Worksheet = workbook.addWorksheet('Grid Sheet', {
+  views: [{ showGridLines: false }],
+});
+const frozenSheet: Excel.Worksheet = workbook.addWorksheet('Frozen Sheet', {
+  views: [{ state: 'frozen', xSplit: 1, ySplit: 1 }],
+});
+const headerSheet: Excel.Worksheet = workbook.addWorksheet('Header Sheet', {
+  headerFooter: { firstHeader: 'Hello Exceljs', firstFooter: 'Hello World' },
+});
+const pageSheet: Excel.Worksheet = workbook.addWorksheet('Page Sheet', {
+  pageSetup: { paperSize: 9, orientation: 'landscape' },
+});
+
+const removedSheet: Excel.Worksheet = workbook.addWorksheet('Removed Sheet');
+workbook.removeWorksheet(removedSheet.id);
+
+workbook.eachSheet((worksheet: Excel.Worksheet, sheetId: number) => {
+  void [worksheet.name, sheetId];
+});
+const byName: Excel.Worksheet | undefined = workbook.getWorksheet('Basic Sheet');
+const byId: Excel.Worksheet | undefined = workbook.getWorksheet(1);
+const firstWorksheet: Excel.Worksheet | undefined = workbook.worksheets[0];
+if (byName !== undefined) byName.state = 'visible';
+if (byId !== undefined) byId.state = 'hidden';
+if (firstWorksheet !== undefined) firstWorksheet.state = 'veryHidden';
+
+const propertySheet: Excel.Worksheet = workbook.addWorksheet('Property Sheet', {
+  properties: { tabColor: { argb: 'FF00FF00' } },
+});
+propertySheet.properties.outlineLevelCol = 2;
+propertySheet.properties.defaultRowHeight = 15;
+
+const workbookWriter: Excel.stream.xlsx.WorkbookWriter = new Excel.stream.xlsx.WorkbookWriter({});
+const worksheetWriter = workbookWriter.addWorksheet('Stream Sheet', {
+  properties: { outlineLevelCol: 1 },
+});
+
+void [coloredSheet, gridSheet, frozenSheet, headerSheet, pageSheet, worksheetWriter];
