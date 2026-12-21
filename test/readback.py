@@ -179,6 +179,8 @@ with TemporaryDirectory() as directory:
             validationExamples(new Date('2016-01-01Z')).forEach((rule, i) => {
               validated.getCell(i + 1, 1).dataValidation = rule;
             });
+            import { addExampleNotes } from './test/note-examples.mjs';
+            addExampleNotes(windows.addWorksheet('Notes'));
             await windows.xlsx.writeFile(process.argv[7] + '.windows.xlsx');
             const mergeBook = new Workbook();
             const mergeSheet = mergeBook.addWorksheet();
@@ -433,6 +435,23 @@ with TemporaryDirectory() as directory:
     assert rules["A5"].type == "textLength" and rules["A5"].formula1 == "15"
     assert rules["A6"].type == "date" and rules["A6"].operator == "lessThan"
     assert float(rules["A6"].formula1) == (datetime(2016, 1, 1) - windows.epoch).days
+    notes = windows["Notes"]
+    assert notes["A1"].comment.text == "Hello, ExcelJS!"
+    assert notes["B1"].value is None
+    assert notes["B1"].comment.text == "This is a colorful text with in-cell format"
+    note_id = windows.sheetnames.index("Notes") + 1
+    with ZipFile(str(csv_out) + ".windows.xlsx") as archive:
+        comments = ET.fromstring(archive.read(f"xl/comments{note_id}.xml"))
+        rich = comments.find(".//{*}comment[@ref='B1']")
+        assert len(rich.findall(".//{*}r")) == 8
+        assert rich.find(".//{*}color[@rgb='FFFF6600']") is not None
+        drawing = ET.fromstring(archive.read(f"xl/drawings/vmlDrawing{note_id}.vml"))
+        shape = drawing.findall("{*}shape")[1]
+        assert shape.find("{*}textbox").get("inset") == "2.5mm,2.5mm,3.5mm,3.5mm"
+        data = shape.find("{*}ClientData")
+        assert (data.findtext("{*}Row"), data.findtext("{*}Column")) == ("0", "1")
+        assert data.findtext("{*}Locked") == data.findtext("{*}LockText") == "False"
+        assert data.find("{*}MoveWithCells") is None and data.find("{*}SizeWithCells") is None
     windows.close()
     copies = load_workbook(str(csv_out) + ".copies.xlsx")
     assert copies.properties.creator == "Unknown" and copies.properties.lastModifiedBy == "Unknown"

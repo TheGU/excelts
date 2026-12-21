@@ -164,8 +164,8 @@ track(
 );
 track(
   'Cell Comments|Cell Comments Properties|Cell Comments Margins|Supported Margins Properties|Cell Comments Protection|Supported Protection Properties|Cell Comments EditAs',
-  'notes readback.py',
-  'Custom geometry and unsupported VML shapes.',
+  'compare-note-examples.mjs consumers/notes.mts',
+  'Nested values stay frozen. Custom geometry and VML shapes differ.',
 );
 track(
   'Tables|Table Properties|Table Column Properties|Modifying Tables',

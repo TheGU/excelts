@@ -149,7 +149,7 @@ export class Row extends Axis {
       if (
         dest > MAX_COLUMNS &&
         source.type === ValueType.Null &&
-        source.note === undefined &&
+        source.noteSnapshot === undefined &&
         source.styleSnapshot === defaultStyle
       )
         continue;
@@ -160,7 +160,8 @@ export class Row extends Axis {
       }
       const cell = new Cell(this.worksheet, this.number, dest);
       cell.value = source.value;
-      if (source.note !== undefined) cell.attachNote(source.note, source.noteAuthor);
+      if (source.noteSnapshot !== undefined)
+        cell.attachNote(source.noteSnapshot, source.noteAuthor);
       cell.style = source.styleSnapshot;
       next.set(dest, cell);
     }
@@ -227,7 +228,7 @@ export class Row extends Axis {
     for (const cell of this.#cells.values()) {
       const dest = row.getCell(cell.col);
       dest.value = cell.value;
-      if (cell.note !== undefined) dest.attachNote(cell.note, cell.noteAuthor);
+      if (cell.noteSnapshot !== undefined) dest.attachNote(cell.noteSnapshot, cell.noteAuthor);
     }
     return row;
   }

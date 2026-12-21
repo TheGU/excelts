@@ -173,7 +173,7 @@ sheet.getCell('D2').value = { text: 'Project', hyperlink: 'https://github.com/Th
 - Use `new Anchor()` for the origin or `new Anchor({ col: 1.5, row: 2.25 })` for a fixed position using default cell sizes. Pass the sheet first to use its column widths and row heights.
 - A worksheet can display one background. If you call `addBackgroundImage` more than once, the document getter returns the first ID and the exported file uses the last image. The streaming writer returns the latest ID.
 - Register a picture with `const id = workbook.addImage({ extension: 'png', buffer: bytes })`, then use `sheet.addImage(id, 'A1:C5')` or `sheet.addBackgroundImage(id)`. See [image sources and placement](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#images).
-- Set `cell.note = 'Check source'` or assign a [rich note](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#cell-notes). Set it to undefined to remove the note.
+- Set `cell.note = 'Check source'` or assign a [rich note](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#cell-notes). You can replace `texts`, `margins`, `protection` and `editAs` on the rich note returned by the cell. Nested arrays and objects are frozen. Set `cell.note = undefined` to remove it.
 - Merge with `sheet.mergeCells('A1:C1')`. The top-left cell owns the value and style. Use `sheet.mergeCellsWithoutStyle('A1', 'C1')` to keep independent cell formatting until unmerge. Merges that would discard data or formatting are rejected. Use `sheet.unMergeCells('A1')` before replacing a merged row.
 
 ## Names and validation
@@ -252,6 +252,7 @@ node test/compare.mjs "$reference"
 node test/compare-xlsx-examples.mjs "$reference"
 node test/compare-page-examples.mjs "$reference"
 node test/compare-view-examples.mjs "$reference"
+node test/compare-note-examples.mjs "$reference"
 node test/compare-column-examples.mjs "$reference"
 node test/compare-ignore-nodes.mjs "$reference"
 node test/compare-merge-grid.mjs "$reference"

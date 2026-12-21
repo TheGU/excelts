@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Workbook } from 'excelts';
+import { Workbook, stream } from 'excelts';
 import { unzipSync, strFromU8, strToU8, zipSync } from 'fflate';
 
 const rich = () => ({
@@ -78,4 +78,76 @@ test('invalid note values, oversized imports and conflicting references roll bac
   files[part] = strToU8(strFromU8(files[part]).replace('ref="B2"', 'ref="A1"'));
   await assert.rejects(book.xlsx.load(zipSync(files)));
   assert.equal(book.getWorksheet(), sheet);
+});
+
+test('rich note fields stay editable while replacing or clearing a note detaches prior handles', async () => {
+  const book = new Workbook();
+  const cell = book.addWorksheet().getCell('B1');
+  cell.note = { texts: [{ text: 'Initial' }] };
+  const view = cell.note;
+  const runs = view.texts;
+  const settings = rich();
+  view.margins = settings.margins;
+  settings.margins.inset[0] = 42;
+  assert.equal(view.margins.inset[0], 0.1);
+  const margins = view.margins;
+  view.protection = settings.protection;
+  view.editAs = 'oneCells';
+  assert.equal(view.texts, runs);
+  view.texts = settings.texts;
+  assert.equal(view.margins, margins);
+  assert.equal(cell.note, view);
+  assert.deepEqual(view, rich());
+  const model = cell.model;
+  model.comment.note.texts[0].text = 'Detached model';
+  assert.deepEqual(view, rich());
+  const saved = (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
+  const restored = saved.getCell('B1');
+  assert.deepEqual(restored.note, rich());
+  restored.note.editAs = 'absolute';
+  assert.equal(restored.model.comment.note.editAs, 'absolute');
+  cell.note = 'Replacement';
+  view.editAs = 'twoCells';
+  assert.equal(cell.note, 'Replacement');
+  cell.note = rich();
+  const next = cell.note;
+  cell.note = null;
+  next.texts = [{ text: 'Detached' }];
+  assert.equal(cell.note, undefined);
+});
+
+test('invalid edits to an existing note leave its contents and nested references intact', () => {
+  const cell = new Workbook().addWorksheet().getCell('A1');
+  cell.note = rich();
+  const view = cell.note;
+  const original = { ...view };
+  for (const [key, value] of [
+    ['texts', []],
+    ['texts', [{ text: 'x'.repeat(32768) }]],
+    ['margins', { inset: [0, 0, -1, 1] }],
+    ['margins', 'custom'],
+    ['protection', ['False']],
+    ['protection', { locked: true }],
+    ['editAs', 'invalid'],
+  ]) {
+    assert.throws(() => {
+      view[key] = value;
+    }, RangeError);
+    assert.deepEqual(cell.note, rich());
+    for (const field of Object.keys(original)) assert.equal(view[field], original[field]);
+  }
+});
+
+test('streaming commit captures note fields before the cell is released', async () => {
+  const writer = new stream.xlsx.WorkbookWriter();
+  const row = writer.addWorksheet().addRow([1]);
+  row.getCell(1).note = rich();
+  const view = row.getCell(1).note;
+  view.editAs = 'twoCells';
+  row.commit();
+  view.editAs = 'absolute';
+  view.texts = [{ text: 'Too late' }];
+  await writer.commit();
+  const copy = await new Workbook().xlsx.load(writer.stream.read());
+  assert.deepEqual(copy.getWorksheet().getCell('A1').note, { ...rich(), editAs: 'twoCells' });
 });

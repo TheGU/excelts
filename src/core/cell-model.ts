@@ -69,7 +69,7 @@ function commentModel(note: CellNote, author: string): NonNullable<CellModel['co
 }
 
 export function cellModel(cell: Cell): CellModel {
-  const { address, type, styleSnapshot: style, note } = cell;
+  const { address, type, styleSnapshot: style, noteSnapshot: note } = cell;
   const base = {
     address,
     type,

@@ -13,13 +13,13 @@ const vml = 'urn:schemas-microsoft-com:vml';
 const office = 'urn:schemas-microsoft-com:office:office';
 const excel = 'urn:schemas-microsoft-com:office:excel';
 
-export type NoteCell = Pick<Cell, 'col' | 'row' | 'address' | 'note' | 'noteAuthor'>;
+export type NoteCell = Pick<Cell, 'col' | 'row' | 'address' | 'noteSnapshot' | 'noteAuthor'>;
 function noteShape(cell: NoteCell, id: number): string {
   const {
     margins,
     protection,
     editAs = 'absolute',
-  } = typeof cell.note === 'object' ? cell.note : {};
+  } = typeof cell.noteSnapshot === 'object' ? cell.noteSnapshot : {};
   const inset = (margins?.inset ?? [0.13, 0.13, 0.25, 0.25])
     .map((n) => Number((n * 10).toFixed(8)) + 'mm')
     .join(',');
@@ -49,7 +49,7 @@ export function noteParts(
   const notes: string[] = [],
     shapes: string[] = [];
   for (const cell of cells) {
-    const note = cell.note;
+    const note = cell.noteSnapshot;
     if (note === undefined) continue;
     const author = cell.noteAuthor;
     if (!authors.has(author)) authors.set(author, authors.size);
@@ -125,7 +125,7 @@ export function readNotes(sheet: Worksheet, comments: XmlNode, drawing?: XmlNode
     if (item.uri !== comments.uri || item.name !== 'comment') invalid();
     const { row, col } = parseAddress(item.attrs.ref ?? invalid());
     const cell = sheet.getCell(row, col);
-    if (cell.note !== undefined) invalid();
+    if (cell.noteSnapshot !== undefined) invalid();
     const author = authors[point(item.attrs.authorId) - 1] ?? invalid();
     const content = readString(child(item, 'text') ?? invalid());
     const texts = typeof content === 'string' ? [{ text: content }] : content.richText;

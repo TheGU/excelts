@@ -1,0 +1,69 @@
+import * as Excel from 'exceljs';
+
+const workbook: Excel.Workbook = new Excel.Workbook();
+const worksheet: Excel.Worksheet = workbook.addWorksheet('Notes');
+
+// Plain text and rich text notes from the Cell Comments example.
+worksheet.getCell('A1').note = 'Hello, ExcelJS!';
+worksheet.getCell('B1').note = {
+  texts: [
+    {
+      font: { size: 12, color: { theme: 0 }, name: 'Calibri', family: 2, scheme: 'minor' },
+      text: 'This is ',
+    },
+    {
+      font: { italic: true, size: 12, color: { theme: 0 }, name: 'Calibri', scheme: 'minor' },
+      text: 'a',
+    },
+    {
+      font: { size: 12, color: { theme: 1 }, name: 'Calibri', family: 2, scheme: 'minor' },
+      text: ' ',
+    },
+    {
+      font: { size: 12, color: { argb: 'FFFF6600' }, name: 'Calibri', scheme: 'minor' },
+      text: 'colorful',
+    },
+    {
+      font: { size: 12, color: { theme: 1 }, name: 'Calibri', family: 2, scheme: 'minor' },
+      text: ' text ',
+    },
+    {
+      font: { size: 12, color: { argb: 'FFCCFFCC' }, name: 'Calibri', scheme: 'minor' },
+      text: 'with',
+    },
+    {
+      font: { size: 12, color: { theme: 1 }, name: 'Calibri', family: 2, scheme: 'minor' },
+      text: ' in-cell ',
+    },
+    {
+      font: {
+        bold: true,
+        size: 12,
+        color: { theme: 1 },
+        name: 'Calibri',
+        family: 2,
+        scheme: 'minor',
+      },
+      text: 'format',
+    },
+  ],
+  margins: { insetmode: 'custom', inset: [0.25, 0.25, 0.35, 0.35] },
+  protection: { locked: 'True', lockText: 'False' },
+  editAs: 'twoCells',
+};
+
+const noteCell: Excel.Cell = worksheet.getCell('B1');
+const note = noteCell.note;
+if (typeof note === 'string' || note === undefined) throw new Error('Expected a rich text note');
+
+// Direct edits from the margins, protection, and EditAs property examples.
+note.margins = { insetmode: 'custom', inset: [0.25, 0.25, 0.35, 0.35] };
+note.protection = { locked: 'False', lockText: 'False' };
+note.editAs = 'twoCells';
+note.texts = [{ text: 'Updated note text' }];
+
+const noteTexts = note.texts;
+const noteMargins = note.margins;
+const noteProtection = note.protection;
+const noteEditAs = note.editAs;
+void [noteTexts, noteMargins, noteProtection, noteEditAs];
