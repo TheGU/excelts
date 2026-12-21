@@ -60,6 +60,8 @@ When a change affects multiple modules or the public contract, add a short dated
 
 Worksheet dimensions count the blank followers of a merge even when the corresponding cells are unallocated. An unused master alone contributes no position. On export, the XML dimension includes the entire merged rectangle. A single-row or single-column range can therefore extend the XML dimension by one position at its start.
 
+2026-12-20. Merged row and column counts use the union of follower intervals along each axis. Two disjoint rectangles can cover the same rows or columns. Counting each range separately overstates the totals, while expanding a full-sheet merge would require billions of cells. The worksheet builds intervals on demand and counts allocated positions outside them. Row queries scan the ranges. Revisit indexing if measured query times warrant the invalidation cost.
+
 Worksheet dimensions return a fresh editable snapshot. Decoding or expanding that object replaces its immutable rectangle. The same bounds checks serve both the public API and the internal model. Merge keys, validations, tables and name registries retain immutable rectangles, so callers cannot change their coverage through a dimensions handle.
 
 ## Streaming output

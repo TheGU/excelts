@@ -72,6 +72,11 @@ const dataType: import('excelts').ValueType = sheet.getCell('A1').type;
 void dataType;
 sheet.findCell('A1')?.toCsvString();
 sheet.dimensions.contains('A1');
+const rowExtent: { min: number; max: number } | null = sheet.getRow(1).dimensions;
+void rowExtent;
+// @ts-expect-error ExcelJS types this as number but runtime returns bounds or null.
+const numericRowExtent: number = sheet.getRow(1).dimensions;
+void numericRowExtent;
 // @ts-expect-error Invalid Excel error code.
 sheet.getCell('B1').value = { error: '#NOT_REAL' };
 const state: import('excelts').WorksheetState = 'veryHidden';

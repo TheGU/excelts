@@ -76,3 +76,87 @@ test('sparse vertical merges and formatted or annotated blank masters remain bou
   master.font = { bold: true };
   assert.equal(sheet.dimensions.range, 'B2:B1048576');
 });
+
+test('merge metrics count overlapping row and column projections once without creating followers', () => {
+  const sheet = new Workbook().addWorksheet();
+  sheet.mergeCells('B2:D4');
+  sheet.mergeCells('F3:G5');
+  sheet.mergeCells('A6:A8');
+  sheet.getCell('H4').value = 0;
+  sheet.getCell('C8').value = 3;
+  sheet.getCell('K2');
+  const counts = () => [
+    sheet.actualRowCount,
+    sheet.actualColumnCount,
+    sheet.rowCount,
+    sheet.columnCount,
+  ];
+  assert.deepEqual(counts(), [6, 7, 8, 11]);
+  assert.equal(sheet.findRow(5), undefined);
+  assert.equal(sheet.findCell('D2'), undefined);
+  const detail = (row) => [row.hasValues, row.cellCount, row.actualCellCount, row.dimensions];
+  assert.deepEqual(detail(sheet.getRow(2)), [true, 11, 2, { min: 3, max: 4 }]);
+  assert.deepEqual(detail(sheet.getRow(4)), [true, 8, 6, { min: 2, max: 8 }]);
+  assert.deepEqual(detail(sheet.getRow(6)), [false, 1, 0, null]);
+  assert.deepEqual(detail(sheet.getRow(7)), [true, 1, 1, { min: 1, max: 1 }]);
+  sheet.getCell('D2');
+  sheet.getCell('G4');
+  assert.deepEqual(counts(), [6, 7, 8, 11]);
+  assert.equal(sheet.getRow(4).actualCellCount, 6);
+  sheet.getCell('A6').value = false;
+  assert.deepEqual(counts(), [7, 7, 8, 11]);
+  sheet.unMergeCells('B2');
+  assert.deepEqual(counts(), [6, 5, 8, 8]);
+});
+
+test('full-sheet merge queries are sparse and last-column vertical merges skip the blank master', () => {
+  const sheet = new Workbook().addWorksheet();
+  sheet.mergeCells('A1:XFD1048576');
+  assert.equal(sheet.actualRowCount, 1048576);
+  assert.equal(sheet.actualColumnCount, 16384);
+  assert.equal(sheet.columnCount, 16384);
+  assert.equal(sheet.getRow(1).actualCellCount, 16383);
+  assert.deepEqual(sheet.getRow(1).dimensions, { min: 2, max: 16384 });
+  assert.equal(sheet.findCell('B1'), undefined);
+  assert.equal(sheet.findRow(1048576), undefined);
+  sheet.unMergeCells('A1');
+  sheet.mergeCells('XFD1:XFD1048576');
+  assert.equal(sheet.actualRowCount, 1048575);
+  assert.equal(sheet.actualColumnCount, 1);
+  assert.equal(sheet.columnCount, 16384);
+  assert.equal(sheet.getRow(1).hasValues, false);
+  assert.equal(sheet.findRow(1048576), undefined);
+});
+
+test('direct links contribute once even with a null master', () => {
+  const sheet = new Workbook().addWorksheet();
+  const cell = sheet.getCell('D3');
+  cell.merge(sheet.getCell('C2'));
+  assert.equal(sheet.actualRowCount, 1);
+  assert.equal(sheet.actualColumnCount, 1);
+  assert.equal(sheet.getRow(3).actualCellCount, 1);
+  assert.equal(sheet.getRow(3).hasValues, true);
+  cell.unmerge();
+  assert.equal(sheet.actualRowCount, 0);
+});
+
+test('one-cell merges reserve their address but only the streaming writer emits a merge', async () => {
+  const { stream } = await import('excelts');
+  for (const streaming of [false, true]) {
+    const book = streaming ? new stream.xlsx.WorkbookWriter() : new Workbook();
+    const sheet = book.addWorksheet('One');
+    sheet.mergeCells('B2:B2');
+    assert.equal(sheet.hasMerges, true);
+    assert.equal(sheet.getCell('B2').isMerged, false);
+    assert.throws(() => sheet.mergeCells('A1:B2'), /overlap/i);
+    const data = streaming
+      ? (await book.commit(), book.stream.read())
+      : await book.xlsx.writeBuffer();
+    const xml = strFromU8(unzipSync(data)['xl/worksheets/sheet1.xml']);
+    assert.equal(xml.includes('<mergeCell ref="B2:B2"'), streaming);
+    const copy = (await new Workbook().xlsx.load(data)).getWorksheet();
+    assert.equal(copy.hasMerges, streaming);
+    assert.equal(copy.rowCount, 2);
+    assert.equal(copy.getRow(2).cellCount, streaming ? 2 : 0);
+  }
+});

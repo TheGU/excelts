@@ -30,6 +30,17 @@ sheet.addRow(values);
 sheet.getCell('D1').font = { name: 'Arial', bold: true };
 sheet.getCell('D1').alignment = { horizontal: 'center', wrapText: true };
 sheet.mergeCells('A6:C6');
+const mergedRow = sheet.getRow(6);
+const populated: boolean = mergedRow.hasValues;
+const counts: number[] = [
+  sheet.rowCount,
+  sheet.actualRowCount,
+  sheet.columnCount,
+  sheet.actualColumnCount,
+  mergedRow.cellCount,
+  mergedRow.actualCellCount,
+];
+void [populated, counts];
 sheet.unMergeCells('A6:C6');
 sheet.eachRow({ includeEmpty: true }, (row, n) => {
   row.eachCell((cell, col) => {

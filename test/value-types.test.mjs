@@ -100,7 +100,6 @@ test('undefined clears values without removing cell metadata or changing merge o
   assert.equal(follower.type, ValueType.Merge);
   assert.equal(master.hyperlink, undefined);
   assert.equal(master.value, null);
-  assert.equal(sheet.getRow(2).actualCellCount, 0);
   const restored = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
   for (const tab of [sheet, restored.getWorksheet()]) {
     assert.equal(tab.getCell('A1').value, null);
@@ -108,5 +107,8 @@ test('undefined clears values without removing cell metadata or changing merge o
     assert.equal(tab.getCell('A1').font.bold, true);
     assert.equal(tab.getCell('C2').master, tab.getCell('B2'));
     assert.equal(tab.getCell('C2').text, '');
+    // Clearing B2 leaves C2 with type Merge, which ExcelJS counts.
+    assert.equal(tab.getRow(2).actualCellCount, 1);
+    assert.deepEqual(tab.getRow(2).dimensions, { min: 3, max: 3 });
   }
 });

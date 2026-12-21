@@ -155,10 +155,13 @@ export function rowXml(
   return cells || attrs ? `<row r="${row.number}"${attrs}>${cells}</row>` : '';
 }
 
-export function worksheetEnd(sheet: Worksheet, context: ExportContext): string {
+export function worksheetEnd(
+  sheet: Worksheet,
+  context: ExportContext,
+  merges = sheet.mergedRanges,
+): string {
   const xml = ['</sheetData>', protectionXml(sheet.sheetProtection)];
   if (sheet.autoFilter) xml.push(`<autoFilter ref="${filterRange(sheet.autoFilter)}"/>`);
-  const merges = sheet.mergedRanges;
   if (merges.length) {
     xml.push(`<mergeCells count="${merges.length}">`);
     for (const merge of merges) xml.push(`<mergeCell ref="${merge.range}"/>`);
@@ -186,9 +189,23 @@ export function worksheetEnd(sheet: Worksheet, context: ExportContext): string {
 
 export function worksheetXml(sheet: Worksheet, context: ExportContext): string {
   const groups = formulaGroups(sheet);
+  // ExcelJS document output derives merges from follower cells. A one-cell
+  // merge keeps its row, but only the streaming writer emits its merge tag.
+  const singleRows = new Set<number>();
+  const merges = sheet.mergedRanges.filter((range) => {
+    if (range.count > 1) return true;
+    singleRows.add(range.top);
+    return false;
+  });
   return [
     worksheetStart(sheet, context),
-    ...sheet.allocatedRows().map((row) => rowXml(row, context, groups)),
-    worksheetEnd(sheet, context),
+    ...sheet
+      .allocatedRows()
+      .map(
+        (row) =>
+          rowXml(row, context, groups) ||
+          (singleRows.has(row.number) ? `<row r="${row.number}"/>` : ''),
+      ),
+    worksheetEnd(sheet, context, merges),
   ].join('');
 }

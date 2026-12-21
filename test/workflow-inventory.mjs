@@ -72,8 +72,8 @@ track(
 );
 track(
   'Worksheet Properties|Worksheet Metrics',
-  'metadata grid runtime',
-  'Extra worksheet properties and sparse metric differences.',
+  'metadata grid compare-merge-grid.mjs',
+  'Extra worksheet properties and sparse traversal differences.',
 );
 track('Page Setup', 'page-setup', 'Additional print settings and printer behavior.');
 track('Headers and Footers', 'header-footer', 'Rendering and vendor-specific tokens.');

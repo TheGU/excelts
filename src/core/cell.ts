@@ -31,7 +31,8 @@ export type { CellValue } from './value.js';
 export class Cell {
   #value: StoredCellValue = null;
   #style = defaultStyle;
-  #anchor: Cell | undefined;
+  // Single-cell areas reserve the address but do not link it to another cell.
+  #anchor: Cell | 'single' | undefined;
   #shareStyle = true;
   #direct = false;
   #dependents = 0;
@@ -86,10 +87,14 @@ export class Cell {
     else this.worksheet.dataValidations.add(this.address, value);
   }
   get master(): Cell {
-    return this.#anchor ?? this;
+    return this.#anchor === 'single' ? this : (this.#anchor ?? this);
   }
   get isMerged(): boolean {
-    return this.#anchor !== undefined || this.#dependents > 0 || this.#references > 0;
+    return (
+      (this.#anchor !== undefined && this.#anchor !== 'single') ||
+      this.#dependents > 0 ||
+      this.#references > 0
+    );
   }
   /** @internal */
   get directMerge(): 'shared' | 'independent' | undefined {
@@ -143,7 +148,7 @@ export class Cell {
     this.#style = defaultStyle;
   }
   /** @internal */
-  setAnchor(anchor: Cell | undefined, shareStyle = true): void {
+  setAnchor(anchor: Cell | 'single' | undefined, shareStyle = true): void {
     if (!anchor && this.master !== this) {
       this.#style = inheritedStyle(
         this.worksheet.getRow(this.row).style,

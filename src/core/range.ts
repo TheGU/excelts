@@ -97,6 +97,53 @@ export class Range implements Location {
   }
 }
 
+// A master may be blank. All other positions in its rectangle are merged cells.
+export function firstFollower(range: Location, axis: 'row' | 'column'): number {
+  return axis === 'row'
+    ? range.top + Number(range.left === range.right)
+    : range.left + Number(range.top === range.bottom);
+}
+
+// Project disjoint rectangles onto one axis. Their projections can overlap.
+export function followerCoverage(merges: Iterable<Range>, axis: 'row' | 'column') {
+  const spans: { start: number; end: number }[] = [];
+  for (const range of merges) {
+    if (range.count > 1)
+      spans.push({
+        start: firstFollower(range, axis),
+        end: axis === 'row' ? range.bottom : range.right,
+      });
+  }
+  spans.sort((a, b) => a.start - b.start);
+  const union: typeof spans = [];
+  let count = 0;
+  for (const span of spans) {
+    const last = union.at(-1);
+    if (last && span.start <= last.end + 1) {
+      if (span.end > last.end) {
+        count += span.end - last.end;
+        last.end = span.end;
+      }
+    } else {
+      count += span.end - span.start + 1;
+      union.push(span);
+    }
+  }
+  function contains(index: number) {
+    let low = 0,
+      high = union.length;
+    while (low < high) {
+      const mid = Math.floor((low + high) / 2);
+      const span = union[mid]!;
+      if (index < span.start) high = mid;
+      else if (index > span.end) low = mid + 1;
+      else return true;
+    }
+    return false;
+  }
+  return { count, contains };
+}
+
 type Corners = [topLeft: string, bottomRight: string, sheetName?: string];
 type Bounds = [top: number, left: number, bottom: number, right: number, sheetName?: string];
 export type RangeArguments =

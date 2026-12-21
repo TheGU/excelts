@@ -55,7 +55,7 @@ function* csvRows(sheet: Worksheet | undefined, options: CsvWriteOptions) {
       return { range, value };
     });
 
-  const rows = sheet.allocatedRows().filter((row) => row.hasValues);
+  const rows = sheet.allocatedRows().filter((row) => row.hasAllocatedValues);
   const active = new Set<(typeof spans)[number]>();
   let r = 0,
     m = 0,

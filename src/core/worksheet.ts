@@ -21,7 +21,15 @@ import { sheetProperties, type WorksheetProperties } from './properties.js';
 import type { Workbook } from '../workbook.js';
 import { normalizeViews, type WorksheetView } from './views.js';
 import { snapshotValue, type CellValue, type FormulaResult } from './value.js';
-import { Range, rangeFromArgs, type RangeArguments, type Location } from './range.js';
+import { ValueType } from './enums.js';
+import {
+  firstFollower,
+  followerCoverage,
+  Range,
+  rangeFromArgs,
+  type RangeArguments,
+  type Location,
+} from './range.js';
 import { checkColumn, checkRow, columnNumber, MAX_COLUMNS, parseAddress } from './address.js';
 import type { Cell } from './cell.js';
 import { Column, type ColumnDefinition } from './column.js';
@@ -471,7 +479,7 @@ export class Worksheet {
     }
     const anchor = this.getCell(range.top, range.left);
     this.#merges.set(range, anchor);
-    anchor.setAnchor(anchor, shareStyle);
+    anchor.setAnchor(range.count === 1 ? 'single' : anchor, shareStyle);
     for (const cell of cells) if (cell !== anchor) cell.setAnchor(anchor);
     this.#lastRow = Math.max(this.#lastRow, range.bottom);
   }
@@ -492,7 +500,7 @@ export class Worksheet {
       right = 0;
     for (const row of this.#rows.values()) {
       for (const cell of row.allocatedCells()) {
-        if (!cell.used) continue;
+        if (!cell.used && !cell.directMerge) continue;
         top = Math.min(top, cell.row);
         left = Math.min(left, cell.col);
         bottom = Math.max(bottom, cell.row);
@@ -503,8 +511,8 @@ export class Worksheet {
     // In a single-column or single-row merge they start past the master.
     for (const range of this.#merges.keys()) {
       if (range.count === 1) continue;
-      top = Math.min(top, range.top + Number(range.left === range.right));
-      left = Math.min(left, range.left + Number(range.top === range.bottom));
+      top = Math.min(top, firstFollower(range, 'row'));
+      left = Math.min(left, firstFollower(range, 'column'));
       bottom = Math.max(bottom, range.bottom);
       right = Math.max(right, range.right);
     }
@@ -523,13 +531,23 @@ export class Worksheet {
   }
   get columnCount(): number {
     let last = 0;
-    for (const row of this.#rows.values()) if (row.hasValues) last = Math.max(last, row.cellCount);
+    const followers = followerCoverage(this.#merges.keys(), 'row');
+    for (const range of this.#merges.keys())
+      if (range.count > 1) last = Math.max(last, range.right);
+    for (const row of this.#rows.values())
+      if (row.hasAllocatedValues || followers.contains(row.number))
+        last = Math.max(last, row.allocatedWidth);
     return last;
   }
   get actualColumnCount(): number {
     const columns = new Set<number>();
-    for (const row of this.#rows.values()) row.eachCell((_, col) => columns.add(col));
-    return columns.size;
+    const followers = followerCoverage(this.#merges.keys(), 'column');
+    for (const row of this.#rows.values()) {
+      for (const cell of row.allocatedCells()) {
+        if (cell.type !== ValueType.Null && !followers.contains(cell.col)) columns.add(cell.col);
+      }
+    }
+    return followers.count + columns.size;
   }
 
   getSheetValues(): RowValues[] {
@@ -595,8 +613,10 @@ export class Worksheet {
   }
 
   get actualRowCount(): number {
-    let count = 0;
-    for (const row of this.#rows.values()) if (row.hasValues) count++;
+    const followers = followerCoverage(this.#merges.keys(), 'row');
+    let count = followers.count;
+    for (const row of this.#rows.values())
+      if (!followers.contains(row.number) && row.hasAllocatedValues) count++;
     return count;
   }
 

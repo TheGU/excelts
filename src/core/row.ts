@@ -13,6 +13,7 @@ import {
   parseAddress,
   type Address,
 } from './address.js';
+import { ValueType } from './enums.js';
 import { Cell, type CellValue } from './cell.js';
 
 export type RowValues =
@@ -28,14 +29,31 @@ export class Row extends Axis {
   get collapsed(): boolean {
     return this.outlineLevel > 0 && this.outlineLevel >= this.worksheet.properties.outlineLevelRow;
   }
-  get dimensions(): { min: number; max: number } | null {
+  #metrics() {
     let min = Infinity,
-      max = 0;
-    for (const [n, cell] of this.#cells)
-      if (cell.value !== null) {
-        min = Math.min(min, n);
-        max = Math.max(max, n);
+      max = 0,
+      count = 0;
+    for (const [n, cell] of this.#cells) {
+      // Rectangle followers are counted below whether or not they have a handle.
+      if (cell.type === ValueType.Null || (cell.master !== cell && !cell.directMerge)) continue;
+      min = Math.min(min, n);
+      max = Math.max(max, n);
+      count++;
+    }
+    if (this.#merges?.size) {
+      for (const range of this.#merges.keys()) {
+        if (this.number < range.top || this.number > range.bottom) continue;
+        const first = range.left + Number(this.number === range.top);
+        if (first > range.right) continue;
+        min = Math.min(min, first);
+        max = Math.max(max, range.right);
+        count += range.right - first + 1;
       }
+    }
+    return { min, max, count };
+  }
+  get dimensions(): { min: number; max: number } | null {
+    const { min, max } = this.#metrics();
     return max ? { min, max } : null;
   }
   protected visitExisting(visit: (cell: Cell) => void): void {
@@ -175,11 +193,14 @@ export class Row extends Axis {
     return row;
   }
 
-  get hasValues(): boolean {
-    for (const cell of this.#cells.values()) {
-      if (cell.value !== null) return true;
-    }
+  /** @internal Only considers cells with allocated handles. */
+  get hasAllocatedValues(): boolean {
+    for (const cell of this.#cells.values()) if (cell.type !== ValueType.Null) return true;
     return false;
+  }
+
+  get hasValues(): boolean {
+    return this.hasAllocatedValues || (!!this.#merges?.size && this.#metrics().count > 0);
   }
 
   commit(): void {
@@ -267,16 +288,20 @@ export class Row extends Axis {
     this.#cells = replacement.#cells;
   }
 
-  get cellCount(): number {
+  /** @internal Last allocated column, including blank handles. */
+  get allocatedWidth(): number {
     let last = 0;
     for (const col of this.#cells.keys()) last = Math.max(last, col);
     return last;
   }
 
+  get cellCount(): number {
+    const last = this.allocatedWidth;
+    return this.#merges?.size ? Math.max(last, this.#metrics().max) : last;
+  }
+
   get actualCellCount(): number {
-    let count = 0;
-    for (const cell of this.#cells.values()) if (cell.value !== null) count++;
-    return count;
+    return this.#metrics().count;
   }
 
   findCell(column: number): Cell | undefined {
