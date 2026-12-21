@@ -1,0 +1,43 @@
+import * as Excel from 'exceljs';
+
+const workbook: Excel.Workbook = new Excel.Workbook();
+const worksheet: Excel.Worksheet = workbook.addWorksheet('Cells');
+const cell: Excel.Cell = worksheet.getCell('C3');
+
+cell.value = new Date(1968, 5, 1);
+const cellType: Excel.ValueType = cell.type;
+const cellText: string = cell.text;
+if (!('html' in cell) || typeof cell.html !== 'string') throw new Error('Missing Cell.html');
+const cellHtml: string = cell.html;
+const html = '<div>' + cellHtml + '</div>';
+void [cellType, cellText, html];
+
+worksheet.mergeCells('A4:B5');
+const mergedCell: Excel.Cell = worksheet.getCell('B5');
+mergedCell.value = 'Hello, World!';
+const masterCell: Excel.Cell = worksheet.getCell('A4');
+const mergedValue: Excel.CellValue = mergedCell.value;
+const masterValue: Excel.CellValue = masterCell.value;
+const mergedMaster: Excel.Cell = mergedCell.master;
+const mergedStyle = mergedCell.style;
+const masterStyle = masterCell.style;
+mergedCell.style.font = { name: 'Arial', size: 12 };
+const sharedFont: Partial<Excel.Font> | undefined = masterCell.style.font;
+worksheet.unMergeCells('A4');
+const unmergedStyle = mergedCell.style;
+const unmergedFont: Partial<Excel.Font> = mergedCell.style.font;
+void [
+  mergedValue,
+  masterValue,
+  mergedMaster,
+  mergedStyle,
+  masterStyle,
+  sharedFont,
+  unmergedStyle,
+  unmergedFont,
+];
+
+const mergedByCells: Excel.Worksheet = workbook.addWorksheet('Merged by cells');
+mergedByCells.mergeCells('K10', 'M12');
+const mergedByIndexes: Excel.Worksheet = workbook.addWorksheet('Merged by indexes');
+mergedByIndexes.mergeCells(10, 11, 12, 13);

@@ -80,3 +80,86 @@ test('style assignments preserve immutable independent snapshots and share equal
   });
   assert.equal(a.font.italic, true);
 });
+
+test('cell style fields update one owner and survive direct property edits', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  const a = sheet.getCell('A1');
+  const b = sheet.getCell('B1');
+  const style = a.style;
+  assert.notEqual(style, b.style);
+  const font = { name: 'Arial', size: 12 };
+  style.font = font;
+  style.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFF0000' } };
+  style.alignment = { horizontal: 'center' };
+  style.border = { left: { style: 'thin' } };
+  style.numFmt = '0.00';
+  style.protection = { locked: false };
+  a.value = 3;
+  font.size = 20;
+  assert.equal(a.font.size, 12);
+  assert.equal(b.font, undefined);
+  assert.throws(() => {
+    style.font = { size: -1 };
+  }, RangeError);
+  assert.equal(a.font.name, 'Arial');
+  a.numFmt = '0.000';
+  assert.equal(style.numFmt, '0.000');
+  assert.equal(style, a.style);
+  assert.deepEqual(structuredClone(style), { ...style });
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  const c = copy.getWorksheet().getCell('A1');
+  assert.equal(c.numFmt, '0.000');
+  assert.equal(c.font.name, 'Arial');
+  assert.equal(c.fill.fgColor.argb, 'FFFF0000');
+  assert.equal(c.border.left.style, 'thin');
+  assert.equal(c.protection.locked, false);
+  assert.equal(c.alignment.horizontal, 'center');
+  a.style = { font: { bold: true } };
+  assert.notEqual(a.style, style);
+  style.font = { italic: true };
+  assert.equal(a.font.bold, true);
+  assert.equal(a.font.italic, undefined);
+});
+
+test('merged followers share editable style fields only while linked', () => {
+  const sheet = new Workbook().addWorksheet();
+  sheet.mergeCells('A4:B5');
+  const follower = sheet.getCell('B5');
+  const master = sheet.getCell('A4');
+  const shared = follower.style;
+  assert.equal(shared, master.style);
+  shared.font = { name: 'Arial', size: 12 };
+  assert.equal(master.font, shared.font);
+  assert.equal(master.style, shared);
+  sheet.unMergeCells('A4');
+  assert.equal(shared, master.style);
+  assert.notEqual(shared, follower.style);
+  assert.equal(follower.style.font, undefined);
+  follower.style.font = { italic: true };
+  assert.equal(master.style.font.name, 'Arial');
+  sheet.mergeCellsWithoutStyle('A4:B5');
+  follower.style.font = { bold: true };
+  assert.notEqual(master.style, follower.style);
+  assert.equal(master.font.name, 'Arial');
+  assert.equal(follower.font.bold, true);
+});
+
+test('one field change preserves other style references and axis updates stay visible', () => {
+  const sheet = new Workbook().addWorksheet();
+  const cell = sheet.getCell('A1');
+  cell.value = 1;
+  const style = cell.style;
+  style.font = { bold: true };
+  const font = style.font;
+  style.numFmt = '0.00';
+  assert.equal(style.font, font);
+  sheet.getRow(1).font = { italic: true };
+  assert.equal(cell.style, style);
+  assert.equal(style.font.italic, true);
+  sheet.getColumn(1).numFmt = '0%';
+  assert.equal(cell.style, style);
+  assert.equal(style.numFmt, '0%');
+  assert.deepEqual(Object.keys(style).sort(), ['font', 'numFmt']);
+  assert.equal(style.font.bold, undefined);
+});

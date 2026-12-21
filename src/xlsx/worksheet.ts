@@ -31,7 +31,7 @@ export interface ExportContext {
 }
 
 function cellXml(
-  { address, value, style, note }: Cell,
+  { address, value, styleSnapshot: style, note }: Cell,
   context: ExportContext,
   groups: ReturnType<typeof formulaGroups>,
 ): string {
@@ -147,7 +147,7 @@ export function rowXml(
     .allocatedCells()
     .map((cell) => {
       if (cell.master === cell) return cellXml(cell, context, groups);
-      const index = context.styles.indexOf(cell.style, false);
+      const index = context.styles.indexOf(cell.styleSnapshot, false);
       return index ? `<c r="${cell.address}" s="${index}"/>` : '';
     })
     .join('');

@@ -286,6 +286,17 @@
     extent.decode('B2:D4');
     extent.expandToAddress('E6');
     if (extent.range !== 'B2:E6') throw new Error('Range');
+    const cellsBook = new ExcelTS.Workbook();
+    const editable = cellsBook.addWorksheet('Cell styles');
+    editable.mergeCells('A4:B5');
+    const styleFollower = editable.getCell('B5');
+    styleFollower.value = 'Hello';
+    styleFollower.style.font = { name: 'Arial', size: 12 };
+    if (styleFollower.style !== editable.getCell('A4').style) throw new Error('Merged styles');
+    editable.unMergeCells('A4');
+    if (styleFollower.style.font !== undefined) throw new Error('Detached styles');
+    const cellsCopy = await new ExcelTS.Workbook().xlsx.load(await cellsBook.xlsx.writeBuffer());
+    if (cellsCopy.getWorksheet().getCell('A4').font.size !== 12) throw new Error('Edited font');
     const rowBook = new ExcelTS.Workbook();
     const batchSheet = rowBook.addWorksheet('Batch');
     batchSheet.addRow([1, , , 4]).font = { bold: true };

@@ -1,4 +1,4 @@
-import type { Cell } from './cell.js';
+import type { Cell, EditableStyle } from './cell.js';
 import {
   copyStyle,
   defaultStyle,
@@ -47,7 +47,8 @@ export abstract class Axis {
   #apply<K extends keyof CellStyle>(key: K, value: CellStyle[K]): void {
     this.style = { ...this.style, [key]: value };
     this.visitExisting((cell) => {
-      cell.style = { ...cell.style, [key]: this.style[key] };
+      const fields: EditableStyle = cell;
+      fields[key] = this.style[key];
     });
   }
   get numFmt() {

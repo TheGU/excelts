@@ -32,7 +32,9 @@ Replacing `row.values` validates a detached row first, then swaps its cell map. 
 
 ## Formatting and expressions · 2026-12-14
 
-A cell owns a frozen style snapshot. The XLSX writer builds fresh font, fill, format and shared-string tables per export. Canonically ordered XML records serve as deduplication keys. The codec traverses allocated entries so styled blanks and custom row heights survive even though public iteration normally skips empty data.
+A cell owns a frozen style snapshot. Accessing `cell.style` creates an editable object on demand. Its six setters validate a replacement field before installing a new snapshot. Unchanged nested values keep their identity. A merge uses the master's editable object when styles are shared. Whole-style replacement detaches the old object. Internal writers, model snapshots and row operations read the frozen record directly, so export does not allocate an editor per cell.
+
+The XLSX writer builds fresh font, fill, format and shared-string tables per export. Canonically ordered XML records serve as deduplication keys. The codec traverses allocated entries so styled blanks and custom row heights survive even though public iteration normally skips empty data.
 
 Use UTC milliseconds for dates. ExcelJS 4.4.0 encodes February 28, 1900 as serial 60. Excel reserves that number for a fictitious leap day. The writer maps real dates to serial 59 or 61 at the boundary and lets callers supply 60 explicitly as a number.
 

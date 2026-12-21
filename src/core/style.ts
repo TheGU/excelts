@@ -286,3 +286,15 @@ export function copyStyle(input: CellStyle): CellStyle {
   snapshots.add(snapshot);
   return snapshot;
 }
+
+/** @internal Validate just the replacement, keeping untouched frozen fields shared. */
+export function withStyleField<K extends keyof CellStyle>(
+  source: CellStyle,
+  key: K,
+  value: CellStyle[K],
+): CellStyle {
+  const field = copyStyle({ [key]: value })[key];
+  const result = Object.freeze({ ...source, [key]: field });
+  snapshots.add(result);
+  return result;
+}

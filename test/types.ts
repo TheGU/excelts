@@ -63,7 +63,13 @@ styled.style = {
   alignment: { horizontal: 'center' },
   fill: { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF004455' } },
 };
-// @ts-expect-error Style snapshots are immutable.
+styled.style.font = { name: 'Arial', size: 12 };
+styled.style.numFmt = '0.00';
+styled.style.alignment = { horizontal: 'center' };
+styled.style.fill = { type: 'pattern', pattern: 'solid' };
+styled.style.border = { left: { style: 'thin' } };
+styled.style.protection = { locked: false };
+// @ts-expect-error Nested style fields are immutable.
 styled.style.font.bold = false;
 // @ts-expect-error A formula result cannot contain another expression.
 sheet.getCell('C1').value = { formula: '1', result: { formula: '2' } };

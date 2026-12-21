@@ -838,7 +838,7 @@ export class Worksheet {
           row.height = previous.height;
           row.style = previous.style;
           previous.eachCell({ includeEmpty }, (cell, col) => {
-            row.getCell(col).style = cell.style;
+            row.getCell(col).style = cell.styleSnapshot;
           });
         }
         previous = row;

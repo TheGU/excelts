@@ -143,6 +143,17 @@ with TemporaryDirectory() as directory:
             titles.getCell('B1').font = {italic:true};
             titles.mergeCells('B1:D2');
             titles.addRow([1,2,3,4], 'i');
+            const cells = windows.addWorksheet('Cell styles');
+            cells.getCell('C3').value=new Date('1968-06-01T00:00:00Z');
+            cells.mergeCells('A4:B5');
+            cells.getCell('B5').value='Hello, World!';
+            cells.getCell('B5').style.font={name:'Arial',size:12};
+            cells.unMergeCells('A4');
+            cells.getCell('B5').value='Separate';
+            cells.getCell('B5').style.font={italic:true};
+            cells.mergeCells(10,11,12,13);
+            cells.getCell('M12').value='Group';
+            cells.getCell('M12').style.font={bold:true};
             await windows.xlsx.writeFile(process.argv[7] + '.windows.xlsx');
             const mergeBook = new Workbook();
             const mergeSheet = mergeBook.addWorksheet();
@@ -363,6 +374,13 @@ with TemporaryDirectory() as directory:
     assert windows["Titles"]["C3"].value == 3
     assert windows["Titles"]["C3"].font.italic
     assert str(windows["Titles"].merged_cells) == "B1:D2"
+    cells = windows["Cell styles"]
+    assert cells["C3"].value == datetime(1968, 6, 1)
+    assert cells["A4"].value == "Hello, World!"
+    assert (cells["A4"].font.name, cells["A4"].font.sz) == ("Arial", 12)
+    assert cells["B5"].value == "Separate" and cells["B5"].font.italic
+    assert str(cells.merged_cells) == "K10:M12"
+    assert cells["K10"].value == "Group" and cells["K10"].font.bold
     windows.close()
     copies = load_workbook(str(csv_out) + ".copies.xlsx")
     assert copies.properties.creator == "Unknown" and copies.properties.lastModifiedBy == "Unknown"

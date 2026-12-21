@@ -132,12 +132,13 @@ track(
   'Changing merges or splicing during callbacks.',
 );
 track(
-  'Handling Individual Cells|cell.model',
-  'cell-model lifecycle runtime',
-  'Address overloads and mutable handles.',
+  'Handling Individual Cells|Merged Cells',
+  'formats compare-cell-examples.mjs consumers/cells.mts',
+  'Nested style data is immutable. Font assignment takes a copy.',
 );
+track('cell.model', 'cell-model lifecycle runtime', 'Address overloads and mutable handles.');
 track(
-  'Merged Cells|Splice vs Merge',
+  'Splice vs Merge',
   'merges merge-options compare-merge-grid.mjs',
   'Edits across merged regions are restricted.',
 );

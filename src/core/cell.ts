@@ -6,6 +6,7 @@ import type { DataValidation } from './validation.js';
 import type { Worksheet } from './worksheet.js';
 import {
   copyStyle,
+  withStyleField,
   defaultStyle,
   type CellStyle,
   type Font,
@@ -28,9 +29,36 @@ import {
 } from './value.js';
 export type { CellValue } from './value.js';
 
+export type EditableStyle = { -readonly [K in keyof CellStyle]: CellStyle[K] };
+
+// Only public cell.style access needs an editable object. A replacement detaches
+// old references, while individual property writes retain the same object.
+class StyleEditor {
+  readonly view: EditableStyle = {};
+  constructor(public snapshot: CellStyle) {
+    for (const key of ['font', 'numFmt', 'alignment', 'fill', 'border', 'protection'] as const) {
+      let present = snapshot[key] !== undefined;
+      Object.defineProperty(this.view, key, {
+        enumerable: present,
+        configurable: !present,
+        get: () => this.snapshot[key],
+        set: (value: CellStyle[typeof key]) => {
+          const next = withStyleField(this.snapshot, key, value);
+          if (!present) {
+            Object.defineProperty(this.view, key, { enumerable: true, configurable: false });
+            present = true;
+          }
+          this.snapshot = next;
+        },
+      });
+    }
+    Object.preventExtensions(this.view);
+  }
+}
+
 export class Cell {
   #value: StoredCellValue = null;
-  #style = defaultStyle;
+  #style: CellStyle | StyleEditor = defaultStyle;
   // Single-cell areas reserve the address but do not link it to another cell.
   #anchor: Cell | 'single' | undefined;
   #shareStyle = true;
@@ -150,9 +178,11 @@ export class Cell {
   /** @internal */
   setAnchor(anchor: Cell | 'single' | undefined, shareStyle = true): void {
     if (!anchor && this.master !== this) {
-      this.#style = inheritedStyle(
-        this.worksheet.getRow(this.row).style,
-        this.worksheet.existingColumn(this.col)?.style,
+      this.#style = copyStyle(
+        inheritedStyle(
+          this.worksheet.getRow(this.row).style,
+          this.worksheet.existingColumn(this.col)?.style,
+        ),
       );
     }
     this.#shareStyle = shareStyle;
@@ -161,7 +191,7 @@ export class Cell {
 
   /** @internal */
   get used(): boolean {
-    const { numFmt, font, fill, alignment, border, protection } = this.#style;
+    const { numFmt, font, fill, alignment, border, protection } = this.#ownStyle;
     return (
       this.#note !== undefined ||
       this.#value !== null ||
@@ -173,47 +203,61 @@ export class Cell {
     const shared = this.#direct ? this.#shareStyle : this.master.#shareStyle;
     return shared ? this.master : this;
   }
-  get style(): CellStyle {
-    return this.#styleOwner.#style;
+  get #ownStyle(): CellStyle {
+    return this.#style instanceof StyleEditor ? this.#style.snapshot : this.#style;
+  }
+  /** @internal Read the stored style without allocating an editable object. */
+  get styleSnapshot(): CellStyle {
+    return this.#styleOwner.#ownStyle;
+  }
+  get style(): EditableStyle {
+    const owner = this.#styleOwner;
+    if (!(owner.#style instanceof StyleEditor)) owner.#style = new StyleEditor(owner.#style);
+    return owner.#style.view;
   }
   set style(style: CellStyle) {
     this.#styleOwner.#style = copyStyle(style);
   }
+  #setStyle<K extends keyof CellStyle>(key: K, value: CellStyle[K]): void {
+    const owner = this.#styleOwner;
+    if (owner.#style instanceof StyleEditor) owner.#style.view[key] = value;
+    else owner.#style = withStyleField(owner.#style, key, value);
+  }
   get numFmt(): string | undefined {
-    return this.style.numFmt;
+    return this.styleSnapshot.numFmt;
   }
   set numFmt(numFmt: string | undefined) {
-    this.style = { ...this.style, numFmt };
+    this.#setStyle('numFmt', numFmt);
   }
   get font(): Font | undefined {
-    return this.style.font;
+    return this.styleSnapshot.font;
   }
   set font(font: Font | undefined) {
-    this.style = { ...this.style, font };
+    this.#setStyle('font', font);
   }
   get fill(): Fill | undefined {
-    return this.style.fill;
+    return this.styleSnapshot.fill;
   }
   set fill(fill: Fill | undefined) {
-    this.style = { ...this.style, fill };
+    this.#setStyle('fill', fill);
   }
   get border(): Borders | undefined {
-    return this.style.border;
+    return this.styleSnapshot.border;
   }
   set border(value: Borders | undefined) {
-    this.style = { ...this.style, border: value };
+    this.#setStyle('border', value);
   }
   get protection(): Protection | undefined {
-    return this.style.protection;
+    return this.styleSnapshot.protection;
   }
   set protection(value: Protection | undefined) {
-    this.style = { ...this.style, protection: value };
+    this.#setStyle('protection', value);
   }
   get alignment(): Alignment | undefined {
-    return this.style.alignment;
+    return this.styleSnapshot.alignment;
   }
   set alignment(alignment: Alignment | undefined) {
-    this.style = { ...this.style, alignment };
+    this.#setStyle('alignment', alignment);
   }
 
   readonly #sheet: Worksheet;
