@@ -7,7 +7,8 @@ export type HeaderTransformFunction = (headers: HeaderArray) => HeaderArray;
 type Headers = Readonly<HeaderArray>;
 export interface FastCsvParserOptionsArgs {
   delimiter?: string;
-  quote?: string | null;
+  /** Set false or null to treat quote characters as ordinary data. */
+  quote?: string | false | null;
   escape?: string;
   headers?: boolean | Headers | ((headers: string[]) => Headers);
   renameHeaders?: boolean;

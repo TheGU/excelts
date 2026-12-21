@@ -154,7 +154,7 @@ void nameModel;
 const csv: import('excelts').Csv = book.csv;
 const csvOptions: import('excelts').CsvReadOptions = {
   sheetName: 'Import',
-  parserOptions: { delimiter: ';', trim: true },
+  parserOptions: { delimiter: ';', trim: true, quote: false },
   map: (value, index) => (index ? Number(value) : value),
 };
 const csvSheet: Promise<Worksheet> = csv.read(

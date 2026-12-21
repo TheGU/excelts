@@ -28,6 +28,8 @@ const cases = [
   ['skip logical lines', '#ignore\n"multi\nline",intro\na,b\nc,d', { comment: '#', skipLines: 1 }],
   ['skip nonempty records', '\n \n\n1,2\n3,4', { ignoreEmpty: true, skipLines: 1 }],
   ['quoted delimiter', 'x;  "y;z"  ;w', { delimiter: ';' }],
+  ['false quote', '"left\tright"\r\n"李"\t{}', { delimiter: '\t', quote: false }],
+  ['null quote', '"left\tright"\r\n"李"\t{}', { delimiter: '\t', quote: null }],
   ['empty quotes', 'x,  "",z', {}],
   ['missing quote', 'a,   "x', {}],
   ['trailing junk', 'a,  "x" z', {}],

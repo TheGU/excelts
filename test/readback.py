@@ -30,6 +30,10 @@ with TemporaryDirectory() as directory:
         csv.writer(stream).writerows(records)
         stream.write('004,  " preserved, inside "  \r\n')
     records.append(["004", " preserved, inside "])
+    with Path(str(csv_in) + ".tsv").open("w", newline="", encoding="utf-8") as stream:
+        csv.writer(stream, delimiter="\t", quotechar=None, quoting=csv.QUOTE_NONE).writerow(
+            ['"李"', '{"formula":"6*7","result":42}']
+        )
     source = Workbook()
     source.properties.title = "From openpyxl"
     source.properties.language = "th-TH"
@@ -97,6 +101,12 @@ with TemporaryDirectory() as directory:
                 quoteColumns: {label: true}, transform: row => ({count: row.length, label: row[1]})
               }
             });
+            const tsv = new Workbook();
+            await tsv.csv.readFile(process.argv[6] + '.tsv', {
+              parserOptions: {delimiter:'\\t', quote:false},
+              map: (value,index) => index === 1 ? JSON.parse(value) : value
+            });
+            await tsv.xlsx.writeFile(process.argv[7] + '.tsv.xlsx');
             const csvBook = new Workbook();
             await csvBook.csv.readFile(process.argv[6], {map:value=>value});
             await csvBook.csv.writeFile(process.argv[7]);
@@ -214,6 +224,11 @@ with TemporaryDirectory() as directory:
         ],
         check=True,
     )
+    for cached, expected in [(False, "=6*7"), (True, 42)]:
+        tsv = load_workbook(str(csv_out) + ".tsv.xlsx", data_only=cached)
+        assert tsv.active["A1"].value == '"李"'
+        assert tsv.active["B1"].value == expected
+        tsv.close()
     with Path(str(csv_out) + ".merged.csv").open(encoding="utf-8", newline="") as stream:
         assert list(csv.reader(stream)) == [["", "李, Ada", "李, Ada"]] * 2
     with Path(str(csv_out) + ".mapped.csv").open(encoding="utf-8", newline="") as stream:

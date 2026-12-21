@@ -265,3 +265,34 @@ test('CSV invalid spaced quotes and skipped record limits roll back the import',
   );
   assert.equal(book.worksheets.length, 1);
 });
+
+test('unquoted TSV preserves literal quotes and JSON across UTF-8 chunk boundaries', async () => {
+  const workbook = new Workbook();
+  const parserOptions = { delimiter: '\t', quote: false };
+  const sheet = await workbook.csv.read(
+    chunks('"李"\t{"formula":"6*7","result":42}\r\n"left\t"literal"'),
+    {
+      parserOptions,
+      sheetName: 'TSV',
+      map: (value, index) => (index === 1 && value.startsWith('{') ? JSON.parse(value) : value),
+    },
+  );
+  assert.deepEqual(sheet.getRow(1).values.slice(1), ['"李"', { formula: '6*7', result: 42 }]);
+  assert.deepEqual(sheet.getRow(2).values.slice(1), ['"left', '"literal"']);
+  await assert.rejects(
+    workbook.csv.read(chunks('ok\t{}\nfailed\t{'), {
+      parserOptions,
+      map: (value, index) => (index ? (JSON.parse(value).text ?? null) : value),
+    }),
+    SyntaxError,
+  );
+  assert.deepEqual(workbook.worksheets, [sheet]);
+  await assert.rejects(
+    workbook.csv.read(chunks('"a\tb"'), {
+      parserOptions,
+      maxCells: 1,
+    }),
+    /field limit/,
+  );
+  assert.deepEqual(workbook.worksheets, [sheet]);
+});

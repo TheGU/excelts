@@ -237,6 +237,18 @@
       ) !== '"x",x\n"x",x'
     )
       throw new Error('CSV hidden headers');
+    const literalTsv = await new ExcelTS.Workbook().csv.read(
+      (async function* () {
+        yield '"李"\t{"formula":';
+        yield '"6*7","result":42}';
+      })(),
+      {
+        parserOptions: { delimiter: '\t', quote: false },
+        map: (v, i) => (i === 1 ? JSON.parse(v) : v),
+      },
+    );
+    if (literalTsv.getCell('A1').value !== '"李"' || literalTsv.getCell('B1').result !== 42)
+      throw new Error('Literal TSV');
     const csv = await copy.csv.writeBuffer();
     const data = await new ExcelTS.Workbook().csv.read(
       (async function* () {

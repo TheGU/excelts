@@ -43,7 +43,9 @@ export async function readCsv(
 ): Promise<void> {
   const { signal } = options;
   const parser = options.parserOptions ?? {};
-  const { delimiter = ',', quote = '"', escape = quote, comment } = parser;
+  // The ExcelJS TSV example uses false as the unquoted mode also exposed as null.
+  const quote = parser.quote === false ? null : parser.quote === undefined ? '"' : parser.quote;
+  const { delimiter = ',', escape = quote, comment } = parser;
   for (const symbol of [delimiter, quote, escape, comment]) {
     if (
       symbol != null &&
