@@ -114,3 +114,32 @@ test('invalid assignments, dangling styles and rule limits leave the prior workb
   await assert.rejects(w.xlsx.load(zipSync(parts)), { code: 'DATA' });
   assert.equal(w.getWorksheet(), s);
 });
+
+test('automatic priorities stay in range and skip explicit numbers at the XLSX ceiling', async () => {
+  const max = 2147483647;
+  for (const [highest, expected] of [
+    [max, [2, 4]],
+    [max - 1, [2, 4]],
+    [max - 2, [max - 1, max]],
+  ]) {
+    const book = new Workbook();
+    const sheet = book.addWorksheet();
+    const rule = (priority) => ({ type: 'expression', formulae: ['TRUE'], priority });
+    sheet.addConditionalFormatting({ ref: 'A1', rules: [rule(1), rule(), rule(highest)] });
+    sheet.addConditionalFormatting({ ref: 'B2', rules: [rule(), rule(3)] });
+    const bytes = await book.xlsx.writeBuffer();
+    const xml = strFromU8(unzipSync(bytes)['xl/worksheets/sheet1.xml']);
+    const priorities = [1, expected[0], highest, expected[1], 3];
+    assert.deepEqual(
+      [...xml.matchAll(/priority="(\d+)"/g)].map((m) => Number(m[1])),
+      priorities,
+    );
+    const copy = (await new Workbook().xlsx.load(bytes)).getWorksheet();
+    assert.deepEqual(
+      copy.conditionalFormattings.flatMap((group) => group.rules.map((r) => r.priority)),
+      priorities,
+    );
+    assert.equal(sheet.conditionalFormattings[0].rules[1].priority, undefined);
+    assert.equal(sheet.conditionalFormattings[1].rules[0].priority, undefined);
+  }
+});

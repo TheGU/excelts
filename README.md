@@ -170,7 +170,8 @@ sheet.getCell('D2').value = { text: 'Project', hyperlink: 'https://github.com/Th
 - Explicit hyperlinks accept HTTP, HTTPS, mailto and workbook cell, range or defined name targets such as `#'Sales 2025'!A1` and `#Item.Price`. Names can be defined later. Verify the destination exists before distributing a report. Use two apostrophes for a literal apostrophe in a quoted sheet name. A plain string never creates a formula or a hyperlink.
 - `insertRow`, `insertRows`, `duplicateRow`, `spliceRows`, `spliceColumns` and `row.splice` use one-based positions. Use `i` to inherit the preceding row's style or `o` to copy the original row's style on insertion. Append `+` to include formatted blanks. `duplicateRow(2, 1, true)` inserts one copy of row 2. A merge ending there produces separate cells in the copy. Review [reference movement and restrictions](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#grid-editing) before editing.
 - On a data bar, `color` sets the standard fill. Set `negativeBarColorSameAsPositive: false` and `negativeFillColor: { argb: 'FFCC0000' }` to distinguish negative values. Custom icon sets take an `icons` array with one entry per threshold. Use `{ iconSet: 'NoIcons' }` to hide a position.
-- Use `sheet.addConditionalFormatting({ref: 'C2:C100', rules: [{type: 'cellIs', operator: 'lessThan', formulae: [0], style: {font: {color: {argb: 'FFCC0000'}}}}]})` to highlight negative values. See [supported rules](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#conditional-formatting).
+- Set `sheet.properties.outlineProperties = {summaryBelow: false, summaryRight: false}` for summaries above rows and to the left of columns. Each flag defaults to true when omitted in JavaScript. Grouped blank rows survive export.
+- Use `sheet.addConditionalFormatting({ref: 'C2:C100', rules: [{type: 'cellIs', operator: 'lessThan', formulae: [0], style: {font: {color: {argb: 'FFCC0000'}}}}]})` to highlight negative values. Omitted priorities follow explicit ones unless they would exceed 2147483647. In that case they take the lowest unused positive numbers and may run first. See [supported rules](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#conditional-formatting).
 - Use `await sheet.protect(password, {sort: true})` to restrict editing and `sheet.unprotect()` to remove the restriction. Passwords require Web Crypto. [Worksheet protection](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#worksheet-protection) leaves the file readable.
 - Use `new Anchor()` for the origin or `new Anchor({ col: 1.5, row: 2.25 })` for a fixed position using default cell sizes. Pass the sheet first to use its column widths and row heights.
 - A worksheet can display one background. If you call `addBackgroundImage` more than once, the document getter returns the first ID and the exported file uses the last image. The streaming writer returns the latest ID.
@@ -254,6 +255,7 @@ node test/compare.mjs "$reference"
 node test/compare-xlsx-examples.mjs "$reference"
 node test/compare-page-examples.mjs "$reference"
 node test/compare-view-examples.mjs "$reference"
+node test/compare-outline-examples.mjs "$reference"
 node test/compare-decoration-examples.mjs "$reference"
 node test/compare-style-examples.mjs "$reference"
 node test/compare-table-examples.mjs "$reference"

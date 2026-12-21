@@ -1,5 +1,6 @@
 import { VisualWriter, VisualReader } from './visual-rules.js';
 import {
+  MAX_RULE_PRIORITY,
   textConditions,
   type ConditionalFormattingOptions,
   type ConditionalFormattingRule,
@@ -74,20 +75,42 @@ function ruleXml(
   return `<cfRule ${attrs.join(' ')}>${body}</cfRule>`;
 }
 
+function automaticPriority(groups: readonly ConditionalFormattingOptions[]) {
+  let next = 1;
+  let missing = 0;
+  for (const { rules } of groups) {
+    for (const { priority } of rules) {
+      if (priority === undefined) missing++;
+      else next = Math.max(next, priority + 1);
+    }
+  }
+  if (next + missing - 1 <= MAX_RULE_PRIORITY) return () => next++;
+
+  // When explicit priorities reach the XML limit, use the available gaps in
+  // sheet order. Keep every explicit value and the ordering of implicit rules.
+  const used = new Set<number>();
+  for (const { rules } of groups)
+    for (const { priority } of rules) if (priority !== undefined) used.add(priority);
+  next = 1;
+  return () => {
+    while (used.has(next)) next++;
+    if (next > MAX_RULE_PRIORITY) throw new RangeError('No conditional priority available');
+    return next++;
+  };
+}
+
 export function conditionalXml(
   groups: readonly ConditionalFormattingOptions[],
   styles: Styles,
   sheetId: number,
 ): { standard: string; extensions: string } {
   const visual = new VisualWriter(sheetId);
-  let next = 1;
-  for (const group of groups)
-    for (const rule of group.rules) if (rule.priority) next = Math.max(next, rule.priority + 1);
+  const nextPriority = automaticPriority(groups);
   const standard = groups
     .map(({ ref, rules }) => {
       const anchor = Range.parse(ref.split(' ')[0]!).tl;
       const body = rules
-        .map((rule) => ruleXml(rule, anchor, rule.priority ?? next++, styles, visual, ref))
+        .map((rule) => ruleXml(rule, anchor, rule.priority ?? nextPriority(), styles, visual, ref))
         .join('');
       return body ? `<conditionalFormatting sqref="${ref}">${body}</conditionalFormatting>` : '';
     })

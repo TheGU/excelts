@@ -158,3 +158,38 @@ test('undefined resets row and column outline levels without accepting invalid n
   assert.equal(copy.getRow(1).outlineLevel, 0);
   assert.equal(copy.getColumn(1).outlineLevel, 0);
 });
+
+test('partial outline settings use spreadsheet defaults and validation leaves the caller unchanged', async () => {
+  for (const settings of [{ summaryRight: false }, { summaryBelow: false }, {}]) {
+    const book = new Workbook();
+    const sheet = book.addWorksheet('Grid');
+    const before = { ...settings };
+    sheet.properties.outlineProperties = settings;
+    const copy = (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
+    assert.deepEqual(copy.properties.outlineProperties, {
+      summaryBelow: true,
+      summaryRight: true,
+      ...before,
+    });
+    assert.deepEqual(settings, before);
+  }
+});
+
+test('invalid outline flags fail before creating a sheet or writing invalid XML', async () => {
+  const book = new Workbook();
+  const source = { summaryBelow: false, summaryRight: true };
+  const sheet = book.addWorksheet('Valid', { properties: { outlineProperties: source } });
+  source.summaryRight = false;
+  assert.equal(sheet.properties.outlineProperties.summaryRight, true);
+  for (const bad of [null, false, [], { summaryRight: 'false' }, { summaryBelow: 2 }]) {
+    assert.throws(
+      () => book.addWorksheet('Invalid', { properties: { outlineProperties: bad } }),
+      TypeError,
+    );
+    assert.equal(book.worksheets.length, 1);
+    sheet.properties.outlineProperties = bad;
+    await assert.rejects(book.xlsx.writeBuffer(), TypeError);
+  }
+  sheet.properties.outlineProperties = source;
+  assert.ok((await book.xlsx.writeBuffer()).length);
+});

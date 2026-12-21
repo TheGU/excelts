@@ -3,6 +3,8 @@ import { Range } from './range.js';
 import { copyStyle, type Style } from './style.js';
 import { checkText } from './value.js';
 
+export const MAX_RULE_PRIORITY = 2147483647;
+
 const comparisons = [
   'equal',
   'notEqual',
@@ -87,7 +89,7 @@ function checkedRule(rule: ConditionalFormattingRule): ConditionalFormattingRule
   const { priority, style, stopIfTrue } = rule;
   if (
     priority !== undefined &&
-    (!Number.isSafeInteger(priority) || priority < 1 || priority > 2147483647)
+    (!Number.isSafeInteger(priority) || priority < 1 || priority > MAX_RULE_PRIORITY)
   )
     throw new RangeError('Invalid conditional priority');
   if (stopIfTrue !== undefined && typeof stopIfTrue !== 'boolean')

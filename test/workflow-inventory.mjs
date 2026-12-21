@@ -113,8 +113,8 @@ track(
 );
 track(
   'Outline Levels',
-  'columns column-operations merged-traversal',
-  'Style inheritance and outline edge cases.',
+  'compare-outline-examples.mjs consumers/outlines.mts',
+  'ExcelJS drops grouped blank rows and can miss late settings while streaming.',
 );
 track(
   'Rows|Add Rows',
@@ -200,7 +200,12 @@ track(
   'ExcelJS can reuse one index for distinct rich strings while streaming.',
 );
 track(
-  'Conditional Formatting|Expression|Cell Is|Top 10|Above Average|Contains Text',
+  'Conditional Formatting|Expression',
+  'compare-outline-examples.mjs consumers/outlines.mts',
+  'ExcelJS can assign duplicate priorities. Check desktop rendering.',
+);
+track(
+  'Cell Is|Top 10|Above Average|Contains Text',
   'conditional-formatting',
   'Additional rule combinations and unsupported extensions.',
 );

@@ -67,6 +67,16 @@ editable.getCell('H1').fill={type:'pattern',pattern:'solid',fgColor:{argb:'F0808
 editable.getCell('H1').protection={locked:false,hidden:true};
 editable.getCell('H1').border={diagonal:{up:true,down:true,style:'thick',color:{argb:'FF0000'}}};
 editable.getCell('H2').value={richText:[{text:'This is '},{text:'italic',font:{italic:true}}]};
+const grouped=cellsBook.addWorksheet('Groups');
+grouped.properties.outlineProperties={summaryRight:false};
+grouped.getColumn(3).outlineLevel=1;
+grouped.properties.outlineLevelCol=2;
+grouped.getRow(3).outlineLevel=1;
+grouped.properties.outlineLevelRow=1;
+grouped.addConditionalFormatting({ref:'A1:E7',rules:[
+  {type:'expression',formulae:['TRUE'],priority:2147483647},
+  {type:'expression',formulae:['MOD(ROW()+COLUMN(),2)=0']}
+]});
 const cellsCopy=await new Workbook().xlsx.load(await cellsBook.xlsx.writeBuffer());
 assert.equal(cellsCopy.getWorksheet().getCell('A4').font.size,12);
 assert.deepEqual(cellsCopy.getWorksheet().getCell('B1').note,noted.note);
@@ -77,6 +87,11 @@ assert.equal(coral.fill.fgColor.argb,'FFF08080');
 assert.equal(coral.border.diagonal.color.argb,'FFFF0000');
 assert.deepEqual(coral.protection,{locked:false,hidden:true});
 assert.equal(cellsCopy.getWorksheet().getCell('H2').text,'This is italic');
+const groupCopy=cellsCopy.getWorksheet('Groups');
+assert.deepEqual(groupCopy.properties.outlineProperties,{summaryBelow:true,summaryRight:false});
+assert.equal(groupCopy.getColumn(3).collapsed,false);
+assert.equal(groupCopy.getRow(3).collapsed,true);
+assert.deepEqual(groupCopy.conditionalFormattings[0].rules.map(rule=>rule.priority),[2147483647,1]);
 const rowsBook=new Workbook();
 const inheritedSheet=rowsBook.addWorksheet('Batch');
 inheritedSheet.addRow([1,,,4]).font={bold:true};
@@ -442,6 +457,11 @@ assert.equal(tableSheet.getCell('F7').numFmt,'0.00%');
 assert.equal(tableSheet.getCell('F7').font.name,'Heading');
 tableSheet.getCell('H1').fill={type:'pattern',pattern:'solid',fgColor:{argb:'F08080'}};
 assert.equal(tableSheet.getCell('H1').fill.fgColor.argb,'FFF08080');
+tableSheet.getColumn(3).outlineLevel=1;
+tableSheet.properties.outlineLevelCol=1;
+assert.equal(tableSheet.getColumn(3).collapsed,true);
+tableSheet.properties.outlineLevelCol=2;
+assert.equal(tableSheet.getColumn(3).collapsed,false);
 const mergedSource=new browser.ExcelTS.Workbook().addWorksheet();
 mergedSource.mergeCells('B1:D2');
 mergedSource.getCell('D2').style.font={italic:true};

@@ -198,6 +198,12 @@ with TemporaryDirectory() as directory:
             });
             addDecorationExamples(decorated);
             await decorated.commit();
+            import { addOutlineExamples } from './test/outline-examples.mjs';
+            addOutlineExamples(windows.addWorksheet('Grouping'));
+            const priorities = windows.addWorksheet('Priorities');
+            const expressionRule = priority => ({type:'expression',formulae:['TRUE'],priority});
+            priorities.addConditionalFormatting({ref:'B2',rules:[expressionRule(2147483647),expressionRule(),expressionRule(1)]});
+            priorities.properties.outlineProperties={summaryRight:false};
             await windows.xlsx.writeFile(process.argv[7] + '.windows.xlsx');
             const mergeBook = new Workbook();
             const mergeSheet = mergeBook.addWorksheet();
@@ -525,6 +531,19 @@ with TemporaryDirectory() as directory:
         assert len(rich["A1"].value) == 8 and rich["A1"].value[-1].font.b
         assert str(rich["A2"].value) == "This is italic" and rich["A2"].value[-1].font.i
         decorated.close()
+    grouped = windows["Grouping"]
+    assert grouped.sheet_properties.outlinePr.summaryBelow is False
+    assert grouped.sheet_properties.outlinePr.summaryRight is False
+    assert grouped.sheet_format.outlineLevelCol == 2 and grouped.sheet_format.outlineLevelRow == 1
+    assert grouped.column_dimensions["C"].outlineLevel == 1 and not grouped.column_dimensions["C"].collapsed
+    assert grouped.row_dimensions[3].outlineLevel == 1 and grouped.row_dimensions[3].collapsed
+    rule = grouped.conditional_formatting["A1:E7"][0]
+    assert rule.priority == 1 and rule.formula == ["MOD(ROW()+COLUMN(),2)=0"]
+    assert rule.dxf.fill.bgColor.rgb == "FF00FF00"
+    limits = windows["Priorities"]
+    assert [r.priority for r in limits.conditional_formatting["B2"]] == [2147483647, 2, 1]
+    assert limits.sheet_properties.outlinePr.summaryBelow is True
+    assert limits.sheet_properties.outlinePr.summaryRight is False
     windows.close()
     copies = load_workbook(str(csv_out) + ".copies.xlsx")
     assert copies.properties.creator == "Unknown" and copies.properties.lastModifiedBy == "Unknown"

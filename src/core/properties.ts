@@ -38,6 +38,15 @@ export function sheetProperties(input: Partial<WorksheetProperties> = {}): Works
   )
     throw new RangeError('Invalid default column width');
   if (!Number.isFinite(dyDescent) || dyDescent < 0) throw new RangeError('Invalid font descent');
+  const settings = properties.outlineProperties;
+  if (settings !== undefined) {
+    if (!settings || typeof settings !== 'object' || Array.isArray(settings))
+      throw new TypeError('Invalid outline settings');
+    const { summaryBelow = true, summaryRight = true } = settings;
+    if (typeof summaryBelow !== 'boolean' || typeof summaryRight !== 'boolean')
+      throw new TypeError('Invalid outline summary flag');
+    properties.outlineProperties = { summaryBelow, summaryRight };
+  }
   if (tabColor) properties.tabColor = copyColor(tabColor);
   return properties;
 }
