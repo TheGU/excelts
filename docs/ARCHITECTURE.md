@@ -58,6 +58,8 @@ When a change affects multiple modules or the public contract, add a short dated
 
 ## Editable dimensions and stored rectangles
 
+Worksheet dimensions count the blank followers of a merge even when the corresponding cells are unallocated. An unused master alone contributes no position. On export, the XML dimension includes the entire merged rectangle. A single-row or single-column range can therefore extend the XML dimension by one position at its start.
+
 Worksheet dimensions return a fresh editable snapshot. Decoding or expanding that object replaces its immutable rectangle. The same bounds checks serve both the public API and the internal model. Merge keys, validations, tables and name registries retain immutable rectangles, so callers cannot change their coverage through a dimensions handle.
 
 ## Streaming output

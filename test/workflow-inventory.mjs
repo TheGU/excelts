@@ -96,7 +96,7 @@ track(
 );
 track(
   'Merged Cells|Splice vs Merge',
-  'merges merge-options grid-editing',
+  'merges merge-options compare-merge-grid.mjs',
   'Edits across merged regions are restricted.',
 );
 track(
@@ -185,7 +185,7 @@ track(
 track(
   'Reading XLSX',
   'compare-ignore-nodes.mjs compare-xlsx-examples.mjs',
-  'Manual row breaks, extension fallbacks and blank merge dimensions.',
+  'Manual row breaks and extension fallbacks.',
 );
 track(
   'Writing XLSX',

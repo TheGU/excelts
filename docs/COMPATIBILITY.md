@@ -141,6 +141,8 @@ Use `zip.compression` with STORE or DEFLATE and `zip.compressionOptions.level` f
 
 ## Editable dimensions
 
+The [merged grid comparison](../test/compare-merge-grid.mjs) covers empty and populated horizontal, vertical, rectangular and single-cell ranges in both transfer directions. A blank C1:D1 merge contributes D1:D1 to the public dimensions. Writing an XLSX preserves C1:D1 in the worksheet XML. ExcelTS also includes cells used only for styles or notes. Counting and traversing unallocated followers still need separate checks.
+
 [Worksheet dimensions](../test/range-api.test.mjs) are detached snapshots. Decode strings, coordinate tuples, location objects or other ranges, expand to an address, rectangle or populated row, and test intersections or containment. An empty extent displays A1 until the first expansion. Ranges with explicit, differing worksheet names do not intersect. ExcelTS quotes embedded apostrophes in sheet names and validates edited coordinates before committing them. The public decode method accepts the declared overloads directly. In ExcelJS 4.4.0 the runtime method expects an argument array for several forms.
 
 ## Cell and row models

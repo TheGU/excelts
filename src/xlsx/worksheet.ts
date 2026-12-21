@@ -88,10 +88,19 @@ function axisAttrs(axis: Axis & { readonly collapsed: boolean }): string {
   );
 }
 
+// Worksheet XML covers the whole merge even when its master is blank.
+function storedDimension(sheet: Worksheet): string {
+  const extent = sheet.dimensions;
+  for (const { top, left, bottom, right } of sheet.mergedRanges) {
+    if (top === bottom || left === right) extent.expand(top, left, bottom, right);
+  }
+  return extent.range;
+}
+
 export function worksheetStart(
   sheet: Worksheet,
   context: ExportContext,
-  dimension = sheet.dimensions.range,
+  dimension = storedDimension(sheet),
 ): string {
   const xml = [declaration, `<worksheet xmlns="${spreadsheet}" xmlns:r="${officeRels}">`];
   const props = sheetProperties(sheet.properties);

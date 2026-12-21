@@ -51,11 +51,17 @@ with TemporaryDirectory() as directory:
             """,
             str(root),
             *SECTIONS,
+            "sheetData",
         ],
         check=True,
     )
 
     assert sections(original) == set(SECTIONS)
+    with ZipFile(root / "ignore-sheetData.xlsx") as archive:
+        xml = ET.fromstring(archive.read("xl/worksheets/sheet1.xml"))
+    assert xml.find("x:dimension", NS).attrib["ref"] == "C1:D1"
+    assert xml.find("x:mergeCells/x:mergeCell", NS).attrib["ref"] == "C1:D1"
+    assert xml.find("x:sheetData/x:row/x:c/x:v", NS) is None
     for ignored, output in outputs.items():
         assert sections(output) == set(SECTIONS) - {ignored}, ignored
         with warnings.catch_warnings():

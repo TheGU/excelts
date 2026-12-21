@@ -499,9 +499,12 @@ export class Worksheet {
         right = Math.max(right, cell.col);
       }
     }
+    // The master was considered above. Only followers contribute unconditionally.
+    // In a single-column or single-row merge they start past the master.
     for (const range of this.#merges.keys()) {
-      top = Math.min(top, range.top);
-      left = Math.min(left, range.left);
+      if (range.count === 1) continue;
+      top = Math.min(top, range.top + Number(range.left === range.right));
+      left = Math.min(left, range.left + Number(range.top === range.bottom));
       bottom = Math.max(bottom, range.bottom);
       right = Math.max(right, range.right);
     }

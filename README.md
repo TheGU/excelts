@@ -239,6 +239,7 @@ npm run verify:local
 node test/compare.mjs "$reference"
 node test/compare-xlsx-examples.mjs "$reference"
 node test/compare-ignore-nodes.mjs "$reference"
+node test/compare-merge-grid.mjs "$reference"
 node test/compare-stream-reader.mjs "$reference"
 node test/compare-reader-events.mjs "$reference"
 node test/compare-csv-encoding.mjs "$reference"

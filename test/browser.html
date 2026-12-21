@@ -239,6 +239,10 @@
     if (extent.range !== 'B2:E6') throw new Error('Range');
     const mergeBook = new ExcelTS.Workbook();
     const mergeSheet = mergeBook.addWorksheet();
+    mergeSheet.mergeCells('C2:D2');
+    if (mergeSheet.dimensions.range !== 'D2:D2' || mergeSheet.findCell('D2'))
+      throw new Error('Blank merge extent');
+    mergeSheet.unMergeCells('C2');
     mergeSheet.getCell('A1').value = 'x';
     mergeSheet.mergeCells('A1:B2');
     if (new TextDecoder().decode(await mergeBook.csv.writeBuffer()) !== 'x,x\nx,x')

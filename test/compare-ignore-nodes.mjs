@@ -74,13 +74,7 @@ function expectations(ignored, upstream) {
   }
   const values = Object.fromEntries([...documented].map((name) => [name, !absent.has(name)]));
   values.dimension =
-    ignored === 'sheetData'
-      ? upstream
-        ? 'D1:D1'
-        : 'C1:D1'
-      : ignored === 'mergeCells'
-        ? 'A1:C6'
-        : 'A1:D6';
+    ignored === 'sheetData' ? 'D1:D1' : ignored === 'mergeCells' ? 'A1:C6' : 'A1:D6';
   // Writers regenerate mandatory containers, default formatting and extension fallbacks.
   absent.delete('sheetData');
   absent.delete('sheetFormatPr');
