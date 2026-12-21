@@ -158,6 +158,19 @@
       tl: new ExcelTS.Anchor({ col: 6, row: 0 }),
       br: new ExcelTS.Anchor({ col: 8, row: 3 }),
     });
+    class PictureLink {
+      get hyperlink() {
+        return 'https://example.org/report';
+      }
+      get tooltip() {
+        return 'Report';
+      }
+    }
+    sheet.addImage(imageId, {
+      tl: { col: 1.5, row: 1.5 },
+      ext: { width: 500, height: 200 },
+      hyperlinks: new PictureLink(),
+    });
     await sheet.protect('Synthetic', { spinCount: 5, sort: true });
     const parts = new Map();
     const sink = {
@@ -234,6 +247,14 @@
       throw new Error('Exported background');
     if (loaded.getImages()[0].range.br.col !== 8 || copy.getImage(0).buffer.length !== 68)
       throw new Error('Picture');
+    const picture = loaded.getImages()[1].range;
+    if (
+      picture.hyperlinks.hyperlink !== 'https://example.org/report' ||
+      picture.hyperlinks.tooltip !== 'Report' ||
+      picture.ext.width !== 500 ||
+      picture.tl.col !== 1.5
+    )
+      throw new Error('Picture link');
     if (loaded.getCell('D1').hyperlink !== "#'Browser'!A2") throw new Error('Internal hyperlink');
     if (
       loaded.getCell('D2').hyperlink !== '#Sale.Amount' ||
@@ -281,7 +302,7 @@
     const modeled = new ExcelTS.Workbook();
     modeled.model = copy.model;
     if (
-      modeled.getWorksheet().getImages().length !== 1 ||
+      modeled.getWorksheet().getImages().length !== 2 ||
       modeled.getWorksheet().getTable('Items').name !== 'Items'
     )
       throw new Error('Workbook model');

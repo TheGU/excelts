@@ -344,6 +344,11 @@ const mediaId=writer.addImage({extension:'png',base64:'iVBORw0KGgoAAAANSUhEUgAAA
 const finalId=writer.addImage({extension:'gif',base64:'R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='});
 await writer.addMedia();
 const log=writer.addWorksheet('Records');
+class PictureLink {
+  get hyperlink(){return 'https://example.org/report'}
+  get tooltip(){return 'Report'}
+}
+log.addImage(mediaId,{tl:{col:1.5,row:1.5},ext:{width:500,height:200},hyperlinks:new PictureLink()});
 log.addBackgroundImage(mediaId);
 log.addBackgroundImage(finalId);
 assert.equal(log.getBackgroundImageId(),finalId);
@@ -367,6 +372,10 @@ assert.equal(written.modified.toISOString(),'2024-01-01T00:00:00.000Z');
 assert.deepEqual(written.getWorksheet().getCell('A1').fill,pathFill);
 assert.equal(written.getImage(written.getWorksheet().getBackgroundImageId()).extension,'gif');
 assert.equal(written.getImage(0).buffer.length,68);
+const picture=written.getWorksheet().getImages()[0].range;
+assert.deepEqual(picture.hyperlinks,{hyperlink:'https://example.org/report',tooltip:'Report'});
+assert.deepEqual(picture.ext,{width:500,height:200});
+assert.equal(picture.tl.nativeColOff,320000);
 written.getWorksheet().getCell('C1').value={text:'Jump',hyperlink:"#'Records'!B900"};
 const jump=await new Workbook().xlsx.load(await written.xlsx.writeBuffer());
 assert.equal(jump.getWorksheet().getCell('C1').hyperlink,"#'Records'!B900");
@@ -426,6 +435,8 @@ book.getWorksheet().getCell('A1').note.editAs='oneCells';
 book.getWorksheet().getCell('A1').alignment={textRotation:-45};
 book.getWorksheet().addConditionalFormatting({ref:'A1:B2',rules:[{type:'expression',formulae:['A1>0'],style:{font:{bold:true}}}]});
 assert.deepEqual([...(await book.xlsx.writeBuffer()).slice(0,4)], [80,75,3,4]);
+const gif=book.addImage({extension:'gif',base64:'R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='});
+book.getWorksheet().addImage(gif,{tl:{col:1.5,row:1.5},br:{col:3.5,row:5.5},hyperlinks:{get hyperlink(){return 'https://example.org/report'}}});
 await book.getWorksheet().protect('Synthetic',{spinCount:5});
 await book.xlsx.load(await book.xlsx.writeBuffer());
 assert.deepEqual({...book.views[0]},{x:0,y:0,width:12000,height:24000,visibility:'visible',activeTab:0});
@@ -434,6 +445,8 @@ assert.equal(book.getWorksheet().views[0].zoomScaleNormal,100);
 assert.equal(book.getWorksheet().views[0].activeCell,'A1');
 assert.equal(book.getWorksheet().autoFilter,'A1:C1');
 assert.equal(book.getWorksheet().sheetProtection.spinCount,5);
+assert.equal(book.getWorksheet().getImages()[0].range.hyperlinks.hyperlink,'https://example.org/report');
+assert.equal(book.getWorksheet().getImages()[0].range.br.row,5.5);
 assert.equal(book.creator,'Unknown');
 assert.equal(book.getWorksheet().getCell('A1').value, 'browser');
 assert.equal(book.getWorksheet().conditionalFormattings[0].rules[0].style.font.bold,true);

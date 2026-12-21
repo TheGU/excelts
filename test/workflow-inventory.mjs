@@ -222,8 +222,8 @@ track(
 track('Time Period', 'time-period', 'Locale and time-zone boundary cases.');
 track(
   'Images|Add Image to Workbook|Add image background to worksheet|Add image over a range|Add image to a cell|Add image with hyperlinks',
-  'images anchor image-readback.py',
-  'Absolute anchors, effects, crops and external image sources.',
+  'compare-image-examples.mjs consumers/images.mts',
+  'Standalone absolute anchors, effects, cropping and linked images.',
 );
 track(
   'Sheet Protection|Sheet Protection Options',

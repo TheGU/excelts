@@ -1,7 +1,7 @@
 import { Anchor, type IAnchor } from './anchor.js';
 import { Range } from './range.js';
 import type { Worksheet } from './worksheet.js';
-import { checkText, snapshotValue } from './value.js';
+import { checkHyperlink, checkText } from './value.js';
 import { MAX_COLUMNS, MAX_ROWS } from './address.js';
 
 export interface Image {
@@ -80,6 +80,11 @@ export function imageSnapshot({ extension, filename, base64, buffer }: Image): I
   return Object.freeze({ extension, buffer: new Uint8Array(buffer) });
 }
 
+function imageLink({ hyperlink, tooltip }: ImageHyperlinkValue): ImageHyperlinkValue {
+  checkHyperlink(hyperlink, tooltip);
+  return Object.freeze(tooltip === undefined ? { hyperlink } : { hyperlink, tooltip });
+}
+
 export function placement(
   sheet: Worksheet,
   imageId: number,
@@ -92,19 +97,13 @@ export function placement(
   const { editAs = 'oneCell', hyperlinks } = input;
   if (!['oneCell', 'twoCell', 'absolute'].includes(editAs))
     throw new RangeError('Invalid image positioning mode');
-  if (hyperlinks)
-    snapshotValue({
-      text: '',
-      hyperlink: hyperlinks.hyperlink,
-      ...(hyperlinks.tooltip !== undefined && { tooltip: hyperlinks.tooltip }),
-    });
   const tl = new Anchor(sheet, input.tl);
   if (tl.col >= MAX_COLUMNS || tl.row >= MAX_ROWS)
     throw new RangeError('Image starts outside sheet');
   const common = {
     tl,
     editAs,
-    ...(hyperlinks && { hyperlinks: Object.freeze({ ...hyperlinks }) }),
+    ...(hyperlinks !== undefined && { hyperlinks: imageLink(hyperlinks) }),
   };
   if ('br' in input) {
     const br = new Anchor(sheet, input.br);

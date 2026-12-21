@@ -76,6 +76,14 @@ export function checkText(value: string): void {
   if (!value.isWellFormed()) throw new TypeError('Cell text contains an unpaired surrogate');
 }
 
+export function checkHyperlink(hyperlink: string, tooltip?: string): void {
+  checkText(hyperlink);
+  if (tooltip !== undefined) checkText(tooltip);
+  if (hyperlink.startsWith('#')) internalLink(hyperlink);
+  else if (!/^(?:https?:\/\/|mailto:)[^\s\p{Cc}]+$/iu.test(hyperlink) || !URL.canParse(hyperlink))
+    throw new TypeError('Expected an HTTP, HTTPS or mailto link');
+}
+
 function scalar(value: Scalar): Scalar {
   if (value instanceof Date) {
     const year = value.getUTCFullYear();
@@ -138,11 +146,7 @@ export function snapshotValue(value: CellValue): StoredCellValue {
   if ('hyperlink' in value && Object.hasOwn(value, 'hyperlink') && !('formula' in value)) {
     const { text, hyperlink, tooltip } = value;
     checkText(text);
-    checkText(hyperlink);
-    if (tooltip !== undefined) checkText(tooltip);
-    if (hyperlink.startsWith('#')) internalLink(hyperlink);
-    else if (!/^(?:https?:\/\/|mailto:)[^\s\p{Cc}]+$/iu.test(hyperlink) || !URL.canParse(hyperlink))
-      throw new TypeError('Expected an HTTP, HTTPS or mailto link');
+    checkHyperlink(hyperlink, tooltip);
     return Object.freeze(
       tooltip === undefined ? { text, hyperlink } : { text, hyperlink, tooltip },
     );

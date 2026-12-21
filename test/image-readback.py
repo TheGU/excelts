@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 from xml.etree import ElementTree
 from zipfile import ZipFile
 
+from PIL import Image as PillowImage
 from openpyxl import Workbook, load_workbook
 from openpyxl.drawing.image import Image
 
@@ -29,7 +30,43 @@ def check_background(path):
         assert archive.read("xl/media/image2.gif") == gif
 
 
+def check_examples(path, background):
+    book = load_workbook(path)
+    pictures = book["Pictures"]._images
+    assert len(pictures) == 5 and all(image._data() == png for image in pictures)
+    ranges = sorted((p.anchor for p in pictures if hasattr(p.anchor, "to")),
+                    key=lambda a: (a._from.col, a._from.colOff))
+    exact, whole, half = ranges
+    assert exact._from.colOff == 72000 and exact._from.rowOff == 72000
+    assert exact.to.colOff == 64670 and exact.to.rowOff == 71999
+    assert (whole._from.col, whole._from.row, whole.to.col, whole.to.row) == (1, 1, 4, 6)
+    assert half._from.colOff == half.to.colOff == 320000
+    assert half._from.rowOff == half.to.rowOff == 90000
+    assert all(anchor.editAs == "oneCell" for anchor in ranges)
+    fixed = [p.anchor for p in pictures if hasattr(p.anchor, "ext")]
+    assert len(fixed) == 2
+    assert all((a.ext.cx, a.ext.cy) == (500 * 9525, 200 * 9525) for a in fixed)
+    book.close()
+    with ZipFile(path) as archive:
+        data = archive.read("xl/media/image1.jpeg")
+        assert data == background.read_bytes()
+        with PillowImage.open(BytesIO(data)) as photo:
+            assert photo.format == "JPEG" and photo.size == (1, 1)
+            photo.load()
+        drawing = ElementTree.fromstring(archive.read("xl/drawings/drawing1.xml"))
+        link, = drawing.findall(".//{*}hlinkClick")
+        target = "http://www.somewhere.com"
+        assert link.get("tooltip") == target
+        rels = ElementTree.fromstring(archive.read("xl/drawings/_rels/drawing1.xml.rels"))
+        rel_id = link.get("{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id")
+        rel, = [r for r in rels if r.get("Id") == rel_id]
+        assert rel.get("TargetMode") == "External" and rel.get("Target") == target
+
+
 with TemporaryDirectory() as directory:
+    background = Path(directory, "background.jpg")
+    examples = Path(directory, "images.xlsx")
+    streaming_examples = Path(directory, "stream-images.xlsx")
     original = Path(directory, "source.xlsx")
     edited = Path(directory, "edited.xlsx")
     streamed = Path(directory, "streamed.xlsx")
@@ -76,8 +113,19 @@ with TemporaryDirectory() as directory:
           'addSharedStrings','addDrawings','addTables','addThemes','addStyles',
           'addMedia','addApp','addCore','addWorkbook']) await book.xlsx[method](sink,model);
         await writeFile(process.argv[4],zipSync(entries));
-        """, str(original), str(edited), str(streamed), str(assembled), gif_source
+        import { jpeg, addImageExamples } from './test/image-examples.mjs';
+        await writeFile(process.argv[6], jpeg);
+        const pictures = new Workbook();
+        addImageExamples(pictures, process.argv[6]);
+        await pictures.xlsx.writeFile(process.argv[7]);
+        const imageWriter = new stream.xlsx.WorkbookWriter({filename:process.argv[8]});
+        addImageExamples(imageWriter, process.argv[6]);
+        await imageWriter.commit();
+        """, str(original), str(edited), str(streamed), str(assembled), gif_source,
+        str(background), str(examples), str(streaming_examples)
     ], check=True)
+    for path in (examples, streaming_examples):
+        check_examples(path, background)
     for path in (edited, streamed, assembled):
         check_background(path)
     book = load_workbook(edited)

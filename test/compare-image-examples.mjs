@@ -1,0 +1,117 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { unzipSync } from 'fflate';
+import * as ExcelTS from 'excelts';
+import { jpeg, png, url, addImageExamples } from './image-examples.mjs';
+
+if (!process.argv[2]) throw new Error('Pass the isolated ExcelJS prefix');
+const ref = createRequire(resolve(process.argv[2], 'package.json'));
+assert.equal(ref('exceljs/package.json').version, '4.4.0');
+const ExcelJS = ref('exceljs');
+const target = 'https://example.org/report';
+class ReportLink {
+  get hyperlink() {
+    return target;
+  }
+  get tooltip() {
+    return 'Report';
+  }
+}
+function point(anchor) {
+  return anchor && [anchor.nativeCol, anchor.nativeRow, anchor.nativeColOff, anchor.nativeRowOff];
+}
+function checkPositions(sheet, unwrittenExcelJS = false) {
+  const pictures = sheet.getImages();
+  assert.deepEqual(
+    pictures.map(({ range }) => point(range.tl)),
+    [
+      [1, 1, 0, 0],
+      [1, 1, 320000, 90000],
+      [0, 0, 72000, 72000],
+      [0, 0, 0, 0],
+      [0, 0, 0, 0],
+      [0, 0, 0, 0],
+    ],
+  );
+  assert.deepEqual(
+    pictures.map(({ range }) => point(range.br)),
+    [[4, 6, 0, 0], [3, 5, 320000, 90000], [2, 3, 64670, 71999], undefined, undefined, undefined],
+  );
+  const fixed = { width: 500, height: 200 };
+  assert.deepEqual(
+    pictures.map(({ range }) => range.ext),
+    [undefined, undefined, undefined, fixed, fixed, { width: 1, height: 1 }],
+  );
+  for (const [index, { range }] of pictures.entries()) {
+    assert.equal(range.editAs, unwrittenExcelJS && ![0, 2].includes(index) ? undefined : 'oneCell');
+    assert.equal(
+      range.hyperlinks?.hyperlink,
+      [undefined, undefined, undefined, undefined, url, target][index],
+    );
+    assert.equal(
+      range.hyperlinks?.tooltip,
+      [undefined, undefined, undefined, undefined, url, 'Report'][index],
+    );
+  }
+}
+function checkCopy(book) {
+  const sheet = book.getWorksheet('Pictures');
+  checkPositions(sheet);
+  // ExcelJS numbers images in package encounter order. Resolve each relationship
+  // through the loaded workbook, since its IDs can differ from the original IDs.
+  const background = sheet.getBackgroundImageId();
+  assert.equal(typeof background, 'number');
+  assert.deepEqual(Buffer.from(book.getImage(background).buffer), jpeg);
+  const ids = sheet.getImages().map(({ imageId }) => imageId);
+  const [bytes, , data] = ids;
+  assert.deepEqual(ids, [bytes, bytes, data, data, data, bytes]);
+  assert.equal(new Set([background, bytes, data]).size, 3);
+  for (const id of [bytes, data]) {
+    assert.equal(typeof id, 'number');
+    assert.deepEqual(Buffer.from(book.getImage(id).buffer), png);
+  }
+}
+const dir = await mkdtemp(join(tmpdir(), 'excelts-pictures-'));
+try {
+  const filename = join(dir, 'background.jpg');
+  await writeFile(filename, jpeg);
+  for (const [lib, streaming] of [
+    [ExcelJS, false],
+    [ExcelTS, false],
+    [ExcelTS, true],
+  ]) {
+    const book = streaming ? new lib.stream.xlsx.WorkbookWriter() : new lib.Workbook();
+    const sheet = addImageExamples(book, filename);
+    sheet.addImage(1, {
+      tl: { col: 0, row: 0 },
+      ext: { width: 1, height: 1 },
+      hyperlinks: new ReportLink(),
+    });
+    assert.equal(sheet.getBackgroundImageId(), 0);
+    assert.deepEqual(
+      sheet.getImages().map((p) => p.imageId),
+      [1, 1, 2, 2, 2, 1],
+    );
+    checkPositions(sheet, lib === ExcelJS);
+    if (streaming) await book.commit();
+    const buffer = streaming ? book.stream.read() : await book.xlsx.writeBuffer();
+    const parts = unzipSync(buffer);
+    for (const [path, expected] of [
+      ['image1.jpeg', jpeg],
+      ['image2.png', png],
+      ['image3.png', png],
+    ])
+      assert.deepEqual(Buffer.from(parts['xl/media/' + path]), expected);
+    for (const reader of [ExcelJS, ExcelTS]) {
+      checkCopy(await new reader.Workbook().xlsx.load(buffer));
+    }
+  }
+} finally {
+  await rm(dir, { recursive: true, force: true });
+}
+console.log(
+  'Verified seven image examples, native offsets and getter-based links in six transfers',
+);

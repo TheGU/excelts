@@ -186,3 +186,60 @@ test('ordered backgrounds survive model transfer and only the latest one is expo
   assert.equal(sheet.getBackgroundImageId(), undefined);
   assert.deepEqual(sheet.getImages(), []);
 });
+
+test('getter-backed image links retain the validated target and tooltip through XLSX', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  const id = book.addImage({ extension: 'png', buffer: png() });
+  class Link {
+    get hyperlink() {
+      return 'https://example.org/?a=1&b=2';
+    }
+    get tooltip() {
+      return 'See <details>';
+    }
+  }
+  sheet.addImage(id, {
+    tl: { col: 0, row: 0 },
+    ext: { width: 500, height: 200 },
+    hyperlinks: new Link(),
+  });
+  const expected = { hyperlink: 'https://example.org/?a=1&b=2', tooltip: 'See <details>' };
+  assert.deepEqual(sheet.getImages()[0].range.hyperlinks, expected);
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.deepEqual(copy.getWorksheet().getImages()[0].range.hyperlinks, expected);
+});
+
+test('image links snapshot each supported field once and ignore unrelated properties', () => {
+  const book = new Workbook(),
+    sheet = book.addWorksheet();
+  const id = book.addImage({ extension: 'png', buffer: png() });
+  let links = 0,
+    tips = 0;
+  const hyperlinks = {
+    get hyperlink() {
+      return 'https://example.org/' + ++links;
+    },
+    get tooltip() {
+      return 'Tip ' + ++tips;
+    },
+    get metadata() {
+      throw new Error('Unrelated property');
+    },
+  };
+  const rect = { tl: { col: 0, row: 0 }, br: { col: 1, row: 1 } };
+  sheet.addImage(id, { ...rect, hyperlinks });
+  const stored = sheet.getImages()[0].range.hyperlinks;
+  assert.deepEqual(stored, { hyperlink: 'https://example.org/1', tooltip: 'Tip 1' });
+  assert.ok(Object.isFrozen(stored));
+  assert.deepEqual([links, tips], [1, 1]);
+  assert.throws(
+    () =>
+      sheet.addImage(id, {
+        ...rect,
+        hyperlinks: { hyperlink: 'https://example.org/', tooltip: 3 },
+      }),
+    TypeError,
+  );
+  assert.equal(sheet.getImages().length, 1);
+});

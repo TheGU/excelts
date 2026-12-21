@@ -1,0 +1,55 @@
+import * as Excel from 'exceljs';
+
+// The upstream declaration requires Anchor instances for two-cell bounds.
+// The runtime comparison also exercises the plain points from the README.
+declare const fs: { readFileSync(path: string): Excel.Buffer };
+declare function makeAnchor(position: { col: number; row: number }): Excel.Anchor;
+
+const workbook: Excel.Workbook = new Excel.Workbook();
+const worksheet: Excel.Worksheet = workbook.addWorksheet('Images');
+
+// Add images by filename, buffer, and data URI.
+const imageId1: number = workbook.addImage({ filename: 'path/to/image.jpg', extension: 'jpeg' });
+const imageId2: number = workbook.addImage({
+  buffer: fs.readFileSync('path/to/image.png'),
+  extension: 'png',
+});
+const myBase64Image = 'data:image/png;base64,iVBORw0KG...';
+const imageId3: number = workbook.addImage({ base64: myBase64Image, extension: 'png' });
+
+// Set an image as the worksheet background.
+worksheet.addBackgroundImage(imageId1);
+
+// Cover a cell range.
+worksheet.addImage(imageId2, 'B2:D6');
+
+// Cover part of a range using fractional, zero-based cell positions.
+worksheet.addImage(imageId2, {
+  tl: makeAnchor({ col: 1.5, row: 1.5 }),
+  br: makeAnchor({ col: 3.5, row: 5.5 }),
+});
+
+// Set how the image is anchored to the cells.
+worksheet.addImage(imageId2, {
+  tl: makeAnchor({ col: 0.1125, row: 0.4 }),
+  br: makeAnchor({ col: 2.101046875, row: 3.4 }),
+  editAs: 'oneCell',
+});
+
+// Set a fixed image extent in pixels.
+worksheet.addImage(imageId2, {
+  tl: { col: 0, row: 0 },
+  ext: { width: 500, height: 200 },
+});
+
+// Attach a hyperlink and tooltip to the image.
+worksheet.addImage(imageId3, {
+  tl: { col: 0, row: 0 },
+  ext: { width: 500, height: 200 },
+  hyperlinks: {
+    hyperlink: 'http://www.somewhere.com',
+    tooltip: 'http://www.somewhere.com',
+  },
+});
+
+void [imageId1, imageId2, imageId3];
