@@ -326,6 +326,15 @@
     editable.getRow(7).style.font = { vertAlign: 'superscript' };
     editable.getColumn(6).style.alignment = { textRotation: -45 };
     editable.getCell('F7').value = 2;
+    editable.getCell('H1').fill = {
+      type: 'pattern',
+      pattern: 'solid',
+      fgColor: { argb: 'F08080' },
+    };
+    editable.getCell('H1').protection = { locked: false, hidden: true };
+    editable.getCell('H2').value = {
+      richText: [{ text: 'This is ' }, { text: 'italic', font: { italic: true } }],
+    };
     const cellsCopy = await new ExcelTS.Workbook().xlsx.load(await cellsBook.xlsx.writeBuffer());
     if (cellsCopy.getWorksheet().getCell('A4').font.size !== 12) throw new Error('Edited font');
     const combined = cellsCopy.getWorksheet().getCell('F7');
@@ -335,6 +344,13 @@
       combined.alignment.textRotation !== -45
     )
       throw new Error('Inherited styles');
+    const coral = cellsCopy.getWorksheet().getCell('H1');
+    if (
+      coral.fill.fgColor.argb !== 'FFF08080' ||
+      coral.protection.locked ||
+      cellsCopy.getWorksheet().getCell('H2').text !== 'This is italic'
+    )
+      throw new Error('Coral fill and rich text');
     const noteCopy = cellsCopy.getWorksheet().getCell('B1').note;
     if (
       noteCopy.texts[0].text !== 'Reviewed' ||

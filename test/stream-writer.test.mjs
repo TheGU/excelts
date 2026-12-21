@@ -332,3 +332,19 @@ test('stream iteration can populate a pending gap and commit each visited row on
   const restored = await new Workbook().xlsx.load(writer.stream.read());
   assert.equal(restored.getWorksheet().getCell('A3').value, 'middle');
 });
+
+test('streaming shared strings distinguish rich runs with different text or formatting', async () => {
+  const writer = Writer({ useSharedStrings: true, useStyles: true });
+  const sheet = writer.addWorksheet('Runs');
+  const text = (word, font) => ({ richText: [{ text: 'This is ' }, { text: word, font }] });
+  const first = text('italic', { italic: true });
+  const values = [first, text('bold', { bold: true }), text('italic', { bold: true }), first];
+  for (const value of values) sheet.addRow([value]).commit();
+  await writer.commit();
+  const bytes = writer.stream.read();
+  const files = unzipSync(bytes);
+  const shared = strFromU8(files['xl/sharedStrings.xml']);
+  assert.equal(shared.match(/<si>/g).length, 3);
+  const copy = (await new Workbook().xlsx.load(bytes)).getWorksheet();
+  values.forEach((value, i) => assert.deepEqual(copy.getCell(i + 1, 1).value, value));
+});

@@ -18,7 +18,7 @@ export function readColor(node: XmlNode | undefined): Color | undefined {
   const { rgb, theme, indexed, auto, tint } = node.attrs;
   if ([rgb, theme, indexed, auto].every((v) => v === undefined)) return undefined;
   return copyColor({
-    ...(rgb !== undefined && { argb: rgb.length === 6 ? 'FF' + rgb : rgb }),
+    ...(rgb !== undefined && { argb: rgb }),
     ...(theme !== undefined && { theme: Number(theme) }),
     ...(indexed !== undefined && { indexed: Number(indexed) }),
     ...(auto !== undefined && { auto: auto === '1' || auto === 'true' }),

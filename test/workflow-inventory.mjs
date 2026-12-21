@@ -187,16 +187,17 @@ track(
   'compare-style-examples.mjs consumers/styles.mts',
   'Assigned fonts are copied. Application rendering needs checks.',
 );
-track('Borders|Cell Protection', 'extended-styles', 'Display edge cases and mutation semantics.');
+const decoration = 'compare-decoration-examples.mjs consumers/decoration.mts';
+track('Borders|Cell Protection', decoration, 'Rendered appearance and sheet protection settings.');
 track(
   'Fills|Pattern Fills|Gradient Fills',
-  'fill-codec extended-styles gradient-readback.py',
-  'Rendered colors and palette differences in desktop applications.',
+  decoration,
+  'Six-digit RGB gains opaque alpha. Check rendered palette and gradients.',
 );
 track(
   'Rich Text|Rich Text Value',
-  'value-types read-values',
-  'Rich run formatting in external applications.',
+  decoration,
+  'ExcelJS can reuse one index for distinct rich strings while streaming.',
 );
 track(
   'Conditional Formatting|Expression|Cell Is|Top 10|Above Average|Contains Text',

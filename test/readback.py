@@ -191,6 +191,13 @@ with TemporaryDirectory() as directory:
             changeColumn(reportTable);
             import { addStyleExamples } from './test/style-examples.mjs';
             addStyleExamples(windows);
+            import { addDecorationExamples } from './test/decoration-examples.mjs';
+            addDecorationExamples(windows);
+            const decorated = new stream.xlsx.WorkbookWriter({
+              filename:process.argv[7]+'.decorated.xlsx',useStyles:true,useSharedStrings:true
+            });
+            addDecorationExamples(decorated);
+            await decorated.commit();
             await windows.xlsx.writeFile(process.argv[7] + '.windows.xlsx');
             const mergeBook = new Workbook();
             const mergeSheet = mergeBook.addWorksheet();
@@ -498,6 +505,26 @@ with TemporaryDirectory() as directory:
     assert windows["Edits"]["B2"].font.name == "Row"
     assert windows["Edits"]["B2"].number_format == "0.000"
     assert windows["Edits"]["B3"].font.name == "Column"
+    for suffix in (".windows.xlsx", ".decorated.xlsx"):
+        decorated = load_workbook(str(csv_out) + suffix, rich_text=True)
+        for name in ("Decorated", "Blank styles"):
+            sheet = decorated[name]
+            assert sheet["A1"].border.top.style == "thin"
+            assert not sheet["A1"].protection.locked and sheet["A1"].protection.hidden
+            assert sheet["A2"].fill.patternType == "darkTrellis"
+            assert sheet["A2"].fill.bgColor.rgb == "FF0000FF"
+            assert sheet["A3"].border.right.color.rgb == "FF00FF00"
+            assert sheet["A3"].fill.fgColor.rgb == "FFF08080"
+            assert sheet["A4"].fill.type == "linear" and sheet["A4"].fill.degree == 0
+            assert [stop.position for stop in sheet["A4"].fill.stop] == [0, 0.5, 1]
+            assert sheet["A5"].fill.type == "path" and sheet["A5"].fill.left == 0.5
+            assert sheet["A5"].border.diagonalUp and sheet["A5"].border.diagonalDown
+            assert sheet["A5"].border.diagonal.color.rgb == "FFFF0000"
+        rich = decorated["Rich values"]
+        assert str(rich["A1"].value) == "This is a colorful text with in-cell format"
+        assert len(rich["A1"].value) == 8 and rich["A1"].value[-1].font.b
+        assert str(rich["A2"].value) == "This is italic" and rich["A2"].value[-1].font.i
+        decorated.close()
     windows.close()
     copies = load_workbook(str(csv_out) + ".copies.xlsx")
     assert copies.properties.creator == "Unknown" and copies.properties.lastModifiedBy == "Unknown"

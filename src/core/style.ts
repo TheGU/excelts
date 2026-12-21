@@ -154,8 +154,11 @@ function checkString(value: string, limit: number): void {
 export function copyColor({ argb, theme, indexed, auto, tint }: Color): Color {
   if ([argb, theme, indexed, auto].filter((v) => v !== undefined).length !== 1)
     throw new RangeError('Expected one color source');
-  if (argb !== undefined && (typeof argb !== 'string' || !/^[\da-f]{8}$/i.test(argb)))
-    throw new RangeError('Expected eight hexadecimal ARGB digits');
+  if (argb !== undefined) {
+    if (typeof argb !== 'string' || !/^(?:[\da-f]{6}|[\da-f]{8})$/i.test(argb))
+      throw new RangeError('Expected six hexadecimal RGB or eight hexadecimal ARGB digits');
+    if (argb.length === 6) argb = 'FF' + argb;
+  }
   if (theme !== undefined) numeric(theme, 0, 11, true);
   if (indexed !== undefined) numeric(indexed, 0, 65, true);
   if (tint !== undefined) numeric(tint, -1, 1);

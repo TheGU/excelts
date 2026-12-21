@@ -160,6 +160,7 @@ sheet.getCell('D2').value = { text: 'Project', hyperlink: 'https://github.com/Th
 - Use `const area = sheet.dimensions` to get an [editable range snapshot](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#editable-dimensions). Calling `area.expandToAddress('F12')` changes only that snapshot.
 - Merged followers count toward row and worksheet metrics even when the master is blank. `row.dimensions` returns `{ min, max }` or `null`, matching ExcelJS at runtime. Its 4.4.0 declaration says `number`. Row, column and worksheet value arrays repeat the master without allocating cell handles. Default iteration visits merged followers in order and creates handles as it goes. `sheet.eachRow` and `column.eachCell` allow 250,000 merged followers per sheet by default. Set `{ maxMergedCells }` to change the limit. Callbacks can populate gaps ahead of the current position through the original last index. Entries added beyond that index wait for the next walk. Avoid splicing or changing merge geometry in callbacks.
 - `sheet.getSheetValues()` returns one-based sparse arrays. In a blank merge, the master is a hole and the other positions contain `null`. The default worksheet snapshot budget is 250,000 field positions counted through the last merged follower on each affected row. Pass `{ maxMergedCells: 500000 }` to raise it or request a single row or column with `.values`.
+- Colors accept six RGB digits or eight ARGB digits. ExcelTS expands `{ argb: 'F08080' }` to `{ argb: 'FFF08080' }` and preserves an explicit alpha byte.
 - For a path gradient, set `center: { left: 0.2, top: 0.3, right: 0, bottom: 0.55 }` to control all four edges. Values range from 0 to 1. When assigning a style, omitted right and bottom edges mirror left and top.
 - Set `row.style.font` or `column.style.numFmt` to change defaults for new cells. Use `row.font` or `column.numFmt` to update existing cells too. Column setters skip otherwise empty rows. A row default wins when both defaults specify the same field.
 - Use `cell.style.font = { ...cell.font, bold: true }` to edit the font. The six top-level style fields are writable. Nested values are immutable copies. Merged cells share their master's style until unmerge unless you use `mergeCellsWithoutStyle`. Supported options include fonts, borders, patterns, gradients, alignment, number formats and cell protection flags. Standalone [workbook themes](https://github.com/TheGU/excelts/blob/main/docs/READER.md#workbook-themes) survive edits. Use `workbook.clearThemes()` to remove the theme. Custom palettes can be lost. See [style coverage](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#extended-styles).
@@ -253,6 +254,7 @@ node test/compare.mjs "$reference"
 node test/compare-xlsx-examples.mjs "$reference"
 node test/compare-page-examples.mjs "$reference"
 node test/compare-view-examples.mjs "$reference"
+node test/compare-decoration-examples.mjs "$reference"
 node test/compare-style-examples.mjs "$reference"
 node test/compare-table-examples.mjs "$reference"
 node test/compare-note-examples.mjs "$reference"

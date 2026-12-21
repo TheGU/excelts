@@ -1,0 +1,118 @@
+import * as Excel from 'exceljs';
+
+const workbook: Excel.Workbook = new Excel.Workbook();
+const worksheet: Excel.Worksheet = workbook.addWorksheet('Decoration');
+
+// Borders examples.
+worksheet.getCell('A1').border = {
+  top: { style: 'thin' },
+  left: { style: 'thin' },
+  bottom: { style: 'thin' },
+  right: { style: 'thin' },
+};
+worksheet.getCell('A3').border = {
+  top: { style: 'double', color: { argb: 'FF00FF00' } },
+  left: { style: 'double', color: { argb: 'FF00FF00' } },
+  bottom: { style: 'double', color: { argb: 'FF00FF00' } },
+  right: { style: 'double', color: { argb: 'FF00FF00' } },
+};
+worksheet.getCell('A5').border = {
+  diagonal: { up: true, down: true, style: 'thick', color: { argb: 'FFFF0000' } },
+};
+
+// Pattern and gradient fill examples, including the six digit coral color as published.
+worksheet.getCell('A1').fill = {
+  type: 'pattern',
+  pattern: 'darkVertical',
+  fgColor: { argb: 'FFFF0000' },
+};
+worksheet.getCell('A2').fill = {
+  type: 'pattern',
+  pattern: 'darkTrellis',
+  fgColor: { argb: 'FFFFFF00' },
+  bgColor: { argb: 'FF0000FF' },
+};
+worksheet.getCell('A3').fill = {
+  type: 'pattern',
+  pattern: 'solid',
+  fgColor: { argb: 'F08080' },
+};
+worksheet.getCell('A4').fill = {
+  type: 'gradient',
+  gradient: 'angle',
+  degree: 0,
+  stops: [
+    { position: 0, color: { argb: 'FF0000FF' } },
+    { position: 0.5, color: { argb: 'FFFFFFFF' } },
+    { position: 1, color: { argb: 'FF0000FF' } },
+  ],
+};
+worksheet.getCell('A5').fill = {
+  type: 'gradient',
+  gradient: 'path',
+  center: { left: 0.5, top: 0.5 },
+  stops: [
+    { position: 0, color: { argb: 'FFFF0000' } },
+    { position: 1, color: { argb: 'FF00FF00' } },
+  ],
+};
+
+// Rich text example.
+worksheet.getCell('A1').value = {
+  richText: [
+    {
+      font: { size: 12, color: { theme: 0 }, name: 'Calibri', family: 2, scheme: 'minor' },
+      text: 'This is ',
+    },
+    {
+      font: { italic: true, size: 12, color: { theme: 0 }, name: 'Calibri', scheme: 'minor' },
+      text: 'a',
+    },
+    {
+      font: { size: 12, color: { theme: 1 }, name: 'Calibri', family: 2, scheme: 'minor' },
+      text: ' ',
+    },
+    {
+      font: { size: 12, color: { argb: 'FFFF6600' }, name: 'Calibri', scheme: 'minor' },
+      text: 'colorful',
+    },
+    {
+      font: { size: 12, color: { theme: 1 }, name: 'Calibri', family: 2, scheme: 'minor' },
+      text: ' text ',
+    },
+    {
+      font: { size: 12, color: { argb: 'FFCCFFCC' }, name: 'Calibri', scheme: 'minor' },
+      text: 'with',
+    },
+    {
+      font: { size: 12, color: { theme: 1 }, name: 'Calibri', family: 2, scheme: 'minor' },
+      text: ' in-cell ',
+    },
+    {
+      font: {
+        bold: true,
+        size: 12,
+        color: { theme: 1 },
+        name: 'Calibri',
+        family: 2,
+        scheme: 'minor',
+      },
+      text: 'format',
+    },
+  ],
+};
+const richTextCell: Excel.Cell = worksheet.getCell('A1');
+const richText = richTextCell.value;
+const richTextContent: string = richTextCell.text;
+const richTextType: Excel.ValueType = richTextCell.type;
+void [richText, richTextContent, richTextType];
+
+// Compact Rich Text Value example.
+worksheet.getCell('B1').value = {
+  richText: [{ text: 'This is ' }, { font: { italic: true }, text: 'italic' }],
+};
+
+// Cell protection example.
+worksheet.getCell('A1').protection = { locked: false, hidden: true };
+const protection = worksheet.getCell('A1').protection;
+void protection;

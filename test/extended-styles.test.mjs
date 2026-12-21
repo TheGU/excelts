@@ -205,3 +205,64 @@ test('invalid imported gradient edges cannot replace an existing workbook', asyn
     assert.equal(target.getWorksheet(), keep);
   }
 });
+
+test('six-digit RGB input matches XLSX import and shares the opaque ARGB style', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Colors');
+  const solid = (argb) => ({ type: 'pattern', pattern: 'solid', fgColor: { argb } });
+  const coral = solid('f08080');
+  sheet.getCell('A1').fill = coral;
+  sheet.getCell('B1').fill = solid('FFF08080');
+  sheet.getCell('C1').fill = solid('00F08080');
+  assert.equal(coral.fgColor.argb, 'f08080');
+  assert.deepEqual(sheet.getCell('A1').fill, solid('FFF08080'));
+  const bytes = await book.xlsx.writeBuffer();
+  const files = unzipSync(bytes);
+  const xml = strFromU8(files['xl/styles.xml']);
+  assert.equal(xml.match(/rgb="FFF08080"/g).length, 1);
+  assert.match(xml, /rgb="00F08080"/);
+  files['xl/styles.xml'] = strToU8(xml.replace('FFF08080', 'F08080'));
+  const loaded = (await new Workbook().xlsx.load(zipSync(files))).getWorksheet();
+  assert.deepEqual(loaded.getCell('A1').fill, solid('FFF08080'));
+  assert.deepEqual(loaded.getCell('B1').fill, solid('FFF08080'));
+  assert.deepEqual(loaded.getCell('C1').fill, solid('00F08080'));
+});
+
+test('color validation accepts six or eight digits without relaxing source and tint checks', () => {
+  const sheet = new Workbook().addWorksheet('Colors', {
+    properties: { tabColor: { argb: '00ff00' } },
+  });
+  assert.equal(sheet.properties.tabColor.argb, 'FF00FF00');
+  const cell = sheet.getCell('A1');
+  cell.font = { color: { argb: 'abcdef', tint: 0.1 } };
+  cell.border = { top: { style: 'thin', color: { argb: '123456' } } };
+  assert.deepEqual(cell.font.color, { argb: 'FFABCDEF', tint: 0.1 });
+  assert.equal(cell.border.top.color.argb, 'FF123456');
+  const prior = cell.font;
+  for (const argb of [
+    'fff',
+    '12345',
+    'abcdefg',
+    '1234567',
+    '123456789',
+    '#f08080',
+    'g08080',
+    'ffffff ',
+    123456,
+    null,
+  ]) {
+    assert.throws(() => {
+      cell.font = { color: { argb } };
+    }, RangeError);
+    assert.equal(cell.font, prior);
+  }
+  for (const color of [
+    { argb: 'abcdef', indexed: 1 },
+    { argb: 'abcdef', tint: 1.1 },
+  ]) {
+    assert.throws(() => {
+      cell.font = { color };
+    }, RangeError);
+    assert.equal(cell.font, prior);
+  }
+});
