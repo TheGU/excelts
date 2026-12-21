@@ -1,6 +1,7 @@
 import type { Worksheet } from './worksheet.js';
 import { columnLabel, MAX_ROWS } from './address.js';
 import { checkText, snapshotValue, type CellValue } from './value.js';
+import { fillFollowers, hasOwnValue } from './value-rows.js';
 import type { Cell } from './cell.js';
 import type { CellStyle } from './style.js';
 import { Axis } from './axis.js';
@@ -163,8 +164,13 @@ export class Column extends Axis {
   get values(): (CellValue | undefined)[] {
     const result: (CellValue | undefined)[] = [];
     this.visitExisting((cell) => {
-      if (cell.value !== null) result[cell.row] = cell.value;
+      if (hasOwnValue(cell)) result[cell.row] = cell.value;
     });
+    for (const range of this.worksheet.mergedRanges) {
+      if (this.number < range.left || this.number > range.right) continue;
+      const value = this.worksheet.findCell(range.top, range.left)?.value ?? null;
+      fillFollowers(result, range.top + Number(this.number === range.left), range.bottom, value);
+    }
     return result;
   }
   set values(values: readonly (CellValue | undefined)[]) {

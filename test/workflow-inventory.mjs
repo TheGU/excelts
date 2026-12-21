@@ -86,8 +86,8 @@ track(
 );
 track(
   'Rows|Add Rows|Worksheet.eachRow|Worksheet.getRow',
-  'rows grid runtime',
-  'Additional sparse and object input cases.',
+  'rows grid runtime merged-values',
+  'Merged traversal, row duplication and object inputs.',
 );
 track(
   'Handling Individual Cells|cell.model',

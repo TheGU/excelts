@@ -13,6 +13,7 @@ import {
   parseAddress,
   type Address,
 } from './address.js';
+import { fillFollowers, hasOwnValue } from './value-rows.js';
 import { ValueType } from './enums.js';
 import { Cell, type CellValue } from './cell.js';
 
@@ -35,7 +36,7 @@ export class Row extends Axis {
       count = 0;
     for (const [n, cell] of this.#cells) {
       // Rectangle followers are counted below whether or not they have a handle.
-      if (cell.type === ValueType.Null || (cell.master !== cell && !cell.directMerge)) continue;
+      if (!hasOwnValue(cell)) continue;
       min = Math.min(min, n);
       max = Math.max(max, n);
       count++;
@@ -329,11 +330,26 @@ export class Row extends Axis {
     }
   }
 
-  get values(): (CellValue | undefined)[] {
-    const values: (CellValue | undefined)[] = [];
-    this.eachCell((cell, col) => {
-      values[col] = cell.value;
-    });
+  /** @internal One-based snapshot before expanding rectangular merges. */
+  ownValues(): CellValue[] {
+    const values: CellValue[] = [];
+    for (const [col, cell] of this.#cells) if (hasOwnValue(cell)) values[col] = cell.value;
+    return values;
+  }
+
+  get values(): CellValue[] {
+    const values = this.ownValues();
+    if (this.#merges?.size) {
+      for (const [range, anchor] of this.#merges) {
+        if (this.number < range.top || this.number > range.bottom) continue;
+        fillFollowers(
+          values,
+          range.left + Number(this.number === range.top),
+          range.right,
+          anchor.value,
+        );
+      }
+    }
     return values;
   }
 

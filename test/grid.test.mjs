@@ -107,3 +107,29 @@ test('invalid coordinate pairs never allocate sparse rows', () => {
   assert.equal(sheet.columnCount, 0);
   assert.equal(sheet.getCell('1048576', '16384').address, 'XFD1048576');
 });
+
+test('worksheet array budgets count through the last merged follower per row', () => {
+  const sheet = new Workbook().addWorksheet();
+  sheet.addRow(['unmerged']);
+  assert.deepEqual(sheet.getSheetValues({ maxMergedCells: 0 }), [, [, 'unmerged']]);
+  sheet.mergeCells('B2:C3');
+  sheet.mergeCells('E2:F2');
+  const values = sheet.getSheetValues({ maxMergedCells: 9 });
+  assert.deepEqual(values[2], [, , , null, , , null]);
+  assert.deepEqual(values[3], [, , null, null]);
+  assert.throws(() => sheet.getSheetValues({ maxMergedCells: 8 }), /merged cell/i);
+  assert.throws(() => sheet.getSheetValues({ maxMergedCells: -1 }), RangeError);
+  assert.equal(sheet.findRow(3), undefined);
+});
+
+test('worksheet snapshots reject full-grid expansion while individual rows stay accessible', () => {
+  const sheet = new Workbook().addWorksheet();
+  sheet.mergeCells('A1:XFD1048576');
+  assert.throws(() => sheet.getSheetValues(), /merged cell/i);
+  assert.equal(sheet.findRow(1048576), undefined);
+  const top = sheet.getRow(1).values;
+  assert.equal(top.length, 16385);
+  assert.equal(1 in top, false);
+  assert.equal(top[16384], null);
+  assert.equal(sheet.findCell('XFD1'), undefined);
+});

@@ -76,6 +76,9 @@ const rowExtent: { min: number; max: number } | null = sheet.getRow(1).dimension
 void rowExtent;
 // @ts-expect-error ExcelJS types this as number but runtime returns bounds or null.
 const numericRowExtent: number = sheet.getRow(1).dimensions;
+void sheet.getSheetValues({ maxMergedCells: 250_000 });
+// @ts-expect-error a field limit must be numeric
+void sheet.getSheetValues({ maxMergedCells: 'large' });
 void numericRowExtent;
 // @ts-expect-error Invalid Excel error code.
 sheet.getCell('B1').value = { error: '#NOT_REAL' };

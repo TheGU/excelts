@@ -1,0 +1,91 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { Workbook } from 'excelts';
+
+test('row values snapshot horizontal followers with one-based sparse slots', () => {
+  const sheet = new Workbook().addWorksheet();
+  sheet.mergeCells('B2:D2');
+  sheet.getCell('B2').value = 'joined';
+  const untouched = sheet.findCell('C2');
+  assert.equal(untouched, undefined);
+
+  assert.deepEqual(sheet.getRow(2).values, [, , 'joined', 'joined', 'joined']);
+  assert.equal(sheet.findCell('C2'), undefined);
+  sheet.getCell('D2');
+  assert.deepEqual(sheet.getRow(2).values, [, , 'joined', 'joined', 'joined']);
+});
+
+test('column values preserve vertical spans and represent blank masters sparsely', () => {
+  const sheet = new Workbook().addWorksheet();
+  sheet.mergeCells('C2:C4');
+  sheet.getCell('C2').value = 'vertical';
+  sheet.mergeCells('E2:E4');
+
+  assert.deepEqual(sheet.getColumn(3).values, [, , 'vertical', 'vertical', 'vertical']);
+  assert.deepEqual(sheet.getColumn(5).values, [, , , null, null]);
+  assert.equal(sheet.findCell('C3'), undefined);
+  assert.equal(sheet.findCell('E4'), undefined);
+  sheet.getCell('C4');
+  sheet.getCell('E3');
+  assert.deepEqual(sheet.getColumn(3).values, [, , 'vertical', 'vertical', 'vertical']);
+  assert.deepEqual(sheet.getColumn(5).values, [, , , null, null]);
+});
+
+test('sheet values keep sparse rows, expand merge followers and return null for blank followers', () => {
+  const sheet = new Workbook().addWorksheet();
+  sheet.mergeCells('B2:D2');
+  sheet.getCell('B2').value = 7;
+  sheet.mergeCells('C4:C6');
+  sheet.getRow(8);
+
+  const expected = [, , [, , 7, 7, 7], , [], [, , , null], [, , , null], , []];
+  assert.deepEqual(sheet.getSheetValues(), expected);
+  assert.equal(sheet.findCell('D2'), undefined);
+  assert.equal(sheet.findCell('C5'), undefined);
+  assert.equal(sheet.findRow(5), undefined);
+  sheet.getCell('D2');
+  sheet.getCell('C5');
+  assert.deepEqual(sheet.getSheetValues(), expected);
+  assert.equal(sheet.findRow(7), undefined);
+});
+
+test('direct merge links expand values and each date follower receives an independent copy', () => {
+  const sheet = new Workbook().addWorksheet();
+  const date = new Date('2025-01-02T03:04:05.000Z');
+  const master = sheet.getCell('B2');
+  master.value = date;
+  sheet.getCell('C2').merge(master);
+  sheet.getCell('D2').merge(master);
+
+  const values = sheet.getRow(2).values;
+  assert.deepEqual(values, [, , date, date, date]);
+  assert.ok(values[2] instanceof Date);
+  assert.ok(values[3] instanceof Date);
+  assert.ok(values[4] instanceof Date);
+  assert.notEqual(values[2], values[3]);
+  assert.notEqual(values[3], values[4]);
+  values[3].setUTCFullYear(2030);
+  assert.equal(values[2].getUTCFullYear(), 2025);
+  assert.equal(values[4].getUTCFullYear(), 2025);
+  assert.equal(master.value.getUTCFullYear(), 2025);
+});
+
+test('rectangle snapshots detach cached formula dates across each projection', () => {
+  const sheet = new Workbook().addWorksheet();
+  sheet.getCell('A1').value = {
+    formula: 'DATE(2025,1,2)',
+    result: new Date('2025-01-02T00:00:00Z'),
+  };
+  sheet.mergeCells('A1:C3');
+  const all = sheet.getSheetValues();
+  const row = sheet.getRow(2).values;
+  const col = sheet.getColumn(3).values;
+  for (const values of [row, col, all[3]]) {
+    values[2].result.setUTCFullYear(1999);
+    assert.equal(values[1].result.getUTCFullYear(), 2025);
+    assert.equal(values[3].result.getUTCFullYear(), 2025);
+  }
+  assert.equal(sheet.getCell('A1').result.getUTCFullYear(), 2025);
+  assert.equal(sheet.findCell('B2'), undefined);
+  assert.equal(sheet.findRow(3), undefined);
+});

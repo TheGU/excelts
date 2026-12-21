@@ -53,7 +53,7 @@ function metrics(sheet) {
   const rows = [];
   for (let n = 1; n <= sheet.rowCount; n++) {
     const row = sheet.getRow(n);
-    rows.push([row.hasValues, row.cellCount, row.actualCellCount, row.dimensions]);
+    rows.push([row.hasValues, row.cellCount, row.actualCellCount, row.dimensions, row.values]);
   }
   return { summary, rows };
 }
@@ -147,3 +147,53 @@ for (let sample = 0; sample < 150; sample++) {
   assert.deepEqual(actual, reference, 'mixed merge sample ' + sample);
 }
 console.log('Matched dimensions and counts in 150 deterministic mixed grids');
+
+function snapshots(sheet) {
+  const all = sheet.getSheetValues();
+  const rows = [2, 3, 4, 6, 7].map((n) => sheet.getRow(n).values);
+  const columns = [2, 4, 6, 7].map((n) => sheet.getColumn(n).values);
+  return { all, rows, columns };
+}
+async function mergedValues(lib, master) {
+  const workbook = new lib.Workbook();
+  const sheet = workbook.addWorksheet('Values');
+  sheet.mergeCells('B2:D3');
+  sheet.mergeCells('F3:G4');
+  sheet.getCell('F3').value = master;
+  if (master instanceof Date) sheet.getCell('F3').numFmt = 'yyyy-mm-dd';
+  sheet.getCell('D6').merge(sheet.getCell('C5'));
+  sheet.getCell('G7').value = 0;
+  sheet.getRow(9);
+  const before = snapshots(sheet);
+  sheet.getCell('D2');
+  sheet.getCell('G4');
+  assert.deepEqual(snapshots(sheet), before, 'access changes sparse values');
+  // Direct links and intentionally empty row handles have no document equivalent.
+  const roundtrip = new lib.Workbook();
+  const tab = roundtrip.addWorksheet('Saved');
+  tab.mergeCells('B2:D3');
+  tab.mergeCells('F3:G4');
+  tab.getCell('F3').value = master;
+  if (master instanceof Date) tab.getCell('F3').numFmt = 'yyyy-mm-dd';
+  const bytes = await roundtrip.xlsx.writeBuffer();
+  const restored = [];
+  for (const reader of [ExcelJS, ExcelTS]) {
+    const copy = (await new reader.Workbook().xlsx.load(bytes)).getWorksheet();
+    restored.push(snapshots(copy));
+  }
+  return { before, restored };
+}
+for (const master of [
+  null,
+  0,
+  false,
+  'text',
+  new Date('2024-05-01T00:00:00Z'),
+  { formula: '1+1', result: 2 },
+]) {
+  const expected = await mergedValues(ExcelJS, master);
+  const actual = await mergedValues(ExcelTS, master);
+  assert.deepEqual(actual, expected, 'merged array snapshots');
+  for (const restored of actual.restored) assert.deepEqual(restored, expected.restored[0]);
+}
+console.log('Matched merged row, column and worksheet values in six cases and both XLSX readers');

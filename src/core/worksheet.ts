@@ -21,6 +21,7 @@ import { sheetProperties, type WorksheetProperties } from './properties.js';
 import type { Workbook } from '../workbook.js';
 import { normalizeViews, type WorksheetView } from './views.js';
 import { snapshotValue, type CellValue, type FormulaResult } from './value.js';
+import { valueRows } from './value-rows.js';
 import { ValueType } from './enums.js';
 import {
   firstFollower,
@@ -550,9 +551,10 @@ export class Worksheet {
     return followers.count + columns.size;
   }
 
-  getSheetValues(): RowValues[] {
+  /** maxMergedCells bounds positions through the last merged follower on each row. */
+  getSheetValues(options: { maxMergedCells?: number } = {}): RowValues[] {
     const values: RowValues[] = [];
-    for (const row of this.#rows.values()) values[row.number] = row.values;
+    for (const row of valueRows(this, options.maxMergedCells)) values[row.number] = row.values;
     return values;
   }
 

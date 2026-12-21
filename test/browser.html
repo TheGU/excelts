@@ -252,6 +252,14 @@
     mergeSheet.unMergeCells('C2');
     mergeSheet.getCell('A1').value = 'x';
     mergeSheet.mergeCells('A1:B2');
+    if (
+      mergeSheet.getSheetValues()[2][2] !== 'x' ||
+      mergeSheet.getColumn(2).values[2] !== 'x' ||
+      mergeSheet.getRow(1).values[2] !== 'x' ||
+      mergeSheet.findCell('B2') ||
+      mergeSheet.findCell('B1')
+    )
+      throw new Error('Sparse merged snapshots');
     if (new TextDecoder().decode(await mergeBook.csv.writeBuffer()) !== 'x,x\nx,x')
       throw new Error('CSV merge');
     const hiddenHeaders = { headers: ['id'], writeHeaders: false, quoteColumns: { id: true } };
