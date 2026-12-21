@@ -259,6 +259,56 @@ assert.deepEqual(referenceDefaults, [
 assert.deepEqual(await scalarDefaults(ExcelTS), referenceDefaults);
 console.log('Verified matching runtime defaults for 37 scalar declaration gaps');
 
+// ExcelJS declares some computed coordinates writable. Test strict-mode writes
+// against each runtime rather than relying on declaration modifiers.
+async function scalarWrites(lib) {
+  const book = new lib.Workbook();
+  const sheet = book.addWorksheet('Source');
+  const cell = sheet.getCell('B3');
+  cell.value = 1;
+  const area = sheet.dimensions;
+  for (const [target, keys] of [
+    [cell, ['address', 'col', 'row', '$col$row']],
+    [area, ['tl', '$t$l', 'br', '$b$r', 'range', '$range', 'shortRange', '$shortRange', 'count']],
+  ])
+    for (const key of keys) {
+      const value = target[key];
+      assert.throws(
+        () => {
+          target[key] = key === 'count' ? 2 : 'A1';
+        },
+        TypeError,
+        key,
+      );
+      assert.equal(target[key], value);
+    }
+  assert.equal(cell.sheetName, undefined);
+  cell.sheetName = 'Label';
+  assert.equal(cell.sheetName, 'Label');
+  assert.equal(cell.fullAddress.sheetName, 'Source');
+  cell.name = 'Report';
+  for (const axis of [sheet.getRow(3), sheet.getColumn(2)]) {
+    axis.outlineLevel = 2;
+    axis.outlineLevel = undefined;
+    assert.equal(axis.outlineLevel, 0);
+    assert.equal(axis.collapsed, false);
+  }
+  const bytes = await book.xlsx.writeBuffer();
+  for (const reader of [ExcelJS, ExcelTS]) {
+    const copy = (await new reader.Workbook().xlsx.load(bytes)).getWorksheet();
+    const restored = copy.getCell('B3');
+    assert.equal(restored.sheetName, undefined);
+    assert.equal(restored.fullAddress.sheetName, 'Source');
+    assert.equal(restored.name, 'Report');
+    assert.equal(copy.getRow(3).outlineLevel, 0);
+    assert.equal(copy.getColumn(2).outlineLevel, 0);
+  }
+}
+for (const lib of [ExcelJS, ExcelTS]) await scalarWrites(lib);
+console.log(
+  'Verified 13 read-only coordinates, optional sheet labels and outline resets in both libraries',
+);
+
 async function metadataCase(lib, streaming, input) {
   const book = streaming
     ? new lib.stream.xlsx.WorkbookWriter(input)

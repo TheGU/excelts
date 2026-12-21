@@ -29,6 +29,15 @@ column.eachCell(iteration, (c) => void c.address);
 // @ts-expect-error Traversal limits are numeric.
 sheet.eachRow({ maxMergedCells: '25' }, () => {});
 column.width = 20;
+const asAddress: ExcelTS.Address = row.getCell(1);
+void asAddress;
+const temporaryLabel: string | undefined = row.getCell(1).sheetName;
+row.getCell(1).sheetName = undefined;
+row.getCell(1).sheetName = temporaryLabel;
+row.outlineLevel = undefined;
+column.outlineLevel = undefined;
+const ungrouped: number = row.outlineLevel;
+void ungrouped;
 row.values = { id: 3 };
 sheet.getRows(1, 2)?.forEach((r) =>
   r.eachCell({ includeEmpty: true }, (cell, col) => {

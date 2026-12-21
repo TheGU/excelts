@@ -33,8 +33,8 @@ export abstract class Axis {
   get outlineLevel(): number {
     return this.#level;
   }
-  set outlineLevel(value: number) {
-    this.#level = outline(value);
+  set outlineLevel(value: number | undefined) {
+    this.#level = value === undefined ? 0 : outline(value);
   }
   get style(): CellStyle {
     return this.#style;

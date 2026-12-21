@@ -232,11 +232,16 @@ export class Cell {
   get workbook() {
     return this.worksheet.workbook;
   }
-  get sheetName(): string {
-    return this.worksheet.name;
+  // ExcelJS Address allows a temporary label. Ownership always follows the worksheet.
+  #sheetName: string | undefined;
+  get sheetName(): string | undefined {
+    return this.#sheetName;
+  }
+  set sheetName(value: string | undefined) {
+    this.#sheetName = value;
   }
   get fullAddress() {
-    return { sheetName: this.sheetName, address: this.address, row: this.row, col: this.col };
+    return { sheetName: this.worksheet.name, address: this.address, row: this.row, col: this.col };
   }
 
   get address(): string {

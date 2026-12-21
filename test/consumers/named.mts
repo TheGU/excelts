@@ -31,6 +31,13 @@ sheet.getCell('D1').font = { name: 'Arial', bold: true };
 sheet.getCell('D1').alignment = { horizontal: 'center', wrapText: true };
 sheet.mergeCells('A6:C6');
 const mergedRow = sheet.getRow(6);
+const level: number | undefined = mergedRow.outlineLevel;
+mergedRow.outlineLevel = undefined;
+mergedRow.outlineLevel = level;
+const labeled = sheet.getCell('A6');
+labeled.sheetName = 'Draft';
+const actualSheet: string = labeled.fullAddress.sheetName;
+void actualSheet;
 const populated: boolean = mergedRow.hasValues;
 const counts: number[] = [
   sheet.rowCount,

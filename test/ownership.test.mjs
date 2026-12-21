@@ -10,7 +10,7 @@ function checkOwners(book) {
   const cell = sheet.getCell('B1');
   assert.equal(cell.worksheet, sheet);
   assert.equal(cell.workbook, book);
-  assert.equal(cell.sheetName, 'Renamed');
+  assert.equal(cell.worksheet.name, 'Renamed');
   assert.deepEqual(cell.fullAddress, { sheetName: 'Renamed', address: 'B1', row: 1, col: 2 });
 }
 
@@ -65,4 +65,26 @@ test('a stale sheet cannot remove a new sheet that reused its ID', async () => {
   await book.xlsx.load(await book.xlsx.writeBuffer());
   replacement.destroy();
   assert.equal(book.worksheets.length, 1);
+});
+
+test('a temporary sheetName label cannot redirect the cell or its defined names', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Source');
+  book.addWorksheet('Other');
+  const cell = sheet.getCell('B2');
+  cell.value = 1;
+  assert.equal(cell.sheetName, undefined);
+  cell.sheetName = 'Other';
+  assert.equal(cell.sheetName, 'Other');
+  assert.equal(cell.fullAddress.sheetName, 'Source');
+  cell.name = 'Amount';
+  assert.deepEqual(book.definedNames.getRanges('Amount').ranges, ['Source!$B$2']);
+  sheet.name = 'Renamed';
+  assert.equal(cell.sheetName, 'Other');
+  assert.equal(cell.fullAddress.sheetName, 'Renamed');
+  const restored = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.equal(restored.getWorksheet('Renamed').getCell('B2').sheetName, undefined);
+  cell.sheetName = undefined;
+  assert.equal(cell.sheetName, undefined);
+  assert.equal(cell.worksheet, sheet);
 });

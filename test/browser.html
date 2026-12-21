@@ -78,6 +78,14 @@
       ['Ada', 20],
     ]);
     sheet.getCell('A2').dataValidation = { type: 'list', formulae: ['"李,Ada"'] };
+    sheet.getCell('A2').sheetName = 'Temporary';
+    sheet.getRow(2).outlineLevel = 2;
+    sheet.getRow(2).outlineLevel = undefined;
+    if (
+      sheet.getCell('A2').fullAddress.sheetName !== 'Browser' ||
+      sheet.getRow(2).outlineLevel !== 0
+    )
+      throw new Error('Scalar writes');
     const clear = sheet.getCell('E1');
     clear.value = { formula: '1=2', result: false };
     if (clear.text !== 'false') throw new Error('Cached boolean');

@@ -137,3 +137,24 @@ test('worksheet property snapshots validate again at export', async () => {
   sheet.properties.defaultRowHeight = -4;
   await assert.rejects(book.xlsx.writeBuffer(), RangeError);
 });
+
+test('undefined resets row and column outline levels without accepting invalid numbers', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  sheet.getCell('A1').value = 'outlined';
+  for (const axis of [sheet.getRow(1), sheet.getColumn(1)]) {
+    axis.outlineLevel = 4;
+    assert.equal(axis.collapsed, true);
+    axis.outlineLevel = undefined;
+    assert.equal(axis.outlineLevel, 0);
+    assert.equal(axis.collapsed, false);
+    for (const invalid of [null, -1, 1.5, 8, NaN])
+      assert.throws(() => {
+        axis.outlineLevel = invalid;
+      }, RangeError);
+    assert.equal(axis.outlineLevel, 0);
+  }
+  const copy = (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
+  assert.equal(copy.getRow(1).outlineLevel, 0);
+  assert.equal(copy.getColumn(1).outlineLevel, 0);
+});

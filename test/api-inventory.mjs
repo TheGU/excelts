@@ -326,6 +326,21 @@ const lines = [
   ...(probes.readGaps.length ? [''] : []),
   'See [migration guidance](COMPATIBILITY.md#typescript-migration-fixtures) for the runtime behavior and ways to handle these differences.',
   '',
+  '## Scalar property writes',
+  '',
+  `The same ${probes.readCount} property types were used as assignment inputs. TypeScript identified ${probes.readonlyCount} read-only ExcelJS properties. Of the remaining ${probes.writeCount} assignments accepted by ExcelJS, ExcelTS rejected ${probes.writeGaps.length}. Each check supplies the entire declared read type, including undefined for optional fields under the default strict settings. Setter-only alternatives, object values and enum types are outside this check.`,
+  '',
+  ...probes.writeGaps.map(
+    ({ label, code }) =>
+      '- `' +
+      label +
+      '` in ExcelJS, ' +
+      (code === 2540 ? 'read-only' : 'TS' + code) +
+      ' in ExcelTS',
+  ),
+  ...(probes.writeGaps.length ? [''] : []),
+  'The [paired runtime probe](../test/compare.mjs) checks strict-mode writes to computed addresses and range properties, optional cell labels and clearing outlines. See [migration guidance](COMPATIBILITY.md#typescript-migration-fixtures).',
+  '',
   '## Reproduce',
   '',
   'Install ExcelJS 4.4.0 and TypeScript 5.9.3 in a separate npm prefix. Build ExcelTS and run `node test/api-inventory.mjs "$prefix"`. Pass a second prefix for TypeScript if the tools are installed separately. TypeScript 5 supplies the compiler API for this isolated check. The project build uses the compiler pinned in package.json.',

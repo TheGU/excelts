@@ -108,6 +108,26 @@ Checked 85 scalar property reads on the same eleven types. Found 37 incompatible
 
 See [migration guidance](COMPATIBILITY.md#typescript-migration-fixtures) for the runtime behavior and ways to handle these differences.
 
+## Scalar property writes
+
+The same 85 property types were used as assignment inputs. TypeScript identified 26 read-only ExcelJS properties. Of the remaining 59 assignments accepted by ExcelJS, ExcelTS rejected 13. Each check supplies the entire declared read type, including undefined for optional fields under the default strict settings. Setter-only alternatives, object values and enum types are outside this check.
+
+- `Cell.address ← string` in ExcelJS, read-only in ExcelTS
+- `Cell.col ← string` in ExcelJS, read-only in ExcelTS
+- `Cell.row ← string` in ExcelJS, read-only in ExcelTS
+- `Cell.$col$row ← string` in ExcelJS, read-only in ExcelTS
+- `Range.tl ← string` in ExcelJS, read-only in ExcelTS
+- `Range.$t$l ← string` in ExcelJS, read-only in ExcelTS
+- `Range.br ← string` in ExcelJS, read-only in ExcelTS
+- `Range.$b$r ← string` in ExcelJS, read-only in ExcelTS
+- `Range.range ← string` in ExcelJS, read-only in ExcelTS
+- `Range.$range ← string` in ExcelJS, read-only in ExcelTS
+- `Range.shortRange ← string` in ExcelJS, read-only in ExcelTS
+- `Range.$shortRange ← string` in ExcelJS, read-only in ExcelTS
+- `Range.count ← number` in ExcelJS, read-only in ExcelTS
+
+The [paired runtime probe](../test/compare.mjs) checks strict-mode writes to computed addresses and range properties, optional cell labels and clearing outlines. See [migration guidance](COMPATIBILITY.md#typescript-migration-fixtures).
+
 ## Reproduce
 
 Install ExcelJS 4.4.0 and TypeScript 5.9.3 in a separate npm prefix. Build ExcelTS and run `node test/api-inventory.mjs "$prefix"`. Pass a second prefix for TypeScript if the tools are installed separately. TypeScript 5 supplies the compiler API for this isolated check. The project build uses the compiler pinned in package.json.

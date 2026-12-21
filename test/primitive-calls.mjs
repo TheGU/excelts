@@ -118,7 +118,13 @@ function check(ts, entry, cases) {
     paths: { exceljs: [entry] },
   };
   const lines = ["import type * as API from 'exceljs';"];
-  for (const [i, { owner, method, args, expected }] of [...cases.values()].entries()) {
+  for (const [i, { owner, method, args, expected, write }] of [...cases.values()].entries()) {
+    if (write) {
+      lines.push(
+        `declare const o${i}: API.${owner}; declare const value${i}: ${write}; o${i}.${method} = value${i};`,
+      );
+      continue;
+    }
     const assignment = expected ? `const result${i}: ${expected} = ` : '';
     const parameters = args ? `declare const a${i}: [${args.join(', ')}]; ` : '';
     const call = args ? `(...a${i})` : '';
@@ -134,13 +140,14 @@ function check(ts, entry, cases) {
   assert.equal(program.getSourceFile(file), source);
   assert.equal(program.getSyntacticDiagnostics(source).length, 0);
   const labels = [...cases.keys()];
-  const failed = new Set();
+  const failed = new Map();
   for (const diagnostic of program.getSemanticDiagnostics(source)) {
     const index = source.getLineAndCharacterOfPosition(diagnostic.start).line - 1;
     assert.ok(labels[index], ts.flattenDiagnosticMessageText(diagnostic.messageText, ' '));
-    failed.add(labels[index]);
+    if (failed.get(labels[index]) === 2540 || !failed.has(labels[index]))
+      failed.set(labels[index], diagnostic.code);
   }
-  return [...failed];
+  return failed;
 }
 
 export function primitiveCalls(ts, checker, properties, input, output) {
@@ -155,9 +162,30 @@ export function primitiveCalls(ts, checker, properties, input, output) {
   assert.ok(reads.has('Cell.col → string'));
   assert.ok(reads.has('Worksheet.rowCount → number'));
   const all = new Map([...cases, ...returns, ...reads]);
-  assert.deepEqual(check(ts, input, all), [], 'Generated probes must compile against ExcelJS');
-  const failures = check(ts, output, all);
+  const writes = new Map();
+  for (const { owner, method, expected } of reads.values()) {
+    const label = `${owner}.${method} ← ${expected}`;
+    writes.set(label, { owner, method, write: expected });
+  }
+  // Only discard actual readonly assignments, never a failed import or malformed probe.
+  const excluded = check(ts, input, new Map([...all, ...writes]));
+  for (const [label, code] of excluded) {
+    assert.ok(writes.has(label), 'Generated probe must compile against ExcelJS: ' + label);
+    assert.equal(code, 2540, 'Expected a readonly property: ' + label);
+    writes.delete(label);
+  }
+  assert.ok(writes.has('Workbook.title ← string'));
+  assert.ok(writes.has('Row.outlineLevel ← number | undefined'));
+  assert.ok(writes.has('Cell.sheetName ← string | undefined'));
+  assert.ok(excluded.has('Worksheet.rowCount ← number'));
+  const diagnostics = check(ts, output, new Map([...all, ...writes]));
+  const failures = [...diagnostics.keys()];
   return {
+    writeCount: writes.size,
+    readonlyCount: excluded.size,
+    writeGaps: failures
+      .filter((key) => writes.has(key))
+      .map((label) => ({ label, code: diagnostics.get(label) })),
     count: cases.size,
     failed: failures.filter((key) => cases.has(key)),
     readCount: reads.size,

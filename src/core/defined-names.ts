@@ -4,6 +4,7 @@ import { checkSplice, spliceRange } from './splice.js';
 import { columnLabel, checkRow } from './address.js';
 import { Range, type Location } from './range.js';
 import { subtract } from './regions.js';
+import type { Cell } from './cell.js';
 import type { Worksheet } from './worksheet.js';
 
 export interface DefinedNamesRanges {
@@ -18,6 +19,7 @@ export interface NamedAddress {
   address: string;
 }
 type Input =
+  | Cell
   | string
   | (Location & { sheetName: string; worksheet?: Worksheet })
   | { sheetName: string; row: number; col: number; worksheet?: Worksheet };
@@ -64,12 +66,14 @@ export class DefinedNames {
         'top' in input
           ? new Range(input.top, input.left, input.bottom, input.right)
           : new Range(input.row, input.col, input.row, input.col);
-      sheetName = input.sheetName;
       if (input.worksheet) {
         if (this.sheets.get(input.worksheet.id) !== input.worksheet)
           throw new RangeError('Detached worksheet');
         return { sheet: input.worksheet, range };
       }
+      if (typeof input.sheetName !== 'string')
+        throw new RangeError('A sheet-qualified reference is required');
+      sheetName = input.sheetName;
     }
     const key = sheetName.toLowerCase();
     for (const sheet of this.sheets.values())

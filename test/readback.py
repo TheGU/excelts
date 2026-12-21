@@ -153,7 +153,10 @@ with TemporaryDirectory() as directory:
             if (sheet.getCell('D8').dataValidation.type !== 'list') throw new Error('Validation missing');
             sheet.getCell('E4').dataValidation={type:'whole',operator:'between',formulae:[1,5]};
             if (sheet.getCell('A1').name !== 'Items') throw new Error('Missing name');
+            sheet.getCell('G3').sheetName = 'Archive';
             sheet.getCell('G3').name = 'TaxRate';
+            sheet.getRow(3).outlineLevel=3;
+            sheet.getRow(3).outlineLevel=undefined;
             sheet.getRow(4).addPageBreak(1, 12);
             sheet.getRow(4).hidden=true;
             sheet.getRow(4).outlineLevel=1;
@@ -330,6 +333,7 @@ with TemporaryDirectory() as directory:
     assert roundtrip.active["K2"].value.ref == "K2:L3"
     assert roundtrip.active["K2"].value.text == "=A1:B2*2"
     assert roundtrip.active.row_dimensions[4].hidden
+    assert roundtrip.active.row_dimensions[3].outlineLevel == 0
     assert roundtrip.active.row_dimensions[4].outlineLevel == 1
     assert roundtrip.active.column_dimensions["F"].hidden
     assert roundtrip.active.column_dimensions["F"].outlineLevel == 2

@@ -43,7 +43,7 @@ export function parseAddress(address: string): { row: number; col: number } {
 }
 
 export interface Address {
-  sheetName?: string;
+  sheetName?: string | undefined;
   address: string;
   col: string | number;
   row: string | number;
