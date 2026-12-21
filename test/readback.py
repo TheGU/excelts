@@ -78,7 +78,11 @@ with TemporaryDirectory() as directory:
             """
             import { Workbook,stream } from 'excelts';
             const streaming = new stream.xlsx.WorkbookWriter({filename:process.argv[1]+'.stream.xlsx',useStyles:true,creator:'Reporter',created:new Date('2024-03-21T01:02:03Z'),lastPrinted:new Date('2024-04-01T02:03:04Z')});
-            const streamed = streaming.addWorksheet('Large', { properties: { outlineLevelCol: 1 } });
+            const streamed = streaming.addWorksheet('Large', {
+              properties: { outlineLevelCol: 1 },
+              pageSetup: {fitToPage:true, fitToWidth:7, fitToHeight:5},
+              headerFooter: {firstHeader:'&CHello Exceljs', firstFooter:'&CHello World'},
+            });
             streamed.addRow(['Name','Count']).commit();
             for(let i=2;i<=3000;i++){
               const row=streamed.addRow(['User '+i,i]);
@@ -97,7 +101,14 @@ with TemporaryDirectory() as directory:
             const windowSheet = windows.addWorksheet('Window', {
               properties: {tabColor: {argb: 'FFFF0000'}},
               views: [{state: 'frozen', xSplit: 1, ySplit: 1, showGridLines: false}],
-              pageSetup: {paperSize: 9, orientation: 'landscape'},
+              pageSetup: {
+                paperSize: 9, orientation: 'landscape',
+                printArea: 'A1:G10&&A11:G20', printTitlesRow: '1:3', printTitlesColumn: 'A:C',
+              },
+              headerFooter: {
+                oddHeader: '&C&KCCCCCC&"Aril"52 exceljs', oddFooter: '&Lexceljs&C&F&RPage &P',
+                differentFirst:true, firstHeader:'&CHello Exceljs', differentOddEven:true, evenFooter:'&C&A',
+              },
             });
             windowSheet.getCell('A1').value = new Date('2024-01-01T00:00:00Z');
             await windows.xlsx.writeFile(process.argv[7] + '.windows.xlsx');
@@ -272,6 +283,18 @@ with TemporaryDirectory() as directory:
     assert windows.active.sheet_view.showGridLines is False
     assert str(windows.active.page_setup.paperSize) == "9"
     assert windows.active.page_setup.orientation == "landscape"
+    assert str(windows.active.print_area) == "'Window'!$A$1:$G$10,'Window'!$A$11:$G$20"
+    assert windows.active.print_title_rows == "$1:$3"
+    assert windows.active.print_title_cols == "$A:$C"
+    assert windows.active.HeaderFooter.differentFirst
+    assert windows.active.HeaderFooter.differentOddEven
+    assert windows.active.firstHeader.center.text == "Hello Exceljs"
+    assert windows.active.evenFooter.center.text == "&A"
+    assert windows.active.oddHeader.center.color == "CCCCCC"
+    assert windows.active.oddHeader.center.font == "Aril"
+    assert windows.active.oddHeader.center.text == "52 exceljs"
+    footer = windows.active.oddFooter
+    assert (footer.left.text, footer.center.text, footer.right.text) == ("exceljs", "&F", "Page &P")
     windows.close()
     copies = load_workbook(str(csv_out) + ".copies.xlsx")
     assert copies.properties.creator == "Unknown" and copies.properties.lastModifiedBy == "Unknown"
@@ -469,6 +492,11 @@ with TemporaryDirectory() as directory:
     cached.close()
     streamed = load_workbook(str(target)+".stream.xlsx")
     assert streamed.active.sheet_format.outlineLevelCol == 1
+    assert streamed.active.sheet_properties.pageSetUpPr.fitToPage
+    assert streamed.active.page_setup.fitToWidth == 7
+    assert streamed.active.page_setup.fitToHeight == 5
+    assert streamed.active.firstHeader.center.text == "Hello Exceljs"
+    assert streamed.active.firstFooter.center.text == "Hello World"
     assert streamed.properties.creator == "Reporter"
     assert streamed.properties.lastModifiedBy == "ExcelJS"
     assert streamed.properties.created == streamed.properties.modified == datetime(2024, 3, 21, 1, 2, 3)

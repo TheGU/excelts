@@ -268,7 +268,7 @@ export function readSheet(pkg: Package, path: string, sheet: Worksheet, context:
   const validation = child(root, 'dataValidations');
   if (validation) readValidations(validation, sheet.dataValidations, date1904, budget);
   const header = child(root, 'headerFooter');
-  if (header) sheet.headerFooter = readHeaderFooter(header);
+  sheet.headerFooter = header ? readHeaderFooter(header) : {};
   const links = child(root, 'hyperlinks');
   if (links && !skipData)
     for (const { attrs } of children(links, 'hyperlink')) {

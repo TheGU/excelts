@@ -16,15 +16,15 @@ export function headerFooterXml(input: HeaderFooter): string {
   const attrs = flags
     .map((key) => {
       const value = input[key];
-      if (value === undefined) return '';
+      if (value === undefined || value === false) return '';
       if (typeof value !== 'boolean') throw new TypeError(`Invalid ${key}`);
-      return ` ${key}="${value ? '1' : '0'}"`;
+      return ` ${key}="1"`;
     })
     .join('');
   const body = fields
     .map((key) => {
       const value = input[key];
-      if (value == null) return '';
+      if (value == null || value === '') return '';
       if (typeof value !== 'string' || !value.isWellFormed()) throw new TypeError(`Invalid ${key}`);
       return `<${key}>${escapeText(value)}</${key}>`;
     })

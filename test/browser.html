@@ -73,6 +73,10 @@
     book.revision = '0020';
     book.contentStatus = 'QA & Draft';
     const sheet = book.addWorksheet('Browser');
+    if (sheet.headerFooter.oddFooter !== null || sheet.headerFooter.differentFirst !== false)
+      throw new Error('Fresh headers');
+    sheet.headerFooter.oddFooter = '&RPage &P of &N';
+    sheet.pageSetup.printArea = 'A1:G10&&A11:G20';
     sheet.addRows([
       ['id', 'amount'],
       ['李', 10],
@@ -191,6 +195,11 @@
     )
       throw new Error('Workbook metadata');
     const loaded = copy.getWorksheet();
+    if (
+      loaded.headerFooter.oddFooter !== '&RPage &P of &N' ||
+      loaded.pageSetup.printArea !== 'A1:G10&&A11:G20'
+    )
+      throw new Error('Print settings');
     if (copy.getImage(loaded.getBackgroundImageId()).extension !== 'gif')
       throw new Error('Exported background');
     if (loaded.getImages()[0].range.br.col !== 8 || copy.getImage(0).buffer.length !== 68)

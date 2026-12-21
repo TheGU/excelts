@@ -218,6 +218,8 @@ sheet.pageSetup.printTitlesRow = '1:1';
 sheet.headerFooter.oddFooter = '&RPage &P of &N';
 ```
 
+Join print areas with `&&`, for example `A1:G10&&A11:G20`. ExcelTS and openpyxl read both areas from ExcelTS output. ExcelJS 4.4.0 reads only the first. Use a single print area if a downstream ExcelJS application needs to re-export the file.
+
 ## Contributing and resuming
 
 Start with [AGENTS.md](https://github.com/TheGU/excelts/blob/main/AGENTS.md), [current handoff](https://github.com/TheGU/excelts/blob/main/docs/HANDOFF.md), [roadmap](https://github.com/TheGU/excelts/blob/main/docs/ROADMAP.md) and [architecture decisions](https://github.com/TheGU/excelts/blob/main/docs/ARCHITECTURE.md). The project uses the MIT license. ExcelJS 4.4.0 serves as an external reference.
@@ -243,6 +245,7 @@ reference="$HOME/.cache/excelts-reference"
 npm run verify:local
 node test/compare.mjs "$reference"
 node test/compare-xlsx-examples.mjs "$reference"
+node test/compare-page-examples.mjs "$reference"
 node test/compare-ignore-nodes.mjs "$reference"
 node test/compare-merge-grid.mjs "$reference"
 node test/compare-stream-reader.mjs "$reference"

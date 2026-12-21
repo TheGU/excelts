@@ -149,7 +149,8 @@ export class Workbook {
     const sheet = new Sheet(this, id, name === undefined ? `sheet${id}` : name, options.properties);
     if (options.state !== undefined) sheet.state = options.state;
     if (options.pageSetup) sheet.pageSetup = options.pageSetup;
-    if (options.headerFooter) sheet.headerFooter = options.headerFooter;
+    if (options.headerFooter)
+      sheet.headerFooter = { ...sheet.headerFooter, ...options.headerFooter };
     if (options.views) sheet.views = options.views;
     this.#attach(sheet);
     return sheet;

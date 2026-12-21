@@ -232,7 +232,16 @@ export class Worksheet {
   set pageSetup(settings: Partial<PageSetup>) {
     this.#page = pageSetup(settings);
   }
-  #headerFooter: HeaderFooter = {};
+  #headerFooter: HeaderFooter = {
+    differentFirst: false,
+    differentOddEven: false,
+    oddHeader: null,
+    oddFooter: null,
+    evenHeader: null,
+    evenFooter: null,
+    firstHeader: null,
+    firstFooter: null,
+  };
   get headerFooter(): HeaderFooter {
     return this.#headerFooter;
   }

@@ -86,8 +86,16 @@ track(
   'Extra worksheet properties and streaming edits.',
 );
 track('Worksheet Metrics', 'metadata grid compare-merge-grid.mjs', 'Edits to merge geometry.');
-track('Page Setup', 'page-setup', 'Additional print settings and printer behavior.');
-track('Headers and Footers', 'header-footer', 'Rendering and vendor-specific tokens.');
+track(
+  'Page Setup',
+  'page-setup compare-page-examples.mjs',
+  'ExcelJS reads just the first area in a union. Check actual printers.',
+);
+track(
+  'Headers and Footers',
+  'compare-page-examples.mjs consumers/printing.mts',
+  'Rendering and vendor-specific tokens.',
+);
 track('Worksheet Views|Frozen Views|Split Views', 'views', 'Validate panes in desktop Excel.');
 track('Auto filters', 'views', 'Filter criteria and compound filters.');
 track(
