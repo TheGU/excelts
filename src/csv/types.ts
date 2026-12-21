@@ -63,6 +63,8 @@ interface FormatterOptions<Transform> {
   writeBOM?: boolean;
   transform?: Transform;
   alwaysWriteHeaders?: boolean;
+  /** Suppress the header record while retaining column keys for transformed rows. */
+  writeHeaders?: boolean;
 }
 export interface FastCsvFormatterOptionsArgs extends FormatterOptions<CallableTransform> {}
 

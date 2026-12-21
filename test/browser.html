@@ -230,6 +230,13 @@
     mergeSheet.mergeCells('A1:B2');
     if (new TextDecoder().decode(await mergeBook.csv.writeBuffer()) !== 'x,x\nx,x')
       throw new Error('CSV merge');
+    const hiddenHeaders = { headers: ['id'], writeHeaders: false, quoteColumns: { id: true } };
+    if (
+      new TextDecoder().decode(
+        await mergeBook.csv.writeBuffer({ formatterOptions: hiddenHeaders }),
+      ) !== '"x",x\n"x",x'
+    )
+      throw new Error('CSV hidden headers');
     const csv = await copy.csv.writeBuffer();
     const data = await new ExcelTS.Workbook().csv.read(
       (async function* () {

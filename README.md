@@ -122,7 +122,7 @@ CSV export repeats the top-left value across each merged area, even when the oth
 
 Use `dateFormats: ['DD MMM YYYY h:mm A']` to import dates such as `29 Feb 2024 12:03 PM`. For UTC output, use `dateUTC: true` with `dateFormat: 'YYYY-MM-DD[T]HH:mm:ss[Z]'`. Month and weekday names use English.
 
-Use `formatterOptions: { headers: true, transform: ([id, name]) => ({ id, name }) }` to export named columns. An explicit header list selects and reorders object fields. A transform can return null to skip a row. For callback-only transforms, type the options as `CsvWriteOptions` or pass them directly to the writer. The named `FastCsvFormatterOptionsArgs` interface requires a transform that also accepts a single argument. See [CSV compatibility](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#csv).
+Use `formatterOptions: { headers: true, transform: ([id, name]) => ({ id, name }) }` to export named columns. An explicit header list selects and reorders object fields. Set `writeHeaders: false` inside `formatterOptions` to use those keys without printing a header. For array rows, `headers: true` uses the first row to select column positions. Supply a complete header list if that row has gaps or fewer fields than later rows. A transform can return null to skip a row. For callback-only transforms, type the options as `CsvWriteOptions` or pass them directly to the writer. The named `FastCsvFormatterOptionsArgs` interface requires a transform that also accepts a single argument. See [CSV compatibility](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#csv).
 
 ## Formatted reports
 
@@ -239,6 +239,7 @@ node test/compare-stream-reader.mjs "$reference"
 node test/compare-reader-events.mjs "$reference"
 node test/compare-csv-encoding.mjs "$reference"
 node test/compare-csv-formatter.mjs "$reference"
+node test/compare-csv-examples.mjs "$reference"
 node test/compare-csv-parser.mjs "$reference"
 for zone in UTC America/New_York Asia/Kathmandu; do
   TZ="$zone" node test/compare-cell-display.mjs "$reference"

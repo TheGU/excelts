@@ -91,6 +91,12 @@ with TemporaryDirectory() as directory:
             mergeSheet.getCell('B2').value = '李, Ada';
             mergeSheet.mergeCells('B2:C3');
             await mergeBook.csv.writeFile(process.argv[7] + '.merged.csv');
+            await mergeBook.csv.writeFile(process.argv[7] + '.mapped.csv', {
+              formatterOptions: {
+                headers: ['label', 'count'], writeHeaders: false, delimiter: ';',
+                quoteColumns: {label: true}, transform: row => ({count: row.length, label: row[1]})
+              }
+            });
             const csvBook = new Workbook();
             await csvBook.csv.readFile(process.argv[6], {map:value=>value});
             await csvBook.csv.writeFile(process.argv[7]);
@@ -210,6 +216,8 @@ with TemporaryDirectory() as directory:
     )
     with Path(str(csv_out) + ".merged.csv").open(encoding="utf-8", newline="") as stream:
         assert list(csv.reader(stream)) == [["", "李, Ada", "李, Ada"]] * 2
+    with Path(str(csv_out) + ".mapped.csv").open(encoding="utf-8", newline="") as stream:
+        assert list(csv.reader(stream, delimiter=";")) == [["李, Ada", "3"]] * 2
     with csv_out.open(encoding="utf-8", newline="") as stream:
         assert list(csv.reader(stream)) == records
     with warnings.catch_warnings():

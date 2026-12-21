@@ -200,7 +200,7 @@ track(
 track(
   'Writing CSV',
   'csv-merge-io compare-csv-formatter.mjs consumers/csv.mts',
-  'Cached results, header suppression, empty input and custom separators.',
+  'Cached formula results and punctuation in quote strings.',
 );
 track(
   'Streaming I/O|Streaming XLSX|Streaming XLSX Writer',
@@ -294,7 +294,7 @@ const report = await format(
       examples +
       ' fenced blocks under those headings. This includes section introductions, examples, option tables and migration notes. The project title, translations, announcements, contribution links, contents and release history are excluded.',
     '',
-    'Each row links to the reference section and nearby local checks. A link identifies related evidence only. It does not certify every option or example. Counted blocks are assigned to their nearest preceding heading. They are never executed by this scanner. See the [feature inventory](FEATURES.md), [runtime scan](RUNTIME-GAPS.md) and [declaration scan](API-GAPS.md) for complementary checks.',
+    'Each row links to the reference section and nearby local checks. A link identifies related evidence only. It does not certify every option or example. Counted blocks are assigned to their nearest preceding heading. They are never executed by this scanner. The [CSV writing examples](../test/compare-csv-examples.mjs) run separately with synthetic inputs. See the [feature inventory](FEATURES.md), [runtime scan](RUNTIME-GAPS.md) and [declaration scan](API-GAPS.md) for complementary checks.',
     '',
     '| Reference | Blocks | Related checks | Remaining checks or differences |',
     '| --- | ---: | --- | --- |',

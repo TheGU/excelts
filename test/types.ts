@@ -168,7 +168,7 @@ void book.csv.writeBuffer({
   sheetName: 'Grid',
   maxMergedCells: 250_000,
   maxMergedBytes: 16 * 1024 * 1024,
-  formatterOptions: { quoteColumns: [true, false], writeBOM: true },
+  formatterOptions: { quoteColumns: [true, false], writeBOM: true, writeHeaders: false },
   escapeFormulas: true,
 });
 

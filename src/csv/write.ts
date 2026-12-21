@@ -84,6 +84,19 @@ function* csvRows(sheet: Worksheet | undefined, options: CsvWriteOptions) {
   }
 }
 
+function* mappedRows(sheet: Worksheet | undefined, options: CsvWriteOptions): Generator<unknown[]> {
+  // ExcelJS counts initial gaps from row 1, then from the last emitted worksheet row.
+  let previous = 1;
+  for (const row of csvRows(sheet, options)) {
+    if (options.includeEmptyRows !== false)
+      for (let n = previous + 1; n < row.number; n++) yield [];
+    previous = row.number;
+    yield row.values
+      .slice(1)
+      .map((v, i) => (options.map ? options.map(v ?? null, i) : convert(v ?? null, options)));
+  }
+}
+
 export async function writeCsv(
   sheet: Worksheet | undefined,
   options: CsvWriteOptions,
@@ -108,63 +121,63 @@ export async function writeCsv(
     formatter.quote === false ? '' : typeof formatter.quote === 'string' ? formatter.quote : '"';
   const escape = formatter.escape ?? quote;
   if (
-    delimiter.length !== 1 ||
-    quote.length > 1 ||
-    escape.length > 1 ||
+    typeof delimiter !== 'string' ||
+    !delimiter ||
+    typeof escape !== 'string' ||
     delimiter === quote ||
+    typeof rowDelimiter !== 'string' ||
     !rowDelimiter
   )
     throw new RangeError('Invalid CSV output settings');
   let headers: readonly string[] | undefined = Array.isArray(formatter.headers)
     ? formatter.headers
     : undefined;
+  const writeHeaders = Boolean(formatter.headers) && formatter.writeHeaders !== false;
   const lines: string[] = [];
+  // ExcelJS quotes pipes and each individual character of the record separator.
+  const special = new Set([...delimiter, '|', '\r', '\n', ...rowDelimiter]);
+  function needsQuotes(field: string) {
+    if (field.includes(quote)) return true;
+    for (const char of field) if (special.has(char)) return true;
+    return false;
+  }
   function emit(values: readonly unknown[], header = false) {
     const forced = header ? quoteHeaders : quoteColumns;
-    const count = headers?.length ?? values.length;
-    const line: string[] = [];
-    for (let i = 0; i < count; i++) {
-      const raw = values[i];
-      let field = String(raw ?? '');
-      if (options.escapeFormulas && typeof raw === 'string' && /^[=+@\-\t\r]/.test(raw))
+    // Sparse holes are skipped even when all present values are force-quoted.
+    const line = values.map((raw, i) => {
+      let field = String(raw ?? '').replaceAll('\0', '');
+      if (options.escapeFormulas && typeof raw === 'string' && /^[=+@\-\t\r]/.test(field))
         field = "'" + field;
-      const key = headers?.[i] ?? String(i);
+      const key = headers?.[i];
       const force =
         typeof forced === 'boolean'
           ? forced
           : Array.isArray(forced)
             ? forced[i]
-            : forced && Object.hasOwn(forced, key) && (forced as Record<string, boolean>)[key];
-      if (
-        quote &&
-        (force ||
-          field.includes(quote) ||
-          field.includes(delimiter) ||
-          field.includes(rowDelimiter) ||
-          /[\r\n]/.test(field))
-      ) {
-        field = quote + field.replaceAll(quote, () => escape + quote) + quote;
-      }
-      line.push(field);
-    }
+            : forced &&
+              key !== undefined &&
+              Object.hasOwn(forced, key) &&
+              (forced as Record<string, boolean>)[key];
+      if (quote && (force || needsQuotes(field)))
+        return quote + field.replaceAll(quote, () => escape + quote) + quote;
+      return field;
+    });
     lines.push(line.join(delimiter));
   }
-  let started = false;
   function record(result: TransformResult) {
     if (result == null) return;
     let fields: readonly unknown[];
-    let headerRow = false;
     if (Array.isArray(result)) {
       if (isPairs(result)) {
         // ExcelJS uses the pair labels for inference and the pair order for values.
         headers ??= result.map(([key]) => key);
-        fields = result.map(([, value]) => value);
+        fields = headers.map((_, i) => result[i]?.[1]);
       } else {
-        fields = result;
-        if (!headers && formatter.headers === true) {
-          headers = fields.map((value) => String(value ?? ''));
-          headerRow = true;
+        if (!headers) {
+          headers = result.map((value) => String(value ?? ''));
+          if (writeHeaders) return emit(headers, true);
         }
+        fields = writeHeaders ? headers.map((_, i) => result[i]) : result;
       }
     } else {
       if (typeof result !== 'object') throw new TypeError('Invalid CSV transform result');
@@ -172,29 +185,27 @@ export async function writeCsv(
       headers ??= Object.keys(obj);
       fields = headers.map((key) => (Object.hasOwn(obj, key) ? obj[key] : undefined));
     }
-    if (!started && headers && formatter.headers) emit(headers, true);
-    started = true;
-    if (!headerRow) emit(fields);
+    if (!lines.length && writeHeaders) emit(headers, true);
+    emit(fields);
   }
-  // ExcelJS counts initial gaps from row 1, then from the last emitted worksheet row.
-  let previous = 1;
+  let receivedRow = false;
   const transform = formatter.transform;
-  for (const row of csvRows(sheet, options)) {
-    if (options.includeEmptyRows !== false)
-      for (let n = previous + 1; n < row.number; n++) {
-        if (transform) record(await transformRow([], transform));
-        else record([]);
-      }
-    previous = row.number;
-    const data = row.values
-      .slice(1)
-      .map((v, i) => (options.map ? options.map(v ?? null, i) : convert(v ?? null, options)));
+  for (const data of mappedRows(sheet, options)) {
+    receivedRow = true;
+    if (formatter.objectMode === false)
+      throw Object.assign(new TypeError('CSV formatting requires object mode for row arrays'), {
+        code: 'ERR_INVALID_ARG_TYPE',
+      });
     record(transform ? await transformRow(data, transform) : data);
   }
-  if (!started && headers && formatter.alwaysWriteHeaders) emit(headers, true);
+  if (!lines.length && formatter.alwaysWriteHeaders) {
+    if (!headers) throw new Error('CSV alwaysWriteHeaders requires headers');
+    emit(headers, true);
+  }
+  // The BOM is tied to the first input row, even if a transform discards it.
   const text =
-    (formatter.writeBOM && lines.length ? '\ufeff' : '') +
+    (formatter.writeBOM && receivedRow ? '\ufeff' : '') +
     lines.join(rowDelimiter) +
-    (formatter.includeEndRowDelimiter && lines.length ? rowDelimiter : '');
+    (formatter.includeEndRowDelimiter ? rowDelimiter : '');
   return new TextEncoder().encode(text);
 }

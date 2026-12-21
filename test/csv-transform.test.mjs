@@ -127,3 +127,114 @@ test('inferred columns remain in order, skip null results and exclude inherited 
     /async callback failed/,
   );
 });
+
+test('CSV header visibility preserves plain array widths and projects transformed keys', async () => {
+  const book = workbook();
+  const write = async (formatterOptions) =>
+    decode(await book.csv.writeBuffer({ formatterOptions }));
+  assert.equal(await write({ headers: ['id'], writeHeaders: false }), '1,Ada\n2,Ben');
+  assert.equal(
+    await write({
+      headers: ['name', 'id'],
+      writeHeaders: false,
+      transform: ([id, name]) => ({ name, id }),
+    }),
+    'Ada,1\nBen,2',
+  );
+  assert.equal(
+    await write({
+      headers: true,
+      writeHeaders: false,
+      quoteHeaders: true,
+      quoteColumns: { Ada: true },
+    }),
+    '1,"Ada"\n2,"Ben"',
+  );
+  assert.equal(await write({ quoteColumns: { Ada: true } }), '1,"Ada"\n2,"Ben"');
+  assert.equal(await write({ headers: true, quoteHeaders: true }), '"1","Ada"\n2,Ben');
+});
+
+test('CSV byte order mark follows input records and final delimiters apply to empty output', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  const write = async (formatterOptions) =>
+    Buffer.from(await book.csv.writeBuffer({ formatterOptions })).toString();
+  assert.equal(await write({ headers: ['id'], alwaysWriteHeaders: true, writeBOM: true }), 'id');
+  assert.equal(await write({ includeEndRowDelimiter: true, rowDelimiter: '\r\n' }), '\r\n');
+  await assert.rejects(write({ alwaysWriteHeaders: true }), /headers/i);
+  sheet.addRow(['drop']);
+  assert.equal(
+    await write({ transform: (_row) => null, writeBOM: true, includeEndRowDelimiter: true }),
+    '\ufeff\n',
+  );
+});
+
+test('CSV quotes separator characters, skips sparse holes and strips NUL before formula escaping', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  sheet.addRow(['a|b', 'c!d', 'e?f', 'g']);
+  sheet.addRow([null, 'y', null, 'x']);
+  assert.equal(
+    decode(await book.csv.writeBuffer({ formatterOptions: { rowDelimiter: '!?' } })),
+    '"a|b","c!d","e?f",g!?,y,,x',
+  );
+  assert.equal(
+    decode(await book.csv.writeBuffer({ formatterOptions: { quoteColumns: true } })),
+    '"a|b","c!d","e?f","g"\n,"y",,"x"',
+  );
+  assert.equal(
+    decode(
+      await book.csv.writeBuffer({
+        escapeFormulas: true,
+        formatterOptions: { transform: (_row) => ['\0=1', 'a\0b'] },
+      }),
+    ),
+    "'=1,ab\n'=1,ab",
+  );
+});
+
+test('CSV formatters use literal separators, quotes and escape tokens', async () => {
+  const book = new Workbook();
+  book.addWorksheet().addRow(['a:b', 'xx', 'row', 'plain']);
+  assert.equal(
+    decode(
+      await book.csv.writeBuffer({
+        formatterOptions: { delimiter: '::', quote: 'xx', escape: 'zz' },
+      }),
+    ),
+    'xxa:bxx::xxzzxxxx::row::plain',
+  );
+  for (const formatterOptions of [
+    { delimiter: '' },
+    { delimiter: '"', quote: '"' },
+    { rowDelimiter: '' },
+  ])
+    await assert.rejects(book.csv.writeBuffer({ formatterOptions }), RangeError);
+});
+
+test('CSV byte-mode formatting rejects array records after mapping and before transforming', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  let maps = 0,
+    transforms = 0;
+  const options = {
+    map: (x) => {
+      maps++;
+      return x;
+    },
+    formatterOptions: {
+      objectMode: false,
+      transform: (row) => {
+        transforms++;
+        return row;
+      },
+    },
+  };
+  assert.equal(decode(await book.csv.writeBuffer(options)), '');
+  sheet.addRow(['x', 'y']);
+  await assert.rejects(book.csv.writeBuffer(options), {
+    name: 'TypeError',
+    code: 'ERR_INVALID_ARG_TYPE',
+  });
+  assert.deepEqual([maps, transforms], [2, 0]);
+});
