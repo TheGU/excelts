@@ -118,6 +118,20 @@ with TemporaryDirectory() as directory:
             split.views = [{state:'split', xSplit:2000, ySplit:3000, topLeftCell:'G10', activeCell:'A1'}];
             split.autoFilter = {from:'D3',to:{row:7,column:5}};
             split.autoFilter.to.column = 8;
+            for (const name of ['Cut', 'Insert']) {
+              const columns = windows.addWorksheet(name);
+              columns.columns = [
+                {header:'Id',key:'id',width:10},
+                {header:'Name',key:'name',width:32},
+                {header:['Date of Birth','A.K.A. D.O.B.'],key:'dob',width:15,hidden:true},
+              ];
+              columns.getColumn(5).outlineLevel = 1;
+              columns.getColumn(6).values = [1,2,3,4,5];
+              columns.getColumn(7).values = [,,2,3,,5,,7,,,,11];
+              columns.getCell('G11').note = 'Prime';
+              columns.spliceColumns(3,2);
+              if (name === 'Insert') columns.spliceColumns(3,1,[1,2,3,4,5],['one','two','three','four','five']);
+            }
             await windows.xlsx.writeFile(process.argv[7] + '.windows.xlsx');
             const mergeBook = new Workbook();
             const mergeSheet = mergeBook.addWorksheet();
@@ -316,6 +330,16 @@ with TemporaryDirectory() as directory:
         assert (selection.pane or "topLeft") == pane
         assert selection.activeCell == str(selection.sqref) == "A1"
         assert windows[name].auto_filter.ref == ref
+    cut, inserted = windows["Cut"], windows["Insert"]
+    assert (cut.max_column, inserted.max_column) == (5, 6)
+    assert cut.column_dimensions["C"].width == 9
+    assert cut.column_dimensions["C"].outlineLevel == 1
+    assert not cut.column_dimensions["C"].hidden
+    assert cut["E11"].value == inserted["F11"].value == 11
+    assert cut["E11"].comment.text == inserted["F11"].comment.text == "Prime"
+    assert inserted["A1"].value == "Id" and inserted["B1"].value == "Name"
+    assert [cell.value for cell in inserted[5]] == [None, None, 5, "five", 5, 5]
+    assert all(cell.value is None for cell in inserted[6])
     windows.close()
     copies = load_workbook(str(csv_out) + ".copies.xlsx")
     assert copies.properties.creator == "Unknown" and copies.properties.lastModifiedBy == "Unknown"

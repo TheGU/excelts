@@ -777,7 +777,8 @@ export class Worksheet {
       const number = source.number + delta;
       ensure(number);
       const column = new Column(this, number, source.defn);
-      column.width = source.width;
+      // A moved definition takes the normal column width unless the sheet supplies one.
+      if (!delta || this.properties.defaultColWidth !== undefined) column.width = source.width;
       columns[number - 1] = column;
     }
     const keys = new Map<string, number>();

@@ -1,0 +1,48 @@
+import * as Excel from 'exceljs';
+
+const workbook: Excel.Workbook = new Excel.Workbook();
+const worksheet: Excel.Worksheet = workbook.addWorksheet('Columns');
+
+worksheet.columns = [
+  { header: 'Id', key: 'id', width: 10 },
+  { header: 'Name', key: 'name', width: 32 },
+  { header: 'D.O.B.', key: 'DOB', width: 10, outlineLevel: 1 },
+];
+
+const idColumn: Excel.Column = worksheet.getColumn('id');
+const nameColumn: Excel.Column = worksheet.getColumn('B');
+const dobColumn: Excel.Column = worksheet.getColumn(3);
+
+dobColumn.header = 'Date of Birth';
+dobColumn.header = ['Date of Birth', 'A.K.A. D.O.B.'];
+dobColumn.key = 'dob';
+dobColumn.width = 15;
+dobColumn.hidden = true;
+
+worksheet.getColumn(4).outlineLevel = 0;
+worksheet.getColumn(5).outlineLevel = 1;
+const fourthCollapsed: boolean = worksheet.getColumn(4).collapsed;
+const fifthCollapsed: boolean = worksheet.getColumn(5).collapsed;
+
+dobColumn.eachCell((cell: Excel.Cell, rowNumber: number) => {
+  void [cell, rowNumber];
+});
+dobColumn.eachCell({ includeEmpty: true }, (cell: Excel.Cell, rowNumber: number) => {
+  void [cell, rowNumber];
+});
+
+worksheet.getColumn(6).values = [1, 2, 3, 4, 5];
+const sparseValues: (number | undefined)[] = [];
+sparseValues[2] = 2;
+sparseValues[3] = 3;
+sparseValues[5] = 5;
+sparseValues[7] = 7;
+sparseValues[11] = 11;
+worksheet.getColumn(7).values = sparseValues;
+
+worksheet.spliceColumns(3, 2);
+const newCol3Values: number[] = [1, 2, 3, 4, 5];
+const newCol4Values: string[] = ['one', 'two', 'three', 'four', 'five'];
+worksheet.spliceColumns(3, 1, newCol3Values, newCol4Values);
+
+void [idColumn, nameColumn, fourthCollapsed, fifthCollapsed];

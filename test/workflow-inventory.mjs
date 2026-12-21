@@ -107,7 +107,12 @@ track(
   'Filter criteria and compound filters.',
 );
 track(
-  'Columns|Outline Levels',
+  'Columns',
+  'compare-column-examples.mjs consumers/columns.mts',
+  'Splices keep row gaps sparse and omit unused trailing definitions.',
+);
+track(
+  'Outline Levels',
   'columns column-operations merged-traversal',
   'Style inheritance and outline edge cases.',
 );

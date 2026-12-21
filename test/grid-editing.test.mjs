@@ -132,3 +132,68 @@ test('named range overflow aborts the entire edit and row address records resolv
   assert.equal(s.getColumn('tag').number, 2);
   assert.deepEqual(s.workbook.definedNames.getRanges('Items').ranges, ['Data!$B$1:$B$3']);
 });
+
+test('shrinking column splices clear old handles without losing the allocated width', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  const source = sheet.getCell('G11');
+  source.value = 11;
+  source.note = 'Prime';
+  source.font = { bold: true };
+  sheet.getColumn(5).outlineLevel = 1;
+  sheet.getColumn(7);
+  sheet.spliceColumns(3, 2);
+  assert.equal(sheet.columnCount, 7);
+  assert.equal(sheet.actualColumnCount, 1);
+  assert.equal(sheet.getRow(11).cellCount, 7);
+  assert.equal(sheet.getRow(11).actualCellCount, 1);
+  assert.equal(sheet.getColumn(3).width, 9);
+  assert.equal(sheet.findCell('E11').value, 11);
+  assert.equal(sheet.findCell('E11').note, 'Prime');
+  assert.equal(sheet.findCell('E11').font.bold, true);
+  const cleared = sheet.findCell('G11');
+  assert.equal(cleared.value, null);
+  assert.equal(cleared.note, undefined);
+  assert.equal(cleared.font, undefined);
+  assert.equal(sheet.findCell('F11'), undefined);
+  sheet.spliceColumns(3, 1, [1], ['one']);
+  assert.equal(sheet.columnCount, 8);
+  assert.equal(sheet.getRow(11).cellCount, 8);
+  assert.equal(sheet.findCell('F11').value, 11);
+  assert.equal(sheet.findRow(10), undefined);
+  const saved = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.equal(saved.getWorksheet().columnCount, 6);
+  assert.equal(saved.getWorksheet().findCell('H11'), undefined);
+});
+
+test('a shrinking row splice preserves only the previously allocated sparse positions', () => {
+  const sheet = new Workbook().addWorksheet();
+  const row = sheet.getRow(1048576);
+  row.getCell(1).value = 'left';
+  row.getCell(16384).value = 'right';
+  row.splice(2, 1);
+  assert.equal(row.cellCount, 16384);
+  assert.equal(row.actualCellCount, 2);
+  assert.equal(row.findCell(16383).value, 'right');
+  assert.equal(row.findCell(16384).value, null);
+  assert.equal(row.findCell(2), undefined);
+  assert.equal(row.allocatedCells().length, 3);
+  assert.equal(sheet.findRow(1048575), undefined);
+  row.splice(2, 0, 'new');
+  assert.equal(row.findCell(16384).value, 'right');
+  row.getCell(16384).value = null;
+  row.getCell(16384).note = 'keep';
+  assert.throws(() => row.splice(2, 0, 'another'), RangeError);
+  assert.equal(row.findCell(16384).note, 'keep');
+});
+
+test('grouped columns receive a default export width without overriding a sheet default', async () => {
+  const book = new Workbook();
+  const standard = book.addWorksheet('Standard');
+  const custom = book.addWorksheet('Custom', { properties: { defaultColWidth: 14 } });
+  for (const sheet of [standard, custom]) sheet.getColumn(5).outlineLevel = 1;
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.equal(copy.getWorksheet('Standard').getColumn(5).width, 9);
+  assert.equal(copy.getWorksheet('Custom').properties.defaultColWidth, 14);
+  assert.equal(copy.getWorksheet('Custom').getColumn(5).width, undefined);
+});

@@ -153,6 +153,7 @@ sheet.getCell('D2').value = { text: 'Project', hyperlink: 'https://github.com/Th
 - Set `creator` and `lastModifiedBy` explicitly for reports that need attribution. Document snapshots and exports use `Unknown` for missing or empty authors. The streaming writer defaults both to `ExcelJS` for compatibility. You can pass both names and the creation, modification and last print dates in [writer options](https://github.com/TheGU/excelts/blob/main/docs/STREAMING.md).
 - Use `copy.model = workbook.model` to [transfer an in-memory workbook](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#worksheet-and-workbook-models). Embed file-based pictures as bytes first. Use trusted records and reacquire worksheet handles after replacement.
 - Use worksheet methods for visible XLSX merges. [Direct cell links](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#cell-and-row-lifecycle) share the value in memory and can keep separate styles.
+- After a shrinking splice, `row.cellCount` and `sheet.columnCount` can include cleared positions until reload. Use `actualCellCount` and `actualColumnCount` for populated counts. ExcelTS leaves unused rows and trailing column definitions unallocated. A plain column at the default width of 9 can lose its explicit width on reload.
 - Copy a sparse row with `sheet.getRow(5).model = sheet.getRow(2).model`. [Cell and row models](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#cell-and-row-models) are detached snapshots. Unmerge affected rows before replacing them.
 - Use `const area = sheet.dimensions` to get an [editable range snapshot](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#editable-dimensions). Calling `area.expandToAddress('F12')` changes only that snapshot.
 - Merged followers count toward row and worksheet metrics even when the master is blank. `row.dimensions` returns `{ min, max }` or `null`, matching ExcelJS at runtime. Its 4.4.0 declaration says `number`. Row, column and worksheet value arrays repeat the master without allocating cell handles. Default iteration visits merged followers in order and creates handles as it goes. `sheet.eachRow` and `column.eachCell` allow 250,000 merged followers per sheet by default. Set `{ maxMergedCells }` to change the limit. Callbacks can populate gaps ahead of the current position through the original last index. Entries added beyond that index wait for the next walk. Avoid splicing or changing merge geometry in callbacks.
@@ -249,6 +250,7 @@ node test/compare.mjs "$reference"
 node test/compare-xlsx-examples.mjs "$reference"
 node test/compare-page-examples.mjs "$reference"
 node test/compare-view-examples.mjs "$reference"
+node test/compare-column-examples.mjs "$reference"
 node test/compare-ignore-nodes.mjs "$reference"
 node test/compare-merge-grid.mjs "$reference"
 node test/compare-stream-reader.mjs "$reference"

@@ -123,7 +123,9 @@ export function worksheetStart(
   );
   const columns: string[] = [];
   for (const column of sheet.columns) {
-    const { number, width } = column;
+    if (column.isDefault && defaultColWidth === undefined) continue;
+    const number = column.number;
+    const width = column.width ?? (defaultColWidth === undefined ? 9 : undefined);
     const style = context.styles.indexOf(column.style, false);
     const attrs =
       axisAttrs(column) +

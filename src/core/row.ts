@@ -145,6 +145,14 @@ export class Row extends Axis {
       }
       if (col < start + count) continue;
       const dest = col + insert.length - count;
+      // A cleared tail at XFD must not prevent reversing a deletion.
+      if (
+        dest > MAX_COLUMNS &&
+        source.type === ValueType.Null &&
+        source.note === undefined &&
+        source.style === defaultStyle
+      )
+        continue;
       checkColumn(dest);
       if (dest === col) {
         next.set(col, source);
@@ -167,6 +175,13 @@ export class Row extends Axis {
       cell.value = value;
       next.set(col, cell);
     });
+    if (count > insert.length) {
+      // Shrinking a row clears vacated handles. Never fill gaps between them.
+      for (const col of this.#cells.keys()) {
+        if (col >= start + insert.length && !next.has(col))
+          next.set(col, new Cell(this.worksheet, this.number, col));
+      }
+    }
     return () => {
       this.#cells = next;
     };

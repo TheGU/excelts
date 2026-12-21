@@ -286,6 +286,18 @@
     extent.decode('B2:D4');
     extent.expandToAddress('E6');
     if (extent.range !== 'B2:E6') throw new Error('Range');
+    const columnsBook = new ExcelTS.Workbook();
+    const columnsSheet = columnsBook.addWorksheet('Columns');
+    columnsSheet.getColumn(5).outlineLevel = 1;
+    columnsSheet.getColumn(7).values = [, , 2, 3, , 5, , 7, , , , 11];
+    columnsSheet.spliceColumns(3, 2);
+    if (columnsSheet.columnCount !== 7 || columnsSheet.findCell('G11').value !== null)
+      throw new Error('Splice handles');
+    const cut = (
+      await new ExcelTS.Workbook().xlsx.load(await columnsBook.xlsx.writeBuffer())
+    ).getWorksheet();
+    if (cut.columnCount !== 5 || cut.getColumn(3).width !== 9 || cut.getCell('E11').value !== 11)
+      throw new Error('Splice readback');
     const mergeBook = new ExcelTS.Workbook();
     const mergeSheet = mergeBook.addWorksheet();
     mergeSheet.mergeCells('C2:D2');
