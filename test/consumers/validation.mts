@@ -1,0 +1,73 @@
+import * as Excel from 'exceljs';
+
+const workbook: Excel.Workbook = new Excel.Workbook();
+const worksheet: Excel.Worksheet = workbook.addWorksheet('Validation');
+
+// Assign, read, replace, and remove names as shown in the Defined Names example.
+const namedCell: Excel.Cell = worksheet.getCell('A1');
+namedCell.name = 'PI';
+const primaryName: string | undefined = namedCell.name;
+namedCell.names = ['thing1', 'thing2'];
+const assignedNames: string[] = namedCell.names;
+namedCell.removeName('thing1');
+const remainingNames: string[] = namedCell.names;
+
+// Literal list of valid values.
+worksheet.getCell('A2').dataValidation = {
+  type: 'list',
+  allowBlank: true,
+  formulae: ['"One,Two,Three,Four"'],
+};
+
+// List of valid values from a worksheet range.
+worksheet.getCell('A3').dataValidation = {
+  type: 'list',
+  allowBlank: true,
+  formulae: ['$D$5:$F$5'],
+};
+
+// Whole number that is not 5, with a custom error message.
+worksheet.getCell('A4').dataValidation = {
+  type: 'whole',
+  operator: 'notEqual',
+  showErrorMessage: true,
+  formulae: [5],
+  errorStyle: 'error',
+  errorTitle: 'Five',
+  error: 'The value must not be Five',
+};
+
+// Decimal number between 1.5 and 7, with an input prompt.
+worksheet.getCell('A5').dataValidation = {
+  type: 'decimal',
+  operator: 'between',
+  allowBlank: true,
+  showInputMessage: true,
+  formulae: [1.5, 7],
+  promptTitle: 'Decimal',
+  prompt: 'The value must between 1.5 and 7',
+};
+
+// Text shorter than 15 characters.
+worksheet.getCell('A6').dataValidation = {
+  type: 'textLength',
+  operator: 'lessThan',
+  showErrorMessage: true,
+  allowBlank: true,
+  formulae: [15],
+};
+
+// Date before 1 January 2016.
+worksheet.getCell('A7').dataValidation = {
+  type: 'date',
+  operator: 'lessThan',
+  showErrorMessage: true,
+  allowBlank: true,
+  formulae: [new Date(2016, 0, 1)],
+};
+
+const wholeRule: Excel.DataValidation | undefined = worksheet.getCell('A4').dataValidation;
+const wholeFormula: number | string | Date | undefined = wholeRule?.formulae[0];
+const dateRule: Excel.DataValidation | undefined = worksheet.getCell('A7').dataValidation;
+const dateFormula: number | string | Date | undefined = dateRule?.formulae[0];
+void [primaryName, assignedNames, remainingNames, wholeFormula, dateFormula];

@@ -75,3 +75,29 @@ test('invalid rule replacement leaves the existing rule intact and dates are iso
   }
   assert.equal(cell.dataValidation.formulae[0].getUTCFullYear(), 2024);
 });
+
+test('the README error alert exports as stop without changing the assigned rule', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Alerts');
+  const styles = ['error', 'stop', 'warning', 'information', undefined];
+  const rules = styles.map((errorStyle) => ({
+    type: 'whole',
+    operator: 'notEqual',
+    showErrorMessage: true,
+    formulae: [5],
+    errorTitle: 'Five',
+    error: 'The value must not be Five',
+    ...(errorStyle && { errorStyle }),
+  }));
+  rules.forEach((rule, i) => {
+    sheet.getCell(1, i + 1).dataValidation = rule;
+  });
+  const copy = (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
+  rules.forEach((rule, i) => {
+    assert.deepEqual(sheet.getCell(1, i + 1).dataValidation, rule);
+    assert.deepEqual(
+      copy.getCell(1, i + 1).dataValidation,
+      i ? rule : { ...rule, errorStyle: 'stop' },
+    );
+  });
+});

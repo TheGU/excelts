@@ -17,8 +17,13 @@ export function validationsXml(rules: DataValidations, date1904: boolean): strin
     if (rule.operator && rule.operator !== 'between') attrs.push(`operator="${rule.operator}"`);
     for (const key of validationFlags)
       if (rule[key] !== undefined) attrs.push(`${key}="${rule[key] ? 1 : 0}"`);
-    for (const key of validationText)
-      if (rule[key] !== undefined) attrs.push(`${key}="${escapeAttribute(rule[key])}"`);
+    for (const key of validationText) {
+      const value = rule[key];
+      if (value === undefined) continue;
+      // ExcelJS documents "error" for a blocking alert. OOXML calls it "stop".
+      const text = key === 'errorStyle' && value === 'error' ? 'stop' : value;
+      attrs.push(`${key}="${escapeAttribute(text)}"`);
+    }
     const values = rule.formulae.map((value, i) => {
       const text = value instanceof Date ? String(dateSerial(value, date1904)) : String(value);
       return `<formula${i + 1}>${escapeText(text)}</formula${i + 1}>`;

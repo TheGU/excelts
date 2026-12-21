@@ -154,10 +154,14 @@ track(
 );
 track(
   'Defined Names',
-  'names cell-matrix',
+  'compare-validation-examples.mjs consumers/validation.mts',
   'Sheet-local and formula names, mutable matrix arrays.',
 );
-track('Data Validations', 'validation', 'Additional validation attributes and formulas.');
+track(
+  'Data Validations',
+  'compare-validation-examples.mjs consumers/validation.mts',
+  'Writes error as stop. Other XML options and formulas need checks.',
+);
 track(
   'Cell Comments|Cell Comments Properties|Cell Comments Margins|Supported Margins Properties|Cell Comments Protection|Supported Protection Properties|Cell Comments EditAs',
   'notes readback.py',

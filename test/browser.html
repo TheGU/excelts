@@ -88,6 +88,15 @@
       ['Ada', 20],
     ]);
     sheet.getCell('A2').dataValidation = { type: 'list', formulae: ['"李,Ada"'] };
+    sheet.getCell('B3').dataValidation = {
+      type: 'whole',
+      operator: 'notEqual',
+      formulae: [5],
+      errorStyle: 'error',
+      showErrorMessage: true,
+    };
+    sheet.getCell('B3').names = ['thing1', 'thing2'];
+    sheet.getCell('B3').removeName('thing1');
     sheet.getCell('A2').sheetName = 'Temporary';
     sheet.getRow(2).outlineLevel = 2;
     sheet.getRow(2).outlineLevel = undefined;
@@ -182,6 +191,9 @@
       copy.lastModifiedBy !== 'Unknown'
     )
       throw new Error('Default workbook metadata');
+    const validated = copy.getWorksheet().getCell('B3');
+    if (validated.dataValidation?.errorStyle !== 'stop' || validated.name !== 'thing2')
+      throw new Error('Named validation');
     const receiver = new ExcelTS.Workbook();
     const streamed = await receiver.xlsx.read(new Blob([documentBytes]).stream(), {
       ignoreNodes: ['dataValidations'],

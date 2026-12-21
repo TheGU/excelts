@@ -170,6 +170,15 @@ with TemporaryDirectory() as directory:
             spliced.spliceRows(3,1,[1,2,3,4,5],['one','two','three','four','five']);
             spliced.getRow(3).splice(3,2);
             spliced.getRow(3).splice(4,1,'new value 1','new value 2');
+            import { validationExamples } from './test/validation-examples.mjs';
+            const validated = windows.addWorksheet('Rules');
+            const named = validated.getCell('A1');
+            named.name = 'PI';
+            named.names = ['thing1','thing2'];
+            named.removeName('thing1');
+            validationExamples(new Date('2016-01-01Z')).forEach((rule, i) => {
+              validated.getCell(i + 1, 1).dataValidation = rule;
+            });
             await windows.xlsx.writeFile(process.argv[7] + '.windows.xlsx');
             const mergeBook = new Workbook();
             const mergeSheet = mergeBook.addWorksheet();
@@ -410,6 +419,20 @@ with TemporaryDirectory() as directory:
             assert sheet.cell(row + 2, 1).value == row
     assert [cell.value for cell in windows["Spliced"][3]] == [1, 2, 5, "new value 1", "new value 2"]
     assert windows["Spliced"]["A5"].value == 7
+    assert list(windows.defined_names["thing2"].destinations) == [("Rules", "$A$1")]
+    assert "PI" not in windows.defined_names and "thing1" not in windows.defined_names
+    rules = {str(r.sqref): r for r in windows["Rules"].data_validations.dataValidation}
+    assert len(rules) == 6
+    assert rules["A1"].formula1 == '"One,Two,Three,Four"' and rules["A1"].allowBlank
+    assert rules["A2"].formula1 == "$D$5:$F$5"
+    assert rules["A3"].errorStyle == "stop" and rules["A3"].showErrorMessage
+    assert rules["A3"].errorTitle == "Five" and rules["A3"].error == "The value must not be Five"
+    assert rules["A3"].operator == "notEqual" and rules["A3"].formula1 == "5"
+    assert rules["A4"].promptTitle == "Decimal" and rules["A4"].showInputMessage
+    assert (rules["A4"].formula1, rules["A4"].formula2) == ("1.5", "7")
+    assert rules["A5"].type == "textLength" and rules["A5"].formula1 == "15"
+    assert rules["A6"].type == "date" and rules["A6"].operator == "lessThan"
+    assert float(rules["A6"].formula1) == (datetime(2016, 1, 1) - windows.epoch).days
     windows.close()
     copies = load_workbook(str(csv_out) + ".copies.xlsx")
     assert copies.properties.creator == "Unknown" and copies.properties.lastModifiedBy == "Unknown"

@@ -190,7 +190,7 @@ sheet.dataValidations.add('A2:A100', {
 });
 ```
 
-Validation rules are written for the spreadsheet application. ExcelTS does not evaluate them during assignment.
+Validation rules are written for the spreadsheet application. ExcelTS does not evaluate them during assignment. Use `errorStyle: 'stop'`, `'warning'` or `'information'`. The ExcelJS example uses `'error'`. ExcelTS accepts it in memory and writes `'stop'` to XLSX so readers such as openpyxl can open the file.
 
 ## Tables
 
@@ -264,6 +264,7 @@ for zone in UTC America/New_York Asia/Kathmandu; do
   TZ="$zone" node test/compare-workbook-examples.mjs "$reference"
   TZ="$zone" node test/compare-row-examples.mjs "$reference"
   TZ="$zone" node test/compare-insert-examples.mjs "$reference"
+  TZ="$zone" node test/compare-validation-examples.mjs "$reference"
   TZ="$zone" node test/compare-cell-examples.mjs "$reference"
   TZ="$zone" node test/compare-cell-display.mjs "$reference"
   TZ="$zone" node test/compare-csv-examples.mjs "$reference"
