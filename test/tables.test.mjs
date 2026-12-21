@@ -209,3 +209,71 @@ test('table themes distinguish no theme from the default and reject unsupported 
   assert.equal(book.getWorksheet(), sheet);
   assert.equal(sheet.getTable('Sales'), table);
 });
+
+test('table column formatting applies only the specified fields at creation and commit', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Sales');
+  sheet.getColumn('C').numFmt = '0.00';
+  sheet.getCell('C3').alignment = { horizontal: 'right' };
+  const view = sheet.getCell('C3').style;
+  const options = sales();
+  options.columns[1].style = { font: { italic: true } };
+  const table = sheet.addTable(options);
+  assert.equal(sheet.getCell('C3').numFmt, '0.00');
+  assert.equal(view.font.italic, true);
+  assert.equal(sheet.getCell('C3').style, view);
+  table.getColumn(1).style = { font: { bold: true, name: 'Comic Sans MS' } };
+  table.commit();
+  table.commit();
+  for (const n of [2, 3, 4, 5]) {
+    const cell = sheet.getCell(n, 3);
+    assert.equal(cell.numFmt, '0.00');
+    assert.deepEqual(cell.font, { bold: true, name: 'Comic Sans MS' });
+  }
+  assert.equal(view.alignment.horizontal, 'right');
+  assert.equal(view.font.bold, true);
+  const copy = (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
+  assert.equal(copy.getCell('C3').numFmt, '0.00');
+  assert.equal(copy.getCell('C3').alignment.horizontal, 'right');
+  assert.equal(copy.getCell('C5').font.name, 'Comic Sans MS');
+});
+
+test('table moves use destination styles and a rejected edit cannot clear the original grid', () => {
+  const sheet = new Workbook().addWorksheet();
+  const table = sheet.addTable(sales());
+  const target = sheet.getCell('G7');
+  target.value = 'prior';
+  target.style = { numFmt: '0%', protection: { locked: false }, font: { italic: true } };
+  table.ref = 'F6';
+  const field = table.getColumn(1);
+  field.style = { font: { size: -3 } };
+  assert.throws(() => table.commit(), RangeError);
+  assert.equal(sheet.getCell('C3').value, 4);
+  assert.equal(target.value, 'prior');
+  field.style = { font: undefined, alignment: { horizontal: 'center' } };
+  table.commit();
+  assert.equal(target.value, 4);
+  assert.equal(target.font, undefined);
+  assert.equal(target.numFmt, '0%');
+  assert.equal(target.protection.locked, false);
+  assert.equal(target.alignment.horizontal, 'center');
+  assert.equal(sheet.getCell('C3').value, null);
+});
+
+test('table styles never write unrelated cell properties', () => {
+  const sheet = new Workbook().addWorksheet();
+  const options = sales();
+  options.columns[1].style = {
+    value: 123,
+    note: 'unexpected',
+    name: 'Unexpected',
+    font: { bold: true },
+  };
+  const table = sheet.addTable(options);
+  table.commit();
+  const cell = sheet.getCell('C3');
+  assert.equal(cell.value, 4);
+  assert.equal(cell.font.bold, true);
+  assert.equal(cell.note, undefined);
+  assert.deepEqual(cell.names, []);
+});

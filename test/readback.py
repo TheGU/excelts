@@ -181,6 +181,14 @@ with TemporaryDirectory() as directory:
             });
             import { addExampleNotes } from './test/note-examples.mjs';
             addExampleNotes(windows.addWorksheet('Notes'));
+            import { exampleTable, changeColumn } from './test/table-examples.mjs';
+            const tabular = windows.addWorksheet('Table examples');
+            const reportTable = tabular.addTable(exampleTable());
+            tabular.getColumn('E').numFmt = '0.00';
+            tabular.getCell('E5').alignment = {horizontal:'right'};
+            reportTable.ref = 'D4';
+            reportTable.commit();
+            changeColumn(reportTable);
             await windows.xlsx.writeFile(process.argv[7] + '.windows.xlsx');
             const mergeBook = new Workbook();
             const mergeSheet = mergeBook.addWorksheet();
@@ -452,6 +460,24 @@ with TemporaryDirectory() as directory:
         assert (data.findtext("{*}Row"), data.findtext("{*}Column")) == ("0", "1")
         assert data.findtext("{*}Locked") == data.findtext("{*}LockText") == "False"
         assert data.find("{*}MoveWithCells") is None and data.find("{*}SizeWithCells") is None
+    tabular = windows["Table examples"]
+    report = tabular.tables["MyTable"]
+    assert report.ref == "D4:E8" and report.autoFilter.ref == "D4:E7"
+    assert report.tableStyleInfo.name == "TableStyleDark3" and report.tableStyleInfo.showRowStripes
+    assert [col.name for col in report.tableColumns] == ["Date", "Code"]
+    assert report.tableColumns[1].totalsRowFunction == "custom"
+    assert report.tableColumns[1].totalsRowFormula.text == "ROW()"
+    assert tabular["A1"].value is None and tabular["B5"].value is None
+    assert tabular["D5"].value == datetime(2019, 7, 20)
+    assert tabular["E5"].value == 70.1 and tabular["E5"].alignment.horizontal == "right"
+    assert tabular["D8"].value == "Totals:" and tabular["E8"].value == "=ROW()"
+    for row in range(4, 9):
+        cell = tabular.cell(row, 5)
+        assert cell.number_format == "0.00"
+        assert cell.font.name == "Comic Sans MS" and cell.font.bold
+    cached = load_workbook(str(csv_out) + ".windows.xlsx", data_only=True)
+    assert cached["Table examples"]["E8"].value == 10
+    cached.close()
     windows.close()
     copies = load_workbook(str(csv_out) + ".copies.xlsx")
     assert copies.properties.creator == "Unknown" and copies.properties.lastModifiedBy == "Unknown"

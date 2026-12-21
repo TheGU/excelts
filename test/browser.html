@@ -138,6 +138,10 @@
       ],
     });
     sheet.addTable({ name: 'Items', ref: 'E1', columns: [{ name: 'Name' }], rows: [['Pen']] });
+    sheet.getCell('E2').alignment = { horizontal: 'right' };
+    const itemsTable = sheet.getTable('Items');
+    itemsTable.getColumn(0).style = { font: { bold: true } };
+    itemsTable.commit();
     const imageId = book.addImage({
       extension: 'png',
       base64:
@@ -238,6 +242,8 @@
       throw new Error('Defined name link');
     if (loaded.getCell('B2').note !== 'Amount') throw new Error('Note');
     if (loaded.getTable('Items').rows[0][0] !== 'Pen') throw new Error('Table');
+    if (loaded.getCell('E2').alignment.horizontal !== 'right' || !loaded.getCell('E2').font.bold)
+      throw new Error('Table column formatting');
     const edges = loaded.getCell('A2').fill.center;
     if (edges.right !== 0 || edges.bottom !== 0.55) throw new Error('Path gradient bounds');
     if (loaded.getCell('2', '1') !== loaded.findCell(2, '1')) throw new Error('String coordinates');

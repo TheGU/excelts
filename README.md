@@ -208,7 +208,7 @@ sales.commit();
 
 Set `style.theme` to `TableStyleLight1` through `TableStyleLight21`, `TableStyleMedium1` through `TableStyleMedium28`, or `TableStyleDark1` through `TableStyleDark11`. Use `null` for no theme. When storing options in a separate TypeScript object, use `satisfies TableProperties` to retain literal theme names.
 
-Table edits use zero-based row and column indices. Creation and commit overwrite destination cells. See [table behavior and limits](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#tables).
+Table edits use zero-based row and column indices. Creation and commit overwrite destination values. Column styles replace just the fields you supply. For example, `sales.getColumn(1).style = { font: { bold: true } }` followed by `sales.commit()` preserves the number format. Insert within the current bounds and supply one value per column for a new row or one per data row for a new column. See [table behavior and limits](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#tables).
 
 ## Display and print settings
 
@@ -252,6 +252,7 @@ node test/compare.mjs "$reference"
 node test/compare-xlsx-examples.mjs "$reference"
 node test/compare-page-examples.mjs "$reference"
 node test/compare-view-examples.mjs "$reference"
+node test/compare-table-examples.mjs "$reference"
 node test/compare-note-examples.mjs "$reference"
 node test/compare-column-examples.mjs "$reference"
 node test/compare-ignore-nodes.mjs "$reference"

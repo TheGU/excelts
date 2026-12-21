@@ -166,6 +166,10 @@ sheet.fillFormula('K7:L8',"SUM(Costs[Cost '] Q1],C1)",[1,2,3,4]);
 sheet.views = [{state:'frozen',ySplit:1}];
 sheet.addConditionalFormatting({ref:'A1:A3',rules:[{type:'iconSet',iconSet:'3Stars',custom:true,icons:[{iconSet:'NoIcons'},{iconSet:'3Flags'},{iconSet:'5Boxes',iconId:4}]},{type:'dataBar',gradient:false,negativeBarColorSameAsPositive:false,negativeFillColor:{argb:'FFFF0000'}}]});
 sheet.addTable({name:'Sales',ref:'H1',totalsRow:true,style:{theme:'TableStyleMedium28'},columns:[{name:'Item'},{name:'Units',totalsRowFunction:'sum'}],rows:[['Pen',5]]});
+sheet.getCell('I2').numFmt='0.00';
+const salesTable=sheet.getTable('Sales');
+salesTable.getColumn(1).style={font:{bold:true,name:'Comic Sans MS'}};
+salesTable.commit();
 await sheet.protect('Synthetic',{spinCount:5,sort:true});
 const parsed={
   sheets:[{id:1,name:'Items',rId:'rId1'}],
@@ -229,6 +233,8 @@ assert.deepEqual(reloaded.getWorksheet().conditionalFormattings[0].rules[0].icon
 assert.equal(reloaded.getWorksheet().conditionalFormattings[0].rules[1].gradient,false);
 assert.equal(reloaded.getWorksheet().conditionalFormattings[0].rules[1].negativeFillColor.argb,'FFFF0000');
 assert.equal(reloaded.getWorksheet().getTable('Sales').getColumn(1).name,'Units');
+assert.equal(reloaded.getWorksheet().getCell('I2').numFmt,'0.00');
+assert.equal(reloaded.getWorksheet().getCell('I2').font.bold,true);
 assert.equal(reloaded.getWorksheet().getTable('Sales').theme,'TableStyleMedium28');
 assert.equal(reloaded.getWorksheet().sheetProtection.sort,true);
 assert.equal(reloaded.getWorksheet().getCell('E1').result,0);
@@ -408,6 +414,14 @@ assert.equal(book.getWorksheet().getCell('A1').alignment.textRotation,-45);
 await assert.rejects(book.xlsx.readFile('unused.xlsx'), /requires Node/);
 await assert.rejects(book.xlsx.writeFile('unused.xlsx'), /requires Node/);
 assert.equal(new TextDecoder().decode(await book.csv.writeBuffer()),'browser,https://example.org');
+const tableSheet=new browser.ExcelTS.Workbook().addWorksheet();
+tableSheet.getCell('D5').alignment={horizontal:'right'};
+const movedTable=tableSheet.addTable({name:'Items',ref:'A1',columns:[{name:'Name'}],rows:[['Pen']]});
+movedTable.ref='D4';
+movedTable.getColumn(0).style={font:{bold:true}};
+movedTable.commit();
+assert.equal(tableSheet.getCell('D5').alignment.horizontal,'right');
+assert.equal(tableSheet.getCell('D5').font.bold,true);
 const mergedSource=new browser.ExcelTS.Workbook().addWorksheet();
 mergedSource.mergeCells('B1:D2');
 mergedSource.getCell('D2').style.font={italic:true};

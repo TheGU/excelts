@@ -147,7 +147,14 @@ function checkedColumn(
   if (!column.name.trim() || column.name.length > 255 || typeof filterButton !== 'boolean')
     throw new RangeError('Invalid table column');
   const result: TableColumnProperties = { name: column.name, filterButton };
-  if (style) result.style = copyStyle(style);
+  if (style) {
+    // A table style patches the destination. Keep explicit clears distinct from
+    // missing fields even after the normalized column is committed again.
+    const supplied = new Set(Object.keys(style));
+    result.style = Object.freeze(
+      Object.fromEntries(Object.entries(copyStyle(style)).filter(([key]) => supplied.has(key))),
+    );
+  }
   if (totalsRowLabel !== undefined) {
     checkText(totalsRowLabel);
     result.totalsRowLabel = totalsRowLabel;
@@ -479,7 +486,7 @@ export class Table {
       const cell = target.getCell(row, range.left + i);
       cell.value = value;
       const style = columns[i]!.style;
-      if (style) cell.style = style;
+      if (style) Object.assign(cell, style);
     };
     if (headerRow) columns.forEach((column, i) => write(range.top, i, column.name));
     rows.forEach((row, n) =>

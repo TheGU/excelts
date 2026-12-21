@@ -169,8 +169,8 @@ track(
 );
 track(
   'Tables|Table Properties|Table Column Properties|Modifying Tables',
-  'tables table-xml',
-  'Calculated columns and filter criteria.',
+  'compare-table-examples.mjs consumers/tables.mts',
+  'Strict edit bounds. Calculated columns and filter criteria remain open.',
 );
 track(
   'Table Style Properties|Table Style Themes',

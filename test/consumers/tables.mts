@@ -1,0 +1,86 @@
+import * as Excel from 'exceljs';
+
+const workbook: Excel.Workbook = new Excel.Workbook();
+const worksheet: Excel.Worksheet = workbook.addWorksheet('Tables');
+
+// Table creation, with every column option shown in the README example.
+worksheet.addTable({
+  name: 'MyTable',
+  ref: 'A1',
+  headerRow: true,
+  totalsRow: true,
+  style: {
+    theme: 'TableStyleDark3',
+    showRowStripes: true,
+  },
+  columns: [
+    { name: 'Date', totalsRowLabel: 'Totals:', filterButton: true },
+    { name: 'Amount', totalsRowFunction: 'sum', filterButton: false },
+  ],
+  rows: [
+    [new Date('2019-07-20'), 70.1],
+    [new Date('2019-07-21'), 70.6],
+    [new Date('2019-07-22'), 70.1],
+  ],
+});
+
+const foundTable: Excel.Table | undefined = worksheet.getTable('MyTable');
+if (!foundTable) throw new Error('Expected the table to exist');
+const table: Excel.Table = foundTable;
+const tableName: string = table.name;
+const displayName: string = table.displayName;
+const reference: string = table.ref;
+const headerRow: boolean = table.headerRow;
+const totalsRow: boolean = table.totalsRow;
+const style: Excel.TableStyleProperties = table.style;
+const columns: readonly Excel.TableColumnProperties[] = table.columns;
+const rows: readonly (readonly Excel.CellValue[])[] = table.rows;
+void [tableName, displayName, reference, headerRow, totalsRow, style, columns, rows];
+
+// Header and totals toggles and table relocation.
+table.headerRow = true;
+table.totalsRow = false;
+table.commit();
+table.ref = 'D4';
+table.commit();
+
+// Row removal, indexed insertion, append and commit.
+table.removeRows(0, 2);
+table.addRow([new Date('2019-08-05'), 5, 'Mid'], 5);
+table.addRow([new Date('2019-08-10'), 10, 'End']);
+table.commit();
+
+// Column removal, indexed insertion, and the added column's complete options.
+table.removeColumns(1, 1);
+type ReadmeColumn = Excel.TableColumnProperties & {
+  totalsRowResult?: Excel.CellValue;
+};
+const addedColumn: ReadmeColumn = {
+  name: 'Letter',
+  totalsRowFunction: 'custom',
+  totalsRowFormula: 'ROW()',
+  totalsRowResult: 6,
+  filterButton: true,
+};
+table.addColumn(addedColumn, ['a', 'b', 'c', 'd'], 2);
+table.commit();
+
+// Live column wrapper properties and their commit effect.
+type EditableColumn = Excel.TableColumn & {
+  style?: { font?: { bold?: boolean; name?: string } };
+  totalsRowResult?: Excel.CellValue;
+};
+const column: EditableColumn = table.getColumn(1);
+column.name = 'Code';
+column.filterButton = true;
+column.style = { font: { bold: true, name: 'Comic Sans MS' } };
+column.totalsRowLabel = 'Totals';
+column.totalsRowFunction = 'custom';
+column.totalsRowFormula = 'ROW()';
+column.totalsRowResult = 10;
+table.commit();
+
+const totalFunction: Excel.TableColumnProperties['totalsRowFunction'] = column.totalsRowFunction;
+const totalFormula: string | undefined = column.totalsRowFormula;
+const totalResult: Excel.CellValue | undefined = column.totalsRowResult;
+void [totalFunction, totalFormula, totalResult];
