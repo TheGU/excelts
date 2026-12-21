@@ -1,6 +1,7 @@
 import { adapt } from '../promise.js';
 import type { Tab } from '../xlsx/reader/catalog.js';
 import { stageInput } from '#file';
+import { streamLabels } from '../xlsx/metadata.js';
 import { Workbook } from '../workbook.js';
 import { RelationshipType } from '../core/enums.js';
 import { Budget } from '../xlsx/reader/budget.js';
@@ -97,6 +98,7 @@ export class WorkbookReader extends Workbook {
     options: WorkbookStreamReaderOptions = {},
   ) {
     super();
+    Object.assign(this, streamLabels);
     initializeEvents(this);
     this.options = settings(options);
   }

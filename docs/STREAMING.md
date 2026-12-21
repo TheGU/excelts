@@ -17,6 +17,8 @@ The Node writer buffers up to 64 KiB of row XML per worksheet before spilling. A
 
 Use `await writer.addMedia()` to capture the bytes of registered image files before their paths change. This call leaves sheets open and can be repeated after registering more images. Workbook commit automatically stages pending images. Each image ID is packaged once. The promise resolves after staging, with no Archiver handles. Other supplemental part methods seal the worksheet set. ExcelJS returns an array of Archiver handles from addMedia and calling it explicitly before its automatic commit can emit duplicate entries.
 
+The writer accepts `creator`, `lastModifiedBy`, `created`, `modified` and `lastPrinted`. Missing or empty author options default to `ExcelJS` as in ExcelJS 4.4.0. Pass your own names to identify the report's authors. Use valid Date objects. Creation defaults to the current time and modification defaults to creation. The constructor validates these options before opening the destination. The upstream runtime accepts these options even though its writer interface omits them.
+
 Styles and shared strings are workbook options. Their dictionaries, links, notes, media, shared formula groups and other metadata can still grow with the workbook. Supplying no destination also retains the archive. ZIP comments, STORE and compression levels are supported. Timestamps are fixed, forceLocalTime has no effect and ZIP64 and additional zlib tuning are rejected. See [measured costs](BENCHMARKS.md).
 
 ### Worksheet row streams

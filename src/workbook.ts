@@ -66,11 +66,11 @@ export function xlsxAdapter<T>(
 export class Workbook {
   creator: string | undefined;
   lastModifiedBy: string | undefined;
-  title: string | undefined;
-  subject: string | undefined;
-  description: string | undefined;
-  keywords: string | undefined;
-  category: string | undefined;
+  title: string | undefined = '';
+  subject: string | undefined = '';
+  description: string | undefined = '';
+  keywords: string | undefined = '';
+  category: string | undefined = '';
   language: string | undefined;
   revision: string | number | Date | undefined;
   contentStatus: string | undefined;

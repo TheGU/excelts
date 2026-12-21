@@ -14,7 +14,7 @@ import {
   type WorkbookView,
   type CalculationProperties,
 } from './xlsx/workbook-views.js';
-import { copyRevision, type DocumentProperties } from './xlsx/metadata.js';
+import { copyRevision, documentAuthors, type DocumentProperties } from './xlsx/metadata.js';
 
 export interface ModelDetails {
   themes?: Record<string, string>;
@@ -70,6 +70,7 @@ export function workbookModel(
   const worksheets = book.worksheets.map((sheet) => sheet.model);
   return {
     ...metadata(book),
+    ...documentAuthors(book),
     ...structuredClone(details),
     properties: { ...book.properties },
     worksheets,

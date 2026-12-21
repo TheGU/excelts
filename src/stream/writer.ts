@@ -9,6 +9,7 @@ import type { Row } from '../core/row.js';
 import type { Worksheet } from '../core/worksheet.js';
 import { Range as Dimensions } from '../core/dimensions.js';
 import { Range } from '../core/range.js';
+import { streamLabels } from '../xlsx/metadata.js';
 import { Styles } from '../xlsx/styles.js';
 import { SharedStrings } from '../xlsx/shared-strings.js';
 import type { formulaGroups } from '../xlsx/formulas.js';
@@ -23,6 +24,11 @@ export interface WorkbookWriterOptions {
   useSharedStrings?: boolean;
 }
 export interface WorkbookStreamWriterOptions extends WorkbookWriterOptions {
+  creator?: string;
+  lastModifiedBy?: string;
+  created?: Date;
+  modified?: Date;
+  lastPrinted?: Date;
   zip?: Partial<ArchiverZipOptions>;
   signal?: AbortSignal;
 }
@@ -116,6 +122,19 @@ export class WorkbookWriter extends Workbook {
   readonly #abort = () => this.abort(this.#signal?.reason);
   constructor(options: WorkbookStreamWriterOptions = {}) {
     super();
+    const { creator, lastModifiedBy, created, modified, lastPrinted } = options;
+    for (const name of [creator, lastModifiedBy])
+      if (name !== undefined && (typeof name !== 'string' || !name.isWellFormed()))
+        throw new TypeError('Invalid metadata author');
+    for (const date of [created, modified, lastPrinted])
+      if (date !== undefined && (!(date instanceof Date) || !Number.isFinite(date.getTime())))
+        throw new RangeError('Invalid metadata date');
+    Object.assign(this, streamLabels);
+    this.creator = creator || 'ExcelJS';
+    this.lastModifiedBy = lastModifiedBy || 'ExcelJS';
+    this.created = created ?? this.created;
+    this.modified = modified ?? this.created;
+    this.lastPrinted = lastPrinted;
     const { stream, filename, useStyles = false, useSharedStrings = false, signal } = options;
     if (typeof useStyles !== 'boolean' || typeof useSharedStrings !== 'boolean')
       throw new TypeError('Invalid streaming writer options');

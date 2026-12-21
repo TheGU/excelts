@@ -147,6 +147,13 @@
       throw new Error('Prepared package parts');
     const documentBytes = await book.xlsx.writeBuffer();
     const copy = await new ExcelTS.Workbook().xlsx.load(documentBytes);
+    if (
+      book.creator !== undefined ||
+      book.title !== '' ||
+      copy.creator !== 'Unknown' ||
+      copy.lastModifiedBy !== 'Unknown'
+    )
+      throw new Error('Default workbook metadata');
     const receiver = new ExcelTS.Workbook();
     const streamed = await receiver.xlsx.read(new Blob([documentBytes]).stream(), {
       ignoreNodes: ['dataValidations'],

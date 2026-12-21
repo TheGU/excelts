@@ -272,3 +272,45 @@ test('traversal skips committed rows of a merge and never reopens a closed write
   const copy = await new Workbook().xlsx.load(writer.stream.read());
   assert.equal(copy.getWorksheet().getCell('B4').value, 'anchor');
 });
+
+test('stream metadata defaults differ from document defaults and honor constructor options', async () => {
+  const created = new Date('2024-01-01T12:30:00Z');
+  const lastPrinted = new Date('2024-01-02T12:30:00Z');
+  for (const options of [
+    {},
+    { creator: '', lastModifiedBy: '' },
+    { creator: 'Ada', lastModifiedBy: '李', created, lastPrinted },
+  ]) {
+    const writer = Writer(options);
+    assert.equal(writer.title, undefined);
+    assert.equal(writer.company, undefined);
+    assert.equal(writer.creator, options.creator || 'ExcelJS');
+    assert.equal(writer.lastModifiedBy, options.lastModifiedBy || 'ExcelJS');
+    assert.deepEqual(writer.modified, writer.created);
+    writer.addWorksheet().addRow([2]).commit();
+    await writer.commit();
+    const bytes = writer.stream.read();
+    const copy = await new Workbook().xlsx.load(bytes);
+    assert.equal(copy.creator, writer.creator);
+    assert.equal(copy.lastModifiedBy, writer.lastModifiedBy);
+    assert.equal(copy.company, '');
+    assert.equal(copy.manager, undefined);
+    assert.equal(copy.title, undefined);
+    if (options.created) {
+      assert.deepEqual(copy.created, created);
+      assert.deepEqual(copy.modified, created);
+      assert.deepEqual(copy.lastPrinted, lastPrinted);
+    }
+  }
+});
+
+test('streaming metadata rejects invalid constructor options before opening the destination', () => {
+  for (const options of [
+    { creator: 42 },
+    { lastModifiedBy: false },
+    { created: 'today' },
+    { modified: new Date(NaN) },
+    { lastPrinted: 1 },
+  ])
+    assert.throws(() => Writer(options), /metadata/i);
+});

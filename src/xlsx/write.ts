@@ -7,7 +7,7 @@ import { tableXml } from './table.js';
 import { namesXml } from './names.js';
 import { strToU8, zipSync } from 'fflate';
 import type { Workbook } from '../workbook.js';
-import { coreXml, appXml } from './metadata.js';
+import { coreXml, appXml, documentAuthors } from './metadata.js';
 import { bookViewsXml, calcXml } from './workbook-views.js';
 import { SharedStrings } from './shared-strings.js';
 import { Styles } from './styles.js';
@@ -87,7 +87,6 @@ function workbookParts(
     );
   }
 
-  emit('core', 'docProps/core.xml', coreXml(book));
   emit('app', 'docProps/app.xml', appXml(book));
   emit(
     'contentTypes',
@@ -232,6 +231,7 @@ export function renderPackage(
     if (targets.length)
       emit('worksheets', `xl/worksheets/_rels/sheet${sheet.id}.xml.rels`, relationships(targets));
   }
+  emit('core', 'docProps/core.xml', coreXml(book, staged ? book : documentAuthors(book)));
   workbookParts(emit, book, extras, !!strings, !!theme);
   emit('styles', 'xl/styles.xml', styles.toXml());
   if (strings) emit('sharedStrings', 'xl/sharedStrings.xml', strings.toXml());

@@ -416,6 +416,11 @@ import { stream } from 'excelts';
 const compression: Partial<stream.xlsx.ZlibOptions> = { level: 5 };
 const streamZip: Partial<stream.xlsx.ArchiverZipOptions> = { zlib: compression };
 const writerOptions: stream.xlsx.WorkbookStreamWriterOptions = {
+  creator: 'Author',
+  lastModifiedBy: 'Editor',
+  created: new Date(),
+  modified: new Date(),
+  lastPrinted: new Date(),
   useSharedStrings: true,
   useStyles: true,
   zip: streamZip,
@@ -423,6 +428,8 @@ const writerOptions: stream.xlsx.WorkbookStreamWriterOptions = {
 const streamWriter: stream.xlsx.WorkbookWriter = new ExcelTS.stream.xlsx.WorkbookWriter(
   writerOptions,
 );
+// @ts-expect-error The writer accepts dates, not serialized timestamps.
+new ExcelTS.stream.xlsx.WorkbookWriter({ created: '2020-01-01' });
 void streamWriter.addMedia();
 const streamSheet: stream.xlsx.WorksheetWriter = streamWriter.addWorksheet();
 streamSheet.addRow([1, 'hello']).commit();

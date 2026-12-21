@@ -59,7 +59,11 @@ track(
   'Private package. Verify final install name before release.',
 );
 track('ES5 Imports|Browserify', '', 'Legacy builds and polyfills are unavailable.');
-track('Set Workbook Properties', 'metadata workbook-model', 'Custom and unsupported metadata.');
+track(
+  'Set Workbook Properties',
+  'metadata workbook-model compare.mjs',
+  'Custom metadata and timestamp precision.',
+);
 track(
   'Set Calculation Properties|Workbook Views',
   'workbook-views',

@@ -250,18 +250,69 @@ async function scalarDefaults(lib) {
   await writer.commit();
   return defaults;
 }
-assert.deepEqual(await scalarDefaults(ExcelJS), [
+const referenceDefaults = await scalarDefaults(ExcelJS);
+assert.deepEqual(referenceDefaults, [
   { category: '', company: '', description: '', keywords: '', manager: '', subject: '', title: '' },
   { creator: 'ExcelJS', lastModifiedBy: 'ExcelJS' },
   {},
 ]);
-const emptyOrganization = { company: '', manager: '' };
-assert.deepEqual(await scalarDefaults(ExcelTS), [
-  emptyOrganization,
-  emptyOrganization,
-  emptyOrganization,
-]);
-console.log('Verified 37 scalar property gaps at runtime including distinct metadata defaults');
+assert.deepEqual(await scalarDefaults(ExcelTS), referenceDefaults);
+console.log('Verified matching runtime defaults for 37 scalar declaration gaps');
+
+async function metadataCase(lib, streaming, input) {
+  const book = streaming
+    ? new lib.stream.xlsx.WorkbookWriter(input)
+    : Object.assign(new lib.Workbook(), input);
+  book.addWorksheet('Properties').addRow(['OK']).commit();
+  const keys = [
+    'category',
+    'company',
+    'creator',
+    'description',
+    'keywords',
+    'lastModifiedBy',
+    'manager',
+    'subject',
+    'title',
+  ];
+  if (input.created) keys.push('created', 'modified', 'lastPrinted');
+  const snapshot = (object) => Object.fromEntries(keys.map((key) => [key, object[key]]));
+  const before = snapshot(book);
+  const model = streaming ? undefined : snapshot(book.model);
+  const bytes = streaming
+    ? (await book.commit(), book.stream.read())
+    : await book.xlsx.writeBuffer();
+  assert.deepEqual(snapshot(book), before);
+  const copies = [];
+  for (const reader of [ExcelJS, ExcelTS])
+    copies.push(snapshot(await new reader.Workbook().xlsx.load(bytes)));
+  assert.deepEqual(copies[0], copies[1]);
+  return { before, model, copies };
+}
+for (const streaming of [false, true])
+  for (const input of [
+    {},
+    { creator: '', lastModifiedBy: '' },
+    {
+      creator: 'Writer & 李',
+      lastModifiedBy: 'Reviewer',
+      created: new Date('2024-01-01T01:00:00Z'),
+    },
+    {
+      creator: 'Editor',
+      created: new Date('2024-02-03T00:00:00Z'),
+      modified: new Date('2024-03-04T01:00:00Z'),
+      lastPrinted: new Date('2024-04-05T00:00:00Z'),
+    },
+  ]) {
+    const args = { ...input };
+    if (!streaming && input.created && !input.modified) args.modified = input.created;
+    assert.deepEqual(
+      await metadataCase(ExcelTS, streaming, args),
+      await metadataCase(ExcelJS, streaming, args),
+    );
+  }
+console.log('Matched eight document and streaming metadata scenarios in both XLSX readers');
 
 const metadata = {
   creator: 'Ada',

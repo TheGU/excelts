@@ -77,7 +77,7 @@ with TemporaryDirectory() as directory:
             "-e",
             """
             import { Workbook,stream } from 'excelts';
-            const streaming = new stream.xlsx.WorkbookWriter({filename:process.argv[1]+'.stream.xlsx',useStyles:true});
+            const streaming = new stream.xlsx.WorkbookWriter({filename:process.argv[1]+'.stream.xlsx',useStyles:true,creator:'Reporter',created:new Date('2024-03-21T01:02:03Z'),lastPrinted:new Date('2024-04-01T02:03:04Z')});
             const streamed = streaming.addWorksheet('Large');
             streamed.addRow(['Name','Count']).commit();
             for(let i=2;i<=3000;i++){
@@ -240,6 +240,7 @@ with TemporaryDirectory() as directory:
     with Path(str(csv_out) + ".mapped.csv").open(encoding="utf-8", newline="") as stream:
         assert list(csv.reader(stream, delimiter=";")) == [["李, Ada", "3"]] * 2
     copies = load_workbook(str(csv_out) + ".copies.xlsx")
+    assert copies.properties.creator == "Unknown" and copies.properties.lastModifiedBy == "Unknown"
     assert str(copies.active.merged_cells) == "B2:C3"
     assert copies.active["B2"].value == "through follower"
     for address in ("B4", "C4", "B5", "C5"):
@@ -428,6 +429,10 @@ with TemporaryDirectory() as directory:
     assert cached.active["C10"].value == 51
     cached.close()
     streamed = load_workbook(str(target)+".stream.xlsx")
+    assert streamed.properties.creator == "Reporter"
+    assert streamed.properties.lastModifiedBy == "ExcelJS"
+    assert streamed.properties.created == streamed.properties.modified == datetime(2024, 3, 21, 1, 2, 3)
+    assert streamed.properties.lastPrinted == datetime(2024, 4, 1, 2, 3, 4)
     assert streamed.active["A3"].comment.text == "Row note"
     assert streamed.active["B3000"].value == 3000
     assert streamed.active["B3000"].number_format == "0.00"

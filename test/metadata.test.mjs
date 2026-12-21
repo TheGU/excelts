@@ -58,16 +58,81 @@ test('bad metadata never leaks source values or changes the target', async () =>
   assert.equal(dest.creator, 'before');
   assert.equal(dest.getWorksheet(), old);
 });
-test('absent document properties clear previous values and invalid settings reject export', async () => {
+test('new document metadata defaults match ExcelJS and export Unknown authors without changing the workbook', async () => {
+  const book = new Workbook();
+  const empty = ['title', 'subject', 'description', 'keywords', 'category', 'company', 'manager'];
+  for (const key of empty) assert.equal(book[key], '', key);
+  assert.equal(book.creator, undefined);
+  assert.equal(book.lastModifiedBy, undefined);
+  book.addWorksheet();
+
+  const model = book.model;
+  assert.equal(model.creator, 'Unknown');
+  assert.equal(model.lastModifiedBy, 'Unknown');
+  const before = Object.fromEntries(['creator', 'lastModifiedBy'].map((key) => [key, book[key]]));
+  const parts = unzipSync(await book.xlsx.writeBuffer());
+  const core = strFromU8(parts['docProps/core.xml']);
+  assert.match(core, /<dc:creator>Unknown<\/dc:creator>/);
+  assert.match(core, /<cp:lastModifiedBy>Unknown<\/cp:lastModifiedBy>/);
+  assert.deepEqual(
+    Object.fromEntries(['creator', 'lastModifiedBy'].map((key) => [key, book[key]])),
+    before,
+  );
+
+  for (const key of ['creator', 'lastModifiedBy']) {
+    book[key] = '';
+    assert.equal(book.model[key], 'Unknown', `${key} model fallback`);
+    const xml = strFromU8(unzipSync(await book.xlsx.writeBuffer())['docProps/core.xml']);
+    assert.match(
+      xml,
+      key === 'creator'
+        ? /<dc:creator>Unknown<\/dc:creator>/
+        : /<cp:lastModifiedBy>Unknown<\/cp:lastModifiedBy>/,
+    );
+    assert.equal(book[key], '');
+  }
+});
+test('absent document property parts clear previous values', async () => {
   const dest = sample();
+  const absent = new Workbook();
+  absent.addWorksheet();
+  const parts = unzipSync(await absent.xlsx.writeBuffer());
+  delete parts['docProps/core.xml'];
+  delete parts['docProps/app.xml'];
+  parts['_rels/.rels'] = strToU8(
+    strFromU8(parts['_rels/.rels']).replace(
+      /<Relationship\b[^>]*Target="docProps\/(?:core|app)\.xml"[^>]*\/>/g,
+      '',
+    ),
+  );
+  parts['[Content_Types].xml'] = strToU8(
+    strFromU8(parts['[Content_Types].xml']).replace(
+      /<Override\b[^>]*PartName="\/docProps\/(?:core|app)\.xml"[^>]*\/>/g,
+      '',
+    ),
+  );
+  await dest.xlsx.load(zipSync(parts));
+  for (const key of [
+    'creator',
+    'lastModifiedBy',
+    'title',
+    'subject',
+    'description',
+    'keywords',
+    'category',
+    'language',
+    'revision',
+    'contentStatus',
+    'company',
+    'manager',
+    'lastPrinted',
+  ]) {
+    assert.equal(dest[key], undefined, key);
+  }
+});
+test('invalid workbook views and metadata dates reject export', async () => {
   const source = new Workbook();
   source.addWorksheet();
-  await dest.xlsx.load(await source.xlsx.writeBuffer());
-  assert.equal(dest.title, undefined);
-  assert.equal(dest.language, undefined);
-  assert.equal(dest.revision, undefined);
-  assert.equal(dest.contentStatus, undefined);
-  assert.equal(dest.lastPrinted, undefined);
   for (const view of [{ x: NaN }, { width: -10 }, { activeTab: 1.5 }, { visibility: 'invalid' }]) {
     source.views = [view];
     await assert.rejects(source.xlsx.writeBuffer(), RangeError);

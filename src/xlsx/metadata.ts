@@ -19,6 +19,25 @@ export interface DocumentProperties {
   lastPrinted?: Date | undefined;
 }
 
+// Streaming workbooks do not start with the document workbook's empty labels.
+export const streamLabels = Object.freeze({
+  category: undefined,
+  company: undefined,
+  description: undefined,
+  keywords: undefined,
+  manager: undefined,
+  subject: undefined,
+  title: undefined,
+});
+
+// Document models and exports use a placeholder. Reading a workbook or
+// inspecting its live fields must preserve the distinction between absent and empty.
+export function documentAuthors(props: DocumentProperties) {
+  const author = (value: string | undefined) =>
+    value === undefined || value === '' ? 'Unknown' : value;
+  return { creator: author(props.creator), lastModifiedBy: author(props.lastModifiedBy) };
+}
+
 const core = 'http://schemas.openxmlformats.org/package/2006/metadata/core-properties';
 const dc = 'http://purl.org/dc/elements/1.1/';
 const dcterms = 'http://purl.org/dc/terms/';
@@ -67,8 +86,13 @@ function readRevision(value: string | undefined) {
   return Number.isSafeInteger(number) && String(number) === value ? number : value;
 }
 
-export function coreXml(props: DocumentProperties): string {
-  const entries = coreFields.map(([key, tag]) => field(tag, props[key]));
+export function coreXml(
+  props: DocumentProperties,
+  authors: Pick<DocumentProperties, 'creator' | 'lastModifiedBy'> = props,
+): string {
+  const entries = coreFields.map(([key, tag]) =>
+    field(tag, key === 'creator' || key === 'lastModifiedBy' ? authors[key] : props[key]),
+  );
   const revision = copyRevision(props.revision);
   if (revision !== undefined)
     entries.push(
@@ -86,7 +110,9 @@ export function coreXml(props: DocumentProperties): string {
 }
 export type AppProperties = DocumentProperties & { worksheets?: readonly { name: string }[] };
 export function appXml(props: AppProperties): string {
-  const entries = appFields.map(([key, tag]) => field(tag, props[key]));
+  const entries = appFields.map(([key, tag]) =>
+    field(tag, key === 'company' && props[key] === undefined ? '' : props[key]),
+  );
   const sheets = props.worksheets ?? [];
   const titles = sheets.map((sheet) => field('vt:lpstr', sheet.name)).join('');
   const groups =
