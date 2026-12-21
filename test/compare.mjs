@@ -209,6 +209,60 @@ console.log(
   'ExcelJS cell types, rich text, errors and sparse grid helpers match the comparison fixtures',
 );
 
+// The ExcelJS declarations promise scalars here, even on new empty objects.
+// Pin actual defaults separately from the consumer assignment inventory.
+async function scalarDefaults(lib) {
+  const book = new lib.Workbook();
+  const sheet = book.addWorksheet();
+  const row = sheet.getRow(3);
+  const cell = row.getCell(2);
+  assert.deepEqual([cell.col, cell.row], [2, 3]);
+  assert.deepEqual(
+    [cell.name, cell.formula, cell.hyperlink, cell.numFmt],
+    Array(4).fill(undefined),
+  );
+  assert.deepEqual(
+    [row.height, row.numFmt, sheet.dimensions.sheetName],
+    [undefined, undefined, undefined],
+  );
+  assert.equal(row.dimensions, null);
+  cell.value = 0;
+  assert.deepEqual(row.dimensions, { min: 2, max: 2 });
+  const writer = new lib.stream.xlsx.WorkbookWriter();
+  const reader = new lib.stream.xlsx.WorkbookReader('unused.xlsx');
+  const keys = [
+    'category',
+    'company',
+    'creator',
+    'description',
+    'keywords',
+    'lastModifiedBy',
+    'manager',
+    'subject',
+    'title',
+  ];
+  const defaults = [book, writer, reader].map((object) =>
+    Object.fromEntries(
+      keys.filter((key) => object[key] !== undefined).map((key) => [key, object[key]]),
+    ),
+  );
+  writer.addWorksheet().addRow(['x']).commit();
+  await writer.commit();
+  return defaults;
+}
+assert.deepEqual(await scalarDefaults(ExcelJS), [
+  { category: '', company: '', description: '', keywords: '', manager: '', subject: '', title: '' },
+  { creator: 'ExcelJS', lastModifiedBy: 'ExcelJS' },
+  {},
+]);
+const emptyOrganization = { company: '', manager: '' };
+assert.deepEqual(await scalarDefaults(ExcelTS), [
+  emptyOrganization,
+  emptyOrganization,
+  emptyOrganization,
+]);
+console.log('Verified 37 scalar property gaps at runtime including distinct metadata defaults');
+
 const metadata = {
   creator: 'Ada',
   lastModifiedBy: 'Lin',

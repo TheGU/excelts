@@ -64,6 +64,50 @@ Checked 7 calls without arguments that return scalar values. Found 3 differences
 
 See the paired [background tests](COMPATIBILITY.md#images) and [reader getter notes](COMPATIBILITY.md#typescript-migration-fixtures). These three ExcelTS types follow the observed Node runtime.
 
+## Scalar property reads
+
+Checked 85 scalar property reads on the same eleven types. Found 37 incompatible assignments to the ExcelJS type shown after the arrow. The probes include string and numeric literals, booleans, null, undefined and unions of these types. They exclude enum members, object types and writes. Each assignment must first compile against ExcelJS.
+
+- `Cell.hyperlink → string` in ExcelJS, `string | undefined` in ExcelTS
+- `Cell.name → string` in ExcelJS, `string | undefined` in ExcelTS
+- `Cell.formula → string` in ExcelJS, `string | undefined` in ExcelTS
+- `Cell.numFmt → string` in ExcelJS, `string | undefined` in ExcelTS
+- `Cell.col → string` in ExcelJS, `number` in ExcelTS
+- `Cell.row → string` in ExcelJS, `number` in ExcelTS
+- `Row.dimensions → number` in ExcelJS, `{ min: number; max: number; } | null` in ExcelTS
+- `Row.height → number` in ExcelJS, `number | undefined` in ExcelTS
+- `Row.numFmt → string` in ExcelJS, `string | undefined` in ExcelTS
+- `Range.sheetName → string` in ExcelJS, `string | undefined` in ExcelTS
+- `Workbook.category → string` in ExcelJS, `string | undefined` in ExcelTS
+- `Workbook.company → string` in ExcelJS, `string | undefined` in ExcelTS
+- `Workbook.creator → string` in ExcelJS, `string | undefined` in ExcelTS
+- `Workbook.description → string` in ExcelJS, `string | undefined` in ExcelTS
+- `Workbook.keywords → string` in ExcelJS, `string | undefined` in ExcelTS
+- `Workbook.lastModifiedBy → string` in ExcelJS, `string | undefined` in ExcelTS
+- `Workbook.manager → string` in ExcelJS, `string | undefined` in ExcelTS
+- `Workbook.subject → string` in ExcelJS, `string | undefined` in ExcelTS
+- `Workbook.title → string` in ExcelJS, `string | undefined` in ExcelTS
+- `stream.xlsx.WorkbookWriter.category → string` in ExcelJS, `string | undefined` in ExcelTS
+- `stream.xlsx.WorkbookWriter.company → string` in ExcelJS, `string | undefined` in ExcelTS
+- `stream.xlsx.WorkbookWriter.creator → string` in ExcelJS, `string | undefined` in ExcelTS
+- `stream.xlsx.WorkbookWriter.description → string` in ExcelJS, `string | undefined` in ExcelTS
+- `stream.xlsx.WorkbookWriter.keywords → string` in ExcelJS, `string | undefined` in ExcelTS
+- `stream.xlsx.WorkbookWriter.lastModifiedBy → string` in ExcelJS, `string | undefined` in ExcelTS
+- `stream.xlsx.WorkbookWriter.manager → string` in ExcelJS, `string | undefined` in ExcelTS
+- `stream.xlsx.WorkbookWriter.subject → string` in ExcelJS, `string | undefined` in ExcelTS
+- `stream.xlsx.WorkbookWriter.title → string` in ExcelJS, `string | undefined` in ExcelTS
+- `stream.xlsx.WorkbookReader.category → string` in ExcelJS, `string | undefined` in ExcelTS
+- `stream.xlsx.WorkbookReader.company → string` in ExcelJS, `string | undefined` in ExcelTS
+- `stream.xlsx.WorkbookReader.creator → string` in ExcelJS, `string | undefined` in ExcelTS
+- `stream.xlsx.WorkbookReader.description → string` in ExcelJS, `string | undefined` in ExcelTS
+- `stream.xlsx.WorkbookReader.keywords → string` in ExcelJS, `string | undefined` in ExcelTS
+- `stream.xlsx.WorkbookReader.lastModifiedBy → string` in ExcelJS, `string | undefined` in ExcelTS
+- `stream.xlsx.WorkbookReader.manager → string` in ExcelJS, `string | undefined` in ExcelTS
+- `stream.xlsx.WorkbookReader.subject → string` in ExcelJS, `string | undefined` in ExcelTS
+- `stream.xlsx.WorkbookReader.title → string` in ExcelJS, `string | undefined` in ExcelTS
+
+See [migration guidance](COMPATIBILITY.md#typescript-migration-fixtures) for the runtime behavior and ways to handle these differences.
+
 ## Reproduce
 
 Install ExcelJS 4.4.0 and TypeScript 5.9.3 in a separate npm prefix. Build ExcelTS and run `node test/api-inventory.mjs "$prefix"`. Pass a second prefix for TypeScript if the tools are installed separately. TypeScript 5 supplies the compiler API for this isolated check. The project build uses the compiler pinned in package.json.

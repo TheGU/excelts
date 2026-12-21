@@ -14,7 +14,7 @@ const owners = new Set([
   'CellMatrix',
 ]);
 
-function choices(ts, type) {
+function choices(ts, type, allowNull = false) {
   const atoms = new Set();
   for (const part of type.isUnion() ? type.types : [type]) {
     if (part.flags & ts.TypeFlags.EnumLiteral) return;
@@ -23,6 +23,7 @@ function choices(ts, type) {
     else if (part.flags & ts.TypeFlags.Number) atoms.add('number');
     else if (part.flags & ts.TypeFlags.BooleanLike) atoms.add('boolean');
     else if (part.flags & ts.TypeFlags.Undefined) atoms.add('undefined');
+    else if (allowNull && part.flags & ts.TypeFlags.Null) atoms.add('null');
     else return;
   }
   const types = [...atoms].sort();
@@ -33,9 +34,10 @@ function choices(ts, type) {
 }
 
 // Only emit closed scalar types in the generated consumer. Compare the
-// assignment from the method result into the type expected by upstream code.
+// assignment from a property read or method result to the upstream type.
 function scalarResults(ts, checker, properties) {
   const results = new Map();
+  const reads = new Map();
   for (const [member, type] of properties) {
     const dot = member.lastIndexOf('.');
     const owner = member.slice(0, dot),
@@ -49,6 +51,15 @@ function scalarResults(ts, checker, properties) {
       ].includes(owner)
     )
       continue;
+    if (choices(ts, type, true)) {
+      const expected = checker.typeToString(
+        type,
+        undefined,
+        ts.TypeFormatFlags.InTypeAlias | ts.TypeFormatFlags.NoTruncation,
+      );
+      reads.set(member + ' → ' + expected, { owner, method, expected });
+      continue;
+    }
     const signature = checker
       .getNonNullableType(type)
       .getCallSignatures()
@@ -59,7 +70,7 @@ function scalarResults(ts, checker, properties) {
     const expected = checker.typeToString(returned, undefined, ts.TypeFormatFlags.InTypeAlias);
     results.set(member + '() → ' + expected, { owner, method, args: [], expected });
   }
-  return results;
+  return { returns: results, reads };
 }
 
 function samples(ts, checker, properties) {
@@ -109,8 +120,10 @@ function check(ts, entry, cases) {
   const lines = ["import type * as API from 'exceljs';"];
   for (const [i, { owner, method, args, expected }] of [...cases.values()].entries()) {
     const assignment = expected ? `const result${i}: ${expected} = ` : '';
+    const parameters = args ? `declare const a${i}: [${args.join(', ')}]; ` : '';
+    const call = args ? `(...a${i})` : '';
     lines.push(
-      `declare const o${i}: API.${owner}; declare const a${i}: [${args.join(', ')}]; ${assignment}o${i}.${method}(...a${i});`,
+      `declare const o${i}: API.${owner}; ${parameters}${assignment}o${i}.${method}${call};`,
     );
   }
   const source = ts.createSourceFile(file, lines.join('\n'), options.target, true);
@@ -135,14 +148,20 @@ export function primitiveCalls(ts, checker, properties, input, output) {
   assert.ok(cases.has('Worksheet.getCell(number | string, number | string)'));
   assert.ok(cases.has('Worksheet.getCell(string, undefined)'));
   assert.ok(cases.has('Range.decode(number, number, number, number)'));
-  const returns = scalarResults(ts, checker, properties);
+  const { returns, reads } = scalarResults(ts, checker, properties);
   assert.ok(returns.has('Worksheet.getBackgroundImageId() → string'));
-  const all = new Map([...cases, ...returns]);
-  assert.deepEqual(check(ts, input, all), [], 'Generated calls must compile against ExcelJS');
+  assert.ok(reads.has('Row.dimensions → number'), 'Expected the ExcelJS property assignment');
+  assert.ok(reads.has('stream.xlsx.WorkbookReader.title → string'));
+  assert.ok(reads.has('Cell.col → string'));
+  assert.ok(reads.has('Worksheet.rowCount → number'));
+  const all = new Map([...cases, ...returns, ...reads]);
+  assert.deepEqual(check(ts, input, all), [], 'Generated probes must compile against ExcelJS');
   const failures = check(ts, output, all);
   return {
     count: cases.size,
     failed: failures.filter((key) => cases.has(key)),
+    readCount: reads.size,
+    readGaps: failures.filter((key) => reads.has(key)),
     resultCount: returns.size,
     resultGaps: failures.filter((key) => returns.has(key)),
   };

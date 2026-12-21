@@ -311,6 +311,21 @@ const lines = [
   ...(probes.resultGaps.length ? [''] : []),
   'See the paired [background tests](COMPATIBILITY.md#images) and [reader getter notes](COMPATIBILITY.md#typescript-migration-fixtures). These three ExcelTS types follow the observed Node runtime.',
   '',
+  '## Scalar property reads',
+  '',
+  `Checked ${probes.readCount} scalar property reads on the same eleven types. Found ${probes.readGaps.length} incompatible assignments to the ExcelJS type shown after the arrow. The probes include string and numeric literals, booleans, null, undefined and unions of these types. They exclude enum members, object types and writes. Each assignment must first compile against ExcelJS.`,
+  '',
+  ...probes.readGaps.map((label) => {
+    const member = label.split(' → ')[0];
+    const type = candidate.properties.get(member);
+    const actual = type
+      ? checker.typeToString(type, undefined, ts.TypeFormatFlags.NoTruncation)
+      : 'absent';
+    return '- `' + label + '` in ExcelJS, `' + actual + '` in ExcelTS';
+  }),
+  ...(probes.readGaps.length ? [''] : []),
+  'See [migration guidance](COMPATIBILITY.md#typescript-migration-fixtures) for the runtime behavior and ways to handle these differences.',
+  '',
   '## Reproduce',
   '',
   'Install ExcelJS 4.4.0 and TypeScript 5.9.3 in a separate npm prefix. Build ExcelTS and run `node test/api-inventory.mjs "$prefix"`. Pass a second prefix for TypeScript if the tools are installed separately. TypeScript 5 supplies the compiler API for this isolated check. The project build uses the compiler pinned in package.json.',
