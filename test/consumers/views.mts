@@ -1,0 +1,49 @@
+import * as Excel from 'exceljs';
+
+const workbook: Excel.Workbook = new Excel.Workbook();
+const worksheet: Excel.Worksheet = workbook.addWorksheet('Views');
+
+worksheet.views = [
+  {
+    state: 'frozen',
+    xSplit: 2,
+    ySplit: 3,
+    topLeftCell: 'G10',
+    activeCell: 'A1',
+    rightToLeft: true,
+    showRuler: false,
+    showRowColHeaders: false,
+    showGridLines: false,
+    zoomScale: 85,
+    zoomScaleNormal: 100,
+    style: 'pageBreakPreview',
+  },
+];
+
+worksheet.views = [
+  {
+    state: 'split',
+    xSplit: 2000,
+    ySplit: 3000,
+    topLeftCell: 'G10',
+    activeCell: 'A1',
+    activePane: 'bottomRight',
+    rightToLeft: true,
+    showRuler: false,
+    showRowColHeaders: true,
+    showGridLines: true,
+    zoomScale: 90,
+    zoomScaleNormal: 100,
+    style: 'pageLayout',
+  },
+];
+
+worksheet.autoFilter = 'A1:C1';
+worksheet.autoFilter = { from: 'A1', to: 'C1' };
+worksheet.autoFilter = {
+  from: { row: 3, column: 1 },
+  to: { row: 5, column: 12 },
+};
+worksheet.autoFilter = { from: 'D3', to: { row: 7, column: 5 } };
+
+void workbook;

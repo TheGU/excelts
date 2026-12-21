@@ -249,12 +249,14 @@ export class Worksheet {
     this.#headerFooter = { ...value };
   }
 
-  #filter: string | undefined;
+  #filter: AutoFilter | undefined;
   get autoFilter(): AutoFilter | undefined {
     return this.#filter;
   }
   set autoFilter(value: AutoFilter | undefined) {
-    this.#filter = value === undefined ? undefined : filterRange(value);
+    // Object endpoints remain editable. The XLSX writer validates them again.
+    const range = value === undefined ? undefined : filterRange(value);
+    this.#filter = typeof value === 'string' ? range : value;
   }
 
   readonly #merges = new Map<Range, Cell>();

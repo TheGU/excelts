@@ -111,6 +111,13 @@ with TemporaryDirectory() as directory:
               },
             });
             windowSheet.getCell('A1').value = new Date('2024-01-01T00:00:00Z');
+            const frozen = windows.addWorksheet('Frozen');
+            frozen.views = [{state:'frozen', xSplit:2, ySplit:3, topLeftCell:'G10', activeCell:'A1'}];
+            frozen.autoFilter = {from:{row:3,column:1},to:{row:5,column:12}};
+            const split = windows.addWorksheet('Split');
+            split.views = [{state:'split', xSplit:2000, ySplit:3000, topLeftCell:'G10', activeCell:'A1'}];
+            split.autoFilter = {from:'D3',to:{row:7,column:5}};
+            split.autoFilter.to.column = 8;
             await windows.xlsx.writeFile(process.argv[7] + '.windows.xlsx');
             const mergeBook = new Workbook();
             const mergeSheet = mergeBook.addWorksheet();
@@ -295,6 +302,20 @@ with TemporaryDirectory() as directory:
     assert windows.active.oddHeader.center.text == "52 exceljs"
     footer = windows.active.oddFooter
     assert (footer.left.text, footer.center.text, footer.right.text) == ("exceljs", "&F", "Page &P")
+    for name, state, x, y, pane, ref in [
+        ("Frozen", "frozen", 2, 3, "bottomRight", "A3:L5"),
+        ("Split", "split", 2000, 3000, "topLeft", "D3:H7"),
+    ]:
+        sheet_view = windows[name].sheet_view
+        assert sheet_view.workbookViewId == 0
+        assert sheet_view.pane.state == state
+        assert (sheet_view.pane.xSplit, sheet_view.pane.ySplit) == (x, y)
+        assert sheet_view.pane.topLeftCell == "G10"
+        assert sheet_view.pane.activePane == pane
+        selection, = sheet_view.selection
+        assert (selection.pane or "topLeft") == pane
+        assert selection.activeCell == str(selection.sqref) == "A1"
+        assert windows[name].auto_filter.ref == ref
     windows.close()
     copies = load_workbook(str(csv_out) + ".copies.xlsx")
     assert copies.properties.creator == "Unknown" and copies.properties.lastModifiedBy == "Unknown"

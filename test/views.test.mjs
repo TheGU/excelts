@@ -27,7 +27,7 @@ test('rejects invalid frozen views and scroll origins inside the frozen region',
 });
 
 import { Workbook } from 'excelts';
-import { unzipSync, strFromU8 } from 'fflate';
+import { unzipSync, strFromU8, strToU8, zipSync } from 'fflate';
 test('frozen settings use the correct active pane and clear cleanly', async () => {
   const book = new Workbook();
   const sheet = book.addWorksheet('Frozen', { views: [{ state: 'frozen', ySplit: 2 }] });
@@ -68,7 +68,19 @@ test('split panes and normal display options survive load with distinct workbook
   ];
   const sheet = book.addWorksheet('Windows', { views });
   const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
-  assert.deepEqual(copy.getWorksheet().views, sheet.views);
+  assert.deepEqual(copy.getWorksheet().views, [
+    { ...views[0], workbookViewId: 0 },
+    {
+      ...views[1],
+      workbookViewId: 1,
+      rightToLeft: false,
+      showRuler: true,
+      showRowColHeaders: true,
+      showGridLines: true,
+      zoomScale: 100,
+      zoomScaleNormal: 100,
+    },
+  ]);
   assert.throws(() => {
     sheet.views = [{ state: 'normal', activeCell: 'bad' }];
   });
@@ -98,4 +110,75 @@ test('range and object autofilters, escaped headers and footers are preserved', 
   assert.throws(() => {
     sheet.autoFilter = 'B1:Z99999999';
   });
+});
+
+test('worksheet view imports restore defaults and use the active pane selection only', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Paned');
+  sheet.views = [
+    { state: 'split', xSplit: 2000, ySplit: 3000, topLeftCell: 'G10', activeCell: 'A1' },
+  ];
+  const bytes = await book.xlsx.writeBuffer();
+  const copy = await new Workbook().xlsx.load(bytes);
+  const expected = {
+    ...sheet.views[0],
+    workbookViewId: 0,
+    rightToLeft: false,
+    showRuler: true,
+    showRowColHeaders: true,
+    showGridLines: true,
+    zoomScale: 100,
+    zoomScaleNormal: 100,
+    activePane: 'topLeft',
+  };
+  assert.deepEqual(copy.getWorksheet().views, [expected]);
+  const parts = unzipSync(bytes);
+  const path = 'xl/worksheets/sheet1.xml';
+  const xml = strFromU8(parts[path]).replace(
+    '<selection activeCell="A1" sqref="A1"/>',
+    '<selection pane="topLeft" activeCell="B2"/><selection pane="bottomRight" activeCell="F9"/>',
+  );
+  parts[path] = strToU8(xml);
+  const loaded = await new Workbook().xlsx.load(zipSync(parts));
+  assert.equal(loaded.getWorksheet().views[0].activeCell, 'B2');
+  parts[path] = strToU8(xml.replace('pane="topLeft"', 'pane="topRight"'));
+  const other = await new Workbook().xlsx.load(zipSync(parts));
+  assert.equal(other.getWorksheet().views[0].activeCell, undefined);
+});
+
+test('explicit workbook window ids survive a second write and reject invalid ids', async () => {
+  const book = new Workbook();
+  book.views = [{}, {}];
+  const sheet = book.addWorksheet('Second');
+  sheet.views = [{ workbookViewId: 1 }];
+  for (const id of [-1, 1.2, 4294967296, '0'])
+    assert.throws(() => {
+      sheet.views = [{ workbookViewId: id }];
+    }, RangeError);
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.equal(copy.getWorksheet().views[0].workbookViewId, 1);
+  assert.match(
+    strFromU8(unzipSync(await copy.xlsx.writeBuffer())['xl/worksheets/sheet1.xml']),
+    /workbookViewId="1"/,
+  );
+});
+
+test('object filter endpoints remain editable and are revalidated before export', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Filters');
+  const filter = { from: 'D3', to: { row: 7, column: 5 } };
+  sheet.autoFilter = filter;
+  assert.equal(sheet.autoFilter, filter);
+  const snapshot = sheet.model;
+  sheet.autoFilter.to.column = 8;
+  assert.equal(snapshot.autoFilter.to.column, 5);
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.equal(copy.getWorksheet().autoFilter, 'D3:H7');
+  filter.to.row = 0;
+  await assert.rejects(book.xlsx.writeBuffer(), RangeError);
+  sheet.model = snapshot;
+  snapshot.autoFilter.to.column = 1;
+  assert.equal(sheet.autoFilter.to.column, 5);
+  sheet.autoFilter = undefined;
+  assert.equal(sheet.autoFilter, undefined);
 });

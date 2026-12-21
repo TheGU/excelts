@@ -96,8 +96,16 @@ track(
   'compare-page-examples.mjs consumers/printing.mts',
   'Rendering and vendor-specific tokens.',
 );
-track('Worksheet Views|Frozen Views|Split Views', 'views', 'Validate panes in desktop Excel.');
-track('Auto filters', 'views', 'Filter criteria and compound filters.');
+track(
+  'Worksheet Views|Frozen Views|Split Views',
+  'views compare-view-examples.mjs consumers/views.mts',
+  'Validate panes in desktop Excel.',
+);
+track(
+  'Auto filters',
+  'views compare-view-examples.mjs consumers/views.mts',
+  'Filter criteria and compound filters.',
+);
 track(
   'Columns|Outline Levels',
   'columns column-operations merged-traversal',

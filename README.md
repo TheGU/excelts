@@ -218,6 +218,8 @@ sheet.pageSetup.printTitlesRow = '1:1';
 sheet.headerFooter.oddFooter = '&RPage &P of &N';
 ```
 
+An object assigned to `sheet.autoFilter` stays editable until export. ExcelTS checks the endpoints again when it writes the file. Loading the file returns a range string. Worksheet views restore default display settings on load, including 100 percent zoom and the top left pane for a split view.
+
 Join print areas with `&&`, for example `A1:G10&&A11:G20`. ExcelTS and openpyxl read both areas from ExcelTS output. ExcelJS 4.4.0 reads only the first. Use a single print area if a downstream ExcelJS application needs to re-export the file.
 
 ## Contributing and resuming
@@ -246,6 +248,7 @@ npm run verify:local
 node test/compare.mjs "$reference"
 node test/compare-xlsx-examples.mjs "$reference"
 node test/compare-page-examples.mjs "$reference"
+node test/compare-view-examples.mjs "$reference"
 node test/compare-ignore-nodes.mjs "$reference"
 node test/compare-merge-grid.mjs "$reference"
 node test/compare-stream-reader.mjs "$reference"

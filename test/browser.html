@@ -73,6 +73,11 @@
     book.revision = '0020';
     book.contentStatus = 'QA & Draft';
     const sheet = book.addWorksheet('Browser');
+    sheet.views = [
+      { state: 'split', xSplit: 2000, ySplit: 3000, topLeftCell: 'G10', activeCell: 'A1' },
+    ];
+    sheet.autoFilter = { from: 'D3', to: { row: 7, column: 5 } };
+    sheet.autoFilter.to.column = 8;
     if (sheet.headerFooter.oddFooter !== null || sheet.headerFooter.differentFirst !== false)
       throw new Error('Fresh headers');
     sheet.headerFooter.oddFooter = '&RPage &P of &N';
@@ -195,6 +200,15 @@
     )
       throw new Error('Workbook metadata');
     const loaded = copy.getWorksheet();
+    const splitView = loaded.views[0];
+    if (
+      loaded.autoFilter !== 'D3:H7' ||
+      splitView.topLeftCell !== 'G10' ||
+      splitView.activePane !== 'topLeft' ||
+      splitView.activeCell !== 'A1' ||
+      splitView.zoomScale !== 100
+    )
+      throw new Error('Worksheet views and filters');
     if (
       loaded.headerFooter.oddFooter !== '&RPage &P of &N' ||
       loaded.pageSetup.printArea !== 'A1:G10&&A11:G20'

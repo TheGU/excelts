@@ -11,7 +11,7 @@ function attr(key: string, value: string | number | undefined): string {
 }
 
 function viewXml(view: WorksheetView, id: number, grid?: boolean): string {
-  let attrs = attr('workbookViewId', id);
+  let attrs = attr('workbookViewId', view.workbookViewId ?? id);
   for (const key of flags) {
     const flag = view[key] ?? (key === 'showGridLines' ? grid : undefined);
     if (flag !== undefined) attrs += attr(key, flag ? 1 : 0);
@@ -29,7 +29,9 @@ function viewXml(view: WorksheetView, id: number, grid?: boolean): string {
             ? 'bottomRight'
             : 'topRight'
           : 'bottomLeft'
-        : view.activePane;
+        : view.activePane === 'topLeft'
+          ? undefined
+          : view.activePane;
     pane =
       '<pane' +
       attr('xSplit', xSplit || undefined) +
@@ -40,7 +42,7 @@ function viewXml(view: WorksheetView, id: number, grid?: boolean): string {
       '/>';
   }
   const selection =
-    active || view.activeCell
+    view.state === 'split' || active || view.activeCell
       ? '<selection' +
         attr('pane', active) +
         attr('activeCell', view.activeCell) +
@@ -60,7 +62,17 @@ export function sheetViewsXml(views: readonly WorksheetView[], grid?: boolean): 
 
 function parseView(node: XmlNode): WorksheetView {
   const { attrs } = node;
-  const common: { -readonly [K in keyof WorksheetViewCommon]: WorksheetViewCommon[K] } = {};
+  const id = attrs.workbookViewId ?? '0';
+  if (!/^\d+$/.test(id)) invalid();
+  const common: { -readonly [K in keyof WorksheetViewCommon]: WorksheetViewCommon[K] } = {
+    workbookViewId: Number(id),
+    rightToLeft: false,
+    showRuler: true,
+    showRowColHeaders: true,
+    showGridLines: true,
+    zoomScale: 100,
+    zoomScaleNormal: 100,
+  };
   for (const key of flags) {
     const value = attrs[key];
     if (value === undefined) continue;
@@ -73,9 +85,10 @@ function parseView(node: XmlNode): WorksheetView {
     invalid('UNSUPPORTED');
   const presentation = style === 'pageLayout' || style === 'pageBreakPreview' ? { style } : {};
   const pane = child(node, 'pane')?.attrs;
-  const selections = children(node, 'selection');
-  const selection =
-    selections.find((item) => item.attrs.pane === pane?.activePane) ?? selections.at(-1);
+  const activePane = pane?.activePane ?? 'topLeft';
+  const selection = children(node, 'selection').findLast(
+    (item) => (item.attrs.pane ?? 'topLeft') === activePane,
+  );
   if (selection?.attrs.activeCell) common.activeCell = selection.attrs.activeCell;
   if (!pane) return { ...common, ...presentation, state: 'normal' } as WorksheetView;
   const state = pane.state ?? 'split';
@@ -91,7 +104,7 @@ function parseView(node: XmlNode): WorksheetView {
       ...presentation,
       ...position,
       state,
-      ...(pane.activePane && { activePane: pane.activePane }),
+      activePane,
     };
     return split as WorksheetViewSplit;
   }

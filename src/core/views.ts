@@ -1,6 +1,7 @@
 import { columnLabel, parseAddress } from './address.js';
 
 export interface WorksheetViewCommon {
+  readonly workbookViewId?: number;
   readonly rightToLeft?: boolean;
   readonly activeCell?: string;
   readonly showRuler?: boolean;
@@ -39,6 +40,9 @@ function canonical(address: string): string {
 
 function normalize(input: WorksheetView): WorksheetView {
   const common = { ...input };
+  const id = input.workbookViewId;
+  if (id !== undefined && (!Number.isInteger(id) || id < 0 || id > 4294967295))
+    throw new RangeError('Invalid workbook view index');
   if (input.activeCell !== undefined) common.activeCell = canonical(input.activeCell);
   if (input.style !== undefined && !['pageBreakPreview', 'pageLayout'].includes(input.style))
     throw new RangeError('Invalid sheet presentation');

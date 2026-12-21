@@ -36,7 +36,18 @@ test('formatted report survives load, editing and second read', async () => {
   assert.equal(orders.getCell('A4').fill.fgColor.argb, 'FF087468');
   assert.equal(orders.getCell('E10').result, 641.75);
   assert.equal(orders.getCell('A12').hyperlink, 'https://github.com/TheGU/excelts');
-  assert.deepEqual(orders.views, source.getWorksheet('Orders').views);
+  assert.deepEqual(orders.views, [
+    {
+      ...source.getWorksheet('Orders').views[0],
+      workbookViewId: 0,
+      rightToLeft: false,
+      showRuler: true,
+      showRowColHeaders: true,
+      showGridLines: true,
+      zoomScale: 100,
+      zoomScaleNormal: 100,
+    },
+  ]);
   assert.equal(orders.getColumn(1).width, source.getWorksheet('Orders').getColumn(1).width);
   assert.equal(orders.getRow(1).height, source.getWorksheet('Orders').getRow(1).height);
   orders.getCell('E10').value = 1;
