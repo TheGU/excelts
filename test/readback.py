@@ -132,6 +132,17 @@ with TemporaryDirectory() as directory:
               columns.spliceColumns(3,2);
               if (name === 'Insert') columns.spliceColumns(3,1,[1,2,3,4,5],['one','two','three','four','five']);
             }
+            const rowsSheet = windows.addWorksheet('Rows');
+            rowsSheet.columns = [{key:'id'},{key:'name',style:{numFmt:'0.00'}},{key:'dob'}];
+            const sourceRow = rowsSheet.addRow([1,,,4]);
+            sourceRow.height = 19;
+            sourceRow.font = {bold:true};
+            const results = rowsSheet.addRows([,[2,3],,{id:3,name:4,dob:new Date('2024-02-29T12:00:00Z')}], 'i+');
+            results[1].addPageBreak();
+            const titles = windows.addWorksheet('Titles');
+            titles.getCell('B1').font = {italic:true};
+            titles.mergeCells('B1:D2');
+            titles.addRow([1,2,3,4], 'i');
             await windows.xlsx.writeFile(process.argv[7] + '.windows.xlsx');
             const mergeBook = new Workbook();
             const mergeSheet = mergeBook.addWorksheet();
@@ -340,6 +351,18 @@ with TemporaryDirectory() as directory:
     assert inserted["A1"].value == "Id" and inserted["B1"].value == "Name"
     assert [cell.value for cell in inserted[5]] == [None, None, 5, "five", 5, 5]
     assert all(cell.value is None for cell in inserted[6])
+    inherited = windows["Rows"]
+    assert inherited.max_row == 3
+    assert inherited["B2"].value == 3 and inherited["B3"].value == 4
+    assert inherited["C3"].value == datetime(2024, 2, 29, 12)
+    assert inherited.row_dimensions[3].height == 19
+    for address in ("B2", "B3"):
+        assert inherited[address].font.bold and inherited[address].number_format == "0.00"
+    page_break, = inherited.row_breaks.brk
+    assert (page_break.id, page_break.min, page_break.max) == (3, 0, 16383)
+    assert windows["Titles"]["C3"].value == 3
+    assert windows["Titles"]["C3"].font.italic
+    assert str(windows["Titles"].merged_cells) == "B1:D2"
     windows.close()
     copies = load_workbook(str(csv_out) + ".copies.xlsx")
     assert copies.properties.creator == "Unknown" and copies.properties.lastModifiedBy == "Unknown"

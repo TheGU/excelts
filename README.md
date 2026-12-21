@@ -153,6 +153,7 @@ sheet.getCell('D2').value = { text: 'Project', hyperlink: 'https://github.com/Th
 - Set `creator` and `lastModifiedBy` explicitly for reports that need attribution. Document snapshots and exports use `Unknown` for missing or empty authors. The streaming writer defaults both to `ExcelJS` for compatibility. You can pass both names and the creation, modification and last print dates in [writer options](https://github.com/TheGU/excelts/blob/main/docs/STREAMING.md).
 - Use `copy.model = workbook.model` to [transfer an in-memory workbook](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#worksheet-and-workbook-models). Embed file-based pictures as bytes first. Use trusted records and reacquire worksheet handles after replacement.
 - Use worksheet methods for visible XLSX merges. [Direct cell links](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#cell-and-row-lifecycle) share the value in memory and can keep separate styles.
+- In `sheet.addRows(batch, 'i')`, each added row inherits styles from populated cells in the previous row. Use `'i+'` to include empty cells through its last column. This can allocate many cells in wide sheets. A hole in the batch skips a row input. Use an explicit `undefined` to append a blank row.
 - After a shrinking splice, `row.cellCount` and `sheet.columnCount` can include cleared positions until reload. Use `actualCellCount` and `actualColumnCount` for populated counts. ExcelTS leaves unused rows and trailing column definitions unallocated. A plain column at the default width of 9 can lose its explicit width on reload.
 - Copy a sparse row with `sheet.getRow(5).model = sheet.getRow(2).model`. [Cell and row models](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#cell-and-row-models) are detached snapshots. Unmerge affected rows before replacing them.
 - Use `const area = sheet.dimensions` to get an [editable range snapshot](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#editable-dimensions). Calling `area.expandToAddress('F12')` changes only that snapshot.
@@ -260,6 +261,7 @@ node test/compare-csv-formatter.mjs "$reference"
 node test/compare-csv-parser.mjs "$reference"
 for zone in UTC America/New_York Asia/Kathmandu; do
   TZ="$zone" node test/compare-workbook-examples.mjs "$reference"
+  TZ="$zone" node test/compare-row-examples.mjs "$reference"
   TZ="$zone" node test/compare-cell-display.mjs "$reference"
   TZ="$zone" node test/compare-csv-examples.mjs "$reference"
   TZ="$zone" node test/compare-csv-values.mjs "$reference"

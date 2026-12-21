@@ -818,14 +818,31 @@ export class Worksheet {
   addRows(values: readonly RowInput[], style = 'n'): Row[] {
     if (!values.length) return [];
     this.#checkOpen(this.#lastRow + 1);
-    checkRow(this.#lastRow + values.length);
     const rows: Row[] = [];
-    let previous = this.lastRow;
-    for (const value of values) {
-      const row = new Row(this, this.#lastRow + rows.length + 1, this.#keys, value, this.#merges);
-      if (previous && style.startsWith('i')) row.copyFormatting(previous, style.endsWith('+'));
-      rows.push(row);
-      previous = row;
+    // Skip holes in the outer array. An explicit undefined still appends a row.
+    values.forEach((value) => {
+      const number = this.#lastRow + rows.length + 1;
+      checkRow(number);
+      rows.push(new Row(this, number, this.#keys, value, this.#merges));
+    });
+    // Visiting blank cells can allocate source handles, so validate the batch first.
+    if (rows.length && style.startsWith('i')) {
+      let previous = this.lastRow;
+      if (!previous && this.#lastRow > this.#committedThrough) {
+        // A merge can extend the sheet past the last allocated row.
+        previous = new Row(this, this.#lastRow, this.#keys, undefined, this.#merges);
+      }
+      const includeEmpty = style.endsWith('+');
+      for (const row of rows) {
+        if (previous) {
+          row.height = previous.height;
+          row.style = previous.style;
+          previous.eachCell({ includeEmpty }, (cell, col) => {
+            row.getCell(col).style = cell.style;
+          });
+        }
+        previous = row;
+      }
     }
     for (const row of rows) this.#rows.set(row.number, row);
     this.#lastRow += rows.length;

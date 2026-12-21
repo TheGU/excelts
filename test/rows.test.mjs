@@ -76,3 +76,75 @@ test('getRows validates the whole range, returns existing rows and fills gaps', 
   ]);
   assert.equal(sheet.rowCount, 4);
 });
+
+test('addRows skips array holes and appends explicit empty rows within the grid', () => {
+  const sheet = new Workbook().addWorksheet();
+  sheet.getRow(1048573);
+  const batch = [];
+  batch[1] = [1];
+  batch[3] = undefined;
+  batch[5] = [2];
+  const result = sheet.addRows(batch);
+  assert.deepEqual(
+    result.map((r) => r.number),
+    [1048574, 1048575, 1048576],
+  );
+  assert.deepEqual(
+    result.map((r) => r.values),
+    [[, 1], [], [, 2]],
+  );
+  assert.deepEqual(sheet.addRows(Array(3)), []);
+  assert.throws(() => sheet.addRows([, [3]]), RangeError);
+  assert.equal(sheet.actualRowCount, 2);
+});
+
+test('i+ copies styles through sparse gaps after validating the complete batch', () => {
+  const sheet = new Workbook().addWorksheet();
+  sheet.getColumn(2).numFmt = '0.00';
+  const source = sheet.addRow([1, , , 4]);
+  source.height = 19;
+  source.font = { bold: true };
+  source.getCell(4).font = { italic: true };
+  assert.throws(() => sheet.addRows([[1, 2], [NaN]], 'i+'), TypeError);
+  assert.equal(sheet.lastRow, source);
+  assert.equal(source.findCell(2), undefined);
+  const rows = sheet.addRows(
+    [
+      [1, 2],
+      [3, 4],
+    ],
+    'i+',
+  );
+  for (const row of [source, ...rows]) {
+    assert.equal(row.height, 19);
+    assert.equal(row.findCell(2).numFmt, '0.00');
+    assert.equal(row.findCell(2).font.bold, true);
+    assert.equal(row.findCell(3).font.bold, true);
+    assert.equal(row.findCell(4).font.italic, true);
+  }
+  assert.equal(rows[1].actualCellCount, 2);
+  assert.equal(rows[1].getCell(4).value, null);
+});
+
+test('appended rows inherit merged followers without links or copied values', async () => {
+  for (const range of ['B1:D1', 'B1:D2']) {
+    for (const value of ['heading', null]) {
+      const book = new Workbook();
+      const sheet = book.addWorksheet();
+      sheet.getCell('B1').value = value;
+      sheet.getCell('B1').font = { bold: true };
+      sheet.mergeCells(range);
+      const row = sheet.addRow([1, 2, 3, 4], 'i');
+      assert.equal(row.getCell(3).font.bold, true);
+      assert.equal(row.getCell(4).font.bold, true);
+      assert.equal(
+        row.getCell(2).font?.bold,
+        range === 'B1:D1' && value === null ? undefined : true,
+      );
+      assert.equal(row.getCell(3).isMerged, false);
+      assert.equal(row.getCell(3).value, 3);
+      const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+      assert.equal(copy.getWorksheet().getRow(row.number).getCell(3).font.bold, true);
+    }
+  }
+});

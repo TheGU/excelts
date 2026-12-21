@@ -117,7 +117,12 @@ track(
   'Style inheritance and outline edge cases.',
 );
 track(
-  'Rows|Add Rows|Worksheet.getRow',
+  'Rows|Add Rows',
+  'rows compare-row-examples.mjs consumers/rows.mts',
+  'ExcelJS drops page breaks on reload. Check application-specific styles.',
+);
+track(
+  'Worksheet.getRow',
   'rows merged-values merged-traversal',
   'Object inputs and edits to merge geometry.',
 );

@@ -286,6 +286,15 @@
     extent.decode('B2:D4');
     extent.expandToAddress('E6');
     if (extent.range !== 'B2:E6') throw new Error('Range');
+    const rowBook = new ExcelTS.Workbook();
+    const batchSheet = rowBook.addWorksheet('Batch');
+    batchSheet.addRow([1, , , 4]).font = { bold: true };
+    const inheritedRows = batchSheet.addRows([, [2, 3], , [3, 4]], 'i+');
+    if (inheritedRows.length !== 2 || inheritedRows[1].number !== 3)
+      throw new Error('Sparse row batch');
+    const batchCopy = await new ExcelTS.Workbook().xlsx.load(await rowBook.xlsx.writeBuffer());
+    if (!batchCopy.getWorksheet().getCell('B3').font.bold)
+      throw new Error('Inherited style through gap');
     const columnsBook = new ExcelTS.Workbook();
     const columnsSheet = columnsBook.addWorksheet('Columns');
     columnsSheet.getColumn(5).outlineLevel = 1;
