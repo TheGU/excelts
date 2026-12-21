@@ -30,7 +30,7 @@
     "format": "prettier --write .",
     "check": "prettier --check . && npm test && npm run typecheck",
     "check:package": "npm pack --offline --ignore-scripts --dry-run --json | node test/package-contents.mjs",
-    "verify:local": "npm --offline run check && npm --offline run check:package && python3 test/readback.py && python3 test/gradient-readback.py"
+    "verify:local": "npm --offline run check && npm --offline run check:package && python3 test/readback.py && python3 test/gradient-readback.py && python3 test/selection-readback.py"
   },
   "dependencies": {
     "@zip.js/zip.js": "2.27.0",

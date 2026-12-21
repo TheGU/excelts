@@ -178,9 +178,14 @@ track(
   'Additional hash algorithms and application compatibility.',
 );
 track(
-  'File I/O|XLSX|Reading XLSX',
+  'File I/O|XLSX',
   'load ignore-nodes compare-xlsx-examples.mjs',
   'Unknown OOXML part preservation and resource limits.',
+);
+track(
+  'Reading XLSX',
+  'compare-ignore-nodes.mjs compare-xlsx-examples.mjs',
+  'Manual row breaks, extension fallbacks and blank merge dimensions.',
 );
 track(
   'Writing XLSX',
