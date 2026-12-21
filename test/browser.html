@@ -286,6 +286,11 @@
     extent.decode('B2:D4');
     extent.expandToAddress('E6');
     if (extent.range !== 'B2:E6') throw new Error('Range');
+    const insertSheet = new ExcelTS.Workbook().addWorksheet();
+    insertSheet.addRow([1, , , 4]).font = { name: 'Original' };
+    const inserted = insertSheet.insertRow(1, [2, 3], 'o+');
+    if (inserted.findCell(3).font.name !== 'Original' || insertSheet.getCell('A2').value !== 1)
+      throw new Error('Original row formatting');
     const cellsBook = new ExcelTS.Workbook();
     const editable = cellsBook.addWorksheet('Cell styles');
     editable.mergeCells('A4:B5');

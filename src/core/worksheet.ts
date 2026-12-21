@@ -716,18 +716,22 @@ export class Worksheet {
       rowNum + 1,
       insert ? 0 : count,
       Array<RowInput>(count).fill(values),
-      'i+',
       source.duplicationStyles(),
     );
   }
 
-  #editRows(
-    start: number,
-    count: number,
-    values: readonly RowInput[],
-    style: string,
-    previous = this.findRow(start - 1),
-  ): Row[] {
+  #formatSource(number: number): Row | undefined {
+    const row = this.findRow(number);
+    if (row || number <= this.#committedThrough) return row;
+    // The bottom of a merge can be the preceding row without a stored handle.
+    for (const range of this.#merges.keys()) {
+      if (range.bottom === number)
+        return new Row(this, number, this.#keys, undefined, this.#merges);
+    }
+    return undefined;
+  }
+
+  #editRows(start: number, count: number, values: readonly RowInput[], style: string | Row): Row[] {
     checkSplice('row', start, count, values.length);
     if (!count && !values.length) return [];
     this.checkGridEdit('row', start);
@@ -740,17 +744,24 @@ export class Worksheet {
         pending.set(number + delta, delta ? row.relocated(number + delta) : row);
       }
     }
-    const added = Array.from(values, (value, i) => {
-      const row = new Row(this, start + i, this.#keys, value, this.#merges);
-      const source = style.startsWith('i')
-        ? previous
-        : style.startsWith('o')
-          ? this.findRow(start + i)
-          : undefined;
-      if (source) row.copyFormatting(source, style.endsWith('+'));
-      return row;
-    });
+    const added = Array.from(
+      values,
+      (value, i) => new Row(this, start + i, this.#keys, value, this.#merges),
+    );
+    const duplicate = style instanceof Row;
+    const previous = duplicate
+      ? style
+      : style.startsWith('i')
+        ? this.#formatSource(start - 1)
+        : undefined;
+    const original = !duplicate && style.startsWith('o');
+    const mode = duplicate ? 'allocated' : style.endsWith('+') ? 'all' : 'populated';
+    // Validate the range movement before i+ can allocate source cells.
     this.workbook.definedNames.splice(this, 'row', start, count, values.length);
+    for (const row of added) {
+      const source = original ? pending.get(row.number + delta) : previous;
+      if (source) row.copyFormatting(source, mode);
+    }
     for (const n of this.#rows.keys()) if (n >= start) this.#rows.delete(n);
     for (const row of added) this.#rows.set(row.number, row);
     for (const [n, row] of pending) this.#rows.set(n, row);
@@ -827,20 +838,10 @@ export class Worksheet {
     });
     // Visiting blank cells can allocate source handles, so validate the batch first.
     if (rows.length && style.startsWith('i')) {
-      let previous = this.lastRow;
-      if (!previous && this.#lastRow > this.#committedThrough) {
-        // A merge can extend the sheet past the last allocated row.
-        previous = new Row(this, this.#lastRow, this.#keys, undefined, this.#merges);
-      }
-      const includeEmpty = style.endsWith('+');
+      let previous = this.#formatSource(this.#lastRow);
+      const mode = style.endsWith('+') ? 'all' : 'populated';
       for (const row of rows) {
-        if (previous) {
-          row.height = previous.height;
-          row.style = previous.style;
-          previous.eachCell({ includeEmpty }, (cell, col) => {
-            row.getCell(col).style = cell.styleSnapshot;
-          });
-        }
+        if (previous) row.copyFormatting(previous, mode);
         previous = row;
       }
     }

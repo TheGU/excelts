@@ -154,6 +154,7 @@ sheet.getCell('D2').value = { text: 'Project', hyperlink: 'https://github.com/Th
 - Use `copy.model = workbook.model` to [transfer an in-memory workbook](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#worksheet-and-workbook-models). Embed file-based pictures as bytes first. Use trusted records and reacquire worksheet handles after replacement.
 - Use worksheet methods for visible XLSX merges. [Direct cell links](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#cell-and-row-lifecycle) share the value in memory and can keep separate styles.
 - In `sheet.addRows(batch, 'i')`, each added row inherits styles from populated cells in the previous row. Use `'i+'` to include empty cells through its last column. This can allocate many cells in wide sheets. A hole in the batch skips a row input. Use an explicit `undefined` to append a blank row.
+- Use `sheet.insertRows(2, batch, 'i')` to give the whole batch the preceding row's styles. Use `'o'` to inherit each displaced row's styles. Add `+` to include empty cells. ExcelTS returns `[]` for an empty batch and gives plain inserted rows the default height. ExcelJS can return `undefined` and reuse the displaced row's height.
 - After a shrinking splice, `row.cellCount` and `sheet.columnCount` can include cleared positions until reload. Use `actualCellCount` and `actualColumnCount` for populated counts. ExcelTS leaves unused rows and trailing column definitions unallocated. A plain column at the default width of 9 can lose its explicit width on reload.
 - Copy a sparse row with `sheet.getRow(5).model = sheet.getRow(2).model`. [Cell and row models](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#cell-and-row-models) are detached snapshots. Unmerge affected rows before replacing them.
 - Use `const area = sheet.dimensions` to get an [editable range snapshot](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#editable-dimensions). Calling `area.expandToAddress('F12')` changes only that snapshot.
@@ -262,6 +263,7 @@ node test/compare-csv-parser.mjs "$reference"
 for zone in UTC America/New_York Asia/Kathmandu; do
   TZ="$zone" node test/compare-workbook-examples.mjs "$reference"
   TZ="$zone" node test/compare-row-examples.mjs "$reference"
+  TZ="$zone" node test/compare-insert-examples.mjs "$reference"
   TZ="$zone" node test/compare-cell-examples.mjs "$reference"
   TZ="$zone" node test/compare-cell-display.mjs "$reference"
   TZ="$zone" node test/compare-csv-examples.mjs "$reference"

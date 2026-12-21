@@ -144,8 +144,8 @@ track(
 );
 track(
   'Insert Rows|Splice',
-  'grid-editing rows',
-  'Broader reference shifting and formatting behavior.',
+  'compare-insert-examples.mjs consumers/inserts.mts',
+  'Empty batch return, default height and reference shifts differ.',
 );
 track(
   'Duplicate a Row',

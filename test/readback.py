@@ -154,6 +154,22 @@ with TemporaryDirectory() as directory:
             cells.mergeCells(10,11,12,13);
             cells.getCell('M12').value='Group';
             cells.getCell('M12').style.font={bold:true};
+            for(const [name,mode] of [['Previous','i+'],['Original','o+']]) {
+              const sheet=windows.addWorksheet(name);
+              sheet.getColumn(2).numFmt='0.00';
+              for(let n=1;n<=3;n++) {
+                const source=sheet.addRow([n,,,n]);
+                source.height=18+n;
+                source.font={name:'Source'+n};
+              }
+              sheet.insertRows(2,[[4,5],[6,7]],mode);
+            }
+            const spliced=windows.addWorksheet('Spliced');
+            spliced.addRows([[1],[2],[3],[4],[5],[6],[7]]);
+            spliced.spliceRows(4,3);
+            spliced.spliceRows(3,1,[1,2,3,4,5],['one','two','three','four','five']);
+            spliced.getRow(3).splice(3,2);
+            spliced.getRow(3).splice(4,1,'new value 1','new value 2');
             await windows.xlsx.writeFile(process.argv[7] + '.windows.xlsx');
             const mergeBook = new Workbook();
             const mergeSheet = mergeBook.addWorksheet();
@@ -381,6 +397,19 @@ with TemporaryDirectory() as directory:
     assert cells["B5"].value == "Separate" and cells["B5"].font.italic
     assert str(cells.merged_cells) == "K10:M12"
     assert cells["K10"].value == "Group" and cells["K10"].font.bold
+    for name in ("Previous", "Original"):
+        sheet = windows[name]
+        for row in (2, 3):
+            source = 1 if name == "Previous" else row
+            assert sheet.row_dimensions[row].height == 18 + source
+            assert sheet.cell(row, 2).value == 2 * row + 1
+            assert sheet.cell(row, 2).number_format == "0.00"
+            for col in (2, 3, 4):
+                assert sheet.cell(row, col).font.name == f"Source{source}"
+            assert sheet.cell(row, 3).value is None
+            assert sheet.cell(row + 2, 1).value == row
+    assert [cell.value for cell in windows["Spliced"][3]] == [1, 2, 5, "new value 1", "new value 2"]
+    assert windows["Spliced"]["A5"].value == 7
     windows.close()
     copies = load_workbook(str(csv_out) + ".copies.xlsx")
     assert copies.properties.creator == "Unknown" and copies.properties.lastModifiedBy == "Unknown"

@@ -1,0 +1,76 @@
+import * as Excel from 'exceljs';
+
+const workbook: Excel.Workbook = new Excel.Workbook();
+const worksheet: Excel.Worksheet = workbook.addWorksheet('Inserts');
+worksheet.columns = [
+  { header: 'Id', key: 'id', width: 10 },
+  { header: 'Name', key: 'name', width: 32 },
+  { header: 'D.O.B.', key: 'dob', width: 10 },
+];
+
+const fixedDate: Date = new Date(2000, 0, 1);
+const sparseValues: (Excel.CellValue | undefined)[] = [];
+sparseValues[1] = 4;
+sparseValues[5] = 'Kyle';
+sparseValues[9] = fixedDate;
+const keyedValue: Record<string, Excel.CellValue> = {
+  id: 6,
+  name: 'Barbara',
+  dob: fixedDate,
+};
+const rowValues: (Excel.CellValue[] | Record<string, Excel.CellValue>)[] = [
+  [5, 'Bob', fixedDate],
+  keyedValue,
+];
+
+const insertedKeyed: Excel.Row = worksheet.insertRow(1, {
+  id: 1,
+  name: 'John Doe',
+  dob: fixedDate,
+});
+const insertedContiguous: Excel.Row = worksheet.insertRow(1, [3, 'Sam', fixedDate]);
+const insertedSparse: Excel.Row = worksheet.insertRow(1, sparseValues);
+const insertedInherited: Excel.Row = worksheet.insertRow(1, sparseValues, 'i');
+const insertedOriginal: Excel.Row = worksheet.insertRow(1, sparseValues, 'o');
+const insertedNone: Excel.Row = worksheet.insertRow(1, sparseValues, 'n');
+const insertedIncluded: Excel.Row = worksheet.insertRow(1, sparseValues, 'i+');
+const insertedOriginalIncluded: Excel.Row = worksheet.insertRow(1, sparseValues, 'o+');
+
+const insertedRows: Excel.Row[] = worksheet.insertRows(1, rowValues);
+const insertedRowsInherited: Excel.Row[] = worksheet.insertRows(1, rowValues, 'i');
+const insertedRowsInheritedIncluded: Excel.Row[] = worksheet.insertRows(1, rowValues, 'i+');
+const insertedRowsOriginal: Excel.Row[] = worksheet.insertRows(1, rowValues, 'o');
+const insertedRowsOriginalIncluded: Excel.Row[] = worksheet.insertRows(1, rowValues, 'o+');
+const insertedRowsNone: Excel.Row[] = worksheet.insertRows(1, rowValues, 'n');
+
+const cutRows: void = worksheet.spliceRows(4, 3);
+const replacedRows: void = worksheet.spliceRows(
+  3,
+  1,
+  [1, 2, 3, 4, 5],
+  ['one', 'two', 'three', 'four', 'five'],
+);
+const row: Excel.Row = worksheet.getRow(3);
+const cutCells: void = row.splice(3, 2);
+const replacedCells: void = row.splice(4, 1, 'new value 1', 'new value 2');
+
+void [
+  insertedKeyed,
+  insertedContiguous,
+  insertedSparse,
+  insertedInherited,
+  insertedOriginal,
+  insertedNone,
+  insertedIncluded,
+  insertedOriginalIncluded,
+  insertedRows,
+  insertedRowsInherited,
+  insertedRowsInheritedIncluded,
+  insertedRowsOriginal,
+  insertedRowsOriginalIncluded,
+  insertedRowsNone,
+  cutRows,
+  replacedRows,
+  cutCells,
+  replacedCells,
+];

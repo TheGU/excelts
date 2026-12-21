@@ -197,7 +197,7 @@ export class Row extends Axis {
           if (this.#cells.has(col)) continue;
           if (!template) {
             template = new Row(this.worksheet, this.number, this.#keys);
-            template.copyFormatting(this, true);
+            template.copyFormatting(this, 'allocated');
           }
           template.getCell(col).setAnchor(anchor);
         }
@@ -207,12 +207,15 @@ export class Row extends Axis {
   }
 
   /** @internal */
-  copyFormatting(source: Row, includeEmpty: boolean): void {
+  copyFormatting(source: Row, mode: 'allocated' | 'populated' | 'all'): void {
     this.height = source.height;
     this.style = source.style;
-    for (const cell of source.#cells.values()) {
-      if (includeEmpty || cell.value !== null) this.getCell(cell.col).style = cell.styleSnapshot;
-    }
+    const copy = (cell: Cell) => {
+      this.getCell(cell.col).style = cell.styleSnapshot;
+    };
+    // Relocating or duplicating a row must not fill its sparse gaps.
+    if (mode === 'allocated') source.#cells.forEach(copy);
+    else source.eachCell({ includeEmpty: mode === 'all' }, copy);
   }
 
   /** @internal */
@@ -220,7 +223,7 @@ export class Row extends Axis {
     const row = new Row(this.worksheet, number, this.#keys, undefined, this.#merges);
     row.hidden = this.hidden;
     row.outlineLevel = this.outlineLevel;
-    row.copyFormatting(this, true);
+    row.copyFormatting(this, 'allocated');
     for (const cell of this.#cells.values()) {
       const dest = row.getCell(cell.col);
       dest.value = cell.value;

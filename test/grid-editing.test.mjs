@@ -197,3 +197,71 @@ test('grouped columns receive a default export width without overriding a sheet 
   assert.equal(copy.getWorksheet('Custom').properties.defaultColWidth, 14);
   assert.equal(copy.getWorksheet('Custom').getColumn(5).width, undefined);
 });
+
+test('insertion through gaps uses the preceding row or each shifted original', () => {
+  for (const style of ['i+', 'o+']) {
+    const sheet = new Workbook().addWorksheet();
+    sheet.getColumn('B').numFmt = '0.00';
+    for (let n = 1; n <= 3; n++) {
+      const source = sheet.addRow([n, , , n]);
+      source.height = 18 + n;
+      source.font = { name: 'Source' + n };
+    }
+    const added = sheet.insertRows(
+      2,
+      [
+        [4, 5],
+        [6, 7],
+      ],
+      style,
+    );
+    for (const [index, row] of added.entries()) {
+      const source = style === 'i+' ? 1 : index + 2;
+      assert.equal(row.height, 18 + source);
+      assert.equal(row.getCell(2).font.name, 'Source' + source);
+      assert.equal(row.getCell(2).numFmt, '0.00');
+      assert.equal(row.findCell(3).font.name, 'Source' + source);
+      assert.equal(row.getCell(3).value, null);
+      assert.equal(row.getCell(4).value, null);
+      assert.equal(row.cellCount, 4);
+      assert.equal(row.actualCellCount, 2);
+    }
+    assert.equal(
+      sheet.getRow(style === 'i+' ? 1 : 4).findCell(3).font.name,
+      style === 'i+' ? 'Source1' : 'Source2',
+    );
+  }
+});
+
+test('inserted rows below a merge inherit follower formatting without linking values', async () => {
+  for (const style of ['i', 'i+']) {
+    const book = new Workbook();
+    const sheet = book.addWorksheet('Heading');
+    sheet.getCell('B1').font = { bold: true };
+    sheet.mergeCells('B1:D2');
+    const row = sheet.insertRow(3, ['new', 2, 3, 4], style);
+    assert.equal(row.getCell(3).font.bold, true);
+    assert.equal(row.getCell(3).isMerged, false);
+    assert.equal(sheet.findRow(2), undefined);
+    assert.equal(sheet.getCell('B1').value, null);
+    const copy = (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
+    assert.equal(copy.getCell('C3').font.bold, true);
+    assert.equal(copy.getCell('C3').value, 3);
+  }
+});
+
+test('failed insertions never fill previous-row gaps or partially move names', () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Data');
+  const previous = sheet.addRow([1, , , 4]);
+  const original = sheet.addRow([2]);
+  book.definedNames.add('Data!A2', 'Start');
+  assert.throws(() => sheet.insertRows(2, [[5], [NaN]], 'i+'), TypeError);
+  assert.equal(previous.findCell(2), undefined);
+  book.definedNames.add('Data!A1048576', 'Edge');
+  assert.throws(() => sheet.insertRows(2, [[5], [6]], 'i+'), RangeError);
+  assert.equal(previous.findCell(2), undefined);
+  assert.equal(sheet.getRow(2), original);
+  assert.equal(sheet.rowCount, 2);
+  assert.deepEqual(book.definedNames.getRanges('Start').ranges, ['Data!$A$2']);
+});
