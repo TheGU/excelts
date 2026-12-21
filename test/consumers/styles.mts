@@ -1,0 +1,61 @@
+import * as Excel from 'exceljs';
+
+const workbook: Excel.Workbook = new Excel.Workbook();
+const worksheet: Excel.Worksheet = workbook.addWorksheet('Styles');
+
+// Styles, Number Formats, Fonts and Alignment examples from the ExcelJS 4.4.0 README.
+worksheet.getCell('A1').numFmt = '0.00%';
+worksheet.columns = [
+  { header: 'Id', key: 'id', width: 10 },
+  { header: 'Name', key: 'name', width: 32, style: { font: { name: 'Arial Black' } } },
+  { header: 'D.O.B.', key: 'DOB', width: 10, style: { numFmt: 'dd/mm/yyyy' } },
+];
+worksheet.getColumn(3).numFmt = '"£"#,##0.00;[Red]-"£"#,##0.00';
+worksheet.getRow(2).font = {
+  name: 'Comic Sans MS',
+  family: 4,
+  size: 16,
+  underline: 'double',
+  bold: true,
+};
+
+worksheet.getCell('A1').value = 1.6;
+worksheet.getCell('A1').numFmt = '# ?/?';
+worksheet.getCell('B1').value = 0.016;
+worksheet.getCell('B1').numFmt = '0.00%';
+
+worksheet.getCell('A1').font = {
+  name: 'Comic Sans MS',
+  family: 4,
+  size: 16,
+  underline: true,
+  bold: true,
+};
+worksheet.getCell('A2').font = {
+  name: 'Arial Black',
+  color: { argb: 'FF00FF00' },
+  family: 2,
+  size: 14,
+  italic: true,
+};
+worksheet.getCell('A3').font = { vertAlign: 'superscript' };
+const font = { name: 'Arial', size: 12 };
+worksheet.getCell('A3').font = font;
+font.size = 20;
+
+worksheet.getCell('A1').alignment = { vertical: 'top', horizontal: 'left' };
+worksheet.getCell('B1').alignment = { vertical: 'middle', horizontal: 'center' };
+worksheet.getCell('C1').alignment = { vertical: 'bottom', horizontal: 'right' };
+worksheet.getCell('D1').alignment = { wrapText: true };
+worksheet.getCell('E1').alignment = { indent: 1 };
+worksheet.getCell('F1').alignment = { textRotation: 30 };
+worksheet.getCell('G1').alignment = { textRotation: -45 };
+worksheet.getCell('H1').alignment = { textRotation: 'vertical' };
+
+// ExcelJS also permits direct mutation of the style object held by an axis.
+const styledRow: Excel.Row & { style?: Partial<Excel.Style> } = worksheet.getRow(3);
+if (styledRow.style) styledRow.style.font = { name: 'Arial', size: 11 };
+worksheet.getColumn(4).style.numFmt = '0.000';
+worksheet.getColumn(5).style.alignment = { horizontal: 'center', wrapText: true };
+
+void workbook;

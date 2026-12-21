@@ -189,6 +189,8 @@ with TemporaryDirectory() as directory:
             reportTable.ref = 'D4';
             reportTable.commit();
             changeColumn(reportTable);
+            import { addStyleExamples } from './test/style-examples.mjs';
+            addStyleExamples(windows);
             await windows.xlsx.writeFile(process.argv[7] + '.windows.xlsx');
             const mergeBook = new Workbook();
             const mergeSheet = mergeBook.addWorksheet();
@@ -478,6 +480,24 @@ with TemporaryDirectory() as directory:
     cached = load_workbook(str(csv_out) + ".windows.xlsx", data_only=True)
     assert cached["Table examples"]["E8"].value == 10
     cached.close()
+    defaults = windows["Defaults"]
+    assert defaults["A1"].number_format == "0.00%"
+    assert defaults["B2"].font.name == "Comic Sans MS" and defaults["B2"].font.u == "double"
+    assert defaults["B3"].font.name == "Arial Black"
+    assert defaults["C3"].number_format == '"£"#,##0.00;[Red]-"£"#,##0.00'
+    assert windows["Numbers"]["A1"].number_format == "# ?/?"
+    assert windows["Numbers"]["B1"].number_format == "0.00%"
+    assert windows["Fonts"]["A2"].font.color.rgb == "FF00FF00"
+    assert windows["Fonts"]["A3"].font.sz == 12
+    superscript = windows["Fonts"]["A4"].font
+    assert superscript.vertAlign == "superscript" and superscript.name is None and superscript.sz is None
+    aligned = windows["Alignment"]
+    assert aligned["B1"].alignment.vertical == "center"
+    assert aligned["D1"].alignment.wrap_text and aligned["E1"].alignment.indent == 1
+    assert [aligned.cell(1, i).alignment.text_rotation for i in (6, 7, 8)] == [30, 135, 255]
+    assert windows["Edits"]["B2"].font.name == "Row"
+    assert windows["Edits"]["B2"].number_format == "0.000"
+    assert windows["Edits"]["B3"].font.name == "Column"
     windows.close()
     copies = load_workbook(str(csv_out) + ".copies.xlsx")
     assert copies.properties.creator == "Unknown" and copies.properties.lastModifiedBy == "Unknown"

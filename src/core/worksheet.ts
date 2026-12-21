@@ -787,7 +787,7 @@ export class Worksheet {
     for (const source of this.#columns.slice(start - 1 + count)) {
       const number = source.number + delta;
       ensure(number);
-      const column = new Column(this, number, source.defn);
+      const column = new Column(this, number, source.definitionSnapshot);
       // A moved definition takes the normal column width unless the sheet supplies one.
       if (!delta || this.properties.defaultColWidth !== undefined) column.width = source.width;
       columns[number - 1] = column;

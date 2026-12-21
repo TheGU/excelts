@@ -3,10 +3,8 @@ import { readColor, colorXml } from './color.js';
 import { child, type XmlNode } from './reader/node.js';
 import { decodeText, escapeAttribute } from './xml.js';
 
-export function fontProperties(font: Font, rich = false, partial = rich): string {
-  const name = font.name ?? (partial ? undefined : 'Calibri');
-  const size = font.size ?? (partial ? undefined : 11);
-  const underline = font.underline;
+export function fontProperties(font: Font, rich = false): string {
+  const { name, size, underline } = font;
   return [
     name === undefined ? '' : `<${rich ? 'rFont' : 'name'} val="${escapeAttribute(name)}"/>`,
     font.charset === undefined ? '' : `<charset val="${font.charset}"/>`,
@@ -44,9 +42,9 @@ export function readFont(node: XmlNode, rich = false, partial = rich): Font {
     ...(scheme && { scheme }),
     ...(vertAlign && vertAlign !== 'baseline' && { vertAlign }),
     ...(color && { color }),
-    ...((!partial || enabled('b')) && { bold: enabled('b') }),
-    ...((!partial || enabled('i')) && { italic: enabled('i') }),
-    ...((!partial || underline) && { underline }),
+    ...((partial ? enabled('b') : child(node, 'b')) && { bold: enabled('b') }),
+    ...((partial ? enabled('i') : child(node, 'i')) && { italic: enabled('i') }),
+    ...((partial ? underline : child(node, 'u')) && { underline }),
     ...(enabled('strike') && { strike: true }),
     ...(enabled('outline') && { outline: true }),
   };

@@ -1,3 +1,4 @@
+import { FieldEditor, StyleEditor, type EditableStyle } from './field-editor.js';
 import { cellModel, decodeCell, type CellModel } from './cell-model.js';
 import { copyNote, withCommentField, type Comment, type CellNote } from './note.js';
 import { inheritedStyle } from './axis.js';
@@ -29,40 +30,9 @@ import {
 } from './value.js';
 export type { CellValue } from './value.js';
 
-export type EditableStyle = { -readonly [K in keyof CellStyle]: CellStyle[K] };
-
-// Only public access needs an editor. Whole replacements detach old views,
-// while individual field writes validate a new snapshot before installing it.
-class FieldEditor<T extends object> {
-  readonly view = {} as { -readonly [K in keyof T]: T[K] };
-  constructor(
-    public snapshot: T,
-    keys: readonly (keyof T)[],
-    update: <K extends keyof T>(source: T, key: K, value: T[K]) => T,
-  ) {
-    for (const key of keys) {
-      let present = snapshot[key] !== undefined;
-      Object.defineProperty(this.view, key, {
-        enumerable: present,
-        configurable: !present,
-        get: () => this.snapshot[key],
-        set: (value: T[typeof key]) => {
-          const next = update(this.snapshot, key, value);
-          if (!present) {
-            Object.defineProperty(this.view, key, { enumerable: true, configurable: false });
-            present = true;
-          }
-          this.snapshot = next;
-        },
-      });
-    }
-    Object.preventExtensions(this.view);
-  }
-}
-
 export class Cell {
   #value: StoredCellValue = null;
-  #style: CellStyle | FieldEditor<CellStyle> = defaultStyle;
+  #style: CellStyle | StyleEditor = defaultStyle;
   // Single-cell areas reserve the address but do not link it to another cell.
   #anchor: Cell | 'single' | undefined;
   #shareStyle = true;
@@ -196,8 +166,8 @@ export class Cell {
     if (!anchor && this.master !== this) {
       this.#style = copyStyle(
         inheritedStyle(
-          this.worksheet.getRow(this.row).style,
-          this.worksheet.existingColumn(this.col)?.style,
+          this.worksheet.getRow(this.row).styleSnapshot,
+          this.worksheet.existingColumn(this.col)?.styleSnapshot,
         ),
       );
     }
@@ -220,7 +190,7 @@ export class Cell {
     return shared ? this.master : this;
   }
   get #ownStyle(): CellStyle {
-    return this.#style instanceof FieldEditor ? this.#style.snapshot : this.#style;
+    return this.#style instanceof StyleEditor ? this.#style.snapshot : this.#style;
   }
   /** @internal Read the stored style without allocating an editable object. */
   get styleSnapshot(): CellStyle {
@@ -228,12 +198,7 @@ export class Cell {
   }
   get style(): EditableStyle {
     const owner = this.#styleOwner;
-    if (!(owner.#style instanceof FieldEditor))
-      owner.#style = new FieldEditor<CellStyle>(
-        owner.#style,
-        ['font', 'numFmt', 'alignment', 'fill', 'border', 'protection'],
-        withStyleField,
-      );
+    if (!(owner.#style instanceof StyleEditor)) owner.#style = new StyleEditor(owner.#style);
     return owner.#style.view;
   }
   set style(style: CellStyle) {
@@ -241,7 +206,7 @@ export class Cell {
   }
   #setStyle<K extends keyof CellStyle>(key: K, value: CellStyle[K]): void {
     const owner = this.#styleOwner;
-    if (owner.#style instanceof FieldEditor) owner.#style.view[key] = value;
+    if (owner.#style instanceof StyleEditor) owner.#style.view[key] = value;
     else owner.#style = withStyleField(owner.#style, key, value);
   }
   get numFmt(): string | undefined {

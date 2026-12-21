@@ -114,15 +114,19 @@ export class Column extends Axis {
       !this.isCustomWidth &&
       !this.hidden &&
       !this.outlineLevel &&
-      !Object.values(this.style).some(Boolean)
+      !Object.values(this.styleSnapshot).some(Boolean)
     );
   }
   get defn(): ColumnDefinition {
+    return { ...this.definitionSnapshot, style: this.style };
+  }
+  /** @internal */
+  get definitionSnapshot(): ColumnDefinition {
     return {
       header: this.header,
       key: this.key,
       width: this.width,
-      style: this.style,
+      style: this.styleSnapshot,
       hidden: this.hidden,
       outlineLevel: this.outlineLevel,
     };
@@ -133,7 +137,7 @@ export class Column extends Axis {
     this.width = next.width;
     this.hidden = next.hidden;
     this.outlineLevel = next.outlineLevel;
-    this.style = next.style;
+    this.style = next.styleSnapshot;
     this.header = next.header;
   }
   equivalentTo(other: Column): boolean {
@@ -141,7 +145,7 @@ export class Column extends Axis {
       this.width === other.width &&
       this.hidden === other.hidden &&
       this.outlineLevel === other.outlineLevel &&
-      JSON.stringify(this.style) === JSON.stringify(other.style)
+      JSON.stringify(this.styleSnapshot) === JSON.stringify(other.styleSnapshot)
     );
   }
   override toString(): string {
@@ -150,7 +154,9 @@ export class Column extends Axis {
   protected visitExisting(visit: (cell: Cell) => void): void {
     for (const row of this.worksheet.allocatedRows()) {
       const cell = row.findCell(this.number);
-      if (cell) visit(cell);
+      // Column property setters follow the sheet's populated-row traversal.
+      // A missing handle will inherit the default when it is first requested.
+      if (cell && row.hasValues) visit(cell);
     }
   }
   eachCell(visit: Visitor): void;
@@ -163,9 +169,10 @@ export class Column extends Axis {
   }
   get values(): (CellValue | undefined)[] {
     const result: (CellValue | undefined)[] = [];
-    this.visitExisting((cell) => {
-      if (hasOwnValue(cell)) result[cell.row] = cell.value;
-    });
+    for (const row of this.worksheet.allocatedRows()) {
+      const cell = row.findCell(this.number);
+      if (cell && hasOwnValue(cell)) result[cell.row] = cell.value;
+    }
     for (const range of this.worksheet.mergedRanges) {
       if (this.number < range.left || this.number > range.right) continue;
       const value = this.worksheet.findCell(range.top, range.left)?.value ?? null;

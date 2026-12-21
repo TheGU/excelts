@@ -48,8 +48,6 @@ test('reads builtin/custom number formats and supported style fields', () => {
     name: 'Arial',
     size: 12,
     bold: true,
-    italic: false,
-    underline: false,
     color: { argb: 'FF123456' },
   });
   assert.deepEqual(styles[2].fill, {

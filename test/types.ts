@@ -141,6 +141,9 @@ first.eachCell((cell, i) => {
 grid.getRow(3).hidden = true;
 grid.getRow(3).outlineLevel = 2;
 grid.getRow(3).font = { italic: true };
+grid.getRow(3).style.font = { name: 'Arial' };
+grid.getColumn(2).style.numFmt = '0.00';
+grid.getColumn(2).style.alignment = { horizontal: 'center' };
 grid.eachColumnKey((col, key) => {
   if (key === 'customer') col.width = 24;
 });

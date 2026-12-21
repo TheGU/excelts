@@ -12,7 +12,7 @@ export function differentialXml(
 ): string {
   return [
     '<dxf>',
-    font ? `<font>${fontProperties(font, false, true)}</font>` : '',
+    font ? `<font>${fontProperties(font)}</font>` : '',
     numFmt ? `<numFmt numFmtId="${formatId}" formatCode="${escapeAttribute(numFmt)}"/>` : '',
     fill ? fillXml(fill) : '',
     alignment ? alignmentXml(alignment) : '',

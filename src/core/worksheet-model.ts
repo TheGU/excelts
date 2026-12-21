@@ -76,8 +76,8 @@ export function worksheetModel(sheet: Worksheet): WorksheetModel {
     media,
     merges: sheet.mergedRanges.map((r) => r.range),
     cols: sheet.columns.map((c) => ({
-      ...c.defn,
-      style: styleModel(c.style),
+      ...c.definitionSnapshot,
+      style: styleModel(c.styleSnapshot),
       min: c.number,
       max: c.number,
     })),

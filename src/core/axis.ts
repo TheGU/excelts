@@ -1,6 +1,8 @@
-import type { Cell, EditableStyle } from './cell.js';
+import type { Cell } from './cell.js';
+import { StyleEditor, type EditableStyle } from './field-editor.js';
 import {
   copyStyle,
+  withStyleField,
   defaultStyle,
   type CellStyle,
   type Font,
@@ -21,7 +23,7 @@ export function outline(level: number): number {
 export abstract class Axis {
   #hidden = false;
   #level = 0;
-  #style = defaultStyle;
+  #style: CellStyle | StyleEditor = defaultStyle;
 
   get hidden(): boolean {
     return this.#hidden;
@@ -36,8 +38,13 @@ export abstract class Axis {
   set outlineLevel(value: number | undefined) {
     this.#level = value === undefined ? 0 : outline(value);
   }
-  get style(): CellStyle {
-    return this.#style;
+  /** @internal */
+  get styleSnapshot(): CellStyle {
+    return this.#style instanceof StyleEditor ? this.#style.snapshot : this.#style;
+  }
+  get style(): EditableStyle {
+    if (!(this.#style instanceof StyleEditor)) this.#style = new StyleEditor(this.#style);
+    return this.#style.view;
   }
   set style(style: CellStyle) {
     this.#style = copyStyle(style);
@@ -45,44 +52,46 @@ export abstract class Axis {
 
   protected abstract visitExisting(visit: (cell: Cell) => void): void;
   #apply<K extends keyof CellStyle>(key: K, value: CellStyle[K]): void {
-    this.style = { ...this.style, [key]: value };
+    if (this.#style instanceof StyleEditor) this.#style.view[key] = value;
+    else this.#style = withStyleField(this.#style, key, value);
+    const field = this.styleSnapshot[key];
     this.visitExisting((cell) => {
       const fields: EditableStyle = cell;
-      fields[key] = this.style[key];
+      fields[key] = field;
     });
   }
   get numFmt() {
-    return this.style.numFmt;
+    return this.styleSnapshot.numFmt;
   }
   set numFmt(value: string | undefined) {
     this.#apply('numFmt', value);
   }
   get font() {
-    return this.style.font;
+    return this.styleSnapshot.font;
   }
   set font(value: Font | undefined) {
     this.#apply('font', value);
   }
   get fill() {
-    return this.style.fill;
+    return this.styleSnapshot.fill;
   }
   set fill(value: Fill | undefined) {
     this.#apply('fill', value);
   }
   get border(): Borders | undefined {
-    return this.style.border;
+    return this.styleSnapshot.border;
   }
   set border(value: Borders | undefined) {
     this.#apply('border', value);
   }
   get protection(): Protection | undefined {
-    return this.style.protection;
+    return this.styleSnapshot.protection;
   }
   set protection(value: Protection | undefined) {
     this.#apply('protection', value);
   }
   get alignment() {
-    return this.style.alignment;
+    return this.styleSnapshot.alignment;
   }
   set alignment(value: Alignment | undefined) {
     this.#apply('alignment', value);

@@ -163,3 +163,113 @@ test('one field change preserves other style references and axis updates stay vi
   assert.deepEqual(Object.keys(style).sort(), ['font', 'numFmt']);
   assert.equal(style.font.bold, undefined);
 });
+
+test('editing row and column style defaults affects new cells and keeps prior cells independent', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Defaults');
+  const prior = sheet.getCell('B2');
+  prior.value = 'old';
+  const column = sheet.getColumn('B');
+  const row = sheet.getRow(2);
+  const horizontal = row.style;
+  const vertical = column.style;
+  vertical.numFmt = '0.00';
+  vertical.font = { name: 'Column' };
+  horizontal.font = { name: 'Row' };
+  horizontal.alignment = { horizontal: 'right' };
+  assert.equal(prior.numFmt, undefined);
+  assert.equal(prior.font, undefined);
+  assert.equal(column.defn.style, vertical);
+  sheet.getCell('C2').value = 'new';
+  sheet.getCell('B3').value = 5;
+  assert.equal(sheet.getCell('C2').font.name, 'Row');
+  assert.equal(sheet.getCell('B3').font.name, 'Column');
+  assert.equal(sheet.getCell('B3').numFmt, '0.00');
+  row.font = { bold: true };
+  column.numFmt = '0.000';
+  assert.equal(column.style, vertical);
+  assert.equal(row.style, horizontal);
+  assert.equal(horizontal.font.bold, true);
+  assert.equal(vertical.numFmt, '0.000');
+  assert.equal(prior.font.bold, true);
+  assert.equal(prior.numFmt, '0.000');
+  const copy = (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
+  assert.equal(copy.getRow(2).font.bold, true);
+  assert.equal(copy.getColumn(2).numFmt, '0.000');
+  assert.equal(copy.getCell('C2').alignment.horizontal, 'right');
+  assert.equal(copy.getCell('B3').font.name, 'Column');
+});
+
+test('invalid axis style edits leave existing handles unchanged and replacement detaches them', () => {
+  const sheet = new Workbook().addWorksheet();
+  for (const axis of [sheet.getRow(4), sheet.getColumn('D')]) {
+    const view = axis.style;
+    view.protection = { locked: false };
+    const saved = view.protection;
+    assert.throws(() => {
+      view.font = { size: -1 };
+    }, RangeError);
+    assert.throws(() => {
+      axis.alignment = { textRotation: 200 };
+    }, RangeError);
+    assert.deepEqual(Object.keys(view), ['protection']);
+    assert.equal(view.protection, saved);
+    assert.equal(view, axis.style);
+    axis.style = { font: { name: 'New' } };
+    view.font = { name: 'Old' };
+    assert.equal(axis.font.name, 'New');
+    assert.equal(axis.protection, undefined);
+  }
+});
+
+test('row defaults override shared column fields without losing other formats on new or copied rows', () => {
+  const sheet = new Workbook().addWorksheet();
+  const column = sheet.getColumn('C');
+  column.style.numFmt = '0.00%';
+  column.style.font = { name: 'Column' };
+  const row = sheet.getRow(5);
+  row.style.font = { name: 'Row' };
+  row.values = [1, 2, 3];
+  const copy = sheet.insertRow(6, [4, 5, 6], 'i');
+  row.style.font = { name: 'New' };
+  assert.equal(copy.style.font.name, 'Row');
+  assert.equal(copy.getCell('C').numFmt, '0.00%');
+  assert.equal(copy.getCell('C').font.name, 'Row');
+  assert.equal(row.getCell('C').font.name, 'Row');
+  assert.equal(row.getCell('D').font.name, 'New');
+  assert.equal(sheet.getCell('C7').font.name, 'Column');
+});
+
+test('font records preserve omitted properties without losing the workbook default', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  sheet.getCell('A1').font = { vertAlign: 'superscript' };
+  sheet.getCell('A2').font = { name: 'Arial Black', italic: true };
+  const xml = (await parts(book))['xl/styles.xml'];
+  const fonts = [...xml.matchAll(/<font>(.*?)<\/font>/g)].map((match) => match[1]);
+  assert.match(fonts[0], /<name val="Calibri"/);
+  assert.match(fonts[0], /<sz val="11"/);
+  assert.equal(fonts[1], '<vertAlign val="superscript"/>');
+  assert.doesNotMatch(fonts[2], /<sz /);
+  const copy = (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
+  assert.deepEqual(copy.getCell('A1').font, { vertAlign: 'superscript' });
+  assert.deepEqual(copy.getCell('A2').font, { name: 'Arial Black', italic: true });
+});
+
+test('column property edits skip empty rows and reach allocated blanks in populated rows', () => {
+  const sheet = new Workbook().addWorksheet();
+  const column = sheet.getColumn(2);
+  column.style.numFmt = '0.00';
+  const empty = sheet.getCell('B3');
+  const populated = sheet.getCell('B4');
+  sheet.getCell('A4').value = 1;
+  column.numFmt = '0.000';
+  assert.equal(empty.numFmt, '0.00');
+  assert.equal(populated.numFmt, '0.000');
+  assert.equal(sheet.getCell('B5').numFmt, '0.000');
+  sheet.getRow(3).font = { bold: true };
+  assert.equal(empty.font.bold, true);
+  sheet.getCell('A3').value = 2;
+  column.numFmt = '0%';
+  assert.equal(empty.numFmt, '0%');
+});

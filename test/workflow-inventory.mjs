@@ -183,16 +183,11 @@ track(
   'Variance and standard deviation use corrected SUBTOTAL codes.',
 );
 track(
-  'Styles|Number Formats',
-  'formats read-styles',
-  'Mutable style sharing and display formatting.',
+  'Styles|Number Formats|Fonts|Alignment',
+  'compare-style-examples.mjs consumers/styles.mts',
+  'Assigned fonts are copied. Application rendering needs checks.',
 );
-track('Fonts', 'font-codec extended-styles', 'Palette and theme extensions.');
-track(
-  'Alignment|Borders|Cell Protection',
-  'extended-styles',
-  'Display edge cases and mutation semantics.',
-);
+track('Borders|Cell Protection', 'extended-styles', 'Display edge cases and mutation semantics.');
 track(
   'Fills|Pattern Fills|Gradient Fills',
   'fill-codec extended-styles gradient-readback.py',

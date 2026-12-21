@@ -101,7 +101,10 @@ export class Row extends Axis {
     let cell = this.#cells.get(col);
     if (!cell) {
       cell = new Cell(this.worksheet, this.number, col);
-      const style = inheritedStyle(this.style, this.worksheet.existingColumn(col)?.style);
+      const style = inheritedStyle(
+        this.styleSnapshot,
+        this.worksheet.existingColumn(col)?.styleSnapshot,
+      );
       if (style !== defaultStyle) cell.style = style;
       if (this.#merges?.size) {
         for (const [range, anchor] of this.#merges) {
@@ -170,8 +173,8 @@ export class Row extends Axis {
       const col = start + index;
       const cell = new Cell(this.worksheet, this.number, col);
       cell.style = inheritedStyle(
-        this.style,
-        useColumnStyle ? this.worksheet.existingColumn(col)?.style : undefined,
+        this.styleSnapshot,
+        useColumnStyle ? this.worksheet.existingColumn(col)?.styleSnapshot : undefined,
       );
       cell.value = value;
       next.set(col, cell);
@@ -210,7 +213,7 @@ export class Row extends Axis {
   /** @internal */
   copyFormatting(source: Row, mode: 'allocated' | 'populated' | 'all'): void {
     this.height = source.height;
-    this.style = source.style;
+    this.style = source.styleSnapshot;
     const copy = (cell: Cell) => {
       this.getCell(cell.col).style = cell.styleSnapshot;
     };
@@ -272,7 +275,7 @@ export class Row extends Axis {
 
   get model(): RowModel | null {
     const allocated = this.allocatedCells();
-    const style = styleModel(this.style);
+    const style = styleModel(this.styleSnapshot);
     if (
       !allocated.length &&
       this.height === undefined &&
@@ -313,7 +316,7 @@ export class Row extends Axis {
         throw new RangeError('Inconsistent row model addresses');
       next.getCell(col).model = item;
     }
-    this.style = next.style;
+    this.style = next.styleSnapshot;
     this.height = next.height;
     this.hidden = next.hidden;
     this.outlineLevel = next.outlineLevel;
@@ -323,7 +326,7 @@ export class Row extends Axis {
   set values(values: RowInput) {
     this.#checkReplacement();
     const replacement = new Row(this.worksheet, this.number, this.#keys);
-    if (this.style !== defaultStyle) replacement.style = this.style;
+    if (this.styleSnapshot !== defaultStyle) replacement.style = this.styleSnapshot;
     replacement.#initialize(values);
     this.#cells = replacement.#cells;
   }

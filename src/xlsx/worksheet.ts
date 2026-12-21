@@ -31,7 +31,7 @@ export interface ExportContext {
 }
 
 function cellXml(
-  { address, value, styleSnapshot: style, note }: Cell,
+  { address, value, styleSnapshot: style, noteSnapshot: note }: Cell,
   context: ExportContext,
   groups: ReturnType<typeof formulaGroups>,
 ): string {
@@ -126,7 +126,7 @@ export function worksheetStart(
     if (column.isDefault && defaultColWidth === undefined) continue;
     const number = column.number;
     const width = column.width ?? (defaultColWidth === undefined ? 9 : undefined);
-    const style = context.styles.indexOf(column.style, false);
+    const style = context.styles.indexOf(column.styleSnapshot, false);
     const attrs =
       axisAttrs(column) +
       (width === undefined ? '' : ` width="${width}" customWidth="1"`) +
@@ -152,7 +152,7 @@ export function rowXml(
     })
     .join('');
   const height = row.height === undefined ? '' : ` ht="${row.height}" customHeight="1"`;
-  const style = context.styles.indexOf(row.style, false);
+  const style = context.styles.indexOf(row.styleSnapshot, false);
   const attrs = height + axisAttrs(row) + (style ? ` s="${style}" customFormat="1"` : '');
   return cells || attrs ? `<row r="${row.number}"${attrs}>${cells}</row>` : '';
 }

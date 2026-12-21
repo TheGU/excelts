@@ -34,6 +34,8 @@ Replacing `row.values` validates a detached row first, then swaps its cell map. 
 
 A cell owns a frozen style snapshot. Accessing `cell.style` creates an editable object on demand. Its six setters validate a replacement field before installing a new snapshot. Unchanged nested values keep their identity. A merge uses the master's editable object when styles are shared. Whole-style replacement detaches the old object. Internal writers, model snapshots and row operations read the frozen record directly, so export does not allocate an editor per cell.
 
+Rows and columns use the same [field editor](../src/core/field-editor.ts) as cells. Writing through a style object updates only the owning default. A property setter on the row or column also visits existing cells. Internal inheritance, model generation and serialization use immutable snapshots, so reading a row's formatting during export avoids allocating an editor. The default workbook font alone supplies Calibri at size 11. Other font records include just the supplied properties.
+
 Rich notes share the lazy field editor with cell styles. The editor validates a replacement before changing any visible property. Snapshots keep unchanged run arrays, margins and protection settings. Committing a streaming row captures the current snapshot so a caller holding the editable note cannot change pending comment or drawing output after commit.
 
 The XLSX writer builds fresh font, fill, format and shared-string tables per export. Canonically ordered XML records serve as deduplication keys. The codec traverses allocated entries so styled blanks and custom row heights survive even though public iteration normally skips empty data.
