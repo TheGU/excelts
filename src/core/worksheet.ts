@@ -26,6 +26,7 @@ import { ValueType } from './enums.js';
 import {
   firstFollower,
   followerCoverage,
+  orderedPositions,
   Range,
   rangeFromArgs,
   type RangeArguments,
@@ -37,6 +38,11 @@ import { Column, type ColumnDefinition } from './column.js';
 import { Row, type RowValues, type RowInput } from './row.js';
 
 export type WorksheetState = 'visible' | 'hidden' | 'veryHidden';
+export interface RowIterationOptions {
+  includeEmpty?: boolean;
+  /** Maximum merged followers on all remaining rows. Defaults to 250,000. */
+  maxMergedCells?: number;
+}
 type RowVisitor = (row: Row, number: number) => void;
 type SheetImage = ImagePlacement | { readonly type: 'background'; readonly imageId: number };
 
@@ -838,17 +844,33 @@ export class Worksheet {
   }
 
   eachRow(visit: RowVisitor): void;
-  eachRow(options: { includeEmpty?: boolean }, visit: RowVisitor): void;
-  eachRow(options: { includeEmpty?: boolean } | RowVisitor, callback?: RowVisitor): void {
+  eachRow(options: RowIterationOptions, visit: RowVisitor): void;
+  eachRow(options: RowIterationOptions | RowVisitor, callback?: RowVisitor): void {
     const visit = typeof options === 'function' ? options : callback!;
-    if (typeof options !== 'function' && options.includeEmpty) {
+    const { includeEmpty, maxMergedCells = 250_000 } = typeof options === 'function' ? {} : options;
+    if (!Number.isSafeInteger(maxMergedCells) || maxMergedCells < 0)
+      throw new RangeError('Invalid merged cell limit');
+    if (this.#closed) return;
+    let remaining = maxMergedCells;
+    for (const range of this.#merges.keys()) {
+      const first = Math.max(range.top, this.#committedThrough + 1);
+      if (first > range.bottom) continue;
+      remaining -=
+        (range.bottom - first + 1) * (range.right - range.left + 1) - Number(first === range.top);
+      if (remaining < 0) throw new RangeError('Merged cell limit exceeded');
+    }
+    if (includeEmpty) {
       const last = this.rowCount;
-      for (let row = 1; row <= last; row++) visit(this.getRow(row), row);
+      for (let n = this.#committedThrough + 1; n <= last && !this.#closed; n++)
+        if (n > this.#committedThrough) visit(this.getRow(n), n);
       return;
     }
-    const rows = this.allocatedRows();
-    for (const row of rows) {
-      if (row.hasValues) visit(row, row.number);
+    const { spans } = followerCoverage(this.#merges.keys(), 'row');
+    for (const n of orderedPositions(this.#rows.keys(), spans, this.#committedThrough)) {
+      if (this.#closed) break;
+      if (n <= this.#committedThrough) continue;
+      const row = this.getRow(n);
+      if (row.hasValues) visit(row, n);
     }
   }
 }

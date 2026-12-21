@@ -248,3 +248,46 @@ for (const method of ['mergeCells', 'mergeCellsWithoutStyle'])
           copies++;
         }
 console.log('Matched README row duplication and ' + copies + ' merged copies through both readers');
+
+function traversal(sheet, includeEmpty) {
+  const rows = [],
+    column = [];
+  sheet.eachRow({ includeEmpty }, (row, n) => {
+    const cells = [];
+    row.eachCell({ includeEmpty }, (c, col) =>
+      cells.push([col, c.address, c.type, c.value, c.master.address]),
+    );
+    rows.push([n, cells]);
+  });
+  sheet.getColumn(7).eachCell({ includeEmpty }, (c, n) => column.push([n, c.address, c.value]));
+  return { rows, column };
+}
+async function traverseMerge(lib, value, touch, includeEmpty) {
+  const book = new lib.Workbook();
+  const sheet = book.addWorksheet();
+  for (const area of ['F3:F6', 'B2:C4', 'E2:F2', 'B8:B8']) {
+    sheet.mergeCells(area);
+    sheet.getCell(area.split(':')[0]).value = value;
+  }
+  sheet.getCell('A5').value = false;
+  sheet.getCell('D3').value = 0;
+  if (touch) sheet.getCell('C4');
+  const results = [traversal(sheet, includeEmpty)];
+  const bytes = await book.xlsx.writeBuffer();
+  for (const reader of [ExcelJS, ExcelTS])
+    results.push(
+      traversal((await new reader.Workbook().xlsx.load(bytes)).getWorksheet(), includeEmpty),
+    );
+  return results;
+}
+for (const value of [null, 'text', 0])
+  for (const touch of [true, false])
+    for (const includeEmpty of [false, true]) {
+      const args = [value, touch, includeEmpty];
+      assert.deepEqual(
+        await traverseMerge(ExcelTS, ...args),
+        await traverseMerge(ExcelJS, ...args),
+        JSON.stringify(args),
+      );
+    }
+console.log('Matched merged row, cell and column iteration in 12 cases through both readers');

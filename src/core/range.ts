@@ -141,7 +141,27 @@ export function followerCoverage(merges: Iterable<Range>, axis: 'row' | 'column'
     }
     return false;
   }
-  return { count, contains };
+  return { count, contains, spans: union };
+}
+
+// Merge sorted disjoint spans with allocated positions. Yield one address at a
+// time so a callback can stop without materializing any subsequent handles.
+export function* orderedPositions(
+  allocated: Iterable<number>,
+  spans: readonly { start: number; end: number }[],
+  after = 0,
+) {
+  const keys = [...allocated].sort((a, b) => a - b);
+  let i = 0;
+  for (const { start, end } of spans) {
+    while (i < keys.length && keys[i]! < start) {
+      const key = keys[i++]!;
+      if (key > after) yield key;
+    }
+    while (i < keys.length && keys[i]! <= end) i++;
+    for (let n = Math.max(start, after + 1); n <= end; n++) yield n;
+  }
+  for (; i < keys.length; i++) if (keys[i]! > after) yield keys[i]!;
 }
 
 type Corners = [topLeft: string, bottomRight: string, sheetName?: string];

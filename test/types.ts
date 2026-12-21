@@ -23,6 +23,11 @@ const missing: Worksheet = book.getWorksheet('missing');
 void missing;
 
 const column: import('excelts').Column = sheet.getColumn('id');
+const iteration: ExcelTS.RowIterationOptions = { maxMergedCells: 25 };
+sheet.eachRow(iteration, (r) => void r.cellCount);
+column.eachCell(iteration, (c) => void c.address);
+// @ts-expect-error Traversal limits are numeric.
+sheet.eachRow({ maxMergedCells: '25' }, () => {});
 column.width = 20;
 row.values = { id: 3 };
 sheet.getRows(1, 2)?.forEach((r) =>

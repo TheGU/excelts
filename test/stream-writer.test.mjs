@@ -250,3 +250,25 @@ test('failed explicit media staging rejects future commits and releases spooled 
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('traversal skips committed rows of a merge and never reopens a closed writer', async () => {
+  const writer = Writer();
+  const sheet = writer.addWorksheet();
+  sheet.getCell('A1').value = 'anchor';
+  sheet.mergeCells('A1:B4');
+  sheet.getRow(2).commit();
+  const seen = [];
+  sheet.eachRow({ maxMergedCells: 4 }, (row) => {
+    seen.push([row.number, row.getCell(2).value]);
+    row.commit();
+  });
+  assert.deepEqual(seen, [
+    [3, 'anchor'],
+    [4, 'anchor'],
+  ]);
+  sheet.commit();
+  sheet.eachRow(() => assert.fail('closed worksheet visited'));
+  await writer.commit();
+  const copy = await new Workbook().xlsx.load(writer.stream.read());
+  assert.equal(copy.getWorksheet().getCell('B4').value, 'anchor');
+});

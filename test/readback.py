@@ -103,6 +103,9 @@ with TemporaryDirectory() as directory:
             });
             mergeSheet.getCell('B2').font = { bold: true };
             mergeSheet.duplicateRow(3, 2, true);
+            mergeSheet.eachRow(row => row.eachCell(cell => {
+              if (cell.address === 'C3') cell.value = 'through follower';
+            }));
             await mergeBook.xlsx.writeFile(process.argv[7] + '.copies.xlsx');
             const tsv = new Workbook();
             await tsv.csv.readFile(process.argv[6] + '.tsv', {
@@ -238,6 +241,7 @@ with TemporaryDirectory() as directory:
         assert list(csv.reader(stream, delimiter=";")) == [["李, Ada", "3"]] * 2
     copies = load_workbook(str(csv_out) + ".copies.xlsx")
     assert str(copies.active.merged_cells) == "B2:C3"
+    assert copies.active["B2"].value == "through follower"
     for address in ("B4", "C4", "B5", "C5"):
         cell = copies.active[address]
         assert cell.value == "李, Ada" and cell.font.bold

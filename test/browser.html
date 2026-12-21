@@ -278,6 +278,12 @@
       mergeSheet.findCell('B2')
     )
       throw new Error('Merged row duplication');
+    const visited = [];
+    mergeSheet.eachRow({ maxMergedCells: 3 }, (r) => r.eachCell((c) => visited.push(c.address)));
+    const seenColumn = [];
+    mergeSheet.getColumn(4).eachCell((c) => seenColumn.push(c.address));
+    if (visited.join(',') !== 'A1,B1,A2,B2,A3,B3' || seenColumn.join(',') !== 'D1,D2,D3')
+      throw new Error('Merged traversal');
     const literalTsv = await new ExcelTS.Workbook().csv.read(
       (async function* () {
         yield '"李"\t{"formula":';

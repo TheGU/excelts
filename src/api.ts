@@ -5,7 +5,7 @@ export type Buffer = Uint8Array | ArrayBuffer;
 export * as stream from './stream/index.js';
 export { Workbook } from './workbook.js';
 export type { Column, ColumnDefinition } from './core/column.js';
-export type { Worksheet, WorksheetState } from './core/worksheet.js';
+export type { Worksheet, WorksheetState, RowIterationOptions } from './core/worksheet.js';
 export type { Row, RowValues } from './core/row.js';
 export type { Cell, CellValue } from './core/cell.js';
 

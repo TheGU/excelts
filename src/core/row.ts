@@ -3,7 +3,7 @@ import { rowBreak } from './page-setup.js';
 import { Axis, inheritedStyle } from './axis.js';
 import { defaultStyle } from './style.js';
 import type { Worksheet } from './worksheet.js';
-import type { Range } from './range.js';
+import { orderedPositions, type Range } from './range.js';
 import { checkSplice } from './splice.js';
 import {
   checkRow,
@@ -343,9 +343,18 @@ export class Row extends Axis {
       for (let col = 1; col <= last; col++) visit(this.getCell(col), col);
       return;
     }
-    const cells = this.allocatedCells();
-    for (const cell of cells) {
-      if (cell.value !== null) visit(cell, cell.col);
+    const spans = [];
+    if (this.#merges?.size) {
+      for (const range of this.#merges.keys()) {
+        if (this.number < range.top || this.number > range.bottom) continue;
+        const start = range.left + Number(this.number === range.top);
+        if (start <= range.right) spans.push({ start, end: range.right });
+      }
+      spans.sort((a, b) => a.start - b.start);
+    }
+    for (const col of orderedPositions(this.#cells.keys(), spans)) {
+      const cell = this.getCell(col);
+      if (cell.type !== ValueType.Null) visit(cell, col);
     }
   }
 

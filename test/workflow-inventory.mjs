@@ -73,7 +73,7 @@ track(
 track(
   'Worksheet Properties|Worksheet Metrics',
   'metadata grid compare-merge-grid.mjs',
-  'Extra worksheet properties and sparse traversal differences.',
+  'Extra worksheet properties and callback mutations.',
 );
 track('Page Setup', 'page-setup', 'Additional print settings and printer behavior.');
 track('Headers and Footers', 'header-footer', 'Rendering and vendor-specific tokens.');
@@ -81,13 +81,13 @@ track('Worksheet Views|Frozen Views|Split Views', 'views', 'Validate panes in de
 track('Auto filters', 'views', 'Filter criteria and compound filters.');
 track(
   'Columns|Outline Levels',
-  'columns column-operations',
+  'columns column-operations merged-traversal',
   'Style inheritance and outline edge cases.',
 );
 track(
   'Rows|Add Rows|Worksheet.eachRow|Worksheet.getRow',
-  'rows grid runtime merged-values',
-  'Merged traversal and object inputs.',
+  'rows merged-values merged-traversal',
+  'Callback mutations and object inputs.',
 );
 track(
   'Handling Individual Cells|cell.model',

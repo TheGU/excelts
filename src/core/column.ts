@@ -1,4 +1,4 @@
-import type { Worksheet } from './worksheet.js';
+import type { RowIterationOptions, Worksheet } from './worksheet.js';
 import { columnLabel, MAX_ROWS } from './address.js';
 import { checkText, snapshotValue, type CellValue } from './value.js';
 import { fillFollowers, hasOwnValue } from './value-rows.js';
@@ -154,8 +154,8 @@ export class Column extends Axis {
     }
   }
   eachCell(visit: Visitor): void;
-  eachCell(options: { includeEmpty?: boolean }, visit: Visitor): void;
-  eachCell(options: Visitor | { includeEmpty?: boolean }, callback?: Visitor): void {
+  eachCell(options: RowIterationOptions, visit: Visitor): void;
+  eachCell(options: Visitor | RowIterationOptions, callback?: Visitor): void {
     const visit = typeof options === 'function' ? options : callback!;
     this.worksheet.eachRow(typeof options === 'function' ? {} : options, (row, n) =>
       visit(row.getCell(this.number), n),

@@ -133,3 +133,44 @@ test('worksheet snapshots reject full-grid expansion while individual rows stay 
   assert.equal(top[16384], null);
   assert.equal(sheet.findCell('XFD1'), undefined);
 });
+
+test('merged traversal checks the follower budget before invoking callbacks', () => {
+  const sheet = new Workbook().addWorksheet();
+  sheet.mergeCells('A1:XFD1048576');
+  let visits = 0;
+  const stop = () => {
+    visits++;
+    throw new Error('stop');
+  };
+  assert.throws(() => sheet.eachRow(stop), /merged cell limit/i);
+  assert.throws(() => sheet.getColumn(2).eachCell(stop), /merged cell limit/i);
+  assert.throws(() => sheet.eachRow({ maxMergedCells: -1 }, stop), /invalid merged cell/i);
+  assert.equal(visits, 0);
+  assert.throws(() => sheet.eachRow({ maxMergedCells: 2 ** 34 }, stop), /stop/);
+  assert.throws(() => sheet.getRow(1).eachCell(stop), /stop/);
+  assert.equal(visits, 2);
+  assert.equal(sheet.findRow(2), undefined);
+  assert.equal(sheet.findCell('C1'), undefined);
+});
+
+test('merged traversal counts only followers and accepts the exact configured bound', () => {
+  const sheet = new Workbook().addWorksheet();
+  sheet.mergeCells('C2:D4');
+  sheet.mergeCells('G3:G4');
+  sheet.mergeCells('A1:A1');
+  const rows = [];
+  assert.throws(
+    () => sheet.eachRow({ maxMergedCells: 5 }, (r) => rows.push(r.number)),
+    /merged cell limit/i,
+  );
+  sheet.getColumn(3).eachCell({ maxMergedCells: 6 }, (c) => rows.push(c.row));
+  assert.deepEqual(rows, [2, 3, 4]);
+});
+
+test('default cell traversal includes direct links to blank cells', () => {
+  const sheet = new Workbook().addWorksheet();
+  sheet.getCell('D1').merge(sheet.getCell('A1'));
+  const seen = [];
+  sheet.getRow(1).eachCell((c) => seen.push(c.address));
+  assert.deepEqual(seen, ['D1']);
+});
