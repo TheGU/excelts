@@ -348,3 +348,121 @@ test('streaming shared strings distinguish rich runs with different text or form
   const copy = (await new Workbook().xlsx.load(bytes)).getWorksheet();
   values.forEach((value, i) => assert.deepEqual(copy.getCell(i + 1, 1).value, value));
 });
+
+import { finished } from 'node:stream/promises';
+import { writeRows } from './writer-examples.mjs';
+
+test(
+  'in-memory output honors sized reads, snapshots and a late slow pipe',
+  { timeout: 5000 },
+  async () => {
+    const writer = Writer({ zip: { store: true } });
+    const sheet = writer.addWorksheet();
+    for (let i = 0; i < 180; i++) sheet.addRow(['x'.repeat(1500)]).commit();
+    await writer.commit();
+    const source = writer.stream;
+    const snapshot = source.toBuffer();
+    assert.equal(source.read(0).length, 0);
+    const header = source.read(4);
+    assert.equal(header.length, 4);
+    assert.deepEqual([...header], [80, 75, 3, 4]);
+    assert.ok(source.toBuffer().equals(snapshot.subarray(4)));
+    const chunks = [header];
+    const target = new Writable({
+      highWaterMark: 1,
+      write(chunk, _enc, done) {
+        chunks.push(chunk);
+        setImmediate(done);
+      },
+    });
+    const complete = finished(target, { cleanup: true });
+    assert.equal(source.pipe(target), target);
+    await complete;
+    assert.ok(Buffer.concat(chunks).equals(snapshot));
+    assert.equal(source.read().length, 0);
+    assert.equal(source.toBuffer().length, 0);
+  },
+);
+
+test(
+  'memory pipes can detach before commit or leave the destination open',
+  { timeout: 5000 },
+  async () => {
+    const writer = Writer({ useSharedStrings: true, useStyles: true });
+    writeRows(writer);
+    const chunks = [];
+    const sink = new Writable({
+      write(chunk, _enc, done) {
+        chunks.push(chunk);
+        done();
+      },
+    });
+    const unused = new Writable({
+      write() {
+        assert.fail('detached sink');
+      },
+    });
+    writer.stream.pipe(unused);
+    writer.stream.unpipe(unused);
+    const detached = new Promise((resolve) => sink.once('unpipe', resolve));
+    writer.stream.pipe(sink, { end: false });
+    await writer.commit();
+    await detached;
+    assert.equal(sink.writableEnded, false);
+    sink.end();
+    unused.end();
+    const book = await new Workbook().xlsx.load(Buffer.concat(chunks));
+    assert.equal(book.getWorksheet('Merged').getCell('B2').value, 'I am merged');
+  },
+);
+
+test(
+  'memory pipe errors reach the destination and release the source',
+  { timeout: 5000 },
+  async () => {
+    const writer = Writer();
+    writeRows(writer);
+    const sink = new Writable({
+      write(_chunk, _enc, done) {
+        done(new Error('pipe destination failed'));
+      },
+    });
+    const failure = assert.rejects(finished(sink, { cleanup: true }), /pipe destination failed/);
+    writer.stream.pipe(sink);
+    await writer.commit();
+    await failure;
+    assert.equal(sink.listenerCount('drain'), 0);
+  },
+);
+
+test('removing the only pipe before commit keeps every byte available for reading', async () => {
+  const writer = Writer();
+  writeRows(writer);
+  const sink = new Writable({
+    write() {
+      assert.fail('unexpected bytes');
+    },
+  });
+  writer.stream.pipe(sink);
+  writer.stream.unpipe(sink);
+  await writer.commit();
+  assert.throws(() => writer.stream.read(-1), RangeError);
+  const copy = await new Workbook().xlsx.load(writer.stream.read());
+  assert.equal(copy.getWorksheet('Pending').getCell('A1').value, 'Last');
+  sink.end();
+});
+
+test('aborting the memory writer detaches a waiting destination', async () => {
+  const writer = Writer();
+  const sink = new Writable({
+    write() {
+      assert.fail('unexpected bytes');
+    },
+  });
+  writer.stream.pipe(sink);
+  writer.abort();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(sink.listenerCount('drain'), 0);
+  assert.equal(sink.listenerCount('unpipe'), 0);
+  sink.end();
+});

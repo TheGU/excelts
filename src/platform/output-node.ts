@@ -1,20 +1,80 @@
 import { createWriteStream } from 'node:fs';
-import { Writable } from 'node:stream';
+import { Readable, Writable } from 'node:stream';
 import type { ByteSink } from './streams.js';
+
+const empty = Buffer.alloc(0);
 
 class MemoryOutput extends Writable {
   #chunks: Buffer[] = [];
+  #head = 0;
+  #reader: Readable | undefined;
+
+  constructor() {
+    super();
+    this.once('finish', () => {
+      if (this.#reader?.readableFlowing) this.#pump();
+      else this.#detach();
+    });
+    this.once('close', () => {
+      if (!this.writableFinished) {
+        this.#chunks = [];
+        this.#detach();
+      }
+    });
+  }
   override _write(chunk: Buffer, _encoding: BufferEncoding, done: (error?: Error | null) => void) {
-    this.#chunks.push(chunk);
+    if (chunk.length) this.#chunks.push(chunk);
     done();
   }
   toBuffer(): Buffer {
-    return Buffer.concat(this.#chunks);
+    return Buffer.concat(this.#chunks.slice(this.#head));
   }
-  read(): Buffer {
-    const result = this.toBuffer();
-    this.#chunks = [];
-    return result;
+  #take(limit: number): Buffer | undefined {
+    const chunk = this.#chunks[this.#head];
+    if (!chunk) return undefined;
+    if (limit < chunk.length) {
+      this.#chunks[this.#head] = chunk.subarray(limit);
+      return chunk.subarray(0, limit);
+    }
+    this.#chunks[this.#head++] = empty;
+    if (this.#head === this.#chunks.length) {
+      this.#chunks = [];
+      this.#head = 0;
+    }
+    return chunk;
+  }
+  read(size?: number): Buffer {
+    if (size !== undefined && (!Number.isSafeInteger(size) || size < 0))
+      throw new RangeError('Invalid byte count');
+    let remaining = size ?? Infinity;
+    const chunks: Buffer[] = [];
+    while (remaining > 0) {
+      const chunk = this.#take(remaining);
+      if (!chunk) break;
+      chunks.push(chunk);
+      remaining -= chunk.length;
+    }
+    return chunks.length === 1 ? chunks[0]! : Buffer.concat(chunks);
+  }
+
+  // Drain the finished archive one ZIP chunk at a time without making a
+  // second archive-sized buffer. Node handles fan-out and backpressure.
+  #pump() {
+    if (!this.writableFinished || !this.#reader) return;
+    this.#reader.push(this.#take(64 * 1024) ?? null);
+  }
+  #detach() {
+    this.#reader?.unpipe();
+    this.#reader?.destroy();
+    this.#reader = undefined;
+  }
+  override pipe<T extends NodeJS.WritableStream>(destination: T, options?: { end?: boolean }): T {
+    this.#reader ??= new Readable({ read: () => this.#pump() });
+    return this.#reader.pipe(destination, options);
+  }
+  unpipe(destination?: NodeJS.WritableStream): this {
+    this.#reader?.unpipe(destination);
+    return this;
   }
 }
 

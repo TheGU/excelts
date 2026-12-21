@@ -92,6 +92,14 @@ with TemporaryDirectory() as directory:
             }
             await streamed.stream.write('<row r="3001"><c r="A3001" t="inlineStr"><is><t>A &amp; 李</t></is></c><c r="B3001"><v>3001</v></c></row>');
             await streaming.commit();
+            import { createWriteStream } from 'node:fs';
+            import { finished } from 'node:stream/promises';
+            import { writeRows } from './test/writer-examples.mjs';
+            const buffered = new stream.xlsx.WorkbookWriter({useStyles:true,useSharedStrings:true});
+            writeRows(buffered);
+            const destination = createWriteStream(process.argv[7]+'.piped.xlsx');
+            buffered.stream.pipe(destination);
+            await Promise.all([buffered.commit(),finished(destination)]);
             import { datedReport, report, editedReport } from './test/fixture.mjs';
             import { orderReport } from './examples/report.mjs';
             const windows = new Workbook();
@@ -558,6 +566,14 @@ with TemporaryDirectory() as directory:
         assert permissions.spinCount == (None if name == "No password" else 5)
     assert not windows["Removed"].protection.sheet
     windows.close()
+    piped = load_workbook(str(csv_out) + ".piped.xlsx")
+    assert list(piped["Rows"].values) == [(i, "Repeated", f"Detail {i}") for i in range(1, 4)]
+    assert piped["Rows"]["B2"].font.bold
+    assert str(piped["Merged"].merged_cells) == "A1:B2"
+    assert piped["Merged"]["A1"].value == "I am merged"
+    assert piped["Merged"]["C2"].value == "Neither am I"
+    assert piped["Pending"]["A1"].value == "Last"
+    piped.close()
     copies = load_workbook(str(csv_out) + ".copies.xlsx")
     assert copies.properties.creator == "Unknown" and copies.properties.lastModifiedBy == "Unknown"
     assert str(copies.active.merged_cells) == "B2:C3"

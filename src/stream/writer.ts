@@ -146,8 +146,14 @@ export class WorkbookWriter extends Workbook {
     this.#output = createOutput(stream, filename, (error) => this.abort(error));
     signal?.addEventListener('abort', this.#abort, { once: true });
   }
-  get stream(): ByteSink & { read?: () => Uint8Array; toBuffer?: () => Uint8Array } {
-    return this.#output.stream;
+  get stream(): ByteSink & {
+    read?: (size?: number) => Uint8Array;
+    toBuffer?: () => Uint8Array;
+    pipe?: <T extends ByteSink>(destination: T, options?: { end?: boolean }) => T;
+    unpipe?: (destination?: ByteSink) => unknown;
+  } {
+    const target: ByteSink = this.#output.stream;
+    return target;
   }
   override addImage(image: Image): number {
     this.#cancel.signal.throwIfAborted();

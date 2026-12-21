@@ -448,6 +448,11 @@ const streamWriter: stream.xlsx.WorkbookWriter = new ExcelTS.stream.xlsx.Workboo
 );
 // @ts-expect-error The writer accepts dates, not serialized timestamps.
 new ExcelTS.stream.xlsx.WorkbookWriter({ created: '2020-01-01' });
+const firstBytes: Uint8Array | undefined = streamWriter.stream.read?.(4);
+declare const reportSink: NonNullable<stream.xlsx.WorkbookStreamWriterOptions['stream']>;
+const destination = streamWriter.stream.pipe?.(reportSink, { end: false });
+streamWriter.stream.unpipe?.(destination);
+void firstBytes;
 void streamWriter.addMedia();
 const streamSheet: stream.xlsx.WorksheetWriter = streamWriter.addWorksheet();
 streamSheet.addRow([1, 'hello']).commit();

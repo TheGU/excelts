@@ -1,0 +1,31 @@
+import * as Excel from 'exceljs';
+
+const workbook: Excel.stream.xlsx.WorkbookWriter = new Excel.stream.xlsx.WorkbookWriter({
+  filename: './streamed-workbook.xlsx',
+  useStyles: true,
+  useSharedStrings: true,
+});
+
+const rowsByKey = workbook.addWorksheet('Rows by key');
+rowsByKey.columns = [
+  { header: 'Id', key: 'id', width: 10 },
+  { header: 'Name', key: 'name', width: 32 },
+  { header: 'Detail', key: 'etc' },
+];
+const firstRow: Excel.Row = rowsByKey.addRow({ id: 1, name: 'John Doe', etc: 'Detail 1' });
+firstRow.commit();
+const secondRow: Excel.Row = rowsByKey.addRow({ id: 2, name: 'Jane Doe', etc: 'Detail 2' });
+secondRow.commit();
+rowsByKey.commit();
+
+const mergedRows = workbook.addWorksheet('Merged rows');
+mergedRows.mergeCells('A1:B2');
+mergedRows.getCell('A1').value = 'I am merged';
+mergedRows.getCell('C1').value = 'I am not';
+mergedRows.getCell('C2').value = 'Neither am I';
+const mergedRow: Excel.Row = mergedRows.getRow(2);
+mergedRow.commit();
+mergedRows.commit();
+
+const workbookCommit: Promise<void> = workbook.commit();
+await workbookCommit;

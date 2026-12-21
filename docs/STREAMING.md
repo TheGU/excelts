@@ -21,6 +21,12 @@ The writer accepts `creator`, `lastModifiedBy`, `created`, `modified` and `lastP
 
 Styles and shared strings are workbook options. Their dictionaries, links, notes, media, shared formula groups and other metadata can still grow with the workbook. Supplying no destination also retains the archive. ZIP comments, STORE and compression levels are supported. Timestamps are fixed, forceLocalTime has no effect and ZIP64 and additional zlib tuning are rejected. See [measured costs](BENCHMARKS.md).
 
+### In-memory workbook output
+
+When neither a filename nor a writable destination is supplied, the writer retains the complete ZIP in memory. Use `writer.stream.toBuffer()` for a copy of the unread bytes. Use `writer.stream.read(n)` to consume up to n bytes or omit the count for all remaining bytes. An empty read returns a zero-length buffer.
+
+A pipe can be attached before or after commit. Delivery starts once the in-memory archive is complete. Node handles destination backpressure. The pipe consumes the remaining bytes, so finish any manual reads before piping. Use `unpipe(destination)` to detach or `pipe(destination, {end: false})` to keep a destination open. Await the workbook commit and observe destination errors and completion separately. For large reports, passing a writable directly to the constructor avoids retaining the ZIP and makes delivery part of commit.
+
 ### Worksheet row streams
 
 The [worksheet stream](../test/worksheet-stream.test.mjs) accepts one or more complete UTF-8 row elements per write. Pass a string, Uint8Array or ArrayBuffer. Supply explicit row numbers above the current row count. Inline strings, ordinary values and formulas use the existing XML decoder and commit path. Per-call XML limits apply. The worksheet releases the committed rows. An invalid fragment aborts the workbook and disposes its spools.

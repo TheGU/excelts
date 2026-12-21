@@ -262,7 +262,7 @@ track(
 );
 track(
   'Streaming I/O|Streaming XLSX|Streaming XLSX Writer',
-  'stream-writer worksheet-stream spool',
+  'compare-writer-examples.mjs consumers/writer.mts',
   'Direct row-time ZIP output, ZIP64 and zlib tuning.',
 );
 track(
