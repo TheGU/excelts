@@ -199,8 +199,8 @@ track(
 );
 track(
   'Writing CSV',
-  'csv-transform compare-csv-encoding.mjs consumers/csv.mts',
-  'Merged followers, cached results and additional formatter options.',
+  'csv-merge-io compare-csv-formatter.mjs consumers/csv.mts',
+  'Cached results, header suppression, empty input and custom separators.',
 );
 track(
   'Streaming I/O|Streaming XLSX|Streaming XLSX Writer',

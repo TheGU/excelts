@@ -166,6 +166,8 @@ const csvSheet: Promise<Worksheet> = csv.read(
 void csvSheet;
 void book.csv.writeBuffer({
   sheetName: 'Grid',
+  maxMergedCells: 250_000,
+  maxMergedBytes: 16 * 1024 * 1024,
   formatterOptions: { quoteColumns: [true, false], writeBOM: true },
   escapeFormulas: true,
 });

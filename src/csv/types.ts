@@ -84,6 +84,10 @@ export interface CsvWriteOptions {
   encoding?: string;
   map?: (value: CellValue, index: number) => unknown;
   includeEmptyRows?: boolean;
+  /** Sum of row widths through each last merged follower. Defaults to 250,000. */
+  maxMergedCells?: number;
+  /** Repeated UTF-8 value bytes before custom mapping and quoting. Defaults to 16 MiB. */
+  maxMergedBytes?: number;
   /** Accept callback-only and async transforms when writing mapped worksheet rows. */
   formatterOptions?: FormatterOptions<RowTransformFunction>;
   escapeFormulas?: boolean;

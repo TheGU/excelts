@@ -46,6 +46,8 @@ The reader loads lazily, snapshots input and builds a detached sheet map. Workbo
 
 ## CSV input and output
 
+CSV export walks sorted merge ranges alongside allocated rows. Only ranges that intersect the current row contribute values to its temporary array. This preserves sparsity and lets a mapper distinguish untouched fields from blank merged followers. A follower count and repeated byte check reject large expansions up front. Counting through the last affected field on each row also bounds delimiter work for narrow ranges near column XFD. These checks apply before custom formatting and cannot bound the output of caller code.
+
 CSV and XLSX share source iteration and cleanup in `src/platform/streams.ts`. CSV waits on the caller’s abort signal and preserves its reason. XLSX applies its own deadline and error types. A pending iterator can ignore a return request, so cleanup initiates cancellation without waiting for arbitrary user code. File reads open the input after validating parser options, preserving access to the actual stream for cancellation.
 
 The CSV parser maintains field, quote, escape, and line-ending state across decoded chunks. It builds a detached worksheet and commits through workbook ownership checks. This avoids pulling Node stream dependencies into the browser bundle and keeps fields, input bytes and cancellation under local control. The tradeoff is maintaining dialect and date compatibility ourselves. Keep reference comparisons with ExcelJS and independent Python csv tests. Evaluate using a maintained dependency again if parser maintenance or gap closure outweighs the bundle and runtime costs.

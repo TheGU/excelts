@@ -224,6 +224,12 @@
     extent.decode('B2:D4');
     extent.expandToAddress('E6');
     if (extent.range !== 'B2:E6') throw new Error('Range');
+    const mergeBook = new ExcelTS.Workbook();
+    const mergeSheet = mergeBook.addWorksheet();
+    mergeSheet.getCell('A1').value = 'x';
+    mergeSheet.mergeCells('A1:B2');
+    if (new TextDecoder().decode(await mergeBook.csv.writeBuffer()) !== 'x,x\nx,x')
+      throw new Error('CSV merge');
     const csv = await copy.csv.writeBuffer();
     const data = await new ExcelTS.Workbook().csv.read(
       (async function* () {

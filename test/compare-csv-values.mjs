@@ -37,6 +37,11 @@ const cases = [
     ],
   ],
   ['merged followers', ['leader']],
+  ['vertical merge', []],
+  ['blank merge', []],
+  ['separate merges', ['a']],
+  ['leading gap', []],
+  ['skip gaps', []],
 ];
 
 async function probe(lib) {
@@ -48,8 +53,31 @@ async function probe(lib) {
     if (name === 'date') ws.getCell('A1').numFmt = 'yyyy-mm-dd hh:mm:ss';
     if (name === 'formula caches') ws.getCell('D1').numFmt = 'yyyy-mm-dd';
     if (name === 'merged followers') ws.mergeCells('A1:B1');
+    const options = {};
+    if (name === 'vertical merge') {
+      ws.getCell('C4').value = false;
+      ws.mergeCells('C4:C6');
+    }
+    if (name === 'blank merge') {
+      ws.mergeCells('B2:D3');
+      options.map = (value, i) => value ?? 'blank' + i;
+    }
+    if (name === 'separate merges') {
+      ws.getCell('C2').value = 0;
+      ws.mergeCells('C2:D3');
+      ws.mergeCells('A1:B2');
+    }
+    if (name === 'leading gap' || name === 'skip gaps') {
+      ws.getCell('A4').value = 1;
+      ws.getCell('A7').value = 2;
+      options.includeEmptyRows = name !== 'skip gaps';
+    }
     result[name] = Buffer.from(
-      await wb.csv.writeBuffer({ dateUTC: true, dateFormat: 'YYYY-MM-DD[T]HH:mm:ss[Z]' }),
+      await wb.csv.writeBuffer({
+        ...options,
+        dateUTC: true,
+        dateFormat: 'YYYY-MM-DD[T]HH:mm:ss[Z]',
+      }),
     );
   }
   return result;
@@ -68,11 +96,15 @@ const expectedReference = {
   'formula caches': `,,[object Object],${stamp}`,
   'shared formulas': ',2',
   'merged followers': 'leader,leader',
+  'vertical merge': '\n\n,,false\n,,false\n,,false',
+  'blank merge': ',,blank2,blank3\n,blank1,blank2,blank3',
+  'separate merges': 'a,a\na,a,0,0\n,,0,0',
+  'leading gap': '\n\n1\n\n\n2',
+  'skip gaps': '1\n2',
 };
 const expectedExcelTS = {
   ...expectedReference,
   'formula caches': 'false,0,#N/A,2024-01-02T03:04:05Z',
-  'merged followers': 'leader',
 };
 for (const [name, expected] of Object.entries(expectedReference)) {
   assert.deepEqual(reference[name], Buffer.from(expected), `ExcelJS ${name} bytes`);

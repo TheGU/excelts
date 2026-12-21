@@ -86,6 +86,11 @@ with TemporaryDirectory() as directory:
             await streaming.commit();
             import { datedReport, report, editedReport } from './test/fixture.mjs';
             import { orderReport } from './examples/report.mjs';
+            const mergeBook = new Workbook();
+            const mergeSheet = mergeBook.addWorksheet();
+            mergeSheet.getCell('B2').value = '李, Ada';
+            mergeSheet.mergeCells('B2:C3');
+            await mergeBook.csv.writeFile(process.argv[7] + '.merged.csv');
             const csvBook = new Workbook();
             await csvBook.csv.readFile(process.argv[6], {map:value=>value});
             await csvBook.csv.writeFile(process.argv[7]);
@@ -203,6 +208,8 @@ with TemporaryDirectory() as directory:
         ],
         check=True,
     )
+    with Path(str(csv_out) + ".merged.csv").open(encoding="utf-8", newline="") as stream:
+        assert list(csv.reader(stream)) == [["", "李, Ada", "李, Ada"]] * 2
     with csv_out.open(encoding="utf-8", newline="") as stream:
         assert list(csv.reader(stream)) == records
     with warnings.catch_warnings():
