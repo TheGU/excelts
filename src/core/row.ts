@@ -3,7 +3,8 @@ import { rowBreak } from './page-setup.js';
 import { Axis, inheritedStyle } from './axis.js';
 import { defaultStyle } from './style.js';
 import type { Worksheet } from './worksheet.js';
-import { orderedPositions, type Range } from './range.js';
+import type { Range } from './range.js';
+import { GridMap } from './grid-map.js';
 import { checkSplice } from './splice.js';
 import {
   checkRow,
@@ -70,7 +71,7 @@ export class Row extends Axis {
     this.#height = value;
   }
 
-  #cells = new Map<number, Cell>();
+  #cells = new GridMap<Cell>();
   readonly #merges: ReadonlyMap<Range, Cell> | undefined;
   readonly #keys: ReadonlyMap<string, number>;
 
@@ -136,7 +137,7 @@ export class Row extends Axis {
     insert: readonly (CellValue | undefined)[],
     useColumnStyle = false,
   ): () => void {
-    const next = new Map<number, Cell>();
+    const next = new GridMap<Cell>();
     for (const [col, source] of this.#cells) {
       if (col < start) {
         next.set(col, source);
@@ -352,8 +353,10 @@ export class Row extends Axis {
       }
       spans.sort((a, b) => a.start - b.start);
     }
-    for (const col of orderedPositions(this.#cells.keys(), spans)) {
-      const cell = this.getCell(col);
+    // Replacing row.values detaches the map. Finish walking its original cells.
+    const cells = this.#cells;
+    for (const col of cells.positions(spans)) {
+      const cell = cells.get(col) ?? this.getCell(col);
       if (cell.type !== ValueType.Null) visit(cell, col);
     }
   }

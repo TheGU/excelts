@@ -210,6 +210,20 @@ assert.equal(visited.join(','),'A1,B1,A2,B2,A3,B3');
 const seenColumn=[];
 mergeSheet.getColumn(4).eachCell(c=>seenColumn.push(c.address));
 assert.equal(seenColumn.join(','),'D1,D2,D3');
+const live=mergeBook.addWorksheet('Live');
+live.getCell('A1').value=1;
+live.getCell('C1').value=3;
+live.getCell('A4').value=4;
+const walk=[];
+live.eachRow(r=>r.eachCell(c=>{
+  walk.push(c.address);
+  if(c.address==='A1'){
+    live.getCell('B1').value=2;
+    live.getCell('B2').value=3;
+    live.getCell('A5').value=5;
+  }
+}));
+assert.equal(walk.join(','),'A1,B1,C1,B2,A4');
 const literalTsv=await new Workbook().csv.read((async function*(){yield '"李"\t{"formula":'; yield '"6*7","result":42}';})(),{parserOptions:{delimiter:'\t',quote:false},map:(v,i)=>i===1?JSON.parse(v):v});
 assert.equal(literalTsv.getCell('A1').value,'"李"');
 assert.equal(literalTsv.getCell('B1').result,42);
@@ -342,6 +356,20 @@ assert.equal(visited.join(','),'A1,B1,A2,B2,A3,B3');
 const seenColumn=[];
 mergeSheet.getColumn(4).eachCell(c=>seenColumn.push(c.address));
 assert.equal(seenColumn.join(','),'D1,D2,D3');
+const live=mergeBook.addWorksheet('Live');
+live.getCell('A1').value=1;
+live.getCell('C1').value=3;
+live.getCell('A4').value=4;
+const walk=[];
+live.eachRow(r=>r.eachCell(c=>{
+  walk.push(c.address);
+  if(c.address==='A1'){
+    live.getCell('B1').value=2;
+    live.getCell('B2').value=3;
+    live.getCell('A5').value=5;
+  }
+}));
+assert.equal(walk.join(','),'A1,B1,C1,B2,A4');
 const literalTsv=await new browser.ExcelTS.Workbook().csv.read((async function*(){yield '"李"\t{"formula":'; yield '"6*7","result":42}';})(),{parserOptions:{delimiter:'\t',quote:false},map:(v,i)=>i===1?JSON.parse(v):v});
 assert.equal(literalTsv.getCell('A1').value,'"李"');
 assert.equal(literalTsv.getCell('B1').result,42);

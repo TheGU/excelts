@@ -106,6 +106,13 @@ with TemporaryDirectory() as directory:
             mergeSheet.eachRow(row => row.eachCell(cell => {
               if (cell.address === 'C3') cell.value = 'through follower';
             }));
+            const live = mergeBook.addWorksheet('Callbacks');
+            for (const key of ['A1','D1','A5']) live.getCell(key).value = key;
+            live.eachRow(row => row.eachCell(cell => {
+              if (cell.address === 'A1')
+                for (const key of ['H1', 'C4', 'C1', 'A6']) live.getCell(key).value = key;
+              cell.value = 'visited ' + cell.value;
+            }));
             await mergeBook.xlsx.writeFile(process.argv[7] + '.copies.xlsx');
             const tsv = new Workbook();
             await tsv.csv.readFile(process.argv[6] + '.tsv', {
@@ -249,6 +256,10 @@ with TemporaryDirectory() as directory:
     for address in ("B4", "C4", "B5", "C5"):
         cell = copies.active[address]
         assert cell.value == "李, Ada" and cell.font.bold
+    for key in ('A1', 'C1', 'D1', 'C4', 'A5'):
+        assert copies['Callbacks'][key].value == 'visited ' + key
+    for key in ('H1', 'A6'):
+        assert copies['Callbacks'][key].value == key
     copies.close()
     with csv_out.open(encoding="utf-8", newline="") as stream:
         assert list(csv.reader(stream)) == records

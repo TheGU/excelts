@@ -77,7 +77,7 @@ track(
 track(
   'Worksheet Properties|Worksheet Metrics',
   'metadata grid compare-merge-grid.mjs',
-  'Extra worksheet properties and callback mutations.',
+  'Extra worksheet properties and edits to merge geometry.',
 );
 track('Page Setup', 'page-setup', 'Additional print settings and printer behavior.');
 track('Headers and Footers', 'header-footer', 'Rendering and vendor-specific tokens.');
@@ -89,9 +89,14 @@ track(
   'Style inheritance and outline edge cases.',
 );
 track(
-  'Rows|Add Rows|Worksheet.eachRow|Worksheet.getRow',
+  'Rows|Add Rows|Worksheet.getRow',
   'rows merged-values merged-traversal',
-  'Callback mutations and object inputs.',
+  'Object inputs and edits to merge geometry.',
+);
+track(
+  'Worksheet.eachRow',
+  'traversal-mutation compare-merge-grid.mjs readback.py',
+  'Changing merges or splicing during callbacks.',
 );
 track(
   'Handling Individual Cells|cell.model',

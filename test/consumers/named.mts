@@ -51,7 +51,12 @@ const arrayRows: RowValues[] = sheet.getSheetValues();
 const columnValues: ReadonlyArray<CellValue> = sheet.getColumn(2).values;
 const rowValues: RowValues = mergedRow.values;
 void [populated, counts, arrayRows, columnValues, rowValues];
-sheet.eachRow((r) => r.eachCell((c) => void c.master.address));
+sheet.eachRow((r, n) =>
+  r.eachCell((c, col) => {
+    if (n === 1 && col === 1) sheet.getCell('C3').value = c.value;
+    void c.master.address;
+  }),
+);
 sheet.getColumn(2).eachCell({ includeEmpty: true }, (c, n) => void [c.value, n]);
 sheet.duplicateRow(6, 2, false);
 sheet.unMergeCells('A6:C6');

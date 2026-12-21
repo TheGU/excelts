@@ -28,7 +28,7 @@ The public `Workbook` owns the ordered sheets and exposes the familiar `xlsx` me
 
 ExcelJS 4.4.0 distinguishes tab order from numeric identity. An insertion-ordered map allows ID reuse without reordering existing sheets. Default lookup uses the lowest ID. Column handles own their validated widths so resizing never reapplies headers. Assigning the full column list replaces the handles. Row objects keep a shared key lookup across that change.
 
-Replacing `row.values` validates a detached row first, then swaps its cell map. ExcelJS also detaches old cells. This trades temporary memory during replacement for atomic validation. Default iteration remains sparse. Explicit `includeEmpty` snapshots the last coordinate and materializes gaps to match ExcelJS.
+Replacing `row.values` validates a detached row first, then swaps its cell map. ExcelJS also detaches old cells. This trades temporary memory during replacement for atomic validation. The [sparse grid map](../src/core/grid-map.ts) merges sorted initial keys, lazy follower spans and keys added by callbacks. Each active walk queues only new positions ahead of it within its original bounds. Nested callbacks forward additions to outer walks and restore tracking in a finally block. No queue or sorted index persists after the walk. Explicit `includeEmpty` snapshots the last coordinate and materializes gaps to match ExcelJS.
 
 ## Formatting and expressions · 2026-12-14
 

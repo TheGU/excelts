@@ -174,3 +174,43 @@ test('default cell traversal includes direct links to blank cells', () => {
   sheet.getRow(1).eachCell((c) => seen.push(c.address));
   assert.deepEqual(seen, ['D1']);
 });
+
+test('sparse callbacks skip destroyed handles and keep gaps empty at worksheet boundaries', () => {
+  const s = new Workbook().addWorksheet();
+  s.getCell('A1').value = 1;
+  s.getCell('XFD1').value = 2;
+  s.getCell('A4').value = 3;
+  s.getCell('A1048576').value = 4;
+  const visited = [];
+  s.eachRow((row) =>
+    row.eachCell((cell) => {
+      visited.push(cell.address);
+      if (cell.address === 'A1') {
+        s.getCell('XFD1').destroy();
+        s.getRow(4).destroy();
+        s.getCell('XFC1').value = 5;
+        s.getCell('A1048575').value = 6;
+      }
+    }),
+  );
+  assert.deepEqual(visited, ['A1', 'XFC1', 'A1048575', 'A1048576']);
+  assert.equal(s.findRow(4), undefined);
+  assert.equal(s.findCell('XFD1'), undefined);
+  assert.equal(s.findCell('C1'), undefined);
+  assert.equal(s.findRow(500000), undefined);
+});
+
+test('callbacks can fill gaps before and between merge followers', () => {
+  const s = new Workbook().addWorksheet();
+  s.getCell('A1').value = 'a';
+  s.mergeCells('D1:E4');
+  const visits = [];
+  s.eachRow((row) =>
+    row.eachCell((c) => {
+      visits.push(c.address);
+      if (c.address === 'A1') s.getCell('C1').value = 1;
+      if (c.address === 'D2') s.getCell('B3').value = 2;
+    }),
+  );
+  assert.deepEqual(visits, ['A1', 'C1', 'E1', 'D2', 'E2', 'B3', 'D3', 'E3', 'D4', 'E4']);
+});

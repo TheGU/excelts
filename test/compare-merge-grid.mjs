@@ -291,3 +291,74 @@ for (const value of [null, 'text', 0])
       );
     }
 console.log('Matched merged row, cell and column iteration in 12 cases through both readers');
+
+function callbackTrace(lib) {
+  const sheet = new lib.Workbook().addWorksheet('Live');
+  for (const address of ['A1', 'D1', 'A5']) sheet.getCell(address).value = address;
+  const first = [];
+  sheet.eachRow((row) =>
+    row.eachCell((cell) => {
+      first.push(cell.address);
+      if (cell.address === 'A1') {
+        for (const address of ['H1', 'C4', 'C1', 'A6']) sheet.getCell(address).value = address;
+      }
+    }),
+  );
+  const outer = [],
+    inner = [];
+  sheet.eachRow((row, n) => {
+    outer.push(n);
+    if (n === 1) {
+      sheet.eachRow((nested, j) => {
+        inner.push(j);
+        if (j === 1) {
+          sheet.getCell('A3').value = 3;
+          sheet.getCell('B2').value = 2;
+          sheet.getCell('A8').value = 8;
+        }
+      });
+    }
+  });
+  const column = [];
+  sheet.getColumn('B').eachCell((cell, n) => {
+    column.push(cell.address);
+    if (n === 2) sheet.getCell('D7').value = 'new';
+  });
+  const original = [];
+  sheet.getRow(1).eachCell((cell, n) => {
+    original.push(cell.address);
+    if (n === 1) sheet.getRow(1).values = ['next', 'replacement'];
+  });
+  return { first, outer, inner, column, original };
+}
+const expectedCallbacks = callbackTrace(ExcelJS);
+assert.deepEqual(expectedCallbacks.first, ['A1', 'C1', 'D1', 'C4', 'A5']);
+assert.deepEqual(callbackTrace(ExcelTS), expectedCallbacks);
+console.log('Matched in-bounds additions, nested walks, column callbacks and row replacement');
+
+function scatteredWrites(lib, seed) {
+  const sheet = new lib.Workbook().addWorksheet('Gaps');
+  const next = (limit) => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return 1 + (seed % limit);
+  };
+  for (const a of ['A1', 'F1', 'B3', 'G5', 'H10']) sheet.getCell(a).value = a;
+  const trace = [];
+  sheet.eachRow((row, n) => {
+    for (let i = 0; i < 3; i++) sheet.getCell(next(13), next(9)).value = next(8);
+    row.eachCell((cell, col) => {
+      trace.push([n, col, cell.value]);
+      const dest = row.getCell(next(12));
+      dest.value = next(5) === 1 ? null : next(10);
+    });
+  });
+  return trace;
+}
+for (let trial = 1; trial <= 100; trial++) {
+  assert.deepEqual(
+    scatteredWrites(ExcelTS, trial),
+    scatteredWrites(ExcelJS, trial),
+    'scattered writes ' + trial,
+  );
+}
+console.log('Matched 100 deterministic callback mutation traces');

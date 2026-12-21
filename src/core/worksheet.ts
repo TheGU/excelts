@@ -21,12 +21,12 @@ import { sheetProperties, type WorksheetProperties } from './properties.js';
 import type { Workbook } from '../workbook.js';
 import { normalizeViews, type WorksheetView } from './views.js';
 import { snapshotValue, type CellValue, type FormulaResult } from './value.js';
+import { GridMap } from './grid-map.js';
 import { valueRows } from './value-rows.js';
 import { ValueType } from './enums.js';
 import {
   firstFollower,
   followerCoverage,
-  orderedPositions,
   Range,
   rangeFromArgs,
   type RangeArguments,
@@ -249,7 +249,7 @@ export class Worksheet {
   }
 
   readonly #merges = new Map<Range, Cell>();
-  readonly #rows = new Map<number, Row>();
+  readonly #rows = new GridMap<Row>();
   readonly #keys = new Map<string, number>();
   #columns: Column[] = [];
   #lastRow = 0;
@@ -866,7 +866,7 @@ export class Worksheet {
       return;
     }
     const { spans } = followerCoverage(this.#merges.keys(), 'row');
-    for (const n of orderedPositions(this.#rows.keys(), spans, this.#committedThrough)) {
+    for (const n of this.#rows.positions(spans, this.#committedThrough)) {
       if (this.#closed) break;
       if (n <= this.#committedThrough) continue;
       const row = this.getRow(n);

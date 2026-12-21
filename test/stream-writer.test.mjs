@@ -314,3 +314,21 @@ test('streaming metadata rejects invalid constructor options before opening the 
   ])
     assert.throws(() => Writer(options), /metadata/i);
 });
+
+test('stream iteration can populate a pending gap and commit each visited row once', async () => {
+  const writer = Writer();
+  const sheet = writer.addWorksheet();
+  sheet.getCell('A1').value = 'first';
+  sheet.getCell('A5').value = 'last';
+  const visits = [];
+  sheet.eachRow((row, n) => {
+    visits.push(n);
+    if (n === 1) sheet.getCell('A3').value = 'middle';
+    row.commit();
+  });
+  assert.deepEqual(visits, [1, 3, 5]);
+  assert.equal(sheet.findRow(3), undefined);
+  await writer.commit();
+  const restored = await new Workbook().xlsx.load(writer.stream.read());
+  assert.equal(restored.getWorksheet().getCell('A3').value, 'middle');
+});
