@@ -27,7 +27,7 @@ import { checkSplice } from './splice.js';
 import { DataValidations } from './validation.js';
 import { pageSetup, type PageSetup, type RowBreak } from './page-setup.js';
 import type { HeaderFooter } from './header-footer.js';
-import { filterRange, type AutoFilter } from './filter.js';
+import { filterRange, restoreFilterCriteria, type AutoFilter } from './filter.js';
 import { prepareSheetProperties, sheetProperties, type WorksheetProperties } from './properties.js';
 import type { Workbook } from '../workbook.js';
 import { normalizeViews, type WorksheetView } from './views.js';
@@ -302,6 +302,7 @@ export class Worksheet {
     // Object endpoints remain editable. The XLSX writer validates them again.
     const range = value === undefined ? undefined : filterRange(value);
     this.#filter = typeof value === 'string' ? range : value;
+    restoreFilterCriteria(this, undefined);
   }
 
   readonly #merges = new Map<Range, Cell>();

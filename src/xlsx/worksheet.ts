@@ -8,7 +8,7 @@ import { pageSetup } from '../core/page-setup.js';
 import { pageXml, breaksXml } from './page-setup.js';
 import { sheetViewsXml } from './sheet-views.js';
 import { headerFooterXml } from './header-footer.js';
-import { filterRange } from '../core/filter.js';
+import { captureFilter } from './filter.js';
 import type { Axis } from '../core/axis.js';
 import type { Cell } from '../core/cell.js';
 import type { Worksheet } from '../core/worksheet.js';
@@ -100,14 +100,16 @@ function storedDimension(sheet: Worksheet): string {
 export function worksheetStart(
   sheet: Worksheet,
   context: ExportContext,
-  fitToPage: boolean,
+  { fitToPage, filterMode }: ReturnType<typeof captureSheetSettings>,
   staged?: { dimension: string; columnsXml: string },
 ): string {
   const xml = [declaration, `<worksheet xmlns="${spreadsheet}" xmlns:r="${officeRels}">`];
   const props = sheet.propertiesForExport;
   const { tabColor, outlineProperties, defaultColWidth } = props;
-  if (tabColor || outlineProperties || fitToPage) {
-    xml.push('<sheetPr>');
+  if (tabColor || outlineProperties || fitToPage || filterMode !== undefined) {
+    xml.push(
+      filterMode === undefined ? '<sheetPr>' : `<sheetPr filterMode="${Number(filterMode)}">`,
+    );
     if (tabColor) xml.push(colorXml('tabColor', tabColor));
     if (outlineProperties)
       xml.push(
@@ -177,11 +179,10 @@ export function captureSheetSettings(
   initialFit?: boolean,
 ) {
   const page = pageSetup(sheet.pageSetup, initialFit);
-  const { autoFilter } = sheet;
   return {
     background: sheet.backgroundForExport(),
     protectionXml: protectionXml(sheet.sheetProtection),
-    filterRange: autoFilter && filterRange(autoFilter),
+    ...captureFilter(sheet),
     validationsXml: validationsXml(sheet.dataValidations, context.date1904),
     rowBreaksXml: breaksXml(sheet.rowBreaks),
     fitToPage: page.fitToPage,
@@ -197,8 +198,7 @@ export function worksheetEnd(
   captured: ReturnType<typeof captureSheetSettings>,
   merges = sheet.mergedRanges,
 ): string {
-  const xml = ['</sheetData>', captured.protectionXml];
-  if (captured.filterRange) xml.push(`<autoFilter ref="${captured.filterRange}"/>`);
+  const xml = ['</sheetData>', captured.protectionXml, captured.filterXml];
   if (merges.length) {
     xml.push(`<mergeCells count="${merges.length}">`);
     for (const merge of merges) xml.push(`<mergeCell ref="${merge.range}"/>`);
@@ -230,7 +230,7 @@ export function worksheetXml(sheet: Worksheet, context: ExportContext): string {
   const merges = sheet.mergedRanges.filter((range) => range.count > 1);
   const captured = captureSheetSettings(sheet, context);
   return [
-    worksheetStart(sheet, context, captured.fitToPage),
+    worksheetStart(sheet, context, captured),
     ...sheet.allocatedRows().map((row) => rowXml(row, context, groups, true)),
     worksheetEnd(sheet, context, captured, merges),
   ].join('');

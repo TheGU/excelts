@@ -583,6 +583,13 @@ row.model = { height: 18, hidden: false };
 row.getCell(1).model = { ...cellState, address: 1 };
 const workbookSnapshot: import('excelts').WorkbookModel = book.model;
 const worksheetSnapshot: import('excelts').WorksheetModel = sheet.model;
+worksheetSnapshot.autoFilter = 'A1:B5';
+worksheetSnapshot.autoFilterCriteria = {
+  ref: 'A1:B5',
+  columns: [{ colId: 0, showButton: true, filters: { values: ['R&D'], blank: true } }],
+};
+// @ts-expect-error Filter choices are text, including numbers displayed as text.
+worksheetSnapshot.autoFilterCriteria.columns[0]?.filters?.values.push(10);
 worksheetSnapshot.name = 'Changed';
 sheet.model = worksheetSnapshot;
 new Workbook().model = workbookSnapshot;

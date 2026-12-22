@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { Readable } from 'node:stream';
+import { metadataFirst } from './reader-fixture.mjs';
 import {
   accountingBytes,
   accountingIds as ids,
@@ -33,7 +34,8 @@ function checkRow(row, styles = true) {
 }
 
 async function streamRead(Reader, bytes, styles) {
-  const reader = new Reader.stream.xlsx.WorkbookReader(Readable.from([bytes]), {
+  const input = Reader === ExcelJS ? metadataFirst(bytes) : bytes;
+  const reader = new Reader.stream.xlsx.WorkbookReader(Readable.from([input]), {
     styles,
     sharedStrings: 'cache',
   });

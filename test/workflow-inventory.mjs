@@ -113,8 +113,8 @@ track(
 );
 track(
   'Auto filters',
-  'views compare-view-examples.mjs compare-sheet-options.mjs compare-commit-settings.mjs consumers/views.mts',
-  'Filter criteria and compound filters.',
+  'views compare-filter-lists.mjs compare-view-examples.mjs compare-sheet-options.mjs compare-commit-settings.mjs consumers/views.mts',
+  'Custom filters, date groups and sorting.',
 );
 track(
   'Columns',

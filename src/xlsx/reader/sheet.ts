@@ -3,6 +3,8 @@ import type { Cell } from '../../core/cell.js';
 import { internalLink } from '../../core/hyperlink.js';
 import { readDrawing, imageRef } from '../drawing.js';
 import { readNotes } from '../notes.js';
+import { restoreFilterCriteria } from '../../core/filter.js';
+import { readFilterColumn } from '../filter.js';
 import { readTable } from '../table.js';
 import { readProtection } from '../protection.js';
 import { x14 } from '../visual-rules.js';
@@ -268,8 +270,14 @@ export function readSheet(pkg: Package, path: string, sheet: Worksheet, context:
   }
   const filter = child(root, 'autoFilter');
   if (filter) {
-    if (filter.children.length) invalid('UNSUPPORTED');
     sheet.autoFilter = filter.attrs.ref ?? invalid();
+    const mode = child(root, 'sheetPr')?.attrs.filterMode;
+    if (filter.children.length || mode !== undefined)
+      restoreFilterCriteria(sheet, {
+        ...(mode !== undefined && { filterMode: flag(mode) }),
+        ref: sheet.autoFilter,
+        columns: filter.children.map((node) => readFilterColumn(node, filter.uri)),
+      });
   }
   const validation = child(root, 'dataValidations');
   if (validation) readValidations(validation, sheet.dataValidations, date1904, budget);

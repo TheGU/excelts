@@ -325,6 +325,8 @@ Worksheet creation copies the top-level properties and shares nested tab colors 
 
 An object assigned to `sheet.autoFilter` stays editable until document export or streaming sheet commit. ExcelTS checks the endpoints again at that point. Loading the file returns a range string.
 
+ExcelTS preserves worksheet filter lists, blank selection, button settings and the active filter flag when loading and saving XLSX. `sheet.autoFilter` still returns the range. Reassigning it clears the imported criteria. Changing a cell or clearing the filter leaves existing hidden rows alone. ExcelTS does not recalculate which rows should be visible. Table criteria, date groups and custom filters are unsupported.
+
 Use `tabSelected: true` on a worksheet view to select its tab in that window. Set the workbook window's `activeTab` separately to choose the active sheet. Both `frozenSplit` and `frozen` panes in incoming files load as `state: 'frozen'`.
 
 On a document worksheet you can edit `sheet.views[0].zoomScale` or push another view, including after loading a file. The writer validates the current settings on export. Worksheet views restore default display settings on load, including 100 percent zoom and the top left pane for a split view. For a streaming worksheet, pass `views` to `addWorksheet`. Replacing the array throws and later edits do not change streaming output.

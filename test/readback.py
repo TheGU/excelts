@@ -28,6 +28,17 @@ with TemporaryDirectory() as directory:
     outgoing = Path(directory, "outgoing.xlsx")
     csv_in = Path(directory, "input.csv")
     csv_out = Path(directory, "output.csv")
+    filtered = Workbook()
+    data = filtered.active
+    data.title = "Sales & Returns"
+    for record in [("Dept", "USD"), ("Sales", 2), ("HR", 3), (None, 1), ("R&D", 4)]:
+        data.append(record)
+    data.row_dimensions[3].hidden = True
+    data.auto_filter.ref = "A1:B5"
+    data.auto_filter.add_filter_column(0, ["Sales", "R&D"], blank=True)
+    data.sheet_properties.filterMode = True
+    filtered.save(str(csv_out) + ".filters-input.xlsx")
+    filtered.close()
     pane_input = Workbook()
     pane_input.active.freeze_panes = "B3"
     pane_input.active.sheet_view.pane.state = "frozenSplit"
@@ -611,6 +622,12 @@ with TemporaryDirectory() as directory:
             } finally {
               mock.timers.reset();
             }
+            const filterBook=await new Workbook().xlsx.readFile(process.argv[7]+'.filters-input.xlsx');
+            const filterSheet=filterBook.getWorksheet('Sales & Returns');
+            if (filterSheet.autoFilter!=='A1:B5' || !filterSheet.getRow(3).hidden)
+              throw new Error('Missing list filter settings');
+            filterSheet.getCell('B2').value=42;
+            await filterBook.xlsx.writeFile(process.argv[7]+'.filters-output.xlsx');
             const paneBook=await new Workbook().xlsx.readFile(process.argv[7]+'.pane-input.xlsx');
             const paneView=paneBook.getWorksheet().views[0];
             if (paneView.state !== 'frozen' || paneView.activeCell !== 'D5' || !paneView.tabSelected)
@@ -867,6 +884,15 @@ with TemporaryDirectory() as directory:
                 assert int(xfs[int(cell.get("s"))].get("numFmtId")) == format_id
             assert [float(cell.findtext("{*}v")) for cell in (a, b, c)] == [45292.5, 0.5, 45292.5]
             assert b.findtext("{*}f") == a.get("r")
+    filtered = load_workbook(str(csv_out) + ".filters-output.xlsx")
+    data = filtered["Sales & Returns"]
+    assert data.auto_filter.ref == "A1:B5" and data["B2"].value == 42
+    assert data.row_dimensions[3].hidden and data["A3"].value == "HR"
+    assert data.sheet_properties.filterMode is True
+    field, = data.auto_filter.filterColumn
+    assert field.colId == 0 and field.hiddenButton is False and field.showButton is True
+    assert field.filters.blank is True and field.filters.filter == ["Sales", "R&D"]
+    filtered.close()
     pane_output = load_workbook(str(csv_out) + ".pane-output.xlsx")
     pane_view = pane_output.active.sheet_view
     assert pane_view.pane.state == "frozen" and pane_view.tabSelected is True

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { Readable } from 'node:stream';
+import { metadataFirst } from './reader-fixture.mjs';
 import { localeBytes, localeIds as ids, exportedNumberFormats } from './accounting-fixture.mjs';
 
 const referenceOnly = process.argv.includes('--reference');
@@ -37,7 +38,8 @@ function checkRow(row, i) {
 }
 
 async function streamRead(Reader, bytes) {
-  const reader = new Reader.stream.xlsx.WorkbookReader(Readable.from([bytes]), {
+  const input = Reader === ExcelJS ? metadataFirst(bytes) : bytes;
+  const reader = new Reader.stream.xlsx.WorkbookReader(Readable.from([input]), {
     styles: 'cache',
     sharedStrings: 'cache',
   });

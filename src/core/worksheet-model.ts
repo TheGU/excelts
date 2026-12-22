@@ -1,7 +1,12 @@
 import type { Worksheet, WorksheetState } from './worksheet.js';
 import { sheetProperties, type WorksheetProperties } from './properties.js';
 import { pageSetupModel, rowBreak, type PageSetup, type RowBreak } from './page-setup.js';
-import type { AutoFilter } from './filter.js';
+import {
+  filterCriteria,
+  restoreFilterCriteria,
+  type AutoFilter,
+  type AutoFilterCriteria,
+} from './filter.js';
 import { captureHeaderFooter, type HeaderFooter } from './header-footer.js';
 import { normalizeViews, type WorksheetView } from './views.js';
 import { registerTableNames, type TableProperties } from './table.js';
@@ -40,6 +45,7 @@ export interface WorksheetModel {
   rowBreaks: RowBreak[];
   views: WorksheetView[];
   autoFilter: AutoFilter | null;
+  autoFilterCriteria?: AutoFilterCriteria;
   media: SheetMedia[];
   merges: string[];
   mergeCells?: string[];
@@ -65,6 +71,7 @@ export function worksheetModel(sheet: Worksheet, usedNames = new Set<string>()):
       range: br ? { ...start, br: br.model } : { ...start, ext: ext! },
     };
   });
+  const criteria = filterCriteria(sheet);
   const snapshot = structuredClone({
     id: sheet.id,
     name: sheet.name,
@@ -75,6 +82,7 @@ export function worksheetModel(sheet: Worksheet, usedNames = new Set<string>()):
     rowBreaks: sheet.rowBreaks,
     views: sheet.views,
     autoFilter: sheet.autoFilter ?? null,
+    ...(criteria && { autoFilterCriteria: criteria }),
     media,
     merges: sheet.mergedRanges.map((r) => r.range),
     cols: sheet.columns.map((c) => ({
@@ -176,6 +184,8 @@ export function applyWorksheetModel(
   sheet.headerFooter = captureHeaderFooter(model.headerFooter ?? {});
   sheet.replaceViews(model.views ?? []);
   sheet.autoFilter = model.autoFilter ?? undefined;
+  if (model.autoFilterCriteria !== undefined)
+    restoreFilterCriteria(sheet, model.autoFilterCriteria);
   for (const b of model.rowBreaks ?? []) sheet.rowBreaks.push(rowBreak(b.id, b.min, b.max, b.man));
   if (model.sheetProtection) sheet.loadProtection(checkedProtection(model.sheetProtection));
   let last = 0;

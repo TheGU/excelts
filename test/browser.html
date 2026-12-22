@@ -774,6 +774,21 @@
       throw new Error('Calculated column metadata');
     if (delayedCopy.getWorksheet().getCell('B3').result !== 0)
       throw new Error('Delayed totals cache');
+    const filteredBook = await new ExcelTS.Workbook().xlsx.load(
+      await (await fetch('filters.xlsx')).arrayBuffer(),
+    );
+    const filteredCopy = await new ExcelTS.Workbook().xlsx.load(
+      await filteredBook.xlsx.writeBuffer(),
+    );
+    const filteredSheet = filteredCopy.getWorksheet();
+    const list = filteredSheet.model.autoFilterCriteria.columns[0].filters;
+    if (
+      filteredSheet.autoFilter !== 'A1:B3' ||
+      !filteredSheet.getRow(3).hidden ||
+      !list.blank ||
+      list.values[0] !== 'R&D'
+    )
+      throw new Error('Worksheet filter criteria');
     const guided = await new ExcelTS.Workbook().xlsx.load(
       await (await fetch('phonetic.xlsx')).arrayBuffer(),
     );

@@ -269,9 +269,7 @@ export function renderPackage(
     emit(
       'worksheets',
       `xl/worksheets/sheet${sheet.id}.xml`,
-      rows
-        ? worksheetStart(sheet, context, rows.captured.fitToPage, rows)
-        : worksheetXml(sheet, context),
+      rows ? worksheetStart(sheet, context, rows.captured, rows) : worksheetXml(sheet, context),
     );
     if (rows) rows.end = worksheetEnd(sheet, context, rows.captured);
     if (targets.length)
