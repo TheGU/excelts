@@ -1,3 +1,4 @@
+import { checkText } from './value.js';
 import { checkName } from './defined-name.js';
 import { MatrixShape } from './matrix-shape.js';
 import { registryView } from './matrix-view.js';
@@ -91,7 +92,7 @@ export class NameRegistry {
     }
   }
 
-  #resolve(input: Input): Entry {
+  #resolve(input: Input, targets = this.sheets): Entry {
     let sheetName: string | undefined, range: Range;
     if (typeof input === 'string') {
       const separator = input.lastIndexOf('!');
@@ -114,14 +115,14 @@ export class NameRegistry {
       }
       sheetName = input.sheetName;
     }
-    return { sheet: this.resolveSheet(sheetName), range };
+    return { sheet: this.resolveSheet(sheetName, targets), range };
   }
 
-  resolveSheet(sheetName: string | undefined): Worksheet {
+  resolveSheet(sheetName: string | undefined, targets = this.sheets): Worksheet {
     if (typeof sheetName !== 'string')
       throw new RangeError('A sheet-qualified reference is required');
     const key = sheetName.toLowerCase();
-    for (const sheet of this.sheets.values()) if (sheet.name.toLowerCase() === key) return sheet;
+    for (const sheet of targets.values()) if (sheet.name.toLowerCase() === key) return sheet;
     throw new RangeError('Unknown worksheet in defined name');
   }
 
@@ -171,9 +172,9 @@ export class NameRegistry {
     this.#register(name, sheet).get(sheet)!.include(range);
   }
   /** @internal Reject ambiguous overlapping definitions before editing. */
-  importRange(address: string, name: string): void {
+  importRange(address: string, name: string, targets = this.sheets): void {
     checkName(name);
-    const item = this.#resolve(address);
+    const item = this.#resolve(address, targets);
     const entries = this.#entries.get(name) ?? [];
     if (entries.some((e) => e.sheet === item.sheet && e.range.intersects(item.range)))
       throw new RangeError('Overlapping name ranges');
@@ -231,17 +232,20 @@ export class NameRegistry {
   ): void {
     checkSplice(axis, start, remove, insert);
     const sheet = [...this.sheets.values()].find((candidate) => candidate.name === sheetName);
-    if (sheet) this.splice(sheet, axis, start, remove, insert, only);
+    if (sheet) {
+      const move = this.prepareSplice(sheet, axis, start, remove, insert, only);
+      move();
+    }
   }
-  /** @internal Validate every range before replacing the name registry. */
-  splice(
+  /** @internal Validate all ranges before changing either name scope. */
+  prepareSplice(
     sheet: Worksheet,
     axis: 'row' | 'column',
     start: number,
     remove: number,
     insert: number,
     only?: string,
-  ): void {
+  ): () => void {
     const next = new Map<string, Entry[]>();
     for (const [name, entries] of this.#entries) {
       if (only !== undefined && name !== only) {
@@ -255,14 +259,15 @@ export class NameRegistry {
       );
       if (moved.length) next.set(name, moved);
     }
-    // Move held records only after every range has passed the bounds checks.
-    for (const [name, matrix] of this.#matrices)
-      if (only === undefined || only === name)
-        templates.get(matrix)?.splice(sheet, axis, start, remove, insert);
-    for (const [name, members] of this.#members)
-      if (only === undefined || only === name)
-        members.get(sheet)?.splice(axis, start, remove, insert);
-    this.#entries = next;
+    return () => {
+      for (const [name, matrix] of this.#matrices)
+        if (only === undefined || only === name)
+          templates.get(matrix)?.splice(sheet, axis, start, remove, insert);
+      for (const [name, members] of this.#members)
+        if (only === undefined || only === name)
+          members.get(sheet)?.splice(axis, start, remove, insert);
+      this.#entries = next;
+    };
   }
   /** @internal */
   removeSheet(sheet: Worksheet): void {
@@ -338,6 +343,62 @@ export class NameRegistry {
   }
 }
 
+export interface LocalDefinedName extends DefinedNamesRanges {
+  hidden?: boolean;
+  comment?: string;
+}
+
+// The worksheet owns the scope. Each range independently tracks its target by identity.
+const localScopes = new WeakMap<
+  Worksheet,
+  {
+    registry: NameRegistry;
+    attributes: Map<string, Pick<LocalDefinedName, 'hidden' | 'comment'>>;
+  }
+>();
+
+export function localDefinedNames(sheet: Worksheet): LocalDefinedName[] | undefined {
+  const scope = localScopes.get(sheet);
+  if (!scope) return undefined;
+  const names = scope.registry.model;
+  if (!names.length) return undefined;
+  return names.map((record) => ({ ...record, ...scope.attributes.get(record.name) }));
+}
+
+export function restoreLocalNames(
+  sheet: Worksheet,
+  names: LocalDefinedName[] | undefined,
+  targets: ReadonlyMap<number, Worksheet>,
+  checkpoint?: () => void,
+): void {
+  if (names !== undefined && !Array.isArray(names))
+    throw new TypeError('Expected local defined names');
+  if (!names?.length) {
+    localScopes.delete(sheet);
+    return;
+  }
+  // Only the referenced worksheets should survive an import through this registry.
+  const registry = new NameRegistry(new Map(), []);
+  const attributes = new Map<string, Pick<LocalDefinedName, 'hidden' | 'comment'>>();
+  for (const { name, ranges, hidden, comment } of names) {
+    if (attributes.has(name)) throw new RangeError('Duplicate local defined name');
+    if (!Array.isArray(ranges) || !ranges.length) throw new RangeError('Missing local name ranges');
+    if (hidden !== undefined && typeof hidden !== 'boolean')
+      throw new TypeError('Invalid name visibility');
+    if (comment !== undefined) checkText(comment);
+    for (const range of ranges) {
+      checkpoint?.();
+      if (typeof range !== 'string') throw new TypeError('Expected a qualified range');
+      registry.importRange(range, name, targets);
+    }
+    attributes.set(name, {
+      ...(hidden !== undefined && { hidden }),
+      ...(comment !== undefined && { comment }),
+    });
+  }
+  localScopes.set(sheet, { registry, attributes });
+}
+
 // The workbook keeps this public handle across atomic registry replacements.
 export class DefinedNames {
   #current: NameRegistry;
@@ -410,11 +471,22 @@ export class DefinedNames {
     remove: number,
     insert: number,
   ): void {
-    this.#current.splice(sheet, axis, start, remove, insert);
+    const moves = [];
+    for (const registry of this.#scopes())
+      moves.push(registry.prepareSplice(sheet, axis, start, remove, insert));
+    for (const move of moves) move();
+  }
+  *#scopes() {
+    yield this.#current;
+    for (const owner of this.#current.sheets.values()) {
+      const scope = localScopes.get(owner);
+      if (scope) yield scope.registry;
+    }
   }
   /** @internal */
   removeSheet(sheet: Worksheet): void {
-    this.#current.removeSheet(sheet);
+    for (const registry of this.#scopes()) registry.removeSheet(sheet);
+    localScopes.delete(sheet);
   }
   getNames(address: string): string[] {
     return this.getNamesEx(address);

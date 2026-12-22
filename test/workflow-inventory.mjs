@@ -164,8 +164,8 @@ track(
 );
 track(
   'Defined Names',
-  'compare-validation-examples.mjs consumers/validation.mts compare-callbacks.mjs compare-name-shapes.mjs compare-name-model.mjs compare-return-records.mjs compare-name-walks.mjs compare-matrix-views.mjs compare-matrix-arrays.mjs compare-matrix-grid.mjs compare-matrix-points.mjs compare-matrix-registries.mjs compare-matrix-template.mjs',
-  'Sheet-local and formula names, general array mutations on views.',
+  'compare-validation-examples.mjs consumers/validation.mts compare-callbacks.mjs compare-name-shapes.mjs compare-name-model.mjs compare-local-names.mjs compare-name-targets.mjs compare-return-records.mjs compare-name-walks.mjs compare-matrix-views.mjs compare-matrix-arrays.mjs compare-matrix-grid.mjs compare-matrix-points.mjs compare-matrix-registries.mjs compare-matrix-template.mjs',
+  'Formula and constant names, general array mutations on views.',
 );
 track(
   'Data Validations',

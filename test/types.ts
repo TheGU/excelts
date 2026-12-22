@@ -612,6 +612,17 @@ row.model = { height: 18, hidden: false };
 row.getCell(1).model = { ...cellState, address: 1 };
 const workbookSnapshot: import('excelts').WorkbookModel = book.model;
 const worksheetSnapshot: import('excelts').WorksheetModel = sheet.model;
+const scopedRate: import('excelts').LocalDefinedName = {
+  name: 'Rate',
+  ranges: ['East!$A$1'],
+  hidden: true,
+  comment: 'Sheet rate',
+};
+worksheetSnapshot.localDefinedNames = [scopedRate];
+// @ts-expect-error Scoped ranges use qualified strings.
+worksheetSnapshot.localDefinedNames[0]!.ranges.push(1);
+// @ts-expect-error Visibility must be boolean.
+worksheetSnapshot.localDefinedNames[0]!.hidden = 'true';
 worksheetSnapshot.autoFilter = 'A1:B5';
 worksheetSnapshot.autoFilterCriteria = {
   ref: 'A1:B5',

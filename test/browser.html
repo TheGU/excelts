@@ -810,6 +810,15 @@
     );
     const filteredSheet = filteredCopy.getWorksheet();
     const list = filteredSheet.model.autoFilterCriteria.columns[0].filters;
+    const rate = filteredSheet.model.localDefinedNames[0];
+    if (
+      rate.name !== 'Rate' ||
+      rate.ranges[0] !== 'Choices!$B$2' ||
+      !rate.hidden ||
+      filteredSheet.getCell('B3').name !== 'Rate' ||
+      filteredSheet.getCell('B2').names.length
+    )
+      throw new Error('Independent local and global names');
     const primaryKey = filteredSheet.model.autoFilterCriteria.sortState.conditions[0];
     if (primaryKey.ref !== 'B2:B3' || !primaryKey.descending) throw new Error('Worksheet sort key');
     if (

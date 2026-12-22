@@ -116,9 +116,11 @@ export function restoreWorkbook(book: Workbook, input: WorkbookModel) {
     const key = sheet.name.toLowerCase();
     if (names.has(key)) throw new RangeError('Duplicate worksheet name');
     names.add(key);
-    applyWorksheetModel(sheet, item, checkImage);
     sheets.set(id, sheet);
   }
+  // Resolve local names against the complete staged workbook, including later tabs.
+  for (const item of worksheets)
+    applyWorksheetModel(sheets.get(item.id)!, item, checkImage, sheets);
   checkTableNames(sheets.values());
   const definedNames = new DefinedNames(sheets);
   definedNames.model = model.definedNames ?? [];

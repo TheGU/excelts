@@ -1,9 +1,14 @@
-import type { DefinedNames } from '../core/defined-names.js';
+import {
+  localDefinedNames,
+  restoreLocalNames,
+  type DefinedNames,
+  type LocalDefinedName,
+} from '../core/defined-names.js';
 import type { Budget } from './reader/budget.js';
 import { checkRow, columnLabel, columnNumber } from '../core/address.js';
 import { Range } from '../core/range.js';
 import type { Worksheet } from '../core/worksheet.js';
-import type { XmlNode } from './reader/node.js';
+import { readFlag, type XmlNode } from './reader/node.js';
 import { invalid } from './reader/budget.js';
 import { escapeAttribute, escapeText, decodeText } from './xml.js';
 
@@ -41,11 +46,15 @@ export function titles(text: string, rows: boolean): string {
 }
 
 export function namesXml(sheets: readonly Worksheet[], defined: DefinedNames): string {
-  const names = defined.model.map(
-    ({ name, ranges }) =>
-      `<definedName name="${escapeAttribute(name)}">${escapeText(ranges.join(','))}</definedName>`,
-  );
+  const names: string[] = [];
   sheets.forEach((sheet, i) => {
+    for (const { name, ranges, hidden, comment } of localDefinedNames(sheet) ?? []) {
+      const visibility = hidden === undefined ? '' : ` hidden="${Number(hidden)}"`;
+      const note = comment === undefined ? '' : ` comment="${escapeAttribute(comment)}"`;
+      names.push(
+        `<definedName name="${escapeAttribute(name)}" localSheetId="${i}"${visibility}${note}>${escapeText(ranges.join(','))}</definedName>`,
+      );
+    }
     const { printArea, printTitlesColumn, printTitlesRow } = sheet.pageSetup;
     const write = (name: string, refs: string[]) => {
       const value = refs.map((ref) => prefix(sheet) + ref).join(',');
@@ -63,6 +72,12 @@ export function namesXml(sheets: readonly Worksheet[], defined: DefinedNames): s
     if (printTitlesRow) repeat.push('$' + titles(printTitlesRow, true).replace(':', ':$'));
     if (repeat.length) write('Print_Titles', repeat);
   });
+  // ExcelJS conflates scopes and keeps the last same-named record.
+  // Emit globals last so they still resolve correctly for that reader.
+  for (const { name, ranges } of defined.model)
+    names.push(
+      `<definedName name="${escapeAttribute(name)}">${escapeText(ranges.join(','))}</definedName>`,
+    );
   return names.length ? '<definedNames>' + names.join('') + '</definedNames>' : '';
 }
 
@@ -88,11 +103,13 @@ export function* references(text: string): Generator<string> {
 
 export function readNames(
   container: XmlNode,
-  sheets: readonly Worksheet[],
+  targets: ReadonlyMap<number, Worksheet>,
   defined: DefinedNames,
   budget: Budget,
 ): void {
+  const sheets = [...targets.values()];
   const areas = new Map<Worksheet, string[]>();
+  const locals = new Map<Worksheet, LocalDefinedName[]>();
   for (const node of container.children) {
     if (node.uri !== container.uri || node.name !== 'definedName') invalid('PACKAGE');
     const { name, localSheetId } = node.attrs;
@@ -108,6 +125,29 @@ export function readNames(
     }
     if (!/^\d+$/.test(localSheetId)) invalid('UNSUPPORTED');
     const sheet = sheets[Number(localSheetId)] ?? invalid();
+    if (!/^_xlnm\./i.test(name)) {
+      if (
+        node.children.length ||
+        Object.keys(node.attrs).some(
+          (key) => !['name', 'localSheetId', 'hidden', 'comment'].includes(key),
+        )
+      )
+        invalid('UNSUPPORTED');
+      const record: LocalDefinedName = { name: decodeText(name), ranges: [] };
+      const { hidden, comment } = node.attrs;
+      if (hidden !== undefined) record.hidden = readFlag(hidden);
+      if (comment !== undefined) record.comment = decodeText(comment);
+      for (const ref of references(decodeText(node.text))) {
+        budget.take('maxDefinedRanges');
+        budget.checkpoint();
+        if (!ref.includes('!')) invalid('UNSUPPORTED');
+        record.ranges.push(ref);
+      }
+      const list = locals.get(sheet) ?? [];
+      list.push(record);
+      locals.set(sheet, list);
+      continue;
+    }
     for (const ref of locations(sheet, decodeText(node.text))) {
       budget.take('maxDefinedRanges');
       budget.checkpoint();
@@ -132,5 +172,7 @@ export function readNames(
       }
     }
   }
+  for (const [sheet, names] of locals)
+    restoreLocalNames(sheet, names, targets, () => budget.checkpoint());
   for (const [sheet, ranges] of areas) sheet.pageSetup.printArea = ranges.join('&&');
 }

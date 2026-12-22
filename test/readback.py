@@ -16,6 +16,7 @@ from openpyxl.formatting.rule import DataBarRule
 from openpyxl.styles.numbers import BUILTIN_FORMATS
 from openpyxl.writer.theme import theme_xml
 from openpyxl.workbook.defined_name import DefinedName
+from openpyxl.utils import quote_sheetname
 from openpyxl.worksheet.datavalidation import DataValidation
 from openpyxl.worksheet.filters import AutoFilter, CustomFilter, CustomFilters, DateGroupItem, FilterColumn, Filters, SortCondition
 from openpyxl.worksheet.hyperlink import Hyperlink
@@ -29,6 +30,19 @@ with TemporaryDirectory() as directory:
     outgoing = Path(directory, "outgoing.xlsx")
     csv_in = Path(directory, "input.csv")
     csv_out = Path(directory, "output.csv")
+    scoped = Workbook()
+    scoped.active.title = "O'Brien"
+    scoped.create_sheet("East")
+    for tab, value in zip(scoped, [3, 4]):
+        tab["A1"] = value
+        tab["B1"] = "=Rate*2"
+        tab.defined_names.add(DefinedName("Rate", attr_text=quote_sheetname(tab.title) + "!$A$1",
+                                         hidden=tab.title == "East", comment="Tax & fee"))
+    scoped.active.defined_names.add(DefinedName("Peer", attr_text="'East'!$A$1"))
+    scoped["East"]["A3"] = 5
+    scoped.defined_names.add(DefinedName("Rate", attr_text="'East'!$A$3"))
+    scoped.save(str(csv_out) + ".names-input.xlsx")
+    scoped.close()
     filtered = Workbook()
     data = filtered.active
     data.title = "Sales & Returns"
@@ -661,6 +675,12 @@ with TemporaryDirectory() as directory:
             } finally {
               mock.timers.reset();
             }
+            const scoped=await new Workbook().xlsx.readFile(process.argv[7]+'.names-input.xlsx');
+            const west=scoped.getWorksheet("O'Brien");
+            west.name="West, O'Brien";
+            west.orderNo=2;
+            scoped.getWorksheet('East').spliceRows(1,0,[0]);
+            await scoped.xlsx.writeFile(process.argv[7]+'.names-output.xlsx');
             const filterBook=await new Workbook().xlsx.readFile(process.argv[7]+'.filters-input.xlsx');
             const filterSheet=filterBook.getWorksheet('Sales & Returns');
             if (filterSheet.autoFilter!=='A1:B5' || !filterSheet.getRow(3).hidden)
@@ -930,6 +950,18 @@ with TemporaryDirectory() as directory:
                 assert int(xfs[int(cell.get("s"))].get("numFmtId")) == format_id
             assert [float(cell.findtext("{*}v")) for cell in (a, b, c)] == [45292.5, 0.5, 45292.5]
             assert b.findtext("{*}f") == a.get("r")
+    scoped = load_workbook(str(csv_out) + ".names-output.xlsx")
+    assert scoped.sheetnames == ["East", "West, O'Brien"]
+    assert list(scoped.defined_names["Rate"].destinations) == [("East", "$A$4")]
+    assert list(scoped["West, O'Brien"].defined_names["Peer"].destinations) == [("East", "$A$2")]
+    assert "Peer" not in scoped.defined_names and "Peer" not in scoped["East"].defined_names
+    east_rate = scoped["East"].defined_names["Rate"]
+    assert east_rate.hidden and east_rate.comment == "Tax & fee"
+    assert list(east_rate.destinations) == [("East", "$A$2")]
+    west_rate = scoped["West, O'Brien"].defined_names["Rate"]
+    assert west_rate.hidden is False and west_rate.attr_text == "'West, O''Brien'!$A$1"
+    assert scoped["East"]["B2"].value == scoped["West, O'Brien"]["B1"].value == "=Rate*2"
+    scoped.close()
     filtered = load_workbook(str(csv_out) + ".filters-output.xlsx")
     data = filtered["Sales & Returns"]
     assert data.auto_filter.ref == "A1:B5" and data["B2"].value == 42

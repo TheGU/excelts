@@ -367,7 +367,8 @@ export class Worksheet {
     if (others.some((sheet) => sheet.name.toLowerCase() === draft.name.toLowerCase()))
       throw new Error('Duplicate worksheet name');
     const checkImage = (id: number) => this.workbook.checkImage(id);
-    applyWorksheetModel(draft, model, checkImage);
+    const targets = new Map(others.map((peer) => [peer.id, peer]));
+    applyWorksheetModel(draft, model, checkImage, targets.set(this.id, draft));
     checkTableNames([...others, draft]);
     // Replay the validated plain data to bind child handles to this worksheet.
     this.#name = draft.name;
@@ -381,7 +382,7 @@ export class Worksheet {
     this.#merges.clear();
     this.#rows.clear();
     this.#lastRow = 0;
-    applyWorksheetModel(this, model, checkImage);
+    applyWorksheetModel(this, model, checkImage, targets.set(this.id, this));
   }
   get workbook(): Workbook {
     return this.#book;

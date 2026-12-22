@@ -92,7 +92,7 @@ function readModel(pkg: Package, budget: Budget, owner: Workbook) {
   const defined = children(book, 'definedNames');
   if (defined.length > 1) invalid('PACKAGE');
   const definedNames = new DefinedNames(sheets);
-  if (defined[0]) readNames(defined[0], [...sheets.values()], definedNames, budget);
+  if (defined[0]) readNames(defined[0], sheets, definedNames, budget);
   if (!sheets.size) invalid('PACKAGE');
   budget.checkpoint();
   return {
