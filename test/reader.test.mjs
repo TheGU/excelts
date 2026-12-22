@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { zipSync, strToU8 } from 'fflate';
-import { Budget, XlsxReadError } from '../dist/xlsx/reader/budget.js';
-import { openArchive } from '../dist/xlsx/reader/archive.js';
-import { parseXml } from '../dist/xlsx/reader/xml.js';
+import { Budget, XlsxReadError } from '../lib/xlsx/reader/budget.js';
+import { openArchive } from '../lib/xlsx/reader/archive.js';
+import { parseXml } from '../lib/xlsx/reader/xml.js';
 
 const matches = (code) => (error) =>
   error instanceof XlsxReadError && error.code === code && !error.message.includes('privateMarker');

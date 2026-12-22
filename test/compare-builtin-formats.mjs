@@ -49,7 +49,7 @@ const formats = [
 ];
 // General is also the implicit default, so check its ID separately.
 if (!referenceOnly) {
-  const { builtinFormatCode, builtinFormatId } = await import('../dist/xlsx/number-formats.js');
+  const { builtinFormatCode, builtinFormatId } = await import('../lib/xlsx/number-formats.js');
   for (const [id, code] of [[0, 'General'], ...formats]) {
     if (id >= 164) continue;
     assert.equal(builtinFormatId(code), id);

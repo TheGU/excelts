@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { officeTheme } from '../dist/xlsx/office-theme.js';
-import { modelTheme } from '../dist/xlsx/theme.js';
+import { officeTheme } from '../lib/xlsx/office-theme.js';
+import { modelTheme } from '../lib/xlsx/theme.js';
 
 test('generated Office theme matches the ExcelJS palette, fonts and style lists', () => {
   assert.deepEqual(modelTheme({ theme1: officeTheme }), { theme1: officeTheme });

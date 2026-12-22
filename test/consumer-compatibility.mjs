@@ -15,7 +15,7 @@ const files = readdirSync('test/consumers')
 assert.ok(files.length > 0);
 for (const [name, entry] of [
   ['ExcelJS', reference.resolve('exceljs/index.d.ts')],
-  ['ExcelTS', resolve('dist/index.d.ts')],
+  ['ExcelTS', resolve('lib/index.d.ts')],
 ]) {
   const program = ts.createProgram(files, {
     target: ts.ScriptTarget.ES2022,

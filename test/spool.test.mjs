@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createSpool } from '../dist/platform/spool-node.js';
+import { createSpool } from '../lib/platform/spool-node.js';
 
 test('spool preserves UTF-8 order in memory and after spill, then cleans up', async () => {
   const base = mkdtempSync(join(tmpdir(), 'spool-test-'));

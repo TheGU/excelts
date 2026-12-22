@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readStyles, documentStyles, isDateFormat } from '../dist/xlsx/reader/styles.js';
+import { readStyles, documentStyles, isDateFormat } from '../lib/xlsx/reader/styles.js';
 
 const ns = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
 const node = (name, attrs = {}, children = [], text = '') => ({

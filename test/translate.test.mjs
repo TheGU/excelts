@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { translateFormula } from '../dist/core/translate.js';
+import { translateFormula } from '../lib/core/translate.js';
 
 test('translates relative and absolute A1 references', () => {
   assert.equal(translateFormula('=A1+$B2+C$3+$D$4', 2, 1), '=B3+$B4+D$3+$D$4');

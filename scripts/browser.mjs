@@ -1,5 +1,5 @@
 // Build classic scripts from the same public entry point as ESM consumers.
-import { copyFileSync, readFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { build } from 'esbuild';
 
 // Keep notices with the scripts even when copied out of the npm package.
@@ -15,11 +15,27 @@ const licenses = [
   return name + '\n' + text;
 });
 
+// Keep the public .js filenames usable by both script tags and Node require.
+// The library and its declarations live in the root ESM package scope.
+mkdirSync('dist', { recursive: true });
+writeFileSync('dist/package.json', '{"type":"commonjs"}\n');
+copyFileSync('scripts/browser.d.cts', 'dist/excelts.d.cts');
+
+const wrapper = `(function (factory) {
+  if (typeof module === "object" && module && module.exports) {
+    module.exports = factory();
+  } else if (typeof define === "function" && define.amd) {
+    define([], factory);
+  } else {
+    globalThis.ExcelTS = factory();
+  }
+})(function () {`;
+
 for (const minify of [false, true]) {
   const suffix = minify ? '.min.js' : '.js';
   const outfile = 'dist/excelts' + suffix;
   await build({
-    entryPoints: ['dist/index.js'],
+    entryPoints: ['lib/index.js'],
     outfile,
     platform: 'browser',
     target: 'es2022',
@@ -28,7 +44,8 @@ for (const minify of [false, true]) {
     globalName: 'ExcelTS',
     minify,
     legalComments: 'eof',
-    footer: { js: '/*!\n' + licenses.join('\n\n') + '\n*/' },
+    banner: { js: wrapper },
+    footer: { js: 'return ExcelTS;\n});\n/*!\n' + licenses.join('\n\n') + '\n*/' },
   });
   // Static script tags need actual files. Both standard bundles already
   // run without polyfills, so the bare names reuse the exact same bytes.

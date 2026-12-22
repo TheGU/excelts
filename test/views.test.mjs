@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { normalizeViews } from '../dist/core/views.js';
+import { normalizeViews } from '../lib/core/views.js';
 
 test('normalizes and freezes zero or one frozen view', () => {
   assert.deepEqual(normalizeViews([]), []);

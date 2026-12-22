@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { relsPath, resolveTarget } from '../dist/xlsx/reader/paths.js';
+import { relsPath, resolveTarget } from '../lib/xlsx/reader/paths.js';
 
 test('resolves relative and package absolute relationship targets', () => {
   assert.equal(resolveTarget('', 'xl/workbook.xml'), 'xl/workbook.xml');

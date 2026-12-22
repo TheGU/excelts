@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Range } from '../dist/core/range.js';
+import { Range } from '../lib/core/range.js';
 
 test('formats immutable ranges like ExcelJS dimensions', () => {
   const range = new Range(2, 2, 5, 4);

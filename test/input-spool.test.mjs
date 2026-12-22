@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { stageInput } from '../dist/platform/input-node.js';
-import { Budget, XlsxReadError } from '../dist/xlsx/reader/budget.js';
+import { stageInput } from '../lib/platform/input-node.js';
+import { Budget, XlsxReadError } from '../lib/xlsx/reader/budget.js';
 
 test('stages iterable chunks for random access and removes temporary data', async () => {
   const base = await mkdtemp(join(tmpdir(), 'input-test-'));

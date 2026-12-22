@@ -3,8 +3,8 @@ import { Workbook } from 'excelts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { Budget, XlsxReadError } from '../dist/xlsx/reader/budget.js';
-import { collectBytes, writeBytes } from '../dist/platform/streams.js';
+import { Budget, XlsxReadError } from '../lib/xlsx/reader/budget.js';
+import { collectBytes, writeBytes } from '../lib/platform/streams.js';
 
 test('collectBytes enforces input budget and closes a failed iterator', async () => {
   let closed = false;

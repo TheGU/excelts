@@ -8,7 +8,7 @@ npm run build
 npm pack --offline --json --ignore-scripts --pack-destination "$work" >"$work/manifest.json"
 archive=$(node test/package-contents.mjs "$work/manifest.json")
 cp test/types.ts "$work/consumer.mts"
-cp test/import-paths.mts test/import-paths.cts "$work/"
+cp test/browser-modules.cts test/import-paths.mts test/import-paths.cts "$work/"
 for fixture in test/consumers/*.mts test/consumers/*.cts; do
   sed "s/'exceljs'/'excelts'/g" "$fixture" >"$work/${fixture##*/}"
 done
@@ -16,6 +16,15 @@ cd "$work"
 npm install --ignore-scripts --no-audit --no-fund --offline "./$archive"
 # Keep the general consumer check independent of Node declarations. Only
 # fixtures importing Node built-ins need the project's pinned @types/node.
+# A non-module TypeScript consumer can load the UMD namespace through a type reference.
+cat > browser-global.ts <<'TS'
+/// <reference types="excelts/dist/excelts.js" />
+const globalBook: ExcelTS.Workbook = new ExcelTS.Workbook();
+globalBook.addWorksheet('Report').addRow([42]);
+// @ts-expect-error sheet names must be strings
+globalBook.addWorksheet(42);
+TS
+"$root/node_modules/.bin/tsc" --strict --target es2022 --module nodenext --moduleDetection legacy --noEmit browser-global.ts
 mkdir node
 mv constructors.mts node/
 cp "$root/test/node-events.ts" node/events.mts
@@ -66,8 +75,17 @@ for(const suffix of ['.js','.min.js','.bare.js','.bare.min.js']){
   const installed=fileURLToPath(new URL('./node_modules/'+asset,import.meta.url));
   assert.equal(resolveAsset(asset),installed);
   assert.equal(fileURLToPath(import.meta.resolve(asset)),installed);
+  const browser=require(asset);
+  assert.equal((await import(asset)).default,browser);
+  assert.equal(globalThis.ExcelTS,undefined);
+  const report=new browser.Workbook();
+  report.addWorksheet('Browser').addRow([asset]);
+  const imported=await new Workbook().xlsx.load(await report.xlsx.writeBuffer());
+  assert.equal(imported.getWorksheet('Browser').getCell('A1').value,asset);
+  await assert.rejects(report.xlsx.readFile('unavailable.xlsx'),/requires Node/);
 }
-assert.throws(()=>resolveAsset('excelts/dist/core/cell.js'),{code:'ERR_PACKAGE_PATH_NOT_EXPORTED'});
+for(const internal of ['excelts/dist/core/cell.js','excelts/lib/core/cell.js','excelts/dist/package.json'])
+  assert.throws(()=>resolveAsset(internal),{code:'ERR_PACKAGE_PATH_NOT_EXPORTED'});
 assert.equal(new ExcelTS.Anchor().col,0);
 assert.equal(new ExcelTS.Anchor({col:1.5,row:2.25}).nativeRowOff,45000);
 const book = new Workbook();

@@ -65,7 +65,7 @@ track(
 );
 track(
   'Browserify',
-  'compare-browser-examples.mjs browser packed.sh',
+  'compare-browser-examples.mjs compare-browser-modules.mjs browser browser-modules.cts packed.sh',
   'Standard and bare scripts omit polyfills. Legacy browsers remain open.',
 );
 const workbookExamples = 'compare-workbook-examples.mjs';

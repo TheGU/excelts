@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Range } from '../dist/core/range.js';
+import { Range } from '../lib/core/range.js';
 
 test('constructs and formats immutable ranges', () => {
   const range = new Range(1, 1, 2, 28);

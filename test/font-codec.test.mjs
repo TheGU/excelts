@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fontProperties, readFont } from '../dist/xlsx/font.js';
-import { parseXml } from '../dist/xlsx/reader/xml.js';
-import { Budget } from '../dist/xlsx/reader/budget.js';
+import { fontProperties, readFont } from '../lib/xlsx/font.js';
+import { parseXml } from '../lib/xlsx/reader/xml.js';
+import { Budget } from '../lib/xlsx/reader/budget.js';
 
 function parse(input) {
   return parseXml(new TextEncoder().encode(input), new Budget());

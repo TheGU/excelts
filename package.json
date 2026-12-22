@@ -11,24 +11,37 @@
   "type": "module",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "default": "./dist/index.js"
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
     },
     "./dist/es5": {
-      "types": "./dist/index.d.ts",
-      "default": "./dist/index.js"
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
     },
     "./dist/es5/index.js": {
-      "types": "./dist/index.d.ts",
-      "default": "./dist/index.js"
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
     },
-    "./dist/excelts.js": "./dist/excelts.js",
-    "./dist/excelts.min.js": "./dist/excelts.min.js",
-    "./dist/excelts.bare.js": "./dist/excelts.bare.js",
-    "./dist/excelts.bare.min.js": "./dist/excelts.bare.min.js"
+    "./dist/excelts.js": {
+      "types": "./dist/excelts.d.cts",
+      "default": "./dist/excelts.js"
+    },
+    "./dist/excelts.min.js": {
+      "types": "./dist/excelts.d.cts",
+      "default": "./dist/excelts.min.js"
+    },
+    "./dist/excelts.bare.js": {
+      "types": "./dist/excelts.d.cts",
+      "default": "./dist/excelts.bare.js"
+    },
+    "./dist/excelts.bare.min.js": {
+      "types": "./dist/excelts.d.cts",
+      "default": "./dist/excelts.bare.min.js"
+    }
   },
   "files": [
     "dist",
+    "lib",
     "src"
   ],
   "sideEffects": false,
@@ -58,8 +71,8 @@
   },
   "imports": {
     "#file": {
-      "node": "./dist/platform/node.js",
-      "default": "./dist/platform/browser.js"
+      "node": "./lib/platform/node.js",
+      "default": "./lib/platform/browser.js"
     }
   }
 }

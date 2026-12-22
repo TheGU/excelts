@@ -16,7 +16,7 @@ const ref = createRequire(resolve(referencePrefix, 'package.json'));
 assert.equal(ref('exceljs/package.json').version, '4.4.0');
 const ts = createRequire(resolve(compilerPrefix, 'package.json'))('typescript');
 const input = ref.resolve('exceljs/index.d.ts');
-const output = resolve('dist/index.d.ts');
+const output = resolve('lib/index.d.ts');
 const program = ts.createProgram([input, output], {
   target: ts.ScriptTarget.ES2022,
   module: ts.ModuleKind.NodeNext,

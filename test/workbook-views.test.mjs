@@ -1,7 +1,7 @@
 import { Workbook, stream } from 'excelts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bookViewsXml, calcXml, readBookViews, readCalc } from '../dist/xlsx/workbook-views.js';
+import { bookViewsXml, calcXml, readBookViews, readCalc } from '../lib/xlsx/workbook-views.js';
 const node = (name, attrs = {}, children = []) => ({ name, uri: 'u', attrs, children, text: '' });
 test('omits an empty list and serializes explicit workbook windows', () => {
   assert.equal(bookViewsXml([]), '');

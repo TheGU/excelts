@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fillXml, readFill } from '../dist/xlsx/fill.js';
-import { parseXml as parse } from '../dist/xlsx/reader/xml.js';
-import { Budget } from '../dist/xlsx/reader/budget.js';
+import { fillXml, readFill } from '../lib/xlsx/fill.js';
+import { parseXml as parse } from '../lib/xlsx/reader/xml.js';
+import { Budget } from '../lib/xlsx/reader/budget.js';
 const parseXml = (source) => parse(new TextEncoder().encode(source), new Budget());
 
 test('fill codecs preserve pattern colors', () => {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Range } from '../dist/core/range.js';
-import { spliceRange } from '../dist/core/splice.js';
+import { Range } from '../lib/core/range.js';
+import { spliceRange } from '../lib/core/splice.js';
 
 const strings = (ranges) => ranges.map((r) => r.range);
 test('splits ranges across inserted rows and columns', () => {

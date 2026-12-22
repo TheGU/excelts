@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { timeFormula } from '../dist/xlsx/time-period.js';
+import { timeFormula } from '../lib/xlsx/time-period.js';
 
 const expected = {
   today: 'FLOOR(B2,1)=TODAY()',

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readString, decodeText, readValue } from '../dist/xlsx/reader/values.js';
+import { readString, decodeText, readValue } from '../lib/xlsx/reader/values.js';
 const ns = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
 const node = (name, attrs = {}, text = '', children = []) => ({
   name,

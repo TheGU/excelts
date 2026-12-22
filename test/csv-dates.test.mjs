@@ -1,7 +1,7 @@
 import test from 'node:test';
 import { Workbook } from 'excelts';
 import assert from 'node:assert/strict';
-import { parseCsvDate, formatCsvDate } from '../dist/csv/dates.js';
+import { parseCsvDate, formatCsvDate } from '../lib/csv/dates.js';
 
 test('CSV dates parse strict supported formats and reject impossible dates', () => {
   assert.equal(

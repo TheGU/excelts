@@ -18,7 +18,15 @@ assert.equal(pkg.name, meta.name);
 assert.equal(pkg.version, meta.version);
 const bundles = ['dist/excelts.js', 'dist/excelts.min.js'];
 const aliases = ['dist/excelts.bare.js', 'dist/excelts.bare.min.js'];
-const expected = new Set(['package.json', 'LICENSE', 'README.md', ...bundles, ...aliases]);
+const expected = new Set([
+  'package.json',
+  'LICENSE',
+  'README.md',
+  'dist/package.json',
+  'dist/excelts.d.cts',
+  ...bundles,
+  ...aliases,
+]);
 function sources(directory = 'src', prefix = '') {
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
     const name = prefix + entry.name;
@@ -30,7 +38,7 @@ function sources(directory = 'src', prefix = '') {
       );
       expected.add('src/' + name);
       for (const suffix of ['.js', '.js.map', '.d.ts', '.d.ts.map'])
-        expected.add('dist/' + name.slice(0, -3) + suffix);
+        expected.add('lib/' + name.slice(0, -3) + suffix);
     }
   }
 }
@@ -45,7 +53,7 @@ if (unexpected.length || expected.size) {
       JSON.stringify(unexpected) +
       '\nMissing package files ' +
       JSON.stringify([...expected]) +
-      '\nMove old dist output aside and rebuild from source.',
+      '\nMove old lib and dist output aside and rebuild from source.',
   );
 }
 for (const [i, path] of aliases.entries()) {

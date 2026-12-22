@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Workbook } from 'excelts';
-import { headerFooterXml, readHeaderFooter } from '../dist/xlsx/header-footer.js';
-import { parseXml } from '../dist/xlsx/reader/xml.js';
-import { Budget } from '../dist/xlsx/reader/budget.js';
+import { headerFooterXml, readHeaderFooter } from '../lib/xlsx/header-footer.js';
+import { parseXml } from '../lib/xlsx/reader/xml.js';
+import { Budget } from '../lib/xlsx/reader/budget.js';
 const parse = (xml) => parseXml(new TextEncoder().encode(xml), new Budget());
 
 test('header and footer settings serialize and read back', () => {

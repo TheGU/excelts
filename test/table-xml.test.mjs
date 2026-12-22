@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { tableXml, readTable } from '../dist/xlsx/table.js';
-import { parseXml as parse } from '../dist/xlsx/reader/xml.js';
-import { Budget } from '../dist/xlsx/reader/budget.js';
+import { tableXml, readTable } from '../lib/xlsx/table.js';
+import { parseXml as parse } from '../lib/xlsx/reader/xml.js';
+import { Budget } from '../lib/xlsx/reader/budget.js';
 const parseXml = (source) => parse(new TextEncoder().encode(source), new Budget());
 
 test('table part preserves names, range, totals and style', () => {
