@@ -18,6 +18,7 @@ npm install --ignore-scripts --no-audit --no-fund --offline "./$archive"
 mkdir node
 mv constructors.mts node/
 cp "$root/test/node-events.ts" node/events.mts
+cp "$root/test/node-streams.ts" node/streams.mts
 "$root/node_modules/.bin/tsc" --strict --target es2022 --module nodenext --noEmit ./*.mts ./*.cts
 "$root/node_modules/.bin/tsc" --strict --target es2022 --module nodenext --noEmit \
   --typeRoots "$root/node_modules/@types" --types node ./node/*.mts

@@ -1,4 +1,4 @@
-import { PassThrough } from 'node:stream';
+import { PassThrough, Readable, Stream, Writable } from 'node:stream';
 import { Workbook } from 'excelts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -117,3 +117,71 @@ test(
     }
   },
 );
+
+test('buffered adapters reject the wrong stream direction before reading or formatting', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Keep');
+  sheet.addRow([42]);
+  const input = Readable.from(['unused']);
+  const output = new Writable({
+    write(_chunk, _encoding, done) {
+      done();
+    },
+  });
+  const base = new Stream();
+  let formatted = false;
+  for (const adapter of [book.xlsx, book.csv]) {
+    for (const source of [output, base, { [Symbol.asyncIterator]: null }]) {
+      await assert.rejects(adapter.read(source), {
+        name: 'TypeError',
+        message: /readable stream/i,
+      });
+    }
+    for (const destination of [
+      input,
+      base,
+      Object.assign(new Stream(), { write() {}, end: null }),
+    ]) {
+      const before = destination
+        .eventNames()
+        .map((name) => [name, destination.listenerCount(name)]);
+      await assert.rejects(
+        adapter.write(destination, {
+          map(value) {
+            formatted = true;
+            return value;
+          },
+        }),
+        { name: 'TypeError', message: /writable stream/i },
+      );
+      assert.deepEqual(
+        destination.eventNames().map((name) => [name, destination.listenerCount(name)]),
+        before,
+      );
+    }
+    assert.deepEqual(book.worksheets, [sheet]);
+    assert.equal(sheet.getCell('A1').value, 42);
+    assert.equal(input.readableDidRead, false);
+    assert.equal(output.writableEnded, false);
+    assert.equal(formatted, false);
+  }
+  input.destroy();
+  output.destroy();
+});
+
+test('input stream validation opens a custom iterator exactly once with its receiver', async () => {
+  const book = new Workbook();
+  let reads = 0;
+  const source = {
+    get [Symbol.asyncIterator]() {
+      reads++;
+      return async function* () {
+        assert.equal(this, source);
+        yield 'Name,Amount\nPencil,12';
+      };
+    },
+  };
+  const sheet = await book.csv.read(source);
+  assert.equal(reads, 1);
+  assert.equal(sheet.getCell('B2').value, 12);
+});

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { Readable } from 'node:stream';
+import { metadataFirst } from './reader-fixture.mjs';
 
 const referenceOnly = process.argv.includes('--reference');
 const prefix = process.argv.find((arg, index) => index > 1 && arg !== '--reference');
@@ -45,11 +46,17 @@ async function probe(Library, bytes) {
   checkMethods();
   assert.equal(reader.stream, undefined);
   const sheets = [];
+  const values = [];
   for await (const parsed of reader) {
     sheets.push(parsed);
-    for await (const row of parsed) assert.ok(row.number > 0);
+    for await (const row of parsed)
+      values.push([row.number, row.getCell(1).value, row.getCell(2).value]);
   }
   assert.equal(reader.stream, source);
+  assert.deepEqual(values, [
+    [1, 'alpha', 27],
+    [2, 'beta', 39],
+  ]);
   assert.deepEqual(
     sheets.map((item) => item.name),
     ['Populated'],
@@ -89,8 +96,12 @@ async function probe(Library, bytes) {
 
 for (const Writer of libraries) {
   const bytes = await write(Writer);
-  for (const Reader of libraries) await probe(Reader, bytes);
+  const ordered = metadataFirst(bytes);
+  for (const Reader of libraries) {
+    await probe(Reader, ordered);
+    if (Reader !== ExcelJS) await probe(Reader, bytes);
+  }
 }
 console.log(
-  `Verified streaming reader methods and worksheet properties in ${libraries.length ** 2} transfers`,
+  `Verified streaming reader methods and worksheet properties in ${libraries.length * (2 * libraries.length - 1)} transfers`,
 );

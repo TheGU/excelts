@@ -1,5 +1,5 @@
 import * as Excel from 'exceljs';
-import { PassThrough, Readable, type Writable } from 'node:stream';
+import { PassThrough, Readable, type Stream, type Writable } from 'node:stream';
 
 const workbook: Excel.Workbook = new Excel.Workbook();
 const emptyAnchor: Excel.Anchor = new Excel.Anchor();
@@ -63,3 +63,24 @@ function forwardStreams(
   void book.csv.write(destination, csvWrite);
 }
 void forwardStreams;
+
+// Legacy callers sometimes erase the stream direction at an adapter boundary.
+function forwardBaseStreams(
+  book: Excel.Workbook,
+  source: Stream,
+  destination: Stream,
+  xlsxRead?: Partial<Excel.XlsxReadOptions>,
+  xlsxWrite?: Partial<Excel.XlsxWriteOptions>,
+  csvRead?: Partial<Excel.CsvReadOptions>,
+  csvWrite?: Partial<Excel.CsvWriteOptions>,
+) {
+  void book.xlsx.read(source);
+  void book.xlsx.read(source, xlsxRead);
+  void book.csv.read(source);
+  void book.csv.read(source, csvRead);
+  void book.xlsx.write(destination);
+  void book.xlsx.write(destination, xlsxWrite);
+  void book.csv.write(destination);
+  void book.csv.write(destination, csvWrite);
+}
+void forwardBaseStreams;

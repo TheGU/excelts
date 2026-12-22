@@ -1,7 +1,7 @@
 import type { Workbook } from '../workbook.js';
 import type { CellValue } from '../core/value.js';
 import type { Worksheet } from '../core/worksheet.js';
-import type { ByteSink } from '../platform/streams.js';
+import type { DocumentInput, DocumentOutput } from '../platform/streams.js';
 
 export type HeaderArray = (string | undefined | null)[];
 export type HeaderTransformFunction = (headers: HeaderArray) => HeaderArray;
@@ -102,10 +102,10 @@ export interface Csv {
   readonly workbook: Workbook;
   readonly worksheet: null;
   readFile(path: string, options?: CsvReadOptions): Promise<Worksheet>;
-  read(stream: AsyncIterable<Uint8Array | string>, options?: CsvReadOptions): Promise<Worksheet>;
+  read(stream: DocumentInput<Uint8Array | string>, options?: CsvReadOptions): Promise<Worksheet>;
   /** @deprecated ExcelJS 4.4.0 throws here. Use read instead. */
   createInputStream(options?: CsvReadOptions): never;
   writeBuffer(options?: CsvWriteOptions): Promise<Uint8Array>;
   writeFile(path: string, options?: CsvWriteOptions): Promise<void>;
-  write(stream: ByteSink, options?: CsvWriteOptions): Promise<void>;
+  write(stream: DocumentOutput, options?: CsvWriteOptions): Promise<void>;
 }

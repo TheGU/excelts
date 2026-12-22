@@ -1,0 +1,16 @@
+// A direction erased to the base Stream type is checked by the adapter.
+// Keep concrete misuses visible to TypeScript.
+import type { Readable, Writable } from 'node:stream';
+import type { Workbook } from 'excelts';
+
+declare const book: Workbook;
+declare const input: Readable;
+declare const output: Writable;
+// @ts-expect-error A Writable alone cannot provide workbook bytes.
+void book.xlsx.read(output);
+// @ts-expect-error A Readable alone cannot accept an XLSX archive.
+void book.xlsx.write(input);
+// @ts-expect-error A Writable alone cannot provide CSV text.
+void book.csv.read(output);
+// @ts-expect-error A Readable alone cannot accept CSV bytes.
+void book.csv.write(input);

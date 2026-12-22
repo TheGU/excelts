@@ -2,7 +2,13 @@ import { promised } from '../promise.js';
 import { fileSource, saveFile, outputBytes, validateFileEncoding } from '#file';
 import type { Workbook } from '../workbook.js';
 import { Worksheet } from '../core/worksheet.js';
-import { writeBytes, type ByteSink } from '../platform/streams.js';
+import {
+  readableInput,
+  writableOutput,
+  writeBytes,
+  type DocumentInput,
+  type DocumentOutput,
+} from '../platform/streams.js';
 import { readCsv } from './read.js';
 import { writeCsv } from './write.js';
 import type { Csv, CsvReadOptions, CsvWriteOptions } from './types.js';
@@ -32,8 +38,8 @@ export function csvAdapter(book: Workbook, attach: (sheet: Worksheet) => void): 
       return null;
     },
     // Open inputs only after parser settings and the target sheet are validated.
-    read: promised((source: AsyncIterable<string | Uint8Array>, options?: CsvReadOptions) =>
-      read(() => source, options),
+    read: promised((source: DocumentInput<string | Uint8Array>, options?: CsvReadOptions) =>
+      read(() => readableInput(source), options),
     ),
     readFile: promised((path: string, options?: CsvReadOptions) =>
       read(() => fileSource(path), options),
@@ -47,8 +53,8 @@ export function csvAdapter(book: Workbook, attach: (sheet: Worksheet) => void): 
       validateFileEncoding(options?.encoding);
       return writeBuffer(options).then((bytes) => saveFile(path, bytes));
     }),
-    write: promised(async (stream: ByteSink, options?: CsvWriteOptions) => {
-      await writeBytes(stream, await writeBuffer(options));
+    write: promised(async (stream: DocumentOutput, options?: CsvWriteOptions) => {
+      await writeBytes(writableOutput(stream), await writeBuffer(options));
     }),
   };
   return Object.defineProperty(adapter, 'workbook', { enumerable: false, configurable: false });

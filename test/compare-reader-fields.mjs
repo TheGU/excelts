@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { Readable } from 'node:stream';
+import { metadataFirst } from './reader-fixture.mjs';
 
 const referenceOnly = process.argv.includes('--reference');
 const prefix = process.argv.find((arg, index) => index > 1 && arg !== '--reference');
@@ -20,11 +21,14 @@ async function* sheetXml() {
   );
 }
 
-async function probe(Writer, ReaderLib) {
+async function write(Writer) {
   const book = new Writer.Workbook();
   book.addWorksheet('First').addRow(['one']);
   book.addWorksheet('Second').addRow(['two']);
-  const bytes = await book.xlsx.writeBuffer();
+  return book.xlsx.writeBuffer();
+}
+
+async function probe(ReaderLib, bytes) {
   const source = Readable.from([bytes]);
   const reader = new ReaderLib.stream.xlsx.WorkbookReader(source, { worksheets: 'emit' });
   assert.equal(reader.stream, undefined);
@@ -72,9 +76,14 @@ async function probe(Writer, ReaderLib) {
 }
 
 for (const Writer of libraries) {
-  const expected = await probe(Writer, ExcelJS);
-  for (const Reader of libraries.slice(1)) assert.deepEqual(await probe(Writer, Reader), expected);
+  const bytes = await write(Writer);
+  const ordered = metadataFirst(bytes);
+  const expected = await probe(ExcelJS, ordered);
+  for (const Reader of libraries.slice(1)) {
+    assert.deepEqual(await probe(Reader, bytes), expected);
+    assert.deepEqual(await probe(Reader, ordered), expected);
+  }
 }
 console.log(
-  `Verified reader fields, ordered relationships and direct worksheet iteration across ${libraries.length ** 2} transfers`,
+  `Verified reader fields, ordered relationships and direct worksheet iteration across ${libraries.length * (2 * libraries.length - 1)} transfers`,
 );

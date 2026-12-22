@@ -127,6 +127,8 @@ The reader inherits the Node capture-rejection setting in effect when constructe
 
 On Node 24.22.3, the [dimension model comparison](../test/compare-range-model.mjs) intermittently stopped in the ExcelJS 4.4.0 streaming reader at `workbook-reader.js:303` with `this.model` undefined. The complete comparison passed on a fresh run. A separate stress run reproduced the exception on iteration 25 of the paired check and iteration 59 using only the ExcelJS writer and reader. The exact iteration varies and a clean run is possible. The same stack appeared in a Node 26 reader-fields comparison and during the [reader examples](../test/compare-reader-examples.mjs) on Node 22.13.0. This does not explain a separate intermittent style-cache assertion. Keep both checks enabled.
 
+The same exception occurred in the [reader surface comparison](../test/compare-reader-surface.mjs) on Node 24.22.3. The dimension, reader example, surface and [field](../test/compare-reader-fields.mjs) comparisons now place workbook metadata before worksheet entries for the ExcelJS streaming reader. The [fixture helper](../test/reader-fixture.mjs) preserves the contents of every member. ExcelTS reads both entry orders. This isolates the reference timing issue from the API comparisons and leaves production package ordering unchanged.
+
 After [installing the isolated reference](../README.md#local-verification), set `prefix` to its directory and run this from the repository root. Each import reruns the test in one Node process. The reference-only mode skips loading ExcelTS.
 
 ```sh

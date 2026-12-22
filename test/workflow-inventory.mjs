@@ -260,12 +260,12 @@ track(
 );
 track(
   'Reading XLSX',
-  'compare-ignore-nodes.mjs compare-xlsx-examples.mjs',
+  'compare-ignore-nodes.mjs compare-xlsx-examples.mjs compare-base-streams.mjs',
   'Manual row breaks and extension fallbacks.',
 );
 track(
   'Writing XLSX',
-  'xlsx write-options compare-xlsx-examples.mjs',
+  'xlsx write-options compare-xlsx-examples.mjs compare-base-streams.mjs',
   'More ZIP options and preservation of external extensions.',
 );
 track(
@@ -275,12 +275,12 @@ track(
 );
 track(
   'Reading CSV',
-  'csv csv-cancellation compare-csv-mappers.mjs compare-csv-parser.mjs',
+  'csv csv-cancellation compare-csv-mappers.mjs compare-csv-parser.mjs compare-base-streams.mjs',
   'Header object behavior and strict column handling.',
 );
 track(
   'Writing CSV',
-  'csv-merge-io compare-csv-mappers.mjs compare-csv-formatter.mjs consumers/csv.mts',
+  'csv-merge-io compare-csv-mappers.mjs compare-csv-formatter.mjs consumers/csv.mts compare-base-streams.mjs',
   'Cached formula results and punctuation in quote strings.',
 );
 track(

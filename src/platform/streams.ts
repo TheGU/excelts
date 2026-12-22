@@ -9,6 +9,37 @@ export interface ByteSink {
   removeListener(event: string, listener: (...args: unknown[]) => void): unknown;
 }
 
+// Legacy Node callers may know only Stream at the call site. Exclude
+// concrete one-way streams here so they still require the correct direction.
+interface BaseStream extends Pick<ByteSink, 'once' | 'removeListener'> {
+  pipe(destination: never): unknown;
+  readonly readable?: never;
+  readonly writable?: never;
+}
+
+export type DocumentInput<T> = AsyncIterable<T> | BaseStream;
+export type DocumentOutput = ByteSink | BaseStream;
+
+export function readableInput<T>(source: DocumentInput<T>): AsyncIterable<T> {
+  if (source && Symbol.asyncIterator in source) return source;
+  // Older web streams expose a reader but no async iterator.
+  if (typeof ReadableStream !== 'undefined' && source instanceof ReadableStream) return source;
+  throw new TypeError('Expected a readable stream or async iterable');
+}
+
+export function writableOutput(stream: DocumentOutput): ByteSink {
+  if (
+    !stream ||
+    !('write' in stream) ||
+    typeof stream.write !== 'function' ||
+    typeof stream.end !== 'function' ||
+    typeof stream.once !== 'function' ||
+    typeof stream.removeListener !== 'function'
+  )
+    throw new TypeError('Expected a writable stream');
+  return stream;
+}
+
 // Each format controls its own deadline and cancellation errors. Keep the
 // reader lock and the cleanup path here, including early loop termination.
 export async function* sourceChunks<T>(
@@ -19,6 +50,12 @@ export async function* sourceChunks<T>(
     typeof ReadableStream !== 'undefined' && source instanceof ReadableStream
       ? source.getReader()
       : undefined;
+  function openIterator() {
+    const open = source[Symbol.asyncIterator];
+    if (typeof open !== 'function')
+      throw new TypeError('Expected a readable stream or async iterable');
+    return open.call(source);
+  }
   const iterator: AsyncIterator<T> = reader
     ? {
         async next() {
@@ -26,7 +63,7 @@ export async function* sourceChunks<T>(
           return item.done ? { done: true, value: undefined } : { done: false, value: item.value };
         },
       }
-    : source[Symbol.asyncIterator]();
+    : openIterator();
   let complete = false;
   try {
     while (true) {

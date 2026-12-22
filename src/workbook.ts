@@ -24,7 +24,14 @@ import type { WorksheetProperties } from './core/properties.js';
 import type { WorkbookView, CalculationProperties } from './xlsx/workbook-views.js';
 import type { WorksheetView } from './core/views.js';
 import { Budget, type XlsxReadOptions } from './xlsx/reader/budget.js';
-import { collectBytes, writeBytes, type ByteSink } from './platform/streams.js';
+import {
+  collectBytes,
+  readableInput,
+  writableOutput,
+  writeBytes,
+  type DocumentInput,
+  type DocumentOutput,
+} from './platform/streams.js';
 import { createPartWriters, type PartWriters } from './xlsx/part-writers.js';
 import { partReaders, type PartReaders } from './xlsx/reader/parts.js';
 import { promised } from './promise.js';
@@ -56,9 +63,9 @@ export interface Xlsx<Owner = Workbook> extends PartReaders, PartWriters {
   /** @deprecated Use read instead. */
   createInputStream(options?: XlsxReadOptions): never;
   load(input: Uint8Array | ArrayBuffer, options?: XlsxReadOptions): Promise<Owner>;
-  read(source: AsyncIterable<Uint8Array>, options?: XlsxReadOptions): Promise<Owner>;
+  read(source: DocumentInput<Uint8Array>, options?: XlsxReadOptions): Promise<Owner>;
   readFile(path: string, options?: XlsxReadOptions): Promise<Owner>;
-  write(stream: ByteSink, options?: XlsxWriteOptions): Promise<void>;
+  write(stream: DocumentOutput, options?: XlsxWriteOptions): Promise<void>;
   writeBuffer(options?: XlsxWriteOptions): Promise<Uint8Array>;
   writeFile(path: string, options?: XlsxWriteOptions): Promise<void>;
 }
@@ -305,14 +312,15 @@ export class Workbook {
     },
     read: async (source, options) => {
       const budget = new Budget(options);
-      return this.#load(await collectBytes(source, budget), budget);
+      return this.#load(await collectBytes(readableInput(source), budget), budget);
     },
     readFile: async (path, options) => {
       const budget = new Budget(options);
       budget.checkpoint();
       return this.#load(await collectBytes(fileSource(path), budget), budget);
     },
-    write: async (stream, options) => writeBytes(stream, await this.xlsx.writeBuffer(options)),
+    write: async (stream, options) =>
+      writeBytes(writableOutput(stream), await this.xlsx.writeBuffer(options)),
     writeBuffer: async (options): Promise<Uint8Array> => {
       const settings = writeSettings(options);
       const images = this.#images;

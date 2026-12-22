@@ -119,7 +119,7 @@ The [coordinate comparison](../test/compare.mjs) confirms that a numeric row wit
 
 ## Declared argument lists
 
-The [forwarding probes](../test/primitive-calls.mjs) found 191 call signatures declared in the ExcelJS entry on the same 17 owners, including inherited members and individual overloads. They compiled 228 distinct calls against ExcelJS, of which ExcelTS rejected 25. Each call forwards the full declared parameter types and omits optional trailing arguments one at a time. Named library types resolve separately for each library. These calls overlap other probes. They do not check the return type or guarantee that a value built with one library works with the other.
+The [forwarding probes](../test/primitive-calls.mjs) found 191 call signatures declared in the ExcelJS entry on the same 17 owners, including inherited members and individual overloads. They compiled 228 distinct calls against ExcelJS, of which ExcelTS rejected 17. Each call forwards the full declared parameter types and omits optional trailing arguments one at a time. Named library types resolve separately for each library. These calls overlap other probes. They do not check the return type or guarantee that a value built with one library works with the other.
 
 Of these calls, 13 contain an explicit any in the generated arguments. They give limited evidence about the accepted inputs. Each of Range.decode, Worksheet.mergeCells, Worksheet.mergeCellsWithoutStyle and Worksheet.unMergeCells contributes ten overloads and twelve calls. See the [range fixture](../test/consumers/cells.mts) and [runtime comparison](../test/compare-merge-corners.mjs).
 
@@ -137,12 +137,12 @@ Of these calls, 13 contain an explicit any in the generated arguments. They give
 | IAnchor                     |          0 |      0 |     0 |        0 |
 | Table                       |          6 |      6 |     7 |        0 |
 | TableColumn                 |          0 |      0 |     0 |        0 |
-| Xlsx                        |          6 |      6 |    12 |        4 |
-| Csv                         |          6 |      6 |    12 |        4 |
+| Xlsx                        |          6 |      6 |    12 |        0 |
+| Csv                         |          6 |      6 |    12 |        0 |
 | stream.xlsx.WorkbookReader  |         10 |     10 |    13 |        0 |
 | stream.xlsx.WorkbookWriter  |         18 |     18 |    21 |        0 |
 | stream.xlsx.WorksheetReader |          5 |      5 |     5 |        2 |
-| Total                       |        191 |    187 |   228 |       25 |
+| Total                       |        191 |    187 |   228 |       17 |
 
 Generic and rest signatures are excluded from this count of tested signatures. Separate probes cover the rest parameters and a callback for CellMatrix.map.
 
@@ -156,14 +156,6 @@ The following calls failed against ExcelTS. The Node stream parameter in the dec
 - `Worksheet.eachColumnKey((col: API.Column, index: number) => void)` (TS2345)
 - `Worksheet.getCell(string | number)` (TS2345)
 - `Worksheet.getCell(string | number, string | number | undefined)` (TS2769)
-- `Xlsx.read(import("stream"))` (TS2345)
-- `Xlsx.read(import("stream"), Partial<API.XlsxReadOptions> | undefined)` (TS2345)
-- `Xlsx.write(import("stream"))` (TS2345)
-- `Xlsx.write(import("stream"), Partial<API.XlsxWriteOptions> | undefined)` (TS2345)
-- `Csv.read(import("stream"))` (TS2345)
-- `Csv.read(import("stream"), Partial<API.CsvReadOptions> | undefined)` (TS2345)
-- `Csv.write(import("stream"))` (TS2345)
-- `Csv.write(import("stream"), Partial<API.CsvWriteOptions> | undefined)` (TS2345)
 - `CellMatrix.addCellEx(string | API.Location)` (TS2345)
 - `CellMatrix.getCellEx(string | API.Location)` (TS2345)
 - `CellMatrix.findCellEx(string | API.Location, boolean)` (TS2345)
