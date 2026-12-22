@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { format } from 'prettier';
+import { exampleReport } from './workflow-examples.mjs';
 
 const prefix = process.argv[2];
 if (!prefix) throw new Error('Pass the isolated ExcelJS prefix');
@@ -15,7 +16,7 @@ let section;
 let fenced = false;
 for (const [i, line] of text.split(/\r?\n/).entries()) {
   if (line.startsWith('```')) {
-    if (!fenced && section) section.examples++;
+    if (!fenced && section) section.openings.push(i + 1);
     fenced = !fenced;
   }
   if (fenced || !/^#{1,6} /.test(line)) continue;
@@ -24,7 +25,7 @@ for (const [i, line] of text.split(/\r?\n/).entries()) {
     .split(/(?:\[⬆\])?\(#contents\)/)[0]
     .trim();
   assert.ok(!sections.has(title), title);
-  section = { line: i + 1, examples: 0 };
+  section = { line: i + 1, openings: [] };
   sections.set(title, section);
 }
 assert.equal(fenced, false);
@@ -280,12 +281,12 @@ track(
 );
 track(
   'Reading CSV',
-  'csv csv-cancellation compare-csv-blank-records.mjs compare-csv-mappers.mjs compare-csv-parser.mjs compare-csv-input-encoding.mjs compare-base-streams.mjs',
+  'compare-csv-examples.mjs consumers/csv.mts csv csv-cancellation compare-csv-blank-records.mjs compare-csv-mappers.mjs compare-csv-parser.mjs compare-csv-input-encoding.mjs compare-base-streams.mjs',
   'Header object behavior and strict column handling.',
 );
 track(
   'Writing CSV',
-  'csv-merge-io document-output compare-csv-mappers.mjs compare-csv-formatter.mjs consumers/csv.mts compare-base-streams.mjs',
+  'compare-csv-examples.mjs csv-merge-io document-output compare-csv-mappers.mjs compare-csv-formatter.mjs consumers/csv.mts compare-base-streams.mjs',
   'Cached formula results and punctuation in quote strings.',
 );
 track(
@@ -356,7 +357,7 @@ track(
 track('Known Issues', 'grid-editing packed.sh', 'Follow issues specific to the source release.');
 
 const records = [];
-let examples = 0;
+const openings = [];
 for (const [title, data] of sections) {
   if (skip.has(title)) continue;
   const task = topics.get(title);
@@ -368,14 +369,14 @@ for (const [title, data] of sections) {
       '](' +
       url +
       ') | ' +
-      data.examples +
+      data.openings.length +
       ' | ' +
       (task.links.join(', ') || 'Open') +
       ' | ' +
       task.remaining +
       ' |',
   );
-  examples += data.examples;
+  openings.push(...data.openings);
 }
 assert.equal(sections.size, topics.size + skip.size);
 const report = await format(
@@ -385,16 +386,17 @@ const report = await format(
     'The published ExcelJS 4.4.0 README contains ' +
       topics.size +
       ' tracked headings and ' +
-      examples +
+      openings.length +
       ' fenced blocks under those headings. This includes section introductions, examples, option tables and migration notes. The project title, translations, announcements, contribution links, contents and release history are excluded.',
     '',
-    'Each row links to the reference section and nearby local checks. A link identifies related evidence only. It does not certify every option or example. Counted blocks are assigned to their nearest preceding heading. They are never executed by this scanner. The [CSV reading and writing examples](../test/compare-csv-examples.mjs) run separately with synthetic inputs. See the [feature inventory](FEATURES.md), [runtime scan](RUNTIME-GAPS.md) and [declaration scan](API-GAPS.md) for complementary checks.',
+    'Each row links to the reference section and nearby local checks. A link identifies related evidence only. It does not certify every option or example. Counted blocks are assigned to their nearest preceding heading. They are never executed by this scanner. The [example evidence](#example-evidence) lists runtime and type checks for each block, including the setup and legacy gaps. See the [feature inventory](FEATURES.md), [runtime scan](RUNTIME-GAPS.md) and [declaration scan](API-GAPS.md) for complementary checks.',
     '',
     '| Reference | Blocks | Related checks | Remaining checks or differences |',
     '| --- | ---: | --- | --- |',
     ...records,
     '',
-    'Regenerate with `node test/workflow-inventory.mjs "$prefix" >docs/WORKFLOWS.md`. Set `CHECK_INVENTORY=1` and omit the redirection to verify the committed report. The scanner rejects unclassified headings and missing linked tests.',
+    ...exampleReport(openings),
+    'Regenerate with `node test/workflow-inventory.mjs "$prefix" >docs/WORKFLOWS.md`. Set `CHECK_INVENTORY=1` and omit the redirection to verify the committed report. The scanner rejects unclassified headings, missing linked tests and unmapped or duplicate example lines.',
     '',
   ].join('\n'),
   { parser: 'markdown' },
