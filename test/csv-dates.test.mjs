@@ -203,3 +203,65 @@ test('weekday labels are checked against the wall clock before applying a zone o
   );
   assert.equal(parseCsvDate('Tue, 10 Jul 2024 00:05 +0545', zone), undefined);
 });
+
+test('CSV import distinguishes parser tokens from bracketed literal date text', () => {
+  const date = new Date(2024, 6, 10, 15, 24, 17);
+  const stamp = '2024-07-10 15:24:17';
+  const base = 'YYYY-MM-DD HH:mm:ss';
+  for (const token of ['S', 'SS', 'Q', 'Y', 'w', 'ww', 'L', 'LL', 'l', 'LT', 'LTS']) {
+    const text = stamp + '.' + token;
+    const format = base + '.' + token;
+    const literal = base + '.[' + token + ']';
+    assert.equal(parseCsvDate(text, [format]), undefined, format);
+    assert.deepEqual(parseCsvDate(text, [literal]), date, literal);
+    assert.deepEqual(parseCsvDate(text, [format, literal]), date, format);
+    assert.equal(formatCsvDate(date, format), text);
+  }
+  assert.equal(parseCsvDate(stamp + '.12', [base + '.SS']), undefined);
+  assert.deepEqual(
+    parseCsvDate(stamp + '.123', [base + '.SSS']),
+    new Date(2024, 6, 10, 15, 24, 17, 123),
+  );
+  assert.equal(parseCsvDate(stamp + '.123S', [base + '.SSSS']), undefined);
+  assert.equal(parseCsvDate('24Y-07-10', ['YYY-MM-DD']), undefined);
+});
+
+test('CSV literal-only formats need a recognized component and empty brackets stay visible', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(2024, 6, 13, 17, 45) });
+  for (const label of ['T', 'X', 'x', '?', 'µ', 'yyyy']) {
+    assert.equal(parseCsvDate(label, [label]), undefined, label);
+    assert.deepEqual(parseCsvDate('2024' + label, ['YYYY' + label]), new Date(2024, 0, 1));
+  }
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  for (const [text, format] of [
+    ['T', '[T]'],
+    ['---', '---'],
+    ['X', '[X]'],
+    ['z', 'z'],
+  ])
+    assert.deepEqual(parseCsvDate(text, [format]), today);
+  assert.equal(parseCsvDate(formatCsvDate(today, 'ddd'), ['ddd']), undefined);
+  assert.deepEqual(parseCsvDate('2024[]', ['YYYY[]']), new Date(2024, 0, 1));
+  assert.equal(formatCsvDate(new Date(2024, 0, 1), 'YYYY[]'), '2024[]');
+});
+
+test('CSV literal suffixes and real milliseconds survive chunked import and XLSX export', async () => {
+  const book = new Workbook();
+  const stamp = '2024-07-10 15:24:17';
+  await book.csv.read(
+    (async function* () {
+      yield stamp + '.S';
+      yield 'S,' + stamp + '.123,2024 Q,2024 X';
+    })(),
+    { dateFormats: ['YYYY-MM-DD HH:mm:ss.SS', 'YYYY-MM-DD HH:mm:ss.SSS', 'YYYY Q', 'YYYY [X]'] },
+  );
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  for (const item of [book, copy])
+    assert.deepEqual(item.getWorksheet().getRow(1).values.slice(1), [
+      stamp + '.SS',
+      new Date(2024, 6, 10, 15, 24, 17, 123),
+      '2024 Q',
+      new Date(2024, 0, 1),
+    ]);
+});

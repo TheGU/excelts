@@ -10,7 +10,14 @@ const parser: Partial<Excel.FastCsvParserOptionsArgs> = {
 };
 const input: Partial<Excel.CsvReadOptions> = {
   sheetName: 'History',
-  dateFormats: ['DD MMM YYYY h:mm A', 'YYYY-MM-DD', 'MM-DD', 'HH:mm'],
+  dateFormats: [
+    'DD MMM YYYY h:mm A',
+    'YYYY-MM-DD',
+    'MM-DD',
+    'HH:mm',
+    'YYYY [Q]',
+    'YYYY-MM-DD HH:mm:ss.SSS',
+  ],
   parserOptions: parser,
 };
 const asText: Partial<Excel.CsvReadOptions> = {

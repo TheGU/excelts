@@ -110,6 +110,8 @@ The reader loads lazily, snapshots input and builds a detached sheet map. Workbo
 
 ## CSV input and output
 
+Keep the distinction between bracketed literals and unmatched characters when tokenizing CSV date formats. Import can then reject parser-only letters while export still prints them. The parser tracks whether it saw a date field, a bracketed literal or a recognized separator. This prevents an isolated unknown label from defaulting to the current date. A failed format leaves the original field available for later formats.
+
 ExcelJS checks printed weekdays but leaves their characters in its date parser while it searches for later words. The [CSV date parser](../src/csv/dates.ts) tracks the width of weekday labels and the run of separating punctuation and spaces in the remaining literals. Numeric fields do not add to that run. When a weekday still obscures a month name or a required PM marker, the format fails. This uses two counters without copying or rescanning a shrinking input string. The calendar check still rejects a mismatched weekday.
 
 Decode CSV bytes only after charging their original length against the input budget. The [CSV decoder](../src/csv/decode.ts) uses bounded blocks for ASCII and Latin-1 because TextDecoder gives these labels Windows-1252 semantics. Feed hex and Base64 blocks into the same record parser to enforce field limits on expanded text. Keep up to two pending bytes between Base64 blocks. Map UCS-2 and UTF-16LE spellings to a single streaming decoder. Flush it before accepting an already decoded string and at end of input so a truncated character cannot disappear. The record parser handles the initial byte order mark once across all chunks.

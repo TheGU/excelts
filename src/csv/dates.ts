@@ -43,14 +43,15 @@ function named(token: Token): token is keyof typeof names {
 const tokens = (Object.keys({ ...numeric, ...names, Z: 0, ZZ: 0 }) as Token[]).sort(
   (a, b) => b.length - a.length,
 );
-type Segment = { token: Token } | { literal: string };
+type Segment = { token: Token } | { literal: string; bracketed: boolean };
 
 function* segments(format: string): Generator<Segment> {
   for (let i = 0; i < format.length;) {
     if (format[i] === '[') {
       const end = format.indexOf(']', i + 1);
       if (end < 0) throw new RangeError('Unclosed CSV date literal');
-      yield { literal: format.slice(i + 1, end) };
+      // Empty brackets are visible in the formatted text.
+      yield { literal: format.slice(i + 1, end) || '[]', bracketed: true };
       i = end + 1;
       continue;
     }
@@ -58,7 +59,7 @@ function* segments(format: string): Generator<Segment> {
     if (token) {
       yield { token };
       i += token.length;
-    } else yield { literal: format[i++]! };
+    } else yield { literal: format[i++]!, bracketed: false };
   }
 }
 
@@ -125,8 +126,15 @@ function parse(text: string, format: string): Date | undefined {
   let period: number | undefined;
   let twelve = false;
   let repeated = false;
+  // A weekday or an unknown letter alone does not start the ExcelJS parser.
+  // Bracketed text and separators do, even when all date fields are omitted.
+  let recognized = false;
   for (const part of segments(format)) {
     if ('literal' in part) {
+      // These letters request fields on input but print as letters on
+      // output. Treating them as plain text would turn labels into dates.
+      if (!part.bracketed && /[SYQwLl]/.test(part.literal)) return;
+      recognized ||= part.bracketed || /[-_:/.,()\sz]/.test(part.literal);
       if (!text.startsWith(part.literal, position)) return;
       if (weekdayWidth) {
         for (const ch of part.literal) separators = /[-_:/,()\s]/.test(ch) ? separators + 1 : 0;
@@ -135,6 +143,7 @@ function parse(text: string, format: string): Date | undefined {
       continue;
     }
     const token = part.token;
+    recognized ||= !token.startsWith('d');
     if (token === 'Z' || token === 'ZZ') {
       const zone = text.slice(position, position + (token === 'Z' ? 6 : 5));
       const pattern =
@@ -181,7 +190,7 @@ function parse(text: string, format: string): Date | undefined {
       position += width;
     }
   }
-  if (position !== text.length) return;
+  if (!recognized || position !== text.length) return;
   let { hour = 0 } = fields;
   if (twelve && (hour < 1 || hour > 12)) return;
   if (period !== undefined) {

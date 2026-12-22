@@ -1102,6 +1102,19 @@
       weekdays.getCell('B1').value.getDate() !== 10
     )
       throw new Error('CSV weekday placement');
+    const literalDates = await dates.csv.read(
+      new Blob(['2024 Q,2024 X,2024-07-10 15:24:17.SS,2024-07-10 15:24:17.123']).stream(),
+      {
+        dateFormats: ['YYYY Q', 'YYYY [X]', 'YYYY-MM-DD HH:mm:ss.SS', 'YYYY-MM-DD HH:mm:ss.SSS'],
+      },
+    );
+    if (
+      literalDates.getCell('A1').value !== '2024 Q' ||
+      literalDates.getCell('B1').value.getFullYear() !== 2024 ||
+      literalDates.getCell('C1').value !== '2024-07-10 15:24:17.SS' ||
+      literalDates.getCell('D1').value.getMilliseconds() !== 123
+    )
+      throw new Error('CSV literal date tokens');
     const clocks = await dates.csv.read(new Blob(['13:14,09']).stream(), {
       dateFormats: ['HH:mm', 'DD'],
     });

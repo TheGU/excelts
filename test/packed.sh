@@ -868,6 +868,9 @@ assert.deepEqual(repeatedDates.getCell('B1').value, new Date(2024,6,10));
 const weekdays=await dates.csv.read((async function*(){ yield 'Wed 10 Jul 2024,"Wed, 10 Jul 2024"'; })(),{dateFormats:['ddd D MMM YYYY','ddd, D MMM YYYY']});
 assert.equal(weekdays.getCell('A1').value, 'Wed 10 Jul 2024');
 assert.deepEqual(weekdays.getCell('B1').value, new Date(2024,6,10));
+const literalDates=await dates.csv.read((async function*(){yield '2024 Q,2024 X,2024-07-10 15:24:17.SS,2024-07-10 15:24:17.123';})(),
+  {dateFormats:['YYYY Q','YYYY [X]','YYYY-MM-DD HH:mm:ss.SS','YYYY-MM-DD HH:mm:ss.SSS']});
+assert.deepEqual(literalDates.getRow(1).values.slice(1),['2024 Q',new Date(2024,0,1),'2024-07-10 15:24:17.SS',new Date(2024,6,10,15,24,17,123)]);
 const partialDates=await dates.csv.read((async function*(){ yield '13:14,09'; })(),{dateFormats:['HH:mm','DD']});
 const clock=partialDates.getCell('A1').value;
 assert.ok([today,new Date().toDateString()].includes(clock.toDateString()));
