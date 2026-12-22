@@ -225,3 +225,31 @@ test('raw picture relationships, rich strings, differential styles and cell comm
   assert.equal(record.rows[0].cells[4].type, T.RichText);
   assert.deepEqual(record.rows[0].cells[4].value, value);
 });
+
+test('reconciliation matches followers within reversed local formula bounds', () => {
+  const model = fixture();
+  const cells = model.worksheetHash['xl/worksheets/sheet8.xml'].rows[1].cells;
+  cells[3].ref = 'D2:C2';
+  new Workbook().xlsx.reconcile(model, {});
+  const row = model.worksheets[0].rows[0];
+  assert.equal(row.cells[2].ref, 'C2:D2');
+  assert.equal(row.cells[3].sharedFormula, 'C2');
+});
+
+test('reconciliation normalizes an array master without creating shared followers', () => {
+  const model = fixture();
+  const cells = model.worksheetHash['xl/worksheets/sheet8.xml'].rows[1].cells;
+  cells[3] = {
+    address: 'C2',
+    type: T.Formula,
+    shareType: 'array',
+    ref: 'D2:C2',
+    formula: 'A2:B2',
+    result: 1,
+  };
+  cells[4] = { address: 'D2', type: T.Number, value: 2 };
+  new Workbook().xlsx.reconcile(model, {});
+  const row = model.worksheets[0].rows[0];
+  assert.equal(row.cells[2].ref, 'C2:D2');
+  assert.equal(row.cells[3].value, 2);
+});

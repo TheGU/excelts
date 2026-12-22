@@ -452,12 +452,12 @@
     if (insertSheet.getCell('G3').value !== 'Third') throw new Error('Reassigned column header');
     const cellsBook = new ExcelTS.Workbook();
     const editable = cellsBook.addWorksheet('Cell styles');
-    editable.mergeCells('A4:B5');
+    editable.mergeCells('$B$5:$A$4');
     const styleFollower = editable.getCell('B5');
     styleFollower.value = 'Hello';
     styleFollower.style.font = { name: 'Arial', size: 12 };
     if (styleFollower.style !== editable.getCell('A4').style) throw new Error('Merged styles');
-    editable.unMergeCells('A4');
+    editable.unMergeCells(['B4', 'A5']);
     if (styleFollower.style.font !== undefined) throw new Error('Detached styles');
     const noted = editable.getCell('B1');
     noted.note = { texts: [{ text: 'Original' }] };
@@ -750,7 +750,7 @@
       'B1+1',
       (row, col) => (formulas.getCell(row - 1, col).result ?? 0) + 1,
     );
-    formulas.fillFormula('J2:K3', 'A1', [[1], [1, 1]], 'array');
+    formulas.fillFormula('K3:J2', 'A1', [[1], [1, 1]], 'array');
     const reloaded = await new ExcelTS.Workbook().xlsx.load(await expressions.xlsx.writeBuffer());
     const savedFormulas = reloaded.getWorksheet('Report');
     if (

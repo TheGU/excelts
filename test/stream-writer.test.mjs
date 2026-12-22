@@ -1805,3 +1805,16 @@ test('a streaming row splice shifts its merged title before the first commit', a
   assert.equal(copy.getCell('E3').value, 'Heading');
   assert.equal(copy.getCell('F3').value, 'last');
 });
+
+test('streaming merges write ordered local bounds for reversed endpoints', async () => {
+  const writer = Writer({});
+  const sheet = writer.addWorksheet('Data');
+  sheet.mergeCells([5, 3, 3, 1]);
+  sheet.getCell('C5').value = 'Title';
+  sheet.getRow(3).commit();
+  await writer.commit();
+  const copy = (await new Workbook().xlsx.load(writer.stream.read())).getWorksheet();
+  assert.deepEqual(copy.model.merges, ['A3:C5']);
+  assert.equal(copy.getCell('A3').value, 'Title');
+  assert.equal(copy.getCell('C5').master.address, 'A3');
+});

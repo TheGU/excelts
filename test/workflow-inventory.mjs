@@ -142,7 +142,7 @@ track(
 );
 track(
   'Handling Individual Cells|Merged Cells',
-  'formats compare-cell-examples.mjs consumers/cells.mts',
+  'formats compare-cell-examples.mjs compare-merge-corners.mjs consumers/cells.mts',
   'Whole styles share references. Replacing a merged cell style detaches that cell.',
 );
 track('cell.model', 'cell-model lifecycle runtime', 'Address overloads and mutable handles.');
@@ -318,12 +318,12 @@ track(
 );
 track(
   'Formula Value|Formula Type|Array Formula',
-  'compare-formula-examples.mjs compare-fill-callbacks.mjs compare-fill-matrices.mjs compare-formula-names.mjs compare-value-edits.mjs consumers/formulas.mts',
+  'compare-formula-examples.mjs compare-fill-callbacks.mjs compare-fill-matrices.mjs compare-formula-corners.mjs compare-formula-names.mjs compare-value-edits.mjs consumers/formulas.mts',
   'External link parts. No calculation engine.',
 );
 track(
   'Shared Formula',
-  'compare-formula-examples.mjs compare-fill-callbacks.mjs compare-fill-matrices.mjs compare-formula-names.mjs compare-value-edits.mjs consumers/formulas.mts',
+  'compare-formula-examples.mjs compare-fill-callbacks.mjs compare-fill-matrices.mjs compare-formula-corners.mjs compare-formula-names.mjs compare-value-edits.mjs consumers/formulas.mts',
   'ExcelJS can shift names and header text and leave whole axes fixed.',
 );
 track(

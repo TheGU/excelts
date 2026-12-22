@@ -59,12 +59,34 @@ export class Range implements Location {
     return this.range;
   }
 
+  static fromCorners(top: number, left: number, bottom: number, right: number): Range {
+    if (![top, left, bottom, right].every(Number.isInteger))
+      throw new RangeError('Expected numeric coordinates');
+    return new Range(
+      Math.min(top, bottom),
+      Math.min(left, right),
+      Math.max(top, bottom),
+      Math.max(left, right),
+    );
+  }
+
   static parse(input: string): Range {
+    return Range.#parseLocal(input, false);
+  }
+
+  // ExcelJS writes the supplied corner order into formula group references.
+  static formulaRange(input: string): Range {
+    return Range.#parseLocal(input, true);
+  }
+
+  static #parseLocal(input: string, normalize: boolean): Range {
     const parts = input.split(':');
     if (parts.length < 1 || parts.length > 2) throw new RangeError('Invalid range address');
     const first = parseAddress(parts[0]!);
     const last = parseAddress(parts[1] ?? parts[0]!);
-    return new Range(first.row, first.col, last.row, last.col);
+    return normalize
+      ? Range.fromCorners(first.row, first.col, last.row, last.col)
+      : new Range(first.row, first.col, last.row, last.col);
   }
 
   contains(address: string): boolean;
@@ -148,24 +170,3 @@ type Corners = [topLeft: string, bottomRight: string, sheetName?: string];
 type Bounds = [top: number, left: number, bottom: number, right: number, sheetName?: string];
 export type RangeArguments =
   [] | [string | Location | Readonly<Corners> | Readonly<Bounds>] | Corners | Bounds;
-
-/** Sheet methods already have an owner. The optional sheet name is descriptive. */
-export function rangeFromArgs(args: RangeArguments): Range {
-  const values = Array.isArray(args[0]) ? args[0] : args;
-  if (!values.length) return Range.parse('A1');
-  const [first, second, third, fourth] = values;
-  if (typeof first === 'string') {
-    if (values.length === 1) return Range.parse(first);
-    if (typeof second === 'string' && values.length <= 3) return Range.parse(first + ':' + second);
-  }
-  if (
-    typeof first === 'number' &&
-    typeof second === 'number' &&
-    typeof third === 'number' &&
-    typeof fourth === 'number'
-  )
-    return new Range(first, second, third, fourth);
-  if (first && typeof first === 'object' && 'top' in first && values.length === 1)
-    return new Range(first.top, first.left, first.bottom, first.right);
-  throw new RangeError('Invalid range arguments');
-}

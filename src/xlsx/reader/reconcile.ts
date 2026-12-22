@@ -69,11 +69,13 @@ function bindValue(cell: Cell, model: XlsxReconcileModel, masters: Map<string, M
     if (cell.type === ValueType.Formula && typeof cell.result === 'number')
       cell.result = fromSerial(cell.result, date1904);
   }
-  if (cell.type === ValueType.Formula && cell.shareType === 'shared') {
+  if (cell.type !== ValueType.Formula) return;
+  const range = cell.ref && cell.shareType ? Range.formulaRange(cell.ref) : undefined;
+  if (range) cell.ref = range.range;
+  if (cell.shareType === 'shared') {
     if (cell.si === undefined) invalid();
     const id = String(cell.si);
-    if (cell.ref) {
-      const range = Range.parse(cell.ref);
+    if (range) {
       if (masters.has(id) || !cell.formula || !range.contains(cell.address)) invalid();
       masters.set(id, { address: cell.address, range });
     } else {

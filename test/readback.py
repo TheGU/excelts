@@ -306,7 +306,7 @@ with TemporaryDirectory() as directory:
             heights.spliceRows(4,2,['replacement']);
             const dependent=windows.addWorksheet('Dependent');
             dependent.fillFormula('B2:B5','B1+1',(row,col)=>(dependent.getCell(row-1,col).result??0)+1);
-            dependent.fillFormula('E2:F3','D1+1',[[1],[3,4]]);
+            dependent.fillFormula('F3:E2','D1+1',[[1],[3,4]]);
             const headed=windows.addWorksheet('Live headers');
             const headerLines=['Original','Second'];
             headed.columns=[{header:headerLines},{header:headerLines}];
@@ -501,6 +501,11 @@ with TemporaryDirectory() as directory:
             net.spliceRows(1,3,['first']);
             net.spliceRows(1,1,['new'],['second']);
             net.getCell('D4').value = 'Revised';
+            const corners = mergeBook.addWorksheet('Corners');
+            corners.mergeCells("'Other'!$C$5:$A$3");
+            corners.getCell('C5').value = 'Top left';
+            corners.mergeCellsWithoutStyle([10,2,8,4]);
+            corners.getCell('D10').value = 'Crossed';
             const horizontal = mergeBook.addWorksheet('Horizontal');
             horizontal.getCell('D3').value = 'Title';
             horizontal.getCell('D3').font = {bold:true};
@@ -1065,6 +1070,9 @@ with TemporaryDirectory() as directory:
     assert str(shifted.merged_cells) == 'B4:C5'
     assert shifted['B4'].value == 'edited' and shifted['B4'].font.bold
     assert (shifted['B2'].value, shifted['B3'].value) == ('first', 'second')
+    corners = copies['Corners']
+    assert {str(area) for area in corners.merged_cells.ranges} == {'A3:C5', 'B8:D10'}
+    assert corners['A3'].value == 'Top left' and corners['B8'].value == 'Crossed'
     horizontal = copies['Horizontal']
     assert str(horizontal.merged_cells) == 'C3:E3'
     assert horizontal['C3'].value == 'Title' and horizontal['C3'].font.bold

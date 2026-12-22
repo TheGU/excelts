@@ -21,17 +21,6 @@ function point(value: string) {
   return { ...parseAddress(value.slice(bang + 1)), sheetName: checkedSheetName(name) };
 }
 
-function bounds(top: number, left: number, bottom: number, right: number): Rectangle {
-  if (![top, left, bottom, right].every(Number.isInteger))
-    throw new RangeError('Expected numeric coordinates');
-  return new Rectangle(
-    Math.min(top, bottom),
-    Math.min(left, right),
-    Math.max(top, bottom),
-    Math.max(left, right),
-  );
-}
-
 function decode(args: Input): { rect: Rectangle | undefined; name: string | undefined } {
   const values = Array.isArray(args[0]) ? args[0] : args;
   if (values.length > 5 || (Array.isArray(args[0]) && args.length > 1))
@@ -44,7 +33,10 @@ function decode(args: Input): { rect: Rectangle | undefined; name: string | unde
     typeof c === 'number' &&
     typeof d === 'number'
   )
-    return { rect: bounds(a, b, c, d), name: e === undefined ? undefined : checkedSheetName(e) };
+    return {
+      rect: Rectangle.fromCorners(a, b, c, d),
+      name: e === undefined ? undefined : checkedSheetName(e),
+    };
   if (typeof a === 'string') {
     if (values.length > 3 || a.length > 160 || (c !== undefined && typeof c !== 'string'))
       throw new RangeError('Invalid range arguments');
@@ -65,18 +57,27 @@ function decode(args: Input): { rect: Rectangle | undefined; name: string | unde
     )
       throw new RangeError('Conflicting worksheet names');
     return {
-      rect: bounds(first.row, first.col, last.row, last.col),
+      rect: Rectangle.fromCorners(first.row, first.col, last.row, last.col),
       name: name === undefined ? undefined : checkedSheetName(name),
     };
   }
   if (a && typeof a === 'object' && 'top' in a && values.length === 1) {
     const { top, left, bottom, right, sheetName } = a as Qualified;
     return {
-      rect: bounds(top, left, bottom, right),
+      rect: Rectangle.fromCorners(top, left, bottom, right),
       name: sheetName === undefined ? undefined : checkedSheetName(sheetName),
     };
   }
   throw new RangeError('Invalid range arguments');
+}
+
+/** @internal Normalize user-supplied corners without redirecting to another sheet.
+ * Explicit location records and persisted ranges already describe ordered bounds. */
+export function mergeRange(args: RangeArguments): Rectangle {
+  const [first] = args;
+  if (first && typeof first === 'object' && 'top' in first && args.length === 1)
+    return new Rectangle(first.top, first.left, first.bottom, first.right);
+  return decode(args).rect ?? origin;
 }
 
 interface Extent {

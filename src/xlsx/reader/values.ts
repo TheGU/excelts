@@ -125,7 +125,7 @@ export function readValue(
     if (master) invalid();
   } else if (si !== undefined) invalid();
   if (!ref) invalid();
-  const range = Range.parse(ref);
+  const range = Range.formulaRange(ref);
   if (range.tl !== address) invalid();
   if (t === 'shared') shared.set(Number(si), range);
   return { formula: text, shareType: t, ref: range.range, ...cache };

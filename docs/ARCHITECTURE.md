@@ -94,6 +94,10 @@ When a change affects multiple modules or the public contract, add a short dated
 
 ## Editable dimensions and stored rectangles
 
+Public merge methods share the editable range decoder for corner strings and numeric pairs. The receiver owns the merge, so discard the optional sheet qualifier after validation. Keep explicit location records ordered. Parse model and XLSX merge references with the strict local rectangle parser before applying them. Changes to the interactive API should preserve stored input validation.
+
+ExcelJS writes the caller’s corner order into shared and array formula references. Normalize these specific local references on input, including during document and stream reads. Reject sheet qualifiers. The XML reader still checks the master against the top-left position and each shared follower against the resulting bounds. Keep the ordered rectangle parser for other stored ranges.
+
 Each editable extent owns its current immutable rectangle and optional sheet name. Create the live model only on demand. Validated edits replace the rectangle within that extent. Decoding or assigning a model starts a new extent so retained views cannot edit the replacement. A worksheet computes a new extent from its grid on each access. A streaming reader expands a single extent as it parses rows.
 
 Worksheet dimensions count the blank followers of a merge even when the corresponding cells are unallocated. An unused master alone contributes no position. On export, the XML dimension includes the entire merged rectangle. A single-row or single-column range can therefore extend the XML dimension by one position at its start.

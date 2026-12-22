@@ -11,6 +11,7 @@ import type { DataValidation } from './validation.js';
 import { conditionalGroup } from './conditional-formatting.js';
 import { protectionSettings, type SheetProtection } from './protection.js';
 import { checkColumn, checkRow, parseAddress } from './address.js';
+import { Range } from './range.js';
 import { ValueType } from './enums.js';
 import {
   captureImageRange,
@@ -152,7 +153,8 @@ function restoreRows(sheet: Worksheet, model: WorksheetModel) {
     });
     sheet.getRow(row.number).model = { ...row, cells };
   }
-  for (const ref of model.merges ?? model.mergeCells ?? []) sheet.mergeCellsWithoutStyle(ref);
+  for (const ref of model.merges ?? model.mergeCells ?? [])
+    sheet.mergeCellsWithoutStyle(Range.parse(ref));
   for (const { address, master, independent } of direct) {
     const cell = sheet.findCell(address),
       anchor = sheet.findCell(master);

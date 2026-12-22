@@ -37,7 +37,7 @@ const flatFillWorksheet: Excel.Worksheet = workbook.addWorksheet('Flat fill');
 flatFillWorksheet.getCell('A1').value = 1;
 flatFillWorksheet.fillFormula('A2:A10', 'A1+1', [2, 3, 4, 5, 6, 7, 8, 9, 10]);
 
-flatFillWorksheet.fillFormula('B2:C3', 'A1+1', [[1], []]);
+flatFillWorksheet.fillFormula('C3:B2', 'A1+1', [[1], []]);
 
 // Callback fillFormula example.
 const callbackWorksheet: Excel.Worksheet = workbook.addWorksheet('Callback fill');

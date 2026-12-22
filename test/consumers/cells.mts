@@ -41,3 +41,13 @@ const mergedByCells: Excel.Worksheet = workbook.addWorksheet('Merged by cells');
 mergedByCells.mergeCells('K10', 'M12');
 const mergedByIndexes: Excel.Worksheet = workbook.addWorksheet('Merged by indexes');
 mergedByIndexes.mergeCells(10, 11, 12, 13);
+
+const cornerSheet = workbook.addWorksheet('Corners');
+const corners: [string, string] = ['C5', 'A3'];
+const coordinates: [number, number, number, number, string] = [5, 3, 3, 1, 'Corners'];
+cornerSheet.mergeCells(corners);
+cornerSheet.unMergeCells(coordinates);
+cornerSheet.mergeCellsWithoutStyle([5, 3, 3, 1]);
+cornerSheet.unMergeCells('C5:A3');
+cornerSheet.mergeCells(['C3', 'A5', 'Corners']);
+cornerSheet.unMergeCells(5, 3, 3, 1, 'Corners');

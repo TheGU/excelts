@@ -293,3 +293,61 @@ test('a callback cannot redirect a fill through a new merge to an unrelated titl
   assert.equal(sheet.findRow(2), undefined);
   assert.equal(sheet.getCell('B3').master, sheet.getCell('A3'));
 });
+
+test('reversed local fill corners normalize before visiting cells and writing formula groups', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Data');
+  const calls = [];
+  sheet.fillFormula('$C$5:$A$3', 'B2+1', (row, col) => {
+    calls.push([row, col]);
+    return calls.length;
+  });
+  assert.deepEqual(
+    calls,
+    [3, 4, 5].flatMap((r) => [1, 2, 3].map((c) => [r, c])),
+  );
+  sheet.fillFormula(
+    'F3:D5',
+    'A1:C3',
+    [
+      [1, 2, 3],
+      [4, 5, 6],
+      [7, 8, 9],
+    ],
+    'array',
+  );
+  sheet.getCell('G3').value = { formula: '1', shareType: 'shared', ref: 'H4:G3', result: 1 };
+  sheet.getCell('H4').value = { sharedFormula: 'G3', result: 2 };
+  const copy = (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
+  for (const s of [sheet, copy]) {
+    assert.equal(s.getCell('A3').value.ref, 'A3:C5');
+    assert.equal(s.getCell('C5').formula, 'D4+1');
+    assert.equal(s.getCell('C5').result, 9);
+    assert.equal(s.getCell('D3').value.ref, 'D3:F5');
+    assert.equal(s.getCell('F5').value, 9);
+    assert.equal(s.getCell('G3').value.ref, 'G3:H4');
+  }
+  for (const ref of ['Data!B3:A3', 'B3:A3:C2', 'XFE1:A1', 'B1048577:A1'])
+    assert.throws(() => sheet.fillFormula(ref, '1'), RangeError);
+  sheet.mergeCells('A8:C8');
+  assert.throws(() => sheet.fillFormula('D9:B7', '1'), /merge/i);
+});
+
+test('reversed XML formula groups still require a top-left master and contained followers', async () => {
+  const book = new Workbook();
+  const s = book.addWorksheet('Data');
+  s.fillFormula('B2:C3', 'A1+1', [1, 2, 3, 4]);
+  const files = unzipSync(await book.xlsx.writeBuffer());
+  const path = 'xl/worksheets/sheet1.xml';
+  const xml = strFromU8(files[path]);
+  const edit = (ref) => {
+    files[path] = strToU8(xml.replace(/(<f [^>]*ref=")B2:C3"/, '$1' + ref + '"'));
+    return zipSync(files);
+  };
+  for (const bad of ['C3:A1', 'C2:B2', 'Data!C3:B2', 'C3:XFE2'])
+    await assert.rejects(book.xlsx.load(edit(bad)));
+  assert.equal(book.getWorksheet(), s);
+  const copied = await new Workbook().xlsx.load(edit('C3:B2'));
+  assert.equal(copied.getWorksheet().getCell('B2').value.ref, 'B2:C3');
+  assert.equal(copied.getWorksheet().getCell('C3').result, 4);
+});

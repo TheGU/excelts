@@ -8,7 +8,7 @@ import {
   checkTableNames,
   type WorksheetModel,
 } from './worksheet-model.js';
-import { Range as Dimensions } from './dimensions.js';
+import { Range as Dimensions, mergeRange } from './dimensions.js';
 import { checkedSheetName } from './sheet-name.js';
 import { placement, type ImageRange, type ImagePosition, type ImagePlacement } from './image.js';
 import { Table, type TableProperties } from './table.js';
@@ -39,7 +39,6 @@ import {
   firstFollower,
   followerCoverage,
   Range,
-  rangeFromArgs,
   type RangeArguments,
   type Location,
 } from './range.js';
@@ -503,7 +502,7 @@ export class Worksheet {
   ): void {
     const range =
       typeof target === 'string'
-        ? Range.parse(target)
+        ? Range.formulaRange(target)
         : new Range(target.top, target.left, target.bottom, target.right);
     for (const merge of this.#merges.keys())
       if (merge.intersects(range)) throw new Error('Unmerge cells before filling formulas');
@@ -598,11 +597,11 @@ export class Worksheet {
   }
 
   mergeCells(...args: RangeArguments): void {
-    this.#merge(rangeFromArgs(args), true);
+    this.#merge(mergeRange(args), true);
   }
 
   mergeCellsWithoutStyle(...args: RangeArguments): void {
-    this.#merge(rangeFromArgs(args), false);
+    this.#merge(mergeRange(args), false);
   }
 
   #merge(range: Range, shareStyle: boolean): void {
@@ -629,7 +628,7 @@ export class Worksheet {
   }
 
   unMergeCells(...args: RangeArguments): void {
-    const target = rangeFromArgs(args);
+    const target = mergeRange(args);
     for (const range of this.#merges.keys()) {
       if (!range.intersects(target)) continue;
       for (const cell of this.#existingCells(range)) cell.setAnchor(undefined);

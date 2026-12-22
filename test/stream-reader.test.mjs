@@ -413,3 +413,18 @@ test('cached rich strings share cell edits across rows without changing the read
   }
   assert.equal(reader.sharedStrings[0].richText[0].text, 'Start');
 });
+
+test('stream reader resolves reversed formula references before releasing the master', async () => {
+  const book = new Workbook();
+  book.addWorksheet('Data').fillFormula('B2:B4', 'A2*2', [2, 4, 6]);
+  const files = unzipSync(await book.xlsx.writeBuffer());
+  const path = 'xl/worksheets/sheet1.xml';
+  files[path] = strToU8(
+    new TextDecoder().decode(files[path]).replace(/(<f [^>]*ref=")B2:B4"/, '$1B4:B2"'),
+  );
+  const rows = [];
+  for await (const tab of open(zipSync(files))) for await (const row of tab) rows.push(row);
+  assert.equal(rows[0].getCell(2).value.ref, 'B2:B4');
+  assert.equal(rows[2].getCell(2).formula, 'A4*2');
+  assert.equal(rows[2].getCell(2).result, 6);
+});

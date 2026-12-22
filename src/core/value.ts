@@ -187,7 +187,7 @@ function storeValue(value: CellValue, assigned: boolean): StoredCellValue {
       return Object.freeze({ formula, ...metadata });
     if ((shareType !== 'shared' && shareType !== 'array') || !ref)
       throw new RangeError('A shared or array formula requires a range');
-    return Object.freeze({ formula, shareType, ref: Range.parse(ref).range, ...metadata });
+    return Object.freeze({ formula, shareType, ref: Range.formulaRange(ref).range, ...metadata });
   }
   if ('hyperlink' in value && Object.hasOwn(value, 'hyperlink') && !('formula' in value)) {
     const { text, hyperlink, tooltip } = value;
