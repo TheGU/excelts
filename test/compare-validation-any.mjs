@@ -26,6 +26,8 @@ function create(Writer, streaming, removal = false) {
     sheet.getCell('A1').dataValidation = { prompt: 'Implicit any prompt', promptTitle: 'Hint' };
     sheet.getCell('C2').dataValidation = { type: 'any' };
     sheet.getCell('E4').dataValidation = { prompt: 'Prompt only' };
+    sheet.getCell('G6').dataValidation = { type: 'any', prompt: 'Explicit hint', formulae: [] };
+    sheet.getCell('I8').dataValidation = { formulae: [], prompt: 'Empty formula prompt' };
   }
   return { book, sheet, streaming };
 }
@@ -43,8 +45,8 @@ function inspectXml(bytes, removal = false) {
   const records = [
     ...xml.matchAll(/<dataValidation\b([^>]*?)(?:\/>|>([\s\S]*?)<\/dataValidation>)/g),
   ];
-  assert.equal(records.length, removal ? 2 : 3);
-  for (const address of removal ? ['C2'] : ['A1', 'C2', 'E4']) {
+  assert.equal(records.length, removal ? 2 : 5);
+  for (const address of removal ? ['C2'] : ['A1', 'C2', 'E4', 'G6', 'I8']) {
     const record = records.find(([, attrs]) => attrs.includes(`sqref="${address}"`));
     assert.ok(record, address);
     assert.doesNotMatch(record[1], /\btype=/);
@@ -65,6 +67,11 @@ function check(sheet, removal = false) {
   });
   assert.deepEqual(sheet.getCell('C2').dataValidation, { type: 'any' });
   assert.deepEqual(sheet.getCell('E4').dataValidation, { type: 'any', prompt: 'Prompt only' });
+  assert.deepEqual(sheet.getCell('G6').dataValidation, { type: 'any', prompt: 'Explicit hint' });
+  assert.deepEqual(sheet.getCell('I8').dataValidation, {
+    type: 'any',
+    prompt: 'Empty formula prompt',
+  });
 }
 
 let transfers = 0;

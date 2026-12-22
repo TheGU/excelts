@@ -80,6 +80,9 @@ test('absent type does not excuse unexpected formulas, children or malformed rul
     [],
     'bad',
     { type: 'any', formulae: [5] },
+    { type: 'any', formulae: { length: 0 } },
+    { type: 'any', formulae: [], operator: 'between' },
+    { type: 'whole', formulae: [] },
     { type: 'any', operator: 'equal' },
     { type: 'list' },
   ]) {
@@ -88,4 +91,36 @@ test('absent type does not excuse unexpected formulas, children or malformed rul
     });
     assert.equal(cell.dataValidation.prompt, 'Help');
   }
+});
+
+test('empty formula arrays preserve live prompts and snapshots but disappear after XLSX reload', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Hints');
+  const input = { type: 'any', formulae: [], prompt: 'Before' };
+  sheet.getCell('D2').dataValidation = input;
+  assert.equal(sheet.dataValidations.find('D2'), input);
+  const frozen = Object.freeze({ prompt: 'Implicit', formulae: Object.freeze([]) });
+  const added = sheet.dataValidations.add('E2', frozen);
+  assert.deepEqual(added, { type: 'any', prompt: 'Implicit', formulae: [] });
+  assert.notEqual(added.formulae, frozen.formulae);
+  const model = book.model;
+  input.prompt = 'After';
+  input.formulae.push('invalid');
+  assert.throws(() => book.model, /Unrestricted validation/);
+  await assert.rejects(book.xlsx.writeBuffer(), /Unrestricted validation/);
+  input.formulae.pop();
+  const restored = new Workbook();
+  restored.model = model;
+  const captured = restored.getWorksheet().getCell('D2').dataValidation;
+  assert.deepEqual(captured, { type: 'any', formulae: [], prompt: 'Before' });
+  assert.notEqual(captured.formulae, input.formulae);
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.deepEqual(copy.getWorksheet().getCell('D2').dataValidation, {
+    type: 'any',
+    prompt: 'After',
+  });
+  assert.deepEqual(copy.getWorksheet().getCell('E2').dataValidation, {
+    type: 'any',
+    prompt: 'Implicit',
+  });
 });

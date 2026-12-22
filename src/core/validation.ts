@@ -32,13 +32,13 @@ interface FormulaValidation extends ValidationOptions {
 }
 interface UnrestrictedValidation extends ValidationOptions {
   type: 'any';
-  formulae?: never;
+  formulae?: [];
   operator?: never;
 }
 export type DataValidation = FormulaValidation | UnrestrictedValidation;
 export type DataValidationInput =
   | (Omit<FormulaValidation, 'formulae'> & { formulae: readonly ValidationFormula[] })
-  | (Omit<UnrestrictedValidation, 'type'> & { type?: 'any' });
+  | (ValidationOptions & { type?: 'any'; formulae?: readonly []; operator?: never });
 
 export const validationFlags = ['allowBlank', 'showErrorMessage', 'showInputMessage'] as const;
 export const validationText = [
@@ -55,9 +55,12 @@ function prepareRule(rule: DataValidationInput, mode: 'live' | 'snapshot'): Data
   const { type, operator, formulae } = rule;
   let result: DataValidation;
   if (type === 'any' || type === undefined) {
-    if (formulae !== undefined || operator !== undefined)
+    if (
+      operator !== undefined ||
+      (formulae !== undefined && (!Array.isArray(formulae) || formulae.length !== 0))
+    )
       throw new RangeError('Unrestricted validation cannot have a formula or operator');
-    result = { type: 'any' };
+    result = formulae === undefined ? { type: 'any' } : { type: 'any', formulae: [] };
   } else {
     if (!kinds.includes(type) || (operator !== undefined && !operators.includes(operator)))
       throw new RangeError('Invalid validation type or operator');

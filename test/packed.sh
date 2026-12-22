@@ -109,7 +109,7 @@ const liveValidation=zipped.dataValidations.add('B2',{type:'whole',operator:'gre
 assert.equal(zipped.dataValidations.find('B2'),liveValidation);
 liveValidation.formulae[0]=3;
 const zipValidationMap=zipped.dataValidations.model;
-zipValidationMap.D4={type:'any',showInputMessage:true,prompt:'Try <anything>'};
+zipValidationMap.D4={type:'any',formulae:[],showInputMessage:true,prompt:'Try <anything>'};
 zipValidationMap.E5=liveValidation;
 zipped.dataValidations.remove('E5');
 assert.ok(Object.hasOwn(zipValidationMap,'E5'));

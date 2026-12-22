@@ -222,6 +222,10 @@ const addedRule = grid.dataValidations.add('E1', readonlyRule);
 if (addedRule.type !== 'any') addedRule.formulae[1] = 7;
 grid.getCell('D2').dataValidation = { type: 'any', prompt: 'Enter a name' };
 grid.getCell('D3').dataValidation = { showInputMessage: true, prompt: 'Prompt only' };
+grid.getCell('D6').dataValidation = { type: 'any', formulae: [], prompt: 'Name' };
+grid.dataValidations.add('D7', { formulae: [] as const, prompt: 'Address' });
+// @ts-expect-error A prompt without a type cannot supply formula values.
+grid.getCell('D8').dataValidation = { formulae: [1], prompt: 'Address' };
 // @ts-expect-error Unrestricted validation has no formula.
 grid.getCell('D4').dataValidation = { type: 'any', formulae: [1] };
 // @ts-expect-error Whole-number validation still requires formulae.

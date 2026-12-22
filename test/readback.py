@@ -1002,7 +1002,7 @@ with TemporaryDirectory() as directory:
               throw new Error('Expected an unrestricted validation');
             hint.prompt = 'Any <value>';
             const validationMap = sheet.dataValidations.model;
-            validationMap.G4 = {type:'any'};
+            validationMap.G4 = {type:'any',formulae:[],prompt:'Optional'};
             validationMap.H4 = {type:'whole',operator:'greaterThan',formulae:[5]};
             sheet.dataValidations.remove('H4');
             validationMap.I4 = {type:'any'};
@@ -1915,6 +1915,7 @@ with TemporaryDirectory() as directory:
     assert validations["D5:D10"].formula1 == '"Yes,No"'
     assert validations["D5:D10"].prompt == "Select one"
     assert validations["E4"].formula2 == "9" and validations["E4"].prompt == "Up to nine"
+    assert validations["G4"].prompt == "Optional"
     assert "I4" not in validations
     for ref in ["F5:F10", "G4", "H4"]:
         hint = validations[ref]
