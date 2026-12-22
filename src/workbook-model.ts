@@ -5,6 +5,7 @@ import { Worksheet } from './core/worksheet.js';
 import {
   applyWorksheetModel,
   checkTableNames,
+  worksheetModel,
   type WorksheetModel,
 } from './core/worksheet-model.js';
 import { captureImage, type WorkbookImage } from './core/image.js';
@@ -67,7 +68,8 @@ export function workbookModel(
   images: WorkbookImage[],
   details: ModelDetails,
 ): WorkbookModel {
-  const worksheets = book.worksheets.map((sheet) => sheet.model);
+  const tableNames = new Set<string>();
+  const worksheets = book.worksheets.map((sheet) => worksheetModel(sheet, tableNames));
   return {
     ...metadata(book),
     ...documentAuthors(book),

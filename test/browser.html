@@ -185,6 +185,7 @@
     itemHandle.style = { font: { bold: true } };
     itemsTable.commit();
     sheet.getCell('E2').value = 'Pencil';
+    itemsTable.displayNamename = 'ItemsLabel';
     itemHandle.filterButton = true;
     itemsTable.showRowStripes = true;
     itemsTable.commit();
@@ -333,6 +334,7 @@
     if (loaded.getCell('E3').value !== 'Total') throw new Error('Table total label');
     if (
       loaded.getTable('Items').rows[0][0] !== 'Pencil' ||
+      loaded.getTable('Items').displayName !== 'ItemsLabel' ||
       !loaded.getTable('Items').getColumn(0).filterButton ||
       !loaded.getTable('Items').showFirstColumn ||
       !loaded.getTable('Items').showRowStripes

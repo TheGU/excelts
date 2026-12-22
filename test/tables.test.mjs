@@ -999,3 +999,103 @@ test('invalid live filter buttons fail capture and commit without changing the g
   assert.equal(sheet.getCell('C3').value, 42);
   assert.equal(table.metadata.columns[1].filterButton, false);
 });
+
+test('display names are live before commit without rewriting edited cells on commit', async () => {
+  const seed = new Workbook();
+  seed.addWorksheet().addTable(sales());
+  for (const book of [seed, await new Workbook().xlsx.load(await seed.xlsx.writeBuffer())]) {
+    const sheet = book.getWorksheet();
+    const table = sheet.getTable('Sales');
+    const cell = sheet.getCell('C3');
+    cell.value = 42;
+    sheet.getCell('C5').value = { formula: 'C3*2', result: 84 };
+    for (const [setter, label] of [
+      ['displayName', 'North'],
+      ['displayNamename', 'South'],
+    ]) {
+      table[setter] = label;
+      assert.equal(table.displayName, label);
+      assert.equal(sheet.model.tables[0].displayName, label);
+      const model = book.model;
+      assert.equal(model.worksheets[0].tables[0].displayName, label);
+      const restored = new Workbook();
+      restored.model = model;
+      assert.equal(restored.getWorksheet().getTable('Sales').displayName, label);
+      assert.equal(restored.getWorksheet().getCell('C3').value, 42);
+      table.commit();
+      assert.equal(table.metadata.displayName, label);
+      assert.equal(sheet.tables.Sales, table);
+      assert.equal(cell.value, 42);
+      assert.deepEqual(sheet.getCell('C5').value, { formula: 'C3*2', result: 84 });
+    }
+    table.cacheState();
+    table.displayName = 'West';
+    table.commit();
+    assert.equal(cell.value, 4);
+    assert.equal(sheet.getCell('C5').formula, 'SUBTOTAL(109,Sales[Qty])');
+  }
+});
+
+test('display edits keep pending layout and structural name changes behind commit', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  const table = sheet.addTable(sales());
+  sheet.getCell('C3').value = 42;
+  table.ref = 'F2';
+  table.displayName = 'Report';
+  const captured = book.model.worksheets[0].tables[0];
+  assert.equal(captured.ref, 'B2');
+  assert.equal(captured.displayName, 'Report');
+  table.name = 'Moved';
+  table.displayName = 'Revised';
+  const old = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.equal(old.getWorksheet().getTable('Sales').displayName, 'Sales');
+  assert.equal(old.getWorksheet().getCell('C3').value, 42);
+  table.commit();
+  assert.equal(sheet.getCell('C3').value, null);
+  assert.equal(sheet.getCell('G5').formula, 'SUBTOTAL(109,Moved[Qty])');
+  const next = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.equal(next.getWorksheet().getTable('Moved').displayName, 'Revised');
+});
+
+test('display names are validated once per capture and conflicts reject the entire export', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  const first = sheet.addTable(sales());
+  const second = book.addWorksheet().addTable({ ...sales(), name: 'Other' });
+  const third = sheet.addTable({ ...sales(), name: 'Third', ref: 'F2' });
+  sheet.getCell('C3').value = 42;
+  for (const [label, expected] of [
+    ['A1', /cell address/],
+    ['bad label', /Invalid table name/],
+    ['oThEr', /Duplicate table name/],
+  ]) {
+    first.displayName = label;
+    assert.throws(() => book.model, expected);
+    await assert.rejects(book.xlsx.writeBuffer(), expected);
+    assert.throws(() => first.commit(), expected);
+    assert.equal(first.metadata.displayName, 'Sales');
+    assert.equal(sheet.getCell('C3').value, 42);
+  }
+  first.displayName = 'Label';
+  third.displayName = 'LABEL';
+  assert.throws(() => sheet.model, /Duplicate table name/);
+  third.displayName = 'Third';
+  second.displayName = 'label';
+  assert.throws(() => book.model, /Duplicate table name/);
+  await assert.rejects(book.xlsx.writeBuffer(), /Duplicate table name/);
+  second.displayName = 'Other';
+  let reads = 0;
+  Object.defineProperty(first.model, 'displayName', {
+    get() {
+      reads++;
+      return 'Label';
+    },
+  });
+  assert.equal(book.model.worksheets[0].tables[0].displayName, 'Label');
+  assert.equal(reads, 1);
+  const loaded = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.equal(reads, 2);
+  assert.equal(loaded.getWorksheet().getTable('Sales').displayName, 'Label');
+  assert.equal(loaded.getWorksheet().getCell('C3').value, 42);
+});

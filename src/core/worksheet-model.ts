@@ -4,7 +4,7 @@ import { pageSetupModel, rowBreak, type PageSetup, type RowBreak } from './page-
 import type { AutoFilter } from './filter.js';
 import { captureHeaderFooter, type HeaderFooter } from './header-footer.js';
 import { normalizeViews, type WorksheetView } from './views.js';
-import type { TableProperties } from './table.js';
+import { registerTableNames, type TableProperties } from './table.js';
 import type { ColumnDefinition } from './column.js';
 import { type RowModel, styleModel } from './cell-model.js';
 import type { DataValidation } from './validation.js';
@@ -51,7 +51,7 @@ export interface WorksheetModel {
   sheetProtection: SheetProtection | null;
 }
 
-export function worksheetModel(sheet: Worksheet): WorksheetModel {
+export function worksheetModel(sheet: Worksheet, usedNames = new Set<string>()): WorksheetModel {
   const media: SheetMedia[] = Array.from(sheet.mediaEntries(), (entry) => {
     sheet.workbook.checkImage(entry.imageId);
     if (entry.type === 'background') return { type: entry.type, imageId: entry.imageId };
@@ -83,7 +83,7 @@ export function worksheetModel(sheet: Worksheet): WorksheetModel {
       min: c.number,
       max: c.number,
     })),
-    tables: sheet.getTables().map((table) => table.captureModel()),
+    tables: sheet.getTables().map((table) => table.captureModel(usedNames)),
     dataValidations: sheet.dataValidations.model,
     conditionalFormattings: [...sheet.conditionalFormattings],
     sheetProtection: sheet.sheetProtection,
@@ -222,13 +222,6 @@ export function applyWorksheetModel(
 export function checkTableNames(sheets: Iterable<Worksheet>): void {
   const used = new Set<string>();
   for (const sheet of sheets)
-    for (const table of sheet.getTables()) {
-      for (const key of new Set([
-        table.metadata.name.toLowerCase(),
-        table.metadata.displayName.toLowerCase(),
-      ])) {
-        if (used.has(key)) throw new RangeError('Duplicate table name');
-        used.add(key);
-      }
-    }
+    for (const { metadata } of sheet.getTables())
+      registerTableNames(used, metadata.name, metadata.displayName);
 }

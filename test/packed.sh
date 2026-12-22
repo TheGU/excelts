@@ -498,6 +498,7 @@ salesTable.commit();
 assert.equal(salesAppearance.showFirstColumn,true);
 salesAppearance.showLastColumn=true;
 salesUnits.filterButton=true;
+salesTable.displayName='SalesLabel';
 const protecting=sheet.protect('Synthetic',{spinCount:5,sort:true});
 await assert.rejects(sheet.protect('Invalid',{sort:1}),TypeError);
 await protecting;
@@ -609,6 +610,7 @@ assert.deepEqual(reloaded.getWorksheet().getCell('I3').value,{formula:'I2*2',res
 assert.equal(reloaded.getWorksheet().getCell('I2').font.bold,true);
 assert.equal(reloaded.getWorksheet().getCell('I3').font.italic,true);
 assert.equal(reloaded.getWorksheet().getTable('Sales').getColumn(1).filterButton,true);
+assert.equal(reloaded.getWorksheet().getTable('Sales').displayName,'SalesLabel');
 assert.equal(reloaded.getWorksheet().getTable('Sales').theme,'TableStyleMedium28');
 assert.equal(reloaded.getWorksheet().getTable('Sales').showFirstColumn,true);
 assert.equal(reloaded.getWorksheet().getTable('Sales').showLastColumn,true);

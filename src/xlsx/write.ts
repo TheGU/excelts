@@ -196,6 +196,7 @@ export function renderPackage(
     emit('media', `xl/media/${image.name}.${image.extension}`, image.buffer);
   }
 
+  const tableNames = new Set<string>();
   let tableId = 0;
   for (const sheet of sheets) {
     const rows = staged?.get(sheet.id);
@@ -204,7 +205,7 @@ export function renderPackage(
       const id = 'rId' + (targets.length + 1);
       const path = `tables/table${++tableId}.xml`;
       extras.add(`<Override PartName="/xl/${path}" ContentType="${contentType}.table+xml"/>`);
-      emit('tables', 'xl/' + path, tableXml(table.captureMetadata(), tableId));
+      emit('tables', 'xl/' + path, tableXml(table.captureMetadata(tableNames), tableId));
       targets.push(`<Relationship Id="${id}" Type="${officeRels}/table" Target="../${path}"/>`);
       return id;
     });

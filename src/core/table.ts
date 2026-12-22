@@ -103,6 +103,16 @@ export interface TableMetadata {
   columns: readonly ColumnInput[];
 }
 
+// Both names share a case-insensitive workbook namespace. A table may
+// use the same name twice, but neither name can belong to another table.
+export function registerTableNames(used: Set<string>, name: string, displayName: string): void {
+  const key = name.toLowerCase();
+  const label = displayName.toLowerCase();
+  if (used.has(key) || used.has(label)) throw new RangeError('Duplicate table name');
+  used.add(key);
+  used.add(label);
+}
+
 const functions = {
   average: 101,
   countNums: 102,
@@ -276,11 +286,16 @@ function sameData(a: unknown, b: unknown): boolean {
   );
 }
 
-// Filter buttons, the theme and stripe flags live in the table part. They do not
-// change cell contents or the per-column style patches applied to the grid.
+// Display names, filter buttons and table styles affect only the table part.
+// The structural name also appears in totals formulas on the grid.
 function sameGrid(previous: Layout, next: Layout): boolean {
-  const { columns: before, style: _previousStyle, ...oldSettings } = previous.metadata;
-  const { columns, style: _nextStyle, ...settings } = next.metadata;
+  const {
+    columns: before,
+    style: _previousStyle,
+    displayName: _previousLabel,
+    ...oldSettings
+  } = previous.metadata;
+  const { columns, style: _nextStyle, displayName: _nextLabel, ...settings } = next.metadata;
   return (
     before.length === columns.length &&
     sameData(oldSettings, settings) &&
@@ -476,8 +491,13 @@ export class Table {
     return this.#layout!.metadata;
   }
   /** @internal Appearance is live even while layout changes await commit. */
-  captureMetadata(): TableMetadata {
+  captureMetadata(usedNames: Set<string>): TableMetadata {
     const { fields, metadata } = this.#layout!;
+    // Renames can update both names together. Keep that pair with the
+    // committed formulas until the structural change reaches the grid.
+    const displayName =
+      this.name === metadata.name ? tableName(this.displayName) : metadata.displayName;
+    registerTableNames(usedNames, metadata.name, displayName);
     // An uncommitted splice can change indexes. Only fields still present
     // in the draft can update their corresponding committed filter button.
     const live = new Set(this.columns);
@@ -489,11 +509,11 @@ export class Table {
       const { filterButton: _previous, ...rest } = column;
       return filterButton === undefined ? rest : { ...rest, filterButton };
     });
-    return { ...metadata, columns, style: checkedStyle(this.style) };
+    return { ...metadata, displayName, columns, style: checkedStyle(this.style) };
   }
   /** @internal The worksheet clones the committed rows with the rest of its model. */
-  captureModel(): TableProperties {
-    return { ...this.captureMetadata(), ref: this.range.tl, rows: this.#layout!.rows };
+  captureModel(usedNames: Set<string>): TableProperties {
+    return { ...this.captureMetadata(usedNames), ref: this.range.tl, rows: this.#layout!.rows };
   }
   /** @internal */
   get range(): Range {
