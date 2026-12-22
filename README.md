@@ -270,6 +270,8 @@ sales.commit();
 
 Set `style.theme` to `TableStyleLight1` through `TableStyleLight21`, `TableStyleMedium1` through `TableStyleMedium28`, or `TableStyleDark1` through `TableStyleDark11`. Use `null` for no theme. When storing options in a separate TypeScript object, use `satisfies TableProperties` to retain literal theme names.
 
+You can supply a column's `totalsRowResult` before enabling the totals row or choosing its function. ExcelTS retains that value across commits. Only an active formula writes its cached result to the worksheet. Update or clear the cache yourself after changing the data or calculation.
+
 For the first column, an omitted totals function or `'none'` defaults to the label `Total`. Set `totalsRowLabel` to override it. ExcelTS uses Excel's SUBTOTAL codes 107 and 110 for `stdDev` and `var`. ExcelJS 4.4.0 uses 106 and 107, which can produce different results. An unchanged table keeps imported formulas. Committing a changed draft regenerates built-in totals. Cached results remain caller-supplied.
 
 Use `sheet.tables.Sales` or `sheet.getTable('Sales')` to find the table. The registry is read-only. A renamed table keeps its registration key until you reload the file. A handle from `sales.getColumn(1)` follows its original column after insertions and keeps its original index. Reacquire handles after replacing the draft.

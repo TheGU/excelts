@@ -109,3 +109,10 @@ const totalFunction: Excel.TableColumnProperties['totalsRowFunction'] = column.t
 const totalFormula: string | undefined = column.totalsRowFormula;
 const totalResult: Excel.CellValue | undefined = column.totalsRowResult;
 void [totalFunction, totalFormula, totalResult];
+
+const pendingTotal: EditableColumn = table.getColumn(1);
+pendingTotal.totalsRowFunction = 'none';
+pendingTotal.totalsRowResult = 0;
+table.commit();
+pendingTotal.totalsRowFunction = 'sum';
+table.commit();

@@ -156,6 +156,8 @@ The named range registry owns coordinates. A sheet view is keyed by worksheet id
 
 ## Unchanged table commits · 2026-12-22
 
+Validate table result caches separately from the selected totals operation. A draft can hold a result before the formula exists. Share the scalar and error checks with cell formula caches and give the editable draft its own dates and error records. Only an active formula transfers a result to the worksheet.
+
 A table can be edited through its setters, exposed arrays, column handles and mutable dates. A flag on the setters would miss edits. Commit validates a complete proposed layout and compares the normalized metadata and rows with the last committed layout before writing the grid. This costs a linear scan and a separate array of values for each row. Immutable cell records can be shared. The draft receives detached dates, including cached formula results. Explicit store and cacheState still request a grid write. See the [table comparison](../test/compare-table-commit.mjs).
 
 A column style is a partial update. Capture its supplied fields once per proposed layout, including explicit clears, and validate them before writing the first cell. The [style patch](../src/core/style.ts) keeps both a frozen snapshot for metadata and the live component references for sharing with cells. Commit compares the keys and references. Nested changes have already reached the cells, so a commit can refresh the snapshot without overwriting direct worksheet edits. Replacing a component with an equal copy still installs the new reference.

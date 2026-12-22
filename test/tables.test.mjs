@@ -643,3 +643,104 @@ test('column patches detach replaced components from imported styles and keep un
   other.border.left.style = 'thick';
   assert.equal(view.border.left.style, 'thick');
 });
+
+test('table result caches survive inactive functions and appear only in active totals cells', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Data');
+  const table = sheet.addTable({
+    name: 'Sales',
+    ref: 'A1',
+    columns: [
+      { name: 'Item' },
+      { name: 'Qty', totalsRowResult: 0 },
+      { name: 'Price', totalsRowFunction: 'none', totalsRowResult: 12 },
+    ],
+    rows: [['pen', 0, 12]],
+  });
+  const qty = table.getColumn(1),
+    price = table.getColumn(2);
+  assert.equal(qty.totalsRowResult, 0);
+  assert.equal(price.totalsRowResult, 12);
+  table.validate();
+  table.totalsRow = true;
+  table.commit();
+  assert.equal(sheet.getCell('B3').value, null);
+  assert.equal(sheet.getCell('C3').value, null);
+  const inactive = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.equal(inactive.getWorksheet().getTable('Sales').getColumn(2).totalsRowResult, undefined);
+  qty.totalsRowFunction = 'sum';
+  price.totalsRowFunction = 'max';
+  table.commit();
+  assert.equal(sheet.getCell('B3').result, 0);
+  assert.equal(sheet.getCell('C3').result, 12);
+  price.totalsRowFunction = 'none';
+  table.commit();
+  assert.equal(price.totalsRowResult, 12);
+  assert.equal(sheet.getCell('C3').value, null);
+  price.totalsRowFunction = 'min';
+  table.commit();
+  table.commit();
+  const saved = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.equal(saved.getWorksheet().getCell('B3').result, 0);
+  assert.equal(saved.getWorksheet().getCell('C3').result, 12);
+  assert.equal(saved.getWorksheet().getCell('C3').formula, 'SUBTOTAL(105,Sales[Price])');
+});
+
+test('inactive table caches validate before the new table or draft changes reach the sheet', () => {
+  const sheet = new Workbook().addWorksheet('Data');
+  for (const bad of [Infinity, new Date(NaN), { error: 'bad' }, { formula: 'A1' }]) {
+    assert.throws(() =>
+      sheet.addTable({
+        ...sales(),
+        columns: [{ name: 'Item' }, { name: 'Qty', totalsRowResult: bad }, { name: 'Tax' }],
+      }),
+    );
+    assert.equal(sheet.rowCount, 0);
+    assert.equal(sheet.getTable('Sales'), undefined);
+  }
+  const table = sheet.addTable(sales());
+  const qty = table.getColumn(1);
+  qty.totalsRowFunction = 'none';
+  qty.totalsRowResult = NaN;
+  table.ref = 'E3';
+  assert.throws(() => table.commit());
+  assert.equal(sheet.getCell('C5').result, 12);
+  assert.equal(sheet.findCell('E3'), undefined);
+  qty.totalsRowResult = false;
+  table.commit();
+  assert.equal(qty.totalsRowResult, false);
+  qty.totalsRowFunction = 'custom';
+  qty.totalsRowFormula = '1=0';
+  table.commit();
+  assert.equal(sheet.getCell('F6').result, false);
+});
+
+test('table cache dates and errors detach from inputs and update cells only on commit', () => {
+  const when = new Date('2026-02-03T00:00:00Z'),
+    error = { error: '#N/A' };
+  const sheet = new Workbook().addWorksheet('Data');
+  const table = sheet.addTable({
+    ...sales(),
+    columns: [
+      { name: 'Item' },
+      { name: 'When', totalsRowResult: when },
+      { name: 'Tax', totalsRowResult: error },
+    ],
+  });
+  const dateColumn = table.getColumn(1),
+    errorColumn = table.getColumn(2);
+  when.setUTCFullYear(2020);
+  error.error = '#NUM!';
+  assert.equal(dateColumn.totalsRowResult.getUTCFullYear(), 2026);
+  assert.equal(errorColumn.totalsRowResult.error, '#N/A');
+  dateColumn.totalsRowFunction = 'max';
+  errorColumn.totalsRowFunction = 'sum';
+  table.commit();
+  dateColumn.totalsRowResult.setUTCFullYear(2027);
+  errorColumn.totalsRowResult.error = '#DIV/0!';
+  assert.equal(sheet.getCell('C5').result.getUTCFullYear(), 2026);
+  assert.equal(sheet.getCell('D5').result.error, '#N/A');
+  table.commit();
+  assert.equal(sheet.getCell('C5').result.getUTCFullYear(), 2027);
+  assert.equal(sheet.getCell('D5').result.error, '#DIV/0!');
+});

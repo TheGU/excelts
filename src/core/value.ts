@@ -135,6 +135,13 @@ function scalar(value: Scalar): Scalar {
   return value;
 }
 
+// Table columns can hold a cached result before a formula is selected.
+export function storeFormulaResult(result: FormulaResult, assigned = false): FormulaResult {
+  return result && typeof result === 'object' && 'error' in result
+    ? storeError(result, assigned)
+    : scalar(result);
+}
+
 export function snapshotValue(value: CellValue): StoredCellValue {
   return storeValue(value, false);
 }
@@ -159,12 +166,7 @@ function storeValue(value: CellValue, assigned: boolean): StoredCellValue {
     const { result, date1904 } = value;
     if (date1904 !== undefined && typeof date1904 !== 'boolean')
       throw new TypeError('Invalid formula date system');
-    const cached =
-      result === undefined
-        ? undefined
-        : result && typeof result === 'object' && 'error' in result
-          ? storeError(result, assigned)
-          : scalar(result);
+    const cached = result === undefined ? undefined : storeFormulaResult(result, assigned);
     const metadata = {
       ...(cached !== undefined && { result: cached }),
       ...(date1904 !== undefined && { date1904 }),

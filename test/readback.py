@@ -339,6 +339,13 @@ with TemporaryDirectory() as directory:
             sharedNote.protection.locked='False';
             import { exampleTable, changeColumn, totalsTable } from './test/table-examples.mjs';
             windows.addWorksheet('Table totals').addTable(totalsTable());
+            const delayed = windows.addWorksheet('Delayed totals').addTable({
+              name:'Delayed',ref:'A1',columns:[{name:'Label'},{name:'Qty',totalsRowResult:0},{name:'Price',totalsRowResult:12}],rows:[['pen',0,12]],
+            });
+            delayed.totalsRow=true;
+            delayed.getColumn(1).totalsRowFunction='sum';
+            delayed.getColumn(2).totalsRowFunction='max';
+            delayed.commit();
             const tabular = windows.addWorksheet('Table examples');
             const reportTable = tabular.addTable(exampleTable());
             tabular.getColumn('E').numFmt = '0.00';
@@ -795,6 +802,8 @@ with TemporaryDirectory() as directory:
         assert (data.findtext("{*}Row"), data.findtext("{*}Column")) == ("0", "1")
         assert data.findtext("{*}Locked") == data.findtext("{*}LockText") == "False"
         assert data.find("{*}MoveWithCells") is None and data.find("{*}SizeWithCells") is None
+    assert windows["Delayed totals"]["B3"].value == "=SUBTOTAL(109,Delayed[Qty])"
+    assert windows["Delayed totals"]["C3"].value == "=SUBTOTAL(104,Delayed[Price])"
     summary = windows["Table totals"]
     columns = summary.tables["Stats"].tableColumns
     assert summary["A5"].value == "Total" and summary["B5"].value is None
@@ -830,6 +839,8 @@ with TemporaryDirectory() as directory:
         assert cell.font.italic and cell.font.color.rgb == "FF118855"
     cached = load_workbook(str(csv_out) + ".windows.xlsx", data_only=True)
     assert [c.value for c in cached["Table totals"][5][2:10]] == [0, 3, 3, 2, -2, 2, 4, 0]
+    assert cached["Delayed totals"]["B3"].value == 0
+    assert cached["Delayed totals"]["C3"].value == 12
     assert cached["Table totals"]["K5"].value is False
     assert cached["Table examples"]["E8"].value == 10
     assert cached["Table examples"]["H3"].value == 84

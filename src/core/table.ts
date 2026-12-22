@@ -1,5 +1,5 @@
 import { Range } from './range.js';
-import { checkText, readValue, snapshotValue } from './value.js';
+import { checkText, readValue, snapshotValue, storeFormulaResult } from './value.js';
 import { StylePatch } from './style.js';
 import type { Worksheet } from './worksheet.js';
 import { columnLabel, parseAddress } from './address.js';
@@ -190,14 +190,9 @@ function checkedColumn(
   }
   if (operation) result.totalsRowFunction = operation;
   else if (index) result.totalsRowFunction = 'none';
-  if (result.totalsRowFormula) {
-    const value = snapshotValue({
-      formula: result.totalsRowFormula,
-      ...(column.totalsRowResult !== undefined && { result: column.totalsRowResult }),
-    });
-    if (value && typeof value === 'object' && 'result' in value && value.result !== undefined)
-      result.totalsRowResult = value.result;
-  }
+  if (result.totalsRowFormula) snapshotValue({ formula: result.totalsRowFormula });
+  const cached = column.totalsRowResult;
+  if (cached !== undefined) result.totalsRowResult = storeFormulaResult(cached);
   return result;
 }
 
@@ -536,8 +531,9 @@ export class Table {
       // Preserve the caller's editable style across validation and commits.
       const { style: _snapshot, ...fields } = new TableField(checked);
       Object.assign(column, fields);
-      if (checked.totalsRowResult instanceof Date)
-        column.totalsRowResult = new Date(checked.totalsRowResult);
+      const cached = checked.totalsRowResult;
+      if (cached instanceof Date) column.totalsRowResult = new Date(cached);
+      else if (typeof cached === 'object') column.totalsRowResult = { ...cached };
     });
     // The editable draft must not mutate the last committed layout.
     this.rows = layout.rows.map((row) => row.map(readValue));

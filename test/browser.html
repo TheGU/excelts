@@ -614,6 +614,21 @@
       }),
     );
     if (walk.join(',') !== 'A1,B1,C1,B2,A4') throw new Error('Callback mutations');
+    const delayedBook = new ExcelTS.Workbook();
+    const delayedTable = delayedBook.addWorksheet('Delayed totals').addTable({
+      name: 'Delayed',
+      ref: 'A1',
+      columns: [{ name: 'Label' }, { name: 'Qty', totalsRowResult: 0 }],
+      rows: [['pen', 0]],
+    });
+    delayedTable.totalsRow = true;
+    delayedTable.getColumn(1).totalsRowFunction = 'sum';
+    delayedTable.commit();
+    const delayedCopy = await new ExcelTS.Workbook().xlsx.load(
+      await delayedBook.xlsx.writeBuffer(),
+    );
+    if (delayedCopy.getWorksheet().getCell('B3').result !== 0)
+      throw new Error('Delayed totals cache');
     const recordBook = new ExcelTS.Workbook();
     await recordBook.csv.read(new Blob(['left,old']).stream(), {
       map(value, i, row) {
