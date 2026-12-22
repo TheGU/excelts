@@ -204,7 +204,7 @@ export function renderPackage(
       const id = 'rId' + (targets.length + 1);
       const path = `tables/table${++tableId}.xml`;
       extras.add(`<Override PartName="/xl/${path}" ContentType="${contentType}.table+xml"/>`);
-      emit('tables', 'xl/' + path, tableXml(table.metadata, tableId));
+      emit('tables', 'xl/' + path, tableXml(table.captureMetadata(), tableId));
       targets.push(`<Relationship Id="${id}" Type="${officeRels}/table" Target="../${path}"/>`);
       return id;
     });

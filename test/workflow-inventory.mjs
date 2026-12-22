@@ -183,8 +183,8 @@ track(
 );
 track(
   'Table Style Properties|Table Style Themes',
-  'tables table-xml compare.mjs compare-table-appearance.mjs consumers/tables.mts readback.py',
-  'ExcelJS exports live flags before commit. Its theme getter reads a different field.',
+  'tables table-xml compare.mjs compare-table-appearance.mjs compare-table-style-input.mjs consumers/tables.mts readback.py',
+  'ExcelJS rejects sparse frozen styles and its theme getter reads a different field.',
 );
 track(
   'Totals Functions',

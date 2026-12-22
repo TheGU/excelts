@@ -160,8 +160,10 @@
         { type: 'iconSet', iconSet: '3TrafficLights' },
       ],
     });
+    const itemAppearance = { showFirstColumn: false };
     sheet.addTable({
       name: 'Items',
+      style: itemAppearance,
       ref: 'E1',
       totalsRow: true,
       columns: [{ name: 'Name', totalsRowFunction: 'none' }],
@@ -182,6 +184,7 @@
     sheet.getCell('E2').value = 'Pencil';
     itemsTable.showRowStripes = true;
     itemsTable.commit();
+    itemAppearance.showFirstColumn = true;
     const imageId = book.addImage({
       extension: 'png',
       base64:
@@ -326,6 +329,7 @@
     if (loaded.getCell('E3').value !== 'Total') throw new Error('Table total label');
     if (
       loaded.getTable('Items').rows[0][0] !== 'Pencil' ||
+      !loaded.getTable('Items').showFirstColumn ||
       !loaded.getTable('Items').showRowStripes
     )
       throw new Error('Table appearance');

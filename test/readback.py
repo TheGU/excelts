@@ -399,8 +399,9 @@ with TemporaryDirectory() as directory:
             changeColumn(reportTable);
             reportTable.getColumn(1).style.font.color={argb:'FF118855'};
             tabular.getCell('E5').font.italic=true;
+            const stockStyle = {showColumnStripes:false};
             const stock = tabular.addTable({
-              name:'Stock',ref:'G1',totalsRow:true,
+              name:'Stock',ref:'G1',totalsRow:true,style:stockStyle,
               columns:[{name:'Product'},{name:'Qty',totalsRowFunction:'sum'}],
               rows:[['Pen',2]]
             });
@@ -408,10 +409,10 @@ with TemporaryDirectory() as directory:
             tabular.getCell('H3').value={formula:'H2*2',result:84};
             stock.showFirstColumn=true;
             stock.showLastColumn=true;
-            stock.showRowStripes=true;
-            stock.showColumnStripes=true;
-            stock.theme='TableStyleLight3';
             stock.commit();
+            stockStyle.showColumnStripes=true;
+            stock.showRowStripes=true;
+            stockStyle.theme='TableStyleLight3';
             const original = tabular.addTable({
               name:'Current',ref:'J1',columns:[{name:'Item'},{name:'Units'}],
               rows:[['Paper',3]]

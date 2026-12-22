@@ -28,19 +28,21 @@ workbook.addWorksheet('Totals').addTable({
   rows: [[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]],
 });
 
+const appearance: Excel.TableStyleProperties = {
+  theme: 'TableStyleDark3',
+  showRowStripes: true,
+  showFirstColumn: false,
+  showLastColumn: true,
+  showColumnStripes: false,
+};
+
 // Table creation, with every column option shown in the README example.
 worksheet.addTable({
   name: 'MyTable',
   ref: 'A1',
   headerRow: true,
   totalsRow: true,
-  style: {
-    theme: 'TableStyleDark3',
-    showRowStripes: true,
-    showFirstColumn: false,
-    showLastColumn: true,
-    showColumnStripes: false,
-  },
+  style: appearance,
   columns: [
     { name: 'Date', totalsRowLabel: 'Totals:', filterButton: true },
     { name: 'Amount', totalsRowFunction: 'sum', filterButton: false },
@@ -71,6 +73,8 @@ table.totalsRow = false;
 table.commit();
 table.ref = 'D4';
 table.commit();
+appearance.showColumnStripes = true;
+void workbook.xlsx.writeBuffer();
 
 // Row removal, indexed insertion, append and commit.
 table.removeRows(0, 2);

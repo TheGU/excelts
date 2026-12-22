@@ -128,14 +128,25 @@ function tableName(value: string): string {
   }
   throw new RangeError('A cell address cannot be a table name');
 }
-function checkedStyle(style: TableStyleProperties): TableStyleProperties {
+function editableStyle(style: TableStyleProperties): TableStyleProperties {
+  return Object.isExtensible(style) ? style : checkedStyle(style);
+}
+
+function checkedStyle(style: TableStyleProperties, fillDefaults = false): TableStyleProperties {
+  const input = {
+    theme: style.theme,
+    showFirstColumn: style.showFirstColumn,
+    showLastColumn: style.showLastColumn,
+    showRowStripes: style.showRowStripes,
+    showColumnStripes: style.showColumnStripes,
+  };
   const {
     theme = 'TableStyleMedium2',
     showFirstColumn = false,
     showLastColumn = false,
     showRowStripes = false,
     showColumnStripes = false,
-  } = style;
+  } = input;
   if (!isTableTheme(theme)) throw new RangeError('Invalid table theme');
   if (
     [showFirstColumn, showLastColumn, showRowStripes, showColumnStripes].some(
@@ -143,7 +154,15 @@ function checkedStyle(style: TableStyleProperties): TableStyleProperties {
     )
   )
     throw new TypeError('Invalid table style flag');
-  return { theme, showFirstColumn, showLastColumn, showRowStripes, showColumnStripes };
+  const snapshot = { theme, showFirstColumn, showLastColumn, showRowStripes, showColumnStripes };
+  // Only supply missing values on the editable draft. Capture never writes
+  // through a caller's properties or reads a getter a second time.
+  if (fillDefaults) {
+    for (const key of Object.keys(input) as (keyof TableStyleProperties)[]) {
+      if (input[key] === undefined) Reflect.set(style, key, snapshot[key]);
+    }
+  }
+  return snapshot;
 }
 function position(index: number, count: number, limit: number): void {
   if (
@@ -218,7 +237,7 @@ function draft(options: TableProperties): TableModel {
     ref: options.ref,
     headerRow: options.headerRow ?? true,
     totalsRow: options.totalsRow ?? false,
-    style: checkedStyle(options.style ?? {}),
+    style: editableStyle(options.style ?? {}),
     columns: options.columns.map((column) => new TableField(column)),
     rows: options.rows.map((row) => Array.from(row)),
     tl: { row, col, address: label + row, $col$row: '$' + label + '$' + row },
@@ -365,7 +384,7 @@ export class Table {
     return this.#draft.style;
   }
   set style(value: TableModel['style']) {
-    this.#draft.style = value;
+    this.#draft.style = editableStyle(value);
   }
   get columns() {
     return this.#draft.columns;
@@ -450,6 +469,14 @@ export class Table {
   get metadata(): TableMetadata {
     return this.#layout!.metadata;
   }
+  /** @internal Appearance is live even while layout changes await commit. */
+  captureMetadata(): TableMetadata {
+    return { ...this.metadata, style: checkedStyle(this.style) };
+  }
+  /** @internal The worksheet clones the committed rows with the rest of its model. */
+  captureModel(): TableProperties {
+    return { ...this.captureMetadata(), ref: this.range.tl, rows: this.#layout!.rows };
+  }
   /** @internal */
   get range(): Range {
     return this.#layout!.range;
@@ -500,7 +527,7 @@ export class Table {
         headerRow,
         totalsRow,
         columns,
-        style: checkedStyle(this.style),
+        style: checkedStyle(this.style, true),
       },
     };
   }
@@ -539,7 +566,6 @@ export class Table {
     });
     // The editable draft must not mutate the last committed layout.
     this.rows = layout.rows.map((row) => row.map(readValue));
-    this.style = { ...metadata.style };
   }
   #apply({ range, metadata, rows, patches }: Layout, target = this.#sheet): void {
     const { columns, headerRow, totalsRow } = metadata;
@@ -578,8 +604,6 @@ export class Table {
   commit(): void {
     const next = this.#prepare(false);
     if (!this.#cached && this.#layout && sameGrid(this.#layout, next)) {
-      if (!sameData(this.#layout.metadata.style, next.metadata.style))
-        this.style = { ...next.metadata.style };
       this.#layout = next;
       return;
     }

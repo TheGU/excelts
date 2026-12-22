@@ -823,3 +823,99 @@ test('explicit cacheState and column formatting still write when appearance chan
   table.commit();
   assert.equal(sheet.getCell('C3').font.bold, true);
 });
+
+test('shared appearance is live across commits and exports independently of pending layout edits', async () => {
+  const book = new Workbook(),
+    sheet = book.addWorksheet('Stock');
+  const style = { theme: 'TableStyleDark5', showColumnStripes: true };
+  const first = sheet.addTable({ ...sales(), style });
+  const second = sheet.addTable({ ...sales(), style, name: 'Other', ref: 'G2' });
+  first.ref = 'B9';
+  first.commit();
+  sheet.getCell('C10').value = 42;
+  first.addColumn({ name: 'Extra' }, [1, 2]);
+  first.addRow(['z', 2, 3, 4]);
+  first.ref = 'B20';
+  style.showFirstColumn = true;
+  second.showLastColumn = true;
+  const copy = (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
+  assert.equal(copy.getTable('Sales').showFirstColumn, true);
+  assert.equal(copy.getTable('Other').showLastColumn, true);
+  assert.equal(copy.getTable('Sales').ref, 'B9');
+  assert.equal(copy.getCell('C10').value, 42);
+  assert.equal(copy.getTable('Sales').width, 3);
+  assert.equal(first.style, style);
+  assert.equal(second.style, style);
+  assert.equal(style.showRowStripes, false);
+  const model = book.model;
+  const snapshot = model.worksheets[0].tables[0];
+  assert.deepEqual(snapshot.style, style);
+  assert.equal(snapshot.ref, 'B9');
+  assert.deepEqual(snapshot.rows, sales().rows);
+  style.showFirstColumn = false;
+  const restored = new Workbook();
+  restored.model = model;
+  assert.equal(restored.getWorksheet().getTable('Sales').showFirstColumn, true);
+  assert.equal(restored.getWorksheet().getCell('C10').value, 42);
+  first.commit();
+  assert.equal(first.style, style);
+  assert.equal(sheet.getCell('E23').value, 4);
+});
+
+test('table appearance is captured once per table and validated before publishing or saving', async () => {
+  const book = new Workbook(),
+    sheet = book.addWorksheet();
+  let reads = 0;
+  const style = {
+    get showRowStripes() {
+      reads++;
+      return true;
+    },
+  };
+  const table = sheet.addTable({ ...sales(), style });
+  assert.equal(reads, 1);
+  assert.equal(sheet.model.tables[0].style.showRowStripes, true);
+  assert.equal(reads, 2);
+  await book.xlsx.writeBuffer();
+  assert.equal(reads, 3);
+  table.ref = 'J10';
+  style.showLastColumn = 1;
+  assert.throws(() => table.commit(), /style flag/);
+  assert.throws(() => book.model, /style flag/);
+  await assert.rejects(book.xlsx.writeBuffer(), /style flag/);
+  assert.equal(sheet.getCell('C3').value, 4);
+  assert.equal(table.metadata.style.showLastColumn, false);
+  style.showLastColumn = true;
+  style.theme = 'Custom';
+  await assert.rejects(book.xlsx.writeBuffer(), /table theme/);
+  style.theme = null;
+  const copy = (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
+  assert.equal(copy.getTable('Sales').theme, null);
+  assert.equal(copy.getTable('Sales').ref, 'B2');
+  assert.equal(copy.getTable('Sales').showLastColumn, true);
+  assert.equal(table.metadata.style.showLastColumn, false);
+});
+
+test('non-extensible table styles get an editable copy and replacements detach older inputs', async () => {
+  for (const limit of [Object.freeze, Object.seal, Object.preventExtensions]) {
+    const book = new Workbook(),
+      sheet = book.addWorksheet();
+    const style = limit({ theme: null });
+    const table = sheet.addTable({ ...sales(), style });
+    assert.notEqual(table.style, style);
+    assert.equal(table.theme, null);
+    table.showRowStripes = true;
+    table.commit();
+    assert.deepEqual(style, { theme: null });
+    const replacement = { showFirstColumn: true };
+    table.style = replacement;
+    table.validate();
+    assert.equal(table.style, replacement);
+    assert.equal(table.theme, 'TableStyleMedium2');
+    table.showFirstColumn = false;
+    assert.equal(replacement.showFirstColumn, false);
+    const copy = (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
+    assert.equal(copy.getTable('Sales').theme, 'TableStyleMedium2');
+    assert.equal(copy.getTable('Sales').showRowStripes, false);
+  }
+});

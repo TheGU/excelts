@@ -83,9 +83,7 @@ export function worksheetModel(sheet: Worksheet): WorksheetModel {
       min: c.number,
       max: c.number,
     })),
-    tables: sheet
-      .getTables()
-      .map((table) => ({ ...table.metadata, ref: table.range.tl, rows: table.rows })),
+    tables: sheet.getTables().map((table) => table.captureModel()),
     dataValidations: sheet.dataValidations.model,
     conditionalFormattings: [...sheet.conditionalFormattings],
     sheetProtection: sheet.sheetProtection,
