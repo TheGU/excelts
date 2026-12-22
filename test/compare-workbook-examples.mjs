@@ -153,6 +153,42 @@ for (const input of [
   }
   for (const views of outputs) assert.deepEqual(views, outputs[0]);
 }
+// Configured strings are accepted by both declarations. XLSX defines three
+// window states. ExcelJS also forwards unrecognized tokens verbatim.
+const states = ['visible', 'hidden', 'veryHidden'];
+let windowTransfers = 0;
+for (const Writer of libraries) {
+  for (const streaming of [false, true]) {
+    const book = streaming ? new Writer.stream.xlsx.WorkbookWriter() : new Writer.Workbook();
+    book.addWorksheet('Windows').addRow([1]);
+    book.views = states.map(() => ({ visibility: 'visible' }));
+    states.forEach((value, index) => {
+      book.views[index].visibility = value;
+    });
+    if (streaming) await book.commit();
+    const bytes = streaming ? book.stream.read() : await book.xlsx.writeBuffer();
+    for (const Reader of libraries) {
+      const copy = await new Reader.Workbook().xlsx.load(bytes);
+      assert.deepEqual(
+        copy.views.map((view) => view.visibility),
+        states,
+      );
+      windowTransfers++;
+    }
+  }
+}
+const arbitrary = new ExcelJS.Workbook();
+arbitrary.addWorksheet('Windows');
+arbitrary.views = [{ visibility: 'other' }];
+const unknown = await arbitrary.xlsx.writeBuffer();
+assert.equal((await new ExcelJS.Workbook().xlsx.load(unknown)).views[0].visibility, 'other');
+const strict = new ExcelTS.Workbook();
+strict.addWorksheet('Original');
+await assert.rejects(strict.xlsx.load(unknown));
+assert.equal(strict.getWorksheet().name, 'Original');
+strict.views = [{ visibility: 'other' }];
+await assert.rejects(strict.xlsx.writeBuffer(), /visibility/);
+console.log(`Verified the three workbook visibility settings across ${windowTransfers} transfers`);
 console.log(
   'Checked 11 README blocks, both document and stream transfers, four window cases and the invalid color',
 );

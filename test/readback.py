@@ -165,7 +165,7 @@ with TemporaryDirectory() as directory:
             editedComponent.fill.fgColor.argb='FF778899';
             await componentCopy.xlsx.writeFile(process.argv[7]+'.components.xlsx');
             const windows = new Workbook();
-            windows.views = [{activeTab: 0}];
+            windows.views = [{activeTab: 0}, {visibility:'hidden'}, {visibility:'veryHidden'}];
             windows.properties.date1904 = true;
             windows.calcProperties.fullCalcOnLoad = true;
             const windowSheet = windows.addWorksheet('Window', {
@@ -604,7 +604,8 @@ with TemporaryDirectory() as directory:
         assert item.fill.fgColor.rgb == "FF778899"
     components.close()
     windows = load_workbook(str(csv_out) + ".windows.xlsx")
-    view, = windows.views
+    assert [v.visibility for v in windows.views] == ["visible", "hidden", "veryHidden"]
+    view = windows.views[0]
     assert (view.xWindow, view.yWindow, view.windowWidth, view.windowHeight) == (0, 0, 12000, 24000)
     assert (view.visibility, view.activeTab) == ("visible", 0)
     assert windows.epoch == datetime(1904, 1, 1)

@@ -134,7 +134,7 @@ The [image anchor comparison](../test/compare-anchor-edits.mjs) checks coordinat
 
 ## Additional record assignments
 
-Checked 320 scalar reads and 319 writable fields on 74 additional types. ExcelTS rejected 138 reads and 1 write that compile against ExcelJS. The number of rejected writes to read-only properties is 0. Other write failures include their TypeScript diagnostic code.
+Checked 320 scalar reads and 319 writable fields on 74 additional types. ExcelTS rejected 138 reads that compile against ExcelJS. All 319 writes passed.
 
 These probes cover configuration records, public models and other declarations outside the 17 runtime owners above. They include fields declared in the ExcelJS entry file, including inherited ExcelJS fields, and skip incidental members of built-in types. Each read assigns the property to its ExcelJS scalar type. Each write assigns the complete ExcelJS scalar type to the property. Related types can expose the same field. Counts describe compiler checks and do not establish runtime behavior or the number of missing features.
 
@@ -196,7 +196,7 @@ These probes cover configuration records, public models and other declarations o
 - `Top10RuleType` · 5 reads, 5 writes. Read gaps affect `bottom`, `percent`, `priority`, `rank`.
 - `WorkbookModel` · 11 reads, 11 writes. Read gaps affect `category`, `company`, `contentStatus`, `creator`, `description`, `keywords`, `language`, `lastModifiedBy`, `manager`, `subject`, `title`.
 - `WorkbookProperties` · 1 read, 1 write. All passed.
-- `WorkbookView` · 7 reads, 7 writes. Read gaps affect `activeTab`, `firstSheet`, `height`, `visibility`, `width`, `x`, `y`. Write gaps affect `visibility` (TS2322).
+- `WorkbookView` · 7 reads, 7 writes. Read gaps affect `activeTab`, `firstSheet`, `height`, `visibility`, `width`, `x`, `y`.
 - `WorksheetModel` · 2 reads, 2 writes. All passed.
 - `WorksheetProperties` · 6 reads, 6 writes. Read gaps affect `showGridLines`.
 - `WorksheetProtection` · 16 reads, 16 writes. All passed.

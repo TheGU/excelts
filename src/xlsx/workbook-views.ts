@@ -7,7 +7,8 @@ export interface WorkbookView {
   height?: number;
   firstSheet?: number;
   activeTab?: number;
-  visibility?: 'visible' | 'hidden' | 'veryHidden';
+  /** Model capture and XLSX output accept visible, hidden and veryHidden. */
+  visibility?: string;
 }
 export interface CalculationProperties {
   fullCalcOnLoad: boolean;
@@ -22,7 +23,10 @@ const coordinates = [
   ['activeTab', 'activeTab'],
 ] as const;
 
-export function validateWorkbookView(view: WorkbookView): void {
+// Read live properties once, including inherited getters. Only checked fields
+// belong in the transferred model or serialized window.
+export function captureWorkbookView(view: WorkbookView): WorkbookView {
+  const captured: WorkbookView = {};
   for (const [key] of coordinates) {
     const n = view[key];
     if (n === undefined) continue;
@@ -33,17 +37,20 @@ export function validateWorkbookView(view: WorkbookView): void {
       n > (signed ? 2147483647 : 4294967295)
     )
       throw new RangeError('Invalid workbook window setting');
+    captured[key] = n;
   }
-  if (
-    view.visibility !== undefined &&
-    !['visible', 'hidden', 'veryHidden'].includes(view.visibility)
-  )
-    throw new RangeError('Invalid workbook visibility');
+  const visibility = view.visibility;
+  if (visibility !== undefined) {
+    if (!['visible', 'hidden', 'veryHidden'].includes(visibility))
+      throw new RangeError('Invalid workbook visibility');
+    captured.visibility = visibility;
+  }
+  return captured;
 }
 
 export function bookViewsXml(views: readonly WorkbookView[]): string {
-  const body = views.map((view) => {
-    validateWorkbookView(view);
+  const body = views.map((input) => {
+    const view = captureWorkbookView(input);
     // ExcelJS uses different window dimensions on write and on import.
     const normalized = {
       ...view,
@@ -78,10 +85,8 @@ export function readBookViews(workbook: XmlNode): WorkbookView[] {
       if (!/^-?\d+$/.test(value)) throw new RangeError('Invalid workbook window setting');
       view[key] = Number(value);
     }
-    if (attrs.visibility !== undefined)
-      view.visibility = attrs.visibility as NonNullable<WorkbookView['visibility']>;
-    validateWorkbookView(view);
-    return view;
+    if (attrs.visibility !== undefined) view.visibility = attrs.visibility;
+    return captureWorkbookView(view);
   });
 }
 export function readCalc(workbook: XmlNode): CalculationProperties {

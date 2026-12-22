@@ -10,7 +10,7 @@ import {
 import { captureImage, type WorkbookImage } from './core/image.js';
 import { checkText } from './core/value.js';
 import {
-  validateWorkbookView,
+  captureWorkbookView,
   type WorkbookView,
   type CalculationProperties,
 } from './xlsx/workbook-views.js';
@@ -76,7 +76,7 @@ export function workbookModel(
     worksheets,
     sheets: worksheets.slice(),
     definedNames: book.definedNames.model,
-    views: structuredClone(book.views),
+    views: book.views.map(captureWorkbookView),
     calcProperties: { ...book.calcProperties },
     media: images,
   };
@@ -91,8 +91,7 @@ export function restoreWorkbook(book: Workbook, input: WorkbookModel) {
   const fullCalcOnLoad = model.calcProperties?.fullCalcOnLoad ?? true;
   if (typeof date1904 !== 'boolean' || typeof fullCalcOnLoad !== 'boolean')
     throw new TypeError('Invalid workbook properties');
-  const views = model.views ?? [];
-  for (const view of views) validateWorkbookView(view);
+  const views = (model.views ?? []).map(captureWorkbookView);
   const images = Array.from(model.media ?? [], (image, id) => captureImage(image, id));
   const checkImage = (id: number) => {
     if (!Number.isInteger(id) || !images[id]) throw new RangeError('Unknown workbook image');

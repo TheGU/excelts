@@ -9,7 +9,7 @@
     const book = new ExcelTS.Workbook();
     if (book.xlsx.workbook !== book || book.csv.workbook !== book || book.csv.worksheet !== null)
       throw new Error('Adapter owner');
-    book.views = [{ activeTab: 0 }];
+    book.views = [{ activeTab: 0 }, { visibility: 'hidden' }];
     const xml =
       '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><t>李</t></si></sst>';
     const strings = await book.xlsx.parseSharedStrings(new Blob([xml]).stream());
@@ -236,6 +236,7 @@
       view.width !== 12000 ||
       view.height !== 24000 ||
       view.visibility !== 'visible' ||
+      copy.views[1].visibility !== 'hidden' ||
       view.activeTab !== 0
     )
       throw new Error('Workbook window defaults');

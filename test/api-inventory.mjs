@@ -384,7 +384,10 @@ const lines = [
   '',
   '## Additional record assignments',
   '',
-  `Checked ${fields.length} scalar reads and ${recordWrites.length} writable fields on ${records.size} additional types. ExcelTS rejected ${badReads.length} reads and ${badWrites.length} ${badWrites.length === 1 ? 'write' : 'writes'} that compile against ExcelJS. The number of rejected writes to read-only properties is ${badWrites.filter((field) => field.writeError === 2540).length}. Other write failures include their TypeScript diagnostic code.`,
+  `Checked ${fields.length} scalar reads and ${recordWrites.length} writable fields on ${records.size} additional types. ExcelTS rejected ${badReads.length} reads that compile against ExcelJS. ` +
+    (badWrites.length === 0
+      ? `All ${recordWrites.length} writes passed.`
+      : `ExcelTS rejected ${badWrites.length} ${badWrites.length === 1 ? 'write' : 'writes'}. The number of rejected writes to read-only properties is ${badWrites.filter((field) => field.writeError === 2540).length}. Other write failures include their TypeScript diagnostic code.`),
   '',
   'These probes cover configuration records, public models and other declarations outside the 17 runtime owners above. They include fields declared in the ExcelJS entry file, including inherited ExcelJS fields, and skip incidental members of built-in types. Each read assigns the property to its ExcelJS scalar type. Each write assigns the complete ExcelJS scalar type to the property. Related types can expose the same field. Counts describe compiler checks and do not establish runtime behavior or the number of missing features.',
   '',

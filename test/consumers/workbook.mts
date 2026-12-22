@@ -62,3 +62,9 @@ const worksheetWriter = workbookWriter.addWorksheet('Stream Sheet', {
 });
 
 void [coloredSheet, gridSheet, frozenSheet, headerSheet, pageSheet, worksheetWriter];
+
+// Workbook window settings often come from application configuration.
+declare const configuredVisibility: string;
+const configuredWindow: Excel.WorkbookView = workbook.views[0]!;
+configuredWindow.visibility = configuredVisibility;
+workbook.views[0]!.visibility = configuredVisibility;

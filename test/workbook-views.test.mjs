@@ -1,3 +1,4 @@
+import { Workbook, stream } from 'excelts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { bookViewsXml, calcXml, readBookViews, readCalc } from '../dist/xlsx/workbook-views.js';
@@ -44,4 +45,77 @@ test('applies read defaults to missing attributes only', () => {
   assert.deepEqual(readBookViews(w), [
     { x: 0, y: -1, width: 0, height: 10000, visibility: 'visible' },
   ]);
+});
+
+test('document and streaming window settings are captured once from the supported getters', async () => {
+  for (const streaming of [false, true]) {
+    const book = streaming ? new stream.xlsx.WorkbookWriter() : new Workbook();
+    book.addWorksheet('Window').addRow([1]);
+    const reads = new Map();
+    const settings = {
+      x: -1,
+      y: 100,
+      width: 600,
+      height: 400,
+      activeTab: 0,
+      firstSheet: 0,
+      visibility: 'hidden',
+    };
+    const input = {};
+    for (const [key, value] of Object.entries(settings)) {
+      Object.defineProperty(input, key, {
+        enumerable: true,
+        get() {
+          reads.set(key, (reads.get(key) ?? 0) + 1);
+          return reads.get(key) === 1 ? value : key === 'visibility' ? 'visible' : 2;
+        },
+      });
+    }
+    Object.defineProperty(input, 'extra', {
+      enumerable: true,
+      get() {
+        throw new Error('Unrelated field');
+      },
+    });
+    book.views = [input];
+    if (streaming) await book.commit();
+    const bytes = streaming ? book.stream.read() : await book.xlsx.writeBuffer();
+    const copy = await new Workbook().xlsx.load(bytes);
+    assert.deepEqual(copy.views, [settings]);
+    for (const key of Object.keys(settings)) assert.equal(reads.get(key), 1);
+  }
+});
+
+test('workbook models copy inherited window settings and validate edits before capture', async () => {
+  const book = new Workbook();
+  book.addWorksheet('Sheet');
+  class WindowView {
+    get x() {
+      return -40;
+    }
+    get visibility() {
+      return 'veryHidden';
+    }
+  }
+  book.views = [new WindowView()];
+  const model = book.model;
+  assert.deepEqual(model.views, [{ x: -40, visibility: 'veryHidden' }]);
+  const copy = new Workbook();
+  copy.model = model;
+  model.views[0].x = 42;
+  assert.equal(copy.views[0].x, -40);
+  for (const invalid of ['other', '', 0, null]) {
+    copy.views[0].visibility = invalid;
+    assert.throws(() => copy.model, /visibility/);
+    await assert.rejects(copy.xlsx.writeBuffer(), /visibility/);
+    assert.throws(() => {
+      book.model = { ...model, views: [{ visibility: invalid }] };
+    }, /visibility/);
+    assert.equal(book.views[0].visibility, 'veryHidden');
+  }
+  copy.views[0].visibility = 'visible';
+  assert.equal(
+    (await new Workbook().xlsx.load(await copy.xlsx.writeBuffer())).views[0].visibility,
+    'visible',
+  );
 });
