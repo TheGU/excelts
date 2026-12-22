@@ -4,8 +4,22 @@ import { MAX_ROWS } from './address.js';
 // resolve entries lazily and delegate edits to the named range registry.
 interface Edits<T> {
   indices(): Iterable<number>;
+  snapshot?(index: number): T | undefined;
   resize(length: number): void;
   write(index: number, value: T | undefined): void;
+}
+
+// Native pop reads a live row view and then truncates it. Capture the
+// removed row first. Use the receiver so borrowed calls work on other grids.
+const snapshots = new WeakMap<object, (index: number) => unknown>();
+function pop(this: unknown[]) {
+  const snapshot = snapshots.get(this);
+  if (!snapshot) return Array.prototype.pop.call(this);
+  const last = this.length - 1;
+  if (last < 0) return;
+  const removed = last ? snapshot(last) : undefined;
+  this.length = last;
+  return removed;
 }
 
 function index(key: string | symbol): number | undefined {
@@ -25,6 +39,7 @@ export function matrixView<T>(
   }
   const handler: ProxyHandler<(T | undefined)[]> = {
     get(array, key, receiver) {
+      if (key === 'pop' && !Object.hasOwn(array, key)) return pop;
       if (key === 'length' && Reflect.getOwnPropertyDescriptor(array, key)?.writable) {
         return extent();
       }
@@ -68,7 +83,9 @@ export function matrixView<T>(
     edits.write(n, undefined);
     return true;
   };
-  return new Proxy<(T | undefined)[]>([], handler);
+  const view = new Proxy<(T | undefined)[]>([], handler);
+  snapshots.set(view, edits.snapshot ?? lookup);
+  return view;
 }
 
 // Expose dictionary lookups without materializing every matrix or grid during

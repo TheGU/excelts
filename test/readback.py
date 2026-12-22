@@ -500,6 +500,9 @@ with TemporaryDirectory() as directory:
             delete view[6];
             view[7] = [undefined, {sheetName:'Rules',row:7,col:1,address:'A7'}];
             view.length = 8;
+            gridName.addCell('Rules!C8');
+            const popped = view.pop();
+            if(popped[3].address!=='C8' || view.length!==8) throw new Error('Missing removed address');
             validationExamples(new Date('2016-01-01Z')).forEach((rule, i) => {
               validated.getCell(i + 1, 1).dataValidation = rule;
             });

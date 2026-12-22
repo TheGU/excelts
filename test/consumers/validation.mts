@@ -39,6 +39,8 @@ if (grid) {
   grid.length = 5;
   const height: number = grid.length;
   const addresses: string[] = selection.map((cell) => cell.address);
+  const last = grid.pop();
+  if (Array.isArray(last)) Object.keys(last);
   void [rows, height, addresses];
 }
 

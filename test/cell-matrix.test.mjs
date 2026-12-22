@@ -1311,3 +1311,93 @@ test('whole-sheet named templates stay sparse through access, deletion and repla
   assert.equal(matrix.findCell('Data!A3').tag.label, 'initial');
   assert.equal(names.getMatrix('Area').findCell('Data!A1').tag, undefined);
 });
+
+test('popping a name grid returns the removed sparse row independently of the live view', async () => {
+  const book = new Workbook(),
+    sheet = book.addWorksheet('Data');
+  const matrix = book.definedNames.getMatrix('Chosen');
+  matrix.template = { data: { tags: [] } };
+  matrix.addCell('Data!B2:B3');
+  matrix.addCell('Data!F3');
+  book.definedNames.add('Data!F3', 'Other');
+  const grid = matrix.sheets.Data;
+  const held = grid[3];
+  held.length = 10;
+  held[6].data.tags.push('original');
+  const popped = grid.pop();
+  assert.equal(popped.length, 10);
+  assert.deepEqual(Object.keys(popped), ['2', '6']);
+  assert.equal(popped[2].address, 'B3');
+  assert.deepEqual(popped[6].data.tags, ['original']);
+  assert.equal(held[6], undefined);
+  assert.equal(grid.length, 3);
+  assert.equal(matrix.findCell('Data!B3'), undefined);
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.deepEqual(
+    copy.definedNames.getMatrix('Chosen').map((c) => c.address),
+    ['B2'],
+  );
+  assert.equal(copy.definedNames.getMatrix('Other').findCell('Data!F3').address, 'F3');
+  matrix.addCell('Data!F3');
+  popped[6].data.tags.push('detached');
+  assert.deepEqual(held[6].data.tags, []);
+  assert.equal(sheet.rowCount, 0);
+});
+
+test('grid pop distinguishes empty rows and holes and supports borrowed calls', () => {
+  const book = new Workbook();
+  book.addWorksheet('Data');
+  const matrix = book.definedNames.getMatrix('Chosen');
+  const grid = matrix.findSheet('Data!B2', true);
+  assert.equal(grid.pop(), undefined);
+  assert.equal(grid.length, 0);
+  matrix.findSheetRow(grid, 'Data!A2', true).length = 6;
+  grid.length = 4;
+  assert.equal(grid.pop(), undefined);
+  assert.equal(grid.length, 3);
+  const empty = grid.pop();
+  assert.equal(empty.length, 6);
+  assert.deepEqual(Object.keys(empty), []);
+  const other = book.definedNames.getMatrix('Second');
+  other.addCell('Data!D4');
+  const pop = grid.pop;
+  assert.equal(pop.call(other.sheets.Data)[4].address, 'D4');
+  assert.equal(other.findCell('Data!D4'), undefined);
+  const plain = [1, 2, 3];
+  assert.equal(pop.call(plain), 3);
+  assert.deepEqual(plain, [1, 2]);
+  assert.equal(grid.pop(), undefined);
+  assert.equal(grid.pop(), undefined);
+  assert.equal(grid.length, 0);
+});
+
+test('popping the last Excel row of a whole-column name only materializes that row', () => {
+  const book = new Workbook(),
+    sheet = book.addWorksheet('Data');
+  const matrix = book.definedNames.getMatrix('Wide');
+  matrix.addCell('Data!B1:B1048576');
+  matrix.addCell('Data!XFD1048576');
+  const grid = matrix.sheets.Data;
+  const end = grid.pop();
+  assert.equal(end.length, 16385);
+  assert.deepEqual(Object.keys(end), ['2', '16384']);
+  assert.equal(end[16384].address, 'XFD1048576');
+  assert.equal(grid.length, 1048576);
+  assert.equal(matrix.findCell('Data!B1048576'), undefined);
+  assert.equal(grid[1048575][2].address, 'B1048575');
+  assert.equal(sheet.rowCount, 0);
+});
+
+test('popping the reserved zero slot of a matrix row returns undefined', () => {
+  const book = new Workbook();
+  book.addWorksheet('Data');
+  const m = book.definedNames.getMatrix('Chosen');
+  m.addCell('Data!A1');
+  const row = m.sheets.Data[1];
+  assert.equal(row.pop().address, 'A1');
+  assert.equal(row.length, 1);
+  assert.equal(row.pop(), undefined);
+  assert.equal(row.length, 0);
+  assert.equal(row.pop(), undefined);
+  assert.equal(m.findCell('Data!A1'), undefined);
+});

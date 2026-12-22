@@ -398,6 +398,14 @@ export class CellMatrix {
           : (rows.get(row) ?? this.#rowView(sheet, row)),
       {
         indices: () => shape()?.rows() ?? [],
+        snapshot: (row) => {
+          const width = shape()?.width(row);
+          if (width === undefined) return;
+          const removed: MatrixRow = new Array(width);
+          for (const col of this.#columns(sheet, row))
+            removed[col] = this.#address(sheet, row, col);
+          return removed;
+        },
         resize: (length) => {
           if (!Number.isInteger(length) || length < 0 || length > MAX_ROWS + 1)
             throw new RangeError('Invalid matrix sheet length');
