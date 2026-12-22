@@ -107,6 +107,20 @@ The [Node event comparison](../test/compare-reader-events.mjs) checks `getMaxLis
 
 The reader inherits the Node capture-rejection setting in effect when constructed. ExcelTS leaves that global setting alone. With capture enabled, an async listener rejection reaches the public reader's `captureRejectionSymbol` method if present. Otherwise Node emits the monitored error event. Install an error listener even when using `errorMonitor`. The monitor alone does not handle the error. Event emission does not await async listener completion.
 
+### Intermittent ExcelJS reader failure
+
+On Node 24.22.3, the [dimension model comparison](../test/compare-range-model.mjs) intermittently stopped in the ExcelJS 4.4.0 streaming reader at `workbook-reader.js:303` with `this.model` undefined. The complete comparison passed on a fresh run. A separate stress run reproduced the exception on iteration 25 of the paired check and iteration 59 using only the ExcelJS writer and reader. The exact iteration varies and a clean run is possible. The same stack appeared in a Node 26 reader-fields comparison. This does not explain a separate intermittent style-cache assertion. Keep both checks enabled.
+
+After [installing the isolated reference](../README.md#local-verification), set `prefix` to its directory and run this from the repository root. Each import reruns the test in one Node process. The reference-only mode skips loading ExcelTS.
+
+```sh
+node --input-type=module - "$prefix" --reference <<'JS'
+for (let i = 0; i < 100; i++) {
+  await import('./test/compare-range-model.mjs?iteration=' + i);
+}
+JS
+```
+
 ## Acceptance
 
 Test sparse and interleaved sheets, commits, lifetime errors, abort, compressed and stored output, file and stream targets, slow and failed sinks, optional styles and shared strings, notes, links and formulas. Include ExcelJS and openpyxl readback, declarations, packed Node 22/24/26 and browser isolation. Publish measured resource use with commands and environment. Keep remaining gaps in FEATURES.md and the handoff.

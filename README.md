@@ -75,6 +75,8 @@ The [document properties](https://github.com/TheGU/excelts/blob/main/docs/COMPAT
 
 **Keep the original file.** Export rebuilds supported workbook data. Custom document properties, theme extensions, unsupported print settings and unsupported formatting can be lost. Unsupported relationships and features such as non-picture drawings or what-if data tables can prevent import. See [limits and preservation](https://github.com/TheGU/excelts/blob/main/docs/READER.md) before processing external workbooks.
 
+ExcelTS reads ExcelJS data bars with an empty extension ID when the standard bar contains both thresholds and a color. A nonempty ID with no matching extension is a broken link and fails with `DATA`. This can occur after a second save in ExcelJS.
+
 For a single uncompressed XML part, `xlsx.parseWorkbook`, `xlsx.parseRels` and `xlsx.parseSharedStrings` accept async byte streams and optional read limits. They require standard OOXML namespaces and return [detached records](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#standalone-xml-parts). Relationship targets are untrusted strings. These helpers do not open links or validate the surrounding package.
 
 Use [`xlsx.reconcile(records)`](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#intermediate-records) only for trusted, detached ExcelJS parser records. It connects sheets, shared values and related parts in place. Use `xlsx.load` or `xlsx.read` for workbook files.

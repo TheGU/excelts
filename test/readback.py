@@ -4,6 +4,7 @@ import csv
 import warnings
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
+from io import BytesIO
 from pathlib import Path
 from subprocess import run
 from tempfile import TemporaryDirectory
@@ -11,6 +12,7 @@ from zipfile import ZipFile
 
 from openpyxl import Workbook, load_workbook
 from openpyxl.comments import Comment
+from openpyxl.formatting.rule import DataBarRule
 from openpyxl.writer.theme import theme_xml
 from openpyxl.workbook.defined_name import DefinedName
 from openpyxl.worksheet.datavalidation import DataValidation
@@ -36,6 +38,27 @@ with TemporaryDirectory() as directory:
         )
     with Path(str(csv_in) + ".dates").open("w", newline="", encoding="utf-8") as stream:
         csv.writer(stream).writerow(["02-29", "13:14", "05 day", "April", "02-30", "09"])
+    # Reproduce the empty extension marker emitted by ExcelJS on a standard
+    # bar generated independently of either JavaScript writer.
+    bars = Workbook()
+    bars.active.conditional_formatting.add("A1:A10", DataBarRule(
+        start_type="num", start_value=0, end_type="num", end_value=80, color="FF00DD66",
+    ))
+    original = BytesIO()
+    bars.save(original)
+    bars.close()
+    marker = (
+        b'<extLst><ext uri="{B025F937-C7B1-47D3-B67F-A62EFF666E3E}" '
+        b'xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main">'
+        b'<x14:id/></ext></extLst>'
+    )
+    with ZipFile(original) as source_zip, ZipFile(str(incoming) + ".bar.xlsx", "w") as bar_zip:
+        for entry in source_zip.infolist():
+            data = source_zip.read(entry)
+            if entry.filename == "xl/worksheets/sheet1.xml":
+                assert data.count(b"</dataBar>") == 1
+                data = data.replace(b"</dataBar>", b"</dataBar>" + marker)
+            bar_zip.writestr(entry, data)
     source = Workbook()
     source.properties.title = "From openpyxl"
     source.properties.language = "th-TH"
@@ -426,6 +449,8 @@ with TemporaryDirectory() as directory:
               }
             }
             if(JSON.stringify(seen)!==JSON.stringify([['Sheet',1,'inline 李'],['Sheet',2,'Example'],['Archive',1,'Name'],['Archive',2,'Pens']]))throw new Error('Streaming rows');
+            const barInput = await new Workbook().xlsx.readFile(process.argv[4]+'.bar.xlsx');
+            await barInput.xlsx.writeFile(process.argv[5]+'.bar.xlsx');
             const incoming = await new Workbook().xlsx.readFile(process.argv[4]);
             if(incoming.getWorksheet().getCell('C2').hyperlink!=="#'Archive'!A1")throw new Error('Location-only link');
             if(incoming.getWorksheet().getCell('D2').hyperlink!=="#Items")throw new Error('Named hyperlink');
@@ -884,6 +909,11 @@ with TemporaryDirectory() as directory:
         # openpyxl discards x14 detail. Verify the standard fallback separately.
         warnings.filterwarnings("ignore", message="(Conditional Formatting|Unknown) extension is not supported.*")
         visuals = load_workbook(str(outgoing) + ".visual.xlsx")
+        restored = load_workbook(str(outgoing) + ".bar.xlsx")
+    restored_rule, = restored.active.conditional_formatting["A1:A10"]
+    assert restored_rule.dataBar.color.rgb == "FF00DD66"
+    assert [(stop.type, stop.val) for stop in restored_rule.dataBar.cfvo] == [("num", 0), ("num", 80)]
+    restored.close()
     scale, icons, bar = visuals.active.conditional_formatting["B2:B9"]
     assert scale.colorScale.color[1].rgb == "FFFFFFFF"
     assert icons.iconSet.reverse and icons.iconSet.iconSet == "3Arrows"

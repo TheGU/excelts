@@ -144,6 +144,25 @@ function readIcons(rule: XmlNode): IconSetRuleType {
   };
 }
 
+// Distinguish an absent extension from ExcelJS's empty <x14:id/> marker.
+function barLink(rule: XmlNode): string | undefined {
+  const lists = children(rule, 'extLst');
+  if (!lists.length) return undefined;
+  const list = lists[0]!;
+  const link = child(list, 'ext') ?? invalid();
+  const marker = foreign(link, x14, 'id') ?? invalid();
+  if (
+    lists.length !== 1 ||
+    list.children.length !== 1 ||
+    link.attrs.uri !== linkUri ||
+    link.children.length !== 1 ||
+    marker.children.length ||
+    (!marker.text && Object.keys(marker.attrs).length)
+  )
+    invalid();
+  return marker.text;
+}
+
 /** Link each standard bar with at most one matching extension on the same sheet and range. */
 export class VisualReader {
   readonly #bars = new Map<string, { ref: string; node: XmlNode }>();
@@ -190,18 +209,26 @@ export class VisualReader {
       };
     }
     const basic = child(rule, 'dataBar') ?? invalid();
-    const extList = child(rule, 'extLst');
+    const color = readColor(child(basic, 'color'));
+    const id = barLink(rule);
     let detail: XmlNode | undefined;
-    if (extList) {
-      const link = children(extList, 'ext').find((e) => e.attrs.uri === linkUri) ?? invalid();
-      const id = foreign(link, x14, 'id')?.text ?? invalid();
+    if (id === '') {
+      // ExcelJS can emit a placeholder without writing any x14 detail.
+      // Require a complete standard bar and leave real extensions for finish().
+      if (
+        rule.children.length !== 2 ||
+        basic.children.length !== 3 ||
+        children(basic, 'cfvo').length !== 2 ||
+        !color
+      )
+        invalid();
+    } else if (id !== undefined) {
       const record = this.#bars.get(id);
       if (!record || record.ref !== ref) invalid();
       detail = record.node;
       this.#bars.delete(id);
     }
     const attrs = { ...basic.attrs, ...detail?.attrs };
-    const color = readColor(child(basic, 'color'));
     const colors: BarColors = {};
     if (detail) {
       for (const key of barColorKeys) {

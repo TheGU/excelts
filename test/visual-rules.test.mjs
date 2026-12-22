@@ -260,3 +260,75 @@ test('invalid icon mappings reject atomically on assignment and load', async () 
     assert.equal(book.getWorksheet(), sheet);
   }
 });
+
+async function barPackage() {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Bars');
+  sheet.addConditionalFormatting({
+    ref: 'A1:A10',
+    rules: [
+      {
+        type: 'dataBar',
+        color: { argb: 'FF00DD66' },
+        cfvo: [
+          { type: 'num', value: 0 },
+          { type: 'num', value: 80 },
+        ],
+      },
+    ],
+  });
+  const parts = unzipSync(await book.xlsx.writeBuffer());
+  const path = 'xl/worksheets/sheet1.xml';
+  const linked = strFromU8(parts[path]);
+  const unlinked = linked.slice(0, linked.lastIndexOf('<extLst>')) + '</worksheet>';
+  const empty = unlinked.replace(/<x14:id>[^<]+<\/x14:id>/, '<x14:id/>');
+  assert.match(empty, /<x14:id\/>/);
+  return { linked, unlinked, empty, bytes: (xml) => zipSync({ ...parts, [path]: strToU8(xml) }) };
+}
+
+test('an empty ExcelJS data bar marker falls back to the complete standard bar', async () => {
+  const { empty, bytes } = await barPackage();
+  const book = await new Workbook().xlsx.load(bytes(empty));
+  const [group] = book.getWorksheet().conditionalFormattings;
+  assert.equal(group.ref, 'A1:A10');
+  assert.equal(group.rules[0].gradient, true);
+  assert.deepEqual(group.rules[0].cfvo, [
+    { type: 'num', value: 0 },
+    { type: 'num', value: 80 },
+  ]);
+  assert.deepEqual(group.rules[0].color, { argb: 'FF00DD66' });
+  const saved = await book.xlsx.writeBuffer();
+  const xml = strFromU8(unzipSync(saved)['xl/worksheets/sheet1.xml']);
+  const id = xml.match(/<x14:id>([^<]+)<\/x14:id>/)?.[1];
+  assert.ok(id && xml.includes(`<x14:cfRule type="dataBar" id="${id}">`));
+  const copy = await new Workbook().xlsx.load(saved);
+  assert.deepEqual(copy.getWorksheet().conditionalFormattings, [group]);
+});
+
+test('empty data bar links cannot hide malformed or unresolved extensions', async () => {
+  const { empty, linked, unlinked, bytes } = await barPackage();
+  const book = new Workbook();
+  const original = book.addWorksheet('Keep');
+  const marker = '<x14:id/>';
+  for (const xml of [
+    unlinked,
+    linked.replace(/<x14:id>[^<]+<\/x14:id>/, marker),
+    linked.replace('<xm:sqref>A1:A10', '<xm:sqref>B1:B10'),
+    empty.replace(marker, ''),
+    empty.replace('<extLst>', '<extLst/><extLst>'),
+    empty.replace('{B025F937-', '{B125F937-'),
+    empty.replace('</extLst>', '<ext/></extLst>'),
+    empty.replace(marker, '<x14:id> </x14:id>'),
+    empty.replace(marker, '<x14:id><x14:id/></x14:id>'),
+    empty.replace(marker, '<x14:id value="bad"/>'),
+    empty.replace(marker, marker + marker),
+    empty.replace(marker, '<id/>'),
+    empty.replace(/<color [^>]+\/>/, ''),
+    empty.replace(/<cfvo [^>]+\/>/, ''),
+    empty.replace('val="80"', 'val="bad"'),
+  ]) {
+    assert.notEqual(xml, empty);
+    await assert.rejects(book.xlsx.load(bytes(xml)), { code: 'DATA' });
+    assert.equal(book.getWorksheet(), original);
+  }
+});

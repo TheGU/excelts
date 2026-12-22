@@ -223,9 +223,10 @@ track(
   'conditional-formatting',
   'Additional rule combinations and unsupported extensions.',
 );
+track('Color Scale', 'visual-rules readback.py', 'Desktop rendering and unrelated extensions.');
 track(
-  'Color Scale|Data Bar',
-  'visual-rules readback.py',
+  'Data Bar',
+  'visual-rules compare-bar-links.mjs readback.py',
   'Desktop rendering and unrelated extensions.',
 );
 track(
