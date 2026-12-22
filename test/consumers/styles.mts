@@ -70,3 +70,11 @@ worksheet.getCell('B11').style = sharedStyle;
 sharedStyle.numFmt = '0.000';
 sharedStyle.font!.size = 20;
 worksheet.getCell('A11').style.alignment = { horizontal: 'right' };
+
+const titled = worksheet.addRow(['Section']);
+titled.font = { bold: true };
+const amounts = worksheet.getColumn(3);
+amounts.numFmt = '0.00';
+amounts.font = { italic: true };
+const italic: boolean | undefined = titled.findCell(3)?.font?.italic;
+void italic;

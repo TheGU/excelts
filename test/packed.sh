@@ -272,6 +272,8 @@ inheritedSheet.addRow([1,,,4]).font={bold:true};
 const inheritedRows=inheritedSheet.addRows([,[2,3],,[3,4]],'i+');
 assert.deepEqual(inheritedRows.map(row=>row.number),[2,3]);
 assert.equal(inheritedRows[0].findCell(2).font.bold,true);
+keyed.getRow(1).font={bold:true};
+keyed.getColumn(3).font={italic:true};
 const earlierMatrix=rowsBook.definedNames.getMatrix('Selected');
 rowsBook.definedNames.model=[{name:'Selected',ranges:['Keyed!$B$8']},{name:'Selected',ranges:[]}];
 earlierMatrix.addCell('Keyed!A2');
@@ -289,6 +291,7 @@ const inheritedCopy=await new Workbook().xlsx.load(await rowsBook.xlsx.writeBuff
 assert.equal(inheritedCopy.getWorksheet().getCell('B3').font.bold,true);
 assert.deepEqual(inheritedCopy.definedNames.getNames('Keyed!B1'),['Selected']);
 assert.deepEqual(inheritedCopy.definedNames.getRanges('Selected').ranges,['Keyed!$A$1:$A$2','Keyed!$B$1:$C$1']);
+assert.equal(inheritedCopy.getWorksheet('Keyed').findCell(1,3).font.italic,true);
 assert.equal(inheritedCopy.getWorksheet('Keyed').getCell('A1').value,'final');
 const colsBook=new Workbook();
 const columns=colsBook.addWorksheet('Columns');

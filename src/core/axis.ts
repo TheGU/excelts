@@ -23,8 +23,8 @@ export function outline(level: number): number {
   return level;
 }
 
-// Rows and columns establish defaults for new cells. A later property edit also
-// updates that one property on cells that have already been created.
+// Rows and columns establish defaults for new cells. A property setter
+// additionally propagates that field to the cells selected by each axis.
 export abstract class Axis {
   #hidden = false;
   #level = 0;

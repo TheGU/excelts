@@ -161,12 +161,10 @@ export class Column extends Axis {
     return JSON.stringify({ key: this.key, width: this.width, headers: this.headers });
   }
   protected visitExisting(visit: (cell: Cell) => void): void {
-    for (const row of this.worksheet.allocatedRows()) {
-      const cell = row.findCell(this.number);
-      // Column property setters follow the sheet's populated-row traversal.
-      // A missing handle will inherit the default when it is first requested.
-      if (cell && row.hasValues) visit(cell);
-    }
+    // A later column setter overrides the row default even at a blank
+    // intersection. Visit stored rows only, keeping merge-only spans sparse.
+    for (const row of this.worksheet.allocatedRows())
+      if (row.hasValues) visit(row.getCell(this.number));
   }
   eachCell(visit: Visitor): void;
   eachCell(options: RowIterationOptions, visit: Visitor): void;

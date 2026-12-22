@@ -348,6 +348,12 @@ with TemporaryDirectory() as directory:
             sharedNote.protection.locked='False';
             import { exampleTable, changeColumn, totalsTable } from './test/table-examples.mjs';
             windows.addWorksheet('Table totals').addTable(totalsTable());
+            const intersections = windows.addWorksheet('Column defaults');
+            const populated = intersections.addRow(['Title']);
+            populated.font={bold:true};
+            populated.numFmt='0.0';
+            intersections.getColumn(3).font={italic:true};
+            intersections.getColumn(3).numFmt='0.00';
             const delayed = windows.addWorksheet('Delayed totals').addTable({
               name:'Delayed',ref:'A1',columns:[{name:'Label'},{name:'Qty',totalsRowResult:0},{name:'Price',totalsRowResult:12}],rows:[['pen',0,12]],
             });
@@ -813,6 +819,11 @@ with TemporaryDirectory() as directory:
         assert (data.findtext("{*}Row"), data.findtext("{*}Column")) == ("0", "1")
         assert data.findtext("{*}Locked") == data.findtext("{*}LockText") == "False"
         assert data.find("{*}MoveWithCells") is None and data.find("{*}SizeWithCells") is None
+    intersection = windows["Column defaults"]["C1"]
+    assert intersection.value is None
+    assert intersection.font.italic and not intersection.font.bold
+    assert intersection.number_format == "0.00"
+    assert windows["Column defaults"]["A1"].font.bold
     assert windows["Delayed totals"]["B3"].value == "=SUBTOTAL(109,Delayed[Qty])"
     assert windows["Delayed totals"]["C3"].value == "=SUBTOTAL(104,Delayed[Price])"
     summary = windows["Table totals"]

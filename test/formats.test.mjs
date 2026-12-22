@@ -566,3 +566,73 @@ test('replacing or clearing a shared component affects only its format', async (
   assert.equal(again.fill, undefined);
   assert.equal(again.border.left.style, 'double');
 });
+
+test('column setters override earlier defaults on populated rows even when the target is blank', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Report');
+  const first = sheet.addRow(['Item']);
+  first.font = { bold: true };
+  first.numFmt = '0.0';
+  first.alignment = { horizontal: 'right' };
+  const empty = sheet.getRow(4);
+  empty.font = { strike: true };
+  const column = sheet.getColumn(3);
+  const italic = { italic: true };
+  column.font = italic;
+  column.numFmt = '0.00';
+  const blank = first.findCell(3);
+  assert.ok(blank);
+  assert.equal(blank.font, italic);
+  assert.equal(blank.numFmt, '0.00');
+  assert.equal(blank.alignment.horizontal, 'right');
+  assert.equal(blank.value, null);
+  assert.equal(first.cellCount, 3);
+  assert.equal(first.actualCellCount, 1);
+  assert.equal(empty.findCell(3), undefined);
+  assert.equal(sheet.findRow(2), undefined);
+  italic.underline = true;
+  const xml = (await parts(book))['xl/worksheets/sheet1.xml'];
+  assert.match(xml, /<c r="C1" s="\d+"/);
+  const loaded = (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
+  const saved = loaded.findCell(1, 3);
+  assert.deepEqual(saved.font, { italic: true, underline: true });
+  assert.equal(saved.numFmt, '0.00');
+  assert.equal(saved.alignment.horizontal, 'right');
+  assert.equal(saved.value, null);
+});
+
+test('column style fields and setters differ when applied before or after a row is populated', () => {
+  const sheet = new Workbook().addWorksheet();
+  const first = sheet.addRow(['A']);
+  const second = sheet.getRow(2);
+  first.numFmt = '0.000';
+  second.numFmt = '0.000';
+  const col = sheet.getColumn(3);
+  col.style.numFmt = '0%';
+  assert.equal(first.findCell(3), undefined);
+  col.numFmt = '0.00%';
+  assert.equal(first.findCell(3)?.numFmt, '0.00%');
+  assert.equal(second.findCell(3), undefined);
+  second.getCell(1).value = 'B';
+  assert.equal(second.getCell(3).numFmt, '0.000');
+  first.numFmt = '0.0';
+  assert.equal(first.getCell(3).numFmt, '0.0');
+  assert.equal(col.numFmt, '0.00%');
+});
+
+test('column setters visit stored rows without expanding merged spans or intervening gaps', () => {
+  const sheet = new Workbook().addWorksheet();
+  sheet.getCell('A1').value = 'Top';
+  sheet.mergeCells('A1:B1048575');
+  sheet.getCell('B1048576').value = 'Tail';
+  const column = sheet.getColumn(3);
+  assert.throws(() => {
+    column.font = { size: -1 };
+  });
+  assert.equal(sheet.findCell(1, 3), undefined);
+  column.font = { bold: true };
+  assert.equal(sheet.findCell(1, 3)?.font.bold, true);
+  assert.equal(sheet.findCell(1048576, 3)?.font.bold, true);
+  assert.equal(sheet.findRow(900000), undefined);
+  assert.equal(sheet.allocatedRows().length, 2);
+});

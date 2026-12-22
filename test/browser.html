@@ -518,6 +518,8 @@
     const inheritedRows = batchSheet.addRows([, [2, 3], , [3, 4]], 'i+');
     if (inheritedRows.length !== 2 || inheritedRows[1].number !== 3)
       throw new Error('Sparse row batch');
+    keyed.getRow(1).font = { bold: true };
+    keyed.getColumn(3).font = { italic: true };
     const earlierMatrix = rowBook.definedNames.getMatrix('Selected');
     rowBook.definedNames.model = [
       { name: 'Selected', ranges: ['Keyed!$B$8'] },
@@ -543,6 +545,8 @@
       'Keyed!$A$1:$A$2,Keyed!$B$1:$C$1'
     )
       throw new Error('Named range shape');
+    if (!batchCopy.getWorksheet('Keyed').findCell(1, 3)?.font?.italic)
+      throw new Error('Blank column intersection');
     if (batchCopy.getWorksheet('Keyed').getCell('A1').value !== 'final')
       throw new Error('Column aliases');
     if (!batchCopy.getWorksheet().getCell('B3').font.bold)
