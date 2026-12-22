@@ -48,6 +48,8 @@ The XLSX writer builds fresh font, fill, format and shared-string tables per exp
 
 Use UTC milliseconds for dates. ExcelJS 4.4.0 encodes February 28, 1900 as serial 60. Excel reserves that number for a fictitious leap day. The writer maps real dates to serial 59 or 61 at the boundary and lets callers supply 60 explicitly as a number.
 
+When inserting rows above a merge, the worksheet stages the relocated rows and inserted values against an empty merge map. A write into the former rectangle could otherwise change a live master even if a later row fails validation. The worksheet shifts each complete range, checks its bottom boundary and reconnects only allocated followers. Cells keep their shared and detached style handles. On success all rows use the same live registry again, so subsequent merges and unmerges reach both old and new rows.
+
 Merged rectangles store one anchor each. Cells link to it on demand. This prevents a large empty merge from materializing the whole grid. Lookup currently scans merge ranges on creation. Measure this cost before adding an interval index. When duplicating a row with implicit followers, a temporary row supplies their effective styles. It never enters the worksheet. This lets all copies reuse the same source and keeps rejected edits from allocating handles in the original grid.
 
 Only explicit expression objects create formulas or external links. Links are worksheet-local relationships. Formula results are caller-supplied caches, with recalculation requested from the consuming application. Never evaluate expressions in the library. Preserve this boundary when reading untrusted workbooks.

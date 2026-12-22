@@ -708,20 +708,25 @@ export class Worksheet {
     return this.#rows.get(row) ?? this.#createRow(row);
   }
 
-  /** @internal Grouped cells carry absolute references that cannot be moved individually. */
-  checkGridEdit(axis: 'row' | 'column', start: number, onlyRow?: number): void {
+  /** @internal Validate grouped references and report whether merges need to shift. */
+  checkGridEdit(edit: 'row' | 'column' | 'insertRows', start: number, onlyRow?: number): boolean {
     if (this.#commitHandler && (this.#closed || this.#committedThrough))
       throw new Error('Cannot splice after row commit');
     const touched = (range: Range) =>
       (onlyRow === undefined || (range.top <= onlyRow && range.bottom >= onlyRow)) &&
-      (axis === 'row' ? range.bottom : range.right) >= start;
+      (edit === 'column' ? range.right : range.bottom) >= start;
     for (const table of this.getTables())
       if (touched(table.range)) throw new Error('Edit the table before moving its range');
-    for (const range of this.#merges.keys())
-      if (touched(range)) throw new Error('Unmerge cells before moving a merged range');
+    let shift = false;
+    for (const range of this.#merges.keys()) {
+      if (!touched(range)) continue;
+      if (edit !== 'insertRows' || start > range.top)
+        throw new Error('Unmerge cells before moving a merged range');
+      shift = true;
+    }
     for (const row of this.#rows.values())
       for (const cell of row.allocatedCells()) {
-        if (cell.isMerged && touched(Range.parse(cell.address)))
+        if (cell.hasMergeLinks && touched(Range.parse(cell.address)))
           throw new Error('Unmerge cells before moving a linked cell');
         const value = cell.value;
         if (!value || typeof value !== 'object') continue;
@@ -731,6 +736,7 @@ export class Worksheet {
         } else if ('formula' in value && value.ref && touched(Range.parse(value.ref)))
           throw new Error('Cannot move a grouped formula range');
       }
+    return shift;
   }
 
   insertRow(pos: number, value: RowInput, style = 'n'): Row {
@@ -782,23 +788,48 @@ export class Worksheet {
     return undefined;
   }
 
+  // Staged rows start with an empty registry. Otherwise a destination inside
+  // an old merge would forward its writes to a live master before validation.
+  #shiftMerges(start: number, delta: number, pending: Map<number, Row>, staged: Map<Range, Cell>) {
+    const moved = (cell: Cell) => pending.get(cell.row + delta)!.getCell(cell.col);
+    for (const [range, anchor] of this.#merges) {
+      if (range.top < start) {
+        staged.set(range, anchor);
+        continue;
+      }
+      const shifted = new Range(range.top + delta, range.left, range.bottom + delta, range.right);
+      const next = moved(anchor);
+      next.relocateMerge(anchor, next);
+      staged.set(shifted, next);
+    }
+    // Unallocated followers will resolve against the new rectangle on demand.
+    for (const row of this.#rows.values()) {
+      if (row.number < start) continue;
+      for (const cell of row.allocatedCells()) {
+        if (cell.master !== cell) moved(cell).relocateMerge(cell, moved(cell.master));
+      }
+    }
+  }
+
   #editRows(start: number, count: number, values: readonly RowInput[], style: string | Row): Row[] {
     checkSplice('row', start, count, values.length);
     if (!count && !values.length) return [];
-    this.checkGridEdit('row', start);
+    const shift = this.checkGridEdit(count === 0 ? 'insertRows' : 'row', start);
     const delta = values.length - count;
+    const merges = shift ? new Map<Range, Cell>() : this.#merges;
     const pending = new Map<number, Row>();
     for (const [number, row] of this.#rows) {
       if (number < start) continue;
       if (number >= start + count) {
         checkRow(number + delta);
-        pending.set(number + delta, delta ? row.relocated(number + delta) : row);
+        pending.set(number + delta, delta ? row.relocated(number + delta, merges) : row);
       }
     }
     const added = Array.from(
       values,
-      (value, i) => new Row(this, start + i, this.#keys, value, this.#merges),
+      (value, i) => new Row(this, start + i, this.#keys, value, merges),
     );
+    if (shift) this.#shiftMerges(start, delta, pending, merges);
     const duplicate = style instanceof Row;
     const previous = duplicate
       ? style
@@ -812,6 +843,12 @@ export class Worksheet {
     for (const row of added) {
       const source = original ? pending.get(row.number + delta) : previous;
       if (source) row.copyFormatting(source, mode);
+    }
+    if (shift) {
+      this.#merges.clear();
+      for (const [range, anchor] of merges) this.#merges.set(range, anchor);
+      for (const row of added) row.useMerges(this.#merges);
+      for (const row of pending.values()) row.useMerges(this.#merges);
     }
     for (const n of this.#rows.keys()) if (n >= start) this.#rows.delete(n);
     for (const row of added) this.#rows.set(row.number, row);

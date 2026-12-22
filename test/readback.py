@@ -332,6 +332,12 @@ with TemporaryDirectory() as directory:
             mergeSheet.eachRow(row => row.eachCell(cell => {
               if (cell.address === 'C3') cell.value = 'through follower';
             }));
+            const shifted = mergeBook.addWorksheet('Shifted');
+            shifted.getCell('B2').value = 'heading';
+            shifted.mergeCells('B2:C3');
+            shifted.getCell('B2').font = { bold: true };
+            shifted.insertRows(2, [[1,'first'],[2,'second']]);
+            shifted.getCell('C5').value = 'edited';
             const live = mergeBook.addWorksheet('Callbacks');
             for (const key of ['A1','D1','A5']) live.getCell(key).value = key;
             live.eachRow(row => row.eachCell(cell => {
@@ -791,6 +797,10 @@ with TemporaryDirectory() as directory:
         assert copies['Callbacks'][key].value == 'visited ' + key
     for key in ('H1', 'A6'):
         assert copies['Callbacks'][key].value == key
+    shifted = copies['Shifted']
+    assert str(shifted.merged_cells) == 'B4:C5'
+    assert shifted['B4'].value == 'edited' and shifted['B4'].font.bold
+    assert (shifted['B2'].value, shifted['B3'].value) == ('first', 'second')
     copies.close()
     with csv_out.open(encoding="utf-8", newline="") as stream:
         assert list(csv.reader(stream)) == records

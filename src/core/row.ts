@@ -72,7 +72,7 @@ export class Row extends Axis {
   }
 
   #cells = new GridMap<Cell>();
-  readonly #merges: ReadonlyMap<Range, Cell> | undefined;
+  #merges: ReadonlyMap<Range, Cell> | undefined;
   readonly #keys: ReadonlyMap<string, number>;
 
   readonly #sheet: Worksheet;
@@ -216,17 +216,22 @@ export class Row extends Axis {
   }
 
   /** @internal */
-  relocated(number: number): Row {
-    const row = new Row(this.worksheet, number, this.#keys, undefined, this.#merges);
+  relocated(number: number, merges = this.#merges): Row {
+    const row = new Row(this.worksheet, number, this.#keys, undefined, merges);
     row.hidden = this.hidden;
     row.outlineLevel = this.outlineLevel;
     row.copyFormatting(this, 'allocated');
     for (const cell of this.#cells.values()) {
       const dest = row.getCell(cell.col);
-      dest.value = cell.value;
+      if (cell.master === cell) dest.value = cell.value;
       if (cell.noteSnapshot !== undefined) dest.attachNote(cell.noteSnapshot, cell.noteAuthor);
     }
     return row;
+  }
+
+  /** @internal Replace the staging map with the live worksheet registry. */
+  useMerges(merges: ReadonlyMap<Range, Cell>): void {
+    this.#merges = merges;
   }
 
   /** @internal Only considers cells with allocated handles. */

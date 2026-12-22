@@ -178,6 +178,13 @@ export class Cell {
     this.#anchor = anchor;
   }
 
+  /** @internal Reconnect a moved rectangle without changing its style sharing. */
+  relocateMerge(source: Cell, master: Cell): void {
+    this.#anchor = source.#anchor === 'single' ? 'single' : master;
+    this.#mergeStyle = source.#mergeStyle;
+    this.#style = source.#style;
+  }
+
   /** @internal */
   get used(): boolean {
     const { numFmt, font, fill, alignment, border, protection } = this.styleSnapshot;

@@ -74,3 +74,11 @@ void [
   cutCells,
   replacedCells,
 ];
+
+const merged = workbook.addWorksheet('Merged');
+merged.mergeCells('B2:C3');
+merged.getCell('B2').value = 'heading';
+merged.insertRows(2, [['first'], ['second']]);
+const movedMaster: Excel.Cell = merged.getCell('C5').master;
+merged.duplicateRow(1, 1, true);
+void movedMaster;

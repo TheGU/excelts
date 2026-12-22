@@ -265,3 +265,100 @@ test('failed insertions never fill previous-row gaps or partially move names', (
   assert.equal(sheet.rowCount, 2);
   assert.deepEqual(book.definedNames.getRanges('Start').ranges, ['Data!$A$2']);
 });
+
+test('row insertion moves intact merges with their master, shared and detached formatting', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Data');
+  sheet.mergeCells('A1:B1');
+  sheet.getCell('A1').value = 'upper';
+  const master = sheet.getCell('B3');
+  master.value = 'moving';
+  master.note = 'kept';
+  master.font = { bold: true };
+  sheet.mergeCells('B3:D5');
+  sheet.getCell('D5').style = { numFmt: '0%' };
+  const shared = sheet.getCell('C4').style;
+  master.style = { font: { italic: true } };
+  sheet.getCell('F4').value = 9;
+  sheet.getCell('G4').font = { underline: true };
+  sheet.mergeCellsWithoutStyle('F4:G4');
+  book.definedNames.add('Data!B3', 'Heading');
+  sheet.insertRows(3, [
+    [1, 'added'],
+    [2, 'second'],
+  ]);
+  assert.deepEqual(sheet.model.merges, ['A1:B1', 'B5:D7', 'F6:G6']);
+  assert.equal(sheet.getCell('B1').value, 'upper');
+  assert.equal(sheet.getCell('B3').value, 'added');
+  assert.equal(sheet.getCell('B4').value, 'second');
+  assert.equal(sheet.getCell('B5').note, 'kept');
+  assert.equal(sheet.getCell('B5').font.italic, true);
+  assert.equal(sheet.getCell('D7').numFmt, '0%');
+  assert.equal(sheet.getCell('C6').style, shared);
+  assert.equal(sheet.getCell('C7').style, shared);
+  assert.equal(sheet.getCell('G6').font.underline, true);
+  assert.equal(sheet.getCell('G6').value, 9);
+  assert.deepEqual(book.definedNames.getRanges('Heading').ranges, ['Data!$B$5']);
+  sheet.getCell('C6').value = 'changed';
+  assert.equal(sheet.getCell('B5').value, 'changed');
+  assert.equal(master.value, 'moving');
+  const copy = (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
+  assert.equal(copy.getCell('D7').master.address, 'B5');
+  assert.equal(copy.getCell('D7').value, 'changed');
+  assert.equal(copy.getCell('D7').numFmt, '0%');
+  assert.equal(copy.getCell('G6').master.address, 'F6');
+  sheet.unMergeCells('B5');
+  assert.equal(sheet.getCell('C6').value, null);
+  assert.equal(sheet.getCell('D7').value, null);
+  sheet.mergeCells('B5:C6');
+  assert.equal(sheet.getCell('C6').value, 'changed');
+});
+
+test('repeated insertion keeps tall merges sparse and validates the unallocated bottom row', () => {
+  const sheet = new Workbook().addWorksheet();
+  sheet.getCell('A2').value = 'heading';
+  sheet.mergeCells('A2:XFD1048574');
+  sheet.insertRow(1, [1]);
+  sheet.spliceRows(2, 0, [2]);
+  assert.equal(sheet.rowCount, 1048576);
+  assert.equal(sheet.findRow(500000), undefined);
+  assert.throws(() => sheet.insertRow(1, ['overflow']), RangeError);
+  assert.equal(sheet.findRow(1048576), undefined);
+  assert.equal(sheet.getCell('XFD1048576').master.address, 'A4');
+  assert.equal(sheet.getCell('XFD1048576').value, 'heading');
+  assert.equal(sheet.getCell('A1').value, 1);
+});
+
+test('insertion rejects invalid inputs, split merges and linked cells without publishing staged rows', () => {
+  const sheet = new Workbook().addWorksheet('Data');
+  sheet.getCell('B2').value = 'original';
+  sheet.mergeCells('B2:C3');
+  const follower = sheet.getCell('C3');
+  assert.throws(() => sheet.insertRows(2, [[1, 'new'], [NaN]]), TypeError);
+  assert.throws(() => sheet.insertRow(3, ['split']), /merge/i);
+  sheet.getCell('G5').merge(sheet.getCell('E5'));
+  assert.throws(() => sheet.insertRow(2, [1]), /linked/);
+  assert.equal(sheet.getCell('C3'), follower);
+  assert.equal(follower.master.address, 'B2');
+  assert.equal(follower.value, 'original');
+  assert.deepEqual(sheet.model.merges, ['B2:C3']);
+});
+
+test('original formatting sees shifted lazy followers and name overflow leaves the live merge untouched', () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Data');
+  sheet.getCell('B2').value = 12;
+  sheet.getCell('B2').numFmt = '0%';
+  sheet.mergeCells('B2:D2');
+  sheet.insertRow(2, ['new'], 'o+');
+  assert.equal(sheet.getCell('D2').numFmt, '0%');
+  assert.equal(sheet.getCell('D2').isMerged, false);
+  const master = sheet.getCell('B3');
+  const follower = sheet.getCell('D3');
+  book.definedNames.add('Data!A1048576', 'Limit');
+  assert.throws(() => sheet.insertRow(3, [1, 'overlap']), RangeError);
+  assert.equal(sheet.getCell('B3'), master);
+  assert.equal(follower.master, master);
+  assert.equal(follower.value, 12);
+  assert.deepEqual(sheet.model.merges, ['B3:D3']);
+});

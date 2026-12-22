@@ -1305,3 +1305,20 @@ test('archive observer exceptions cancel both outputs without reporting success'
   assert.equal(finished, false);
   assert.ok(writer.stream.destroyed && sink.destroyed);
 });
+
+test('streaming insertion shifts whole merges before the first row commit', async () => {
+  const writer = Writer({ useStyles: true });
+  const sheet = writer.addWorksheet('Data');
+  sheet.mergeCells('B2:C3');
+  sheet.getCell('B2').value = 'master';
+  sheet.getCell('B2').font = { bold: true };
+  sheet.insertRow(2, [1, 'added']);
+  sheet.getRow(2).commit();
+  assert.throws(() => sheet.insertRow(3, [2]), /commit/);
+  await writer.commit();
+  const copy = (await new Workbook().xlsx.load(writer.stream.read())).getWorksheet();
+  assert.equal(copy.getCell('B2').value, 'added');
+  assert.equal(copy.getCell('C4').master.address, 'B3');
+  assert.equal(copy.getCell('C4').value, 'master');
+  assert.equal(copy.getCell('B3').font.bold, true);
+});

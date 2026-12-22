@@ -63,3 +63,7 @@ Run `npm run build` and then `node --max-old-space-size=64 benchmark/matrix.mjs`
 ## Table commit checks
 
 Run `npm run build` and then `node --max-old-space-size=512 benchmark/table.mjs`. The [table check](../benchmark/table.mjs) creates 25,000 rows with four columns including dates. An unchanged commit must leave the worksheet edit in C25001 alone. Editing the last Date in the draft and committing again must apply the draft, including the original value of C25001. This checks correctness under a V8 old-space limit. It makes no throughput guarantee.
+
+## Insertion above a sparse merge
+
+Run `node --max-old-space-size=64 --test --test-name-pattern="repeated insertion keeps tall merges" test/grid-editing.test.mjs` after building. The [test](../test/grid-editing.test.mjs) inserts twice above A2:XFD1048574. It checks the last row, rejects one more insertion, confirms that intermediate rows remain unallocated and resolves XFD1048576 back to A4. It passed on Node 22.13.0, 24.22.3 and 26.15.0. The 64 MiB limit applies to V8 old space. This check excludes XLSX serialization.
