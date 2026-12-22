@@ -99,6 +99,12 @@ The [worksheet stream](../test/worksheet-stream.test.mjs) accepts one or more co
 
 The stream starts paused, as observed in ExcelJS 4.4.0. Pause state does not prevent writing. Calling end or committing the sheet emits zipped followed by finish once. These events mean the sheet is closed for editing. Await workbook commit for archive completion. ExcelTS keeps the raw spool private. Reading, piping, partial XML tokens across writes, external string or style indices and arbitrary worksheet markup are unsupported.
 
+## Declared and available methods
+
+The [method inventory](API-GAPS.md#declared-methods-on-live-instances) compares both implementations against the declarations that TypeScript callers see. ExcelJS declares a streaming worksheet as a Worksheet. Its writer lacks 18 of the declared methods, including addRows, spliceRows, getImages and getTables. Check the lifecycle restrictions before using an ExcelTS method after a commit.
+
+The [reader comparison](../test/compare-reader-surface.mjs) checks all eight inherited workbook methods before and after consuming two populated rows. ExcelJS exposes none of them on the streaming reader. In ExcelTS the inherited worksheet collection is separate from the streamed sheets. Calling getWorksheet with the uploaded sheet name returns undefined. Use the worksheet reader yielded by the iterator. Read its columns and dimensions as properties. Both readers report the same bounds. ExcelJS returned default widths and visibility in this example. ExcelTS retained the first column's width of 19 and the hidden second column.
+
 ## Reader
 
 The Node reader stages the complete compressed file or async byte source in a private file. The first row is available after input EOF, directory checks and required metadata. Worksheet and shared-string XML pass through an incremental decoder in chunks of at most 4,096 bytes. Pulling the next batch lets decompression continue. The XML decoder discards complete rows and keeps shared formula sources separately. [Input budgets](READER.md) apply to compressed bytes, declared and observed expansion, XML, cells, shared strings and time. The deadline includes consumer time. Stalled input waits observe abort and timeout. An input iterator under user control may ignore its return request.

@@ -1,6 +1,9 @@
 // Isolated reference installation keeps ExcelJS and the compiler API outside our dependency tree.
 import assert from 'node:assert/strict';
+import { format } from 'prettier';
 import { scalarReads, nullReads, presentReads } from './scalar-reads.mjs';
+import { samples } from './runtime-samples.mjs';
+import ExcelTS from 'excelts';
 import { primitiveCalls } from './primitive-calls.mjs';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
@@ -138,6 +141,79 @@ const reference = inspect(input),
   candidate = inspect(output);
 const { api: upstream, calls: expectedCalls } = reference;
 const { api: current, calls: actualCalls } = candidate;
+
+// Inspect descriptors only. A getter may allocate a row, consume a stream
+// or throw outside its normal lifecycle. Never call it just to classify it.
+function runtimeKind(instance, key) {
+  for (
+    let object = instance;
+    object && object !== Object.prototype;
+    object = Object.getPrototypeOf(object)
+  ) {
+    const descriptor = Object.getOwnPropertyDescriptor(object, key);
+    if (!descriptor) continue;
+    if (!('value' in descriptor)) return 'accessor';
+    return typeof descriptor.value === 'function' ? 'method' : 'data';
+  }
+  return 'absent';
+}
+
+async function compareMethods() {
+  const upstreamObjects = await samples(ref('exceljs'));
+  const candidates = await samples(ExcelTS);
+  const rows = [],
+    differences = [];
+  for (const [object, instance] of Object.entries(upstreamObjects)) {
+    const declaration =
+      object === 'WorksheetWriter'
+        ? 'Worksheet'
+        : ['WorkbookWriter', 'WorkbookReader', 'WorksheetReader'].includes(object)
+          ? 'stream.xlsx.' + object
+          : object;
+    const names = upstream.get(declaration);
+    if (!names) continue;
+    let scanned = 0,
+      sourceMethods = 0,
+      candidateMethods = 0;
+    for (const key of names) {
+      const member = declaration + '.' + key;
+      if (!expectedCalls.get(member)?.length) continue;
+      scanned++;
+      const source = runtimeKind(instance, key);
+      const target = runtimeKind(candidates[object], key);
+      if (source === 'method') sourceMethods++;
+      if (target === 'method') candidateMethods++;
+      if (source !== 'method' || target !== 'method')
+        differences.push({ object, key, source, target });
+    }
+    if (scanned) rows.push({ object, scanned, sourceMethods, candidateMethods });
+  }
+  assert.ok(
+    differences.some(
+      (item) =>
+        item.object === 'WorkbookReader' && item.key === 'getImage' && item.source === 'absent',
+    ),
+  );
+  for (const key of ['columns', 'dimensions'])
+    assert.ok(
+      differences.some(
+        (item) =>
+          item.object === 'WorksheetReader' && item.key === key && item.source === 'accessor',
+      ),
+    );
+  const count = (field) => rows.reduce((n, row) => n + row[field], 0);
+  const total = {
+    object: 'Total',
+    scanned: count('scanned'),
+    sourceMethods: count('sourceMethods'),
+    candidateMethods: count('candidateMethods'),
+  };
+  const missing = differences.filter(
+    (item) => item.source === 'method' && item.target !== 'method',
+  ).length;
+  return { rows, differences, total, missing };
+}
+const methodCheck = await compareMethods();
 
 function literalValues(type) {
   const defined = checker.getNonNullableType(type);
@@ -377,6 +453,26 @@ const lines = [
         '.',
     ),
   '',
+  '## Declared methods on live instances',
+  '',
+  'The [Node samples](../test/runtime-samples.mjs) cover completed writers and readers as well as document objects. Each row counts named call signatures on the corresponding ExcelJS declaration, once per member. WorksheetWriter uses the Worksheet declaration returned by the streaming writer. Instance and prototype descriptors are checked without invoking getters. A method count measures presence only. An accessor can return a callable value. Constructors, symbol keys and types without a sample are outside this check.',
+  '',
+  '| Sample | Declared | ExcelJS methods | ExcelTS methods |',
+  '| --- | ---: | ---: | ---: |',
+  ...[...methodCheck.rows, methodCheck.total].map(
+    ({ object, scanned, sourceMethods, candidateMethods }) =>
+      '| ' + object + ' | ' + scanned + ' | ' + sourceMethods + ' | ' + candidateMethods + ' |',
+  ),
+  '',
+  `Of the ${methodCheck.total.sourceMethods} methods present in ExcelJS, ${methodCheck.missing} lack a corresponding method in ExcelTS. The [reader comparison](../test/compare-reader-surface.mjs) checks the inherited workbook operations and the two worksheet accessors before or after reading a populated workbook. These counts exclude declaration-only types and members without matching samples.`,
+  '',
+  'The following members lack an ordinary method descriptor in at least one sample.',
+  '',
+  ...methodCheck.differences.map(
+    ({ object, key, source, target }) =>
+      '- `' + object + '.' + key + '` · ExcelJS ' + source + ' · ExcelTS ' + target,
+  ),
+  '',
   '## Constructors, namespace functions and asynchronous iterators',
   '',
   `Checked ${specialChecks.length} additional call signatures by argument count. Found ${specialChecks.filter((row) => !row.matches).length} with uncovered counts. The [consumer fixture](../test/consumers/constructors.mts) checks representative typed calls. ExcelJS declares Anchor but omits it from the Node exports.`,
@@ -504,12 +600,13 @@ const lines = [
   'Install ExcelJS 4.4.0 and TypeScript 5.9.3 in a separate npm prefix. Build ExcelTS and run `node test/api-inventory.mjs "$prefix"`. Pass a second prefix for TypeScript if the tools are installed separately. TypeScript 5 supplies the compiler API for this isolated check. The project build uses the compiler pinned in package.json.',
   '',
 ];
-const report = lines.join('\n');
+const report = await format(lines.join('\n'), { parser: 'markdown' });
 if (process.env.CHECK_INVENTORY) {
   const actual = readFileSync('docs/API-GAPS.md', 'utf8').split('\n');
-  const index = lines.findIndex((line, i) => line !== actual[i]);
-  if (index !== -1 || actual.length !== lines.length) {
-    const number = index === -1 ? lines.length + 1 : index + 1;
+  const generated = report.split('\n');
+  const index = generated.findIndex((line, i) => line !== actual[i]);
+  if (index !== -1 || actual.length !== generated.length) {
+    const number = index === -1 ? generated.length + 1 : index + 1;
     throw new Error('Regenerate docs/API-GAPS.md. First difference at line ' + number);
   }
 } else process.stdout.write(report);

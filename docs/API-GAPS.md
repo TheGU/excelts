@@ -28,6 +28,68 @@ Checked 774 callable members across declarations, including inherited methods an
 - `stream.xlsx.WorksheetReader.columns` accepts 0 arguments in ExcelJS. ExcelTS exposes a property.
 - `stream.xlsx.WorksheetReader.dimensions` accepts 0 arguments in ExcelJS. ExcelTS exposes a property.
 
+## Declared methods on live instances
+
+The [Node samples](../test/runtime-samples.mjs) cover completed writers and readers as well as document objects. Each row counts named call signatures on the corresponding ExcelJS declaration, once per member. WorksheetWriter uses the Worksheet declaration returned by the streaming writer. Instance and prototype descriptors are checked without invoking getters. A method count measures presence only. An accessor can return a callable value. Constructors, symbol keys and types without a sample are outside this check.
+
+| Sample          | Declared | ExcelJS methods | ExcelTS methods |
+| --------------- | -------: | --------------: | --------------: |
+| Workbook        |        8 |               8 |               8 |
+| Worksheet       |       38 |              37 |              38 |
+| Row             |        8 |               8 |               8 |
+| Cell            |       12 |              11 |              12 |
+| Column          |        3 |               3 |               3 |
+| Table           |        6 |               6 |               6 |
+| Xlsx            |        6 |               6 |               6 |
+| Csv             |        6 |               6 |               6 |
+| DefinedNames    |       10 |              10 |              10 |
+| CellMatrix      |       14 |              14 |              14 |
+| Range           |        8 |               8 |               8 |
+| WorkbookWriter  |       18 |              14 |              18 |
+| WorksheetWriter |       38 |              20 |              38 |
+| WorkbookReader  |       10 |               2 |              10 |
+| WorksheetReader |        5 |               3 |               3 |
+| Total           |      190 |             156 |             188 |
+
+Of the 156 methods present in ExcelJS, 0 lack a corresponding method in ExcelTS. The [reader comparison](../test/compare-reader-surface.mjs) checks the inherited workbook operations and the two worksheet accessors before or after reading a populated workbook. These counts exclude declaration-only types and members without matching samples.
+
+The following members lack an ordinary method descriptor in at least one sample.
+
+- `Worksheet.commit` · ExcelJS absent · ExcelTS method
+- `Cell.release` · ExcelJS absent · ExcelTS method
+- `WorkbookWriter.removeWorksheetEx` · ExcelJS absent · ExcelTS method
+- `WorkbookWriter.removeWorksheet` · ExcelJS absent · ExcelTS method
+- `WorkbookWriter.eachSheet` · ExcelJS absent · ExcelTS method
+- `WorkbookWriter.clearThemes` · ExcelJS absent · ExcelTS method
+- `WorksheetWriter.spliceColumns` · ExcelJS absent · ExcelTS method
+- `WorksheetWriter.findRows` · ExcelJS absent · ExcelTS method
+- `WorksheetWriter.spliceRows` · ExcelJS absent · ExcelTS method
+- `WorksheetWriter.addRows` · ExcelJS absent · ExcelTS method
+- `WorksheetWriter.insertRow` · ExcelJS absent · ExcelTS method
+- `WorksheetWriter.insertRows` · ExcelJS absent · ExcelTS method
+- `WorksheetWriter.duplicateRow` · ExcelJS absent · ExcelTS method
+- `WorksheetWriter.getRows` · ExcelJS absent · ExcelTS method
+- `WorksheetWriter.getSheetValues` · ExcelJS absent · ExcelTS method
+- `WorksheetWriter.mergeCellsWithoutStyle` · ExcelJS absent · ExcelTS method
+- `WorksheetWriter.unMergeCells` · ExcelJS absent · ExcelTS method
+- `WorksheetWriter.fillFormula` · ExcelJS absent · ExcelTS method
+- `WorksheetWriter.addImage` · ExcelJS absent · ExcelTS method
+- `WorksheetWriter.getImages` · ExcelJS absent · ExcelTS method
+- `WorksheetWriter.addTable` · ExcelJS absent · ExcelTS method
+- `WorksheetWriter.getTable` · ExcelJS absent · ExcelTS method
+- `WorksheetWriter.removeTable` · ExcelJS absent · ExcelTS method
+- `WorksheetWriter.getTables` · ExcelJS absent · ExcelTS method
+- `WorkbookReader.addWorksheet` · ExcelJS absent · ExcelTS method
+- `WorkbookReader.removeWorksheetEx` · ExcelJS absent · ExcelTS method
+- `WorkbookReader.removeWorksheet` · ExcelJS absent · ExcelTS method
+- `WorkbookReader.getWorksheet` · ExcelJS absent · ExcelTS method
+- `WorkbookReader.eachSheet` · ExcelJS absent · ExcelTS method
+- `WorkbookReader.clearThemes` · ExcelJS absent · ExcelTS method
+- `WorkbookReader.addImage` · ExcelJS absent · ExcelTS method
+- `WorkbookReader.getImage` · ExcelJS absent · ExcelTS method
+- `WorksheetReader.dimensions` · ExcelJS accessor · ExcelTS accessor
+- `WorksheetReader.columns` · ExcelJS accessor · ExcelTS accessor
+
 ## Constructors, namespace functions and asynchronous iterators
 
 Checked 8 additional call signatures by argument count. Found 0 with uncovered counts. The [consumer fixture](../test/consumers/constructors.mts) checks representative typed calls. ExcelJS declares Anchor but omits it from the Node exports.

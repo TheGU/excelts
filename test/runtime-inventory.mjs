@@ -2,7 +2,7 @@ import { format } from 'prettier';
 // Runtime surfaces can differ from declarations in both directions.
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
-import { Readable } from 'node:stream';
+import { samples } from './runtime-samples.mjs';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import ExcelTS from 'excelts';
@@ -12,52 +12,6 @@ const reference = createRequire(resolve(prefix, 'package.json'));
 assert.equal(reference('exceljs/package.json').version, '4.4.0');
 const ExcelJS = reference('exceljs');
 
-async function samples(lib) {
-  const Workbook = new lib.Workbook();
-  const Worksheet = Workbook.addWorksheet('Sample');
-  const Row = Worksheet.addRow([1]);
-  const Column = Worksheet.getColumn(1);
-  const Cell = Row.getCell(1);
-  const Table = Worksheet.addTable({
-    name: 'Items',
-    ref: 'B3',
-    columns: [{ name: 'Number' }],
-    rows: [[1]],
-  });
-  const { xlsx: Xlsx, csv: Csv, definedNames: DefinedNames } = Workbook;
-  const WorkbookWriter = new lib.stream.xlsx.WorkbookWriter({});
-  const WorksheetWriter = WorkbookWriter.addWorksheet('Writer');
-  WorksheetWriter.addRow([1]).commit();
-  await WorkbookWriter.commit();
-  const WorkbookReader = new lib.stream.xlsx.WorkbookReader(
-    Readable.from([await Xlsx.writeBuffer()]),
-  );
-  let WorksheetReader;
-  for await (const sheet of WorkbookReader) {
-    WorksheetReader = sheet;
-    for await (const row of sheet) assert.ok(row.number > 0);
-  }
-  assert.ok(WorksheetReader);
-  return {
-    Workbook,
-    Worksheet,
-    Row,
-    Cell,
-    Column,
-    Table,
-    TableColumn: Table.getColumn(0),
-    Xlsx,
-    Csv,
-    DefinedNames,
-    CellMatrix: DefinedNames.getMatrix('Probe'),
-    Range: Worksheet.dimensions,
-    DataValidations: Worksheet.dataValidations,
-    WorkbookWriter,
-    WorksheetWriter,
-    WorkbookReader,
-    WorksheetReader,
-  };
-}
 const upstream = await samples(ExcelJS);
 const current = await samples(ExcelTS);
 const absent = [];

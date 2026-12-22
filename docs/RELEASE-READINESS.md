@@ -17,6 +17,8 @@ Reviewed 2026-12-22 against ExcelJS 4.4.0. The project is in [M4](ROADMAP.md#m4-
 
 The [read classification](API-GAPS.md#scalar-reads-after-allowing-missing-values) separates 164 assignments that need an undefined check, seven that also need a null check and eight that still differ with both checks. The [runtime comparison](../test/compare-record-reads.mjs) covers the latter two groups in both libraries. These differences remain in the strict counts.
 
+The [live method inventory](API-GAPS.md#declared-methods-on-live-instances) checked 190 method declarations across 15 sample objects. All 156 implemented by ExcelJS as ordinary methods are also present in ExcelTS. Both use two getters. ExcelTS provides 32 additional methods that the ExcelJS declarations advertise. These counts measure availability and do not establish full behavioral compatibility.
+
 The [additional return checks](API-GAPS.md#additional-return-assignments) found 13 assignment differences among 102 accepted calls. Five permit a missing result. Six more probes failed on the same optional column arguments already counted above. [Paired runtime checks](COMPATIBILITY.md#typescript-migration-fixtures) cover lookups, table and image lists, matrix addresses, and the differences between the declared and actual streaming reader.
 
 The [callback probes](API-GAPS.md#explicit-callback-assignments) found four differences in twelve typed calls. ExcelJS declares a numeric index for `Worksheet.eachColumnKey` and a `Cell` for callbacks on `CellMatrix.forEach`, `CellMatrix.map` and `DefinedNames.forEach`. Both runtimes pass string keys and address records. The paired checks now cover key order and changes made during iteration. More callback and overload coverage is still needed.
