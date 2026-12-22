@@ -84,6 +84,13 @@ const arrayMaster: {
   ref: 'A2:B3',
 };
 arrayWorksheet.getCell('A2').value = arrayMaster;
+arrayWorksheet.spliceColumns(1, 2);
+
+const edits = workbook.addWorksheet('Grouped edits');
+edits.fillFormula('C3:D4', 'A1+1', [2, 3, 4, 5]);
+edits.spliceRows(3, 2, ['replacement'], []);
+edits.fillFormula('C6:D6', 'A1+2', [3, 4]);
+edits.getRow(6).splice(3, 2);
 
 // ExcelJS only declares three fillFormula arguments. The ExcelTS consumer
 // in test/types.ts checks the fourth argument for array fills.

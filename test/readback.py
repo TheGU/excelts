@@ -638,6 +638,13 @@ with TemporaryDirectory() as directory:
             groups.fillFormula('F3:G4','A1:B2*2',[2,4,6,8],'array');
             groups.insertRow(1,['Title']);
             groups.spliceColumns(1,0,[]);
+            const removedFormulas = mergeBook.addWorksheet('Removed formulas');
+            removedFormulas.fillFormula('C3:D4','A1+1',[2,3,4,5]);
+            removedFormulas.fillFormula('F5:G6','A1:B2*2',[2,4,6,8],'array');
+            removedFormulas.fillFormula('H5:I6','A1+2',[6,7,8,9]);
+            removedFormulas.getCell('E5').value = 55;
+            removedFormulas.spliceRows(3,2);
+            removedFormulas.spliceColumns(6,2);
             const moves = mergeBook.addWorksheet('Moves');
             moves.getCell('C3').value = 123;
             moves.getCell('C3').font = { size: 12 };
@@ -1488,6 +1495,13 @@ with TemporaryDirectory() as directory:
     assert groups['G4'].value.ref == 'G4:H5' and groups['G4'].value.text == '=A1:B2*2'
     cached_groups = load_workbook(str(csv_out) + ".copies.xlsx", data_only=True)
     assert [cached_groups['Moved formulas'][addr].value for addr in ('D4','E5','G4','H5')] == [1,4,2,8]
+    for version in (copies, cached_groups):
+        cleared = version['Removed formulas']
+        assert all(cleared[addr].value is None for addr in ('C3','D3','C4','D4','H3','I4'))
+        assert cleared['E3'].value == 55
+    assert copies['Removed formulas']['F3'].value == '=A1+2'
+    assert copies['Removed formulas']['G4'].value == '=B2+2'
+    assert [cached_groups['Removed formulas'][addr].value for addr in ('F3','G3','F4','G4')] == [6,7,8,9]
     cached_groups.close()
     moves = copies['Moves']
     assert moves['B4'].value == 123 and moves['B4'].font.sz == 18

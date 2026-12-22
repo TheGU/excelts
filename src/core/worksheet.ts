@@ -890,28 +890,32 @@ export class Worksheet {
         throw new Error('Cannot splice through a table');
       tableMoves.push(table.prepareShift(shiftedRange(range, axis, insert - remove)));
     }
+    const after = start + remove;
+    // A row-local splice can only move or remove a group on that single row.
+    const groupAction = (range: Range) => {
+      if (!touched(range)) return 'keep';
+      if (onlyRow !== undefined && range.top !== range.bottom) return 'split';
+      const first = axis === 'row' ? range.top : range.left;
+      if (first >= after) return 'move';
+      const last = axis === 'row' ? range.bottom : range.right;
+      return first >= start && last < after ? 'remove' : 'split';
+    };
     let mergeEdit: MergeEdit | undefined;
     const removed = new Set<Range>();
-    const after = start + remove;
     for (const range of this.#merges.keys()) {
-      if (!touched(range)) continue;
-      // A row-local edit must cover the full height, even for a deletion.
-      const first = axis === 'row' ? range.top : range.left;
-      const last = axis === 'row' ? range.bottom : range.right;
-      if (onlyRow !== undefined && range.top !== range.bottom)
-        throw new Error('Unmerge cells before moving a merged range');
-      if (first >= start && last < after) removed.add(range);
-      else if (first < after) throw new Error('Unmerge cells before moving a merged range');
+      const action = groupAction(range);
+      if (action === 'keep') continue;
+      if (action === 'split') throw new Error('Unmerge cells before moving a merged range');
+      if (action === 'remove') removed.add(range);
       mergeEdit ??= { axis, onlyRow, after, delta: insert - remove, removed };
     }
     const checkGroup = (range: Range) => {
-      if (!touched(range)) return false;
-      const first = axis === 'row' ? range.top : range.left;
-      if (onlyRow !== undefined || start + remove > first)
-        throw new Error('Cannot splice through a formula group');
+      const action = groupAction(range);
+      if (action === 'split') throw new Error('Cannot splice through a formula group');
       // Array followers can be absent, so check even the unallocated corner.
-      shiftedRange(range, axis, insert - remove);
-      return true;
+      if (action === 'move') shiftedRange(range, axis, insert - remove);
+      // Validate origins and links even for cells about to be removed.
+      return action !== 'keep';
     };
     for (const row of this.#rows.values())
       for (const cell of row.allocatedCells()) {
@@ -930,8 +934,8 @@ export class Worksheet {
             throw new Error('Shared formula outside its declared range');
         } else if ('formula' in value && value.ref) {
           const range = Range.parse(value.ref);
-          const moving = checkGroup(range);
-          if (range.tl !== cell.address && (moving || touched(Range.parse(cell.address))))
+          const affected = checkGroup(range);
+          if (range.tl !== cell.address && (affected || touched(Range.parse(cell.address))))
             throw new Error('Invalid formula group origin');
         }
       }

@@ -158,7 +158,7 @@ track(
 );
 track(
   'Insert Rows|Splice',
-  'compare-insert-examples.mjs compare-insert-merges.mjs compare-splice-merges.mjs compare-splice-columns-merged.mjs compare-row-splice-merges.mjs compare-splice-removed-merges.mjs removed-merges compare-splice-styles.mjs compare-splice-arguments.mjs compare-grid-replacements.mjs compare-splice-tables.mjs compare-splice-formulas.mjs consumers/inserts.mts',
+  'compare-insert-examples.mjs compare-insert-merges.mjs compare-splice-merges.mjs compare-splice-columns-merged.mjs compare-row-splice-merges.mjs compare-splice-removed-merges.mjs removed-merges compare-splice-styles.mjs compare-splice-arguments.mjs compare-grid-replacements.mjs compare-splice-tables.mjs compare-splice-formulas.mjs compare-splice-removed-formulas.mjs removed-formulas consumers/inserts.mts',
   'Empty batch return and reference shifts differ.',
 );
 track(
@@ -335,12 +335,12 @@ track(
 );
 track(
   'Formula Value|Formula Type|Array Formula',
-  'compare-formula-examples.mjs compare-fill-callbacks.mjs compare-fill-matrices.mjs compare-formula-corners.mjs compare-formula-names.mjs compare-value-edits.mjs consumers/formulas.mts',
+  'compare-formula-examples.mjs compare-fill-callbacks.mjs compare-fill-matrices.mjs compare-formula-corners.mjs compare-formula-names.mjs compare-value-edits.mjs compare-splice-removed-formulas.mjs consumers/formulas.mts',
   'External link parts. No calculation engine.',
 );
 track(
   'Shared Formula',
-  'compare-formula-examples.mjs compare-fill-callbacks.mjs compare-fill-matrices.mjs compare-formula-corners.mjs compare-formula-names.mjs compare-value-edits.mjs consumers/formulas.mts',
+  'compare-formula-examples.mjs compare-fill-callbacks.mjs compare-fill-matrices.mjs compare-formula-corners.mjs compare-formula-names.mjs compare-value-edits.mjs compare-splice-removed-formulas.mjs consumers/formulas.mts',
   'ExcelJS can shift names and header text and leave whole axes fixed.',
 );
 track(
