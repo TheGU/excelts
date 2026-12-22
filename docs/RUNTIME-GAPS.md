@@ -64,4 +64,30 @@ These fields were present on the sampled objects themselves. The writer sample h
 
 Scanned 100 names across 21 samples. Found 0 unmatched names, counting each object separately.
 
+## Nested writer helpers
+
+These four handles come from the same completed writer. Shared string and style registration have their own [behavioral checks](STREAMING.md#worksheet-row-streams). Review the remaining style codec methods separately from registration. The streams include inherited Node methods and internal buffers as well as operations such as read and pipe. A missing name here requires classification before it counts as a public feature gap.
+
+### Prototype names
+
+| Object        | Scanned | Absent on ExcelTS instance                                                                                                                                                                                                                     |
+| ------------- | ------: | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| sharedStrings |       5 | None                                                                                                                                                                                                                                           |
+| styles        |      19 | `init`, `initIndex`, `mergeModel`, `parse`, `parseClose`, `parseOpen`, `parseStream`, `parseText`, `prepare`, `reconcile`, `render`, `reset`, `toXml`, `xml`                                                                                   |
+| writer.stream |      40 | `push`, `readableBuffer`, `readableFlowing`, `readableHighWaterMark`, `readableLength`, `unshift`, `wrap`                                                                                                                                      |
+| sheet.stream  |      40 | `destroy`, `destroyed`, `pipe`, `push`, `read`, `readableBuffer`, `readableFlowing`, `readableHighWaterMark`, `readableLength`, `setDefaultEncoding`, `unpipe`, `unshift`, `wrap`, `writableBuffer`, `writableHighWaterMark`, `writableLength` |
+
+Scanned 104 names across 4 samples. Found 37 unmatched names, counting each object separately.
+
+### Instance fields
+
+| Object        | Scanned | Absent on ExcelTS instance            |
+| ------------- | ------: | ------------------------------------- |
+| sharedStrings |       0 | None                                  |
+| styles        |       2 | `map`, `model`                        |
+| writer.stream |       9 | `buffers`, `inPos`, `outPos`, `pipes` |
+| sheet.stream  |       9 | `buffers`, `inPos`, `outPos`, `pipes` |
+
+Scanned 20 names across 4 samples. Found 10 unmatched names, counting each object separately.
+
 The reference runtime exports ModelContainer without a matching declaration. Its README and types describe config.setValue, which the Node build omits. ExcelTS supports both. See the [workflow inventory](FEATURES.md) and [declaration report](API-GAPS.md).

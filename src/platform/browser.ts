@@ -15,6 +15,9 @@ export function encodeStreamText(): never {
 export function deflateRaw(): never {
   throw new Error('Streaming workbooks require Node.js');
 }
+export function createWorksheetBuffer(): never {
+  throw new Error('Streaming workbooks require Node.js');
+}
 export function createSpool(): never {
   throw new Error('Streaming workbooks require Node.js');
 }

@@ -755,6 +755,9 @@ const destination = streamWriter.stream.pipe?.(reportSink, { end: false });
 streamWriter.stream.unpipe?.(destination);
 const paused: boolean | undefined = streamWriter.stream.paused;
 const isPaused: boolean | undefined = streamWriter.stream.isPaused?.();
+const memoryBlock: number | undefined = streamWriter.stream.bufSize;
+const memoryBatch: boolean | undefined = streamWriter.stream.batch;
+void [memoryBlock, memoryBatch];
 streamWriter.stream.cork?.();
 const corked: boolean | undefined = streamWriter.stream.corked;
 streamWriter.stream.uncork?.();
@@ -850,6 +853,15 @@ streamSheet.committed = false;
 // @ts-expect-error The setting takes a boolean.
 streamSheet.useSharedStrings = 1;
 const fragmentStream: stream.xlsx.WorksheetStream = streamSheet.stream;
+const rowBlock: number = fragmentStream.bufSize;
+const rowBatch: boolean = fragmentStream.batch;
+const xmlSnapshot: Uint8Array | null = fragmentStream.toBuffer();
+void [rowBlock, rowBatch, xmlSnapshot];
+// @ts-expect-error A snapshot can be absent.
+const alwaysBytes: Uint8Array = fragmentStream.toBuffer();
+void alwaysBytes;
+// @ts-expect-error The buffer size is read-only.
+fragmentStream.bufSize = 512;
 fragmentStream.cork();
 const fragmentCorked: boolean = fragmentStream.corked;
 fragmentStream.uncork();

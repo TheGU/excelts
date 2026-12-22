@@ -53,6 +53,8 @@ async function exercise(Source, mode) {
     zip: { store: true },
   });
   const stream = writer.stream;
+  assert.equal(stream.bufSize, 1024 * 1024);
+  assert.equal(stream.batch, false);
   assert.equal(stream.corked, false, `${mode}: starts uncorked`);
   const observed = [];
   stream.prependListener('data', (chunk) => {
@@ -87,6 +89,8 @@ async function exercise(Source, mode) {
   stream.cork();
   assert.equal(stream.corked, true, `${mode}: cork sets true`);
   await within(writer.commit(), `${mode}: writer commit`);
+  assert.equal(stream.bufSize, 1024 * 1024);
+  assert.equal(stream.batch, false);
   assert.equal(stream.corked, true, `${mode}: commit retains final cork state`);
   if (mode === 'piped') await within(sinkDone, `${mode}: piped sink finish`);
 

@@ -85,7 +85,7 @@ export function fileSource(path: string): AsyncIterable<Uint8Array> {
 }
 
 export { createOutput } from './output-node.js';
-export { createSpool } from './spool-node.js';
+export { createSpool, createWorksheetBuffer } from './spool-node.js';
 
 export { stageInput } from './input-node.js';
 export { EventEmitter as ReaderEvents } from 'node:events';

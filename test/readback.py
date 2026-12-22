@@ -267,8 +267,12 @@ with TemporaryDirectory() as directory:
             const splitRow = Buffer.from('<row r="3001"><c r="A3001" t="inlineStr"><is><t>A &amp; 李</t></is></c><c r="B3001"><v>3001</v></c></row>');
             const splitEntity = splitRow.indexOf('&amp;') + 2;
             const splitChar = splitRow.indexOf('李') + 1;
+            streamed.stream.uncork();
             await streamed.stream.write(splitRow.subarray(0,splitEntity));
             await streamed.stream.write(splitRow.subarray(splitEntity,splitChar).toString('base64'),'base64');
+            const preview=streamed.stream.toBuffer();
+            if(!preview.equals(splitRow.subarray(0,splitChar)))throw new Error('Missing split row bytes');
+            preview.fill(0);
             await streamed.stream.write(splitRow.subarray(splitChar).toString('hex'),'hex');
             const capturedHeader = {firstHeader:'&CInitial',firstFooter:'&CInitial'};
             streamed.headerFooter=capturedHeader;
@@ -282,7 +286,9 @@ with TemporaryDirectory() as directory:
             assignedPage.margins.left = 0.9;
             streamed.dataValidations.add('B2',{type:'whole',operator:'greaterThan',formulae:[1]});
             await streamed.protect('',{selectLockedCells:false});
+            if(!streamed.stream.toBuffer().equals(splitRow))throw new Error('Snapshot changed row bytes');
             streamed.commit();
+            if(streamed.stream.toBuffer()!==null)throw new Error('Retained worksheet snapshot');
             streamed.unprotect();
             streamed.autoFilter='A1:C10';
             streamed.rowBreaks.length=0;

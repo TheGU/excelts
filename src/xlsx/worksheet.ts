@@ -154,6 +154,20 @@ export function worksheetStart(
   { fitToPage, filterMode }: ReturnType<typeof captureSheetSettings>,
   layout: { dimension: string; columnsXml?: string },
 ): string {
+  const prefix = worksheetPreamble(sheet, fitToPage, filterMode, layout.dimension);
+  const columns =
+    layout.columnsXml ??
+    columnsXml(sheet, context.styles, sheet.propertiesForExport.defaultColWidth);
+  return prefix + columns + '<sheetData>';
+}
+
+// The streaming view opens before the final dimension and filter are known.
+export function worksheetPreamble(
+  sheet: Worksheet,
+  fitToPage: boolean,
+  filterMode?: boolean,
+  dimension?: string,
+) {
   const xml = [declaration, `<worksheet xmlns="${spreadsheet}" xmlns:r="${officeRels}">`];
   const props = sheet.propertiesForExport;
   const { tabColor, outlineProperties, defaultColWidth } = props;
@@ -169,13 +183,12 @@ export function worksheetStart(
     if (fitToPage) xml.push('<pageSetUpPr fitToPage="1"/>');
     xml.push('</sheetPr>');
   }
-  xml.push(`<dimension ref="${layout.dimension}"/>`);
+  if (dimension !== undefined) xml.push(`<dimension ref="${dimension}"/>`);
   xml.push(sheetViewsXml(sheet.viewsForExport, props.showGridLines));
   const widthAttr = defaultColWidth === undefined ? '' : ` defaultColWidth="${defaultColWidth}"`;
   xml.push(
     `<sheetFormatPr defaultRowHeight="${props.defaultRowHeight}"${widthAttr} outlineLevelCol="${props.outlineLevelCol}" outlineLevelRow="${props.outlineLevelRow}" xmlns:x14ac="http://schemas.microsoft.com/office/spreadsheetml/2009/9/ac" x14ac:dyDescent="${props.dyDescent}"/>`,
   );
-  xml.push(layout.columnsXml ?? columnsXml(sheet, context.styles, defaultColWidth), '<sheetData>');
   return xml.join('');
 }
 

@@ -41,6 +41,8 @@ test(
 test('memory controls preserve binary reads across repeated state changes', async () => {
   const writer = largeReport();
   const source = writer.stream;
+  assert.equal(source.bufSize, 1024 * 1024);
+  assert.equal(source.batch, false);
   assert.equal(source.corked, false);
   source.cork();
   source.cork();

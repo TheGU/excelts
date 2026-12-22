@@ -14,7 +14,7 @@ import { streamLabels } from '../xlsx/metadata.js';
 import { Styles } from '../xlsx/styles.js';
 import { invalid } from '../xlsx/reader/budget.js';
 import { SharedStrings } from '../xlsx/shared-strings.js';
-import { captureSheetSettings, columnsXml, rowXml } from '../xlsx/worksheet.js';
+import { captureSheetSettings, columnsXml, rowXml, worksheetPreamble } from '../xlsx/worksheet.js';
 import { readOnlyView } from '../core/collection-view.js';
 import { officeTheme } from '../xlsx/office-theme.js';
 import { commentReference, startPackage, packageParts, type StagedRows } from '../xlsx/write.js';
@@ -44,6 +44,8 @@ interface OutputListener {
 }
 
 interface WorkbookOutput extends ByteSink {
+  readonly bufSize?: number;
+  readonly batch?: boolean;
   readonly corked?: boolean;
   cork?: () => void;
   uncork?: () => void;
@@ -82,6 +84,7 @@ class SheetRows implements StagedRows {
   end = '';
   columnsXml = '';
   readonly #initialFit: boolean;
+  readonly #observe: (xml: string) => void;
   relationshipId?: string;
   #fragment: { row: Row; stringCount: number } | undefined;
   #captured?: StagedRows['captured'];
@@ -103,7 +106,7 @@ class SheetRows implements StagedRows {
   ) {
     this.#initialFit = sheet.pageSetup.fitToPage ?? false;
     sheet.bindWriter(this.#groups, this.#progress);
-    sheet.stream.bindRows(styles.registeredModels, (row) => {
+    this.#observe = sheet.stream.bindRows(styles.registeredModels, (row) => {
       // Validate against the registry as it stood when the fragment closed,
       // before flushing any older pending rows can add strings.
       this.#fragment = { row, stringCount: strings.count };
@@ -113,6 +116,7 @@ class SheetRows implements StagedRows {
         this.#fragment = undefined;
       }
     });
+    this.#observe(worksheetPreamble(sheet, this.#initialFit));
     this.context = {
       strings: undefined,
       styles,
@@ -173,7 +177,14 @@ class SheetRows implements StagedRows {
       const context = fragment
         ? { ...this.context, registeredStringCount: fragment.stringCount }
         : this.context;
-      this.spool.append(rowXml(row, context, this.#groups));
+      const xml = rowXml(row, context, this.#groups);
+      this.spool.append(xml);
+      // Fragment writes expose their original bytes, including partial tokens.
+      // Only generated rows need mirroring here.
+      if (!fragment) {
+        if (!this.#progress.startedData) this.#observe(this.columnsXml + '<sheetData>');
+        this.#observe(xml);
+      }
       this.#progress.startedData = true;
       if (!this.#progress.hasComments && this.notes.length) {
         this.#progress.hasComments = true;

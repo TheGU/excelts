@@ -23,15 +23,30 @@ const b =
   mode === 'stream' ? new stream.xlsx.WorkbookWriter({ filename: file, zip }) : new Workbook();
 try {
   const sheet = b.addWorksheet('Generated');
+  const snapshots = process.env.BENCH_SNAPSHOTS === '1';
+  if (snapshots) {
+    assert.equal(mode, 'stream');
+    sheet.stream.cork();
+  }
   for (let r = 1; r <= rows; r++) {
     const row = sheet.addRow(
       Array.from({ length: columns }, (_, c) => (c % 2 ? r * columns + c : 'r' + r + 'c' + c)),
     );
     if (mode === 'stream') row.commit();
+    if (snapshots && r % 10000 === 0) {
+      const view = sheet.stream.toBuffer();
+      assert.ok(view.length > sheet.stream.bufSize);
+      assert.ok(view.includes('<row r="' + r + '"'));
+      view.fill(0);
+      sheet.stream.uncork();
+      assert.equal(sheet.stream.toBuffer(), null);
+      sheet.stream.cork();
+    }
   }
   if (mode === 'stream') {
     assert.equal(sheet.findRow(rows), undefined);
     await b.commit();
+    if (snapshots) assert.equal(sheet.stream.toBuffer(), null);
   } else await b.xlsx.writeFile(file, { useSharedStrings: false, useStyles: false });
   const elapsed = performance.now() - start;
   console.log(

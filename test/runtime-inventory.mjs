@@ -14,6 +14,14 @@ const ExcelJS = reference('exceljs');
 
 const upstream = await samples(ExcelJS);
 const current = await samples(ExcelTS);
+function nestedWriterSamples({ WorkbookWriter: writer, WorksheetWriter: sheet }) {
+  return {
+    sharedStrings: writer.sharedStrings,
+    styles: writer.styles,
+    'writer.stream': writer.stream,
+    'sheet.stream': sheet.stream,
+  };
+}
 const absent = [];
 for (const path of [[], ['stream'], ['stream', 'xlsx']]) {
   const lookup = (lib) => path.reduce((value, key) => value[key], lib);
@@ -45,13 +53,13 @@ function prototypeNames(obj) {
   return [...found];
 }
 
-function reportMembers(collect) {
+function reportMembers(collect, referenceObjects = upstream, currentObjects = current) {
   let scanned = 0;
   let gaps = 0;
   lines.push('| Object | Scanned | Absent on ExcelTS instance |', '| --- | ---: | --- |');
-  for (const [key, obj] of Object.entries(upstream)) {
+  for (const [key, obj] of Object.entries(referenceObjects)) {
     const names = collect(obj).sort();
-    const missing = names.filter((name) => !(name in current[key]));
+    const missing = names.filter((name) => !(name in currentObjects[key]));
     scanned += names.length;
     gaps += missing.length;
     lines.push(
@@ -69,7 +77,7 @@ function reportMembers(collect) {
     'Scanned ' +
       scanned +
       ' names across ' +
-      Object.keys(upstream).length +
+      Object.keys(referenceObjects).length +
       ' samples. Found ' +
       gaps +
       (gaps === 1 ? ' unmatched name' : ' unmatched names') +
@@ -86,7 +94,21 @@ lines.push(
   'These fields were present on the sampled objects themselves. The writer sample has committed a row and finished the archive. The reader sample has iterated one sheet. New, populated and completed objects can expose different fields. A missing field is a review item. It may be an implementation detail, a public option or state with a different representation.',
   '',
 );
-reportMembers((obj) => Object.getOwnPropertyNames(obj).filter((name) => !name.startsWith('_')));
+const ownFields = (obj) => Object.getOwnPropertyNames(obj).filter((name) => !name.startsWith('_'));
+reportMembers(ownFields);
+lines.push(
+  '## Nested writer helpers',
+  '',
+  'These four handles come from the same completed writer. Shared string and style registration have their own [behavioral checks](STREAMING.md#worksheet-row-streams). Review the remaining style codec methods separately from registration. The streams include inherited Node methods and internal buffers as well as operations such as read and pipe. A missing name here requires classification before it counts as a public feature gap.',
+  '',
+  '### Prototype names',
+  '',
+);
+const nestedUpstream = nestedWriterSamples(upstream);
+const nestedCurrent = nestedWriterSamples(current);
+reportMembers(prototypeNames, nestedUpstream, nestedCurrent);
+lines.push('### Instance fields', '');
+reportMembers(ownFields, nestedUpstream, nestedCurrent);
 lines.push(
   '',
   'The reference runtime exports ModelContainer without a matching declaration. Its README and types describe config.setValue, which the Node build omits. ExcelTS supports both. See the [workflow inventory](FEATURES.md) and [declaration report](API-GAPS.md).',

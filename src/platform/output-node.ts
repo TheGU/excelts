@@ -8,6 +8,12 @@ const empty = Buffer.alloc(0);
 const blockSize = 1024 * 1024;
 
 class MemoryOutput extends Writable {
+  get bufSize() {
+    return blockSize;
+  }
+  get batch() {
+    return false;
+  }
   #chunks: Buffer[] = [];
   #head = 0;
   #writeOffset = 0;

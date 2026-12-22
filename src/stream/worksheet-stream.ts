@@ -1,4 +1,4 @@
-import { encodeStreamText } from '#file';
+import { createWorksheetBuffer, encodeStreamText } from '#file';
 import type { Row } from '../core/row.js';
 import type { CellStyle } from '../core/style.js';
 import type { WorkbookWriter } from './writer.js';
@@ -102,30 +102,27 @@ type Fragments = ReturnType<typeof rowFragments>;
 
 function appendRows(
   target: FragmentTarget,
-  chunk: Chunk,
-  pending: Fragments | undefined,
-  encoding?: RowEncoding,
+  bytes: Uint8Array,
+  input: Fragments,
+  continuing: boolean,
 ): Fragments | undefined {
-  const input = pending ?? rowFragments(target);
-  const bytes = chunkBytes(chunk, input.budget, encoding);
-  input.budget.check('maxInputBytes', bytes.length);
   let offset = 0;
   // A continuation can finish one fragment and start another. End the old
   // budget at the first complete row so overlapping writes do not accumulate
   // an entire worksheet under one deadline.
-  if (pending) {
+  if (continuing) {
     while (offset < bytes.length) {
       const next = bytes.indexOf(tagEnd, offset);
       const end = next === -1 ? bytes.length : next + 1;
-      const complete = pending.write(bytes.subarray(offset, end));
+      const complete = input.write(bytes.subarray(offset, end));
       offset = end;
       if (complete) {
-        pending.finish();
-        pending = undefined;
+        input.finish();
+        continuing = false;
         break;
       }
     }
-    if (pending) return pending;
+    if (continuing) return input;
   }
   if (offset === bytes.length) return undefined;
   let end = bytes.length;
@@ -140,13 +137,25 @@ function appendRows(
   return undefined;
 }
 
-/** A write-only row fragment stream. Worksheet completion is separate from ZIP delivery. */
+/** A row fragment stream with non-consuming byte snapshots. Worksheet completion is separate from ZIP delivery. */
 export class WorksheetStream extends StreamEvents<Events> {
   #target: FragmentTarget | undefined;
+  readonly #buffer = createWorksheetBuffer();
+  get bufSize() {
+    return this.#buffer.bufSize;
+  }
+  get batch() {
+    return true;
+  }
+  /** Detached worksheet bytes, including any incomplete fragment, or null after flush. */
+  toBuffer(): Uint8Array | null {
+    return this.#buffer.snapshot();
+  }
   /** @internal */
   bindRows(styles: readonly CellStyle[], commit: (row: Row) => void) {
     if (this.#target) throw new Error('Stream already bound');
     this.#target = { sheet: this.sheet, styles, commit };
+    return (xml: string) => this.#buffer.append(xml, this.#corked);
   }
   #pending: Fragments | undefined;
   #closed = false;
@@ -170,6 +179,7 @@ export class WorksheetStream extends StreamEvents<Events> {
   }
   uncork() {
     this.#corked = false;
+    this.#buffer.clear();
   }
   get encoding() {
     return this.#encoding;
@@ -198,7 +208,13 @@ export class WorksheetStream extends StreamEvents<Events> {
       const pending = this.#pending;
       this.#pending = undefined;
       if (!this.#target) throw new Error('Missing streaming worksheet');
-      this.#pending = appendRows(this.#target, chunk, pending, encoding);
+      const input = pending ?? rowFragments(this.#target);
+      const bytes = chunkBytes(chunk, input.budget, encoding);
+      input.budget.check('maxInputBytes', bytes.length);
+      // Observe the write as one unit before closing a fragment can flush
+      // older ordinary rows. Failure discards the entire observation buffer.
+      this.#buffer.append(bytes, this.#corked);
+      this.#pending = appendRows(this.#target, bytes, input, pending !== undefined);
     } catch (error) {
       this.abort(error);
       throw error;
@@ -221,6 +237,7 @@ export class WorksheetStream extends StreamEvents<Events> {
   close(committed: boolean) {
     if (this.#closed) return;
     this.#closed = true;
+    this.#buffer.clear();
     this.#target = undefined;
     this.#pending = undefined;
     if (committed) {
