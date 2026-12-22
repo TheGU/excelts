@@ -1075,6 +1075,17 @@
       repeatedDates.getCell('B1').value.getMonth() !== 6
     )
       throw new Error('CSV repeated date fields');
+    const weekdays = await dates.csv.read(
+      new Blob(['Wed 10 Jul 2024,"Wed, 10 Jul 2024"']).stream(),
+      {
+        dateFormats: ['ddd D MMM YYYY', 'ddd, D MMM YYYY'],
+      },
+    );
+    if (
+      weekdays.getCell('A1').value !== 'Wed 10 Jul 2024' ||
+      weekdays.getCell('B1').value.getDate() !== 10
+    )
+      throw new Error('CSV weekday placement');
     const clocks = await dates.csv.read(new Blob(['13:14,09']).stream(), {
       dateFormats: ['HH:mm', 'DD'],
     });

@@ -165,3 +165,41 @@ test('repeated tokens compare displayed values before converting explicit offset
     new Date('2024-07-09T18:20:00Z'),
   );
 });
+
+test('weekday width and punctuation control whether a following month name is recognized', () => {
+  const date = new Date(2024, 6, 10);
+  for (const [format, text, accepted] of [
+    ['ddd D MMM YYYY', 'Wed 10 Jul 2024', false],
+    ['dddd D MMMM YYYY', 'Wednesday 10 July 2024', false],
+    ['ddd, D MMM YYYY', 'Wed, 10 Jul 2024', true],
+    ['dddd, D MMM YYYY', 'Wednesday, 10 Jul 2024', false],
+    ['D dd MMM YYYY', '10 We Jul 2024', false],
+    ['D dd, MMM YYYY', '10 We, Jul 2024', true],
+    ['dd D MMM YYYY', 'We 10 Jul 2024', true],
+    ['dd D [of] MMMM YYYY', 'We 10 of July 2024', false],
+    ['ddd YYYY D MMM', 'Wed 2024 10 Jul', true],
+    ['D MMM YYYY dddd', '10 Jul 2024 Wednesday', true],
+    ['D MMM YYYY dddd', '10 Jul 2024 Thursday', false],
+    ['[Wed] D MMM YYYY', 'Wed 10 Jul 2024', true],
+    ['dddd YYYY-MM-DD', 'Wednesday 2024-07-10', true],
+  ])
+    assert.deepEqual(parseCsvDate(text, [format]), accepted ? date : undefined, format);
+  assert.deepEqual(parseCsvDate('Wed 10 Jul 2024', ['ddd D MMM YYYY', '[Wed] D MMM YYYY']), date);
+});
+
+test('weekday labels are checked against the wall clock before applying a zone or meridiem', () => {
+  const clock = ['dddd YYYY-MM-DD h:mm A'];
+  assert.equal(parseCsvDate('Wednesday 2024-07-10 1:00 PM', clock), undefined);
+  assert.deepEqual(parseCsvDate('Wednesday 2024-07-10 1:00 AM', clock), new Date(2024, 6, 10, 1));
+  assert.deepEqual(parseCsvDate('Sunday 2024-07-07 1:00 PM', clock), new Date(2024, 6, 7, 13));
+  assert.deepEqual(
+    parseCsvDate('Wednesday 2024-07-10 13 PM', ['dddd YYYY-MM-DD HH A']),
+    new Date(2024, 6, 10, 13),
+  );
+  const zone = ['ddd, D MMM YYYY HH:mm ZZ'];
+  assert.deepEqual(
+    parseCsvDate('Wed, 10 Jul 2024 00:05 +0545', zone),
+    new Date('2024-07-09T18:20Z'),
+  );
+  assert.equal(parseCsvDate('Tue, 10 Jul 2024 00:05 +0545', zone), undefined);
+});

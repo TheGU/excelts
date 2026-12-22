@@ -117,12 +117,20 @@ function parse(text: string, format: string): Date | undefined {
   let position = 0;
   let offset: number | undefined;
   let weekday: number | undefined;
+  // ExcelJS verifies weekday labels when it formats the parsed date back to
+  // text. Until then their characters can obscure a later month name or PM.
+  let weekdayWidth = 0;
+  let separators = 0;
+  let obscuredPeriod = false;
   let period: number | undefined;
   let twelve = false;
   let repeated = false;
   for (const part of segments(format)) {
     if ('literal' in part) {
       if (!text.startsWith(part.literal, position)) return;
+      if (weekdayWidth) {
+        for (const ch of part.literal) separators = /[-_:/,()\s]/.test(ch) ? separators + 1 : 0;
+      }
       position += part.literal.length;
       continue;
     }
@@ -142,14 +150,18 @@ function parse(text: string, format: string): Date | undefined {
       if (index < 0) return;
       position += choices[index]!.length;
       if (token === 'MMM' || token === 'MMMM') {
+        if (separators < weekdayWidth) return;
         repeated ||= fields.month !== undefined;
         fields.month = index + 1;
       } else if (token === 'A' || token === 'a') {
         if (period !== undefined && period !== index) return;
         period = index;
+        obscuredPeriod = separators < weekdayWidth;
       } else {
         if (weekday !== undefined && weekday !== index) return;
         weekday = index;
+        weekdayWidth += choices[index]!.length;
+        separators = 0;
       }
     } else {
       const variable = token.length === 1;
@@ -173,6 +185,7 @@ function parse(text: string, format: string): Date | undefined {
   let { hour = 0 } = fields;
   if (twelve && (hour < 1 || hour > 12)) return;
   if (period !== undefined) {
+    if (twelve && period === 1 && obscuredPeriod) return;
     if (twelve) hour = (hour % 12) + 12 * period;
     else if (Number(hour >= 12) !== period) return;
   }
