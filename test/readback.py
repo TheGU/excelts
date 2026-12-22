@@ -84,6 +84,9 @@ with TemporaryDirectory() as directory:
             import { mock } from 'node:test';
             mock.timers.enable({apis:['Date'], now:new Date(2024, 6, 13, 12, 34, 57)});
             const streaming = new stream.xlsx.WorkbookWriter({filename:process.argv[1]+'.stream.xlsx',zip:{forceZip64:true,forceLocalTime:true,comment:'Report 梅',zlib:{level:3,strategy:1,memLevel:5,windowBits:13,chunkSize:2048,flush:2,finishFlush:4}},useStyles:true,creator:'Reporter',created:new Date('2024-03-21T01:02:03Z'),lastPrinted:new Date('2024-04-01T02:03:04Z')});
+            const startup=await streaming.promise;
+            if(startup.length!==2||startup.some(value=>value!==undefined))throw new Error('Writer startup failed');
+            if(streaming.zipOptions.zlib.level!==3||streaming.zipOptions.comment!=='Report 梅')throw new Error('ZIP settings mismatch');
             const streamed = streaming.addWorksheet('Large', {
               tabColor:{argb:'FF336699'}, autoFilter:'A1:B3001', useSharedStrings:false,
               properties: { outlineLevelCol: 1 },
@@ -947,6 +950,7 @@ with TemporaryDirectory() as directory:
         assert b' t="s"' in labels_xml and b' t="inlineStr"' in labels_xml
         assert b'unique<' not in archive.read("xl/sharedStrings.xml")
     streamed = load_workbook(str(target)+".stream.xlsx")
+    assert b"4F81BD" in streamed.loaded_theme and b"Cambria" in streamed.loaded_theme
     assert streamed.active.sheet_properties.tabColor.rgb == "FF336699"
     assert streamed.active.auto_filter.ref == "A1:B3001"
     threshold, = streamed.active.conditional_formatting["B2:B3001"]

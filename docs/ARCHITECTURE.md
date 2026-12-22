@@ -80,6 +80,8 @@ The [Node writer](STREAMING.md) shares worksheet XML, cell typing and package re
 
 The writer uses fflate for ZIP records in every mode. Node's built-in raw DEFLATE transform supports the [extra zlib controls](STREAMING.md#node-compression-settings) that fflate cannot express. The conditional Node adapter computes the original byte count and CRC while feeding the transform. Its pipeline awaits each output write and observes the same cancellation signal. Only then can the ZIP writer finalize the entry descriptor. This adds no runtime dependency. Keep native compression out of the browser graph.
 
+Writer startup encodes the generated Office theme and package relationships independently of the sheets. The package renderer reuses the staged bytes when the requested XML still matches. Checking the source XML keeps a later custom theme or clearThemes call authoritative. Only the public promise uses the configured provider. Internal setup and finalization use native promises. Streaming ZIP settings and the encoder share one validated snapshot so inspection cannot change compression halfway through an export.
+
 The writer exposes read-only views over the same string table and comment registrations used to build the package. The table indexes plain text directly and rich runs by their serialized formatting. Separate maps prevent a literal XML string from colliding with formatted text. The row writer registers each sheet's first note after the spool accepts its row. Both the registry and the package writer derive the part names from the sheet ID.
 
 ## Streaming input

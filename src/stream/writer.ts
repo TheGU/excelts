@@ -15,7 +15,8 @@ import { Styles } from '../xlsx/styles.js';
 import { SharedStrings } from '../xlsx/shared-strings.js';
 import { rowXml } from '../xlsx/worksheet.js';
 import { readOnlyView } from '../core/collection-view.js';
-import { commentReference, packageParts, type StagedRows } from '../xlsx/write.js';
+import { officeTheme } from '../xlsx/office-theme.js';
+import { commentReference, startPackage, packageParts, type StagedRows } from '../xlsx/write.js';
 import { streamZip, zipOptions, type ArchiverZipOptions, type Part } from './zip.js';
 
 export interface WorkbookWriterOptions {
@@ -163,6 +164,19 @@ export class WorkbookWriter extends Workbook {
   }
   readonly #sheets = new Map<number, SheetRows>();
   readonly #zip: ReturnType<typeof zipOptions>;
+  readonly #startup: ReturnType<typeof startPackage>;
+  readonly #ready: Promise<[void, void]>;
+  #defaultTheme: string | undefined = officeTheme;
+  get zipOptions() {
+    return this.#zip.settings;
+  }
+  get promise() {
+    return this.#ready;
+  }
+  override clearThemes() {
+    this.#defaultTheme = undefined;
+    super.clearThemes();
+  }
   readonly #signal: AbortSignal | undefined;
   readonly #cancel = new AbortController();
   #completion: Promise<void> | undefined;
@@ -195,6 +209,8 @@ export class WorkbookWriter extends Workbook {
     signal?.throwIfAborted();
     this.#styles = new Styles(useStyles);
     this.#useSharedStrings = useSharedStrings;
+    this.#startup = startPackage(officeTheme);
+    this.#ready = adapt(this.#startup.ready);
     this.#output = createOutput(stream, filename, (error) => this.abort(error));
     signal?.addEventListener('abort', this.#abort, { once: true });
   }
@@ -312,6 +328,7 @@ export class WorkbookWriter extends Workbook {
           throw new Error('Unexpected streaming worksheet');
         sheet.commit();
       }
+      await this.#startup.ready;
       await this.#stageMedia();
       this.#cancel.signal.throwIfAborted();
       const files = packageParts(
@@ -319,8 +336,9 @@ export class WorkbookWriter extends Workbook {
         this.#media,
         this.#styles,
         this.#strings.count ? this.#strings : undefined,
-        this.themeForExport,
+        this.themeForExport ?? this.#defaultTheme,
         this.#sheets,
+        this.#startup,
       );
       const parts = new Map<string, Part>();
       for (const [name, bytes] of Object.entries(files)) {

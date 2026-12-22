@@ -1061,3 +1061,91 @@ test('comment references track the first committed note per sheet and discard re
   assert.equal(copy.getWorksheet('First').getCell('B3').note, 'three');
   assert.equal(copy.getWorksheet('Replacement').getCell('A1').note, 'new');
 });
+
+test('writer startup prepares the Office theme and package relationships without closing sheets', async () => {
+  const writer = Writer();
+  const ready = writer.promise;
+  assert.ok(ready instanceof Promise);
+  assert.equal(writer.promise, ready);
+  assert.equal(writer.zipOptions, undefined);
+  assert.deepEqual(await ready, [undefined, undefined]);
+  const first = writer.addWorksheet('After startup');
+  first.addRow(['first']);
+  await ready;
+  assert.equal(first.startedData, false);
+  writer.addWorksheet('Second').addRow([2]).commit();
+  await writer.commit();
+  assert.equal(writer.promise, ready);
+  const bytes = writer.stream.read();
+  const files = unzipSync(bytes);
+  assert.match(strFromU8(files['xl/theme/theme1.xml']), /4F81BD/);
+  assert.match(strFromU8(files['_rels/.rels']), /Target="xl\/workbook.xml"/);
+  assert.match(strFromU8(files['xl/_rels/workbook.xml.rels']), /Target="theme\/theme1.xml"/);
+  const copy = await new Workbook().xlsx.load(bytes);
+  assert.equal(copy.getWorksheet('Second').getCell('A1').value, 2);
+  assert.match(copy.model.themes.theme1, /Cambria/);
+});
+
+test('custom and cleared writer themes take precedence over startup defaults', async () => {
+  for (const clear of [false, true]) {
+    const writer = Writer();
+    await writer.promise;
+    const theme1 =
+      '<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="Custom"><a:themeElements><a:clrScheme/><a:fontScheme/><a:fmtScheme/></a:themeElements></a:theme>';
+    writer.model = { ...writer.model, themes: { theme1 } };
+    if (clear) writer.clearThemes();
+    writer.addWorksheet().addRow(['data']);
+    await writer.commit();
+    const files = unzipSync(writer.stream.read());
+    const theme = files['xl/theme/theme1.xml'];
+    if (clear) assert.equal(theme, undefined);
+    else assert.match(strFromU8(theme), /name="Custom"/);
+    for (const part of ['xl/_rels/workbook.xml.rels', '[Content_Types].xml'])
+      assert.equal(strFromU8(files[part]).includes('theme/theme1.xml'), !clear);
+  }
+});
+
+test('writer ZIP settings are immutable snapshots of supported options and reflect level-zero storage', async () => {
+  for (const [input, level, store] of [
+    [{}, 1, false],
+    [{ zlib: { level: 0 } }, 0, true],
+    [{ zlib: { level: 0 }, forceZip64: true }, 0, false],
+    [{ store: true }, 1, true],
+    [{ forceLocalTime: true, zlib: { level: -1 } }, -1, false],
+  ]) {
+    const zip = structuredClone(input);
+    const writer = Writer({ zip });
+    const options = writer.zipOptions;
+    assert.deepEqual(zip, input);
+    assert.deepEqual(options, {
+      comment: '',
+      forceLocalTime: false,
+      forceZip64: false,
+      ...input,
+      store,
+      zlib: { level },
+    });
+    assert.throws(() => {
+      options.store = !store;
+    }, TypeError);
+    assert.throws(() => {
+      options.zlib.level = 9;
+    }, TypeError);
+    zip.store = !store;
+    zip.zlib = { level: 9 };
+    writer.addWorksheet().addRow(['test']);
+    await writer.commit();
+    assert.equal(writer.zipOptions, options);
+    assert.equal(writer.stream.read()[8], store ? 0 : 8);
+  }
+  const zip = { comment: 'original', zlib: { strategy: 1, windowBits: 12 } };
+  const writer = Writer({ zip });
+  zip.zlib.windowBits = 15;
+  zip.comment = 'new';
+  assert.deepEqual(writer.zipOptions.zlib, { level: 1, strategy: 1, windowBits: 12 });
+  assert.equal(writer.zipOptions.comment, 'original');
+  writer.addWorksheet().addRow([1]);
+  await writer.commit();
+  assert.equal(writer.stream.read().subarray(-8).toString(), 'original');
+  assert.throws(() => Writer({ zip: { store: 'bad' } }), /store/);
+});

@@ -497,6 +497,14 @@ const writerOptions: stream.xlsx.WorkbookStreamWriterOptions = {
 const streamWriter: stream.xlsx.WorkbookWriter = new ExcelTS.stream.xlsx.WorkbookWriter(
   writerOptions,
 );
+const readyWriter: Promise<[void, void]> = streamWriter.promise;
+const configuredZip: Readonly<stream.xlsx.ArchiverZipOptions> | undefined = streamWriter.zipOptions;
+const zipLevel: number | undefined = streamWriter.zipOptions?.zlib.level;
+void [readyWriter, configuredZip, zipLevel];
+// @ts-expect-error Settings are a snapshot of the encoder configuration.
+streamWriter.zipOptions!.zlib.level = 8;
+// @ts-expect-error The startup promise belongs to the writer.
+streamWriter.promise = Promise.resolve([undefined, undefined]);
 // @ts-expect-error The writer accepts dates, not serialized timestamps.
 new ExcelTS.stream.xlsx.WorkbookWriter({ created: '2020-01-01' });
 const firstBytes: Uint8Array | undefined = streamWriter.stream.read?.(4);

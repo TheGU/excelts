@@ -125,6 +125,17 @@ export interface StagedRows {
   end: string;
 }
 
+// Streaming startup can prepare these two parts before there are any sheets.
+// A later custom theme is encoded separately when its XML differs.
+export function startPackage(theme: string) {
+  const parts = new Map<PartGroup, { xml: string; bytes: Uint8Array }>();
+  async function stage(group: PartGroup, xml: string): Promise<void> {
+    parts.set(group, { xml, bytes: strToU8(xml) });
+  }
+  const ready = Promise.all([stage('themes', theme), stage('officeRels', officeRelsXml)]);
+  return { parts, ready };
+}
+
 export function packageParts(
   book: Workbook,
   media: readonly Media[],
@@ -132,11 +143,18 @@ export function packageParts(
   strings: SharedStrings | undefined,
   theme?: string,
   staged?: ReadonlyMap<number, StagedRows>,
+  startup?: ReturnType<typeof startPackage>,
 ) {
   const files: Record<string, Uint8Array> = {};
   renderPackage(
-    (_, name, content) => {
-      files[name] = typeof content === 'string' ? strToU8(content) : content;
+    (group, name, content) => {
+      const part = startup?.parts.get(group);
+      files[name] =
+        part?.xml === content
+          ? part.bytes
+          : typeof content === 'string'
+            ? strToU8(content)
+            : content;
     },
     book,
     media,

@@ -67,29 +67,48 @@ function compressionOptions(zlib: Partial<ZlibOptions>) {
 
   // Archiver uses best speed unless a level is specified. Keep the original
   // fflate path when callers use only the portable level option.
-  return { level: settings.level, native: tuned ? { level: 1, ...settings } : undefined };
+  const numeric = { level: 1, ...settings };
+  const snapshot: Readonly<Partial<ZlibOptions> & { level: number }> = Object.freeze(
+    dictionary === undefined ? numeric : { ...numeric, dictionary: new Uint8Array() },
+  );
+  return { snapshot, native: tuned ? numeric : undefined };
 }
 
-export function zipOptions(options: Partial<ArchiverZipOptions> = {}) {
+export function zipOptions(options?: Partial<ArchiverZipOptions>) {
+  if (options !== undefined && (!options || typeof options !== 'object' || Array.isArray(options)))
+    throw new TypeError('Invalid ZIP options');
   const {
     comment = '',
     store = false,
     zlib = {},
     forceZip64 = false,
     forceLocalTime = false,
-  } = options;
+  } = options ?? {};
+  if (typeof store !== 'boolean') throw new TypeError('Invalid store flag');
   if (typeof forceLocalTime !== 'boolean') throw new TypeError('Invalid forceLocalTime flag');
   if (typeof forceZip64 !== 'boolean') throw new TypeError('Invalid forceZip64 flag');
-  const { level = 6, native } = compressionOptions(zlib);
+  const { snapshot, native } = compressionOptions(zlib);
+  const { level } = snapshot;
   if (typeof comment !== 'string' || comment.length > 65535)
     throw new RangeError('Invalid ZIP comment');
   const encoded = strToU8(comment);
   if (encoded.length > 65535) throw new RangeError('Invalid ZIP comment');
+  // ExcelJS uses uncompressed DEFLATE for level zero with forced ZIP64.
+  // Explicit STORE takes precedence in both formats.
+  const stored = store || (!forceZip64 && level === 0);
   return {
+    settings:
+      options === undefined
+        ? undefined
+        : Object.freeze({
+            comment,
+            forceLocalTime,
+            forceZip64,
+            store: stored,
+            zlib: snapshot,
+          }),
     level: (level === -1 ? 6 : level) as NonNullable<DeflateOptions['level']>,
-    // ExcelJS uses uncompressed DEFLATE for level zero with forced ZIP64.
-    // Explicit STORE takes precedence in both formats.
-    store: store || (!forceZip64 && level === 0),
+    store: stored,
     native,
     forceLocalTime,
     forceZip64,

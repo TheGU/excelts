@@ -10,6 +10,11 @@ const book = new Excel.Workbook();
 book.addWorksheet('Input').addRow(['record', 42]);
 Excel.config.setValue('promise', provider);
 try {
+  const writer = new Excel.stream.xlsx.WorkbookWriter();
+  assert.ok(writer.promise instanceof provider);
+  assert.deepEqual(await writer.promise, [undefined, undefined]);
+  writer.addWorksheet().addRow(['ready']);
+  await writer.commit();
   const output = book.xlsx.writeBuffer();
   assert.ok(output instanceof provider);
   const read = new Excel.Workbook().xlsx.load(await output);
