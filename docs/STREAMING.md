@@ -29,6 +29,8 @@ Styles and shared strings default to off. Each streaming worksheet may override 
 
 The [collection comparison](../test/compare-writer-collections.mjs) checks `writer.sharedStrings` and `writer.commentRefs`. The shared table exposes ordered `values`, a distinct `count`, `totalRefs` including repeats and `getString(index)` with zero-based indexes. Explicit `add(value)` returns the index and counts a reference even when a cell never uses the value. Register strings or rich text before workbook commit. ExcelTS keeps rich runs distinct by formatting. The first committed note on each worksheet appends its comment and VML part names to `commentRefs`. Removing a worksheet drops its pair. Held arrays stay live and read-only.
 
+Sheet commit fixes the filter range, data validations, worksheet protection, row breaks and background image ID. Invalid filter or break edits abort the writer at commit. Await protection before committing. Changing the background selection afterwards changes the getter, while the file retains the choice at commit. Media registration and byte capture still follow the workbook media lifecycle.
+
 Set `fitToPage` when creating a streaming worksheet. The opening sheet properties already contain that flag. You can edit orientation, fit dimensions and margins until sheet commit. Print areas and repeated titles live in workbook names, so set those before workbook commit. ExcelTS supports streaming print grid lines even though ExcelJS omits them.
 
 Edit `sheet.headerFooter` until sheet commit. You can assign the same settings object to multiple worksheets. The first sheet keeps its committed text when you edit a later sheet. Invalid flag or text edits cause commit to fail.

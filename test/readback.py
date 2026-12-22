@@ -125,6 +125,7 @@ with TemporaryDirectory() as directory:
               const row=streamed.addRow(['User '+i,i]);
               row.getCell(2).numFmt='0.00';
               if(i===3)row.getCell(1).note='Row note';
+              if(i===10)row.addPageBreak(1,2);
               row.commit();
             }
             await streamed.stream.write('<row r="3001"><c r="A3001" t="inlineStr"><is><t>A &amp; 李</t></is></c><c r="B3001"><v>3001</v></c></row>');
@@ -138,7 +139,13 @@ with TemporaryDirectory() as directory:
             assignedPage.fitToWidth = 7;
             assignedPage.orientation = 'landscape';
             assignedPage.margins.left = 0.9;
+            streamed.dataValidations.add('B2',{type:'whole',operator:'greaterThan',formulae:[1]});
+            await streamed.protect('',{selectLockedCells:false});
             streamed.commit();
+            streamed.unprotect();
+            streamed.autoFilter='A1:C10';
+            streamed.rowBreaks.length=0;
+            streamed.dataValidations.remove('B2');
             assignedPage.fitToWidth = 2;
             assignedPage.orientation = 'portrait';
             assignedPage.margins.left = 1.2;
@@ -1136,6 +1143,11 @@ with TemporaryDirectory() as directory:
     assert b"4F81BD" in streamed.loaded_theme and b"Cambria" in streamed.loaded_theme
     assert streamed.active.sheet_properties.tabColor.rgb == "FF336699"
     assert streamed.active.auto_filter.ref == "A1:B3001"
+    assert streamed.active.protection.sheet and streamed.active.protection.selectLockedCells
+    row_break, = streamed.active.row_breaks.brk
+    assert (row_break.id, row_break.min, row_break.max, row_break.man) == (10, 0, 1, True)
+    rule, = streamed.active.data_validations.dataValidation
+    assert (str(rule.sqref), rule.type, rule.operator, rule.formula1) == ("B2", "whole", "greaterThan", "1")
     threshold, = streamed.active.conditional_formatting["B2:B3001"]
     assert threshold.priority == 1 and threshold.formula == ["B2>100"]
     assert threshold.dxfId == 1 and threshold.dxf.font.bold

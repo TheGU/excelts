@@ -72,11 +72,13 @@ export function readPage(root: XmlNode): PageSetup {
 
 export function breaksXml(breaks: readonly RowBreak[]): string {
   if (!breaks.length) return '';
-  const entries = breaks.map(({ id, min, max, man }) => {
-    rowBreak(id, min, max, man);
+  let manual = 0;
+  const entries = breaks.map((entry) => {
+    const { id, min, max, man } = rowBreak(entry.id, entry.min, entry.max, entry.man);
+    manual += man;
     return `<brk id="${id}" min="${min}" max="${max}" man="${man}"/>`;
   });
-  return `<rowBreaks count="${entries.length}" manualBreakCount="${breaks.filter((b) => b.man).length}">${entries.join('')}</rowBreaks>`;
+  return `<rowBreaks count="${entries.length}" manualBreakCount="${manual}">${entries.join('')}</rowBreaks>`;
 }
 export function readBreaks(node: XmlNode): RowBreak[] {
   return children(node, 'brk').map(({ attrs }) => {

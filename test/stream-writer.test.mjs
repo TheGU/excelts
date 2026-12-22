@@ -1459,3 +1459,108 @@ test('streaming captures fit at creation, page settings at sheet commit and prin
     assert.equal(page.printArea, 'A1:C3');
   }
 });
+
+test('sheet commit isolates filters, validation dates, protection and row breaks', async () => {
+  const writer = Writer({});
+  writer.properties.date1904 = true;
+  const sheet = writer.addWorksheet('Dates');
+  const end = { row: 2, column: 2 };
+  sheet.autoFilter = { from: 'A1', to: end };
+  sheet.addRow(['Dates']).addPageBreak(1, 2);
+  const cutoff = new Date('2024-03-14T00:00:00Z');
+  sheet.dataValidations.add('A2', { type: 'date', operator: 'greaterThan', formulae: [cutoff] });
+  await sheet.protect('', { selectLockedCells: false });
+  end.column = 3;
+  sheet.rowBreaks[0].max = 2;
+  sheet.commit();
+  end.column = 4;
+  sheet.rowBreaks.length = 0;
+  sheet.dataValidations.remove('A2');
+  sheet.unprotect();
+  await writer.commit();
+  const copy = (await new Workbook().xlsx.load(writer.stream.read())).getWorksheet('Dates');
+  assert.equal(copy.autoFilter, 'A1:C2');
+  assert.equal(copy.sheetProtection.sheet, true);
+  assert.equal(copy.sheetProtection.selectLockedCells, false);
+  assert.deepEqual(copy.rowBreaks, [{ id: 1, min: 0, max: 2, man: 1 }]);
+  assert.deepEqual(copy.getCell('A2').dataValidation.formulae, [cutoff]);
+});
+
+test('invalid filter or break edits abort the streaming writer at sheet commit', async () => {
+  for (const edit of [
+    (sheet) => {
+      sheet.autoFilter.to.row = 0;
+    },
+    (sheet) => {
+      sheet.rowBreaks[0].max = -1;
+    },
+  ]) {
+    const writer = Writer({});
+    const sheet = writer.addWorksheet('Invalid');
+    sheet.autoFilter = { from: 'A1', to: { row: 2, column: 2 } };
+    sheet.addRow(['Title']).addPageBreak();
+    edit(sheet);
+    assert.throws(() => sheet.commit(), RangeError);
+    assert.equal(sheet.committed, false);
+    await assert.rejects(writer.commit(), RangeError);
+  }
+});
+
+test('document saves sample filter endpoints and row break flags once per save', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Settings');
+  let row = 2;
+  let manual = 1;
+  let rowReads = 0;
+  let flagReads = 0;
+  sheet.autoFilter = {
+    from: 'A1',
+    to: {
+      column: 2,
+      get row() {
+        rowReads++;
+        return row;
+      },
+    },
+  };
+  sheet.rowBreaks.push({
+    id: 1,
+    min: 0,
+    max: 1,
+    get man() {
+      flagReads++;
+      return manual;
+    },
+  });
+  for (let i = 0; i < 2; i++) {
+    rowReads = flagReads = 0;
+    const bytes = await book.xlsx.writeBuffer();
+    assert.equal(rowReads, 1);
+    assert.equal(flagReads, 1);
+    const xml = strFromU8(unzipSync(bytes)['xl/worksheets/sheet1.xml']);
+    assert.ok(xml.includes('manualBreakCount="' + manual + '"'));
+    const copy = (await new Workbook().xlsx.load(bytes)).getWorksheet();
+    assert.equal(copy.autoFilter, 'A1:B' + row);
+    assert.equal(copy.rowBreaks[0].man, manual);
+    row++;
+    manual = 0;
+  }
+});
+
+test('sheet commit fixes both the selected background and an absent background', async () => {
+  const writer = Writer({});
+  const first = writer.addImage({ extension: 'png', buffer: Buffer.of(1) });
+  const next = writer.addImage({ extension: 'gif', buffer: Buffer.of(2) });
+  const selected = writer.addWorksheet('Selected');
+  const empty = writer.addWorksheet('Empty');
+  selected.addBackgroundImage(first);
+  selected.commit();
+  empty.commit();
+  selected.addBackgroundImage(next);
+  empty.addBackgroundImage(first);
+  assert.equal(selected.getBackgroundImageId(), next);
+  await writer.commit();
+  const copy = await new Workbook().xlsx.load(writer.stream.read());
+  assert.equal(copy.getWorksheet('Selected').getBackgroundImageId(), first);
+  assert.equal(copy.getWorksheet('Empty').getBackgroundImageId(), undefined);
+});

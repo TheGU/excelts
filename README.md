@@ -106,6 +106,8 @@ With `useStyles: true`, `writer.styles.addStyleModel(style)` registers a format 
 
 Inspect `writer.sharedStrings.count` for distinct labels and `writer.sharedStrings.totalRefs` for all registrations, including repeats. `writer.sharedStrings.add(value)` registers a label and returns its zero-based index. The live lists `writer.sharedStrings.values` and `writer.commentRefs` are read-only. The first committed note on a sheet registers its comments and drawing part names.
 
+Calling `sheet.commit()` saves the filter, validation rules, worksheet protection, row breaks and background selection. Later edits to those settings do not change the file. Await `sheet.protect()` before committing a protected sheet.
+
 You can `await writer.promise` before adding sheets. This prepares the Office theme and root relationships. Await `writer.commit()` for delivery. With a `zip` option, `writer.zipOptions` exposes a read-only snapshot of supported settings. Streaming compression defaults to level 1.
 
 Attach `writer.zip.pipe(destination)` before commit for a second copy as the ZIP is generated. Use `writer.zip.pointer()` to check bytes produced and `writer.zip.on('progress', ({ entries }) => console.log(entries.processed))` to count completed parts. The [archive observer](https://github.com/TheGU/excelts/blob/main/docs/STREAMING.md#archive-observers) keeps package contents under workbook control.
@@ -279,7 +281,7 @@ sheet.headerFooter.oddFooter = '&RPage &P of &N';
 
 You can pass `autoFilter` when creating a worksheet in either writer. Use `book.addWorksheet('Sales', { autoFilter: 'A1:C20', properties: { tabColor: { argb: 'FF336699' } } })`. ExcelTS also accepts a legacy tab color string or color object as the second argument. The streaming writer accepts the older top-level `tabColor` option.
 
-An object assigned to `sheet.autoFilter` stays editable until export. ExcelTS checks the endpoints again when it writes the file. Loading the file returns a range string.
+An object assigned to `sheet.autoFilter` stays editable until document export or streaming sheet commit. ExcelTS checks the endpoints again at that point. Loading the file returns a range string.
 
 On a document worksheet you can edit `sheet.views[0].zoomScale` or push another view, including after loading a file. The writer validates the current settings on export. Worksheet views restore default display settings on load, including 100 percent zoom and the top left pane for a split view. For a streaming worksheet, pass `views` to `addWorksheet`. Replacing the array throws and later edits do not change streaming output.
 

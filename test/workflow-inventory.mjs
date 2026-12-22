@@ -97,7 +97,7 @@ track(
 );
 track(
   'Page Setup',
-  'page-setup compare-page-examples.mjs compare-page-edits.mjs',
+  'page-setup compare-page-examples.mjs compare-page-edits.mjs compare-commit-settings.mjs',
   'ExcelJS reads just the first area in a union. Check actual printers.',
 );
 track(
@@ -112,7 +112,7 @@ track(
 );
 track(
   'Auto filters',
-  'views compare-view-examples.mjs compare-sheet-options.mjs consumers/views.mts',
+  'views compare-view-examples.mjs compare-sheet-options.mjs compare-commit-settings.mjs consumers/views.mts',
   'Filter criteria and compound filters.',
 );
 track(
@@ -168,7 +168,7 @@ track(
 );
 track(
   'Data Validations',
-  'compare-validation-examples.mjs consumers/validation.mts',
+  'compare-validation-examples.mjs compare-commit-settings.mjs consumers/validation.mts',
   'Writes error as stop. Other XML options and formulas need checks.',
 );
 track(
@@ -242,7 +242,7 @@ track(
 );
 track(
   'Sheet Protection|Sheet Protection Options',
-  'compare-protection-examples.mjs consumers/protection.mts',
+  'compare-protection-examples.mjs compare-commit-settings.mjs consumers/protection.mts',
   'Desktop permission behavior and other verifier formats.',
 );
 track(

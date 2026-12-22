@@ -4,8 +4,9 @@ type Point = string | { row: number; column: number };
 export type AutoFilter = string | { from: Point; to: Point };
 function address(point: Point): string {
   if (typeof point === 'string') return point;
-  checkRow(point.row);
-  return columnLabel(point.column) + point.row;
+  const { row, column } = point;
+  checkRow(row);
+  return columnLabel(column) + row;
 }
 export function filterRange(input: AutoFilter): string {
   const ref = typeof input === 'string' ? input : address(input.from) + ':' + address(input.to);

@@ -129,7 +129,7 @@ class SheetRows implements StagedRows {
       for (const region of sheet.mergedRanges)
         this.#extent.expand(region.top, region.left, region.bottom, region.right);
       this.#groups.clear();
-      this.#captured = captureSheetSettings(sheet, this.#initialFit);
+      this.#captured = captureSheetSettings(sheet, this.context, this.#initialFit);
       sheet.closeRows();
       this.#closed = true;
       this.#progress.committed = true;

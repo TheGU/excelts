@@ -159,9 +159,19 @@ export function rowXml(
   return cells || attrs ? `<row r="${row.number}"${attrs}>${cells}</row>` : '';
 }
 
-export function captureSheetSettings(sheet: Worksheet, initialFit?: boolean) {
+export function captureSheetSettings(
+  sheet: Worksheet,
+  context: ExportContext,
+  initialFit?: boolean,
+) {
   const page = pageSetup(sheet.pageSetup, initialFit);
+  const { autoFilter } = sheet;
   return {
+    background: sheet.backgroundForExport(),
+    protectionXml: protectionXml(sheet.sheetProtection),
+    filterRange: autoFilter && filterRange(autoFilter),
+    validationsXml: validationsXml(sheet.dataValidations, context.date1904),
+    rowBreaksXml: breaksXml(sheet.rowBreaks),
     fitToPage: page.fitToPage,
     pageXml: pageXml(page),
     headerFooterXml: headerFooterXml(sheet.headerFooter),
@@ -175,8 +185,8 @@ export function worksheetEnd(
   captured: ReturnType<typeof captureSheetSettings>,
   merges = sheet.mergedRanges,
 ): string {
-  const xml = ['</sheetData>', protectionXml(sheet.sheetProtection)];
-  if (sheet.autoFilter) xml.push(`<autoFilter ref="${filterRange(sheet.autoFilter)}"/>`);
+  const xml = ['</sheetData>', captured.protectionXml];
+  if (captured.filterRange) xml.push(`<autoFilter ref="${captured.filterRange}"/>`);
   if (merges.length) {
     xml.push(`<mergeCells count="${merges.length}">`);
     for (const merge of merges) xml.push(`<mergeCell ref="${merge.range}"/>`);
@@ -184,12 +194,12 @@ export function worksheetEnd(
   }
   const conditional = conditionalXml(captured.conditionalFormattings, context.styles, sheet.id);
   xml.push(conditional.standard);
-  xml.push(validationsXml(sheet.dataValidations, context.date1904));
+  xml.push(captured.validationsXml);
   if (context.links.length) xml.push('<hyperlinks>', context.links.join(''), '</hyperlinks>');
   xml.push(
     captured.pageXml,
     captured.headerFooterXml,
-    breaksXml(sheet.rowBreaks),
+    captured.rowBreaksXml,
     context.drawingId ? `<drawing r:id="${context.drawingId}"/>` : '',
     context.legacyId ? `<legacyDrawing r:id="${context.legacyId}"/>` : '',
     context.backgroundId ? `<picture r:id="${context.backgroundId}"/>` : '',
@@ -212,7 +222,7 @@ export function worksheetXml(sheet: Worksheet, context: ExportContext): string {
     singleRows.add(range.top);
     return false;
   });
-  const captured = captureSheetSettings(sheet);
+  const captured = captureSheetSettings(sheet, context);
   return [
     worksheetStart(sheet, context, captured.fitToPage),
     ...sheet

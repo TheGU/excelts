@@ -60,6 +60,29 @@ for (const Lib of libraries) {
   assert.deepEqual(bytes(saved.getImage(id)), original);
 }
 
+// A committed background relationship does not follow later edits to the sheet.
+for (const Writer of libraries) {
+  const book = new Writer.stream.xlsx.WorkbookWriter();
+  const first = book.addImage({ buffer: original, extension: 'png' });
+  const next = book.addImage({ buffer: replacement, extension: 'jpeg' });
+  const sheet = book.addWorksheet('Selected');
+  const empty = book.addWorksheet('Empty');
+  sheet.addBackgroundImage(first);
+  sheet.commit();
+  empty.commit();
+  sheet.addBackgroundImage(next);
+  empty.addBackgroundImage(first);
+  assert.equal(sheet.getBackgroundImageId(), next);
+  await book.commit();
+  const data = book.stream.read();
+  for (const Reader of libraries) {
+    const copy = await new Reader.Workbook().xlsx.load(data);
+    const id = copy.getWorksheet('Selected').getBackgroundImageId();
+    assert.deepEqual(bytes(copy.getImage(id)), original);
+    assert.equal(copy.getWorksheet('Empty').getBackgroundImageId(), undefined);
+  }
+}
+
 let transfers = 0;
 let secondSaves = 0;
 for (const Writer of libraries) {
