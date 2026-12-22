@@ -20,6 +20,7 @@ Checked 10 exported aliases and 63 properties whose non-null types consist entir
 
 - `CellIsOperators` also accepts greaterThanOrEqual, lessThanOrEqual, notBetween, notEqual.
 - `CellIsRuleType.operator` also accepts greaterThanOrEqual, lessThanOrEqual, notBetween, notEqual.
+- `IconSetRuleType.iconSet` also accepts 3TrafficLights.
 
 ## Callable member checks
 
@@ -307,7 +308,7 @@ The [image anchor comparison](../test/compare-anchor-edits.mjs) checks coordinat
 
 ## Additional record assignments
 
-Checked 320 scalar reads and 319 writable fields on 74 additional types. ExcelTS rejected 138 reads that compile against ExcelJS. All 319 writes passed.
+Checked 320 scalar reads and 319 writable fields on 74 additional types. ExcelTS rejected 139 reads that compile against ExcelJS. All 319 writes passed.
 
 These probes cover configuration records, public models and other declarations outside the 17 runtime owners above. They include fields declared in the ExcelJS entry file, including inherited ExcelJS fields, and skip incidental members of built-in types. Each read assigns the property to its ExcelJS scalar type. Each write assigns the complete ExcelJS scalar type to the property. Related types can expose the same field. Counts describe compiler checks and do not establish runtime behavior or the number of missing features.
 
@@ -349,7 +350,7 @@ These probes cover configuration records, public models and other declarations o
 - `Font` · 11 reads, 11 writes. Read gaps affect `bold`, `charset`, `family`, `italic`, `name`, `outline`, `scheme`, `size`, `strike`, `underline`, `vertAlign`.
 - `GradientStop` · 1 read, 1 write. All passed.
 - `HeaderFooter` · 8 reads, 8 writes. Read gaps affect `differentFirst`, `differentOddEven`, `evenFooter`, `evenHeader`, `firstFooter`, `firstHeader`, `oddFooter`, `oddHeader`.
-- `IconSetRuleType` · 6 reads, 6 writes. Read gaps affect `priority`.
+- `IconSetRuleType` · 6 reads, 6 writes. Read gaps affect `iconSet`, `priority`.
 - `Image` · 3 reads, 3 writes. All passed.
 - `ImageHyperlinkValue` · 2 reads, 2 writes. All passed.
 - `JSZipGeneratorOptions` · 1 read, 1 write. All passed.
@@ -391,9 +392,9 @@ These probes cover configuration records, public models and other declarations o
 Compiled all 427 property reads twice more against each library. The first extra assignment allows undefined in addition to the ExcelJS type. The second also allows null. The three counts in each group are mutually exclusive. All original strict assignments remain in the inventory above.
 
 - The 17 runtime owners have 38 reads that pass with undefined, 0 that also need null and 3 that still fail with both.
-- The additional records have 126 reads that pass with undefined, 7 that also need null and 5 that still fail with both.
+- The additional records have 126 reads that pass with undefined, 7 that also need null and 6 that still fail with both.
 
-The [runtime comparison](../test/compare-record-reads.mjs) covers the 15 fields that still fail after adding undefined. The other 164 original read differences pass with undefined alone. These checks concern declarations. A missing value in a real workbook still needs a guard or a default.
+The [runtime comparison](../test/compare-record-reads.mjs) covers the 16 fields that still fail after adding undefined. The other 164 original read differences pass with undefined alone. These checks concern declarations. A missing value in a real workbook still needs a guard or a default.
 
 - `Cell.col` expects `string` in ExcelJS. ExcelTS exposes `number`.
 - `Cell.row` expects `string` in ExcelJS. ExcelTS exposes `number`.
@@ -406,6 +407,7 @@ The [runtime comparison](../test/compare-record-reads.mjs) covers the 15 fields 
 - `HeaderFooter.firstFooter` expects `string` in ExcelJS. ExcelTS exposes `string | null | undefined`. Allowing null resolves this assignment.
 - `Cvfo.value` expects `undefined | number` in ExcelJS. ExcelTS exposes `string | number | undefined`.
 - `CellIsRuleType.operator` expects `undefined | "between" | "equal" | "greaterThan" | "lessThan"` in ExcelJS. ExcelTS exposes `"between" | "notBetween" | "equal" | "notEqual" | "greaterThan" | "lessThan" | "greaterThanOrEqual" | "lessThanOrEqual" | undefined`.
+- `IconSetRuleType.iconSet` expects `undefined | "5Arrows" | "5ArrowsGray" | "5Boxes" | "5Quarters" | "5Rating" | "4Arrows" | "4ArrowsGray" | "4Rating" | "4RedToBlack" | "4TrafficLights" | "NoIcons" | "3Arrows" | "3ArrowsGray" | "3Flags" | "3Signs" | "3Stars" | "3Symbols" | "3Symbols2" | "3TrafficLights1" | "3TrafficLights2" | "3Triangles"` in ExcelJS. ExcelTS exposes `"5Arrows" | "5ArrowsGray" | "5Boxes" | "5Quarters" | "5Rating" | "4Arrows" | "4ArrowsGray" | "4Rating" | "4RedToBlack" | "4TrafficLights" | "NoIcons" | "3Arrows" | "3ArrowsGray" | "3Flags" | "3Signs" | "3Stars" | "3Symbols" | "3Symbols2" | "3TrafficLights1" | "3TrafficLights2" | "3Triangles" | "3TrafficLights" | undefined`.
 - `FastCsvParserOptionsArgs.quote` expects `null | string` in ExcelJS. ExcelTS exposes `string | false | null | undefined`.
 - `Address.col` expects `string` in ExcelJS. ExcelTS exposes `string | number`.
 - `Address.row` expects `string` in ExcelJS. ExcelTS exposes `string | number`.

@@ -38,6 +38,7 @@ export const presentReads = [
   'Address.row',
   'Address.col',
   'Cvfo.value',
+  'IconSetRuleType.iconSet',
   'CellIsRuleType.operator',
   'FastCsvParserOptionsArgs.quote',
 ];

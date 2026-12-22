@@ -320,6 +320,9 @@ sheet.addConditionalFormatting({
   ref: 'A1:A4',
   rules: [
     { type: 'colorScale', cfvo: thresholds, color: [{ theme: 3 }, { theme: 4 }] },
+    { type: 'iconSet', iconSet: '3TrafficLights' },
+    // @ts-expect-error The README default is a rule alias, not a custom icon identifier.
+    { type: 'iconSet', icons: [{ iconSet: '3TrafficLights' }] },
     {
       type: 'iconSet',
       iconSet: '3Triangles',

@@ -73,6 +73,17 @@ for (const Writer of libraries) {
       })),
     ],
   });
+  sheet.addConditionalFormatting({
+    ref: 'C3',
+    rules: [
+      {
+        type: 'iconSet',
+        iconSet: '3TrafficLights',
+        cfvo: [0, 33, 67].map((value) => ({ type: 'percent', value })),
+      },
+    ],
+  });
+  assert.equal(sheet.conditionalFormattings[1].rules[0].iconSet, '3TrafficLights');
   assert.equal(checkGrid(sheet), formula);
   const bytes = await book.xlsx.writeBuffer();
   const xml = strFromU8(unzipSync(bytes)['xl/worksheets/sheet1.xml']);
@@ -80,6 +91,10 @@ for (const Writer of libraries) {
   for (const Reader of libraries) {
     const copy = await new Reader.Workbook().xlsx.load(bytes);
     const value = checkGrid(copy.getWorksheet('Records'), Reader);
+    assert.equal(
+      copy.getWorksheet('Records').conditionalFormattings[1].rules[0].iconSet,
+      Writer === ExcelJS && Reader === ExcelJS ? '3TrafficLights' : '3TrafficLights1',
+    );
     if (Reader === ExcelJS) assert.ok(Number.isNaN(value));
     else {
       assert.equal(value, formula);

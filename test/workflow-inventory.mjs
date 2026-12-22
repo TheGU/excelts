@@ -223,7 +223,11 @@ track(
   'conditional-formatting compare-conditional-operators.mjs consumers/outlines.mts readback.py',
   'ExcelJS can omit text and default flags. Check desktop rendering.',
 );
-track('Color Scale', 'visual-rules readback.py', 'Desktop rendering and unrelated extensions.');
+track(
+  'Color Scale',
+  'visual-rules compare-color-scales.mjs consumers/outlines.mts readback.py',
+  'ExcelJS loses formula thresholds on read. Check desktop rendering.',
+);
 track(
   'Data Bar',
   'visual-rules compare-bar-links.mjs readback.py',
@@ -231,8 +235,8 @@ track(
 );
 track(
   'Icon Set',
-  'visual-rules readback.py',
-  'Explicit IDs survive export. ExcelJS assigns positional IDs.',
+  'visual-rules compare-icon-families.mjs consumers/outlines.mts readback.py',
+  'Default traffic lights use the standard family name. ExcelJS assigns positional IDs.',
 );
 track(
   'Time Period',

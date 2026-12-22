@@ -362,3 +362,50 @@ test('late visual rule edits revalidate thresholds, icons and colors before capt
   const saved = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
   assert.equal(saved.getWorksheet().conditionalFormattings[0].rules[0].cfvo[1].value, 75);
 });
+
+test('the README traffic lights name stays live and saves as the standard icon family', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  const rule = { type: 'iconSet', iconSet: '3TrafficLights', cfvo: structuredClone(thresholds) };
+  sheet.addConditionalFormatting({ ref: 'D2:D12', rules: [rule] });
+  assert.equal(sheet.conditionalFormattings[0].rules[0], rule);
+  rule.reverse = true;
+  rule.cfvo[1].value = 40;
+  const bytes = await book.xlsx.writeBuffer();
+  assert.equal(rule.iconSet, '3TrafficLights');
+  const xml = strFromU8(unzipSync(bytes)['xl/worksheets/sheet1.xml']);
+  assert.match(xml, /<iconSet iconSet="3TrafficLights1"/);
+  const copy = await new Workbook().xlsx.load(bytes);
+  const saved = copy.getWorksheet().conditionalFormattings[0].rules[0];
+  assert.equal(saved.iconSet, '3TrafficLights1');
+  assert.equal(saved.reverse, true);
+  assert.deepEqual(saved.cfvo, rule.cfvo);
+  const again = await new Workbook().xlsx.load(await copy.xlsx.writeBuffer());
+  assert.deepEqual(again.getWorksheet().conditionalFormattings[0].rules[0], saved);
+});
+
+test('default traffic lights use three thresholds and reject lookalikes and custom icon aliases', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  const rule = { type: 'iconSet', iconSet: '3TrafficLights' };
+  for (const invalid of [
+    { ...rule, iconSet: '3TrafficLights0' },
+    { ...rule, iconSet: null },
+    { ...rule, cfvo: thresholds.slice(0, 2) },
+    {
+      ...rule,
+      icons: [{ iconSet: '3TrafficLights' }, { iconSet: 'NoIcons' }, { iconSet: '3Arrows' }],
+    },
+  ])
+    assert.throws(
+      () => sheet.addConditionalFormatting({ ref: 'A1', rules: [invalid] }),
+      RangeError,
+    );
+  assert.equal(sheet.conditionalFormattings.length, 0);
+  sheet.addConditionalFormatting({ ref: 'A1', rules: [rule, { type: 'iconSet' }] });
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  const [explicit, omitted] = copy.getWorksheet().conditionalFormattings[0].rules;
+  assert.equal(explicit.iconSet, '3TrafficLights1');
+  assert.equal(explicit.cfvo.length, 3);
+  assert.deepEqual(explicit.cfvo, omitted.cfvo);
+});

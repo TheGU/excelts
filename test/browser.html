@@ -157,6 +157,7 @@
       rules: [
         { type: 'containsText', text: '"李"' },
         { type: 'timePeriod', timePeriod: 'yesterday' },
+        { type: 'iconSet', iconSet: '3TrafficLights' },
       ],
     });
     sheet.addTable({
@@ -331,7 +332,8 @@
     if (loaded.getCell('A2').value !== '李' || loaded.getCell('C3').formula !== 'B3*2')
       throw new Error('Cells');
     if (loaded.getCell('B2').alignment.textRotation !== -45) throw new Error('Style');
-    const [search, period] = loaded.conditionalFormattings[1].rules;
+    const [search, period, lights] = loaded.conditionalFormattings[1].rules;
+    if (lights.iconSet !== '3TrafficLights1') throw new Error('Default traffic lights');
     if (
       search.formulae[0] !== 'NOT(ISERROR(SEARCH("""李""",A2)))' ||
       period.formulae[0] !== 'FLOOR(A2,1)=TODAY()-1'

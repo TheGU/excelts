@@ -41,7 +41,8 @@ export interface ColorScaleRuleType extends VisualBase {
 }
 export interface IconSetRuleType extends VisualBase {
   readonly type: 'iconSet';
-  readonly iconSet?: IconSetTypes;
+  /** ExcelJS also accepts its README spelling for the default traffic lights. */
+  readonly iconSet?: IconSetTypes | '3TrafficLights';
   readonly showValue?: boolean;
   readonly reverse?: boolean;
   readonly custom?: boolean;
@@ -131,7 +132,8 @@ export function checkedVisual(rule: VisualRule): VisualRule {
   }
   const showValue = bool(rule.showValue, true);
   if (type === 'iconSet') {
-    const { iconSet = '3TrafficLights1' } = rule;
+    const { iconSet: family = '3TrafficLights1' } = rule;
+    const iconSet = family === '3TrafficLights' ? '3TrafficLights1' : family;
     if (!icons.includes(iconSet)) throw new RangeError('Unknown icon set');
     const count = iconSet === 'NoIcons' ? 3 : Number(iconSet[0]);
     const custom = bool(rule.custom, rule.icons !== undefined);

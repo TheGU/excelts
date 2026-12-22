@@ -670,6 +670,11 @@ with TemporaryDirectory() as directory:
                 borderColor:{argb:'FF223344'},negativeFillColor:{argb:'FF334455'},
                 negativeBorderColor:{argb:'FF445566'},axisColor:{argb:'FF556677'}}
             ]});
+            visuals.getWorksheet().addConditionalFormatting({ref:'C2:C9',rules:[
+              {type:'iconSet',iconSet:'3TrafficLights',showValue:false,cfvo:[0,33,67].map(value=>({type:'percent',value}))},
+              {type:'colorScale',cfvo:[{type:'num',value:0},{type:'percentile',value:50},{type:'formula',value:'MAX(C2:C9)'}],
+                color:[{argb:'FFAA0000'},{theme:3,tint:0.25},{argb:'FF00AA00'}]}
+            ]});
             await visuals.xlsx.writeFile(process.argv[5]+'.visual.xlsx');
             grid.addTable({name:'Totals',ref:'E2',totalsRow:true,style:{theme:'TableStyleDark2',showRowStripes:true},
               columns:[{name:'Item'},{name:'Quantity',filterButton:true,totalsRowFunction:'sum'}],rows:[['Pen',3],['Ink',4]]});
@@ -1112,6 +1117,14 @@ with TemporaryDirectory() as directory:
     assert icons.iconSet.reverse and icons.iconSet.iconSet == "3Arrows"
     assert bar.dataBar.color.rgb == "FF112233" and not bar.dataBar.showValue
     assert bar.dataBar.minLength == 7 and bar.dataBar.maxLength == 90
+    lights, gradient = visuals.active.conditional_formatting["C2:C9"]
+    assert lights.iconSet.iconSet == "3TrafficLights1" and lights.iconSet.showValue is False
+    assert [v.val for v in lights.iconSet.cfvo] == [0, 33, 67]
+    assert [(v.type, v.val) for v in gradient.colorScale.cfvo] == [
+        ("num", 0), ("percentile", 50), ("formula", "MAX(C2:C9)"),
+    ]
+    mid = gradient.colorScale.color[1]
+    assert mid.theme == 3 and mid.tint == 0.25
     # The openpyxl-facing standard dataBar remains the original fallback.
     visuals.close()
     with ZipFile(str(outgoing) + ".visual.xlsx") as archive:

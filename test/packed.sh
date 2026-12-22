@@ -235,6 +235,10 @@ grouped.addConditionalFormatting({ref:'A1:E7',rules:[
 const searchRule={type:'containsText',text:'ok "now"'};
 assert.throws(()=>grouped.addConditionalFormatting({ref:'C7',rules:[{...searchRule,text:'"'.repeat(4100)}]}),RangeError);
 grouped.addConditionalFormatting({ref:'C7:D8',rules:[searchRule,{type:'timePeriod',timePeriod:'tomorrow'}]});
+grouped.addConditionalFormatting({ref:'D2:D10',rules:[
+  {type:'iconSet',iconSet:'3TrafficLights'},
+  {type:'colorScale',cfvo:[{type:'num',value:0},{type:'formula',value:'MAX(D2:D10)'}],color:[{theme:1},{theme:3}]}
+]});
 const wholeStyle={font:{size:12},numFmt:'0.0'};
 for (const address of ['K1','L1']){
   editable.getCell(address).value=1;
@@ -279,6 +283,8 @@ assert.equal(groupCopy.getColumn(3).collapsed,false);
 assert.equal(groupCopy.getRow(3).collapsed,true);
 assert.deepEqual(groupCopy.conditionalFormattings[0].rules.map(rule=>rule.priority),[2147483647,1]);
 assert.deepEqual(groupCopy.conditionalFormattings[1].rules.map(rule=>rule.formulae[0]),['NOT(ISERROR(SEARCH("ok ""now""",C7)))','FLOOR(C7,1)=TODAY()+1']);
+assert.equal(groupCopy.conditionalFormattings[2].rules[0].iconSet,'3TrafficLights1');
+assert.equal(groupCopy.conditionalFormattings[2].rules[1].cfvo[1].value,'MAX(D2:D10)');
 const rowsBook=new Workbook();
 const inheritedSheet=rowsBook.addWorksheet('Batch');
 const keyed=rowsBook.addWorksheet('Keyed');

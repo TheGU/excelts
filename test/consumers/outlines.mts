@@ -113,3 +113,21 @@ rank.bottom = true;
 average.aboveAverage = false;
 search.text = 'Paid';
 period.timePeriod = 'nextMonth';
+
+const stops: Excel.Cvfo[] = [0, 33, 67].map((value) => ({ type: 'percent', value }));
+const lights: Excel.IconSetRuleType = {
+  type: 'iconSet',
+  priority: 11,
+  iconSet: '3TrafficLights1',
+  cfvo: stops,
+};
+const colors: Excel.ColorScaleRuleType = {
+  type: 'colorScale',
+  priority: 12,
+  cfvo: stops,
+  color: [{ argb: 'FFFF0000' }, { theme: 3 }, { argb: 'FF00AA00' }],
+};
+worksheet.addConditionalFormatting({ ref: 'C2:C9', rules: [lights, colors] });
+lights.showValue = false;
+lights.reverse = true;
+stops[1]!.value = 45;
