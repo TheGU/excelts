@@ -3,10 +3,14 @@ import { Readable, Writable } from 'node:stream';
 import type { ByteSink } from './streams.js';
 
 const empty = Buffer.alloc(0);
+// ExcelJS retains a partially filled 1 MiB block after a sized read.
+// Track only the write offset so consumed chunks can be released.
+const blockSize = 1024 * 1024;
 
 class MemoryOutput extends Writable {
   #chunks: Buffer[] = [];
   #head = 0;
+  #writeOffset = 0;
   #paused = false;
   #corked = false;
   #encoding: string | null = null;
@@ -21,6 +25,7 @@ class MemoryOutput extends Writable {
     this.once('close', () => {
       if (!this.writableFinished) {
         this.#chunks = [];
+        this.#writeOffset = 0;
         this.#detach();
       }
     });
@@ -64,7 +69,10 @@ class MemoryOutput extends Writable {
       if (!piped && !this.#paused && this.listenerCount('data'))
         this.emit('data', Buffer.from(chunk));
       if (!this.destroyed) {
-        if (chunk.length) this.#chunks.push(chunk);
+        if (chunk.length) {
+          this.#chunks.push(chunk);
+          this.#writeOffset = (this.#writeOffset + chunk.length) % blockSize;
+        }
         if (!piped) this.emit('readable');
       }
     } catch (error) {
@@ -77,7 +85,8 @@ class MemoryOutput extends Writable {
     }
     done();
   }
-  toBuffer(): Buffer {
+  toBuffer(): Buffer | null {
+    if (!this.#chunks.length && !this.#writeOffset) return null;
     return Buffer.concat(this.#chunks.slice(this.#head));
   }
   #take(limit: number): Buffer | undefined {
@@ -97,7 +106,10 @@ class MemoryOutput extends Writable {
   read(size?: number): Buffer {
     if (size !== undefined && (!Number.isSafeInteger(size) || size < 0))
       throw new RangeError('Invalid byte count');
-    let remaining = size ?? Infinity;
+    // ExcelJS StreamBuf treats zero as a request for all unread bytes.
+    const drain = size === undefined || size === 0;
+    if (drain) this.#writeOffset = 0;
+    let remaining = drain ? Infinity : size;
     const chunks: Buffer[] = [];
     while (remaining > 0) {
       const chunk = this.#take(remaining);
@@ -112,7 +124,9 @@ class MemoryOutput extends Writable {
   // second archive-sized buffer. Node handles fan-out and backpressure.
   #pump() {
     if (!this.writableFinished || !this.#reader) return;
-    this.#reader.push(this.#take(64 * 1024) ?? null);
+    const chunk = this.#take(64 * 1024);
+    if (!this.#chunks.length) this.#writeOffset = 0;
+    this.#reader.push(chunk ?? null);
   }
   #detach() {
     this.#reader?.unpipe();

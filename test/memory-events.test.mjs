@@ -25,7 +25,7 @@ test('memory data observers receive detached bytes and can unsubscribe', async (
   let first;
   source.once('data', (chunk) => {
     first = Buffer.from(chunk);
-    assert.equal(source.toBuffer().length, 0);
+    assert.equal(source.toBuffer(), null);
   });
   source.on('data', (chunk) => {
     seen.push(Buffer.from(chunk));
@@ -47,7 +47,7 @@ test('paused output can be drained incrementally by readable observers', async (
   await writer.commit();
   assert.ok(chunks.length > 1);
   assert.ok(chunks.every((chunk) => chunk.length));
-  assert.equal(source.toBuffer().length, 0);
+  assert.equal(source.toBuffer(), null);
   source.resume();
   assert.equal(source.isPaused(), false);
   await check(Buffer.concat(chunks));
@@ -124,10 +124,37 @@ for (const event of ['data', 'readable']) {
         });
         await assert.rejects(writer.commit(), (reason) => reason === failure);
         await closed;
-        assert.equal(source.toBuffer().length, 0);
+        assert.equal(source.toBuffer(), null);
         assert.deepEqual(events, event === 'data' ? ['data'] : ['data', 'readable']);
         for (const name of ['drain', 'error', 'close']) assert.equal(source.listenerCount(name), 0);
       },
     );
   }
 }
+
+test('memory snapshots distinguish a partially filled buffer from a fully drained stream', async () => {
+  const size = 1024 * 1024;
+  for (const n of [5, size - 1, size, size + 1]) {
+    const writer = report();
+    const source = writer.stream;
+    assert.equal(source.toBuffer(), null);
+    // Consume both synchronous writes before the writer enqueues any XLSX bytes.
+    source.write(Buffer.alloc(3, 1));
+    assert.equal(source.read(2).length, 2);
+    source.write(Buffer.alloc(n - 3, 2));
+    const snapshot = source.toBuffer();
+    assert.equal(snapshot.length, n - 2);
+    snapshot[0] = 9;
+    const tail = source.read(n);
+    assert.equal(tail.length, n - 2);
+    assert.equal(tail[0], 1);
+    assert.equal(tail.at(-1), 2);
+    if (n === size) assert.equal(source.toBuffer(), null);
+    else assert.deepEqual(source.toBuffer(), Buffer.alloc(0));
+    assert.equal(source.read(0).length, 0);
+    assert.equal(source.toBuffer(), null);
+    await writer.commit();
+    await check(source.read());
+    assert.equal(source.toBuffer(), null);
+  }
+});

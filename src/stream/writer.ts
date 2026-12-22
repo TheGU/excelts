@@ -57,8 +57,10 @@ interface WorkbookOutput extends ByteSink {
   prependListener?: OutputListener;
   once: OutputListener;
   removeListener: OutputListener;
+  /** Memory writer only. Zero or an omitted size consumes all currently buffered bytes. */
   read?: (size?: number) => Uint8Array;
-  toBuffer?: () => Uint8Array;
+  /** A copy of unread memory output, or null when no buffer is retained. */
+  toBuffer?: () => Uint8Array | null;
   pipe?: <T extends ByteSink>(destination: T, options?: { end?: boolean }) => T;
   unpipe?: (destination?: ByteSink) => unknown;
 }

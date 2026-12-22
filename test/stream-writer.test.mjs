@@ -364,6 +364,44 @@ test('streaming shared strings distinguish rich runs with different text or form
 import { finished } from 'node:stream/promises';
 import { writeRows } from './writer-examples.mjs';
 
+test('memory read(0) drains remaining bytes after a prefix and empty reads stay binary', async () => {
+  for (const prefix of [0, 4, 65537]) {
+    const writer = Writer({ zip: { store: true } });
+    const sheet = writer.addWorksheet('Memory');
+    for (let n = 0; n < 100; n++) sheet.addRow([n, 'x'.repeat(1024)]).commit();
+    await writer.commit();
+    const source = writer.stream;
+    const snapshot = source.toBuffer();
+    assert.ok(snapshot.length > prefix);
+    const header = prefix ? source.read(prefix) : Buffer.alloc(0);
+    for (const invalid of [-1, 1.5, NaN, Infinity, '0', null])
+      assert.throws(() => source.read(invalid), RangeError);
+    const remaining = source.read(0);
+    assert.ok(Buffer.isBuffer(remaining));
+    assert.equal(remaining.length, snapshot.length - prefix);
+    assert.ok(Buffer.concat([header, remaining]).equals(snapshot));
+    assert.equal(source.read(0).length, 0);
+    assert.equal(source.read().length, 0);
+    assert.equal(source.toBuffer(), null);
+  }
+});
+
+test('memory read(0) consumes only bytes available at each readable event', async () => {
+  const writer = Writer();
+  const source = writer.stream;
+  assert.equal(source.read(0).length, 0);
+  const chunks = [];
+  source.on('readable', () => {
+    chunks.push(source.read(0));
+    assert.equal(source.read(0).length, 0);
+  });
+  writer.addWorksheet('Events').addRow(['complete']).commit();
+  await writer.commit();
+  assert.equal(source.read().length, 0);
+  const saved = await new Workbook().xlsx.load(Buffer.concat(chunks));
+  assert.equal(saved.getWorksheet('Events').getCell('A1').value, 'complete');
+});
+
 test(
   'in-memory output honors sized reads, snapshots and a late slow pipe',
   { timeout: 5000 },
@@ -374,7 +412,7 @@ test(
     await writer.commit();
     const source = writer.stream;
     const snapshot = source.toBuffer();
-    assert.equal(source.read(0).length, 0);
+    assert.deepEqual(source.toBuffer(), snapshot);
     const header = source.read(4);
     assert.equal(header.length, 4);
     assert.deepEqual([...header], [80, 75, 3, 4]);
@@ -392,7 +430,7 @@ test(
     await complete;
     assert.ok(Buffer.concat(chunks).equals(snapshot));
     assert.equal(source.read().length, 0);
-    assert.equal(source.toBuffer().length, 0);
+    assert.equal(source.toBuffer(), null);
   },
 );
 

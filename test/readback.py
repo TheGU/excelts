@@ -322,7 +322,7 @@ with TemporaryDirectory() as directory:
             observed.stream.cork();
             observed.stream.pause();
             const observedChunks = [];
-            observed.stream.on('readable',()=>observedChunks.push(observed.stream.read()));
+            observed.stream.on('readable',()=>observedChunks.push(observed.stream.read(0)));
             await observed.commit();
             const observedFile = createWriteStream(process.argv[7]+'.observed.xlsx');
             observedFile.end(Buffer.concat(observedChunks));
