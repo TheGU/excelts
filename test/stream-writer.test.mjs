@@ -1835,3 +1835,24 @@ test('streaming rejects oversized search formulas on assignment and aborts on in
   assert.equal(rule.priority, undefined);
   await assert.rejects(writer.commit(), /conditional formula/);
 });
+
+test('invalid worksheet removal leaves a streaming sheet and its committed notes intact', async () => {
+  const writer = Writer({});
+  try {
+    const sheet = writer.addWorksheet('Keep');
+    sheet.getCell('A1').value = 'first';
+    sheet.getCell('A1').note = 'note';
+    sheet.getRow(1).commit();
+    writer.removeWorksheet(null);
+    assert.equal(writer.getWorksheet(), sheet);
+    assert.equal(writer.commentRefs.length, 1);
+    sheet.addRow(['second']);
+    await writer.commit();
+    const loaded = (await new Workbook().xlsx.load(writer.stream.read())).getWorksheet('Keep');
+    assert.equal(loaded.getCell('A1').value, 'first');
+    assert.equal(loaded.getCell('A1').note, 'note');
+    assert.equal(loaded.getCell('A2').value, 'second');
+  } finally {
+    writer.abort();
+  }
+});

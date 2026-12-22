@@ -257,6 +257,8 @@ export class Workbook {
       for (const sheet of this.#sheets.values()) if (sheet.name === idOrName) return sheet;
       return undefined;
     }
+    // Only an omitted selector chooses the first sheet. Removal uses this lookup too.
+    if (idOrName !== undefined) return undefined;
     let first: Worksheet | undefined;
     for (const sheet of this.#sheets.values()) {
       if (!first || sheet.id < first.id) first = sheet;

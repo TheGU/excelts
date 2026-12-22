@@ -75,6 +75,8 @@ For XLSX and CSV, use a Node `Readable` for input and a `Writable` for output. E
 
 The buffered methods `writeBuffer(options)`, `writeFile(path, options)` and `write(destination, options)` accept the same [write options](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#xlsx-write-options). For example, `await workbook.xlsx.writeBuffer({ useSharedStrings: false, zip: { compression: 'STORE' } })` writes inline text without compression.
 
+Use an exact sheet name or numeric ID with `removeWorksheet`. Check a possibly missing selection first. In JavaScript, passing `undefined` or omitting the argument selects the lowest worksheet ID and can remove that sheet. Other unsupported selector types leave the workbook unchanged.
+
 The [document properties](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#workbook-properties-and-ownership) include `language`, `contentStatus` and `revision`. A revision such as `42` reads back as a number. Labels such as `"0020"` keep their leading zeros.
 
 **Keep the original file.** Export rebuilds supported workbook data. Custom document properties, theme extensions, unsupported print settings and unsupported formatting can be lost. Unsupported relationships and features such as non-picture drawings or what-if data tables can prevent import. See [limits and preservation](https://github.com/TheGU/excelts/blob/main/docs/READER.md) before processing external workbooks.

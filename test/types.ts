@@ -27,6 +27,10 @@ sheet.getCell('A1').value = { formula: '1+1' };
 // @ts-expect-error The lookup can miss.
 const missing: Worksheet = book.getWorksheet('missing');
 void missing;
+// @ts-expect-error Only names or numeric IDs can select a worksheet for removal.
+book.removeWorksheet(null);
+// @ts-expect-error A boolean cannot select the first worksheet.
+book.getWorksheet(false);
 
 const column: import('excelts').Column = sheet.getColumn('id');
 const iteration: ExcelTS.RowIterationOptions = { maxMergedCells: 25 };

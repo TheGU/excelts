@@ -88,3 +88,35 @@ test('a temporary sheetName label cannot redirect the cell or its defined names'
   assert.equal(cell.sheetName, undefined);
   assert.equal(cell.worksheet, sheet);
 });
+
+test('invalid worksheet selectors cannot remove a sheet or its defined names', async () => {
+  const book = new Workbook();
+  const first = book.addWorksheet('First');
+  const second = book.addWorksheet('Second');
+  first.getCell('A1').value = 42;
+  first.getCell('A1').name = 'Amount';
+  for (const invalid of [
+    null,
+    false,
+    true,
+    {},
+    [1],
+    1n,
+    Symbol('First'),
+    {
+      toString() {
+        throw new Error('Selectors must not be coerced');
+      },
+    },
+  ]) {
+    book.removeWorksheet(invalid);
+    assert.equal(book.getWorksheet(invalid), undefined);
+    assert.equal(book.getWorksheet(), first);
+    assert.equal(book.getWorksheet(2), second);
+    assert.deepEqual(book.definedNames.getRanges('Amount').ranges, ['First!$A$1']);
+  }
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.equal(copy.getWorksheet('First').getCell('A1').value, 42);
+  assert.equal(copy.getWorksheet('First').getCell('A1').name, 'Amount');
+  assert.equal(copy.getWorksheet(undefined), copy.getWorksheet(1));
+});

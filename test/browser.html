@@ -77,6 +77,9 @@
     const sheet = book.addWorksheet('Browser', {
       autoFilter: { from: 'D3', to: { row: 7, column: 5 } },
     });
+    book.removeWorksheet(null);
+    if (book.getWorksheet(false) !== undefined || book.getWorksheet() !== sheet)
+      throw new Error('Invalid worksheet selector');
     sheet.views = [
       { state: 'split', xSplit: 2000, ySplit: 3000, topLeftCell: 'G10', activeCell: 'A1' },
     ];
