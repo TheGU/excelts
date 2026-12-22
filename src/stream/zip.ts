@@ -1,4 +1,12 @@
-import { Zip, ZipDeflate, ZipPassThrough, strToU8, type DeflateOptions } from 'fflate';
+import {
+  Zip,
+  ZipDeflate,
+  ZipPassThrough,
+  strToU8,
+  type DeflateOptions,
+  type ZipInputFile,
+} from 'fflate';
+import { deflateRaw } from '#file';
 
 export interface ZlibOptions {
   level: number;
@@ -18,14 +26,54 @@ export interface ArchiverZipOptions {
   zlib: Partial<ZlibOptions>;
 }
 
+type NumericSettings = Omit<ZlibOptions, 'dictionary'>;
+const ranges = {
+  level: [-1, 9],
+  chunkSize: [64, 0x7fffffff],
+  windowBits: [8, 15],
+  memLevel: [1, 9],
+  strategy: [0, 4],
+  flush: [0, 5],
+  finishFlush: [4, 4],
+} as const satisfies Record<keyof NumericSettings, readonly [number, number]>;
+
+// A ZIP entry must be decodable independently and end in a complete stream.
+// Snapshot only known settings before the writer opens any destination.
+function compressionOptions(zlib: Partial<ZlibOptions>) {
+  if (!zlib || typeof zlib !== 'object') throw new TypeError('Invalid zlib options');
+  for (const key of Object.keys(zlib))
+    if (key !== 'dictionary' && !Object.hasOwn(ranges, key))
+      throw new RangeError('Unsupported zlib option ' + key);
+
+  const settings: Partial<NumericSettings> = {};
+  let tuned = false;
+  for (const key of Object.keys(ranges) as (keyof NumericSettings)[]) {
+    const value = zlib[key];
+    if (value === undefined) continue;
+    const [min, max] = ranges[key];
+    if (!Number.isSafeInteger(value) || value < min || value > max)
+      throw new RangeError('Invalid zlib ' + key);
+    settings[key] = value;
+    if (key !== 'level') tuned = true;
+  }
+  if (settings.flush === 4) throw new RangeError('Cannot finish DEFLATE on each flush');
+  const { dictionary } = zlib;
+  if (
+    dictionary !== undefined &&
+    (!(dictionary instanceof ArrayBuffer || ArrayBuffer.isView(dictionary)) ||
+      dictionary.byteLength !== 0)
+  )
+    throw new RangeError('ZIP entries cannot require a preset dictionary');
+
+  // Archiver uses best speed unless a level is specified. Keep the original
+  // fflate path when callers use only the portable level option.
+  return { level: settings.level, native: tuned ? { level: 1, ...settings } : undefined };
+}
+
 export function zipOptions(options: Partial<ArchiverZipOptions> = {}) {
   const { comment = '', store = false, zlib = {}, forceZip64 = false } = options;
   if (typeof forceZip64 !== 'boolean') throw new TypeError('Invalid forceZip64 flag');
-  if (Object.keys(zlib).some((key) => key !== 'level'))
-    throw new RangeError('Unsupported zlib options');
-  const level = store ? 0 : (zlib.level ?? 6);
-  if (!Number.isInteger(level) || level < -1 || level > 9)
-    throw new RangeError('Invalid ZIP compression level');
+  const { level = 6, native } = compressionOptions(zlib);
   if (typeof comment !== 'string' || comment.length > 65535)
     throw new RangeError('Invalid ZIP comment');
   const encoded = strToU8(comment);
@@ -35,6 +83,7 @@ export function zipOptions(options: Partial<ArchiverZipOptions> = {}) {
     // ExcelJS uses uncompressed DEFLATE for level zero with forced ZIP64.
     // Explicit STORE takes precedence in both formats.
     store: store || (!forceZip64 && level === 0),
+    native,
     forceZip64,
     comment: encoded,
   };
@@ -106,6 +155,22 @@ export type Part = {
   body?: AsyncIterable<Uint8Array>;
   end?: string;
 };
+
+async function* partChunks(part: Part, signal: AbortSignal) {
+  let size = 0;
+  function* split(data: Uint8Array) {
+    size += data.length;
+    if (size >= 0xffffffff) throw new RangeError('ZIP64 required');
+    for (let i = 0; i < data.length; i += 65536) {
+      signal.throwIfAborted();
+      yield data.subarray(i, i + 65536);
+    }
+  }
+  yield* split(part.bytes);
+  if (part.body) for await (const chunk of part.body) yield* split(chunk);
+  if (part.end) yield* split(strToU8(part.end));
+}
+
 export async function streamZip(
   parts: Part[],
   options: ReturnType<typeof zipOptions>,
@@ -133,25 +198,32 @@ export async function streamZip(
   try {
     for (const part of parts) {
       signal.throwIfAborted();
-      const entry = options.store
-        ? new ZipPassThrough(part.name)
-        : new ZipDeflate(part.name, { level });
-      entry.mtime = new Date(2000, 0, 1);
-      archive.add(entry);
-      let size = 0;
-      async function push(data: Uint8Array) {
-        size += data.length;
-        if (size >= 0xffffffff) throw new RangeError('ZIP64 required');
-        for (let i = 0; i < data.length; i += 65536) {
-          signal.throwIfAborted();
-          entry.push(data.subarray(i, i + 65536));
+      const mtime = new Date(2000, 0, 1);
+      const chunks = partChunks(part, signal);
+      if (options.native && !options.store) {
+        // fflate supplies the headers and descriptor. Supply compressed bytes
+        // as they arrive and finish only once the CRC and size are known.
+        const entry: ZipInputFile = { filename: part.name, mtime, compression: 8, size: 0, crc: 0 };
+        archive.add(entry);
+        const result = await deflateRaw(chunks, options.native, signal, async (chunk) => {
+          entry.ondata!(null, chunk, false);
+          await flush();
+        });
+        entry.crc = result.crc;
+        entry.size = result.size;
+        entry.ondata!(null, new Uint8Array(), true);
+      } else {
+        const entry = options.store
+          ? new ZipPassThrough(part.name)
+          : new ZipDeflate(part.name, { level });
+        entry.mtime = mtime;
+        archive.add(entry);
+        for await (const chunk of chunks) {
+          entry.push(chunk);
           await flush();
         }
+        entry.push(new Uint8Array(), true);
       }
-      await push(part.bytes);
-      if (part.body) for await (const chunk of part.body) await push(chunk);
-      if (part.end) await push(strToU8(part.end));
-      entry.push(new Uint8Array(), true);
       await flush();
     }
     archive.end();

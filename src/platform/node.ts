@@ -1,4 +1,6 @@
 import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import { createDeflateRaw, crc32, type ZlibOptions } from 'node:zlib';
 import { writeFile } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 
@@ -33,4 +35,38 @@ export function outputBytes(data: Uint8Array): Uint8Array {
 // An async iterator's return() alone can wait forever behind a pending read.
 export function stopInput(source: AsyncIterable<unknown>): void {
   if (source instanceof Readable) source.destroy();
+}
+
+// The native transform can read ahead only up to its stream watermarks.
+// Compute the checksum on the original chunks before handing them to zlib.
+export async function deflateRaw(
+  input: AsyncIterable<Uint8Array>,
+  options: ZlibOptions,
+  signal: AbortSignal,
+  write: (chunk: Uint8Array<ArrayBuffer>) => Promise<void>,
+) {
+  let size = 0;
+  let crc = 0;
+  try {
+    await pipeline(
+      async function* () {
+        for await (const chunk of input) {
+          signal.throwIfAborted();
+          size += chunk.length;
+          crc = crc32(chunk, crc);
+          yield chunk;
+        }
+      },
+      createDeflateRaw(options),
+      async (output) => {
+        for await (const chunk of output) await write(chunk);
+      },
+      { signal },
+    );
+  } catch (error) {
+    // Node's pipeline substitutes an AbortError for the caller's reason.
+    signal.throwIfAborted();
+    throw error;
+  }
+  return { size, crc };
 }

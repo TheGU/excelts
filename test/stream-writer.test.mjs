@@ -569,3 +569,109 @@ test('level zero keeps DEFLATE only when ZIP64 is forced without explicit STORE'
     assert.equal(copy.getWorksheet().getCell('A1').value, 1);
   }
 });
+
+test('native zlib settings are applied, snapshotted and readable across a spilled worksheet', async () => {
+  async function exportRows(strategy) {
+    const chunks = [];
+    const sink = new Writable({
+      highWaterMark: 1,
+      write(chunk, _, done) {
+        chunks.push(chunk);
+        setImmediate(done);
+      },
+    });
+    const zlib = { strategy, level: 3, windowBits: 13, chunkSize: 2048, memLevel: 5 };
+    const writer = Writer({ stream: sink, zip: { zlib }, created: new Date('2024-01-01') });
+    zlib.strategy = 1;
+    zlib.windowBits = 99;
+    const sheet = writer.addWorksheet('Numbers');
+    for (let row = 1; row <= 1800; row++) sheet.addRow(['identifier'.repeat(10), row]).commit();
+    await writer.commit();
+    return Buffer.concat(chunks);
+  }
+  const normal = await exportRows(0);
+  const huffman = await exportRows(2);
+  assert.ok(huffman.length > normal.length);
+  for (const bytes of [normal, huffman]) {
+    const copy = await new Workbook().xlsx.load(bytes);
+    assert.equal(copy.getWorksheet('Numbers').getCell('B1800').value, 1800);
+  }
+});
+
+test('streaming zlib options reject incomplete or invalid output before opening a file', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'invalid-compression-'));
+  const filename = join(folder, 'archive.xlsx');
+  try {
+    for (const [key, value] of [
+      ['strategy', 5],
+      ['strategy', -1],
+      ['chunkSize', 63],
+      ['chunkSize', Infinity],
+      ['windowBits', 7],
+      ['windowBits', 16],
+      ['memLevel', 0],
+      ['memLevel', 10],
+      ['memLevel', 4.5],
+      ['flush', 4],
+      ['flush', 6],
+      ['finishFlush', 2],
+      ['dictionary', new Uint8Array([1])],
+      ['dictionary', {}],
+      ['invalid', 1],
+    ]) {
+      assert.throws(() => Writer({ filename, zip: { zlib: { [key]: value } } }), new RegExp(key));
+    }
+    assert.deepEqual(await readdir(folder), []);
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
+});
+
+test('native zlib finishes empty dictionaries and flush modes without truncated entries', async () => {
+  for (const flush of [0, 1, 2, 3, 5]) {
+    const writer = Writer({
+      zip: {
+        zlib: {
+          flush,
+          finishFlush: 4,
+          dictionary: new ArrayBuffer(0),
+          windowBits: 8,
+          memLevel: 1,
+          chunkSize: 64,
+        },
+      },
+    });
+    writer.addWorksheet().addRow(['flush', flush]).commit();
+    await writer.commit();
+    const book = await new Workbook().xlsx.load(writer.stream.read());
+    assert.equal(book.getWorksheet().getCell('B1').value, flush);
+  }
+});
+
+test('native zlib preserves cancellation and sink failures through backpressure', async () => {
+  for (const abort of [true, false]) {
+    const controller = new AbortController();
+    const reason = new Error(
+      abort ? 'cancelled during compression' : 'write failed during compression',
+    );
+    let writes = 0;
+    const sink = new Writable({
+      highWaterMark: 1,
+      write(_chunk, _encoding, done) {
+        if (++writes === 2) {
+          if (abort) controller.abort(reason);
+          else done(reason);
+        } else done();
+      },
+    });
+    const writer = Writer({
+      stream: sink,
+      signal: controller.signal,
+      zip: { zlib: { strategy: 2, chunkSize: 128 } },
+    });
+    writer.addWorksheet().addRow(['test']).commit();
+    await assert.rejects(writer.commit(), (error) => error === reason);
+    assert.equal(sink.destroyed, true);
+    assert.equal(writes, 2);
+  }
+});

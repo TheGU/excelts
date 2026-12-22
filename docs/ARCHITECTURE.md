@@ -74,6 +74,8 @@ Worksheet dimensions return a fresh editable snapshot. Decoding or expanding tha
 
 The [Node writer](STREAMING.md) shares worksheet XML, cell typing and package relationships with document export. Separate per-sheet spools bound pending row data while allowing interleaved synchronous producers. This trades temporary disk space and synchronous local writes for lower peak memory. The archive stage awaits writable drain and streams each staged file through fflate. Version 0.8.4 omits the local data descriptor flag from the streamed central directory. Validate that generated layout and set the flag there. Keep strict ZIP checks for external inputs. Recheck the workaround on dependency upgrades.
 
+The writer uses fflate for ZIP records in every mode. Node's built-in raw DEFLATE transform supports the [extra zlib controls](STREAMING.md#node-compression-settings) that fflate cannot express. The conditional Node adapter computes the original byte count and CRC while feeding the transform. Its pipeline awaits each output write and observes the same cancellation signal. Only then can the ZIP writer finalize the entry descriptor. This adds no runtime dependency. Keep native compression out of the browser graph.
+
 ## Streaming input
 
 Reuse ZIP directory policy, expanded-byte accounting, relationship resolution, tab catalog, XML decoder and row parsing across document and streaming inputs. The Node streaming path stages compressed input for random access. It reads selected metadata into memory and connects worksheet and shared-string decompression to a pull-driven channel. This allows early termination and avoids retaining entire expanded worksheets. A row iterator cannot promise transactional import. See the [reader lifecycle](STREAMING.md#reader).

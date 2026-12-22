@@ -252,6 +252,8 @@ The [ZIP comparison](../test/compare-zip64.mjs) runs 32 transfers across classic
 
 A local LibreOfficeDev 26.8.0.0.alpha0 smoke check converted three streaming exports to byte-identical CSV. Each contained a shared string header, two item rows with quantities 12 and 9, and `SUM(B2:B3)` with a cached total of 21. The classic archive converted promptly. Both forced ZIP64 archives, including level zero, took noticeably longer in the same headless conversion. This single run verifies content only. Leave the default classic format enabled unless a consumer requires ZIP64 and check performance with that application.
 
+The [zlib comparison](../test/compare-zlib.mjs) exercises four configurations across 16 writer and reader transfers, including explicit flush settings and a forced ZIP64 ending. Both readers recover formulas and results. The [regressions](../test/stream-writer.test.mjs) check that changing strategy affects the compressed bytes and cover invalid settings, multiple flush modes, cancellation and sink failure. ExcelTS [restricts dictionaries and flush modes](STREAMING.md#node-compression-settings) to keep XLSX entries independently readable.
+
 ## Node streaming reader
 
 The [three reader examples](../test/compare-reader-examples.mjs) exercise both writers and both readers with files and split streams across 24 transfers. Both readers yield one row per iteration. The default caches shared strings, ignores styles and omits entry and hyperlink events. Registering listeners immediately after calling read works for the tested inputs. Register them first to avoid missing events.

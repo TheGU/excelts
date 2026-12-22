@@ -27,6 +27,8 @@ One Linux x86_64 run on Node 24.22.3 on 2026-12-18 gave the following results. O
 | `node benchmark/stream.mjs document`                 | 100,000 |  2,849,975 |      3,260 |    440,614,912 |
 | `BENCH_ROWS=500000 node benchmark/stream.mjs stream` | 500,000 | 14,488,850 |      8,592 |    287,268,864 |
 
+For the native compression path, run `BENCH_ZLIB=1 BENCH_VERIFY=1 node benchmark/stream.mjs stream`. On 2026-12-22 a single Linux x86_64 run with Node 24.22.3 wrote 100,000 rows by six columns in 968 ms, with a 3,135,801-byte archive and 124,370,944 bytes peak process RSS. Openpyxl checked all 600,000 values. The command uses level 3, windowBits 13, memLevel 5, strategy 1 and 2,048-byte chunks. The baseline and tuned samples were taken on different runs and do not establish a speedup.
+
 Openpyxl checked all 600,000 values in the first case. Peak memory still grows. Include temporary disk capacity and retained metadata when sizing a workload.
 
 ## Streaming reads

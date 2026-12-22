@@ -21,9 +21,26 @@ The writer accepts `creator`, `lastModifiedBy`, `created`, `modified` and `lastP
 
 A pending shared formula can refer to a committed master when the master declares its range. The writer retains its formula and coordinates in the existing group index until sheet commit, removal or abort. Earlier row and cell objects are released. A caller retaining an old cell cannot change the committed expression by editing it.
 
-Styles and shared strings are workbook options. Their dictionaries, links, notes, media, shared formula groups and other metadata can still grow with the workbook. Supplying no destination also retains the archive. ZIP comments, STORE and compression levels are supported. Timestamps are fixed, forceLocalTime has no effect and additional zlib tuning is rejected. See [measured costs](BENCHMARKS.md).
+Styles and shared strings are workbook options. Their dictionaries, links, notes, media, shared formula groups and other metadata can still grow with the workbook. Supplying no destination also retains the archive. ZIP comments, STORE and compression levels are supported. Timestamps are fixed and forceLocalTime has no effect. See [measured costs](BENCHMARKS.md).
 
 The default ZIP ends with a classic directory record. To match ExcelJS on ordinary workbooks, `zip.forceZip64` inserts a ZIP64 end record and locator immediately before that record. The writer checks the directory count, length and offset before adding these records. With the same compression method the entry bytes stay identical. As in ExcelJS, level zero selects STORE in a classic archive and uncompressed DEFLATE when ZIP64 is forced. Explicit STORE always wins. UTF-8 comments allow up to 65,535 bytes. Both modes still require fewer than 65,535 entries, each uncompressed entry below 4,294,967,295 bytes and a total archive smaller than that limit. The reader continues to reject individual ZIP64 entries and enforce its own [input limits](READER.md).
+
+### Node compression settings
+
+The streaming writer accepts `zip.zlib` settings at construction. Use `{ zip: { zlib: { level: 3, windowBits: 13, memLevel: 5, strategy: 1, chunkSize: 2048 } } }` to tune compression. The default encoder remains fflate for ordinary exports and level-only options. Additional numeric settings select Node's raw DEFLATE stream, with level 1 when no level is specified. STORE bypasses compression.
+
+| Option        | Accepted values                                                                              |
+| ------------- | -------------------------------------------------------------------------------------------- |
+| `level`       | Integers from −1 through 9                                                                   |
+| `chunkSize`   | Integers from 64 through 2,147,483,647 bytes. Larger buffers consume more memory per stream. |
+| `windowBits`  | Integers from 8 through 15. Node treats 8 as 9 for raw DEFLATE.                              |
+| `memLevel`    | Integers from 1 through 9                                                                    |
+| `strategy`    | Default, filtered, Huffman only, run length or fixed codes (0 through 4)                     |
+| `flush`       | No flush, partial, sync, full or block (0, 1, 2, 3 or 5)                                     |
+| `finishFlush` | Finish (4)                                                                                   |
+| `dictionary`  | Empty ArrayBuffer or view                                                                    |
+
+Every compressed part must finish independently. A nonempty preset dictionary would require a reader to obtain matching bytes outside the XLSX. Finishing on each input chunk can end the entry prematurely, while an incomplete final flush can leave the entry unreadable. ExcelTS rejects those settings before opening the destination. Settings are copied once. Native compression awaits the destination and propagates cancellation and sink errors. See the [paired checks](../test/compare-zlib.mjs) and [large export verification](BENCHMARKS.md#node-streaming-and-document-exports).
 
 ### In-memory workbook output
 

@@ -79,7 +79,7 @@ with TemporaryDirectory() as directory:
             "-e",
             """
             import { Workbook,stream } from 'excelts';
-            const streaming = new stream.xlsx.WorkbookWriter({filename:process.argv[1]+'.stream.xlsx',zip:{forceZip64:true,comment:'Report 梅'},useStyles:true,creator:'Reporter',created:new Date('2024-03-21T01:02:03Z'),lastPrinted:new Date('2024-04-01T02:03:04Z')});
+            const streaming = new stream.xlsx.WorkbookWriter({filename:process.argv[1]+'.stream.xlsx',zip:{forceZip64:true,comment:'Report 梅',zlib:{level:3,strategy:1,memLevel:5,windowBits:13,chunkSize:2048,flush:2,finishFlush:4}},useStyles:true,creator:'Reporter',created:new Date('2024-03-21T01:02:03Z'),lastPrinted:new Date('2024-04-01T02:03:04Z')});
             const streamed = streaming.addWorksheet('Large', {
               properties: { outlineLevelCol: 1 },
               pageSetup: {fitToPage:true, fitToWidth:7, fitToHeight:5},

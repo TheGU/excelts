@@ -11,10 +11,16 @@ const mode = process.argv[2] ?? 'stream';
 assert.ok(['stream', 'document'].includes(mode));
 assert.ok(Number.isInteger(rows) && rows >= 1 && rows <= 1048576);
 assert.ok(Number.isInteger(columns) && columns >= 1 && columns <= 16384);
+const tuned = process.env.BENCH_ZLIB === '1';
+if (tuned) assert.equal(mode, 'stream', 'BENCH_ZLIB requires streaming output');
+const zip = tuned
+  ? { zlib: { level: 3, windowBits: 13, memLevel: 5, strategy: 1, chunkSize: 2048 } }
+  : undefined;
 const directory = await mkdtemp(join(tmpdir(), 'excelts-bench-'));
 const file = join(directory, 'output.xlsx');
 const start = performance.now();
-const b = mode === 'stream' ? new stream.xlsx.WorkbookWriter({ filename: file }) : new Workbook();
+const b =
+  mode === 'stream' ? new stream.xlsx.WorkbookWriter({ filename: file, zip }) : new Workbook();
 try {
   const sheet = b.addWorksheet('Generated');
   for (let r = 1; r <= rows; r++) {
@@ -31,6 +37,7 @@ try {
   console.log(
     JSON.stringify({
       mode,
+      zip,
       rows,
       columns,
       elapsedMs: Math.round(elapsed),

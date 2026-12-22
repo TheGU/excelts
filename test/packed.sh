@@ -371,7 +371,7 @@ assert.equal(new TextDecoder().decode(mapped),'key,value\nid,name\n1,"李, Ada"'
 assert.equal(new TextDecoder().decode(await csvBook.csv.writeBuffer()), 'id,name\n1,"李, Ada"');
 assert.deepEqual(await csvBook.csv.writeBuffer({encoding:'latin1'}),await csvBook.csv.writeBuffer());
 assert.throws(()=>csvBook.csv.writeFile('unused.csv',{encoding:'bogus'}),{code:'ERR_INVALID_ARG_VALUE'});
-const writer=new ExcelTS.stream.xlsx.WorkbookWriter({zip:{forceZip64:true},useStyles:true,creator:'Reporter',created:new Date('2024-01-01T00:00:00Z')});
+const writer=new ExcelTS.stream.xlsx.WorkbookWriter({zip:{forceZip64:true,zlib:{chunkSize:2048,windowBits:13,memLevel:5,strategy:1,level:3}},useStyles:true,creator:'Reporter',created:new Date('2024-01-01T00:00:00Z')});
 const mediaId=writer.addImage({extension:'png',base64:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='});
 const finalId=writer.addImage({extension:'gif',base64:'R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='});
 await writer.addMedia();

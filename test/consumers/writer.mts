@@ -2,7 +2,19 @@ import * as Excel from 'exceljs';
 
 const workbook: Excel.stream.xlsx.WorkbookWriter = new Excel.stream.xlsx.WorkbookWriter({
   filename: './streamed-workbook.xlsx',
-  zip: { forceZip64: true, comment: 'pilot', zlib: { level: 2 } },
+  zip: {
+    forceZip64: true,
+    comment: 'pilot',
+    zlib: {
+      level: 2,
+      flush: 2,
+      finishFlush: 4,
+      strategy: 1,
+      memLevel: 5,
+      windowBits: 13,
+      chunkSize: 2048,
+    },
+  },
   useStyles: true,
   useSharedStrings: true,
 });
