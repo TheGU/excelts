@@ -17,7 +17,7 @@ gif_source = 'R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='
 gif = b64decode(gif_source)
 
 
-def check_background(path):
+def check_background(path, number):
     # openpyxl exposes placed drawings but has no background getter.
     main = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
     office = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
@@ -26,11 +26,11 @@ def check_background(path):
         picture, = sheet.findall(main + "picture")
         rels = ElementTree.fromstring(archive.read("xl/worksheets/_rels/sheet1.xml.rels"))
         target, = [rel.get("Target") for rel in rels if rel.get("Id") == picture.get(office + "id")]
-        assert target == "../media/image2.gif"
-        assert archive.read("xl/media/image2.gif") == gif
+        assert target == f"../media/image{number}.gif"
+        assert archive.read(f"xl/media/image{number}.gif") == gif
 
 
-def check_examples(path, background):
+def check_examples(path, background, number):
     book = load_workbook(path)
     pictures = book["Pictures"]._images
     assert len(pictures) == 5 and all(image._data() == png for image in pictures)
@@ -48,7 +48,7 @@ def check_examples(path, background):
     assert all((a.ext.cx, a.ext.cy) == (500 * 9525, 200 * 9525) for a in fixed)
     book.close()
     with ZipFile(path) as archive:
-        data = archive.read("xl/media/image1.jpeg")
+        data = archive.read(f"xl/media/image{number}.jpeg")
         assert data == background.read_bytes()
         with PillowImage.open(BytesIO(data)) as photo:
             assert photo.format == "JPEG" and photo.size == (1, 1)
@@ -82,6 +82,8 @@ with TemporaryDirectory() as directory:
         const book=await new Workbook().xlsx.readFile(process.argv[1]);
         const sheet=book.getWorksheet();
         const [picture]=sheet.getImages();
+        assert.equal(book.media[picture.imageId].name, 'image1');
+        assert.equal(book.getImage(picture.imageId).index, picture.imageId);
         assert.equal(picture.range.tl.col,2);
         assert.equal(picture.range.tl.row,1);
         assert.equal(picture.range.ext.width,1);
@@ -125,9 +127,9 @@ with TemporaryDirectory() as directory:
         str(background), str(examples), str(streaming_examples)
     ], check=True)
     for path in (examples, streaming_examples):
-        check_examples(path, background)
+        check_examples(path, background, 0 if path == streaming_examples else 1)
     for path in (edited, streamed, assembled):
-        check_background(path)
+        check_background(path, 1 if path == streamed else 2)
     book = load_workbook(edited)
     # openpyxl exposes drawings on the worksheet's internal image collection.
     images = book.active._images

@@ -196,6 +196,10 @@ Use the object returned by `cell.note` to replace `texts`, `margins`, `protectio
 
 ## Images
 
+The [media comparison](../test/compare-media.mjs) checks document and streaming registration, prepared models, background IDs and imported bytes in eight transfers. A document image gains a name such as `image1` after a successful write. Calling `xlsx.prepareModel` assigns names to the supplied model. Streaming registration names the first image `image0.png` for a PNG. After loading, each entry includes the imported filename stem and its zero-based index. ExcelTS orders parts by numeric filename and resolves worksheet relationships against those IDs. ExcelJS can assign different IDs when file order differs. Always follow the sheet's returned ID.
+
+ExcelTS exposes `workbook.media` and `getImage(id)` as detached read-only snapshots. Changes to their bytes do not affect the workbook. ExcelJS shares mutable registrations. Use `addImage` to register an image or assign a validated workbook model to replace embedded data. Restored media names cannot supply part paths. Re-export generates new filenames.
+
 The [seven image examples](../test/compare-image-examples.mjs) cover six transfers through both readers using ExcelJS document output and ExcelTS document and streaming output. The tests resolve each image ID to the corresponding JPEG or PNG bytes. ExcelJS can renumber images on reload. Its `getImages()` declaration says string for image IDs, though both runtimes return numbers. ExcelTS sets an omitted `editAs` to `oneCell` on placement. ExcelJS leaves it undefined for object positions until export. Both readers then report `oneCell`.
 
 Image links copy the target and optional tooltip once when placed, including values from class getters. Other fields are ignored. [Independent checks](../test/image-readback.py) verify the JPEG, PNG data, fractional offsets, pixel extents and hyperlink relationship in both ExcelTS writing modes.

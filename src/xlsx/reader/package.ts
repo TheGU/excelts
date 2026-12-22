@@ -1,5 +1,5 @@
 import { themeContentType, themeXml } from '../theme.js';
-import type { Image } from '../../core/image.js';
+import type { WorkbookImage } from '../../core/image.js';
 import { drawingNs } from '../drawing.js';
 import { officeRels, spreadsheet } from '../xml.js';
 import { type Budget, invalid } from './budget.js';
@@ -93,8 +93,8 @@ export class Package {
     this.relationships(path, []);
     return themeXml(this.#xml(path), this.budget);
   }
-  media(): { images: Image[]; imageIds: Map<string, number> } {
-    const images: Image[] = [],
+  media(): { images: WorkbookImage[]; imageIds: Map<string, number> } {
+    const images: WorkbookImage[] = [],
       imageIds = new Map<string, number>();
     const paths = [...this.parts.keys()].filter((path) => path.startsWith('xl/media/'));
     // ZIP directory order need not match image registration order.
@@ -115,7 +115,10 @@ export class Package {
       this.budget.take('maxImages');
       this.budget.take('maxImageBytes', buffer.length);
       imageIds.set(path, images.length);
-      images.push({ extension, buffer });
+      const filename = path.slice(path.lastIndexOf('/') + 1);
+      const dot = filename.lastIndexOf('.');
+      const name = dot > 0 ? filename.slice(0, dot) : filename;
+      images.push({ type: 'image', name, index: images.length, extension, buffer });
       this.#visited.add(path);
     }
     return { images, imageIds };

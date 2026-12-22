@@ -4,7 +4,15 @@ import {
   type WorkbookModel,
   type ModelDetails,
 } from './workbook-model.js';
-import { imageSnapshot, imageMedia, type Image, type Media } from './core/image.js';
+import {
+  copyImage,
+  imageSnapshot,
+  imageMedia,
+  imageStem,
+  type Image,
+  type WorkbookImage,
+  type Media,
+} from './core/image.js';
 import { csvAdapter } from './csv/index.js';
 import type { Csv } from './csv/types.js';
 import { DefinedNames } from './core/defined-names.js';
@@ -92,13 +100,25 @@ export class Workbook {
   views: WorkbookView[] = [];
   calcProperties: CalculationProperties = { fullCalcOnLoad: true };
   readonly properties: WorkbookProperties = { date1904: false };
-  #images: Image[] = [];
-  addImage(image: Image): number {
-    return this.#images.push(imageSnapshot(image)) - 1;
+  #images: WorkbookImage[] = [];
+  /** @internal */
+  protected get streamingImages(): boolean {
+    return false;
   }
-  getImage(id: number): (Image & { readonly type: 'image' }) | undefined {
+  addImage(image: Image): number {
+    const entry: WorkbookImage = { ...imageSnapshot(image), type: 'image' };
+    const id = this.#images.length;
+    if (this.streamingImages) entry.name = imageStem(id, true) + '.' + entry.extension;
+    this.#images.push(entry);
+    return id;
+  }
+  get media(): readonly Readonly<WorkbookImage>[] {
+    return Object.freeze(this.#images.map((image) => Object.freeze(copyImage(image))));
+  }
+  getImage(id: number): Readonly<WorkbookImage> | undefined {
+    if (!Number.isInteger(id)) return undefined;
     const image = this.#images[id];
-    return image && Object.freeze({ ...imageSnapshot(image), type: 'image' as const });
+    return image && Object.freeze(copyImage(image));
   }
   /** @internal */
   checkImage(id: number): void {
@@ -119,7 +139,7 @@ export class Workbook {
         image.filename === undefined
           ? undefined
           : await collectBytes(fileSource(image.filename), new Budget(signal ? { signal } : {}));
-      result.push(imageMedia(image, index, bytes));
+      result.push(imageMedia(image, index, bytes, this.streamingImages));
     }
     return result;
   }
@@ -273,14 +293,13 @@ export class Workbook {
     write: async (stream, options) => writeBytes(stream, await this.xlsx.writeBuffer(options)),
     writeBuffer: async (options): Promise<Uint8Array> => {
       const settings = writeSettings(options);
-      return outputBytes(
-        writeXlsx(
-          this,
-          this.#images.length ? await this.mediaForExport() : [],
-          settings,
-          this.#details.themes?.theme1,
-        ),
-      );
+      const images = this.#images;
+      const media = images.length ? await this.mediaForExport() : [];
+      const output = outputBytes(writeXlsx(this, media, settings, this.#details.themes?.theme1));
+      if (!this.streamingImages) {
+        for (const [index, part] of media.entries()) images[index]!.name = part.name;
+      }
+      return output;
     },
     writeFile: async (path, options) => saveFile(path, await this.xlsx.writeBuffer(options)),
   });

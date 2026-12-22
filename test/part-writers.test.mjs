@@ -71,6 +71,7 @@ test('prepared parts assemble the same package as the document writer on either 
     for (const options of [{}, { useStyles: false, useSharedStrings: false }]) {
       const model = book.model;
       assert.equal(xlsx.prepareModel(model, options), undefined);
+      assert.equal(model.media[0].name, 'image1');
       assert.equal(model.useStyles, options.useStyles ?? true);
       assert.equal(model.useSharedStrings, options.useSharedStrings ?? true);
       const files = await assemble(xlsx, model);

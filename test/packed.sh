@@ -466,6 +466,8 @@ assert.equal(written.modified.toISOString(),'2024-01-01T00:00:00.000Z');
 assert.deepEqual(written.getWorksheet().getCell('A1').fill,pathFill);
 assert.equal(written.getImage(written.getWorksheet().getBackgroundImageId()).extension,'gif');
 assert.equal(written.getImage(0).buffer.length,68);
+assert.equal(written.media[0].name,'image0');
+assert.equal(written.model.media[0].index,0);
 const picture=written.getWorksheet().getImages()[0].range;
 assert.deepEqual(picture.hyperlinks,{hyperlink:'https://example.org/report',tooltip:'Report'});
 assert.deepEqual(picture.ext,{width:500,height:200});

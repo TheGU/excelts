@@ -10,6 +10,46 @@ export interface Image {
   readonly buffer?: Uint8Array | ArrayBuffer;
   readonly filename?: string;
 }
+/** An image registration. Import assigns an index and the original part stem. */
+export interface WorkbookImage extends Image {
+  type: 'image';
+  name?: string;
+  index?: number;
+}
+
+export function copyImage(image: WorkbookImage): WorkbookImage {
+  const { buffer } = image;
+  return buffer === undefined
+    ? { ...image }
+    : {
+        ...image,
+        buffer: buffer instanceof ArrayBuffer ? buffer.slice(0) : new Uint8Array(buffer),
+      };
+}
+
+export function restoreImage(image: WorkbookImage, id: number): WorkbookImage {
+  const { name, index } = image;
+  if (image.type !== 'image' || image.filename !== undefined)
+    throw new TypeError('Workbook models require embedded image data');
+  const result: WorkbookImage = { ...imageSnapshot(image), type: 'image' };
+  if (name !== undefined) {
+    if (
+      typeof name !== 'string' ||
+      !name ||
+      /[\\/\p{Cc}]/u.test(name) ||
+      name === '.' ||
+      name === '..'
+    )
+      throw new TypeError('Invalid image name');
+    result.name = name;
+  }
+  if (index !== undefined) {
+    if (index !== id) throw new RangeError('Invalid image index');
+    result.index = id;
+  }
+  return result;
+}
+
 export interface Media {
   readonly type: 'image';
   readonly name: string;
@@ -51,14 +91,24 @@ export function decodeImage(source: string, extension: Image['extension']): Uint
   if (!data) throw new RangeError('Empty base64 image');
   return Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
 }
-// Only a validated image and its registration index determine the part name.
-export function imageMedia(image: Image, index: number, fileBytes?: Uint8Array): Media {
+// Imported names are metadata. Only the registration index and writer mode
+// determine the part stem used for export.
+export function imageStem(index: number, streaming = false): string {
+  return 'image' + (streaming ? index : index + 1);
+}
+
+export function imageMedia(
+  image: Image,
+  index: number,
+  fileBytes?: Uint8Array,
+  streaming = false,
+): Media {
   const { extension, buffer, base64 } = image;
   const bytes =
     (buffer instanceof ArrayBuffer ? new Uint8Array(buffer) : buffer) ??
     (base64 !== undefined ? decodeImage(base64, extension) : fileBytes);
   if (!bytes?.length) throw new RangeError('Empty image source');
-  return { type: 'image', name: 'image' + (index + 1), extension, buffer: bytes };
+  return { type: 'image', name: imageStem(index, streaming), extension, buffer: bytes };
 }
 
 export function imageSnapshot({ extension, filename, base64, buffer }: Image): Image {

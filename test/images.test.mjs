@@ -243,3 +243,72 @@ test('image links snapshot each supported field once and ignore unrelated proper
   );
   assert.equal(sheet.getImages().length, 1);
 });
+
+test('media lookup snapshots the registered source, then exposes document export names', async () => {
+  const book = new Workbook();
+  book.addWorksheet();
+  const source = { extension: 'png', buffer: png() };
+  const id = book.addImage(source);
+  assert.deepEqual(book.media, [{ ...source, type: 'image' }]);
+  assert.equal(book.getImage(-1), undefined);
+  assert.equal(book.getImage('map'), undefined);
+  book.media[id].buffer.fill(0);
+  assert.deepEqual(book.getImage(id).buffer, png());
+  await book.xlsx.writeBuffer();
+  assert.equal(book.media[id].name, 'image1');
+  assert.equal(book.getImage(id).index, undefined);
+  assert.deepEqual(book.model.media, book.media);
+  assert.equal(source.name, undefined);
+});
+
+test('loaded media keeps the original part stem and ID through a detached model transfer', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  const id = book.addImage({ extension: 'png', base64: tiny });
+  sheet.addImage(id, 'A1:B2');
+  sheet.addBackgroundImage(id);
+  const parts = unzipSync(await book.xlsx.writeBuffer());
+  parts['xl/media/Logo24.png'] = parts['xl/media/image1.png'];
+  delete parts['xl/media/image1.png'];
+  for (const path of Object.keys(parts).filter((p) => p.endsWith('.rels')))
+    parts[path] = strToU8(strFromU8(parts[path]).replaceAll('image1.png', 'Logo24.png'));
+  const loaded = await new Workbook().xlsx.load(zipSync(parts));
+  const model = loaded.model;
+  const restored = new Workbook();
+  restored.model = model;
+  model.media[0].buffer.fill(0);
+  for (const copy of [loaded, restored]) {
+    const output = copy.getWorksheet();
+    const image = copy.getImage(output.getImages()[0].imageId);
+    assert.equal(image.name, 'Logo24');
+    assert.equal(image.index, 0);
+    assert.deepEqual(image.buffer, png());
+    assert.deepEqual(copy.media[output.getBackgroundImageId()], image);
+    assert.deepEqual(copy.model.media, [image]);
+  }
+  const exported = unzipSync(await restored.xlsx.writeBuffer());
+  assert.deepEqual(exported['xl/media/image1.png'], png());
+  assert.equal(exported['xl/media/Logo24.png'], undefined);
+  assert.equal(restored.getImage(0).name, 'image1');
+  assert.equal(loaded.getImage(0).name, 'Logo24');
+});
+
+test('media model metadata cannot override image IDs or supply package paths', async () => {
+  const book = new Workbook();
+  book.addWorksheet();
+  book.addImage({ extension: 'png', buffer: png() });
+  for (const bad of [
+    { index: 1 },
+    { index: -1 },
+    { name: '../external' },
+    { name: 7 },
+    { name: '' },
+  ]) {
+    const model = book.model;
+    Object.assign(model.media[0], bad);
+    assert.throws(() => {
+      book.model = model;
+    }, /image/i);
+    assert.deepEqual(book.getImage(0).buffer, png());
+  }
+});

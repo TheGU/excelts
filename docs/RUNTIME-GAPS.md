@@ -34,26 +34,26 @@ Scanned 361 names across 17 samples. Found 0 unmatched names, counting each obje
 
 These fields were present on the sampled objects themselves. The writer sample has committed a row and finished the archive. The reader sample has iterated one sheet. New, populated and completed objects can expose different fields. A missing field is a review item. It may be an implementation detail, a public option or state with a different representation.
 
-| Object          | Scanned | Absent on ExcelTS instance                                                        |
-| --------------- | ------: | --------------------------------------------------------------------------------- |
-| Workbook        |      13 | `media`                                                                           |
-| Worksheet       |      13 | `tables`                                                                          |
-| Row             |       1 | None                                                                              |
-| Cell            |       1 | None                                                                              |
-| Column          |       1 | None                                                                              |
-| Table           |       2 | `table`                                                                           |
-| TableColumn     |       3 | `column`, `index`, `table`                                                        |
-| Xlsx            |       1 | `workbook`                                                                        |
-| Csv             |       2 | `workbook`, `worksheet`                                                           |
-| DefinedNames    |       1 | `matrixMap`                                                                       |
-| CellMatrix      |       2 | `sheets`, `template`                                                              |
-| Range           |       1 | `model`                                                                           |
-| DataValidations |       1 | None                                                                              |
-| WorkbookWriter  |      15 | `commentRefs`, `media`, `promise`, `sharedStrings`, `styles`, `zip`, `zipOptions` |
-| WorksheetWriter |      16 | `conditionalFormatting`, `rId`                                                    |
-| WorkbookReader  |       8 | `stream`, `styles`, `workbookRels`                                                |
-| WorksheetReader |       6 | `iterator`                                                                        |
+| Object          | Scanned | Absent on ExcelTS instance                                               |
+| --------------- | ------: | ------------------------------------------------------------------------ |
+| Workbook        |      13 | None                                                                     |
+| Worksheet       |      13 | `tables`                                                                 |
+| Row             |       1 | None                                                                     |
+| Cell            |       1 | None                                                                     |
+| Column          |       1 | None                                                                     |
+| Table           |       2 | `table`                                                                  |
+| TableColumn     |       3 | `column`, `index`, `table`                                               |
+| Xlsx            |       1 | `workbook`                                                               |
+| Csv             |       2 | `workbook`, `worksheet`                                                  |
+| DefinedNames    |       1 | `matrixMap`                                                              |
+| CellMatrix      |       2 | `sheets`, `template`                                                     |
+| Range           |       1 | `model`                                                                  |
+| DataValidations |       1 | None                                                                     |
+| WorkbookWriter  |      15 | `commentRefs`, `promise`, `sharedStrings`, `styles`, `zip`, `zipOptions` |
+| WorksheetWriter |      16 | `conditionalFormatting`, `rId`                                           |
+| WorkbookReader  |       8 | `stream`, `styles`, `workbookRels`                                       |
+| WorksheetReader |       6 | `iterator`                                                               |
 
-Scanned 87 names across 17 samples. Found 26 unmatched names, counting each object separately.
+Scanned 87 names across 17 samples. Found 24 unmatched names, counting each object separately.
 
 The reference runtime exports ModelContainer without a matching declaration. Its README and types describe config.setValue, which the Node build omits. ExcelTS supports both. See the [workflow inventory](FEATURES.md) and [declaration report](API-GAPS.md).

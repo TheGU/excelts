@@ -99,10 +99,11 @@ try {
     if (streaming) await book.commit();
     const buffer = streaming ? book.stream.read() : await book.xlsx.writeBuffer();
     const parts = unzipSync(buffer);
+    const start = streaming ? 0 : 1;
     for (const [path, expected] of [
-      ['image1.jpeg', jpeg],
-      ['image2.png', png],
-      ['image3.png', png],
+      ['image' + start + '.jpeg', jpeg],
+      ['image' + (start + 1) + '.png', png],
+      ['image' + (start + 2) + '.png', png],
     ])
       assert.deepEqual(Buffer.from(parts['xl/media/' + path]), expected);
     for (const reader of [ExcelJS, ExcelTS]) {

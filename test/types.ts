@@ -329,6 +329,12 @@ sheet.getCell('A1').note = comment;
 sheet.getCell('B1').note = 'Plain note';
 const pixel: import('excelts').Image = { extension: 'png', buffer: new Uint8Array([1, 2]) };
 const pictureId = book.addImage(pixel);
+const mediaEntry: Readonly<import('excelts').WorkbookImage> | undefined = book.media[pictureId];
+const imageIndex: number | undefined = book.getImage(pictureId)?.index;
+const imageName: string | undefined = mediaEntry?.name;
+void [imageName, imageIndex];
+// @ts-expect-error Workbook media is a detached read-only view.
+book.media.push({ type: 'image', ...pixel });
 sheet.addImage(pictureId, 'B2:C3');
 sheet.addImage(pictureId, {
   tl: { col: 0.5, row: 1 },
@@ -469,6 +475,8 @@ declare const reportSink: NonNullable<stream.xlsx.WorkbookStreamWriterOptions['s
 const destination = streamWriter.stream.pipe?.(reportSink, { end: false });
 streamWriter.stream.unpipe?.(destination);
 void firstBytes;
+const registeredImage: string | undefined = streamWriter.media[streamWriter.addImage(pixel)]?.name;
+void registeredImage;
 void streamWriter.addMedia();
 const streamSheet: stream.xlsx.WorksheetWriter = streamWriter.addWorksheet('Shared', {
   autoFilter: { from: 'A1', to: { row: 4, column: 2 } },

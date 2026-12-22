@@ -1,5 +1,5 @@
 import { promised } from '../promise.js';
-import { imageMedia, type Media } from '../core/image.js';
+import { imageMedia, imageStem, type Media } from '../core/image.js';
 import type { Workbook } from '../workbook.js';
 import type { WorkbookModel } from '../workbook-model.js';
 import { coreXml, appXml, type AppProperties, type DocumentProperties } from './metadata.js';
@@ -65,6 +65,7 @@ export function createPartWriters(createWorkbook: () => Workbook) {
     };
     const groups = snapshot(createWorkbook(), { ...model, ...defaults }, settings);
     Object.assign(model, defaults);
+    for (const [index, image] of (model.media ?? []).entries()) image.name = imageStem(index);
     prepared.set(model, groups);
   }
   function parts(model: WorkbookModel, group: PartGroup) {

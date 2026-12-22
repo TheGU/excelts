@@ -125,6 +125,7 @@ export type {
 export { Anchor, type IAnchor } from './core/anchor.js';
 export type {
   Image,
+  WorkbookImage,
   Media,
   ImageRange,
   ImagePosition,

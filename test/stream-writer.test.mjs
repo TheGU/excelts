@@ -210,6 +210,8 @@ test('addMedia snapshots pending files before sheets, without duplicating ZIP en
     const filename = join(dir, 'picture.png');
     await writeFile(filename, png);
     const id = writer.addImage({ filename, extension: 'png' });
+    assert.equal(writer.media[id].name, 'image0.png');
+    assert.equal(writer.getImage(id).filename, filename);
     await Promise.all([writer.addMedia(), writer.addMedia()]);
     await rm(filename);
     const sheet = writer.addWorksheet('Report');
@@ -226,9 +228,9 @@ test('addMedia snapshots pending files before sheets, without duplicating ZIP en
       Object.keys(files)
         .filter((name) => name.startsWith('xl/media/'))
         .sort(),
-      ['xl/media/image1.png', 'xl/media/image2.png'],
+      ['xl/media/image0.png', 'xl/media/image1.png'],
     );
-    assert.deepEqual(Buffer.from(files['xl/media/image1.png']), png);
+    assert.deepEqual(Buffer.from(files['xl/media/image0.png']), png);
     const copy = await new Workbook().xlsx.load(bytes);
     assert.equal(copy.getWorksheet().getBackgroundImageId(), 0);
     assert.equal(copy.getWorksheet().getImages()[0].imageId, 1);

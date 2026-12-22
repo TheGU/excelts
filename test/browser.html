@@ -262,6 +262,8 @@
       loaded.pageSetup.printArea !== 'A1:G10&&A11:G20'
     )
       throw new Error('Print settings');
+    if (copy.media[0].name !== 'image1' || copy.model.media[0].index !== 0)
+      throw new Error('Media metadata');
     if (copy.getImage(loaded.getBackgroundImageId()).extension !== 'gif')
       throw new Error('Exported background');
     if (loaded.getImages()[0].range.br.col !== 8 || copy.getImage(0).buffer.length !== 68)

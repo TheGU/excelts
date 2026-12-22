@@ -183,6 +183,10 @@ export class WorkbookWriter extends Workbook {
     const target: ByteSink = this.#output.stream;
     return target;
   }
+  /** @internal */
+  protected override get streamingImages(): boolean {
+    return true;
+  }
   override addImage(image: Image): number {
     this.#cancel.signal.throwIfAborted();
     if (this.#started) throw new Error('Workbook already finalized');

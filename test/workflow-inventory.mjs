@@ -227,7 +227,7 @@ track(
 track('Time Period', 'time-period', 'Locale and time-zone boundary cases.');
 track(
   'Images|Add Image to Workbook|Add image background to worksheet|Add image over a range|Add image to a cell|Add image with hyperlinks',
-  'compare-image-examples.mjs consumers/images.mts',
+  'compare-image-examples.mjs compare-media.mjs consumers/images.mts',
   'Standalone absolute anchors, effects, cropping and linked images.',
 );
 track(

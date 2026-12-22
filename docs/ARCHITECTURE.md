@@ -105,3 +105,7 @@ The named range registry owns coordinates. A sheet view is keyed by worksheet id
 ## Unchanged table commits · 2026-12-22
 
 A table can be edited through its setters, exposed arrays, column handles and mutable dates. A flag on the setters would miss edits. Commit validates a complete proposed layout and compares the normalized metadata and rows with the last committed layout before writing the grid. This costs a linear scan and a separate array of values for each row. Immutable cell records can be shared. The draft receives detached dates, including cached formula results. Explicit store and cacheState still request a grid write. See the [table comparison](../test/compare-table-commit.mjs).
+
+## Workbook media
+
+Keep image IDs separate from filenames. Each sheet references the workbook registration by zero-based ID. Both writers generate paths from the ID, a validated extension and the writer mode. Imported stems are descriptive metadata and never control ZIP destinations or filesystem reads. Model restore rejects filenames and inconsistent indices. Public lookups copy image bytes to isolate workbook state. Use getImage for one picture to avoid copying the entire media collection.

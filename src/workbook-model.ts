@@ -7,7 +7,7 @@ import {
   checkTableNames,
   type WorksheetModel,
 } from './core/worksheet-model.js';
-import { imageSnapshot, type Image } from './core/image.js';
+import { copyImage, restoreImage, type WorkbookImage } from './core/image.js';
 import { checkText } from './core/value.js';
 import {
   validateWorkbookView,
@@ -29,7 +29,7 @@ export interface WorkbookModel extends DocumentProperties, ModelDetails {
   definedNames: DefinedNamesModel;
   views: WorkbookView[];
   calcProperties: CalculationProperties;
-  media: (Image & { type: 'image' })[];
+  media: WorkbookImage[];
 }
 
 const labels = [
@@ -64,7 +64,7 @@ function metadata(source: DocumentProperties): DocumentProperties {
 
 export function workbookModel(
   book: Workbook,
-  images: readonly Image[],
+  images: readonly WorkbookImage[],
   details: ModelDetails,
 ): WorkbookModel {
   const worksheets = book.worksheets.map((sheet) => sheet.model);
@@ -78,7 +78,7 @@ export function workbookModel(
     definedNames: book.definedNames.model,
     views: structuredClone(book.views),
     calcProperties: { ...book.calcProperties },
-    media: images.map((image) => ({ ...imageSnapshot(image), type: 'image' })),
+    media: images.map(copyImage),
   };
 }
 
@@ -93,11 +93,7 @@ export function restoreWorkbook(book: Workbook, input: WorkbookModel) {
     throw new TypeError('Invalid workbook properties');
   const views = model.views ?? [];
   for (const view of views) validateWorkbookView(view);
-  const images = (model.media ?? []).map((image) => {
-    if (image.type !== 'image' || image.filename !== undefined)
-      throw new TypeError('Workbook models require embedded image data');
-    return imageSnapshot(image);
-  });
+  const images = (model.media ?? []).map(restoreImage);
   const checkImage = (id: number) => {
     if (!Number.isInteger(id) || !images[id]) throw new RangeError('Unknown workbook image');
   };
