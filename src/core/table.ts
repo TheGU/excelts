@@ -544,22 +544,22 @@ export class Table {
     const displayName =
       this.name === metadata.name ? tableName(this.displayName) : metadata.displayName;
     registerTableNames(usedNames, metadata.name, displayName);
-    // An uncommitted splice can change indexes. Only fields still present
-    // in the draft can update their corresponding committed filter button.
+    // Pending splices can change indexes. Follow each surviving field by
+    // identity, retaining installed formatting for a detached column.
     const live = new Set(this.columns);
     const columns = metadata.columns.map((committed, index) => {
-      // Nested changes to an installed format are live. Whole replacements
-      // and new columns stay pending until the next commit.
-      const patch = patches[index];
-      const column = patch
-        ? { ...committed, style: new StylePatch(patch.live).snapshot }
-        : committed;
       const field = fields[index]!;
-      if (!live.has(field)) return column;
-      const filterButton = checkedFilterButton(field.filterButton);
-      if (filterButton === column.filterButton) return column;
-      const { filterButton: _previous, ...rest } = column;
-      return filterButton === undefined ? rest : { ...rest, filterButton };
+      const present = live.has(field);
+      const style = present ? field.style : patches[index]?.live;
+      const filterButton = present
+        ? checkedFilterButton(field.filterButton)
+        : committed.filterButton;
+      const { style: _style, filterButton: _button, ...rest } = committed;
+      return {
+        ...rest,
+        ...(style && { style: new StylePatch(style).snapshot }),
+        ...(filterButton !== undefined && { filterButton }),
+      };
     });
     return { ...metadata, displayName, columns, style: checkedStyle(this.style) };
   }

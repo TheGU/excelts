@@ -179,3 +179,90 @@ test('the style budget includes each detached column format and its gradient sto
   imported.getColumn(0).style.fill.stops[0].color.argb = 'FF556677';
   assert.equal(imported.getColumn(1).style.fill.stops[0].color.argb, 'FF112233');
 });
+
+test('replaced column formats are live metadata while the grid waits for commit', async () => {
+  const { book, sheet, table } = create();
+  const qty = table.getColumn(1);
+  const cell = sheet.getCell('C3');
+  cell.value = 27;
+  const before = book.model;
+  qty.style = { font: { italic: true }, numFmt: '0.000' };
+  const captured = book.model;
+  const fromModel = new Workbook();
+  fromModel.model = captured;
+  const saved = await load(await book.xlsx.writeBuffer());
+  for (const copy of [fromModel.getWorksheet(), saved]) {
+    assert.deepEqual(copy.getTable('Sales').getColumn(1).style, qty.style);
+    const direct = copy.getCell('C3');
+    assert.equal(direct.value, 27);
+    assert.equal(direct.font.bold, true);
+    assert.equal(direct.numFmt, '0.00');
+  }
+  assert.deepEqual(before.worksheets[0].tables[0].columns[1].style, format());
+  assert.deepEqual(table.metadata.columns[1].style, format());
+  assert.equal(cell.value, 27);
+  qty.style.numFmt = '0.0000';
+  assert.equal(captured.worksheets[0].tables[0].columns[1].style.numFmt, '0.000');
+  table.commit();
+  assert.equal(cell.value, 4);
+  assert.equal(cell.font.italic, true);
+  assert.equal(cell.numFmt, '0.0000');
+});
+
+test('new and removed column formats follow the committed field during pending splices', async () => {
+  const { book, table } = create();
+  const name = table.getColumn(0);
+  const qty = table.getColumn(1);
+  table.addColumn({ name: 'Inserted', style: { font: { strike: true } } }, ['D'], 0);
+  name.style = { font: { italic: true } };
+  qty.style = undefined;
+  const fields = () => book.model.worksheets[0].tables[0].columns;
+  assert.deepEqual(
+    fields().map((c) => [c.name, c.style]),
+    [
+      ['Name', name.style],
+      ['Qty', undefined],
+    ],
+  );
+  assert.equal(Object.hasOwn(fields()[1], 'style'), false);
+  const saved = (await load(await book.xlsx.writeBuffer())).getTable('Sales');
+  assert.equal(saved.getColumn(0).style.font.italic, true);
+  assert.equal(saved.getColumn(1).style, undefined);
+  table.removeColumns(2, 1);
+  qty.style = { font: { size: -1 } };
+  assert.deepEqual(fields()[1].style, format());
+  table.commit();
+  assert.deepEqual(
+    fields().map((c) => c.name),
+    ['Inserted', 'Name'],
+  );
+  assert.equal(fields()[0].style.font.strike, true);
+  assert.equal(fields()[1].style.font.italic, true);
+});
+
+test('capture validates live column styles once and a failed capture leaves the grid intact', async () => {
+  const { book, table, sheet } = create();
+  const field = table.getColumn(1);
+  const cell = sheet.getCell('C3');
+  cell.value = 42;
+  field.style = { font: { size: -1 } };
+  assert.throws(() => book.model, RangeError);
+  await assert.rejects(book.xlsx.writeBuffer(), RangeError);
+  assert.equal(cell.value, 42);
+  assert.equal(cell.font.bold, true);
+  assert.deepEqual(table.metadata.columns[1].style, format());
+  let reads = 0;
+  field.style = {
+    get numFmt() {
+      reads++;
+      return '0.000';
+    },
+  };
+  assert.equal(book.model.worksheets[0].tables[0].columns[1].style.numFmt, '0.000');
+  assert.equal(reads, 1);
+  reads = 0;
+  const saved = await load(await book.xlsx.writeBuffer());
+  assert.equal(reads, 1);
+  assert.equal(saved.getTable('Sales').getColumn(1).style.numFmt, '0.000');
+  assert.equal(saved.getCell('C3').numFmt, '0.00');
+});

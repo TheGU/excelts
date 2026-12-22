@@ -1058,6 +1058,7 @@ tableTheme.theme = 'TableStyleMedium29';
 tableTheme.theme = 'TableStyleDark01';
 
 declare const editableTableColumn: import('excelts').TableColumn;
+editableTableColumn.style = { font: { italic: true }, numFmt: '0.0000' };
 const columnFormatCode: string | undefined = editableTableColumn.style?.numFmt;
 void columnFormatCode;
 if (editableTableColumn.style?.font?.color) {

@@ -625,6 +625,8 @@ with TemporaryDirectory() as directory:
             dxfTable.addRow(['B', 7]);
             dxfTable.commit();
             await dxfCopy.xlsx.writeFile(process.argv[7] + '.table-dxf-edit.xlsx');
+            dxfTable.getColumn(1).style = {font:{italic:true},numFmt:'0.0000'};
+            await dxfCopy.xlsx.writeFile(process.argv[7] + '.table-dxf-live.xlsx');
             const mergeBook = new Workbook();
             const mergeSheet = mergeBook.addWorksheet();
             mergeSheet.getCell('B2').value = '李, Ada';
@@ -1546,6 +1548,13 @@ with TemporaryDirectory() as directory:
             assert grid["C4"].value == 7 and grid["C4"].font.bold
             assert grid["C3"].number_format == grid["C4"].number_format == "0.00"
         dxf_book.close()
+    live_dxf = load_workbook(str(csv_out) + ".table-dxf-live.xlsx")
+    grid = live_dxf["Table styles"]
+    field = grid.tables["Sales"].tableColumns[1]
+    differential = live_dxf._differential_styles.styles[field.dataDxfId]
+    assert differential.font.italic and differential.numFmt.formatCode == "0.0000"
+    assert grid["C4"].font.bold and grid["C4"].number_format == "0.00"
+    live_dxf.close()
     copies = load_workbook(str(csv_out) + ".copies.xlsx")
     assert copies.properties.creator == "Unknown" and copies.properties.lastModifiedBy == "Unknown"
     assert str(copies.active.merged_cells) == "B2:C3"
