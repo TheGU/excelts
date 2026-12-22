@@ -675,6 +675,16 @@ with TemporaryDirectory() as directory:
             horizontal.getCell('G3').value = 'last';
             horizontal.getCell('D4').value = 'other';
             horizontal.getRow(3).splice(1,1);
+            const removed = mergeBook.addWorksheet('Removed');
+            removed.mergeCells('C3:D4');
+            removed.getCell('C3').value = 'removed';
+            removed.mergeCells('G5:H6');
+            removed.getCell('G5').value = 'retained';
+            removed.mergeCells('C7:D7');
+            removed.spliceRows(3,2);
+            removed.spliceColumns(3,2);
+            removed.getCell('C3').value = 'independent';
+            removed.getCell('D4').value = 42;
             const sideways = mergeBook.addWorksheet('Sideways');
             sideways.getCell('C4').value = 'Title';
             sideways.getCell('C4').font = {italic:true};
@@ -1495,6 +1505,10 @@ with TemporaryDirectory() as directory:
     assert horizontal['C3'].value == 'Title' and horizontal['C3'].font.bold
     assert horizontal['C3'].comment.text == 'note'
     assert horizontal['F3'].value == 'last' and horizontal['D4'].value == 'other'
+    removed = copies['Removed']
+    assert str(removed.merged_cells) == 'E3:F4'
+    assert removed['E3'].value == 'retained'
+    assert removed['C3'].value == 'independent' and removed['D4'].value == 42
     sideways = copies['Sideways']
     assert str(sideways.merged_cells) == 'D4:F5'
     assert sideways['D4'].value == 'Revised' and sideways['D4'].font.italic

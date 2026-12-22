@@ -153,12 +153,12 @@ track(
 track('cell.model', 'cell-model lifecycle runtime', 'Address overloads and mutable handles.');
 track(
   'Splice vs Merge',
-  'merges merge-options compare-merge-grid.mjs compare-insert-merges.mjs compare-splice-merges.mjs compare-splice-columns-merged.mjs compare-row-splice-merges.mjs compare-grid-replacements.mjs',
-  'Intact merges can move. A local splice cannot split a multi-row merge.',
+  'merges merge-options compare-merge-grid.mjs compare-insert-merges.mjs compare-splice-merges.mjs compare-splice-columns-merged.mjs compare-row-splice-merges.mjs compare-splice-removed-merges.mjs removed-merges compare-grid-replacements.mjs',
+  'Whole merges can move or be removed. Partial cuts remain restricted.',
 );
 track(
   'Insert Rows|Splice',
-  'compare-insert-examples.mjs compare-insert-merges.mjs compare-splice-merges.mjs compare-splice-columns-merged.mjs compare-row-splice-merges.mjs compare-splice-styles.mjs compare-splice-arguments.mjs compare-grid-replacements.mjs compare-splice-tables.mjs compare-splice-formulas.mjs consumers/inserts.mts',
+  'compare-insert-examples.mjs compare-insert-merges.mjs compare-splice-merges.mjs compare-splice-columns-merged.mjs compare-row-splice-merges.mjs compare-splice-removed-merges.mjs removed-merges compare-splice-styles.mjs compare-splice-arguments.mjs compare-grid-replacements.mjs compare-splice-tables.mjs compare-splice-formulas.mjs consumers/inserts.mts',
   'Empty batch return and reference shifts differ.',
 );
 track(
