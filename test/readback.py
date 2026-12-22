@@ -84,6 +84,7 @@ with TemporaryDirectory() as directory:
             import { mock } from 'node:test';
             mock.timers.enable({apis:['Date'], now:new Date(2024, 6, 13, 12, 34, 57)});
             const streaming = new stream.xlsx.WorkbookWriter({filename:process.argv[1]+'.stream.xlsx',zip:{forceZip64:true,forceLocalTime:true,comment:'Report 梅',zlib:{level:3,strategy:1,memLevel:5,windowBits:13,chunkSize:2048,flush:2,finishFlush:4}},useStyles:true,creator:'Reporter',created:new Date('2024-03-21T01:02:03Z'),lastPrinted:new Date('2024-04-01T02:03:04Z')});
+            streaming.zip.pipe(createWriteStream(process.argv[1]+'.archive.xlsx'));
             const startup=await streaming.promise;
             if(startup.length!==2||startup.some(value=>value!==undefined))throw new Error('Writer startup failed');
             if(streaming.zipOptions.zlib.level!==3||streaming.zipOptions.comment!=='Report 梅')throw new Error('ZIP settings mismatch');
@@ -944,6 +945,7 @@ with TemporaryDirectory() as directory:
     assert cached.active["E10"].value == 641.75
     assert cached.active["C10"].value == 51
     cached.close()
+    assert Path(str(target) + ".archive.xlsx").read_bytes() == Path(str(target) + ".stream.xlsx").read_bytes()
     with ZipFile(str(target) + ".stream.xlsx") as archive:
         assert archive.comment == "Report 梅".encode()
         assert {part.date_time for part in archive.infolist()} == {(2024, 7, 13, 12, 34, 56)}

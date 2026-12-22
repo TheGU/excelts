@@ -88,6 +88,7 @@ export function createOutput(
     stream ?? (filename === undefined ? new MemoryOutput() : createWriteStream(filename));
   let failed: Error | undefined;
   let complete = false;
+  let resolvePending: (() => void) | undefined;
   let rejectPending: ((reason: Error) => void) | undefined;
   function fail(reason: unknown) {
     if (complete || failed) return;
@@ -106,9 +107,13 @@ export function createOutput(
   }
   function wait(event: 'drain' | 'finish', run: () => boolean): Promise<void> {
     if (failed) return Promise.reject(failed);
+    // A destination can have closed before the observer was attached.
+    if (target instanceof Writable && (target.destroyed || target.writableEnded))
+      return Promise.reject(new Error('Output closed before finish'));
     return new Promise<void>((resolve, reject) => {
       function clear() {
         target.removeListener(event, done);
+        resolvePending = undefined;
         rejectPending = undefined;
       }
       function done() {
@@ -119,6 +124,7 @@ export function createOutput(
         }
         resolve();
       }
+      resolvePending = done;
       rejectPending = (error) => {
         clear();
         reject(error);
@@ -139,6 +145,12 @@ export function createOutput(
         target.end();
         return false;
       }),
+    // A secondary pipe may be removed during a blocked drain.
+    detach() {
+      complete = true;
+      resolvePending?.();
+      cleanup();
+    },
     abort(reason: Error) {
       if (complete) return;
       failed ??= reason;

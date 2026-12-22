@@ -222,6 +222,7 @@ export async function streamZip(
   options: ReturnType<typeof zipOptions>,
   write: (chunk: Uint8Array) => Promise<void>,
   signal: AbortSignal,
+  onPart: (part: Part, processed: number, total: number, store: boolean) => void,
 ) {
   const { level } = options;
   const pending: Uint8Array[] = [];
@@ -252,7 +253,7 @@ export async function streamZip(
     pending.length = 0;
   }
   try {
-    for (const part of parts) {
+    for (const [index, part] of parts.entries()) {
       signal.throwIfAborted();
       // Give fflate an in-range placeholder, then stamp both headers ourselves.
       const mtime = new Date(2000, 0, 1);
@@ -283,7 +284,10 @@ export async function streamZip(
         entry.push(new Uint8Array(), true);
       }
       await flush();
+      signal.throwIfAborted();
+      onPart(part, index + 1, parts.length, options.store);
     }
+    signal.throwIfAborted();
     archive.end();
     await flush();
   } catch (error) {

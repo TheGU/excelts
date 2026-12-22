@@ -520,7 +520,16 @@ streamWriter.stream.unpipe?.(destination);
 void firstBytes;
 const registeredImage: string | undefined = streamWriter.media[streamWriter.addImage(pixel)]?.name;
 void registeredImage;
-void streamWriter.addMedia();
+const mediaArchives: Promise<(typeof streamWriter.zip)[]> = streamWriter.addMedia();
+const archiveBytes: number = streamWriter.zip.pointer();
+streamWriter.zip
+  .on('entry', (entry) => entry.name.toUpperCase())
+  .on('progress', (p) => p.entries.processed.toFixed())
+  .on('data', (data) => data.subarray(0, 1))
+  .once('error', (error) => error.message);
+void [mediaArchives, archiveBytes];
+// @ts-expect-error The workbook owns all ZIP entries.
+streamWriter.zip.append('arbitrary');
 const streamSheet: stream.xlsx.WorksheetWriter = streamWriter.addWorksheet('Shared', {
   autoFilter: { from: 'A1', to: { row: 4, column: 2 } },
   tabColor: { indexed: 7 },

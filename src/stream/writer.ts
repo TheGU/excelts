@@ -17,6 +17,7 @@ import { rowXml } from '../xlsx/worksheet.js';
 import { readOnlyView } from '../core/collection-view.js';
 import { officeTheme } from '../xlsx/office-theme.js';
 import { commentReference, startPackage, packageParts, type StagedRows } from '../xlsx/write.js';
+import { WorkbookArchive } from './writer-archive.js';
 import { streamZip, zipOptions, type ArchiverZipOptions, type Part } from './zip.js';
 
 export interface WorkbookWriterOptions {
@@ -168,6 +169,10 @@ export class WorkbookWriter extends Workbook {
     this.#useSharedStrings = value;
   }
   readonly #sheets = new Map<number, SheetRows>();
+  readonly #archive: ReturnType<typeof WorkbookArchive.create>;
+  get zip() {
+    return this.#archive.view;
+  }
   readonly #zip: ReturnType<typeof zipOptions>;
   readonly #startup: ReturnType<typeof startPackage>;
   readonly #ready: Promise<[void, void]>;
@@ -218,6 +223,12 @@ export class WorkbookWriter extends Workbook {
     this.#startup = startPackage(officeTheme);
     this.#ready = adapt(this.#startup.ready);
     this.#output = createOutput(stream, filename, (error) => this.abort(error));
+    this.#archive = WorkbookArchive.create(
+      this.stream,
+      () => this.commit(),
+      (reason) => this.abort(reason),
+      this.#cancel.signal,
+    );
     signal?.addEventListener('abort', this.#abort, { once: true });
   }
   get stream(): ByteSink & {
@@ -254,9 +265,9 @@ export class WorkbookWriter extends Workbook {
       }
     }));
   }
-  addMedia(): Promise<void> {
+  addMedia(): Promise<WorkbookArchive[]> {
     if (this.#started) return adapt(Promise.reject(new Error('Workbook already finalized')));
-    return adapt(this.#stageMedia());
+    return adapt(this.#stageMedia().then(() => this.#media.map(() => this.zip)));
   }
   override addWorksheet(
     name?: string,
@@ -317,10 +328,11 @@ export class WorkbookWriter extends Workbook {
   abort(reason: unknown = new DOMException('Workbook write aborted', 'AbortError')): void {
     if (this.#done || this.#cancel.signal.aborted) return;
     this.#cancel.abort(reason);
-    this.#output.abort(
-      reason instanceof Error ? reason : new Error('Workbook write aborted', { cause: reason }),
-    );
+    const error =
+      reason instanceof Error ? reason : new Error('Workbook write aborted', { cause: reason });
+    this.#output.abort(error);
     this.#cleanup();
+    this.#archive.fail(error);
   }
   async [Symbol.asyncDispose](): Promise<void> {
     this.abort();
@@ -416,10 +428,16 @@ export class WorkbookWriter extends Workbook {
       await streamZip(
         [...order].map((name) => parts.get(name)!),
         this.#zip,
-        this.#output.write,
+        (chunk) => {
+          const copies = this.#archive.write(chunk);
+          const primary = this.#output.write(chunk);
+          return copies ? Promise.all([primary, copies]).then(() => {}) : primary;
+        },
         this.#cancel.signal,
+        this.#archive.part,
       );
-      await this.#output.finish();
+      await Promise.all([this.#archive.finish(), this.#output.finish()]);
+      this.#cancel.signal.throwIfAborted();
       this.#done = true;
     } catch (error) {
       this.abort(error);

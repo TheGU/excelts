@@ -212,14 +212,19 @@ test('addMedia snapshots pending files before sheets, without duplicating ZIP en
     const id = writer.addImage({ filename, extension: 'png' });
     assert.equal(writer.media[id].name, 'image0.png');
     assert.equal(writer.getImage(id).filename, filename);
-    await Promise.all([writer.addMedia(), writer.addMedia()]);
+    for (const result of await Promise.all([writer.addMedia(), writer.addMedia()])) {
+      assert.equal(result.length, 1);
+      assert.equal(result[0], writer.zip);
+    }
     await rm(filename);
     const sheet = writer.addWorksheet('Report');
     sheet.addBackgroundImage(id);
     const second = writer.addImage({ base64: png.toString('base64'), extension: 'png' });
     sheet.addImage(second, 'B1:C2');
     sheet.addRow(['item']).commit();
-    await writer.addMedia();
+    const handles = await writer.addMedia();
+    assert.equal(handles.length, 2);
+    assert.ok(handles.every((handle) => handle === writer.zip));
     sheet.addRow(['second']).commit();
     await writer.commit();
     const bytes = writer.stream.read();
@@ -1148,4 +1153,155 @@ test('writer ZIP settings are immutable snapshots of supported options and refle
   await writer.commit();
   assert.equal(writer.stream.read().subarray(-8).toString(), 'original');
   assert.throws(() => Writer({ zip: { store: 'bad' } }), /store/);
+});
+
+test('archive observers see complete parts, byte counts and independently writable copies', async () => {
+  for (const zip of [{ store: true }, { forceZip64: true, zlib: { strategy: 1 } }, {}]) {
+    const writer = Writer({ zip });
+    const archive = writer.zip;
+    assert.equal(archive.pointer(), 0);
+    assert.deepEqual(await writer.addMedia(), []);
+    const data = [],
+      piped = [],
+      entries = [],
+      progress = [],
+      done = [];
+    const sink = new Writable({
+      highWaterMark: 1,
+      write(chunk, _encoding, cb) {
+        piped.push(chunk);
+        setImmediate(cb);
+      },
+    });
+    assert.equal(archive.pipe(sink, { end: false }), sink);
+    archive.on('data', (chunk) => {
+      assert.ok(Buffer.isBuffer(chunk));
+      data.push(Buffer.from(chunk));
+      chunk.fill(0);
+    });
+    archive.on('entry', (entry) => {
+      assert.equal(entry.type, 'file');
+      assert.equal(entry.store, !!zip.store);
+      entries.push(entry.name);
+    });
+    archive.on('progress', (p) => progress.push(p.entries));
+    archive.on('finish', () => done.push('finish')).on('end', () => done.push('end'));
+    writer.addWorksheet('Archive').addRow(['example']).commit();
+    const complete = archive.finalize();
+    assert.equal(complete, writer.commit());
+    await complete;
+    const bytes = writer.stream.read();
+    assert.equal(archive.pointer(), bytes.length);
+    assert.deepEqual(Buffer.concat(data), bytes);
+    assert.deepEqual(Buffer.concat(piped), bytes);
+    assert.deepEqual(entries, Object.keys(unzipSync(bytes)));
+    assert.deepEqual(
+      progress,
+      entries.map((_, i) => ({ total: entries.length, processed: i + 1 })),
+    );
+    assert.deepEqual(done, ['finish', 'end']);
+    assert.equal(sink.writableEnded, false);
+    assert.equal(sink.listenerCount('error'), 0);
+    assert.throws(() => archive.pipe(sink), /finalized/);
+    sink.end();
+  }
+});
+
+test('unpipe releases stalled archive copies without ending the destination', async () => {
+  const writer = Writer();
+  writer.addWorksheet('Rows').addRow([1]).commit();
+  const waiting = Promise.withResolvers();
+  const sink = new Writable({
+    highWaterMark: 1,
+    write() {
+      waiting.resolve();
+    },
+  });
+  writer.zip.pipe(sink);
+  const committed = writer.commit();
+  await waiting.promise;
+  assert.equal(writer.zip.unpipe(sink), writer.zip);
+  await committed;
+  for (const key of ['drain', 'close', 'error']) assert.equal(sink.listenerCount(key), 0);
+  assert.equal(sink.writableEnded, false);
+  sink.destroy();
+  assert.equal(writer.zip.pointer(), writer.stream.read().length);
+});
+
+test('secondary archive failures reject commit and notify observers once', async () => {
+  const writer = Writer();
+  const error = new Error('copy failed');
+  const reasons = [];
+  writer.zip.on('error', (e) => reasons.push(e));
+  writer.zip.pipe(
+    new Writable({
+      highWaterMark: 1,
+      write(_chunk, _encoding, cb) {
+        cb(error);
+      },
+    }),
+  );
+  writer.addWorksheet('Rows').addRow([1]).commit();
+  await assert.rejects(writer.commit(), (e) => e === error);
+  assert.deepEqual(reasons, [error]);
+  assert.equal(writer.stream.destroyed, true);
+});
+
+test('archive abort cancels blocked output and never reports a completed entry', async () => {
+  const writer = Writer();
+  writer.addWorksheet('Rows').addRow([1]).commit();
+  const waiting = Promise.withResolvers();
+  const sink = new Writable({
+    highWaterMark: 1,
+    write() {
+      waiting.resolve();
+    },
+  });
+  const events = [];
+  writer.zip.pipe(sink);
+  for (const name of ['entry', 'progress', 'finish', 'end'])
+    writer.zip.on(name, () => events.push(name));
+  const committed = writer.commit();
+  await waiting.promise;
+  assert.equal(writer.zip.abort(), writer.zip);
+  await assert.rejects(committed, { name: 'AbortError' });
+  assert.equal(sink.destroyed, true);
+  assert.deepEqual(events, []);
+});
+
+test('archive pipes reject invalid destinations and handle closed sinks without hanging', async () => {
+  const writer = Writer();
+  assert.throws(() => writer.zip.pipe(undefined), TypeError);
+  assert.throws(() => writer.zip.pipe({}), TypeError);
+  const sink = new Writable({
+    write(_chunk, _encoding, cb) {
+      cb();
+    },
+  });
+  sink.destroy();
+  await new Promise((resolve) => sink.once('close', resolve));
+  writer.zip.pipe(sink);
+  writer.addWorksheet('Rows').addRow([1]).commit();
+  await assert.rejects(writer.commit(), /closed/);
+});
+
+test('archive observer exceptions cancel both outputs without reporting success', async () => {
+  const writer = Writer();
+  const sink = new Writable({
+    write(_chunk, _encoding, cb) {
+      cb();
+    },
+  });
+  writer.zip.pipe(sink);
+  let finished = false;
+  writer.zip.on('end', () => {
+    finished = true;
+  });
+  writer.zip.on('entry', () => {
+    throw new Error('observer failed');
+  });
+  writer.addWorksheet('Rows').addRow([1]).commit();
+  await assert.rejects(writer.commit(), /observer failed/);
+  assert.equal(finished, false);
+  assert.ok(writer.stream.destroyed && sink.destroyed);
 });
