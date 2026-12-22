@@ -63,3 +63,10 @@ worksheet.getColumn(4).style.numFmt = '0.000';
 worksheet.getColumn(5).style.alignment = { horizontal: 'center', wrapText: true };
 
 void workbook;
+
+const sharedStyle: Partial<Excel.Style> = { font: { size: 12 }, numFmt: '0.0' };
+worksheet.getCell('A11').style = sharedStyle;
+worksheet.getCell('B11').style = sharedStyle;
+sharedStyle.numFmt = '0.000';
+sharedStyle.font!.size = 20;
+worksheet.getCell('A11').style.alignment = { horizontal: 'right' };

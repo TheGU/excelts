@@ -6,7 +6,6 @@ import { translateFormula } from './translate.js';
 import type { DataValidation } from './validation.js';
 import type { Worksheet } from './worksheet.js';
 import {
-  copyStyle,
   withStyleField,
   defaultStyle,
   type CellStyle,
@@ -34,7 +33,7 @@ export class Cell {
   #style: CellStyle | StyleEditor = defaultStyle;
   // Single-cell areas reserve the address but do not link it to another cell.
   #anchor: Cell | 'single' | undefined;
-  #shareStyle = true;
+  #mergeStyle: StyleEditor | undefined;
   #direct = false;
   #dependents = 0;
   #references = 0;
@@ -111,7 +110,7 @@ export class Cell {
   }
   /** @internal */
   get directMerge(): 'shared' | 'independent' | undefined {
-    return this.#direct ? (this.#shareStyle ? 'shared' : 'independent') : undefined;
+    return this.#direct ? (this.style === this.master.style ? 'shared' : 'independent') : undefined;
   }
 
   addMergeRef(): void {
@@ -169,13 +168,19 @@ export class Cell {
     if (!anchor && this.master !== this) {
       this.inheritStyle(this.worksheet.getRow(this.row), this.worksheet.existingColumn(this.col));
     }
-    this.#shareStyle = shareStyle;
+    // Capture the style once at merge time. A later whole-style replacement
+    // detaches only that cell, including when a follower is first read later.
+    this.#mergeStyle = anchor === this && shareStyle ? this.#editor() : undefined;
+    if (anchor instanceof Cell && anchor !== this && shareStyle) {
+      const shared = this.#direct ? anchor.#editor() : anchor.#mergeStyle;
+      if (shared) this.#style = shared;
+    }
     this.#anchor = anchor;
   }
 
   /** @internal */
   get used(): boolean {
-    const { numFmt, font, fill, alignment, border, protection } = this.#ownStyle;
+    const { numFmt, font, fill, alignment, border, protection } = this.styleSnapshot;
     return (
       this.#note !== undefined ||
       this.#value !== null ||
@@ -183,46 +188,43 @@ export class Cell {
     );
   }
 
-  get #styleOwner(): Cell {
-    const shared = this.#direct ? this.#shareStyle : this.master.#shareStyle;
-    return shared ? this.master : this;
-  }
-  get #ownStyle(): CellStyle {
-    return this.#style instanceof StyleEditor ? this.#style.snapshot : this.#style;
+  #editor(): StyleEditor {
+    if (!(this.#style instanceof StyleEditor)) this.#style = new StyleEditor(this.#style);
+    return this.#style;
   }
   /** @internal Read the stored style without allocating an editable object. */
   get styleSnapshot(): CellStyle {
-    return this.#styleOwner.#ownStyle;
+    return this.#style instanceof StyleEditor ? this.#style.snapshot : this.#style;
   }
   get style(): EditableStyle {
-    const owner = this.#styleOwner;
-    if (!(owner.#style instanceof StyleEditor)) owner.#style = new StyleEditor(owner.#style);
-    return owner.#style.view;
+    return this.#editor().view;
   }
   set style(style: CellStyle) {
-    this.#styleOwner.#style = copyStyle(style);
+    this.#style = StyleEditor.assign(style);
+  }
+  /** @internal Reuse a nondefault format from this document's style table. */
+  attachStyle(editor: StyleEditor) {
+    this.#style = editor;
   }
   #setStyle<K extends keyof CellStyle>(key: K, value: CellStyle[K]): void {
-    const owner = this.#styleOwner;
-    if (key !== 'numFmt' && !(owner.#style instanceof StyleEditor))
-      owner.#style = new StyleEditor(owner.#style);
-    if (owner.#style instanceof StyleEditor) owner.#style.set(key, value);
-    else owner.#style = withStyleField(owner.#style, key, value);
+    if (key !== 'numFmt' && !(this.#style instanceof StyleEditor))
+      this.#style = new StyleEditor(this.#style);
+    if (this.#style instanceof StyleEditor) this.#style.set(key, value);
+    else this.#style = withStyleField(this.#style, key, value);
   }
   get numFmt(): string | undefined {
-    const style = this.#styleOwner.#style;
+    const style = this.#style;
     return style instanceof StyleEditor ? style.read('numFmt') : style.numFmt;
   }
   set numFmt(numFmt: string | undefined) {
     this.#setStyle('numFmt', numFmt);
   }
   #field<K extends keyof CellStyle>(key: K): EditableStyle[K] {
-    const owner = this.#styleOwner;
-    if (!(owner.#style instanceof StyleEditor)) {
-      if (owner.#style[key] === undefined) return undefined;
-      owner.#style = new StyleEditor(owner.#style);
+    if (!(this.#style instanceof StyleEditor)) {
+      if (this.#style[key] === undefined) return undefined;
+      this.#style = new StyleEditor(this.#style);
     }
-    return owner.#style.read(key);
+    return this.#style.read(key);
   }
   get font(): EditableFont | undefined {
     return this.#field('font');

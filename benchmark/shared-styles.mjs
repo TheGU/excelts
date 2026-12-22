@@ -1,0 +1,43 @@
+// One large fill referenced by many cells should require one editable copy.
+import assert from 'node:assert/strict';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { Workbook } from 'excelts';
+const count = 10000;
+const stops = 512;
+const input = new Workbook();
+const cell = input.addWorksheet('Shared').getCell('A1');
+cell.value = 1;
+cell.fill = {
+  type: 'gradient',
+  gradient: 'angle',
+  degree: 45,
+  stops: Array.from({ length: stops }, (_, i) => ({
+    position: i / (stops - 1),
+    color: { argb: i % 2 ? 'FF112233' : 'FF445566' },
+  })),
+};
+const files = unzipSync(await input.xlsx.writeBuffer());
+const part = 'xl/worksheets/sheet1.xml';
+const original = strFromU8(files[part]);
+assert.match(original, /<c r="A1" s="1"/);
+const rows = Array.from(
+  { length: count },
+  (_, i) => `<row r="${i + 1}"><c r="A${i + 1}" s="1"><v>${i + 1}</v></c></row>`,
+).join('');
+files[part] = strToU8(
+  original
+    .replace(/<sheetData>.*<\/sheetData>/s, '<sheetData>' + rows + '</sheetData>')
+    .replace(/<dimension ref="[^"]*"/, `<dimension ref="A1:A${count}"`),
+);
+const loaded = await new Workbook().xlsx.load(zipSync(files));
+const sheet = loaded.getWorksheet('Shared');
+const first = sheet.getCell('A1');
+first.fill.stops[0].color.argb = 'FF778899';
+for (let n = 1; n <= count; n++) {
+  const current = sheet.getCell(n, 1);
+  assert.equal(current.value, n);
+  assert.equal(current.style, first.style);
+  assert.equal(current.fill.stops, first.fill.stops);
+  assert.equal(current.fill.stops[0].color.argb, 'FF778899');
+}
+console.log(process.version, 'verified', count, 'cells sharing one', stops, 'stop gradient');

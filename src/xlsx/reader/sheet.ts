@@ -1,3 +1,5 @@
+import { StyleEditor } from '../../core/field-editor.js';
+import type { Cell } from '../../core/cell.js';
 import { internalLink } from '../../core/hyperlink.js';
 import { readDrawing, imageRef } from '../drawing.js';
 import { readNotes } from '../notes.js';
@@ -24,7 +26,7 @@ import { isDateFormat } from './styles.js';
 import { type SharedString, decodeText, readValue } from './values.js';
 
 interface RowContext {
-  styles: readonly CellStyle[];
+  styles: readonly (CellStyle | StyleEditor)[];
   date1904: boolean;
   budget: Budget;
   strings: readonly SharedString[];
@@ -50,6 +52,13 @@ function flag(value: string): boolean {
   return invalid();
 }
 
+function applyFormat(target: Cell | Axis, context: RowContext, id: number) {
+  if (!id) return;
+  const style = context.styles[id] ?? invalid();
+  if (style instanceof StyleEditor) target.attachStyle(style);
+  else target.style = style;
+}
+
 function readAxis(
   target: Axis,
   attrs: XmlNode['attrs'],
@@ -59,8 +68,7 @@ function readAxis(
   if (attrs.hidden !== undefined) target.hidden = flag(attrs.hidden);
   if (attrs.outlineLevel !== undefined) target.outlineLevel = index(attrs.outlineLevel);
   if (!context.ignoreStyles && styleIndex !== undefined) {
-    const id = index(styleIndex);
-    if (id) target.style = context.styles[id] ?? invalid();
+    applyFormat(target, context, index(styleIndex));
   }
 }
 
@@ -111,7 +119,7 @@ function readColumns(node: XmlNode, sheet: Worksheet, context: RowContext): void
 }
 
 export function rowDecoder(sheet: Worksheet, context: RowContext) {
-  const { styles, strings, date1904 } = context;
+  const { strings, date1904 } = context;
   const shared = new Map<number, Range>();
   let previous = 0;
   let hasColumns = false;
@@ -137,10 +145,8 @@ export function rowDecoder(sheet: Worksheet, context: RowContext) {
           col = ref.col;
         } else col++;
         const id = context.ignoreStyles ? 0 : index(c.attrs.s ?? '0');
-        const style = styles[id];
-        if (id && !style) invalid();
         const cell = row.getCell(col);
-        if (style && id) cell.style = style;
+        applyFormat(cell, context, id);
         if (context.indexes && c.attrs.t === 's') {
           if (c.children.length !== 1) invalid();
           cell.value = { sharedString: index(child(c, 'v')?.text) };

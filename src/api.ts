@@ -15,7 +15,6 @@ export type { PageSetup, Margins, RowBreak } from './core/page-setup.js';
 
 export type {
   CellStyle,
-  Style,
   Color,
   Fill,
   Alignment,
@@ -30,7 +29,7 @@ export type {
   FillPatterns,
   GradientStop,
 } from './core/style.js';
-export type { EditableFont as Font } from './core/field-editor.js';
+export type { EditableFont as Font, EditableStyle as Style } from './core/field-editor.js';
 export type { Location } from './core/range.js';
 export type { Range } from './core/dimensions.js';
 export type {

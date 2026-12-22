@@ -39,6 +39,10 @@ Run `npm run build` and `node --max-old-space-size=96 benchmark/string-switching
 
 Run `npm run build` and `node --max-old-space-size=96 benchmark/stream-styles.mjs`. The [style check](../benchmark/stream-styles.mjs) registers two formats, alternates them across 50,000 numeric rows and checks each released row. Half use whole-style assignments. The rest set a live font, edit it before commit and check reference identity. Both the writer and cached reader expose only those two format IDs and the default. Readback checks each value, number format and font. Node 22.13.0, 24.22.3 and 26.15.0 passed on 2026-12-22. The 96 MiB limit applies to V8 old space. The check makes no claim about total process memory.
 
+## Shared document styles
+
+Run `node --max-old-space-size=96 benchmark/shared-styles.mjs` after building. The [fixture](../benchmark/shared-styles.mjs) writes one gradient with 512 stops and builds a worksheet of 10,000 cells pointing to that single format. It checks identity and the visibility of a stop edit on every cell. Node 22.13.0, 24.22.3 and 26.15.0 passed on 2026-12-22. The 96 MiB bound is for V8 old space and covers import and access. It does not quantify peak process memory or re-export cost.
+
 ## Streaming reads
 
 Set `BENCH_VERIFY=reader` to start a fresh Node process on the generated file. The child checks every row number, width and value as it iterates. The measurements below include staging and verification in that process. The benchmark raises selected limits explicitly for known synthetic files. Production limits are unchanged.

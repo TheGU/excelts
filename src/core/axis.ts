@@ -46,7 +46,11 @@ export abstract class Axis {
     return this.#style.view;
   }
   set style(style: CellStyle) {
-    this.#style = copyStyle(style);
+    this.#style = StyleEditor.assign(style);
+  }
+  /** @internal Reuse a nondefault format from this document's style table. */
+  attachStyle(editor: StyleEditor) {
+    this.#style = editor;
   }
 
   protected abstract visitExisting(visit: (cell: Cell) => void): void;

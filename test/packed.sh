@@ -157,7 +157,21 @@ grouped.addConditionalFormatting({ref:'A1:E7',rules:[
   {type:'expression',formulae:['TRUE'],priority:2147483647},
   {type:'expression',formulae:['MOD(ROW()+COLUMN(),2)=0']}
 ]});
+const wholeStyle={font:{size:12},numFmt:'0.0'};
+for (const address of ['K1','L1']){
+  editable.getCell(address).value=1;
+  editable.getCell(address).style=wholeStyle;
+}
+assert.equal(editable.getCell('L1').style,wholeStyle);
+wholeStyle.font.size=20;
+editable.getCell('K1').numFmt='0.000';
 const cellsCopy=await new Workbook().xlsx.load(await cellsBook.xlsx.writeBuffer());
+const left=cellsCopy.getWorksheet().getCell('K1'),right=cellsCopy.getWorksheet().getCell('L1');
+assert.equal(left.style,right.style);
+assert.equal(right.numFmt,'0.000');
+assert.equal(right.font.size,20);
+left.font.size=21;
+assert.equal(right.font.size,21);
 assert.equal(cellsCopy.getWorksheet().getCell('A4').font.size,20);
 assert.deepEqual(cellsCopy.getWorksheet().getCell('B1').note,noted.note);
 assert.deepEqual(cellsCopy.getWorksheet().getCell('F7').font,{vertAlign:'superscript'});
@@ -634,6 +648,10 @@ book.getWorksheet().autoFilter={from:'A1',to:'C1'};
 book.getWorksheet().getCell('A1').dataValidation={type:'whole',operator:'notEqual',formulae:[5],errorStyle:'error'};
 book.getWorksheet().getCell('A1').note={texts:[{text:'Amount'}]};
 book.getWorksheet().getCell('A1').note.editAs='oneCells';
+const sharedBrowserStyle={font:{size:12}};
+book.getWorksheet().getCell('B2').style=sharedBrowserStyle;
+book.getWorksheet().getCell('A2').style=sharedBrowserStyle;
+sharedBrowserStyle.font.size=22;
 const rotation={textRotation:45};
 book.getWorksheet().getCell('A1').alignment=rotation;
 rotation.textRotation=-45;
@@ -662,6 +680,8 @@ assert.equal(book.getWorksheet().conditionalFormattings[0].rules[0].style.font.b
 assert.equal(book.getWorksheet().getCell('A1').dataValidation.errorStyle,'stop');
 assert.equal(book.getWorksheet().getCell('A1').note.editAs,'oneCells');
 assert.equal(book.getWorksheet().getCell('A1').alignment.textRotation,-45);
+assert.equal(book.getWorksheet().getCell('A2').style,book.getWorksheet().getCell('B2').style);
+assert.equal(book.getWorksheet().getCell('A2').font.size,22);
 await assert.rejects(book.xlsx.readFile('unused.xlsx'), /requires Node/);
 await assert.rejects(book.xlsx.writeFile('unused.xlsx'), /requires Node/);
 assert.equal(new TextDecoder().decode(await book.csv.writeBuffer()),'browser,https://example.org');

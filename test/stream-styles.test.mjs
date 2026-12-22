@@ -114,3 +114,28 @@ test('disabled streaming styles keep date registration and ignore other cell for
   await cached.read();
   assert.equal(cached.styles.getStyleModel(1).numFmt, 'mm-dd-yy');
 });
+
+test('whole styles capture each committed row and leave streaming reader caches isolated', async () => {
+  const writer = new stream.xlsx.WorkbookWriter({ useStyles: true });
+  const sheet = writer.addWorksheet();
+  const input = { font: { size: 10 } };
+  for (const n of [12, 14, 14]) {
+    const row = sheet.addRow([n]);
+    row.getCell(1).style = input;
+    input.font.size = n;
+    row.commit();
+  }
+  input.font.size = 16;
+  await writer.commit();
+  const reader = readerFor(writer.stream.read(), 'cache');
+  const sizes = [];
+  for await (const tab of reader)
+    for await (const row of tab) {
+      const cell = row.getCell(1);
+      sizes.push(cell.font.size);
+      cell.font.size = 20;
+    }
+  assert.deepEqual(sizes, [12, 14, 14]);
+  assert.equal(reader.styles.getStyleModel(1).font.size, 12);
+  assert.equal(reader.styles.getStyleModel(2).font.size, 14);
+});

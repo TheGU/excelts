@@ -45,8 +45,8 @@ test('extended styles survive the style table and rich text runs', async () => {
   c.value = { richText: [{ text: 'Title', font: extended.font }] };
   c.style = extended;
   s.getCell('C2').style = extended;
-  assert.notEqual(c.border.diagonal.color, extended.border.diagonal.color);
-  assert.notEqual(c.fill.stops[0].color, extended.fill.stops[0].color);
+  assert.equal(c.border.diagonal.color, extended.border.diagonal.color);
+  assert.equal(c.fill.stops[0].color, extended.fill.stops[0].color);
   const bytes = await w.xlsx.writeBuffer();
   const xml = strFromU8(unzipSync(bytes)['xl/styles.xml']);
   assert.match(xml, /<borders count="2">/);
@@ -389,6 +389,10 @@ test('a style snapshot validates the exact values it captures from getters', () 
       },
     },
   };
+  assert.deepEqual(reads, { horizontal: 1, locked: 1, style: 1, pattern: 1 });
+  // Each later capture must validate again because the input remains live.
+  assert.throws(() => cell.model, RangeError);
+  for (const key of Object.keys(reads)) reads[key] = 0;
   const { style } = cell.model;
   assert.deepEqual(reads, { horizontal: 1, locked: 1, style: 1, pattern: 1 });
   assert.equal(style.alignment.horizontal, 'left');

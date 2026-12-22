@@ -1,4 +1,4 @@
-import { type CellStyle, type Font, copyStyle, withStyleField } from './style.js';
+import { type CellStyle, type Font, defaultStyle, copyStyle, withStyleField } from './style.js';
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 // Accept read-only arrays of gradient stops while exposing editable entries.
@@ -50,6 +50,24 @@ export class FieldEditor<T extends object> {
 const styleKeys = ['font', 'numFmt', 'alignment', 'fill', 'border', 'protection'] as const;
 export class StyleEditor extends FieldEditor<CellStyle> {
   #live: Mutable<CellStyle> | undefined;
+  #assigned: Mutable<CellStyle> | undefined;
+
+  // Internal snapshots are already validated. Public assignments retain the
+  // original object, including additions or deletions made outside ExcelTS.
+  static assign(input: CellStyle): CellStyle | StyleEditor {
+    if (!input || typeof input !== 'object' || Array.isArray(input))
+      throw new TypeError('Expected a style object');
+    const snapshot = copyStyle(input);
+    if (snapshot === input) return snapshot;
+    // Keep only the live input. A validated copy from assignment would
+    // become stale and retain duplicate gradient arrays per sharing cell.
+    const editor = new StyleEditor(defaultStyle);
+    editor.#assigned = input;
+    return editor;
+  }
+  override get view(): Mutable<CellStyle> {
+    return this.#assigned ?? super.view;
+  }
   constructor(style: CellStyle, live?: Mutable<CellStyle>) {
     super(style, styleKeys, withStyleField);
     this.#live = live;
@@ -57,17 +75,25 @@ export class StyleEditor extends FieldEditor<CellStyle> {
   // A direct assignment keeps the caller's reference. When the starting
   // record is frozen, copy only the requested field on first public access.
   override read<K extends keyof CellStyle>(key: K): EditableStyle[K] {
+    if (this.#assigned) return this.#assigned[key] as EditableStyle[K];
     const value = this.current[key];
     if (key === 'numFmt' || value === undefined) return value as EditableStyle[K];
     const live = (this.#live ??= {});
     return (live[key] ??= structuredClone(value)) as EditableStyle[K];
   }
   override set<K extends keyof CellStyle>(key: K, value: CellStyle[K]) {
+    if (this.#assigned) {
+      // Validate direct cell setters before changing the shared object.
+      copyStyle({ [key]: value });
+      this.#assigned[key] = value;
+      return;
+    }
     super.set(key, value);
     if (key !== 'numFmt') (this.#live ??= {})[key] = value;
   }
   override get snapshot() {
     // Revalidate all caller-owned inputs together at the point of capture.
+    if (this.#assigned) return copyStyle(this.#assigned);
     return this.#live ? copyStyle({ ...this.current, ...this.#live }) : this.current;
   }
 }

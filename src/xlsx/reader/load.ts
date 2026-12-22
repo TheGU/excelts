@@ -1,3 +1,4 @@
+import { StyleEditor } from '../../core/field-editor.js';
 import { readDifferentials } from '../differential.js';
 import { DefinedNames } from '../../core/defined-names.js';
 import { readNames } from '../names.js';
@@ -50,7 +51,9 @@ function readModel(pkg: Package, budget: Budget, owner: Workbook) {
   const details = themePath ? { themes: { theme1: pkg.theme(themePath) } } : {};
   const stylePath = single(rels, 'styles');
   const styleRoot = stylePath ? styleSheet(pkg, stylePath, budget) : undefined;
-  const styles = styleRoot ? readStyles(styleRoot) : [];
+  // One lazy view per style index in this document. Independent loads
+  // and the streaming reader's immutable cache never share these handles.
+  const styles = styleRoot ? readStyles(styleRoot).map((style) => new StyleEditor(style)) : [];
   const differentials = styleRoot ? readDifferentials(styleRoot) : [];
   const strings: SharedString[] = [];
   const stringPath = single(rels, 'sharedStrings');

@@ -143,7 +143,7 @@ track(
 track(
   'Handling Individual Cells|Merged Cells',
   'formats compare-cell-examples.mjs consumers/cells.mts',
-  'Object fields are shared. Whole-style assignments are copied.',
+  'Whole styles share references. Replacing a merged cell style detaches that cell.',
 );
 track('cell.model', 'cell-model lifecycle runtime', 'Address overloads and mutable handles.');
 track(
@@ -193,8 +193,8 @@ track(
 );
 track(
   'Styles|Number Formats|Fonts|Alignment',
-  'compare-style-examples.mjs compare-live-fonts.mjs compare-live-styles.mjs consumers/styles.mts',
-  'Assigned style fields are live. Whole-style assignments are copied. Application rendering needs checks.',
+  'compare-style-examples.mjs compare-live-fonts.mjs compare-live-styles.mjs compare-shared-styles.mjs consumers/styles.mts',
+  'Style index sharing is local to a document load. Application rendering needs checks.',
 );
 const decoration = 'compare-decoration-examples.mjs consumers/decoration.mts';
 const liveDecoration = decoration + ' compare-live-styles.mjs';

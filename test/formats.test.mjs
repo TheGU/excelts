@@ -46,7 +46,7 @@ test('number formats serialize with deduplicated styles and escaped custom forma
   );
 });
 
-test('style assignments preserve immutable independent snapshots and share equal XML records', async () => {
+test('explicitly cloned styles stay independent and share equal XML records', async () => {
   const book = new Workbook();
   const s = book.addWorksheet();
   const style = {
@@ -56,7 +56,7 @@ test('style assignments preserve immutable independent snapshots and share equal
   };
   const a = s.getCell('A1'),
     b = s.getCell('B1');
-  a.style = style;
+  a.style = structuredClone(style);
   b.style = { ...style, font: { bold: true, color: { argb: 'FF123456' }, name: 'A&B' } };
   style.font.color.argb = '00000000';
   assert.equal(a.font.color.argb, 'FF123456');
@@ -341,4 +341,153 @@ test('axis fonts are shared with existing and later cells until directly replace
   other.bold = true;
   assert.equal(a.font.bold, true);
   assert.equal(later.font.bold, undefined);
+});
+
+test('assigning a whole style shares caller edits, property writes and replacements', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Report');
+  const a = sheet.getCell('A1'),
+    b = sheet.getCell('B1');
+  const style = { font: { size: 12 }, alignment: { horizontal: 'left' } };
+  a.style = style;
+  b.style = style;
+  assert.equal(a.style, style);
+  assert.equal(b.style, style);
+  style.font.size = 20;
+  a.numFmt = '0.00';
+  assert.equal(b.numFmt, '0.00');
+  assert.equal(style.numFmt, '0.00');
+  b.alignment = { horizontal: 'right' };
+  assert.equal(a.alignment, style.alignment);
+  delete style.alignment;
+  assert.equal(a.alignment, undefined);
+  const model = book.model;
+  const rowModel = sheet.getRow(1).model;
+  a.style = { font: { size: 10 } };
+  style.font.size = 22;
+  assert.equal(a.font.size, 10);
+  assert.equal(b.font.size, 22);
+  assert.equal(rowModel.cells[1].style.font.size, 20);
+  const previous = new Workbook();
+  previous.model = model;
+  assert.equal(previous.getWorksheet().getCell('B1').font.size, 20);
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.equal(copy.getWorksheet().getCell('B1').font.size, 22);
+});
+test('whole style assignment validates before replacing and at capture', async () => {
+  const book = new Workbook();
+  const c = book.addWorksheet().getCell('A1');
+  c.value = 1;
+  const style = { font: { bold: true } };
+  c.style = style;
+  assert.throws(() => {
+    c.style = { alignment: { indent: 999 } };
+  }, RangeError);
+  assert.throws(() => {
+    c.font = { size: -1 };
+  }, RangeError);
+  assert.equal(c.style, style);
+  assert.equal(style.font.bold, true);
+  style.alignment = { indent: 300 };
+  assert.throws(() => c.model, RangeError);
+  await assert.rejects(book.xlsx.writeBuffer(), RangeError);
+  c.alignment = { indent: 3 };
+  assert.equal(style.alignment.indent, 3);
+  await book.xlsx.writeBuffer();
+});
+
+test('rows and columns share whole style inputs and keep inherited fields after replacement', () => {
+  const sheet = new Workbook().addWorksheet();
+  const row = sheet.getRow(2),
+    column = sheet.getColumn('C');
+  const common = { font: { size: 12 }, numFmt: '0%' };
+  row.style = common;
+  column.style = common;
+  const cell = sheet.getCell('C2');
+  assert.equal(row.style, common);
+  assert.equal(column.style, common);
+  assert.equal(cell.font, common.font);
+  common.font.size = 18;
+  assert.equal(cell.font.size, 18);
+  row.numFmt = '0.00';
+  assert.equal(column.numFmt, '0.00');
+  assert.equal(common.numFmt, '0.00');
+  row.style = { numFmt: '0' };
+  assert.equal(column.style, common);
+  assert.equal(cell.font.size, 18);
+});
+
+test('document imports share nondefault style indexes only within one load', async () => {
+  const book = new Workbook();
+  for (const name of ['One', 'Two']) {
+    const sheet = book.addWorksheet(name);
+    sheet.addRow([1, 2, 3, 4, 5]);
+    for (const address of ['A1', 'B1'])
+      sheet.getCell(address).style = { font: { size: 12 }, numFmt: '0.00' };
+    sheet.getCell('C1').style = { font: { size: 12 }, numFmt: '0%' };
+  }
+  const bytes = await book.xlsx.writeBuffer();
+  const loaded = await new Workbook().xlsx.load(bytes);
+  const separate = await new Workbook().xlsx.load(bytes);
+  const first = loaded.getWorksheet('One');
+  const a = first.getCell('A1'),
+    b = first.getCell('B1');
+  const second = loaded.getWorksheet('Two').getCell('A1');
+  assert.equal(a.style, b.style);
+  assert.equal(a.style, second.style);
+  assert.notEqual(a.style, first.getCell('C1').style);
+  assert.notEqual(a.style, separate.getWorksheet('One').getCell('A1').style);
+  assert.notEqual(first.getCell('D1').style, first.getCell('E1').style);
+  a.style.font.size = 17;
+  b.numFmt = '0.0000';
+  assert.equal(second.font.size, 17);
+  assert.equal(second.numFmt, '0.0000');
+  assert.equal(separate.getWorksheet('One').getCell('A1').font.size, 12);
+  a.style = { font: { size: 8 } };
+  const again = await new Workbook().xlsx.load(await loaded.xlsx.writeBuffer());
+  assert.equal(again.getWorksheet('One').getCell('A1').font.size, 8);
+  assert.equal(again.getWorksheet('Two').getCell('A1').font.size, 17);
+});
+
+test('merge shares the original style and whole replacements detach even for lazy followers', async () => {
+  const book = new Workbook(),
+    sheet = book.addWorksheet();
+  const first = { font: { bold: true } };
+  const master = sheet.getCell('A1');
+  master.value = 7;
+  master.style = first;
+  sheet.mergeCells('A1:D1');
+  const follower = sheet.getCell('B1');
+  assert.equal(follower.style, first);
+  master.style = { font: { italic: true } };
+  assert.equal(sheet.getCell('D1').style, first);
+  follower.numFmt = '0.00';
+  assert.equal(sheet.getCell('C1').numFmt, '0.00');
+  assert.equal(master.numFmt, undefined);
+  follower.style = { font: { size: 14 } };
+  assert.equal(master.font.italic, true);
+  assert.equal(follower.value, 7);
+  const copy = (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
+  assert.equal(copy.getCell('A1').font.italic, true);
+  assert.equal(copy.getCell('B1').font.size, 14);
+  assert.equal(copy.getCell('C1').numFmt, '0.00');
+  assert.equal(copy.getCell('D1').font.bold, true);
+});
+
+test('replacing a directly linked style leaves its value link intact through a model transfer', () => {
+  const book = new Workbook(),
+    sheet = book.addWorksheet();
+  const master = sheet.getCell('A1'),
+    follower = sheet.getCell('B1');
+  master.value = 7;
+  master.font = { bold: true };
+  follower.merge(master);
+  follower.style = { font: { italic: true } };
+  assert.equal(master.font.bold, true);
+  assert.equal(follower.value, 7);
+  assert.equal(follower.model.directMerge, 'independent');
+  const copy = new Workbook();
+  copy.model = book.model;
+  assert.equal(copy.getWorksheet().getCell('B1').font.italic, true);
+  assert.equal(copy.getWorksheet().getCell('B1').value, 7);
 });

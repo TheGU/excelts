@@ -189,6 +189,13 @@ with TemporaryDirectory() as directory:
             cells.unMergeCells('A4');
             cells.getCell('B5').value='Separate';
             cells.getCell('B5').style.font={italic:true};
+            const common={font:{name:'Arial',size:11},numFmt:'0.0'};
+            for(const address of ['F2','G2']){
+              cells.getCell(address).value=4;
+              cells.getCell(address).style=common;
+            }
+            common.font.size=20;
+            cells.getCell('F2').numFmt='0.000';
             cells.mergeCells(10,11,12,13);
             cells.getCell('M12').value='Group';
             cells.getCell('M12').style.font={bold:true};
@@ -549,6 +556,8 @@ with TemporaryDirectory() as directory:
     assert windows["Titles"]["C3"].font.italic
     assert str(windows["Titles"].merged_cells) == "B1:D2"
     cells = windows["Cell styles"]
+    assert cells["F2"].style_id == cells["G2"].style_id
+    assert cells["G2"].font.sz == 20 and cells["G2"].number_format == "0.000"
     assert cells["C3"].value == datetime(1968, 6, 1)
     assert cells["A4"].value == "Hello, World!"
     assert (cells["A4"].font.name, cells["A4"].font.sz) == ("Arial", 12)
