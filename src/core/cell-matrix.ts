@@ -1,4 +1,11 @@
-import { checkColumn, checkRow, columnLabel, MAX_COLUMNS, MAX_ROWS } from './address.js';
+import {
+  type Address,
+  checkColumn,
+  checkRow,
+  columnLabel,
+  MAX_COLUMNS,
+  MAX_ROWS,
+} from './address.js';
 import { MatrixTemplate, templates } from './matrix-template.js';
 import { matrixView, registryView } from './matrix-view.js';
 import type { MatrixShape } from './matrix-shape.js';
@@ -10,11 +17,12 @@ type Point = { sheetName: string; row: number; col: number };
 type Input = string | Point;
 type Visitor = (cell: MatrixAddress, row: number, col: number) => void;
 type Entry = { sheet: Worksheet; range: Range };
+type AddressRow = (Address | undefined)[];
 type MatrixRow = (MatrixAddress | undefined)[];
 type MatrixSheet = (MatrixRow | undefined)[];
 // Distinguish library views from caller-supplied arrays even across workbooks.
 const parents = new WeakMap<
-  MatrixSheet | MatrixRow,
+  MatrixSheet | AddressRow,
   { matrix: CellMatrix; sheet: Worksheet; row?: number }
 >();
 
@@ -394,20 +402,62 @@ export class CellMatrix {
     this.#grids.get(sheet)!.rows.set(row, found ?? this.#rowView(sheet, row));
     return grid[row];
   }
-  findRowCell(row: MatrixRow | undefined, input: Input, create = false): MatrixAddress | undefined {
+  findRowCell(
+    row: MatrixRow | undefined,
+    input: Input,
+    create?: boolean,
+  ): MatrixAddress | undefined;
+  findRowCell(row: AddressRow | undefined, input: Address, create?: boolean): Address | undefined;
+  findRowCell(
+    row: AddressRow | undefined,
+    input: Input | Address,
+    create = false,
+  ): Address | undefined {
     if (!row) {
       if (create) throw new TypeError('A matrix row is required');
       return undefined;
     }
-    const { sheet, range } = this.#single(input);
     const parent = parents.get(row);
-    if (parent && (parent.matrix !== this || parent.sheet !== sheet || parent.row !== range.top))
-      throw new RangeError('Mismatched matrix row');
-    const col = range.left;
+    const point = typeof input === 'string' ? this.#point(input) : input;
+    const r = coordinate(point.row);
+    const col = coordinate(point.col);
+    checkRow(r);
+    checkColumn(col);
+    const expected = columnLabel(col);
+    if (
+      ('address' in point && point.address !== expected + r) ||
+      ('$col$row' in point && point.$col$row !== '$' + expected + '$' + r)
+    )
+      throw new RangeError('Mismatched matrix address');
+    if (parent) {
+      const sheetName = point.sheetName ?? parent.sheet.name;
+      const position = { sheetName, row: r, col };
+      const { sheet } = this.#single(position);
+      if (parent.matrix !== this || parent.sheet !== sheet || parent.row !== r)
+        throw new RangeError('Mismatched matrix row');
+      const found = row[col];
+      if (found || !create) return found;
+      return this.getCellEx(position);
+    }
+
+    // A caller-owned array has no relationship to workbook names. Reuse a
+    // complete address or fill in missing text for a numeric point.
     const found = row[col];
     if (found || !create) return found;
-    const cell = this.getCellEx(input);
-    // Never mask a live coordinate with a stale own property.
-    return parent ? row[col] : (row[col] = cell);
+    const value =
+      'address' in point && '$col$row' in point
+        ? point
+        : { ...point, address: expected + r, $col$row: '$' + expected + '$' + r };
+    const template = templates.get(this)?.copy();
+    return (row[col] = template ? { ...template, ...value } : value);
   }
+}
+
+// Address declares strings in ExcelJS. Only canonical decimal indices refer
+// to actual array slots. Validate before reading or writing the array.
+function coordinate(value: number | string): number {
+  if (typeof value === 'number') return value;
+  if (typeof value !== 'string' || !/^[1-9][0-9]{0,6}$/.test(value))
+    throw new RangeError('Invalid matrix coordinate');
+  return Number(value);
 }

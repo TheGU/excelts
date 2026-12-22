@@ -18,12 +18,18 @@ export class MatrixTemplate {
     return this.#sheets.get(sheet)?.get(key(row, col))?.value;
   }
 
-  prepare(sheet: Worksheet, row: number, col: number) {
+  copy(): Record<string, unknown> | undefined {
     if (!this.source) return;
     // Match the reference's JSON copy, including its handling of dates.
     const value: unknown = JSON.parse(JSON.stringify(this.source));
     if (!value || typeof value !== 'object' || Array.isArray(value))
       throw new TypeError('Expected a matrix template record');
+    return value as Record<string, unknown>;
+  }
+
+  prepare(sheet: Worksheet, row: number, col: number) {
+    const value = this.copy();
+    if (!value) return;
     const point: Entry = { row, col, value: value as MatrixAddress };
     // The caller owns custom fields. Only grid edits may move the coordinates.
     const property = (get: () => string | number) => ({

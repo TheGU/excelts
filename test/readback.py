@@ -331,6 +331,8 @@ with TemporaryDirectory() as directory:
             named.name = 'PI';
             named.names = ['thing1','thing2'];
             named.removeName('thing1');
+            const plain = windows.definedNames.getMatrix('Plain');
+            plain.findRowCell([],{sheetName:'Rules',row:'2',col:'3',address:'C2',$col$row:'$C$2'},true);
             const gridName = windows.definedNames.getMatrix('Selection');
             const point = {sheetName:'Rules',row:4,col:3};
             gridName.findSheet(point,true);
@@ -844,6 +846,7 @@ with TemporaryDirectory() as directory:
     assert [cell.value for cell in heights['A']] == [11,'first','second','replacement',44]
     assert list(windows.defined_names["thing2"].destinations) == [("Rules", "$A$1")]
     assert sorted(windows.defined_names["Selection"].destinations) == [("Rules", "$A$7"), ("Rules", "$D$4")]
+    assert "Plain" not in windows.defined_names
     assert "PI" not in windows.defined_names and "thing1" not in windows.defined_names
     rules = {str(r.sqref): r for r in windows["Rules"].data_validations.dataValidation}
     assert len(rules) == 6

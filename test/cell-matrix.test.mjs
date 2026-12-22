@@ -235,6 +235,9 @@ test('matrix helper creation rejects mismatched views and still accepts plain ar
   const foreign = m.findSheetRow(plain, p, true);
   assert.equal(m.findRowCell(foreign, p, true).address, 'C4');
   assert.equal(plain[4][3].address, 'C4');
+  assert.equal(row[3], undefined);
+  assert.deepEqual(names.model, []);
+  m.findRowCell(row, p, true);
   assert.equal(row[3].address, 'C4');
 });
 
@@ -955,4 +958,64 @@ test('sparse lengths and addresses agree with arrays through mixed rectangle and
       points,
     );
   }
+});
+
+test('caller-owned rows keep address identity and never create workbook names', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Data');
+  const matrix = book.definedNames.getMatrix('Points');
+  const row = [];
+  const point = { row: '2', col: '3', address: 'C2', $col$row: '$C$2' };
+  assert.equal(matrix.findRowCell(row, point, false), undefined);
+  assert.equal(matrix.findRowCell(row, point, true), point);
+  assert.equal(row[3], point);
+  assert.equal(matrix.findRowCell(row, { ...point }, true), point);
+  assert.equal(matrix.findRowCell(row, 'Data!D2', true).address, 'D2');
+  assert.equal(matrix.findCell('Data!C2'), undefined);
+  assert.deepEqual(book.definedNames.model, []);
+  assert.equal(sheet.rowCount, 0);
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.deepEqual(copy.definedNames.model, []);
+});
+
+test('live matrix rows resolve decimal address strings against the owning row only', () => {
+  const book = new Workbook();
+  book.addWorksheet('Data');
+  book.addWorksheet('Other');
+  const matrix = book.definedNames.getMatrix('Points');
+  const p = { sheetName: 'Data', row: 2, col: 3 };
+  const row = matrix.findSheetRow(matrix.findSheet(p, true), p, true);
+  const address = { row: '2', col: '3', address: 'C2', $col$row: '$C$2' };
+  const result = matrix.findRowCell(row, address, true);
+  assert.equal(result.col, 3);
+  assert.equal(result.sheetName, 'Data');
+  assert.deepEqual(matrix.findCell('Data!C2'), result);
+  assert.throws(
+    () => matrix.findRowCell(row, { ...address, sheetName: 'Other' }, true),
+    RangeError,
+  );
+  assert.throws(() => matrix.findRowCell(row, { ...address, row: '4' }, true), RangeError);
+  assert.equal(matrix.findCell('Other!C2'), undefined);
+  assert.deepEqual(book.definedNames.model, [{ name: 'Points', ranges: ['Data!$C$2'] }]);
+});
+
+test('plain matrix row creation validates bounds and copies templates before assignment', () => {
+  const book = new Workbook();
+  book.addWorksheet('Data');
+  const matrix = book.definedNames.getMatrix('Points');
+  const p = { sheetName: 'Data', row: 2, col: 3 };
+  const plain = [];
+  for (const col of ['0', '16385', '2.5', '3x', '-1', 'length', '__proto__', null])
+    assert.throws(() => matrix.findRowCell(plain, { ...p, col }, true), RangeError);
+  assert.equal(plain.length, 0);
+  assert.throws(() => matrix.findRowCell(plain, { ...p, address: 'D2' }, true), RangeError);
+  matrix.template = { tag: { items: [1] }, col: 99 };
+  const cell = matrix.findRowCell(plain, p, true);
+  cell.tag.items.push(2);
+  assert.equal(cell.col, 3);
+  assert.deepEqual(matrix.template.tag.items, [1]);
+  matrix.template = { bad: 1n };
+  assert.throws(() => matrix.findRowCell(plain, { ...p, col: 4 }, true), TypeError);
+  assert.equal(plain.length, 4);
+  assert.deepEqual(book.definedNames.model, []);
 });

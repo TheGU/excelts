@@ -14,6 +14,15 @@ const remainingNames: string[] = namedCell.names;
 
 const selection = workbook.definedNames.getMatrix('Selection');
 selection.addCell('Validation!A2:C5');
+const plainRow: Excel.Address[] = [];
+const decimalAddress: Excel.Address = {
+  sheetName: 'Validation',
+  row: '2',
+  col: '4',
+  address: 'D2',
+  $col$row: '$D$2',
+};
+selection.findRowCell(plainRow, decimalAddress, true);
 const position = {
   sheetName: worksheet.name,
   row: 2,
