@@ -354,6 +354,17 @@ with TemporaryDirectory() as directory:
             duplicated.getCell('A2').font.size = 18;
             duplicated.getCell('A1').numFmt = '0.00';
             duplicated.getCell('A2').value = 2;
+            const replaceGrid = mergeBook.addWorksheet('Replacements');
+            replaceGrid.getCell('C4').value='Anchor';
+            replaceGrid.mergeCells('C4:D5');
+            replaceGrid.addTable({
+              name:'Merchandise',ref:'F4',
+              columns:[{name:'Key'},{name:'Units'}],rows:[['A',42]]
+            });
+            replaceGrid.fillFormula('I4:J5','G5*2',[84,1,2,3]);
+            replaceGrid.spliceRows(1,1,['old','row']);
+            replaceGrid.spliceColumns(1,1,['column']);
+            replaceGrid.getRow(4).splice(1,1,'local');
             const moves = mergeBook.addWorksheet('Moves');
             moves.getCell('C3').value = 123;
             moves.getCell('C3').font = { size: 12 };
@@ -847,6 +858,11 @@ with TemporaryDirectory() as directory:
     assert [c.value for c in duplicates] == [1, 2, 1]
     assert [c.font.sz for c in duplicates] == [18, 18, 13]
     assert [c.number_format for c in duplicates] == ['0.00', '0.00', 'General']
+    replaced = copies['Replacements']
+    assert [replaced[addr].value for addr in ('A1','B1','A4')] == ['column','row','local']
+    assert str(replaced.merged_cells) == 'C4:D5' and replaced['C4'].value == 'Anchor'
+    assert replaced.tables['Merchandise'].ref == 'F4:G5' and replaced['G5'].value == 42
+    assert replaced['I4'].value == '=G5*2' and replaced['J5'].value == '=H6*2'
     moves = copies['Moves']
     assert moves['B4'].value == 123 and moves['B4'].font.sz == 18
     assert moves['B4'].number_format == '0.000'

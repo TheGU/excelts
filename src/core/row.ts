@@ -126,7 +126,7 @@ export class Row extends Axis {
   splice(start: number, count: number, ...insert: (CellValue | undefined)[]): void {
     checkSplice('column', start, count, insert.length);
     if (!count && !insert.length) return;
-    this.worksheet.checkGridEdit('column', start, this.number);
+    this.worksheet.checkGridEdit('column', start, count, insert.length, this.number);
     this.prepareSplice(start, count, insert, true)();
   }
 

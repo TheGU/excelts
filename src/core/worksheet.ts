@@ -711,18 +711,29 @@ export class Worksheet {
   }
 
   /** @internal Validate grouped references and report whether merges need to shift. */
-  checkGridEdit(edit: 'row' | 'column' | 'insertRows', start: number, onlyRow?: number): boolean {
+  checkGridEdit(
+    axis: 'row' | 'column',
+    start: number,
+    remove: number,
+    insert: number,
+    onlyRow?: number,
+  ): boolean {
     if (this.#commitHandler && (this.#closed || this.#committedThrough))
       throw new Error('Cannot splice after row commit');
+    // An equal-size replacement leaves every coordinate past its end in
+    // place. A size change can also move any later reference on this axis.
+    const end = remove === insert ? start + remove - 1 : Infinity;
     const touched = (range: Range) =>
       (onlyRow === undefined || (range.top <= onlyRow && range.bottom >= onlyRow)) &&
-      (edit === 'column' ? range.right : range.bottom) >= start;
+      (axis === 'column'
+        ? range.right >= start && range.left <= end
+        : range.bottom >= start && range.top <= end);
     for (const table of this.getTables())
       if (touched(table.range)) throw new Error('Edit the table before moving its range');
     let shift = false;
     for (const range of this.#merges.keys()) {
       if (!touched(range)) continue;
-      if (edit !== 'insertRows' || start > range.top)
+      if (axis !== 'row' || remove !== 0 || start > range.top)
         throw new Error('Unmerge cells before moving a merged range');
       shift = true;
     }
@@ -730,6 +741,7 @@ export class Worksheet {
       for (const cell of row.allocatedCells()) {
         if (cell.hasMergeLinks && touched(Range.parse(cell.address)))
           throw new Error('Unmerge cells before moving a linked cell');
+        if (cell.type !== ValueType.Formula) continue;
         const value = cell.value;
         if (!value || typeof value !== 'object') continue;
         if ('sharedFormula' in value) {
@@ -823,7 +835,7 @@ export class Worksheet {
   ): Row[] {
     checkSplice('row', start, count, values.length);
     if (!count && !values.length) return [];
-    const shift = this.checkGridEdit(count === 0 ? 'insertRows' : 'row', start);
+    const shift = this.checkGridEdit('row', start, count, values.length);
     const delta = values.length - count;
     const merges = shift ? new Map<Range, Cell>() : this.#merges;
     const styles = new StyleValidation();
@@ -871,7 +883,7 @@ export class Worksheet {
   ): void {
     checkSplice('column', start, count, insert.length);
     if (!count && !insert.length) return;
-    this.checkGridEdit('column', start);
+    this.checkGridEdit('column', start, count, insert.length);
     const delta = insert.length - count;
     const styles = new StyleValidation();
     const columns = this.#columns.slice(0, start - 1);
@@ -881,11 +893,15 @@ export class Worksheet {
     };
     if (insert.length) ensure(start + insert.length - 1);
     for (const source of this.#columns.slice(start - 1 + count)) {
+      if (!delta) {
+        columns.push(source);
+        continue;
+      }
       const number = source.number + delta;
       ensure(number);
       const column = source.relocated(number, styles);
       // A moved definition takes the normal column width unless the sheet supplies one.
-      if (!delta || this.properties.defaultColWidth !== undefined) column.width = source.width;
+      if (this.properties.defaultColWidth !== undefined) column.width = source.width;
       columns[number - 1] = column;
     }
     const keys = new Map<string, number>();

@@ -148,12 +148,12 @@ track(
 track('cell.model', 'cell-model lifecycle runtime', 'Address overloads and mutable handles.');
 track(
   'Splice vs Merge',
-  'merges merge-options compare-merge-grid.mjs compare-insert-merges.mjs',
+  'merges merge-options compare-merge-grid.mjs compare-insert-merges.mjs compare-grid-replacements.mjs',
   'Row insertions move intact merges. Splitting a merge is restricted.',
 );
 track(
   'Insert Rows|Splice',
-  'compare-insert-examples.mjs compare-insert-merges.mjs compare-splice-styles.mjs consumers/inserts.mts',
+  'compare-insert-examples.mjs compare-insert-merges.mjs compare-splice-styles.mjs compare-grid-replacements.mjs consumers/inserts.mts',
   'Empty batch return, default height and reference shifts differ.',
 );
 track(

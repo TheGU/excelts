@@ -362,3 +362,130 @@ test('original formatting sees shifted lazy followers and name overflow leaves t
   assert.equal(follower.value, 12);
   assert.deepEqual(sheet.model.merges, ['B3:D3']);
 });
+
+function groupedSheet() {
+  const sheet = new Workbook().addWorksheet('Grid');
+  sheet.getCell('A1').value = 'old';
+  sheet.getCell('B4').value = 'old';
+  sheet.getCell('C4').value = 'Anchor';
+  sheet.mergeCells('C4:D5');
+  sheet.addTable({
+    name: 'Items',
+    ref: 'F4',
+    columns: [{ name: 'Key' }, { name: 'Units' }],
+    rows: [['A', 42]],
+  });
+  sheet.fillFormula('I4:J5', 'G5*2', [84, 1, 2, 3]);
+  sheet.fillFormula('L4:M5', 'G5+1', [43, 2, 3, 4], 'array');
+  sheet.getCell('G5').name = 'Stock';
+  return sheet;
+}
+
+function checkGroups(sheet) {
+  assert.equal(sheet.getCell('D5').master.address, 'C4');
+  assert.equal(sheet.getCell('D5').value, 'Anchor');
+  assert.equal(sheet.getTable('Items').model.tableRef, 'F4:G5');
+  assert.equal(sheet.getCell('G5').value, 42);
+  assert.equal(sheet.getCell('J5').formula, 'H6*2');
+  assert.equal(sheet.getCell('J5').result, 3);
+  assert.equal(sheet.getCell('L4').value.ref, 'L4:M5');
+  assert.equal(sheet.getCell('M5').value, 4);
+  assert.deepEqual(sheet.getCell('G5').names, ['Stock']);
+}
+
+for (const [name, replace, address, expected] of [
+  ['rows', (sheet) => sheet.spliceRows(2, 2, ['one'], ['two']), 'A3', 'two'],
+  ['columns', (sheet) => sheet.spliceColumns(1, 2, ['one'], ['two']), 'B1', 'two'],
+  ['local cells', (sheet) => sheet.getRow(4).splice(1, 2, 'one', 'two'), 'B4', 'two'],
+  ['duplicated rows', (sheet) => sheet.duplicateRow(1, 2, false), 'A3', 'old'],
+]) {
+  test(
+    'equal replacement of ' + name + ' leaves adjacent ranges and named cells unchanged',
+    async () => {
+      const sheet = groupedSheet();
+      const master = sheet.getCell('C4');
+      const follower = sheet.getCell('D5');
+      const table = sheet.getTable('Items');
+      replace(sheet);
+      assert.equal(sheet.getCell(address).value, expected);
+      assert.equal(sheet.getCell('C4'), master);
+      assert.equal(follower.master, master);
+      assert.equal(sheet.getTable('Items'), table);
+      checkGroups(sheet);
+      const copy = await new Workbook().xlsx.load(await sheet.workbook.xlsx.writeBuffer());
+      checkGroups(copy.getWorksheet());
+    },
+  );
+}
+
+test('equal replacements reject overlap including unallocated followers and leave the grid intact', () => {
+  const sheet = groupedSheet();
+  for (const [column, message] of [
+    [3, /merge/i],
+    [4, /merge/i],
+    [6, /table/i],
+    [7, /table/i],
+    [9, /formula/i],
+    [10, /formula/i],
+    [12, /formula/i],
+    [13, /formula/i],
+  ]) {
+    assert.throws(() => sheet.spliceColumns(column, 1, ['bad']), message);
+    assert.throws(() => sheet.getRow(5).splice(column, 1, 'bad'), message);
+    checkGroups(sheet);
+  }
+  assert.throws(() => sheet.spliceRows(3, 2, [], []), /table|merge/i);
+  assert.throws(() => sheet.duplicateRow(1, 3, false), /table|merge/i);
+  assert.throws(() => sheet.spliceColumns(2, 2, ['one'], ['two']), /merge/i);
+  assert.throws(() => sheet.spliceColumns(1, 2, [1], [NaN]), TypeError);
+  assert.equal(sheet.getCell('A1').value, 'old');
+  assert.equal(sheet.getCell('B4').value, 'old');
+  checkGroups(sheet);
+});
+
+test('equal replacements protect direct links and references only where a cell is replaced', () => {
+  const sheet = new Workbook().addWorksheet();
+  const master = sheet.getCell('E5');
+  master.value = 'direct';
+  const follower = sheet.getCell('G5');
+  follower.merge(master);
+  const referenced = sheet.getCell('I5');
+  referenced.addMergeRef();
+  sheet.spliceRows(1, 1, [1]);
+  sheet.spliceColumns(2, 1, [2]);
+  sheet.getRow(5).splice(6, 1, 'between');
+  for (const address of [5, 7, 9]) {
+    assert.throws(() => sheet.getRow(5).splice(address, 1, 'bad'), /linked/i);
+    assert.throws(() => sheet.spliceColumns(address, 1, []), /linked/i);
+  }
+  assert.equal(follower.master, master);
+  assert.equal(follower.value, 'direct');
+  assert.equal(sheet.getCell('F5').value, 'between');
+  assert.throws(() => sheet.spliceRows(5, 1, ['bad']), /linked/i);
+  referenced.releaseMergeRef();
+});
+
+test('equal-size changes before a full-height merge remain sparse and keep edge coordinates', () => {
+  const sheet = new Workbook().addWorksheet();
+  sheet.getCell('C1').value = 'edge';
+  sheet.mergeCells('C1:XFD1048576');
+  sheet.spliceColumns(1, 2, ['one'], ['two']);
+  assert.equal(sheet.findRow(500000), undefined);
+  assert.equal(sheet.getCell('XFD1048576').master.address, 'C1');
+  assert.equal(sheet.getCell('B1').value, 'two');
+  assert.throws(() => sheet.getRow(500000).splice(3, 1, 'bad'), /merge/i);
+});
+
+test('equal column replacement preserves the later column handles and their keys', () => {
+  const sheet = groupedSheet();
+  const later = sheet.getColumn(6);
+  later.key = 'stockKey';
+  later.width = 17;
+  const body = sheet.getCell('F5');
+  sheet.spliceColumns(1, 1, ['first']);
+  assert.equal(sheet.getColumn('stockKey'), later);
+  assert.equal(sheet.getCell('F5'), body);
+  later.width = 22;
+  assert.equal(sheet.getColumn(6).width, 22);
+  checkGroups(sheet);
+});
