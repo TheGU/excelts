@@ -54,6 +54,7 @@ function prototypeNames(obj) {
 }
 
 function reportMembers(collect, referenceObjects = upstream, currentObjects = current) {
+  const sampleCount = Object.keys(referenceObjects).length;
   let scanned = 0;
   let gaps = 0;
   lines.push('| Object | Scanned | Absent on ExcelTS instance |', '| --- | ---: | --- |');
@@ -77,8 +78,8 @@ function reportMembers(collect, referenceObjects = upstream, currentObjects = cu
     'Scanned ' +
       scanned +
       ' names across ' +
-      Object.keys(referenceObjects).length +
-      ' samples. Found ' +
+      sampleCount +
+      (sampleCount === 1 ? ' sample. Found ' : ' samples. Found ') +
       gaps +
       (gaps === 1 ? ' unmatched name' : ' unmatched names') +
       ', counting each object separately.',
@@ -109,6 +110,28 @@ const nestedCurrent = nestedWriterSamples(current);
 reportMembers(prototypeNames, nestedUpstream, nestedCurrent);
 lines.push('### Instance fields', '');
 reportMembers(ownFields, nestedUpstream, nestedCurrent);
+
+// Enabled writers use a different ExcelJS style manager. Count only names
+// this setting adds, so shared transform methods are not counted twice.
+async function styledWriter(lib) {
+  const book = new lib.stream.xlsx.WorkbookWriter({ useStyles: true });
+  book.addWorksheet('Styled').addRow([1]).commit();
+  await book.commit();
+  return { styles: book.styles };
+}
+const enabled = await styledWriter(ExcelJS);
+const implemented = await styledWriter(ExcelTS);
+lines.push(
+  '### Additional names with styles enabled',
+  '',
+  'The default writer uses a reduced style manager. This comparison checks a second completed writer with `useStyles: true`. Only names newly visible in this mode appear here. See [style XML checks](../test/compare-writer-styles-xml.mjs) for the live registry in each mode.',
+  '',
+);
+function members(obj) {
+  return [...new Set([...prototypeNames(obj), ...ownFields(obj)])];
+}
+const shared = new Set(members(nestedUpstream.styles));
+reportMembers((obj) => members(obj).filter((name) => !shared.has(name)), enabled, implemented);
 
 function observed(handle, name) {
   if (!(name in handle)) return 'Absent';

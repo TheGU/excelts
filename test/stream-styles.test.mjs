@@ -139,3 +139,61 @@ test('whole styles capture each committed row and leave streaming reader caches 
   assert.equal(reader.styles.getStyleModel(1).font.size, 12);
   assert.equal(reader.styles.getStyleModel(2).font.size, 14);
 });
+
+test('style XML previews follow row and conditional registrations without sealing the writer', async () => {
+  const writer = new stream.xlsx.WorkbookWriter({ useStyles: true });
+  const styles = writer.styles;
+  const initial = styles.xml;
+  assert.match(initial, /<styleSheet /);
+  assert.equal(initial, styles.toXml());
+  assert.equal(initial, styles.toXml(null));
+  assert.throws(() => {
+    styles.xml = '';
+  }, TypeError);
+  assert.throws(() => styles.toXml({ fonts: ['<broken/>'] }), TypeError);
+  const sheet = writer.addWorksheet('Report');
+  const row = sheet.addRow([1.25]);
+  row.getCell(1).numFmt = '0.000" A&B"';
+  assert.equal(styles.xml, initial);
+  row.commit();
+  const registered = styles.toXml();
+  assert.match(registered, / A&amp;B/);
+  assert.equal(styles.addStyleModel({ numFmt: '0.000" A&B"' }), 1);
+  assert.equal(styles.xml, registered);
+  assert.equal(styles.addDxfStyle({ font: { bold: true } }), 0);
+  const differential = styles.xml;
+  assert.match(differential, /<dxfs count="1">/);
+  sheet.addConditionalFormatting({
+    ref: 'A1',
+    rules: [{ type: 'expression', formulae: ['A1>0'], style: { font: { italic: true } } }],
+  });
+  sheet.commit();
+  await writer.addStyles();
+  const staged = styles.toXml();
+  assert.match(staged, /<dxfs count="2">/);
+  await writer.commit();
+  const xml = strFromU8(unzipSync(writer.stream.read())['xl/styles.xml']);
+  assert.equal(styles.xml, xml);
+  assert.equal(staged, xml);
+  assert.doesNotMatch(initial, / A&amp;B/);
+  assert.doesNotMatch(registered, /<dxfs count="1">/);
+});
+
+test('disabled style previews leave the date ID available and independent across writers', async () => {
+  const a = new stream.xlsx.WorkbookWriter();
+  const b = new stream.xlsx.WorkbookWriter();
+  const before = a.styles.xml;
+  assert.equal(before, b.styles.toXml());
+  assert.match(before, /<cellXfs count="1">/);
+  a.addWorksheet()
+    .addRow([new Date('2024-01-01')])
+    .commit();
+  assert.equal(a.styles.dateStyleId, 1);
+  assert.match(a.styles.toXml(), /<cellXfs count="2">/);
+  assert.equal(b.styles.xml, before);
+  b.addWorksheet().addRow(['text']).commit();
+  await Promise.all([a.commit(), b.commit()]);
+  for (const writer of [a, b]) {
+    assert.equal(writer.styles.xml, strFromU8(unzipSync(writer.stream.read())['xl/styles.xml']));
+  }
+});

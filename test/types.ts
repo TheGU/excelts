@@ -815,6 +815,14 @@ sheet.addConditionalFormatting({
   ref: 'A1',
   rules: [{ type: 'expression', formulae: ['TRUE'] }],
 } as const);
+const styleXml: string = streamWriter.styles.xml;
+const stylePreview: string = streamWriter.styles.toXml();
+const styleDefault: string = streamWriter.styles.toXml(null);
+void [styleXml, stylePreview, styleDefault];
+// @ts-expect-error The writer owns the registry.
+streamWriter.styles.xml = '';
+// @ts-expect-error Caller-supplied style transform models are unsupported.
+streamWriter.styles.toXml({ fonts: [] });
 const styleIndex: number = streamWriter.styles.addStyleModel(
   { numFmt: '0.00' },
   ExcelTS.ValueType.Number,

@@ -291,7 +291,7 @@ track(
 );
 track(
   'Streaming I/O|Streaming XLSX|Streaming XLSX Writer',
-  'compare-writer-examples.mjs compare-memory-events.mjs compare-memory-controls.mjs compare-memory-zero-read.mjs compare-worksheet-chunks.mjs compare-worksheet-controls.mjs compare-worksheet-buffer.mjs compare-worksheet-read.mjs compare-worksheet-pipe.mjs compare-worksheet-encodings.mjs compare-worksheet-indexes.mjs compare-writer-startup.mjs compare-writer-archive.mjs compare-stream-styles.mjs compare-column-defaults.mjs compare-column-capture.mjs compare-writer-collections.mjs compare-writer-fields.mjs compare-sheet-options.mjs compare-string-switching.mjs compare-zip64.mjs compare-zlib.mjs compare-zip-times.mjs consumers/writer.mts',
+  'compare-writer-examples.mjs compare-memory-events.mjs compare-memory-controls.mjs compare-memory-zero-read.mjs compare-worksheet-chunks.mjs compare-worksheet-controls.mjs compare-worksheet-buffer.mjs compare-worksheet-read.mjs compare-worksheet-pipe.mjs compare-worksheet-encodings.mjs compare-worksheet-indexes.mjs compare-writer-startup.mjs compare-writer-archive.mjs compare-stream-styles.mjs compare-column-defaults.mjs compare-column-capture.mjs compare-writer-collections.mjs compare-writer-fields.mjs compare-writer-styles-xml.mjs compare-sheet-options.mjs compare-string-switching.mjs compare-zip64.mjs compare-zlib.mjs compare-zip-times.mjs consumers/writer.mts',
   'Direct row-time output, large ZIP64 files and restricted zlib modes.',
 );
 track(

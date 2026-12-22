@@ -73,11 +73,11 @@ These four handles come from the same completed writer. Shared string and style 
 | Object        | Scanned | Absent on ExcelTS instance                                                                                                                                                                                           |
 | ------------- | ------: | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | sharedStrings |       5 | None                                                                                                                                                                                                                 |
-| styles        |      19 | `init`, `initIndex`, `mergeModel`, `parse`, `parseClose`, `parseOpen`, `parseStream`, `parseText`, `prepare`, `reconcile`, `render`, `reset`, `toXml`, `xml`                                                         |
+| styles        |      19 | `init`, `initIndex`, `mergeModel`, `parse`, `parseClose`, `parseOpen`, `parseStream`, `parseText`, `prepare`, `reconcile`, `render`, `reset`                                                                         |
 | writer.stream |      40 | `push`, `readableBuffer`, `readableFlowing`, `readableHighWaterMark`, `readableLength`, `unshift`, `wrap`                                                                                                            |
 | sheet.stream  |      40 | `destroy`, `destroyed`, `push`, `readableBuffer`, `readableFlowing`, `readableHighWaterMark`, `readableLength`, `setDefaultEncoding`, `unshift`, `wrap`, `writableBuffer`, `writableHighWaterMark`, `writableLength` |
 
-Scanned 104 names across 4 samples. Found 34 unmatched names, counting each object separately.
+Scanned 104 names across 4 samples. Found 32 unmatched names, counting each object separately.
 
 ### Instance fields
 
@@ -89,6 +89,16 @@ Scanned 104 names across 4 samples. Found 34 unmatched names, counting each obje
 | sheet.stream  |       9 | `buffers`, `inPos`, `outPos`, `pipes` |
 
 Scanned 20 names across 4 samples. Found 10 unmatched names, counting each object separately.
+
+### Additional names with styles enabled
+
+The default writer uses a reduced style manager. This comparison checks a second completed writer with `useStyles: true`. Only names newly visible in this mode appear here. See [style XML checks](../test/compare-writer-styles-xml.mjs) for the live registry in each mode.
+
+| Object | Scanned | Absent on ExcelTS instance |
+| ------ | ------: | -------------------------- |
+| styles |       2 | `index`, `weakMap`         |
+
+Scanned 2 names across 1 sample. Found 2 unmatched names, counting each object separately.
 
 ### Inherited stream getters
 

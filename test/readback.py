@@ -246,7 +246,10 @@ with TemporaryDirectory() as directory:
             streamed.properties.tabColor.argb='FF0000FF';
             streamed.properties.outlineLevelCol=2;
             streamed.properties.defaultRowHeight=31;
+            const emptyStylePart=streaming.styles.xml;
+            if(emptyStylePart!==streaming.styles.toXml())throw new Error('Inconsistent style snapshot');
             const numberId=streaming.styles.addStyleModel({numFmt:'0.00'});
+            if(emptyStylePart===streaming.styles.xml)throw new Error('Stale style snapshot');
             if(numberId!==1||streaming.styles.addDxfStyle({font:{italic:true}})!==0)throw new Error('Unexpected style IDs');
             streamed.addConditionalFormatting({ref:'B2:B3001',rules:[{type:'expression',formulae:['B2>100'],style:{font:{bold:true}}}]});
             const countColumn=streamed.getColumn(2);
@@ -314,6 +317,8 @@ with TemporaryDirectory() as directory:
             labels.useSharedStrings=false;
             await labels.stream.write('<row r="3"><c r="A3" t="s"><v>0</v></c><c r="B3" s="'+numberId+'"><v>4.5</v></c></row>');
             await streaming.commit();
+            if(streaming.styles.xml!==streaming.styles.toXml())throw new Error('Final style snapshot mismatch');
+            await writeFile(process.argv[1]+'.styles.xml',streaming.styles.xml);
             const strings=streaming.sharedStrings;
             if(strings.count!==1||strings.totalRefs!==2||strings.values[0]!=='Region')throw new Error('Unexpected labels');
             const refs=streaming.commentRefs;
@@ -321,6 +326,7 @@ with TemporaryDirectory() as directory:
             if(streamed.rId!=='rId4'||labels.rId!=='rId5')throw new Error('Wrong relationship IDs');
             mock.timers.reset();
             import { createWriteStream } from 'node:fs';
+            import { writeFile } from 'node:fs/promises';
             import { finished } from 'node:stream/promises';
             import { writeRows } from './test/writer-examples.mjs';
             const buffered = new stream.xlsx.WorkbookWriter({useStyles:true,useSharedStrings:true});
@@ -1932,6 +1938,7 @@ with TemporaryDirectory() as directory:
     assert Path(str(target) + ".archive.xlsx").read_bytes() == Path(str(target) + ".stream.xlsx").read_bytes()
     with ZipFile(str(target) + ".stream.xlsx") as archive:
         assert Path(str(target) + ".sheet.xml").read_bytes() == archive.read("xl/worksheets/sheet1.xml")
+        assert Path(str(target) + ".styles.xml").read_bytes() == archive.read("xl/styles.xml")
         assert archive.comment == "Report 梅".encode()
         assert {part.date_time for part in archive.infolist()} == {(2024, 7, 13, 12, 34, 56)}
         assert archive.testzip() is None

@@ -75,6 +75,14 @@ export class Styles {
     const models = (this.#models ??= [defaultStyle]);
     const differentials = (this.#dxfModels ??= []);
     return Object.freeze({
+      /** XML for the formats registered so far. Reading it does not finalize the writer. */
+      get xml(): string {
+        return table.toXml();
+      },
+      toXml(model?: null): string {
+        if (model != null) throw new TypeError('External style transform models are unsupported');
+        return table.toXml();
+      },
       addStyleModel(model: CellStyle, type?: ValueType) {
         const style = copyStyle(model);
         beforeAdd();
