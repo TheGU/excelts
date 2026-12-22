@@ -121,7 +121,7 @@ const barColors = {
   negativeBorderColor: { indexed: 4 },
   axisColor: { argb: 'FF999999' },
 };
-test('extended bar colors are independent snapshots and survive a workbook edit', async () => {
+test('extended bar colors remain live through assignment, import and export', async () => {
   const book = new Workbook(),
     sheet = book.addWorksheet();
   const palette = structuredClone(barColors);
@@ -129,13 +129,15 @@ test('extended bar colors are independent snapshots and survive a workbook edit'
     ref: 'A1:A4',
     rules: [{ ...bar, ...palette, negativeBarColorSameAsPositive: false }, bar],
   });
+  const snapshot = sheet.model;
   palette.borderColor.argb = 'FF123456';
   palette.negativeFillColor.tint = 1;
+  assert.deepEqual(snapshot.conditionalFormattings[0].rules[0].borderColor, barColors.borderColor);
   function verify(target) {
     const [first, second] = target.conditionalFormattings[0].rules;
-    for (const [key, value] of Object.entries(barColors)) {
+    for (const [key, value] of Object.entries(palette)) {
       assert.deepEqual(first[key], value, key);
-      assert.ok(Object.isFrozen(first[key]));
+      assert.ok(!Object.isFrozen(first[key]));
     }
     assert.equal(first.negativeBarColorSameAsPositive, false);
     assert.equal(first.negativeBarBorderColorSameAsPositive, false);
@@ -145,7 +147,9 @@ test('extended bar colors are independent snapshots and survive a workbook edit'
   verify(sheet);
   const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
   verify(copy.getWorksheet());
-  copy.getWorksheet().getCell('C1').value = 2;
+  copy.getWorksheet().conditionalFormattings[0].rules[0].axisColor.argb = 'FF888888';
+  assert.equal(palette.axisColor.argb, barColors.axisColor.argb);
+  palette.axisColor.argb = 'FF888888';
   const edited = await new Workbook().xlsx.load(await copy.xlsx.writeBuffer());
   verify(edited.getWorksheet());
   assert.deepEqual(edited.getWorksheet().conditionalFormattings[0].rules[1].borderColor, bar.color);
@@ -194,23 +198,28 @@ test('custom icons retain family, explicit index and hidden positions without mu
     sheet = book.addWorksheet();
   const icons = structuredClone(mappings);
   sheet.addConditionalFormatting({ ref: 'A1:A3', rules: [{ ...arrows, icons }] });
-  const expected = [mappings[0], { iconSet: 'NoIcons', iconId: 1 }, mappings[2]];
+  const expected = [
+    { iconSet: '3Arrows', iconId: 0 },
+    { iconSet: 'NoIcons', iconId: 1 },
+    mappings[2],
+  ];
   assert.deepEqual(icons, mappings);
   icons[0].iconId = 0;
   function verify(target) {
     const [rule] = target.conditionalFormattings[0].rules;
     assert.equal(rule.custom, true);
     assert.deepEqual(rule.icons, expected);
-    assert.ok(Object.isFrozen(rule.icons) && rule.icons.every(Object.isFrozen));
+    assert.ok(!Object.isFrozen(rule.icons) && !Object.isFrozen(rule.icons[0]));
     assert.equal(rule.reverse, true);
     assert.equal(rule.showValue, false);
   }
-  verify(sheet);
+  assert.equal(sheet.conditionalFormattings[0].rules[0].icons, icons);
   const bytes = await book.xlsx.writeBuffer();
+  assert.equal(icons[1].iconId, undefined);
   const xml = strFromU8(unzipSync(bytes)['xl/worksheets/sheet1.xml']);
   assert.ok(
     xml.includes(
-      '<x14:cfIcon iconSet="3Arrows" iconId="2"/><x14:cfIcon iconSet="NoIcons" iconId="1"/><x14:cfIcon iconSet="5Boxes" iconId="4"/>',
+      '<x14:cfIcon iconSet="3Arrows" iconId="0"/><x14:cfIcon iconSet="NoIcons" iconId="1"/><x14:cfIcon iconSet="5Boxes" iconId="4"/>',
     ),
   );
   verify((await new Workbook().xlsx.load(bytes)).getWorksheet());
@@ -331,4 +340,25 @@ test('empty data bar links cannot hide malformed or unresolved extensions', asyn
     await assert.rejects(book.xlsx.load(bytes(xml)), { code: 'DATA' });
     assert.equal(book.getWorksheet(), original);
   }
+});
+
+test('late visual rule edits revalidate thresholds, icons and colors before capture', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  const rules = structuredClone([scale, { ...arrows, icons: mappings }, bar]);
+  sheet.addConditionalFormatting({ ref: 'C1:C9', rules });
+  for (const [entry, key, invalid] of [
+    [rules[0].cfvo[1], 'value', 101],
+    [rules[1].icons[0], 'iconId', 7],
+    [rules[2].color, 'argb', 'not a color'],
+  ]) {
+    const before = entry[key];
+    entry[key] = invalid;
+    await assert.rejects(book.xlsx.writeBuffer(), RangeError);
+    assert.throws(() => book.model, RangeError);
+    entry[key] = before;
+  }
+  rules[0].cfvo[1].value = 75;
+  const saved = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.equal(saved.getWorksheet().conditionalFormattings[0].rules[0].cfvo[1].value, 75);
 });

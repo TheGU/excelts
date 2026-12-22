@@ -123,8 +123,7 @@ class SheetRows implements StagedRows {
       for (const region of sheet.mergedRanges)
         this.#extent.expand(region.top, region.left, region.bottom, region.right);
       this.#groups.clear();
-      sheet.commitConditionalFormatting();
-      this.conditionalFormattings = sheet.conditionalFormattings;
+      this.conditionalFormattings = sheet.commitConditionalFormatting();
       sheet.closeRows();
       this.#closed = true;
       this.#progress.committed = true;

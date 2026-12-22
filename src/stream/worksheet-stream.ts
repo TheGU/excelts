@@ -150,8 +150,11 @@ export class WorksheetWriter extends Worksheet {
       throw new TypeError('Invalid worksheet useSharedStrings option');
     this.#useSharedStrings = value;
   }
-  get conditionalFormatting() {
-    return this.liveConditionalFormattings;
+  get conditionalFormatting(): Worksheet['conditionalFormattings'] {
+    return this.conditionalFormattings;
+  }
+  set conditionalFormatting(groups: Worksheet['conditionalFormattings']) {
+    this.conditionalFormattings = groups;
   }
   get rId() {
     return this.#progress?.rId;

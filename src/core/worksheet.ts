@@ -1,4 +1,4 @@
-import { StyleValidation } from './field-editor.js';
+import { StyleValidation, type Editable } from './field-editor.js';
 import { readOnlyView } from './collection-view.js';
 import { copyColor } from './style.js';
 import { adapt } from '../promise.js';
@@ -19,7 +19,7 @@ import {
   type SheetProtection,
 } from './protection.js';
 import {
-  automaticPriority,
+  captureConditionalFormatting,
   conditionalGroup,
   type ConditionalFormattingOptions,
 } from './conditional-formatting.js';
@@ -213,37 +213,28 @@ export class Worksheet {
     this.#protection = value;
   }
 
-  #conditional: ConditionalFormattingOptions[] = [];
-  #conditionalView: readonly ConditionalFormattingOptions[] | undefined;
-  /** @internal */
-  protected get liveConditionalFormattings(): readonly ConditionalFormattingOptions[] {
-    return (this.#conditionalView ??= readOnlyView(this.#conditional));
+  #conditional: Editable<ConditionalFormattingOptions>[] = [];
+  get conditionalFormattings(): Editable<ConditionalFormattingOptions>[] {
+    return this.#conditional;
   }
-  /** @internal Streaming sheets expose assigned priorities once committed. */
-  commitConditionalFormatting(): void {
-    const next = automaticPriority(this.#conditional);
-    for (const [index, group] of this.#conditional.entries()) {
-      if (group.rules.every((rule) => rule.priority !== undefined)) continue;
-      const rules = group.rules.map((rule) =>
-        rule.priority === undefined ? Object.freeze({ ...rule, priority: next() }) : rule,
-      );
-      this.#conditional[index] = Object.freeze({ ref: group.ref, rules: Object.freeze(rules) });
-    }
+  set conditionalFormattings(groups: readonly ConditionalFormattingOptions[]) {
+    if (!Array.isArray(groups)) throw new TypeError('Expected conditional formatting groups');
+    for (const group of groups) conditionalGroup(group);
+    this.#conditional = groups as Editable<ConditionalFormattingOptions>[];
   }
-  get conditionalFormattings(): readonly ConditionalFormattingOptions[] {
-    return this.#conditional.slice();
+  /** @internal Capture the document footer or committed streaming sheet. */
+  commitConditionalFormatting() {
+    return captureConditionalFormatting(this.#conditional);
   }
   addConditionalFormatting(options: ConditionalFormattingOptions): void {
-    this.#conditional.push(conditionalGroup(options));
+    conditionalGroup(options);
+    this.#conditional.push(options as Editable<ConditionalFormattingOptions>);
   }
   removeConditionalFormatting(
-    filter?: number | ((group: ConditionalFormattingOptions, index: number) => boolean),
+    filter?: number | ((group: Editable<ConditionalFormattingOptions>, index: number) => boolean),
   ): void {
     if (typeof filter === 'number') this.#conditional.splice(filter, 1);
-    else {
-      this.#conditional = typeof filter === 'function' ? this.#conditional.filter(filter) : [];
-      this.#conditionalView = undefined;
-    }
+    else this.#conditional = typeof filter === 'function' ? this.#conditional.filter(filter) : [];
   }
   #validations = new DataValidations();
   #properties: WorksheetProperties;

@@ -8,7 +8,7 @@ import type { TableProperties } from './table.js';
 import type { ColumnDefinition } from './column.js';
 import { type RowModel, styleModel } from './cell-model.js';
 import type { DataValidation } from './validation.js';
-import type { ConditionalFormattingOptions } from './conditional-formatting.js';
+import { conditionalGroup } from './conditional-formatting.js';
 import { protectionSettings, type SheetProtection } from './protection.js';
 import { checkColumn, checkRow, parseAddress } from './address.js';
 import { ValueType } from './enums.js';
@@ -47,7 +47,7 @@ export interface WorksheetModel {
   cols?: ColumnModel[];
   tables: TableProperties[];
   dataValidations: Record<string, DataValidation>;
-  conditionalFormattings: ConditionalFormattingOptions[];
+  conditionalFormattings: Worksheet['conditionalFormattings'];
   sheetProtection: SheetProtection | null;
 }
 
@@ -92,6 +92,7 @@ export function worksheetModel(sheet: Worksheet): WorksheetModel {
   });
   // Keep implicit pane origins implicit across an in-memory model transfer.
   normalizeViews(snapshot.views);
+  for (const group of snapshot.conditionalFormattings) conditionalGroup(group);
   return {
     ...snapshot,
     mergeCells: snapshot.merges,

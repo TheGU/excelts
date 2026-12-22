@@ -576,8 +576,17 @@ const streamRules: readonly ExcelTS.ConditionalFormattingOptions[] =
 void [emittedId, streamRules];
 // @ts-expect-error Relationships are assigned by the package writer.
 streamSheet.rId = 'manual';
-// @ts-expect-error Use addConditionalFormatting to register a validated group.
-streamSheet.conditionalFormatting.push({ ref: 'A1', rules: [] });
+streamSheet.conditionalFormatting.push({
+  ref: 'A1',
+  rules: [{ type: 'expression', formulae: ['TRUE'] }],
+});
+streamSheet.conditionalFormatting[0]!.rules[0]!.priority = 7;
+sheet.conditionalFormattings = [conditional];
+sheet.conditionalFormattings[0]!.ref = 'C1:C5';
+sheet.addConditionalFormatting({
+  ref: 'A1',
+  rules: [{ type: 'expression', formulae: ['TRUE'] }],
+} as const);
 const styleIndex: number = streamWriter.styles.addStyleModel(
   { numFmt: '0.00' },
   ExcelTS.ValueType.Number,

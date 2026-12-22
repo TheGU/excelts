@@ -88,7 +88,9 @@ Worksheet dimensions return a fresh editable snapshot. Decoding or expanding tha
 
 ## Streaming output
 
-Sheet commit assigns missing conditional priorities using the same allocator as the document writer and stages the resulting immutable groups with the row spool. The XLSX codec allocates worksheet relationship IDs once, based on the parts actually being emitted. The writer publishes those IDs at workbook relationship staging or finalization, so staging an unrelated part does not expose them early.
+Document export and streaming sheet commit validate live conditional formatting before assigning missing priorities. Each capture takes one immutable copy per rule and per shared style so a repeated rule consumes one priority. Discard the lookup after capture so the next export sees new edits. On import the XLSX reader creates one editable style per referenced differential format ID across the workbook. Separate loads have independent lookups.
+
+Sheet commit stages the captured groups with the row spool. The XLSX codec allocates worksheet relationship IDs once, based on the parts actually being emitted. The writer publishes those IDs at workbook relationship staging or finalization, so staging an unrelated part does not expose them early.
 
 The [Node writer](STREAMING.md) shares worksheet XML, cell typing and package relationships with document export. Separate per-sheet spools bound pending row data while allowing interleaved synchronous producers. This trades temporary disk space and synchronous local writes for lower peak memory. The archive stage awaits writable drain and streams each staged file through fflate. Version 0.8.4 omits the local data descriptor flag from the streamed central directory. Validate that generated layout and set the flag there. The encoder converts its timestamps through local Date fields. A UTC clock label inside a local daylight saving gap would shift during that conversion. Write the packed time into each generated file header and its directory record directly, retaining one number per entry. Keep strict ZIP checks for external inputs. Recheck the workaround on dependency upgrades.
 

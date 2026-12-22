@@ -1,3 +1,4 @@
+import type { CapturedFormatting } from '../core/conditional-formatting.js';
 import { officeTheme } from './office-theme.js';
 import { themeContentType } from './theme.js';
 import type { writeSettings } from './write-options.js';
@@ -8,7 +9,6 @@ import { tableXml } from './table.js';
 import { namesXml } from './names.js';
 import { strToU8, zipSync } from 'fflate';
 import type { Workbook } from '../workbook.js';
-import type { Worksheet } from '../core/worksheet.js';
 import { coreXml, appXml, documentAuthors } from './metadata.js';
 import { bookViewsXml, calcXml } from './workbook-views.js';
 import { SharedStrings } from './shared-strings.js';
@@ -119,7 +119,7 @@ function workbookParts(
 
 export interface StagedRows {
   relationshipId?: string;
-  conditionalFormattings: Worksheet['conditionalFormattings'];
+  conditionalFormattings: readonly CapturedFormatting[];
   context: ExportContext;
   notes: NoteCell[];
   dimension: string;

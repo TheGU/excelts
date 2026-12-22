@@ -956,18 +956,25 @@ test('streaming conditional formatting exposes validated groups and priorities a
     view.map((g) => g.ref),
     ['A1:A3', 'C3'],
   );
-  assert.throws(() => view.push({ ref: 'invalid', rules: [] }), TypeError);
+  view.push({ ref: 'D1', rules: [rule()] });
+  assert.equal(sheet.conditionalFormatting.at(-1).ref, 'D1');
+  view.pop();
   assert.equal(view[0].rules[0].priority, undefined);
   sheet.addRow([1]).commit();
   sheet.commit();
   const priorities = (groups) => groups.flatMap((group) => group.rules.map((r) => r.priority));
   assert.deepEqual(priorities(view), [2, 2147483647, 1, 3]);
+  view[0].ref = 'Z9';
+  view[0].rules[0].formulae[0] = 'FALSE';
   sheet.removeConditionalFormatting();
   assert.deepEqual(sheet.conditionalFormatting, []);
   sheet.addConditionalFormatting({ ref: 'D4', rules: [rule()] });
   await writer.commit();
   const copy = await new Workbook().xlsx.load(writer.stream.read());
-  assert.deepEqual(priorities(copy.getWorksheet().conditionalFormattings), priorities(view));
+  const saved = copy.getWorksheet().conditionalFormattings;
+  assert.deepEqual(priorities(saved), priorities(view));
+  assert.equal(saved[0].ref, 'A1:A3');
+  assert.deepEqual(saved[0].rules[0].formulae, ['A1>0']);
 });
 
 test('shared string lookups stay live and count repeated references across committed rows', async () => {
@@ -1346,4 +1353,16 @@ test('a streaming commit rejects an edited image with reversed corners', async (
   sheet.addImage(image, 'A1:B2');
   sheet.getImages()[0].range.br.row = 0;
   await assert.rejects(writer.commit(), /rectangle/);
+});
+
+test('streaming rejects an invalid late conditional edit before closing the sheet', async () => {
+  const writer = Writer({ useStyles: true });
+  const sheet = writer.addWorksheet('Invalid');
+  const groups = [{ ref: 'A1', rules: [{ type: 'expression', formulae: ['TRUE'] }] }];
+  sheet.conditionalFormatting = groups;
+  assert.equal(sheet.conditionalFormatting, groups);
+  groups[0].rules[0].formulae.length = 0;
+  assert.throws(() => sheet.commit(), /formula count/);
+  assert.equal(sheet.committed, false);
+  await assert.rejects(writer.commit(), /formula count/);
 });

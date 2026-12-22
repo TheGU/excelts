@@ -521,6 +521,9 @@ with TemporaryDirectory() as directory:
               {type:'timePeriod',timePeriod:'today'},
               {type:'top10',rank:3,bottom:true}
             ]});
+            const editedRule = grid.conditionalFormattings[0].rules[0];
+            editedRule.formulae[1] = 12;
+            editedRule.style.font.italic = true;
             const visuals=new Workbook();
             visuals.addWorksheet().addConditionalFormatting({ref:'B2:B9',rules:[
               {type:'colorScale',cfvo:[{type:'min'},{type:'max'}],color:[{argb:'FF000000'},{argb:'FFFFFFFF'}]},
@@ -952,7 +955,7 @@ with TemporaryDirectory() as directory:
     roundtrip = load_workbook(outgoing)
     assert b"EA0234" in roundtrip.loaded_theme
     rules = roundtrip["Grid"].conditional_formatting["B2:C5"]
-    assert rules[0].formula == ["1", "9"] and rules[0].dxf.font.bold
+    assert rules[0].formula == ["1", "12"] and rules[0].dxf.font.bold and rules[0].dxf.font.italic
     assert rules[0].dxf.fill.bgColor.rgb == "FFEEEEDD"
     assert rules[1].formula == ["FLOOR(B2,1)=TODAY()"]
     assert rules[2].bottom and rules[2].rank == 3

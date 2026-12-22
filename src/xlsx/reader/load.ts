@@ -1,3 +1,4 @@
+import { conditionalReader } from '../conditional-formatting.js';
 import { readDifferentials } from '../differential.js';
 import { DefinedNames } from '../../core/defined-names.js';
 import { readNames } from '../names.js';
@@ -53,7 +54,7 @@ function readModel(pkg: Package, budget: Budget, owner: Workbook) {
   // One lazy view per style index in this document. Independent loads
   // and the streaming reader's immutable cache never share these handles.
   const styles = styleRoot ? documentStyles(styleRoot) : [];
-  const differentials = styleRoot ? readDifferentials(styleRoot) : [];
+  const readConditionals = conditionalReader(styleRoot ? readDifferentials(styleRoot) : []);
   const strings: SharedString[] = [];
   const stringPath = single(rels, 'sharedStrings');
   if (stringPath) {
@@ -80,7 +81,7 @@ function readModel(pkg: Package, budget: Budget, owner: Workbook) {
       budget,
       date1904,
       styles,
-      differentials,
+      readConditionals,
       strings,
       tableNames,
       tableIds,

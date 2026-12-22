@@ -6,7 +6,7 @@ import { readNotes } from '../notes.js';
 import { readTable } from '../table.js';
 import { readProtection } from '../protection.js';
 import { x14 } from '../visual-rules.js';
-import { readConditionals } from '../conditional-formatting.js';
+import type { conditionalReader } from '../conditional-formatting.js';
 import { readColor } from '../color.js';
 import { Range } from '../../core/range.js';
 import { readValidations } from '../validation.js';
@@ -38,7 +38,7 @@ interface Context extends RowContext {
   tableNames: Set<string>;
   tableIds: Set<number>;
   imageIds: ReadonlyMap<string, number>;
-  differentials: readonly CellStyle[];
+  readConditionals: ReturnType<typeof conditionalReader>;
 }
 
 export function index(s: string | undefined): number {
@@ -250,8 +250,8 @@ export function readSheet(pkg: Package, path: string, sheet: Worksheet, context:
     if (seen.has(section.name)) invalid();
     seen.add(section.name);
   }
-  for (const group of readConditionals(root, context.differentials, budget))
-    sheet.addConditionalFormatting(group);
+  for (const group of context.readConditionals(root, budget))
+    sheet.conditionalFormattings.push(group);
   const data = child(root, 'sheetData');
   if (!data || data.children.length) invalid();
   readProperties(root, sheet);

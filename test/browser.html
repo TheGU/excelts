@@ -143,6 +143,7 @@
         },
       ],
     });
+    sheet.conditionalFormattings[0].rules[0].axisColor.tint = 0.5;
     sheet.addTable({
       name: 'Items',
       ref: 'E1',
@@ -308,7 +309,7 @@
     if (loaded.getCell('B2').alignment.textRotation !== -45) throw new Error('Style');
     const [bar, icons] = loaded.conditionalFormattings[0].rules;
     if (icons.icons[2].iconId !== 4) throw new Error('Custom icons');
-    if (bar.gradient !== false || bar.axisColor.theme !== 3 || bar.axisColor.tint !== 0.25)
+    if (bar.gradient !== false || bar.axisColor.theme !== 3 || bar.axisColor.tint !== 0.5)
       throw new Error('Bars');
     if (!loaded.sheetProtection.sort || loaded.sheetProtection.spinCount !== 5)
       throw new Error('Protection');

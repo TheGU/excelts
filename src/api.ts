@@ -1,3 +1,5 @@
+import type * as Condition from './core/conditional-formatting.js';
+import type * as Visual from './core/visual-rules.js';
 import type * as StyleRecord from './core/style.js';
 import type { Editable } from './core/field-editor.js';
 
@@ -91,16 +93,25 @@ export type {
 
 export type { Address } from './core/address.js';
 
-export type * from './core/conditional-formatting.js';
-
 export type {
-  ColorScaleRuleType,
-  IconSetRuleType,
-  DataBarRuleType,
-  Cvfo,
-  CfvoTypes,
-  IconSetTypes,
-} from './core/visual-rules.js';
+  CellIsOperators,
+  ContainsTextOperators,
+  TimePeriodTypes,
+} from './core/conditional-formatting.js';
+export type { CfvoTypes, IconSetTypes } from './core/visual-rules.js';
+export type ConditionalFormattingBaseRule = Editable<Condition.ConditionalFormattingBaseRule>;
+export type ExpressionRuleType = Editable<Condition.ExpressionRuleType>;
+export type CellIsRuleType = Editable<Condition.CellIsRuleType>;
+export type Top10RuleType = Editable<Condition.Top10RuleType>;
+export type AboveAverageRuleType = Editable<Condition.AboveAverageRuleType>;
+export type ContainsTextRuleType = Editable<Condition.ContainsTextRuleType>;
+export type TimePeriodRuleType = Editable<Condition.TimePeriodRuleType>;
+export type ConditionalFormattingRule = Editable<Condition.ConditionalFormattingRule>;
+export type ConditionalFormattingOptions = Editable<Condition.ConditionalFormattingOptions>;
+export type ColorScaleRuleType = Editable<Visual.ColorScaleRuleType>;
+export type IconSetRuleType = Editable<Visual.IconSetRuleType>;
+export type DataBarRuleType = Editable<Visual.DataBarRuleType>;
+export type Cvfo = Editable<Visual.Cvfo>;
 
 export type { WorksheetProtection, SheetProtection } from './core/protection.js';
 

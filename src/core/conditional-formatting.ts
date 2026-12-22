@@ -85,7 +85,12 @@ export interface ConditionalFormattingOptions {
   readonly rules: readonly ConditionalFormattingRule[];
 }
 
-function checkedRule(rule: ConditionalFormattingRule): ConditionalFormattingRule {
+function checkedRule(
+  source: ConditionalFormattingRule,
+  snapshotStyle = copyStyle,
+): ConditionalFormattingRule {
+  // Read each live option once so the values checked are the ones serialized.
+  const rule = { ...source };
   const { priority, style, stopIfTrue } = rule;
   if (
     priority !== undefined &&
@@ -96,7 +101,7 @@ function checkedRule(rule: ConditionalFormattingRule): ConditionalFormattingRule
     throw new TypeError('Invalid stop flag');
   const common = {
     ...(priority !== undefined && { priority }),
-    ...(style && { style: copyStyle(style) }),
+    ...(style && { style: snapshotStyle(style) }),
     ...(stopIfTrue !== undefined && { stopIfTrue }),
   };
   const formulas = (count: number) => {
@@ -172,10 +177,10 @@ function checkedRule(rule: ConditionalFormattingRule): ConditionalFormattingRule
   }
 }
 
-export function conditionalGroup({
-  ref,
-  rules,
-}: ConditionalFormattingOptions): ConditionalFormattingOptions {
+function checkedGroup(
+  { ref, rules }: ConditionalFormattingOptions,
+  capture: (rule: ConditionalFormattingRule) => ConditionalFormattingRule,
+): ConditionalFormattingOptions {
   checkText(ref);
   const ranges = ref
     .trim()
@@ -183,28 +188,70 @@ export function conditionalGroup({
     .map((item) => Range.parse(item).shortRange);
   if (!Array.isArray(rules) || !rules.length)
     throw new RangeError('Conditional formatting requires rules');
-  return Object.freeze({
-    ref: ranges.join(' '),
-    rules: Object.freeze(Array.from(rules, (rule) => Object.freeze(checkedRule(rule)))),
-  });
+  return Object.freeze({ ref: ranges.join(' '), rules: Object.freeze(Array.from(rules, capture)) });
 }
 
-export function automaticPriority(groups: readonly ConditionalFormattingOptions[]) {
+export function conditionalGroup(
+  input: ConditionalFormattingOptions,
+): ConditionalFormattingOptions {
+  return checkedGroup(input, (rule) => Object.freeze(checkedRule(rule)));
+}
+
+export interface CapturedFormatting {
+  readonly ref: string;
+  readonly rules: readonly (ConditionalFormattingRule & { readonly priority: number })[];
+}
+
+// Capture every group before exposing priorities. The same caller-owned rule
+// can occur in several groups and must receive just one generated priority.
+export function captureConditionalFormatting(groups: readonly ConditionalFormattingOptions[]) {
+  const captured = new Map<
+    ConditionalFormattingRule,
+    ConditionalFormattingRule & { priority?: number }
+  >();
+  const styles = new Map<Style, Style>();
+  function snapshotStyle(style: Style) {
+    const previous = styles.get(style);
+    if (previous) return previous;
+    const snapshot = copyStyle(style);
+    styles.set(style, snapshot);
+    return snapshot;
+  }
+  function capture(source: ConditionalFormattingRule) {
+    const previous = captured.get(source);
+    if (previous) return previous;
+    const rule = checkedRule(source, snapshotStyle);
+    captured.set(source, rule);
+    return rule;
+  }
+  const snapshot = Array.from(groups, (group) => checkedGroup(group, capture));
+  const next = automaticPriority(captured);
+  for (const [source, rule] of captured) {
+    if (rule.priority === undefined) {
+      rule.priority = next();
+      // Inputs may be frozen. They can still be written to the file.
+      Reflect.set(source, 'priority', rule.priority);
+    }
+    Object.freeze(rule);
+  }
+  return Object.freeze(snapshot) as readonly CapturedFormatting[];
+}
+
+function automaticPriority(
+  captured: ReadonlyMap<ConditionalFormattingRule, ConditionalFormattingRule>,
+) {
   let next = 1;
   let missing = 0;
-  for (const { rules } of groups) {
-    for (const { priority } of rules) {
-      if (priority === undefined) missing++;
-      else next = Math.max(next, priority + 1);
-    }
+  for (const { priority } of captured.values()) {
+    if (priority === undefined) missing++;
+    else next = Math.max(next, priority + 1);
   }
   if (next + missing - 1 <= MAX_RULE_PRIORITY) return () => next++;
 
   // When explicit priorities reach the XML limit, use the available gaps in
   // sheet order. Keep every explicit value and the ordering of implicit rules.
   const used = new Set<number>();
-  for (const { rules } of groups)
-    for (const { priority } of rules) if (priority !== undefined) used.add(priority);
+  for (const { priority } of captured.values()) if (priority !== undefined) used.add(priority);
   next = 1;
   return () => {
     while (used.has(next)) next++;

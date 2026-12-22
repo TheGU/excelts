@@ -1,6 +1,7 @@
 import { VisualWriter, VisualReader } from './visual-rules.js';
 import {
-  automaticPriority,
+  conditionalGroup,
+  type CapturedFormatting,
   textConditions,
   type ConditionalFormattingOptions,
   type ConditionalFormattingRule,
@@ -8,6 +9,7 @@ import {
   type TimePeriodTypes,
   type CellIsOperators,
 } from '../core/conditional-formatting.js';
+import type { Editable, EditableStyle } from '../core/field-editor.js';
 import type { CellStyle } from '../core/style.js';
 import { Range } from '../core/range.js';
 import { timeFormula } from './time-period.js';
@@ -76,17 +78,16 @@ function ruleXml(
 }
 
 export function conditionalXml(
-  groups: readonly ConditionalFormattingOptions[],
+  groups: readonly CapturedFormatting[],
   styles: Styles,
   sheetId: number,
 ): { standard: string; extensions: string } {
   const visual = new VisualWriter(sheetId);
-  const nextPriority = automaticPriority(groups);
   const standard = groups
     .map(({ ref, rules }) => {
       const anchor = Range.parse(ref.split(' ')[0]!).tl;
       const body = rules
-        .map((rule) => ruleXml(rule, anchor, rule.priority ?? nextPriority(), styles, visual, ref))
+        .map((rule) => ruleXml(rule, anchor, rule.priority, styles, visual, ref))
         .join('');
       return body ? `<conditionalFormatting sqref="${ref}">${body}</conditionalFormatting>` : '';
     })
@@ -165,7 +166,30 @@ function readRule(
   }
 }
 
-export function readConditionals(
+// A dxfId references one parsed style object across all worksheets. Create
+// its editable copy on first use and discard the lookup after this load.
+export function conditionalReader(styles: readonly CellStyle[]) {
+  const edits = new Map<CellStyle, EditableStyle>();
+  function editableRule({ style, ...fields }: ConditionalFormattingRule) {
+    const rule = structuredClone(fields) as Editable<ConditionalFormattingRule>;
+    if (style) {
+      let live = edits.get(style);
+      if (!live) {
+        live = structuredClone(style) as EditableStyle;
+        edits.set(style, live);
+      }
+      rule.style = live;
+    }
+    return rule;
+  }
+  return (root: XmlNode, budget: Budget) =>
+    readConditionals(root, styles, budget).map((group) => {
+      const { ref, rules } = conditionalGroup(group);
+      return { ref, rules: rules.map(editableRule) };
+    });
+}
+
+function readConditionals(
   root: XmlNode,
   styles: readonly CellStyle[],
   budget: Budget,

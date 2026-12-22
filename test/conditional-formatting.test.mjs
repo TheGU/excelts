@@ -139,7 +139,148 @@ test('automatic priorities stay in range and skip explicit numbers at the XLSX c
       copy.conditionalFormattings.flatMap((group) => group.rules.map((r) => r.priority)),
       priorities,
     );
-    assert.equal(sheet.conditionalFormattings[0].rules[1].priority, undefined);
-    assert.equal(sheet.conditionalFormattings[1].rules[0].priority, undefined);
+    assert.equal(sheet.conditionalFormattings[0].rules[1].priority, expected[0]);
+    assert.equal(sheet.conditionalFormattings[1].rules[0].priority, expected[1]);
   }
+});
+
+test('conditional edits remain live and validated snapshots stay independent', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  const rule = { type: 'expression', formulae: ['A1>1'], style: { font: { bold: true } } };
+  const group = { ref: 'A1', rules: [rule] };
+  const list = sheet.conditionalFormattings;
+  sheet.addConditionalFormatting(group);
+  assert.equal(sheet.conditionalFormattings, list);
+  assert.equal(list[0], group);
+  const model = sheet.model;
+  assert.equal(rule.priority, undefined);
+  group.ref = 'A1:A3';
+  rule.formulae[0] = 'A1>2';
+  rule.style.font.italic = true;
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.equal(rule.priority, 1);
+  const loaded = copy.getWorksheet().conditionalFormattings[0];
+  assert.equal(loaded.ref, group.ref);
+  assert.deepEqual(loaded.rules[0].formulae, rule.formulae);
+  assert.deepEqual(loaded.rules[0].style.font, rule.style.font);
+  assert.equal(loaded.rules[0].priority, rule.priority);
+  loaded.rules[0].style.font.bold = false;
+  loaded.rules[0].formulae[0] = 'A1>3';
+  const again = await new Workbook().xlsx.load(await copy.xlsx.writeBuffer());
+  const final = again.getWorksheet().conditionalFormattings[0].rules[0];
+  assert.deepEqual(final.formulae, ['A1>3']);
+  // Both writers omit false font flags from differential formats.
+  assert.equal(final.style.font.bold, undefined);
+  assert.equal(final.style.font.italic, true);
+  assert.equal(model.conditionalFormattings[0].ref, 'A1');
+  assert.equal(model.conditionalFormattings[0].rules[0].priority, undefined);
+  sheet.model = model;
+  model.conditionalFormattings[0].rules[0].formulae[0] = 'FALSE';
+  assert.deepEqual(sheet.conditionalFormattings[0].rules[0].formulae, ['A1>1']);
+});
+
+test('invalid live rules block model capture and export before publishing any priorities', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  const first = { type: 'expression', formulae: ['TRUE'] };
+  const groups = [{ ref: 'A1', rules: [first] }];
+  sheet.conditionalFormattings = groups;
+  assert.equal(sheet.conditionalFormattings, groups);
+  assert.throws(() => {
+    sheet.conditionalFormattings = [{ ref: 'A1', rules: [] }];
+  });
+  assert.equal(sheet.conditionalFormattings, groups);
+  for (const invalid of [
+    { ref: 'bad', rules: [first] },
+    { ref: 'B1', rules: [] },
+    { ref: 'B1', rules: [{ type: 'expression', formulae: [] }] },
+    { ref: 'B1', rules: [{ ...first, style: { font: { size: -1 } } }] },
+    { ref: 'B1', rules: [{ ...first, priority: 0 }] },
+  ]) {
+    groups.push(invalid);
+    assert.throws(() => sheet.model);
+    await assert.rejects(book.xlsx.writeBuffer());
+    assert.equal(first.priority, undefined);
+    groups.pop();
+  }
+  const other = { type: 'expression', formulae: ['FALSE'] };
+  groups.push({ ref: 'C1', rules: [first, other] });
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.deepEqual(
+    copy.getWorksheet().conditionalFormattings.flatMap((g) => g.rules.map((r) => r.priority)),
+    [1, 1, 2],
+  );
+  assert.equal(other.priority, 2);
+});
+
+test('frozen conditional inputs serialize without requiring writes to the caller', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  const rule = Object.freeze({ type: 'expression', formulae: Object.freeze(['TRUE']) });
+  sheet.addConditionalFormatting(Object.freeze({ ref: 'C1', rules: Object.freeze([rule]) }));
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.equal(copy.getWorksheet().conditionalFormattings[0].rules[0].priority, 1);
+  assert.equal(rule.priority, undefined);
+});
+
+test('a repeated rule uses one slot at the priority ceiling and reads its formula once', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  let reads = 0;
+  const shared = {
+    type: 'expression',
+    get formulae() {
+      return ++reads === 1 ? ['TRUE'] : [];
+    },
+  };
+  sheet.conditionalFormattings.push(
+    {
+      ref: 'B1',
+      rules: [shared, { type: 'expression', formulae: ['TRUE'], priority: 2147483646 }],
+    },
+    { ref: 'B2', rules: [shared] },
+  );
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.equal(reads, 1);
+  assert.equal(shared.priority, 2147483647);
+  for (const group of copy.getWorksheet().conditionalFormattings)
+    assert.equal(group.rules[0].priority, 2147483647);
+});
+
+test('each loaded differential format has one editable style per workbook', async () => {
+  const book = new Workbook();
+  for (const name of ['One', 'Two']) {
+    const sheet = book.addWorksheet(name);
+    for (const ref of ['A1', 'B1', 'C1'])
+      sheet.addConditionalFormatting({
+        ref,
+        rules: [
+          {
+            type: 'expression',
+            formulae: ['TRUE'],
+            style: { font: { bold: true, ...(ref === 'C1' && { name: 'Arial' }) } },
+          },
+        ],
+      });
+  }
+  const bytes = await book.xlsx.writeBuffer();
+  const copy = await new Workbook().xlsx.load(bytes);
+  const styles = (book) =>
+    book.worksheets.flatMap((s) => s.conditionalFormattings.map((g) => g.rules[0].style));
+  const [a, b, c, d] = styles(copy);
+  assert.equal(a, b);
+  assert.equal(a, d);
+  assert.notEqual(a, c);
+  a.font.italic = true;
+  assert.equal(b.font.italic, true);
+  assert.equal(d.font.italic, true);
+  assert.equal(c.font.italic, undefined);
+  const fresh = await new Workbook().xlsx.load(bytes);
+  assert.equal(styles(fresh)[0].font.italic, undefined);
+  const second = await new Workbook().xlsx.load(await copy.xlsx.writeBuffer());
+  assert.deepEqual(
+    styles(second).map((s) => s.font.italic),
+    [true, true, undefined, true, true, undefined],
+  );
 });

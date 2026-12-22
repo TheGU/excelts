@@ -42,3 +42,35 @@ worksheet.addConditionalFormatting({
 });
 
 void workbook;
+
+const expression: Excel.ExpressionRuleType = {
+  type: 'expression',
+  priority: 1,
+  formulae: ['A1>1'],
+  style: { font: { bold: true } },
+};
+const bar: Excel.DataBarRuleType = {
+  type: 'dataBar',
+  priority: 2,
+  cfvo: [
+    { type: 'num', value: 0 },
+    { type: 'num', value: 80 },
+  ],
+};
+const group: Excel.ConditionalFormattingOptions = { ref: 'A1', rules: [expression] };
+worksheet.addConditionalFormatting(group);
+group.ref = 'A1:A10';
+group.rules.push(bar);
+expression.priority = 3;
+expression.formulae![0] = 'A1>2';
+expression.style!.font!.italic = true;
+bar.gradient = false;
+bar.cfvo![1]!.value = 90;
+const icons: Excel.IconSetRuleType = { type: 'iconSet', priority: 4 };
+icons.reverse = true;
+const scale: Excel.ColorScaleRuleType = {
+  type: 'colorScale',
+  priority: 5,
+  color: [{ theme: 1 }, { theme: 2 }],
+};
+scale.color![1]!.theme = 3;

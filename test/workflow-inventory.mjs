@@ -215,7 +215,7 @@ track(
 );
 track(
   'Conditional Formatting|Expression',
-  'compare-outline-examples.mjs consumers/outlines.mts',
+  'conditional-formatting compare-outline-examples.mjs compare-conditional-edits.mjs consumers/outlines.mts',
   'ExcelJS can assign duplicate priorities. Check desktop rendering.',
 );
 track(
