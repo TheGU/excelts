@@ -1,6 +1,15 @@
 import { columnLabel, columnNumber, MAX_COLUMNS, MAX_ROWS } from './address.js';
 
-const identifier = /[\p{L}\p{N}_.\\]/u;
+const identifier = /[\p{L}\p{N}\p{M}_.\\]/u;
+
+// Offsets from the sticky token matchers count UTF-16 code units. A name
+// immediately before a token may end with the second half of a surrogate pair.
+function inName(text: string, offset: number): boolean {
+  const unit = text.charCodeAt(offset);
+  if (unit >= 0xdc00 && unit <= 0xdfff) offset--;
+  const point = text.codePointAt(offset);
+  return point !== undefined && identifier.test(String.fromCodePoint(point));
+}
 
 // A whole-axis reference has two endpoints of the same kind. Preserve
 // out-of-grid names as written, and report a shift past a grid edge as #REF!.
@@ -27,7 +36,7 @@ export function translateFormula(formula: string, rowDelta: number, colDelta: nu
   const reference = /(\$?)([a-zA-Z]{1,3})(\$?)([1-9]\d{0,6})/y;
   const columns = /(\$?[a-zA-Z]{1,3}):(\$?[a-zA-Z]{1,3})/y;
   const rows = /(\$?[1-9]\d{0,6}):(\$?[1-9]\d{0,6})/y;
-  const sheetSpan = /[\p{L}\p{N}_.\\]{1,31}:[\p{L}\p{N}_.\\]{1,31}!/uy;
+  const sheetSpan = /[\p{L}\p{N}\p{M}_.\\]{1,31}:[\p{L}\p{N}\p{M}_.\\]{1,31}!/uy;
   let out = '';
   let start = 0;
   for (let i = 0; i < formula.length;) {
@@ -57,7 +66,7 @@ export function translateFormula(formula: string, rowDelta: number, colDelta: nu
       }
       continue;
     }
-    if (identifier.test(formula[i - 1] ?? '')) {
+    if (inName(formula, i - 1)) {
       i++;
       continue;
     }
@@ -72,7 +81,7 @@ export function translateFormula(formula: string, rowDelta: number, colDelta: nu
     const pair = axis.exec(formula);
     if (pair) {
       const next = formula[axis.lastIndex] ?? '';
-      if (!identifier.test(next) && !['(', '!', '['].includes(next)) {
+      if (!inName(formula, axis.lastIndex) && !['(', '!', '['].includes(next)) {
         const delta = axis === columns ? colDelta : rowDelta;
         const first = shiftAxis(pair[1]!, axis === columns, delta);
         const last = shiftAxis(pair[2]!, axis === columns, delta);
@@ -92,7 +101,7 @@ export function translateFormula(formula: string, rowDelta: number, colDelta: nu
     }
     const end = reference.lastIndex;
     const next = formula[end] ?? '';
-    if (identifier.test(next) || next === '(' || next === '!' || next === '[') {
+    if (inName(formula, end) || next === '(' || next === '!' || next === '[') {
       i = end;
       continue;
     }

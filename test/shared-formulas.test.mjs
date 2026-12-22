@@ -128,3 +128,21 @@ test('literal brackets in table headers survive shared formula storage and reloa
     assert.equal(target.getCell('H9').formula, "SUM(Costs[Cost '[ Q1],D2,Costs[Cost '] Q2],E2)");
   }
 });
+
+test('shared followers preserve named cells containing A1 across XLSX reload', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Report');
+  const names = ['𐐀A1', 'A1𐐀', 'A1\u0301', 'e\u0301A1'];
+  names.forEach((name, index) => {
+    const cell = sheet.getCell(5, index + 1);
+    cell.name = name;
+    cell.value = index + 1;
+  });
+  sheet.fillFormula('B2:C3', 'SUM(𐐀A1,A1𐐀,A1\u0301,e\u0301A1,A1)', [1, 2, 3, 4]);
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  for (const target of [sheet, copy.getWorksheet()]) {
+    assert.equal(target.getCell('C3').formula, 'SUM(𐐀A1,A1𐐀,A1\u0301,e\u0301A1,B2)');
+    assert.equal(target.getCell('C3').result, 4);
+    names.forEach((name, i) => assert.equal(target.getCell(5, i + 1).name, name));
+  }
+});

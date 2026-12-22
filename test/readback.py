@@ -386,6 +386,10 @@ with TemporaryDirectory() as directory:
             sheet.addTable({name:'Costs',ref:'T1',columns:[{name:'Cost ] Q1'}],rows:[[1]]});
             sheet.fillFormula('O4:P5',"SUM(Costs[Cost '] Q1],C1)",[1,2,3,4]);
             sheet.fillFormula('Q4:R5','SUM(A : B,$D: E,1 :3,$5 : 7,A1 : B2,C:D 2:3)',[1,2,3,4]);
+            for(const [i,name] of ['𐐀A1','A1𐐀','A1́','éA1'].entries())
+              sheet.getCell(10,i+1).name = name;
+            sheet.fillFormula('U4:V5','SUM(𐐀A1,A1𐐀,A1́,éA1,A1)',[1,2,3,4]);
+            sheet.fillFormula('X4:Y5',"SUM([1]A1!B2,[2]A1:B2!C3,'[Book.xlsx]Q1 2025'!B2)",[1,2,3,4]);
             await incoming.xlsx.writeFile(process.argv[5]);
             await orderReport().xlsx.writeFile(process.argv[3]);
             await report(Workbook).xlsx.writeFile(process.argv[1]);
@@ -757,6 +761,10 @@ with TemporaryDirectory() as directory:
     assert roundtrip.active["O4"].value == "=SUM(Costs[Cost '] Q1],C1)"
     assert roundtrip.active["P5"].value == "=SUM(Costs[Cost '] Q1],D2)"
     assert roundtrip.active["R5"].value == "=SUM(A : B,$D: E,1 :3,$5 : 7,B2 : C3,D:E 3:4)"
+    assert roundtrip.active["V5"].value == "=SUM(𐐀A1,A1𐐀,A1́,éA1,B2)"
+    assert roundtrip.active["Y5"].value == "=SUM([1]A1!C3,[2]A1:B2!D4,'[Book.xlsx]Q1 2025'!C3)"
+    for col, name in zip("ABCD", ["𐐀A1", "A1𐐀", "A1́", "éA1"]):
+        assert list(roundtrip.defined_names[name].destinations) == [("Sheet", f"${col}$10")]
     assert roundtrip.active["K2"].value.ref == "K2:L3"
     assert roundtrip.active["K2"].value.text == "=A1:B2*2"
     assert roundtrip.active.row_dimensions[4].hidden

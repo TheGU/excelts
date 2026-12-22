@@ -27,6 +27,11 @@ const sharedFollower: Excel.CellSharedFormulaValue = { sharedFormula: 'A2', resu
 sharedWorksheet.getCell('B2').value = sharedFollower;
 const translatedFormula: string | undefined = sharedWorksheet.getCell('B2').formula;
 
+// A defined name can contain characters outside the BMP or a combining mark.
+sharedWorksheet.getCell('D5').name = '𐐀A1';
+sharedWorksheet.getCell('D6').name = 'éA1';
+sharedWorksheet.fillFormula('F2:G3', 'SUM(𐐀A1,éA1,A1)', [1, 2, 3, 4]);
+
 // Flat fillFormula example.
 const flatFillWorksheet: Excel.Worksheet = workbook.addWorksheet('Flat fill');
 flatFillWorksheet.getCell('A1').value = 1;

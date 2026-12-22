@@ -308,13 +308,13 @@ track(
 );
 track(
   'Formula Value|Formula Type|Array Formula',
-  'compare-formula-examples.mjs consumers/formulas.mts',
-  'External workbook qualifiers. No calculation engine.',
+  'compare-formula-examples.mjs compare-formula-names.mjs consumers/formulas.mts',
+  'External link parts. No calculation engine.',
 );
 track(
   'Shared Formula',
-  'compare-formula-examples.mjs consumers/formulas.mts',
-  'ExcelJS can shift header text and leave whole axes fixed.',
+  'compare-formula-examples.mjs compare-formula-names.mjs consumers/formulas.mts',
+  'ExcelJS can shift names and header text and leave whole axes fixed.',
 );
 track(
   'Interface Changes|0.1.0|0.1.1|0.2.44',

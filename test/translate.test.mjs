@@ -86,3 +86,27 @@ test('escaped brackets in table headers stay literal and do not absorb later ref
     );
   }
 });
+
+test('Unicode name boundaries include supplementary letters and combining marks', () => {
+  for (const name of ['𐐀A1', 'A1𐐀', 'A1\u0301', 'e\u0301A1', 'x𝟙A1', 'A1𝟙']) {
+    assert.equal(
+      translateFormula(`SUM(${name},A1,$A1,A$1,"A1")`, 1, 1),
+      `SUM(${name},B2,$A2,B$1,"A1")`,
+    );
+  }
+  assert.equal(
+    translateFormula('SUM(A1:e\u0301!B2,[2]A1:𐐀!C3,𐐀A:B,A:B𐐀,A:B)', 1, 1),
+    'SUM(A1:e\u0301!C3,[2]A1:𐐀!D4,𐐀A:B,A:B𐐀,B:C)',
+  );
+});
+
+test('external workbook qualifiers preserve their text while references shift', () => {
+  assert.equal(
+    translateFormula(
+      "SUM([1]A1!B2,[2]A1:B2!C3,'[Book.xlsx]Q1 2025'!B2,'[Book.xlsx]Q2''25'!$C3)",
+      1,
+      1,
+    ),
+    "SUM([1]A1!C3,[2]A1:B2!D4,'[Book.xlsx]Q1 2025'!C3,'[Book.xlsx]Q2''25'!$C4)",
+  );
+});
