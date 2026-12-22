@@ -122,6 +122,7 @@
     };
     sheet.getCell('B2').note = 'Amount';
     sheet.getCell('B2').name = 'Sale.Amount';
+    sheet.getCell('D3').value = { text: 'Sale on sheet', hyperlink: '#Browser!Sale.Amount' };
     sheet.getCell('D2').value = { text: 'Sale', hyperlink: '#Sale.Amount' };
     sheet.getCell('D1').value = { text: 'Jump', hyperlink: "#'Browser'!A2" };
     sheet.getCell('B2').alignment = { textRotation: -45 };
@@ -274,6 +275,7 @@
       throw new Error('Picture link');
     if (loaded.getCell('D1').hyperlink !== "#'Browser'!A2") throw new Error('Internal hyperlink');
     if (
+      loaded.getCell('D3').hyperlink !== '#Browser!Sale.Amount' ||
       loaded.getCell('D2').hyperlink !== '#Sale.Amount' ||
       loaded.getCell('B2').name !== 'Sale.Amount'
     )

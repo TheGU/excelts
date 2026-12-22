@@ -58,6 +58,8 @@ with TemporaryDirectory() as directory:
     source.active["C2"].hyperlink = Hyperlink(ref="C2", location="'Archive'!A1")
     source.active["D2"] = "Items"
     source.active["D2"].hyperlink = Hyperlink(ref="D2", location="Items")
+    source.active["E2"] = "Archived price"
+    source.active["E2"].hyperlink = Hyperlink(ref="E2", location="'Archive'!Item.Price")
     rule = DataValidation(type="list", formula1='"Yes,No"', allow_blank=True)
     rule.add("D5:D10")
     source.active.add_data_validation(rule)
@@ -320,6 +322,7 @@ with TemporaryDirectory() as directory:
             const incoming = await new Workbook().xlsx.readFile(process.argv[4]);
             if(incoming.getWorksheet().getCell('C2').hyperlink!=="#'Archive'!A1")throw new Error('Location-only link');
             if(incoming.getWorksheet().getCell('D2').hyperlink!=="#Items")throw new Error('Named hyperlink');
+            if(incoming.getWorksheet().getCell('E2').hyperlink!=="#'Archive'!Item.Price")throw new Error('Sheet-qualified hyperlink');
             incoming.getWorksheet().getCell('B2').value = 'edited';
             if(incoming.getWorksheet().getCell('B2').note!=='From Python')throw new Error('Imported note');
             incoming.getWorksheet().getCell('B2').note='Edited note';
@@ -658,6 +661,8 @@ with TemporaryDirectory() as directory:
         assert values["A6"].hyperlink.tooltip == "www.mylink.com"
         assert values["A7"].hyperlink.target == "#'Sheet2'!A1"
         assert values["A8"].hyperlink.target == "#Item.Price"
+        for ref, expected_link in (("A11", "#Sheet2!Item.Price"), ("A12", "#'Sheet2'!東京_円")):
+            assert values[ref].hyperlink.target == values[ref].hyperlink.location == expected_link
         assert list(value_book.defined_names["Item.Price"].destinations) == [("Sheet2", "$A$1")]
         assert values["A9"].value is True and values["A10"].value is False
         assert [values[f"B{i}"].value for i in range(1, 8)] == [
@@ -822,6 +827,7 @@ with TemporaryDirectory() as directory:
     assert roundtrip.active["C2"].hyperlink.location == "#'Archive'!A1"
     assert roundtrip.active["D2"].hyperlink.location == "#Items"
     assert roundtrip.active["D2"].hyperlink.target == "#Items"
+    assert roundtrip.active["E2"].hyperlink.target == roundtrip.active["E2"].hyperlink.location == "#'Archive'!Item.Price"
     assert roundtrip.active["C2"].hyperlink.target == "#'Archive'!A1"
     assert roundtrip.active.freeze_panes == "B2"
     assert roundtrip.active.auto_filter.ref == "A1:D2"

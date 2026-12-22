@@ -4,7 +4,18 @@ const workbook: Excel.Workbook = new Excel.Workbook();
 const worksheet: Excel.Worksheet = workbook.addWorksheet('Value examples');
 const linkedWorksheet: Excel.Worksheet = workbook.addWorksheet('Sheet2');
 linkedWorksheet.getCell('A1').name = 'Item.Price';
+const quotedLinkedWorksheet: Excel.Worksheet = workbook.addWorksheet("O'Brien & Co");
+quotedLinkedWorksheet.getCell('A1').name = '東京_円';
 worksheet.getCell('B1').value = { text: 'Price', hyperlink: '#Item.Price' };
+const qualifiedInternalLinkCell: Excel.Cell = worksheet.getCell('B4');
+qualifiedInternalLinkCell.value = { text: 'Price', hyperlink: '#Sheet2!Item.Price' };
+const quotedQualifiedInternalLinkCell: Excel.Cell = worksheet.getCell('B3');
+quotedQualifiedInternalLinkCell.value = {
+  text: '円',
+  hyperlink: "#'O''Brien & Co'!東京_円",
+};
+const qualifiedInternalLink: string | undefined = qualifiedInternalLinkCell.hyperlink;
+const quotedQualifiedInternalLink: string | undefined = quotedQualifiedInternalLinkCell.hyperlink;
 worksheet.getCell('B2').value = 3.14159;
 
 const nullCell: Excel.Cell = worksheet.getCell('A1');
@@ -67,4 +78,11 @@ const types: Excel.ValueType[] = [
 ];
 const linkLabel: string = hyperlinkCell.text;
 const internalLinkLabel: string = internalLinkCell.text;
-void [values, types, linkLabel, internalLinkLabel];
+void [
+  values,
+  types,
+  linkLabel,
+  internalLinkLabel,
+  qualifiedInternalLink,
+  quotedQualifiedInternalLink,
+];

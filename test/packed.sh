@@ -447,7 +447,9 @@ assert.deepEqual(picture.hyperlinks,{hyperlink:'https://example.org/report',tool
 assert.deepEqual(picture.ext,{width:500,height:200});
 assert.equal(picture.tl.nativeColOff,320000);
 written.getWorksheet().getCell('C1').value={text:'Jump',hyperlink:"#'Records'!B900"};
+written.getWorksheet().getCell('D1').value={text:'Price',hyperlink:"#'Records'!Item.Price"};
 const jump=await new Workbook().xlsx.load(await written.xlsx.writeBuffer());
+assert.equal(jump.getWorksheet().getCell('D1').hyperlink,"#'Records'!Item.Price");
 assert.equal(jump.getWorksheet().getCell('C1').hyperlink,"#'Records'!B900");
 const reader=new ExcelTS.stream.xlsx.WorkbookReader((async function*(){yield streamed;})());
 let rows=0;

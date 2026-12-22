@@ -14,6 +14,8 @@ export const values = [
   ['A8', { text: 'Price', hyperlink: '#Item.Price' }, 'Hyperlink'],
   ['A9', true, 'Boolean'],
   ['A10', false, 'Boolean'],
+  ['A11', { text: 'Price on sheet', hyperlink: '#Sheet2!Item.Price' }, 'Hyperlink'],
+  ['A12', { text: 'Local', hyperlink: "#'Sheet2'!東京_円" }, 'Hyperlink'],
 ];
 export const errors = ['#N/A', '#VALUE!', '#REF!', '#NAME?', '#DIV/0!', '#NULL!', '#NUM!'];
 export function addValueExamples(book) {

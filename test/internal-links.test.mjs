@@ -65,7 +65,22 @@ test('malformed internal destinations cannot introduce external references', () 
     '#R1C1',
     '#_xlnm.Print_Area',
     '#\\remote\\file',
-    '#Data!Item.Price',
+    '#Data!',
+    '#Data!_xlnm.Print_Area',
+    '#Data!A0',
+    '#Data!XFE1',
+    '#Data!A1048577',
+    '#Data!R1C1',
+    '#Data!R',
+    '#Data!C',
+    '#Data!\\remote\\file',
+    '#Data!Item Price',
+    '#Data!Item#Price',
+    '#Data!!Item.Price',
+    '#[other.xlsx]Data!Item.Price',
+    "#'bad''name!Item.Price",
+    '#Data!Item.Price:Else',
+    '#Data!' + 'a'.repeat(251),
     '#' + 'a'.repeat(256),
     '#Sheet!A2:B1',
     "#'bad'name'!A1",
@@ -101,4 +116,48 @@ test('workbook name hyperlinks can precede their definitions in document and str
       assert.equal(copy.getWorksheet('Data').getCell(i + 1, 1).name, name);
     }
   }
+});
+
+test('sheet-qualified name hyperlinks remain inert across document and stream transfers', async () => {
+  const targets = [
+    '#Data!Item.Price',
+    "#'O''Brien & Co'!東京_円",
+    "#'Sales!East'!_Price",
+    '#Data!' + 'N'.repeat(250),
+  ];
+  for (const book of [new Workbook(), new stream.xlsx.WorkbookWriter()]) {
+    const sheet = book.addWorksheet('Index');
+    sheet.addRow(targets.map((hyperlink) => ({ text: 'Jump', hyperlink }))).commit();
+    for (const name of ['Data', "O'Brien & Co", 'Sales!East'])
+      book.addWorksheet(name).addRow(['x']).commit();
+    const bytes = book.commit
+      ? await book.commit().then(() => book.stream.read())
+      : await book.xlsx.writeBuffer();
+    const loaded = await new Workbook().xlsx.load(bytes);
+    assert.deepEqual(loaded.definedNames.model, []);
+    for (const [i, hyperlink] of targets.entries())
+      assert.equal(loaded.getWorksheet('Index').getCell(1, i + 1).hyperlink, hyperlink);
+    const reader = new stream.xlsx.WorkbookReader(Readable.from([bytes]), { hyperlinks: 'cache' });
+    for await (const page of reader) {
+      await page.read();
+      if (page.id === 1) assert.equal(page.hyperlinks.B1.location, targets[1]);
+    }
+  }
+});
+
+test('location-only sheet names use the same validation and cannot override a relationship', async () => {
+  const book = new Workbook();
+  book.addWorksheet('Index').addRow([{ text: 'Jump', hyperlink: '#Data!A1' }]);
+  book.addWorksheet('Data').addRow([1]);
+  const parts = unzipSync(await book.xlsx.writeBuffer());
+  const xml = strFromU8(parts[sheetPath]).replace('location="#Data!A1"', 'location="Data!Price"');
+  parts[sheetPath] = strToU8(xml);
+  await assert.rejects(new Workbook().xlsx.load(zipSync(parts)));
+  delete parts[rels];
+  const locationOnly = xml.replace(' r:id="rId1"', '');
+  parts[sheetPath] = strToU8(locationOnly);
+  const copy = await new Workbook().xlsx.load(zipSync(parts));
+  assert.equal(copy.getWorksheet().getCell('A1').hyperlink, '#Data!Price');
+  parts[sheetPath] = strToU8(locationOnly.replace('Data!Price', '[file.xlsx]Data!Price'));
+  await assert.rejects(new Workbook().xlsx.load(zipSync(parts)));
 });
