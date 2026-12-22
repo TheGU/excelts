@@ -5,7 +5,7 @@ import { defaultStyle } from './style.js';
 import { StyleValidation, type StyleEditor } from './field-editor.js';
 import type { Worksheet } from './worksheet.js';
 import type { Range } from './range.js';
-import { ColumnKeys, GridMap } from './grid-map.js';
+import { ColumnKeys, GridMap, MergeMap } from './grid-map.js';
 import { checkSplice } from './splice.js';
 import {
   checkRow,
@@ -377,7 +377,9 @@ export class Row extends Axis {
     }
     // Replacing row.values detaches the map. Finish walking its original cells.
     const cells = this.#cells;
-    for (const col of cells.positions(() => this.#followerSpans())) {
+    const merges = this.#merges instanceof MergeMap ? this.#merges : undefined;
+    const coverage = () => (cells === this.#cells ? this.#followerSpans() : []);
+    for (const col of cells.positions(coverage, merges)) {
       const cell = cells.get(col) ?? this.getCell(col);
       if (cell.type !== ValueType.Null) visit(cell, col);
     }

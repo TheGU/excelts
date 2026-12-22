@@ -148,3 +148,17 @@ walkRow.eachCell((cell: Excel.Cell, column: number) => {
 walkRow.eachCell({ includeEmpty: true }, (cell, column) => {
   if (column === 1) walkSheet.spliceColumns(2, 1, [cell.value]);
 });
+
+const mergeWalk = workbook.addWorksheet('MergeWalk');
+mergeWalk.getCell('B1').value = 'first';
+mergeWalk.getCell('B5').value = 'last';
+mergeWalk.getColumn(2).eachCell((cell: Excel.Cell, row: number) => {
+  if (row === 1) mergeWalk.mergeCells('B2:B4');
+  const anchor: Excel.Cell = cell.master;
+  void anchor;
+});
+mergeWalk.eachRow({ includeEmpty: true }, (row, index) => {
+  if (index === 1) mergeWalk.unMergeCells('B2:B4');
+  const current: Excel.Cell = row.getCell(2);
+  void current;
+});

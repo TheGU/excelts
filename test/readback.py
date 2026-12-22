@@ -711,6 +711,16 @@ with TemporaryDirectory() as directory:
               if (n === 1) callbackRow.splice(2, 0, 'b');
             });
             liveWalk.addRow(visitedColumns);
+            const mergeWalk = walkBook.addWorksheet('MergeWalk');
+            mergeWalk.getCell('B1').value = 'start';
+            mergeWalk.getCell('B4').value = 'title';
+            mergeWalk.mergeCells('B4:B6');
+            const masterAddresses = [];
+            mergeWalk.eachRow((row, n) => {
+              masterAddresses.push(row.getCell(2).master.address);
+              if (n === 1) mergeWalk.spliceRows(2, 2);
+            });
+            liveWalk.addRow(masterAddresses);
             await walkBook.xlsx.writeFile(process.argv[7] + '.walk.xlsx');
             const dxfBook = new Workbook();
             const dxfSheet = dxfBook.addWorksheet('Table styles');
@@ -1367,7 +1377,12 @@ with TemporaryDirectory() as directory:
     assert list(walk_book["SpliceWalk"].values) == [
         ("a", "b", None, "c", None, "e"),
         (1, "a", 2, "b", 4, "c"),
+        ("B1", "B2", "B2", "B2", None, None),
     ]
+    moved_title = walk_book["MergeWalk"]
+    assert moved_title.max_row == 4
+    assert moved_title["B2"].value == "title"
+    assert str(moved_title.merged_cells) == "B2:B4"
     walk_book.close()
     windows = load_workbook(str(csv_out) + ".windows.xlsx")
     assert [v.visibility for v in windows.views] == ["visible", "hidden", "veryHidden"]

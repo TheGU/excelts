@@ -13,6 +13,15 @@
       if (n === 1) walkSheet.spliceColumns(2, 1);
     });
     if (visitedCells.join() !== '1a,2c,4e') throw new Error('Column splice during a cell walk');
+    const mergeWalk = new ExcelTS.Workbook().addWorksheet('MergeWalk');
+    mergeWalk.getCell('B1').value = 'start';
+    mergeWalk.getCell('B5').value = 'end';
+    const mergedRows = [];
+    mergeWalk.getColumn(2).eachCell((cell, n) => {
+      mergedRows.push(cell.master.address);
+      if (n === 1) mergeWalk.mergeCells('B2:B4');
+    });
+    if (mergedRows.join() !== 'B1,B2,B2,B5') throw new Error('Merge during column iteration');
     const book = new ExcelTS.Workbook();
     if (book.xlsx.workbook !== book || book.csv.workbook !== book || book.csv.worksheet !== null)
       throw new Error('Adapter owner');

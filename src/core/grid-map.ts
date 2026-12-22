@@ -1,3 +1,28 @@
+import type { Cell } from './cell.js';
+import type { Range } from './range.js';
+
+// Only the live worksheet registry needs to invalidate active walks. Staged
+// edits use plain maps and cannot affect traversal before publication.
+export class MergeMap extends Map<Range, Cell> {
+  revision = 0;
+
+  override set(range: Range, anchor: Cell): this {
+    this.revision++;
+    return super.set(range, anchor);
+  }
+
+  override delete(range: Range): boolean {
+    if (!super.delete(range)) return false;
+    this.revision++;
+    return true;
+  }
+
+  override clear(): void {
+    if (this.size) this.revision++;
+    super.clear();
+  }
+}
+
 type Spans = readonly { start: number; end: number }[];
 
 // Public walks observe new positions inside the initial bounds. Keep a separate
@@ -24,10 +49,11 @@ export class GridMap<T> extends Map<number, T> {
   // Spans are sorted disjoint intervals of lazy merge followers. An allocated
   // position inside a span is visited once, whether it was added before or
   // during a callback. Ordinary deleted positions are skipped.
-  *positions(coverage: Spans | (() => Spans), after = 0) {
+  *positions(coverage: () => Spans, merges?: MergeMap, after = 0) {
     const sortedKeys = () => [...this.keys()].sort((a, b) => a - b);
     let keys = sortedKeys();
-    let spans = typeof coverage === 'function' ? coverage() : coverage;
+    let revision = merges?.revision;
+    let spans = coverage();
     let spliced = false;
     const last = Math.max(keys.at(-1) ?? 0, spans.at(-1)?.end ?? 0);
     const pending: number[] = [];
@@ -45,12 +71,16 @@ export class GridMap<T> extends Map<number, T> {
       let i = 0,
         j = 0;
       while (after < last) {
-        if (spliced) {
-          // Nested walks resume at their own cursor and keep their old limit.
-          keys = sortedKeys();
-          if (typeof coverage === 'function') spans = coverage();
-          i = 0;
+        // Refresh only the part of the walk that changed. Merges can move
+        // without changing the number of rectangles or allocated handles.
+        if (revision !== merges?.revision) {
+          revision = merges?.revision;
+          spans = coverage();
           j = 0;
+        }
+        if (spliced) {
+          keys = sortedKeys();
+          i = 0;
           pending.length = 0;
           spliced = false;
           dirty = false;

@@ -37,7 +37,7 @@ import {
   type CellValue,
   type FormulaResult,
 } from './value.js';
-import { ColumnKeys, GridMap } from './grid-map.js';
+import { ColumnKeys, GridMap, MergeMap } from './grid-map.js';
 import { valueRows } from './value-rows.js';
 import { ValueType } from './enums.js';
 import {
@@ -322,7 +322,7 @@ export class Worksheet {
     restoreFilterCriteria(this, undefined);
   }
 
-  readonly #merges = new Map<Range, Cell>();
+  readonly #merges = new MergeMap();
   readonly #rows = new GridMap<Row>();
   readonly #keys = new ColumnKeys();
   #columns: Column[] = [];
@@ -1257,6 +1257,16 @@ export class Worksheet {
     return [...this.#rows.values()].sort((a, b) => a.number - b.number);
   }
 
+  #checkMergeLimit(remaining: number): void {
+    for (const range of this.#merges.keys()) {
+      const first = Math.max(range.top, this.#committedThrough + 1);
+      if (first > range.bottom) continue;
+      remaining -=
+        (range.bottom - first + 1) * (range.right - range.left + 1) - Number(first === range.top);
+      if (remaining < 0) throw new RangeError('Merged cell limit exceeded');
+    }
+  }
+
   eachRow(visit: RowVisitor): void;
   eachRow(options: RowIterationOptions, visit: RowVisitor): void;
   eachRow(options: RowIterationOptions | RowVisitor, callback?: RowVisitor): void {
@@ -1265,22 +1275,25 @@ export class Worksheet {
     if (!Number.isSafeInteger(maxMergedCells) || maxMergedCells < 0)
       throw new RangeError('Invalid merged cell limit');
     if (this.#closed) return;
-    let remaining = maxMergedCells;
-    for (const range of this.#merges.keys()) {
-      const first = Math.max(range.top, this.#committedThrough + 1);
-      if (first > range.bottom) continue;
-      remaining -=
-        (range.bottom - first + 1) * (range.right - range.left + 1) - Number(first === range.top);
-      if (remaining < 0) throw new RangeError('Merged cell limit exceeded');
-    }
     if (includeEmpty) {
+      let revision = this.#merges.revision;
+      this.#checkMergeLimit(maxMergedCells);
       const last = this.rowCount;
-      for (let n = this.#committedThrough + 1; n <= last && !this.#closed; n++)
-        if (n > this.#committedThrough) visit(this.getRow(n), n);
+      for (let n = this.#committedThrough + 1; n <= last && !this.#closed; n++) {
+        if (n <= this.#committedThrough) continue;
+        if (revision !== this.#merges.revision) {
+          this.#checkMergeLimit(maxMergedCells);
+          revision = this.#merges.revision;
+        }
+        visit(this.getRow(n), n);
+      }
       return;
     }
-    const { spans } = followerCoverage(this.#merges.keys(), 'row');
-    for (const n of this.#rows.positions(spans, this.#committedThrough)) {
+    const coverage = () => {
+      this.#checkMergeLimit(maxMergedCells);
+      return followerCoverage(this.#merges.keys(), 'row').spans;
+    };
+    for (const n of this.#rows.positions(coverage, this.#merges, this.#committedThrough)) {
       if (this.#closed) break;
       if (n <= this.#committedThrough) continue;
       const row = this.getRow(n);

@@ -123,13 +123,13 @@ track(
 );
 track(
   'Worksheet.getRow',
-  'rows merged-values merged-traversal',
-  'Object inputs and edits to merge geometry.',
+  'rows merged-values merged-traversal compare-merge-walks.mjs',
+  'Object inputs and model replacement during callbacks.',
 );
 track(
   'Worksheet.eachRow',
-  'traversal-mutation compare-merge-grid.mjs readback.py',
-  'Changing merges or splicing during callbacks.',
+  'traversal-mutation compare-merge-grid.mjs compare-merge-walks.mjs consumers/inserts.mts readback.py',
+  'Model replacement during callbacks. ExcelJS drops the moved vertical merge on save.',
 );
 track(
   'Handling Individual Cells|Merged Cells',
@@ -139,7 +139,7 @@ track(
 track('cell.model', 'cell-model lifecycle runtime', 'Address overloads and mutable handles.');
 track(
   'Splice vs Merge',
-  'merges merge-options compare-direct-rectangles.mjs compare-merge-grid.mjs compare-insert-merges.mjs compare-splice-merges.mjs compare-splice-columns-merged.mjs compare-row-splice-merges.mjs compare-splice-removed-merges.mjs removed-merges compare-grid-replacements.mjs',
+  'merges merge-options compare-direct-rectangles.mjs compare-merge-grid.mjs compare-merge-walks.mjs compare-insert-merges.mjs compare-splice-merges.mjs compare-splice-columns-merged.mjs compare-row-splice-merges.mjs compare-splice-removed-merges.mjs removed-merges compare-grid-replacements.mjs',
   'Whole merges can move or be removed. Partial cuts remain restricted.',
 );
 track(
