@@ -4,33 +4,33 @@ export const tableEvidence = new Map([
   [
     392,
     [
-      'compare-workbook-examples.mjs',
+      'compare-worksheet-properties.mjs',
       'consumers/workbook.mts',
-      'Compare default dimensions, dyDescent and outline levels before and after save',
+      'Six defaults and custom values checked. Missing sheetFormatPr keeps ExcelTS creation defaults',
     ],
   ],
   [
     405,
     [
-      'compare-column-examples.mjs',
+      'compare-worksheet-metrics.mjs',
       'consumers/named.mts',
-      'Check sparse rows and columns against the documented count semantics',
+      'All four counts checked for gaps, blanks, merges and reload',
     ],
   ],
   [
     450,
     [
-      'compare-page-edits.mjs',
+      'compare-page-examples.mjs',
       'consumers/printing.mts',
-      'Check fitToPage precedence when scale and both fit dimensions are supplied',
+      'Scale with both fit dimensions checked. Verify printer behavior separately',
     ],
   ],
   [
     474,
     [
-      'compare-page-examples.mjs',
+      'compare-paper-sizes.mjs',
       'consumers/printing.mts',
-      'Confirm uncommon paper size values retain their documented mappings',
+      'All 14 choices checked. Only ExcelTS declares A3 by name',
     ],
   ],
   [
@@ -38,7 +38,7 @@ export const tableEvidence = new Map([
     [
       'compare-header-edits.mjs',
       'consumers/printing.mts',
-      'Review header and footer option serialization across odd and even pages',
+      'Both flags and all six fields checked. Verify printed odd and even pages',
     ],
   ],
   [
@@ -46,7 +46,7 @@ export const tableEvidence = new Map([
     [
       'compare-page-examples.mjs',
       'consumers/printing.mts',
-      'Compare escaping and preservation of all commands including the image placeholder',
+      'All 16 commands checked as text. Header artwork and rendering remain open',
     ],
   ],
   [

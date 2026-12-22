@@ -130,3 +130,11 @@ test('document capture reads each supported page setting once and skips unrelate
   assert.equal(copy.getWorksheet().pageSetup.fitToPage, true);
   assert.equal(copy.getWorksheet().pageSetup.printArea, 'A1:B2');
 });
+
+test('the documented A3 paper size has a named code and survives export', async () => {
+  assert.equal(PaperSize.A3, 8);
+  const book = new Workbook();
+  book.addWorksheet('A3', { pageSetup: { paperSize: PaperSize.A3 } });
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.equal(copy.getWorksheet().pageSetup.paperSize, 8);
+});

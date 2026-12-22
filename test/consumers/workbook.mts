@@ -58,6 +58,11 @@ propertySheet.properties = assignedProperties;
 if (assignedProperties.tabColor) assignedProperties.tabColor.argb = 'FF336699';
 propertySheet.properties.outlineLevelCol = 2;
 propertySheet.properties.defaultRowHeight = 15;
+propertySheet.properties.outlineLevelRow = 3;
+propertySheet.properties.defaultColWidth = 12.25;
+propertySheet.properties.dyDescent = 0.25;
+const descent: number = propertySheet.properties.dyDescent;
+void descent;
 
 const workbookWriter: Excel.stream.xlsx.WorkbookWriter = new Excel.stream.xlsx.WorkbookWriter({});
 const worksheetWriter = workbookWriter.addWorksheet('Stream Sheet', {

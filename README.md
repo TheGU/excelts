@@ -349,7 +349,11 @@ sheet.headerFooter.oddFooter = '&RPage &P of &N';
 
 You can pass `autoFilter` when creating a worksheet in either writer. Use `book.addWorksheet('Sales', { autoFilter: 'A1:C20', properties: { tabColor: { argb: 'FF336699' } } })`. ExcelTS also accepts a legacy tab color string or color object as the second argument. The streaming writer accepts the older top-level `tabColor` option.
 
+For A3 paper, use `sheet.pageSetup.paperSize = 8` or import `PaperSize` from `excelts` and use `PaperSize.A3`. The ExcelJS 4.4.0 README lists A3, but its TypeScript enum omits it. Leave the size unset for the documented Letter default. Header and footer strings preserve formatting commands including `&G`. Embedding a picture in a header or footer is unsupported.
+
 Worksheet creation copies the top-level properties and shares nested tab colors and outline settings. Assigning `sheet.properties` directly keeps your object. The document writer includes later edits. For streaming sheets, supply these properties when you create the sheet. Six-digit RGB tab colors keep their original spelling until model capture or export.
+
+New sheets start with `sheet.properties.dyDescent` set to 55. When an XLSX worksheet includes `sheetFormatPr` without a font descent, the reader uses 0. If that entire element is absent or skipped, ExcelTS keeps the creation defaults. ExcelJS leaves those fields unset.
 
 An object assigned to `sheet.autoFilter` stays editable until document export or streaming sheet commit. ExcelTS checks the endpoints again at that point. Loading the file returns a range string.
 

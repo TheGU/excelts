@@ -201,6 +201,8 @@ const page: Partial<import('excelts').PageSetup> = {
   fitToWidth: 1,
 };
 grid.pageSetup = page;
+grid.pageSetup.paperSize = ExcelTS.PaperSize.A3;
+grid.pageSetup.paperSize = 8;
 grid.getRow(4).addPageBreak(1, 12);
 const validation: import('excelts').DataValidation = {
   type: 'list',

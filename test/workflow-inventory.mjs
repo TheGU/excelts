@@ -77,17 +77,18 @@ track(
 );
 track(
   'Worksheet Properties',
-  'metadata compare-property-edits.mjs ' + workbookExamples,
+  'metadata compare-property-edits.mjs compare-worksheet-properties.mjs worksheet-properties ' +
+    workbookExamples,
   'Extra worksheet properties and nonstandard formatting attributes.',
 );
 track(
   'Worksheet Metrics',
-  'metadata grid compare-merge-grid.mjs compare-range-model.mjs',
+  'metadata grid compare-worksheet-metrics.mjs compare-merge-grid.mjs compare-range-model.mjs',
   'Edits to merge geometry.',
 );
 track(
   'Page Setup',
-  'page-setup compare-page-examples.mjs compare-page-edits.mjs compare-commit-settings.mjs',
+  'page-setup compare-paper-sizes.mjs compare-page-examples.mjs compare-page-edits.mjs compare-commit-settings.mjs',
   'ExcelJS reads just the first area in a union. Check actual printers.',
 );
 track(

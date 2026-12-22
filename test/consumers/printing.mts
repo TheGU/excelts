@@ -9,6 +9,23 @@ const worksheetWriter = new Excel.stream.xlsx.WorkbookWriter({}).addWorksheet('P
   headerFooter: { firstHeader: 'Hello Exceljs', firstFooter: 'Hello World' },
 });
 
+// The reference enum omits A3. Exercise that code in the ExcelTS-only consumer.
+const paperSizes: Excel.PaperSize[] = [
+  Excel.PaperSize.Legal,
+  Excel.PaperSize.Executive,
+  Excel.PaperSize.A4,
+  Excel.PaperSize.A5,
+  Excel.PaperSize.B5,
+  Excel.PaperSize.Envelope_10,
+  Excel.PaperSize.Envelope_DL,
+  Excel.PaperSize.Envelope_C5,
+  Excel.PaperSize.Envelope_B5,
+  Excel.PaperSize.Envelope_Monarch,
+  Excel.PaperSize.Double_Japan_Postcard_Rotated,
+  Excel.PaperSize.K16_197x273_mm,
+];
+for (const paperSize of paperSizes) worksheet.pageSetup.paperSize = paperSize;
+
 const printSettings: Partial<Excel.PageSetup> = { orientation: 'portrait' };
 worksheet.pageSetup = printSettings;
 printSettings.orientation = 'landscape';
@@ -51,7 +68,7 @@ worksheet.headerFooter.differentFirst = true;
 worksheet.headerFooter.differentOddEven = true;
 worksheet.headerFooter.firstHeader = 'Hello Exceljs';
 worksheet.headerFooter.firstFooter = 'Hello World';
-worksheet.headerFooter.evenHeader = '&C&A';
+worksheet.headerFooter.evenHeader = '&L&G&C&A&R&P of &N';
 worksheet.headerFooter.evenFooter = '&D &T &B &I &U &"Arial" &12 &KCCCCCC';
 
 void [worksheetWriter];

@@ -82,8 +82,8 @@ function readProperties(root: XmlNode, sheet: Worksheet): void {
     ] as const) {
       if (format[key] !== undefined) properties[key] = Number(format[key]);
     }
-    if (format['x14ac:dyDescent'] !== undefined)
-      properties.dyDescent = Number(format['x14ac:dyDescent']);
+    // ExcelJS defaults an omitted descent to zero only inside an imported format.
+    properties.dyDescent = Number(format['x14ac:dyDescent'] ?? 0);
   }
   const pr = child(root, 'sheetPr');
   if (pr) {

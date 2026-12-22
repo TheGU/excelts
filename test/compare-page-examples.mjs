@@ -54,7 +54,10 @@ const settings = {
   horizontalCentered: true,
   verticalCentered: true,
 };
-const footers = ['Page &P of &N', '&LPage &P of &N', headers.oddFooter];
+// All 16 README commands plus literal ampersands and escaped XML text.
+// &G is a placeholder. Neither fixture embeds header artwork.
+const commands = '&L&G &A &F&C&"Arial"&12&K336699&BReport&B &I&&&I &U<sales>&U&R&D &T &P of &N';
+const footers = ['Page &P of &N', '&LPage &P of &N', headers.oddFooter, commands];
 
 function checkFields(actual, expected) {
   for (const [key, value] of Object.entries(expected)) assert.deepEqual(actual[key], value, key);
@@ -98,11 +101,12 @@ for (const writer of libraries) {
     }
   }
   const stream = new writer.stream.xlsx.WorkbookWriter();
+  const streamHeaders = { ...first, oddHeader: commands };
   const sheet = stream.addWorksheet('Stream', {
     pageSetup: { ...fit },
-    headerFooter: { ...first },
+    headerFooter: { ...streamHeaders },
   });
-  assert.deepEqual(sheet.headerFooter, { ...blank, ...first });
+  assert.deepEqual(sheet.headerFooter, { ...blank, ...streamHeaders });
   checkFields(sheet.pageSetup, fit);
   sheet.addRow(['Page']).commit();
   await stream.commit();
@@ -110,9 +114,9 @@ for (const writer of libraries) {
   for (const reader of libraries) {
     const copy = (await new reader.Workbook().xlsx.load(bytes)).getWorksheet('Stream');
     checkFields(copy.pageSetup, fit);
-    assert.deepEqual(copy.headerFooter, first);
+    assert.deepEqual(copy.headerFooter, streamHeaders);
   }
 }
 console.log(
-  'Checked both printing examples across 12 document and 4 stream transfers, including ExcelJS union handling',
+  'Checked both printing examples across 16 document and 4 stream transfers, including ExcelJS union handling',
 );

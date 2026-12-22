@@ -220,6 +220,8 @@ with TemporaryDirectory() as directory:
     source.loaded_theme = theme_xml.replace("4F81BD", "EA0234").replace(
         "</a:theme>", family_xml + "</a:theme>"
     ).encode("utf-8")
+    source.active.sheet_format.defaultRowHeight = 16.5
+    source.active.sheet_format.defaultColWidth = 12.25
     source.save(incoming)
     source.close()
     run(
@@ -228,7 +230,7 @@ with TemporaryDirectory() as directory:
             "--input-type=module",
             "-e",
             """
-            import { Workbook,stream } from 'excelts';
+            import { Workbook, PaperSize, stream } from 'excelts';
             import { mock } from 'node:test';
             mock.timers.enable({apis:['Date'], now:new Date(2024, 6, 13, 12, 34, 57)});
             const streaming = new stream.xlsx.WorkbookWriter({filename:process.argv[1]+'.stream.xlsx',zip:{forceZip64:true,forceLocalTime:true,comment:'Report 梅',zlib:{level:3,strategy:1,memLevel:5,windowBits:13,chunkSize:2048,flush:2,finishFlush:4}},useStyles:true,creator:'Reporter',created:new Date('2024-03-21T01:02:03Z'),lastPrinted:new Date('2024-04-01T02:03:04Z')});
@@ -366,7 +368,7 @@ with TemporaryDirectory() as directory:
               properties: {tabColor: {argb: 'FFFF0000'}},
               views: [{state: 'frozen', xSplit: 1, ySplit: 1, showGridLines: false}],
               pageSetup: {
-                paperSize: 9, orientation: 'landscape',
+                paperSize: PaperSize.A3, orientation: 'landscape',
                 printArea: 'A1:G10&&A11:G20', printTitlesRow: '1:3', printTitlesColumn: 'A:C',
               },
               headerFooter: {
@@ -946,6 +948,9 @@ with TemporaryDirectory() as directory:
             const barInput = await new Workbook().xlsx.readFile(process.argv[4]+'.bar.xlsx');
             await barInput.xlsx.writeFile(process.argv[5]+'.bar.xlsx');
             const incoming = await new Workbook().xlsx.readFile(process.argv[4]);
+            const importedFormat = incoming.getWorksheet().properties;
+            if (importedFormat.defaultRowHeight !== 16.5 || importedFormat.defaultColWidth !== 12.25 ||
+                importedFormat.dyDescent !== 0) throw new Error('Unexpected imported worksheet format');
             if(incoming.getWorksheet().getCell('C2').hyperlink!=="#'Archive'!A1")throw new Error('Location-only link');
             if(incoming.getWorksheet().getCell('D2').hyperlink!=="#Items")throw new Error('Named hyperlink');
             if(incoming.getWorksheet().getCell('E2').hyperlink!=="#'Archive'!Item.Price")throw new Error('Sheet-qualified hyperlink');
@@ -1283,7 +1288,7 @@ with TemporaryDirectory() as directory:
     assert windows.active.sheet_format.defaultRowHeight == 22
     assert windows.active.freeze_panes == "B2"
     assert windows.active.sheet_view.showGridLines is False
-    assert str(windows.active.page_setup.paperSize) == "9"
+    assert str(windows.active.page_setup.paperSize) == "8"
     assert windows.active.page_setup.orientation == "landscape"
     assert str(windows.active.print_area) == "'Window'!$A$1:$G$10,'Window'!$A$11:$G$20"
     assert windows.active.print_title_rows == "$1:$3"
@@ -1772,6 +1777,12 @@ with TemporaryDirectory() as directory:
         ]
     ]
     roundtrip = load_workbook(outgoing)
+    assert roundtrip["Sheet"].sheet_format.defaultRowHeight == 16.5
+    assert roundtrip["Sheet"].sheet_format.defaultColWidth == 12.25
+    with ZipFile(outgoing) as archive:
+        sheet = ET.fromstring(archive.read("xl/worksheets/sheet1.xml"))
+        fmt = sheet.find("{*}sheetFormatPr")
+        assert fmt.attrib["{http://schemas.microsoft.com/office/spreadsheetml/2009/9/ac}dyDescent"] == "0"
     assert b"EA0234" in roundtrip.loaded_theme
     theme_root = ET.fromstring(roundtrip.loaded_theme)
     drawing_ns = '{http://schemas.openxmlformats.org/drawingml/2006/main}'
