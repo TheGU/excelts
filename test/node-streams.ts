@@ -21,3 +21,9 @@ declare const label: BufferEncoding;
 const completed: Promise<boolean> = sheetStream.write('PHJvdyByPSI0Ii8+', label);
 void completed;
 sheetStream.end('', label);
+
+declare const writer: import('excelts').stream.xlsx.WorkbookWriter;
+const first = (bytes: Uint8Array) => Buffer.from(bytes).readUInt8();
+writer.stream.prependListener?.('data', first);
+writer.stream.removeListener('data', first);
+writer.stream.pipe?.(output);

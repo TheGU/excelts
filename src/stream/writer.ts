@@ -37,6 +37,27 @@ export interface WorkbookStreamWriterOptions extends WorkbookWriterOptions {
   signal?: AbortSignal;
 }
 
+interface OutputListener {
+  (event: 'data', listener: (chunk: Uint8Array) => void): unknown;
+  (event: 'error', listener: (error: Error) => void): unknown;
+  (event: string, listener: (...args: unknown[]) => void): unknown;
+}
+
+interface WorkbookOutput extends ByteSink {
+  readonly paused?: boolean;
+  isPaused?: () => boolean;
+  pause?: () => void;
+  resume?: () => void;
+  on?: OutputListener;
+  prependListener?: OutputListener;
+  once: OutputListener;
+  removeListener: OutputListener;
+  read?: (size?: number) => Uint8Array;
+  toBuffer?: () => Uint8Array;
+  pipe?: <T extends ByteSink>(destination: T, options?: { end?: boolean }) => T;
+  unpipe?: (destination?: ByteSink) => unknown;
+}
+
 interface WriterSheetOptions extends AddWorksheetOptions {
   useSharedStrings?: boolean;
   /** @deprecated Use properties.tabColor. */
@@ -265,14 +286,10 @@ export class WorkbookWriter extends Workbook {
     );
     signal?.addEventListener('abort', this.#abort, { once: true });
   }
-  get stream(): ByteSink & {
-    read?: (size?: number) => Uint8Array;
-    toBuffer?: () => Uint8Array;
-    pipe?: <T extends ByteSink>(destination: T, options?: { end?: boolean }) => T;
-    unpipe?: (destination?: ByteSink) => unknown;
-  } {
-    const target: ByteSink = this.#output.stream;
-    return target;
+  get stream(): WorkbookOutput {
+    // Node listeners receive specific payloads for data and error. The
+    // portable sink contract only needs untyped lifecycle listeners.
+    return this.#output.stream as WorkbookOutput;
   }
   /** @internal */
   protected override get streamingImages(): boolean {

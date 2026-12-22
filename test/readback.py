@@ -294,6 +294,15 @@ with TemporaryDirectory() as directory:
             const destination = createWriteStream(process.argv[7]+'.piped.xlsx');
             buffered.stream.pipe(destination);
             await Promise.all([buffered.commit(),finished(destination)]);
+            const observed = new stream.xlsx.WorkbookWriter();
+            observed.addWorksheet('Observed').addRow(['Report',7]).commit();
+            observed.stream.pause();
+            const observedChunks = [];
+            observed.stream.on('readable',()=>observedChunks.push(observed.stream.read()));
+            await observed.commit();
+            const observedFile = createWriteStream(process.argv[7]+'.observed.xlsx');
+            observedFile.end(Buffer.concat(observedChunks));
+            await finished(observedFile);
             import { datedReport, report, editedReport } from './test/fixture.mjs';
             import { orderReport } from './examples/report.mjs';
             const componentSource=new Workbook();
@@ -1404,6 +1413,9 @@ with TemporaryDirectory() as directory:
     assert piped["Merged"]["C2"].value == "Neither am I"
     assert piped["Pending"]["A1"].value == "Last"
     piped.close()
+    observed = load_workbook(str(csv_out) + ".observed.xlsx")
+    assert list(observed["Observed"].values) == [("Report", 7)]
+    observed.close()
     copies = load_workbook(str(csv_out) + ".copies.xlsx")
     assert copies.properties.creator == "Unknown" and copies.properties.lastModifiedBy == "Unknown"
     assert str(copies.active.merged_cells) == "B2:C3"

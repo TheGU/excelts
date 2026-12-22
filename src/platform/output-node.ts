@@ -7,6 +7,7 @@ const empty = Buffer.alloc(0);
 class MemoryOutput extends Writable {
   #chunks: Buffer[] = [];
   #head = 0;
+  #paused = false;
   #reader: Readable | undefined;
 
   constructor() {
@@ -22,8 +23,37 @@ class MemoryOutput extends Writable {
       }
     });
   }
+  get paused() {
+    return this.#paused;
+  }
+  isPaused() {
+    return this.#paused;
+  }
+  pause() {
+    this.#paused = true;
+  }
+  resume() {
+    this.#paused = false;
+  }
   override _write(chunk: Buffer, _encoding: BufferEncoding, done: (error?: Error | null) => void) {
-    if (chunk.length) this.#chunks.push(chunk);
+    // The private reader has a data listener for each active pipe. Unpipe
+    // and destination errors remove it even if the reader itself survives.
+    const piped = this.#reader?.listenerCount('data');
+    try {
+      if (!piped && !this.#paused && this.listenerCount('data'))
+        this.emit('data', Buffer.from(chunk));
+      if (!this.destroyed) {
+        if (chunk.length) this.#chunks.push(chunk);
+        if (!piped) this.emit('readable');
+      }
+    } catch (error) {
+      done(
+        error instanceof Error
+          ? error
+          : new Error('Memory output listener failed', { cause: error }),
+      );
+      return;
+    }
     done();
   }
   toBuffer(): Buffer {
