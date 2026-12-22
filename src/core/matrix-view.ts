@@ -5,7 +5,7 @@ import { MAX_ROWS } from './address.js';
 interface Edits<T> {
   indices(): Iterable<number>;
   snapshot?(index: number): T | undefined;
-  splice?(start: number, remove: number, values: readonly unknown[]): void;
+  splice(start: number, remove: number, values: readonly (T | undefined)[]): void;
   resize(length: number): void;
   write(index: number, value: T | undefined): void;
 }
@@ -31,8 +31,7 @@ function pop(this: unknown[]) {
 // shifts to the registry instead of moving individual live row handles.
 function splice(this: unknown[], start?: number, deleteCount?: number, ...items: unknown[]) {
   const view = views.get(this);
-  if (!view || (items.length && !view.splice))
-    return Reflect.apply(Array.prototype.splice, this, arguments);
+  if (!view) return Reflect.apply(Array.prototype.splice, this, arguments);
   if (!arguments.length) return [];
   const length = this.length;
   const offset = Math.trunc(start ?? 0) || 0;
@@ -42,14 +41,13 @@ function splice(this: unknown[], start?: number, deleteCount?: number, ...items:
   const count = Math.min(remaining, Math.max(0, requested));
   if (!items.length && !count) return [];
   const truncate = items.length === 0 && count === remaining;
-  if (!view.splice && !truncate) return Array.prototype.splice.call(this, first, count, ...items);
   const removed = new Array<unknown>(count);
   for (let i = Math.max(1, first); i < first + count; i++) {
     const value = view.snapshot(i);
     if (value !== undefined) removed[i - first] = value;
   }
   if (truncate) this.length = first;
-  else view.splice!(first, count, items);
+  else view.splice(first, count, items);
   return removed;
 }
 

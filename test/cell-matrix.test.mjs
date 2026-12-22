@@ -1723,3 +1723,104 @@ test('successive grid splices agree with sparse arrays for occupied rows, holes 
     );
   }
 });
+
+test('single row splice moves only the selected points, including live and lazy metadata', async () => {
+  const book = new Workbook(),
+    sheet = book.addWorksheet('Data');
+  book.addWorksheet('Other');
+  const m = book.definedNames.getMatrix('Coverage');
+  m.template = { tags: [] };
+  book.definedNames.add('Data!D1:G3', 'Coverage');
+  book.definedNames.add('Other!F2', 'Coverage');
+  book.definedNames.add('Data!F2', 'Keep');
+  const grid = m.sheets.Data,
+    row = grid[2],
+    held = row[6];
+  held.tags.push('held');
+  const removed = row.splice(4, 1);
+  assert.equal(removed[0].address, 'D2');
+  assert.equal(row.length, 7);
+  assert.equal(grid[2][5], held);
+  assert.equal(held.address, 'E2');
+  assert.equal(held.$col$row, '$E$2');
+  assert.deepEqual(held.tags, ['held']);
+  assert.deepEqual(row[6].tags, []);
+  assert.equal(grid[1][7].address, 'G1');
+  assert.equal(grid[3][7].address, 'G3');
+  assert.equal(m.sheets.Other[2][6].address, 'F2');
+  assert.equal(sheet.rowCount, 0);
+  const saved = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.deepEqual(saved.definedNames.getNames('Data!G2'), []);
+  assert.deepEqual(saved.definedNames.getNames('Data!F2').sort(), ['Coverage', 'Keep']);
+});
+
+test('single row splice supports sparse insertion and replacement with name flags', () => {
+  const book = new Workbook();
+  book.addWorksheet('Data');
+  book.definedNames.model = [
+    { name: 'Coverage', ranges: ['Data!$D$2'], hidden: true, comment: 'keep' },
+  ];
+  const m = book.definedNames.getMatrix('Coverage');
+  const row = m.sheets.Data[2];
+  row.length = 9;
+  const point = (col) => ({ sheetName: 'Data', row: 2, col });
+  assert.deepEqual(row.splice(3, 0, point(3), undefined), []);
+  assert.equal(row.length, 11);
+  assert.deepEqual(Object.keys(row), ['3', '6']);
+  const old = row.splice(-8, 4, point(3));
+  assert.equal(old.length, 4);
+  assert.deepEqual(Object.keys(old), ['0', '3']);
+  assert.equal(old[3].address, 'F2');
+  assert.equal(row.length, 8);
+  assert.deepEqual(book.definedNames.model, [
+    { name: 'Coverage', ranges: ['Data!$C$2'], hidden: true, comment: 'keep' },
+  ]);
+});
+
+test('single row splice rejects invalid batches, stale sheets and column overflow before editing', () => {
+  const book = new Workbook(),
+    sheet = book.addWorksheet('Data');
+  const m = book.definedNames.getMatrix('Coverage');
+  for (const ref of ['B2', 'D2', 'F2']) m.addCell('Data!' + ref);
+  const row = m.sheets.Data[2];
+  const before = book.definedNames.model;
+  for (const action of [
+    () => row.splice(4, 2, undefined, { sheetName: 'Data', row: 3, col: 5 }),
+    () => row.splice(0, 1),
+    () => row.splice(4, 1, null),
+  ]) {
+    assert.throws(action, RangeError);
+    assert.deepEqual(book.definedNames.model, before);
+    assert.equal(row.length, 7);
+  }
+  const cycle = {};
+  cycle.self = cycle;
+  m.template = cycle;
+  assert.throws(
+    () => row.splice(4, 2, undefined, { sheetName: 'Data', row: 2, col: 5 }),
+    TypeError,
+  );
+  assert.deepEqual(book.definedNames.model, before);
+  m.template = undefined;
+  row.length = 16385;
+  assert.throws(() => row.splice(5, 0, undefined), RangeError);
+  assert.equal(row.length, 16385);
+  assert.deepEqual(book.definedNames.model, before);
+  book.removeWorksheet(sheet.id);
+  book.addWorksheet('Data');
+  m.addCell('Data!B2');
+  assert.throws(() => row.splice(1, 0, undefined), RangeError);
+  assert.equal(m.findCell('Data!B2').address, 'B2');
+});
+
+test('single row splice splits full-height names without materializing rows', () => {
+  const book = new Workbook(),
+    sheet = book.addWorksheet('Data');
+  const m = book.definedNames.getMatrix('Tall');
+  m.addCell('Data!XFD1:XFD1048576');
+  const mid = m.sheets.Data[500000];
+  mid.splice(5, 1);
+  assert.equal(mid[16383].address, 'XFC500000');
+  assert.equal(m.sheets.Data[500001][16384].address, 'XFD500001');
+  assert.equal(sheet.rowCount, 0);
+});

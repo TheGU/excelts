@@ -21,7 +21,23 @@ export function spliceRange(
   start: number,
   remove: number,
   insert: number,
+  onlyRow?: number,
 ): Range[] {
+  // A splice on one matrix row leaves the bands above and below untouched.
+  if (onlyRow !== undefined) {
+    const { top, bottom, left, right } = range;
+    if (onlyRow < top || onlyRow > bottom || right < start) return [range];
+    const pieces = spliceRange(
+      new Range(onlyRow, left, onlyRow, right),
+      'column',
+      start,
+      remove,
+      insert,
+    );
+    if (top < onlyRow) pieces.unshift(new Range(top, left, onlyRow - 1, right));
+    if (bottom > onlyRow) pieces.push(new Range(onlyRow + 1, left, bottom, right));
+    return pieces;
+  }
   const lo = axis === 'row' ? range.top : range.left;
   const hi = axis === 'row' ? range.bottom : range.right;
 

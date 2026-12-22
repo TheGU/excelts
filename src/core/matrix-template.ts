@@ -98,14 +98,21 @@ export class MatrixTemplate {
       for (const [id, point] of points) if (range.contains(point.row, point.col)) points.delete(id);
   }
 
-  splice(sheet: Worksheet, axis: 'row' | 'column', start: number, remove: number, insert: number) {
-    this.#transform(sheet, (range) => spliceRange(range, axis, start, remove, insert));
+  splice(
+    sheet: Worksheet,
+    axis: 'row' | 'column',
+    start: number,
+    remove: number,
+    insert: number,
+    onlyRow?: number,
+  ) {
+    this.#transform(sheet, (range) => spliceRange(range, axis, start, remove, insert, onlyRow));
     const points = this.#sheets.get(sheet);
     if (!points) return;
     const field = axis === 'row' ? 'row' : 'col';
     const moved = new Map<number, Entry>();
     for (const point of points.values()) {
-      if (point[field] >= start) {
+      if ((onlyRow === undefined || point.row === onlyRow) && point[field] >= start) {
         if (point[field] < start + remove) continue;
         point[field] += insert - remove;
       }

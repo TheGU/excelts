@@ -314,6 +314,20 @@ export class CellMatrix {
           this.members()?.get(sheet)?.setRow(row, length);
         },
         write: (col, value) => this.#edit(sheet, row, col, value),
+        splice: (start, remove, values) => {
+          const width = extent() + values.length - remove;
+          if (width > MAX_COLUMNS + 1) throw new RangeError('Invalid matrix row length');
+          const columns: number[] = [];
+          for (const [index, value] of values.entries()) {
+            if (value === undefined) continue;
+            const col = start + index;
+            checkColumn(col);
+            checkAddress(sheet, row, col, value);
+            columns.push(col);
+          }
+          this.owner.spliceMatrixRow(this.name, sheet, row, start, remove, values.length, columns);
+          this.members()?.get(sheet)?.setRow(row, width);
+        },
       },
     );
     parents.set(view, { matrix: this, sheet, row });

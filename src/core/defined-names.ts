@@ -351,6 +351,41 @@ export class NameRegistry {
       install?.();
     }
   }
+  /** @internal Move only the selected row. Stage template copies before editing membership. */
+  spliceMatrixRow(
+    name: string,
+    sheet: Worksheet,
+    row: number,
+    start: number,
+    remove: number,
+    insert: number,
+    columns: readonly number[],
+  ): void {
+    if (this.resolveSheet(sheet.name) !== sheet) throw new RangeError('Detached matrix sheet');
+    this.#checkRangeName(name);
+    checkSplice('column', start, remove, insert);
+    const template = this.#metadata(name);
+    const additions = columns.map((col) => ({
+      range: new Range(row, col, row, col),
+      install: template?.prepare(sheet, row, col),
+    }));
+    const current = this.#definitions.get(name);
+    const entries = current?.entries.flatMap((entry) =>
+      entry.sheet !== sheet
+        ? [entry]
+        : spliceRange(entry.range, 'column', start, remove, insert, row).map((range) => ({
+            sheet,
+            range,
+          })),
+    );
+    template?.splice(sheet, 'column', start, remove, insert, row);
+    if (current && entries?.length) current.entries = entries;
+    else this.#definitions.delete(name);
+    for (const { range, install } of additions) {
+      this.#insert(name, { sheet, range }, false, current?.attributes);
+      install?.();
+    }
+  }
   /** @internal Keep name attributes even if an earlier row temporarily empties the name. */
   replaceMatrixRows(
     name: string,
