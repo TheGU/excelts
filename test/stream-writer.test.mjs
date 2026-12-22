@@ -753,3 +753,70 @@ test('each ZIP directory time matches its own header when the clock advances dur
     assert.deepEqual(zipClock(bytes, bytes.readUInt32LE(index + 42) + 10), expected);
   }
 });
+
+test('per-sheet string storage overrides use a single shared table and preserve the default', async () => {
+  for (const useSharedStrings of [false, true]) {
+    const writer = Writer({ useSharedStrings });
+    const modes = [true, false, useSharedStrings, true];
+    const sheets = [
+      writer.addWorksheet('First', { useSharedStrings: true }),
+      writer.addWorksheet('Inline', { useSharedStrings: false }),
+      writer.addWorksheet('Default'),
+      writer.addWorksheet('Last', { useSharedStrings: true }),
+    ];
+    for (const index of [1, 3, 2, 0]) sheets[index].addRow(['repeat', 'row' + index]).commit();
+    await writer.commit();
+    const bytes = writer.stream.read();
+    const files = unzipSync(bytes);
+    const shared = strFromU8(files['xl/sharedStrings.xml']);
+    assert.match(
+      shared,
+      useSharedStrings ? /count="6" uniqueCount="4"/ : /count="4" uniqueCount="3"/,
+    );
+    assert.ok(!shared.includes('row1'));
+    assert.equal(shared.includes('row2'), useSharedStrings);
+    const copy = await new Workbook().xlsx.load(bytes);
+    for (const [index, mode] of modes.entries()) {
+      const xml = strFromU8(files['xl/worksheets/sheet' + (index + 1) + '.xml']);
+      assert.match(xml, mode ? /<c r="A1" t="s">/ : /<c r="A1" t="inlineStr">/);
+      assert.equal(copy.worksheets[index].getCell('B1').value, 'row' + index);
+    }
+  }
+});
+
+test('streaming sheet options apply filters and legacy colors without mutating the options', async () => {
+  const writer = Writer();
+  const options = Object.freeze({
+    tabColor: { argb: 'FF112233' },
+    autoFilter: 'A1:B2',
+    properties: Object.freeze({ defaultRowHeight: 20 }),
+  });
+  const first = writer.addWorksheet('First', options);
+  const second = writer.addWorksheet('Second', {
+    tabColor: { theme: 3 },
+    properties: { tabColor: { theme: 4 } },
+  });
+  first.addRow(['one', 'two']).commit();
+  second.addRow(['three']).commit();
+  await writer.commit();
+  const copy = await new Workbook().xlsx.load(writer.stream.read());
+  assert.equal(copy.getWorksheet('First').autoFilter, 'A1:B2');
+  assert.equal(copy.getWorksheet('First').properties.defaultRowHeight, 20);
+  assert.deepEqual(copy.getWorksheet('First').properties.tabColor, { argb: 'FF112233' });
+  assert.deepEqual(copy.getWorksheet('Second').properties.tabColor, { theme: 4 });
+});
+
+test('invalid streaming options do not register sheets or enable an unused string table', async () => {
+  const writer = Writer({ useSharedStrings: true });
+  for (const invalid of [
+    { useSharedStrings: 'yes' },
+    { useSharedStrings: null },
+    { tabColor: { indexed: 66 } },
+    { autoFilter: 'A0:B1' },
+  ])
+    assert.throws(() => writer.addWorksheet('Bad', invalid));
+  assert.equal(writer.nextId, 1);
+  writer.addWorksheet('Only', { useSharedStrings: false }).addRow(['single']).commit();
+  await writer.commit();
+  assert.equal(unzipSync(writer.stream.read())['xl/sharedStrings.xml'], undefined);
+});

@@ -72,11 +72,12 @@
     book.language = 'th-TH';
     book.revision = '0020';
     book.contentStatus = 'QA & Draft';
-    const sheet = book.addWorksheet('Browser');
+    const sheet = book.addWorksheet('Browser', {
+      autoFilter: { from: 'D3', to: { row: 7, column: 5 } },
+    });
     sheet.views = [
       { state: 'split', xSplit: 2000, ySplit: 3000, topLeftCell: 'G10', activeCell: 'A1' },
     ];
-    sheet.autoFilter = { from: 'D3', to: { row: 7, column: 5 } };
     sheet.autoFilter.to.column = 8;
     if (sheet.headerFooter.oddFooter !== null || sheet.headerFooter.differentFirst !== false)
       throw new Error('Fresh headers');
@@ -362,7 +363,8 @@
     extent.decode('B2:D4');
     extent.expandToAddress('E6');
     if (extent.range !== 'B2:E6') throw new Error('Range');
-    const insertSheet = new ExcelTS.Workbook().addWorksheet();
+    const insertSheet = new ExcelTS.Workbook().addWorksheet('Legacy', 'FF112233');
+    if (insertSheet.properties.tabColor.argb !== 'FF112233') throw new Error('Legacy tab color');
     insertSheet.addRow([1, , , 4]).font = { name: 'Original' };
     const inserted = insertSheet.insertRow(1, [2, 3], 'o+');
     if (inserted.findCell(3).font.name !== 'Original' || insertSheet.getCell('A2').value !== 1)

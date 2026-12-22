@@ -10,6 +10,8 @@ import type { Csv } from './csv/types.js';
 import { DefinedNames } from './core/defined-names.js';
 import type { PageSetup } from './core/page-setup.js';
 import type { HeaderFooter } from './core/header-footer.js';
+import type { AutoFilter } from './core/filter.js';
+import type { Color } from './core/style.js';
 import type { WorksheetProperties } from './core/properties.js';
 import type { WorkbookView, CalculationProperties } from './xlsx/workbook-views.js';
 import type { WorksheetView } from './core/views.js';
@@ -24,12 +26,20 @@ import { writeSettings, type XlsxWriteOptions } from './xlsx/write-options.js';
 import { writeXlsx } from './xlsx/write.js';
 
 export interface AddWorksheetOptions {
+  autoFilter?: AutoFilter;
   state?: WorksheetState;
   properties?: Partial<WorksheetProperties>;
   headerFooter?: HeaderFooter;
   pageSetup?: Partial<PageSetup>;
   views?: readonly WorksheetView[];
 }
+// Older document callers passed the color itself as the second argument.
+function isTabColor(input: AddWorksheetOptions | Color): input is Color {
+  return (
+    'argb' in input || 'theme' in input || 'indexed' in input || 'auto' in input || 'tint' in input
+  );
+}
+
 export interface WorkbookProperties {
   date1904: boolean;
 }
@@ -130,7 +140,7 @@ export class Workbook {
     return id;
   }
 
-  addWorksheet(name?: string, options: AddWorksheetOptions = {}): Worksheet {
+  addWorksheet(name?: string, options: AddWorksheetOptions | string | Color = {}): Worksheet {
     return this.addSheet(Worksheet, name, options);
   }
 
@@ -143,8 +153,14 @@ export class Workbook {
       properties?: Partial<WorksheetProperties>,
     ) => T,
     name?: string,
-    options: AddWorksheetOptions = {},
+    input: AddWorksheetOptions | string | Color = {},
   ): T {
+    const options: AddWorksheetOptions =
+      typeof input === 'string'
+        ? { properties: { tabColor: { argb: input } } }
+        : isTabColor(input)
+          ? { properties: { tabColor: input } }
+          : input;
     const id = this.nextId;
     const sheet = new Sheet(this, id, name === undefined ? `sheet${id}` : name, options.properties);
     if (options.state !== undefined) sheet.state = options.state;
@@ -152,6 +168,7 @@ export class Workbook {
     if (options.headerFooter)
       sheet.headerFooter = { ...sheet.headerFooter, ...options.headerFooter };
     if (options.views) sheet.views = options.views;
+    if (options.autoFilter !== undefined) sheet.autoFilter = options.autoFilter;
     this.#attach(sheet);
     return sheet;
   }

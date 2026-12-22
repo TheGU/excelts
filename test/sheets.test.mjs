@@ -44,3 +44,46 @@ test('getWorksheet() picks the lowest ID while iteration follows tab order', () 
   book.removeWorksheet(3);
   assert.equal(book.getWorksheet(), undefined);
 });
+
+test('worksheet creation accepts legacy tab colors and snapshots them before registration', async () => {
+  const book = new Workbook();
+  const color = { theme: 4, tint: 0.25 };
+  book.addWorksheet('Red', 'FFFF0000');
+  book.addWorksheet('Blue', { argb: '0000ff' });
+  book.addWorksheet('Theme', color);
+  book.addWorksheet('Indexed', { indexed: 5 });
+  color.theme = 2;
+  const expected = [
+    { argb: 'FFFF0000' },
+    { argb: 'FF0000FF' },
+    { theme: 4, tint: 0.25 },
+    { indexed: 5 },
+  ];
+  assert.deepEqual(
+    book.worksheets.map((s) => s.properties.tabColor),
+    expected,
+  );
+  const loaded = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.deepEqual(
+    loaded.worksheets.map((s) => s.properties.tabColor),
+    expected,
+  );
+  for (const invalid of ['xyz', { argb: 'FFFF0000', indexed: 3 }, { theme: 20 }])
+    assert.throws(() => book.addWorksheet('Bad', invalid), RangeError);
+  assert.equal(book.nextId, 5);
+});
+
+test('initial filters use the same validation and editable endpoints as worksheet assignments', async () => {
+  const book = new Workbook();
+  const autoFilter = { from: 'B2', to: { row: 4, column: 6 } };
+  const sheet = book.addWorksheet('Filtered', { autoFilter, state: 'hidden' });
+  book.addWorksheet('Other', { autoFilter: 'A1:C2' });
+  assert.deepEqual(sheet.autoFilter, autoFilter);
+  sheet.autoFilter.to.row = 6;
+  assert.throws(() => book.addWorksheet('Bad', { autoFilter: 'Z5:A1' }), RangeError);
+  assert.equal(book.nextId, 3);
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.equal(copy.getWorksheet('Filtered').autoFilter, 'B2:F6');
+  assert.equal(copy.getWorksheet('Filtered').state, 'hidden');
+  assert.equal(copy.getWorksheet('Other').autoFilter, 'A1:C2');
+});

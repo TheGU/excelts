@@ -98,6 +98,8 @@ try {
 
 A row commit releases rows through that number. Finish edits before committing. Row XML spills to private temporary storage and can block on disk writes. Workbook commit sends the ZIP to the file or writable stream. Omit both destinations to collect the ZIP in memory. After commit, `writer.stream.read()` consumes the bytes. You can also call `writer.stream.pipe(destination)` before or after commit. Await `finished(destination)` from `node:stream/promises` to check delivery. Styles and shared strings default off. See the [streaming lifecycle and limits](https://github.com/TheGU/excelts/blob/main/docs/STREAMING.md) and [measurements](https://github.com/TheGU/excelts/blob/main/docs/BENCHMARKS.md).
 
+Use `writer.addWorksheet('Labels', { useSharedStrings: true })` for repeated text. Use `{ useSharedStrings: false }` for a sheet of mostly unique identifiers to keep those strings out of the shared table. Other sheets inherit the writer setting.
+
 For a consumer that requires a ZIP64 end record, set `zip: { forceZip64: true }` on the streaming writer. This keeps the ordinary entry format and current size limits. ZIP comments, STORE and DEFLATE compression levels are supported. ZIP entries record the current UTC time. Set `zip.forceLocalTime` to true to use the host’s local clock. This leaves the workbook creation and modification properties unchanged. The Node streaming writer also accepts [zlib settings](https://github.com/TheGU/excelts/blob/main/docs/STREAMING.md#node-compression-settings) such as `zip: { zlib: { level: 3, strategy: 1, windowBits: 13 } }`. Each entry must end with a complete stream and be readable without a preset dictionary.
 
 The writer also accepts [complete XML row fragments](https://github.com/TheGU/excelts/blob/main/docs/STREAMING.md#worksheet-row-streams) through `await sheet.stream.write(xml)`. Use increasing row numbers. The adapter validates and commits rows. It does not expose the underlying ZIP stream.
@@ -250,6 +252,8 @@ sheet.pageSetup.printArea = 'A1:B3';
 sheet.pageSetup.printTitlesRow = '1:1';
 sheet.headerFooter.oddFooter = '&RPage &P of &N';
 ```
+
+You can pass `autoFilter` when creating a worksheet in either writer. Use `book.addWorksheet('Sales', { autoFilter: 'A1:C20', properties: { tabColor: { argb: 'FF336699' } } })`. ExcelTS also accepts a legacy tab color string or color object as the second argument. The streaming writer accepts the older top-level `tabColor` option.
 
 An object assigned to `sheet.autoFilter` stays editable until export. ExcelTS checks the endpoints again when it writes the file. Loading the file returns a range string. Worksheet views restore default display settings on load, including 100 percent zoom and the top left pane for a split view.
 

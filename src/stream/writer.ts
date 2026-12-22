@@ -6,6 +6,7 @@ import { Workbook, type AddWorksheetOptions } from '../workbook.js';
 import type { ByteSink } from '../platform/streams.js';
 import type { Image, Media } from '../core/image.js';
 import type { Row } from '../core/row.js';
+import type { Color } from '../core/style.js';
 import type { Worksheet } from '../core/worksheet.js';
 import { Range as Dimensions } from '../core/dimensions.js';
 import { Range } from '../core/range.js';
@@ -30,6 +31,12 @@ export interface WorkbookStreamWriterOptions extends WorkbookWriterOptions {
   lastPrinted?: Date;
   zip?: Partial<ArchiverZipOptions>;
   signal?: AbortSignal;
+}
+
+interface WriterSheetOptions extends AddWorksheetOptions {
+  useSharedStrings?: boolean;
+  /** @deprecated Use properties.tabColor. */
+  tabColor?: Color;
 }
 
 class SheetRows implements StagedRows {
@@ -115,7 +122,8 @@ class SheetRows implements StagedRows {
 export class WorkbookWriter extends Workbook {
   readonly #output: ReturnType<typeof createOutput>;
   readonly #styles: Styles;
-  readonly #strings: SharedStrings | undefined;
+  readonly #useSharedStrings: boolean;
+  #strings: SharedStrings | undefined;
   readonly #sheets = new Map<number, SheetRows>();
   readonly #zip: ReturnType<typeof zipOptions>;
   readonly #signal: AbortSignal | undefined;
@@ -149,7 +157,7 @@ export class WorkbookWriter extends Workbook {
     this.#signal = signal;
     signal?.throwIfAborted();
     this.#styles = new Styles(useStyles);
-    this.#strings = useSharedStrings ? new SharedStrings() : undefined;
+    this.#useSharedStrings = useSharedStrings;
     this.#output = createOutput(stream, filename, (error) => this.abort(error));
     signal?.addEventListener('abort', this.#abort, { once: true });
   }
@@ -187,11 +195,27 @@ export class WorkbookWriter extends Workbook {
     if (this.#started) return adapt(Promise.reject(new Error('Workbook already finalized')));
     return adapt(this.#stageMedia());
   }
-  override addWorksheet(name?: string, options?: AddWorksheetOptions): WorksheetWriter {
+  override addWorksheet(
+    name?: string,
+    options: WriterSheetOptions | Color | string = {},
+  ): WorksheetWriter {
     this.#cancel.signal.throwIfAborted();
     if (this.#started) throw new Error('Workbook already finalized');
+    let shared = this.#useSharedStrings;
+    if (typeof options === 'object') {
+      if ('useSharedStrings' in options) {
+        const { useSharedStrings = shared } = options;
+        if (typeof useSharedStrings !== 'boolean')
+          throw new TypeError('Invalid worksheet useSharedStrings option');
+        shared = useSharedStrings;
+      }
+      if ('tabColor' in options && options.tabColor !== undefined)
+        options = { ...options, properties: { tabColor: options.tabColor, ...options.properties } };
+    }
     const sheet = this.addSheet(WorksheetWriter, name, options);
-    const rows = new SheetRows(sheet, this.#strings, this.#styles);
+    // Opting in on one sheet must not change the default for subsequent sheets.
+    const strings = shared ? (this.#strings ??= new SharedStrings()) : undefined;
+    const rows = new SheetRows(sheet, strings, this.#styles);
     this.#sheets.set(sheet.id, rows);
     sheet.onCommit((row) => {
       try {

@@ -85,6 +85,7 @@ with TemporaryDirectory() as directory:
             mock.timers.enable({apis:['Date'], now:new Date(2024, 6, 13, 12, 34, 57)});
             const streaming = new stream.xlsx.WorkbookWriter({filename:process.argv[1]+'.stream.xlsx',zip:{forceZip64:true,forceLocalTime:true,comment:'Report 梅',zlib:{level:3,strategy:1,memLevel:5,windowBits:13,chunkSize:2048,flush:2,finishFlush:4}},useStyles:true,creator:'Reporter',created:new Date('2024-03-21T01:02:03Z'),lastPrinted:new Date('2024-04-01T02:03:04Z')});
             const streamed = streaming.addWorksheet('Large', {
+              tabColor:{argb:'FF336699'}, autoFilter:'A1:B3001', useSharedStrings:false,
               properties: { outlineLevelCol: 1 },
               pageSetup: {fitToPage:true, fitToWidth:7, fitToHeight:5},
               headerFooter: {firstHeader:'&CHello Exceljs', firstFooter:'&CHello World'},
@@ -97,6 +98,7 @@ with TemporaryDirectory() as directory:
               row.commit();
             }
             await streamed.stream.write('<row r="3001"><c r="A3001" t="inlineStr"><is><t>A &amp; 李</t></is></c><c r="B3001"><v>3001</v></c></row>');
+            streaming.addWorksheet('Labels',{useSharedStrings:true}).addRow(['Region','Region']).commit();
             await streaming.commit();
             mock.timers.reset();
             import { createWriteStream } from 'node:fs';
@@ -126,9 +128,8 @@ with TemporaryDirectory() as directory:
               },
             });
             windowSheet.getCell('A1').value = new Date('2024-01-01T00:00:00Z');
-            const frozen = windows.addWorksheet('Frozen');
+            const frozen = windows.addWorksheet('Frozen',{autoFilter:{from:{row:3,column:1},to:{row:5,column:12}}});
             frozen.views = [{state:'frozen', xSplit:2, ySplit:3, topLeftCell:'G10', activeCell:'A1'}];
-            frozen.autoFilter = {from:{row:3,column:1},to:{row:5,column:12}};
             const split = windows.addWorksheet('Split');
             split.views = [{state:'split', xSplit:2000, ySplit:3000, topLeftCell:'G10', activeCell:'A1'}];
             split.autoFilter = {from:'D3',to:{row:7,column:5}};
@@ -905,7 +906,13 @@ with TemporaryDirectory() as directory:
         assert archive.comment == "Report 梅".encode()
         assert {part.date_time for part in archive.infolist()} == {(2024, 7, 13, 12, 34, 56)}
         assert archive.testzip() is None
+        assert b'count="2" uniqueCount="1"' in archive.read("xl/sharedStrings.xml")
+        assert b' t="inlineStr"' in archive.read("xl/worksheets/sheet1.xml")
+        assert b' t="s"' in archive.read("xl/worksheets/sheet2.xml")
     streamed = load_workbook(str(target)+".stream.xlsx")
+    assert streamed.active.sheet_properties.tabColor.rgb == "FF336699"
+    assert streamed.active.auto_filter.ref == "A1:B3001"
+    assert [cell.value for cell in streamed["Labels"][1]] == ["Region", "Region"]
     assert streamed.active.sheet_format.outlineLevelCol == 1
     assert streamed.active.sheet_properties.pageSetUpPr.fitToPage
     assert streamed.active.page_setup.fitToWidth == 7

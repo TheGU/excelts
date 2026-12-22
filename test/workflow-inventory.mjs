@@ -82,8 +82,8 @@ track(
 );
 track(
   'Add a Worksheet|Remove a Worksheet|Access Worksheets|Worksheet State',
-  'sheets ownership ' + workbookExamples,
-  'Sheet names and legacy overloads. Use eight-digit ARGB for tab colors.',
+  'sheets ownership compare-sheet-options.mjs ' + workbookExamples,
+  'Sheet name validation. Prefer properties.tabColor with eight-digit ARGB.',
 );
 track(
   'Worksheet Properties',
@@ -108,7 +108,7 @@ track(
 );
 track(
   'Auto filters',
-  'views compare-view-examples.mjs consumers/views.mts',
+  'views compare-view-examples.mjs compare-sheet-options.mjs consumers/views.mts',
   'Filter criteria and compound filters.',
 );
 track(
@@ -267,7 +267,7 @@ track(
 );
 track(
   'Streaming I/O|Streaming XLSX|Streaming XLSX Writer',
-  'compare-writer-examples.mjs compare-zip64.mjs compare-zlib.mjs compare-zip-times.mjs consumers/writer.mts',
+  'compare-writer-examples.mjs compare-sheet-options.mjs compare-zip64.mjs compare-zlib.mjs compare-zip-times.mjs consumers/writer.mts',
   'Direct row-time output, large ZIP64 files and restricted zlib modes.',
 );
 track(

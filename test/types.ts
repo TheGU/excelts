@@ -103,7 +103,9 @@ void numericRowExtent;
 // @ts-expect-error Invalid Excel error code.
 sheet.getCell('B1').value = { error: '#NOT_REAL' };
 const state: import('excelts').WorksheetState = 'veryHidden';
-const extra = book.addWorksheet('Extra', { state });
+const extra = book.addWorksheet('Extra', { state, autoFilter: 'A1:B3' });
+book.addWorksheet('Legacy string', 'FF224466');
+book.addWorksheet('Legacy color', { theme: 2, tint: 0.2 });
 extra.name = 'Hidden';
 const owner: Workbook = extra.getCell('A2').workbook;
 const view: import('excelts').WorkbookView = {
@@ -464,7 +466,14 @@ const destination = streamWriter.stream.pipe?.(reportSink, { end: false });
 streamWriter.stream.unpipe?.(destination);
 void firstBytes;
 void streamWriter.addMedia();
-const streamSheet: stream.xlsx.WorksheetWriter = streamWriter.addWorksheet();
+const streamSheet: stream.xlsx.WorksheetWriter = streamWriter.addWorksheet('Shared', {
+  autoFilter: { from: 'A1', to: { row: 4, column: 2 } },
+  tabColor: { indexed: 7 },
+  useSharedStrings: true,
+});
+streamWriter.addWorksheet('Inline', { useSharedStrings: false });
+// @ts-expect-error Shared strings are enabled with a boolean.
+streamWriter.addWorksheet('Invalid', { useSharedStrings: 'yes' });
 streamSheet.addRow([1, 'hello']).commit();
 const fragmentStream: stream.xlsx.WorksheetStream = streamSheet.stream;
 fragmentStream.once('finish', () => {}).on('zipped', () => {});
