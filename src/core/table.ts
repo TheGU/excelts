@@ -54,6 +54,9 @@ class TableField {
     | 'var'
     | 'sum'
     | 'custom';
+  /** Table metadata only. Body cells keep their own formulas and cached results. */
+  calculatedColumnFormula?: string;
+  calculatedColumnFormulaIsArray?: boolean;
   totalsRowFormula?: string;
   totalsRowResult?: FormulaResult;
   style?: EditableStyle;
@@ -205,6 +208,16 @@ function checkedColumn(
   if (!column.name.trim() || column.name.length > 255) throw new RangeError('Invalid table column');
   const result: TableColumnProperties = { name: column.name };
   if (filterButton !== undefined) result.filterButton = filterButton;
+  const { calculatedColumnFormula: formula, calculatedColumnFormulaIsArray: array } = column;
+  if (formula !== undefined) {
+    snapshotValue({ formula });
+    result.calculatedColumnFormula = formula;
+  }
+  if (array !== undefined) {
+    if (typeof array !== 'boolean' || formula === undefined)
+      throw new RangeError('Expected a calculated column formula and a boolean array flag');
+    result.calculatedColumnFormulaIsArray = array;
+  }
   if (totalsRowLabel !== undefined) {
     checkText(totalsRowLabel);
     result.totalsRowLabel = totalsRowLabel;
@@ -286,7 +299,8 @@ function sameData(a: unknown, b: unknown): boolean {
   );
 }
 
-// Display names, filter buttons and table styles affect only the table part.
+// Display names, filter buttons, calculated column metadata and table styles
+// affect only the table part.
 // The structural name also appears in totals formulas on the grid.
 function sameGrid(previous: Layout, next: Layout): boolean {
   const {
@@ -304,7 +318,11 @@ function sameGrid(previous: Layout, next: Layout): boolean {
       if (patch ? !patch.matches(previous.patches[i]) : previous.patches[i]) return false;
       return columnKeys.every(
         (key) =>
-          key === 'style' || key === 'filterButton' || sameData(column[key], before[i]![key]),
+          key === 'style' ||
+          key === 'filterButton' ||
+          key === 'calculatedColumnFormula' ||
+          key === 'calculatedColumnFormulaIsArray' ||
+          sameData(column[key], before[i]![key]),
       );
     }) &&
     sameData(previous.rows, next.rows)

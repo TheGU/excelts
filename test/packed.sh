@@ -500,6 +500,7 @@ const salesUnits=salesTable.getColumn(1);
 assert.equal(salesUnits.table,salesTable);
 assert.equal(salesUnits.column,salesTable.table.columns[1]);
 assert.equal(salesUnits.index,1);
+salesUnits.calculatedColumnFormula='2+3';
 salesUnits.totalsRowFunction='sum';
 salesUnits.style={font:{bold:true,name:'Comic Sans MS'}};
 salesTable.commit();
@@ -633,6 +634,7 @@ assert.equal(reloaded.getWorksheet().conditionalFormattings[0].rules[0].iconSet,
 assert.deepEqual(reloaded.getWorksheet().conditionalFormattings[0].rules[0].icons[2],{iconSet:'5Boxes',iconId:4});
 assert.equal(reloaded.getWorksheet().conditionalFormattings[0].rules[1].gradient,false);
 assert.equal(reloaded.getWorksheet().conditionalFormattings[0].rules[1].negativeFillColor.argb,'FFFF0000');
+assert.equal(reloaded.getWorksheet().getTable('Sales').getColumn(1).calculatedColumnFormula,'2+3');
 assert.equal(reloaded.getWorksheet().getTable('Sales').getColumn(1).name,'Units');
 assert.equal(reloaded.getWorksheet().getCell('I2').numFmt,'0.00');
 assert.equal(reloaded.getWorksheet().getCell('H3').value,'Total');

@@ -1099,3 +1099,70 @@ test('display names are validated once per capture and conflicts reject the enti
   assert.equal(loaded.getWorksheet().getTable('Sales').displayName, 'Label');
   assert.equal(loaded.getWorksheet().getCell('C3').value, 42);
 });
+
+test('calculated column metadata follows the field and preserves grid exceptions and totals', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Data');
+  const data = sales();
+  const formula = 'Sales[[#This Row],[Qty]]*2';
+  data.columns[2].calculatedColumnFormula = formula;
+  data.rows[0][2] = { formula, result: 8 };
+  const table = sheet.addTable(data);
+  const verify = (target, addr, col) => {
+    const field = target.getTable('Sales').getColumn(col);
+    assert.equal(field.calculatedColumnFormula, formula);
+    assert.equal(field.totalsRowFormula, 'SUM(D3:D4)');
+    assert.deepEqual(target.getCell(addr + '3').value, { formula, result: 8 });
+    assert.equal(target.getCell(addr + '4').value, 3);
+    assert.equal(target.getCell(addr + '5').formula, 'SUM(D3:D4)');
+  };
+  verify(sheet, 'D', 2);
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  const restored = copy.getWorksheet();
+  verify(restored, 'D', 2);
+  const draft = restored.getTable('Sales');
+  draft.addColumn({ name: 'Inserted' }, [1, 2], 1);
+  draft.commit();
+  verify(restored, 'E', 3);
+  verify((await new Workbook().xlsx.load(await copy.xlsx.writeBuffer())).getWorksheet(), 'E', 3);
+  const field = table.getColumn(2);
+  sheet.getCell('D4').value = 19;
+  field.calculatedColumnFormula = '1+1';
+  table.commit();
+  assert.equal(sheet.getCell('D4').value, 19);
+  assert.equal(sheet.getCell('D3').formula, formula);
+  const fresh = (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
+  assert.equal(fresh.getTable('Sales').getColumn(2).calculatedColumnFormula, '1+1');
+  assert.equal(fresh.getCell('D4').value, 19);
+});
+
+test('invalid calculated column edits and imports leave committed cells intact', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Data');
+  const table = sheet.addTable(sales());
+  const field = table.getColumn(2);
+  for (const bad of ['', '=1', 'x'.repeat(8193), false, null]) {
+    field.calculatedColumnFormula = bad;
+    assert.throws(() => table.commit());
+    assert.equal(sheet.getCell('D4').value, 3);
+  }
+  field.calculatedColumnFormula = undefined;
+  field.calculatedColumnFormulaIsArray = true;
+  assert.throws(() => table.commit());
+  field.calculatedColumnFormula = '1';
+  field.calculatedColumnFormulaIsArray = 'false';
+  assert.throws(() => table.commit());
+  const files = unzipSync(await book.xlsx.writeBuffer());
+  const key = 'xl/tables/table1.xml';
+  const xml = strFromU8(files[key]);
+  assert.doesNotMatch(xml, /calculatedColumnFormula/);
+  files[key] = strToU8(
+    xml.replace(
+      '<totalsRowFormula>',
+      '<calculatedColumnFormula>=1</calculatedColumnFormula><totalsRowFormula>',
+    ),
+  );
+  await assert.rejects(book.xlsx.load(zipSync(files)), { code: 'DATA' });
+  assert.equal(book.getWorksheet(), sheet);
+  assert.equal(sheet.getCell('D4').value, 3);
+});

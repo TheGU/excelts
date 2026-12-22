@@ -179,8 +179,8 @@ track(
 );
 track(
   'Tables|Table Properties|Table Column Properties|Modifying Tables',
-  'compare-table-examples.mjs compare-table-commit.mjs compare-table-handles.mjs compare-table-filter-edits.mjs compare-table-display-name.mjs compare-return-records.mjs compare-table-styles.mjs consumers/tables.mts',
-  'Strict edit bounds. Calculated columns and filter criteria remain open.',
+  'compare-table-examples.mjs compare-calculated-columns.mjs compare-table-commit.mjs compare-table-handles.mjs compare-table-filter-edits.mjs compare-table-display-name.mjs compare-return-records.mjs compare-table-styles.mjs consumers/tables.mts',
+  'Strict edit bounds. No calculated column fill-down or filter criteria.',
 );
 track(
   'Table Style Properties|Table Style Themes',

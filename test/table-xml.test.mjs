@@ -79,3 +79,50 @@ test('the table part reader rejects unsupported theme names before returning met
     );
   }
 });
+
+test('calculated column formulas precede custom totals and escape the text once', () => {
+  const table = {
+    name: 'Items',
+    displayName: 'Items',
+    tableRef: 'A1:A3',
+    headerRow: true,
+    totalsRow: true,
+    columns: [
+      {
+        name: 'Cost',
+        calculatedColumnFormula: 'IF(1<2,"& _x0041_",0)',
+        calculatedColumnFormulaIsArray: true,
+        totalsRowFunction: 'custom',
+        totalsRowFormula: 'SUM(Items[Cost])',
+      },
+    ],
+    style: {},
+  };
+  const xml = tableXml(table, 1);
+  assert.match(
+    xml,
+    /<calculatedColumnFormula array="1">IF\(1&lt;2,"&amp; _x005F_x0041_",0\)<\/calculatedColumnFormula><totalsRowFormula>/,
+  );
+  const parsed = readTable(parseXml(xml));
+  assert.deepEqual(parsed.columns[0], { ...table.columns[0], filterButton: false });
+  assert.equal(tableXml(parsed, 1), xml);
+});
+
+test('malformed or duplicate table formulas cannot shadow the original', () => {
+  const part = '<calculatedColumnFormula>1</calculatedColumnFormula>';
+  const total = '<totalsRowFormula>2</totalsRowFormula>';
+  for (const body of [
+    part + part,
+    total + total,
+    total + part,
+    part.replace('>1', ' array="yes">1'),
+    part.replace('>1', '><t>1</t>'),
+    part.replace('>1', ' xmlns="urn:x">1'),
+  ]) {
+    const xml =
+      '<table xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" name="Test" ref="A1:A2"><tableColumns><tableColumn name="Item">' +
+      body +
+      '</tableColumn></tableColumns></table>';
+    assert.throws(() => readTable(parseXml(xml)), { name: 'XlsxReadError' });
+  }
+});

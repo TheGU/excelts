@@ -298,6 +298,8 @@ Tables created with the same mutable `style` object share its theme and display 
 
 You can supply a column's `totalsRowResult` before enabling the totals row or choosing its function. ExcelTS retains that value across commits. Only an active formula writes its cached result to the worksheet. Update or clear the cache yourself after changing the data or calculation.
 
+ExcelTS preserves calculated column definitions separately from worksheet formulas. To edit one, set `sales.getColumn(1).calculatedColumnFormula` to a formula without the leading equals sign and call `sales.commit()`. The optional `calculatedColumnFormulaIsArray` flag belongs to that definition. Clear both fields to remove it. ExcelTS leaves existing cell formulas, cached results and manual exceptions in place. Supply formulas for new rows yourself. ExcelTS does not calculate results or rewrite structured references after renames.
+
 For the first column, an omitted totals function or `'none'` defaults to the label `Total`. Set `totalsRowLabel` to override it. ExcelTS uses Excel's SUBTOTAL codes 107 and 110 for `stdDev` and `var`. ExcelJS 4.4.0 uses 106 and 107, which can produce different results. An unchanged table keeps imported formulas. Committing data or layout changes regenerates built-in totals. Cached results remain caller-supplied.
 
 Use `sheet.tables.Sales` or `sheet.getTable('Sales')` to find the table. The registry is read-only. A renamed table keeps its registration key until you reload the file. A handle from `sales.getColumn(1)` follows its original column after insertions and keeps its original index. Reacquire handles after replacing the draft.

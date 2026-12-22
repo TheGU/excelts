@@ -26,11 +26,16 @@ export function tableXml(table: TableMetadata, id: number): string {
     : '';
   const fields = columns.map((column, index) => {
     const { name, totalsRowLabel, totalsRowFunction, totalsRowFormula } = column;
+    const { calculatedColumnFormula: formula, calculatedColumnFormulaIsArray: array } = column;
+    const calculated =
+      formula === undefined
+        ? ''
+        : `<calculatedColumnFormula${attrs({ array: array === undefined ? undefined : Number(array) })}>${escapeText(formula)}</calculatedColumnFormula>`;
     const custom =
       totalsRowFunction === 'custom' && totalsRowFormula
         ? `<totalsRowFormula>${escapeText(totalsRowFormula)}</totalsRowFormula>`
         : '';
-    return `<tableColumn${attrs({ id: index + 1, name, totalsRowLabel, totalsRowFunction })}>${custom}</tableColumn>`;
+    return `<tableColumn${attrs({ id: index + 1, name, totalsRowLabel, totalsRowFunction })}>${calculated}${custom}</tableColumn>`;
   });
   const settings = flags.map((key) => ` ${key}="${Number(style[key] ?? false)}"`).join('');
   return `${declaration}<table xmlns="${spreadsheet}"${attrs({ id, name, displayName, ref, headerRowCount: +headerRow, totalsRowCount: +totalsRow, totalsRowShown: +totalsRow })}>${filter}<tableColumns count="${fields.length}">${fields.join('')}</tableColumns><tableStyleInfo${attrs({ name: style.theme })}${settings}/></table>`;
@@ -69,8 +74,14 @@ export function readTable(node: XmlNode): TableMetadata {
   }
   const columns = fields.map((column, i): TableColumnProperties => {
     const { name, totalsRowLabel, totalsRowFunction } = column.attrs;
+    const calculated = child(column, 'calculatedColumnFormula');
     const formula = child(column, 'totalsRowFormula');
-    if (column.children.some((n) => n !== formula)) invalid('UNSUPPORTED');
+    const expected = [calculated, formula].filter(Boolean);
+    if (
+      column.children.length !== expected.length ||
+      column.children.some((n, index) => n !== expected[index] || n.children.length)
+    )
+      invalid('UNSUPPORTED');
     return {
       name: decodeText(name ?? invalid()),
       filterButton: buttons.get(i) ?? Boolean(filter),
@@ -79,6 +90,10 @@ export function readTable(node: XmlNode): TableMetadata {
         totalsRowFunction: totalsRowFunction as NonNullable<
           TableColumnProperties['totalsRowFunction']
         >,
+      }),
+      ...(calculated && { calculatedColumnFormula: decodeText(calculated.text) }),
+      ...(calculated?.attrs.array !== undefined && {
+        calculatedColumnFormulaIsArray: flag(calculated.attrs.array),
       }),
       ...(formula && { totalsRowFormula: decodeText(formula.text) }),
     };

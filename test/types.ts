@@ -308,6 +308,13 @@ const decoratedTable = sheet.addTable({
   columns: inputColumns,
   rows: [[1]],
 });
+const calculatedColumn = decoratedTable.getColumn(0);
+calculatedColumn.calculatedColumnFormula = '1+1';
+calculatedColumn.calculatedColumnFormulaIsArray = false;
+const columnFormula: string | undefined = calculatedColumn.column.calculatedColumnFormula;
+void columnFormula;
+// @ts-expect-error array metadata must be boolean
+calculatedColumn.calculatedColumnFormulaIsArray = 1;
 const tableFill = decoratedTable.getColumn(0).style?.fill;
 if (tableFill?.type === 'gradient')
   tableFill.stops.splice(1, 0, { position: 0.5, color: { theme: 3 } });

@@ -18,7 +18,7 @@ from openpyxl.writer.theme import theme_xml
 from openpyxl.workbook.defined_name import DefinedName
 from openpyxl.worksheet.datavalidation import DataValidation
 from openpyxl.worksheet.hyperlink import Hyperlink
-from openpyxl.worksheet.table import Table, TableStyleInfo
+from openpyxl.worksheet.table import Table, TableColumn, TableFormula, TableStyleInfo
 
 with TemporaryDirectory() as directory:
     target = Path(directory, "report.xlsx")
@@ -28,6 +28,18 @@ with TemporaryDirectory() as directory:
     outgoing = Path(directory, "outgoing.xlsx")
     csv_in = Path(directory, "input.csv")
     csv_out = Path(directory, "output.csv")
+    calculated = Workbook()
+    body_formula = "Costs[[#This Row],[Units]]*5"
+    calculated.active.append(["Units", "Amount"])
+    calculated.active.append([2, "=" + body_formula])
+    calculated.active.append([3, 17])
+    costs = Table(displayName="Costs", ref="A1:B3", tableColumns=[
+        TableColumn(id=1, name="Units"),
+        TableColumn(id=2, name="Amount", calculatedColumnFormula=TableFormula(attr_text=body_formula, array=False)),
+    ])
+    calculated.active.add_table(costs)
+    calculated.save(str(csv_out) + ".column-input.xlsx")
+    calculated.close()
     accounting_ids = [5, 6, 7, 8, 41, 42, 43, 44]
     accounting = Workbook()
     for i, format_id in enumerate(accounting_ids, 1):
@@ -590,6 +602,15 @@ with TemporaryDirectory() as directory:
             } finally {
               mock.timers.reset();
             }
+            const withColumn = await new Workbook().xlsx.readFile(process.argv[7]+'.column-input.xlsx');
+            const costs = withColumn.getWorksheet().getTable('Costs');
+            const amount = costs.getColumn(1);
+            if (amount.calculatedColumnFormula !== 'Costs[[#This Row],[Units]]*5' ||
+                amount.calculatedColumnFormulaIsArray !== false)
+              throw new Error('Missing calculated column');
+            costs.ref='C4';
+            costs.commit();
+            await withColumn.xlsx.writeFile(process.argv[7]+'.column-output.xlsx');
             import {phoneticBytes} from './test/phonetic-fixture.mjs';
             for (const shared of [false,true]) {
               const guided = await new Workbook().xlsx.load(await phoneticBytes(shared));
@@ -832,6 +853,13 @@ with TemporaryDirectory() as directory:
                 assert int(xfs[int(cell.get("s"))].get("numFmtId")) == format_id
             assert [float(cell.findtext("{*}v")) for cell in (a, b, c)] == [45292.5, 0.5, 45292.5]
             assert b.findtext("{*}f") == a.get("r")
+    calculated = load_workbook(str(csv_out) + ".column-output.xlsx")
+    costs = calculated.active.tables["Costs"]
+    definition = costs.tableColumns[1].calculatedColumnFormula
+    assert costs.ref == "C4:D6" and definition.text == body_formula and definition.array is False
+    assert calculated.active["D5"].value == "=" + body_formula
+    assert calculated.active["D6"].value == 17
+    calculated.close()
     for shared in (0, 1):
         guided = load_workbook(str(csv_out) + f".guided-{shared}.xlsx", rich_text=True)
         assert guided.active["A1"].value == "東京"
