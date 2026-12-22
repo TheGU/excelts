@@ -1,3 +1,5 @@
+import type { Row } from '../core/row.js';
+import type { CellStyle } from '../core/style.js';
 import type { WorkbookWriter } from './writer.js';
 import type { WorksheetView } from '../core/views.js';
 import type { Range } from '../core/range.js';
@@ -9,6 +11,12 @@ import { Budget, invalid } from '../xlsx/reader/budget.js';
 import { index, rowDecoder } from '../xlsx/reader/sheet.js';
 import { xmlDecoder } from '../xlsx/reader/xml.js';
 import { StreamEvents } from './reader-events.js';
+
+interface FragmentTarget {
+  sheet: Worksheet;
+  styles: readonly CellStyle[];
+  commit(row: Row): void;
+}
 
 type Chunk = string | Uint8Array | ArrayBuffer;
 type Events = { zipped: void; finish: void };
@@ -30,11 +38,12 @@ function chunkBytes(chunk: Chunk, budget: Budget) {
 
 // Only keep a parser across writes while a fragment is unfinished. SAX and
 // TextDecoder own the partial token and UTF-8 state. Raw XML never enters the spool.
-function rowFragments(sheet: Worksheet) {
+function rowFragments({ sheet, styles, commit }: FragmentTarget) {
   const budget = new Budget();
   const rows = rowDecoder(sheet, {
     budget,
-    styles: [],
+    styles,
+    indexes: true,
     strings: [],
     date1904: sheet.workbook.properties.date1904,
   });
@@ -46,7 +55,7 @@ function rowFragments(sheet: Worksheet) {
     budget.take('maxRows');
     if (index(node.attrs.r) <= sheet.rowCount)
       throw new RangeError('Expected an increasing worksheet row number');
-    rows.row(node).commit();
+    commit(rows.row(node));
     return true;
   });
   parser.write(open);
@@ -74,11 +83,11 @@ function whitespace(byte: number) {
 type Fragments = ReturnType<typeof rowFragments>;
 
 function appendRows(
-  sheet: Worksheet,
+  target: FragmentTarget,
   chunk: Chunk,
   pending: Fragments | undefined,
 ): Fragments | undefined {
-  const input = pending ?? rowFragments(sheet);
+  const input = pending ?? rowFragments(target);
   const bytes = chunkBytes(chunk, input.budget);
   input.budget.check('maxInputBytes', bytes.length);
   let offset = 0;
@@ -102,7 +111,7 @@ function appendRows(
   if (offset === bytes.length) return undefined;
   let end = bytes.length;
   while (end > offset && whitespace(bytes[end - 1]!)) end--;
-  const current = offset ? rowFragments(sheet) : input;
+  const current = offset ? rowFragments(target) : input;
   const complete = end === offset || current.write(bytes.subarray(offset, end));
   // Feed trailing whitespace too. It counts toward text limits and can
   // belong to an unfinished inline string.
@@ -114,6 +123,12 @@ function appendRows(
 
 /** A write-only row fragment stream. Worksheet completion is separate from ZIP delivery. */
 export class WorksheetStream extends StreamEvents<Events> {
+  #target: FragmentTarget | undefined;
+  /** @internal */
+  bindRows(styles: readonly CellStyle[], commit: (row: Row) => void) {
+    if (this.#target) throw new Error('Stream already bound');
+    this.#target = { sheet: this.sheet, styles, commit };
+  }
   #pending: Fragments | undefined;
   #closed = false;
   #paused = true;
@@ -143,7 +158,8 @@ export class WorksheetStream extends StreamEvents<Events> {
       // the decoder from the pending slot until that write has returned.
       const pending = this.#pending;
       this.#pending = undefined;
-      this.#pending = appendRows(this.sheet, chunk, pending);
+      if (!this.#target) throw new Error('Missing streaming worksheet');
+      this.#pending = appendRows(this.#target, chunk, pending);
     } catch (error) {
       this.abort(error);
       throw error;
@@ -166,6 +182,7 @@ export class WorksheetStream extends StreamEvents<Events> {
   close(committed: boolean) {
     if (this.#closed) return;
     this.#closed = true;
+    this.#target = undefined;
     this.#pending = undefined;
     if (committed) {
       this.emit('zipped');

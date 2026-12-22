@@ -12,6 +12,7 @@ import { Range as Dimensions } from '../core/dimensions.js';
 import { Range } from '../core/range.js';
 import { streamLabels } from '../xlsx/metadata.js';
 import { Styles } from '../xlsx/styles.js';
+import { invalid } from '../xlsx/reader/budget.js';
 import { SharedStrings } from '../xlsx/shared-strings.js';
 import { captureSheetSettings, columnsXml, rowXml } from '../xlsx/worksheet.js';
 import { readOnlyView } from '../core/collection-view.js';
@@ -54,6 +55,7 @@ class SheetRows implements StagedRows {
   columnsXml = '';
   readonly #initialFit: boolean;
   relationshipId?: string;
+  #fragment: { row: Row; stringCount: number } | undefined;
   #captured?: StagedRows['captured'];
   get captured() {
     if (!this.#captured) throw new Error('Worksheet has not been committed');
@@ -73,6 +75,16 @@ class SheetRows implements StagedRows {
   ) {
     this.#initialFit = sheet.pageSetup.fitToPage ?? false;
     sheet.bindWriter(this.#groups, this.#progress);
+    sheet.stream.bindRows(styles.registeredModels, (row) => {
+      // Validate against the registry as it stood when the fragment closed,
+      // before flushing any older pending rows can add strings.
+      this.#fragment = { row, stringCount: strings.count };
+      try {
+        row.commit();
+      } finally {
+        this.#fragment = undefined;
+      }
+    });
     this.context = {
       strings: undefined,
       styles,
@@ -99,6 +111,7 @@ class SheetRows implements StagedRows {
           this.context.styles,
           sheet.propertiesForExport.defaultColWidth,
         );
+      const fragment = this.#fragment?.row === row ? this.#fragment : undefined;
       for (const cell of row.allocatedCells()) {
         if (cell.used) this.#extent.expand(row.number, cell.col, row.number, cell.col);
         const noteSnapshot = cell.noteSnapshot;
@@ -109,6 +122,8 @@ class SheetRows implements StagedRows {
         if (cell.master !== cell) continue;
         const value = cell.value;
         if (!value || typeof value !== 'object') continue;
+        if (fragment && 'sharedString' in value && value.sharedString >= fragment.stringCount)
+          invalid();
         if ('sharedFormula' in value) {
           const group = this.#groups.get(value.sharedFormula);
           if (!group?.range.containsEx(cell))
@@ -125,7 +140,12 @@ class SheetRows implements StagedRows {
             });
         }
       }
-      this.spool.append(rowXml(row, this.context, this.#groups));
+      // A commit may also flush ordinary rows. Only this validated fragment
+      // may refer to the output registry by index.
+      const context = fragment
+        ? { ...this.context, registeredStringCount: fragment.stringCount }
+        : this.context;
+      this.spool.append(rowXml(row, context, this.#groups));
       this.#progress.startedData = true;
       if (!this.#progress.hasComments && this.notes.length) {
         this.#progress.hasComments = true;

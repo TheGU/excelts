@@ -26,6 +26,7 @@ export interface ExportContext {
   backgroundId: string | undefined;
   relationships: string[];
   strings: SharedStrings | undefined;
+  registeredStringCount?: number;
   styles: Styles;
   date1904: boolean;
 }
@@ -38,7 +39,6 @@ function cellXml(
   const { strings, styles, date1904, links, relationships } = context;
   let formula = '';
   if (value && typeof value === 'object' && !(value instanceof Date)) {
-    if ('sharedString' in value) throw new Error('Resolve shared string indexes before export');
     if ('formula' in value || 'sharedFormula' in value) {
       formula = formulaXml(address, value, groups);
       value = value.result ?? null;
@@ -63,6 +63,14 @@ function cellXml(
   }
   const index = styles.indexOf(style, value instanceof Date);
   const attrs = `r="${address}"` + (index ? ` s="${index}"` : '');
+  if (value && typeof value === 'object' && 'sharedString' in value) {
+    if (
+      context.registeredStringCount === undefined ||
+      value.sharedString >= context.registeredStringCount
+    )
+      throw new Error('Resolve shared string indexes before export');
+    return `<c ${attrs} t="s"><v>${value.sharedString}</v></c>`;
+  }
   if (value === null) {
     if (formula) return `<c ${attrs}>${formula}</c>`;
     return index || note !== undefined ? `<c ${attrs}/>` : '';

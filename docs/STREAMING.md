@@ -101,6 +101,8 @@ The [split row comparison](../test/compare-worksheet-chunks.mjs) covers tag name
 
 Each write is limited to 16 MiB. A partial fragment shares the parser's XML limits and 10-second deadline with its continuation through the first completed row. That deadline includes time waiting for the next chunk. A new group of rows can then start with fresh limits.
 
+A fragment may use the current writer’s [registered string and style IDs](../test/compare-worksheet-indexes.mjs). With styles enabled, obtain a cell or row style ID with `writer.styles.addStyleModel({ numFmt: '0.00' })`. For a shared string, pass the index from `writer.sharedStrings.add('Region')` in the value element of a cell with `t="s"`. The explicit index still works when the worksheet writes ordinary strings inline. Using an existing ID does not increment totalRefs. Finish registration before the row closes. An unknown ID aborts the export. Resolve shared strings from a different workbook to their values before copying them.
+
 The stream starts paused, as observed in ExcelJS 4.4.0. Pause state does not prevent writing. Calling end or committing the sheet emits zipped followed by finish once. These events mean the sheet is closed for editing. Await workbook commit for archive completion. ExcelTS keeps the raw spool private. Reading, piping, external string or style indices and arbitrary worksheet markup are unsupported.
 
 ## Declared and available methods

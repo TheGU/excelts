@@ -145,8 +145,10 @@ export function rowDecoder(sheet: Worksheet, context: RowContext) {
         const cell = row.getCell(col);
         applyFormat(cell, context, id);
         if (context.indexes && c.attrs.t === 's') {
-          if (c.children.length !== 1) invalid();
-          cell.value = { sharedString: index(child(c, 'v')?.text) };
+          const value = child(c, 'v');
+          if (c.children.length !== 1 || !value || value.children.length || c.text.trim())
+            invalid();
+          cell.value = { sharedString: index(value.text) };
         } else {
           const value = readValue(
             c,

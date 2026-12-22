@@ -258,6 +258,7 @@ with TemporaryDirectory() as directory:
             labels.addRow(['Region','Region']).commit();
             labels.addRow(['unique']);
             labels.useSharedStrings=false;
+            await labels.stream.write('<row r="3"><c r="A3" t="s"><v>0</v></c><c r="B3" s="'+numberId+'"><v>4.5</v></c></row>');
             await streaming.commit();
             const strings=streaming.sharedStrings;
             if(strings.count!==1||strings.totalRefs!==2||strings.values[0]!=='Region')throw new Error('Unexpected labels');
@@ -1637,6 +1638,8 @@ with TemporaryDirectory() as directory:
     assert streamed.active["B3000"].style_id == 1
     assert [cell.value for cell in streamed["Labels"][1]] == ["Region", "Region"]
     assert streamed["Labels"]["A2"].value == "unique"
+    assert streamed["Labels"]["A3"].value == "Region"
+    assert streamed["Labels"]["B3"].value == 4.5 and streamed["Labels"]["B3"].number_format == "0.00"
     assert streamed.active.sheet_format.outlineLevelCol == 1
     assert streamed.active.sheet_format.defaultRowHeight == 15
     assert streamed.active.sheet_properties.pageSetUpPr.fitToPage

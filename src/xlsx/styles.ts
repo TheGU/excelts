@@ -63,6 +63,11 @@ export class Styles {
   #dxfModels?: (CellStyle & { readonly numFmtId?: number })[];
   #dateId: number | undefined;
 
+  /** @internal Live registry for validating worksheet fragment IDs. */
+  get registeredModels(): readonly CellStyle[] {
+    return this.#models ?? [];
+  }
+
   // Only the streaming writer exposes lookups. Keep one snapshot per unique
   // style, regardless of how many rows refer to it.
   view(beforeAdd: () => void) {
