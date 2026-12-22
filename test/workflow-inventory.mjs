@@ -154,7 +154,7 @@ track(
 );
 track(
   'Insert Rows|Splice',
-  'compare-insert-examples.mjs compare-insert-merges.mjs compare-splice-merges.mjs compare-splice-columns-merged.mjs compare-row-splice-merges.mjs compare-splice-styles.mjs compare-splice-arguments.mjs compare-grid-replacements.mjs compare-splice-tables.mjs consumers/inserts.mts',
+  'compare-insert-examples.mjs compare-insert-merges.mjs compare-splice-merges.mjs compare-splice-columns-merged.mjs compare-row-splice-merges.mjs compare-splice-styles.mjs compare-splice-arguments.mjs compare-grid-replacements.mjs compare-splice-tables.mjs compare-splice-formulas.mjs consumers/inserts.mts',
   'Empty batch return and reference shifts differ.',
 );
 track(

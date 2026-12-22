@@ -57,9 +57,7 @@ type RowVisitor = (row: Row, number: number) => void;
 type SheetImage = ImagePlacement | { readonly type: 'background'; readonly imageId: number };
 
 function shiftedRange(range: Range, axis: 'row' | 'column', delta: number) {
-  return axis === 'row'
-    ? new Range(range.top + delta, range.left, range.bottom + delta, range.right)
-    : new Range(range.top, range.left + delta, range.bottom, range.right + delta);
+  return axis === 'row' ? range.offset(delta, 0) : range.offset(0, delta);
 }
 
 export class Worksheet {
@@ -745,6 +743,25 @@ export class Worksheet {
     return result;
   }
 
+  /** @internal Validate a shared link before moving or serializing the group. */
+  checkedFormulaMaster(cell: Cell, address: string) {
+    const origin = this.findCell(address);
+    const source = origin?.value;
+    if (
+      !origin ||
+      origin.master !== origin ||
+      !source ||
+      typeof source !== 'object' ||
+      !('formula' in source) ||
+      'sharedFormula' in source ||
+      source.shareType === 'array' ||
+      cell.row < origin.row ||
+      cell.col < origin.col
+    )
+      throw new Error('Invalid shared formula master at ' + cell.address);
+    return { origin, ref: source.ref };
+  }
+
   /** @internal A streaming sheet can retain a formula without retaining its row. */
   formulaSource(address: string): { formula: string; row: number; col: number } | undefined {
     const origin = this.findCell(address);
@@ -880,6 +897,15 @@ export class Worksheet {
         throw new Error('Unmerge cells before moving a merged range');
       shift = true;
     }
+    const checkGroup = (range: Range) => {
+      if (!touched(range)) return false;
+      const first = axis === 'row' ? range.top : range.left;
+      if (onlyRow !== undefined || start + remove > first)
+        throw new Error('Cannot splice through a formula group');
+      // Array followers can be absent, so check even the unallocated corner.
+      shiftedRange(range, axis, insert - remove);
+      return true;
+    };
     for (const row of this.#rows.values())
       for (const cell of row.allocatedCells()) {
         if (cell.hasMergeLinks && touched(Range.parse(cell.address)))
@@ -888,10 +914,19 @@ export class Worksheet {
         const value = cell.value;
         if (!value || typeof value !== 'object') continue;
         if ('sharedFormula' in value) {
-          if (touched(Range.parse(value.sharedFormula)) || touched(Range.parse(cell.address)))
-            throw new Error('Cannot move shared formula cells');
-        } else if ('formula' in value && value.ref && touched(Range.parse(value.ref)))
-          throw new Error('Cannot move a grouped formula range');
+          const point = parseAddress(value.sharedFormula);
+          // An ordinary master has no declared range. Its links must each
+          // travel by the same delta, including across sparse gaps.
+          if (!checkGroup(Range.fromCorners(point.row, point.col, cell.row, cell.col))) continue;
+          const { ref } = this.checkedFormulaMaster(cell, value.sharedFormula);
+          if (ref && !Range.parse(ref).containsEx(cell))
+            throw new Error('Shared formula outside its declared range');
+        } else if ('formula' in value && value.ref) {
+          const range = Range.parse(value.ref);
+          const moving = checkGroup(range);
+          if (range.tl !== cell.address && (moving || touched(Range.parse(cell.address))))
+            throw new Error('Invalid formula group origin');
+        }
       }
     return { shift, tableMoves };
   }

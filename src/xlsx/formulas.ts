@@ -18,20 +18,7 @@ export function formulaGroups(sheet: Worksheet): Map<string, Group> {
       const value = cell.value;
       if (!value || typeof value !== 'object') continue;
       if ('sharedFormula' in value) {
-        const origin = sheet.findCell(value.sharedFormula);
-        const source = origin?.value;
-        if (
-          !origin ||
-          origin.master !== origin ||
-          !source ||
-          typeof source !== 'object' ||
-          !('formula' in source) ||
-          'sharedFormula' in source ||
-          source.shareType === 'array' ||
-          cell.row < origin.row ||
-          cell.col < origin.col
-        )
-          throw new Error('Invalid shared formula master at ' + cell.address);
+        const { origin } = sheet.checkedFormulaMaster(cell, value.sharedFormula);
         const group = groups.get(origin.address);
         if (!group) {
           groups.set(origin.address, {

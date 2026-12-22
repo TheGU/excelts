@@ -807,6 +807,8 @@
     const filteredBook = await new ExcelTS.Workbook().xlsx.load(
       await (await fetch('filters.xlsx')).arrayBuffer(),
     );
+    filteredBook.getWorksheet('Report').fillFormula('D3:E4', 'A1+$B$2', [1, 2, 3, 4]);
+    filteredBook.getWorksheet('Report').fillFormula('G3:H4', 'A1:B2*2', [2, 4, 6, 8], 'array');
     filteredBook.getWorksheet('Report').insertRow(1, ['Title']);
     filteredBook.getWorksheet('Report').spliceColumns(1, 0, []);
     const filteredCopy = await new ExcelTS.Workbook().xlsx.load(
@@ -826,6 +828,8 @@
       throw new Error('Workbook and worksheet constants');
     if (
       filteredCopy.model.definedNameFormulas[1].formula !== 'SUM(Sales[[#Data],[Net, USD]])' ||
+      filteredCopy.getWorksheet('Report').getCell('F5').formula !== 'B2+$B$2' ||
+      filteredCopy.getWorksheet('Report').getCell('H4').value.ref !== 'H4:I5' ||
       filteredCopy.getWorksheet('Report').getTable('Sales').ref !== 'B2' ||
       filteredCopy.getWorksheet('Report').getCell('C4').value !== 4 ||
       filteredCopy.getWorksheet('Report').getTable('Sales').getColumn(1).name !== 'Net, USD' ||

@@ -27,6 +27,15 @@ export class Range implements Location {
     Object.freeze(this);
   }
 
+  offset(rows: number, columns: number): Range {
+    return new Range(
+      this.top + rows,
+      this.left + columns,
+      this.bottom + rows,
+      this.right + columns,
+    );
+  }
+
   get range(): string {
     return `${columnLabel(this.left)}${this.top}:${columnLabel(this.right)}${this.bottom}`;
   }

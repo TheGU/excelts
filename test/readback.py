@@ -633,6 +633,11 @@ with TemporaryDirectory() as directory:
             replaceGrid.spliceRows(1,1,['old','row']);
             replaceGrid.spliceColumns(1,1,['column']);
             replaceGrid.getRow(4).splice(1,1,'local');
+            const groups = mergeBook.addWorksheet('Moved formulas');
+            groups.fillFormula('C3:D4','A1+$B$2',[1,2,3,4]);
+            groups.fillFormula('F3:G4','A1:B2*2',[2,4,6,8],'array');
+            groups.insertRow(1,['Title']);
+            groups.spliceColumns(1,0,[]);
             const moves = mergeBook.addWorksheet('Moves');
             moves.getCell('C3').value = 123;
             moves.getCell('C3').font = { size: 12 };
@@ -1468,6 +1473,12 @@ with TemporaryDirectory() as directory:
     assert str(replaced.merged_cells) == 'C4:D5' and replaced['C4'].value == 'Anchor'
     assert replaced.tables['Merchandise'].ref == 'F4:G5' and replaced['G5'].value == 42
     assert replaced['I4'].value == '=G5*2' and replaced['J5'].value == '=H6*2'
+    groups = copies['Moved formulas']
+    assert groups['D4'].value == '=A1+$B$2' and groups['E5'].value == '=B2+$B$2'
+    assert groups['G4'].value.ref == 'G4:H5' and groups['G4'].value.text == '=A1:B2*2'
+    cached_groups = load_workbook(str(csv_out) + ".copies.xlsx", data_only=True)
+    assert [cached_groups['Moved formulas'][addr].value for addr in ('D4','E5','G4','H5')] == [1,4,2,8]
+    cached_groups.close()
     moves = copies['Moves']
     assert moves['B4'].value == 123 and moves['B4'].font.sz == 18
     assert moves['B4'].number_format == '0.000'

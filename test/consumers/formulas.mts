@@ -32,6 +32,11 @@ sharedWorksheet.getCell('D5').name = '𐐀A1';
 sharedWorksheet.getCell('D6').name = 'éA1';
 sharedWorksheet.fillFormula('F2:G3', 'SUM(𐐀A1,éA1,A1)', [1, 2, 3, 4]);
 
+sharedWorksheet.insertRow(1, ['Title']);
+sharedWorksheet.spliceColumns(1, 0, []);
+const movedFollower: string | undefined = sharedWorksheet.getCell('C3').formula;
+void movedFollower;
+
 // Flat fillFormula example.
 const flatFillWorksheet: Excel.Worksheet = workbook.addWorksheet('Flat fill');
 flatFillWorksheet.getCell('A1').value = 1;
