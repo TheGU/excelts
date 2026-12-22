@@ -1,9 +1,13 @@
-import type { WorksheetView, WorksheetViewCommon, WorksheetViewSplit } from '../core/views.js';
+import {
+  viewFlags,
+  type WorksheetView,
+  type WorksheetViewCommon,
+  type WorksheetViewSplit,
+} from '../core/views.js';
 import { child, children, type XmlNode } from './reader/node.js';
 import { invalid } from './reader/budget.js';
 import { escapeAttribute } from './xml.js';
 
-const flags = ['rightToLeft', 'showRuler', 'showRowColHeaders', 'showGridLines'] as const;
 const zooms = ['zoomScale', 'zoomScaleNormal'] as const;
 
 function attr(key: string, value: string | number | undefined): string {
@@ -12,7 +16,7 @@ function attr(key: string, value: string | number | undefined): string {
 
 function viewXml(view: WorksheetView, id: number, grid?: boolean): string {
   let attrs = attr('workbookViewId', view.workbookViewId ?? id);
-  for (const key of flags) {
+  for (const key of viewFlags) {
     const flag = view[key] ?? (key === 'showGridLines' ? grid : undefined);
     if (flag !== undefined) attrs += attr(key, flag ? 1 : 0);
   }
@@ -73,7 +77,7 @@ function parseView(node: XmlNode): WorksheetView {
     zoomScale: 100,
     zoomScaleNormal: 100,
   };
-  for (const key of flags) {
+  for (const key of viewFlags) {
     const value = attrs[key];
     if (value === undefined) continue;
     if (!['0', '1', 'false', 'true'].includes(value)) invalid();
@@ -91,7 +95,7 @@ function parseView(node: XmlNode): WorksheetView {
   );
   if (selection?.attrs.activeCell) common.activeCell = selection.attrs.activeCell;
   if (!pane) return { ...common, ...presentation, state: 'normal' } as WorksheetView;
-  const state = pane.state ?? 'split';
+  const state = pane.state === 'frozenSplit' ? 'frozen' : (pane.state ?? 'split');
   if (state !== 'split' && state !== 'frozen') invalid('UNSUPPORTED');
   const position = {
     xSplit: Number(pane.xSplit ?? 0),

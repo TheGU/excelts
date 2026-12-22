@@ -325,6 +325,8 @@ Worksheet creation copies the top-level properties and shares nested tab colors 
 
 An object assigned to `sheet.autoFilter` stays editable until document export or streaming sheet commit. ExcelTS checks the endpoints again at that point. Loading the file returns a range string.
 
+Use `tabSelected: true` on a worksheet view to select its tab in that window. Set the workbook window's `activeTab` separately to choose the active sheet. Both `frozenSplit` and `frozen` panes in incoming files load as `state: 'frozen'`.
+
 On a document worksheet you can edit `sheet.views[0].zoomScale` or push another view, including after loading a file. The writer validates the current settings on export. Worksheet views restore default display settings on load, including 100 percent zoom and the top left pane for a split view. For a streaming worksheet, pass `views` to `addWorksheet`. Replacing the array throws and later edits do not change streaming output.
 
 A worksheet copies the header and footer options supplied to `addWorksheet`. If you later assign an object to `sheet.headerFooter`, edits to that object remain visible until export or streaming sheet commit. You can share it across sheets and change the text between commits.

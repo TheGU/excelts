@@ -1,8 +1,17 @@
 import { columnLabel, parseAddress } from './address.js';
 
+export const viewFlags = [
+  'rightToLeft',
+  'tabSelected',
+  'showRuler',
+  'showRowColHeaders',
+  'showGridLines',
+] as const;
+
 export interface WorksheetViewCommon {
   workbookViewId?: number;
   rightToLeft?: boolean;
+  tabSelected?: boolean;
   activeCell?: string;
   showRuler?: boolean;
   showRowColHeaders?: boolean;
@@ -49,7 +58,7 @@ function normalize(view: WorksheetView): WorksheetView {
   if (input.activeCell !== undefined) input.activeCell = canonical(input.activeCell);
   if (style !== undefined && !['pageBreakPreview', 'pageLayout'].includes(style))
     throw new RangeError('Invalid sheet presentation');
-  for (const key of ['rightToLeft', 'showRuler', 'showRowColHeaders', 'showGridLines'] as const) {
+  for (const key of viewFlags) {
     if (input[key] !== undefined && typeof input[key] !== 'boolean')
       throw new TypeError('Invalid sheet display flag');
   }

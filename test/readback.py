@@ -28,6 +28,14 @@ with TemporaryDirectory() as directory:
     outgoing = Path(directory, "outgoing.xlsx")
     csv_in = Path(directory, "input.csv")
     csv_out = Path(directory, "output.csv")
+    pane_input = Workbook()
+    pane_input.active.freeze_panes = "B3"
+    pane_input.active.sheet_view.pane.state = "frozenSplit"
+    pane_input.active.sheet_view.tabSelected = True
+    pane_input.active.sheet_view.selection[-1].activeCell = "D5"
+    pane_input.active.sheet_view.selection[-1].sqref = "D5"
+    pane_input.save(str(csv_out) + ".pane-input.xlsx")
+    pane_input.close()
     calculated = Workbook()
     body_formula = "Costs[[#This Row],[Units]]*5"
     calculated.active.append(["Units", "Amount"])
@@ -267,6 +275,7 @@ with TemporaryDirectory() as directory:
             const frozen = windows.addWorksheet('Frozen',{autoFilter:{from:{row:3,column:1},to:{row:5,column:12}}});
             frozen.views = [{state:'frozen', xSplit:2, ySplit:1, topLeftCell:'G10', activeCell:'A1'}];
             frozen.views[0].ySplit = 3;
+            frozen.views[0].tabSelected = true;
             frozen.views[0].zoomScale = 123;
             const split = windows.addWorksheet('Split');
             split.views = [{state:'split', xSplit:2000, ySplit:3000, topLeftCell:'G10', activeCell:'A1'}];
@@ -602,6 +611,11 @@ with TemporaryDirectory() as directory:
             } finally {
               mock.timers.reset();
             }
+            const paneBook=await new Workbook().xlsx.readFile(process.argv[7]+'.pane-input.xlsx');
+            const paneView=paneBook.getWorksheet().views[0];
+            if (paneView.state !== 'frozen' || paneView.activeCell !== 'D5' || !paneView.tabSelected)
+              throw new Error('Selected frozen view');
+            await paneBook.xlsx.writeFile(process.argv[7]+'.pane-output.xlsx');
             const withColumn = await new Workbook().xlsx.readFile(process.argv[7]+'.column-input.xlsx');
             const costs = withColumn.getWorksheet().getTable('Costs');
             const amount = costs.getColumn(1);
@@ -853,6 +867,12 @@ with TemporaryDirectory() as directory:
                 assert int(xfs[int(cell.get("s"))].get("numFmtId")) == format_id
             assert [float(cell.findtext("{*}v")) for cell in (a, b, c)] == [45292.5, 0.5, 45292.5]
             assert b.findtext("{*}f") == a.get("r")
+    pane_output = load_workbook(str(csv_out) + ".pane-output.xlsx")
+    pane_view = pane_output.active.sheet_view
+    assert pane_view.pane.state == "frozen" and pane_view.tabSelected is True
+    assert pane_view.pane.topLeftCell == "B3" and pane_view.pane.activePane == "bottomRight"
+    assert pane_view.selection[0].activeCell == "D5"
+    pane_output.close()
     calculated = load_workbook(str(csv_out) + ".column-output.xlsx")
     costs = calculated.active.tables["Costs"]
     definition = costs.tableColumns[1].calculatedColumnFormula
@@ -945,6 +965,7 @@ with TemporaryDirectory() as directory:
     assert windows.active.oddHeader.center.text == "52 exceljs"
     footer = windows.active.oddFooter
     assert (footer.left.text, footer.center.text, footer.right.text) == ("exceljs", "&F", "Page &P")
+    assert windows["Frozen"].sheet_view.tabSelected is True
     assert windows["Frozen"].sheet_view.zoomScale == 123
     assert windows["Split"].sheet_view.showGridLines is False
     for name, state, x, y, pane, ref in [

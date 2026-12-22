@@ -256,13 +256,14 @@ test('worksheet capture validates the same values that are written', async () =>
 
 test('streaming captures views at creation while retained arrays stay live', async () => {
   const book = new stream.xlsx.WorkbookWriter();
-  const views = [{ state: 'frozen', ySplit: 1 }];
+  const views = [{ state: 'frozen', ySplit: 1, tabSelected: true }];
   const sheet = book.addWorksheet('Open', { views });
   assert.equal(sheet.views, views);
   assert.throws(() => {
     sheet.views = [];
   }, TypeError);
   sheet.views[0].ySplit = 2;
+  sheet.views[0].tabSelected = false;
   sheet.addRow(['header']).commit();
   sheet.views[0].zoomScale = 999;
   sheet.commit();
@@ -272,6 +273,82 @@ test('streaming captures views at creation while retained arrays stay live', asy
   await book.commit();
   const copy = await new Workbook().xlsx.load(book.stream.read());
   assert.equal(copy.getWorksheet('Open').views[0].ySplit, 1);
+  assert.equal(copy.getWorksheet('Open').views[0].tabSelected, true);
   assert.equal(copy.getWorksheet('Open').views[0].zoomScale, 100);
   assert.deepEqual(copy.getWorksheet('Empty').views, []);
+});
+
+test('worksheet tab selections are independent for each window and model copy', async () => {
+  const book = new Workbook();
+  book.views = [{ activeTab: 1 }, { activeTab: 0 }];
+  const sheet = book.addWorksheet('January', {
+    views: [{ tabSelected: true }, { tabSelected: false }],
+  });
+  book.addWorksheet('February');
+  const model = sheet.model;
+  sheet.views[0].tabSelected = false;
+  sheet.views[1].tabSelected = true;
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.deepEqual(
+    copy.views.map((v) => v.activeTab),
+    [1, 0],
+  );
+  assert.deepEqual(
+    copy.getWorksheet().views.map((v) => [v.workbookViewId, v.tabSelected]),
+    [
+      [0, false],
+      [1, true],
+    ],
+  );
+  sheet.model = model;
+  assert.deepEqual(
+    sheet.views.map((v) => v.tabSelected),
+    [true, false],
+  );
+  delete sheet.views[1].tabSelected;
+  const next = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.deepEqual(
+    next.getWorksheet().views.map((v) => v.tabSelected),
+    [true, undefined],
+  );
+  sheet.views[0].tabSelected = 1;
+  await assert.rejects(book.xlsx.writeBuffer(), TypeError);
+  assert.throws(() => {
+    sheet.views = [{ tabSelected: 'true' }];
+  }, TypeError);
+});
+
+test('frozenSplit imports as frozen with the active selection and scroll position', async () => {
+  const book = new Workbook();
+  book.addWorksheet('Data', {
+    views: [{ state: 'frozen', xSplit: 1, ySplit: 2, topLeftCell: 'C6', activeCell: 'E9' }],
+  });
+  const files = unzipSync(await book.xlsx.writeBuffer());
+  const path = 'xl/worksheets/sheet1.xml';
+  const xml = strFromU8(files[path])
+    .replace('state="frozen"', 'state="frozenSplit"')
+    .replace('<selection ', '<selection pane="topLeft" activeCell="A1"/><selection ');
+  assert.match(xml, /state="frozenSplit"/);
+  const source = (state, selected) => {
+    files[path] = strToU8(
+      xml
+        .replace('frozenSplit', state)
+        .replace('<sheetView ', '<sheetView tabSelected="' + selected + '" '),
+    );
+    return zipSync(files);
+  };
+  const loaded = await new Workbook().xlsx.load(source('frozenSplit', 'true'));
+  const sheet = loaded.getWorksheet();
+  const view = sheet.views[0];
+  assert.deepEqual(
+    [view.state, view.xSplit, view.ySplit, view.topLeftCell, view.activeCell, view.tabSelected],
+    ['frozen', 1, 2, 'C6', 'E9', true],
+  );
+  const saved = strFromU8(unzipSync(await loaded.xlsx.writeBuffer())[path]);
+  assert.match(saved, /state="frozen"/);
+  assert.match(saved, /tabSelected="1"/);
+  await assert.rejects(loaded.xlsx.load(source('future', 'false')), { code: 'UNSUPPORTED' });
+  await assert.rejects(loaded.xlsx.load(source('frozen', 'yes')), { code: 'DATA' });
+  assert.equal(loaded.getWorksheet(), sheet);
+  assert.equal(sheet.views[0], view);
 });

@@ -181,12 +181,15 @@ grid.eachColumnKey((col, key) => {
 });
 const split: import('excelts').WorksheetView = {
   state: 'split',
+  tabSelected: true,
   xSplit: 1500,
   activePane: 'topRight',
 };
 grid.views = [split, { state: 'normal', showGridLines: false, zoomScale: 125 }];
 grid.autoFilter = { from: 'A1', to: { row: 2, column: 4 } };
 grid.headerFooter.oddHeader = '&CReport';
+// @ts-expect-error Worksheet tabs use a boolean selection flag.
+grid.views = [{ tabSelected: 1 }];
 // @ts-expect-error Split panes use one of the four known positions.
 grid.views = [{ state: 'split', activePane: 'middle' }];
 const page: Partial<import('excelts').PageSetup> = {
