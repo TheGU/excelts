@@ -132,6 +132,87 @@ The same 107 property types were used as assignment inputs. TypeScript identifie
 
 The [image anchor comparison](../test/compare-anchor-edits.mjs) checks coordinate edits on image placements. The [paired runtime probe](../test/compare.mjs) checks strict-mode writes to computed addresses and range properties, optional cell labels and clearing outlines. See [migration guidance](COMPATIBILITY.md#typescript-migration-fixtures).
 
+## Additional record assignments
+
+Checked 320 scalar reads and 319 writable fields on 74 additional types. ExcelTS rejected 138 reads and 115 writes that compile against ExcelJS. Of those writes, 114 target read-only properties. Other write failures include their TypeScript diagnostic code.
+
+These probes cover configuration records, public models and other declarations outside the 17 runtime owners above. They include fields declared in the ExcelJS entry file, including inherited ExcelJS fields, and skip incidental members of built-in types. Each read assigns the property to its ExcelJS scalar type. Each write assigns the complete ExcelJS scalar type to the property. Related types can expose the same field. Counts describe compiler checks and do not establish runtime behavior or the number of missing features.
+
+- `AboveAverageRuleType` · 3 reads, 3 writes. Read gaps affect `aboveAverage`, `priority`. Write gaps affect `aboveAverage`, `priority`, `type`.
+- `AddWorksheetOptions` · 1 read, 1 write. Read gaps affect `state`.
+- `Address` · 5 reads, 5 writes. Read gaps affect `col`, `row`.
+- `Alignment` · 7 reads, 7 writes. Read gaps affect `horizontal`, `indent`, `readingOrder`, `shrinkToFit`, `textRotation`, `vertical`, `wrapText`. Write gaps affect `horizontal`, `indent`, `readingOrder`, `shrinkToFit`, `textRotation`, `vertical`, `wrapText`.
+- `Border` · 1 read, 1 write. Read gaps affect `style`. Write gaps affect `style`.
+- `BorderDiagonal` · 3 reads, 3 writes. Read gaps affect `down`, `style`, `up`. Write gaps affect `down`, `style`, `up`.
+- `CalculationProperties` · 1 read, 1 write. All passed.
+- `CellErrorValue` · 1 read, 1 write. Write gaps affect `error`.
+- `CellFormulaValue` · 2 reads, 2 writes. Write gaps affect `date1904`, `formula`.
+- `CellHyperlinkValue` · 3 reads, 3 writes. Write gaps affect `hyperlink`, `text`, `tooltip`.
+- `CellIsRuleType` · 3 reads, 3 writes. Read gaps affect `operator`, `priority`. Write gaps affect `operator`, `priority`, `type`.
+- `CellModel` · 5 reads, 5 writes. Read gaps affect `master`.
+- `CellSharedFormulaValue` · 3 reads, 2 writes. Write gaps affect `date1904`, `sharedFormula`.
+- `Color` · 2 reads, 2 writes. Read gaps affect `argb`, `theme`. Write gaps affect `argb`, `theme`.
+- `ColorScaleRuleType` · 2 reads, 2 writes. Read gaps affect `priority`. Write gaps affect `priority`, `type`.
+- `Comment` · 1 read, 1 write. All passed.
+- `CommentMargins` · 1 read, 1 write. All passed.
+- `CommentProtection` · 2 reads, 2 writes. All passed.
+- `ConditionalFormattingBaseRule` · 1 read, 1 write. Read gaps affect `priority`. Write gaps affect `priority`.
+- `ConditionalFormattingOptions` · 1 read, 1 write. Write gaps affect `ref`.
+- `ConditionalFormattingRule` · 2 reads, 2 writes. Read gaps affect `priority`. Write gaps affect `priority`, `type`.
+- `ContainsTextRuleType` · 4 reads, 4 writes. Read gaps affect `priority`. Write gaps affect `operator`, `priority`, `text`, `type`.
+- `CsvReadOptions` · 1 read, 1 write. Read gaps affect `sheetName`.
+- `CsvWriteOptions` · 6 reads, 6 writes. Read gaps affect `dateFormat`, `dateUTC`, `encoding`, `includeEmptyRows`, `sheetId`, `sheetName`.
+- `Cvfo` · 2 reads, 2 writes. Read gaps affect `value`. Write gaps affect `type`, `value`.
+- `DataBarRuleType` · 11 reads, 11 writes. Read gaps affect `priority`. Write gaps affect `axisPosition`, `border`, `direction`, `gradient`, `maxLength`, `minLength`, `negativeBarBorderColorSameAsPositive`, `negativeBarColorSameAsPositive`, `priority`, `showValue`, `type`.
+- `DataValidation` · 10 reads, 10 writes. All passed.
+- `DefinedNamesRanges` · 1 read, 1 write. All passed.
+- `ExpressionRuleType` · 2 reads, 2 writes. Read gaps affect `priority`. Write gaps affect `priority`, `type`.
+- `FastCsvFormatterOptionsArgs` · 8 reads, 8 writes. Read gaps affect `alwaysWriteHeaders`, `delimiter`, `escape`, `includeEndRowDelimiter`, `objectMode`, `quote`, `rowDelimiter`, `writeBOM`.
+- `FastCsvParserOptionsArgs` · 16 reads, 16 writes. Read gaps affect `comment`, `delimiter`, `discardUnmappedColumns`, `encoding`, `escape`, `ignoreEmpty`, `ltrim`, `maxRows`, `objectMode`, `quote`, `renameHeaders`, `rtrim`, `skipLines`, `skipRows`, `strictColumnHandling`, `trim`.
+- `Fill` · 1 read, 1 write. Write gaps affect `type`.
+- `FillGradientAngle` · 3 reads, 3 writes. Write gaps affect `degree`, `gradient`, `type`.
+- `FillGradientPath` · 2 reads, 2 writes. Write gaps affect `gradient`, `type`.
+- `FillPattern` · 2 reads, 2 writes. Write gaps affect `pattern`, `type`.
+- `Font` · 11 reads, 11 writes. Read gaps affect `bold`, `charset`, `family`, `italic`, `name`, `outline`, `scheme`, `size`, `strike`, `underline`, `vertAlign`.
+- `GradientStop` · 1 read, 1 write. Write gaps affect `position`.
+- `HeaderFooter` · 8 reads, 8 writes. Read gaps affect `differentFirst`, `differentOddEven`, `evenFooter`, `evenHeader`, `firstFooter`, `firstHeader`, `oddFooter`, `oddHeader`.
+- `IconSetRuleType` · 6 reads, 6 writes. Read gaps affect `priority`. Write gaps affect `custom`, `iconSet`, `priority`, `reverse`, `showValue`, `type`.
+- `Image` · 3 reads, 3 writes. Write gaps affect `base64`, `extension`, `filename`.
+- `ImageHyperlinkValue` · 2 reads, 2 writes. Write gaps affect `hyperlink`, `tooltip`.
+- `JSZipGeneratorOptions` · 1 read, 1 write. All passed.
+- `Location` · 4 reads, 4 writes. All passed.
+- `Margins` · 6 reads, 6 writes. All passed.
+- `Media` · 3 reads, 3 writes. Write gaps affect `extension`, `name`, `type`.
+- `PageSetup` · 20 reads, 20 writes. Read gaps affect `firstPageNumber`, `printArea`, `printTitlesColumn`, `printTitlesRow`.
+- `Protection` · 2 reads, 2 writes. Read gaps affect `hidden`, `locked`. Write gaps affect `hidden`, `locked`.
+- `RichText` · 1 read, 1 write. All passed.
+- `RowBreak` · 4 reads, 4 writes. All passed.
+- `RowModel` · 7 reads, 7 writes. Read gaps affect `height`.
+- `Style` · 1 read, 1 write. Read gaps affect `numFmt`.
+- `TableColumnProperties` · 5 reads, 5 writes. All passed.
+- `TableProperties` · 5 reads, 5 writes. All passed.
+- `TableStyleProperties` · 5 reads, 5 writes. Read gaps affect `theme`.
+- `TimePeriodRuleType` · 3 reads, 3 writes. Read gaps affect `priority`. Write gaps affect `priority`, `timePeriod`, `type`.
+- `Top10RuleType` · 5 reads, 5 writes. Read gaps affect `bottom`, `percent`, `priority`, `rank`. Write gaps affect `bottom`, `percent`, `priority`, `rank`, `type`.
+- `WorkbookModel` · 11 reads, 11 writes. Read gaps affect `category`, `company`, `contentStatus`, `creator`, `description`, `keywords`, `language`, `lastModifiedBy`, `manager`, `subject`, `title`.
+- `WorkbookProperties` · 1 read, 1 write. All passed.
+- `WorkbookView` · 7 reads, 7 writes. Read gaps affect `activeTab`, `firstSheet`, `height`, `visibility`, `width`, `x`, `y`. Write gaps affect `visibility` (TS2322).
+- `WorksheetModel` · 2 reads, 2 writes. All passed.
+- `WorksheetProperties` · 6 reads, 6 writes. Read gaps affect `showGridLines`.
+- `WorksheetProtection` · 16 reads, 16 writes. All passed.
+- `WorksheetView` · 9 reads, 9 writes. Read gaps affect `activeCell`, `rightToLeft`, `showGridLines`, `showRowColHeaders`, `showRuler`, `state`, `zoomScaleNormal`, `zoomScale`. Write gaps affect `activeCell`, `rightToLeft`, `showGridLines`, `showRowColHeaders`, `showRuler`, `state`, `style`, `zoomScaleNormal`, `zoomScale`.
+- `WorksheetViewCommon` · 7 reads, 7 writes. Read gaps affect `activeCell`, `rightToLeft`, `showGridLines`, `showRowColHeaders`, `showRuler`, `zoomScaleNormal`, `zoomScale`. Write gaps affect `activeCell`, `rightToLeft`, `showGridLines`, `showRowColHeaders`, `showRuler`, `zoomScaleNormal`, `zoomScale`.
+- `WorksheetViewFrozen` · 5 reads, 5 writes. Write gaps affect `state`, `style`, `topLeftCell`, `xSplit`, `ySplit`.
+- `WorksheetViewNormal` · 2 reads, 2 writes. Read gaps affect `state`, `style`. Write gaps affect `state`, `style`.
+- `WorksheetViewSplit` · 6 reads, 6 writes. Write gaps affect `activePane`, `state`, `style`, `topLeftCell`, `xSplit`, `ySplit`.
+- `XlsxWriteOptions` · 3 reads, 3 writes. Read gaps affect `filename`, `useSharedStrings`, `useStyles`.
+- `stream.xlsx.ArchiverZipOptions` · 4 reads, 4 writes. All passed.
+- `stream.xlsx.WorkbookStreamReaderOptions` · 5 reads, 5 writes. All passed.
+- `stream.xlsx.WorkbookStreamWriterOptions` · 3 reads, 3 writes. Read gaps affect `filename`, `useSharedStrings`, `useStyles`.
+- `stream.xlsx.WorkbookWriterOptions` · 3 reads, 3 writes. Read gaps affect `filename`, `useSharedStrings`, `useStyles`.
+- `stream.xlsx.WorksheetReaderOptions` · 1 read, 1 write. All passed.
+- `stream.xlsx.ZlibOptions` · 7 reads, 7 writes. All passed.
+
 ## Reproduce
 
 Install ExcelJS 4.4.0 and TypeScript 5.9.3 in a separate npm prefix. Build ExcelTS and run `node test/api-inventory.mjs "$prefix"`. Pass a second prefix for TypeScript if the tools are installed separately. TypeScript 5 supplies the compiler API for this isolated check. The project build uses the compiler pinned in package.json.

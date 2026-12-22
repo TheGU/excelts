@@ -44,14 +44,31 @@ function choices(ts, type, allowNull = false) {
 
 // Only emit closed scalar types in the generated consumer. Compare the
 // assignment from a property read or method result to the upstream type.
-function scalarResults(ts, checker, properties) {
+function scalarResults(ts, checker, properties, declared) {
+  const records = new Map();
   const results = new Map();
   const reads = new Map();
   for (const [member, type] of properties) {
     const dot = member.lastIndexOf('.');
     const owner = member.slice(0, dot),
       method = member.slice(dot + 1);
-    if (!owners.has(owner)) continue;
+    if (!owners.has(owner)) {
+      if (!declared.has(member) || !choices(ts, type, true)) continue;
+      // Print each atom separately. A union like DataValidationOperator |
+      // undefined would otherwise leak an unqualified alias into the fixture.
+      const parts = type.isUnion() ? type.types : [type];
+      const expected = parts
+        .map((part) =>
+          checker.typeToString(
+            part,
+            undefined,
+            ts.TypeFormatFlags.InTypeAlias | ts.TypeFormatFlags.NoTruncation,
+          ),
+        )
+        .join(' | ');
+      records.set(member + ' → ' + expected, { owner, method, expected });
+      continue;
+    }
     if (choices(ts, type, true)) {
       const expected = checker.typeToString(
         type,
@@ -71,7 +88,7 @@ function scalarResults(ts, checker, properties) {
     const expected = checker.typeToString(returned, undefined, ts.TypeFormatFlags.InTypeAlias);
     results.set(member + '() → ' + expected, { owner, method, args: [], expected });
   }
-  return { returns: results, reads };
+  return { returns: results, reads, records };
 }
 
 function samples(ts, checker, properties) {
@@ -153,12 +170,12 @@ function check(ts, entry, cases) {
   return failed;
 }
 
-export function primitiveCalls(ts, checker, properties, input, output) {
+export function primitiveCalls(ts, checker, properties, input, output, declared) {
   const cases = samples(ts, checker, properties);
   assert.ok(cases.has('Worksheet.getCell(number | string, number | string)'));
   assert.ok(cases.has('Worksheet.getCell(string, undefined)'));
   assert.ok(cases.has('Range.decode(number, number, number, number)'));
-  const { returns, reads } = scalarResults(ts, checker, properties);
+  const { returns, reads, records } = scalarResults(ts, checker, properties, declared);
   assert.ok(returns.has('Worksheet.getBackgroundImageId() → string'));
   assert.ok(reads.has('Row.dimensions → number'), 'Expected the ExcelJS property assignment');
   assert.ok(reads.has('stream.xlsx.WorkbookReader.title → string'));
@@ -167,9 +184,9 @@ export function primitiveCalls(ts, checker, properties, input, output) {
   assert.ok(cases.has('stream.xlsx.WorkbookWriter.getWorksheet(number)'));
   assert.ok(cases.has('Table.getColumn(number)'));
   assert.ok(reads.has('Worksheet.rowCount → number'));
-  const all = new Map([...cases, ...returns, ...reads]);
+  const all = new Map([...cases, ...returns, ...reads, ...records]);
   const writes = new Map();
-  for (const { owner, method, expected } of reads.values()) {
+  for (const { owner, method, expected } of [...reads.values(), ...records.values()]) {
     const label = `${owner}.${method} ← ${expected}`;
     writes.set(label, { owner, method, write: expected });
   }
@@ -187,12 +204,29 @@ export function primitiveCalls(ts, checker, properties, input, output) {
   assert.ok(writes.has('Cell.sheetName ← string | undefined'));
   assert.ok(excluded.has('Worksheet.rowCount ← number'));
   const diagnostics = check(ts, output, new Map([...all, ...writes]));
+  // Keep the 17 runtime owners separate from option and model declarations.
+  // Related aliases can expose the same field, so retain the owning type.
+  const fields = [];
+  const runtimeWrites = new Map([...writes].filter(([, field]) => owners.has(field.owner)));
+  for (const [read, { owner, method, expected }] of records) {
+    const write = owner + '.' + method + ' ← ' + expected;
+    const readonly = excluded.has(write);
+    assert.equal(writes.has(write), !readonly);
+    fields.push({
+      owner,
+      method,
+      readonly,
+      readError: diagnostics.get(read),
+      writeError: diagnostics.get(write),
+    });
+  }
   const failures = [...diagnostics.keys()];
   return {
-    writeCount: writes.size,
-    readonlyCount: excluded.size,
+    writeCount: runtimeWrites.size,
+    readonlyCount: reads.size - runtimeWrites.size,
+    fields,
     writeGaps: failures
-      .filter((key) => writes.has(key))
+      .filter((key) => runtimeWrites.has(key))
       .map((label) => ({ label, code: diagnostics.get(label) })),
     count: cases.size,
     failed: failures.filter((key) => cases.has(key)),

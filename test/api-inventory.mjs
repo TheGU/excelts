@@ -53,7 +53,8 @@ function inspect(file) {
     special = new Map(),
     enums = new Map(),
     aliases = new Map(),
-    properties = new Map();
+    properties = new Map(),
+    declared = new Set();
   function visit(symbol, prefix) {
     for (const item of checker.getExportsOfModule(symbol)) {
       const name = prefix + item.name;
@@ -110,6 +111,10 @@ function inspect(file) {
           const value = checker.getTypeOfSymbolAtLocation(prop, prop.valueDeclaration ?? source);
           const member = name + '.' + prop.name;
           properties.set(member, value);
+          // Exclude inherited built-ins such as string.length and Array.map
+          // while retaining fields contributed by other ExcelJS declarations.
+          if (prop.declarations?.some((node) => node.getSourceFile() === source))
+            declared.add(member);
           calls.set(member, acceptedCounts(checker.getNonNullableType(value).getCallSignatures()));
         }
       } else if (target.flags & ts.SymbolFlags.Enum) {
@@ -127,7 +132,7 @@ function inspect(file) {
   const source = program.getSourceFile(file);
   assert.ok(source, 'Build ExcelTS first');
   visit(checker.getSymbolAtLocation(source), '');
-  return { api, calls, enums, aliases, properties, special };
+  return { api, calls, enums, aliases, properties, special, declared };
 }
 const reference = inspect(input),
   candidate = inspect(output);
@@ -231,7 +236,7 @@ for (const [name, members] of upstream) {
     if (missing.length) partial.push([name, missing]);
   }
 }
-const probes = primitiveCalls(ts, checker, reference.properties, input, output);
+const probes = primitiveCalls(ts, checker, reference.properties, input, output, reference.declared);
 const coveredReads = Object.entries(scalarReads).flatMap(([owner, keys]) =>
   keys.map((key) => owner + '.' + key),
 );
@@ -240,6 +245,33 @@ assert.deepEqual(
   probes.readGaps.map((label) => label.split(' → ')[0]).sort(),
   'Update the paired scalar read probe for changed assignment gaps',
 );
+const fields = probes.fields;
+const records = new Map();
+for (const field of fields) {
+  if (!records.has(field.owner)) records.set(field.owner, []);
+  records.get(field.owner).push(field);
+}
+const recordWrites = fields.filter((field) => !field.readonly);
+assert.equal(fields.length, 320, 'Review the ExcelJS 4.4.0 scalar record inventory');
+assert.equal(recordWrites.length, 319, 'Review writable ExcelJS record members');
+const badReads = fields.filter((field) => field.readError);
+const badWrites = recordWrites.filter((field) => field.writeError);
+const label = (value) => '`' + value + '`';
+const affected = (group, key) =>
+  group
+    .filter((field) => field[key])
+    .map(
+      (field) =>
+        label(field.method) +
+        (key === 'writeError' && field[key] !== 2540 ? ' (TS' + field[key] + ')' : ''),
+    )
+    .sort()
+    .join(', ');
+assert.ok(records.get('DataValidation')?.some((field) => field.method === 'operator'));
+assert.ok(records.get('Font')?.some((field) => field.method === 'bold'));
+assert.ok(!records.has('Workbook') && !records.has('TableColumn'));
+assert.ok(!records.get('Buffer')?.some((field) => field.method === 'byteLength'));
+
 const lines = [
   '# Public declaration gaps',
   '',
@@ -350,11 +382,43 @@ const lines = [
   ...(probes.writeGaps.length ? [''] : []),
   'The [image anchor comparison](../test/compare-anchor-edits.mjs) checks coordinate edits on image placements. The [paired runtime probe](../test/compare.mjs) checks strict-mode writes to computed addresses and range properties, optional cell labels and clearing outlines. See [migration guidance](COMPATIBILITY.md#typescript-migration-fixtures).',
   '',
+  '## Additional record assignments',
+  '',
+  `Checked ${fields.length} scalar reads and ${recordWrites.length} writable fields on ${records.size} additional types. ExcelTS rejected ${badReads.length} reads and ${badWrites.length} writes that compile against ExcelJS. Of those writes, ${badWrites.filter((field) => field.writeError === 2540).length} target read-only properties. Other write failures include their TypeScript diagnostic code.`,
+  '',
+  'These probes cover configuration records, public models and other declarations outside the 17 runtime owners above. They include fields declared in the ExcelJS entry file, including inherited ExcelJS fields, and skip incidental members of built-in types. Each read assigns the property to its ExcelJS scalar type. Each write assigns the complete ExcelJS scalar type to the property. Related types can expose the same field. Counts describe compiler checks and do not establish runtime behavior or the number of missing features.',
+  '',
+  ...[...records.keys()].sort().map((owner) => {
+    const group = records.get(owner);
+    const reads = affected(group, 'readError');
+    const writes = affected(group, 'writeError');
+    const count = group.filter((field) => !field.readonly).length;
+    return (
+      '- ' +
+      label(owner) +
+      ' · ' +
+      group.length +
+      (group.length === 1 ? ' read' : ' reads') +
+      ', ' +
+      count +
+      (count === 1 ? ' write.' : ' writes.') +
+      (reads ? ' Read gaps affect ' + reads + '.' : '') +
+      (writes ? ' Write gaps affect ' + writes + '.' : '') +
+      (!reads && !writes ? ' All passed.' : '')
+    );
+  }),
+  '',
   '## Reproduce',
   '',
   'Install ExcelJS 4.4.0 and TypeScript 5.9.3 in a separate npm prefix. Build ExcelTS and run `node test/api-inventory.mjs "$prefix"`. Pass a second prefix for TypeScript if the tools are installed separately. TypeScript 5 supplies the compiler API for this isolated check. The project build uses the compiler pinned in package.json.',
   '',
 ];
 const report = lines.join('\n');
-if (process.env.CHECK_INVENTORY) assert.equal(report, readFileSync('docs/API-GAPS.md', 'utf8'));
-else process.stdout.write(report);
+if (process.env.CHECK_INVENTORY) {
+  const actual = readFileSync('docs/API-GAPS.md', 'utf8').split('\n');
+  const index = lines.findIndex((line, i) => line !== actual[i]);
+  if (index !== -1 || actual.length !== lines.length) {
+    const number = index === -1 ? lines.length + 1 : index + 1;
+    throw new Error('Regenerate docs/API-GAPS.md. First difference at line ' + number);
+  }
+} else process.stdout.write(report);
