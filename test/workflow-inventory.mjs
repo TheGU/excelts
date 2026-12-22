@@ -277,7 +277,7 @@ track(
 );
 track(
   'Iterating over all events',
-  'compare-reader-examples.mjs consumers/reader.mts',
+  'compare-reader-examples.mjs compare-reader-events.mjs consumers/reader.mts node-events.ts',
   'ExcelJS skips shared string callbacks. ExcelTS supports the documented loop.',
 );
 track(

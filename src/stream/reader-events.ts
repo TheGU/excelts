@@ -10,7 +10,18 @@ const originals = new WeakMap<Function, Function>();
 // A Worksheet is frozen by its base constructor. Keep mutable Node state off
 // the public object, but invoke each callback with the reader as its receiver.
 export function initializeEvents(owner: object) {
-  emitters.set(owner, new ReaderEvents());
+  const events = new ReaderEvents();
+  // Node looks up the optional rejection hook when the listener rejects.
+  // Forward late assignments and subclass methods, preserving its fallback
+  // to the monitored error event when the public handle has no hook.
+  const symbol = ReaderEvents.captureRejectionSymbol;
+  Object.defineProperty(events, symbol, {
+    get() {
+      const hook = Reflect.get(owner, symbol);
+      return typeof hook === 'function' ? hook.bind(owner) : undefined;
+    },
+  });
+  emitters.set(owner, events);
 }
 function emitter(owner: object) {
   const events = emitters.get(owner);
@@ -86,6 +97,11 @@ export class StreamEvents<E extends object> {
   }
   listenerCount<K extends Name>(name: K, fn?: Handler<this, E, K>): number {
     return emitter(this).listenerCount(name, fn);
+  }
+  /** @internal Node's static getMaxListeners reads this field directly.
+   * Forward it so even a frozen worksheet reflects the delegated emitter. */
+  get _maxListeners(): number {
+    return this.getMaxListeners();
   }
   getMaxListeners(): number {
     return emitter(this).getMaxListeners();

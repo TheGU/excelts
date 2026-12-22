@@ -117,6 +117,8 @@ A filename or async byte stream is staged on private temporary storage before th
 
 With `sharedStrings: 'emit'`, rows contain `{ sharedString: index }` references. Use `reader.on('shared-strings', ({ index, text }) => ...)` with `await reader.read()`, or handle `eventType === 'shared-strings'` in a `reader.parse()` loop. ExcelJS 4.4.0 only delivers the raw `{ index, text }` records through `parse()`. ExcelTS preserves those fields too.
 
+Streaming readers support Node's `once`, `on` and listener inspection helpers. Register callbacks before calling `read()`. Use direct async iteration for large sheets because an event iterator can queue rows faster than you process them. See the [reader events guide](https://github.com/TheGU/excelts/blob/main/docs/STREAMING.md#reader) for rejection handling and differences in EventEmitter inheritance.
+
 ## CSV files and streams
 
 ```js

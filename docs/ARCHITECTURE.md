@@ -80,6 +80,10 @@ The writer uses fflate for ZIP records in every mode. Node's built-in raw DEFLAT
 
 Reuse ZIP directory policy, expanded-byte accounting, relationship resolution, tab catalog, XML decoder and row parsing across document and streaming inputs. The Node streaming path stages compressed input for random access. It reads selected metadata into memory and connects worksheet and shared-string decompression to a pull-driven channel. This allows early termination and avoids retaining entire expanded worksheets. A row iterator cannot promise transactional import. See the [reader lifecycle](STREAMING.md#reader).
 
+### Reader events
+
+The workbook and worksheet readers retain their document base classes. Worksheet handles are frozen. Store each Node EventEmitter separately in a weak map and bind listeners and rejection hooks to the public handle. Node 22, 24 and 26 read the listener limit directly from `_maxListeners` in the static helper. A non-enumerable prototype getter forwards this read without exposing mutable state or adding a TypeScript API. Recheck the [event comparison](../test/compare-reader-events.mjs) on Node upgrades. Native EventEmitter prototype identity remains a compatibility gap.
+
 ## Compatibility adapters
 
 Keep binary input portable and use conditional platform modules to return exact-length Node Buffer views or browser bytes. Adapt the public promise at API boundaries so internal async functions and global Promise remain unchanged. ModelContainer translates between a model reference and short-lived workbook instances, keeping document validation and serialization in one place. Compare actual Node exports separately from the static declaration surface.

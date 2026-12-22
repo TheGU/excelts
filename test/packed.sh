@@ -17,6 +17,7 @@ npm install --ignore-scripts --no-audit --no-fund --offline "./$archive"
 # fixtures importing Node built-ins need the project's pinned @types/node.
 mkdir node
 mv constructors.mts node/
+cp "$root/test/node-events.ts" node/events.mts
 "$root/node_modules/.bin/tsc" --strict --target es2022 --module nodenext --noEmit ./*.mts ./*.cts
 "$root/node_modules/.bin/tsc" --strict --target es2022 --module nodenext --noEmit \
   --typeRoots "$root/node_modules/@types" --types node ./node/*.mts
@@ -24,6 +25,7 @@ cat > smoke.mjs <<'JS'
 import { strict as assert } from 'node:assert';
 import { createRequire } from 'node:module';
 import { mock } from 'node:test';
+import { getMaxListeners, setMaxListeners, getEventListeners, once as eventOnce } from 'node:events';
 import ExcelTS, { Workbook } from 'excelts';
 assert.equal(Workbook, ExcelTS.Workbook);
 assert.equal(Workbook, createRequire(import.meta.url)('excelts').Workbook);
@@ -440,14 +442,21 @@ for await(const item of entries.parse()){
 }
 assert.deepEqual(parsedNames,emittedNames);
 const callbacks=new ExcelTS.stream.xlsx.WorkbookReader((async function*(){yield streamed;})());
+setMaxListeners(15,callbacks);
+assert.equal(getMaxListeners(callbacks),15);
+const finishedEvents=eventOnce(callbacks,'finished');
 let firstRow;
 function first(row){assert.equal(this.name,'Records');firstRow=row.number;}
 callbacks.prependOnceListener('worksheet',function(tab){
   assert.equal(this,callbacks);
+  tab.setMaxListeners(0);
+  assert.equal(getMaxListeners(tab),0);
   tab.once('row',first);
+  assert.equal(getEventListeners(tab,'row')[0],first);
   assert.equal(tab.rawListeners('row')[0].listener,first);
 });
 await callbacks.read();
+assert.deepEqual(await finishedEvents,[]);
 assert.equal(firstRow,1);
 assert.equal(callbacks.listenerCount('worksheet'),0);
 assert.equal(written.getWorksheet().getCell('B900').value,900);
