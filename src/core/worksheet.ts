@@ -971,7 +971,7 @@ export class Worksheet {
     this.#editRows(start, count, insert, 'n');
   }
 
-  duplicateRow(rowNum: number, count: number, insert = false): void {
+  duplicateRow(rowNum: number, count = 1, insert = false): void {
     checkRow(rowNum);
     if (!Number.isSafeInteger(count) || count < 0) throw new RangeError('Invalid duplicate count');
     if (!count) return;

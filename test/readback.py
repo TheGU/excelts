@@ -663,6 +663,12 @@ with TemporaryDirectory() as directory:
             mergeSheet.eachRow(row => row.eachCell(cell => {
               if (cell.address === 'C3') cell.value = 'through follower';
             }));
+            const defaultCopies = mergeBook.addWorksheet('Default copies');
+            defaultCopies.addRows([['One'],['Two'],['Three'],['Four']]);
+            defaultCopies.getCell('A1').font = {bold:true};
+            defaultCopies.getRow(1).height = 42;
+            defaultCopies.duplicateRow(1);
+            defaultCopies.duplicateRow(1,undefined,true);
             const duplicated = mergeBook.addWorksheet('Duplicated');
             duplicated.addRow([1]).getCell(1).font={size:12};
             duplicated.duplicateRow(1,2,true);
@@ -1592,6 +1598,9 @@ with TemporaryDirectory() as directory:
         assert copies['Callbacks'][key].value == 'visited ' + key
     for key in ('H1', 'A6'):
         assert copies['Callbacks'][key].value == key
+    default_copies = copies['Default copies']
+    assert [cell.value for cell in default_copies['A']] == ['One','One','One','Three','Four']
+    assert all(default_copies.row_dimensions[i].height == 42 and default_copies.cell(i,1).font.bold for i in (1,2,3))
     duplicates = copies['Duplicated']['A']
     assert [c.value for c in duplicates] == [1, 2, 1]
     assert [c.font.sz for c in duplicates] == [18, 18, 13]

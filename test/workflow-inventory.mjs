@@ -163,8 +163,8 @@ track(
 );
 track(
   'Duplicate a Row',
-  'duplicate-merged duplicate-links compare-duplicate-links.mjs duplicate-formulas compare-duplicate-formulas.mjs duplicate-shared-tail compare-duplicate-shared-tail.mjs compare-merge-grid.mjs compare-insert-merges.mjs compare-duplicate-styles.mjs consumers/inserts.mts',
-  'Pass all three arguments. Do not copy a master spanning multiple rows.',
+  'duplicate-defaults compare-duplicate-defaults.mjs duplicate-merged duplicate-links compare-duplicate-links.mjs duplicate-formulas compare-duplicate-formulas.mjs duplicate-shared-tail compare-duplicate-shared-tail.mjs compare-merge-grid.mjs compare-insert-merges.mjs compare-duplicate-styles.mjs consumers/inserts.mts',
+  'Overwrite is the runtime default. ExcelTS keeps styles for an omitted count. Multi-row masters remain restricted.',
 );
 track(
   'Defined Names',

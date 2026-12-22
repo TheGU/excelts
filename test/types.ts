@@ -292,6 +292,10 @@ row.splice(1, 0, 'text', false);
 sheet.insertRow(1, { id: 5 }, 'o+');
 sheet.insertRows(2, [[3], [4]], 'i+');
 sheet.duplicateRow(3, 1, true);
+sheet.duplicateRow(3);
+sheet.duplicateRow(3, undefined, true);
+// @ts-expect-error Only an omitted or undefined count defaults to one.
+sheet.duplicateRow(3, null);
 sheet.spliceRows(1, 2, [9]);
 sheet.spliceColumns(2, 0, ['column', 1, 2]);
 sheet.addRows([[1], [2]], 'i');
