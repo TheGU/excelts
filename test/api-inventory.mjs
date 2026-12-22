@@ -312,7 +312,7 @@ for (const [name, members] of upstream) {
     if (missing.length) partial.push([name, missing]);
   }
 }
-const probes = primitiveCalls(ts, checker, reference.properties, input, output, reference.declared);
+const probes = primitiveCalls(ts, program, reference.properties, input, output, reference.declared);
 const coveredReads = Object.entries(scalarReads).flatMap(([owner, keys]) =>
   keys.map((key) => owner + '.' + key),
 );
@@ -490,6 +490,14 @@ const lines = [
   '',
   ...probes.failed.map((label) => '- \`' + label + '\`'),
   ...(probes.failed.length ? [''] : []),
+  '## Rest parameter calls',
+  '',
+  `The upstream declaration contains three rest parameters. Compiled ${probes.restCount} calls assigning the result to void across Row.splice, Worksheet.spliceRows and Worksheet.spliceColumns. ExcelTS rejected ${probes.restGaps.length}. Each method is tested with no insertion, a typed insertion, a mixed tuple, a CellValue spread, a spread with undefined entries and a spread of unknown values.`,
+  '',
+  ...probes.restGaps.map(({ label: call, code }) => '- ' + label(call) + ' (TS' + code + ')'),
+  ...(probes.restGaps.length ? [''] : []),
+  'The [runtime comparison](../test/compare-splice-arguments.mjs) checks mixed values and deletions. The [shared fixture](../test/consumers/inserts.mts) demonstrates typed spreads.',
+  '',
   '## Explicit callback assignments',
   '',
   `Compiled ${probes.callbackCount} calls with [explicit callback types](../test/primitive-calls.mjs) against ExcelJS. ExcelTS rejected ${probes.callbackGaps.length}. The probes cover worksheet and column keys, row and cell iteration with and without options, formula fills, matrix walks and defined names. Each API type resolves against the library being tested. These samples are separate from the primitive calls and do not cover every callback signature.`,

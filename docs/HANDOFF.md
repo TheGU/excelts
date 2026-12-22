@@ -8,6 +8,8 @@ Mirror the complete ExcelJS 4.4.0 public feature set and declarations. See the [
 
 ## Last verified checkpoint
 
+- The [rest parameter inventory](API-GAPS.md#rest-parameter-calls) checks all three public splice methods. Of 18 typed and dynamic calls, the only differences were three unknown spreads. The [paired runtime checks](../test/compare-splice-arguments.mjs) covered six cases, 24 transfers and 48 second reads. All 26 migration fixtures and three generated inventories passed on Node 22, 24 and 26. The offline check passed. Only tests and documentation changed and the previous packed checks still apply.
+
 - [Inserted and replaced rows](../test/compare-insert-examples.mjs) retain the height at each destination. Explicit inheritance and duplication override the fallback. Three regressions cover height, gaps and independent streaming commits. Thirteen height cases, 24 transfers, independent readback and all 26 migration fixtures passed. All 96 suites passed on Node 22, 24 and 26. All 644 tests, ExcelJS comparisons, Python readback, inventories and packed runtime checks passed. A clean offline build reproduced the 575-file archive, SHA-256 `edd740719c2f696791a91ee3b5a761cdce5f5c25ef43aa588810449eefe19a0d`.
 
 - [Column splices](../test/compare-splice-columns-merged.mjs) before a merge move the entire rectangle with its title. Four regressions cover atomic edits, the last worksheet cell, streaming names and notes, shared styles and unallocated followers. Sixteen transfers, independent readback and all 26 migration fixtures passed. All 96 suites passed on Node 22, 24 and 26. All 641 tests, ExcelJS comparisons, Python readback, inventories and packed runtime checks passed. A clean offline build reproduced the 575-file archive, SHA-256 `3b059210f31ee5d3d6d233c99beb9f4d32e14c84b5c3210f8223e923f37a6976`.
@@ -18,8 +20,6 @@ Mirror the complete ExcelJS 4.4.0 public feature set and declarations. See the [
 
 - [Column property setters](../test/compare-column-defaults.mjs) override earlier defaults at blank intersections on populated stored rows. Three regressions covered conflicting defaults, later edits and a full-height merge. Eight transfers, eight second saves, independent readback and all 26 migration fixtures passed. All 94 suites passed on Node 22, 24 and 26. All 630 tests, ExcelJS comparisons, Python readback, inventories and packed runtime checks passed. A clean offline build reproduced the 570-file archive, SHA-256 `db5b0e0fd140b1a6065357e9f8121baf96fa8afe7e9f5c57c412d2f50354d456`.
 
-- The [method inventory](API-GAPS.md#declared-methods-on-live-instances) checked 190 declaration and instance pairs. All 156 ExcelJS methods are present. Two more are getters in both runtimes and 32 methods exist in ExcelTS alone. The [reader comparison](../test/compare-reader-surface.mjs) verifies eight inherited operations and both worksheet getters. All four transfers and three generated inventories passed on Node 22, 24 and 26. All 26 fixtures and the offline check passed. Only tests and documentation changed. The previous package verification still applies.
-
 Previous verified changes and limitations are in [tested behaviors](COMPATIBILITY.md), [streaming](STREAMING.md), [reader policy](READER.md), [benchmarks](BENCHMARKS.md) and Git history. Keep the newest checkpoints here and move lasting findings into the relevant topic document.
 
 ## Verification baseline
@@ -29,12 +29,6 @@ Previous verified changes and limitations are in [tested behaviors](COMPATIBILIT
 - Document XLSX input and output and CSV output are buffered. CSV input parses chunks incrementally. Timeout and cancellation are cooperative. Some metadata and formatting are discarded during re-export. Extra security review, performance measurements, broader browser coverage and adopter data remain open.
 
 ## Resume here
-
-Next cover all public rest parameters in the type inventory. The upstream declaration has three such methods, Row.splice, Worksheet.spliceRows and Worksheet.spliceColumns. The existing 154 primitive calls skip them. Add a distinct group that exercises empty tails, fixed and variable typed tails, positions containing undefined, heterogeneous cell values, and dynamic inputs typed unknown. Compile against the two packages in isolation and list mismatches. Avoid widening CellValue just to suppress a diagnostic.
-
-A lower-cost worker owns test/compare-splice-arguments.mjs only. Check representative mixed tails, gaps and empty insertions against ExcelJS 4.4.0 and both readers, using --reference and a second save. The lead owns test/primitive-calls.mjs, test/api-inventory.mjs, the shared migration fixture and documentation. First verify the upstream rest signature list from the compiler API. Run strict fixtures, paired checks and generated inventories across all three Node versions, plus the offline check. Keep Actions manual and publishing disabled.
-
-After the rest parameter checks proceed as follows.
 
 Next distinguish explicit undefined from a missing array slot in Column.values. A paired probe assigned ['old','keep','change'] and then [undefined, , 'new', undefined]. ExcelJS cleared A1 to null, kept A2, changed A3 and allocated a blank A4. ExcelTS left the stale value in A1 and ended at row 3. Preserve the one-based offset when element zero is absent and validate the complete batch before mutating cells.
 

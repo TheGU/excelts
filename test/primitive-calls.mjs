@@ -192,6 +192,54 @@ function returnAssignments(ts, checker, properties, input, cases, scalar) {
   return { calls, assignments, excluded };
 }
 
+// The upstream rest parameters use any. Probe concrete tuples and
+// variable-length spreads separately, preserving each package's CellValue.
+function restCalls(ts, file) {
+  const methods = [];
+  function visit(node) {
+    if (ts.isParameter(node) && node.dotDotDotToken) {
+      const method = node.parent;
+      assert.ok(ts.isMethodSignature(method), 'Classify new rest declarations');
+      methods.push(method.parent.name.text + '.' + method.name.text);
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(file);
+  assert.deepEqual(methods.sort(), [
+    'Row.splice',
+    'Worksheet.spliceColumns',
+    'Worksheet.spliceRows',
+  ]);
+  const calls = new Map();
+  for (const member of methods) {
+    const [owner, method] = member.split('.');
+    const cells = [
+      'string',
+      'number',
+      'boolean',
+      'Date',
+      'null',
+      'undefined',
+      '{ formula: string; result: number }',
+    ];
+    const unit = (type) => (owner === 'Row' ? type : type + '[]');
+    const mixed = owner === 'Row' ? cells : ['[' + cells.join(', ') + ']', 'API.CellValue[]'];
+    const tails = [
+      [],
+      [unit('API.CellValue')],
+      mixed,
+      ['...' + unit('API.CellValue') + '[]'],
+      ['...' + unit('(API.CellValue | undefined)') + '[]'],
+      ['...' + unit('unknown') + '[]'],
+    ];
+    for (const tail of tails) {
+      const args = ['number', 'number', ...tail];
+      calls.set(member + '(' + args.join(', ') + ')', { owner, method, args, expected: 'void' });
+    }
+  }
+  return calls;
+}
+
 // Consumer callbacks with explicit ExcelJS parameter annotations. Resolve the
 // named types against each library separately, as a migrating project would.
 function callbackCalls() {
@@ -269,7 +317,8 @@ function check(ts, entry, cases) {
   return failed;
 }
 
-export function primitiveCalls(ts, checker, properties, input, output, declared) {
+export function primitiveCalls(ts, program, properties, input, output, declared) {
+  const checker = program.getTypeChecker();
   const cases = samples(ts, checker, properties);
   assert.ok(cases.has('Worksheet.getCell(number | string, number | string)'));
   assert.ok(cases.has('Worksheet.getCell(string, undefined)'));
@@ -284,11 +333,13 @@ export function primitiveCalls(ts, checker, properties, input, output, declared)
   assert.ok(cases.has('Table.getColumn(number)'));
   assert.ok(reads.has('Worksheet.rowCount → number'));
   const callbacks = callbackCalls();
+  const rest = restCalls(ts, program.getSourceFile(input));
   const extra = returnAssignments(ts, checker, properties, input, cases, returns);
   const all = new Map([
     ...extra.calls,
     ...extra.assignments,
     ...callbacks,
+    ...rest,
     ...returns,
     ...reads,
     ...records,
@@ -378,6 +429,10 @@ export function primitiveCalls(ts, checker, properties, input, output, declared)
   return {
     readVariants,
     additionalResults,
+    restCount: rest.size,
+    restGaps: failures
+      .filter((key) => rest.has(key))
+      .map((label) => ({ label, code: diagnostics.get(label) })),
     callbackCount: callbacks.size,
     callbackGaps: failures
       .filter((key) => callbacks.has(key))

@@ -116,6 +116,16 @@ The [coordinate comparison](../test/compare.mjs) confirms that a numeric row wit
 - `Worksheet.getCell(number | string, undefined)`
 - `Worksheet.getCell(number | string, number | string | undefined)`
 
+## Rest parameter calls
+
+The upstream declaration contains three rest parameters. Compiled 18 calls assigning the result to void across Row.splice, Worksheet.spliceRows and Worksheet.spliceColumns. ExcelTS rejected 3. Each method is tested with no insertion, a typed insertion, a mixed tuple, a CellValue spread, a spread with undefined entries and a spread of unknown values.
+
+- `Row.splice(number, number, ...unknown[])` (TS2345)
+- `Worksheet.spliceColumns(number, number, ...unknown[][])` (TS2345)
+- `Worksheet.spliceRows(number, number, ...unknown[][])` (TS2345)
+
+The [runtime comparison](../test/compare-splice-arguments.mjs) checks mixed values and deletions. The [shared fixture](../test/consumers/inserts.mts) demonstrates typed spreads.
+
 ## Explicit callback assignments
 
 Compiled 12 calls with [explicit callback types](../test/primitive-calls.mjs) against ExcelJS. ExcelTS rejected 4. The probes cover worksheet and column keys, row and cell iteration with and without options, formula fills, matrix walks and defined names. Each API type resolves against the library being tested. These samples are separate from the primitive calls and do not cover every callback signature.

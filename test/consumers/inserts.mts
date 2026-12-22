@@ -103,3 +103,17 @@ duplicates.spliceRows(2, 0, ['new']);
 duplicates.spliceColumns(1, 0, ['prefix']);
 movedStyle.numFmt = '0.000';
 duplicates.getRow(4).splice(1, 1);
+
+const spreadSheet = workbook.addWorksheet('Rest arguments');
+const cells: (Excel.CellValue | undefined)[] = [
+  42,
+  undefined,
+  false,
+  fixedDate,
+  { formula: '7+1', result: 8 },
+];
+const block: (Excel.CellValue | undefined)[][] = [cells, ['next']];
+const spliceRow: void = spreadSheet.getRow(1).splice(1, 0, ...cells);
+const spliceRows: void = spreadSheet.spliceRows(2, 0, ...block);
+const spliceColumns: void = spreadSheet.spliceColumns(2, 0, ...block);
+void [spliceRow, spliceRows, spliceColumns];
