@@ -229,6 +229,13 @@ grid.getCell('D5').dataValidation = { type: 'whole' };
 // @ts-expect-error Formula entries must be numbers, strings or dates.
 if (addedRule.type !== 'any') addedRule.formulae[0] = false;
 grid.getCell('B4').dataValidation = undefined;
+const addresses = grid.dataValidations.model;
+addresses.A1 = { type: 'any', prompt: 'Hint' };
+addresses.C3 = undefined;
+delete addresses.A1;
+grid.dataValidations.model = { A1: readonlyRule, B2: undefined };
+// @ts-expect-error A validation entry must be a rule or undefined.
+addresses.C3 = true;
 // @ts-expect-error unsupported validation operator
 grid.getCell('B4').dataValidation = { type: 'whole', operator: 'gte', formulae: [5] };
 const names: import('excelts').DefinedNames = book.definedNames;

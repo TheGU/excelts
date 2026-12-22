@@ -159,8 +159,8 @@ track(
 );
 track(
   'Data Validations',
-  'compare-validation-examples.mjs compare-validation-edits.mjs compare-validation-any.mjs compare-commit-settings.mjs consumers/validation.mts',
-  'Writes error as stop. Use add and remove for validation map membership.',
+  'compare-validation-examples.mjs compare-validation-edits.mjs compare-validation-any.mjs compare-validation-model.mjs compare-commit-settings.mjs consumers/validation.mts',
+  'Writes error as stop. Validation map replacement checks ranges and copies membership.',
 );
 track(
   'Cell Comments|Cell Comments Properties|Cell Comments Margins|Supported Margins Properties|Cell Comments Protection|Supported Protection Properties|Cell Comments EditAs',

@@ -72,8 +72,6 @@ let saves = 0;
 for (const Writer of libraries) {
   for (const streaming of [false, true]) {
     for (const removal of [false, true]) {
-      // ExcelTS removal tombstones are outside this comparison; exercise that writer behavior with ExcelJS.
-      if (removal && Writer !== ExcelJS) continue;
       const bytes = await write(create(Writer, streaming, removal));
       inspectXml(bytes, removal);
       for (const Reader of libraries) {

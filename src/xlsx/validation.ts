@@ -13,6 +13,8 @@ export function validationsXml(rules: DataValidations, date1904: boolean): strin
   const entries = Object.entries(rules.snapshot());
   if (!entries.length) return '';
   const parts = entries.map(([sqref, rule]) => {
+    // ExcelJS serializes a removed address as an unrestricted validation.
+    if (rule === undefined) return `<dataValidation sqref="${sqref}"/>`;
     const attrs = [`sqref="${sqref}"`];
     if (rule.type !== 'any') attrs.unshift(`type="${rule.type}"`);
     if (rule.operator && rule.operator !== 'between') attrs.push(`operator="${rule.operator}"`);

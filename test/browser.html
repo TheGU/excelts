@@ -120,11 +120,16 @@
     };
     sheet.getCell('B3').dataValidation.formulae[0] = 7;
     sheet.getCell('B3').dataValidation.prompt = 'Choose another value';
-    sheet.getCell('G5').dataValidation = {
+    const validationMap = sheet.dataValidations.model;
+    validationMap.G5 = {
       type: 'any',
       showInputMessage: true,
       prompt: 'Optional',
     };
+    validationMap.I5 = { type: 'any' };
+    delete validationMap.I5;
+    if (sheet.dataValidations.model !== validationMap || sheet.dataValidations.find('I5'))
+      throw new Error('Validation address edits');
     sheet.getCell('B3').names = ['thing1', 'thing2'];
     sheet.getCell('B3').removeName('thing1');
     sheet.getCell('A2').sheetName = 'Temporary';

@@ -304,6 +304,8 @@ To show a prompt without restricting input, assign `cell.dataValidation = { type
 
 Validation rules are editable. For example, changing the first formula to `10` on the rule returned by `sheet.getCell('A2').dataValidation` changes the lower bound for the entire range above. Assign a new rule to a cell to give just that cell a different bound. Cells assigned the same rule share its edits, including changes to dates. Frozen inputs are copied. For TypeScript callers, `DataValidation` exposes an editable formula array and `DataValidationInput` accepts read-only arrays. Finish edits before committing a streaming worksheet.
 
+The address map at `sheet.dataValidations.model` stays live. Assign a rule to `map.A1` or `map['B2:B10']`. Use uppercase local addresses without dollar signs. For an exact entry, `sheet.dataValidations.remove('A1')` leaves an empty record that reloads as `{ type: 'any' }`. Use `delete map.A1` to omit it from the file. To replace every rule, assign a plain object with nonoverlapping ranges to `sheet.dataValidations.model`. ExcelTS checks the object and builds a new map. Read the property again to edit that map.
+
 Validation rules are written for the spreadsheet application. ExcelTS does not evaluate them during assignment. Use `errorStyle: 'stop'`, `'warning'` or `'information'`. The ExcelJS example uses `'error'`. ExcelTS accepts it in memory and writes `'stop'` to XLSX so readers such as openpyxl can open the file.
 
 ## Tables

@@ -1001,7 +1001,12 @@ with TemporaryDirectory() as directory:
             if (hint.type !== 'any' || hint.formulae !== undefined || hint.prompt !== 'A & B')
               throw new Error('Expected an unrestricted validation');
             hint.prompt = 'Any <value>';
-            sheet.getCell('G4').dataValidation = {type:'any'};
+            const validationMap = sheet.dataValidations.model;
+            validationMap.G4 = {type:'any'};
+            validationMap.H4 = {type:'whole',operator:'greaterThan',formulae:[5]};
+            sheet.dataValidations.remove('H4');
+            validationMap.I4 = {type:'any'};
+            delete validationMap.I4;
             if (sheet.getCell('A1').name !== 'Items') throw new Error('Missing name');
             sheet.getCell('G3').sheetName = 'Archive';
             sheet.getCell('G3').name = 'TaxRate';
@@ -1905,12 +1910,13 @@ with TemporaryDirectory() as directory:
     assert roundtrip.active.row_breaks.brk[0].id == 4
     assert roundtrip.active.row_breaks.brk[0].max == 11
     rules = roundtrip.active.data_validations.dataValidation
-    assert len(rules) == 4
+    assert len(rules) == 5
     validations = {str(rule.sqref): rule for rule in rules}
     assert validations["D5:D10"].formula1 == '"Yes,No"'
     assert validations["D5:D10"].prompt == "Select one"
     assert validations["E4"].formula2 == "9" and validations["E4"].prompt == "Up to nine"
-    for ref in ["F5:F10", "G4"]:
+    assert "I4" not in validations
+    for ref in ["F5:F10", "G4", "H4"]:
         hint = validations[ref]
         assert hint.type is None and hint.formula1 is None and hint.formula2 is None
     hint = validations["F5:F10"]

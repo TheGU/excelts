@@ -47,7 +47,7 @@ export interface WorksheetModel extends DefinedNameValues {
   rows: RowModel[];
   cols?: ColumnModel[];
   tables: TableProperties[];
-  dataValidations: Record<string, DataValidation>;
+  dataValidations: Record<string, DataValidation | undefined>;
   conditionalFormattings: Worksheet['conditionalFormattings'];
   sheetProtection: SheetProtection | null;
 }
