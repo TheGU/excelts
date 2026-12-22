@@ -287,15 +287,19 @@ track(
 );
 track(
   'Value Types|Null Value|Number Value|String Value|Boolean Value|Error Value',
-  'value-types model compare-cell-display.mjs',
+  'compare-value-examples.mjs consumers/values.mts',
   'Boolean CSV helper return type and cached result differences.',
 );
 track('Merge Cell', 'merges lifecycle', 'Detached handle behavior.');
-track('Date Value', 'dates', 'Calendar boundaries and date formatting.');
+track(
+  'Date Value',
+  'compare-value-examples.mjs consumers/values.mts',
+  'Calendar boundaries and date formatting.',
+);
 track(
   'Hyperlink Value',
-  'expressions internal-links compare.mjs',
-  'Named destinations and additional URI schemes. ExcelJS drops tooltips on read.',
+  'compare-value-examples.mjs consumers/values.mts',
+  'ExcelJS drops tooltips on read and omits them in streaming output.',
 );
 track(
   'Formula Value|Formula Type|Array Formula',

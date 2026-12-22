@@ -19,7 +19,12 @@ export function escapeText(value: string): string {
 }
 
 export function escapeAttribute(value: string): string {
-  return escapeText(value).replaceAll('"', '&quot;').replaceAll("'", '&apos;');
+  // XML processors normalize literal whitespace in attributes to spaces.
+  return escapeText(value)
+    .replaceAll('\n', '&#10;')
+    .replaceAll('\t', '&#9;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&apos;');
 }
 
 export function decodeText(s: string): string {

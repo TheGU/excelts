@@ -1,0 +1,70 @@
+import * as Excel from 'exceljs';
+
+const workbook: Excel.Workbook = new Excel.Workbook();
+const worksheet: Excel.Worksheet = workbook.addWorksheet('Value examples');
+const linkedWorksheet: Excel.Worksheet = workbook.addWorksheet('Sheet2');
+linkedWorksheet.getCell('A1').name = 'Item.Price';
+worksheet.getCell('B1').value = { text: 'Price', hyperlink: '#Item.Price' };
+worksheet.getCell('B2').value = 3.14159;
+
+const nullCell: Excel.Cell = worksheet.getCell('A1');
+nullCell.value = null;
+const numberCell: Excel.Cell = worksheet.getCell('A2');
+numberCell.value = 5;
+const stringCell: Excel.Cell = worksheet.getCell('A3');
+stringCell.value = 'Hello, World!';
+const dateCell: Excel.Cell = worksheet.getCell('A4');
+dateCell.value = new Date(2017, 2, 15);
+const hyperlinkCell: Excel.Cell = worksheet.getCell('A5');
+hyperlinkCell.value = {
+  text: 'www.mylink.com',
+  hyperlink: 'http://www.mylink.com',
+  tooltip: 'www.mylink.com',
+};
+const internalLinkCell: Excel.Cell = worksheet.getCell('A6');
+internalLinkCell.value = { text: 'Sheet2', hyperlink: "#'Sheet2'!A1" };
+const booleanCell: Excel.Cell = worksheet.getCell('A7');
+booleanCell.value = true;
+const falseCell: Excel.Cell = worksheet.getCell('A8');
+falseCell.value = false;
+
+const errors: Excel.CellErrorValue[] = [
+  { error: Excel.ErrorValue.NotApplicable },
+  { error: Excel.ErrorValue.Ref },
+  { error: Excel.ErrorValue.Name },
+  { error: Excel.ErrorValue.DivZero },
+  { error: Excel.ErrorValue.Null },
+  { error: Excel.ErrorValue.Value },
+  { error: Excel.ErrorValue.Num },
+];
+const errorCells: Excel.Cell[] = errors.map((error, index) => {
+  const cell: Excel.Cell = worksheet.getCell(index + 9, 1);
+  cell.value = error;
+  return cell;
+});
+
+const values: Excel.CellValue[] = [
+  nullCell.value,
+  numberCell.value,
+  stringCell.value,
+  dateCell.value,
+  hyperlinkCell.value,
+  internalLinkCell.value,
+  booleanCell.value,
+  falseCell.value,
+  ...errorCells.map((cell) => cell.value),
+];
+const types: Excel.ValueType[] = [
+  nullCell.type,
+  numberCell.type,
+  stringCell.type,
+  dateCell.type,
+  hyperlinkCell.type,
+  internalLinkCell.type,
+  booleanCell.type,
+  falseCell.type,
+  ...errorCells.map((cell) => cell.type),
+];
+const linkLabel: string = hyperlinkCell.text;
+const internalLinkLabel: string = internalLinkCell.text;
+void [values, types, linkLabel, internalLinkLabel];

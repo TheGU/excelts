@@ -365,6 +365,14 @@
     editable.getCell('H2').value = {
       richText: [{ text: 'This is ' }, { text: 'italic', font: { italic: true } }],
     };
+    const linkTip = 'Name\tPrice\nItem 1';
+    editable.getCell('J1').value = {
+      text: 'Report',
+      hyperlink: 'https://example.org/report',
+      tooltip: linkTip,
+    };
+    editable.getCell('J2').value = { error: '#N/A' };
+    editable.getCell('J3').value = false;
     const grouped = cellsBook.addWorksheet('Groups');
     grouped.properties.outlineProperties = { summaryRight: false };
     grouped.getColumn(3).outlineLevel = 1;
@@ -394,6 +402,12 @@
       cellsCopy.getWorksheet().getCell('H2').text !== 'This is italic'
     )
       throw new Error('Coral fill and rich text');
+    if (
+      cellsCopy.getWorksheet().getCell('J1').value.tooltip !== linkTip ||
+      cellsCopy.getWorksheet().getCell('J2').text !== '#N/A' ||
+      cellsCopy.getWorksheet().getCell('J3').value !== false
+    )
+      throw new Error('Value examples');
     const groupCopy = cellsCopy.getWorksheet('Groups');
     if (
       !groupCopy.properties.outlineProperties.summaryBelow ||

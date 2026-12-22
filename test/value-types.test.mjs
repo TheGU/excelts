@@ -112,3 +112,18 @@ test('undefined clears values without removing cell metadata or changing merge o
     assert.deepEqual(tab.getRow(2).dimensions, { min: 3, max: 3 });
   }
 });
+
+test('attribute whitespace in link tooltips survives XML normalization in both writers', async () => {
+  const tooltip = 'Line 1\nLine 2\tValue\rEnd';
+  for (const streaming of [false, true]) {
+    const book = streaming ? new ExcelTS.stream.xlsx.WorkbookWriter() : new Workbook();
+    const sheet = book.addWorksheet();
+    sheet.getCell('A1').value = { text: 'Web', hyperlink: 'https://example.org/report', tooltip };
+    if (streaming) await book.commit();
+    const bytes = streaming ? book.stream.read() : await book.xlsx.writeBuffer();
+    const xml = strFromU8(unzipSync(bytes)['xl/worksheets/sheet1.xml']);
+    assert.ok(xml.includes('tooltip="Line 1&#10;Line 2&#9;Value&#13;End"'));
+    const copy = await new Workbook().xlsx.load(bytes);
+    assert.equal(copy.getWorksheet().getCell('A1').value.tooltip, tooltip);
+  }
+});

@@ -3,7 +3,7 @@
 import csv
 import warnings
 import xml.etree.ElementTree as ET
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from subprocess import run
 from tempfile import TemporaryDirectory
@@ -214,6 +214,17 @@ with TemporaryDirectory() as directory:
             priorities.properties.outlineProperties={summaryRight:false};
             import { addProtectionExamples } from './test/protection-examples.mjs';
             await addProtectionExamples(windows);
+            import { addValueExamples } from './test/value-examples.mjs';
+            const valueStream=new stream.xlsx.WorkbookWriter({
+              filename:process.argv[7]+'.values.xlsx',useStyles:true,useSharedStrings:true
+            });
+            for(const target of [windows,valueStream]){
+              const values=addValueExamples(target);
+              values.getCell('C1').value={
+                text:'Report',hyperlink:'https://example.org/report',tooltip:'Line 1\\nLine 2\\tValue\\rEnd'
+              };
+            }
+            await valueStream.commit();
             await windows.xlsx.writeFile(process.argv[7] + '.windows.xlsx');
             const mergeBook = new Workbook();
             const mergeSheet = mergeBook.addWorksheet();
@@ -565,6 +576,25 @@ with TemporaryDirectory() as directory:
             assert getattr(permissions, key) == (name != "Permissions"), key
         assert permissions.spinCount == (None if name == "No password" else 5)
     assert not windows["Removed"].protection.sheet
+    for value_book in (windows, load_workbook(str(csv_out) + ".values.xlsx")):
+        values = value_book["Values"]
+        assert values["A1"].value is None
+        assert values["A2"].value == 5 and values["A3"].value == 3.14159
+        assert values["A4"].value == "Hello, World!"
+        assert values["A5"].value == datetime(2017, 3, 15).astimezone().astimezone(timezone.utc).replace(tzinfo=None)
+        assert values["A6"].hyperlink.target == "http://www.mylink.com"
+        assert values["A6"].hyperlink.tooltip == "www.mylink.com"
+        assert values["A7"].hyperlink.target == "#'Sheet2'!A1"
+        assert values["A8"].hyperlink.target == "#Item.Price"
+        assert list(value_book.defined_names["Item.Price"].destinations) == [("Sheet2", "$A$1")]
+        assert values["A9"].value is True and values["A10"].value is False
+        assert [values[f"B{i}"].value for i in range(1, 8)] == [
+            "#N/A", "#VALUE!", "#REF!", "#NAME?", "#DIV/0!", "#NULL!", "#NUM!"
+        ]
+        assert all(values[f"B{i}"].data_type == "e" for i in range(1, 8))
+        assert values["C1"].hyperlink.tooltip == "Line 1\nLine 2\tValue\rEnd"
+        if value_book is not windows:
+            value_book.close()
     windows.close()
     piped = load_workbook(str(csv_out) + ".piped.xlsx")
     assert list(piped["Rows"].values) == [(i, "Repeated", f"Detail {i}") for i in range(1, 4)]
