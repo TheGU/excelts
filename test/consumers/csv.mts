@@ -3,6 +3,7 @@ import Excel from 'exceljs';
 const workbook = new Excel.Workbook();
 const parser: Partial<Excel.FastCsvParserOptionsArgs> = {
   delimiter: ';',
+  encoding: 'utf16le',
   trim: true,
   skipLines: 1,
   ignoreEmpty: true,

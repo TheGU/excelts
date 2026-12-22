@@ -943,6 +943,26 @@
     );
     if (literalTsv.getCell('A1').value !== '"李"' || literalTsv.getCell('B1').result !== 42)
       throw new Error('Literal TSV');
+    for (const [encoding, bytes, expected] of [
+      ['hex', [251, 255, 253, 10, 255], ['fbfffd0aff', null]],
+      ['base64', [251, 255, 253, 10, 255], ['+//9Cv8=', null]],
+      ['base64url', [251, 255, 253, 10, 255], ['-__9Cv8', null]],
+      ['binary', [0x80, 44, 0xe9], ['\x80', 'é']],
+      ['ascii', [0xc1, 44, 0xb3], ['A', 3]],
+      ['utf16le', [0x4e, 0x67, 44, 0, 0x3d, 0xd8, 0, 0xde], ['李', '😀']],
+    ]) {
+      const decoded = await new ExcelTS.Workbook().csv.read(
+        (async function* () {
+          for (const value of bytes) yield Uint8Array.of(value);
+        })(),
+        { parserOptions: { encoding } },
+      );
+      if (
+        decoded.getCell('A1').value !== expected[0] ||
+        decoded.getCell('B1').value !== expected[1]
+      )
+        throw new Error('CSV input encoding ' + encoding);
+    }
     const csv = await copy.csv.writeBuffer();
     const data = await new ExcelTS.Workbook().csv.read(
       (async function* () {

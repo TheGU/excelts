@@ -162,6 +162,8 @@ await data.csv.writeFile('output.csv', {
 
 `csv.read` accepts async chunks of bytes or text. Import creates one worksheet after parsing succeeds. The defaults allow 16 MiB and 250,000 fields. Configure `maxInputBytes`, `maxCells` or `signal` as needed. Aborting a pending CSV read rejects with the signal reason and leaves the workbook unchanged. ExcelTS destroys the active Node input or cancels and unlocks its web stream. Without a custom map, empty fields become blank and recognized numbers, dates, lowercase booleans and Excel errors become typed values.
 
+For CSV byte input, set `parserOptions: { encoding: 'utf16le' }` for UTF-16LE files. The aliases `utf-16le`, `ucs2` and `ucs-2` also work. As in Node, `ascii` clears the high bit and `latin1` or `binary` maps each byte directly to a character. For Windows text that uses byte 0x80 for the euro sign, specify `windows-1252`. The labels `hex`, `base64` and `base64url` convert input bytes to those text representations before parsing. Other labels use TextDecoder, with UTF-8 by default. Invalid byte sequences fail the import. Text chunks are already decoded.
+
 CSV export selects a worksheet by exact, case-sensitive `sheetName`. An empty name now falls back to `sheetId`, then to the lowest worksheet ID if no ID was supplied. A nonempty name that has no match exports no worksheet rows. Validate user-supplied names before exporting so an empty selection cannot accidentally export a different tab.
 
 CSV import keeps the original text if a date falls outside 1900–9999 after conversion to UTC. This can happen at local midnight on January 1, 1900. Historical local output uses the local clock with ExcelJS's quarter-hour rounding for zone labels. Use `dateUTC: true` for exact historical instants.

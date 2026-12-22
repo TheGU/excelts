@@ -3,6 +3,7 @@ import { ErrorValue } from '../core/enums.js';
 import { checkedError, type CellValue } from '../core/value.js';
 import type { Worksheet } from '../core/worksheet.js';
 import { sourceChunks } from '../platform/streams.js';
+import { csvDecoder } from './decode.js';
 import { parseCsvDate } from './dates.js';
 import type { CsvReadOptions } from './types.js';
 
@@ -60,7 +61,7 @@ export async function readCsv(
   let skipLines = size(parser.skipLines ?? 0),
     skipRows = size(parser.skipRows ?? 0);
   const maxRows = size(parser.maxRows ?? 0) || MAX_ROWS;
-  const decoder = new TextDecoder(parser.encoding ?? 'utf-8', { fatal: true, ignoreBOM: true });
+  const decode = csvDecoder(parser.encoding, consume);
   const encoder = new TextEncoder();
   let bytes = 0,
     cells = 0,
@@ -201,14 +202,12 @@ export async function readCsv(
     if (chunk.length > limit - bytes) throw new RangeError('CSV byte limit exceeded');
     bytes += typeof chunk === 'string' ? encoder.encode(chunk).length : chunk.byteLength;
     if (bytes > limit) throw new RangeError('CSV byte limit exceeded');
-    const text =
-      typeof chunk === 'string'
-        ? decoder.decode() + chunk
-        : decoder.decode(chunk, { stream: true });
-    if (consume(text)) return;
+    if (typeof chunk === 'string') {
+      if (decode() || consume(chunk)) return;
+    } else if (decode(chunk)) return;
   }
   signal?.throwIfAborted();
-  if (consume(decoder.decode())) return;
+  if (decode()) return;
   if (quoted || escaped) malformed();
   if (started && !atRecordStart()) record();
 }

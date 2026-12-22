@@ -685,6 +685,15 @@ assert.equal(clock.getMinutes(),14);
 assert.equal(partialDates.getCell('B1').value,9);
 dates.definedNames.add('sheet1!A1');
 assert.deepEqual(parsedDates.getCell('A1').names,['undefined']);
+for(const [encoding,bytes,expected] of [
+  ['base64url',Buffer.from([251,255,253,10,255]),['-__9Cv8']],
+  ['latin1',Buffer.from([0x80,44,0xe9]),['\x80','é']],
+  ['ascii',Buffer.from([0xc1,44,0xb3]),['A',3]],
+  ['ucs2',Buffer.from('李,😀','utf16le'),['李','😀']],
+]){
+  const sheet=await new Workbook().csv.read((async function*(){for(const byte of bytes)yield Uint8Array.of(byte);})(),{parserOptions:{encoding}});
+  assert.deepEqual(sheet.getRow(1).values.slice(1),expected);
+}
 const spaced=await new Workbook().csv.read((async function*(){yield ' "skip\nline",header\n1,  '; yield '"a,b"';})(),{parserOptions:{skipLines:1}});
 assert.deepEqual(spaced.getRow(1).values,[,1,'a,b']);
 const mergeBook=new Workbook();
