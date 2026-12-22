@@ -137,7 +137,13 @@
         },
       ],
     });
-    sheet.addTable({ name: 'Items', ref: 'E1', columns: [{ name: 'Name' }], rows: [['Pen']] });
+    sheet.addTable({
+      name: 'Items',
+      ref: 'E1',
+      totalsRow: true,
+      columns: [{ name: 'Name', totalsRowFunction: 'none' }],
+      rows: [['Pen']],
+    });
     sheet.getCell('E2').alignment = { horizontal: 'right' };
     const itemsTable = sheet.getTable('Items');
     itemsTable.getColumn(0).style = { font: { bold: true } };
@@ -273,6 +279,7 @@
     )
       throw new Error('Defined name link');
     if (loaded.getCell('B2').note !== 'Amount') throw new Error('Note');
+    if (loaded.getCell('E3').value !== 'Total') throw new Error('Table total label');
     if (loaded.getTable('Items').rows[0][0] !== 'Pencil') throw new Error('Table');
     if (loaded.getCell('E2').alignment.horizontal !== 'right' || !loaded.getCell('E2').font.bold)
       throw new Error('Table column formatting');

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Workbook } from 'excelts';
 import { unzipSync, strFromU8, strToU8, zipSync } from 'fflate';
+import { totalsTable } from './table-examples.mjs';
 const sales = () => ({
   name: 'Sales',
   ref: 'B2',
@@ -345,4 +346,75 @@ test('table commit detects nested draft edits and mutable dates without losing r
   table.rows[0][1] = 17;
   table.commit();
   assert.equal(sheet.getCell('C3').value, 99);
+});
+
+test('an explicit none on the first column defaults to Total and respects a supplied label', () => {
+  for (const label of [undefined, 'Summary', '']) {
+    const options = totalsTable();
+    if (label !== undefined) options.columns[0].totalsRowLabel = label;
+    const sheet = new Workbook().addWorksheet();
+    const table = sheet.addTable(options);
+    assert.equal(table.getColumn(0).totalsRowLabel, label ?? 'Total');
+    assert.equal(sheet.getCell('A5').value, label ?? 'Total');
+    assert.equal(table.getFormula(table.getColumn(0)), null);
+    assert.equal(sheet.getCell('B5').value, null);
+    assert.equal(table.getFormula(table.getColumn(1)), null);
+  }
+});
+
+test('all built-in and custom table formulas follow column renames and retain supplied caches', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Checks');
+  const table = sheet.addTable(totalsTable());
+  const expected = [
+    '101,Stats[Mean]',
+    '102,Stats[Numbers]',
+    '103,Stats[Count]',
+    '104,Stats[High]',
+    '105,Stats[Low]',
+    '107,Stats[Deviation]',
+    '110,Stats[Variance]',
+    '109,Stats[Net]',
+  ].map((item) => 'SUBTOTAL(' + item + ')');
+  expected.push('SUM(J2:J4)>0');
+  const results = [0, 3, 3, 2, -2, 2, 4, 0, false];
+  const check = (ws) => {
+    const totals = ws.getTable('Stats');
+    for (const [i, formula] of expected.entries()) {
+      const column = totals.getColumn(i + 2);
+      assert.equal(totals.getFormula(column), formula);
+      assert.equal(column.totalsRowFormula, formula);
+      assert.equal(column.totalsRowResult, results[i]);
+      const cell = ws.getCell(5, i + 3);
+      assert.equal(cell.formula, formula);
+      assert.equal(cell.result, results[i]);
+    }
+  };
+  check(sheet);
+  table.getColumn(7).name = 'Sample spread';
+  table.getColumn(8).name = 'Sample variance';
+  table.commit();
+  expected[5] = 'SUBTOTAL(107,Stats[Sample spread])';
+  expected[6] = 'SUBTOTAL(110,Stats[Sample variance])';
+  check(sheet);
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  check(copy.getWorksheet());
+});
+
+test('an unchanged imported table leaves legacy totals intact until the next draft edit', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Checks');
+  sheet.addTable(totalsTable());
+  sheet.getCell('H5').value = { formula: 'SUBTOTAL(106,Stats[Deviation])', result: 2 };
+  sheet.getCell('I5').value = { formula: 'SUBTOTAL(107,Stats[Variance])', result: 4 };
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  const target = copy.getWorksheet();
+  const table = target.getTable('Stats');
+  table.commit();
+  assert.equal(target.getCell('H5').formula, 'SUBTOTAL(106,Stats[Deviation])');
+  assert.equal(target.getCell('I5').formula, 'SUBTOTAL(107,Stats[Variance])');
+  table.getColumn(7).name = 'Spread';
+  table.commit();
+  assert.equal(target.getCell('H5').formula, 'SUBTOTAL(107,Stats[Spread])');
+  assert.equal(target.getCell('I5').formula, 'SUBTOTAL(110,Stats[Variance])');
 });

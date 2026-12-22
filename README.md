@@ -236,6 +236,8 @@ sales.commit();
 
 Set `style.theme` to `TableStyleLight1` through `TableStyleLight21`, `TableStyleMedium1` through `TableStyleMedium28`, or `TableStyleDark1` through `TableStyleDark11`. Use `null` for no theme. When storing options in a separate TypeScript object, use `satisfies TableProperties` to retain literal theme names.
 
+For the first column, an omitted totals function or `'none'` defaults to the label `Total`. Set `totalsRowLabel` to override it. ExcelTS uses Excel's SUBTOTAL codes 107 and 110 for `stdDev` and `var`. ExcelJS 4.4.0 uses 106 and 107, which can produce different results. An unchanged table keeps imported formulas. Committing a changed draft regenerates built-in totals. Cached results remain caller-supplied.
+
 Table edits use zero-based row and column indices. Creating a table or committing a changed table overwrites destination values. Calling `commit()` with an unchanged draft preserves direct worksheet edits. Those edits do not update the draft, so make further data changes through the table to avoid overwriting them. Column styles replace just the fields you supply. For example, `sales.getColumn(1).style = { font: { bold: true } }` followed by `sales.commit()` preserves the number format. Insert within the current bounds and supply one value per column for a new row or one per data row for a new column. See [table behavior and limits](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#tables).
 
 ## Display and print settings
@@ -282,6 +284,8 @@ sh test/compare-all.sh "$reference"
 `npm run check:package` verifies that the offline npm dry run contains exactly the expected sources, JavaScript, declarations, source maps, both browser scripts with license notices and package metadata. It runs in `verify:local`. If obsolete compiler output is detected, move the previous `dist` directory aside and rebuild.
 
 To [check TypeScript migrations](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#typescript-migration-fixtures), install TypeScript 5.9.3 in the isolated reference prefix and run `node test/consumer-compatibility.mjs "$reference"`. Pass a second prefix if the compiler is installed separately. With Bluebird available in the isolated prefix, run `node test/promise-provider.mjs "$reference"` to check the optional Promise integration.
+
+To recalculate uncached table totals in a local English-language LibreOffice installation, run `node test/table-calculation.mjs "$reference"` with `soffice` on PATH.
 
 For an optional independent streaming reader check, install XlsxWriter 3.2.9 in the same virtual environment and run `python3 test/reader-input.py` offline.
 

@@ -203,7 +203,8 @@ with TemporaryDirectory() as directory:
             });
             import { addExampleNotes } from './test/note-examples.mjs';
             addExampleNotes(windows.addWorksheet('Notes'));
-            import { exampleTable, changeColumn } from './test/table-examples.mjs';
+            import { exampleTable, changeColumn, totalsTable } from './test/table-examples.mjs';
+            windows.addWorksheet('Table totals').addTable(totalsTable());
             const tabular = windows.addWorksheet('Table examples');
             const reportTable = tabular.addTable(exampleTable());
             tabular.getColumn('E').numFmt = '0.00';
@@ -548,6 +549,17 @@ with TemporaryDirectory() as directory:
         assert (data.findtext("{*}Row"), data.findtext("{*}Column")) == ("0", "1")
         assert data.findtext("{*}Locked") == data.findtext("{*}LockText") == "False"
         assert data.find("{*}MoveWithCells") is None and data.find("{*}SizeWithCells") is None
+    summary = windows["Table totals"]
+    columns = summary.tables["Stats"].tableColumns
+    assert summary["A5"].value == "Total" and summary["B5"].value is None
+    assert columns[0].totalsRowLabel == "Total"
+    assert [col.totalsRowFunction for col in columns[2:]] == [
+        "average", "countNums", "count", "max", "min", "stdDev", "var", "sum", "custom"
+    ]
+    assert columns[-1].totalsRowFormula.text == "SUM(J2:J4)>0"
+    assert summary["K5"].value == "=SUM(J2:J4)>0"
+    for i, code in enumerate([101, 102, 103, 104, 105, 107, 110, 109], start=3):
+        assert summary.cell(5, i).value == f"=SUBTOTAL({code},Stats[{columns[i - 1].name}])"
     tabular = windows["Table examples"]
     assert tabular["H2"].value == 42 and tabular["H3"].value == "=H2*2"
     report = tabular.tables["MyTable"]
@@ -565,6 +577,8 @@ with TemporaryDirectory() as directory:
         assert cell.number_format == "0.00"
         assert cell.font.name == "Comic Sans MS" and cell.font.bold
     cached = load_workbook(str(csv_out) + ".windows.xlsx", data_only=True)
+    assert [c.value for c in cached["Table totals"][5][2:10]] == [0, 3, 3, 2, -2, 2, 4, 0]
+    assert cached["Table totals"]["K5"].value is False
     assert cached["Table examples"]["E8"].value == 10
     assert cached["Table examples"]["H3"].value == 84
     cached.close()

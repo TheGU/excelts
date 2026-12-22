@@ -158,7 +158,8 @@ function checkedColumn(
   if (totalsRowLabel !== undefined) {
     checkText(totalsRowLabel);
     result.totalsRowLabel = totalsRowLabel;
-  } else if (!index && !operation) result.totalsRowLabel = 'Total';
+  } else if (!index && (operation === undefined || operation === 'none'))
+    result.totalsRowLabel = 'Total';
   if (operation === 'custom') {
     if (!column.totalsRowFormula) throw new RangeError('Custom total requires a formula');
     result.totalsRowFormula = column.totalsRowFormula;

@@ -223,7 +223,7 @@ sheet.fillFormula('K4:L5','SUM($A:B,$1:2)',[1,2,3,4]);
 sheet.fillFormula('K7:L8',"SUM(Costs[Cost '] Q1],C1)",[1,2,3,4]);
 sheet.views = [{state:'frozen',ySplit:1}];
 sheet.addConditionalFormatting({ref:'A1:A3',rules:[{type:'iconSet',iconSet:'3Stars',custom:true,icons:[{iconSet:'NoIcons'},{iconSet:'3Flags'},{iconSet:'5Boxes',iconId:4}]},{type:'dataBar',gradient:false,negativeBarColorSameAsPositive:false,negativeFillColor:{argb:'FFFF0000'}}]});
-sheet.addTable({name:'Sales',ref:'H1',totalsRow:true,style:{theme:'TableStyleMedium28'},columns:[{name:'Item'},{name:'Units',totalsRowFunction:'sum'}],rows:[['Pen',5]]});
+sheet.addTable({name:'Sales',ref:'H1',totalsRow:true,style:{theme:'TableStyleMedium28'},columns:[{name:'Item',totalsRowFunction:'none'},{name:'Units',totalsRowFunction:'sum'}],rows:[['Pen',5]]});
 sheet.getCell('I2').numFmt='0.00';
 const salesTable=sheet.getTable('Sales');
 salesTable.getColumn(1).style={font:{bold:true,name:'Comic Sans MS'}};
@@ -311,6 +311,7 @@ assert.equal(reloaded.getWorksheet().conditionalFormattings[0].rules[1].gradient
 assert.equal(reloaded.getWorksheet().conditionalFormattings[0].rules[1].negativeFillColor.argb,'FFFF0000');
 assert.equal(reloaded.getWorksheet().getTable('Sales').getColumn(1).name,'Units');
 assert.equal(reloaded.getWorksheet().getCell('I2').numFmt,'0.00');
+assert.equal(reloaded.getWorksheet().getCell('H3').value,'Total');
 assert.equal(reloaded.getWorksheet().getCell('I2').value,42);
 assert.deepEqual(reloaded.getWorksheet().getCell('I3').value,{formula:'I2*2',result:84});
 assert.equal(reloaded.getWorksheet().getCell('I2').font.bold,true);

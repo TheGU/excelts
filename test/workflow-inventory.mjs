@@ -184,8 +184,8 @@ track(
 );
 track(
   'Totals Functions',
-  'tables compare.mjs',
-  'Variance and standard deviation use corrected SUBTOTAL codes.',
+  'tables compare-table-totals.mjs table-calculation.mjs consumers/tables.mts',
+  'Corrected SUBTOTAL codes. First-column functions and later labels differ.',
 );
 track(
   'Styles|Number Formats|Fonts|Alignment',

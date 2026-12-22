@@ -3,6 +3,31 @@ import * as Excel from 'exceljs';
 const workbook: Excel.Workbook = new Excel.Workbook();
 const worksheet: Excel.Worksheet = workbook.addWorksheet('Tables');
 
+const totalsFunctions = [
+  'none',
+  'average',
+  'countNums',
+  'count',
+  'max',
+  'min',
+  'stdDev',
+  'var',
+  'sum',
+  'custom',
+] satisfies readonly NonNullable<Excel.TableColumnProperties['totalsRowFunction']>[];
+const totalsColumns: Excel.TableColumnProperties[] = totalsFunctions.map((totalsRowFunction) => ({
+  name: totalsRowFunction,
+  totalsRowFunction,
+  ...(totalsRowFunction === 'custom' ? { totalsRowFormula: 'SUM(I2:I2)' } : {}),
+}));
+workbook.addWorksheet('Totals').addTable({
+  name: 'EveryTotal',
+  ref: 'A1',
+  totalsRow: true,
+  columns: totalsColumns,
+  rows: [[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]],
+});
+
 // Table creation, with every column option shown in the README example.
 worksheet.addTable({
   name: 'MyTable',
