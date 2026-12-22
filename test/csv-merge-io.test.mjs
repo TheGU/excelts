@@ -117,3 +117,32 @@ test('merge limits count leading fields once per affected row and exclude ordina
   await assert.rejects(text(book), /merged cell/i);
   assert.equal(sheet.findRow(22), undefined);
 });
+
+test('merged byte limits and all date fields use the same CSV format snapshot', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  sheet.getCell('A1').value = new Date('2024-07-10T15:24:17Z');
+  sheet.mergeCells('A1:C1');
+  const trace = [];
+  const options = {
+    get dateFormat() {
+      trace.push('format');
+      return trace.length === 1 ? 'YYYY' : 'YYYY-MM-DD';
+    },
+    get dateUTC() {
+      trace.push('UTC');
+      return true;
+    },
+    get map() {
+      trace.push('map');
+      return undefined;
+    },
+    maxMergedBytes: 8,
+  };
+  assert.equal(await text(book, options), '2024,2024,2024');
+  assert.deepEqual(trace, ['format', 'UTC', 'map']);
+  trace.length = 0;
+  options.maxMergedBytes = 7;
+  await assert.rejects(text(book, options), /merged byte/i);
+  assert.deepEqual(trace, ['format', 'UTC', 'map']);
+});

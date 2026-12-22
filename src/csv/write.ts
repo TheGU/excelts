@@ -4,12 +4,13 @@ import { valueRows } from '../core/value-rows.js';
 import { formatCsvDate } from './dates.js';
 import type { CsvWriteOptions, RowTransformFunction, TransformResult } from './types.js';
 
-function convert(value: CellValue, options: CsvWriteOptions): unknown {
+function convert(value: CellValue, dateFormat?: string, dateUTC?: boolean): unknown {
   if (value === null || typeof value !== 'object') return value;
-  if (value instanceof Date) return formatCsvDate(value, options.dateFormat, options.dateUTC);
+  if (value instanceof Date) return formatCsvDate(value, dateFormat, dateUTC);
   if ('error' in value) return value.error;
   if ('hyperlink' in value) return value.hyperlink;
-  if ('formula' in value || 'sharedFormula' in value) return convert(value.result ?? null, options);
+  if ('formula' in value || 'sharedFormula' in value)
+    return convert(value.result ?? null, dateFormat, dateUTC);
   return JSON.stringify(value);
 }
 
@@ -34,23 +35,26 @@ function isPairs(row: readonly unknown[]): row is readonly [string, unknown][] {
 }
 
 function* mappedRows(sheet: Worksheet | undefined, options: CsvWriteOptions): Generator<unknown[]> {
-  const { map } = options;
+  // Callbacks may edit the options for the next write. The merge budget
+  // and the emitted fields must use the same format for this write.
+  const { dateFormat, dateUTC, map, includeEmptyRows = true } = options;
   let bytes = options.maxMergedBytes ?? 16 * 1024 * 1024;
   if (!Number.isSafeInteger(bytes) || bytes < 0) throw new RangeError('Invalid CSV merge limit');
   const encoder = new TextEncoder();
   const rows = valueRows(sheet, 'snapshot', options.maxMergedCells, (value, repetitions) => {
-    bytes -= repetitions * encoder.encode(String(convert(value, options) ?? '')).length;
+    bytes -= repetitions * encoder.encode(String(convert(value, dateFormat, dateUTC) ?? '')).length;
     if (bytes < 0) throw new RangeError('CSV merged byte limit exceeded');
   });
   // ExcelJS counts initial gaps from row 1, then from the last emitted worksheet row.
   let previous = 1;
   for (const row of rows) {
     if (!row.values.length) continue;
-    if (options.includeEmptyRows !== false)
-      for (let n = previous + 1; n < row.number; n++) yield [];
+    if (includeEmptyRows) for (let n = previous + 1; n < row.number; n++) yield [];
     previous = row.number;
     const values = row.values.slice(1);
-    yield map ? values.map(map) : values.map((value) => convert(value ?? null, options));
+    yield map
+      ? values.map(map)
+      : values.map((value) => convert(value ?? null, dateFormat, dateUTC));
   }
 }
 
@@ -58,13 +62,22 @@ export async function writeCsv(
   sheet: Worksheet | undefined,
   options: CsvWriteOptions,
 ): Promise<Uint8Array> {
-  const formatter = options.formatterOptions ?? {};
+  const { formatterOptions, escapeFormulas } = options;
   const {
     delimiter = ',',
     rowDelimiter = '\n',
     quoteColumns,
     quoteHeaders = quoteColumns,
-  } = formatter;
+    quote: quoteSetting,
+    escape: escapeSetting,
+    headers: headerSetting,
+    writeHeaders: showHeaders,
+    objectMode,
+    transform,
+    alwaysWriteHeaders,
+    writeBOM,
+    includeEndRowDelimiter,
+  } = formatterOptions ?? {};
   for (const setting of [quoteColumns, quoteHeaders]) {
     if (setting === undefined || typeof setting === 'boolean') continue;
     if (
@@ -74,9 +87,8 @@ export async function writeCsv(
     )
       throw new TypeError('Invalid CSV quoting options');
   }
-  const quote =
-    formatter.quote === false ? '' : typeof formatter.quote === 'string' ? formatter.quote : '"';
-  const escape = formatter.escape ?? quote;
+  const quote = quoteSetting === false ? '' : typeof quoteSetting === 'string' ? quoteSetting : '"';
+  const escape = escapeSetting ?? quote;
   if (
     typeof delimiter !== 'string' ||
     !delimiter ||
@@ -86,10 +98,10 @@ export async function writeCsv(
     !rowDelimiter
   )
     throw new RangeError('Invalid CSV output settings');
-  let headers: readonly string[] | undefined = Array.isArray(formatter.headers)
-    ? formatter.headers
+  let headers: readonly string[] | undefined = Array.isArray(headerSetting)
+    ? headerSetting
     : undefined;
-  const writeHeaders = Boolean(formatter.headers) && formatter.writeHeaders !== false;
+  const writeHeaders = Boolean(headerSetting) && showHeaders !== false;
   const lines: string[] = [];
   // ExcelJS quotes pipes and each individual character of the record separator.
   const special = new Set([...delimiter, '|', '\r', '\n', ...rowDelimiter]);
@@ -103,7 +115,7 @@ export async function writeCsv(
     // Sparse holes are skipped even when all present values are force-quoted.
     const line = values.map((raw, i) => {
       let field = String(raw ?? '').replaceAll('\0', '');
-      if (options.escapeFormulas && typeof raw === 'string' && /^[=+@\-\t\r]/.test(field))
+      if (escapeFormulas && typeof raw === 'string' && /^[=+@\-\t\r]/.test(field))
         field = "'" + field;
       const key = headers?.[i];
       const force =
@@ -146,23 +158,22 @@ export async function writeCsv(
     emit(fields);
   }
   let receivedRow = false;
-  const transform = formatter.transform;
   for (const data of mappedRows(sheet, options)) {
     receivedRow = true;
-    if (formatter.objectMode === false)
+    if (objectMode === false)
       throw Object.assign(new TypeError('CSV formatting requires object mode for row arrays'), {
         code: 'ERR_INVALID_ARG_TYPE',
       });
     record(transform ? await transformRow(data, transform) : data);
   }
-  if (!lines.length && formatter.alwaysWriteHeaders) {
+  if (!lines.length && alwaysWriteHeaders) {
     if (!headers) throw new Error('CSV alwaysWriteHeaders requires headers');
     emit(headers, true);
   }
   // The BOM is tied to the first input row, even if a transform discards it.
   const text =
-    (formatter.writeBOM && receivedRow ? '\ufeff' : '') +
+    (writeBOM && receivedRow ? '\ufeff' : '') +
     lines.join(rowDelimiter) +
-    (formatter.includeEndRowDelimiter ? rowDelimiter : '');
+    (includeEndRowDelimiter ? rowDelimiter : '');
   return new TextEncoder().encode(text);
 }

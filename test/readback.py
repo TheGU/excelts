@@ -944,6 +944,15 @@ with TemporaryDirectory() as directory:
             await clocks.xlsx.writeFile(process.argv[7]+'.clock-output.xlsx');
             const csvBook = new Workbook();
             await csvBook.csv.readFile(process.argv[6], {map:value=>value});
+            const optionsBook=new Workbook();
+            const optionsSheet=optionsBook.addWorksheet();
+            optionsSheet.getCell('A1').value=new Date('2024-07-10T00:00Z');
+            optionsSheet.getCell('A3').value=new Date('2025-08-10T00:00Z');
+            const dateSettings={dateFormat:'YYYY',dateUTC:true,formatterOptions:{transform(row){
+              dateSettings.dateFormat='MM';dateSettings.includeEmptyRows=false;return row;
+            }}};
+            await optionsBook.csv.writeFile(process.argv[7]+'.years.csv',dateSettings);
+            await optionsBook.csv.writeFile(process.argv[7]+'.months.csv',dateSettings);
             const liveRecords=new Workbook();
             await liveRecords.csv.readFile(process.argv[6],{map(value,i,row){
               if(i===0) row[1]=value+': '+row[1];
@@ -1291,6 +1300,10 @@ with TemporaryDirectory() as directory:
         assert list(csv.reader(stream)) == [
             ["1900-01-01T01:00:00+01:01", "1900-01-01T00:00:00Z", "9999-12-31T22:59:59-01:01"]
         ]
+    with Path(str(csv_out) + ".years.csv").open(encoding="utf-8", newline="") as stream:
+        assert list(csv.reader(stream)) == [["2024"], [], ["2025"]]
+    with Path(str(csv_out) + ".months.csv").open(encoding="utf-8", newline="") as stream:
+        assert list(csv.reader(stream)) == [["07"], ["08"]]
     with Path(str(csv_out) + ".records.csv").open(encoding="utf-8", newline="") as stream:
         assert list(csv.reader(stream)) == [[key, key + ": " + note + "!"] for key, note in records]
     with Path(str(csv_out) + ".merged.csv").open(encoding="utf-8", newline="") as stream:

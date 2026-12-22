@@ -122,6 +122,8 @@ CSV export and whole-sheet snapshots share a single ordered walk of merge ranges
 
 Capture the input date format list before the mapper, once per operation, before reading any input. Keep the array reference so later changes to its entries remain visible. Default conversion handles empty fields and finite numbers first, then dates, booleans, errors and finally text. A custom map replaces that conversion.
 
+Use one set of scalar CSV output options per write. The date format used to budget merged cells must also format the fields sent to the formatter. Capture the blank-row policy, formatter flags and formula escaping before invoking user callbacks. Capture references to header and quoting collections without cloning them.
+
 Capture each CSV mapper once. Map over the completed input record or a zero-based snapshot of one worksheet row. Native array mapping preserves sparse fields and lets callbacks change pending positions without extending the traversal. On import, count fields before mapping and check for cancellation after each callback.
 
 A Node adapter can lose the direction of a stream when its declared type is the base Stream class. The [document stream types](../src/platform/streams.ts) recognize that structural shape without importing Node declarations. Excluding objects with a declared readable or writable flag from this fallback keeps concrete streams subject to the normal input and output contracts. Check the actual iterator when opening a source and the sink methods before generating a document. Keep this fallback local to the buffered document adapters.

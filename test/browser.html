@@ -1079,6 +1079,27 @@
     });
     if (new TextDecoder().decode(formatted) !== 'Thu 29 February 2024 12:03 pm +0000')
       throw new Error('CSV date format');
+    const optionsBook = new ExcelTS.Workbook();
+    const optionsSheet = optionsBook.addWorksheet();
+    optionsSheet.getCell('A1').value = new Date('2024-07-10T00:00Z');
+    optionsSheet.getCell('A3').value = new Date('2025-08-10T00:00Z');
+    const dateSettings = {
+      dateFormat: 'YYYY',
+      dateUTC: true,
+      formatterOptions: {
+        transform(row) {
+          dateSettings.dateFormat = 'MM';
+          dateSettings.includeEmptyRows = false;
+          return row;
+        },
+      },
+    };
+    if (
+      new TextDecoder().decode(await optionsBook.csv.writeBuffer(dateSettings)) !==
+        '2024\n\n2025' ||
+      new TextDecoder().decode(await optionsBook.csv.writeBuffer(dateSettings)) !== '07\n08'
+    )
+      throw new Error('CSV output option capture');
     const today = new Date().toDateString();
     const repeatedDates = await dates.csv.read(
       new Blob(['2024-07-10 June,2024-07-10 July']).stream(),

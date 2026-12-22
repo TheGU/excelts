@@ -271,7 +271,7 @@ track(
 );
 track(
   'Writing CSV',
-  'compare-csv-examples.mjs csv-merge-io document-output compare-csv-mappers.mjs compare-csv-formatter.mjs consumers/csv.mts compare-base-streams.mjs',
+  'compare-csv-examples.mjs csv-merge-io document-output compare-csv-mappers.mjs compare-csv-output-options.mjs compare-csv-formatter.mjs consumers/csv.mts compare-base-streams.mjs',
   'Cached formula results and punctuation in quote strings.',
 );
 track(

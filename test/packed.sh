@@ -861,6 +861,15 @@ const dates=new Workbook();
 const parsedDates=await dates.csv.read((async function*(){yield '29 Feb 2024 12:03 PM';})(),{dateFormats:['DD MMM YYYY h:mm A']});
 assert.equal(parsedDates.getCell('A1').value.getHours(),12);
 assert.equal(String(await dates.csv.writeBuffer({dateFormat:'ddd D MMMM YY h:mm a'})), 'Thu 29 February 24 12:03 pm');
+const optionsBook=new Workbook();
+const optionsSheet=optionsBook.addWorksheet();
+optionsSheet.getCell('A1').value=new Date('2024-07-10T00:00Z');
+optionsSheet.getCell('A3').value=new Date('2025-08-10T00:00Z');
+const dateSettings={dateFormat:'YYYY',dateUTC:true,formatterOptions:{transform(row){
+  dateSettings.dateFormat='MM';dateSettings.includeEmptyRows=false;return row;
+}}};
+assert.equal(String(await optionsBook.csv.writeBuffer(dateSettings)),'2024\n\n2025');
+assert.equal(String(await optionsBook.csv.writeBuffer(dateSettings)),'07\n08');
 const today=new Date().toDateString();
 const repeatedDates=await dates.csv.read((async function*(){ yield '2024-07-10 2023,2024-07-10 2024'; })(),{dateFormats:['YYYY-MM-DD YYYY']});
 assert.equal(repeatedDates.getCell('A1').value, '2024-07-10 2023');
