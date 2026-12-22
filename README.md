@@ -26,6 +26,8 @@ Use `sheet.getCell('B3')` or `sheet.getCell(3, 2)` to create or retrieve a cell.
 
 The default import works as a type namespace in TypeScript, including `ExcelTS.Workbook`, `ExcelTS.Worksheet` and `ExcelTS.CellValue`. Named imports (`import { Workbook } from 'excelts'`) and modern Node `require('excelts')` use the same build. Use `await book.xlsx.writeBuffer()` for a Node Buffer or browser Uint8Array. The portable return type is Uint8Array. Node Buffer slices share storage. Use `Uint8Array.from(bytes)` for an independent copy.
 
+When migrating a Node application that used `exceljs/dist/es5` or `exceljs/dist/es5/index.js`, you can change the package name to `excelts` and keep the suffix. Both paths load the same modern code and TypeScript declarations as `excelts`. They require Node 22.13+ and provide no ES5 transpilation or polyfills.
+
 The [runtime inventory](https://github.com/TheGU/excelts/blob/main/docs/RUNTIME-GAPS.md) covers APIs missing from the ExcelJS declarations. `new ExcelTS.ModelContainer(book.model)` provides XLSX operations on a plain model. The documented `ExcelTS.config.setValue('promise', Constructor)` selects a Promise implementation for public operations across this package instance. Use `Promise` to restore native promises. See [compatibility notes](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#runtime-exports-and-types).
 
 For keyed rows and `sheet.eachColumnKey`, array index keys such as `'2'` and `'10'` come first in ascending order. Other keys such as `'02'` follow in registration order. If two keys refer to the same column, the last supplied value in that order wins. The callback receives a string key. Guard the column against `undefined` if an earlier callback can remove it.

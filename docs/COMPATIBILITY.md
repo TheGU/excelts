@@ -483,6 +483,8 @@ ExcelJS 4.4.0 emits raw string records through parse, so the documented switch a
 
 ## Runtime exports and types
 
+The [historical Node imports](../test/compare-import-paths.mjs) cover both `dist/es5` and `dist/es5/index.js`. Both spellings in ExcelJS 4.4.0 share a separate Workbook constructor from its package root. In ExcelTS, [both aliases](../test/import-paths.test.mjs) share the root constructor, streaming namespace and configuration. The [packed checks](../test/packed.sh) compile [ESM](../test/import-paths.mts) and [CommonJS](../test/import-paths.cts) consumers against the same declarations. These paths require modern Node. ES5 code generation and polyfills remain open.
+
 [Local tests](../test/runtime.test.mjs) and [ExcelJS comparisons](../test/compare.mjs) cover Node export keys, enum values, model containers, HTML escaping, editable row snapshots, blank keyed rows and [range callbacks](../test/range-runtime.test.mjs). The [runtime inventory](RUNTIME-GAPS.md) examines additional prototype names. The [declaration report](API-GAPS.md) includes common properties of type aliases. Neither report proves source compatibility.
 
 - XLSX and CSV writes return Node Buffer instances on Node and Uint8Array in the browser. Portable declarations use Uint8Array for output. The exported Buffer input type accepts Uint8Array or ArrayBuffer. Workbook load and embedded images copy caller bytes. Node Buffer slice creates a view.

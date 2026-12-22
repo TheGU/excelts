@@ -14,6 +14,14 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./dist/es5": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./dist/es5/index.js": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
     "./dist/excelts.js": "./dist/excelts.js",
     "./dist/excelts.min.js": "./dist/excelts.min.js",
     "./dist/excelts.bare.js": "./dist/excelts.bare.js",

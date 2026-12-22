@@ -8,6 +8,7 @@ npm run build
 npm pack --offline --json --ignore-scripts --pack-destination "$work" >"$work/manifest.json"
 archive=$(node test/package-contents.mjs "$work/manifest.json")
 cp test/types.ts "$work/consumer.mts"
+cp test/import-paths.mts test/import-paths.cts "$work/"
 for fixture in test/consumers/*.mts test/consumers/*.cts; do
   sed "s/'exceljs'/'excelts'/g" "$fixture" >"$work/${fixture##*/}"
 done
@@ -51,8 +52,15 @@ import { mock } from 'node:test';
 import { getMaxListeners, setMaxListeners, getEventListeners, once as eventOnce } from 'node:events';
 import ExcelTS, { Workbook } from 'excelts';
 assert.equal(Workbook, ExcelTS.Workbook);
-assert.equal(Workbook, createRequire(import.meta.url)('excelts').Workbook);
-const resolveAsset = createRequire(import.meta.url).resolve;
+const require = createRequire(import.meta.url);
+assert.equal(Workbook, require('excelts').Workbook);
+for(const path of ['excelts/dist/es5','excelts/dist/es5/index.js']){
+  assert.equal(require.resolve(path),require.resolve('excelts'));
+  assert.equal(require(path),require('excelts'));
+  assert.equal(await import(path),await import('excelts'));
+}
+assert.throws(()=>require.resolve('excelts/dist/es5/doc/workbook'),{code:'ERR_PACKAGE_PATH_NOT_EXPORTED'});
+const resolveAsset = require.resolve;
 for(const suffix of ['.js','.min.js','.bare.js','.bare.min.js']){
   const asset='excelts/dist/excelts'+suffix;
   const installed=fileURLToPath(new URL('./node_modules/'+asset,import.meta.url));
@@ -69,7 +77,8 @@ assert.equal(book.csv.worksheet,null);
 const holder = new ExcelTS.ModelContainer();
 assert.equal(holder.xlsx.workbook,holder);
 const {PassThrough} = await import('node:stream');
-const memoryWriter = new ExcelTS.stream.xlsx.WorkbookWriter({useSharedStrings:true});
+const {stream: legacyStream} = require('excelts/dist/es5');
+const memoryWriter = new legacyStream.xlsx.WorkbookWriter({useSharedStrings:true});
 assert.equal(memoryWriter.zipOptions,undefined);
 assert.deepEqual(await memoryWriter.promise,[undefined,undefined]);
 const configuredWriter = new ExcelTS.stream.xlsx.WorkbookWriter({zip:{zlib:{level:0}}});
@@ -141,7 +150,8 @@ assert.deepEqual(references,[]);
 mixed.useSharedStrings=memoryWriter.useSharedStrings;
 assert.equal(mixed.useSharedStrings,true);
 const piped = new PassThrough();
-const pipedCopy = new Workbook().xlsx.read(piped);
+const {Workbook: LegacyWorkbook} = await import('excelts/dist/es5/index.js');
+const pipedCopy = new LegacyWorkbook().xlsx.read(piped);
 memoryWriter.stream.pipe(piped);
 await memoryWriter.commit();
 assert.equal((await pipedCopy).getWorksheet().getCell('B2').value,'I am merged');

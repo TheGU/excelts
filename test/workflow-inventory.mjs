@@ -58,7 +58,11 @@ track(
   'packed.sh types.ts consumer-compatibility.mjs',
   'Private package. Verify final install name before release.',
 );
-track('ES5 Imports', '', 'Legacy builds and polyfills are unavailable.');
+track(
+  'ES5 Imports',
+  'import-paths compare-import-paths.mjs import-paths.mts import-paths.cts packed.sh',
+  'Path aliases on modern Node only. Legacy syntax and polyfills remain open.',
+);
 track(
   'Browserify',
   'compare-browser-examples.mjs browser packed.sh',
