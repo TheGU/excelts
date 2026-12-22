@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { Readable } from 'node:stream';
+import { unzipSync, zipSync } from 'fflate';
 
 const referenceOnly = process.argv.includes('--reference');
 const refPath = process.argv.find((arg, i) => i > 1 && arg !== '--reference');
@@ -13,11 +14,17 @@ const requireRef = createRequire(resolve(refPath, 'package.json'));
 const ExcelJS = requireRef('exceljs');
 assert.equal(requireRef('exceljs/package.json').version, '4.4.0');
 
-const data = await (async () => {
+const original = await (async () => {
   const wb = new ExcelJS.Workbook();
   wb.addWorksheet('Events').addRow(['event row']);
   return wb.xlsx.writeBuffer();
 })();
+
+// ExcelJS can reach _parseWorksheet without a model when workbook.xml is last.
+// Isolate the event contract from that timing issue. Keep the original input
+// under test on ExcelTS so both entry orders still have coverage.
+const parts = unzipSync(original);
+const ordered = Buffer.from(zipSync({ 'xl/workbook.xml': parts['xl/workbook.xml'], ...parts }));
 
 function listenerProbe(target) {
   target.setMaxListeners(8);
@@ -66,7 +73,7 @@ function listenerProbe(target) {
   return { registered, calls, removed, finalCount: target.listenerCount('custom-probe') };
 }
 
-async function probe(lib) {
+async function probe(lib, data) {
   const Reader = lib.stream.xlsx.WorkbookReader;
   const options = { styles: 'cache', sharedStrings: 'cache', hyperlinks: 'cache' };
   const fresh = new Reader(Readable.from([data]), options);
@@ -89,11 +96,12 @@ async function probe(lib) {
   ]);
   return { custom, emitted, sheetProbe };
 }
-const ref = await probe(ExcelJS);
+const ref = await probe(ExcelJS, ordered);
 if (referenceOnly) console.log(JSON.stringify(ref, null, 2));
 if (!referenceOnly) {
-  const actual = await probe(await import('excelts'));
-  assert.deepEqual(actual, ref);
+  const ExcelTS = await import('excelts');
+  assert.deepEqual(await probe(ExcelTS, ordered), ref);
+  assert.deepEqual(await probe(ExcelTS, original), ref);
   console.log(
     'ExcelTS reader event registration, introspection and emitted receivers match ExcelJS',
   );
