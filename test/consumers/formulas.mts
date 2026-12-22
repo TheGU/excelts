@@ -91,6 +91,10 @@ edits.fillFormula('C3:D4', 'A1+1', [2, 3, 4, 5]);
 edits.spliceRows(3, 2, ['replacement'], []);
 edits.fillFormula('C6:D6', 'A1+2', [3, 4]);
 edits.getRow(6).splice(3, 2);
+edits.fillFormula('C7:E7', 'A1+1', [2, 3, 4]);
+edits.duplicateRow(7, 2, true);
+const copiedExpression: string | undefined = edits.getCell('E9').formula;
+void copiedExpression;
 
 // ExcelJS only declares three fillFormula arguments. The ExcelTS consumer
 // in test/types.ts checks the fourth argument for array fills.

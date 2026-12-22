@@ -31,7 +31,12 @@ import { filterRange, restoreFilterCriteria, type AutoFilter } from './filter.js
 import { prepareSheetProperties, sheetProperties, type WorksheetProperties } from './properties.js';
 import type { Workbook } from '../workbook.js';
 import { normalizeViews, type WorksheetView } from './views.js';
-import { assignCellValue, type CellValue, type FormulaResult } from './value.js';
+import {
+  assignCellValue,
+  offsetFormulaGroup,
+  type CellValue,
+  type FormulaResult,
+} from './value.js';
 import { ColumnKeys, GridMap } from './grid-map.js';
 import { valueRows } from './value-rows.js';
 import { ValueType } from './enums.js';
@@ -968,20 +973,36 @@ export class Worksheet {
     if (source.allocatedCells().some((cell) => cell.hasMergeLinks))
       throw new Error('Cannot duplicate a row containing linked cells');
     const values = source.values;
-    for (const value of values) {
-      if (
-        value &&
-        typeof value === 'object' &&
-        ('sharedFormula' in value || ('formula' in value && value.shareType))
-      )
-        throw new Error('Cannot duplicate a row containing grouped cells');
-    }
+    // Reuse one sparse row for plain values. Only the grouped records need
+    // different coordinates in each copy, before the staged rows go live.
+    const grouped = new Map<number, CellValue>();
+    values.forEach((value, col) => {
+      if (!value || typeof value !== 'object') return;
+      if ('sharedFormula' in value) {
+        const cell = source.findCell(col);
+        if (!cell || cell.master !== cell) throw new Error('Invalid shared formula follower');
+        const { origin, ref } = this.checkedFormulaMaster(cell, value.sharedFormula);
+        if (origin.row !== rowNum || (ref && !Range.parse(ref).containsEx(cell)))
+          throw new Error('Cannot duplicate a row containing partially grouped cells');
+      } else if ('formula' in value && value.ref) {
+        const range = Range.parse(value.ref);
+        if (range.top !== rowNum || range.left !== col || range.bottom !== rowNum)
+          throw new Error('Cannot duplicate a row containing partially grouped cells');
+      } else return;
+      grouped.set(col, value);
+      delete values[col];
+    });
+    const copyStyles = source.duplicationStyles();
     this.#editRows(
       rowNum + 1,
       insert ? 0 : count,
       Array<RowInput>(count).fill(values),
       'n',
-      source.duplicationStyles(),
+      (target) => {
+        for (const [col, value] of grouped)
+          target.getCell(col).value = offsetFormulaGroup(value, target.number - rowNum, 0);
+        copyStyles(target);
+      },
     );
   }
 

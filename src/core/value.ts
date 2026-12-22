@@ -109,6 +109,18 @@ export type StoredCellValue =
   | { readonly sharedString: number }
   | null;
 
+// The caller has verified that the entire group moves or is copied.
+// Only coordinates change. Preserve expression text and cached results.
+export function offsetFormulaGroup(value: CellValue, rows: number, columns: number): CellValue {
+  if (value && typeof value === 'object') {
+    if ('sharedFormula' in value)
+      return { ...value, sharedFormula: Range.parse(value.sharedFormula).offset(rows, columns).tl };
+    if ('formula' in value && value.ref)
+      return { ...value, ref: Range.parse(value.ref).offset(rows, columns).range };
+  }
+  return value;
+}
+
 export function checkText(value: string): void {
   if (typeof value !== 'string') throw new TypeError('Expected a string');
   if (value.length > 32_767) throw new RangeError('Cell text exceeds 32,767 characters');

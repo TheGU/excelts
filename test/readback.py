@@ -638,6 +638,12 @@ with TemporaryDirectory() as directory:
             groups.fillFormula('F3:G4','A1:B2*2',[2,4,6,8],'array');
             groups.insertRow(1,['Title']);
             groups.spliceColumns(1,0,[]);
+            const groupedCopies = mergeBook.addWorksheet('Copied formulas');
+            groupedCopies.fillFormula('C3:E3','A1+1',[2,3,4]);
+            groupedCopies.fillFormula('G3:I3','A1:C1*2',[2,4,6],'array');
+            groupedCopies.getCell('A4').value = 'after';
+            groupedCopies.getCell('D3').font = {bold:true};
+            groupedCopies.duplicateRow(3,2,true);
             const tableDeletion = mergeBook.addWorksheet('Removed tables');
             for (const [name,ref] of [['DiscardedRows','C3'],['DiscardedColumns','C7'],['Survivor','E7']]) {
               tableDeletion.addTable({name,ref,totalsRow:true,columns:[{name:'Team'},{name:'Amount',totalsRowFunction:'sum',totalsRowResult:6,filterButton:true}],rows:[['A',2],['B',4]]});
@@ -1514,6 +1520,14 @@ with TemporaryDirectory() as directory:
     assert copies['Removed formulas']['F3'].value == '=A1+2'
     assert copies['Removed formulas']['G4'].value == '=B2+2'
     assert [cached_groups['Removed formulas'][addr].value for addr in ('F3','G3','F4','G4')] == [6,7,8,9]
+    grouped_copies = copies['Copied formulas']
+    assert grouped_copies['A6'].value == 'after'
+    for n in (3,4,5):
+        assert [grouped_copies[f'{c}{n}'].value for c in 'CDE'] == ['=A1+1','=B1+1','=C1+1']
+        assert grouped_copies[f'D{n}'].font.bold
+        assert grouped_copies[f'G{n}'].value.ref == f'G{n}:I{n}'
+        assert grouped_copies[f'G{n}'].value.text == '=A1:C1*2'
+        assert [cached_groups['Copied formulas'][f'{c}{n}'].value for c in 'CDEGHI'] == [2,3,4,2,4,6]
     cached_groups.close()
     moves = copies['Moves']
     assert moves['B4'].value == 123 and moves['B4'].font.sz == 18

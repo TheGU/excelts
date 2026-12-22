@@ -20,12 +20,12 @@ import {
   type Borders,
   type Protection,
 } from './style.js';
-import { Range } from './range.js';
 import { columnLabel } from './address.js';
 
 import { ValueType, FormulaType } from './enums.js';
 import {
   assignCellValue,
+  offsetFormulaGroup,
   captureCellValue,
   liveCellValue,
   type LiveCellValue,
@@ -188,22 +188,8 @@ export class Cell {
   /** @internal Stage a move without materializing a style view or copying a follower value. */
   relocated(row: number, col: number, styles: StyleValidation): Cell {
     const cell = new Cell(this.worksheet, row, col);
-    if (this.master === this) {
-      const value = this.value;
-      // The worksheet has checked that every part of the group moves.
-      // Shift the links and bounds only. Formula source text stays literal.
-      if (value && typeof value === 'object' && 'sharedFormula' in value)
-        cell.value = {
-          ...value,
-          sharedFormula: Range.parse(value.sharedFormula).offset(row - this.row, col - this.col).tl,
-        };
-      else if (value && typeof value === 'object' && 'formula' in value && value.ref)
-        cell.value = {
-          ...value,
-          ref: Range.parse(value.ref).offset(row - this.row, col - this.col).range,
-        };
-      else cell.value = value;
-    }
+    if (this.master === this)
+      cell.value = offsetFormulaGroup(this.value, row - this.row, col - this.col);
     if (this.#note !== undefined) {
       void this.noteSnapshot;
       cell.#note = this.#note;

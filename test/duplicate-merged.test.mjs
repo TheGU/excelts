@@ -79,7 +79,7 @@ test('duplicateRow rejects an insertion that splits a merge without changing the
   assert.equal(sheet.rowCount, before.rows);
 });
 
-test('duplicateRow keeps direct links, references and grouped formulas protected', () => {
+test('duplicateRow keeps direct links, references and multi-row formula groups protected', () => {
   const sheet = new Workbook().addWorksheet();
   sheet.getCell('B1').merge(sheet.getCell('A1'));
   assert.throws(() => sheet.duplicateRow(1, 1), /linked/);
@@ -87,9 +87,9 @@ test('duplicateRow keeps direct links, references and grouped formulas protected
   sheet.getCell('A1').addMergeRef();
   assert.throws(() => sheet.duplicateRow(1, 1), /linked/);
   sheet.getCell('A1').releaseMergeRef();
-  sheet.fillFormula('A1:B1', 'C1');
+  sheet.fillFormula('A1:B2', 'C1');
   assert.throws(() => sheet.duplicateRow(1, 1), /grouped/);
-  assert.equal(sheet.findRow(2), undefined);
+  assert.equal(sheet.getCell('B2').value.sharedFormula, 'A1');
 });
 
 test('duplicateRow shares row and cell formatting until a whole style is replaced', async () => {
