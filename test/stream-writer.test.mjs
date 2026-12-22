@@ -1366,3 +1366,18 @@ test('streaming rejects an invalid late conditional edit before closing the shee
   assert.equal(sheet.committed, false);
   await assert.rejects(writer.commit(), /formula count/);
 });
+
+test('streaming checks picture links and dimensions when it writes the drawing', async () => {
+  for (const invalid of ['link', 'size']) {
+    const writer = Writer({});
+    const id = writer.addImage({ extension: 'png', base64: 'aW1hZ2U=' });
+    const sheet = writer.addWorksheet('Images');
+    const ext = { width: 25, height: 15 };
+    const hyperlinks = { hyperlink: 'https://example.org' };
+    sheet.addImage(id, { tl: { col: 0, row: 0 }, ext, hyperlinks });
+    sheet.commit();
+    if (invalid === 'link') hyperlinks.hyperlink = 'file:///tmp/private';
+    else ext.width = NaN;
+    await assert.rejects(writer.commit(), invalid === 'link' ? /mailto/ : /dimensions/);
+  }
+});

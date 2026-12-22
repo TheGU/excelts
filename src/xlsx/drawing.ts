@@ -1,6 +1,6 @@
 import type { Anchor } from '../core/anchor.js';
 import {
-  checkImageBounds,
+  captureImageRange,
   placement,
   type Media,
   type ImagePlacement,
@@ -36,8 +36,7 @@ export function drawingXml(
         `<Relationship Id="${ref}" Type="${officeRels}/image" Target="../media/${image.name}.${image.extension}"/>`,
       );
     }
-    const { tl, br, ext, editAs, hyperlinks } = range;
-    checkImageBounds(tl, br);
+    const { tl, br, ext, editAs, hyperlinks } = captureImageRange(range);
     const kind = br ? 'twoCellAnchor' : 'oneCellAnchor';
     const size = br
       ? anchorXml('to', br)

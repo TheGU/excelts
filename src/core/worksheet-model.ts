@@ -13,7 +13,7 @@ import { protectionSettings, type SheetProtection } from './protection.js';
 import { checkColumn, checkRow, parseAddress } from './address.js';
 import { ValueType } from './enums.js';
 import {
-  checkImageBounds,
+  captureImageRange,
   placement,
   type ImagePosition,
   type ImageRange,
@@ -55,8 +55,7 @@ export function worksheetModel(sheet: Worksheet): WorksheetModel {
   const media: SheetMedia[] = Array.from(sheet.mediaEntries(), (entry) => {
     if (entry.type === 'background') return { type: entry.type, imageId: entry.imageId };
     const { imageId, range } = entry;
-    const { tl, br, ext, hyperlinks, editAs } = range;
-    checkImageBounds(tl, br);
+    const { tl, br, ext, hyperlinks, editAs } = captureImageRange(range);
     const start = { tl: tl.model, editAs };
     return {
       type: 'image',

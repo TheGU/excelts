@@ -191,9 +191,10 @@
     }
     sheet.addImage(imageId, {
       tl: { col: 1.5, row: 1.5 },
-      ext: { width: 500, height: 200 },
+      ext: { width: 250, height: 200 },
       hyperlinks: new PictureLink(),
     });
+    sheet.getImages()[1].range.ext.width = 500;
     const protecting = sheet.protect('Synthetic', { spinCount: 5, sort: true });
     await sheet.protect('Invalid', { sort: 1 }).then(
       () => {

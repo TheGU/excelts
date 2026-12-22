@@ -57,8 +57,8 @@ export interface Media {
   readonly buffer: Uint8Array;
 }
 export interface ImageHyperlinkValue {
-  readonly hyperlink: string;
-  readonly tooltip?: string;
+  hyperlink: string;
+  tooltip?: string;
 }
 type Position =
   | Pick<IAnchor, 'col' | 'row'>
@@ -72,7 +72,7 @@ export interface ImageRange extends CommonPosition {
   readonly br: Position;
 }
 export interface ImagePosition extends CommonPosition {
-  readonly ext: { readonly width: number; readonly height: number };
+  readonly ext: { width: number; height: number };
 }
 export interface ImagePlacement {
   readonly type: 'image';
@@ -137,7 +137,7 @@ function imageLink({ hyperlink, tooltip }: ImageHyperlinkValue): ImageHyperlinkV
 
 // Both corners are independently editable. Check them together at capture
 // so callers can move either endpoint first without losing the other handle.
-export function checkImageBounds(tl: Anchor, br?: Anchor): void {
+function checkImageBounds(tl: Anchor, br?: Anchor): void {
   if (tl.col >= MAX_COLUMNS || tl.row >= MAX_ROWS)
     throw new RangeError('Image starts outside sheet');
   if (br && (br.col <= tl.col || br.row <= tl.row)) throw new RangeError('Invalid image rectangle');
@@ -156,10 +156,11 @@ export function placement(
   if (!['oneCell', 'twoCell', 'absolute'].includes(editAs))
     throw new RangeError('Invalid image positioning mode');
   const tl = new Anchor(sheet, input.tl);
+  if (hyperlinks !== undefined) imageLink(hyperlinks);
   const common = {
     tl,
     editAs,
-    ...(hyperlinks !== undefined && { hyperlinks: imageLink(hyperlinks) }),
+    ...(hyperlinks !== undefined && { hyperlinks }),
   };
   if ('br' in input) {
     const br = new Anchor(sheet, input.br);
@@ -168,7 +169,16 @@ export function placement(
     return Object.freeze({ type: 'image', imageId, range: Object.freeze({ ...common, br }) });
   }
   checkImageBounds(tl);
-  const { width, height } = input.ext;
+  const ext = input.ext;
+  imageExtent(ext);
+  return Object.freeze({
+    type: 'image',
+    imageId,
+    range: Object.freeze({ ...common, ext }),
+  });
+}
+
+function imageExtent({ width, height }: ImagePosition['ext']) {
   for (const size of [width, height])
     if (
       !Number.isFinite(size) ||
@@ -176,9 +186,15 @@ export function placement(
       !Number.isSafeInteger(Math.round(size * 9525))
     )
       throw new RangeError('Invalid image dimensions');
-  return Object.freeze({
-    type: 'image',
-    imageId,
-    range: Object.freeze({ ...common, ext: Object.freeze({ width, height }) }),
-  });
+  return { width, height };
+}
+
+// Check and copy only the fields we will serialize. Link and dimension
+// objects may be shared, have class getters or carry unrelated properties.
+export function captureImageRange(range: ImagePlacement['range']) {
+  const { tl, br, editAs, ext, hyperlinks } = range;
+  const link = hyperlinks && imageLink(hyperlinks);
+  const size = ext && imageExtent(ext);
+  checkImageBounds(tl, br);
+  return { tl, br, editAs, ext: size, hyperlinks: link };
 }

@@ -61,3 +61,16 @@ placed.nativeCol = 1;
 placed.nativeRow = 2;
 placed.nativeColOff = 75000;
 placed.nativeRowOff = 80000;
+
+const editableLink: Excel.ImageHyperlinkValue = {
+  hyperlink: 'https://example.org/overview',
+};
+const dimensions: Excel.ImagePosition = {
+  tl: { col: 1, row: 1 },
+  ext: { width: 80, height: 40 },
+};
+worksheet.addImage(imageId2, { ...dimensions, hyperlinks: editableLink });
+editableLink.hyperlink = 'https://example.org/details';
+editableLink.tooltip = 'Details';
+dimensions.ext.width = 120;
+dimensions.ext.height = 60;

@@ -91,7 +91,13 @@ with TemporaryDirectory() as directory:
         picture.range.tl.nativeColOff=75000;
         sheet.addImage(picture.imageId,'E3:G6');
         sheet.getImages()[1].range.br.nativeRowOff=80000;
-        sheet.addImage(picture.imageId,{tl:new Anchor({col:1.5,row:3.25}),ext:{width:100,height:25}});
+        const ext={width:50,height:10};
+        const hyperlinks={hyperlink:'https://example.org',tooltip:'Before'};
+        sheet.addImage(picture.imageId,{tl:new Anchor({col:1.5,row:3.25}),ext,hyperlinks});
+        ext.width=100;
+        sheet.getImages()[2].range.ext.height=25;
+        hyperlinks.hyperlink='https://example.org/next?a=1&b=2';
+        sheet.getImages()[2].range.hyperlinks.tooltip='Updated & ready';
         const background = {extension:'gif',base64:process.argv[5]};
         sheet.addBackgroundImage(picture.imageId);
         sheet.addBackgroundImage(book.addImage(background));
@@ -134,6 +140,15 @@ with TemporaryDirectory() as directory:
         check_examples(path, background, 0 if path == streaming_examples else 1)
     for path in (edited, streamed, assembled):
         check_background(path, 1 if path == streamed else 2)
+    with ZipFile(edited) as archive:
+        drawing = ElementTree.fromstring(archive.read("xl/drawings/drawing1.xml"))
+        link, = drawing.findall(".//{*}hlinkClick")
+        assert link.get("tooltip") == "Updated & ready"
+        rels = ElementTree.fromstring(archive.read("xl/drawings/_rels/drawing1.xml.rels"))
+        rel_id = link.get("{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id")
+        rel, = [r for r in rels if r.get("Id") == rel_id]
+        assert rel.get("TargetMode") == "External"
+        assert rel.get("Target") == "https://example.org/next?a=1&b=2"
     book = load_workbook(edited)
     # openpyxl exposes drawings on the worksheet's internal image collection.
     images = book.active._images

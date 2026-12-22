@@ -387,6 +387,11 @@ sheet.addImage(pictureId, {
   ext: { width: 200, height: 100 },
   hyperlinks: { hyperlink: 'https://example.org' },
 });
+const editablePicture = sheet.getImages()[1]!.range;
+editablePicture.ext!.width = 210;
+editablePicture.ext!.height = 110;
+editablePicture.hyperlinks!.hyperlink = 'https://example.org/report';
+editablePicture.hyperlinks!.tooltip = 'Report';
 sheet.addBackgroundImage(pictureId);
 const backgroundId: number | undefined = sheet.getBackgroundImageId();
 if (backgroundId !== undefined) void book.getImage(backgroundId);

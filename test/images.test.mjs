@@ -205,12 +205,14 @@ test('getter-backed image links retain the validated target and tooltip through 
     hyperlinks: new Link(),
   });
   const expected = { hyperlink: 'https://example.org/?a=1&b=2', tooltip: 'See <details>' };
-  assert.deepEqual(sheet.getImages()[0].range.hyperlinks, expected);
+  const live = sheet.getImages()[0].range.hyperlinks;
+  assert.ok(live instanceof Link);
+  assert.deepEqual(sheet.model.media[0].hyperlinks, expected);
   const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
   assert.deepEqual(copy.getWorksheet().getImages()[0].range.hyperlinks, expected);
 });
 
-test('image links snapshot each supported field once and ignore unrelated properties', () => {
+test('image links read supported fields once per capture and ignore unrelated properties', async () => {
   const book = new Workbook(),
     sheet = book.addWorksheet();
   const id = book.addImage({ extension: 'png', buffer: png() });
@@ -230,9 +232,18 @@ test('image links snapshot each supported field once and ignore unrelated proper
   const rect = { tl: { col: 0, row: 0 }, br: { col: 1, row: 1 } };
   sheet.addImage(id, { ...rect, hyperlinks });
   const stored = sheet.getImages()[0].range.hyperlinks;
-  assert.deepEqual(stored, { hyperlink: 'https://example.org/1', tooltip: 'Tip 1' });
-  assert.ok(Object.isFrozen(stored));
+  assert.equal(stored, hyperlinks);
   assert.deepEqual([links, tips], [1, 1]);
+  assert.deepEqual(sheet.model.media[0].hyperlinks, {
+    hyperlink: 'https://example.org/2',
+    tooltip: 'Tip 2',
+  });
+  const loaded = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.deepEqual(loaded.getWorksheet().getImages()[0].range.hyperlinks, {
+    hyperlink: 'https://example.org/3',
+    tooltip: 'Tip 3',
+  });
+  assert.deepEqual([links, tips], [3, 3]);
   assert.throws(
     () =>
       sheet.addImage(id, {
@@ -311,4 +322,93 @@ test('media model metadata cannot override image IDs or supply package paths', a
     }, /image/i);
     assert.deepEqual(book.getImage(0).buffer, png());
   }
+});
+
+test('placement dimensions and links stay editable through load with independent model copies', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  const id = book.addImage({ extension: 'png', buffer: png() });
+  const ext = { width: 24, height: 12 };
+  const hyperlinks = { hyperlink: 'https://example.org/before', tooltip: 'Before' };
+  const tl = { row: 0, col: 0 };
+  sheet.addImage(id, { tl, ext, hyperlinks });
+  sheet.addImage(id, { tl, br: { col: 1, row: 1 }, hyperlinks });
+  const [first, second] = sheet.getImages();
+  assert.equal(first.range.ext, ext);
+  assert.equal(first.range.hyperlinks, hyperlinks);
+  assert.equal(second.range.hyperlinks, hyperlinks);
+  const model = book.model;
+  first.range.ext.width = 120;
+  ext.height = 80;
+  second.range.hyperlinks.hyperlink = 'https://example.org/changed?a=1&b=2';
+  hyperlinks.tooltip = 'Updated & ready';
+  const copy = new Workbook();
+  copy.model = model;
+  const original = copy.getWorksheet().getImages()[0].range;
+  assert.deepEqual(original.ext, { width: 24, height: 12 });
+  assert.equal(original.hyperlinks.tooltip, 'Before');
+  original.hyperlinks.tooltip = 'Copy';
+  assert.equal(model.worksheets[0].media[0].hyperlinks.tooltip, 'Before');
+  const loaded = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  const pictures = loaded.getWorksheet().getImages();
+  assert.deepEqual(pictures[0].range.ext, ext);
+  for (const { range } of pictures) assert.deepEqual(range.hyperlinks, hyperlinks);
+  pictures[0].range.ext.width = 61;
+  delete pictures[0].range.hyperlinks.tooltip;
+  assert.equal(pictures[1].range.hyperlinks.tooltip, hyperlinks.tooltip);
+  const again = await new Workbook().xlsx.load(await loaded.xlsx.writeBuffer());
+  const [edited] = again.getWorksheet().getImages();
+  assert.equal(edited.range.ext.width, 61);
+  assert.deepEqual(edited.range.hyperlinks, { hyperlink: hyperlinks.hyperlink });
+});
+
+test('late picture edits validate before model and XLSX capture and allow repair', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  const id = book.addImage({ extension: 'png', buffer: png() });
+  const ext = { width: 24, height: 12 };
+  const hyperlinks = { hyperlink: 'https://example.org', tooltip: 'Report' };
+  sheet.addImage(id, { tl: { row: 0, col: 0 }, ext, hyperlinks });
+  for (const [target, key, bad] of [
+    [ext, 'width', 0],
+    [ext, 'height', Infinity],
+    [ext, 'height', Number.MAX_SAFE_INTEGER],
+    [ext, 'width', 0.00001],
+    [hyperlinks, 'hyperlink', 'file:///tmp/private'],
+    [hyperlinks, 'hyperlink', 'https://example.org/\ninvalid'],
+    [hyperlinks, 'tooltip', 3],
+  ]) {
+    const prior = target[key];
+    target[key] = bad;
+    assert.throws(() => sheet.model);
+    await assert.rejects(book.xlsx.writeBuffer());
+    target[key] = prior;
+  }
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.deepEqual(copy.getWorksheet().getImages()[0].range.ext, ext);
+});
+
+test('picture dimensions use only the two validated getter results for each capture', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  const id = book.addImage({ extension: 'png', buffer: png() });
+  let widths = 0,
+    heights = 0;
+  const ext = {
+    get width() {
+      return ++widths;
+    },
+    get height() {
+      return ++heights * 2;
+    },
+    get ignored() {
+      throw new Error('Unsupported property');
+    },
+  };
+  sheet.addImage(id, { tl: { row: 0, col: 0 }, ext });
+  assert.equal(sheet.getImages()[0].range.ext, ext);
+  assert.deepEqual(sheet.model.media[0].range.ext, { width: 2, height: 4 });
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.deepEqual(copy.getWorksheet().getImages()[0].range.ext, { width: 3, height: 6 });
+  assert.deepEqual([widths, heights], [3, 3]);
 });

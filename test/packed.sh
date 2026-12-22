@@ -572,7 +572,8 @@ class PictureLink {
   get hyperlink(){return 'https://example.org/report'}
   get tooltip(){return 'Report'}
 }
-log.addImage(mediaId,{tl:{col:1.5,row:1.5},ext:{width:500,height:200},hyperlinks:new PictureLink()});
+log.addImage(mediaId,{tl:{col:1.5,row:1.5},ext:{width:500,height:100},hyperlinks:new PictureLink()});
+log.getImages()[0].range.ext.height=200;
 log.addBackgroundImage(mediaId);
 log.addBackgroundImage(finalId);
 assert.equal(log.getBackgroundImageId(),finalId);
