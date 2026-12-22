@@ -1,5 +1,5 @@
 /// <reference lib="esnext.disposable" preserve="true" />
-import { WorksheetWriter } from './worksheet-stream.js';
+import { WorksheetWriter, type CommittedGroup } from './worksheet-stream.js';
 import { adapt } from '../promise.js';
 import { createOutput, createSpool } from '#file';
 import { Workbook, type AddWorksheetOptions } from '../workbook.js';
@@ -12,7 +12,6 @@ import { Range } from '../core/range.js';
 import { streamLabels } from '../xlsx/metadata.js';
 import { Styles } from '../xlsx/styles.js';
 import { SharedStrings } from '../xlsx/shared-strings.js';
-import type { formulaGroups } from '../xlsx/formulas.js';
 import { rowXml } from '../xlsx/worksheet.js';
 import { packageParts, type StagedRows } from '../xlsx/write.js';
 import { streamZip, zipOptions, type ArchiverZipOptions, type Part } from './zip.js';
@@ -37,7 +36,7 @@ class SheetRows implements StagedRows {
   readonly spool = createSpool();
   readonly notes: StagedRows['notes'] = [];
   readonly context: StagedRows['context'];
-  readonly #groups: ReturnType<typeof formulaGroups> = new Map();
+  readonly #groups = new Map<string, CommittedGroup>();
   readonly #extent = new Dimensions();
   #closed = false;
   end = '';
@@ -49,6 +48,7 @@ class SheetRows implements StagedRows {
     strings: SharedStrings | undefined,
     styles: Styles,
   ) {
+    sheet.useCommittedGroups(this.#groups);
     this.context = {
       strings,
       styles,
@@ -83,7 +83,12 @@ class SheetRows implements StagedRows {
           const range = Range.parse(value.ref!);
           if (range.tl !== cell.address) throw new Error('Invalid formula master');
           if (value.shareType === 'shared')
-            this.#groups.set(cell.address, { range, declared: true, index: this.#groups.size });
+            this.#groups.set(cell.address, {
+              formula: value.formula,
+              range,
+              declared: true,
+              index: this.#groups.size,
+            });
         }
       }
       this.spool.append(rowXml(row, this.context, this.#groups));
@@ -92,12 +97,14 @@ class SheetRows implements StagedRows {
     if (!through) {
       for (const region of sheet.mergedRanges)
         this.#extent.expand(region.top, region.left, region.bottom, region.right);
+      this.#groups.clear();
       sheet.closeRows();
       this.#closed = true;
       this.sheet.stream.close(true);
     }
   }
   dispose() {
+    this.#groups.clear();
     this.#closed = true;
     this.sheet.stream.close(false);
     this.sheet.closeRows();

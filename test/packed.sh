@@ -34,12 +34,18 @@ const memoryWriter = new ExcelTS.stream.xlsx.WorkbookWriter({useSharedStrings:tr
 const mergedOutput = memoryWriter.addWorksheet('Merged');
 mergedOutput.mergeCells('A1:B2');
 mergedOutput.getCell('A1').value='I am merged';
+mergedOutput.getCell('D1').value=1;
+mergedOutput.fillFormula('D2:D4','D1+1',[2,3,4]);
 mergedOutput.getRow(2).commit();
+assert.equal(mergedOutput.findRow(2),undefined);
+assert.equal(mergedOutput.getCell('D4').formula,'D3+1');
+assert.equal(mergedOutput.getCell('D4').result,4);
 const piped = new PassThrough();
 const pipedCopy = new Workbook().xlsx.read(piped);
 memoryWriter.stream.pipe(piped);
 await memoryWriter.commit();
 assert.equal((await pipedCopy).getWorksheet().getCell('B2').value,'I am merged');
+assert.equal((await pipedCopy).getWorksheet().getCell('D4').formula,'D3+1');
 const stalled = new PassThrough();
 await assert.rejects(book.xlsx.read(stalled, {limits:{timeoutMs:25}}), {code:'LIMIT',limit:'timeoutMs'});
 assert.equal(stalled.destroyed,true);

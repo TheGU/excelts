@@ -19,6 +19,8 @@ Use `await writer.addMedia()` to capture the bytes of registered image files bef
 
 The writer accepts `creator`, `lastModifiedBy`, `created`, `modified` and `lastPrinted`. Missing or empty author options default to `ExcelJS` as in ExcelJS 4.4.0. Pass your own names to identify the report's authors. Use valid Date objects. Creation defaults to the current time and modification defaults to creation. The constructor validates these options before opening the destination. The upstream runtime accepts these options even though its writer interface omits them.
 
+A pending shared formula can refer to a committed master when the master declares its range. The writer retains its formula and coordinates in the existing group index until sheet commit, removal or abort. Earlier row and cell objects are released. A caller retaining an old cell cannot change the committed expression by editing it.
+
 Styles and shared strings are workbook options. Their dictionaries, links, notes, media, shared formula groups and other metadata can still grow with the workbook. Supplying no destination also retains the archive. ZIP comments, STORE and compression levels are supported. Timestamps are fixed, forceLocalTime has no effect and ZIP64 and additional zlib tuning are rejected. See [measured costs](BENCHMARKS.md).
 
 ### In-memory workbook output

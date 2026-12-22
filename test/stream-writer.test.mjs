@@ -466,3 +466,42 @@ test('aborting the memory writer detaches a waiting destination', async () => {
   assert.equal(sink.listenerCount('unpipe'), 0);
   sink.end();
 });
+
+test('pending shared cells still translate a committed master without keeping its row', async () => {
+  const writer = Writer();
+  const a = writer.addWorksheet('First'),
+    b = writer.addWorksheet('Second');
+  a.fillFormula('B2:C4', 'A1+$A$1', (r, c) => 10 * r + c);
+  b.fillFormula('B2:C4', 'SUM(A1:B1)', [1, 2, 3, 4, 5, 6]);
+  const first = a.getCell('B2');
+  a.getRow(2).commit();
+  b.getRow(2).commit();
+  first.value = { formula: '1+1', result: 2 };
+  assert.equal(a.findRow(2), undefined);
+  assert.equal(a.getCell('C4').formula, 'B3+$A$1');
+  assert.equal(b.getCell('C4').formula, 'SUM(B3:C3)');
+  assert.equal(a.getCell('C4').result, 43);
+  a.getRow(3).commit();
+  assert.equal(a.getCell('C4').formula, 'B3+$A$1');
+  await writer.commit();
+  const copy = await new Workbook().xlsx.load(writer.stream.read());
+  assert.equal(copy.getWorksheet('First').getCell('C4').formula, 'B3+$A$1');
+  assert.equal(copy.getWorksheet('Second').getCell('C4').formula, 'SUM(B3:C3)');
+});
+
+test('new followers resolve released master text until the sheet closes or writing aborts', async () => {
+  for (const abort of [false, true]) {
+    const writer = Writer(),
+      sheet = writer.addWorksheet();
+    sheet.getCell('A2').value = { formula: 'A1+1', shareType: 'shared', ref: 'A2:A4', result: 2 };
+    sheet.getRow(2).commit();
+    const cell = sheet.getCell('A4');
+    cell.value = { sharedFormula: 'A2', result: 4 };
+    assert.equal(cell.formula, 'A3+1');
+    assert.equal(sheet.findRow(2), undefined);
+    if (abort) writer.abort();
+    else sheet.commit();
+    assert.equal(cell.formula, undefined);
+    if (!abort) await writer.commit();
+  }
+});

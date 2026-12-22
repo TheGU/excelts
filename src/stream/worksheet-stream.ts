@@ -1,4 +1,5 @@
 import type { WorkbookWriter } from './writer.js';
+import type { Range } from '../core/range.js';
 import type { WorksheetProperties } from '../core/properties.js';
 import { Worksheet } from '../core/worksheet.js';
 import { promised } from '../promise.js';
@@ -104,7 +105,28 @@ export class WorksheetStream extends StreamEvents<Events> {
   }
 }
 
+/** @internal Shared formulas written before the remaining rows. */
+export interface CommittedGroup {
+  readonly formula: string;
+  readonly range: Range;
+  readonly index: number;
+  readonly declared: true;
+}
+
 export class WorksheetWriter extends Worksheet {
+  #groups?: ReadonlyMap<string, CommittedGroup>;
+  /** @internal Share the writer's group index without keeping committed rows alive. */
+  useCommittedGroups(groups: ReadonlyMap<string, CommittedGroup>) {
+    this.#groups = groups;
+  }
+  /** @internal */
+  override formulaSource(address: string) {
+    const master = this.#groups?.get(address);
+    return master
+      ? { formula: master.formula, row: master.range.top, col: master.range.left }
+      : super.formulaSource(address);
+  }
+
   readonly #stream: WorksheetStream;
   constructor(
     owner: WorkbookWriter,

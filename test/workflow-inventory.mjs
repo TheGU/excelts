@@ -303,12 +303,12 @@ track(
 );
 track(
   'Formula Value|Formula Type|Array Formula',
-  'expressions shared-formulas translate',
+  'compare-formula-examples.mjs consumers/formulas.mts',
   'External workbook qualifiers. No calculation engine.',
 );
 track(
   'Shared Formula',
-  'shared-formulas compare.mjs readback.py',
+  'compare-formula-examples.mjs consumers/formulas.mts',
   'ExcelJS can shift header text and leave whole axes fixed.',
 );
 track(

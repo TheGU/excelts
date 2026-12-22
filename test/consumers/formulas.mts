@@ -1,0 +1,82 @@
+import * as Excel from 'exceljs';
+
+const workbook: Excel.Workbook = new Excel.Workbook();
+
+// Formula values and convenience getters.
+const formulaWorksheet: Excel.Worksheet = workbook.addWorksheet('Formula values');
+formulaWorksheet.getCell('A3').value = { formula: 'A1+A2', result: 7 };
+formulaWorksheet.getCell('B3').value = { formula: 'SUM(B1,B2)', result: 7 };
+const formula: string | undefined = formulaWorksheet.getCell('A3').formula;
+const result: Excel.CellValue | undefined = formulaWorksheet.getCell('A3').result;
+
+// Shared master range, explicit follower and translated getter.
+const sharedWorksheet: Excel.Worksheet = workbook.addWorksheet('Shared formulas');
+const sharedMaster: {
+  formula: string;
+  result: number;
+  shareType: 'shared';
+  ref: string;
+} = {
+  formula: 'A1',
+  result: 10,
+  shareType: 'shared',
+  ref: 'A2:B3',
+};
+sharedWorksheet.getCell('A2').value = sharedMaster;
+const sharedFollower: Excel.CellSharedFormulaValue = { sharedFormula: 'A2', result: 10 };
+sharedWorksheet.getCell('B2').value = sharedFollower;
+const translatedFormula: string | undefined = sharedWorksheet.getCell('B2').formula;
+
+// Flat fillFormula example.
+const flatFillWorksheet: Excel.Worksheet = workbook.addWorksheet('Flat fill');
+flatFillWorksheet.getCell('A1').value = 1;
+flatFillWorksheet.fillFormula('A2:A10', 'A1+1', [2, 3, 4, 5, 6, 7, 8, 9, 10]);
+
+// Callback fillFormula example.
+const callbackWorksheet: Excel.Worksheet = workbook.addWorksheet('Callback fill');
+callbackWorksheet.getCell('A1').value = 1;
+callbackWorksheet.fillFormula('A2:A100', 'A1+1', (row, _col) => row);
+
+// Formula Type example.
+const typeWorksheet: Excel.Worksheet = workbook.addWorksheet('Formula types');
+const typedMaster: {
+  formula: string;
+  result: number;
+  shareType: 'shared';
+  ref: string;
+} = { formula: 'A1+A2', result: 7, shareType: 'shared', ref: 'A3:B3' };
+typeWorksheet.getCell('A3').value = typedMaster;
+typeWorksheet.getCell('B3').value = { sharedFormula: 'A3', result: 7 };
+const masterType: Excel.FormulaType | undefined = typeWorksheet.getCell('A3').formulaType;
+const sharedType: Excel.FormulaType | undefined = typeWorksheet.getCell('B3').formulaType;
+const noneType: Excel.FormulaType = Excel.FormulaType.None;
+const expectedMasterType: Excel.FormulaType = Excel.FormulaType.Master;
+const expectedSharedType: Excel.FormulaType = Excel.FormulaType.Shared;
+
+// Array Formula master value with the documented range.
+const arrayWorksheet: Excel.Worksheet = workbook.addWorksheet('Array formula');
+const arrayMaster: {
+  formula: string;
+  result: number;
+  shareType: 'array';
+  ref: string;
+} = {
+  formula: 'A1',
+  result: 10,
+  shareType: 'array',
+  ref: 'A2:B3',
+};
+arrayWorksheet.getCell('A2').value = arrayMaster;
+
+// ExcelJS only declares three fillFormula arguments. The ExcelTS consumer
+// in test/types.ts checks the fourth argument for array fills.
+void [
+  formula,
+  result,
+  translatedFormula,
+  masterType,
+  sharedType,
+  noneType,
+  expectedMasterType,
+  expectedSharedType,
+];

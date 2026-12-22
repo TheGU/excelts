@@ -225,6 +225,14 @@ with TemporaryDirectory() as directory:
               };
             }
             await valueStream.commit();
+            import { addFormulaExamples } from './test/formula-examples.mjs';
+            const expressions = new Workbook();
+            addFormulaExamples(expressions);
+            await expressions.xlsx.writeFile(process.argv[7]+'.formulas.xlsx');
+            const expressionStream=new stream.xlsx.WorkbookWriter({filename:process.argv[7]+'.stream-formulas.xlsx'});
+            addFormulaExamples(expressionStream);
+            expressionStream.getWorksheet('Callback').getRow(2).commit();
+            await expressionStream.commit();
             await windows.xlsx.writeFile(process.argv[7] + '.windows.xlsx');
             const mergeBook = new Workbook();
             const mergeSheet = mergeBook.addWorksheet();
@@ -596,6 +604,27 @@ with TemporaryDirectory() as directory:
         if value_book is not windows:
             value_book.close()
     windows.close()
+    for suffix in (".formulas.xlsx", ".stream-formulas.xlsx"):
+        expressions = load_workbook(str(csv_out) + suffix)
+        assert expressions["Sum"]["A3"].value == "=A1+A2"
+        assert expressions["Function"]["A3"].value == "=SUM(A1,A2)"
+        assert expressions["Manual"]["B2"].value == "=B1"
+        assert expressions["Types"]["B3"].value == "=B1"
+        assert expressions["Flat"]["A10"].value == "=A9+1"
+        assert expressions["Callback"]["A100"].value == "=A99+1"
+        for name in ("Array", "Filled"):
+            formula = expressions[name]["A2"].value
+            assert formula.text == "=A1" and formula.ref == "A2:B3"
+        assert expressions["Array"]["B3"].value is None
+        assert expressions["Filled"]["B3"].value == 1
+        expressions.close()
+        cached = load_workbook(str(csv_out) + suffix, data_only=True)
+        assert cached["Sum"]["A3"].value == cached["Function"]["A3"].value == 7
+        assert cached["Manual"]["B2"].value == cached["Array"]["A2"].value == 10
+        assert cached["Flat"]["A10"].value == 10
+        assert cached["Callback"]["A100"].value == 100
+        assert cached["Filled"]["A2"].value == 1
+        cached.close()
     piped = load_workbook(str(csv_out) + ".piped.xlsx")
     assert list(piped["Rows"].values) == [(i, "Repeated", f"Detail {i}") for i in range(1, 4)]
     assert piped["Rows"]["B2"].font.bold

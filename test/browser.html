@@ -541,7 +541,18 @@
     expressions.addWorksheet('B2');
     formulas.fillFormula('D4:E5', 'SUM(A1:B2!C3,$A:B,$1:2)', [1, 2, 3, 4]);
     formulas.fillFormula('G4:H5', "SUM(Costs[Cost '[ Q1],C1)", [1, 2, 3, 4]);
+    formulas.getCell('A1').value = 1;
+    formulas.fillFormula('A2:A100', 'A1+1', (row) => row);
+    formulas.fillFormula('J2:K3', 'A1', [1, 1, 1, 1], 'array');
     const reloaded = await new ExcelTS.Workbook().xlsx.load(await expressions.xlsx.writeBuffer());
+    const savedFormulas = reloaded.getWorksheet('Report');
+    if (
+      savedFormulas.getCell('A100').formula !== 'A99+1' ||
+      savedFormulas.getCell('A100').result !== 100 ||
+      savedFormulas.getCell('J2').value.shareType !== 'array' ||
+      savedFormulas.getCell('K3').value !== 1
+    )
+      throw new Error('Formula fills');
     if (reloaded.getWorksheet('Report').getCell('H5').formula !== "SUM(Costs[Cost '[ Q1],D2)")
       throw new Error('Structured reference');
     if (reloaded.getWorksheet('Report').getCell('E5').formula !== 'SUM(A1:B2!D4,$A:C,$1:3)')
