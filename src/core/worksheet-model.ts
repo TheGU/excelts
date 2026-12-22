@@ -1,6 +1,6 @@
 import type { Worksheet, WorksheetState } from './worksheet.js';
 import type { WorksheetProperties } from './properties.js';
-import { rowBreak, type PageSetup, type RowBreak } from './page-setup.js';
+import { pageSetupModel, rowBreak, type PageSetup, type RowBreak } from './page-setup.js';
 import type { AutoFilter } from './filter.js';
 import { captureHeaderFooter, type HeaderFooter } from './header-footer.js';
 import { normalizeViews, type WorksheetView } from './views.js';
@@ -69,7 +69,7 @@ export function worksheetModel(sheet: Worksheet): WorksheetModel {
     name: sheet.name,
     state: sheet.state,
     properties: sheet.properties,
-    pageSetup: sheet.pageSetup,
+    pageSetup: pageSetupModel(sheet.pageSetup),
     headerFooter: captureHeaderFooter(sheet.headerFooter),
     rowBreaks: sheet.rowBreaks,
     views: sheet.views,
@@ -172,7 +172,7 @@ export function applyWorksheetModel(
   checkImage: (id: number) => void,
 ): void {
   sheet.state = model.state ?? 'visible';
-  sheet.pageSetup = model.pageSetup ?? {};
+  sheet.pageSetup = pageSetupModel(model.pageSetup ?? {});
   sheet.headerFooter = captureHeaderFooter(model.headerFooter ?? {});
   sheet.replaceViews(model.views ?? []);
   sheet.autoFilter = model.autoFilter ?? undefined;

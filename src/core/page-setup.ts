@@ -63,29 +63,64 @@ function integer(n: number, min = 0, max = 4294967295): void {
   if (!Number.isInteger(n) || n < min || n > max) throw new RangeError('Invalid page setup number');
 }
 
-export function pageSetup(input: Partial<PageSetup> = {}): PageSetup {
-  const result: PageSetup = {
-    orientation: 'portrait',
-    horizontalDpi: 4294967295,
-    verticalDpi: 4294967295,
-    fitToPage:
-      input.scale === undefined &&
-      (input.fitToWidth !== undefined || input.fitToHeight !== undefined),
-    fitToWidth: 1,
-    fitToHeight: 1,
-    scale: 100,
-    pageOrder: 'downThenOver',
-    blackAndWhite: false,
-    draft: false,
-    cellComments: 'None',
-    errors: 'displayed',
-    showRowColHeaders: false,
-    showGridLines: false,
-    horizontalCentered: false,
-    verticalCentered: false,
-    ...input,
-    margins: { ...margins, ...input.margins },
-  };
+const defaults = {
+  orientation: 'portrait',
+  horizontalDpi: 4294967295,
+  verticalDpi: 4294967295,
+  fitToPage: false,
+  fitToWidth: 1,
+  fitToHeight: 1,
+  scale: 100,
+  pageOrder: 'downThenOver',
+  blackAndWhite: false,
+  draft: false,
+  cellComments: 'None',
+  errors: 'displayed',
+  showRowColHeaders: false,
+  showGridLines: false,
+  horizontalCentered: false,
+  verticalCentered: false,
+} satisfies Partial<PageSetup>;
+
+const settings = [
+  ...(Object.keys(defaults) as (keyof typeof defaults)[]),
+  'paperSize',
+  'firstPageNumber',
+] as const;
+const printNames = ['printArea', 'printTitlesColumn', 'printTitlesRow'] as const;
+
+function copyField<K extends keyof PageSetup>(
+  result: Partial<PageSetup>,
+  input: Partial<PageSetup>,
+  key: K,
+) {
+  const value = input[key];
+  if (value !== undefined) result[key] = value;
+}
+
+// Print names belong to the workbook. Capturing worksheet XML must not read them.
+function copySettings(input: Partial<PageSetup>, includeNames: boolean, initialFit?: boolean) {
+  const copy: Partial<PageSetup> = {};
+  for (const key of settings) {
+    if (key === 'fitToPage' && initialFit !== undefined) copy.fitToPage = initialFit;
+    else copyField(copy, input, key);
+  }
+  if (includeNames) for (const key of printNames) copyField(copy, input, key);
+  const source = input.margins;
+  if (source !== undefined) {
+    if (!source || typeof source !== 'object') throw new TypeError('Invalid page margins');
+    const values = { ...margins };
+    for (const key of Object.keys(margins) as (keyof Margins)[]) {
+      const value = source[key];
+      if (value !== undefined) values[key] = value;
+    }
+    copy.margins = values;
+  }
+  return { copy, source };
+}
+
+function checked(copy: Partial<PageSetup>): PageSetup {
+  const result: PageSetup = { ...defaults, ...copy, margins: copy.margins ?? { ...margins } };
   for (const key of Object.keys(choices) as (keyof typeof choices)[]) {
     if (!choices[key].includes(result[key])) throw new RangeError('Invalid page setup choice');
   }
@@ -108,6 +143,27 @@ export function pageSetup(input: Partial<PageSetup> = {}): PageSetup {
   for (const n of Object.values(result.margins))
     if (!Number.isFinite(n) || n < 0) throw new RangeError('Invalid page margin');
   return result;
+}
+
+// Creation derives fit mode from the supplied dimensions. A later assignment
+// replaces the entire record and can omit fitToPage even with a width set.
+export function initialPageSetup(input: Partial<PageSetup> = {}): PageSetup {
+  const { copy, source } = copySettings(input, true);
+  const result = checked(copy);
+  result.fitToPage =
+    copy.fitToPage ?? (copy.scale === undefined && !!(copy.fitToWidth || copy.fitToHeight));
+  if (source !== undefined) result.margins = source;
+  return result;
+}
+
+export function pageSetup(input: Partial<PageSetup> = {}, initialFit?: boolean): PageSetup {
+  return checked(copySettings(input, false, initialFit).copy);
+}
+
+export function pageSetupModel(input: Partial<PageSetup>): Partial<PageSetup> {
+  const { copy } = copySettings(input, true);
+  checked(copy);
+  return copy;
 }
 
 export function rowBreak(id: number, min = 0, max = MAX_COLUMNS - 1, man = 1): RowBreak {

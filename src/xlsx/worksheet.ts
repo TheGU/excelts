@@ -4,6 +4,7 @@ import { conditionalXml } from './conditional-formatting.js';
 import { colorXml } from './color.js';
 import { formulaGroups, formulaXml } from './formulas.js';
 import { validationsXml } from './validation.js';
+import { pageSetup } from '../core/page-setup.js';
 import { pageXml, breaksXml } from './page-setup.js';
 import { sheetViewsXml } from './sheet-views.js';
 import { headerFooterXml } from './header-footer.js';
@@ -100,19 +101,20 @@ function storedDimension(sheet: Worksheet): string {
 export function worksheetStart(
   sheet: Worksheet,
   context: ExportContext,
+  fitToPage: boolean,
   dimension = storedDimension(sheet),
 ): string {
   const xml = [declaration, `<worksheet xmlns="${spreadsheet}" xmlns:r="${officeRels}">`];
   const props = sheetProperties(sheet.properties);
   const { tabColor, outlineProperties, defaultColWidth } = props;
-  if (tabColor || outlineProperties || sheet.pageSetup.fitToPage) {
+  if (tabColor || outlineProperties || fitToPage) {
     xml.push('<sheetPr>');
     if (tabColor) xml.push(colorXml('tabColor', tabColor));
     if (outlineProperties)
       xml.push(
         `<outlinePr summaryBelow="${+outlineProperties.summaryBelow}" summaryRight="${+outlineProperties.summaryRight}"/>`,
       );
-    if (sheet.pageSetup.fitToPage) xml.push('<pageSetUpPr fitToPage="1"/>');
+    if (fitToPage) xml.push('<pageSetUpPr fitToPage="1"/>');
     xml.push('</sheetPr>');
   }
   xml.push(`<dimension ref="${dimension}"/>`);
@@ -157,12 +159,21 @@ export function rowXml(
   return cells || attrs ? `<row r="${row.number}"${attrs}>${cells}</row>` : '';
 }
 
+export function captureSheetSettings(sheet: Worksheet, initialFit?: boolean) {
+  const page = pageSetup(sheet.pageSetup, initialFit);
+  return {
+    fitToPage: page.fitToPage,
+    pageXml: pageXml(page),
+    headerFooterXml: headerFooterXml(sheet.headerFooter),
+    conditionalFormattings: sheet.commitConditionalFormatting(),
+  };
+}
+
 export function worksheetEnd(
   sheet: Worksheet,
   context: ExportContext,
+  captured: ReturnType<typeof captureSheetSettings>,
   merges = sheet.mergedRanges,
-  conditions = sheet.commitConditionalFormatting(),
-  headerFooter = headerFooterXml(sheet.headerFooter),
 ): string {
   const xml = ['</sheetData>', protectionXml(sheet.sheetProtection)];
   if (sheet.autoFilter) xml.push(`<autoFilter ref="${filterRange(sheet.autoFilter)}"/>`);
@@ -171,13 +182,13 @@ export function worksheetEnd(
     for (const merge of merges) xml.push(`<mergeCell ref="${merge.range}"/>`);
     xml.push('</mergeCells>');
   }
-  const conditional = conditionalXml(conditions, context.styles, sheet.id);
+  const conditional = conditionalXml(captured.conditionalFormattings, context.styles, sheet.id);
   xml.push(conditional.standard);
   xml.push(validationsXml(sheet.dataValidations, context.date1904));
   if (context.links.length) xml.push('<hyperlinks>', context.links.join(''), '</hyperlinks>');
   xml.push(
-    pageXml(sheet.pageSetup),
-    headerFooter,
+    captured.pageXml,
+    captured.headerFooterXml,
     breaksXml(sheet.rowBreaks),
     context.drawingId ? `<drawing r:id="${context.drawingId}"/>` : '',
     context.legacyId ? `<legacyDrawing r:id="${context.legacyId}"/>` : '',
@@ -201,8 +212,9 @@ export function worksheetXml(sheet: Worksheet, context: ExportContext): string {
     singleRows.add(range.top);
     return false;
   });
+  const captured = captureSheetSettings(sheet);
   return [
-    worksheetStart(sheet, context),
+    worksheetStart(sheet, context, captured.fitToPage),
     ...sheet
       .allocatedRows()
       .map(
@@ -210,6 +222,6 @@ export function worksheetXml(sheet: Worksheet, context: ExportContext): string {
           rowXml(row, context, groups) ||
           (singleRows.has(row.number) ? `<row r="${row.number}"/>` : ''),
       ),
-    worksheetEnd(sheet, context, merges),
+    worksheetEnd(sheet, context, captured, merges),
   ].join('');
 }

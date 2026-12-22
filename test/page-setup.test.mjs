@@ -57,3 +57,76 @@ test('only bounded row, column and cell ranges are allowed for print names', asy
     await assert.rejects(book.xlsx.writeBuffer(), RangeError);
   }
 });
+
+const pageMargins = () => ({ left: 1, right: 1, top: 1, bottom: 1, header: 0.5, footer: 0.5 });
+
+test('worksheet options copy page settings shallowly and derive fit only on creation', async () => {
+  const book = new Workbook();
+  const input = { margins: pageMargins(), orientation: 'portrait', fitToWidth: 0 };
+  const first = book.addWorksheet('Options', { pageSetup: input });
+  const second = book.addWorksheet('Assigned');
+  input.orientation = 'landscape';
+  input.margins.left = 2;
+  assert.equal(first.pageSetup.orientation, 'portrait');
+  assert.equal(first.pageSetup.margins, input.margins);
+  assert.equal(first.pageSetup.fitToPage, false);
+  second.pageSetup = input;
+  assert.equal(second.pageSetup, input);
+  input.fitToWidth = 3;
+  assert.equal(second.pageSetup.scale, undefined);
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.equal(copy.getWorksheet('Options').pageSetup.margins.left, 2);
+  assert.equal(copy.getWorksheet('Assigned').pageSetup.fitToWidth, 3);
+  assert.equal(copy.getWorksheet('Assigned').pageSetup.fitToPage, false);
+});
+
+test('sparse page models detach margins and validate edits on capture and restore', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  const setup = { margins: pageMargins(), orientation: 'portrait' };
+  sheet.pageSetup = setup;
+  const model = book.model;
+  assert.deepEqual(model.worksheets[0].pageSetup, setup);
+  setup.margins.top = -1;
+  assert.throws(() => book.model, RangeError);
+  await assert.rejects(book.xlsx.writeBuffer(), RangeError);
+  const copy = new Workbook();
+  copy.model = model;
+  model.worksheets[0].pageSetup.margins.top = -1;
+  assert.equal(copy.getWorksheet().pageSetup.margins.top, 1);
+  assert.throws(() => {
+    copy.model = model;
+  }, RangeError);
+  assert.equal(copy.getWorksheet().pageSetup.margins.top, 1);
+});
+
+test('document capture reads each supported page setting once and skips unrelated fields', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  const reads = {};
+  const read = (key, value) => {
+    reads[key] = (reads[key] ?? 0) + 1;
+    return value;
+  };
+  sheet.pageSetup = {
+    get fitToPage() {
+      return read('fitToPage', true);
+    },
+    get fitToWidth() {
+      return read('fitToWidth', 2);
+    },
+    get margins() {
+      return read('margins', pageMargins());
+    },
+    get printArea() {
+      return read('printArea', 'A1:B2');
+    },
+    get ignored() {
+      throw new Error('unrelated');
+    },
+  };
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.deepEqual(reads, { fitToPage: 1, fitToWidth: 1, margins: 1, printArea: 1 });
+  assert.equal(copy.getWorksheet().pageSetup.fitToPage, true);
+  assert.equal(copy.getWorksheet().pageSetup.printArea, 'A1:B2');
+});

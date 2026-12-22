@@ -9,6 +9,9 @@ const worksheetWriter = new Excel.stream.xlsx.WorkbookWriter({}).addWorksheet('P
   headerFooter: { firstHeader: 'Hello Exceljs', firstFooter: 'Hello World' },
 });
 
+const printSettings: Partial<Excel.PageSetup> = { orientation: 'portrait' };
+worksheet.pageSetup = printSettings;
+printSettings.orientation = 'landscape';
 worksheet.pageSetup.margins = {
   left: 0.7,
   right: 0.7,

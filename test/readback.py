@@ -132,7 +132,17 @@ with TemporaryDirectory() as directory:
             streamed.headerFooter=capturedHeader;
             capturedHeader.firstHeader='&CHello Exceljs';
             capturedHeader.firstFooter='&CHello World';
+            const assignedPage = {orientation:'portrait', fitToWidth:1, fitToHeight:5,
+              margins:{left:0.7,right:0.7,top:0.75,bottom:0.75,header:0.3,footer:0.3}};
+            streamed.pageSetup = assignedPage;
+            assignedPage.fitToWidth = 7;
+            assignedPage.orientation = 'landscape';
+            assignedPage.margins.left = 0.9;
             streamed.commit();
+            assignedPage.fitToWidth = 2;
+            assignedPage.orientation = 'portrait';
+            assignedPage.margins.left = 1.2;
+            assignedPage.printArea = 'A1:B3001';
             capturedHeader.firstHeader='&CToo late';
             streamed.headerFooter.firstFooter='&CToo late';
             if (streamed.conditionalFormatting[0].rules[0].priority!==1) throw new Error('Missing rule priority');
@@ -1134,6 +1144,9 @@ with TemporaryDirectory() as directory:
     assert streamed["Labels"]["A2"].value == "unique"
     assert streamed.active.sheet_format.outlineLevelCol == 1
     assert streamed.active.sheet_properties.pageSetUpPr.fitToPage
+    assert streamed.active.page_setup.orientation == 'landscape'
+    assert streamed.active.page_margins.left == 0.9
+    assert streamed.active.print_area.endswith('$A$1:$B$3001')
     assert streamed.active.page_setup.fitToWidth == 7
     assert streamed.active.page_setup.fitToHeight == 5
     assert streamed.active.firstHeader.center.text == "Hello Exceljs"

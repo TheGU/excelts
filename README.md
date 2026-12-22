@@ -285,6 +285,8 @@ On a document worksheet you can edit `sheet.views[0].zoomScale` or push another 
 
 A worksheet copies the header and footer options supplied to `addWorksheet`. If you later assign an object to `sheet.headerFooter`, edits to that object remain visible until export or streaming sheet commit. You can share it across sheets and change the text between commits.
 
+The worksheet copies top-level `pageSetup` options on creation and shares the supplied margins. Assigning `sheet.pageSetup` later keeps that exact object, so omitted fields can be undefined. For streaming sheets, set `fitToPage` at creation. Edit orientation and margins before sheet commit. Print areas and titles remain editable until workbook commit. ExcelTS preserves streaming print grid lines that ExcelJS 4.4.0 omits.
+
 Join print areas with `&&`, for example `A1:G10&&A11:G20`. ExcelTS and openpyxl read both areas from ExcelTS output. ExcelJS 4.4.0 reads only the first. Use a single print area if a downstream ExcelJS application needs to re-export the file.
 
 ## Contributing and resuming

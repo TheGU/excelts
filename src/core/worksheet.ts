@@ -256,12 +256,12 @@ export class Worksheet {
   get rowBreaks() {
     return this.#breaks;
   }
-  #page = pageSetup();
-  get pageSetup(): PageSetup {
+  #page: Partial<PageSetup> = pageSetup();
+  get pageSetup(): Partial<PageSetup> {
     return this.#page;
   }
   set pageSetup(settings: Partial<PageSetup>) {
-    this.#page = pageSetup(settings);
+    this.#page = settings ?? {};
   }
   #headerFooter: HeaderFooter = {
     differentFirst: false,

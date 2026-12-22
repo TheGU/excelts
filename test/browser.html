@@ -88,7 +88,10 @@
     const assignedFooter = { oddFooter: 'Initial' };
     sheet.headerFooter = assignedFooter;
     assignedFooter.oddFooter = '&RPage &P of &N';
-    sheet.pageSetup.printArea = 'A1:G10&&A11:G20';
+    const assignedPage = { orientation: 'portrait' };
+    sheet.pageSetup = assignedPage;
+    assignedPage.orientation = 'landscape';
+    assignedPage.printArea = 'A1:G10&&A11:G20';
     sheet.addRows([
       ['id', 'amount'],
       ['李', 10],
@@ -281,6 +284,7 @@
       throw new Error('Worksheet views and filters');
     if (
       loaded.headerFooter.oddFooter !== '&RPage &P of &N' ||
+      loaded.pageSetup.orientation !== 'landscape' ||
       loaded.pageSetup.printArea !== 'A1:G10&&A11:G20'
     )
       throw new Error('Print settings');

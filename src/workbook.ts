@@ -16,7 +16,7 @@ import {
 import { csvAdapter } from './csv/index.js';
 import type { Csv } from './csv/types.js';
 import { DefinedNames } from './core/defined-names.js';
-import type { PageSetup } from './core/page-setup.js';
+import { initialPageSetup, type PageSetup } from './core/page-setup.js';
 import type { HeaderFooter } from './core/header-footer.js';
 import type { AutoFilter } from './core/filter.js';
 import type { Color } from './core/style.js';
@@ -204,7 +204,8 @@ export class Workbook {
     const id = this.nextId;
     const sheet = new Sheet(this, id, name === undefined ? `sheet${id}` : name, options.properties);
     if (options.state !== undefined) sheet.state = options.state;
-    if (options.pageSetup) sheet.pageSetup = options.pageSetup;
+    const { pageSetup } = options;
+    if (pageSetup) sheet.pageSetup = initialPageSetup(pageSetup);
     if (options.headerFooter)
       sheet.headerFooter = { ...sheet.headerFooter, ...options.headerFooter };
     const { views } = options;

@@ -1,4 +1,3 @@
-import type { CapturedFormatting } from '../core/conditional-formatting.js';
 import { officeTheme } from './office-theme.js';
 import { themeContentType } from './theme.js';
 import type { writeSettings } from './write-options.js';
@@ -13,7 +12,13 @@ import { coreXml, appXml, documentAuthors } from './metadata.js';
 import { bookViewsXml, calcXml } from './workbook-views.js';
 import { SharedStrings } from './shared-strings.js';
 import { Styles } from './styles.js';
-import { worksheetXml, worksheetStart, worksheetEnd, type ExportContext } from './worksheet.js';
+import {
+  worksheetXml,
+  worksheetStart,
+  worksheetEnd,
+  type captureSheetSettings,
+  type ExportContext,
+} from './worksheet.js';
 import { declaration, escapeAttribute, officeRels, spreadsheet } from './xml.js';
 
 const packageNamespace = 'http://schemas.openxmlformats.org/package/2006';
@@ -119,8 +124,7 @@ function workbookParts(
 
 export interface StagedRows {
   relationshipId?: string;
-  conditionalFormattings: readonly CapturedFormatting[];
-  headerFooterXml: string;
+  captured: ReturnType<typeof captureSheetSettings>;
   context: ExportContext;
   notes: NoteCell[];
   dimension: string;
@@ -263,16 +267,11 @@ export function renderPackage(
     emit(
       'worksheets',
       `xl/worksheets/sheet${sheet.id}.xml`,
-      rows ? worksheetStart(sheet, context, rows.dimension) : worksheetXml(sheet, context),
+      rows
+        ? worksheetStart(sheet, context, rows.captured.fitToPage, rows.dimension)
+        : worksheetXml(sheet, context),
     );
-    if (rows)
-      rows.end = worksheetEnd(
-        sheet,
-        context,
-        sheet.mergedRanges,
-        rows.conditionalFormattings,
-        rows.headerFooterXml,
-      );
+    if (rows) rows.end = worksheetEnd(sheet, context, rows.captured);
     if (targets.length)
       emit('worksheets', `xl/worksheets/_rels/sheet${sheet.id}.xml.rels`, relationships(targets));
   }

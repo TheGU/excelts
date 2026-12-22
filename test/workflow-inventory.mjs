@@ -97,7 +97,7 @@ track(
 );
 track(
   'Page Setup',
-  'page-setup compare-page-examples.mjs',
+  'page-setup compare-page-examples.mjs compare-page-edits.mjs',
   'ExcelJS reads just the first area in a union. Check actual printers.',
 );
 track(

@@ -13,8 +13,7 @@ import { Range } from '../core/range.js';
 import { streamLabels } from '../xlsx/metadata.js';
 import { Styles } from '../xlsx/styles.js';
 import { SharedStrings } from '../xlsx/shared-strings.js';
-import { rowXml } from '../xlsx/worksheet.js';
-import { headerFooterXml } from '../xlsx/header-footer.js';
+import { captureSheetSettings, rowXml } from '../xlsx/worksheet.js';
 import { readOnlyView } from '../core/collection-view.js';
 import { officeTheme } from '../xlsx/office-theme.js';
 import { commentReference, startPackage, packageParts, type StagedRows } from '../xlsx/write.js';
@@ -52,9 +51,13 @@ class SheetRows implements StagedRows {
   readonly #progress: SheetProgress = { startedData: false, hasComments: false, committed: false };
   #closed = false;
   end = '';
-  headerFooterXml = '';
+  readonly #initialFit: boolean;
   relationshipId?: string;
-  conditionalFormattings: StagedRows['conditionalFormattings'] = [];
+  #captured?: StagedRows['captured'];
+  get captured() {
+    if (!this.#captured) throw new Error('Worksheet has not been committed');
+    return this.#captured;
+  }
   publishRelationship() {
     if (this.relationshipId !== undefined) this.#progress.rId = this.relationshipId;
   }
@@ -67,6 +70,7 @@ class SheetRows implements StagedRows {
     styles: Styles,
     private readonly registerComments: () => void,
   ) {
+    this.#initialFit = sheet.pageSetup.fitToPage ?? false;
     sheet.bindWriter(this.#groups, this.#progress);
     this.context = {
       strings: undefined,
@@ -125,8 +129,7 @@ class SheetRows implements StagedRows {
       for (const region of sheet.mergedRanges)
         this.#extent.expand(region.top, region.left, region.bottom, region.right);
       this.#groups.clear();
-      this.headerFooterXml = headerFooterXml(sheet.headerFooter);
-      this.conditionalFormattings = sheet.commitConditionalFormatting();
+      this.#captured = captureSheetSettings(sheet, this.#initialFit);
       sheet.closeRows();
       this.#closed = true;
       this.#progress.committed = true;

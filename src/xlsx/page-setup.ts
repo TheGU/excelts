@@ -30,8 +30,7 @@ function attr(name: string, value: number | string | undefined): string {
   return value === undefined ? '' : ` ${name}="${escapeAttribute(String(value))}"`;
 }
 
-export function pageXml(input: PageSetup): string {
-  const page = pageSetup(input);
+export function pageXml(page: PageSetup): string {
   const print = options.map(([key, name]) => (page[key] ? attr(name, 1) : '')).join('');
   const margin = margins.map((key) => attr(key, page.margins[key])).join('');
   const attrs =

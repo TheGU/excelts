@@ -1425,3 +1425,37 @@ test('invalid header fields fail at sheet commit', async () => {
   assert.equal(sheet.committed, false);
   await assert.rejects(writer.commit(), TypeError);
 });
+
+test('streaming captures fit at creation, page settings at sheet commit and print names last', async () => {
+  const writer = Writer();
+  const first = writer.addWorksheet('First', { pageSetup: { fitToPage: true } });
+  const second = writer.addWorksheet('Second');
+  const settings = {
+    orientation: 'landscape',
+    fitToWidth: 2,
+    showGridLines: true,
+    printArea: 'A1:B2',
+  };
+  first.pageSetup = second.pageSetup = settings;
+  first.commit();
+  settings.orientation = 'portrait';
+  Object.defineProperty(settings, 'fitToPage', {
+    get() {
+      throw new Error('fit already captured');
+    },
+  });
+  settings.fitToWidth = 4;
+  second.commit();
+  settings.fitToWidth = -1;
+  settings.printArea = 'A1:C3';
+  await writer.commit();
+  const copy = await new Workbook().xlsx.load(writer.stream.read());
+  for (const sheet of copy.worksheets) {
+    const page = sheet.pageSetup;
+    assert.equal(page.fitToPage, sheet.name === 'First');
+    assert.equal(page.fitToWidth, sheet.name === 'First' ? 2 : 4);
+    assert.equal(page.orientation, sheet.name === 'First' ? 'landscape' : 'portrait');
+    assert.equal(page.showGridLines, true);
+    assert.equal(page.printArea, 'A1:C3');
+  }
+});
