@@ -261,7 +261,7 @@ track(
 );
 track(
   'CSV',
-  'csv compare-csv-selectors.mjs compare-csv-dates.mjs compare-csv-repeated-dates.mjs compare-csv-weekdays.mjs compare-csv-literal-tokens.mjs compare-csv-values.mjs compare-adapter-owners.mjs',
+  'csv compare-csv-selectors.mjs compare-csv-dates.mjs compare-csv-repeated-dates.mjs compare-csv-weekdays.mjs compare-csv-literal-tokens.mjs compare-csv-conversion-order.mjs compare-csv-values.mjs compare-adapter-owners.mjs',
   'Header object behavior, strict column handling and additional date formats.',
 );
 track(

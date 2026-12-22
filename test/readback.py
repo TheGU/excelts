@@ -152,7 +152,8 @@ with TemporaryDirectory() as directory:
     with Path(str(csv_in) + ".dates").open("w", newline="", encoding="utf-8") as stream:
         csv.writer(stream).writerow(["02-29", "13:14", "05 day", "April", "02-30", "09", "2024-07-10 June", "2024-07-10 July",
                                      "Wed 10 Jul 2024", "Wed, 10 Jul 2024", "10 July 2024 Wednesday",
-                                     "2024 Q", "2024 X", "2024-07-10 15:24:17.SS", "2024-07-10 15:24:17.123"])
+                                     "2024 Q", "2024 X", "2024-07-10 15:24:17.SS", "2024-07-10 15:24:17.123",
+                                     "true", "false", "#N/A", "#REF!", "123"])
     # Reproduce the empty extension marker emitted by ExcelJS on a standard
     # bar generated independently of either JavaScript writer.
     bars = Workbook()
@@ -868,7 +869,8 @@ with TemporaryDirectory() as directory:
               await dates.csv.readFile(process.argv[6] + '.dates', {
                 dateFormats:['MM-DD','HH:mm','DD [day]','MMMM','DD','YYYY-MM-DD MMMM',
                              'ddd D MMM YYYY','ddd, D MMM YYYY','D MMMM YYYY dddd','YYYY Q','YYYY [X]',
-                             'YYYY-MM-DD HH:mm:ss.SS','YYYY-MM-DD HH:mm:ss.SSS']
+                             'YYYY-MM-DD HH:mm:ss.SS','YYYY-MM-DD HH:mm:ss.SSS',
+                             '[true]', '[#N/A]', '[123]']
               });
               await dates.xlsx.writeFile(process.argv[7] + '.dates.xlsx');
             } finally {
@@ -1152,10 +1154,13 @@ with TemporaryDirectory() as directory:
     repeated = datetime(2024, 7, 10).astimezone(timezone.utc).replace(tzinfo=None)
     january = datetime(2024, 1, 1).astimezone(timezone.utc).replace(tzinfo=None)
     millis = datetime(2024, 7, 10, 15, 24, 17, 123000).astimezone(timezone.utc).replace(tzinfo=None)
+    midnight = datetime(2024, 7, 13).astimezone(timezone.utc).replace(tzinfo=None)
     assert list(dates.active.values) == [
         (*utc, "02-30", 9, "2024-07-10 June", repeated, "Wed 10 Jul 2024", repeated, repeated,
-         "2024 Q", january, "2024-07-10 15:24:17.SS", millis)
+         "2024 Q", january, "2024-07-10 15:24:17.SS", millis,
+         midnight, False, midnight, "#REF!", 123)
     ]
+    assert [dates.active.cell(1, col).data_type for col in range(16, 21)] == ["d", "b", "d", "e", "n"]
     dates.close()
     # openpyxl has no localized spelling for these formats. Inspect the
     # references independently and compare the stored numeric values.

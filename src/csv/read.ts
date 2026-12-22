@@ -12,9 +12,12 @@ function convert(value: string, formats: readonly string[] | undefined): CellVal
   if (!value) return null;
   const numeric = Number(value);
   if (Number.isFinite(numeric)) return numeric;
+  // An explicit literal date format can also match a boolean or error label.
+  const date = parseCsvDate(value, formats);
+  if (date) return date;
   if (value === 'false' || value === 'true') return value === 'true';
   if (errors.has(value)) return checkedError(value);
-  return parseCsvDate(value, formats) ?? value;
+  return value;
 }
 
 function size(value: number, min = 0): number {
@@ -42,7 +45,7 @@ export async function readCsv(
   sheet: Worksheet,
   options: CsvReadOptions,
 ): Promise<void> {
-  const { signal, map } = options;
+  const { signal, dateFormats, map } = options;
   const parser = options.parserOptions ?? {};
   // The ExcelJS TSV example uses false as the unquoted mode also exposed as null.
   const quote = parser.quote === false ? null : parser.quote === undefined ? '"' : parser.quote;
@@ -126,7 +129,7 @@ export async function readCsv(
       if (parser.discardUnmappedColumns && values.length > columnCount) values.length = columnCount;
     }
     const mapped = values.map((value, i) => {
-      if (!map) return convert(value, options.dateFormats);
+      if (!map) return convert(value, dateFormats);
       const result = map(value, i, values);
       signal?.throwIfAborted();
       return result;

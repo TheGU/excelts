@@ -871,6 +871,14 @@ assert.deepEqual(weekdays.getCell('B1').value, new Date(2024,6,10));
 const literalDates=await dates.csv.read((async function*(){yield '2024 Q,2024 X,2024-07-10 15:24:17.SS,2024-07-10 15:24:17.123';})(),
   {dateFormats:['YYYY Q','YYYY [X]','YYYY-MM-DD HH:mm:ss.SS','YYYY-MM-DD HH:mm:ss.SSS']});
 assert.deepEqual(literalDates.getRow(1).values.slice(1),['2024 Q',new Date(2024,0,1),'2024-07-10 15:24:17.SS',new Date(2024,6,10,15,24,17,123)]);
+let formatReads=0;
+const typedDates=await dates.csv.read((async function*(){yield 'true,false,#N/A,#REF!,09';})(),
+  {get dateFormats(){formatReads++;return ['[true]','[#N/A]','[09]'];}});
+assert.equal(formatReads,1);
+for(const ref of ['A1','C1'])assert.ok(typedDates.getCell(ref).value instanceof Date);
+assert.equal(typedDates.getCell('B1').value,false);
+assert.deepEqual(typedDates.getCell('D1').value,{error:'#REF!'});
+assert.equal(typedDates.getCell('E1').value,9);
 const partialDates=await dates.csv.read((async function*(){ yield '13:14,09'; })(),{dateFormats:['HH:mm','DD']});
 const clock=partialDates.getCell('A1').value;
 assert.ok([today,new Date().toDateString()].includes(clock.toDateString()));

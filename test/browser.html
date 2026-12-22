@@ -1115,6 +1115,17 @@
       literalDates.getCell('D1').value.getMilliseconds() !== 123
     )
       throw new Error('CSV literal date tokens');
+    const typedDates = await dates.csv.read(new Blob(['true,false,#N/A,#REF!,09']).stream(), {
+      dateFormats: ['[true]', '[#N/A]', '[09]'],
+    });
+    if (
+      !(typedDates.getCell('A1').value instanceof Date) ||
+      typedDates.getCell('B1').value !== false ||
+      !(typedDates.getCell('C1').value instanceof Date) ||
+      typedDates.getCell('D1').value.error !== '#REF!' ||
+      typedDates.getCell('E1').value !== 9
+    )
+      throw new Error('CSV conversion order');
     const clocks = await dates.csv.read(new Blob(['13:14,09']).stream(), {
       dateFormats: ['HH:mm', 'DD'],
     });

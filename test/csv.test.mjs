@@ -540,3 +540,86 @@ test('CSV output resolves each selector once and skips the ID for a nonempty nam
     assert.equal(decode(bytes), expected);
   }
 });
+
+test('CSV conversion checks explicit date formats after numbers and before booleans and errors', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(2024, 6, 13, 12) });
+  const book = new Workbook();
+  const input = 'true,false,#N/A,#REF!,09,1e3,,text';
+  const dateFormats = ['[09]', '[1e3]', '[true]', '[#N/A]'];
+  const sheet = await book.csv.read(chunks(input), { dateFormats });
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  for (const source of [sheet, copy.getWorksheet()]) {
+    assert.deepEqual(source.getRow(1).values, [
+      ,
+      new Date(2024, 6, 13),
+      false,
+      new Date(2024, 6, 13),
+      { error: '#REF!' },
+      9,
+      1000,
+      ,
+      'text',
+    ]);
+  }
+  const original = await book.csv.read(chunks(input), { dateFormats, map: (value) => value });
+  assert.deepEqual(original.getRow(1).values.slice(1), input.split(','));
+});
+
+test('CSV captures the date format list once before the mapper, including on empty input', async () => {
+  for (const input of ['', '2024-07-10,2024-07-10\n2024-07-10']) {
+    for (const mapped of [false, true]) {
+      const trace = [];
+      const sheet = await new Workbook().csv.read(chunks(input), {
+        get dateFormats() {
+          trace.push('formats');
+          return trace.length === 1 ? ['YYYY-MM-DD'] : [];
+        },
+        get map() {
+          trace.push('map');
+          return mapped ? (value) => value : undefined;
+        },
+      });
+      assert.deepEqual(trace, ['formats', 'map']);
+      if (input) {
+        for (const ref of ['A1', 'B1', 'A2'])
+          assert.deepEqual(sheet.getCell(ref).value, mapped ? '2024-07-10' : new Date(2024, 6, 10));
+      }
+    }
+  }
+});
+
+test('a failed dateFormats getter leaves the workbook and input alone', async () => {
+  const book = new Workbook();
+  const first = book.addWorksheet('Existing');
+  let started = false;
+  const failure = new Error('format settings unavailable');
+  const input = (async function* () {
+    started = true;
+    yield '2024-07-10';
+  })();
+  await assert.rejects(
+    book.csv.read(input, {
+      get dateFormats() {
+        throw failure;
+      },
+    }),
+    (error) => error === failure,
+  );
+  assert.equal(started, false);
+  assert.deepEqual(book.worksheets, [first]);
+});
+
+test('CSV conversion keeps the original format array and observes edits to its entries', async () => {
+  const formats = ['YYYY-MM-DD'];
+  const options = { dateFormats: formats };
+  const input = (async function* () {
+    yield '2024-07-10\n';
+    options.dateFormats = [];
+    formats[0] = 'DD/MM/YYYY';
+    yield '11/07/2024\n2024-07-12';
+  })();
+  const sheet = await new Workbook().csv.read(input, options);
+  assert.deepEqual(sheet.getCell('A1').value, new Date(2024, 6, 10));
+  assert.deepEqual(sheet.getCell('A2').value, new Date(2024, 6, 11));
+  assert.equal(sheet.getCell('A3').value, '2024-07-12');
+});
