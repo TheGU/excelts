@@ -105,3 +105,16 @@ const wholeFormula: number | string | Date | undefined = wholeRule?.formulae[0];
 const dateRule: Excel.DataValidation | undefined = worksheet.getCell('A7').dataValidation;
 const dateFormula: number | string | Date | undefined = dateRule?.formulae[0];
 void [primaryName, assignedNames, remainingNames, wholeFormula, dateFormula];
+
+const editable: Excel.DataValidation = {
+  type: 'whole',
+  operator: 'between',
+  formulae: [1, 5],
+  showInputMessage: true,
+};
+worksheet.getCell('B10').dataValidation = editable;
+worksheet.getCell('C10').dataValidation = editable;
+editable.prompt = 'Choose a value';
+editable.formulae[1] = 9;
+const current = worksheet.getCell('C10').dataValidation;
+if (current) current.formulae[0] = 2;

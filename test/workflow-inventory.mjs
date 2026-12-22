@@ -159,8 +159,8 @@ track(
 );
 track(
   'Data Validations',
-  'compare-validation-examples.mjs compare-commit-settings.mjs consumers/validation.mts',
-  'Writes error as stop. Other XML options and formulas need checks.',
+  'compare-validation-examples.mjs compare-validation-edits.mjs compare-commit-settings.mjs consumers/validation.mts',
+  'Writes error as stop. Use add and remove for validation map membership.',
 );
 track(
   'Cell Comments|Cell Comments Properties|Cell Comments Margins|Supported Margins Properties|Cell Comments Protection|Supported Protection Properties|Cell Comments EditAs',

@@ -10,7 +10,7 @@ import { child, children, type XmlNode } from './reader/node.js';
 import { type Budget, invalid } from './reader/budget.js';
 
 export function validationsXml(rules: DataValidations, date1904: boolean): string {
-  const entries = Object.entries(rules.model);
+  const entries = Object.entries(rules.snapshot());
   if (!entries.length) return '';
   const parts = entries.map(([sqref, rule]) => {
     const attrs = [`type="${rule.type}"`, `sqref="${sqref}"`];

@@ -293,3 +293,7 @@ The [streaming worksheet](../src/stream/worksheet-stream.ts) keeps the validated
 ## Named style declarations · 2026-12-22
 
 Use the same mapped type for the [public style names](../src/api.ts) and [live style fields](../src/core/field-editor.ts). This lets named gradients, stop arrays, nested colors and cell getters support the edits already accepted by the runtime. Keep validation and internal records in style.ts immutable. Input positions accept read-only arrays, including table column options and cell or axis setters. As elsewhere in the style API, a supplied object retains its identity, including any restrictions imposed by the caller.
+
+## Editable validation rules · 2026-12-22
+
+Keep one rule per sparse validation region. Regions left after replacing one cell still share their original rule. A lookup returns that live record, so a change through one cell applies to every region sharing it. A new assignment validates before splitting regions. Model capture, streaming sheet commit and document export validate again and copy the current values, including dates. Imported regions and restored models receive independent copies. This keeps range storage proportional to the number of rectangles and prevents subsequent edits from changing a committed worksheet.

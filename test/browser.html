@@ -87,6 +87,7 @@
     sheet.views = [
       { state: 'split', xSplit: 2000, ySplit: 3000, topLeftCell: 'G10', activeCell: 'A1' },
     ];
+    sheet.views.push({ state: 'frozen', activeCell: 'C5' });
     sheet.views[0].activePane = 'bottomLeft';
     sheet.views[0].tabSelected = true;
     sheet.views[0].zoomScale = 112;
@@ -102,6 +103,7 @@
     sheet.properties = assignedProperties;
     assignedProperties.tabColor.theme = 5;
     assignedPage.orientation = 'landscape';
+    assignedPage.paperSize = ExcelTS.PaperSize.A3;
     assignedPage.printArea = 'A1:G10&&A11:G20';
     sheet.addRows([
       ['id', 'amount'],
@@ -116,6 +118,8 @@
       errorStyle: 'error',
       showErrorMessage: true,
     };
+    sheet.getCell('B3').dataValidation.formulae[0] = 7;
+    sheet.getCell('B3').dataValidation.prompt = 'Choose another value';
     sheet.getCell('B3').names = ['thing1', 'thing2'];
     sheet.getCell('B3').removeName('thing1');
     sheet.getCell('A2').sheetName = 'Temporary';
@@ -278,7 +282,12 @@
     )
       throw new Error('Default workbook metadata');
     const validated = copy.getWorksheet().getCell('B3');
-    if (validated.dataValidation?.errorStyle !== 'stop' || validated.name !== 'thing2')
+    if (
+      validated.dataValidation?.errorStyle !== 'stop' ||
+      validated.name !== 'thing2' ||
+      validated.dataValidation.formulae[0] !== 7 ||
+      validated.dataValidation.prompt !== 'Choose another value'
+    )
       throw new Error('Named validation');
     const receiver = new ExcelTS.Workbook();
     const streamed = await receiver.xlsx.read(new Blob([documentBytes]).stream(), {
@@ -305,6 +314,8 @@
       splitView.activePane !== 'bottomLeft' ||
       splitView.activeCell !== 'A1' ||
       splitView.tabSelected !== true ||
+      loaded.views[1].topLeftCell !== 'A1' ||
+      loaded.views[1].activeCell !== 'C5' ||
       splitView.zoomScale !== 112
     )
       throw new Error('Worksheet views and filters');
@@ -312,6 +323,7 @@
       loaded.headerFooter.oddFooter !== '&RPage &P of &N' ||
       loaded.properties.tabColor.theme !== 5 ||
       loaded.pageSetup.orientation !== 'landscape' ||
+      loaded.pageSetup.paperSize !== 8 ||
       loaded.pageSetup.printArea !== 'A1:G10&&A11:G20'
     )
       throw new Error('Print settings');

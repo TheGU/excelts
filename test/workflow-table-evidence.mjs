@@ -110,7 +110,7 @@ export const tableEvidence = new Map([
     [
       'compare-validation-examples.mjs',
       'consumers/validation.mts',
-      'Review supported validation types beyond the exercised examples',
+      'All five listed types and date checked. Review formula-based bounds',
     ],
   ],
   [
@@ -118,7 +118,7 @@ export const tableEvidence = new Map([
     [
       'compare-validation-examples.mjs',
       'consumers/validation.mts',
-      'Check operator edge cases and rejected combinations',
+      'All eight operators checked on whole numbers. Review decimal and date bounds',
     ],
   ],
   [

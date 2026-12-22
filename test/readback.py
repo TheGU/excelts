@@ -991,6 +991,9 @@ with TemporaryDirectory() as directory:
             sheet.getCell('C3').result.error = '#DIV/0!';
             if (sheet.getCell('D8').dataValidation.type !== 'list') throw new Error('Validation missing');
             sheet.getCell('E4').dataValidation={type:'whole',operator:'between',formulae:[1,5]};
+            sheet.getCell('E4').dataValidation.formulae[1] = 9;
+            sheet.getCell('E4').dataValidation.prompt = 'Up to nine';
+            sheet.getCell('D8').dataValidation.prompt = 'Select one';
             if (sheet.getCell('A1').name !== 'Items') throw new Error('Missing name');
             sheet.getCell('G3').sheetName = 'Archive';
             sheet.getCell('G3').name = 'TaxRate';
@@ -1895,7 +1898,8 @@ with TemporaryDirectory() as directory:
     assert roundtrip.active.row_breaks.brk[0].max == 11
     rules = roundtrip.active.data_validations.dataValidation
     assert len(rules) == 2 and "D8" in rules[0] and rules[0].formula1 == '"Yes,No"'
-    assert "E4" in rules[1] and rules[1].formula2 == "5"
+    assert rules[0].prompt == "Select one"
+    assert "E4" in rules[1] and rules[1].formula2 == "9" and rules[1].prompt == "Up to nine"
     assert roundtrip.active.oddHeader.center.text == "Orders"
     assert roundtrip.active.sheet_view.zoomScale == 130
     assert roundtrip.active["A3"].value == "Bold text"

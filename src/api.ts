@@ -66,7 +66,12 @@ export type { WorkbookView, CalculationProperties } from './xlsx/workbook-views.
 export type { WorksheetProperties } from './core/properties.js';
 export type { HeaderFooter } from './core/header-footer.js';
 export type { AutoFilter } from './core/filter.js';
-export type { DataValidation, DataValidationOperator, DataValidations } from './core/validation.js';
+export type {
+  DataValidation,
+  DataValidationInput,
+  DataValidationOperator,
+  DataValidations,
+} from './core/validation.js';
 export type {
   DefinedNames,
   DefinedNamesModel,

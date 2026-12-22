@@ -14,9 +14,10 @@ const operators = [
   'lessThanOrEqual',
 ] as const;
 export type DataValidationOperator = (typeof operators)[number];
-export interface DataValidation {
+type ValidationFormula = string | number | Date;
+export interface DataValidationInput {
   type: (typeof kinds)[number];
-  formulae: readonly (string | number | Date)[];
+  formulae: readonly ValidationFormula[];
   operator?: DataValidationOperator;
   allowBlank?: boolean;
   showErrorMessage?: boolean;
@@ -27,6 +28,10 @@ export interface DataValidation {
   prompt?: string;
   promptTitle?: string;
 }
+export interface DataValidation extends DataValidationInput {
+  formulae: ValidationFormula[];
+}
+
 export const validationFlags = ['allowBlank', 'showErrorMessage', 'showInputMessage'] as const;
 export const validationText = [
   'error',
@@ -36,7 +41,7 @@ export const validationText = [
   'promptTitle',
 ] as const;
 
-function copy(rule: DataValidation): DataValidation {
+function prepareRule(rule: DataValidationInput, mode: 'live' | 'snapshot'): DataValidation {
   const { type, operator, formulae } = rule;
   if (!kinds.includes(type) || (operator !== undefined && !operators.includes(operator)))
     throw new RangeError('Invalid validation type or operator');
@@ -60,9 +65,10 @@ function copy(rule: DataValidation): DataValidation {
   };
   if (!single) result.operator = operator ?? 'between';
   for (const key of validationFlags) {
-    if (rule[key] === undefined) continue;
-    if (typeof rule[key] !== 'boolean') throw new TypeError('Invalid validation flag');
-    result[key] = rule[key];
+    const value = rule[key];
+    if (value === undefined) continue;
+    if (typeof value !== 'boolean') throw new TypeError('Invalid validation flag');
+    result[key] = value;
   }
   for (const key of validationText) {
     const value = rule[key];
@@ -70,6 +76,9 @@ function copy(rule: DataValidation): DataValidation {
     checkText(value);
     result[key] = value;
   }
+  // Retain ordinary caller records after validation. Frozen inputs need an editable copy.
+  if (mode === 'live' && !Object.isFrozen(rule) && !Object.isFrozen(formulae))
+    return rule as DataValidation;
   return result;
 }
 
@@ -79,12 +88,12 @@ interface Region {
 }
 export class DataValidations {
   #regions: Region[] = [];
-  add(address: string, validation: DataValidation): DataValidation {
-    const range = Range.parse(address),
-      rule = copy(validation);
+  add(address: string, validation: DataValidationInput): DataValidation {
+    const range = Range.parse(address);
+    const rule = prepareRule(validation, 'live');
     this.#clear(range);
     this.#regions.push({ range, rule });
-    return copy(rule);
+    return rule;
   }
   /** @internal Imported rectangles must be disjoint. Overlap could multiply
    * the number of stored regions well beyond the input size. */
@@ -92,7 +101,7 @@ export class DataValidations {
     const range = Range.parse(address);
     if (this.#regions.some((item) => item.range.intersects(range)))
       throw new RangeError('Overlapping validation rules');
-    this.#regions.push({ range, rule: copy(validation) });
+    this.#regions.push({ range, rule: prepareRule(validation, 'snapshot') });
   }
   #clear(target: Range): void {
     if (!this.#regions.some(({ range }) => range.intersects(target))) return;
@@ -109,11 +118,15 @@ export class DataValidations {
       ({ range }) =>
         range.contains(target.top, target.left) && range.contains(target.bottom, target.right),
     );
-    return match && copy(match.rule);
+    return match?.rule;
   }
   get model(): Record<string, DataValidation> {
+    return Object.fromEntries(this.#regions.map(({ range, rule }) => [range.shortRange, rule]));
+  }
+  /** @internal Revalidate live edits and detach arrays and dates before publication. */
+  snapshot(): Record<string, DataValidation> {
     return Object.fromEntries(
-      this.#regions.map(({ range, rule }) => [range.shortRange, copy(rule)]),
+      this.#regions.map(({ range, rule }) => [range.shortRange, prepareRule(rule, 'snapshot')]),
     );
   }
 }

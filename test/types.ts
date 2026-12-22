@@ -212,6 +212,16 @@ const validation: import('excelts').DataValidation = {
 };
 grid.getCell('A2').dataValidation = validation;
 grid.dataValidations.add('B2:B100', validation);
+const readonlyRule: import('excelts').DataValidationInput = {
+  type: 'whole',
+  operator: 'between',
+  formulae: [1, 5] as const,
+};
+grid.getCell('D1').dataValidation = readonlyRule;
+const addedRule = grid.dataValidations.add('E1', readonlyRule);
+addedRule.formulae[1] = 7;
+// @ts-expect-error Formula entries must be numbers, strings or dates.
+addedRule.formulae[0] = false;
 grid.getCell('B4').dataValidation = undefined;
 // @ts-expect-error unsupported validation operator
 grid.getCell('B4').dataValidation = { type: 'whole', operator: 'gte', formulae: [5] };

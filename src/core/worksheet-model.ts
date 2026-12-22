@@ -82,7 +82,7 @@ export function worksheetModel(sheet: Worksheet, usedNames = new Set<string>()):
       max: c.number,
     })),
     tables: sheet.getTables().map((table) => table.captureModel(usedNames)),
-    dataValidations: sheet.dataValidations.model,
+    dataValidations: sheet.dataValidations.snapshot(),
     conditionalFormattings: [...sheet.conditionalFormattings],
     sheetProtection: sheet.sheetProtection,
   });

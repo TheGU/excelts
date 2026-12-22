@@ -8,7 +8,7 @@ import { cellModel, decodeCell, type CellModel } from './cell-model.js';
 import { copyNote, type NoteInput, type CellNote } from './note.js';
 import { inheritedStyle, type Axis } from './axis.js';
 import { translateFormula } from './translate.js';
-import type { DataValidation } from './validation.js';
+import type { DataValidation, DataValidationInput } from './validation.js';
 import type { Worksheet } from './worksheet.js';
 import {
   withStyleField,
@@ -102,7 +102,7 @@ export class Cell {
   get dataValidation(): DataValidation | undefined {
     return this.worksheet.dataValidations.find(this.address);
   }
-  set dataValidation(value: DataValidation | undefined) {
+  set dataValidation(value: DataValidationInput | undefined) {
     if (value === undefined) this.worksheet.dataValidations.remove(this.address);
     else this.worksheet.dataValidations.add(this.address, value);
   }
