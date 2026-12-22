@@ -576,6 +576,12 @@ const matrixSheet = matrix.findSheet(point, false);
 const matrixRow = matrix.findSheetRow(matrixSheet, point, false);
 const removedPoint: ExcelTS.MatrixAddress | undefined = matrixRow?.pop();
 const removedNamedRow: (ExcelTS.MatrixAddress | undefined)[] | undefined = matrixSheet?.pop();
+const replacedNamedRow: (ExcelTS.MatrixAddress | undefined)[] | undefined = matrixSheet?.splice(
+  1,
+  1,
+  matrixRow,
+)[0];
+void replacedNamedRow;
 const removedNamedRows: ((ExcelTS.MatrixAddress | undefined)[] | undefined)[] | undefined =
   matrixSheet?.splice(-3);
 const removedPoints: (ExcelTS.MatrixAddress | undefined)[] | undefined = matrixRow?.splice(1, 10);

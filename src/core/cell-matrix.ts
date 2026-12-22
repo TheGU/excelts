@@ -325,42 +325,48 @@ export class CellMatrix {
       this.name,
     );
   }
-  #replaceRow(
+  #replaceRows(
     sheet: Worksheet,
     rows: Map<number, MatrixRow>,
-    row: number,
-    value: MatrixRow | undefined,
+    start: number,
+    values: readonly unknown[],
   ) {
-    checkRow(row);
-    if (value === undefined) {
-      this.#clearRows(sheet, row, row);
-      this.members()?.get(sheet)?.setRow(row, undefined);
-      rows.delete(row);
-      return;
+    // Resolve every input, including getters on sparse rows, before changing
+    // any membership. An input may itself be a view of the affected grid.
+    const changes = [];
+    for (const [index, value] of values.entries()) {
+      const row = start + index;
+      checkRow(row);
+      if (value === undefined) {
+        changes.push({ row, runs: [], length: undefined });
+        continue;
+      }
+      if (!Array.isArray(value)) throw new RangeError('Invalid matrix row');
+      const source = parents.get(value);
+      if (source?.matrix === this && source.sheet === sheet && source.row === row) continue;
+      const length = value.length;
+      if (!Number.isInteger(length) || length < 0 || length > MAX_COLUMNS + 1)
+        throw new RangeError('Invalid matrix row length');
+      const runs: { left: number; right: number }[] = [];
+      for (let col = 0; col < length; col++) {
+        if (!Object.hasOwn(value, col)) continue;
+        const cell = value[col];
+        if (cell === undefined) continue;
+        checkColumn(col);
+        checkAddress(sheet, row, col, cell);
+        const last = runs.at(-1);
+        if (last && last.right === col - 1) last.right = col;
+        else runs.push({ left: col, right: col });
+      }
+      changes.push({ row, runs, length });
     }
-    if (!Array.isArray(value)) throw new RangeError('Invalid matrix row');
-    const source = parents.get(value);
-    if (source?.matrix === this && source.sheet === sheet && source.row === row) return;
-    // Validate and snapshot runs before removing anything. The source may
-    // itself be a live view of the row being replaced.
-    const length = value.length;
-    if (!Number.isInteger(length) || length < 0 || length > MAX_COLUMNS + 1)
-      throw new RangeError('Invalid matrix row length');
-    const runs: { left: number; right: number }[] = [];
-    for (let col = 0; col < length; col++) {
-      if (!Object.hasOwn(value, col)) continue;
-      const cell = value[col];
-      if (cell === undefined) continue;
-      checkColumn(col);
-      checkAddress(sheet, row, col, cell);
-      const last = runs.at(-1);
-      if (last && last.right === col - 1) last.right = col;
-      else runs.push({ left: col, right: col });
+    this.owner.replaceMatrixRows(this.name, sheet, changes);
+    const shape = this.members()?.get(sheet);
+    for (const { row, length } of changes) {
+      shape?.setRow(row, length);
+      if (length === undefined) rows.delete(row);
+      else rows.set(row, this.#rowView(sheet, row));
     }
-    this.owner.replaceMatrixRow(this.name, sheet, row, runs);
-    const replacement = this.#rowView(sheet, row);
-    replacement.length = length;
-    rows.set(row, replacement);
   }
   findSheet(input: SheetLookup, create = false): MatrixSheet | undefined {
     // Only a sheet is needed. Validate any supplied location before creating
@@ -414,7 +420,8 @@ export class CellMatrix {
           shape()?.resize(length);
           for (const row of rows.keys()) if (row >= length) rows.delete(row);
         },
-        write: (row, value) => this.#replaceRow(sheet, rows, row, value),
+        write: (row, value) => this.#replaceRows(sheet, rows, row, [value]),
+        replace: (start, values) => this.#replaceRows(sheet, rows, start, values),
       },
     );
     this.#grids.set(sheet, { grid, rows });

@@ -351,27 +351,28 @@ export class NameRegistry {
       install?.();
     }
   }
-  /** @internal Row replacement is one edit even when clearing the row temporarily empties the name. */
-  replaceMatrixRow(
+  /** @internal Keep name attributes even if an earlier row temporarily empties the name. */
+  replaceMatrixRows(
     name: string,
     sheet: Worksheet,
-    row: number,
-    runs: { left: number; right: number }[],
+    changes: readonly { row: number; runs: { left: number; right: number }[] }[],
   ): void {
     const attributes = this.#definitions.get(name)?.attributes;
-    this.removeEx(
-      {
-        worksheet: sheet,
-        sheetName: sheet.name,
-        top: row,
-        bottom: row,
-        left: 1,
-        right: MAX_COLUMNS,
-      },
-      name,
-    );
-    for (const { left, right } of runs)
-      this.#insert(name, { sheet, range: new Range(row, left, row, right) }, false, attributes);
+    for (const { row, runs } of changes) {
+      this.removeEx(
+        {
+          worksheet: sheet,
+          sheetName: sheet.name,
+          top: row,
+          bottom: row,
+          left: 1,
+          right: MAX_COLUMNS,
+        },
+        name,
+      );
+      for (const { left, right } of runs)
+        this.#insert(name, { sheet, range: new Range(row, left, row, right) }, false, attributes);
+    }
   }
   /** @internal */
   spliceNames(

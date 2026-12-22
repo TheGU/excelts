@@ -498,7 +498,9 @@ with TemporaryDirectory() as directory:
             memberRow.length = 5;
             gridName.addCell('Rules!A6:C9');
             delete view[6];
-            view[7] = [undefined, {sheetName:'Rules',row:7,col:1,address:'A7'}];
+            const replacedRows = view.splice(6,2,[],[undefined,{sheetName:'Rules',row:7,col:1,address:'A7'}]);
+            if (0 in replacedRows || replacedRows[1][3].address !== 'C7')
+              throw new Error('Incorrect removed name row');
             view.length = 8;
             gridName.addCell('Rules!C8');
             const popped = view.pop();

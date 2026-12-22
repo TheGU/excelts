@@ -1491,3 +1491,105 @@ test('tail splice snapshots just the last rows and works with borrowed receivers
   assert.deepEqual(splice.call(array, 1, 1, 5), [2]);
   assert.deepEqual(array, [1, 5, 3]);
 });
+
+function replacementRow(row, col, width = col + 1) {
+  const values = new Array(width);
+  values[col] = { sheetName: 'Data', row, col };
+  return values;
+}
+
+test('replacing grid rows snapshots the removed records and preserves unaffected views', async () => {
+  const book = new Workbook(),
+    sheet = book.addWorksheet('Data');
+  book.addWorksheet('Other');
+  const m = book.definedNames.getMatrix('Coverage');
+  m.template = { tags: [] };
+  for (const item of ['Data!B2', 'Data!D4', 'Data!F4', 'Data!C6', 'Other!A4']) m.addCell(item);
+  book.definedNames.add('Data!D4', 'Keep');
+  const grid = m.sheets.Data;
+  const held = grid[4];
+  held.length = 12;
+  held[6].tags.push('old');
+  const replacement = replacementRow(4, 1, 9);
+  const removed = grid.splice(-3, 2, replacement, replacementRow(5, 2));
+  assert.equal(removed.length, 2);
+  assert.deepEqual(Object.keys(removed), ['0']);
+  assert.equal(removed[0].length, 12);
+  assert.deepEqual(Object.keys(removed[0]), ['4', '6']);
+  assert.deepEqual(removed[0][6].tags, ['old']);
+  assert.equal(held[6], undefined);
+  assert.equal(held[1].address, 'A4');
+  assert.equal(grid[4].length, 9);
+  replacement.length = 0;
+  assert.equal(grid.length, 7);
+  assert.equal(grid[5][2].address, 'B5');
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.deepEqual(
+    copy.definedNames
+      .getMatrix('Coverage')
+      .map((c) => c.sheetName + '!' + c.address)
+      .sort(),
+    ['Data!A4', 'Data!B2', 'Data!B5', 'Data!C6', 'Other!A4'],
+  );
+  assert.equal(copy.definedNames.getMatrix('Keep').findCell('Data!D4').address, 'D4');
+  assert.equal(sheet.rowCount, 0);
+});
+
+test('all replacement rows validate before a grid splice changes any name', () => {
+  const book = new Workbook();
+  book.addWorksheet('Data');
+  const m = book.definedNames.getMatrix('Chosen');
+  m.addCell('Data!B2:C4');
+  const grid = m.sheets.Data;
+  const prior = book.definedNames.model;
+  for (const invalid of [null, {}, replacementRow(4, 1), new Array(16386)]) {
+    assert.throws(() => grid.splice(2, 2, replacementRow(2, 1), invalid), RangeError);
+    assert.deepEqual(book.definedNames.model, prior);
+    assert.equal(grid[2].length, 4);
+  }
+  const row = grid[2];
+  const result = grid.splice(2, 1, row);
+  assert.deepEqual(Object.keys(result[0]), ['2', '3']);
+  delete row[2];
+  assert.equal(result[0][2].address, 'B2');
+});
+
+test('a replacement spanning the final old entry preserves name flags and reads each input once', () => {
+  const book = new Workbook();
+  book.addWorksheet('Data');
+  book.definedNames.model = [
+    { name: 'Chosen', ranges: ['Data!$A$2'], hidden: true, comment: 'keep' },
+  ];
+  const grid = book.definedNames.getMatrix('Chosen').sheets.Data;
+  grid.length = 4;
+  const next = [];
+  let reads = 0;
+  Object.defineProperty(next, 2, {
+    get() {
+      reads++;
+      return { sheetName: 'Data', row: 3, col: 2 };
+    },
+  });
+  const removed = grid.splice(2, 100, [], next);
+  assert.equal(reads, 1);
+  assert.equal(removed[0][1].address, 'A2');
+  assert.equal(1 in removed, false);
+  assert.equal(grid[2].length, 0);
+  assert.deepEqual(book.definedNames.model, [
+    { name: 'Chosen', ranges: ['Data!$B$3'], hidden: true, comment: 'keep' },
+  ]);
+});
+
+test('grid replacement near the last row retains sparse coverage and works when borrowed', () => {
+  const book = new Workbook();
+  book.addWorksheet('Data');
+  const m = book.definedNames.getMatrix('Chosen');
+  m.addCell('Data!A1:A1048576');
+  const grid = m.sheets.Data;
+  const splice = grid.splice;
+  const last = splice.call(grid, 1048576, 1, replacementRow(1048576, 3));
+  assert.equal(last[0][1].address, 'A1048576');
+  assert.equal(grid[1048576][3].address, 'C1048576');
+  assert.equal(grid[1048575][1].address, 'A1048575');
+  assert.equal(grid.length, 1048577);
+});
