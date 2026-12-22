@@ -179,19 +179,20 @@ function checkedRow(row: readonly CellValue[], width: number): StoredCellValue[]
     throw new RangeError('Table row does not match the column count');
   return Array.from(row, (v) => snapshotValue(v ?? null));
 }
+function checkedFilterButton(value: boolean | undefined): boolean | undefined {
+  if (value !== undefined && typeof value !== 'boolean')
+    throw new RangeError('Invalid table column');
+  return value;
+}
 function checkedColumn(
   column: TableColumnProperties,
   index: number,
   name: string,
 ): TableColumnProperties {
-  const { filterButton, totalsRowFunction: operation, totalsRowLabel } = column;
+  const { totalsRowFunction: operation, totalsRowLabel } = column;
+  const filterButton = checkedFilterButton(column.filterButton);
   checkText(column.name);
-  if (
-    !column.name.trim() ||
-    column.name.length > 255 ||
-    (filterButton !== undefined && typeof filterButton !== 'boolean')
-  )
-    throw new RangeError('Invalid table column');
+  if (!column.name.trim() || column.name.length > 255) throw new RangeError('Invalid table column');
   const result: TableColumnProperties = { name: column.name };
   if (filterButton !== undefined) result.filterButton = filterButton;
   if (totalsRowLabel !== undefined) {
@@ -246,6 +247,8 @@ function draft(options: TableProperties): TableModel {
   };
 }
 interface Layout {
+  // Retain field identities separately from the validated column snapshots.
+  fields: readonly TableColumnProperties[];
   patches: (StylePatch | undefined)[];
   metadata: TableMetadata;
   range: Range;
@@ -273,7 +276,7 @@ function sameData(a: unknown, b: unknown): boolean {
   );
 }
 
-// The table theme and stripe flags live in the table part. They do not
+// Filter buttons, the theme and stripe flags live in the table part. They do not
 // change cell contents or the per-column style patches applied to the grid.
 function sameGrid(previous: Layout, next: Layout): boolean {
   const { columns: before, style: _previousStyle, ...oldSettings } = previous.metadata;
@@ -284,7 +287,10 @@ function sameGrid(previous: Layout, next: Layout): boolean {
     columns.every((column, i) => {
       const patch = next.patches[i];
       if (patch ? !patch.matches(previous.patches[i]) : previous.patches[i]) return false;
-      return columnKeys.every((key) => key === 'style' || sameData(column[key], before[i]![key]));
+      return columnKeys.every(
+        (key) =>
+          key === 'style' || key === 'filterButton' || sameData(column[key], before[i]![key]),
+      );
     }) &&
     sameData(previous.rows, next.rows)
   );
@@ -471,7 +477,19 @@ export class Table {
   }
   /** @internal Appearance is live even while layout changes await commit. */
   captureMetadata(): TableMetadata {
-    return { ...this.metadata, style: checkedStyle(this.style) };
+    const { fields, metadata } = this.#layout!;
+    // An uncommitted splice can change indexes. Only fields still present
+    // in the draft can update their corresponding committed filter button.
+    const live = new Set(this.columns);
+    const columns = metadata.columns.map((column, index) => {
+      const field = fields[index]!;
+      if (!live.has(field)) return column;
+      const filterButton = checkedFilterButton(field.filterButton);
+      if (filterButton === column.filterButton) return column;
+      const { filterButton: _previous, ...rest } = column;
+      return filterButton === undefined ? rest : { ...rest, filterButton };
+    });
+    return { ...metadata, columns, style: checkedStyle(this.style) };
   }
   /** @internal The worksheet clones the committed rows with the rest of its model. */
   captureModel(): TableProperties {
@@ -504,7 +522,8 @@ export class Table {
     this.#sheet.checkTable(this, name, displayName, range, importing);
     const keys = new Set<string>();
     const patches: Layout['patches'] = [];
-    const columns = Array.from(this.columns, (c, i) => {
+    const fields = Array.from(this.columns);
+    const columns = fields.map((c, i) => {
       const column: ColumnInput = checkedColumn(c, i, name);
       const style = c.style;
       const patch = style && new StylePatch(style);
@@ -520,6 +539,7 @@ export class Table {
       range,
       rows,
       patches,
+      fields,
       metadata: {
         name,
         displayName,

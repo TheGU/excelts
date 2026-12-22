@@ -919,3 +919,83 @@ test('non-extensible table styles get an editable copy and replacements detach o
     assert.equal(copy.getTable('Sales').showRowStripes, false);
   }
 });
+
+test('filter-only commits preserve manual values, formulas and cell styles', async () => {
+  const book = new Workbook();
+  const options = sales();
+  options.columns[1].style = { font: { bold: true } };
+  book.addWorksheet().addTable(options);
+  for (const source of [book, await new Workbook().xlsx.load(await book.xlsx.writeBuffer())]) {
+    const sheet = source.getWorksheet();
+    const table = sheet.getTable('Sales');
+    const qty = table.getColumn(1);
+    sheet.getCell('B2').value = 'Changed';
+    const cell = sheet.getCell('C3');
+    cell.value = 42;
+    const font = { italic: true };
+    cell.font = font;
+    sheet.getCell('C5').value = { formula: 'C3*2', result: 84 };
+    for (const flag of [false, true, undefined]) {
+      qty.filterButton = flag;
+      table.commit();
+      assert.equal(cell.value, 42);
+      assert.equal(cell.font, font);
+      assert.equal(sheet.getCell('B2').value, 'Changed');
+      assert.deepEqual(sheet.getCell('C5').value, { formula: 'C3*2', result: 84 });
+      assert.equal(table.metadata.columns[1].filterButton, flag);
+    }
+    table.cacheState();
+    qty.filterButton = true;
+    table.commit();
+    assert.equal(cell.value, 4);
+    // XLSX stores the applied font on cells, without a reusable column style.
+    if (source === book) assert.equal(cell.font.bold, true);
+    else assert.equal(cell.font, font);
+  }
+});
+
+test('live filter buttons follow committed fields through pending inserts and removals', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  const table = sheet.addTable(sales());
+  const qty = table.getColumn(1);
+  const tax = table.getColumn(2);
+  table.addColumn({ name: 'New', filterButton: true }, [7, 9], 0);
+  qty.filterButton = false;
+  tax.filterButton = true;
+  const snapshot = () => book.model.worksheets[0].tables[0].columns;
+  const flags = (columns) => columns.map((column) => column.filterButton);
+  const before = snapshot();
+  assert.deepEqual(flags(before), [undefined, false, true]);
+  table.removeColumns(2);
+  qty.filterButton = 'stale';
+  assert.deepEqual(flags(snapshot()), [undefined, true, true]);
+  assert.deepEqual(flags(before), [undefined, false, true]);
+  const loaded = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  const saved = loaded.getWorksheet().getTable('Sales');
+  assert.deepEqual(
+    saved.columns.map((c) => c.name),
+    ['Item', 'Qty', 'Tax'],
+  );
+  assert.deepEqual(flags(saved.columns), [false, true, true]);
+  table.commit();
+  assert.deepEqual(flags(snapshot()), [true, undefined, true]);
+  assert.equal(sheet.getCell('B3').value, 7);
+});
+
+test('invalid live filter buttons fail capture and commit without changing the grid', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  const table = sheet.addTable(sales());
+  const qty = table.getColumn(1);
+  sheet.getCell('C3').value = 42;
+  qty.filterButton = 'no';
+  assert.throws(() => book.model, /Invalid table column/);
+  await assert.rejects(book.xlsx.writeBuffer(), /Invalid table column/);
+  assert.throws(() => table.commit(), /Invalid table column/);
+  assert.equal(table.metadata.columns[1].filterButton, true);
+  qty.filterButton = false;
+  table.commit();
+  assert.equal(sheet.getCell('C3').value, 42);
+  assert.equal(table.metadata.columns[1].filterButton, false);
+});

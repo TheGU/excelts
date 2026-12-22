@@ -411,7 +411,9 @@ with TemporaryDirectory() as directory:
             tabular.getCell('H3').value={formula:'H2*2',result:84};
             stock.showFirstColumn=true;
             stock.showLastColumn=true;
+            stock.getColumn(1).filterButton=true;
             stock.commit();
+            stock.getColumn(0).filterButton=true;
             stockStyle.showColumnStripes=true;
             stock.showRowStripes=true;
             stockStyle.theme='TableStyleLight3';
@@ -943,6 +945,8 @@ with TemporaryDirectory() as directory:
         assert summary.cell(5, i).value == f"=SUBTOTAL({code},Stats[{columns[i - 1].name}])"
     tabular = windows["Table examples"]
     assert tabular["H2"].value == 42 and tabular["H3"].value == "=H2*2"
+    filters = tabular.tables["Stock"].autoFilter.filterColumn
+    assert [(col.colId, col.hiddenButton) for col in filters] == [(0, False), (1, False)]
     appearance = tabular.tables["Stock"].tableStyleInfo
     assert appearance.name == "TableStyleLight3" and appearance.showFirstColumn and appearance.showLastColumn
     assert appearance.showRowStripes and appearance.showColumnStripes
