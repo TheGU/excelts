@@ -66,6 +66,24 @@ function checkAddress(sheet: Worksheet, row: number, col: number, value: MatrixA
     throw new RangeError('Mismatched matrix address');
 }
 
+function rowContents(sheet: Worksheet, row: number, value: MatrixRow) {
+  const length = value.length;
+  if (!Number.isInteger(length) || length < 0 || length > MAX_COLUMNS + 1)
+    throw new RangeError('Invalid matrix row length');
+  const runs: { left: number; right: number }[] = [];
+  for (let col = 0; col < length; col++) {
+    if (!Object.hasOwn(value, col)) continue;
+    const cell = value[col];
+    if (cell === undefined) continue;
+    checkColumn(col);
+    checkAddress(sheet, row, col, cell);
+    const last = runs.at(-1);
+    if (last && last.right === col - 1) last.right = col;
+    else runs.push({ left: col, right: col });
+  }
+  return { length, runs };
+}
+
 // Object key order puts numeric sheet names before ordinary names.
 export function orderedSheets(
   members: ReadonlyMap<Worksheet, MatrixShape> | undefined,
@@ -314,6 +332,17 @@ export class CellMatrix {
             );
           this.members()?.get(sheet)?.setRow(row, length);
         },
+        fill: (left, right, value) => {
+          if (value === undefined) {
+            this.owner.removeEx(
+              { worksheet: sheet, sheetName: sheet.name, top: row, bottom: row, left, right },
+              this.name,
+            );
+          } else {
+            if (left !== right) throw new RangeError('Mismatched matrix address');
+            this.#edit(sheet, row, left, value);
+          }
+        },
         write: (col, value) => this.#edit(sheet, row, col, value),
         splice: (start, remove, values) => {
           const width = extent() + values.length - remove;
@@ -368,21 +397,7 @@ export class CellMatrix {
       const source = parents.get(value);
       if (!shift && source?.matrix === this && source.sheet === sheet && source.row === row)
         continue;
-      const length = value.length;
-      if (!Number.isInteger(length) || length < 0 || length > MAX_COLUMNS + 1)
-        throw new RangeError('Invalid matrix row length');
-      const runs: { left: number; right: number }[] = [];
-      for (let col = 0; col < length; col++) {
-        if (!Object.hasOwn(value, col)) continue;
-        const cell = value[col];
-        if (cell === undefined) continue;
-        checkColumn(col);
-        checkAddress(sheet, row, col, cell);
-        const last = runs.at(-1);
-        if (last && last.right === col - 1) last.right = col;
-        else runs.push({ left: col, right: col });
-      }
-      changes.push({ row, runs, length });
+      changes.push({ row, ...rowContents(sheet, row, value) });
     }
     this.owner.replaceMatrixRows(
       this.name,
@@ -450,6 +465,24 @@ export class CellMatrix {
             this.#clearRows(sheet, Math.max(1, length), MAX_ROWS);
           shape()?.resize(length);
           for (const row of rows.keys()) if (row >= length) rows.delete(row);
+        },
+        fill: (top, bottom, value) => {
+          if (value !== undefined && top === bottom) {
+            this.#replaceRows(sheet, rows, top, [value]);
+            return;
+          }
+          // A row with points cannot match two different row numbers.
+          // A blank row of any valid width can be repeated as one band.
+          let width: number | undefined;
+          if (value !== undefined) {
+            if (!Array.isArray(value)) throw new RangeError('Invalid matrix row');
+            const { length, runs } = rowContents(sheet, top, value);
+            if (runs.length) throw new RangeError('Mismatched matrix address');
+            width = length;
+          }
+          this.#clearRows(sheet, top, bottom);
+          shape()?.fillRows(top, bottom, width);
+          for (const row of rows.keys()) if (top <= row && row <= bottom) rows.delete(row);
         },
         write: (row, value) => this.#replaceRows(sheet, rows, row, [value]),
         splice: (start, remove, values) => this.#replaceRows(sheet, rows, start, values, remove),

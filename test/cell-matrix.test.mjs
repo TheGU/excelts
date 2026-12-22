@@ -1959,3 +1959,158 @@ test('an append reads each supplied address field once before installing it', ()
   assert.equal(grid[1][1].address, 'A1');
   assert.deepEqual(seen, ['sheetName', 'row', 'col', 'address', '$col$row']);
 });
+
+test('fill clears named intervals without shifting addresses or losing surviving name flags', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Data');
+  book.addWorksheet('Other');
+  book.definedNames.model = [
+    { name: 'Chosen', ranges: ['Data!$B$2:$F$4', 'Other!$B$2'], hidden: true, comment: 'keep' },
+  ];
+  const matrix = book.definedNames.getMatrix('Chosen');
+  const grid = matrix.sheets.Data;
+  const row = matrix.findSheetRow(grid, { row: 2 });
+  const fill = grid.fill;
+  assert.equal(fill.call(row, undefined, -4.5, -1), row);
+  assert.deepEqual(Object.keys(row), ['2', '6']);
+  assert.equal(row.fill(undefined), row);
+  assert.equal(row.length, 7);
+  assert.deepEqual(Object.keys(row), []);
+  assert.equal(grid[2], row);
+  assert.equal(grid.fill(undefined, -2), grid);
+  assert.equal(grid.length, 5);
+  assert.deepEqual(Object.keys(grid), ['2']);
+  assert.equal(grid.fill(undefined), grid);
+  assert.equal(row.length, 0);
+  assert.deepEqual(Object.keys(grid), []);
+  assert.equal(grid.length, 5);
+  assert.equal(sheet.rowCount, 0);
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.deepEqual(copy.definedNames.model, [
+    { name: 'Chosen', ranges: ['Other!$B$2'], hidden: true, comment: 'keep' },
+  ]);
+  matrix.sheets.Other.fill(undefined);
+  assert.deepEqual(book.definedNames.model, []);
+  matrix.getCell('Data!A2');
+  assert.equal(row[1].address, 'A2');
+  assert.equal(book.definedNames.model[0].comment, undefined);
+});
+
+test('fill clears cached and lazy template points at the worksheet limits', () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Data');
+  const matrix = book.definedNames.getMatrix('Tall');
+  matrix.template = { version: 1 };
+  book.definedNames.add('Data!A1:XFD1048576', 'Tall');
+  const grid = matrix.sheets.Data;
+  const first = grid[1][1];
+  const last = grid[1048576];
+  last[16384].version = 3;
+  grid.fill(undefined, 2, -1);
+  assert.equal(grid[1][1], first);
+  assert.equal(grid[500000], undefined);
+  assert.equal(last[16384].version, 3);
+  last.fill(undefined, -1, Infinity);
+  assert.equal(last.length, 16385);
+  assert.equal(last[16384], undefined);
+  assert.equal(last[16383].version, 1);
+  matrix.template.version = 2;
+  assert.equal(matrix.getCell('Data!XFD1048576').version, 2);
+  assert.equal(matrix.getCell('Data!A500000').version, 2);
+  grid.fill(undefined, -Infinity);
+  assert.equal(grid.length, 1048577);
+  assert.deepEqual(Object.keys(grid), []);
+  assert.equal(sheet.rowCount, 0);
+});
+
+test('fill validates occupied destinations before writing and can repeat sparse empty rows', () => {
+  const book = new Workbook();
+  book.addWorksheet('Data');
+  const matrix = book.definedNames.getMatrix('Area');
+  matrix.addCell('Data!B2:D5');
+  const grid = matrix.sheets.Data;
+  const row = grid[2];
+  const before = book.definedNames.model;
+  const point = { sheetName: 'Data', row: 2, col: 1 };
+  assert.throws(() => row.fill(point, 1, 3), RangeError);
+  assert.throws(() => grid.fill(replacementRow(2, 1), 2, 4), RangeError);
+  assert.throws(() => grid.fill(new Array(16386), 2), RangeError);
+  assert.throws(() => grid.fill([], 0, 2), RangeError);
+  assert.equal(grid.fill(null, NaN, 0), grid);
+  assert.equal(grid.fill(null, Infinity), grid);
+  assert.equal(grid.fill(null, 3, 1), grid);
+  assert.throws(() => grid.fill(undefined, 1n), TypeError);
+  assert.deepEqual(book.definedNames.model, before);
+  assert.equal(row.fill(point, 1, 2), row);
+  assert.equal(row[1].address, 'A2');
+  grid.fill(replacementRow(3, 4), 3, 4);
+  assert.deepEqual(Object.keys(grid[3]), ['4']);
+  const sparse = new Array(12);
+  grid.fill(sparse, 2, 5);
+  sparse.length = 0;
+  assert.equal(row.length, 12);
+  assert.equal(grid[4].length, 12);
+  assert.deepEqual(
+    matrix.map((c) => c.address),
+    ['B5', 'C5', 'D5'],
+  );
+  grid[3][1] = { sheetName: 'Data', row: 3, col: 1 };
+  assert.equal(row[1], undefined);
+  const plain = [1, 2, 3];
+  assert.equal(grid.fill.call(plain, 'x', -2), plain);
+  assert.deepEqual(plain, [1, 'x', 'x']);
+});
+
+test('fill resolves bounds once against the original length and checks sheet identity', () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Data');
+  const matrix = book.definedNames.getMatrix('Area');
+  matrix.addCell('Data!B2:F6');
+  const grid = matrix.sheets.Data;
+  const row = grid[2];
+  const order = [];
+  row.fill(
+    undefined,
+    {
+      valueOf() {
+        order.push('start');
+        row.length = 3;
+        return 2;
+      },
+    },
+    {
+      valueOf() {
+        order.push('end');
+        return -1;
+      },
+    },
+  );
+  assert.deepEqual(order, ['start', 'end']);
+  assert.equal(row.length, 6);
+  assert.deepEqual(Object.keys(row), []);
+  grid.fill(
+    [],
+    {
+      valueOf() {
+        grid.length = 2;
+        return 3;
+      },
+    },
+    -1,
+  );
+  assert.equal(grid.length, 6);
+  assert.deepEqual(Object.keys(grid), ['3', '4', '5']);
+  assert.throws(
+    () =>
+      grid.fill(undefined, {
+        valueOf() {
+          book.removeWorksheet(sheet.id);
+          book.addWorksheet('Data');
+          matrix.addCell('Data!C4');
+          return 1;
+        },
+      }),
+    RangeError,
+  );
+  assert.equal(matrix.findCell('Data!C4').address, 'C4');
+});

@@ -621,6 +621,11 @@ const matrixRow = matrix.findSheetRow(matrixSheet, point, false);
 const appendedRows: number | undefined = matrixSheet?.push(undefined, matrixRow, []);
 const appendedPoints: number | undefined = matrixRow?.push(undefined, targetCell);
 void [appendedRows, appendedPoints];
+const clearedGrid: typeof matrixSheet = matrixSheet?.fill(undefined, 1, -1);
+const clearedRow: typeof matrixRow = matrixRow?.fill(undefined);
+void [clearedGrid, clearedRow];
+// @ts-expect-error A named row accepts matching addresses or undefined.
+matrixRow?.fill(1);
 // @ts-expect-error A named grid appends rows, not individual points.
 matrixSheet?.push(targetCell);
 const removedPoint: ExcelTS.MatrixAddress | undefined = matrixRow?.pop();

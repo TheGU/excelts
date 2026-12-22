@@ -76,7 +76,11 @@ export class MatrixShape {
 
   setRow(row: number, width: number | undefined) {
     if (width !== undefined) this.length = Math.max(this.length, row + 1);
-    this.#write(row, row, width);
+    this.fillRows(row, row, width);
+  }
+
+  fillRows(top: number, bottom: number, width: number | undefined) {
+    this.#write(top, bottom, width);
   }
 
   resize(length: number) {

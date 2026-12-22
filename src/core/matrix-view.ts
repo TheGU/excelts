@@ -4,6 +4,7 @@ import { MAX_ROWS } from './address.js';
 // resolve entries lazily and delegate edits to the named range registry.
 interface Edits<T> {
   indices(): Iterable<number>;
+  fill(first: number, last: number, value: T | undefined): void;
   snapshot?(index: number): T | undefined;
   splice(start: number, remove: number, values: readonly (T | undefined)[]): void;
   resize(length: number): void;
@@ -12,9 +13,32 @@ interface Edits<T> {
 
 interface ViewOperations {
   snapshot(index: number): unknown;
+  fill: Edits<unknown>['fill'];
   splice: Edits<unknown>['splice'];
 }
 const views = new WeakMap<object, ViewOperations>();
+
+function offsetWithin(length: number, index: number) {
+  const offset = Math.trunc(index) || 0;
+  return offset < 0 ? Math.max(length + offset, 0) : Math.min(offset, length);
+}
+
+// Capture the bounds once, then edit the entire interval. Clearing index
+// zero leaves the reserved hole untouched, even on a full grid clear.
+function fill(this: unknown[], value: unknown, start = 0, end?: number) {
+  const view = views.get(this);
+  if (!view) return Reflect.apply(Array.prototype.fill, this, arguments);
+  const length = this.length;
+  const first = offsetWithin(length, start);
+  const limit = end === undefined ? length : offsetWithin(length, end);
+  if (limit <= first) return this;
+  if (!first && value !== undefined) throw new RangeError('Matrix indices start at one');
+  if (limit > 1) view.fill(Math.max(first, 1), limit - 1, value);
+  // A bound or input getter may have shortened the receiver. As with an
+  // indexed write, extend it through the last destination in that case.
+  if (limit > this.length) this.length = limit;
+  return this;
+}
 
 // Native push writes each index immediately. Stage all entries through the
 // same validated edit as splice, including when a later getter can throw.
@@ -52,8 +76,7 @@ function splice(this: unknown[], start?: number, deleteCount?: number, ...items:
   if (!view) return Reflect.apply(Array.prototype.splice, this, arguments);
   if (!arguments.length) return [];
   const length = this.length;
-  const offset = Math.trunc(start ?? 0) || 0;
-  const first = offset < 0 ? Math.max(length + offset, 0) : Math.min(offset, length);
+  const first = offsetWithin(length, start ?? 0);
   const remaining = length - first;
   const requested = arguments.length === 1 ? remaining : Math.trunc(deleteCount ?? 0) || 0;
   const count = Math.min(remaining, Math.max(0, requested));
@@ -86,6 +109,7 @@ export function matrixView<T>(
   }
   const handler: ProxyHandler<(T | undefined)[]> = {
     get(array, key, receiver) {
+      if (key === 'fill' && !Object.hasOwn(array, key)) return fill;
       if (key === 'push' && !Object.hasOwn(array, key)) return push;
       if (key === 'pop' && !Object.hasOwn(array, key)) return pop;
       if (key === 'splice' && !Object.hasOwn(array, key)) return splice;
@@ -133,7 +157,7 @@ export function matrixView<T>(
     return true;
   };
   const view = new Proxy<(T | undefined)[]>([], handler);
-  views.set(view, { snapshot: edits.snapshot ?? lookup, splice: edits.splice });
+  views.set(view, { snapshot: edits.snapshot ?? lookup, fill: edits.fill, splice: edits.splice });
   return view;
 }
 
