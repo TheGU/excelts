@@ -271,6 +271,18 @@ const copiedLinks=(await new Workbook().xlsx.load(await duplicates.workbook.xlsx
 assert.equal(copiedLinks.getCell('E11').value,null);
 assert.equal(copiedLinks.getCell('E12').value,'copy');
 assert.equal(copiedLinks.getCell('E13').value,'title');
+const sharedTail=duplicates.workbook.addWorksheet('Shared tail');
+sharedTail.fillFormula('C3:E4','A1+1',[2,3,4,5,6,7]);
+sharedTail.getCell('G3').value={formula:'E1+1',result:10};
+sharedTail.getCell('I4').value={sharedFormula:'G3',result:13};
+sharedTail.duplicateRow(4,2,false);
+assert.equal(sharedTail.getCell('C3').value.ref,'C3:E6');
+assert.equal(sharedTail.getCell('G3').value.ref,undefined);
+const savedTail=(await new Workbook().xlsx.load(await duplicates.workbook.xlsx.writeBuffer())).getWorksheet('Shared tail');
+assert.equal(savedTail.getCell('G3').value.ref,'G3:I6');
+assert.equal(savedTail.getCell('D6').formula,'B4+1');
+assert.equal(savedTail.getCell('I6').value.sharedFormula,'G3');
+assert.equal(savedTail.getCell('I6').result,13);
 const directSheet=duplicates.workbook.addWorksheet('Direct groups');
 directSheet.getCell('B2').value='title';
 for(const address of ['C2','B3','C3']) directSheet.getCell(address).merge(directSheet.getCell('B2'));

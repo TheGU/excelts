@@ -656,6 +656,13 @@ with TemporaryDirectory() as directory:
             linkedCopies.getCell('G3').merge(linkedCopies.getCell('C2'),true);
             linkedCopies.getCell('A4').value = 'after';
             linkedCopies.duplicateRow(3,2,true);
+            const sharedTail = mergeBook.addWorksheet('Shared tail');
+            sharedTail.fillFormula('C3:E4','A1+$B$2',[1,2,3,0,false,6]);
+            sharedTail.getCell('G3').value = {formula:'E1+1',result:10};
+            sharedTail.getCell('I4').value = {sharedFormula:'G3',result:13};
+            sharedTail.getCell('E4').font = {bold:true};
+            sharedTail.getCell('A5').value = 'after';
+            sharedTail.duplicateRow(4,2,true);
             const groupedCopies = mergeBook.addWorksheet('Copied formulas');
             groupedCopies.fillFormula('C3:E3','A1+1',[2,3,4]);
             groupedCopies.fillFormula('G3:I3','A1:C1*2',[2,4,6],'array');
@@ -1551,6 +1558,15 @@ with TemporaryDirectory() as directory:
         assert linked_copies[f'E{n}'].value == expected and linked_copies[f'E{n}'].font.bold
         assert linked_copies[f'G{n}'].value == expected and linked_copies[f'G{n}'].font.italic
         assert not linked_copies[f'G{n}'].font.bold
+    tail = copies['Shared tail']
+    assert tail['A7'].value == 'after'
+    for n in (4,5,6):
+        assert [tail[f'{c}{n}'].value for c in 'CDE'] == [f'={c}{n-2}+$B$2' for c in 'ABC']
+        assert tail[f'E{n}'].font.bold
+        assert tail[f'I{n}'].value == f'=G{n-2}+1' and tail[f'G{n}'].value is None
+        cached = cached_groups['Shared tail']
+        assert cached[f'C{n}'].value == 0 and cached[f'D{n}'].value is False
+        assert cached[f'E{n}'].value == 6 and cached[f'I{n}'].value == 13
     grouped_copies = copies['Copied formulas']
     assert grouped_copies['A6'].value == 'after'
     for n in (3,4,5):

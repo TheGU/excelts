@@ -21,6 +21,7 @@ import {
   type Protection,
 } from './style.js';
 import { columnLabel } from './address.js';
+import type { Range } from './range.js';
 
 import { ValueType, FormulaType } from './enums.js';
 import {
@@ -410,6 +411,22 @@ export class Cell {
   /** @internal Validate and capture live records before serializing a model or row. */
   get valueSnapshot(): StoredCellValue {
     return captureCellValue(this.master.#value);
+  }
+  /** @internal Stage a range change without detaching the live cached result. */
+  prepareSharedExtension(range: Range): () => void {
+    const value = this.#value;
+    if (
+      !value ||
+      typeof value !== 'object' ||
+      !('shareType' in value) ||
+      value.shareType !== 'shared'
+    )
+      throw new Error('Expected a declared shared formula master');
+    void this.valueSnapshot;
+    const next = Object.freeze({ ...value, ref: range.range });
+    return () => {
+      this.#value = next;
+    };
   }
   /** @internal A public read and re-assignment would detach live rich text
    * and error objects. Return a way to restore the exact previous value. */

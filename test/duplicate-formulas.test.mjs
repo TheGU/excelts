@@ -76,9 +76,9 @@ test('copies of manually linked sparse cells refer to the new ordinary master', 
   assert.equal(copy.getWorksheet().getCell('H3').value.sharedFormula, 'B3');
 });
 
-test('malformed or cross-row formula links cannot be copied over existing cells', () => {
+test('malformed formula links cannot be copied over existing cells', () => {
   for (const value of [
-    { sharedFormula: 'A1' },
+    { sharedFormula: 'B1' },
     { sharedFormula: 'A2' },
     { sharedFormula: 'F2' },
     { sharedFormula: 'E2' },

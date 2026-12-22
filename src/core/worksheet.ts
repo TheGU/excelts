@@ -978,14 +978,25 @@ export class Worksheet {
     // Reuse one sparse row for plain values. Only the grouped records need
     // different coordinates in each copy, before the staged rows go live.
     const grouped = new Map<number, CellValue>();
+    const extensions = new Map<Cell, () => void>();
     values.forEach((value, col) => {
       if (!value || typeof value !== 'object') return;
       if ('sharedFormula' in value) {
         const cell = source.findCell(col);
         if (!cell || cell.master !== cell) throw new Error('Invalid shared formula follower');
         const { origin, ref } = this.checkedFormulaMaster(cell, value.sharedFormula);
-        if (origin.row !== rowNum || (ref && !Range.parse(ref).containsEx(cell)))
-          throw new Error('Cannot duplicate a row containing partially grouped cells');
+        if (ref) {
+          const range = Range.parse(ref);
+          if (range.tl !== origin.address || range.bottom !== rowNum || !range.containsEx(cell))
+            throw new Error('Cannot duplicate a row containing partially grouped cells');
+          if (origin.row < rowNum && !extensions.has(origin)) {
+            const expanded = new Range(range.top, range.left, rowNum + count, range.right);
+            extensions.set(origin, origin.prepareSharedExtension(expanded));
+          }
+        }
+        // Followers of an earlier row stay linked to that master. The document
+        // writer already infers the bounds of undeclared groups from their links.
+        if (origin.row < rowNum) return;
       } else if ('formula' in value && value.ref) {
         const range = Range.parse(value.ref);
         if (range.top !== rowNum || range.left !== col || range.bottom !== rowNum)
@@ -1006,6 +1017,9 @@ export class Worksheet {
         copyStyles(target);
       },
     );
+    // All table, merge, style and name checks have succeeded. These assignments
+    // cannot fail and the masters are above the edited rows.
+    for (const apply of extensions.values()) apply();
   }
 
   #formatSource(number: number): Row | undefined {
