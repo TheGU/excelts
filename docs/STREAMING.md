@@ -142,3 +142,5 @@ JS
 ## Acceptance
 
 Test sparse and interleaved sheets, commits, lifetime errors, abort, compressed and stored output, file and stream targets, slow and failed sinks, optional styles and shared strings, notes, links and formulas. Include ExcelJS and openpyxl readback, declarations, packed Node 22/24/26 and browser isolation. Publish measured resource use with commands and environment. Keep remaining gaps in FEATURES.md and the handoff.
+
+The [built-in format comparison](../test/compare-builtin-formats.mjs) also exercises a workbook with a shared string in B1 and format 0 in A1. With workbook relationships and shared strings before the sheet and styles after it, the ExcelJS 4.4.0 streaming reader on Node 26 returned undefined for A1's format. Both document readers and the ExcelTS stream retained it. The comparison now puts metadata first for the reference stream only, keeps the original bytes for all other transfers and separately checks the late styles part on ExcelTS.

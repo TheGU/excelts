@@ -1,3 +1,4 @@
+import { sortStateXml } from './sort.js';
 import type { Worksheet } from '../core/worksheet.js';
 import {
   filterRange,
@@ -11,14 +12,8 @@ import {
   type FilterColumn,
 } from '../core/filter.js';
 import { invalid } from './reader/budget.js';
-import { child, type XmlNode } from './reader/node.js';
+import { readFlag, child, type XmlNode } from './reader/node.js';
 import { decodeText, escapeAttribute } from './xml.js';
-
-function flag(value: string): boolean {
-  if (value === '1' || value === 'true') return true;
-  if (value === '0' || value === 'false') return false;
-  return invalid();
-}
 
 function dateField(value: string): number {
   if (!/^\d+$/.test(value)) invalid();
@@ -39,7 +34,7 @@ function readDateGroup({ attrs }: XmlNode): DateGroup {
 function readList(filters: XmlNode): FilterValues {
   const result: FilterValues = { values: [] };
   const { blank, calendarType } = filters.attrs;
-  if (blank !== undefined) result.blank = flag(blank);
+  if (blank !== undefined) result.blank = readFlag(blank);
   if (calendarType !== undefined) result.calendarType = filterCalendar(calendarType);
   for (const item of filters.children) {
     if (item.uri !== filters.uri || item.children.length || item.text.trim())
@@ -56,8 +51,8 @@ export function readFilterColumn(node: XmlNode, uri: string): FilterColumn {
   const { colId, hiddenButton, showButton } = node.attrs;
   if (!colId || !/^\d+$/.test(colId)) invalid();
   const column: FilterColumn = { colId: Number(colId) };
-  if (hiddenButton !== undefined) column.hiddenButton = flag(hiddenButton);
-  if (showButton !== undefined) column.showButton = flag(showButton);
+  if (hiddenButton !== undefined) column.hiddenButton = readFlag(hiddenButton);
+  if (showButton !== undefined) column.showButton = readFlag(showButton);
   if (!node.children.length) return column;
   if (node.children.length !== 1) invalid('UNSUPPORTED');
   const custom = child(node, 'customFilters');
@@ -76,7 +71,7 @@ export function readFilterColumn(node: XmlNode, uri: string): FilterColumn {
       return operator === undefined ? { value } : { operator: filterOperator(operator), value };
     });
     column.customFilters = { rules };
-    if (custom.attrs.and !== undefined) column.customFilters.and = flag(custom.attrs.and);
+    if (custom.attrs.and !== undefined) column.customFilters.and = readFlag(custom.attrs.and);
     return column;
   }
   const filters = child(node, 'filters');
@@ -128,10 +123,10 @@ export function captureFilter(sheet: Worksheet) {
   const { autoFilter } = sheet;
   if (!autoFilter) return { filterXml: '', filterMode: undefined };
   const ref = filterRange(autoFilter);
-  const { columns, filterMode } = filterCriteria(sheet) ?? {};
+  const { columns, filterMode, sortState } = filterCriteria(sheet) ?? {};
   const start = `<autoFilter ref="${ref}"`;
-  const filterXml = columns?.length
-    ? `${start}>${columns.map(filterColumnXml).join('')}</autoFilter>`
-    : start + '/>';
+  const contents =
+    (columns?.map(filterColumnXml).join('') ?? '') + (sortState ? sortStateXml(sortState) : '');
+  const filterXml = contents ? `${start}>${contents}</autoFilter>` : start + '/>';
   return { filterXml, filterMode };
 }

@@ -810,6 +810,8 @@
     );
     const filteredSheet = filteredCopy.getWorksheet();
     const list = filteredSheet.model.autoFilterCriteria.columns[0].filters;
+    const primaryKey = filteredSheet.model.autoFilterCriteria.sortState.conditions[0];
+    if (primaryKey.ref !== 'B2:B3' || !primaryKey.descending) throw new Error('Worksheet sort key');
     if (
       filteredSheet.autoFilter !== 'A1:B3' ||
       !filteredSheet.getRow(3).hidden ||

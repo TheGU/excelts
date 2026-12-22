@@ -34,7 +34,7 @@ const filtered = new ExcelTS.Workbook();
 const data = filtered.addWorksheet('Choices', {autoFilter:'A1:B3'});
 data.addRows([['Name','Cost'],['R&D',1],['HR',2]]);
 data.getRow(3).hidden=true;
-data.model={...data.model,autoFilterCriteria:{ref:'A1:B3',columns:[{colId:0,filters:{blank:true,values:['R&D']}}]}};
+data.model={...data.model,autoFilterCriteria:{ref:'A1:B3',sortState:{ref:'A1:B3',conditions:[{ref:'B2:B3',descending:true}]},columns:[{colId:0,filters:{blank:true,values:['R&D']}}]}};
 writeFileSync('filters.xlsx',await filtered.xlsx.writeBuffer());
 writeFileSync('phonetic.xlsx',await phoneticBytes(true));
 writeFileSync('locale.xlsx',await localeBytes(ExcelTS));
@@ -745,6 +745,7 @@ const filteredBook = await new Workbook().xlsx.load(readFileSync('filters.xlsx')
 const filteredSheet = filteredBook.getWorksheet();
 assert.equal(filteredSheet.autoFilter,'A1:B3');
 assert.equal(filteredSheet.getRow(3).hidden,true);
+assert.deepEqual(filteredSheet.model.autoFilterCriteria.sortState,{ref:'A1:B3',conditions:[{ref:'B2:B3',descending:true}]});
 assert.deepEqual(filteredSheet.model.autoFilterCriteria.columns[0].filters,{blank:true,values:['R&D']});
 const guided = await new Workbook().xlsx.load(readFileSync('phonetic.xlsx'));
 assert.equal(guided.getWorksheet().getCell('A1').value,'東京');

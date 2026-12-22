@@ -1,0 +1,115 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { Workbook } from 'excelts';
+
+const path = 'xl/worksheets/sheet1.xml';
+const list =
+  '<filterColumn colId="0"><filters><filter val="Pen"/><filter val="Pad"/></filters></filterColumn>';
+const first = '<sortCondition descending="1" ref="B2:B4"/>';
+const order =
+  '<sortState caseSensitive="1" ref="A1:B4">' +
+  first +
+  '<sortCondition descending="0" ref="A2:A4" customList="Pen,Ink,Pad"/></sortState>';
+const sortState = {
+  ref: 'A1:B4',
+  caseSensitive: true,
+  conditions: [
+    { ref: 'B2:B4', descending: true },
+    { ref: 'A2:A4', descending: false, customList: 'Pen,Ink,Pad' },
+  ],
+};
+
+async function fixture(content = list + order) {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Stock');
+  sheet.addRows([
+    ['Name', 'Count'],
+    ['Pen', 3],
+    ['Ink', 3],
+    ['Pad', 1],
+  ]);
+  sheet.getRow(3).hidden = true;
+  sheet.autoFilter = 'A1:B4';
+  const files = unzipSync(await book.xlsx.writeBuffer());
+  files[path] = strToU8(
+    strFromU8(files[path]).replace(
+      '<autoFilter ref="A1:B4"/>',
+      () => '<autoFilter ref="A1:B4">' + content + '</autoFilter>',
+    ),
+  );
+  return zipSync(files);
+}
+const read = async (book) =>
+  (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
+
+test('worksheet filter saves ordered sort keys independently of hidden rows and data edits', async () => {
+  const bytes = await fixture();
+  const book = await new Workbook().xlsx.load(bytes);
+  const sheet = book.getWorksheet();
+  assert.deepEqual(sheet.model.autoFilterCriteria.sortState, sortState);
+  sheet.getCell('B4').value = 42;
+  const copy = await read(book);
+  assert.deepEqual(copy.model.autoFilterCriteria.sortState, sortState);
+  assert.deepEqual(copy.model.autoFilterCriteria.columns[0].filters.values, ['Pen', 'Pad']);
+  assert.equal(copy.getCell('B4').value, 42);
+  assert.equal(copy.getRow(3).hidden, true);
+  const ignored = (
+    await new Workbook().xlsx.load(bytes, { ignoreNodes: ['autoFilter'] })
+  ).getWorksheet();
+  assert.equal(ignored.model.autoFilterCriteria, undefined);
+  assert.equal(ignored.getRow(3).hidden, true);
+  sheet.autoFilter = 'A1:B4';
+  assert.equal((await read(book)).model.autoFilterCriteria, undefined);
+});
+
+test('standalone sort keys in an autoFilter support horizontal sorts and escaped custom lists', async () => {
+  const book = await new Workbook().xlsx.load(await fixture(order));
+  const sheet = book.getWorksheet();
+  const model = sheet.model;
+  const horizontal = {
+    ref: 'A2:B4',
+    columnSort: true,
+    caseSensitive: false,
+    sortMethod: 'stroke',
+    conditions: [{ ref: 'A3:B3', sortBy: 'value', customList: 'A&B,"B",_x0041_' }],
+  };
+  model.autoFilterCriteria.sortState = structuredClone(horizontal);
+  sheet.model = model;
+  model.autoFilterCriteria.sortState.conditions[0].customList = 'x';
+  assert.deepEqual((await read(book)).model.autoFilterCriteria, {
+    ref: 'A1:B4',
+    columns: [],
+    sortState: horizontal,
+  });
+  const bad = sheet.model;
+  bad.autoFilterCriteria.sortState.conditions[0].ref = 'A3:A4';
+  assert.throws(() => {
+    sheet.model = bad;
+  });
+  assert.deepEqual(sheet.model.autoFilterCriteria.sortState, horizontal);
+});
+
+test('malformed worksheet sort records cannot replace a workbook', async () => {
+  const book = new Workbook();
+  const keep = book.addWorksheet('Keep');
+  for (const content of [
+    order + order,
+    '<sortState ref="A1:B4">' + first.repeat(65) + '</sortState>',
+    order + list,
+    '<sortState ref="A1:B4"/>',
+    order.replace('caseSensitive="1"', 'caseSensitive="2"'),
+    order.replace('caseSensitive="1"', 'sortMethod="unknown"'),
+    order.replace('ref="A1:B4"', 'ref="A1:C4"'),
+    order.replace('B2:B4', 'C2:C4'),
+    order.replace('B2:B4', 'A2:B4'),
+    order.replace(first, '<sortCondition/>'),
+    order.replace(first, '<sortCondition ref="B2:B4" sortBy="icon"/>'),
+    order.replace(first, '<sortCondition ref="B2:B4" dxfId="0"/>'),
+    order.replace(first, '<sortCondition ref="B2:B4"><other/></sortCondition>'),
+    order.replace(first, '<sortCondition xmlns="urn:other" ref="B2:B4"/>'),
+  ]) {
+    await assert.rejects(book.xlsx.load(await fixture(content)), { name: 'XlsxReadError' });
+    assert.equal(book.getWorksheet(), keep);
+  }
+});

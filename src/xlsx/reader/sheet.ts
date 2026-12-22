@@ -1,3 +1,4 @@
+import { readSortState } from '../sort.js';
 import { StyleEditor } from '../../core/field-editor.js';
 import type { Cell } from '../../core/cell.js';
 import { internalLink } from '../../core/hyperlink.js';
@@ -22,7 +23,7 @@ import type { CellStyle } from '../../core/style.js';
 import type { Worksheet } from '../../core/worksheet.js';
 import { spreadsheet } from '../xml.js';
 import { type Budget, invalid } from './budget.js';
-import { child, children, type XmlNode } from './node.js';
+import { readFlag, child, children, type XmlNode } from './node.js';
 import { single, type Package } from './package.js';
 import { isDateFormat } from './styles.js';
 import { type SharedString, decodeText, readValue } from './values.js';
@@ -48,12 +49,6 @@ export function index(s: string | undefined): number {
   return Number(s);
 }
 
-function flag(value: string): boolean {
-  if (value === '1' || value === 'true') return true;
-  if (value === '0' || value === 'false') return false;
-  return invalid();
-}
-
 function applyFormat(target: Cell | Axis, context: RowContext, id: number) {
   if (!id) return;
   const style = context.styles[id] ?? invalid();
@@ -67,7 +62,7 @@ function readAxis(
   context: RowContext,
   styleIndex: string | undefined,
 ): void {
-  if (attrs.hidden !== undefined) target.hidden = flag(attrs.hidden);
+  if (attrs.hidden !== undefined) target.hidden = readFlag(attrs.hidden);
   if (attrs.outlineLevel !== undefined) target.outlineLevel = index(attrs.outlineLevel);
   if (!context.ignoreStyles && styleIndex !== undefined) {
     applyFormat(target, context, index(styleIndex));
@@ -96,8 +91,8 @@ function readProperties(root: XmlNode, sheet: Worksheet): void {
     const outline = child(pr, 'outlinePr')?.attrs;
     if (outline)
       properties.outlineProperties = {
-        summaryBelow: flag(outline.summaryBelow ?? '1'),
-        summaryRight: flag(outline.summaryRight ?? '1'),
+        summaryBelow: readFlag(outline.summaryBelow ?? '1'),
+        summaryRight: readFlag(outline.summaryRight ?? '1'),
       };
   }
   sheetProperties(properties);
@@ -272,11 +267,15 @@ export function readSheet(pkg: Package, path: string, sheet: Worksheet, context:
   if (filter) {
     sheet.autoFilter = filter.attrs.ref ?? invalid();
     const mode = child(root, 'sheetPr')?.attrs.filterMode;
+    const sort = child(filter, 'sortState');
+    if (sort && filter.children.at(-1) !== sort) invalid();
+    const fields = sort ? filter.children.slice(0, -1) : filter.children;
     if (filter.children.length || mode !== undefined)
       restoreFilterCriteria(sheet, {
-        ...(mode !== undefined && { filterMode: flag(mode) }),
+        ...(mode !== undefined && { filterMode: readFlag(mode) }),
         ref: sheet.autoFilter,
-        columns: filter.children.map((node) => readFilterColumn(node, filter.uri)),
+        ...(sort && { sortState: readSortState(sort) }),
+        columns: fields.map((node) => readFilterColumn(node, filter.uri)),
       });
   }
   const validation = child(root, 'dataValidations');

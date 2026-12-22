@@ -324,6 +324,19 @@ calculatedColumn.filters.dateGroups.push({ year: 2024, dateTimeGrouping: 'week' 
 calculatedColumn.filters.calendarType = 'unknown';
 // @ts-expect-error The filter blank flag must be boolean.
 calculatedColumn.filters.blank = 1;
+const worksheetCriteria = sheet.model.autoFilterCriteria;
+if (worksheetCriteria) {
+  worksheetCriteria.sortState = {
+    ref: 'A1:B4',
+    caseSensitive: true,
+    conditions: [
+      { ref: 'B2:B4', descending: true },
+      { ref: 'A2:A4', customList: 'Pen,Ink,Pad' },
+    ],
+  };
+  // @ts-expect-error Only value-based sort keys are supported.
+  worksheetCriteria.sortState.conditions.push({ ref: 'B2:B4', sortBy: 'icon' });
+}
 const comparisonColumn: import('excelts').TableColumnProperties = {
   name: 'Label',
   customFilters: { rules: [{ value: 'P*' }, { operator: 'notEqual', value: 'Pen' }] },

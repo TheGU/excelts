@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { Readable } from 'node:stream';
-import { unzipSync } from 'fflate';
+import { unzipSync, zipSync } from 'fflate';
+import { metadataFirst } from './reader-fixture.mjs';
 
 const referenceOnly = process.argv.includes('--reference');
 const prefix = process.argv.find((arg, index) => index > 1 && arg !== '--reference');
@@ -119,13 +120,38 @@ async function documentRead(Reader, bytes) {
 }
 
 async function streamRead(Reader, bytes) {
-  const reader = new Reader.stream.xlsx.WorkbookReader(Readable.from([bytes]), {
+  const input = Reader === ExcelJS ? metadataFirst(bytes) : bytes;
+  const reader = new Reader.stream.xlsx.WorkbookReader(Readable.from([input]), {
     styles: 'cache',
     sharedStrings: 'cache',
   });
   const cells = [];
   for await (const sheet of reader) for await (const row of sheet) cells.push(row.getCell(1));
   checkCells(cells);
+}
+
+// Once relationships and shared strings are available, the reference stream
+// can read rows before it has loaded a later style part. Exercise that order
+// directly on ExcelTS and keep the reference document check on the same bytes.
+if (!referenceOnly) {
+  const { book, sheet } = fixture(ExcelJS, false);
+  sheet.getCell('B1').value = 'Marker';
+  const files = unzipSync(await book.xlsx.writeBuffer());
+  const first = {};
+  for (const name of [
+    'xl/workbook.xml',
+    'xl/_rels/workbook.xml.rels',
+    'xl/sharedStrings.xml',
+    'xl/worksheets/sheet1.xml',
+  ]) {
+    assert.ok(files[name]);
+    first[name] = files[name];
+  }
+  const order = Buffer.from(zipSync({ ...first, ...files }));
+  for (const Reader of libraries) {
+    await documentRead(Reader, order);
+    if (Reader !== ExcelJS) await streamRead(Reader, order);
+  }
 }
 
 let transfers = 0;

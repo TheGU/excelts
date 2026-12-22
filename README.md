@@ -327,7 +327,7 @@ Worksheet creation copies the top-level properties and shares nested tab colors 
 
 An object assigned to `sheet.autoFilter` stays editable until document export or streaming sheet commit. ExcelTS checks the endpoints again at that point. Loading the file returns a range string.
 
-ExcelTS preserves worksheet filter lists, blank selection, button settings and the active filter flag when loading and saving XLSX. `sheet.autoFilter` still returns the range. Reassigning it clears the imported criteria. Changing a cell or clearing the filter leaves existing hidden rows alone. ExcelTS does not recalculate which rows should be visible. Sorting remains unsupported.
+ExcelTS preserves worksheet filter lists, blank selection, button settings and the active filter flag when loading and saving XLSX. `sheet.autoFilter` still returns the range. Reassigning it clears the imported criteria. Changing a cell or clearing the filter leaves existing hidden rows alone. ExcelTS does not recalculate which rows should be visible. ExcelTS preserves the ordered value sort keys in a worksheet filter under `sheet.model.autoFilterCriteria?.sortState`. Editing the workbook does not sort the rows. Table sorts, independent sort ranges and sorting by color or icon remain unsupported.
 
 A worksheet or table filter list can combine text, blanks and dates. For example, `{ values: ['TBD'], blank: true, calendarType: 'gregorian', dateGroups: [{ dateTimeGrouping: 'month', year: 2024, month: 2 }] }` selects February 2024 alongside TBD and blanks. Supply every field from year through the grouping unit. Months start at 1. ExcelTS preserves these calendar fields independently of the workbook's date system.
 

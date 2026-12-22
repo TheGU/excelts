@@ -17,7 +17,7 @@ from openpyxl.styles.numbers import BUILTIN_FORMATS
 from openpyxl.writer.theme import theme_xml
 from openpyxl.workbook.defined_name import DefinedName
 from openpyxl.worksheet.datavalidation import DataValidation
-from openpyxl.worksheet.filters import AutoFilter, CustomFilter, CustomFilters, DateGroupItem, FilterColumn, Filters
+from openpyxl.worksheet.filters import AutoFilter, CustomFilter, CustomFilters, DateGroupItem, FilterColumn, Filters, SortCondition
 from openpyxl.worksheet.hyperlink import Hyperlink
 from openpyxl.worksheet.table import Table, TableColumn, TableFormula, TableStyleInfo
 
@@ -41,6 +41,10 @@ with TemporaryDirectory() as directory:
         _and=True,
         customFilter=[CustomFilter(operator="greaterThanOrEqual", val="01"), CustomFilter(operator="lessThan", val="4")],
     )))
+    data.auto_filter.add_sort_condition("B2:B5", descending=True)
+    data.auto_filter.sortState.caseSensitive = True
+    data.auto_filter.sortState.sortCondition.append(SortCondition(
+        ref="A2:A5", descending=False, customList="Sales,HR,R&D"))
     data.sheet_properties.filterMode = True
     dates = filtered.create_sheet("Calendar")
     for value in ["Date", datetime(2024, 2, 29, 8, 30, 5), "TBD", datetime(2025, 3, 1)]:
@@ -925,6 +929,12 @@ with TemporaryDirectory() as directory:
     assert data.auto_filter.ref == "A1:B5" and data["B2"].value == 42
     assert data.row_dimensions[3].hidden and data["A3"].value == "HR"
     assert data.sheet_properties.filterMode is True
+    order = data.auto_filter.sortState
+    assert order.ref == "A1:B5" and order.caseSensitive
+    primary, secondary = order.sortCondition
+    assert primary.ref == "B2:B5" and primary.descending
+    assert secondary.ref == "A2:A5" and secondary.descending is False
+    assert secondary.customList == "Sales,HR,R&D"
     field, amount_filter = data.auto_filter.filterColumn
     rules = amount_filter.customFilters
     assert amount_filter.colId == 1 and rules._and is True

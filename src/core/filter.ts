@@ -1,3 +1,4 @@
+import { copySortState, type SortState } from './sort.js';
 import type { Worksheet } from './worksheet.js';
 import { checkText } from './value.js';
 import { columnLabel, checkRow } from './address.js';
@@ -145,6 +146,7 @@ export interface AutoFilterCriteria {
   ref: string;
   filterMode?: boolean;
   columns: FilterColumn[];
+  sortState?: SortState;
 }
 
 // autoFilter remains an ExcelJS range. Only sheets imported with criteria
@@ -189,5 +191,6 @@ export function restoreFilterCriteria(
       column.customFilters = copyCustomFilters(customFilters);
     }
   }
+  if (input.sortState !== undefined) input.sortState = copySortState(input.sortState, range);
   criteria.set(sheet, input);
 }
