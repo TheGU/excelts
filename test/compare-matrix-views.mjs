@@ -77,8 +77,28 @@ async function exercise(Lib) {
   matrix.addCell('Area!B2');
   const beforeWrite = matrix.map((cell) => [cell.row, cell.col]);
   assert.equal(sheet.rowCount, 0);
+  const selection = book.definedNames.getMatrix('Selection');
+  selection.addCell('Area!C4');
+  const selectionPoint = { sheetName: 'Area', row: 4, col: 3 };
+  const selectionSheet = selection.findSheet(selectionPoint, false);
+  const selectionRow = selection.findSheetRow(selectionSheet, selectionPoint, false);
+  delete selectionRow[3];
+  selectionRow[6] = {
+    sheetName: 'Area',
+    row: 4,
+    col: 6,
+    address: 'F4',
+    $col$row: '$F$4',
+  };
+  selection.addCell('Area!H4');
+  selectionRow.length = 7;
+  const indexed = {
+    keys: Object.keys(selectionRow),
+    deleted: selection.findCell('Area!C4'),
+    assigned: addr(selection.findRowCell(selectionRow, { ...selectionPoint, col: 6 }, false)),
+  };
   const bytes = await book.xlsx.writeBuffer();
-  return { low, beforeWrite, bytes };
+  return { low, beforeWrite, indexed, bytes };
 }
 
 const ExcelTS = referenceOnly ? undefined : await import('excelts');
@@ -86,7 +106,7 @@ const libraries = ExcelTS ? [ExcelJS, ExcelTS] : [ExcelJS];
 const expected = ['B2', 'C3', 'C4'];
 let referenceViews;
 for (const Writer of libraries) {
-  const { low, beforeWrite, bytes } = await exercise(Writer);
+  const { low, beforeWrite, indexed, bytes } = await exercise(Writer);
   if (Writer === ExcelJS) referenceViews = low;
   else assert.deepEqual(low, referenceViews);
   assert.deepEqual(beforeWrite, [
@@ -94,11 +114,20 @@ for (const Writer of libraries) {
     [3, 3],
     [4, 3],
   ]);
+  assert.deepEqual(indexed, {
+    keys: ['6'],
+    deleted: undefined,
+    assigned: { sheetName: 'Area', row: 4, col: 6, address: 'F4' },
+  });
   for (const Reader of libraries) {
     const copy = await new Reader.Workbook().xlsx.load(bytes);
     assert.deepEqual(
       copy.definedNames.getMatrix('Area').map((cell) => cell.address),
       expected,
+    );
+    assert.deepEqual(
+      copy.definedNames.getMatrix('Selection').map((cell) => cell.address),
+      ['F4'],
     );
   }
 }

@@ -194,8 +194,10 @@ with TemporaryDirectory() as directory:
             const view = gridName.findSheet(point,true);
             const memberRow = gridName.findSheetRow(view,point,true);
             gridName.findRowCell(memberRow,point,true);
-            gridName.addCell('Rules!D4');
-            gridName.removeCellEx(point);
+            memberRow[4] = {sheetName:'Rules',row:4,col:4,address:'D4',$col$row:'$D$4'};
+            delete memberRow[3];
+            gridName.addCell('Rules!F4');
+            memberRow.length = 5;
             validationExamples(new Date('2016-01-01Z')).forEach((rule, i) => {
               validated.getCell(i + 1, 1).dataValidation = rule;
             });

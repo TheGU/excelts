@@ -335,7 +335,11 @@
     if (namedRow[1].address !== 'A2') throw new Error('Named address insertion');
     area.removeCellEx(namedPoint);
     if (1 in namedRow) throw new Error('Named address deletion');
-    area.findRowCell(namedRow, namedPoint, true);
+    const restoredPoint = area.findRowCell(namedRow, namedPoint, true);
+    delete namedRow[1];
+    if (area.findCellAt(loaded.name, 2, 1)) throw new Error('Indexed name deletion');
+    namedRow[1] = restoredPoint;
+    if (Object.keys(namedRow).join() !== '1') throw new Error('Named row enumeration');
     if (area.map((cell) => cell.address)[0] !== 'A2') throw new Error('Name matrix');
     const extent = loaded.dimensions;
     extent.decode('B2:D4');

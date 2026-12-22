@@ -234,3 +234,112 @@ test('matrix helper creation rejects mismatched views and still accepts plain ar
   assert.equal(plain[4][3].address, 'C4');
   assert.equal(row[3].address, 'C4');
 });
+
+test('direct matrix row writes and deletes change named addresses and survive XLSX', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Data');
+  const m = book.definedNames.getMatrix('Selection');
+  m.addCell('Data!C4');
+  const grid = m.findSheet('Data!C4');
+  const row = grid[4];
+  delete row[3];
+  assert.equal(m.findCell('Data!C4'), undefined);
+  row[6] = { sheetName: 'Data', row: 4, col: 6, address: 'F4', $col$row: '$F$4' };
+  assert.equal(m.findCell('Data!F4').address, 'F4');
+  assert.equal(grid[4][6].address, 'F4');
+  row[7] = { sheetName: 'Data', row: 4, col: 7, address: 'G4', $col$row: '$G$4' };
+  row[7] = undefined;
+  assert.equal(7 in row, false);
+  assert.equal(row.length, 8);
+  assert.equal(sheet.rowCount, 0);
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.deepEqual(copy.definedNames.getRanges('Selection').ranges, ['Data!$F$4']);
+});
+
+test('named row enumeration is numeric, sparse and scoped to the current row and sheet', () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Data');
+  book.addWorksheet('Other');
+  const m = book.definedNames.getMatrix('Selection');
+  m.addCell('Data!XFD1048576');
+  m.addCell('Data!B1:D1048576');
+  m.addCell('Other!A1048576');
+  const row = m.findSheet('Data!B1')[1048576];
+  assert.deepEqual(Object.keys(row), ['2', '3', '4', '16384']);
+  assert.equal(Object.hasOwn(row, 16384), true);
+  assert.equal(Object.hasOwn(row, 1), false);
+  assert.equal(Object.getOwnPropertyDescriptor(row, 3).value.address, 'C1048576');
+  delete row[3];
+  assert.deepEqual(
+    Object.values(row).map((c) => c.address),
+    ['B1048576', 'D1048576', 'XFD1048576'],
+  );
+  assert.equal(m.findCell('Data!C1048575').address, 'C1048575');
+  assert.equal(sheet.rowCount, 0);
+});
+
+test('invalid or detached row assignments do not redirect or partially edit names', () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Data');
+  const m = book.definedNames.getMatrix('Selection');
+  const p = { sheetName: 'Data', row: 4, col: 3, address: 'C4', $col$row: '$C$4' };
+  m.addCell('Data!C4');
+  const row = m.findSheet(p)[4];
+  const before = book.definedNames.model;
+  for (const value of [
+    null,
+    1,
+    { ...p, col: 2 },
+    { ...p, row: 5 },
+    { ...p, sheetName: 'Other' },
+    { ...p, address: 'A1' },
+    { ...p, $col$row: '$D$4' },
+  ])
+    assert.throws(() => {
+      row[3] = value;
+    }, RangeError);
+  for (const col of [0, 16385])
+    assert.throws(() => {
+      row[col] = p;
+    }, RangeError);
+  assert.deepEqual(book.definedNames.model, before);
+  book.removeWorksheet(sheet.id);
+  book.addWorksheet('Data');
+  m.addCell('Data!C4');
+  assert.throws(() => {
+    delete row[3];
+  }, RangeError);
+  assert.throws(() => {
+    row[3] = p;
+  }, RangeError);
+  assert.deepEqual(book.definedNames.model, before);
+});
+
+test('truncating a named row removes only its tail and expanding it creates no names', () => {
+  const book = new Workbook();
+  book.addWorksheet('Data');
+  const m = book.definedNames.getMatrix('Area');
+  m.addCell('Data!B2:F3');
+  const row = m.findSheet('Data!D2')[2];
+  row.length = 4;
+  assert.deepEqual(Object.keys(row), ['2', '3']);
+  assert.equal(Object.getOwnPropertyDescriptor(row, 'length').value, 4);
+  assert.deepEqual(
+    m.map((c) => c.address),
+    ['B2', 'C2', 'B3', 'C3', 'D3', 'E3', 'F3'],
+  );
+  row.length = 16385;
+  assert.equal(row.length, 16385);
+  assert.equal(16384 in row, false);
+  for (const size of [-1, 2.5, 16386])
+    assert.throws(() => {
+      row.length = size;
+    }, RangeError);
+  assert.equal(row[3].address, 'C2');
+  row.length = 0;
+  assert.deepEqual(
+    m.map((c) => c.address),
+    ['B3', 'C3', 'D3', 'E3', 'F3'],
+  );
+  assert.equal(row.length, 0);
+});

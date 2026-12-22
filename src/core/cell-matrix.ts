@@ -1,4 +1,5 @@
-import { columnLabel } from './address.js';
+import { checkColumn, columnLabel, MAX_COLUMNS } from './address.js';
+import { matrixView } from './matrix-view.js';
 import type { DefinedNames, NamedAddress } from './defined-names.js';
 import type { Range, Location } from './range.js';
 import type { Worksheet } from './worksheet.js';
@@ -43,34 +44,6 @@ function visitRanges(sheetName: string, ranges: Range[], visit: (cell: MatrixAdd
       for (const area of active)
         for (let col = area.left; col <= area.right; col++) visit(address(sheetName, row, col));
   }
-}
-
-// Sheet and row views are sparse arrays. Derive indexed values from the live
-// registry, keeping the observed length when an individual item is deleted.
-function sparse<T>(
-  extent: () => number,
-  lookup: (index: number) => T | undefined,
-): (T | undefined)[] {
-  let length = 0;
-  function read(key: string | symbol) {
-    if (typeof key !== 'string' || !/^[1-9]\d{0,6}$/.test(key)) return undefined;
-    const n = Number(key);
-    const value = lookup(n);
-    if (value !== undefined) length = Math.max(length, n + 1);
-    return value;
-  }
-  return new Proxy<(T | undefined)[]>([], {
-    get(array, key, receiver) {
-      if (key === 'length' && Reflect.getOwnPropertyDescriptor(array, key)?.writable) {
-        length = Math.max(length, array.length, extent());
-        return length;
-      }
-      return Reflect.has(array, key) ? Reflect.get(array, key, receiver) : read(key);
-    },
-    has(array, key) {
-      return Reflect.has(array, key) || read(key) !== undefined;
-    },
-  });
 }
 
 /** Live view of one name. Point reads and writes never materialize worksheet cells. */
@@ -169,13 +142,63 @@ export class CellMatrix {
     }
     return length;
   }
+  #columns(sheet: Worksheet, row: number): number[] {
+    const columns: number[] = [];
+    for (const entry of this.entries()) {
+      const { top, bottom, left, right } = entry.range;
+      if (entry.sheet !== sheet || row < top || row > bottom) continue;
+      for (let col = left; col <= right; col++) columns.push(col);
+    }
+    return columns.sort((a, b) => a - b);
+  }
+  #edit(sheet: Worksheet, row: number, col: number, value: MatrixAddress | undefined) {
+    checkColumn(col);
+    // Resolve by identity so an old row cannot edit a replacement worksheet.
+    const point = { worksheet: sheet, sheetName: sheet.name, row, col };
+    if (value === undefined) {
+      this.owner.removeEx(point, this.name);
+      return;
+    }
+    const expected = address(sheet.name, row, col);
+    if (
+      !value ||
+      typeof value !== 'object' ||
+      value.sheetName !== sheet.name ||
+      value.row !== row ||
+      value.col !== col ||
+      (value.address !== undefined && value.address !== expected.address) ||
+      (value.$col$row !== undefined && value.$col$row !== expected.$col$row)
+    )
+      throw new RangeError('Mismatched matrix address');
+    this.owner.addEx(point, this.name);
+  }
   #rowView(sheet: Worksheet, row: number): MatrixRow {
-    const view = sparse(
+    const view = matrixView<MatrixAddress>(
       () => this.#extent(sheet, row),
       (col) =>
         this.entries().some((e) => e.sheet === sheet && e.range.contains(row, col))
           ? address(sheet.name, row, col)
           : undefined,
+      {
+        indices: () => this.#columns(sheet, row),
+        resize: (length) => {
+          if (!Number.isInteger(length) || length < 0 || length > MAX_COLUMNS + 1)
+            throw new RangeError('Invalid matrix row length');
+          if (length <= MAX_COLUMNS && length < this.#extent(sheet, row))
+            this.owner.removeEx(
+              {
+                worksheet: sheet,
+                sheetName: sheet.name,
+                top: row,
+                bottom: row,
+                left: Math.max(1, length),
+                right: MAX_COLUMNS,
+              },
+              this.name,
+            );
+        },
+        write: (col, value) => this.#edit(sheet, row, col, value),
+      },
     );
     parents.set(view, { matrix: this, sheet, row });
     return view;
@@ -186,7 +209,7 @@ export class CellMatrix {
     if (existing) return existing;
     if (!create && !this.#extent(sheet)) return undefined;
     // An indexed walk of a whole column must not retain a million row arrays.
-    const grid = sparse(
+    const grid = matrixView(
       () => this.#extent(sheet),
       (row) => (this.#extent(sheet, row) ? this.#rowView(sheet, row) : undefined),
     );

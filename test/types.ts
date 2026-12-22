@@ -404,6 +404,11 @@ const matrixSheet = matrix.findSheet(point, false);
 const matrixRow = matrix.findSheetRow(matrixSheet, point, false);
 const matrixLabel: string | undefined = matrix.findRowCell(matrixRow, point, false)?.address;
 void matrixLabel;
+if (matrixRow) {
+  matrixRow[3] = { ...point, address: 'C2', $col$row: '$C$2' };
+  delete matrixRow[3];
+  matrixRow.length = 3;
+}
 book.definedNames.getRanges('Alias', matrix);
 
 const cellState: import('excelts').CellModel = row.getCell(1).model;

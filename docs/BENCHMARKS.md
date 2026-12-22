@@ -41,3 +41,7 @@ Set `BENCH_VERIFY=reader` to start a fresh Node process on the generated file. T
 | `BENCH_VERIFY=reader BENCH_ROWS=1000 BENCH_COLUMNS=300 node benchmark/stream.mjs stream` |   1,000 |     300 |              1,510 |    160,354,304 |
 
 These are single Linux x86_64 samples with Node 24.22.3 on 2026-12-18. Skips and delayed consumers have separate regression coverage in [reader tests](../test/stream-reader.test.mjs).
+
+## Whole-grid named range
+
+Run `npm run build` and then `node --max-old-space-size=96 benchmark/matrix.mjs`. This [scale check](../benchmark/matrix.mjs) names the entire grid, enumerates the last row, deletes E1048576 and truncates that row after column AO. The XLSX round trip must preserve the three remaining rectangles and allocate no worksheet rows. The 96 MiB limit applies to V8 old space. It does not cap total process memory. Never use CellMatrix.map to enumerate this entire name because it visits every coordinate.
