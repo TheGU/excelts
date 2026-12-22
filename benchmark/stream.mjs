@@ -37,6 +37,10 @@ try {
       const view = sheet.stream.toBuffer();
       assert.ok(view.length > sheet.stream.bufSize);
       assert.ok(view.includes('<row r="' + r + '"'));
+      for (let offset = 0; offset < view.length; offset += 32769) {
+        assert.deepEqual(sheet.stream.read(32769), view.subarray(offset, offset + 32769));
+      }
+      assert.equal(sheet.stream.toBuffer()?.length ?? 0, 0);
       view.fill(0);
       sheet.stream.uncork();
       assert.equal(sheet.stream.toBuffer(), null);

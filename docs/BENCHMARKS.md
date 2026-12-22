@@ -33,9 +33,9 @@ Openpyxl checked all 600,000 values in the first case. Peak memory still grows. 
 
 ## Worksheet snapshots during streaming
 
-Run `BENCH_SNAPSHOTS=1 BENCH_VERIFY=1 node --max-old-space-size=96 benchmark/stream.mjs stream`. Every 10,000 rows the writer copies a corked worksheet snapshot, checks for the last committed row, overwrites the copy and clears the observation window. Openpyxl checks the complete result after timing. The old-space limit applies to the V8 heap. Node Buffers and the rest of the process also use memory.
+Run `BENCH_SNAPSHOTS=1 BENCH_VERIFY=1 node --max-old-space-size=96 benchmark/stream.mjs stream`. Every 10,000 rows the writer copies a corked worksheet snapshot, checks for the last committed row, compares each 32,769-byte read to the snapshot, overwrites the copy and clears the observation window. Openpyxl checks the complete result after timing. The old-space limit applies to the V8 heap. Node Buffers and the rest of the process also use memory.
 
-One Linux x86_64 run on Node 24.22.3 on 2026-12-22 wrote 100,000 rows and verified 600,000 values. It took 1,153 ms to generate a 3,629,005-byte archive. Peak process RSS was 167,800,832 bytes. This measures ten bounded snapshots. Keeping a sheet corked through the entire report increases temporary storage and the allocation for each snapshot.
+One Linux x86_64 run on Node 24.22.3 on 2026-12-22 wrote 100,000 rows and verified 600,000 values. It took 1,274 ms to generate a 3,629,005-byte archive. Peak process RSS was 119,877,632 bytes. This measures ten bounded snapshots. Keeping a sheet corked through the entire report increases temporary storage and the allocation for each snapshot.
 
 ## Changing string storage during export
 

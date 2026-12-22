@@ -35,11 +35,12 @@ function spillFile(base: string) {
     if (dir) rmSync(dir, { recursive: true, force: true });
   }
   // Positional reads leave the next append at the end of the file.
-  function copyTo(destination: Buffer) {
+  function copyTo(destination: Buffer, start: number) {
     if (fd === undefined) return;
     let offset = 0;
-    while (offset < size) {
-      const n = readSync(fd, destination, offset, size - offset, offset);
+    const length = Math.min(destination.length, size - start);
+    while (offset < length) {
+      const n = readSync(fd, destination, offset, length - offset, start + offset);
       if (!n) throw new Error('Cannot read worksheet snapshot');
       offset += n;
     }
@@ -59,6 +60,7 @@ function spillFile(base: string) {
 export function createWorksheetBuffer(base: string = tmpdir()) {
   let block: Buffer | undefined;
   let used = 0;
+  let cursor = 0;
   let overflow: ReturnType<typeof spillFile> | undefined;
   function append(input: string | Uint8Array, corked: boolean) {
     const bytes = typeof input === 'string' ? Buffer.from(input) : input;
@@ -70,6 +72,7 @@ export function createWorksheetBuffer(base: string = tmpdir()) {
       const keep = ((used + bytes.length - 1) % LIMIT) + 1;
       pos = bytes.length - keep;
       used = 0;
+      cursor = 0;
     }
     while (pos < bytes.length) {
       if (used === LIMIT && block) {
@@ -88,21 +91,45 @@ export function createWorksheetBuffer(base: string = tmpdir()) {
       pos += n;
     }
   }
+  // Read only the requested interval, even with many blocks on disk.
+  function copy(limit: number) {
+    const spilled = overflow?.size ?? 0;
+    const length = Math.min(limit, spilled + used - cursor);
+    const result = Buffer.alloc(length);
+    if (cursor < spilled) overflow?.copyTo(result, cursor);
+    const fromDisk = Math.max(0, spilled - cursor);
+    if (fromDisk < length) block?.copy(result, fromDisk, Math.max(0, cursor - spilled), used);
+    return result;
+  }
   function snapshot(): Uint8Array | null {
-    if (!block) return null;
-    const size = overflow?.size ?? 0;
-    const copy = Buffer.alloc(size + used);
-    overflow?.copyTo(copy);
-    block.copy(copy, size, 0, used);
-    return copy;
+    return block ? copy(Infinity) : null;
+  }
+  function read(size?: number): Uint8Array {
+    if (size !== undefined && (!Number.isSafeInteger(size) || size < 0))
+      throw new RangeError('Invalid byte count');
+    const result = copy(size || Infinity);
+    if (!size) {
+      clear();
+      return result;
+    }
+    cursor += result.length;
+    if (overflow && cursor >= overflow.size) {
+      cursor -= overflow.size;
+      overflow.dispose();
+      overflow = undefined;
+    }
+    // A fully consumed partial block remains writable at its old offset.
+    if (!overflow && cursor === LIMIT) clear();
+    return result;
   }
   function clear() {
+    cursor = 0;
     block = undefined;
     used = 0;
     overflow?.dispose();
     overflow = undefined;
   }
-  return { bufSize: LIMIT, append, snapshot, clear };
+  return { bufSize: LIMIT, append, snapshot, read, clear };
 }
 
 /** Synchronous append spool that spills buffered UTF-8 data to private disk. */

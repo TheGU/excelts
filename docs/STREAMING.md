@@ -119,7 +119,11 @@ The snapshot tracks write order. A raw fragment contributes its original decoded
 
 Corked overflow goes to a separate private temporary file. `toBuffer()` reads those bytes synchronously into a single allocation. Call `uncork()` periodically to bound disk and snapshot sizes. A normal uncorked write keeps only the final active block. [Spill tests](../test/spool.test.mjs) check repeated snapshots, later writes and cleanup.
 
-The stream starts paused, as observed in ExcelJS 4.4.0. Pause state does not prevent writing. Calling end or committing the sheet emits zipped followed by finish once. These events mean the sheet is closed for editing. Await workbook commit for archive completion. ExcelTS keeps the raw spool private. Consuming reads, piping, external string or style indices and arbitrary worksheet markup remain unsupported.
+Use `sheet.stream.read(n)` with a positive safe integer to consume up to n bytes from the observation window. Invalid sizes throw before consuming any bytes. An empty read returns a zero-length Buffer. A sized read that consumes all available bytes leaves a zero-length snapshot for a partially filled block and null at a full block boundary. Both `read()` and `read(0)` drain all remaining bytes and reset the window. A sized read can cross disk and memory blocks. It allocates only the returned bytes. The temporary file is removed once its last block is consumed, on reset or when the sheet closes.
+
+The [worksheet read comparison](../test/compare-worksheet-read.mjs) demonstrates two differences from ExcelJS 4.4.0. Two successive eight-byte reads returned zeroes for the second slice in ExcelJS. Reading a sheet’s opening XML removed that data from the final ZIP entry. ExcelTS returns the original bytes and keeps the ZIP source intact even after consuming the entire window. Both libraries read back all 2,302 rows of the resulting ExcelTS workbook.
+
+The stream starts paused, as observed in ExcelJS 4.4.0. Pause state does not prevent writing. Calling end or committing the sheet emits zipped followed by finish once. These events mean the sheet is closed for editing. Await workbook commit for archive completion. ExcelTS keeps the raw spool private. Piping, external string or style indices and arbitrary worksheet markup remain unsupported.
 
 ## Declared and available methods
 

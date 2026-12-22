@@ -151,6 +151,10 @@ export class WorksheetStream extends StreamEvents<Events> {
   toBuffer(): Uint8Array | null {
     return this.#buffer.snapshot();
   }
+  /** Consume observed bytes only. An omitted or zero size drains the window. */
+  read(size?: number): Uint8Array {
+    return this.#buffer.read(size);
+  }
   /** @internal */
   bindRows(styles: readonly CellStyle[], commit: (row: Row) => void) {
     if (this.#target) throw new Error('Stream already bound');

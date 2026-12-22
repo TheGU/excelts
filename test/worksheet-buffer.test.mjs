@@ -88,3 +88,31 @@ test('invalid or cancelled worksheet streams discard pending and spilled observa
     await assert.rejects(book.commit());
   }
 });
+
+test('sized worksheet reads consume only observations and validate before advancing', async () => {
+  const { book, sheet, input } = fixture();
+  const start = input.toBuffer();
+  for (const size of [-1, 1.5, '2', NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.throws(() => input.read(size), RangeError);
+  }
+  assert.deepEqual(input.read(5), start.subarray(0, 5));
+  assert.deepEqual(input.read(5), start.subarray(5, 10));
+  assert.deepEqual(input.toBuffer(), start.subarray(10));
+  assert.deepEqual(input.read(), start.subarray(10));
+  assert.equal(input.toBuffer(), null);
+  sheet.addRow(['ordinary']).commit();
+  input.read(0).fill(0);
+  const raw = Buffer.from('<row r="2"><c r="A2" t="inlineStr"><is><t>🌍</t></is></c></row>');
+  const split = raw.indexOf('🌍') + 1;
+  await input.write(raw.subarray(0, split));
+  assert.deepEqual(input.read(), raw.subarray(0, split));
+  await input.write(raw.subarray(split));
+  assert.deepEqual(input.read(65536), raw.subarray(split));
+  assert.deepEqual(input.toBuffer(), Buffer.alloc(0));
+  await book.commit();
+  assert.equal(input.toBuffer(), null);
+  assert.deepEqual(input.read(), Buffer.alloc(0));
+  const loaded = (await new Workbook().xlsx.load(book.stream.read())).getWorksheet();
+  assert.equal(loaded.getCell('A1').value, 'ordinary');
+  assert.equal(loaded.getCell('A2').value, '🌍');
+});

@@ -856,7 +856,11 @@ const fragmentStream: stream.xlsx.WorksheetStream = streamSheet.stream;
 const rowBlock: number = fragmentStream.bufSize;
 const rowBatch: boolean = fragmentStream.batch;
 const xmlSnapshot: Uint8Array | null = fragmentStream.toBuffer();
-void [rowBlock, rowBatch, xmlSnapshot];
+const observedPrefix: Uint8Array = fragmentStream.read(128);
+const observedRemainder: Uint8Array = fragmentStream.read();
+void [rowBlock, rowBatch, xmlSnapshot, observedPrefix, observedRemainder];
+// @ts-expect-error Worksheet read sizes must be numbers.
+fragmentStream.read('12');
 // @ts-expect-error A snapshot can be absent.
 const alwaysBytes: Uint8Array = fragmentStream.toBuffer();
 void alwaysBytes;

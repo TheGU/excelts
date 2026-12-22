@@ -287,6 +287,11 @@ with TemporaryDirectory() as directory:
             streamed.dataValidations.add('B2',{type:'whole',operator:'greaterThan',formulae:[1]});
             await streamed.protect('',{selectLockedCells:false});
             if(!streamed.stream.toBuffer().equals(splitRow))throw new Error('Snapshot changed row bytes');
+            const observedPrefix=streamed.stream.read(7);
+            const observedMiddle=streamed.stream.read(7);
+            const observedTail=streamed.stream.read();
+            if(!Buffer.concat([observedPrefix,observedMiddle,observedTail]).equals(splitRow))throw new Error('Worksheet read lost bytes');
+            if(streamed.stream.toBuffer()!==null)throw new Error('Retained consumed bytes');
             streamed.commit();
             if(streamed.stream.toBuffer()!==null)throw new Error('Retained worksheet snapshot');
             streamed.unprotect();

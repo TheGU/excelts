@@ -70,3 +70,46 @@ test('worksheet buffer retains exact blocks and clears private cork spill after 
     rmSync(base, { recursive: true, force: true });
   }
 });
+
+test('reads span spilled blocks without consuming appended or overwritten snapshot bytes', () => {
+  const base = mkdtempSync(join(tmpdir(), 'worksheet-read-'));
+  try {
+    const view = createWorksheetBuffer(base);
+    const block = Buffer.alloc(view.bufSize, 65);
+    const first = Buffer.concat([block, Buffer.alloc(view.bufSize, 66), Buffer.from('end')]);
+    view.append(first, true);
+    const part = view.read(view.bufSize - 1);
+    assert.deepEqual(part, block.subarray(1));
+    part.fill(0);
+    assert.deepEqual(view.read(4), Buffer.from('ABBB'));
+    assert.deepEqual(view.snapshot(), first.subarray(view.bufSize + 3));
+    view.append(block, true);
+    const all = Buffer.concat([first, block]);
+    const pos = view.bufSize + 3;
+    assert.deepEqual(view.read(2 * view.bufSize - 3), all.subarray(pos, 3 * view.bufSize));
+    assert.deepEqual(readdirSync(base), []);
+    assert.deepEqual(view.snapshot(), Buffer.from('AAA'));
+    assert.deepEqual(view.read(), Buffer.from('AAA'));
+    assert.equal(view.snapshot(), null);
+    view.clear();
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('sized reads retain the current write position through exact rollover and uncorked spill', () => {
+  const view = createWorksheetBuffer();
+  const block = Buffer.alloc(view.bufSize, 65);
+  view.append('hello', false);
+  assert.deepEqual(view.read(10), Buffer.from('hello'));
+  assert.deepEqual(view.snapshot(), Buffer.alloc(0));
+  view.append(block.subarray(5), false);
+  assert.deepEqual(view.read(view.bufSize), block.subarray(5));
+  assert.equal(view.snapshot(), null);
+  view.append('hello', false);
+  assert.deepEqual(view.read(2), Buffer.from('he'));
+  view.append(block, false);
+  assert.deepEqual(view.snapshot(), block.subarray(0, 5));
+  assert.deepEqual(view.read(0), block.subarray(0, 5));
+  assert.equal(view.snapshot(), null);
+});
