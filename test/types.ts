@@ -219,9 +219,15 @@ const readonlyRule: import('excelts').DataValidationInput = {
 };
 grid.getCell('D1').dataValidation = readonlyRule;
 const addedRule = grid.dataValidations.add('E1', readonlyRule);
-addedRule.formulae[1] = 7;
+if (addedRule.type !== 'any') addedRule.formulae[1] = 7;
+grid.getCell('D2').dataValidation = { type: 'any', prompt: 'Enter a name' };
+grid.getCell('D3').dataValidation = { showInputMessage: true, prompt: 'Prompt only' };
+// @ts-expect-error Unrestricted validation has no formula.
+grid.getCell('D4').dataValidation = { type: 'any', formulae: [1] };
+// @ts-expect-error Whole-number validation still requires formulae.
+grid.getCell('D5').dataValidation = { type: 'whole' };
 // @ts-expect-error Formula entries must be numbers, strings or dates.
-addedRule.formulae[0] = false;
+if (addedRule.type !== 'any') addedRule.formulae[0] = false;
 grid.getCell('B4').dataValidation = undefined;
 // @ts-expect-error unsupported validation operator
 grid.getCell('B4').dataValidation = { type: 'whole', operator: 'gte', formulae: [5] };

@@ -13,7 +13,8 @@ export function validationsXml(rules: DataValidations, date1904: boolean): strin
   const entries = Object.entries(rules.snapshot());
   if (!entries.length) return '';
   const parts = entries.map(([sqref, rule]) => {
-    const attrs = [`type="${rule.type}"`, `sqref="${sqref}"`];
+    const attrs = [`sqref="${sqref}"`];
+    if (rule.type !== 'any') attrs.unshift(`type="${rule.type}"`);
     if (rule.operator && rule.operator !== 'between') attrs.push(`operator="${rule.operator}"`);
     for (const key of validationFlags)
       if (rule[key] !== undefined) attrs.push(`${key}="${rule[key] ? 1 : 0}"`);
@@ -24,6 +25,7 @@ export function validationsXml(rules: DataValidations, date1904: boolean): strin
       const text = key === 'errorStyle' && value === 'error' ? 'stop' : value;
       attrs.push(`${key}="${escapeAttribute(text)}"`);
     }
+    if (rule.type === 'any') return `<dataValidation ${attrs.join(' ')}/>`;
     const values = rule.formulae.map((value, i) => {
       const text = value instanceof Date ? String(dateSerial(value, date1904)) : String(value);
       return `<formula${i + 1}>${escapeText(text)}</formula${i + 1}>`;
@@ -57,16 +59,22 @@ export function readValidations(
   for (const entry of node.children) {
     if (entry.name !== 'dataValidation' || entry.uri !== node.uri) invalid('UNSUPPORTED');
     const { attrs } = entry;
-    const type = attrs.type as DataValidation['type'];
-    const first = child(entry, 'formula1') ?? invalid('UNSUPPORTED');
-    const second = child(entry, 'formula2');
-    if (children(entry, 'formula1').length !== 1 || entry.children.length !== (second ? 2 : 1))
-      invalid();
-    const formulae = [formula(type, first.text, date1904)];
-    if (second) formulae.push(formula(type, second.text, date1904));
-    const rule: DataValidation = { type, formulae };
-    if (attrs.operator !== undefined)
-      rule.operator = attrs.operator as NonNullable<DataValidation['operator']>;
+    const type = (attrs.type ?? 'any') as DataValidation['type'];
+    let rule: DataValidation;
+    if (type === 'any') {
+      if (entry.children.length || entry.text.trim() || attrs.operator !== undefined) invalid();
+      rule = { type };
+    } else {
+      const first = child(entry, 'formula1') ?? invalid('UNSUPPORTED');
+      const second = child(entry, 'formula2');
+      if (children(entry, 'formula1').length !== 1 || entry.children.length !== (second ? 2 : 1))
+        invalid();
+      const formulae = [formula(type, first.text, date1904)];
+      if (second) formulae.push(formula(type, second.text, date1904));
+      rule = { type, formulae };
+      if (attrs.operator !== undefined)
+        rule.operator = attrs.operator as NonNullable<DataValidation['operator']>;
+    }
     for (const key of validationFlags) {
       const value = attrs[key];
       if (value === undefined) continue;

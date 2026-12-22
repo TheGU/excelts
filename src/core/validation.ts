@@ -15,10 +15,7 @@ const operators = [
 ] as const;
 export type DataValidationOperator = (typeof operators)[number];
 type ValidationFormula = string | number | Date;
-export interface DataValidationInput {
-  type: (typeof kinds)[number];
-  formulae: readonly ValidationFormula[];
-  operator?: DataValidationOperator;
+interface ValidationOptions {
   allowBlank?: boolean;
   showErrorMessage?: boolean;
   showInputMessage?: boolean;
@@ -28,9 +25,20 @@ export interface DataValidationInput {
   prompt?: string;
   promptTitle?: string;
 }
-export interface DataValidation extends DataValidationInput {
+interface FormulaValidation extends ValidationOptions {
+  type: (typeof kinds)[number];
   formulae: ValidationFormula[];
+  operator?: DataValidationOperator;
 }
+interface UnrestrictedValidation extends ValidationOptions {
+  type: 'any';
+  formulae?: never;
+  operator?: never;
+}
+export type DataValidation = FormulaValidation | UnrestrictedValidation;
+export type DataValidationInput =
+  | (Omit<FormulaValidation, 'formulae'> & { formulae: readonly ValidationFormula[] })
+  | (Omit<UnrestrictedValidation, 'type'> & { type?: 'any' });
 
 export const validationFlags = ['allowBlank', 'showErrorMessage', 'showInputMessage'] as const;
 export const validationText = [
@@ -42,28 +50,37 @@ export const validationText = [
 ] as const;
 
 function prepareRule(rule: DataValidationInput, mode: 'live' | 'snapshot'): DataValidation {
+  if (!rule || typeof rule !== 'object' || Array.isArray(rule))
+    throw new TypeError('Expected a validation rule');
   const { type, operator, formulae } = rule;
-  if (!kinds.includes(type) || (operator !== undefined && !operators.includes(operator)))
-    throw new RangeError('Invalid validation type or operator');
-  const single = type === 'list' || type === 'custom';
-  const needsPair = !single && (!operator || operator === 'between' || operator === 'notBetween');
-  if (!Array.isArray(formulae) || formulae.length !== (needsPair ? 2 : 1))
-    throw new RangeError('Invalid validation formula count');
-  const result: DataValidation = {
-    type,
-    formulae: Array.from(formulae, (value: string | number | Date) => {
-      if (typeof value === 'string') {
-        checkText(value);
-        if (!value) throw new RangeError('Empty validation formula');
-        return value;
-      }
-      if (typeof value === 'number' && Number.isFinite(value)) return value;
-      if (type === 'date' && value instanceof Date && Number.isFinite(value.getTime()))
-        return new Date(value);
-      throw new TypeError('Invalid validation formula');
-    }),
-  };
-  if (!single) result.operator = operator ?? 'between';
+  let result: DataValidation;
+  if (type === 'any' || type === undefined) {
+    if (formulae !== undefined || operator !== undefined)
+      throw new RangeError('Unrestricted validation cannot have a formula or operator');
+    result = { type: 'any' };
+  } else {
+    if (!kinds.includes(type) || (operator !== undefined && !operators.includes(operator)))
+      throw new RangeError('Invalid validation type or operator');
+    const single = type === 'list' || type === 'custom';
+    const needsPair = !single && (!operator || operator === 'between' || operator === 'notBetween');
+    if (!Array.isArray(formulae) || formulae.length !== (needsPair ? 2 : 1))
+      throw new RangeError('Invalid validation formula count');
+    result = {
+      type,
+      formulae: Array.from(formulae, (value: string | number | Date) => {
+        if (typeof value === 'string') {
+          checkText(value);
+          if (!value) throw new RangeError('Empty validation formula');
+          return value;
+        }
+        if (typeof value === 'number' && Number.isFinite(value)) return value;
+        if (type === 'date' && value instanceof Date && Number.isFinite(value.getTime()))
+          return new Date(value);
+        throw new TypeError('Invalid validation formula');
+      }),
+    };
+    if (!single) result.operator = operator ?? 'between';
+  }
   for (const key of validationFlags) {
     const value = rule[key];
     if (value === undefined) continue;
@@ -77,7 +94,12 @@ function prepareRule(rule: DataValidationInput, mode: 'live' | 'snapshot'): Data
     result[key] = value;
   }
   // Retain ordinary caller records after validation. Frozen inputs need an editable copy.
-  if (mode === 'live' && !Object.isFrozen(rule) && !Object.isFrozen(formulae))
+  if (
+    mode === 'live' &&
+    type !== undefined &&
+    !Object.isFrozen(rule) &&
+    (formulae === undefined || !Object.isFrozen(formulae))
+  )
     return rule as DataValidation;
   return result;
 }

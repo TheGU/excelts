@@ -159,7 +159,7 @@ track(
 );
 track(
   'Data Validations',
-  'compare-validation-examples.mjs compare-validation-edits.mjs compare-commit-settings.mjs consumers/validation.mts',
+  'compare-validation-examples.mjs compare-validation-edits.mjs compare-validation-any.mjs compare-commit-settings.mjs consumers/validation.mts',
   'Writes error as stop. Use add and remove for validation map membership.',
 );
 track(

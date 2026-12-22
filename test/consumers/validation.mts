@@ -101,9 +101,9 @@ worksheet.getCell('A7').dataValidation = {
 };
 
 const wholeRule: Excel.DataValidation | undefined = worksheet.getCell('A4').dataValidation;
-const wholeFormula: number | string | Date | undefined = wholeRule?.formulae[0];
+const wholeFormula: number | string | Date | undefined = wholeRule?.formulae?.[0];
 const dateRule: Excel.DataValidation | undefined = worksheet.getCell('A7').dataValidation;
-const dateFormula: number | string | Date | undefined = dateRule?.formulae[0];
+const dateFormula: number | string | Date | undefined = dateRule?.formulae?.[0];
 void [primaryName, assignedNames, remainingNames, wholeFormula, dateFormula];
 
 const editable: Excel.DataValidation = {
@@ -117,4 +117,4 @@ worksheet.getCell('C10').dataValidation = editable;
 editable.prompt = 'Choose a value';
 editable.formulae[1] = 9;
 const current = worksheet.getCell('C10').dataValidation;
-if (current) current.formulae[0] = 2;
+if (current?.formulae) current.formulae[0] = 2;

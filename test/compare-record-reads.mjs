@@ -18,6 +18,7 @@ const formula = '$C$1+1';
 
 function checkGrid(sheet, reader) {
   const cell = sheet.getCell('B3');
+  assert.deepEqual(cell.dataValidation, { type: 'any', prompt: 'No constraint' });
   assert.equal(cell.row, 3);
   assert.equal(cell.col, 2);
   assert.deepEqual(cell.fullAddress, { sheetName: 'Records', address: 'B3', row: 3, col: 2 });
@@ -58,6 +59,7 @@ for (const Writer of libraries) {
     style: { theme: null },
   });
   sheet.getCell('B3').value = 2;
+  sheet.getCell('B3').dataValidation = { type: 'any', prompt: 'No constraint' };
   sheet.addConditionalFormatting({
     ref: 'B3',
     rules: [

@@ -19,6 +19,7 @@ Checked 44 constants in 7 enums. Found 0 missing or changed values. This include
 Checked 10 exported aliases and 63 properties whose non-null types consist entirely of string literals. Found 0 literals that cannot be assigned to the corresponding ExcelTS types. This includes read-only properties and inherited members. It does not prove the direction of assignments in consumer code or validate runtime inputs.
 
 - `CellIsOperators` also accepts greaterThanOrEqual, lessThanOrEqual, notBetween, notEqual.
+- `DataValidation.type` also accepts any.
 - `CellIsRuleType.operator` also accepts greaterThanOrEqual, lessThanOrEqual, notBetween, notEqual.
 - `IconSetRuleType.iconSet` also accepts 3TrafficLights.
 
@@ -300,7 +301,7 @@ The [image anchor comparison](../test/compare-anchor-edits.mjs) checks coordinat
 
 ## Additional record assignments
 
-Checked 320 scalar reads and 319 writable fields on 74 additional types. ExcelTS rejected 139 reads that compile against ExcelJS. All 319 writes passed.
+Checked 320 scalar reads and 319 writable fields on 74 additional types. ExcelTS rejected 140 reads that compile against ExcelJS. All 319 writes passed.
 
 These probes cover configuration records, public models and other declarations outside the 17 runtime owners above. They include fields declared in the ExcelJS entry file, including inherited ExcelJS fields, and skip incidental members of built-in types. Each read assigns the property to its ExcelJS scalar type. Each write assigns the complete ExcelJS scalar type to the property. Related types can expose the same field. Counts describe compiler checks and do not establish runtime behavior or the number of missing features.
 
@@ -330,7 +331,7 @@ These probes cover configuration records, public models and other declarations o
 - `CsvWriteOptions` · 6 reads, 6 writes. Read gaps affect `dateFormat`, `dateUTC`, `encoding`, `includeEmptyRows`, `sheetId`, `sheetName`.
 - `Cvfo` · 2 reads, 2 writes. Read gaps affect `value`.
 - `DataBarRuleType` · 11 reads, 11 writes. Read gaps affect `priority`.
-- `DataValidation` · 10 reads, 10 writes. All passed.
+- `DataValidation` · 10 reads, 10 writes. Read gaps affect `type`.
 - `DefinedNamesRanges` · 1 read, 1 write. All passed.
 - `ExpressionRuleType` · 2 reads, 2 writes. Read gaps affect `priority`.
 - `FastCsvFormatterOptionsArgs` · 8 reads, 8 writes. Read gaps affect `alwaysWriteHeaders`, `delimiter`, `escape`, `includeEndRowDelimiter`, `objectMode`, `quote`, `rowDelimiter`, `writeBOM`.
@@ -384,13 +385,14 @@ These probes cover configuration records, public models and other declarations o
 Compiled all 427 property reads twice more against each library. The first extra assignment allows undefined in addition to the ExcelJS type. The second also allows null. The three counts in each group are mutually exclusive. All original strict assignments remain in the inventory above.
 
 - The 17 runtime owners have 38 reads that pass with undefined, 0 that also need null and 3 that still fail with both.
-- The additional records have 126 reads that pass with undefined, 7 that also need null and 6 that still fail with both.
+- The additional records have 126 reads that pass with undefined, 7 that also need null and 7 that still fail with both.
 
-The [runtime comparison](../test/compare-record-reads.mjs) covers the 16 fields that still fail after adding undefined. The other 164 original read differences pass with undefined alone. These checks concern declarations. A missing value in a real workbook still needs a guard or a default.
+The [runtime comparison](../test/compare-record-reads.mjs) covers the 17 fields that still fail after adding undefined. The other 164 original read differences pass with undefined alone. These checks concern declarations. A missing value in a real workbook still needs a guard or a default.
 
 - `Cell.col` expects `string` in ExcelJS. ExcelTS exposes `number`.
 - `Cell.row` expects `string` in ExcelJS. ExcelTS exposes `number`.
 - `Row.dimensions` expects `number` in ExcelJS. ExcelTS exposes `{ min: number; max: number; } | null`.
+- `DataValidation.type` expects `"list" | "whole" | "decimal" | "date" | "textLength" | "custom"` in ExcelJS. ExcelTS exposes `"list" | "whole" | "decimal" | "date" | "textLength" | "custom" | "any"`.
 - `HeaderFooter.oddHeader` expects `string` in ExcelJS. ExcelTS exposes `string | null | undefined`. Allowing null resolves this assignment.
 - `HeaderFooter.oddFooter` expects `string` in ExcelJS. ExcelTS exposes `string | null | undefined`. Allowing null resolves this assignment.
 - `HeaderFooter.evenHeader` expects `string` in ExcelJS. ExcelTS exposes `string | null | undefined`. Allowing null resolves this assignment.

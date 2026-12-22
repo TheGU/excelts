@@ -300,7 +300,9 @@ sheet.dataValidations.add('A2:A100', {
 });
 ```
 
-Validation rules are editable. For example, `sheet.getCell('A2').dataValidation.formulae[0] = 10` changes the lower bound for the entire range above. Assign a new rule to a cell to give just that cell a different bound. Cells assigned the same rule share its edits, including changes to dates. Frozen inputs are copied. For TypeScript callers, `DataValidation` exposes an editable formula array and `DataValidationInput` accepts read-only arrays. Finish edits before committing a streaming worksheet.
+To show a prompt without restricting input, assign `cell.dataValidation = { type: 'any', showInputMessage: true, prompt: 'Enter a name' }`. ExcelJS 4.4.0 also returns `{ type: 'any' }` for empty validation records it writes after removing a rule. Check `rule.type !== 'any'` before indexing `rule.formulae`. A prompt supplied without a type is copied into an unrestricted rule.
+
+Validation rules are editable. For example, changing the first formula to `10` on the rule returned by `sheet.getCell('A2').dataValidation` changes the lower bound for the entire range above. Assign a new rule to a cell to give just that cell a different bound. Cells assigned the same rule share its edits, including changes to dates. Frozen inputs are copied. For TypeScript callers, `DataValidation` exposes an editable formula array and `DataValidationInput` accepts read-only arrays. Finish edits before committing a streaming worksheet.
 
 Validation rules are written for the spreadsheet application. ExcelTS does not evaluate them during assignment. Use `errorStyle: 'stop'`, `'warning'` or `'information'`. The ExcelJS example uses `'error'`. ExcelTS accepts it in memory and writes `'stop'` to XLSX so readers such as openpyxl can open the file.
 

@@ -198,6 +198,9 @@ with TemporaryDirectory() as directory:
     source.active["E2"].hyperlink = Hyperlink(ref="E2", location="'Archive'!Item.Price")
     rule = DataValidation(type="list", formula1='"Yes,No"', allow_blank=True)
     rule.add("D5:D10")
+    hint = DataValidation(showInputMessage=True, promptTitle="Hint", prompt="A & B")
+    hint.add("F5:F10")
+    source.active.add_data_validation(hint)
     source.active.add_data_validation(rule)
     source.defined_names.add(DefinedName("Items", attr_text="'Sheet'!$A$1:$B$3"))
     archive = source["Archive"]
@@ -994,6 +997,11 @@ with TemporaryDirectory() as directory:
             sheet.getCell('E4').dataValidation.formulae[1] = 9;
             sheet.getCell('E4').dataValidation.prompt = 'Up to nine';
             sheet.getCell('D8').dataValidation.prompt = 'Select one';
+            const hint = sheet.getCell('F8').dataValidation;
+            if (hint.type !== 'any' || hint.formulae !== undefined || hint.prompt !== 'A & B')
+              throw new Error('Expected an unrestricted validation');
+            hint.prompt = 'Any <value>';
+            sheet.getCell('G4').dataValidation = {type:'any'};
             if (sheet.getCell('A1').name !== 'Items') throw new Error('Missing name');
             sheet.getCell('G3').sheetName = 'Archive';
             sheet.getCell('G3').name = 'TaxRate';
@@ -1897,9 +1905,16 @@ with TemporaryDirectory() as directory:
     assert roundtrip.active.row_breaks.brk[0].id == 4
     assert roundtrip.active.row_breaks.brk[0].max == 11
     rules = roundtrip.active.data_validations.dataValidation
-    assert len(rules) == 2 and "D8" in rules[0] and rules[0].formula1 == '"Yes,No"'
-    assert rules[0].prompt == "Select one"
-    assert "E4" in rules[1] and rules[1].formula2 == "9" and rules[1].prompt == "Up to nine"
+    assert len(rules) == 4
+    validations = {str(rule.sqref): rule for rule in rules}
+    assert validations["D5:D10"].formula1 == '"Yes,No"'
+    assert validations["D5:D10"].prompt == "Select one"
+    assert validations["E4"].formula2 == "9" and validations["E4"].prompt == "Up to nine"
+    for ref in ["F5:F10", "G4"]:
+        hint = validations[ref]
+        assert hint.type is None and hint.formula1 is None and hint.formula2 is None
+    hint = validations["F5:F10"]
+    assert hint.showInputMessage and hint.promptTitle == "Hint" and hint.prompt == "Any <value>"
     assert roundtrip.active.oddHeader.center.text == "Orders"
     assert roundtrip.active.sheet_view.zoomScale == 130
     assert roundtrip.active["A3"].value == "Bold text"
