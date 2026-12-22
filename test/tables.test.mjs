@@ -1165,3 +1165,86 @@ test('invalid calculated column edits and imports leave committed cells intact',
   assert.equal(book.getWorksheet(), sheet);
   assert.equal(sheet.getCell('D4').value, 3);
 });
+
+function leadingColumnTable(label) {
+  const sheet = new Workbook().addWorksheet('Data');
+  const table = sheet.addTable({
+    name: 'Sales',
+    ref: 'A1',
+    totalsRow: true,
+    columns: [
+      { name: 'Item', ...(label !== undefined && { totalsRowLabel: label }) },
+      { name: 'Amount', totalsRowFunction: 'sum', totalsRowResult: 12 },
+    ],
+    rows: [['A', 12]],
+  });
+  return { sheet, table };
+}
+
+test('a generated totals label follows the first position across insertions and removals', async () => {
+  const { sheet, table } = leadingColumnTable();
+  const item = table.getColumn(0);
+  assert.equal(item.totalsRowLabel, 'Total');
+  table.validate();
+  table.addColumn({ name: 'Region' }, ['West'], 0);
+  table.commit();
+  table.commit();
+  assert.equal(sheet.getCell('A3').value, 'Total');
+  assert.equal(sheet.getCell('B3').value, null);
+  assert.equal(item.totalsRowLabel, undefined);
+  assert.equal(sheet.getCell('C3').result, 12);
+  const copy = await new Workbook().xlsx.load(await sheet.workbook.xlsx.writeBuffer());
+  assert.equal(copy.getWorksheet().getTable('Sales').getColumn(1).totalsRowLabel, undefined);
+  table.removeColumns(0);
+  table.commit();
+  assert.equal(item.totalsRowLabel, 'Total');
+  assert.equal(sheet.getCell('A3').value, 'Total');
+  assert.equal(sheet.getCell('B3').result, 12);
+});
+
+test('explicit totals labels stay attached to their fields, even when the text is Total', () => {
+  for (const label of ['Orders', 'Total', '']) {
+    for (const source of ['initial', 'handle', 'model']) {
+      const { sheet, table } = leadingColumnTable(source === 'initial' ? label : undefined);
+      if (source === 'handle') table.getColumn(0).totalsRowLabel = label;
+      if (source === 'model') table.model.columns[0].totalsRowLabel = label;
+      table.commit();
+      table.addColumn({ name: 'Region' }, ['West'], 0);
+      table.commit();
+      assert.equal(sheet.getCell('B3').value, label);
+      assert.equal(table.getColumn(1).totalsRowLabel, label);
+    }
+  }
+});
+
+test('failed edits keep automatic totals and imported labels stay explicit', async () => {
+  const { sheet, table } = leadingColumnTable();
+  const imported = await new Workbook().xlsx.load(await sheet.workbook.xlsx.writeBuffer());
+  const other = imported.getWorksheet().getTable('Sales');
+  other.addColumn({ name: 'Region' }, ['West'], 0);
+  other.commit();
+  assert.equal(imported.getWorksheet().getCell('B3').value, 'Total');
+  table.addColumn({ name: 'Item' }, ['West'], 0);
+  assert.throws(() => table.commit(), /Duplicate table column/);
+  assert.equal(sheet.getCell('A3').value, 'Total');
+  table.getColumn(0).name = 'Region';
+  table.commit();
+  assert.equal(sheet.getCell('B3').value, null);
+});
+
+test('changing the leading totals function clears and restores only the implicit label', () => {
+  const { sheet, table } = leadingColumnTable();
+  const item = table.getColumn(0);
+  item.totalsRowFunction = 'count';
+  table.commit();
+  assert.equal(item.totalsRowLabel, undefined);
+  assert.equal(sheet.getCell('A3').formula, 'SUBTOTAL(103,Sales[Item])');
+  item.totalsRowFunction = 'none';
+  table.commit();
+  assert.equal(item.totalsRowLabel, 'Total');
+  assert.equal(sheet.getCell('A3').value, 'Total');
+  assert.equal(
+    Object.getOwnPropertyDescriptor(sheet.model.tables[0].columns[0], 'totalsRowLabel')?.value,
+    'Total',
+  );
+});

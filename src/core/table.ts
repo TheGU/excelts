@@ -207,12 +207,34 @@ function checkedFilterButton(value: boolean | undefined): boolean | undefined {
     throw new RangeError('Invalid table column');
   return value;
 }
+// Only the first position receives the implicit label. A write through
+// either the draft or a column handle makes even "Total" explicit.
+const automaticLabel = {
+  enumerable: true,
+  configurable: true,
+  get() {
+    return 'Total';
+  },
+  set(this: TableColumnProperties, value: string | undefined) {
+    Object.defineProperty(this, 'totalsRowLabel', {
+      value,
+      writable: true,
+      enumerable: true,
+      configurable: true,
+    });
+  },
+};
+function hasAutomaticLabel(field: ColumnInput) {
+  return Object.getOwnPropertyDescriptor(field, 'totalsRowLabel')?.get === automaticLabel.get;
+}
+
 function checkedColumn(
   column: TableColumnProperties,
   index: number,
   name: string,
 ): TableColumnProperties {
-  const { totalsRowFunction: operation, totalsRowLabel } = column;
+  const { totalsRowFunction: operation } = column;
+  const totalsRowLabel = hasAutomaticLabel(column) ? undefined : column.totalsRowLabel;
   const filterButton = checkedFilterButton(column.filterButton);
   checkText(column.name);
   if (!column.name.trim() || column.name.length > 255) throw new RangeError('Invalid table column');
@@ -238,7 +260,7 @@ function checkedColumn(
     checkText(totalsRowLabel);
     result.totalsRowLabel = totalsRowLabel;
   } else if (!index && (operation === undefined || operation === 'none'))
-    result.totalsRowLabel = 'Total';
+    Object.defineProperty(result, 'totalsRowLabel', automaticLabel);
   if (operation === 'custom') {
     if (!column.totalsRowFormula) throw new RangeError('Custom total requires a formula');
     result.totalsRowFormula = column.totalsRowFormula;
@@ -664,6 +686,8 @@ export class Table {
       // Preserve the caller's editable style across validation and commits.
       const { style: _snapshot, ...fields } = new TableField(checked);
       Object.assign(column, fields);
+      if (hasAutomaticLabel(checked))
+        Object.defineProperty(column, 'totalsRowLabel', automaticLabel);
       if (checked.filters) column.filters = copyFilterValues(checked.filters);
       if (checked.customFilters) column.customFilters = copyCustomFilters(checked.customFilters);
       const cached = checked.totalsRowResult;

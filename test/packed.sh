@@ -300,6 +300,15 @@ const savedDirect=(await new Workbook().xlsx.load(await duplicates.workbook.xlsx
 assert.equal(savedDirect.getCell('C3').master.address,'B2');
 assert.equal(savedDirect.getCell('C3').value,'title');
 assert.equal(directSheet.hasMerges,false);
+const shiftedLabelSheet=new Workbook().addWorksheet('Leading column');
+const shiftedLabelTable=shiftedLabelSheet.addTable({
+  name:'Labels',ref:'A1',totalsRow:true,columns:[{name:'Item'}],rows:[['Pen']],
+});
+shiftedLabelTable.addColumn({name:'Region'},['West'],0);
+shiftedLabelTable.commit();
+assert.equal(shiftedLabelSheet.getCell('A3').value,'Total');
+assert.equal(shiftedLabelSheet.getCell('B3').value,null);
+assert.equal(shiftedLabelTable.getColumn(1).totalsRowLabel,undefined);
 const dxfBook=new Workbook();
 dxfBook.addWorksheet().addTable({
   name:'Sales',ref:'B2',rows:[['A',4]],

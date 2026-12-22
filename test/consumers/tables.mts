@@ -125,6 +125,19 @@ pendingTotal.totalsRowFunction = 'sum';
 table.commit();
 
 const styledQuantity = { name: 'Qty', style: { font: { bold: true }, numFmt: '0.00' } };
+const labelTable = workbook.addWorksheet('Leading column').addTable({
+  name: 'Labels',
+  ref: 'A1',
+  totalsRow: true,
+  columns: [{ name: 'Item' }],
+  rows: [['Pen']],
+});
+const itemField = labelTable.getColumn(0);
+labelTable.addColumn({ name: 'Region' }, ['West'], 0);
+labelTable.commit();
+const movedLabel: string | undefined = itemField.totalsRowLabel;
+void movedLabel;
+
 const titles = workbook.addWorksheet('Titles');
 const movedTable = titles.addTable({
   name: 'Sales',

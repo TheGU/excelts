@@ -194,7 +194,7 @@ track(
 );
 track(
   'Totals Functions',
-  'tables compare-table-caches.mjs compare-table-totals.mjs table-calculation.mjs consumers/tables.mts',
+  'tables compare-table-caches.mjs compare-table-totals.mjs compare-table-leading-column.mjs table-calculation.mjs consumers/tables.mts',
   'Corrected SUBTOTAL codes. First-column functions and later labels differ.',
 );
 track(

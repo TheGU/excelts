@@ -547,6 +547,13 @@ with TemporaryDirectory() as directory:
             populated.numFmt='0.0';
             intersections.getColumn(3).font={italic:true};
             intersections.getColumn(3).numFmt='0.00';
+            const leadingTotals = windows.addWorksheet('Leading totals').addTable({
+              name:'Leading',ref:'A1',totalsRow:true,
+              columns:[{name:'Item'},{name:'Amount',totalsRowFunction:'sum',totalsRowResult:12}],
+              rows:[['A',12]],
+            });
+            leadingTotals.addColumn({name:'Region'},['West'],0);
+            leadingTotals.commit();
             const delayed = windows.addWorksheet('Delayed totals').addTable({
               name:'Delayed',ref:'A1',columns:[{name:'Label'},{name:'Qty',totalsRowResult:0},{name:'Price',totalsRowResult:12}],rows:[['pen',0,12]],
             });
@@ -1404,6 +1411,9 @@ with TemporaryDirectory() as directory:
     assert windows["Column defaults"]["A1"].font.bold
     assert windows["Delayed totals"]["B3"].value == "=SUBTOTAL(109,Delayed[Qty])"
     assert windows["Delayed totals"]["C3"].value == "=SUBTOTAL(104,Delayed[Price])"
+    leading_totals = windows["Leading totals"]
+    assert [cell.value for cell in leading_totals[3]] == ["Total", None, "=SUBTOTAL(109,Leading[Amount])"]
+    assert [field.totalsRowLabel for field in leading_totals.tables["Leading"].tableColumns] == ["Total", None, None]
     summary = windows["Table totals"]
     columns = summary.tables["Stats"].tableColumns
     assert summary["A5"].value == "Total" and summary["B5"].value is None
@@ -1447,6 +1457,7 @@ with TemporaryDirectory() as directory:
     assert [c.value for c in cached["Table totals"][5][2:10]] == [0, 3, 3, 2, -2, 2, 4, 0]
     assert cached["Delayed totals"]["B3"].value == 0
     assert cached["Delayed totals"]["C3"].value == 12
+    assert cached["Leading totals"]["C3"].value == 12
     assert cached["Table totals"]["K5"].value is False
     assert cached["Table examples"]["E8"].value == 10
     assert cached["Table examples"]["H3"].value == 84
