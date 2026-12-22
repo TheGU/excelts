@@ -120,6 +120,7 @@ function workbookParts(
 export interface StagedRows {
   relationshipId?: string;
   conditionalFormattings: readonly CapturedFormatting[];
+  headerFooterXml: string;
   context: ExportContext;
   notes: NoteCell[];
   dimension: string;
@@ -265,7 +266,13 @@ export function renderPackage(
       rows ? worksheetStart(sheet, context, rows.dimension) : worksheetXml(sheet, context),
     );
     if (rows)
-      rows.end = worksheetEnd(sheet, context, sheet.mergedRanges, rows.conditionalFormattings);
+      rows.end = worksheetEnd(
+        sheet,
+        context,
+        sheet.mergedRanges,
+        rows.conditionalFormattings,
+        rows.headerFooterXml,
+      );
     if (targets.length)
       emit('worksheets', `xl/worksheets/_rels/sheet${sheet.id}.xml.rels`, relationships(targets));
   }

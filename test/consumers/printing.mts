@@ -38,7 +38,9 @@ worksheet.pageSetup.firstPageNumber = 2;
 worksheet.pageSetup.horizontalCentered = true;
 worksheet.pageSetup.verticalCentered = true;
 
-worksheet.headerFooter.oddFooter = 'Page &P of &N';
+const printHeaders: Partial<Excel.HeaderFooter> = worksheet.headerFooter;
+worksheet.headerFooter = printHeaders;
+printHeaders.oddFooter = 'Page &P of &N';
 worksheet.headerFooter.oddFooter = '&LPage &P of &N';
 worksheet.headerFooter.oddHeader = '&C&KCCCCCC&"Aril"52 exceljs';
 worksheet.headerFooter.oddFooter = '&Lexceljs&C&F&RPage &P';

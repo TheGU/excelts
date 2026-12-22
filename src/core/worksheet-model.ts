@@ -2,7 +2,7 @@ import type { Worksheet, WorksheetState } from './worksheet.js';
 import type { WorksheetProperties } from './properties.js';
 import { rowBreak, type PageSetup, type RowBreak } from './page-setup.js';
 import type { AutoFilter } from './filter.js';
-import type { HeaderFooter } from './header-footer.js';
+import { captureHeaderFooter, type HeaderFooter } from './header-footer.js';
 import { normalizeViews, type WorksheetView } from './views.js';
 import type { TableProperties } from './table.js';
 import type { ColumnDefinition } from './column.js';
@@ -19,7 +19,6 @@ import {
   type ImageRange,
   type ImageHyperlinkValue,
 } from './image.js';
-import { checkText } from './value.js';
 
 type SheetMedia =
   | { type: 'background'; imageId: number }
@@ -71,7 +70,7 @@ export function worksheetModel(sheet: Worksheet): WorksheetModel {
     state: sheet.state,
     properties: sheet.properties,
     pageSetup: sheet.pageSetup,
-    headerFooter: sheet.headerFooter,
+    headerFooter: captureHeaderFooter(sheet.headerFooter),
     rowBreaks: sheet.rowBreaks,
     views: sheet.views,
     autoFilter: sheet.autoFilter ?? null,
@@ -174,12 +173,7 @@ export function applyWorksheetModel(
 ): void {
   sheet.state = model.state ?? 'visible';
   sheet.pageSetup = model.pageSetup ?? {};
-  sheet.headerFooter = model.headerFooter ?? {};
-  for (const [key, value] of Object.entries(sheet.headerFooter)) {
-    if (key === 'differentOddEven' || key === 'differentFirst') {
-      if (typeof value !== 'boolean') throw new TypeError('Invalid header/footer setting');
-    } else if (value != null) checkText(value);
-  }
+  sheet.headerFooter = captureHeaderFooter(model.headerFooter ?? {});
   sheet.replaceViews(model.views ?? []);
   sheet.autoFilter = model.autoFilter ?? undefined;
   for (const b of model.rowBreaks ?? []) sheet.rowBreaks.push(rowBreak(b.id, b.min, b.max, b.man));

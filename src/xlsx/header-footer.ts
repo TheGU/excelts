@@ -1,32 +1,20 @@
 import { escapeText, decodeText } from './xml.js';
 import { child, type XmlNode } from './reader/node.js';
 
-import type { HeaderFooter } from '../core/header-footer.js';
-const flags = ['differentFirst', 'differentOddEven'] as const;
-const fields = [
-  'oddHeader',
-  'oddFooter',
-  'evenHeader',
-  'evenFooter',
-  'firstHeader',
-  'firstFooter',
-] as const;
+import {
+  captureHeaderFooter,
+  headerFlags as flags,
+  headerFields as fields,
+  type HeaderFooter,
+} from '../core/header-footer.js';
 
 export function headerFooterXml(input: HeaderFooter): string {
-  const attrs = flags
-    .map((key) => {
-      const value = input[key];
-      if (value === undefined || value === false) return '';
-      if (typeof value !== 'boolean') throw new TypeError(`Invalid ${key}`);
-      return ` ${key}="1"`;
-    })
-    .join('');
+  const settings = captureHeaderFooter(input);
+  const attrs = flags.map((key) => (settings[key] ? ` ${key}="1"` : '')).join('');
   const body = fields
     .map((key) => {
-      const value = input[key];
-      if (value == null || value === '') return '';
-      if (typeof value !== 'string' || !value.isWellFormed()) throw new TypeError(`Invalid ${key}`);
-      return `<${key}>${escapeText(value)}</${key}>`;
+      const value = settings[key];
+      return value ? `<${key}>${escapeText(value)}</${key}>` : '';
     })
     .join('');
   return attrs || body ? `<headerFooter${attrs}>${body}</headerFooter>` : '';

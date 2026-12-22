@@ -283,6 +283,8 @@ An object assigned to `sheet.autoFilter` stays editable until export. ExcelTS ch
 
 On a document worksheet you can edit `sheet.views[0].zoomScale` or push another view, including after loading a file. The writer validates the current settings on export. Worksheet views restore default display settings on load, including 100 percent zoom and the top left pane for a split view. For a streaming worksheet, pass `views` to `addWorksheet`. Replacing the array throws and later edits do not change streaming output.
 
+A worksheet copies the header and footer options supplied to `addWorksheet`. If you later assign an object to `sheet.headerFooter`, edits to that object remain visible until export or streaming sheet commit. You can share it across sheets and change the text between commits.
+
 Join print areas with `&&`, for example `A1:G10&&A11:G20`. ExcelTS and openpyxl read both areas from ExcelTS output. ExcelJS 4.4.0 reads only the first. Use a single print area if a downstream ExcelJS application needs to re-export the file.
 
 ## Contributing and resuming

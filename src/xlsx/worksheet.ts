@@ -162,6 +162,7 @@ export function worksheetEnd(
   context: ExportContext,
   merges = sheet.mergedRanges,
   conditions = sheet.commitConditionalFormatting(),
+  headerFooter = headerFooterXml(sheet.headerFooter),
 ): string {
   const xml = ['</sheetData>', protectionXml(sheet.sheetProtection)];
   if (sheet.autoFilter) xml.push(`<autoFilter ref="${filterRange(sheet.autoFilter)}"/>`);
@@ -176,7 +177,7 @@ export function worksheetEnd(
   if (context.links.length) xml.push('<hyperlinks>', context.links.join(''), '</hyperlinks>');
   xml.push(
     pageXml(sheet.pageSetup),
-    headerFooterXml(sheet.headerFooter),
+    headerFooter,
     breaksXml(sheet.rowBreaks),
     context.drawingId ? `<drawing r:id="${context.drawingId}"/>` : '',
     context.legacyId ? `<legacyDrawing r:id="${context.legacyId}"/>` : '',

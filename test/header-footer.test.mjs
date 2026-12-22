@@ -76,3 +76,63 @@ test('false flags and cleared text leave no empty header or footer records', () 
   assert.throws(() => headerFooterXml({ differentFirst: 0 }), TypeError);
   assert.throws(() => headerFooterXml({ oddHeader: false }), TypeError);
 });
+
+test('creation copies header settings and later assignments stay live until capture', async () => {
+  const book = new Workbook();
+  const initial = { oddHeader: 'Original' };
+  const sheet = book.addWorksheet('Page', { headerFooter: initial });
+  initial.oddHeader = 'Unrelated';
+  assert.equal(sheet.headerFooter.oddHeader, 'Original');
+  const settings = { oddHeader: 'Shared', oddFooter: 'Before' };
+  sheet.headerFooter = settings;
+  const other = book.addWorksheet('Other');
+  other.headerFooter = settings;
+  assert.equal(settings, sheet.headerFooter);
+  const model = sheet.model;
+  settings.oddFooter = '&CUpdated';
+  assert.equal(other.headerFooter.oddFooter, '&CUpdated');
+  assert.equal(model.headerFooter.oddFooter, 'Before');
+  other.headerFooter = { oddHeader: 'Separate' };
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.deepEqual(copy.getWorksheet('Page').headerFooter, settings);
+  assert.deepEqual(copy.getWorksheet('Other').headerFooter, { oddHeader: 'Separate' });
+});
+
+test('header and footer capture reads supported getters once and rejects invalid edits until repaired', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Page');
+  let reads = 0;
+  class Settings {
+    get oddHeader() {
+      return 'Version ' + ++reads;
+    }
+  }
+  const settings = new Settings();
+  Object.defineProperty(settings, 'ignored', {
+    enumerable: true,
+    get() {
+      throw new Error('Unsupported property');
+    },
+  });
+  sheet.headerFooter = settings;
+  assert.deepEqual(sheet.model.headerFooter, { oddHeader: 'Version 1' });
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.equal(copy.getWorksheet().headerFooter.oddHeader, 'Version 2');
+  assert.equal(reads, 2);
+  for (const [key, bad] of [
+    ['oddFooter', 1],
+    ['differentFirst', 0],
+    ['firstHeader', '\uD800'],
+  ]) {
+    settings[key] = bad;
+    assert.throws(() => sheet.model);
+    await assert.rejects(book.xlsx.writeBuffer());
+    delete settings[key];
+  }
+  settings.oddFooter = '&P';
+  assert.equal(
+    (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet().headerFooter
+      .oddFooter,
+    '&P',
+  );
+});

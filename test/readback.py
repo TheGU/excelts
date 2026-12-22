@@ -128,7 +128,13 @@ with TemporaryDirectory() as directory:
               row.commit();
             }
             await streamed.stream.write('<row r="3001"><c r="A3001" t="inlineStr"><is><t>A &amp; 李</t></is></c><c r="B3001"><v>3001</v></c></row>');
+            const capturedHeader = {firstHeader:'&CInitial',firstFooter:'&CInitial'};
+            streamed.headerFooter=capturedHeader;
+            capturedHeader.firstHeader='&CHello Exceljs';
+            capturedHeader.firstFooter='&CHello World';
             streamed.commit();
+            capturedHeader.firstHeader='&CToo late';
+            streamed.headerFooter.firstFooter='&CToo late';
             if (streamed.conditionalFormatting[0].rules[0].priority!==1) throw new Error('Missing rule priority');
             streamed.removeConditionalFormatting();
             streaming.useSharedStrings=true;

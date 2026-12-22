@@ -14,6 +14,7 @@ import { streamLabels } from '../xlsx/metadata.js';
 import { Styles } from '../xlsx/styles.js';
 import { SharedStrings } from '../xlsx/shared-strings.js';
 import { rowXml } from '../xlsx/worksheet.js';
+import { headerFooterXml } from '../xlsx/header-footer.js';
 import { readOnlyView } from '../core/collection-view.js';
 import { officeTheme } from '../xlsx/office-theme.js';
 import { commentReference, startPackage, packageParts, type StagedRows } from '../xlsx/write.js';
@@ -51,6 +52,7 @@ class SheetRows implements StagedRows {
   readonly #progress: SheetProgress = { startedData: false, hasComments: false, committed: false };
   #closed = false;
   end = '';
+  headerFooterXml = '';
   relationshipId?: string;
   conditionalFormattings: StagedRows['conditionalFormattings'] = [];
   publishRelationship() {
@@ -123,6 +125,7 @@ class SheetRows implements StagedRows {
       for (const region of sheet.mergedRanges)
         this.#extent.expand(region.top, region.left, region.bottom, region.right);
       this.#groups.clear();
+      this.headerFooterXml = headerFooterXml(sheet.headerFooter);
       this.conditionalFormattings = sheet.commitConditionalFormatting();
       sheet.closeRows();
       this.#closed = true;

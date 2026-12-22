@@ -1398,3 +1398,30 @@ test('streaming media keeps live bytes until staging and isolates them afterward
   const copy = await new Workbook().xlsx.load(writer.stream.read());
   assert.deepEqual([...copy.getImage(0).buffer], [1, 4, 3]);
 });
+
+test('header and footer settings are frozen in the file when each sheet commits', async () => {
+  const writer = Writer({});
+  const first = writer.addWorksheet('First');
+  const second = writer.addWorksheet('Second');
+  const settings = { oddHeader: 'Before' };
+  first.headerFooter = settings;
+  second.headerFooter = settings;
+  settings.oddHeader = 'First';
+  first.commit();
+  first.headerFooter.oddHeader = 'Second';
+  second.commit();
+  settings.oddHeader = 'Too late';
+  await writer.commit();
+  const copy = await new Workbook().xlsx.load(writer.stream.read());
+  assert.equal(copy.getWorksheet('First').headerFooter.oddHeader, 'First');
+  assert.equal(copy.getWorksheet('Second').headerFooter.oddHeader, 'Second');
+});
+
+test('invalid header fields fail at sheet commit', async () => {
+  const writer = Writer({});
+  const sheet = writer.addWorksheet('Page');
+  sheet.headerFooter.differentOddEven = 'true';
+  assert.throws(() => sheet.commit(), TypeError);
+  assert.equal(sheet.committed, false);
+  await assert.rejects(writer.commit(), TypeError);
+});

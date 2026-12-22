@@ -102,7 +102,7 @@ track(
 );
 track(
   'Headers and Footers',
-  'compare-page-examples.mjs consumers/printing.mts',
+  'compare-page-examples.mjs compare-header-edits.mjs consumers/printing.mts',
   'Rendering and vendor-specific tokens.',
 );
 track(

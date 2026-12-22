@@ -277,7 +277,7 @@ export class Worksheet {
     return this.#headerFooter;
   }
   set headerFooter(value: HeaderFooter) {
-    this.#headerFooter = { ...value };
+    this.#headerFooter = value ?? {};
   }
 
   #filter: AutoFilter | undefined;
