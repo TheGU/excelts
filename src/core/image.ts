@@ -135,6 +135,14 @@ function imageLink({ hyperlink, tooltip }: ImageHyperlinkValue): ImageHyperlinkV
   return Object.freeze(tooltip === undefined ? { hyperlink } : { hyperlink, tooltip });
 }
 
+// Both corners are independently editable. Check them together at capture
+// so callers can move either endpoint first without losing the other handle.
+export function checkImageBounds(tl: Anchor, br?: Anchor): void {
+  if (tl.col >= MAX_COLUMNS || tl.row >= MAX_ROWS)
+    throw new RangeError('Image starts outside sheet');
+  if (br && (br.col <= tl.col || br.row <= tl.row)) throw new RangeError('Invalid image rectangle');
+}
+
 export function placement(
   sheet: Worksheet,
   imageId: number,
@@ -148,8 +156,6 @@ export function placement(
   if (!['oneCell', 'twoCell', 'absolute'].includes(editAs))
     throw new RangeError('Invalid image positioning mode');
   const tl = new Anchor(sheet, input.tl);
-  if (tl.col >= MAX_COLUMNS || tl.row >= MAX_ROWS)
-    throw new RangeError('Image starts outside sheet');
   const common = {
     tl,
     editAs,
@@ -157,10 +163,11 @@ export function placement(
   };
   if ('br' in input) {
     const br = new Anchor(sheet, input.br);
-    if (br.col <= tl.col || br.row <= tl.row || 'ext' in input)
-      throw new RangeError('Invalid image rectangle');
+    checkImageBounds(tl, br);
+    if ('ext' in input) throw new RangeError('Invalid image rectangle');
     return Object.freeze({ type: 'image', imageId, range: Object.freeze({ ...common, br }) });
   }
+  checkImageBounds(tl);
   const { width, height } = input.ext;
   for (const size of [width, height])
     if (

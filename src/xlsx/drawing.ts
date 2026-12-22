@@ -1,5 +1,11 @@
 import type { Anchor } from '../core/anchor.js';
-import { placement, type Media, type ImagePlacement, type ImagePosition } from '../core/image.js';
+import {
+  checkImageBounds,
+  placement,
+  type Media,
+  type ImagePlacement,
+  type ImagePosition,
+} from '../core/image.js';
 import type { Worksheet } from '../core/worksheet.js';
 import { declaration, officeRels, escapeAttribute, decodeText } from './xml.js';
 import { invalid } from './reader/budget.js';
@@ -31,6 +37,7 @@ export function drawingXml(
       );
     }
     const { tl, br, ext, editAs, hyperlinks } = range;
+    checkImageBounds(tl, br);
     const kind = br ? 'twoCellAnchor' : 'oneCellAnchor';
     const size = br
       ? anchorXml('to', br)

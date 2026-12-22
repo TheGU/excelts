@@ -131,6 +131,43 @@ for (const source of libraries)
     }
     if (!streaming) await checkReader(source, bytes);
   }
+function checkTableColumns(lib, table, stage) {
+  const loaded = stage === 'loaded';
+  const edited = stage !== 'initial';
+  const filter = loaded || lib === ExcelTS ? false : undefined;
+  const sum = loaded && lib === ExcelJS ? undefined : 'SUBTOTAL(109,Items[Amount])';
+  const none = !loaded && lib === ExcelJS ? null : undefined;
+  const expected = [
+    [filter, edited ? 'Grand' : 'Total', undefined, undefined],
+    [edited ? true : filter, undefined, 'sum', sum],
+    [filter, undefined, 'none', none],
+  ];
+  for (const [i, fields] of expected.entries())
+    assert.deepEqual(Object.values(read('TableColumn', table.getColumn(i))), fields);
+}
+
+for (const source of libraries) {
+  const book = new source.Workbook();
+  const table = book.addWorksheet('Table').addTable({
+    name: 'Items',
+    ref: 'A1',
+    headerRow: true,
+    totalsRow: true,
+    columns: [{ name: 'First' }, { name: 'Amount', totalsRowFunction: 'sum' }, { name: 'Last' }],
+    rows: [['a', 1, 0]],
+  });
+  checkTableColumns(source, table, 'initial');
+  table.getColumn(1).filterButton = true;
+  table.getColumn(0).totalsRowLabel = 'Grand';
+  table.commit();
+  checkTableColumns(source, table, 'edited');
+  const bytes = await book.xlsx.writeBuffer();
+  for (const dest of libraries) {
+    const copy = await new dest.Workbook().xlsx.load(bytes);
+    checkTableColumns(dest, copy.getWorksheet().getTable('Items'), 'loaded');
+  }
+}
+const count = Object.values(scalarReads).flat().length;
 console.log(
-  'Verified 37 scalar read differences across defaults, edits, clears and eight XLSX transfers',
+  `Verified ${count} scalar read differences across defaults, edits, clears and 12 XLSX transfers`,
 );

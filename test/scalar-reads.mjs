@@ -14,6 +14,7 @@ export const scalarReads = {
   Cell: ['hyperlink', 'name', 'formula', 'numFmt', 'col', 'row'],
   Row: ['dimensions', 'height', 'numFmt'],
   Range: ['sheetName'],
+  TableColumn: ['filterButton', 'totalsRowLabel', 'totalsRowFunction', 'totalsRowFormula'],
   Workbook: metadata,
   'stream.xlsx.WorkbookWriter': metadata,
   'stream.xlsx.WorkbookReader': metadata,

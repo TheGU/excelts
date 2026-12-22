@@ -53,3 +53,11 @@ worksheet.addImage(imageId3, {
 });
 
 void [imageId1, imageId2, imageId3];
+
+const placed = worksheet.getImages()[0]!.range.tl;
+placed.col = 1.5;
+placed.row = 2.25;
+placed.nativeCol = 1;
+placed.nativeRow = 2;
+placed.nativeColOff = 75000;
+placed.nativeRowOff = 80000;

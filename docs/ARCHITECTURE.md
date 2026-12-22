@@ -140,6 +140,8 @@ A table can be edited through its setters, exposed arrays, column handles and mu
 
 ## Workbook media
 
+An image placement owns its anchors. Assigning a position copies the inputs. Native coordinates are enumerable accessors on a frozen object with private mutable state. Each setter validates a complete candidate before replacing that state. A fractional edit computes its offset using the destination column or row size. The native model getter returns a detached copy. A worksheet model or drawing writer checks both corners together at capture time, allowing an application to move them in either order.
+
 Keep image IDs separate from filenames. Each sheet references the workbook registration by zero-based ID. Both writers generate paths from the ID, a validated extension and the writer mode. Imported stems are descriptive metadata and never control ZIP destinations or filesystem reads. Model restore rejects filenames and inconsistent indices. Public lookups copy image bytes to isolate workbook state. Use getImage for one picture to avoid copying the entire media collection.
 
 ## Table registration and column handles

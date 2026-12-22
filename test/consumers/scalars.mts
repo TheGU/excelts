@@ -47,3 +47,12 @@ describe(worksheet.getRow(2), worksheet.dimensions);
 metadata(workbook);
 metadata(new Excel.stream.xlsx.WorkbookWriter({}));
 metadata(new Excel.stream.xlsx.WorkbookReader('scalars.xlsx', {}));
+
+function totals(column: Excel.TableColumn) {
+  const visible: boolean = column.filterButton ?? false;
+  const label: string = column.totalsRowLabel ?? '';
+  const operation: string = column.totalsRowFunction ?? 'none';
+  const formula: string = column.totalsRowFormula ?? '';
+  return { visible, label, operation, formula };
+}
+void totals;

@@ -43,7 +43,7 @@ Checked 8 additional call signatures by argument count. Found 0 with uncovered c
 
 ## Primitive call probes
 
-The [strict call probes](../test/primitive-calls.mjs) compiled 122 calls against ExcelJS. ExcelTS rejected 6 of those calls. The probes cover Workbook, Worksheet, Row, Column, Cell, Range, DefinedNames and CellMatrix. They use fixed argument lists of strings, numbers, booleans, optional undefined and unions, including calls that omit optional parameters. They exclude zero-argument, generic and rest signatures and do not check return types.
+The [strict call probes](../test/primitive-calls.mjs) compiled 154 calls against ExcelJS. ExcelTS rejected 6 of those calls. The probes inspect Workbook, Worksheet, Row, Column, Cell, Range, DefinedNames, CellMatrix, Anchor, IAnchor, Table, TableColumn, Xlsx, Csv, the two streaming readers and the streaming workbook writer. ModelContainer has no upstream declaration. They use fixed argument lists of strings, numbers, booleans, optional undefined and unions, including calls that omit optional parameters. They exclude zero-argument, generic and rest signatures and do not check return types.
 
 The [coordinate comparison](../test/compare.mjs) confirms that a numeric row without a column throws in both runtimes. ExcelTS requires a column when the row can be numeric. Narrow the row to a string for a standalone A1 address.
 
@@ -56,7 +56,7 @@ The [coordinate comparison](../test/compare.mjs) confirms that a numeric row wit
 
 ## Scalar return assignments
 
-Checked 7 calls without arguments that return scalar values. Found 3 differences when assigning each result to the type expected by ExcelJS consumers. This covers the eight interfaces and classes above and the streaming readers and workbook writer. The type after the arrow is the ExcelJS declaration.
+Checked 7 calls without arguments that return scalar values. Found 3 differences when assigning each result to the type expected by ExcelJS consumers. The same owner list applies. The type after the arrow is the ExcelJS declaration.
 
 - `Worksheet.getBackgroundImageId() → string`
 - `stream.xlsx.WorksheetReader.dimensions() → number`
@@ -66,7 +66,7 @@ See the paired [background tests](COMPATIBILITY.md#images) and [reader getter no
 
 ## Scalar property reads
 
-Checked 85 scalar property reads on the same eleven types. Found 37 incompatible assignments to the ExcelJS type shown after the arrow. The probes include string and numeric literals, booleans, null, undefined and unions of these types. They exclude enum members, object types and writes. Each assignment must first compile against ExcelJS.
+Checked 107 scalar property reads on the same 17 types. Found 41 incompatible assignments to the ExcelJS type shown after the arrow. The probes include string and numeric literals, booleans, null, undefined and unions of these types. They exclude enum members, object types and writes. Each assignment must first compile against ExcelJS.
 
 - `Cell.hyperlink → string` in ExcelJS, `string | undefined` in ExcelTS
 - `Cell.name → string` in ExcelJS, `string | undefined` in ExcelTS
@@ -87,6 +87,10 @@ Checked 85 scalar property reads on the same eleven types. Found 37 incompatible
 - `Workbook.manager → string` in ExcelJS, `string | undefined` in ExcelTS
 - `Workbook.subject → string` in ExcelJS, `string | undefined` in ExcelTS
 - `Workbook.title → string` in ExcelJS, `string | undefined` in ExcelTS
+- `TableColumn.filterButton → boolean` in ExcelJS, `boolean | undefined` in ExcelTS
+- `TableColumn.totalsRowLabel → string` in ExcelJS, `string | undefined` in ExcelTS
+- `TableColumn.totalsRowFunction → "none" | "custom" | "min" | "max" | "average" | "countNums" | "count" | "stdDev" | "var" | "sum"` in ExcelJS, `"none" | "custom" | "min" | "max" | "average" | "countNums" | "count" | "stdDev" | "var" | "sum" | undefined` in ExcelTS
+- `TableColumn.totalsRowFormula → string` in ExcelJS, `string | undefined` in ExcelTS
 - `stream.xlsx.WorkbookWriter.category → string` in ExcelJS, `string | undefined` in ExcelTS
 - `stream.xlsx.WorkbookWriter.company → string` in ExcelJS, `string | undefined` in ExcelTS
 - `stream.xlsx.WorkbookWriter.creator → string` in ExcelJS, `string | undefined` in ExcelTS
@@ -110,7 +114,7 @@ The [paired probe](../test/compare-scalar-reads.mjs) covers the same members on 
 
 ## Scalar property writes
 
-The same 85 property types were used as assignment inputs. TypeScript identified 26 read-only ExcelJS properties. Of the remaining 59 assignments accepted by ExcelJS, ExcelTS rejected 13. Each check supplies the entire declared read type, including undefined for optional fields under the default strict settings. Setter-only alternatives, object values and enum types are outside this check.
+The same 107 property types were used as assignment inputs. TypeScript identified 26 read-only ExcelJS properties. Of the remaining 81 assignments accepted by ExcelJS, ExcelTS rejected 13. Each check supplies the entire declared read type, including undefined for optional fields under the default strict settings. Setter-only alternatives, object values and enum types are outside this check.
 
 - `Cell.address ← string` in ExcelJS, read-only in ExcelTS
 - `Cell.col ← string` in ExcelJS, read-only in ExcelTS
@@ -126,7 +130,7 @@ The same 85 property types were used as assignment inputs. TypeScript identified
 - `Range.$shortRange ← string` in ExcelJS, read-only in ExcelTS
 - `Range.count ← number` in ExcelJS, read-only in ExcelTS
 
-The [paired runtime probe](../test/compare.mjs) checks strict-mode writes to computed addresses and range properties, optional cell labels and clearing outlines. See [migration guidance](COMPATIBILITY.md#typescript-migration-fixtures).
+The [image anchor comparison](../test/compare-anchor-edits.mjs) checks coordinate edits on image placements. The [paired runtime probe](../test/compare.mjs) checks strict-mode writes to computed addresses and range properties, optional cell labels and clearing outlines. See [migration guidance](COMPATIBILITY.md#typescript-migration-fixtures).
 
 ## Reproduce
 

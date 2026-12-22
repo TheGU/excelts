@@ -97,3 +97,107 @@ test('standalone anchors retain native offsets when attached to a resized sheet'
     assert.deepEqual([br.col, br.row], [2, 3]);
   }
 });
+
+test('placed anchors retain live fractional and native edits across model and XLSX transfers', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Positions');
+  const id = book.addImage({ extension: 'png', base64: 'aW1hZ2U=' });
+  sheet.addImage(id, 'A1:F9');
+  const { tl, br } = sheet.getImages()[0].range;
+  const original = sheet.model;
+  assert.equal(sheet.getImages()[0].range.tl, tl);
+  sheet.getColumn(2).width = 20;
+  sheet.getRow(3).height = 32;
+  tl.col = 1.5;
+  tl.row = 2.25;
+  assert.deepEqual(tl.model, {
+    nativeCol: 1,
+    nativeRow: 2,
+    nativeColOff: 100000,
+    nativeRowOff: 80000,
+  });
+  tl.nativeColOff = 75000;
+  tl.nativeRowOff = 80000;
+  assert.deepEqual([tl.col, tl.row], [1.375, 2.25]);
+  br.nativeCol = 7;
+  br.nativeRow = 10;
+  assert.equal(original.media[0].range.tl.nativeCol, 0);
+  const model = book.model;
+  const restored = new Workbook();
+  restored.model = model;
+  const reloaded = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  for (const copy of [restored, reloaded]) {
+    const range = copy.getWorksheet().getImages()[0].range;
+    assert.deepEqual(range.tl.model, tl.model);
+    assert.deepEqual(range.br.model, br.model);
+    range.tl.col = 0;
+    assert.equal(tl.col, 1.375);
+  }
+});
+
+test('anchor replacement and invalid edits are atomic and do not share native fields', () => {
+  const point = new Anchor({ col: 1, row: 2 });
+  const replacement = { nativeCol: 2, nativeRow: 3, nativeColOff: 4567, nativeRowOff: 8901 };
+  point.model = replacement;
+  const saved = point.model;
+  assert.deepEqual({ ...point }, { worksheet: undefined, ...saved });
+  replacement.nativeCol = 7;
+  point.model.nativeRow = 5;
+  for (const [field, value] of [
+    ['col', NaN],
+    ['row', Infinity],
+    ['col', -1],
+    ['nativeRow', 2.1],
+    ['nativeCol', 16384],
+    ['nativeRow', 1048576],
+    ['nativeColOff', -1],
+    ['nativeRowOff', Number.MAX_SAFE_INTEGER + 1],
+    ['model', { ...saved, nativeCol: 9, nativeRowOff: -1 }],
+    ['model', {}],
+  ]) {
+    assert.throws(() => {
+      point[field] = value;
+    }, RangeError);
+    assert.deepEqual(point.model, saved);
+  }
+  point.col = 16384;
+  point.row = 1048576;
+  assert.deepEqual(point.model, {
+    nativeCol: 16384,
+    nativeRow: 1048576,
+    nativeColOff: 0,
+    nativeRowOff: 0,
+  });
+  assert.throws(() => {
+    point.nativeColOff = 1;
+  }, RangeError);
+  assert.throws(() => {
+    point.nativeRowOff = 1;
+  }, RangeError);
+});
+
+test('invalid edited placements fail at model capture and export and can be repaired', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Data');
+  const id = book.addImage({ extension: 'png', base64: 'aW1hZ2U=' });
+  const input = new Anchor({ col: 1, row: 2 });
+  sheet.addImage(id, { tl: input, br: { col: 5, row: 6 } });
+  sheet.addImage(id, { tl: input, ext: { width: 12, height: 8 } });
+  input.col = 4;
+  const [rect, fixed] = sheet.getImages();
+  assert.equal(rect.range.tl.col, 1);
+  rect.range.tl.col = 5;
+  assert.throws(() => book.model, /rectangle/);
+  await assert.rejects(book.xlsx.writeBuffer(), /rectangle/);
+  rect.range.br.col = 7;
+  assert.equal(fixed.range.tl.col, 1);
+  fixed.range.tl.row = 1048576;
+  assert.throws(() => sheet.model, /outside/);
+  await assert.rejects(book.xlsx.writeBuffer(), /outside/);
+  fixed.range.tl.row = 3;
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  const [a, b] = copy.getWorksheet().getImages();
+  assert.equal(a.range.tl.col, 5);
+  assert.equal(a.range.br.col, 7);
+  assert.equal(b.range.tl.row, 3);
+});

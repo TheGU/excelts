@@ -12,6 +12,15 @@ const owners = new Set([
   'Range',
   'DefinedNames',
   'CellMatrix',
+  'Anchor',
+  'IAnchor',
+  'Table',
+  'TableColumn',
+  'Xlsx',
+  'Csv',
+  'stream.xlsx.WorkbookReader',
+  'stream.xlsx.WorkbookWriter',
+  'stream.xlsx.WorksheetReader',
 ]);
 
 function choices(ts, type, allowNull = false) {
@@ -42,15 +51,7 @@ function scalarResults(ts, checker, properties) {
     const dot = member.lastIndexOf('.');
     const owner = member.slice(0, dot),
       method = member.slice(dot + 1);
-    if (
-      !owners.has(owner) &&
-      ![
-        'stream.xlsx.WorksheetReader',
-        'stream.xlsx.WorkbookReader',
-        'stream.xlsx.WorkbookWriter',
-      ].includes(owner)
-    )
-      continue;
+    if (!owners.has(owner)) continue;
     if (choices(ts, type, true)) {
       const expected = checker.typeToString(
         type,
@@ -76,7 +77,9 @@ function scalarResults(ts, checker, properties) {
 function samples(ts, checker, properties) {
   const cases = new Map();
   for (const [member, type] of properties) {
-    const [owner, method] = member.split('.');
+    const dot = member.lastIndexOf('.');
+    const owner = member.slice(0, dot),
+      method = member.slice(dot + 1);
     if (!owners.has(owner)) continue;
     for (const signature of checker.getNonNullableType(type).getCallSignatures()) {
       if (
@@ -160,6 +163,9 @@ export function primitiveCalls(ts, checker, properties, input, output) {
   assert.ok(reads.has('Row.dimensions → number'), 'Expected the ExcelJS property assignment');
   assert.ok(reads.has('stream.xlsx.WorkbookReader.title → string'));
   assert.ok(reads.has('Cell.col → string'));
+  assert.ok(reads.has('TableColumn.filterButton → boolean'));
+  assert.ok(cases.has('stream.xlsx.WorkbookWriter.getWorksheet(number)'));
+  assert.ok(cases.has('Table.getColumn(number)'));
   assert.ok(reads.has('Worksheet.rowCount → number'));
   const all = new Map([...cases, ...returns, ...reads]);
   const writes = new Map();
@@ -175,6 +181,8 @@ export function primitiveCalls(ts, checker, properties, input, output) {
     writes.delete(label);
   }
   assert.ok(writes.has('Workbook.title ← string'));
+  for (const field of ['col', 'row', 'nativeCol', 'nativeRow', 'nativeColOff', 'nativeRowOff'])
+    assert.ok(writes.has('Anchor.' + field + ' ← number'));
   assert.ok(writes.has('Row.outlineLevel ← number | undefined'));
   assert.ok(writes.has('Cell.sheetName ← string | undefined'));
   assert.ok(excluded.has('Worksheet.rowCount ← number'));

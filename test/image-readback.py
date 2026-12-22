@@ -87,7 +87,10 @@ with TemporaryDirectory() as directory:
         assert.equal(picture.range.tl.col,2);
         assert.equal(picture.range.tl.row,1);
         assert.equal(picture.range.ext.width,1);
+        picture.range.tl.row=1.5;
+        picture.range.tl.nativeColOff=75000;
         sheet.addImage(picture.imageId,'E3:G6');
+        sheet.getImages()[1].range.br.nativeRowOff=80000;
         sheet.addImage(picture.imageId,{tl:new Anchor({col:1.5,row:3.25}),ext:{width:100,height:25}});
         const background = {extension:'gif',base64:process.argv[5]};
         sheet.addBackgroundImage(picture.imageId);
@@ -100,6 +103,7 @@ with TemporaryDirectory() as directory:
         const output=writer.addWorksheet('Images');
         output.addRow(['Image']).commit();
         output.addImage(id,'C2:D3');
+        output.getImages()[0].range.br.col=4.25;
         output.addBackgroundImage(id);
         output.addBackgroundImage(latest);
         await writer.commit();
@@ -137,6 +141,8 @@ with TemporaryDirectory() as directory:
     assert all(image._data() == png for image in images)
     anchors = {image.anchor._from.col: image.anchor for image in images}
     assert anchors[2]._from.row == 1
+    assert anchors[2]._from.colOff == 75000 and anchors[2]._from.rowOff == 90000
+    assert anchors[4].to.rowOff == 80000
     assert anchors[4].to.col == 7 and anchors[4].to.row == 6
     assert anchors[1]._from.colOff == 320000
     assert anchors[1]._from.row == 3 and anchors[1]._from.rowOff == 45000
@@ -147,6 +153,7 @@ with TemporaryDirectory() as directory:
     assert image._data() == png
     assert image.anchor._from.col == 2 and image.anchor._from.row == 1
     assert image.anchor.to.col == 4 and image.anchor.to.row == 3
+    assert image.anchor.to.colOff == 160000
     book.close()
     book = load_workbook(assembled)
     assert len(book.active._images) == 3

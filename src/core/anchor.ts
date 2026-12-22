@@ -37,20 +37,57 @@ function standalonePosition(input: object = {}): NativePosition | FractionalPosi
   throw new RangeError('Expected both column and row coordinates');
 }
 
+function checkedPosition(position: NativePosition): NativePosition {
+  const { nativeCol, nativeRow, nativeColOff, nativeRowOff } = position;
+  for (const n of [nativeCol, nativeRow, nativeColOff, nativeRowOff])
+    if (!Number.isSafeInteger(n) || n < 0) throw new RangeError('Invalid native anchor position');
+  if (nativeCol > MAX_COLUMNS || nativeRow > MAX_ROWS)
+    throw new RangeError('Anchor position is outside the worksheet grid');
+  if ((nativeRow === MAX_ROWS && nativeRowOff) || (nativeCol === MAX_COLUMNS && nativeColOff))
+    throw new RangeError('Invalid anchor endpoint');
+  return { nativeCol, nativeRow, nativeColOff, nativeRowOff };
+}
+
+function columnPosition(sheet: Worksheet | undefined, value: number) {
+  if (!Number.isFinite(value) || value < 0 || value > MAX_COLUMNS)
+    throw new RangeError('Anchor position is outside the worksheet grid');
+  const nativeCol = Math.floor(value);
+  return { nativeCol, nativeColOff: Math.floor((value - nativeCol) * colWidth(sheet, nativeCol)) };
+}
+
+function rowPosition(sheet: Worksheet | undefined, value: number) {
+  if (!Number.isFinite(value) || value < 0 || value > MAX_ROWS)
+    throw new RangeError('Anchor position is outside the worksheet grid');
+  const nativeRow = Math.floor(value);
+  return { nativeRow, nativeRowOff: Math.floor((value - nativeRow) * rowHeight(sheet, nativeRow)) };
+}
+
+const nativeFields = ['nativeCol', 'nativeRow', 'nativeColOff', 'nativeRowOff'] as const;
+
 export class Anchor implements IAnchor {
   readonly worksheet: Worksheet | undefined;
-  get col(): number {
-    const width = colWidth(this.worksheet, this.nativeCol);
-    return this.nativeCol + Math.min(width - 1, this.nativeColOff) / width;
-  }
-  get row(): number {
-    const height = rowHeight(this.worksheet, this.nativeRow);
-    return this.nativeRow + Math.min(height - 1, this.nativeRowOff) / height;
-  }
-  readonly nativeCol: number;
-  readonly nativeRow: number;
-  readonly nativeColOff: number;
-  readonly nativeRowOff: number;
+  #position: NativePosition;
+  declare nativeCol: number;
+  declare nativeRow: number;
+  declare nativeColOff: number;
+  declare nativeRowOff: number;
+
+  // Keep the native fields enumerable on each anchor while sharing the
+  // accessors. Validate a complete proposed position before replacing it.
+  static readonly #fields = Object.fromEntries(
+    nativeFields.map((key) => [
+      key,
+      {
+        enumerable: true,
+        get(this: Anchor) {
+          return this.#position[key];
+        },
+        set(this: Anchor, value: number) {
+          this.model = { ...this.#position, [key]: value };
+        },
+      },
+    ]),
+  );
 
   constructor(model?: IAnchor | object);
   constructor(worksheet: Worksheet, model: FractionalPosition | NativePosition);
@@ -62,45 +99,37 @@ export class Anchor implements IAnchor {
     const worksheet = args.length === 2 ? args[0] : undefined;
     const model = args.length === 2 ? args[1] : standalonePosition(args[0]);
     this.worksheet = worksheet;
-    let nativeCol: number, nativeRow: number, nativeColOff: number, nativeRowOff: number;
-    if (!('nativeCol' in model)) {
-      if (
-        !Number.isFinite(model.col) ||
-        model.col < 0 ||
-        model.col > MAX_COLUMNS ||
-        !Number.isFinite(model.row) ||
-        model.row < 0 ||
-        model.row > MAX_ROWS
-      )
-        throw new RangeError('Anchor position is outside the worksheet grid');
-      const col = Math.floor(model.col),
-        row = Math.floor(model.row);
-      nativeCol = col;
-      nativeRow = row;
-      nativeColOff = Math.floor((model.col - col) * colWidth(worksheet, col));
-      nativeRowOff = Math.floor((model.row - row) * rowHeight(worksheet, row));
-    } else {
-      ({ nativeCol, nativeRow, nativeColOff, nativeRowOff } = model);
-      if (nativeCol > MAX_COLUMNS || nativeRow > MAX_ROWS)
-        throw new RangeError('Anchor position is outside the worksheet grid');
-    }
-    for (const n of [nativeCol, nativeRow, nativeColOff, nativeRowOff])
-      if (!Number.isSafeInteger(n) || n < 0) throw new RangeError('Invalid native anchor position');
-    this.nativeCol = nativeCol;
-    this.nativeRow = nativeRow;
-    this.nativeColOff = nativeColOff;
-    this.nativeRowOff = nativeRowOff;
-    if ((nativeRow === MAX_ROWS && nativeRowOff) || (nativeCol === MAX_COLUMNS && nativeColOff))
-      throw new RangeError('Invalid anchor endpoint');
+    this.#position = checkedPosition(
+      'nativeCol' in model
+        ? model
+        : {
+            ...columnPosition(worksheet, model.col),
+            ...rowPosition(worksheet, model.row),
+          },
+    );
+    Object.defineProperties(this, Anchor.#fields);
     Object.freeze(this);
   }
 
+  get col(): number {
+    const width = colWidth(this.worksheet, this.nativeCol);
+    return this.nativeCol + Math.min(width - 1, this.nativeColOff) / width;
+  }
+  set col(value: number) {
+    this.model = { ...this.#position, ...columnPosition(this.worksheet, value) };
+  }
+  get row(): number {
+    const height = rowHeight(this.worksheet, this.nativeRow);
+    return this.nativeRow + Math.min(height - 1, this.nativeRowOff) / height;
+  }
+  set row(value: number) {
+    this.model = { ...this.#position, ...rowPosition(this.worksheet, value) };
+  }
+
   get model(): NativePosition {
-    return {
-      nativeCol: this.nativeCol,
-      nativeRow: this.nativeRow,
-      nativeColOff: this.nativeColOff,
-      nativeRowOff: this.nativeRowOff,
-    };
+    return { ...this.#position };
+  }
+  set model(value: NativePosition) {
+    this.#position = checkedPosition(value);
   }
 }
