@@ -1,5 +1,5 @@
 // Build classic scripts from the same public entry point as ESM consumers.
-import { readFileSync } from 'node:fs';
+import { copyFileSync, readFileSync } from 'node:fs';
 import { build } from 'esbuild';
 
 // Keep notices with the scripts even when copied out of the npm package.
@@ -16,9 +16,11 @@ const licenses = [
 });
 
 for (const minify of [false, true]) {
+  const suffix = minify ? '.min.js' : '.js';
+  const outfile = 'dist/excelts' + suffix;
   await build({
     entryPoints: ['dist/index.js'],
-    outfile: minify ? 'dist/excelts.min.js' : 'dist/excelts.js',
+    outfile,
     platform: 'browser',
     target: 'es2022',
     bundle: true,
@@ -28,4 +30,7 @@ for (const minify of [false, true]) {
     legalComments: 'eof',
     footer: { js: '/*!\n' + licenses.join('\n\n') + '\n*/' },
   });
+  // Static script tags need actual files. Both standard bundles already
+  // run without polyfills, so the bare names reuse the exact same bytes.
+  copyFileSync(outfile, 'dist/excelts.bare' + suffix);
 }

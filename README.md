@@ -44,7 +44,9 @@ After `npm run build`, copy `dist/excelts.min.js` to your web server. Load it on
 </script>
 ```
 
-Use a modern browser with Web Streams and native raw deflate decompression for XLSX input. Use a secure context for password protection. File paths and streaming workbooks require Node. These scripts include their license notices and ship without legacy polyfills. The ES5 build and separate ExcelJS bare bundle remain open.
+Use a modern browser with Web Streams and native raw deflate decompression for XLSX input. Use a secure context for password protection. File paths and streaming workbooks require Node. These scripts include their license notices and ship without legacy polyfills. The alternate filenames `dist/excelts.bare.js` and `dist/excelts.bare.min.js` contain the same readable and minified code. Choose one script and use the `ExcelTS` global. Legacy ES5 browsers remain unsupported.
+
+To locate a script in an installed package for copying or serving, use `require.resolve('excelts/dist/excelts.bare.min.js')` in CommonJS or `import.meta.resolve('excelts/dist/excelts.bare.min.js')` in ESM. These files are classic scripts. Import the package root for module exports.
 
 ## Current scope
 
@@ -378,7 +380,7 @@ npm run verify:local
 sh test/compare-all.sh "$reference"
 ```
 
-`npm run check:package` verifies that the offline npm dry run contains exactly the expected sources, JavaScript, declarations, source maps, both browser scripts with license notices and package metadata. It runs in `verify:local`. If obsolete compiler output is detected, move the previous `dist` directory aside and rebuild.
+`npm run check:package` verifies that the offline npm dry run contains exactly the expected sources, JavaScript, declarations, source maps, all four browser script files with license notices and package metadata. It runs in `verify:local`. If obsolete compiler output is detected, move the previous `dist` directory aside and rebuild.
 
 To [check TypeScript migrations](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#typescript-migration-fixtures), install TypeScript 5.9.3 in the isolated reference prefix and run `node test/consumer-compatibility.mjs "$reference"`. Pass a second prefix if the compiler is installed separately. With Bluebird available in the isolated prefix, run `node test/promise-provider.mjs "$reference"` to check the optional Promise integration.
 

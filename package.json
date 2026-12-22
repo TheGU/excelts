@@ -13,7 +13,11 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
-    }
+    },
+    "./dist/excelts.js": "./dist/excelts.js",
+    "./dist/excelts.min.js": "./dist/excelts.min.js",
+    "./dist/excelts.bare.js": "./dist/excelts.bare.js",
+    "./dist/excelts.bare.min.js": "./dist/excelts.bare.min.js"
   },
   "files": [
     "dist",

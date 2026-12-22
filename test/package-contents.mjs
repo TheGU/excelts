@@ -17,7 +17,8 @@ assert.equal(pkg.filename, meta.name + '-' + meta.version + '.tgz');
 assert.equal(pkg.name, meta.name);
 assert.equal(pkg.version, meta.version);
 const bundles = ['dist/excelts.js', 'dist/excelts.min.js'];
-const expected = new Set(['package.json', 'LICENSE', 'README.md', ...bundles]);
+const aliases = ['dist/excelts.bare.js', 'dist/excelts.bare.min.js'];
+const expected = new Set(['package.json', 'LICENSE', 'README.md', ...bundles, ...aliases]);
 function sources(directory = 'src', prefix = '') {
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
     const name = prefix + entry.name;
@@ -45,6 +46,12 @@ if (unexpected.length || expected.size) {
       '\nMissing package files ' +
       JSON.stringify([...expected]) +
       '\nMove old dist output aside and rebuild from source.',
+  );
+}
+for (const [i, path] of aliases.entries()) {
+  assert.ok(
+    readFileSync(path).equals(readFileSync(bundles[i])),
+    path + ' must match ' + bundles[i],
   );
 }
 const [readable, minified] = bundles.map((path) => readFileSync(path, 'utf8'));

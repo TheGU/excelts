@@ -62,7 +62,7 @@ track('ES5 Imports', '', 'Legacy builds and polyfills are unavailable.');
 track(
   'Browserify',
   'compare-browser-examples.mjs browser packed.sh',
-  'Both modern scripts are polyfill-free. No legacy polyfills or separate bare build.',
+  'Standard and bare scripts omit polyfills. Legacy browsers remain open.',
 );
 const workbookExamples = 'compare-workbook-examples.mjs';
 track(
@@ -307,7 +307,7 @@ track(
 track(
   'Prebundled|Caveats|Dist Folder',
   'compare-browser-examples.mjs package-contents.mjs packed.sh',
-  'Readable and minified ExcelTS globals. No legacy builds.',
+  'Readable and minified ExcelTS globals with standard and bare filenames. No legacy builds.',
 );
 track(
   'Value Types|Null Value|Number Value|String Value|Boolean Value|Error Value',

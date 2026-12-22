@@ -46,11 +46,20 @@ JS
 cat > smoke.mjs <<'JS'
 import { strict as assert } from 'node:assert';
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 import { mock } from 'node:test';
 import { getMaxListeners, setMaxListeners, getEventListeners, once as eventOnce } from 'node:events';
 import ExcelTS, { Workbook } from 'excelts';
 assert.equal(Workbook, ExcelTS.Workbook);
 assert.equal(Workbook, createRequire(import.meta.url)('excelts').Workbook);
+const resolveAsset = createRequire(import.meta.url).resolve;
+for(const suffix of ['.js','.min.js','.bare.js','.bare.min.js']){
+  const asset='excelts/dist/excelts'+suffix;
+  const installed=fileURLToPath(new URL('./node_modules/'+asset,import.meta.url));
+  assert.equal(resolveAsset(asset),installed);
+  assert.equal(fileURLToPath(import.meta.resolve(asset)),installed);
+}
+assert.throws(()=>resolveAsset('excelts/dist/core/cell.js'),{code:'ERR_PACKAGE_PATH_NOT_EXPORTED'});
 assert.equal(new ExcelTS.Anchor().col,0);
 assert.equal(new ExcelTS.Anchor({col:1.5,row:2.25}).nativeRowOff,45000);
 const book = new Workbook();
@@ -1179,7 +1188,8 @@ await dates.csv.read((async function*(){ yield '2024-02-29 12:03:00 +0000'; })()
 assert.equal(new TextDecoder().decode(await dates.csv.writeBuffer({dateUTC:true,dateFormat:'D MMMM YYYY h:mm a ZZ'})), '29 February 2024 12:03 pm +0000');
 console.log(process.argv[2], 'passed without Node globals');
 JS
-set -- browser.js node_modules/excelts/dist/excelts.js node_modules/excelts/dist/excelts.min.js
+scripts=node_modules/excelts/dist
+set -- browser.js "$scripts/excelts.js" "$scripts/excelts.min.js" "$scripts/excelts.bare.js" "$scripts/excelts.bare.min.js"
 for script do
   node smoke-browser.mjs "$script"
 done
