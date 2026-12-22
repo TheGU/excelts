@@ -48,6 +48,11 @@ class SheetRows implements StagedRows {
   readonly #progress: SheetProgress = { startedData: false, hasComments: false, committed: false };
   #closed = false;
   end = '';
+  relationshipId?: string;
+  conditionalFormattings: StagedRows['conditionalFormattings'] = [];
+  publishRelationship() {
+    if (this.relationshipId !== undefined) this.#progress.rId = this.relationshipId;
+  }
   get dimension() {
     return this.#extent.range;
   }
@@ -110,6 +115,8 @@ class SheetRows implements StagedRows {
       for (const region of sheet.mergedRanges)
         this.#extent.expand(region.top, region.left, region.bottom, region.right);
       this.#groups.clear();
+      sheet.commitConditionalFormatting();
+      this.conditionalFormattings = sheet.conditionalFormattings;
       sheet.closeRows();
       this.#closed = true;
       this.#progress.committed = true;
@@ -318,7 +325,11 @@ export class WorkbookWriter extends Workbook {
     if (this.#completion) throw new Error('Workbook already finalized');
     this.#cancel.signal.throwIfAborted();
     const parts = await (this.#parts ??= this.#build());
+    if (name === 'xl/_rels/workbook.xml.rels') this.#publishRelationships();
     if (parts.has(name)) this.#first.add(name);
+  }
+  #publishRelationships() {
+    for (const rows of this.#sheets.values()) rows.publishRelationship();
   }
   addStyles() {
     return this.#stage('xl/styles.xml');
@@ -354,6 +365,7 @@ export class WorkbookWriter extends Workbook {
     try {
       this.#cancel.signal.throwIfAborted();
       const parts = await (this.#parts ??= this.#build());
+      this.#publishRelationships();
       const order = new Set([...this.#first, ...parts.keys()]);
       await streamZip(
         [...order].map((name) => parts.get(name)!),

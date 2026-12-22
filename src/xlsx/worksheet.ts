@@ -161,6 +161,7 @@ export function worksheetEnd(
   sheet: Worksheet,
   context: ExportContext,
   merges = sheet.mergedRanges,
+  conditions = sheet.conditionalFormattings,
 ): string {
   const xml = ['</sheetData>', protectionXml(sheet.sheetProtection)];
   if (sheet.autoFilter) xml.push(`<autoFilter ref="${filterRange(sheet.autoFilter)}"/>`);
@@ -169,7 +170,7 @@ export function worksheetEnd(
     for (const merge of merges) xml.push(`<mergeCell ref="${merge.range}"/>`);
     xml.push('</mergeCells>');
   }
-  const conditional = conditionalXml(sheet.conditionalFormattings, context.styles, sheet.id);
+  const conditional = conditionalXml(conditions, context.styles, sheet.id);
   xml.push(conditional.standard);
   xml.push(validationsXml(sheet.dataValidations, context.date1904));
   if (context.links.length) xml.push('<hyperlinks>', context.links.join(''), '</hyperlinks>');

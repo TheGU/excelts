@@ -1,6 +1,6 @@
 import { VisualWriter, VisualReader } from './visual-rules.js';
 import {
-  MAX_RULE_PRIORITY,
+  automaticPriority,
   textConditions,
   type ConditionalFormattingOptions,
   type ConditionalFormattingRule,
@@ -73,30 +73,6 @@ function ruleXml(
   const body =
     formulae?.map((value) => `<formula>${escapeText(String(value))}</formula>`).join('') ?? '';
   return `<cfRule ${attrs.join(' ')}>${body}</cfRule>`;
-}
-
-function automaticPriority(groups: readonly ConditionalFormattingOptions[]) {
-  let next = 1;
-  let missing = 0;
-  for (const { rules } of groups) {
-    for (const { priority } of rules) {
-      if (priority === undefined) missing++;
-      else next = Math.max(next, priority + 1);
-    }
-  }
-  if (next + missing - 1 <= MAX_RULE_PRIORITY) return () => next++;
-
-  // When explicit priorities reach the XML limit, use the available gaps in
-  // sheet order. Keep every explicit value and the ordering of implicit rules.
-  const used = new Set<number>();
-  for (const { rules } of groups)
-    for (const { priority } of rules) if (priority !== undefined) used.add(priority);
-  next = 1;
-  return () => {
-    while (used.has(next)) next++;
-    if (next > MAX_RULE_PRIORITY) throw new RangeError('No conditional priority available');
-    return next++;
-  };
 }
 
 export function conditionalXml(

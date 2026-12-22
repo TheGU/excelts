@@ -90,6 +90,7 @@ with TemporaryDirectory() as directory:
               pageSetup: {fitToPage:true, fitToWidth:7, fitToHeight:5},
               headerFooter: {firstHeader:'&CHello Exceljs', firstFooter:'&CHello World'},
             });
+            streamed.addConditionalFormatting({ref:'B2:B3001',rules:[{type:'expression',formulae:['B2>100']}]});
             streamed.addRow(['Name','Count']).commit();
             for(let i=2;i<=3000;i++){
               const row=streamed.addRow(['User '+i,i]);
@@ -98,12 +99,16 @@ with TemporaryDirectory() as directory:
               row.commit();
             }
             await streamed.stream.write('<row r="3001"><c r="A3001" t="inlineStr"><is><t>A &amp; 李</t></is></c><c r="B3001"><v>3001</v></c></row>');
+            streamed.commit();
+            if (streamed.conditionalFormatting[0].rules[0].priority!==1) throw new Error('Missing rule priority');
+            streamed.removeConditionalFormatting();
             streaming.useSharedStrings=true;
             const labels=streaming.addWorksheet('Labels');
             labels.addRow(['Region','Region']).commit();
             labels.addRow(['unique']);
             labels.useSharedStrings=false;
             await streaming.commit();
+            if(streamed.rId!=='rId4'||labels.rId!=='rId5')throw new Error('Wrong relationship IDs');
             mock.timers.reset();
             import { createWriteStream } from 'node:fs';
             import { finished } from 'node:stream/promises';
@@ -939,6 +944,8 @@ with TemporaryDirectory() as directory:
     streamed = load_workbook(str(target)+".stream.xlsx")
     assert streamed.active.sheet_properties.tabColor.rgb == "FF336699"
     assert streamed.active.auto_filter.ref == "A1:B3001"
+    threshold, = streamed.active.conditional_formatting["B2:B3001"]
+    assert threshold.priority == 1 and threshold.formula == ["B2>100"]
     assert [cell.value for cell in streamed["Labels"][1]] == ["Region", "Region"]
     assert streamed["Labels"]["A2"].value == "unique"
     assert streamed.active.sheet_format.outlineLevelCol == 1

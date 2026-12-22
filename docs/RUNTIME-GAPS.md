@@ -50,10 +50,10 @@ These fields were present on the sampled objects themselves. The writer sample h
 | Range           |       1 | None                                                                     |
 | DataValidations |       1 | None                                                                     |
 | WorkbookWriter  |      15 | `commentRefs`, `promise`, `sharedStrings`, `styles`, `zip`, `zipOptions` |
-| WorksheetWriter |      16 | `conditionalFormatting`, `rId`                                           |
+| WorksheetWriter |      16 | None                                                                     |
 | WorkbookReader  |       8 | `stream`, `styles`, `workbookRels`                                       |
 | WorksheetReader |       6 | `iterator`                                                               |
 
-Scanned 87 names across 17 samples. Found 15 unmatched names, counting each object separately.
+Scanned 87 names across 17 samples. Found 13 unmatched names, counting each object separately.
 
 The reference runtime exports ModelContainer without a matching declaration. Its README and types describe config.setValue, which the Node build omits. ExcelTS supports both. See the [workflow inventory](FEATURES.md) and [declaration report](API-GAPS.md).

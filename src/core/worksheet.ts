@@ -16,7 +16,11 @@ import {
   type WorksheetProtection,
   type SheetProtection,
 } from './protection.js';
-import { conditionalGroup, type ConditionalFormattingOptions } from './conditional-formatting.js';
+import {
+  automaticPriority,
+  conditionalGroup,
+  type ConditionalFormattingOptions,
+} from './conditional-formatting.js';
 import { checkSplice } from './splice.js';
 import { DataValidations } from './validation.js';
 import { pageSetup, type PageSetup, type RowBreak } from './page-setup.js';
@@ -50,6 +54,17 @@ export interface RowIterationOptions {
 }
 type RowVisitor = (row: Row, number: number) => void;
 type SheetImage = ImagePlacement | { readonly type: 'background'; readonly imageId: number };
+
+// Keep live collection reads without allowing writes to bypass validation.
+function readOnlyView<T extends object>(source: T): Readonly<T> {
+  return new Proxy(source, {
+    set: () => false,
+    deleteProperty: () => false,
+    defineProperty: () => false,
+    setPrototypeOf: () => false,
+    preventExtensions: () => false,
+  });
+}
 
 export class Worksheet {
   #committedThrough = 0;
@@ -127,13 +142,7 @@ export class Worksheet {
   readonly #tables: Record<string, Table> = Object.create(null);
   #registry: Readonly<Record<string, Table>> | undefined;
   get tables(): Readonly<Record<string, Table>> {
-    return (this.#registry ??= new Proxy(this.#tables, {
-      set: () => false,
-      deleteProperty: () => false,
-      defineProperty: () => false,
-      setPrototypeOf: () => false,
-      preventExtensions: () => false,
-    }));
+    return (this.#registry ??= readOnlyView(this.#tables));
   }
   addTable(options: TableProperties): Table {
     const table = new Table(this, options);
@@ -214,6 +223,22 @@ export class Worksheet {
   }
 
   #conditional: ConditionalFormattingOptions[] = [];
+  #conditionalView: readonly ConditionalFormattingOptions[] | undefined;
+  /** @internal */
+  protected get liveConditionalFormattings(): readonly ConditionalFormattingOptions[] {
+    return (this.#conditionalView ??= readOnlyView(this.#conditional));
+  }
+  /** @internal Streaming sheets expose assigned priorities once committed. */
+  commitConditionalFormatting(): void {
+    const next = automaticPriority(this.#conditional);
+    for (const [index, group] of this.#conditional.entries()) {
+      if (group.rules.every((rule) => rule.priority !== undefined)) continue;
+      const rules = group.rules.map((rule) =>
+        rule.priority === undefined ? Object.freeze({ ...rule, priority: next() }) : rule,
+      );
+      this.#conditional[index] = Object.freeze({ ref: group.ref, rules: Object.freeze(rules) });
+    }
+  }
   get conditionalFormattings(): readonly ConditionalFormattingOptions[] {
     return this.#conditional.slice();
   }
@@ -224,8 +249,10 @@ export class Worksheet {
     filter?: number | ((group: ConditionalFormattingOptions, index: number) => boolean),
   ): void {
     if (typeof filter === 'number') this.#conditional.splice(filter, 1);
-    else if (typeof filter === 'function') this.#conditional = this.#conditional.filter(filter);
-    else this.#conditional = [];
+    else {
+      this.#conditional = typeof filter === 'function' ? this.#conditional.filter(filter) : [];
+      this.#conditionalView = undefined;
+    }
   }
   #validations = new DataValidations();
   #properties: WorksheetProperties;
@@ -341,7 +368,7 @@ export class Worksheet {
     this.#validations = new DataValidations();
     this.#breaks = [];
     this.#media.length = 0;
-    this.#conditional = [];
+    this.removeConditionalFormatting();
     this.unprotect();
     for (const name of Object.keys(this.#tables)) this.removeTable(name);
     this.#merges.clear();

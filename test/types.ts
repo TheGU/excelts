@@ -511,6 +511,14 @@ streamWriter.addWorksheet('Invalid', { useSharedStrings: 'yes' });
 streamWriter.useSharedStrings = true;
 streamSheet.useSharedStrings = streamWriter.useSharedStrings;
 streamSheet.addRow([1, 'hello']).commit();
+const emittedId: string | undefined = streamSheet.rId;
+const streamRules: readonly ExcelTS.ConditionalFormattingOptions[] =
+  streamSheet.conditionalFormatting;
+void [emittedId, streamRules];
+// @ts-expect-error Relationships are assigned by the package writer.
+streamSheet.rId = 'manual';
+// @ts-expect-error Use addConditionalFormatting to register a validated group.
+streamSheet.conditionalFormatting.push({ ref: 'A1', rules: [] });
 const writerStatus: boolean[] = [
   streamSheet.committed,
   streamSheet.hasComments,

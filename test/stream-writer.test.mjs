@@ -906,3 +906,61 @@ test('streaming status tracks successful row and sheet commits independently fro
   aborted.abort();
   assert.deepEqual(status(uncommitted), [false, false, false]);
 });
+
+test('streaming worksheet relationship IDs follow emitted strings and match both workbook parts', async () => {
+  for (const [useSharedStrings, value, first] of [
+    [false, 'text', 3],
+    [true, 12, 3],
+    [true, 'text', 4],
+  ]) {
+    const writer = Writer({ useSharedStrings });
+    const sheet = writer.addWorksheet('First');
+    const second = writer.addWorksheet('Second');
+    sheet.addRow([value]).commit();
+    sheet.commit();
+    assert.equal(sheet.rId, undefined);
+    await writer.addStyles();
+    assert.equal(sheet.rId, undefined);
+    await writer.addWorkbookRels();
+    assert.equal(sheet.rId, 'rId' + first);
+    assert.equal(second.rId, 'rId' + (first + 1));
+    await writer.commit();
+    const files = unzipSync(writer.stream.read());
+    const workbook = strFromU8(files['xl/workbook.xml']);
+    const rels = strFromU8(files['xl/_rels/workbook.xml.rels']);
+    for (const tab of [sheet, second]) {
+      assert.ok(workbook.includes('r:id="' + tab.rId + '"'));
+      assert.match(
+        rels,
+        new RegExp('Id="' + tab.rId + '"[^>]+Target="worksheets/sheet' + tab.id + '.xml"'),
+      );
+    }
+  }
+});
+
+test('streaming conditional formatting exposes validated groups and priorities at sheet commit', async () => {
+  const writer = Writer({ useStyles: true });
+  const sheet = writer.addWorksheet('Groups');
+  const view = sheet.conditionalFormatting;
+  const rule = (priority) => ({ type: 'expression', formulae: ['A1>0'], priority });
+  sheet.addConditionalFormatting({ ref: 'A1:A3', rules: [rule(), rule(2147483647)] });
+  sheet.addConditionalFormatting({ ref: 'B2', rules: [rule()] });
+  sheet.addConditionalFormatting({ ref: 'C3', rules: [rule(1), rule()] });
+  sheet.removeConditionalFormatting(1);
+  assert.deepEqual(
+    view.map((g) => g.ref),
+    ['A1:A3', 'C3'],
+  );
+  assert.throws(() => view.push({ ref: 'invalid', rules: [] }), TypeError);
+  assert.equal(view[0].rules[0].priority, undefined);
+  sheet.addRow([1]).commit();
+  sheet.commit();
+  const priorities = (groups) => groups.flatMap((group) => group.rules.map((r) => r.priority));
+  assert.deepEqual(priorities(view), [2, 2147483647, 1, 3]);
+  sheet.removeConditionalFormatting();
+  assert.deepEqual(sheet.conditionalFormatting, []);
+  sheet.addConditionalFormatting({ ref: 'D4', rules: [rule()] });
+  await writer.commit();
+  const copy = await new Workbook().xlsx.load(writer.stream.read());
+  assert.deepEqual(priorities(copy.getWorksheet().conditionalFormattings), priorities(view));
+});

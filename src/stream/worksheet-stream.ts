@@ -118,6 +118,7 @@ export interface SheetProgress {
   startedData: boolean;
   hasComments: boolean;
   committed: boolean;
+  rId?: string;
 }
 
 export class WorksheetWriter extends Worksheet {
@@ -131,6 +132,12 @@ export class WorksheetWriter extends Worksheet {
     if (typeof value !== 'boolean')
       throw new TypeError('Invalid worksheet useSharedStrings option');
     this.#useSharedStrings = value;
+  }
+  get conditionalFormatting() {
+    return this.liveConditionalFormattings;
+  }
+  get rId() {
+    return this.#progress?.rId;
   }
   get startedData() {
     return this.#progress?.startedData ?? false;

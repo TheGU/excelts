@@ -7,6 +7,7 @@ import { tableXml } from './table.js';
 import { namesXml } from './names.js';
 import { strToU8, zipSync } from 'fflate';
 import type { Workbook } from '../workbook.js';
+import type { Worksheet } from '../core/worksheet.js';
 import { coreXml, appXml, documentAuthors } from './metadata.js';
 import { bookViewsXml, calcXml } from './workbook-views.js';
 import { SharedStrings } from './shared-strings.js';
@@ -49,6 +50,7 @@ function workbookParts(
   extras: ReadonlySet<string>,
   shared: boolean,
   hasTheme: boolean,
+  staged?: ReadonlyMap<number, StagedRows>,
 ): void {
   const {
     worksheets: sheets,
@@ -77,13 +79,21 @@ function workbookParts(
     );
   }
   const tabs: string[] = [];
+  // Streaming layout reserves slots for styles and the theme even if the
+  // optional theme is absent. Shared strings take a slot only when emitted.
+  let nextSheet = shared ? 4 : 3;
   for (const sheet of sheets) {
     const { id, name, state } = sheet;
     const path = `worksheets/sheet${id}.xml`;
+    const rows = staged?.get(id);
+    const relationship = 'rId' + (rows ? nextSheet++ : id);
+    if (rows) rows.relationshipId = relationship;
     types.push(`<Override PartName="/xl/${path}" ContentType="${contentType}.worksheet+xml"/>`);
-    links.push(`<Relationship Id="rId${id}" Type="${officeRels}/worksheet" Target="${path}"/>`);
+    links.push(
+      `<Relationship Id="${relationship}" Type="${officeRels}/worksheet" Target="${path}"/>`,
+    );
     tabs.push(
-      `<sheet name="${escapeAttribute(name)}" sheetId="${id}"${state === 'visible' ? '' : ` state="${state}"`} r:id="rId${id}"/>`,
+      `<sheet name="${escapeAttribute(name)}" sheetId="${id}"${state === 'visible' ? '' : ` state="${state}"`} r:id="${relationship}"/>`,
     );
   }
 
@@ -103,6 +113,8 @@ function workbookParts(
 }
 
 export interface StagedRows {
+  relationshipId?: string;
+  conditionalFormattings: Worksheet['conditionalFormattings'];
   context: ExportContext;
   notes: NoteCell[];
   dimension: string;
@@ -227,12 +239,13 @@ export function renderPackage(
       `xl/worksheets/sheet${sheet.id}.xml`,
       rows ? worksheetStart(sheet, context, rows.dimension) : worksheetXml(sheet, context),
     );
-    if (rows) rows.end = worksheetEnd(sheet, context);
+    if (rows)
+      rows.end = worksheetEnd(sheet, context, sheet.mergedRanges, rows.conditionalFormattings);
     if (targets.length)
       emit('worksheets', `xl/worksheets/_rels/sheet${sheet.id}.xml.rels`, relationships(targets));
   }
   emit('core', 'docProps/core.xml', coreXml(book, staged ? book : documentAuthors(book)));
-  workbookParts(emit, book, extras, !!strings, !!theme);
+  workbookParts(emit, book, extras, !!strings, !!theme, staged);
   emit('styles', 'xl/styles.xml', styles.toXml());
   if (strings) emit('sharedStrings', 'xl/sharedStrings.xml', strings.toXml());
 }
