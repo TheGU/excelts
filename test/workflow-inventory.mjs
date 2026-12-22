@@ -266,7 +266,7 @@ track(
 );
 track(
   'Writing XLSX',
-  'xlsx write-options compare-xlsx-examples.mjs compare-base-streams.mjs',
+  'xlsx write-options document-output compare-xlsx-examples.mjs compare-base-streams.mjs',
   'More ZIP options and preservation of external extensions.',
 );
 track(
@@ -281,7 +281,7 @@ track(
 );
 track(
   'Writing CSV',
-  'csv-merge-io compare-csv-mappers.mjs compare-csv-formatter.mjs consumers/csv.mts compare-base-streams.mjs',
+  'csv-merge-io document-output compare-csv-mappers.mjs compare-csv-formatter.mjs consumers/csv.mts compare-base-streams.mjs',
   'Cached formula results and punctuation in quote strings.',
 );
 track(

@@ -1,6 +1,7 @@
 // Representative handles for both the Node inventory and declaration cross-check.
 import { Readable } from 'node:stream';
 import assert from 'node:assert/strict';
+import { metadataFirst } from './reader-fixture.mjs';
 
 export async function samples(lib) {
   const Workbook = new lib.Workbook();
@@ -20,14 +21,14 @@ export async function samples(lib) {
   WorksheetWriter.addRow([1]).commit();
   await WorkbookWriter.commit();
   const WorkbookReader = new lib.stream.xlsx.WorkbookReader(
-    Readable.from([await Xlsx.writeBuffer()]),
+    Readable.from([metadataFirst(await Xlsx.writeBuffer())]),
   );
   let WorksheetReader;
   for await (const sheet of WorkbookReader) {
     WorksheetReader = sheet;
     for await (const row of sheet) assert.ok(row.number > 0);
   }
-  assert.ok(WorksheetReader);
+  assert.equal(WorksheetReader?.name, 'Sample');
   return {
     Workbook,
     Worksheet,

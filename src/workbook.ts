@@ -27,7 +27,6 @@ import { Budget, type XlsxReadOptions } from './xlsx/reader/budget.js';
 import {
   collectBytes,
   readableInput,
-  writableOutput,
   writeBytes,
   type DocumentInput,
   type DocumentOutput,
@@ -321,8 +320,7 @@ export class Workbook {
       budget.checkpoint();
       return this.#load(await collectBytes(fileSource(path), budget), budget);
     },
-    write: async (stream, options) =>
-      writeBytes(writableOutput(stream), await this.xlsx.writeBuffer(options)),
+    write: (stream, options) => writeBytes(stream, () => this.xlsx.writeBuffer(options)),
     writeBuffer: async (options): Promise<Uint8Array> => {
       const settings = writeSettings(options);
       const images = this.#images;

@@ -407,6 +407,8 @@ const ioReader=new Workbook();
 const pendingRead=ioReader.xlsx.read(transfer);
 await ioBook.xlsx.write(transfer);
 assert.equal(await pendingRead,ioReader);
+await assert.rejects(ioBook.xlsx.write(transfer), /closed/);
+await assert.rejects(ioBook.csv.write(transfer), /closed/);
 assert.deepEqual(ioReader.worksheets.map(s=>[s.name,s.id,s.orderNo]),[['Cover',2,0],['Example',1,1]]);
 const reordered=new Workbook();
 const snapshot=ioReader.model;

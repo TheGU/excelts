@@ -27,7 +27,7 @@ export function readableInput<T>(source: DocumentInput<T>): AsyncIterable<T> {
   throw new TypeError('Expected a readable stream or async iterable');
 }
 
-export function writableOutput(stream: DocumentOutput): ByteSink {
+function writableOutput(stream: DocumentOutput): ByteSink {
   if (
     !stream ||
     !('write' in stream) ||
@@ -125,14 +125,35 @@ export async function collectBytes(
   return bytes.subarray(0, total);
 }
 
-export function writeBytes(stream: ByteSink, bytes: Uint8Array): Promise<void> {
+// Node may have emitted both finish and close before the caller passed us
+// the sink. Purely structural sinks can omit these lifecycle properties.
+interface ObservedSink extends ByteSink {
+  destroyed?: boolean;
+  writableEnded?: boolean;
+  closed?: boolean;
+  errored?: unknown;
+}
+
+function outputClosed(stream: ObservedSink) {
+  return stream.destroyed === true || stream.writableEnded === true || stream.closed === true;
+}
+
+export function writeBytes(
+  destination: DocumentOutput,
+  source: Uint8Array | (() => Promise<Uint8Array>),
+): Promise<void> {
   return new Promise((resolve, reject) => {
+    const stream: ObservedSink = writableOutput(destination);
+    let settled = false;
+    let ending = false;
     function cleanup() {
+      settled = true;
       stream.removeListener('error', fail);
       stream.removeListener('finish', finish);
       stream.removeListener('close', close);
     }
     function fail(error: unknown) {
+      if (settled) return;
       cleanup();
       reject(error);
     }
@@ -140,15 +161,37 @@ export function writeBytes(stream: ByteSink, bytes: Uint8Array): Promise<void> {
       fail(new Error('Output closed before finish'));
     }
     function finish() {
+      if (!ending) return close();
       cleanup();
       resolve();
     }
-    stream.once('error', fail);
-    stream.once('finish', finish);
-    stream.once('close', close);
+    // Node sets errored synchronously in destroy(error), then emits the
+    // error on a later tick. Keep our listener until that event arrives.
+    function preparingFailed(error: unknown) {
+      if (!settled && !(stream.destroyed && stream.errored)) fail(error);
+    }
+    function send(bytes: Uint8Array) {
+      if (settled) return;
+      try {
+        if (outputClosed(stream)) return preparingFailed(new Error('Output closed before finish'));
+        stream.write(bytes);
+        if (settled) return;
+        ending = true;
+        stream.end();
+      } catch (error) {
+        fail(error);
+      }
+    }
+
+    // A formatter can yield while its caller closes the destination. Keep
+    // the listeners installed from preparation through delivery.
+    if (outputClosed(stream)) return reject(new Error('Output closed before finish'));
     try {
-      stream.write(bytes);
-      stream.end();
+      stream.once('error', fail);
+      stream.once('finish', finish);
+      stream.once('close', close);
+      if (typeof source === 'function') void source().then(send, preparingFailed);
+      else send(source);
     } catch (error) {
       fail(error);
     }

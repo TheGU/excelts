@@ -4,7 +4,6 @@ import type { Workbook } from '../workbook.js';
 import { Worksheet } from '../core/worksheet.js';
 import {
   readableInput,
-  writableOutput,
   writeBytes,
   type DocumentInput,
   type DocumentOutput,
@@ -53,9 +52,9 @@ export function csvAdapter(book: Workbook, attach: (sheet: Worksheet) => void): 
       validateFileEncoding(options?.encoding);
       return writeBuffer(options).then((bytes) => saveFile(path, bytes));
     }),
-    write: promised(async (stream: DocumentOutput, options?: CsvWriteOptions) => {
-      await writeBytes(writableOutput(stream), await writeBuffer(options));
-    }),
+    write: promised((stream: DocumentOutput, options?: CsvWriteOptions) =>
+      writeBytes(stream, () => writeBuffer(options)),
+    ),
   };
   return Object.defineProperty(adapter, 'workbook', { enumerable: false, configurable: false });
 }
