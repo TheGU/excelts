@@ -72,3 +72,7 @@ wide.getCell('XFD3').fill.stops[0].color.argb = 'FFABCDEF';
 assert.equal(wide.getCell('A3').fill.stops[0].color.argb, 'FFABCDEF');
 assert.equal(wide.getCell('A1').fill.stops[0].color.argb, 'FFABCDEF');
 console.log(process.version, 'verified 16384 unmerged copies sharing the master fill');
+wide.spliceRows(1, 0, ['added']);
+assert.equal(wide.getCell('XFD4').style, wide.getCell('A2').style);
+assert.equal(wide.getCell('XFD4').fill.stops[0].color.argb, 'FFABCDEF');
+assert.equal(wide.findRow(3), undefined);

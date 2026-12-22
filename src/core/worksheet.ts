@@ -1,3 +1,4 @@
+import { StyleValidation } from './field-editor.js';
 import { readOnlyView } from './collection-view.js';
 import { copyColor } from './style.js';
 import { adapt } from '../promise.js';
@@ -824,12 +825,13 @@ export class Worksheet {
     const shift = this.checkGridEdit(count === 0 ? 'insertRows' : 'row', start);
     const delta = values.length - count;
     const merges = shift ? new Map<Range, Cell>() : this.#merges;
+    const styles = new StyleValidation();
     const pending = new Map<number, Row>();
     for (const [number, row] of this.#rows) {
       if (number < start) continue;
       if (number >= start + count) {
         checkRow(number + delta);
-        pending.set(number + delta, delta ? row.relocated(number + delta, merges) : row);
+        pending.set(number + delta, delta ? row.relocated(number + delta, merges, styles) : row);
       }
     }
     const added = Array.from(
@@ -870,6 +872,7 @@ export class Worksheet {
     if (!count && !insert.length) return;
     this.checkGridEdit('column', start);
     const delta = insert.length - count;
+    const styles = new StyleValidation();
     const columns = this.#columns.slice(0, start - 1);
     const ensure = (number: number) => {
       checkColumn(number);
@@ -879,7 +882,7 @@ export class Worksheet {
     for (const source of this.#columns.slice(start - 1 + count)) {
       const number = source.number + delta;
       ensure(number);
-      const column = new Column(this, number, source.definitionSnapshot);
+      const column = source.relocated(number, styles);
       // A moved definition takes the normal column width unless the sheet supplies one.
       if (!delta || this.properties.defaultColWidth !== undefined) column.width = source.width;
       columns[number - 1] = column;
@@ -904,6 +907,8 @@ export class Worksheet {
           start,
           count,
           insert.map((values) => values[number - 1]),
+          false,
+          styles,
         ),
       );
     }

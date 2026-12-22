@@ -1,5 +1,10 @@
 import type { Cell } from './cell.js';
-import { StyleEditor, type EditableFont, type EditableStyle } from './field-editor.js';
+import {
+  StyleEditor,
+  type StyleValidation,
+  type EditableFont,
+  type EditableStyle,
+} from './field-editor.js';
 import {
   copyStyle,
   withStyleField,
@@ -55,6 +60,12 @@ export abstract class Axis {
   /** @internal Reuse a format from a document load or row duplication. */
   attachStyle(editor: StyleEditor) {
     this.#style = editor;
+  }
+
+  /** @internal A moved axis retains its editable style, if one was allocated. */
+  protected relocateStyle(source: Axis, styles: StyleValidation): void {
+    styles.check(source.#style);
+    this.#style = source.#style;
   }
 
   protected abstract visitExisting(visit: (cell: Cell) => void): void;

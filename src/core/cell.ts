@@ -1,4 +1,10 @@
-import { FieldEditor, StyleEditor, type EditableFont, type EditableStyle } from './field-editor.js';
+import {
+  FieldEditor,
+  StyleEditor,
+  type StyleValidation,
+  type EditableFont,
+  type EditableStyle,
+} from './field-editor.js';
 import { cellModel, decodeCell, type CellModel } from './cell-model.js';
 import { copyNote, withCommentField, type Comment, type CellNote } from './note.js';
 import { inheritedStyle, type Axis } from './axis.js';
@@ -178,11 +184,21 @@ export class Cell {
     this.#anchor = anchor;
   }
 
+  /** @internal Stage a move without materializing a style view or copying a follower value. */
+  relocated(row: number, col: number, styles: StyleValidation): Cell {
+    const cell = new Cell(this.worksheet, row, col);
+    if (this.master === this) cell.value = this.value;
+    const note = this.noteSnapshot;
+    if (note !== undefined) cell.attachNote(note, this.#author);
+    styles.check(this.#style);
+    cell.#style = this.#style;
+    return cell;
+  }
+
   /** @internal Reconnect a moved rectangle without changing its style sharing. */
   relocateMerge(source: Cell, master: Cell): void {
     this.#anchor = source.#anchor === 'single' ? 'single' : master;
     this.#mergeStyle = source.#mergeStyle;
-    this.#style = source.#style;
   }
 
   /** @internal */

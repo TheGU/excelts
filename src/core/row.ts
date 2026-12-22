@@ -2,7 +2,7 @@ import { styleModel, type RowModel } from './cell-model.js';
 import { rowBreak } from './page-setup.js';
 import { Axis } from './axis.js';
 import { defaultStyle } from './style.js';
-import type { StyleEditor } from './field-editor.js';
+import { StyleValidation, type StyleEditor } from './field-editor.js';
 import type { Worksheet } from './worksheet.js';
 import type { Range } from './range.js';
 import { GridMap } from './grid-map.js';
@@ -136,6 +136,7 @@ export class Row extends Axis {
     count: number,
     insert: readonly (CellValue | undefined)[],
     useColumnStyle = false,
+    styles = new StyleValidation(),
   ): () => void {
     const next = new GridMap<Cell>();
     for (const [col, source] of this.#cells) {
@@ -158,12 +159,7 @@ export class Row extends Axis {
         next.set(col, source);
         continue;
       }
-      const cell = new Cell(this.worksheet, this.number, dest);
-      cell.value = source.value;
-      if (source.noteSnapshot !== undefined)
-        cell.attachNote(source.noteSnapshot, source.noteAuthor);
-      cell.style = source.styleSnapshot;
-      next.set(dest, cell);
+      next.set(dest, source.relocated(this.number, dest, styles));
     }
     insert.forEach((value, index) => {
       if (value === undefined) return;
@@ -205,9 +201,9 @@ export class Row extends Axis {
       }
     }
     // A wide merge can repeat the same large fill thousands of times.
-    const unique = new Set(styles.values());
-    unique.add(rowStyle);
-    for (const editor of unique) void editor.snapshot;
+    const validation = new StyleValidation();
+    validation.check(rowStyle);
+    for (const editor of styles.values()) validation.check(editor);
     return (target) => {
       target.height = height;
       target.attachStyle(rowStyle);
@@ -216,28 +212,22 @@ export class Row extends Axis {
   }
 
   /** @internal */
-  copyFormatting(source: Row, mode: 'allocated' | 'populated' | 'all'): void {
+  copyFormatting(source: Row, mode: 'populated' | 'all'): void {
     this.height = source.height;
     this.style = source.styleSnapshot;
-    const copy = (cell: Cell) => {
+    source.eachCell({ includeEmpty: mode === 'all' }, (cell) => {
       this.getCell(cell.col).style = cell.styleSnapshot;
-    };
-    // Relocating a row must not fill its sparse gaps.
-    if (mode === 'allocated') source.#cells.forEach(copy);
-    else source.eachCell({ includeEmpty: mode === 'all' }, copy);
+    });
   }
 
   /** @internal */
-  relocated(number: number, merges = this.#merges): Row {
+  relocated(number: number, merges: ReadonlyMap<Range, Cell>, styles: StyleValidation): Row {
     const row = new Row(this.worksheet, number, this.#keys, undefined, merges);
     row.hidden = this.hidden;
     row.outlineLevel = this.outlineLevel;
-    row.copyFormatting(this, 'allocated');
-    for (const cell of this.#cells.values()) {
-      const dest = row.getCell(cell.col);
-      if (cell.master === cell) dest.value = cell.value;
-      if (cell.noteSnapshot !== undefined) dest.attachNote(cell.noteSnapshot, cell.noteAuthor);
-    }
+    row.height = this.height;
+    row.relocateStyle(this, styles);
+    for (const [col, cell] of this.#cells) row.#cells.set(col, cell.relocated(number, col, styles));
     return row;
   }
 

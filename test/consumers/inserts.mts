@@ -89,3 +89,9 @@ duplicates.duplicateRow(1, 2, false);
 const duplicateCell = duplicates.getCell('A2');
 if (duplicateCell.font) duplicateCell.font.size = 18;
 duplicateCell.style = { numFmt: '0.00' };
+
+const movedStyle = duplicates.getCell('A3').style;
+duplicates.spliceRows(2, 0, ['new']);
+duplicates.spliceColumns(1, 0, ['prefix']);
+movedStyle.numFmt = '0.000';
+duplicates.getRow(4).splice(1, 1);

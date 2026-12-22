@@ -119,3 +119,16 @@ export class StyleEditor extends FieldEditor<CellStyle> {
     });
   }
 }
+
+// Discard the set at the end of each edit. The caller may mutate any live
+// component before the next splice, including a nested gradient stop.
+export class StyleValidation {
+  readonly #checked = new Set<StyleEditor>();
+
+  check(style: CellStyle | StyleEditor): void {
+    if (style instanceof StyleEditor && !this.#checked.has(style)) {
+      void style.snapshot;
+      this.#checked.add(style);
+    }
+  }
+}

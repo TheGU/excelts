@@ -117,7 +117,7 @@ track(
 );
 track(
   'Columns',
-  'compare-column-examples.mjs consumers/columns.mts',
+  'compare-column-examples.mjs compare-splice-styles.mjs consumers/columns.mts',
   'Splices keep row gaps sparse and omit unused trailing definitions.',
 );
 track(
@@ -153,7 +153,7 @@ track(
 );
 track(
   'Insert Rows|Splice',
-  'compare-insert-examples.mjs compare-insert-merges.mjs consumers/inserts.mts',
+  'compare-insert-examples.mjs compare-insert-merges.mjs compare-splice-styles.mjs consumers/inserts.mts',
   'Empty batch return, default height and reference shifts differ.',
 );
 track(

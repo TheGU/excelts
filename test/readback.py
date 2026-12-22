@@ -339,6 +339,17 @@ with TemporaryDirectory() as directory:
             duplicated.getCell('A2').font.size = 18;
             duplicated.getCell('A1').numFmt = '0.00';
             duplicated.getCell('A2').value = 2;
+            const moves = mergeBook.addWorksheet('Moves');
+            moves.getCell('C3').value = 123;
+            moves.getCell('C3').font = { size: 12 };
+            moves.getColumn(3).alignment={horizontal:'center'};
+            const saved=moves.getCell('C3').style;
+            const savedColumn=moves.getColumn(3).style;
+            moves.spliceRows(2,0,['inserted']);
+            moves.spliceColumns(2,1);
+            saved.font.size=18;
+            saved.numFmt='0.000';
+            savedColumn.alignment.vertical='top';
             const shifted = mergeBook.addWorksheet('Shifted');
             shifted.getCell('B2').value = 'heading';
             shifted.mergeCells('B2:C3');
@@ -808,6 +819,10 @@ with TemporaryDirectory() as directory:
     assert [c.value for c in duplicates] == [1, 2, 1]
     assert [c.font.sz for c in duplicates] == [18, 18, 13]
     assert [c.number_format for c in duplicates] == ['0.00', '0.00', 'General']
+    moves = copies['Moves']
+    assert moves['B4'].value == 123 and moves['B4'].font.sz == 18
+    assert moves['B4'].number_format == '0.000'
+    assert moves.column_dimensions['B'].alignment.vertical == 'top'
     shifted = copies['Shifted']
     assert str(shifted.merged_cells) == 'B4:C5'
     assert shifted['B4'].value == 'edited' and shifted['B4'].font.bold

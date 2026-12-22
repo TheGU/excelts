@@ -1,3 +1,4 @@
+import type { StyleValidation } from './field-editor.js';
 import type { RowIterationOptions, Worksheet } from './worksheet.js';
 import { columnLabel, MAX_ROWS } from './address.js';
 import { checkText, snapshotValue, type CellValue } from './value.js';
@@ -122,11 +123,19 @@ export class Column extends Axis {
   }
   /** @internal */
   get definitionSnapshot(): ColumnDefinition {
+    return { ...this.#properties(), style: this.styleSnapshot };
+  }
+  /** @internal */
+  relocated(number: number, styles: StyleValidation): Column {
+    const column = new Column(this.worksheet, number, this.#properties());
+    column.relocateStyle(this, styles);
+    return column;
+  }
+  #properties() {
     return {
       header: this.header,
       key: this.key,
       width: this.width,
-      style: this.styleSnapshot,
       hidden: this.hidden,
       outlineLevel: this.outlineLevel,
     };
