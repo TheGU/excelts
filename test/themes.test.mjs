@@ -70,3 +70,99 @@ test('theme model and package checks reject invalid input before publication', a
   await assert.rejects(b.xlsx.load(zipSync(files)), { code: 'XML' });
   assert.equal(b.getWorksheet(), sheet);
 });
+
+const familyNamespace = 'http://schemas.microsoft.com/office/thememl/2012/main';
+const familyUri = '{05A4C25C-085E-4340-85A3-A5531E510DB2}';
+const familyId = '{11111111-2222-3333-4444-555555555555}';
+const variantId = '{66666666-7777-8888-9999-AAAAAAAAAAAA}';
+const family =
+  '<f:themeFamily xmlns:f="' +
+  familyNamespace +
+  '" name="Blue &amp; &quot;Gold&quot; &lt;7&gt; _x005F_x000D_" id="' +
+  familyId +
+  '" vid="' +
+  variantId +
+  '"/>';
+const extension = (child = family, uri = familyUri) => `<a:ext uri="${uri}">${child}</a:ext>`;
+const list = (child = extension()) => `<a:extLst>${child}</a:extLst>`;
+const withExtension = (value) => xml.replace('</a:theme>', value + '</a:theme>');
+const part = 'xl/theme/theme1.xml';
+
+test('theme family import normalizes the namespace prefix and protects literal escape sequences', async () => {
+  const source = themed(),
+    files = unzipSync(await source.xlsx.writeBuffer());
+  files[part] = strToU8(withExtension(list(extension(family, familyUri.toLowerCase()))));
+  const saved = await new Workbook().xlsx.load(zipSync(files));
+  const normalized = saved.model.themes.theme1;
+  assert.ok(normalized.includes(`<a:ext uri="${familyUri}">`));
+  assert.ok(normalized.includes(`<thm15:themeFamily xmlns:thm15="${familyNamespace}"`));
+  assert.ok(normalized.includes('name="Blue &amp; &quot;Gold&quot; &lt;7&gt; _x005F_x000D_"'));
+  assert.ok(normalized.includes(`id="${familyId}" vid="${variantId}"`));
+  saved.getWorksheet().getCell('B2').value = 'edited';
+  const copy = new Workbook();
+  copy.model = saved.model;
+  const bytes = await copy.xlsx.writeBuffer();
+  assert.equal(strFromU8(unzipSync(bytes)[part]), normalized);
+  const again = await new Workbook().xlsx.load(bytes);
+  assert.equal(again.model.themes.theme1, normalized);
+  again.clearThemes();
+  checkOfficeTheme(unzipSync(await again.xlsx.writeBuffer()));
+});
+
+test('a theme family keeps only its three attributes, without unrelated extensions or package references', async () => {
+  const book = themed();
+  const annotated = family.replace(
+    '/>',
+    ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rId77" extra="ignored"/>',
+  );
+  const sibling = extension('<custom xmlns="urn:vendor">discarded</custom>', '{abc}');
+  const theme1 = withExtension(list(sibling + extension(annotated) + sibling));
+  book.model = { ...book.model, themes: { theme1 } };
+  const output = strFromU8(unzipSync(await book.xlsx.writeBuffer())[part]);
+  assert.equal(output.match(/<a:ext /g)?.length, 1);
+  assert.match(output, /thm15:themeFamily/);
+  assert.doesNotMatch(output, /rId77|relationships|ignored|discarded|urn:vendor/);
+});
+
+test('unrecognized, invalid, nested and ambiguous family records leave the base theme intact', () => {
+  const book = themed();
+  const original = book.model.themes.theme1;
+  for (const content of [
+    list(extension(family, '{other}')),
+    list(extension(family.replace(familyNamespace, 'urn:other'))),
+    list(extension(family.replace('themeFamily', 'other'))),
+    list(extension(family.replace(familyId, 'not-a-guid'))),
+    list(extension(family.replace(variantId, '123'))),
+    list(extension(family.replace('name=', 'other='))),
+    list(extension(family.replace('Blue', '_xD800_'))),
+    list(extension(family.replace(familyId, familyId + '&quot;extra'))),
+    list(extension(family.replace('/>', '>unexpected</f:themeFamily>'))),
+    list(extension(family.replace('/>', '><a:custom/></f:themeFamily>'))),
+    list(extension(family + family)),
+    list(extension() + extension()),
+    list() + list(),
+  ]) {
+    book.model = { ...book.model, themes: { theme1: withExtension(content) } };
+    assert.equal(book.model.themes.theme1, original, content);
+  }
+  book.model = {
+    ...book.model,
+    themes: { theme1: xml.replace('name="Sans"/>', 'name="Sans">' + list() + '</a:fontScheme>') },
+  };
+  assert.equal(book.model.themes.theme1, original);
+});
+
+test('normalization of a recognized theme extension respects the output size limit and rolls back', async () => {
+  const target = themed(),
+    sheet = target.getWorksheet(),
+    files = unzipSync(await target.xlsx.writeBuffer());
+  const compact = withExtension(list());
+  files[part] = strToU8(compact);
+  const bytes = zipSync(files);
+  await assert.rejects(target.xlsx.load(bytes, { limits: { maxThemeBytes: files[part].length } }), {
+    code: 'LIMIT',
+    limit: 'maxThemeBytes',
+  });
+  assert.equal(target.getWorksheet(), sheet);
+  assert.doesNotMatch(target.model.themes.theme1, /themeFamily/);
+});

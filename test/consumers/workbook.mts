@@ -71,3 +71,10 @@ declare const configuredVisibility: string;
 const configuredWindow: Excel.WorkbookView = workbook.views[0]!;
 configuredWindow.visibility = configuredVisibility;
 workbook.views[0]!.visibility = configuredVisibility;
+
+// ExcelJS types themes as an array even though the buffered reader returns a record.
+const importedThemes: unknown = workbook.model.themes;
+if (importedThemes && typeof importedThemes === 'object' && 'theme1' in importedThemes) {
+  const themeXml = importedThemes.theme1;
+  if (typeof themeXml === 'string' && themeXml.includes('themeFamily')) workbook.clearThemes();
+}

@@ -208,7 +208,18 @@ with TemporaryDirectory() as directory:
     archive.add_table(table)
     source.defined_names.add(DefinedName("ArchivedUnits", attr_text="SUM(ArchiveList[[#Data],[Units]])"))
     source.active["B2"].comment = Comment("From Python", "Sample Author")
-    source.loaded_theme = theme_xml.replace("4F81BD", "EA0234").encode("utf-8")
+    family_ns = 'http://schemas.microsoft.com/office/thememl/2012/main'
+    family_uri = '{05A4C25C-085E-4340-85A3-A5531E510DB2}'
+    family_id = '{DEADBEEF-AAAA-BBBB-CCCC-0123456789AB}'
+    variant_id = '{CAFEBABE-1111-2222-3333-ABCDEF012345}'
+    family_xml = (
+        f'<a:extLst><a:ext uri="{family_uri}">'
+        f'<t:themeFamily xmlns:t="{family_ns}" name="River &amp; Sky" id="{family_id}" vid="{variant_id}"/>'
+        '</a:ext><a:ext uri="other"><extra xmlns="urn:test"/></a:ext></a:extLst>'
+    )
+    source.loaded_theme = theme_xml.replace("4F81BD", "EA0234").replace(
+        "</a:theme>", family_xml + "</a:theme>"
+    ).encode("utf-8")
     source.save(incoming)
     source.close()
     run(
@@ -1661,6 +1672,12 @@ with TemporaryDirectory() as directory:
     ]
     roundtrip = load_workbook(outgoing)
     assert b"EA0234" in roundtrip.loaded_theme
+    theme_root = ET.fromstring(roundtrip.loaded_theme)
+    drawing_ns = '{http://schemas.openxmlformats.org/drawingml/2006/main}'
+    extensions = theme_root.findall(f'{drawing_ns}extLst/{drawing_ns}ext')
+    assert len(extensions) == 1 and extensions[0].attrib == {'uri': family_uri}
+    family = extensions[0].find(f'{{{family_ns}}}themeFamily')
+    assert family is not None and family.attrib == {'name': 'River & Sky', 'id': family_id, 'vid': variant_id}
     rules = roundtrip["Grid"].conditional_formatting["B2:C5"]
     assert rules[0].formula == ["1", "12"] and rules[0].dxf.font.bold and rules[0].dxf.font.italic
     assert rules[0].dxf.fill.bgColor.rgb == "FFEEEEDD"

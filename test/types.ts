@@ -675,7 +675,8 @@ sheet.model = worksheetSnapshot;
 new Workbook().model = workbookSnapshot;
 
 book.clearThemes();
-if (book.model.themes) void book.model.themes.theme1;
+const themeSource: string | undefined = workbookSnapshot.themes?.theme1;
+if (themeSource) book.model = { ...workbookSnapshot, themes: { theme1: themeSource } };
 void book.xlsx.readFile('theme.xlsx', { limits: { maxThemeBytes: 100000 } });
 
 const link = sheet.getCell('C9');

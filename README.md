@@ -87,7 +87,9 @@ Use an exact sheet name or numeric ID with `removeWorksheet`. Check a possibly m
 
 The [document properties](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#workbook-properties-and-ownership) include `language`, `contentStatus` and `revision`. A revision such as `42` reads back as a number. Labels such as `"0020"` keep their leading zeros.
 
-**Keep the original file.** Export rebuilds supported workbook data. Custom document properties, theme extensions, unsupported print settings and unsupported formatting can be lost. Unsupported relationships and features such as non-picture drawings or what-if data tables can prevent import. See [limits and preservation](https://github.com/TheGU/excelts/blob/main/docs/READER.md) before processing external workbooks.
+Buffered XLSX edits preserve the Office theme family name and its family and variant identifiers in `workbook.model.themes.theme1`. Use `workbook.clearThemes()` to restore the default Office theme on export. Other theme extensions may be discarded.
+
+**Keep the original file.** Export rebuilds supported workbook data. Custom document properties, unsupported print settings and unsupported formatting can be lost. Unsupported relationships and features such as non-picture drawings or what-if data tables can prevent import. See [limits and preservation](https://github.com/TheGU/excelts/blob/main/docs/READER.md) before processing external workbooks.
 
 ExcelTS reads ExcelJS data bars with an empty extension ID when the standard bar contains both thresholds and a color. A nonempty ID with no matching extension is a broken link and fails with `DATA`. This can occur after a second save in ExcelJS.
 

@@ -76,7 +76,7 @@ track(
 );
 track(
   'Set Workbook Properties',
-  'metadata ' + workbookExamples,
+  'metadata themes compare-theme-family.mjs consumers/workbook.mts ' + workbookExamples,
   'Custom metadata and timestamp precision.',
 );
 track(
