@@ -1,7 +1,7 @@
 import { checkName } from './defined-name.js';
 import { registryView } from './matrix-view.js';
 import { templates } from './matrix-template.js';
-import { CellMatrix } from './cell-matrix.js';
+import { CellMatrix, orderedSheets } from './cell-matrix.js';
 import { checkSplice, spliceRange } from './splice.js';
 import { columnLabel, checkRow } from './address.js';
 import { Range, type Location } from './range.js';
@@ -117,14 +117,16 @@ export class DefinedNames {
     this.#insert(name, entry, point);
   }
   #insert(name: string, { sheet, range }: Entry, point: boolean) {
-    const entries = this.#entries.get(name) ?? [];
+    const current = this.#entries.get(name) ?? [];
     let pending = [range];
-    for (const item of entries) {
+    for (const item of current) {
       if (item.sheet === sheet && item.range.intersects(range))
         pending = pending.flatMap((piece) => subtract(piece, item.range));
       if (!pending.length) return;
     }
     if (point && range.count === 1) this.#metadata(name)?.prepare(sheet, range.top, range.left)?.();
+    // Active matrix walks detect a membership change by the list identity.
+    const entries = current.slice();
     for (let next of pending) {
       let changed = true;
       while (changed) {
@@ -151,8 +153,7 @@ export class DefinedNames {
     const entries = this.#entries.get(name) ?? [];
     if (entries.some((e) => e.sheet === item.sheet && e.range.intersects(item.range)))
       throw new RangeError('Overlapping name ranges');
-    entries.push(item);
-    this.#entries.set(name, entries);
+    this.#entries.set(name, [...entries, item]);
     this.#register(name, item.sheet);
   }
   remove(input: Input, name: string): void {
@@ -274,8 +275,9 @@ export class DefinedNames {
   getNamesEx(input: Input): string[] {
     const { sheet, range } = this.#resolve(input);
     const names: string[] = [];
-    for (const [name, entries] of this.#entries)
-      if (entries.some((e) => e.sheet === sheet && e.range.intersects(range))) names.push(name);
+    for (const name of this.#members.keys())
+      if (this.#entries.get(name)?.some((e) => e.sheet === sheet && e.range.intersects(range)))
+        names.push(name);
     return names;
   }
   readonly #matrices = new Map<string, CellMatrix>();
@@ -302,31 +304,30 @@ export class DefinedNames {
   }
   getRanges(name: string, matrix?: CellMatrix): DefinedNamesRanges {
     if (matrix) return { name, ranges: matrix.ranges() };
-    const ranges = (this.#entries.get(name) ?? []).map(
-      ({ sheet, range }) => label(sheet.name) + '!' + range.$shortRange,
-    );
+    const entries = this.#entries.get(name);
+    if (!entries) return { name, ranges: [] };
+    const order = new Map(orderedSheets(this.#members.get(name)).map((sheet, i) => [sheet, i]));
+    const ranges = entries
+      .slice()
+      .sort(
+        (a, b) =>
+          order.get(a.sheet)! - order.get(b.sheet)! ||
+          a.range.top - b.range.top ||
+          a.range.left - b.range.left,
+      )
+      .map(({ sheet, range }) => label(sheet.name) + '!' + range.$shortRange);
     return { name, ranges };
   }
   forEach(visit: (name: string, cell: NamedAddress) => void): void {
-    for (const [name, entries] of this.#entries) {
-      const metadata = this.#metadata(name);
-      for (const { sheet, range } of entries) {
-        for (let row = range.top; row <= range.bottom; row++)
-          for (let col = range.left; col <= range.right; col++)
-            visit(
-              name,
-              metadata?.get(sheet, row, col) ?? {
-                sheetName: sheet.name,
-                row,
-                col,
-                address: columnLabel(col) + row,
-              },
-            );
-      }
+    for (const name of [...this.#members.keys()]) {
+      if (this.#entries.has(name)) this.getMatrix(name).forEach((cell) => visit(name, cell));
     }
   }
   get model(): DefinedNamesModel {
-    return Array.from(this.#entries.keys(), (name) => this.getRanges(name));
+    const model: DefinedNamesModel = [];
+    for (const name of this.#members.keys())
+      if (this.#entries.has(name)) model.push(this.getRanges(name));
+    return model;
   }
   set model(model: DefinedNamesModel) {
     const next = new DefinedNames(this.sheets);

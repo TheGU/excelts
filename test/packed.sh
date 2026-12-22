@@ -272,8 +272,16 @@ inheritedSheet.addRow([1,,,4]).font={bold:true};
 const inheritedRows=inheritedSheet.addRows([,[2,3],,[3,4]],'i+');
 assert.deepEqual(inheritedRows.map(row=>row.number),[2,3]);
 assert.equal(inheritedRows[0].findCell(2).font.bold,true);
+const activeName=rowsBook.definedNames.getMatrix('Selected');
+activeName.addCell('Keyed!C1');
+activeName.addCell('Keyed!A1');
+assert.deepEqual(activeName.map(cell=>{
+  if(cell.address==='A1') activeName.addCell('Keyed!B1');
+  return cell.address;
+}),['A1','B1','C1']);
 const inheritedCopy=await new Workbook().xlsx.load(await rowsBook.xlsx.writeBuffer());
 assert.equal(inheritedCopy.getWorksheet().getCell('B3').font.bold,true);
+assert.deepEqual(inheritedCopy.definedNames.getNames('Keyed!B1'),['Selected']);
 assert.equal(inheritedCopy.getWorksheet('Keyed').getCell('A1').value,'final');
 const colsBook=new Workbook();
 const columns=colsBook.addWorksheet('Columns');

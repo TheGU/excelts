@@ -518,7 +518,17 @@
     const inheritedRows = batchSheet.addRows([, [2, 3], , [3, 4]], 'i+');
     if (inheritedRows.length !== 2 || inheritedRows[1].number !== 3)
       throw new Error('Sparse row batch');
+    const activeName = rowBook.definedNames.getMatrix('Selected');
+    activeName.addCell('Keyed!C1');
+    activeName.addCell('Keyed!A1');
+    const walked = activeName.map((cell) => {
+      if (cell.address === 'A1') activeName.addCell('Keyed!B1');
+      return cell.address;
+    });
+    if (walked.join(',') !== 'A1,B1,C1') throw new Error('Named address traversal');
     const batchCopy = await new ExcelTS.Workbook().xlsx.load(await rowBook.xlsx.writeBuffer());
+    if (batchCopy.definedNames.getNames('Keyed!B1')[0] !== 'Selected')
+      throw new Error('Named address reload');
     if (batchCopy.getWorksheet('Keyed').getCell('A1').value !== 'final')
       throw new Error('Column aliases');
     if (!batchCopy.getWorksheet().getCell('B3').font.bold)

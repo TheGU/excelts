@@ -696,3 +696,118 @@ test('cell name replacement prepares all metadata before removing old names', ()
   assert.equal(first.findCell('Grid!D5').source, 'first');
   assert.equal(second.findCell('Grid!D5').source, 'second');
 });
+
+test('registered names retain their position across empty matrices, removals and XLSX export', async () => {
+  const book = new Workbook();
+  book.addWorksheet('Data');
+  const names = book.definedNames;
+  const first = names.getMatrix('First');
+  names.getMatrix('Unused');
+  names.add('Data!C3', 'Second');
+  first.addCell('Data!C3');
+  first.removeCellEx('Data!C3');
+  first.addCell('Data!C3');
+  for (const registry of [
+    names,
+    (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).definedNames,
+  ]) {
+    assert.deepEqual(registry.getNames('Data!C3'), ['First', 'Second']);
+    assert.deepEqual(
+      registry.model.map(({ name }) => name),
+      ['First', 'Second'],
+    );
+    const seen = [];
+    registry.forEach((name, c) => seen.push([name, c.address]));
+    assert.deepEqual(seen, [
+      ['First', 'C3'],
+      ['Second', 'C3'],
+    ]);
+  }
+});
+
+test('matrix maps and name walks share worksheet property order and row-major coordinates', () => {
+  const book = new Workbook();
+  for (const sheet of ['Zeta', '10', '02', '2', 'Alpha']) book.addWorksheet(sheet);
+  const names = book.definedNames;
+  const matrix = names.getMatrix('Area');
+  for (const ref of ['Zeta!C3', '10!C1', '02!B8', '2!D3', 'Alpha!B1', 'Zeta!A2:A3', 'Zeta!C1'])
+    names.add(ref, 'Area');
+  const expected = [
+    '2!D3',
+    '10!C1',
+    'Zeta!C1',
+    'Zeta!A2',
+    'Zeta!A3',
+    'Zeta!C3',
+    '02!B8',
+    'Alpha!B1',
+  ];
+  assert.deepEqual(Object.keys(matrix.sheets), ['2', '10', 'Zeta', '02', 'Alpha']);
+  const label = (c) => c.sheetName + '!' + c.address;
+  assert.deepEqual(matrix.map(label), expected);
+  const all = [];
+  names.forEach((name, c) => all.push(label(c)));
+  assert.deepEqual(all, expected);
+  assert.ok(book.worksheets.every((s) => s.rowCount === 0));
+});
+
+test('matrix walks see in-bounds edits and freeze each row width when reached', () => {
+  const book = new Workbook();
+  book.addWorksheet('Data');
+  const m = book.definedNames.getMatrix('Walk');
+  for (const ref of ['A1', 'C1', 'D3']) m.addCell('Data!' + ref);
+  const visited = [];
+  let nested;
+  m.forEachInSheet('Data', (c, r, k) => {
+    assert.deepEqual([c.row, c.col], [r, k]);
+    visited.push(c.address);
+    if (c.address === 'A1') {
+      m.addCell('Data!B1');
+      m.removeCellEx('Data!C1');
+      m.addCell('Data!E1');
+      m.addCell('Data!A2');
+      m.addCell('Data!A4');
+      m.addCell('Data!F3');
+      nested = m.map((p) => p.address);
+    }
+  });
+  assert.deepEqual(visited, ['A1', 'B1', 'A2', 'D3', 'F3']);
+  assert.deepEqual(nested, ['A1', 'B1', 'E1', 'A2', 'D3', 'F3', 'A4']);
+});
+
+test('walks fix the list of names and sheets but consult a future sheet when reached', () => {
+  const book = new Workbook();
+  for (const k of ['Start', 'Next', 'Later']) book.addWorksheet(k);
+  const names = book.definedNames;
+  const m = names.getMatrix('Values');
+  m.addCell('Start!A1');
+  m.addCell('Next!C1');
+  const seen = [];
+  names.forEach((name, c) => {
+    seen.push(name + ' ' + c.sheetName + '!' + c.address);
+    if (c.sheetName === 'Start') {
+      m.addCell('Next!B2');
+      m.addCell('Later!A1');
+      names.add('Next!D2', 'NewName');
+    }
+  });
+  assert.deepEqual(seen, ['Values Start!A1', 'Values Next!C1', 'Values Next!B2']);
+});
+
+test('a sparse traversal can remove a huge pending region without visiting stale cells', () => {
+  const book = new Workbook();
+  book.addWorksheet('Data');
+  const names = book.definedNames;
+  names.add('Data!A1:XFD1048576', 'Huge');
+  const seen = [];
+  names.getMatrix('Huge').forEach((c) => {
+    seen.push(c.address);
+    assert.ok(seen.length <= 2);
+    if (c.address === 'A1') {
+      names.remove('Data!A1:XFD1048576', 'Huge');
+      names.add('Data!XFD1048576', 'Huge');
+    }
+  });
+  assert.deepEqual(seen, ['A1', 'XFD1048576']);
+  assert.equal(book.getWorksheet().rowCount, 0);
+});

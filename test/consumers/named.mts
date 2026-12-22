@@ -65,6 +65,9 @@ sheet.eachRow({ includeEmpty: true }, (row, n) => {
     if (cell.type === ValueType.String) void [cell.text, n, col];
   });
 });
+const namedPoints: string[] = [];
+workbook.definedNames.forEach((name, cell) => namedPoints.push(name + ' ' + cell.address));
+workbook.definedNames.getMatrix('Totals').forEach((cell) => namedPoints.push(cell.address));
 const options: stream.xlsx.WorkbookStreamReaderOptions = {
   sharedStrings: 'cache',
   entries: 'emit',

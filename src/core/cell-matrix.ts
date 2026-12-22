@@ -47,18 +47,49 @@ function checkAddress(sheet: Worksheet, row: number, col: number, value: MatrixA
     throw new RangeError('Mismatched matrix address');
 }
 
-// Traverse horizontal bands. Adjacent disjoint rectangles may share rows.
-function visitRanges(ranges: Range[], visit: (row: number, col: number) => void) {
-  const cuts = [...new Set(ranges.flatMap((r) => [r.top, r.bottom + 1]))].sort((a, b) => a - b);
-  const ordered = ranges.slice().sort((a, b) => a.left - b.left);
-  for (let i = 1; i < cuts.length; i++) {
-    const start = cuts[i - 1]!,
-      end = cuts[i]!;
-    const active = ordered.filter((r) => r.top <= start && r.bottom >= start);
-    if (!active.length) continue;
-    for (let row = start; row < end; row++)
-      for (const area of active)
-        for (let col = area.left; col <= area.right; col++) visit(row, col);
+// Object key order puts numeric sheet names before ordinary names.
+export function orderedSheets(members: ReadonlySet<Worksheet> | undefined): Worksheet[] {
+  return Object.values(
+    Object.fromEntries(Array.from(members ?? [], (sheet) => [sheet.name, sheet])),
+  );
+}
+
+// Like nested Array.forEach, fix the sheet height at entry and the width
+// of each row when reached. After an edit resume beyond the last coordinate.
+// Traverse bands of rectangles so gaps never require cell or row allocation.
+function visitRanges(current: () => readonly Range[], visit: (row: number, col: number) => void) {
+  let ranges = current();
+  const lastRow = ranges.reduce((last, r) => Math.max(last, r.bottom), 0);
+  let row = 1,
+    after = 0,
+    lastCol = 0;
+  restart: while (row <= lastRow) {
+    const cuts = [...new Set(ranges.flatMap((r) => [r.top, r.bottom + 1]))].sort((a, b) => a - b);
+    const ordered = [...ranges].sort((a, b) => a.left - b.left);
+    for (let i = 1; i < cuts.length; i++) {
+      const start = Math.max(row, cuts[i - 1]!);
+      const end = Math.min(lastRow + 1, cuts[i]!);
+      if (start >= end) continue;
+      const active = ordered.filter((r) => r.top <= start && r.bottom >= start);
+      if (!active.length) continue;
+      if (row < start) after = 0;
+      for (row = start; row < end; row++, after = 0) {
+        if (!after) lastCol = active.at(-1)!.right;
+        for (const area of active) {
+          const right = Math.min(area.right, lastCol);
+          for (let col = Math.max(after + 1, area.left); col <= right; col++) {
+            visit(row, col);
+            const updated = current();
+            if (updated !== ranges) {
+              ranges = updated;
+              after = col;
+              continue restart;
+            }
+          }
+        }
+      }
+    }
+    break;
   }
 }
 
@@ -94,7 +125,7 @@ export class CellMatrix {
   #sheetViews: Readonly<Record<string, MatrixSheet>> | undefined;
   get sheets(): Readonly<Record<string, MatrixSheet>> {
     return (this.#sheetViews ??= registryView(
-      () => Array.from(this.members() ?? [], (sheet) => sheet.name),
+      () => orderedSheets(this.members()).map((sheet) => sheet.name),
       (name) => this.#member(name) !== undefined,
       (name) => {
         const sheet = this.#member(name);
@@ -162,23 +193,35 @@ export class CellMatrix {
   spliceColumns(sheetName: string, start: number, remove: number, insert: number): void {
     this.owner.spliceNames(sheetName, 'column', start, remove, insert, this.name);
   }
+  #walk(sheets: Worksheet[], visit: Visitor) {
+    let snapshot: readonly Entry[] | undefined;
+    const groups = new Map<Worksheet, Range[]>();
+    const empty: readonly Range[] = [];
+    for (const sheet of sheets) {
+      visitRanges(
+        () => {
+          const entries = this.entries();
+          if (entries !== snapshot) {
+            groups.clear();
+            for (const item of entries) {
+              const ranges = groups.get(item.sheet) ?? [];
+              ranges.push(item.range);
+              groups.set(item.sheet, ranges);
+            }
+            snapshot = entries;
+          }
+          return groups.get(sheet) ?? empty;
+        },
+        (row, col) => visit(this.#address(sheet, row, col), row, col),
+      );
+    }
+  }
   forEachInSheet(sheetName: string, visit: Visitor): void {
     const sheet = this.#member(sheetName);
-    if (!sheet) return;
-    const ranges = this.entries()
-      .filter((entry) => entry.sheet === sheet)
-      .map((entry) => entry.range);
-    visitRanges(ranges, (row, col) => visit(this.#address(sheet, row, col), row, col));
+    if (sheet) this.#walk([sheet], visit);
   }
   forEach(visit: Visitor): void {
-    const groups = new Map<Worksheet, Range[]>();
-    for (const { sheet, range } of this.entries()) {
-      const group = groups.get(sheet) ?? [];
-      group.push(range);
-      groups.set(sheet, group);
-    }
-    for (const [sheet, ranges] of groups)
-      visitRanges(ranges, (row, col) => visit(this.#address(sheet, row, col), row, col));
+    this.#walk(orderedSheets(this.members()), visit);
   }
   map<T>(visit: (cell: MatrixAddress) => T): T[] {
     const result: T[] = [];
