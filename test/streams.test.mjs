@@ -60,22 +60,46 @@ test('writeBytes resolves on finish and rejects asynchronous stream errors', asy
   await assert.rejects(writeBytes(new Broken(), Uint8Array.of(1)), /write failed/);
 });
 
+test('a timeout before the first read leaves the input unopened', async (t) => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Keep');
+  // The budget starts at zero. Its first checkpoint is already too late.
+  t.mock.method(performance, 'now', () => 25).mock.mockImplementationOnce(() => 0);
+  let opened = false;
+  const source = {
+    [Symbol.asyncIterator]() {
+      opened = true;
+      throw new Error('Unexpected iterator creation');
+    },
+  };
+  await assert.rejects(book.xlsx.read(source, { limits: { timeoutMs: 25 } }), {
+    code: 'LIMIT',
+    limit: 'timeoutMs',
+  });
+  assert.equal(opened, false);
+  assert.equal(book.getWorksheet(), sheet);
+});
+
 test(
   'buffered reads stop waiting for silent input without replacing existing sheets',
   { timeout: 1500 },
-  async () => {
+  async (t) => {
     const book = new Workbook();
     const sheet = book.addWorksheet('Keep');
-    let returned = false;
+    // Keep the deadline in the future until the iterator is actually open.
+    let elapsed = 0;
+    t.mock.method(performance, 'now', () => elapsed);
+    let returned = 0;
     const stalled = {
       [Symbol.asyncIterator]() {
         return this;
       },
       next() {
+        elapsed = 25;
         return new Promise(() => {});
       },
       return() {
-        returned = true;
+        returned++;
         return new Promise(() => {});
       },
     };
@@ -83,7 +107,7 @@ test(
       code: 'LIMIT',
       limit: 'timeoutMs',
     });
-    assert.equal(returned, true);
+    assert.equal(returned, 1);
     assert.equal(book.getWorksheet(), sheet);
   },
 );
