@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { format } from 'prettier';
+import { scanReadme, tableReport } from './workflow-tables.mjs';
 import { exampleReport } from './workflow-examples.mjs';
 
 const prefix = process.argv[2];
@@ -11,24 +12,6 @@ if (!prefix) throw new Error('Pass the isolated ExcelJS prefix');
 const ref = createRequire(resolve(prefix, 'package.json'));
 assert.equal(ref('exceljs/package.json').version, '4.4.0');
 const text = readFileSync(ref.resolve('exceljs/README.md'), 'utf8');
-const sections = new Map();
-let section;
-let fenced = false;
-for (const [i, line] of text.split(/\r?\n/).entries()) {
-  if (line.startsWith('```')) {
-    if (!fenced && section) section.openings.push(i + 1);
-    fenced = !fenced;
-  }
-  if (fenced || !/^#{1,6} /.test(line)) continue;
-  const title = line
-    .replace(/^#+ /, '')
-    .split(/(?:\[⬆\])?\(#contents\)/)[0]
-    .trim();
-  assert.ok(!sections.has(title), title);
-  section = { line: i + 1, openings: [] };
-  sections.set(title, section);
-}
-assert.equal(fenced, false);
 const skip = new Set([
   'ExcelJS',
   'Translations',
@@ -38,6 +21,7 @@ const skip = new Set([
   'Contents',
   'Release History',
 ]);
+const { sections, tables } = scanReadme(text, skip);
 const topics = new Map();
 function track(titles, files, remaining) {
   for (const title of titles.split('|')) {
@@ -389,14 +373,15 @@ const report = await format(
       openings.length +
       ' fenced blocks under those headings. This includes section introductions, examples, option tables and migration notes. The project title, translations, announcements, contribution links, contents and release history are excluded.',
     '',
-    'Each row links to the reference section and nearby local checks. A link identifies related evidence only. It does not certify every option or example. Counted blocks are assigned to their nearest preceding heading. They are never executed by this scanner. The [example evidence](#example-evidence) lists runtime and type checks for each block, including the setup and legacy gaps. See the [feature inventory](FEATURES.md), [runtime scan](RUNTIME-GAPS.md) and [declaration scan](API-GAPS.md) for complementary checks.',
+    'Each row links to the reference section and nearby local checks. A link identifies related evidence only. It does not certify every option or example. Counted blocks are assigned to their nearest preceding heading. They are never executed by this scanner. The [table evidence](#table-evidence) indexes documented fields and choices. The [example evidence](#example-evidence) lists runtime and type checks for each block, including the setup and legacy gaps. See the [feature inventory](FEATURES.md), [runtime scan](RUNTIME-GAPS.md) and [declaration scan](API-GAPS.md) for complementary checks.',
     '',
     '| Reference | Blocks | Related checks | Remaining checks or differences |',
     '| --- | ---: | --- | --- |',
     ...records,
     '',
+    ...tableReport(tables),
     ...exampleReport(openings),
-    'Regenerate with `node test/workflow-inventory.mjs "$prefix" >docs/WORKFLOWS.md`. Set `CHECK_INVENTORY=1` and omit the redirection to verify the committed report. The scanner rejects unclassified headings, missing linked tests and unmapped or duplicate example lines.',
+    'Regenerate with `node test/workflow-inventory.mjs "$prefix" >docs/WORKFLOWS.md`. Set `CHECK_INVENTORY=1` and omit the redirection to verify the committed report. The scanner rejects unclassified headings, missing linked tests and unmapped or duplicate table and example lines.',
     '',
   ].join('\n'),
   { parser: 'markdown' },
