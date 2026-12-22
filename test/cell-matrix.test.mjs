@@ -1210,3 +1210,104 @@ test('removing all names captures a changing coordinate only once', () => {
   assert.deepEqual(names.getNames('Data!A2'), []);
   assert.deepEqual(names.getNames('Data!A3'), ['First', 'Second']);
 });
+
+test('named rectangles snapshot templates only for new points and preserve earlier edits', () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Grid');
+  const names = book.definedNames;
+  const matrix = names.getMatrix('Area');
+  matrix.getCellAt('Grid', 1, 1);
+  matrix.template = { data: { labels: ['seed'] } };
+  const earlier = matrix.getCell('Grid!B1');
+  earlier.data.labels.push('edit');
+  names.add('Grid!A1:C2', 'Area');
+  matrix.template.data.labels[0] = 'later';
+  names.addEx({ sheetName: 'Grid', top: 2, left: 2, bottom: 3, right: 4 }, 'Area');
+  matrix.template = undefined;
+  assert.equal(matrix.findCell('Grid!A1').data, undefined);
+  assert.equal(matrix.findCell('Grid!B1'), earlier);
+  assert.deepEqual(earlier.data.labels, ['seed', 'edit']);
+  const c = matrix.findCell('Grid!C2');
+  c.data.labels.push('only C2');
+  assert.equal(matrix.sheets.Grid[2][3], c);
+  assert.deepEqual(matrix.findCell('Grid!B2').data.labels, ['seed']);
+  assert.deepEqual(matrix.findCell('Grid!D2').data.labels, ['later']);
+  assert.deepEqual(matrix.findCell('Grid!B3').data.labels, ['later']);
+  assert.equal(sheet.rowCount, 0);
+});
+
+test('template rectangles move and split with cached and unread points', () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Data');
+  const names = book.definedNames;
+  const matrix = names.getMatrix('Area');
+  matrix.template = { tag: 'old' };
+  names.add('Data!A1:D4', 'Area');
+  const held = matrix.findCell('Data!B3');
+  held.tag = 'edited';
+  names.remove('Data!C2:C3', 'Area');
+  matrix.template = { tag: 'new' };
+  matrix.getCellAt('Data', 2, 3);
+  assert.equal(matrix.findCell('Data!C2').tag, undefined);
+  names.add('Data!C3:C3', 'Area');
+  matrix.spliceRows('Data', 2, 0, 1);
+  names.spliceColumns('Data', 1, 0, 1);
+  assert.equal(matrix.findCell('Data!C4'), held);
+  assert.equal(held.address, 'C4');
+  assert.equal(held.tag, 'edited');
+  assert.equal(matrix.findCell('Data!B2'), undefined);
+  assert.equal(matrix.findCell('Data!D3').tag, undefined);
+  assert.equal(matrix.findCell('Data!D4').tag, 'new');
+  assert.equal(matrix.findCell('Data!E5').tag, 'old');
+  sheet.name = 'Moved';
+  names.spliceRows('Moved', 1, 2, 0);
+  assert.equal(matrix.findCell('Moved!C2'), held);
+  assert.equal(matrix.findCell('Moved!E1').tag, 'old');
+  assert.equal(sheet.rowCount, 0);
+});
+
+test('failed rectangle snapshots leave memberships and earlier templates intact', () => {
+  const book = new Workbook();
+  book.addWorksheet('Data');
+  const names = book.definedNames;
+  const matrix = names.getMatrix('Area');
+  matrix.template = { tag: 'seed' };
+  names.add('Data!A1:B2', 'Area');
+  const before = names.model;
+  matrix.template = { bad: 1n };
+  names.add('Data!A1:B2', 'Area');
+  assert.throws(() => names.add('Data!B2:C3', 'Area'), TypeError);
+  assert.deepEqual(names.model, before);
+  assert.equal(matrix.findCell('Data!A2').tag, 'seed');
+  matrix.addCellEx({ sheetName: 'Data', top: 5, bottom: 6, left: 1, right: 2 });
+  assert.equal(matrix.findCell('Data!A5').tag, undefined);
+});
+
+test('whole-sheet named templates stay sparse through access, deletion and replacement', () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Data');
+  const names = book.definedNames;
+  const matrix = names.getMatrix('Area');
+  let copies = 0;
+  matrix.template = {
+    get tag() {
+      copies++;
+      return { label: 'initial' };
+    },
+  };
+  names.add('Data!A1:XFD1048576', 'Area');
+  assert.equal(copies, 1);
+  matrix.template = undefined;
+  const last = matrix.findCell('Data!XFD1048576');
+  last.tag.label = 'last';
+  assert.throws(() => matrix.spliceRows('Data', 1, 0, 1), RangeError);
+  assert.equal(matrix.findCell('Data!XFD1048576'), last);
+  names.remove('Data!C1:XFD1048575', 'Area');
+  assert.equal(matrix.findCell('Data!A500000').tag.label, 'initial');
+  assert.equal(matrix.getCellAt('Data', 500000, 5).tag, undefined);
+  assert.equal(copies, 1);
+  assert.equal(sheet.rowCount, 0);
+  names.model = [{ name: 'Area', ranges: ['Data!A1'] }];
+  assert.equal(matrix.findCell('Data!A3').tag.label, 'initial');
+  assert.equal(names.getMatrix('Area').findCell('Data!A1').tag, undefined);
+});

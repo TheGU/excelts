@@ -1,21 +1,48 @@
 import { columnLabel, MAX_COLUMNS } from './address.js';
 import type { CellMatrix, MatrixAddress } from './cell-matrix.js';
 import type { Range } from './range.js';
+import { subtract } from './regions.js';
+import { spliceRange } from './splice.js';
 import type { Worksheet } from './worksheet.js';
 
+type Region = { range: Range; snapshot: Record<string, unknown> };
 type Entry = { row: number; col: number; value: MatrixAddress };
 const key = (row: number, col: number) => (row - 1) * MAX_COLUMNS + col;
 
-// Ranges remain the membership index. Allocate metadata only for new points
-// created while a template is assigned, including points inside merged runs.
+// Ranges own membership. Template snapshots cover only newly named areas,
+// and a point gets an independent mutable copy on first access.
 export const templates = new WeakMap<CellMatrix, MatrixTemplate>();
 
 export class MatrixTemplate {
   source: Record<string, unknown> | undefined;
   readonly #sheets = new WeakMap<Worksheet, Map<number, Entry>>();
 
+  readonly #regions = new WeakMap<Worksheet, Region[]>();
+
   get(sheet: Worksheet, row: number, col: number) {
-    return this.#sheets.get(sheet)?.get(key(row, col))?.value;
+    const cached = this.#sheets.get(sheet)?.get(key(row, col));
+    if (cached) return cached.value;
+    const region = this.#regions.get(sheet)?.find(({ range }) => range.contains(row, col));
+    if (!region) return undefined;
+    return this.#install(sheet, row, col, structuredClone(region.snapshot));
+  }
+
+  addRanges(sheet: Worksheet, ranges: readonly Range[]) {
+    const snapshot = this.copy();
+    if (!snapshot) return;
+    const regions = this.#regions.get(sheet) ?? [];
+    for (const range of ranges) regions.push({ range, snapshot });
+    this.#regions.set(sheet, regions);
+  }
+
+  #transform(sheet: Worksheet, edit: (range: Range) => Range[]) {
+    const regions = this.#regions.get(sheet);
+    if (!regions) return;
+    const next = regions.flatMap(({ range, snapshot }) =>
+      edit(range).map((part) => ({ range: part, snapshot })),
+    );
+    if (next.length) this.#regions.set(sheet, next);
+    else this.#regions.delete(sheet);
   }
 
   copy(): Record<string, unknown> | undefined {
@@ -30,6 +57,10 @@ export class MatrixTemplate {
   prepare(sheet: Worksheet, row: number, col: number) {
     const value = this.copy();
     if (!value) return;
+    return () => this.#install(sheet, row, col, value);
+  }
+
+  #install(sheet: Worksheet, row: number, col: number, value: Record<string, unknown>) {
     const point: Entry = { row, col, value: value as MatrixAddress };
     // The caller owns custom fields. Only grid edits may move the coordinates.
     const property = (get: () => string | number) => ({
@@ -44,26 +75,31 @@ export class MatrixTemplate {
       address: property(() => columnLabel(point.col) + point.row),
       $col$row: property(() => '$' + columnLabel(point.col) + '$' + point.row),
     });
-    return () => {
-      let points = this.#sheets.get(sheet);
-      if (!points) {
-        points = new Map();
-        this.#sheets.set(sheet, points);
-      }
-      points.set(key(row, col), point);
-    };
+    let points = this.#sheets.get(sheet);
+    if (!points) {
+      points = new Map();
+      this.#sheets.set(sheet, points);
+    }
+    points.set(key(row, col), point);
+    return point.value;
   }
 
   remove(sheet: Worksheet, range?: Range) {
+    if (!range) {
+      this.#sheets.delete(sheet);
+      this.#regions.delete(sheet);
+      return;
+    }
+    this.#transform(sheet, (source) => subtract(source, range));
     const points = this.#sheets.get(sheet);
     if (!points) return;
-    if (!range) this.#sheets.delete(sheet);
-    else if (range.count === 1) points.delete(key(range.top, range.left));
+    if (range.count === 1) points.delete(key(range.top, range.left));
     else
       for (const [id, point] of points) if (range.contains(point.row, point.col)) points.delete(id);
   }
 
   splice(sheet: Worksheet, axis: 'row' | 'column', start: number, remove: number, insert: number) {
+    this.#transform(sheet, (range) => spliceRange(range, axis, start, remove, insert));
     const points = this.#sheets.get(sheet);
     if (!points) return;
     const field = axis === 'row' ? 'row' : 'col';

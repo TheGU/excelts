@@ -180,7 +180,7 @@ export class CellMatrix {
     this.addCellEx(input);
   }
   addCellEx(input: Input | QualifiedRange): void {
-    this.owner.addEx(input, this.name);
+    this.owner.addEx(input, this.name, 'matrix');
   }
   removeCellEx(input: Input): void {
     this.owner.removeEx(this.#point(input), this.name);
@@ -190,7 +190,11 @@ export class CellMatrix {
   }
   getCellAt(sheetName: string, row: number, col: number): MatrixAddress {
     // ExcelJS uses this route to fill rectangles without applying a template.
-    this.owner.addEx({ sheetName, top: row, bottom: row, left: col, right: col }, this.name);
+    this.owner.addEx(
+      { sheetName, top: row, bottom: row, left: col, right: col },
+      this.name,
+      'matrix',
+    );
     return this.findCellAt(sheetName, row, col)!;
   }
   getCellEx(input: Input): MatrixAddress {
@@ -354,6 +358,7 @@ export class CellMatrix {
       this.owner.addEx(
         { worksheet: sheet, sheetName: sheet.name, top: row, bottom: row, left, right },
         this.name,
+        'matrix',
       );
     const replacement = this.#rowView(sheet, row);
     replacement.length = length;

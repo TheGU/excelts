@@ -125,17 +125,18 @@ export class NameRegistry {
     throw new RangeError('Unknown worksheet in defined name');
   }
 
-  addEx(input: Input, name: string): void {
+  addEx(input: Input, name: string, source: 'names' | 'matrix' = 'names'): void {
     checkName(name);
     const entry = this.#resolve(input);
-    // An explicit A1:A1 range still uses the reference's rectangle path.
-    const point =
+    // DefinedNames applies the template to every new address. Matrix
+    // rectangle methods bypass it, even for an explicit A1:A1 rectangle.
+    const rectangle =
       typeof input === 'string'
-        ? !input.slice(input.lastIndexOf('!') + 1).includes(':')
-        : !('top' in input);
-    this.#insert(name, entry, point);
+        ? input.slice(input.lastIndexOf('!') + 1).includes(':')
+        : 'top' in input;
+    this.#insert(name, entry, source === 'names' || !rectangle);
   }
-  #insert(name: string, { sheet, range }: Entry, point: boolean) {
+  #insert(name: string, { sheet, range }: Entry, applyTemplate: boolean) {
     const current = this.#entries.get(name) ?? [];
     let pending = [range];
     for (const item of current) {
@@ -143,7 +144,11 @@ export class NameRegistry {
         pending = pending.flatMap((piece) => subtract(piece, item.range));
       if (!pending.length) return;
     }
-    if (point && range.count === 1) this.#metadata(name)?.prepare(sheet, range.top, range.left)?.();
+    if (applyTemplate) {
+      const metadata = this.#metadata(name);
+      if (range.count === 1) metadata?.prepare(sheet, range.top, range.left)?.();
+      else metadata?.addRanges(sheet, pending);
+    }
     // Active matrix walks detect a membership change by the list identity.
     const entries = current.slice();
     for (let next of pending) {

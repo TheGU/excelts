@@ -439,6 +439,16 @@
     namedGrid[2] = [undefined, restoredPoint];
     if (Object.keys(namedGrid).join() !== '2') throw new Error('Named grid enumeration');
     if (area.map((cell) => cell.address).join() !== 'A2') throw new Error('Name matrix');
+    const review = copy.definedNames.getMatrix('ReviewArea');
+    review.template = { tags: ['input'] };
+    copy.definedNames.addEx(
+      { sheetName: loaded.name, top: 2, left: 1, bottom: 3, right: 2 },
+      'ReviewArea',
+    );
+    review.template.tags.push('later');
+    review.findCellAt(loaded.name, 2, 1).tags.push('edited');
+    if (review.findCellAt(loaded.name, 3, 2).tags.join() !== 'input')
+      throw new Error('Named range template');
     const extent = loaded.dimensions;
     extent.decode('B2:D4');
     extent.expandToAddress('E6');
