@@ -75,6 +75,7 @@ async function writeParts(lib) {
     assert.equal(typeof xlsx[method], 'function', `${method} exists`);
     await xlsx[method](zip, model);
   }
+  assert.match(strFromU8(entries['xl/theme/theme1.xml']), /4F81BD/);
   const bytes = zipSync(entries);
   const loaded = new lib.Workbook();
   await loaded.xlsx.load(bytes);

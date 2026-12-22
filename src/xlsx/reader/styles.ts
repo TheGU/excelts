@@ -1,3 +1,4 @@
+import { StyleEditor } from '../../core/field-editor.js';
 import { readDifferential } from '../differential.js';
 import { copyStyle, defaultStyle, type CellStyle } from '../../core/style.js';
 import { readFont } from '../font.js';
@@ -63,7 +64,10 @@ function referenced<T>(items: T[], id: number): T {
   if (item === undefined) throw new RangeError('Style reference is out of range');
   return item;
 }
-function readTable(root: XmlNode) {
+function readTable<T>(
+  root: XmlNode,
+  format: (style: CellStyle, fontId: number, fillId: number, borderId: number) => T,
+) {
   if (root.name !== 'styleSheet' || root.uri !== MAIN) throw new RangeError('Invalid styles root');
   const custom = new Map<number, string>();
   const numFmts = child(root, 'numFmts');
@@ -91,7 +95,7 @@ function readTable(root: XmlNode) {
     const border = borderId ? referenced(borders, borderId) : undefined;
     const align = child(xf, 'alignment');
     const protection = child(xf, 'protection');
-    return copyStyle({
+    const style = copyStyle({
       ...(fmt !== undefined && { numFmt: fmt }),
       ...(font && { font }),
       ...(fill && { fill }),
@@ -103,18 +107,47 @@ function readTable(root: XmlNode) {
       }),
       ...(border && { border }),
     });
+    return format(style, fontId, fillId, borderId);
   });
   return { styles, defaults: { font: fonts[0], fill: fills[0], border: borders[0] } };
 }
 
 export function readStyles(root: XmlNode): CellStyle[] {
-  return readTable(root).styles;
+  return readTable(root, (style) => style).styles;
+}
+
+// These tables belong to one document load. Component identity follows
+// the reference in styles.xml even when two entries have identical contents.
+function componentSlots<T>() {
+  const slots = new Map<number, { value?: T }>();
+  return (id: number) => {
+    let slot = slots.get(id);
+    if (!slot) {
+      slot = {};
+      slots.set(id, slot);
+    }
+    return slot;
+  };
+}
+export function documentStyles(root: XmlNode) {
+  const font = componentSlots<CellStyle['font']>();
+  const fill = componentSlots<CellStyle['fill']>();
+  const border = componentSlots<CellStyle['border']>();
+  return readTable(
+    root,
+    (style, fontId, fillId, borderId) =>
+      new StyleEditor(style, undefined, {
+        ...(fontId && { font: font(fontId) }),
+        ...(fillId && { fill: fill(fillId) }),
+        ...(borderId && { border: border(borderId) }),
+      }),
+  ).styles;
 }
 
 // Cells inherit their defaults through the worksheet. Explicit lookups instead
 // resolve component zero against the source file's own style table.
 export function streamStyles(root?: XmlNode) {
-  const table = root && readTable(root);
+  const table = root && readTable(root, (style) => style);
   const styles = table?.styles ?? [];
   const defaults = table ? copyStyle(table.defaults) : defaultStyle;
   const models = new Map<number, CellStyle>();

@@ -5,7 +5,7 @@ import type { WorkbookModel } from '../workbook-model.js';
 import { coreXml, appXml, type AppProperties, type DocumentProperties } from './metadata.js';
 import { Styles } from './styles.js';
 import { SharedStrings } from './shared-strings.js';
-import { officeRelsXml, renderPackage, type PartGroup } from './write.js';
+import { documentTheme, officeRelsXml, renderPackage, type PartGroup } from './write.js';
 import { writeSettings, type XlsxWriteOptions } from './write-options.js';
 
 /** An archive destination owns finalization. Only image payloads are binary. */
@@ -43,7 +43,7 @@ function snapshot(
     media,
     new Styles(useStyles),
     useSharedStrings ? new SharedStrings() : undefined,
-    book.themeForExport,
+    documentTheme(book),
   );
   return groups;
 }

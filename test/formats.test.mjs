@@ -491,3 +491,78 @@ test('replacing a directly linked style leaves its value link intact through a m
   assert.equal(copy.getWorksheet().getCell('B1').font.italic, true);
   assert.equal(copy.getWorksheet().getCell('B1').value, 7);
 });
+
+async function componentWorkbook() {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Report');
+  sheet.addRow([1, 2, 3]);
+  const style = {
+    font: { size: 12 },
+    alignment: { horizontal: 'left' },
+    protection: { locked: false, hidden: true },
+    border: { left: { style: 'thin', color: { indexed: 2 } } },
+    fill: { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF123456' } },
+  };
+  for (const [address, numFmt] of [
+    ['A1', '0.0'],
+    ['B1', '0.00'],
+    ['C1', '0%'],
+  ]) {
+    sheet.getCell(address).style = { ...structuredClone(style), numFmt };
+  }
+  return book.xlsx.writeBuffer();
+}
+
+test('shared imported components propagate to unobserved styles on re-export', async () => {
+  const bytes = await componentWorkbook();
+  const book = await new Workbook().xlsx.load(bytes);
+  const a = book.getWorksheet().getCell('A1');
+  a.font.size = 16;
+  a.border.left.color.indexed = 8;
+  a.fill.fgColor.argb = 'FF654321';
+  a.alignment.horizontal = 'right';
+  a.protection.hidden = false;
+  // No access to either sibling until after the second export.
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  const b = copy.getWorksheet().getCell('B1');
+  assert.equal(b.font.size, 16);
+  assert.equal(b.fill.fgColor.argb, 'FF654321');
+  assert.equal(b.border.left.color.indexed, 8);
+  assert.equal(b.alignment.horizontal, 'left');
+  assert.equal(b.protection.hidden, true);
+  assert.equal(b.numFmt, '0.00');
+  const separate = await new Workbook().xlsx.load(bytes);
+  assert.equal(separate.getWorksheet().getCell('B1').font.size, 12);
+});
+
+test('replacing or clearing a shared component affects only its format', async () => {
+  const book = await new Workbook().xlsx.load(await componentWorkbook());
+  const sheet = book.getWorksheet();
+  const a = sheet.getCell('A1'),
+    b = sheet.getCell('B1'),
+    c = sheet.getCell('C1');
+  assert.notEqual(a.style, b.style);
+  for (const key of ['font', 'fill', 'border']) assert.equal(a[key], b[key]);
+  for (const key of ['alignment', 'protection']) assert.notEqual(a[key], b[key]);
+  assert.throws(() => {
+    b.font = { size: -5 };
+  }, RangeError);
+  assert.equal(b.font, a.font);
+  b.font = { bold: true };
+  b.fill = undefined;
+  a.font.size = 14;
+  a.fill.fgColor.argb = 'FF000000';
+  assert.equal(c.font.size, 14);
+  assert.equal(c.fill.fgColor.argb, 'FF000000');
+  assert.deepEqual(b.font, { bold: true });
+  assert.equal(b.fill, undefined);
+  assert.equal(b.border, a.border);
+  c.border.left.style = 'bad';
+  assert.throws(() => b.model, RangeError);
+  c.border.left.style = 'double';
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  const again = copy.getWorksheet().getCell('B1');
+  assert.deepEqual(again.font, { bold: true });
+  assert.equal(again.fill, undefined);
+  assert.equal(again.border.left.style, 'double');
+});

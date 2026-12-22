@@ -1383,7 +1383,20 @@ console.log('ExcelJS images, worksheet backgrounds, fractional anchors and links
   other.clearThemes();
   imported.clearThemes();
   assert.equal(imported.model.themes, other.model.themes);
-  console.log('ExcelJS theme color edits and clearing match');
+  for (const Writer of [Workbook, ExcelJS.Workbook]) {
+    const fresh = new Writer();
+    fresh.addWorksheet('Default').getCell('A1').value = 1;
+    for (const book of [fresh, Writer === Workbook ? imported : other]) {
+      const bytes = await book.xlsx.writeBuffer();
+      assert.equal(book.model.themes, undefined);
+      for (const Reader of [Workbook, ExcelJS.Workbook]) {
+        const copy = await new Reader().xlsx.load(bytes);
+        assert.match(copy.model.themes.theme1, /4F81BD/);
+        assert.doesNotMatch(copy.model.themes.theme1, /016E79/);
+      }
+    }
+  }
+  console.log('ExcelJS theme color edits, defaults and clearing match');
 }
 {
   function direct(Book, ignoreStyle) {

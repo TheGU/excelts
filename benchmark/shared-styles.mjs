@@ -16,13 +16,18 @@ cell.fill = {
     color: { argb: i % 2 ? 'FF112233' : 'FF445566' },
   })),
 };
+const variant = input.getWorksheet('Shared').getCell('B1');
+variant.value = 2;
+variant.fill = cell.fill;
+variant.numFmt = '0.00';
 const files = unzipSync(await input.xlsx.writeBuffer());
 const part = 'xl/worksheets/sheet1.xml';
 const original = strFromU8(files[part]);
 assert.match(original, /<c r="A1" s="1"/);
+assert.match(original, /<c r="B1" s="2"/);
 const rows = Array.from(
   { length: count },
-  (_, i) => `<row r="${i + 1}"><c r="A${i + 1}" s="1"><v>${i + 1}</v></c></row>`,
+  (_, i) => `<row r="${i + 1}"><c r="A${i + 1}" s="${1 + (i % 2)}"><v>${i + 1}</v></c></row>`,
 ).join('');
 files[part] = strToU8(
   original
@@ -32,12 +37,23 @@ files[part] = strToU8(
 const loaded = await new Workbook().xlsx.load(zipSync(files));
 const sheet = loaded.getWorksheet('Shared');
 const first = sheet.getCell('A1');
+const second = sheet.getCell('A2');
+assert.notEqual(first.style, second.style);
+assert.equal(second.numFmt, '0.00');
+assert.equal(first.fill, second.fill);
 first.fill.stops[0].color.argb = 'FF778899';
 for (let n = 1; n <= count; n++) {
   const current = sheet.getCell(n, 1);
   assert.equal(current.value, n);
-  assert.equal(current.style, first.style);
+  assert.equal(current.style, n % 2 ? first.style : second.style);
   assert.equal(current.fill.stops, first.fill.stops);
   assert.equal(current.fill.stops[0].color.argb, 'FF778899');
 }
-console.log(process.version, 'verified', count, 'cells sharing one', stops, 'stop gradient');
+console.log(
+  process.version,
+  'verified',
+  count,
+  'cells across two formats sharing one',
+  stops,
+  'stop gradient',
+);

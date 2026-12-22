@@ -47,6 +47,9 @@ export class FieldEditor<T extends object> {
   }
 }
 
+// Two different formats can point to the same workbook component. These
+// slots hold only the editable copy, allocated on its first public read.
+type ComponentLinks = { -readonly [K in keyof CellStyle]?: { value?: CellStyle[K] } };
 const styleKeys = ['font', 'numFmt', 'alignment', 'fill', 'border', 'protection'] as const;
 export class StyleEditor extends FieldEditor<CellStyle> {
   #live: Mutable<CellStyle> | undefined;
@@ -68,7 +71,11 @@ export class StyleEditor extends FieldEditor<CellStyle> {
   override get view(): Mutable<CellStyle> {
     return this.#assigned ?? super.view;
   }
-  constructor(style: CellStyle, live?: Mutable<CellStyle>) {
+  constructor(
+    style: CellStyle,
+    live?: Mutable<CellStyle>,
+    private readonly links?: ComponentLinks,
+  ) {
     super(style, styleKeys, withStyleField);
     this.#live = live;
   }
@@ -78,6 +85,8 @@ export class StyleEditor extends FieldEditor<CellStyle> {
     if (this.#assigned) return this.#assigned[key] as EditableStyle[K];
     const value = this.current[key];
     if (key === 'numFmt' || value === undefined) return value as EditableStyle[K];
+    const shared = this.links?.[key];
+    if (shared) return (shared.value ??= structuredClone(value)) as EditableStyle[K];
     const live = (this.#live ??= {});
     return (live[key] ??= structuredClone(value)) as EditableStyle[K];
   }
@@ -89,11 +98,24 @@ export class StyleEditor extends FieldEditor<CellStyle> {
       return;
     }
     super.set(key, value);
+    // Detach only after the replacement has passed validation.
+    if (this.links) delete this.links[key];
     if (key !== 'numFmt') (this.#live ??= {})[key] = value;
   }
   override get snapshot() {
     // Revalidate all caller-owned inputs together at the point of capture.
     if (this.#assigned) return copyStyle(this.#assigned);
-    return this.#live ? copyStyle({ ...this.current, ...this.#live }) : this.current;
+    // A sibling may have edited a component never read through this format.
+    const font = this.links?.font?.value;
+    const fill = this.links?.fill?.value;
+    const border = this.links?.border?.value;
+    if (!this.#live && !font && !fill && !border) return this.current;
+    return copyStyle({
+      ...this.current,
+      ...this.#live,
+      ...(font && { font }),
+      ...(fill && { fill }),
+      ...(border && { border }),
+    });
   }
 }

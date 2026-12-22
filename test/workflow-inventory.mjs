@@ -193,7 +193,7 @@ track(
 );
 track(
   'Styles|Number Formats|Fonts|Alignment',
-  'compare-style-examples.mjs compare-live-fonts.mjs compare-live-styles.mjs compare-shared-styles.mjs consumers/styles.mts',
+  'compare-style-examples.mjs compare-live-fonts.mjs compare-live-styles.mjs compare-shared-styles.mjs compare-style-components.mjs consumers/styles.mts',
   'Style index sharing is local to a document load. Application rendering needs checks.',
 );
 const decoration = 'compare-decoration-examples.mjs consumers/decoration.mts';

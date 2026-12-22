@@ -302,7 +302,7 @@ export class Workbook {
       const settings = writeSettings(options);
       const images = this.#images;
       const media = images.length ? await this.mediaForExport() : [];
-      const output = outputBytes(writeXlsx(this, media, settings, this.#details.themes?.theme1));
+      const output = outputBytes(writeXlsx(this, media, settings));
       if (!this.streamingImages) {
         for (const [index, part] of media.entries()) images[index]!.name = part.name;
       }

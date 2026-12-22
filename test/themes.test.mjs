@@ -10,7 +10,23 @@ function themed() {
   b.model = { ...b.model, themes: { theme1: xml } };
   return b;
 }
-test('standalone DrawingML theme survives editing until clearThemes removes it', async () => {
+function checkOfficeTheme(parts) {
+  assert.ok(parts['xl/theme/theme1.xml']);
+  assert.match(strFromU8(parts['xl/theme/theme1.xml']), /4F81BD/);
+  assert.match(strFromU8(parts['xl/_rels/workbook.xml.rels']), /Target="theme\/theme1.xml"/);
+  assert.match(strFromU8(parts['[Content_Types].xml']), /PartName="\/xl\/theme\/theme1.xml"/);
+}
+test('document export supplies an Office theme without changing the public model', async () => {
+  const b = new Workbook();
+  b.addWorksheet().getCell('A1').value = 1;
+  const parts = unzipSync(await b.xlsx.writeBuffer());
+  checkOfficeTheme(parts);
+  assert.equal(b.model.themes, undefined);
+  delete parts['xl/theme/theme1.xml'];
+  await assert.rejects(b.xlsx.load(zipSync(parts)), { code: 'PACKAGE' });
+  assert.equal(b.getWorksheet().getCell('A1').value, 1);
+});
+test('standalone DrawingML theme survives editing until clearThemes restores Office defaults', async () => {
   const b = themed();
   const loaded = await new Workbook().xlsx.load(await b.xlsx.writeBuffer());
   assert.match(loaded.model.themes.theme1, /1248AC/);
@@ -21,9 +37,8 @@ test('standalone DrawingML theme survives editing until clearThemes removes it',
   loaded.clearThemes();
   assert.equal(loaded.model.themes, undefined);
   const cleared = unzipSync(await loaded.xlsx.writeBuffer());
-  assert.equal(cleared['xl/theme/theme1.xml'], undefined);
-  assert.doesNotMatch(strFromU8(cleared['xl/_rels/workbook.xml.rels']), /theme\/theme1.xml/);
-  assert.doesNotMatch(strFromU8(cleared['[Content_Types].xml']), /theme1.xml/);
+  checkOfficeTheme(cleared);
+  assert.doesNotMatch(strFromU8(cleared['xl/theme/theme1.xml']), /1248AC/);
   assert.equal(loaded.getWorksheet().getCell('A1').font.color.theme, 4);
 });
 test('theme model and package checks reject invalid input before publication', async () => {

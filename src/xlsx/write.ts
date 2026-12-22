@@ -1,3 +1,4 @@
+import { officeTheme } from './office-theme.js';
 import { themeContentType } from './theme.js';
 import type { writeSettings } from './write-options.js';
 import type { Media } from '../core/image.js';
@@ -273,18 +274,23 @@ export function renderPackage(
   if (strings) emit('sharedStrings', 'xl/sharedStrings.xml', strings.toXml());
 }
 
+// ExcelJS carries imported themes forward and always writes a theme relationship.
+// Supply the default at export time so an edit there keeps the package complete.
+export function documentTheme(book: Workbook) {
+  return book.themeForExport ?? officeTheme;
+}
+
 export function writeXlsx(
   book: Workbook,
   media: readonly Media[],
   { useStyles, useSharedStrings, level }: ReturnType<typeof writeSettings>,
-  theme?: string,
 ): Uint8Array {
   const files = packageParts(
     book,
     media,
     new Styles(useStyles),
     useSharedStrings ? new SharedStrings() : undefined,
-    theme,
+    documentTheme(book),
   );
   // ZIP encodes local time. A fixed local date keeps identical exports reproducible.
   return zipSync(files, { level, mtime: new Date(2000, 0, 1) });

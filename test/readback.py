@@ -130,6 +130,17 @@ with TemporaryDirectory() as directory:
             await Promise.all([buffered.commit(),finished(destination)]);
             import { datedReport, report, editedReport } from './test/fixture.mjs';
             import { orderReport } from './examples/report.mjs';
+            const componentSource=new Workbook();
+            const componentRow=componentSource.addWorksheet('Styles').addRow([2,3]);
+            for(const n of [1,2]){
+              componentRow.getCell(n).style={font:{size:12},border:{top:{style:'thin'}},fill:{type:'pattern',pattern:'solid',fgColor:{argb:'FF112233'}},numFmt:n===1?'0%':'0.0'};
+            }
+            const componentCopy=await new Workbook().xlsx.load(await componentSource.xlsx.writeBuffer());
+            const editedComponent=componentCopy.getWorksheet().getCell('A1');
+            editedComponent.font.size=17;
+            editedComponent.border.top.style='double';
+            editedComponent.fill.fgColor.argb='FF778899';
+            await componentCopy.xlsx.writeFile(process.argv[7]+'.components.xlsx');
             const windows = new Workbook();
             windows.views = [{activeTab: 0}];
             windows.properties.date1904 = true;
@@ -491,6 +502,15 @@ with TemporaryDirectory() as directory:
         assert list(csv.reader(stream)) == [["", "李, Ada", "李, Ada"]] * 2
     with Path(str(csv_out) + ".mapped.csv").open(encoding="utf-8", newline="") as stream:
         assert list(csv.reader(stream, delimiter=";")) == [["李, Ada", "3"]] * 2
+    components = load_workbook(str(csv_out) + ".components.xlsx")
+    assert b"4F81BD" in components.loaded_theme and b"Cambria" in components.loaded_theme
+    first, other = components.active[1]
+    assert first.style_id != other.style_id
+    assert (first.number_format, other.number_format) == ("0%", "0.0")
+    for item in (first, other):
+        assert item.font.sz == 17 and item.border.top.style == "double"
+        assert item.fill.fgColor.rgb == "FF778899"
+    components.close()
     windows = load_workbook(str(csv_out) + ".windows.xlsx")
     view, = windows.views
     assert (view.xWindow, view.yWindow, view.windowWidth, view.windowHeight) == (0, 0, 12000, 24000)

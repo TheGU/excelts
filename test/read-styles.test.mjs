@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readStyles, isDateFormat } from '../dist/xlsx/reader/styles.js';
+import { readStyles, documentStyles, isDateFormat } from '../dist/xlsx/reader/styles.js';
 
 const ns = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
 const node = (name, attrs = {}, children = [], text = '') => ({
@@ -69,4 +69,20 @@ test('identifies dates and rejects dangling style references', () => {
   const bad = fixture();
   bad.children.find((item) => item.name === 'cellXfs').children[1].attrs.fontId = '9';
   assert.throws(() => readStyles(bad), RangeError);
+});
+
+test('component sharing follows indexes rather than equal contents across formats', () => {
+  const root = fixture();
+  const fonts = root.children.find((entry) => entry.name === 'fonts').children;
+  fonts.push(structuredClone(fonts[1]));
+  const records = root.children.find((entry) => entry.name === 'cellXfs').children;
+  records.push(node('xf', { fontId: '2', fillId: '1' }));
+  const views = documentStyles(root);
+  const a = views[2].view,
+    b = views[3].view;
+  assert.deepEqual(a.font, b.font);
+  assert.notEqual(a.font, b.font);
+  assert.equal(a.fill, b.fill);
+  a.font.bold = false;
+  assert.equal(b.font.bold, true);
 });
