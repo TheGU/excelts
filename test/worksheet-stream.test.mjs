@@ -292,3 +292,68 @@ test('stream controls cannot reopen cancelled worksheets or retain incomplete ro
   await assert.rejects(input.write('</row>'), /closed/);
   await assert.rejects(book.commit(), { name: 'AbortError' });
 });
+
+test('destroy notifies listeners without discarding split XML or buffered bytes', async (t) => {
+  const book = writer();
+  t.after(() => book.abort());
+  const sheet = book.addWorksheet('Rows');
+  const input = sheet.stream;
+  const events = [];
+  const reason = new Error('observed');
+  input.on('error', (error) => events.push(error)).on('close', () => events.push('close'));
+  input.on('zipped', () => events.push('zipped')).on('finish', () => events.push('finish'));
+  input.cork();
+  const split = row.indexOf('amp;');
+  await input.write(row.slice(0, split));
+  const before = input.toBuffer();
+  input.destroyed = true;
+  assert.equal(input.destroyed, false);
+  assert.equal(input.destroy(), input);
+  assert.equal(input.destroy(reason), input);
+  await Promise.resolve();
+  assert.deepEqual(events, []);
+  await new Promise((resolve) => process.nextTick(resolve));
+  assert.deepEqual(events, ['close', reason, 'close']);
+  assert.deepEqual(input.toBuffer(), before);
+  assert.equal(input.corked, true);
+  await input.write(row.slice(split));
+  sheet.addRow(['after']).commit();
+  await book.commit();
+  assert.deepEqual(events, ['close', reason, 'close', 'zipped', 'finish']);
+  const saved = await new Workbook().xlsx.load(book.stream.read());
+  assert.equal(saved.getWorksheet().getCell('B2').value, '李 & Ada');
+  assert.equal(saved.getWorksheet().getCell('A3').value, 'after');
+  assert.equal(input.destroy(), input);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(input.destroyed, false);
+  assert.deepEqual(events.slice(5), ['close']);
+  await assert.rejects(input.write(row), /closed/);
+});
+
+test('destroy callbacks receive the original error synchronously and close survives a throwing callback', async (t) => {
+  const book = writer();
+  t.after(() => book.abort());
+  const input = book.addWorksheet().stream;
+  const events = [];
+  input.on('error', () => events.push('error')).on('close', () => events.push('close'));
+  const error = new Error('handled');
+  const callbackError = new Error('callback');
+  assert.equal(
+    input.destroy(undefined, (value) => events.push(value)),
+    input,
+  );
+  assert.throws(
+    () =>
+      input.destroy(error, (value) => {
+        events.push(value);
+        throw callbackError;
+      }),
+    callbackError,
+  );
+  assert.deepEqual(events, [null, error]);
+  book.abort();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(events, [null, error, 'close', 'close']);
+  await assert.rejects(book.commit(), { name: 'AbortError' });
+  await assert.rejects(input.write(row), /closed/);
+});

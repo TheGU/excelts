@@ -88,6 +88,7 @@ export { createOutput } from './output-node.js';
 export { createSpool, createWorksheetBuffer } from './spool-node.js';
 
 export { stageInput } from './input-node.js';
+export { nextTick as scheduleStreamEvent } from 'node:process';
 export { EventEmitter as ReaderEvents } from 'node:events';
 
 export function outputBytes(data: Uint8Array): Uint8Array {

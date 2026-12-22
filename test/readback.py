@@ -279,6 +279,9 @@ with TemporaryDirectory() as directory:
             streamed.stream.uncork();
             await streamed.stream.write(splitRow.subarray(0,splitEntity));
             await streamed.stream.write(splitRow.subarray(splitEntity,splitChar).toString('base64'),'base64');
+            const closed = new Promise(resolve=>streamed.stream.once('close', resolve));
+            streamed.stream.destroy();
+            await closed;
             const preview=streamed.stream.toBuffer();
             if(!preview.equals(splitRow.subarray(0,splitChar)))throw new Error('Missing split row bytes');
             preview.fill(0);

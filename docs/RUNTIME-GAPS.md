@@ -70,14 +70,14 @@ These four handles come from the same completed writer. Shared string and style 
 
 ### Prototype names
 
-| Object        | Scanned | Absent on ExcelTS instance                                                                                                                                                                                           |
-| ------------- | ------: | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| sharedStrings |       5 | None                                                                                                                                                                                                                 |
-| styles        |      19 | `init`, `initIndex`, `mergeModel`, `parse`, `parseClose`, `parseOpen`, `parseStream`, `parseText`, `prepare`, `reconcile`, `render`, `reset`                                                                         |
-| writer.stream |      40 | `push`, `readableBuffer`, `readableFlowing`, `readableHighWaterMark`, `readableLength`, `unshift`, `wrap`                                                                                                            |
-| sheet.stream  |      40 | `destroy`, `destroyed`, `push`, `readableBuffer`, `readableFlowing`, `readableHighWaterMark`, `readableLength`, `setDefaultEncoding`, `unshift`, `wrap`, `writableBuffer`, `writableHighWaterMark`, `writableLength` |
+| Object        | Scanned | Absent on ExcelTS instance                                                                                                                                                                   |
+| ------------- | ------: | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| sharedStrings |       5 | None                                                                                                                                                                                         |
+| styles        |      19 | `init`, `initIndex`, `mergeModel`, `parse`, `parseClose`, `parseOpen`, `parseStream`, `parseText`, `prepare`, `reconcile`, `render`, `reset`                                                 |
+| writer.stream |      40 | `push`, `readableBuffer`, `readableFlowing`, `readableHighWaterMark`, `readableLength`, `unshift`, `wrap`                                                                                    |
+| sheet.stream  |      40 | `push`, `readableBuffer`, `readableFlowing`, `readableHighWaterMark`, `readableLength`, `setDefaultEncoding`, `unshift`, `wrap`, `writableBuffer`, `writableHighWaterMark`, `writableLength` |
 
-Scanned 104 names across 4 samples. Found 32 unmatched names, counting each object separately.
+Scanned 104 names across 4 samples. Found 30 unmatched names, counting each object separately.
 
 ### Instance fields
 
@@ -106,7 +106,7 @@ These reads use completed default writers in Node. ExcelJS inherits several acce
 
 | Getter                  | ExcelJS workbook | ExcelJS sheet    | ExcelTS workbook | ExcelTS sheet |
 | ----------------------- | ---------------- | ---------------- | ---------------- | ------------- |
-| `destroyed`             | false            | false            | true             | Absent        |
+| `destroyed`             | false            | false            | true             | false         |
 | `readableBuffer`        | undefined        | undefined        | Absent           | Absent        |
 | `readableFlowing`       | Throws TypeError | Throws TypeError | Absent           | Absent        |
 | `readableHighWaterMark` | Throws TypeError | Throws TypeError | Absent           | Absent        |

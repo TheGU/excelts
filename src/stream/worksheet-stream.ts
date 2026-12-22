@@ -1,4 +1,4 @@
-import { createWorksheetBuffer, encodeStreamText } from '#file';
+import { createWorksheetBuffer, encodeStreamText, scheduleStreamEvent } from '#file';
 import type { ByteSink } from '../platform/streams.js';
 import { WorksheetPipes } from './worksheet-pipes.js';
 import type { Row } from '../core/row.js';
@@ -37,7 +37,7 @@ type EncodingLabel =
   | 'utf16le'
   | 'utf-16le';
 type RowEncoding = EncodingLabel | Uppercase<EncodingLabel>;
-type Events = { zipped: void; finish: void };
+type Events = { zipped: void; finish: void; close: void; error: Error };
 const encode = new TextEncoder();
 const open = encode.encode(`<sheetData xmlns="${spreadsheet}">`);
 const close = encode.encode('</sheetData>');
@@ -221,6 +221,22 @@ export class WorksheetStream extends StreamEvents<Events> {
   setEncoding(encoding: string | null) {
     // The output label is independent of each fragment's input encoding.
     this.#encoding = encoding;
+  }
+  /** ExcelJS exposes a compatibility flag independent of worksheet commit. */
+  get destroyed(): boolean {
+    return false;
+  }
+  set destroyed(_value: boolean) {
+    // Assignments are ignored by the ExcelJS worksheet stream.
+  }
+  /** Notify stream listeners. Use WorkbookWriter.abort() to cancel the export. */
+  destroy(error?: Error | null, callback?: (error: Error | null) => void): this {
+    scheduleStreamEvent(() => {
+      if (error && !callback) this.emit('error', error);
+      this.emit('close');
+    });
+    callback?.(error ?? null);
+    return this;
   }
   get paused() {
     return this.#paused;

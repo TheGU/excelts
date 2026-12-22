@@ -891,6 +891,16 @@ streamSheet.committed = false;
 // @ts-expect-error The setting takes a boolean.
 streamSheet.useSharedStrings = 1;
 const fragmentStream: stream.xlsx.WorksheetStream = streamSheet.stream;
+const sameStream: stream.xlsx.WorksheetStream = fragmentStream.destroy();
+const wasDestroyed: boolean = sameStream.destroyed;
+fragmentStream.destroy(null, (error) => error?.message);
+fragmentStream.on('error', (error) => error.message).once('close', () => {});
+fragmentStream.destroy(new Error('observed'), (error) => error?.name);
+void wasDestroyed;
+// @ts-expect-error Stream errors must be Error objects.
+fragmentStream.destroy('bad');
+// @ts-expect-error A successful destroy passes null.
+fragmentStream.destroy(undefined, (error: Error) => error.message);
 const pipeResult: void = fragmentStream.pipe(reportSink);
 const detachResult: void = fragmentStream.unpipe(reportSink);
 void [pipeResult, detachResult];
