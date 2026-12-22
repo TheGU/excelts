@@ -509,3 +509,137 @@ test('registry keys cannot alter the prototype or bypass table validation', () =
   assert.notEqual(sheet.getTable('constructor'), previous);
   assert.equal(sheet.tables.constructor, sheet.getTable('constructor'));
 });
+
+test('table column styles share nested edits across existing cells and newly committed rows', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  const options = sales();
+  const style = { font: { color: { argb: 'FF001122' } }, alignment: { indent: 1 } };
+  options.columns[1].style = style;
+  const before = sheet.getCell('C3').style;
+  const table = sheet.addTable(options);
+  const field = table.getColumn(1);
+  assert.equal(field.style, style);
+  assert.equal(before.font, style.font);
+  field.style.font.bold = true;
+  sheet.getCell('C5').font.color.argb = 'FFCC0033';
+  assert.equal(sheet.getCell('C2').font.bold, true);
+  assert.equal(before.font.color.argb, 'FFCC0033');
+  table.addRow(['z', 5, 1]);
+  table.commit();
+  assert.equal(field.style, style);
+  for (const n of [2, 3, 4, 5, 6]) {
+    assert.equal(sheet.getCell(n, 3).font, style.font);
+    assert.equal(sheet.getCell(n, 3).alignment, style.alignment);
+  }
+  sheet.getCell('C3').value = 88;
+  style.alignment.indent = 3;
+  table.commit();
+  assert.equal(sheet.getCell('C3').value, 88);
+  const copy = (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
+  assert.equal(copy.getCell('C3').value, 88);
+  assert.equal(copy.getCell('C6').font.color.argb, 'FFCC0033');
+  assert.equal(copy.getCell('C5').alignment.indent, 3);
+});
+
+test('table style validation precedes grid updates and keeps the previous committed metadata', () => {
+  const sheet = new Workbook().addWorksheet();
+  const options = sales();
+  const style = { font: { size: 12 } };
+  options.columns[1].style = style;
+  const table = sheet.addTable(options);
+  const field = table.getColumn(1);
+  field.style.font.size = -1;
+  table.ref = 'H1';
+  assert.throws(() => table.commit(), RangeError);
+  assert.equal(sheet.getCell('C3').value, 4);
+  assert.equal(sheet.findCell('I2'), undefined);
+  assert.equal(table.metadata.columns[1].style.font.size, 12);
+  style.font.size = 14;
+  table.commit();
+  assert.equal(sheet.getCell('I2').font, style.font);
+  assert.equal(sheet.getCell('I2').font.size, 14);
+  const replacement = { size: 14 };
+  field.style.font = replacement;
+  table.commit();
+  assert.equal(sheet.getCell('I2').font, replacement);
+  style.font.size = 15;
+  assert.equal(sheet.getCell('I2').font.size, 15);
+});
+
+test('table column style input is validated once per write, including explicit clears', () => {
+  const sheet = new Workbook().addWorksheet();
+  const options = sales();
+  let reads = 0;
+  const font = {
+    get bold() {
+      reads++;
+      return true;
+    },
+  };
+  options.columns[1].style = { font, alignment: undefined };
+  sheet.getCell('C3').alignment = { horizontal: 'right' };
+  sheet.getCell('C4').style = { alignment: { horizontal: 'left' }, numFmt: '0.00' };
+  const table = sheet.addTable(options);
+  assert.equal(reads, 1);
+  assert.equal(sheet.getCell('C3').alignment, undefined);
+  assert.equal(sheet.getCell('C4').alignment, undefined);
+  assert.equal(sheet.getCell('C4').numFmt, '0.00');
+  assert.equal(sheet.getCell('C4').font, font);
+  table.addRow(['z', 3, 4]);
+  table.commit();
+  assert.equal(reads, 2);
+  assert.equal(sheet.getCell('C6').font, font);
+});
+
+test('omitted table filter buttons stay absent in drafts and read as hidden after export', async () => {
+  const book = new Workbook();
+  const options = sales();
+  options.columns[2].filterButton = false;
+  const table = book.addWorksheet().addTable(options);
+  const flags = (t) => t.columns.map((_, i) => t.getColumn(i).filterButton);
+  assert.deepEqual(flags(table), [undefined, true, false]);
+  table.getColumn(0).name = 'Product';
+  table.commit();
+  assert.deepEqual(flags(table), [undefined, true, false]);
+  table.getColumn(2).filterButton = null;
+  assert.throws(() => table.commit(), RangeError);
+  table.getColumn(2).filterButton = false;
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.deepEqual(flags(copy.getWorksheet().getTable('Sales')), [false, true, false]);
+});
+
+test('column patches detach replaced components from imported styles and keep untouched links', async () => {
+  const seed = new Workbook();
+  const original = seed.addWorksheet();
+  for (const [addr, numFmt] of [
+    ['C3', '0.00'],
+    ['G3', '0%'],
+  ]) {
+    const cell = original.getCell(addr);
+    cell.value = 42;
+    cell.style = {
+      numFmt,
+      font: { italic: true },
+      border: { left: { style: 'thin' } },
+    };
+  }
+  const book = await new Workbook().xlsx.load(await seed.xlsx.writeBuffer());
+  const sheet = book.getWorksheet();
+  const target = sheet.getCell('C3');
+  const other = sheet.getCell('G3');
+  assert.equal(target.font, other.font);
+  const view = target.style;
+  const options = sales();
+  const font = { bold: true };
+  options.columns[1].style = { font };
+  sheet.addTable(options);
+  assert.equal(view.font, font);
+  assert.equal(other.font.italic, true);
+  assert.equal(other.font.bold, undefined);
+  assert.equal(view.border, other.border);
+  assert.equal(view.numFmt, '0.00');
+  assert.equal(other.numFmt, '0%');
+  other.border.left.style = 'thick';
+  assert.equal(view.border.left.style, 'thick');
+});

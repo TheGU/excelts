@@ -134,7 +134,7 @@ for (const source of libraries)
 function checkTableColumns(lib, table, stage) {
   const loaded = stage === 'loaded';
   const edited = stage !== 'initial';
-  const filter = loaded || lib === ExcelTS ? false : undefined;
+  const filter = loaded ? false : undefined;
   const sum = loaded && lib === ExcelJS ? undefined : 'SUBTOTAL(109,Items[Amount])';
   const none = !loaded && lib === ExcelJS ? null : undefined;
   const expected = [

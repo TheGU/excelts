@@ -138,6 +138,8 @@ The named range registry owns coordinates. A sheet view is keyed by worksheet id
 
 A table can be edited through its setters, exposed arrays, column handles and mutable dates. A flag on the setters would miss edits. Commit validates a complete proposed layout and compares the normalized metadata and rows with the last committed layout before writing the grid. This costs a linear scan and a separate array of values for each row. Immutable cell records can be shared. The draft receives detached dates, including cached formula results. Explicit store and cacheState still request a grid write. See the [table comparison](../test/compare-table-commit.mjs).
 
+A column style is a partial update. Capture its supplied fields once per proposed layout, including explicit clears, and validate them before writing the first cell. The [style patch](../src/core/style.ts) keeps both a frozen snapshot for metadata and the live component references for sharing with cells. Commit compares the keys and references. Nested changes have already reached the cells, so a commit can refresh the snapshot without overwriting direct worksheet edits. Replacing a component with an equal copy still installs the new reference.
+
 ## Workbook media
 
 An image placement owns its anchors. Assigning a position copies the inputs. Native coordinates are enumerable accessors on a frozen object with private mutable state. Each setter validates a complete candidate before replacing that state. A fractional edit computes its offset using the destination column or row size. The native model getter returns a detached copy. A worksheet model or drawing writer checks both corners together at capture time, allowing an application to move them in either order.

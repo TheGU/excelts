@@ -1,4 +1,12 @@
-import { type CellStyle, type Font, defaultStyle, copyStyle, withStyleField } from './style.js';
+import {
+  type CellStyle,
+  type Font,
+  type StylePatch,
+  styleKeys,
+  defaultStyle,
+  copyStyle,
+  withStyleField,
+} from './style.js';
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 // Accept read-only arrays of gradient stops while exposing editable entries.
@@ -27,9 +35,12 @@ export class FieldEditor<T extends object> {
   }
   set<K extends keyof T>(key: K, value: T[K]) {
     const next = this.update(this.current, key, value);
+    this.expose(key);
+    this.current = next;
+  }
+  protected expose(key: keyof T) {
     if (this.#view && !Object.prototype.propertyIsEnumerable.call(this.#view, key))
       Object.defineProperty(this.#view, key, { enumerable: true, configurable: false });
-    this.current = next;
   }
   get view(): Mutable<T> {
     if (this.#view) return this.#view;
@@ -50,7 +61,6 @@ export class FieldEditor<T extends object> {
 // Two different formats can point to the same workbook component. These
 // slots hold only the editable copy, allocated on its first public read.
 type ComponentLinks = { -readonly [K in keyof CellStyle]?: { value?: CellStyle[K] } };
-const styleKeys = ['font', 'numFmt', 'alignment', 'fill', 'border', 'protection'] as const;
 export class StyleEditor extends FieldEditor<CellStyle> {
   #live: Mutable<CellStyle> | undefined;
   #assigned: Mutable<CellStyle> | undefined;
@@ -101,6 +111,19 @@ export class StyleEditor extends FieldEditor<CellStyle> {
     // Detach only after the replacement has passed validation.
     if (this.links) delete this.links[key];
     if (key !== 'numFmt') (this.#live ??= {})[key] = value;
+  }
+  /** @internal Install a validated column patch while preserving live component identities. */
+  patch(patch: StylePatch): void {
+    if (this.#assigned) {
+      Object.assign(this.#assigned, patch.live);
+      return;
+    }
+    this.current = patch.apply(this.current);
+    for (const key of patch.keys) {
+      this.expose(key);
+      if (this.links) delete this.links[key];
+      if (key !== 'numFmt') Reflect.set((this.#live ??= {}), key, patch.live[key]);
+    }
   }
   override get snapshot() {
     // Revalidate all caller-owned inputs together at the point of capture.

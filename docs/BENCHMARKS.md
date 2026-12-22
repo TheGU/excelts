@@ -62,7 +62,7 @@ Run `npm run build` and then `node --max-old-space-size=64 benchmark/matrix.mjs`
 
 ## Table commit checks
 
-Run `npm run build` and then `node --max-old-space-size=512 benchmark/table.mjs`. The [table check](../benchmark/table.mjs) creates 25,000 rows with four columns including dates. An unchanged commit must leave the worksheet edit in C25001 alone. Editing the last Date in the draft and committing again must apply the draft, including the original value of C25001. This checks correctness under a V8 old-space limit. It makes no throughput guarantee.
+Run `npm run build` and then `node --max-old-space-size=512 benchmark/table.mjs`. The [table check](../benchmark/table.mjs) creates 25,000 rows with four columns including dates. The value column shares a font. Changing its color through C25001 must reach the header without overwriting a direct edit to that cell’s value on commit. The font getter runs once per proposed layout, three times in total. Editing the last Date in the draft and committing again must apply the draft, including the original value of C25001. This checks correctness under a V8 old-space limit. It makes no throughput guarantee.
 
 ## Insertion above a sparse merge
 

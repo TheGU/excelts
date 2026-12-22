@@ -1,11 +1,11 @@
 import { Range } from './range.js';
 import { checkText, readValue, snapshotValue } from './value.js';
-import { copyStyle } from './style.js';
+import { StylePatch } from './style.js';
 import type { Worksheet } from './worksheet.js';
 import { columnLabel, parseAddress } from './address.js';
 
 import type { CellValue, FormulaResult, StoredCellValue } from './value.js';
-import type { Style } from './style.js';
+import type { EditableStyle } from './field-editor.js';
 
 type DarkNumber = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
 type LightNumber = DarkNumber | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21;
@@ -56,7 +56,7 @@ class TableField {
     | 'custom';
   totalsRowFormula?: string;
   totalsRowResult?: FormulaResult;
-  style?: Style;
+  style?: EditableStyle;
 }
 export type TableColumnProperties = TableField;
 export interface TableColumn extends TableColumnProperties {
@@ -163,19 +163,16 @@ function checkedColumn(
   index: number,
   name: string,
 ): TableColumnProperties {
-  const { filterButton = false, totalsRowFunction: operation, totalsRowLabel, style } = column;
+  const { filterButton, totalsRowFunction: operation, totalsRowLabel } = column;
   checkText(column.name);
-  if (!column.name.trim() || column.name.length > 255 || typeof filterButton !== 'boolean')
+  if (
+    !column.name.trim() ||
+    column.name.length > 255 ||
+    (filterButton !== undefined && typeof filterButton !== 'boolean')
+  )
     throw new RangeError('Invalid table column');
-  const result: TableColumnProperties = { name: column.name, filterButton };
-  if (style) {
-    // A table style patches the destination. Keep explicit clears distinct from
-    // missing fields even after the normalized column is committed again.
-    const supplied = new Set(Object.keys(style));
-    result.style = Object.freeze(
-      Object.fromEntries(Object.entries(copyStyle(style)).filter(([key]) => supplied.has(key))),
-    );
-  }
+  const result: TableColumnProperties = { name: column.name };
+  if (filterButton !== undefined) result.filterButton = filterButton;
   if (totalsRowLabel !== undefined) {
     checkText(totalsRowLabel);
     result.totalsRowLabel = totalsRowLabel;
@@ -233,6 +230,7 @@ function draft(options: TableProperties): TableModel {
   };
 }
 interface Layout {
+  patches: (StylePatch | undefined)[];
   metadata: TableMetadata;
   range: Range;
   rows: StoredCellValue[][];
@@ -256,6 +254,21 @@ function sameData(a: unknown, b: unknown): boolean {
   return (
     keys.length === Object.keys(b).length &&
     keys.every((key) => Object.hasOwn(b, key) && sameData(Reflect.get(a, key), Reflect.get(b, key)))
+  );
+}
+
+function unchanged(previous: Layout, next: Layout): boolean {
+  const { columns: before, ...oldSettings } = previous.metadata;
+  const { columns, ...settings } = next.metadata;
+  return (
+    before.length === columns.length &&
+    sameData(oldSettings, settings) &&
+    columns.every((column, i) => {
+      const patch = next.patches[i];
+      if (patch ? !patch.matches(previous.patches[i]) : previous.patches[i]) return false;
+      return columnKeys.every((key) => key === 'style' || sameData(column[key], before[i]![key]));
+    }) &&
+    sameData(previous.rows, next.rows)
   );
 }
 
@@ -468,8 +481,13 @@ export class Table {
     );
     this.#sheet.checkTable(this, name, displayName, range, importing);
     const keys = new Set<string>();
+    const patches: Layout['patches'] = [];
     const columns = Array.from(this.columns, (c, i) => {
       const column = checkedColumn(c, i, name);
+      const style = c.style;
+      const patch = style && new StylePatch(style);
+      patches.push(patch);
+      if (patch) column.style = patch.snapshot;
       const key = column.name.toLowerCase();
       if (keys.has(key)) throw new RangeError('Duplicate table column');
       keys.add(key);
@@ -479,6 +497,7 @@ export class Table {
     return {
       range,
       rows,
+      patches,
       metadata: {
         name,
         displayName,
@@ -516,7 +535,9 @@ export class Table {
     ).range;
     this.columns.forEach((column, index) => {
       const checked = metadata.columns[index]!;
-      Object.assign(column, new TableField(checked));
+      // Preserve the caller's editable style across validation and commits.
+      const { style: _snapshot, ...fields } = new TableField(checked);
+      Object.assign(column, fields);
       if (checked.totalsRowResult instanceof Date)
         column.totalsRowResult = new Date(checked.totalsRowResult);
     });
@@ -524,7 +545,7 @@ export class Table {
     this.rows = layout.rows.map((row) => row.map(readValue));
     this.style = { ...metadata.style };
   }
-  #apply({ range, metadata, rows }: Layout, target = this.#sheet): void {
+  #apply({ range, metadata, rows, patches }: Layout, target = this.#sheet): void {
     const { columns, headerRow, totalsRow } = metadata;
     const previous = target === this.#sheet ? (this.#cached ?? this.#layout?.range) : undefined;
     if (previous) {
@@ -539,8 +560,8 @@ export class Table {
     const write = (row: number, i: number, value: CellValue) => {
       const cell = target.getCell(row, range.left + i);
       cell.value = value;
-      const style = columns[i]!.style;
-      if (style) Object.assign(cell, style);
+      const patch = patches[i];
+      if (patch) cell.styleEditor.patch(patch);
     };
     if (headerRow) columns.forEach((column, i) => write(range.top, i, column.name));
     rows.forEach((row, n) =>
@@ -560,13 +581,10 @@ export class Table {
   }
   commit(): void {
     const next = this.#prepare(false);
-    if (
-      !this.#cached &&
-      this.#layout &&
-      sameData(this.#layout.metadata, next.metadata) &&
-      sameData(this.#layout.rows, next.rows)
-    )
+    if (!this.#cached && this.#layout && unchanged(this.#layout, next)) {
+      this.#layout = next;
       return;
+    }
     this.#apply(next);
     this.#publish(next);
   }

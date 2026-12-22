@@ -262,6 +262,8 @@ with TemporaryDirectory() as directory:
             reportTable.ref = 'D4';
             reportTable.commit();
             changeColumn(reportTable);
+            reportTable.getColumn(1).style.font.color={argb:'FF118855'};
+            tabular.getCell('E5').font.italic=true;
             const stock = tabular.addTable({
               name:'Stock',ref:'G1',totalsRow:true,
               columns:[{name:'Product'},{name:'Qty',totalsRowFunction:'sum'}],
@@ -685,6 +687,7 @@ with TemporaryDirectory() as directory:
         cell = tabular.cell(row, 5)
         assert cell.number_format == "0.00"
         assert cell.font.name == "Comic Sans MS" and cell.font.bold
+        assert cell.font.italic and cell.font.color.rgb == "FF118855"
     cached = load_workbook(str(csv_out) + ".windows.xlsx", data_only=True)
     assert [c.value for c in cached["Table totals"][5][2:10]] == [0, 3, 3, 2, -2, 2, 4, 0]
     assert cached["Table totals"]["K5"].value is False

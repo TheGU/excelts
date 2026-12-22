@@ -305,3 +305,35 @@ export function withStyleField<K extends keyof CellStyle>(
   snapshots.add(result);
   return result;
 }
+
+export const styleKeys = ['font', 'numFmt', 'alignment', 'fill', 'border', 'protection'] as const;
+
+/** @internal Capture only the supplied style fields, including explicit clears.
+ * A table column can apply one validated patch to thousands of cells. */
+export class StylePatch {
+  readonly keys: readonly (keyof CellStyle)[];
+  readonly live: CellStyle;
+  readonly snapshot: CellStyle;
+  constructor(input: CellStyle) {
+    this.keys = styleKeys.filter((key) => Object.prototype.propertyIsEnumerable.call(input, key));
+    this.live = Object.freeze(Object.fromEntries(this.keys.map((key) => [key, input[key]])));
+    const checked = copyStyle(this.live);
+    this.snapshot = Object.freeze(Object.fromEntries(this.keys.map((key) => [key, checked[key]])));
+  }
+
+  apply(source: CellStyle): CellStyle {
+    const result = Object.freeze({ ...source, ...this.snapshot });
+    snapshots.add(result);
+    return result;
+  }
+
+  // Nested edits already reached every sharing cell. A replacement, even a
+  // visually identical one, needs to install the new reference on each cell.
+  matches(previous: StylePatch | undefined): boolean {
+    return (
+      !!previous &&
+      this.keys.length === previous.keys.length &&
+      this.keys.every((key, i) => previous.keys[i] === key && this.live[key] === previous.live[key])
+    );
+  }
+}

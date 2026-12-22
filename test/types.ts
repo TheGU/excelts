@@ -818,3 +818,10 @@ tableTheme.theme = 'TableStyleLight22';
 tableTheme.theme = 'TableStyleMedium29';
 // @ts-expect-error Zero-padded themes are not defined.
 tableTheme.theme = 'TableStyleDark01';
+
+declare const editableTableColumn: import('excelts').TableColumn;
+if (editableTableColumn.style?.font?.color) {
+  editableTableColumn.style.font.bold = true;
+  editableTableColumn.style.font.color.argb = 'FF112233';
+  editableTableColumn.style.numFmt = '0.00';
+}

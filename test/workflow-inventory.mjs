@@ -178,7 +178,7 @@ track(
 );
 track(
   'Tables|Table Properties|Table Column Properties|Modifying Tables',
-  'compare-table-examples.mjs compare-table-commit.mjs compare-table-handles.mjs consumers/tables.mts',
+  'compare-table-examples.mjs compare-table-commit.mjs compare-table-handles.mjs compare-table-styles.mjs consumers/tables.mts',
   'Strict edit bounds. Calculated columns and filter criteria remain open.',
 );
 track(
