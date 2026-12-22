@@ -10,13 +10,31 @@ interface Edits<T> {
   write(index: number, value: T | undefined): void;
 }
 
-// Native pop reads a live row view and then truncates it. Capture the
-// removed row first. Use the receiver so borrowed calls work on other grids.
 interface ViewOperations {
   snapshot(index: number): unknown;
   splice: Edits<unknown>['splice'];
 }
 const views = new WeakMap<object, ViewOperations>();
+
+// Native push writes each index immediately. Stage all entries through the
+// same validated edit as splice, including when a later getter can throw.
+function push(this: unknown[], ...items: unknown[]): number {
+  const view = views.get(this);
+  if (!view) return Reflect.apply(Array.prototype.push, this, items);
+  const start = this.length;
+  if (!items.length) return start;
+  if (start) view.splice(start, 0, items);
+  else {
+    // Index zero is reserved. Keep it as a hole even for an explicit undefined.
+    if (items[0] !== undefined) throw new RangeError('Matrix indices start at one');
+    if (items.length > 1) view.splice(1, 0, items.slice(1));
+    this.length = items.length;
+  }
+  return start + items.length;
+}
+
+// Native pop reads a live row view and then truncates it. Capture the
+// removed row first. Use the receiver so borrowed calls work on other grids.
 function pop(this: unknown[]) {
   const snapshot = views.get(this)?.snapshot;
   if (!snapshot) return Array.prototype.pop.call(this);
@@ -68,6 +86,7 @@ export function matrixView<T>(
   }
   const handler: ProxyHandler<(T | undefined)[]> = {
     get(array, key, receiver) {
+      if (key === 'push' && !Object.hasOwn(array, key)) return push;
       if (key === 'pop' && !Object.hasOwn(array, key)) return pop;
       if (key === 'splice' && !Object.hasOwn(array, key)) return splice;
       if (key === 'length' && Reflect.getOwnPropertyDescriptor(array, key)?.writable) {

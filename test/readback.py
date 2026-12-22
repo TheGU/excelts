@@ -514,6 +514,9 @@ with TemporaryDirectory() as directory:
             named.removeName('thing1');
             const plain = windows.definedNames.getMatrix('Plain');
             plain.findRowCell([],{sheetName:'Rules',row:'2',col:'3',address:'C2',$col$row:'$C$2'},true);
+            const appended = windows.definedNames.getMatrix('Appended').findSheet({sheetName:'Rules'},true);
+            appended.push(undefined, [undefined,undefined,{sheetName:'Rules',row:1,col:2}], []);
+            appended[2].push(undefined, {sheetName:'Rules',row:2,col:1});
             const gridName = windows.definedNames.getMatrix('Selection');
             const point = {sheetName:'Rules',row:4,col:3};
             gridName.findSheet(point,true);
@@ -1419,6 +1422,7 @@ with TemporaryDirectory() as directory:
     assert [heights.row_dimensions[r].height for r in range(1,6)] == [11,22,33,22,44]
     assert [cell.value for cell in heights['A']] == [11,'first','second','replacement',44]
     assert list(windows.defined_names["thing2"].destinations) == [("Rules", "$A$1")]
+    assert sorted(windows.defined_names["Appended"].destinations) == [("Rules","$A$2"),("Rules","$B$1")]
     assert sorted(windows.defined_names["Selection"].destinations) == [("Rules", "$A$7"), ("Rules", "$D$4")]
     assert sorted(windows.defined_names["Sideways"].destinations) == [("Rules","$B$2"),("Rules","$B$4"),("Rules","$E$2")]
     assert sorted(windows.defined_names["Shifted"].destinations) == [("Rules","$B$2"),("Rules","$C$5")]

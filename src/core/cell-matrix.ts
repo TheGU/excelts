@@ -53,15 +53,15 @@ function completeAddress(point: Address | QualifiedPoint): point is Address {
 }
 
 function checkAddress(sheet: Worksheet, row: number, col: number, value: MatrixAddress) {
+  if (!value || typeof value !== 'object') throw new RangeError('Mismatched matrix address');
+  const { sheetName, row: r, col: c, address: relative, $col$row: absolute } = value;
   const expected = address(sheet.name, row, col);
   if (
-    !value ||
-    typeof value !== 'object' ||
-    value.sheetName !== sheet.name ||
-    value.row !== row ||
-    value.col !== col ||
-    (value.address !== undefined && value.address !== expected.address) ||
-    (value.$col$row !== undefined && value.$col$row !== expected.$col$row)
+    sheetName !== sheet.name ||
+    r !== row ||
+    c !== col ||
+    (relative !== undefined && relative !== expected.address) ||
+    (absolute !== undefined && absolute !== expected.$col$row)
   )
     throw new RangeError('Mismatched matrix address');
 }
@@ -299,6 +299,7 @@ export class CellMatrix {
         resize: (length) => {
           if (!Number.isInteger(length) || length < 0 || length > MAX_COLUMNS + 1)
             throw new RangeError('Invalid matrix row length');
+          if (length && !this.members()?.has(sheet)) throw new RangeError('Detached matrix sheet');
           if (length <= MAX_COLUMNS && length < extent())
             this.owner.removeEx(
               {
@@ -444,6 +445,7 @@ export class CellMatrix {
         resize: (length) => {
           if (!Number.isInteger(length) || length < 0 || length > MAX_ROWS + 1)
             throw new RangeError('Invalid matrix sheet length');
+          if (length && !shape()) throw new RangeError('Detached matrix sheet');
           if (length <= MAX_ROWS && length < (shape()?.length ?? 0))
             this.#clearRows(sheet, Math.max(1, length), MAX_ROWS);
           shape()?.resize(length);

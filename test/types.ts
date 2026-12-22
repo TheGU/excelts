@@ -618,6 +618,11 @@ matrix.map((addr) => addr.$col$row);
 const point = { sheetName: 'Users', row: 2, col: 3 };
 const matrixSheet = matrix.findSheet(point, false);
 const matrixRow = matrix.findSheetRow(matrixSheet, point, false);
+const appendedRows: number | undefined = matrixSheet?.push(undefined, matrixRow, []);
+const appendedPoints: number | undefined = matrixRow?.push(undefined, targetCell);
+void [appendedRows, appendedPoints];
+// @ts-expect-error A named grid appends rows, not individual points.
+matrixSheet?.push(targetCell);
 const removedPoint: ExcelTS.MatrixAddress | undefined = matrixRow?.pop();
 const removedNamedRow: (ExcelTS.MatrixAddress | undefined)[] | undefined = matrixSheet?.pop();
 const replacedNamedRow: (ExcelTS.MatrixAddress | undefined)[] | undefined = matrixSheet?.splice(

@@ -1824,3 +1824,138 @@ test('single row splice splits full-height names without materializing rows', ()
   assert.equal(m.sheets.Data[500001][16384].address, 'XFD500001');
   assert.equal(sheet.rowCount, 0);
 });
+
+test('batch push initializes one-based sparse grids and rows without allocating sheet cells', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Data');
+  const m = book.definedNames.getMatrix('Chosen');
+  const grid = m.findSheet({ sheetName: 'Data' }, true);
+  const first = replacementRow(1, 2);
+  assert.equal(grid.push(), 0);
+  assert.throws(() => grid.push(first), RangeError);
+  assert.equal(grid.push(undefined, first, [], undefined), 4);
+  first.length = 0;
+  assert.deepEqual(Object.keys(grid), ['1', '2']);
+  assert.equal(grid[1][2].address, 'B1');
+  const row = grid[2];
+  const push = grid.push;
+  assert.equal(
+    push.call(row, undefined, { sheetName: 'Data', row: 2, col: 1 }, undefined, {
+      sheetName: 'Data',
+      row: 2,
+      col: 3,
+    }),
+    4,
+  );
+  assert.equal(0 in row, false);
+  assert.deepEqual(Object.keys(row), ['1', '3']);
+  assert.equal(row.push(undefined), 5);
+  assert.equal(push.call(grid, replacementRow(4, 5), []), 6);
+  const array = [];
+  assert.equal(push.call(array, 1, 2), 2);
+  assert.deepEqual(array, [1, 2]);
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.deepEqual(
+    copy.definedNames.getMatrix('Chosen').map((c) => c.address),
+    ['B1', 'A2', 'C2', 'E4'],
+  );
+  assert.equal(sheet.rowCount, 0);
+});
+
+test('invalid or throwing batch inputs leave names, template data and lengths unchanged', () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Data');
+  book.definedNames.model = [
+    { name: 'Chosen', ranges: ['Data!$B$2'], hidden: true, comment: 'keep' },
+  ];
+  const m = book.definedNames.getMatrix('Chosen');
+  const grid = m.sheets.Data,
+    row = grid[2];
+  const before = book.definedNames.model;
+  const next = { sheetName: 'Data', row: 2, col: 3 };
+  const error = new Error('Unreadable row');
+  const broken = [];
+  Object.defineProperty(broken, 1, {
+    get() {
+      throw error;
+    },
+  });
+  assert.throws(() => row.push(next, next), RangeError);
+  assert.throws(() => grid.push(replacementRow(3, 1), broken), error);
+  assert.throws(() => grid.push(replacementRow(3, 1), replacementRow(8, 2)), RangeError);
+  assert.equal(grid.length, 3);
+  assert.equal(row.length, 3);
+  assert.equal(row[3], undefined);
+  assert.deepEqual(book.definedNames.model, before);
+  let calls = 0;
+  m.template = {
+    get tag() {
+      if (++calls === 2) throw error;
+      return 1;
+    },
+  };
+  assert.throws(() => row.push(next, { ...next, col: 4 }), error);
+  assert.equal(row.length, 3);
+  assert.deepEqual(book.definedNames.model, before);
+  m.template = { tag: 'added' };
+  assert.equal(row.push(next), 4);
+  assert.equal(row[3].tag, 'added');
+  assert.equal(book.definedNames.model[0].comment, 'keep');
+  assert.equal(book.definedNames.model[0].hidden, true);
+  book.removeWorksheet(sheet.id);
+  book.addWorksheet('Data');
+  assert.throws(() => row.push(undefined), RangeError);
+  assert.throws(() => grid.push(undefined), RangeError);
+  assert.throws(() => row.push(undefined, next), RangeError);
+  assert.throws(() => grid.push(undefined, replacementRow(1, 1)), RangeError);
+  assert.deepEqual(book.definedNames.model, []);
+});
+
+test('batch push validates the last coordinate before adding any row or address', () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Data');
+  const m = book.definedNames.getMatrix('Last');
+  const grid = m.findSheet({ sheetName: 'Data' }, true);
+  grid.length = 1048576;
+  const last = replacementRow(1048576, 1);
+  assert.throws(() => grid.push(last, undefined), RangeError);
+  assert.equal(grid.length, 1048576);
+  assert.equal(grid.push(last), 1048577);
+  const row = grid[1048576];
+  row.length = 16384;
+  const point = { sheetName: 'Data', row: 1048576, col: 16384 };
+  assert.throws(() => row.push(point, undefined), RangeError);
+  assert.equal(row.length, 16384);
+  assert.equal(row.push(point), 16385);
+  assert.deepEqual(
+    m.map((c) => c.address),
+    ['A1048576', 'XFD1048576'],
+  );
+  assert.equal(sheet.rowCount, 0);
+});
+
+test('an append reads each supplied address field once before installing it', () => {
+  const book = new Workbook();
+  book.addWorksheet('Data');
+  const grid = book.definedNames.getMatrix('Chosen').findSheet('Data!A1', true);
+  const seen = [];
+  const point = {};
+  for (const [key, value] of Object.entries({
+    sheetName: 'Data',
+    row: 1,
+    col: 1,
+    address: 'A1',
+    $col$row: '$A$1',
+  })) {
+    Object.defineProperty(point, key, {
+      get() {
+        seen.push(key);
+        return value;
+      },
+    });
+  }
+  assert.equal(grid.push(undefined, []), 2);
+  assert.equal(grid[1].push(undefined, point), 2);
+  assert.equal(grid[1][1].address, 'A1');
+  assert.deepEqual(seen, ['sheetName', 'row', 'col', 'address', '$col$row']);
+});

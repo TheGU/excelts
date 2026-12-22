@@ -434,6 +434,13 @@
       rowState.cells.find((item) => item.address === 'B2').comment.note.texts[0].text !== 'Amount'
     )
       throw new Error('Row model');
+    const appendedGrid = copy.definedNames
+      .getMatrix('Appended')
+      .findSheet({ sheetName: loaded.name }, true);
+    appendedGrid.push(undefined, []);
+    appendedGrid[1].push(undefined, { sheetName: loaded.name, row: 1, col: 1 });
+    if (appendedGrid.length !== 2 || appendedGrid[1][1].address !== 'A1')
+      throw new Error('Batch named addresses');
     const area = copy.definedNames.getMatrix('Report');
     const namedPoint = { sheetName: loaded.name, row: 2, col: 1 };
     const namedGrid = area.findSheet({ sheetName: loaded.name }, true);
