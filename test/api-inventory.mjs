@@ -1,5 +1,6 @@
 // Isolated reference installation keeps ExcelJS and the compiler API outside our dependency tree.
 import assert from 'node:assert/strict';
+import { scalarReads } from './scalar-reads.mjs';
 import { primitiveCalls } from './primitive-calls.mjs';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
@@ -231,6 +232,14 @@ for (const [name, members] of upstream) {
   }
 }
 const probes = primitiveCalls(ts, checker, reference.properties, input, output);
+const coveredReads = Object.entries(scalarReads).flatMap(([owner, keys]) =>
+  keys.map((key) => owner + '.' + key),
+);
+assert.deepEqual(
+  coveredReads.sort(),
+  probes.readGaps.map((label) => label.split(' → ')[0]).sort(),
+  'Update the paired scalar read probe for changed assignment gaps',
+);
 const lines = [
   '# Public declaration gaps',
   '',
@@ -324,7 +333,7 @@ const lines = [
     return '- `' + label + '` in ExcelJS, `' + actual + '` in ExcelTS';
   }),
   ...(probes.readGaps.length ? [''] : []),
-  'See [migration guidance](COMPATIBILITY.md#typescript-migration-fixtures) for the runtime behavior and ways to handle these differences.',
+  'The [paired probe](../test/compare-scalar-reads.mjs) covers the same members on fresh and edited objects and checks XLSX transfers. See the [consumer fixture](../test/consumers/scalars.mts) and [migration guidance](COMPATIBILITY.md#typescript-migration-fixtures).',
   '',
   '## Scalar property writes',
   '',

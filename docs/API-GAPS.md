@@ -106,7 +106,7 @@ Checked 85 scalar property reads on the same eleven types. Found 37 incompatible
 - `stream.xlsx.WorkbookReader.subject → string` in ExcelJS, `string | undefined` in ExcelTS
 - `stream.xlsx.WorkbookReader.title → string` in ExcelJS, `string | undefined` in ExcelTS
 
-See [migration guidance](COMPATIBILITY.md#typescript-migration-fixtures) for the runtime behavior and ways to handle these differences.
+The [paired probe](../test/compare-scalar-reads.mjs) covers the same members on fresh and edited objects and checks XLSX transfers. See the [consumer fixture](../test/consumers/scalars.mts) and [migration guidance](COMPATIBILITY.md#typescript-migration-fixtures).
 
 ## Scalar property writes
 

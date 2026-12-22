@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
+import { metadata as metadataKeys } from './scalar-reads.mjs';
 import ExcelTS, { Workbook } from 'excelts';
 import { datedReport, editedReport, report, snapshot } from './fixture.mjs';
 
@@ -209,56 +210,6 @@ console.log(
   'ExcelJS cell types, rich text, errors and sparse grid helpers match the comparison fixtures',
 );
 
-// The ExcelJS declarations promise scalars here, even on new empty objects.
-// Pin actual defaults separately from the consumer assignment inventory.
-async function scalarDefaults(lib) {
-  const book = new lib.Workbook();
-  const sheet = book.addWorksheet();
-  const row = sheet.getRow(3);
-  const cell = row.getCell(2);
-  assert.deepEqual([cell.col, cell.row], [2, 3]);
-  assert.deepEqual(
-    [cell.name, cell.formula, cell.hyperlink, cell.numFmt],
-    Array(4).fill(undefined),
-  );
-  assert.deepEqual(
-    [row.height, row.numFmt, sheet.dimensions.sheetName],
-    [undefined, undefined, undefined],
-  );
-  assert.equal(row.dimensions, null);
-  cell.value = 0;
-  assert.deepEqual(row.dimensions, { min: 2, max: 2 });
-  const writer = new lib.stream.xlsx.WorkbookWriter();
-  const reader = new lib.stream.xlsx.WorkbookReader('unused.xlsx');
-  const keys = [
-    'category',
-    'company',
-    'creator',
-    'description',
-    'keywords',
-    'lastModifiedBy',
-    'manager',
-    'subject',
-    'title',
-  ];
-  const defaults = [book, writer, reader].map((object) =>
-    Object.fromEntries(
-      keys.filter((key) => object[key] !== undefined).map((key) => [key, object[key]]),
-    ),
-  );
-  writer.addWorksheet().addRow(['x']).commit();
-  await writer.commit();
-  return defaults;
-}
-const referenceDefaults = await scalarDefaults(ExcelJS);
-assert.deepEqual(referenceDefaults, [
-  { category: '', company: '', description: '', keywords: '', manager: '', subject: '', title: '' },
-  { creator: 'ExcelJS', lastModifiedBy: 'ExcelJS' },
-  {},
-]);
-assert.deepEqual(await scalarDefaults(ExcelTS), referenceDefaults);
-console.log('Verified matching runtime defaults for 37 scalar declaration gaps');
-
 // ExcelJS declares some computed coordinates writable. Test strict-mode writes
 // against each runtime rather than relying on declaration modifiers.
 async function scalarWrites(lib) {
@@ -314,17 +265,7 @@ async function metadataCase(lib, streaming, input) {
     ? new lib.stream.xlsx.WorkbookWriter(input)
     : Object.assign(new lib.Workbook(), input);
   book.addWorksheet('Properties').addRow(['OK']).commit();
-  const keys = [
-    'category',
-    'company',
-    'creator',
-    'description',
-    'keywords',
-    'lastModifiedBy',
-    'manager',
-    'subject',
-    'title',
-  ];
+  const keys = [...metadataKeys];
   if (input.created) keys.push('created', 'modified', 'lastPrinted');
   const snapshot = (object) => Object.fromEntries(keys.map((key) => [key, object[key]]));
   const before = snapshot(book);
