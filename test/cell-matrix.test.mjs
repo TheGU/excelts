@@ -343,3 +343,125 @@ test('truncating a named row removes only its tail and expanding it creates no n
   );
   assert.equal(row.length, 0);
 });
+
+test('matrix grids enumerate distinct live rows and retain explicitly created empty rows', () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Data');
+  book.addWorksheet('Other');
+  const m = book.definedNames.getMatrix('Area');
+  m.addCell('Data!D4:E5');
+  m.addCell('Data!A2:B4');
+  m.addCell('Other!B3:B8');
+  m.addCell('Data!A1048576');
+  const grid = m.findSheet('Data!A2');
+  const empty = m.findSheetRow(grid, 'Data!A9', true);
+  assert.deepEqual(Object.keys(grid), ['2', '3', '4', '5', '9', '1048576']);
+  assert.equal(Object.hasOwn(grid, 6), false);
+  assert.equal(Object.getOwnPropertyDescriptor(grid, 4).value[5].address, 'E4');
+  assert.equal(grid[9], empty);
+  delete grid[9];
+  assert.equal(9 in grid, false);
+  assert.equal(sheet.rowCount, 0);
+});
+
+test('deleting and truncating a matrix grid persist only surviving rows of that sheet and name', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Data');
+  book.addWorksheet('Other');
+  const m = book.definedNames.getMatrix('Area');
+  m.addCell('Data!B2:C5');
+  m.addCell('Other!A5');
+  book.definedNames.add('Data!C5', 'Keep');
+  const grid = m.findSheet('Data!B2');
+  const held = m.findSheetRow(grid, 'Data!B3');
+  m.findSheetRow(grid, 'Data!B9', true);
+  delete grid[3];
+  assert.equal(m.findCell('Data!C3'), undefined);
+  assert.equal(held[2], undefined);
+  assert.equal(grid.length, 10);
+  grid.length = 5;
+  assert.equal(9 in grid, false);
+  assert.equal(grid.length, 5);
+  assert.deepEqual(Object.keys(grid), ['2', '4']);
+  grid.length = 1048577;
+  assert.equal(grid.length, 1048577);
+  assert.equal(1048576 in grid, false);
+  assert.equal(sheet.rowCount, 0);
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  const result = copy.definedNames.getMatrix('Area');
+  assert.deepEqual(result.map((c) => c.sheetName + '!' + c.address).sort(), [
+    'Data!B2',
+    'Data!B4',
+    'Data!C2',
+    'Data!C4',
+    'Other!A5',
+  ]);
+  assert.deepEqual(copy.definedNames.getNames('Data!C5'), ['Keep']);
+  grid.length = 0;
+  assert.equal(grid.length, 0);
+  assert.deepEqual(
+    m.map((c) => c.address),
+    ['A5'],
+  );
+});
+
+test('whole matrix row replacement snapshots sparse addresses and preserves trailing holes', () => {
+  const book = new Workbook();
+  book.addWorksheet('Data');
+  const m = book.definedNames.getMatrix('Area');
+  m.addCell('Data!B2:D3');
+  const grid = m.findSheet('Data!B2');
+  const replacement = new Array(8);
+  replacement[1] = { sheetName: 'Data', row: 2, col: 1, address: 'A2' };
+  replacement[5] = { sheetName: 'Data', row: 2, col: 5, address: 'E2' };
+  grid[2] = replacement;
+  delete replacement[1];
+  assert.equal(grid[2][1].address, 'A2');
+  assert.equal(grid[2].length, 8);
+  grid[2] = grid[2];
+  assert.deepEqual(
+    m.map((c) => c.address),
+    ['A2', 'E2', 'B3', 'C3', 'D3'],
+  );
+  grid[3] = [];
+  assert.deepEqual(Object.keys(grid), ['2', '3']);
+  assert.deepEqual(
+    m.map((c) => c.address),
+    ['A2', 'E2'],
+  );
+  grid[3] = undefined;
+  assert.deepEqual(Object.keys(grid), ['2']);
+});
+
+test('matrix grid edits reject invalid rows, lengths and detached sheets before altering names', () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Data');
+  const m = book.definedNames.getMatrix('Area');
+  m.addCell('Data!B2:C4');
+  const grid = m.findSheet('Data!B2');
+  const before = book.definedNames.model;
+  const good = { sheetName: 'Data', row: 2, col: 1, address: 'A2' };
+  for (const invalid of [null, {}, new Array(16386), [good], [undefined, good, good], grid[3]])
+    assert.throws(() => {
+      grid[2] = invalid;
+    }, RangeError);
+  for (const n of [0, 1048577])
+    assert.throws(() => {
+      grid[n] = [];
+    }, RangeError);
+  for (const n of [-1, 1.5, 1048578])
+    assert.throws(() => {
+      grid.length = n;
+    }, RangeError);
+  assert.deepEqual(book.definedNames.model, before);
+  book.removeWorksheet(sheet.id);
+  book.addWorksheet('Data');
+  m.addCell('Data!B2:C4');
+  assert.throws(() => {
+    delete grid[2];
+  }, RangeError);
+  assert.throws(() => {
+    grid[2] = [];
+  }, RangeError);
+  assert.deepEqual(book.definedNames.model, before);
+});

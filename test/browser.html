@@ -349,7 +349,13 @@
     if (area.findCellAt(loaded.name, 2, 1)) throw new Error('Indexed name deletion');
     namedRow[1] = restoredPoint;
     if (Object.keys(namedRow).join() !== '1') throw new Error('Named row enumeration');
-    if (area.map((cell) => cell.address)[0] !== 'A2') throw new Error('Name matrix');
+    area.addCellEx({ ...namedPoint, row: 5 });
+    area.addCellEx({ ...namedPoint, row: 8 });
+    delete namedGrid[5];
+    namedGrid.length = 6;
+    namedGrid[2] = [undefined, restoredPoint];
+    if (Object.keys(namedGrid).join() !== '2') throw new Error('Named grid enumeration');
+    if (area.map((cell) => cell.address).join() !== 'A2') throw new Error('Name matrix');
     const extent = loaded.dimensions;
     extent.decode('B2:D4');
     extent.expandToAddress('E6');

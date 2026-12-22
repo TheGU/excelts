@@ -13,9 +13,23 @@ row.length = 42;
 assert.equal(Object.keys(row).length, 40);
 assert.equal(sheet.rowCount, 0);
 
+const region = book.definedNames.getMatrix('Region');
+region.addCell('Data!A1:XFD1048576');
+const grid = region.findSheet('Data!A1');
+delete grid[2];
+grid.length = 5;
+grid[3] = [undefined, { sheetName: 'Data', row: 3, col: 1, address: 'A3' }];
+assert.deepEqual(Object.keys(grid), ['1', '3', '4']);
+assert.equal(sheet.rowCount, 0);
+
 const bytes = await book.xlsx.writeBuffer();
 const copy = await new Workbook().xlsx.load(bytes);
 assert.equal(copy.getWorksheet('Data').rowCount, 0);
+assert.deepEqual(copy.definedNames.getRanges('Region').ranges.sort(), [
+  'Data!$A$1:$XFD$1',
+  'Data!$A$3',
+  'Data!$A$4:$XFD$4',
+]);
 const result = copy.definedNames.getMatrix('FullGrid');
 assert.equal(result.findCell('Data!E1048576'), undefined);
 assert.equal(result.findCell('Data!AP1048576'), undefined);

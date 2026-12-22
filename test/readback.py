@@ -198,6 +198,10 @@ with TemporaryDirectory() as directory:
             delete memberRow[3];
             gridName.addCell('Rules!F4');
             memberRow.length = 5;
+            gridName.addCell('Rules!A6:C9');
+            delete view[6];
+            view[7] = [undefined, {sheetName:'Rules',row:7,col:1,address:'A7'}];
+            view.length = 8;
             validationExamples(new Date('2016-01-01Z')).forEach((rule, i) => {
               validated.getCell(i + 1, 1).dataValidation = rule;
             });
@@ -518,7 +522,7 @@ with TemporaryDirectory() as directory:
     assert [cell.value for cell in windows["Spliced"][3]] == [1, 2, 5, "new value 1", "new value 2"]
     assert windows["Spliced"]["A5"].value == 7
     assert list(windows.defined_names["thing2"].destinations) == [("Rules", "$A$1")]
-    assert list(windows.defined_names["Selection"].destinations) == [("Rules", "$D$4")]
+    assert sorted(windows.defined_names["Selection"].destinations) == [("Rules", "$A$7"), ("Rules", "$D$4")]
     assert "PI" not in windows.defined_names and "thing1" not in windows.defined_names
     rules = {str(r.sqref): r for r in windows["Rules"].data_validations.dataValidation}
     assert len(rules) == 6

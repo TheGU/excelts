@@ -572,6 +572,12 @@ runtimeMatrix.addCellEx({ sheetName: 'Users', top: 2, left: 1, bottom: 4, right:
 runtimeMatrix.spliceRows('Users', 1, 0, 1);
 runtimeMatrix.forEachInSheet('Users', (cell, r, c) => void [cell.address, r, c]);
 book.definedNames.normaliseMatrix(runtimeMatrix, 'Users');
+const runtimeGrid = runtimeMatrix.findSheet('Users!A3', true)!;
+runtimeGrid[3] = [undefined, runtimeMatrix.getCell('Users!A3')];
+const matrixPoint: import('excelts').MatrixAddress | undefined = runtimeGrid[3]?.[1];
+delete runtimeGrid[3];
+runtimeGrid.length = 4;
+void matrixPoint;
 book.definedNames.spliceColumns('Users', 1, 0, 1);
 const runtimeTable = sheet.getTable('Sample');
 if (runtimeTable) {

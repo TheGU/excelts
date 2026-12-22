@@ -12,6 +12,25 @@ const assignedNames: string[] = namedCell.names;
 namedCell.removeName('thing1');
 const remainingNames: string[] = namedCell.names;
 
+const selection = workbook.definedNames.getMatrix('Selection');
+selection.addCell('Validation!A2:C5');
+const position = {
+  sheetName: worksheet.name,
+  row: 2,
+  col: 1,
+  top: 2,
+  left: 1,
+  bottom: 2,
+  right: 1,
+};
+const grid = selection.findSheet(position, false);
+if (grid) {
+  const rows: string[] = Object.keys(grid);
+  delete grid[3];
+  grid.length = 5;
+  void rows;
+}
+
 // Literal list of valid values.
 worksheet.getCell('A2').dataValidation = {
   type: 'list',

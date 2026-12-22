@@ -1,4 +1,4 @@
-import { checkColumn, columnLabel, MAX_COLUMNS } from './address.js';
+import { checkColumn, checkRow, columnLabel, MAX_COLUMNS, MAX_ROWS } from './address.js';
 import { matrixView } from './matrix-view.js';
 import type { DefinedNames, NamedAddress } from './defined-names.js';
 import type { Range, Location } from './range.js';
@@ -29,6 +29,20 @@ function address(sheetName: string, row: number, col: number): MatrixAddress {
     address: letter + row,
     $col$row: '$' + letter + '$' + row,
   });
+}
+
+function checkAddress(sheet: Worksheet, row: number, col: number, value: MatrixAddress) {
+  const expected = address(sheet.name, row, col);
+  if (
+    !value ||
+    typeof value !== 'object' ||
+    value.sheetName !== sheet.name ||
+    value.row !== row ||
+    value.col !== col ||
+    (value.address !== undefined && value.address !== expected.address) ||
+    (value.$col$row !== undefined && value.$col$row !== expected.$col$row)
+  )
+    throw new RangeError('Mismatched matrix address');
 }
 
 // Traverse horizontal bands. Adjacent disjoint rectangles may share rows.
@@ -130,7 +144,7 @@ export class CellMatrix {
     this.forEach((cell) => result.push(visit(cell)));
     return result;
   }
-  readonly #grids = new WeakMap<Worksheet, MatrixSheet>();
+  readonly #grids = new WeakMap<Worksheet, { grid: MatrixSheet; rows: Map<number, MatrixRow> }>();
 
   #extent(sheet: Worksheet, row?: number): number {
     let length = 0;
@@ -159,17 +173,7 @@ export class CellMatrix {
       this.owner.removeEx(point, this.name);
       return;
     }
-    const expected = address(sheet.name, row, col);
-    if (
-      !value ||
-      typeof value !== 'object' ||
-      value.sheetName !== sheet.name ||
-      value.row !== row ||
-      value.col !== col ||
-      (value.address !== undefined && value.address !== expected.address) ||
-      (value.$col$row !== undefined && value.$col$row !== expected.$col$row)
-    )
-      throw new RangeError('Mismatched matrix address');
+    checkAddress(sheet, row, col, value);
     this.owner.addEx(point, this.name);
   }
   #rowView(sheet: Worksheet, row: number): MatrixRow {
@@ -203,17 +207,87 @@ export class CellMatrix {
     parents.set(view, { matrix: this, sheet, row });
     return view;
   }
+  // Different column intervals may occupy the same row. Merge their row
+  // spans as we enumerate, without walking or retaining the cells inside.
+  *#rows(sheet: Worksheet, retained: Map<number, MatrixRow>) {
+    const spans: { top: number; bottom: number }[] = [];
+    for (const entry of this.entries()) if (entry.sheet === sheet) spans.push(entry.range);
+    for (const row of retained.keys()) spans.push({ top: row, bottom: row });
+    spans.sort((a, b) => a.top - b.top);
+    let next = 1;
+    for (const { top, bottom } of spans) {
+      next = Math.max(next, top);
+      while (next <= bottom) yield next++;
+    }
+  }
+  #clearRows(sheet: Worksheet, top: number, bottom: number) {
+    this.owner.removeEx(
+      { worksheet: sheet, sheetName: sheet.name, top, bottom, left: 1, right: MAX_COLUMNS },
+      this.name,
+    );
+  }
+  #replaceRow(
+    sheet: Worksheet,
+    rows: Map<number, MatrixRow>,
+    row: number,
+    value: MatrixRow | undefined,
+  ) {
+    checkRow(row);
+    if (value === undefined) {
+      this.#clearRows(sheet, row, row);
+      rows.delete(row);
+      return;
+    }
+    if (!Array.isArray(value)) throw new RangeError('Invalid matrix row');
+    // Validate and snapshot runs before removing anything. The source may
+    // itself be a live view of the row being replaced.
+    const length = value.length;
+    if (!Number.isInteger(length) || length < 0 || length > MAX_COLUMNS + 1)
+      throw new RangeError('Invalid matrix row length');
+    const runs: { left: number; right: number }[] = [];
+    for (let col = 0; col < length; col++) {
+      if (!Object.hasOwn(value, col)) continue;
+      const cell = value[col];
+      if (cell === undefined) continue;
+      checkColumn(col);
+      checkAddress(sheet, row, col, cell);
+      const last = runs.at(-1);
+      if (last && last.right === col - 1) last.right = col;
+      else runs.push({ left: col, right: col });
+    }
+    this.#clearRows(sheet, row, row);
+    for (const { left, right } of runs)
+      this.owner.addEx(
+        { worksheet: sheet, sheetName: sheet.name, top: row, bottom: row, left, right },
+        this.name,
+      );
+    const replacement = this.#rowView(sheet, row);
+    replacement.length = length;
+    rows.set(row, replacement);
+  }
   findSheet(input: Input, create = false): MatrixSheet | undefined {
     const { sheet } = this.#single(input);
     const existing = this.#grids.get(sheet);
-    if (existing) return existing;
+    if (existing) return existing.grid;
     if (!create && !this.#extent(sheet)) return undefined;
     // An indexed walk of a whole column must not retain a million row arrays.
-    const grid = matrixView(
+    const rows = new Map<number, MatrixRow>();
+    const grid = matrixView<MatrixRow>(
       () => this.#extent(sheet),
-      (row) => (this.#extent(sheet, row) ? this.#rowView(sheet, row) : undefined),
+      (row) => rows.get(row) ?? (this.#extent(sheet, row) ? this.#rowView(sheet, row) : undefined),
+      {
+        indices: () => this.#rows(sheet, rows),
+        resize: (length) => {
+          if (!Number.isInteger(length) || length < 0 || length > MAX_ROWS + 1)
+            throw new RangeError('Invalid matrix sheet length');
+          if (length <= MAX_ROWS && length < this.#extent(sheet))
+            this.#clearRows(sheet, Math.max(1, length), MAX_ROWS);
+          for (const row of rows.keys()) if (row >= length) rows.delete(row);
+        },
+        write: (row, value) => this.#replaceRow(sheet, rows, row, value),
+      },
     );
-    this.#grids.set(sheet, grid);
+    this.#grids.set(sheet, { grid, rows });
     parents.set(grid, { matrix: this, sheet });
     return grid;
   }
@@ -231,7 +305,8 @@ export class CellMatrix {
     if (!found && !create) return undefined;
     if (!parent) return found ?? (grid[row] = []);
     // Retain rows explicitly requested through the helper, including empty ones.
-    return (grid[row] = found ?? this.#rowView(sheet, row));
+    this.#grids.get(sheet)!.rows.set(row, found ?? this.#rowView(sheet, row));
+    return grid[row];
   }
   findRowCell(row: MatrixRow | undefined, input: Input, create = false): MatrixAddress | undefined {
     if (!row) {

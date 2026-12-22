@@ -1,9 +1,9 @@
 import { MAX_ROWS } from './address.js';
 
-// Array indices are one-based spreadsheet coordinates. A grid resolves rows
-// lazily. A row also supports enumerating and editing individual columns.
+// Array indices are one-based spreadsheet coordinates. Both levels
+// resolve entries lazily and delegate edits to the named range registry.
 interface Edits<T> {
-  indices(): number[];
+  indices(): Iterable<number>;
   resize(length: number): void;
   write(index: number, value: T | undefined): void;
 }
@@ -15,7 +15,7 @@ function index(key: string | symbol): number | undefined {
 export function matrixView<T>(
   extent: () => number,
   lookup: (index: number) => T | undefined,
-  edits?: Edits<T>,
+  edits: Edits<T>,
 ): (T | undefined)[] {
   // Deleting a point leaves a hole and preserves the observed array length.
   let length = 0;
@@ -41,42 +41,41 @@ export function matrixView<T>(
       return Reflect.has(array, key) || read(key) !== undefined;
     },
   };
-  if (edits) {
-    // Keep virtual indices configurable. An own numeric property on the
-    // backing array would mask subsequent changes to the named ranges.
-    handler.ownKeys = (array) => [...edits.indices().map(String), ...Reflect.ownKeys(array)];
-    handler.getOwnPropertyDescriptor = (array, key) => {
-      if (key === 'length')
-        return { ...Reflect.getOwnPropertyDescriptor(array, key), value: size(array) };
-      const value = read(key);
-      return value === undefined
-        ? Reflect.getOwnPropertyDescriptor(array, key)
-        : { configurable: true, enumerable: true, writable: true, value };
-    };
-    handler.preventExtensions = () => false;
-    handler.defineProperty = (array, key, descriptor) =>
-      index(key) === undefined &&
-      key !== 'length' &&
-      Reflect.defineProperty(array, key, descriptor);
-    handler.set = (array, key, value) => {
-      if (key === 'length') {
-        edits.resize(value);
-        length = value;
-        return true;
-      }
-      const n = index(key);
-      if (n === undefined) return Reflect.set(array, key, value);
-      edits.write(n, value);
-      length = Math.max(length, n + 1);
+  // Keep virtual indices configurable. An own numeric property on the
+  // backing array would mask subsequent changes to the named ranges.
+  handler.ownKeys = (array) => {
+    const keys: (string | symbol)[] = Array.from(edits.indices(), String);
+    return keys.concat(Reflect.ownKeys(array));
+  };
+  handler.getOwnPropertyDescriptor = (array, key) => {
+    if (key === 'length')
+      return { ...Reflect.getOwnPropertyDescriptor(array, key), value: size(array) };
+    const value = read(key);
+    return value === undefined
+      ? Reflect.getOwnPropertyDescriptor(array, key)
+      : { configurable: true, enumerable: true, writable: true, value };
+  };
+  handler.preventExtensions = () => false;
+  handler.defineProperty = (array, key, descriptor) =>
+    index(key) === undefined && key !== 'length' && Reflect.defineProperty(array, key, descriptor);
+  handler.set = (array, key, value) => {
+    if (key === 'length') {
+      edits.resize(value);
+      length = value;
       return true;
-    };
-    handler.deleteProperty = (array, key) => {
-      const n = index(key);
-      if (n === undefined) return Reflect.deleteProperty(array, key);
-      read(key);
-      edits.write(n, undefined);
-      return true;
-    };
-  }
+    }
+    const n = index(key);
+    if (n === undefined) return Reflect.set(array, key, value);
+    edits.write(n, value);
+    length = Math.max(length, n + 1);
+    return true;
+  };
+  handler.deleteProperty = (array, key) => {
+    const n = index(key);
+    if (n === undefined) return Reflect.deleteProperty(array, key);
+    read(key);
+    edits.write(n, undefined);
+    return true;
+  };
   return new Proxy<(T | undefined)[]>([], handler);
 }
