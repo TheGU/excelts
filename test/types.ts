@@ -477,6 +477,18 @@ const streamReader: stream.xlsx.WorkbookReader = new ExcelTS.stream.xlsx.Workboo
   'report.xlsx',
   streamReadOptions,
 );
+streamReader.on('shared-strings', ({ index, text }) => {
+  const offset: number = index;
+  if (typeof text !== 'string') void text.richText;
+  void offset;
+});
+for await (const item of streamReader.parse()) {
+  if (item.eventType === 'shared-strings') {
+    const offset: number = item.value.index;
+    const direct: typeof item.value.text = item.text;
+    void [offset, direct];
+  }
+}
 streamReader.on('worksheet', (s) => s.on('row', (r) => void r.values));
 for await (const s of streamReader) {
   const column: import('excelts').Column = s.getColumn(2);

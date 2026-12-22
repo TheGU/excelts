@@ -59,8 +59,17 @@ type Events = {
   end: void;
   finished: void;
 };
+// Keep the raw ExcelJS record for enumeration, spreading and JSON, while
+// supporting the documented {eventType, value} loop for every entry kind.
+function stringRecord(value: StringEvent) {
+  return Object.defineProperties(
+    { ...value, eventType: 'shared-strings' as const, value },
+    { eventType: { enumerable: false }, value: { enumerable: false } },
+  );
+}
+
 type Parsed =
-  | StringEvent
+  | ReturnType<typeof stringRecord>
   | { eventType: 'worksheet'; value: WorksheetReader }
   | { eventType: 'hyperlinks'; value: HyperlinkReader };
 
@@ -156,7 +165,7 @@ export class WorkbookReader extends Workbook {
               if (config.sharedStrings === 'cache') this.sharedStrings = [];
               for await (const item of model.strings()) {
                 if (this.sharedStrings) this.sharedStrings.push(item.text);
-                else yield item;
+                else yield stringRecord(item);
               }
             } else if (links) {
               entry({ type: 'hyperlinks', id: links.number });
@@ -184,8 +193,7 @@ export class WorkbookReader extends Workbook {
     }
   }
   async *[Symbol.asyncIterator](): AsyncGenerator<WorksheetReader> {
-    for await (const event of this.parse())
-      if ('eventType' in event && event.eventType === 'worksheet') yield event.value;
+    for await (const event of this.parse()) if (event.eventType === 'worksheet') yield event.value;
   }
   read(input = this.input, options: WorkbookStreamReaderOptions = this.options): Promise<void> {
     return adapt(this.#read(input, options));
@@ -196,8 +204,8 @@ export class WorkbookReader extends Workbook {
   ): Promise<void> {
     try {
       for await (const event of this.parse(input, options)) {
-        if (!('eventType' in event)) continue;
-        if (event.eventType === 'worksheet') {
+        if (event.eventType === 'shared-strings') this.emit('shared-strings', event.value);
+        else if (event.eventType === 'worksheet') {
           this.emit('worksheet', event.value);
           await event.value.read();
         } else this.emit('hyperlinks', event.value);

@@ -215,3 +215,66 @@ test('shared formula followers remain readable after releasing their master row'
   assert.deepEqual(rows[2].getCell('B').value, { sharedFormula: 'B2', result: 6 });
   assert.equal(rows[2].worksheet.findRow(2), undefined);
 });
+
+test('shared-string parse events support both the README switch and the raw ExcelJS record', async () => {
+  const expected = [
+    { index: 0, text: 'Hello 梅' },
+    { index: 1, text: 'site' },
+  ];
+  const raw = [],
+    values = [];
+  for await (const item of open(await sample(), {
+    sharedStrings: 'emit',
+    worksheets: 'ignore',
+  }).parse()) {
+    const { eventType, value } = item;
+    assert.equal(eventType, 'shared-strings');
+    assert.deepEqual(Object.keys(item), ['index', 'text']);
+    raw.push({ ...item });
+    values.push(value);
+  }
+  assert.deepEqual(raw, expected);
+  assert.deepEqual(values, expected);
+});
+
+test('read emits each unique shared string exactly once before indexed rows only in emit mode', async () => {
+  const workbook = new Workbook();
+  const richText = { richText: [{ text: 'Name', font: { bold: true } }, { text: ' 李' }] };
+  workbook.addWorksheet().addRow([richText, 'one', 'one', richText]);
+  const bytes = await workbook.xlsx.writeBuffer();
+  for (const sharedStrings of ['emit', 'ignore', 'cache']) {
+    const reader = open(bytes, { sharedStrings });
+    const events = [];
+    const reading = reader.read();
+    reader.on('shared-strings', (entry) => events.push(entry));
+    reader.on('worksheet', (sheet) => sheet.on('row', (row) => events.push(row.number)));
+    reader.on('end', () => events.push('end'));
+    await reading;
+    const expected =
+      sharedStrings === 'emit'
+        ? [
+            { index: 0, text: richText },
+            { index: 1, text: 'one' },
+          ]
+        : [];
+    assert.deepEqual(events, [...expected, 1, 'end']);
+    if (sharedStrings !== 'cache') assert.equal(reader.sharedStrings, undefined);
+  }
+});
+
+test('a shared-string listener failure stops the read, cleans up and reports one error', async () => {
+  const bytes = await sample();
+  const reader = open(bytes, { sharedStrings: 'emit' });
+  const events = [],
+    failure = new Error('listener failed');
+  reader.once('shared-strings', () => {
+    throw failure;
+  });
+  reader.on('error', (error) => events.push(error));
+  reader.on('worksheet', () => events.push('sheet'));
+  reader.on('finished', () => events.push('finished'));
+  await reader.read();
+  assert.deepEqual(events, [failure]);
+  await reader.read(Readable.from([bytes]));
+  assert.deepEqual(events, [failure, 'sheet', 'sheet', 'finished']);
+});

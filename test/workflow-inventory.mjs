@@ -267,13 +267,13 @@ track(
 );
 track(
   'Streaming XLSX Reader|Readable stream',
-  'stream-reader compare-stream-reader.mjs',
+  'compare-reader-examples.mjs consumers/reader.mts',
   'Staged input and temporary file lifetime.',
 );
 track(
   'Iterating over all events',
-  'reader-events compare-reader-events.mjs',
-  'Staged input, emitter inheritance and declaration differences.',
+  'compare-reader-examples.mjs consumers/reader.mts',
+  'ExcelJS skips shared string callbacks. ExcelTS supports the documented loop.',
 );
 track(
   'Browser|Testing with Puppeteer',

@@ -395,6 +395,23 @@ const reader=new ExcelTS.stream.xlsx.WorkbookReader((async function*(){yield str
 let rows=0;
 for await(const sheet of reader)for await(const row of sheet)assert.equal(row.number,++rows);
 assert.equal(rows,900);
+const sharedBook=new Workbook();
+sharedBook.addWorksheet().addRow(['Name','Name','李']);
+const sharedInput=await sharedBook.xlsx.writeBuffer();
+const emitted=new ExcelTS.stream.xlsx.WorkbookReader((async function*(){yield sharedInput;})(),{sharedStrings:'emit'});
+const emittedNames=[];
+const readingNames=emitted.read();
+emitted.on('shared-strings',entry=>emittedNames.push(entry));
+await readingNames;
+assert.deepEqual(emittedNames,[{index:0,text:'Name'},{index:1,text:'李'}]);
+const parsedNames=[];
+const entries=new ExcelTS.stream.xlsx.WorkbookReader((async function*(){yield sharedInput;})(),{sharedStrings:'emit',worksheets:'ignore'});
+for await(const item of entries.parse()){
+  assert.equal(item.eventType,'shared-strings');
+  assert.deepEqual({...item},item.value);
+  parsedNames.push(item.value);
+}
+assert.deepEqual(parsedNames,emittedNames);
 const callbacks=new ExcelTS.stream.xlsx.WorkbookReader((async function*(){yield streamed;})());
 let firstRow;
 function first(row){assert.equal(this.name,'Records');firstRow=row.number;}

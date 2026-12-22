@@ -97,6 +97,8 @@ for await (const sheet of reader) {
 
 A filename or async byte stream is staged on private temporary storage before the first sheet. Consume each sheet once before moving to the next. By default the reader caches shared strings and ignores styles. Set `styles: 'cache'` for date conversion. The [input limits](https://github.com/TheGU/excelts/blob/main/docs/READER.md) also apply here. Rows can arrive before the worksheet checksum or later records have been verified. See [events, cleanup and limits](https://github.com/TheGU/excelts/blob/main/docs/STREAMING.md#reader).
 
+With `sharedStrings: 'emit'`, rows contain `{ sharedString: index }` references. Use `reader.on('shared-strings', ({ index, text }) => ...)` with `await reader.read()`, or handle `eventType === 'shared-strings'` in a `reader.parse()` loop. ExcelJS 4.4.0 only delivers the raw `{ index, text }` records through `parse()`. ExcelTS preserves those fields too.
+
 ## CSV files and streams
 
 ```js
@@ -257,6 +259,8 @@ sh test/compare-all.sh "$reference"
 `npm run check:package` verifies that the offline npm dry run contains exactly the expected sources, JavaScript, declarations, source maps and package metadata. It runs in `verify:local`. If obsolete compiler output is detected, move the previous `dist` directory aside and rebuild.
 
 To [check TypeScript migrations](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#typescript-migration-fixtures), install TypeScript 5.9.3 in the isolated reference prefix and run `node test/consumer-compatibility.mjs "$reference"`. Pass a second prefix if the compiler is installed separately. With Bluebird available in the isolated prefix, run `node test/promise-provider.mjs "$reference"` to check the optional Promise integration.
+
+For an optional independent streaming reader check, install XlsxWriter 3.2.9 in the same virtual environment and run `python3 test/reader-input.py` offline.
 
 For an optional independent drawing check, install Pillow 13.0.0 in the same virtual environment and run `python3 test/image-readback.py` offline.
 

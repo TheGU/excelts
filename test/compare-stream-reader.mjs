@@ -76,8 +76,15 @@ const ref = await probe(ExcelJS);
 if (referenceOnly) console.log(JSON.stringify(ref, null, 2));
 if (!referenceOnly) {
   const actual = await probe(await import('excelts'));
-  assert.deepEqual(actual, ref);
+  // ExcelJS emits raw shared strings from parse but skips the read callback.
+  const isString = ({ event }) => event === 'shared-strings';
+  assert.deepEqual(ref.events.filter(isString), []);
+  assert.deepEqual(
+    actual.events.filter(isString).map((item) => item.value),
+    ref.parsed.filter((item) => 'index' in item),
+  );
+  assert.deepEqual({ ...actual, events: actual.events.filter((item) => !isString(item)) }, ref);
   console.log(
-    'ExcelJS stream reader sparse rows, styles, shared strings, hyperlinks and event order match',
+    'Verified sparse rows, styles, indexed strings, hyperlinks and event order including the extra string callbacks',
   );
 }
