@@ -1,3 +1,4 @@
+import { isNameFormula } from './name-formula.js';
 import { checkText } from './value.js';
 import { checkName } from './defined-name.js';
 import { MatrixShape } from './matrix-shape.js';
@@ -30,6 +31,16 @@ interface NameAttributes {
 export interface DefinedNameConstant extends NameAttributes {
   name: string;
   value: string | number | boolean;
+}
+
+export interface DefinedNameFormula extends NameAttributes {
+  name: string;
+  formula: string;
+}
+
+export interface DefinedNameValues {
+  definedNameConstants?: DefinedNameConstant[];
+  definedNameFormulas?: DefinedNameFormula[];
 }
 
 function attributesOf({ hidden, comment }: NameAttributes): NameAttributes {
@@ -90,19 +101,33 @@ interface RangeDefinition {
 export class NameRegistry {
   #definitions = new Map<string, RangeDefinition>();
   #constants = new Map<string, DefinedNameConstant>();
+  #formulas = new Map<string, DefinedNameFormula>();
   #checkRangeName(name: string) {
     checkName(name);
+    if (this.#formulas.has(name)) throw new RangeError('Name already defines a formula');
     if (this.#constants.has(name)) throw new RangeError('Name already defines a constant');
   }
-  get constants(): DefinedNameConstant[] | undefined {
-    if (!this.#constants.size) return undefined;
-    return Array.from(this.#constants.values(), (record) => ({ ...record }));
+  get values(): DefinedNameValues {
+    return {
+      ...(this.#constants.size && {
+        definedNameConstants: Array.from(this.#constants.values(), (record) => ({ ...record })),
+      }),
+      ...(this.#formulas.size && {
+        definedNameFormulas: Array.from(this.#formulas.values(), (record) => ({ ...record })),
+      }),
+    };
   }
-  restoreConstants(records: DefinedNameConstant[] | undefined) {
+  restoreValues(
+    { definedNameConstants: records, definedNameFormulas }: DefinedNameValues,
+    checkpoint?: () => void,
+  ) {
     if (records !== undefined && !Array.isArray(records))
       throw new TypeError('Expected defined name constants');
     const constants = new Map<string, DefinedNameConstant>();
     for (const record of records ?? []) {
+      checkpoint?.();
+      if ('formula' in record || 'ranges' in record)
+        throw new TypeError('Ambiguous defined name constant');
       const { name, value } = record;
       checkName(name);
       if (constants.has(name) || this.#members.has(name))
@@ -112,7 +137,23 @@ export class NameRegistry {
         throw new TypeError('Invalid defined name constant');
       constants.set(name, { name, value, ...attributesOf(record) });
     }
+    if (definedNameFormulas !== undefined && !Array.isArray(definedNameFormulas))
+      throw new TypeError('Expected defined name formulas');
+    const formulas = new Map<string, DefinedNameFormula>();
+    for (const record of definedNameFormulas ?? []) {
+      checkpoint?.();
+      if ('value' in record || 'ranges' in record)
+        throw new TypeError('Ambiguous defined name formula');
+      const { name, formula } = record;
+      checkName(name);
+      if (formulas.has(name) || constants.has(name) || this.#members.has(name))
+        throw new RangeError('Duplicate defined name');
+      checkText(formula);
+      if (!isNameFormula(formula)) throw new RangeError('Invalid defined name formula');
+      formulas.set(name, { name, formula, ...attributesOf(record) });
+    }
     this.#constants = constants;
+    this.#formulas = formulas;
   }
 
   // A matrix and its sheet grids survive removal of the last point, but
@@ -469,20 +510,24 @@ export function localDefinedNames(sheet: Worksheet): LocalDefinedName[] | undefi
   return names?.length ? names : undefined;
 }
 
-export function localNameConstants(sheet: Worksheet): DefinedNameConstant[] | undefined {
-  return localScopes.get(sheet)?.constants;
+export function localNameValues(sheet: Worksheet): DefinedNameValues {
+  return localScopes.get(sheet)?.values ?? {};
 }
 
 export function restoreLocalNames(
   sheet: Worksheet,
   names: LocalDefinedName[] | undefined,
-  constants: DefinedNameConstant[] | undefined,
+  values: DefinedNameValues,
   targets: ReadonlyMap<number, Worksheet>,
   checkpoint?: () => void,
 ): void {
   if (names !== undefined && !Array.isArray(names))
     throw new TypeError('Expected local defined names');
-  if (!names?.length && constants === undefined) {
+  if (
+    !names?.length &&
+    values.definedNameConstants === undefined &&
+    values.definedNameFormulas === undefined
+  ) {
     localScopes.delete(sheet);
     return;
   }
@@ -494,7 +539,7 @@ export function restoreLocalNames(
     seen.add(record.name);
     registry.importRanges(record, targets, checkpoint);
   }
-  registry.restoreConstants(constants);
+  registry.restoreValues(values, checkpoint);
   localScopes.set(sheet, registry);
 }
 
@@ -512,16 +557,16 @@ export class DefinedNames {
   }
   set model(model: DefinedNamesModel) {
     const next = new NameRegistry(this.#current.sheets, model);
-    next.restoreConstants(this.#current.constants);
+    next.restoreValues(this.#current.values);
     this.#current = next;
   }
   /** @internal */
-  get constants(): DefinedNameConstant[] | undefined {
-    return this.#current.constants;
+  get values(): DefinedNameValues {
+    return this.#current.values;
   }
   /** @internal */
-  restoreConstants(constants: DefinedNameConstant[] | undefined): void {
-    this.#current.restoreConstants(constants);
+  restoreValues(values: DefinedNameValues, checkpoint?: () => void): void {
+    this.#current.restoreValues(values, checkpoint);
   }
   /** ExcelJS 4.4.0 stores the literal name "undefined" when this argument is omitted. */
   add(address: string, name = 'undefined'): void {

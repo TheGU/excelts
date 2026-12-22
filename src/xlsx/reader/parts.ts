@@ -1,3 +1,4 @@
+import { isNameFormula } from '../../core/name-formula.js';
 import { reconcile } from './reconcile.js';
 import { promised } from '../../promise.js';
 import type { WorksheetState } from '../../core/worksheet.js';
@@ -127,7 +128,8 @@ async function parseWorkbook(source: Source, options?: XlsxReadOptions): Promise
         ...nameAttributes(attrs),
       };
       if (attrs.localSheetId !== undefined) name.localSheetId = index(attrs.localSheetId);
-      for (const range of references(decodeText(text))) {
+      const body = decodeText(text);
+      for (const range of isNameFormula(body) ? [body] : references(body)) {
         budget.take('maxDefinedRanges');
         if (range) name.ranges.push(range);
       }

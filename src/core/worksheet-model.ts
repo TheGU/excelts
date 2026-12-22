@@ -1,6 +1,6 @@
 import {
-  localNameConstants,
-  type DefinedNameConstant,
+  localNameValues,
+  type DefinedNameValues,
   localDefinedNames,
   restoreLocalNames,
   type LocalDefinedName,
@@ -42,7 +42,7 @@ type SheetMedia =
       hyperlinks?: ImageHyperlinkValue;
     };
 type ColumnModel = ColumnDefinition & { min: number; max: number };
-export interface WorksheetModel {
+export interface WorksheetModel extends DefinedNameValues {
   id: number;
   name: string;
   state: WorksheetState;
@@ -54,7 +54,6 @@ export interface WorksheetModel {
   autoFilter: AutoFilter | null;
   autoFilterCriteria?: AutoFilterCriteria;
   localDefinedNames?: LocalDefinedName[];
-  definedNameConstants?: DefinedNameConstant[];
   media: SheetMedia[];
   merges: string[];
   mergeCells?: string[];
@@ -82,7 +81,6 @@ export function worksheetModel(sheet: Worksheet, usedNames = new Set<string>()):
   });
   const criteria = filterCriteria(sheet);
   const localNames = localDefinedNames(sheet);
-  const constants = localNameConstants(sheet);
   const snapshot = structuredClone({
     id: sheet.id,
     name: sheet.name,
@@ -95,7 +93,7 @@ export function worksheetModel(sheet: Worksheet, usedNames = new Set<string>()):
     autoFilter: sheet.autoFilter ?? null,
     ...(criteria && { autoFilterCriteria: criteria }),
     ...(localNames && { localDefinedNames: localNames }),
-    ...(constants && { definedNameConstants: constants }),
+    ...localNameValues(sheet),
     media,
     merges: sheet.mergedRanges.map((r) => r.range),
     cols: sheet.columns.map((c) => ({
@@ -193,7 +191,7 @@ export function applyWorksheetModel(
   checkImage: (id: number) => void,
   targets: ReadonlyMap<number, Worksheet>,
 ): void {
-  restoreLocalNames(sheet, model.localDefinedNames, model.definedNameConstants, targets);
+  restoreLocalNames(sheet, model.localDefinedNames, model, targets);
   sheet.state = model.state ?? 'visible';
   sheet.pageSetup = pageSetupModel(model.pageSetup ?? {});
   sheet.headerFooter = captureHeaderFooter(model.headerFooter ?? {});

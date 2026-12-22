@@ -1,11 +1,14 @@
 import {
   localDefinedNames,
-  localNameConstants,
+  localNameValues,
+  type DefinedNameValues,
+  type DefinedNameFormula,
   type DefinedNameConstant,
   restoreLocalNames,
   type DefinedNames,
   type LocalDefinedName,
 } from '../core/defined-names.js';
+import { isNameFormula } from '../core/name-formula.js';
 import { checkText } from '../core/value.js';
 import type { Budget } from './reader/budget.js';
 import { checkRow, columnLabel, columnNumber } from '../core/address.js';
@@ -48,13 +51,17 @@ export function titles(text: string, rows: boolean): string {
   return rows ? start + ':' + end : columnLabel(start) + ':' + columnLabel(end);
 }
 
-function nameXml(record: LocalDefinedName | DefinedNameConstant, index?: number): string {
+function nameXml(
+  record: LocalDefinedName | DefinedNameConstant | DefinedNameFormula,
+  index?: number,
+): string {
   const { name, hidden, comment } = record;
   const scope = index === undefined ? '' : ` localSheetId="${index}"`;
   const visibility = hidden === undefined ? '' : ` hidden="${Number(hidden)}"`;
   const note = comment === undefined ? '' : ` comment="${escapeAttribute(comment)}"`;
   let text: string;
   if ('ranges' in record) text = record.ranges.join(',');
+  else if ('formula' in record) text = record.formula;
   else if (typeof record.value === 'string') text = '"' + record.value.replaceAll('"', '""') + '"';
   else if (typeof record.value === 'boolean') text = record.value ? 'TRUE' : 'FALSE';
   else text = Object.is(record.value, -0) ? '-0' : String(record.value);
@@ -63,9 +70,13 @@ function nameXml(record: LocalDefinedName | DefinedNameConstant, index?: number)
 
 export function namesXml(sheets: readonly Worksheet[], defined: DefinedNames): string {
   const names: string[] = [];
+  function appendValues(values: DefinedNameValues, index?: number) {
+    for (const record of values.definedNameConstants ?? []) names.push(nameXml(record, index));
+    for (const record of values.definedNameFormulas ?? []) names.push(nameXml(record, index));
+  }
   sheets.forEach((sheet, i) => {
     for (const record of localDefinedNames(sheet) ?? []) names.push(nameXml(record, i));
-    for (const record of localNameConstants(sheet) ?? []) names.push(nameXml(record, i));
+    appendValues(localNameValues(sheet), i);
     const { printArea, printTitlesColumn, printTitlesRow } = sheet.pageSetup;
     const write = (name: string, refs: string[]) => {
       const value = refs.map((ref) => prefix(sheet) + ref).join(',');
@@ -86,7 +97,7 @@ export function namesXml(sheets: readonly Worksheet[], defined: DefinedNames): s
   // ExcelJS conflates scopes and keeps the last same-named record.
   // Emit globals last so they still resolve correctly for that reader.
   for (const record of defined.model) names.push(nameXml(record));
-  for (const record of defined.constants ?? []) names.push(nameXml(record));
+  appendValues(defined.values);
   return names.length ? '<definedNames>' + names.join('') + '</definedNames>' : '';
 }
 
@@ -163,11 +174,8 @@ export function readNames(
 ): void {
   const sheets = [...targets.values()];
   const areas = new Map<Worksheet, string[]>();
-  const globals: DefinedNameConstant[] = [];
-  const locals = new Map<
-    Worksheet,
-    { ranges: LocalDefinedName[]; constants: DefinedNameConstant[] }
-  >();
+  const globals: DefinedNameValues = {};
+  const locals = new Map<Worksheet, DefinedNameValues & { ranges: LocalDefinedName[] }>();
   for (const node of container.children) {
     if (node.uri !== container.uri || node.name !== 'definedName') invalid('PACKAGE');
     const { localSheetId } = node.attrs;
@@ -180,13 +188,20 @@ export function readNames(
       sheet = sheets[Number(localSheetId)] ?? invalid();
     }
     if (!/^_xlnm\./i.test(name)) {
-      const scope = sheet ? (locals.get(sheet) ?? { ranges: [], constants: [] }) : undefined;
+      const scope = sheet ? (locals.get(sheet) ?? { ranges: [] }) : undefined;
       if (sheet && scope) locals.set(sheet, scope);
+      const values: DefinedNameValues = scope ?? globals;
+      if (isNameFormula(text)) {
+        budget.take('maxDefinedRanges');
+        budget.checkpoint();
+        (values.definedNameFormulas ??= []).push({ name, formula: text, ...attributes(node) });
+        continue;
+      }
       const value = constantValue(text.trim());
       if (value !== undefined) {
         budget.take('maxDefinedRanges');
         budget.checkpoint();
-        (scope?.constants ?? globals).push({ name, value, ...attributes(node) });
+        (values.definedNameConstants ??= []).push({ name, value, ...attributes(node) });
         continue;
       }
       const ranges: string[] = [];
@@ -226,8 +241,8 @@ export function readNames(
       }
     }
   }
-  defined.restoreConstants(globals);
-  for (const [sheet, { ranges, constants }] of locals)
-    restoreLocalNames(sheet, ranges, constants, targets, () => budget.checkpoint());
+  defined.restoreValues(globals, () => budget.checkpoint());
+  for (const [sheet, scope] of locals)
+    restoreLocalNames(sheet, scope.ranges, scope, targets, () => budget.checkpoint());
   for (const [sheet, ranges] of areas) sheet.pageSetup.printArea = ranges.join('&&');
 }

@@ -822,6 +822,11 @@
       !captionConstant.hidden
     )
       throw new Error('Workbook and worksheet constants');
+    if (
+      filteredCopy.model.definedNameFormulas[0].formula !== 'SUM(Choices!$B$2:$B$3)' ||
+      filteredSheet.model.definedNameFormulas[0].formula !== 'IF(Enabled,"a,b","c")'
+    )
+      throw new Error('Workbook and worksheet formulas');
     const globalRate = filteredCopy.definedNames.getRanges('Rate');
     if (
       globalRate.hidden !== false ||

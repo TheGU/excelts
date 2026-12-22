@@ -134,8 +134,8 @@ test('rejected local names and resource limits leave the existing workbook detac
   for (const xml of [
     first + first,
     second.replace('East!', 'Other!'),
-    second.replace('East!$A$1', 'SUM(East!A1)'),
-    second.replace('East!$A$1', '42+1'),
+    second.replace('East!$A$1', 'SUM(East!A1))'),
+    second.replace('East!$A$1', '42+'),
     second.replace('East!$A$1', 'East!$XFE$1'),
     second.replace('Id="1"', 'Id="-1"'),
     second.replace('Id="1"', 'Id="2"'),
@@ -271,5 +271,17 @@ test('all tab permutations use zero-based scope positions even with sparse IDs a
         assert.deepEqual(copy.definedNames.model, []);
       }
     }
+  }
+});
+
+test('local formula records retain arithmetic and calls outside the range registry', async () => {
+  for (const formula of ['SUM(East!A1)', '42+1']) {
+    const bytes = await fixture(second.replace('East!$A$1', formula));
+    const book = await new Workbook().xlsx.load(bytes);
+    const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+    assert.deepEqual(copy.getWorksheet('East').model.definedNameFormulas, [
+      { name: 'Rate', formula },
+    ]);
+    assert.equal(copy.getWorksheet('East').model.localDefinedNames, undefined);
   }
 });

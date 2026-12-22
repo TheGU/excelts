@@ -45,6 +45,12 @@ with TemporaryDirectory() as directory:
     scoped.defined_names.add(DefinedName("Enabled", attr_text="TRUE"))
     caption_text = '"Jan, ""sales"""'
     scoped.active.defined_names.add(DefinedName("Caption", attr_text=caption_text, hidden=True))
+    revenue_formula = "SUM(East!$A$1:$A$3)*2"
+    selected_formula = 'IF(Enabled,"a,b","c")'
+    scoped.defined_names.add(DefinedName("Revenue", attr_text=revenue_formula, comment="Net & fees"))
+    scoped.active.defined_names.add(DefinedName("Selection", attr_text=selected_formula, hidden=True))
+    scoped.active["D1"] = "=Selection"
+    scoped["East"]["D1"] = "=Revenue"
     scoped.active["C1"] = "=Caption"
     scoped["East"]["C1"] = "=IF(Enabled,Amount,0)"
     scoped.save(str(csv_out) + ".names-input.xlsx")
@@ -975,6 +981,12 @@ with TemporaryDirectory() as directory:
     assert global_rate.hidden is True and global_rate.comment == "Global & only"
     assert list(scoped["West, O'Brien"].defined_names["Peer"].destinations) == [("East", "$A$2")]
     assert "Peer" not in scoped.defined_names and "Peer" not in scoped["East"].defined_names
+    revenue = scoped.defined_names["Revenue"]
+    assert revenue.attr_text == revenue_formula and revenue.comment == "Net & fees"
+    selection = scoped["West, O'Brien"].defined_names["Selection"]
+    assert selection.attr_text == selected_formula and selection.hidden
+    assert scoped["West, O'Brien"]["D1"].value == "=Selection"
+    assert scoped["East"]["D2"].value == "=Revenue"
     amount_constant = scoped.defined_names["Amount"]
     assert float(amount_constant.attr_text) == -125 and amount_constant.comment == "Tax & fee"
     assert scoped.defined_names["Enabled"].attr_text == "TRUE"

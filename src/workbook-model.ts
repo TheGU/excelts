@@ -3,7 +3,7 @@ import type { Workbook, WorkbookProperties } from './workbook.js';
 import {
   DefinedNames,
   type DefinedNamesModel,
-  type DefinedNameConstant,
+  type DefinedNameValues,
 } from './core/defined-names.js';
 import { Worksheet } from './core/worksheet.js';
 import {
@@ -25,14 +25,13 @@ export interface ModelDetails {
   themes?: Record<string, string>;
 }
 
-export interface WorkbookModel extends DocumentProperties, ModelDetails {
+export interface WorkbookModel extends DocumentProperties, ModelDetails, DefinedNameValues {
   useStyles?: boolean;
   useSharedStrings?: boolean;
   properties: WorkbookProperties;
   worksheets: WorksheetModel[];
   sheets: WorksheetModel[];
   definedNames: DefinedNamesModel;
-  definedNameConstants?: DefinedNameConstant[];
   views: WorkbookView[];
   calcProperties: CalculationProperties;
   media: WorkbookImage[];
@@ -74,7 +73,6 @@ export function workbookModel(
   details: ModelDetails,
 ): WorkbookModel {
   const tableNames = new Set<string>();
-  const constants = book.definedNames.constants;
   const worksheets = book.worksheets.map((sheet) => worksheetModel(sheet, tableNames));
   return {
     ...metadata(book),
@@ -84,7 +82,7 @@ export function workbookModel(
     worksheets,
     sheets: worksheets.slice(),
     definedNames: book.definedNames.model,
-    ...(constants && { definedNameConstants: constants }),
+    ...book.definedNames.values,
     views: book.views.map(captureWorkbookView),
     calcProperties: { ...book.calcProperties },
     media: images,
@@ -131,7 +129,7 @@ export function restoreWorkbook(book: Workbook, input: WorkbookModel) {
   checkTableNames(sheets.values());
   const definedNames = new DefinedNames(sheets);
   definedNames.model = model.definedNames ?? [];
-  definedNames.restoreConstants(model.definedNameConstants);
+  definedNames.restoreValues(model);
   return {
     metadata: fields,
     views,

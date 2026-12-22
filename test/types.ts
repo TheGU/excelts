@@ -636,6 +636,18 @@ const namedAmount: import('excelts').DefinedNameConstant = {
 };
 workbookSnapshot.definedNameConstants = [namedAmount, { name: 'Enabled', value: false }];
 worksheetSnapshot.definedNameConstants = [{ name: 'Caption', value: 'January', hidden: true }];
+const namedRevenue: import('excelts').DefinedNameFormula = {
+  name: 'Revenue',
+  formula: 'Amount*2',
+  hidden: false,
+  comment: 'Annual',
+};
+workbookSnapshot.definedNameFormulas = [namedRevenue];
+worksheetSnapshot.definedNameFormulas = [{ name: 'Summary', formula: 'SUM(A1:A4)' }];
+// @ts-expect-error A defined formula stores text.
+namedRevenue.formula = 42;
+// @ts-expect-error A literal requires a constant record.
+worksheetSnapshot.definedNameFormulas = [namedAmount];
 // @ts-expect-error Constants cannot carry formula objects.
 namedAmount.value = { formula: '1+1' };
 // @ts-expect-error Name visibility must be a boolean.
