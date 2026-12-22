@@ -100,6 +100,25 @@ The default writer uses a reduced style manager. This comparison checks a second
 
 Scanned 2 names across 1 sample. Found 2 unmatched names, counting each object separately.
 
+### Unmatched writer fields
+
+These ExcelJS 4.4.0 implementation details are visible through reflection. The writer declarations and README do not specify these fields. The [field comparison](../test/compare-nested-writer-fields.mjs) checks both style modes at four stages. See [supported operations](STREAMING.md#writer-storage-and-style-caches) for byte access, pipes and style lookups.
+
+| Handle          | Field     | ExcelJS storage | Role                  |
+| --------------- | --------- | --------------- | --------------------- |
+| `styles`        | `map`     | Object          | Style XML handlers    |
+| `styles`        | `model`   | Object          | Style records         |
+| `writer.stream` | `buffers` | Array           | Pending bytes         |
+| `writer.stream` | `inPos`   | Number          | Stream counter        |
+| `writer.stream` | `outPos`  | Number          | Stream counter        |
+| `writer.stream` | `pipes`   | Array           | Attached destinations |
+| `sheet.stream`  | `buffers` | Array           | Pending bytes         |
+| `sheet.stream`  | `inPos`   | Number          | Stream counter        |
+| `sheet.stream`  | `outPos`  | Number          | Stream counter        |
+| `sheet.stream`  | `pipes`   | Array           | Attached destinations |
+| `styles`        | `index`   | Object          | Format indexes        |
+| `styles`        | `weakMap` | WeakMap         | Style identity cache  |
+
 ### Inherited stream getters
 
 These reads use completed default writers in Node. ExcelJS inherits several accessors without initializing the backing stream state. A throwing getter offers no usable size or flow information. The ExcelTS memory destination uses a Node Writable. Its completion state and writable properties can differ from ExcelJS. See [worksheet observations](STREAMING.md#worksheet-row-streams) for byte access.
@@ -126,6 +145,6 @@ Each missing name is counted once per handle. The scanner reads getters and call
 | Getter throws TypeError         | `readableFlowing`, `readableHighWaterMark`, `readableLength` | `readableFlowing`, `readableHighWaterMark`, `readableLength`, `writableHighWaterMark`, `writableLength` |     8 |
 | Method throws `Not Implemented` | `unshift`, `wrap`                                            | `unshift`, `wrap`                                                                                       |     4 |
 
-The memory destination in ExcelTS is a Node Writable, so it already has `setDefaultEncoding`. The worksheet accepts an explicit encoding per write. Neither ExcelJS stream accepted `setDefaultEncoding("utf8")`. The [nine writer style transform probes](STREAMING.md#writer-style-transforms) cover both modes. Direct transform state changes remain unsupported. The instance fields above still need review.
+The memory destination in ExcelTS is a Node Writable, so it already has `setDefaultEncoding`. The worksheet accepts an explicit encoding per write. Neither ExcelJS stream accepted `setDefaultEncoding("utf8")`. The [nine writer style transform probes](STREAMING.md#writer-style-transforms) cover both modes. Direct transform state changes remain unsupported.
 
 The reference runtime exports ModelContainer without a matching declaration. Its README and types describe config.setValue, which the Node build omits. ExcelTS supports both. See the [workflow inventory](FEATURES.md) and [declaration report](API-GAPS.md).

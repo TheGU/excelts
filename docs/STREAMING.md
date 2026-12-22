@@ -65,6 +65,15 @@ Read registered formats with `getStyleModel(id)` and differential formats with `
 
 Set the reader's styles option to cache to resolve number formats and dates. The reader exposes the workbook's default font, border and fill through explicit lookups. Ordinary row processing still uses the existing inheritance rules. Each cached read installs a new style table. Ignored reads use an empty lookup. See the [style comparison](../test/compare-stream-styles.mjs) and [local regressions](../test/stream-styles.test.mjs).
 
+#### Writer storage and style caches
+
+The [nested writer comparison](../test/compare-nested-writer-fields.mjs) checks both style modes before writing, after a row commit, after worksheet commit and after workbook commit. Each of the [twelve unmatched fields](RUNTIME-GAPS.md#unmatched-writer-fields) is a writable, enumerable, configurable own property in ExcelJS 4.4.0 when present. They are absent in ExcelTS. The upstream declarations omit these fields. The ExcelJS README documents reading and piping workbook bytes.
+
+- Each ExcelJS stream holds a buffer list and a list of pipe destinations. The two position counters stayed at zero throughout this small example. On workbook commit the memory destination held one buffer and the worksheet held none. Use [workbook output](#in-memory-workbook-output) to read or pipe the ZIP. Use [worksheet pipes](#worksheet-xml-pipes) for XML copies. Code that inspects the internal queues cannot infer their contents from these operations.
+- Both ExcelJS style managers expose XML handlers and a mutable format model. Enabling styles adds indexes and an object identity cache. The objects kept their identities across all four observations. Use [style registration and lookup](#style-lookups) to work with IDs and inspect the serialized XML for the format table. Mutating the caches directly could invalidate IDs already written to a worksheet.
+
+Eight transfers check that each library reads the other writer's sheet and values as well as its own. The test checks the sheet relationship target and the number format with styles enabled. It uses the public stream read operation to get the bytes.
+
 #### Writer style transforms
 
 The [transform probes](../test/compare-writer-style-transforms.mjs) call each of the nine remaining ExcelJS 4.4.0 methods on a separate completed writer with a date cell. Each probe checks a subsequent XML snapshot. The original XLSX bytes were saved before calling the method. The results apply to the specific inputs below.

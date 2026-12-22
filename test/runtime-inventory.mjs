@@ -134,6 +134,48 @@ function members(obj) {
 const shared = new Set(members(nestedUpstream.styles));
 reportMembers((obj) => members(obj).filter((name) => !shared.has(name)), enabled, implemented);
 
+// Keep implementation details in the raw totals. Require a classification
+// for every missing field, even when switching on styles adds a new one.
+const streamFields = {
+  buffers: 'Pending bytes',
+  inPos: 'Stream counter',
+  outPos: 'Stream counter',
+  pipes: 'Attached destinations',
+};
+const fieldRoles = {
+  'writer.stream': streamFields,
+  'sheet.stream': streamFields,
+  styles: {
+    map: 'Style XML handlers',
+    model: 'Style records',
+    index: 'Format indexes',
+    weakMap: 'Style identity cache',
+  },
+};
+lines.push(
+  '### Unmatched writer fields',
+  '',
+  'These ExcelJS 4.4.0 implementation details are visible through reflection. The writer declarations and README do not specify these fields. The [field comparison](../test/compare-nested-writer-fields.mjs) checks both style modes at four stages. See [supported operations](STREAMING.md#writer-storage-and-style-caches) for byte access, pipes and style lookups.',
+  '',
+  '| Handle | Field | ExcelJS storage | Role |',
+  '| --- | --- | --- | --- |',
+);
+function describeFields(ref, actual, excluded = new Set()) {
+  for (const [key, handle] of Object.entries(ref)) {
+    for (const name of ownFields(handle).sort()) {
+      if (excluded.has(name) || name in actual[key]) continue;
+      const role = fieldRoles[key]?.[name];
+      assert.equal(typeof role, 'string', 'Review unmatched writer field ' + key + '.' + name);
+      const { value } = Object.getOwnPropertyDescriptor(handle, name);
+      const storage = typeof value === 'number' ? 'Number' : value.constructor.name;
+      lines.push(`| \`${key}\` | \`${name}\` | ${storage} | ${role} |`);
+    }
+  }
+}
+describeFields(nestedUpstream, nestedCurrent);
+describeFields(enabled, implemented, shared);
+lines.push('');
+
 function observed(handle, name) {
   if (!(name in handle)) return 'Absent';
   try {
@@ -221,7 +263,7 @@ for (const [result, group] of outcomes) {
 }
 lines.push(
   '',
-  'The memory destination in ExcelTS is a Node Writable, so it already has `setDefaultEncoding`. The worksheet accepts an explicit encoding per write. Neither ExcelJS stream accepted `setDefaultEncoding("utf8")`. The [nine writer style transform probes](STREAMING.md#writer-style-transforms) cover both modes. Direct transform state changes remain unsupported. The instance fields above still need review.',
+  'The memory destination in ExcelTS is a Node Writable, so it already has `setDefaultEncoding`. The worksheet accepts an explicit encoding per write. Neither ExcelJS stream accepted `setDefaultEncoding("utf8")`. The [nine writer style transform probes](STREAMING.md#writer-style-transforms) cover both modes. Direct transform state changes remain unsupported.',
   '',
   'The reference runtime exports ModelContainer without a matching declaration. Its README and types describe config.setValue, which the Node build omits. ExcelTS supports both. See the [workflow inventory](FEATURES.md) and [declaration report](API-GAPS.md).',
   '',
