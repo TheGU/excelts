@@ -2,6 +2,7 @@ import { promised } from '../promise.js';
 import { fileSource, saveFile, outputBytes, validateFileEncoding } from '#file';
 import type { Workbook } from '../workbook.js';
 import { Worksheet } from '../core/worksheet.js';
+import { sheetNameOrDefault } from '../core/sheet-name.js';
 import {
   readableInput,
   writeBytes,
@@ -18,7 +19,7 @@ export function csvAdapter(book: Workbook, attach: (sheet: Worksheet) => void): 
     options: CsvReadOptions = {},
   ) {
     const id = book.nextId;
-    const sheet = new Worksheet(book, id, options.sheetName ?? 'sheet' + id);
+    const sheet = new Worksheet(book, id, sheetNameOrDefault(options.sheetName, id));
     await readCsv(open, sheet, options);
     options.signal?.throwIfAborted();
     attach(sheet);

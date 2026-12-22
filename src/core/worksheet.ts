@@ -9,7 +9,7 @@ import {
   type WorksheetModel,
 } from './worksheet-model.js';
 import { Range as Dimensions, mergeRange } from './dimensions.js';
-import { checkedSheetName } from './sheet-name.js';
+import { checkedSheetName, sheetNameOrDefault } from './sheet-name.js';
 import { placement, type ImageRange, type ImagePosition, type ImagePlacement } from './image.js';
 import { Table, type TableProperties } from './table.js';
 import {
@@ -388,14 +388,16 @@ export class Worksheet {
   get name(): string {
     return this.#name;
   }
-  set name(name: string) {
-    const next = checkedSheetName(name);
-    if (
-      this.workbook.worksheets.some(
-        (sheet) => sheet !== this && sheet.name.toLowerCase() === next.toLowerCase(),
-      )
-    )
-      throw new Error('Duplicate worksheet name');
+  set name(name: string | undefined) {
+    const next = checkedSheetName(sheetNameOrDefault(name, this.id));
+    if (next === this.#name) return;
+    const key = next.toLowerCase();
+    // Document sheets include their own name in the duplicate check.
+    // A streaming sheet may change casing, but cannot shadow another tab.
+    for (const sheet of this.workbook.worksheets) {
+      if (sheet === this && this.#commitHandler) continue;
+      if (sheet.name.toLowerCase() === key) throw new Error('Duplicate worksheet name');
+    }
     this.#name = next;
   }
   get state(): WorksheetState {

@@ -1,3 +1,7 @@
+export function sheetNameOrDefault(name: string | undefined, id: number): string {
+  return name === undefined ? `sheet${id}` : name;
+}
+
 export function checkedSheetName(name: string): string {
   if (
     typeof name !== 'string' ||

@@ -75,6 +75,8 @@ For XLSX and CSV, use a Node `Readable` for input and a `Writable` for output. E
 
 The buffered methods `writeBuffer(options)`, `writeFile(path, options)` and `write(destination, options)` accept the same [write options](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#xlsx-write-options). For example, `await workbook.xlsx.writeBuffer({ useSharedStrings: false, zip: { compression: 'STORE' } })` writes inline text without compression.
 
+Assign `sheet.name = undefined` to restore the default name, such as `sheet2` for worksheet ID 2. Moving a tab leaves its ID unchanged. A duplicate name leaves the previous name intact and throws. Document sheets now reject case-only changes such as `Data` to `DATA`, matching ExcelJS. Streaming sheets allow case changes and always write a valid name after a reset. For CSV input, omit `sheetName` or pass `undefined` to use the default. An explicit `null` is invalid.
+
 Use an exact sheet name or numeric ID with `removeWorksheet`. Check a possibly missing selection first. In JavaScript, passing `undefined` or omitting the argument selects the lowest worksheet ID and can remove that sheet. Other unsupported selector types leave the workbook unchanged.
 
 The [document properties](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#workbook-properties-and-ownership) include `language`, `contentStatus` and `revision`. A revision such as `42` reads back as a number. Labels such as `"0020"` keep their leading zeros.

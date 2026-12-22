@@ -77,6 +77,10 @@
     const sheet = book.addWorksheet('Browser', {
       autoFilter: { from: 'D3', to: { row: 7, column: 5 } },
     });
+    sheet.name = undefined;
+    if (book.getWorksheet('sheet1') !== sheet || book.getWorksheet('Browser'))
+      throw new Error('Worksheet name reset');
+    sheet.name = 'Browser';
     book.removeWorksheet(null);
     if (book.getWorksheet(false) !== undefined || book.getWorksheet() !== sheet)
       throw new Error('Invalid worksheet selector');

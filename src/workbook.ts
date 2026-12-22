@@ -36,6 +36,7 @@ import { partReaders, type PartReaders } from './xlsx/reader/parts.js';
 import { promised } from './promise.js';
 import { saveFile, fileSource, outputBytes } from '#file';
 import { Worksheet, type WorksheetState } from './core/worksheet.js';
+import { sheetNameOrDefault } from './core/sheet-name.js';
 import { writeSettings, type XlsxWriteOptions } from './xlsx/write-options.js';
 import { writeXlsx } from './xlsx/write.js';
 
@@ -208,7 +209,7 @@ export class Workbook {
           ? { properties: { tabColor: input } }
           : input;
     const id = this.nextId;
-    const sheet = new Sheet(this, id, name === undefined ? `sheet${id}` : name, options.properties);
+    const sheet = new Sheet(this, id, sheetNameOrDefault(name, id), options.properties);
     if (options.state !== undefined) sheet.state = options.state;
     const { pageSetup } = options;
     if (pageSetup) sheet.pageSetup = initialPageSetup(pageSetup);

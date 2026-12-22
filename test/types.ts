@@ -125,6 +125,13 @@ const state: import('excelts').WorksheetState = 'veryHidden';
 const extra = book.addWorksheet('Extra', { state, autoFilter: 'A1:B3' });
 book.addWorksheet('Legacy string', 'FF224466');
 book.addWorksheet('Legacy color', { theme: 2, tint: 0.2 });
+extra.name = undefined;
+const defaultName: string = extra.name;
+void defaultName;
+// @ts-expect-error Only undefined restores the generated worksheet name.
+extra.name = null;
+// @ts-expect-error A worksheet ID cannot be used as a name.
+extra.name = 42;
 extra.name = 'Hidden';
 const owner: Workbook = extra.getCell('A2').workbook;
 const view: import('excelts').WorkbookView = {

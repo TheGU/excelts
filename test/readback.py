@@ -463,6 +463,10 @@ with TemporaryDirectory() as directory:
             addFormulaExamples(expressionStream);
             expressionStream.getWorksheet('Callback').getRow(2).commit();
             await expressionStream.commit();
+            const resetSheet = windows.addWorksheet('Before reset');
+            resetSheet.getCell('A1').value=42;
+            resetSheet.getCell('A1').name='ResetValue';
+            resetSheet.name=undefined;
             await windows.xlsx.writeFile(process.argv[7] + '.windows.xlsx');
             const mergeBook = new Workbook();
             const mergeSheet = mergeBook.addWorksheet();
@@ -783,6 +787,9 @@ with TemporaryDirectory() as directory:
     ]
     assert windows.calculation.fullCalcOnLoad
     assert windows.sheetnames[:3] == ["Window", "Split", "Frozen"]
+    reset_name = f"sheet{len(windows.sheetnames)}"
+    assert windows.sheetnames[-1] == reset_name and windows[reset_name]["A1"].value == 42
+    assert list(windows.defined_names["ResetValue"].destinations) == [(reset_name, "$A$1")]
     assert str(windows["Split"].print_area) == "'Split'!$C$1:$H$8"
     assert not windows["Frozen"].print_area
     assert list(windows.defined_names["FilterStart"].destinations) == [("Split", "$D$3")]

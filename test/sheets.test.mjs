@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Workbook } from 'excelts';
+import { Workbook, stream } from 'excelts';
 
 test('sheet order, removal, ID reuse and lookup follow ExcelJS', () => {
   const book = new Workbook();
@@ -209,4 +209,113 @@ test('direct properties assignment stays live and imported tab colors remain edi
   imported.properties.tabColor.argb = 'FF123456';
   const again = await new Workbook().xlsx.load(await loaded.xlsx.writeBuffer());
   assert.equal(again.getWorksheet().properties.tabColor.argb, 'FF123456');
+});
+
+test('undefined restores the ID-based name across tab moves, ID reuse and reload', async () => {
+  const book = new Workbook();
+  book.addWorksheet('First');
+  const removed = book.addWorksheet('Temporary');
+  book.addWorksheet('Third');
+  book.removeWorksheet(removed.id);
+  const original = book.addWorksheet('Details');
+  original.orderNo = 0;
+  original.getCell('A1').value = 42;
+  original.getCell('A1').name = 'Amount';
+  original.pageSetup = { printArea: 'A1:B3' };
+  const imported = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  for (const source of [book, imported]) {
+    const sheet = source.getWorksheet('Details');
+    assert.equal(sheet.id, 2);
+    assert.equal(source.worksheets[0], sheet);
+    sheet.name = undefined;
+    sheet.name = undefined;
+    assert.equal(sheet.name, 'sheet2');
+    assert.equal(source.getWorksheet('sheet2'), sheet);
+    assert.equal(source.getWorksheet('Details'), undefined);
+    assert.deepEqual(source.definedNames.getRanges('Amount').ranges, ['sheet2!$A$1']);
+    const saved = await new Workbook().xlsx.load(await source.xlsx.writeBuffer());
+    const loaded = saved.getWorksheet('sheet2');
+    assert.equal(loaded.getCell('A1').value, 42);
+    assert.equal(loaded.getCell('A1').name, 'Amount');
+    assert.equal(loaded.pageSetup.printArea, 'A1:B3');
+    assert.equal(saved.worksheets[0], loaded);
+  }
+});
+
+test('worksheet name reset and case-only collisions are atomic and recoverable', () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Details');
+  const conflict = book.addWorksheet('Sheet1');
+  sheet.name = 'Details';
+  for (const value of [undefined, 'DETAILS', 'sheet1']) {
+    assert.throws(() => {
+      sheet.name = value;
+    }, /Duplicate worksheet name/);
+    assert.equal(book.getWorksheet('Details'), sheet);
+    assert.equal(book.getWorksheet('Sheet1'), conflict);
+  }
+  for (const value of [null, 123, '', 'history', 'a/b', "'bad", 'x'.repeat(32)]) {
+    assert.throws(() => {
+      sheet.name = value;
+    }, RangeError);
+    assert.equal(sheet.name, 'Details');
+  }
+  book.removeWorksheet(conflict.id);
+  sheet.name = undefined;
+  assert.equal(sheet.name, 'sheet1');
+});
+
+test('undefined stays invalid when importing worksheet and workbook models', () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Original');
+  const model = book.model;
+  model.worksheets[0].name = undefined;
+  assert.throws(() => {
+    sheet.model = model.worksheets[0];
+  }, RangeError);
+  assert.throws(() => {
+    book.model = model;
+  }, RangeError);
+  assert.equal(sheet.name, 'Original');
+  assert.equal(book.getWorksheet(), sheet);
+});
+
+test('a streaming name reset retains a valid name and previously committed rows', async () => {
+  const writer = new stream.xlsx.WorkbookWriter();
+  const first = writer.addWorksheet('Custom');
+  const second = writer.addWorksheet('Sheet1');
+  first.addRow([42]).commit();
+  first.name = 'CUSTOM';
+  assert.throws(() => {
+    first.name = undefined;
+  }, /Duplicate worksheet name/);
+  assert.equal(first.name, 'CUSTOM');
+  second.name = undefined;
+  first.name = undefined;
+  await writer.commit();
+  const loaded = await new Workbook().xlsx.load(writer.stream.read());
+  assert.deepEqual(
+    loaded.worksheets.map((sheet) => sheet.name),
+    ['sheet1', 'sheet2'],
+  );
+  assert.equal(loaded.getWorksheet('sheet1').getCell('A1').value, 42);
+});
+
+test('CSV defaults only an undefined sheet name and rejects invalid names before reading', async () => {
+  const book = new Workbook();
+  book.addWorksheet('First');
+  let reads = 0;
+  async function* source() {
+    reads++;
+    yield '42';
+  }
+  for (const sheetName of [null, '', false, 0]) {
+    await assert.rejects(book.csv.read(source(), { sheetName }), RangeError);
+    assert.equal(book.nextId, 2);
+  }
+  assert.equal(reads, 0);
+  const sheet = await book.csv.read(source(), { sheetName: undefined });
+  assert.equal(sheet.name, 'sheet2');
+  assert.equal(sheet.getCell('A1').value, 42);
+  assert.equal(reads, 1);
 });

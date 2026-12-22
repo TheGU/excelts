@@ -50,8 +50,12 @@ test('invalid rename and state retain the prior settings', () => {
     second.state = 'invisible';
   });
   assert.equal(second.state, 'visible');
-  second.name = 'SECOND';
-  assert.equal(book.getWorksheet('SECOND'), second);
+  assert.throws(() => {
+    second.name = 'SECOND';
+  }, /Duplicate worksheet name/);
+  assert.equal(book.getWorksheet('Second'), second);
+  second.name = 'Revised';
+  assert.equal(book.getWorksheet('Revised'), second);
 });
 test('a stale sheet cannot remove a new sheet that reused its ID', async () => {
   const book = new Workbook();
