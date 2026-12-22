@@ -332,6 +332,18 @@ export class CellMatrix {
             );
           this.members()?.get(sheet)?.setRow(row, length);
         },
+        reverse: (last) => {
+          for (const entry of this.entries()) {
+            const { top, bottom, left, right } = entry.range;
+            if (
+              entry.sheet === sheet &&
+              top <= row &&
+              row <= bottom &&
+              (left !== last / 2 || right !== last / 2)
+            )
+              throw new RangeError('Mismatched matrix address');
+          }
+        },
         copyWithin: (target, source, count) => {
           if (
             this.entries().some(
@@ -485,6 +497,15 @@ export class CellMatrix {
             this.#clearRows(sheet, Math.max(1, length), MAX_ROWS);
           shape()?.resize(length);
           for (const row of rows.keys()) if (row >= length) rows.delete(row);
+        },
+        reverse: (last) => {
+          for (const entry of this.entries()) {
+            const { top, bottom } = entry.range;
+            if (entry.sheet === sheet && (top !== last / 2 || bottom !== last / 2))
+              throw new RangeError('Mismatched matrix address');
+          }
+          shape()?.reverseRows(last);
+          for (const row of rows.keys()) if (row !== last / 2) rows.delete(row);
         },
         copyWithin: (target, source, count) => {
           const current = shape();

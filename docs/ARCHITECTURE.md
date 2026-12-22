@@ -248,6 +248,8 @@ The matrix parent registry distinguishes live grids and rows from ordinary array
 
 Native array push writes one index at a time, so a failure partway through can leave an incomplete named range. The view sends a batch through the splice validation path before changing the registry. A new view accepts an undefined placeholder at index zero and stores only the subsequent one-based entries. The returned length includes the reserved slot and any trailing gaps.
 
+Reverse a matrix view only when every occupied coordinate stays fixed. For a grid this allows populated rows at the middle index, and for a row it allows a point at the middle column. Reflect complete bands of empty row widths around that index. Preflight the reserved slot at zero and keep held row references bound to their original row numbers.
+
 For a matrix `copyWithin`, normalize all bounds against the initial length. A nontrivial copy would move any source address away from its coordinates. Check source rectangles before clearing the destination, including when the first source slots are holes. Rebuild the grid's row widths from three slices of the original bands. This handles overlaps without materializing individual rows and preserves the distinction between a hole and an empty row. Position zero remains reserved.
 
 Normalize fill bounds against the initial view length. Remove the affected rectangle in one registry operation so a whole-sheet clear visits only stored ranges and metadata. A grid fill also replaces the interval of row widths and releases any cached handles there. A row fill leaves its width intact. Repeating a blank row needs one width band. A populated row or point has a single valid destination, so reject attempts to repeat it before any changes.

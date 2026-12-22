@@ -727,6 +727,13 @@ for(const view of [copyGrid,copyGrid[1]]){
   assert.equal(view.copyWithin(-1,0,1),view);
 }
 assert.deepEqual(copyPoints.map(x=>x.address),['A1']);
+copyGrid.length=7;
+assert.throws(()=>copyGrid.reverse(),RangeError);
+assert.deepEqual(copyPoints.map(x=>x.address),['A1']);
+copyGrid.length=3;
+copyGrid[1].length=3;
+assert.equal(copyGrid.reverse(),copyGrid);
+assert.equal(copyGrid[1].reverse()[1].address,'A1');
 const fillMatrix=book.definedNames.getMatrix('FillCheck');
 for (const [r,c] of [[2,2],[2,4],[3,3],[4,4]]) fillMatrix.getCellAt(sheet.name,r,c);
 const fillGrid=fillMatrix.sheets[sheet.name];

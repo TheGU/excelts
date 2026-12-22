@@ -4,6 +4,7 @@ import { MAX_ROWS } from './address.js';
 // resolve entries lazily and delegate edits to the named range registry.
 interface Edits<T> {
   indices(): Iterable<number>;
+  reverse(last: number): void;
   copyWithin(target: number, source: number, count: number): void;
   fill(first: number, last: number, value: T | undefined): void;
   snapshot?(index: number): T | undefined;
@@ -14,6 +15,7 @@ interface Edits<T> {
 
 interface ViewOperations {
   snapshot(index: number): unknown;
+  reverse: Edits<unknown>['reverse'];
   copyWithin: Edits<unknown>['copyWithin'];
   fill: Edits<unknown>['fill'];
   splice: Edits<unknown>['splice'];
@@ -23,6 +25,16 @@ const views = new WeakMap<object, ViewOperations>();
 function offsetWithin(length: number, index: number) {
   const offset = Math.trunc(index) || 0;
   return offset < 0 ? Math.max(length + offset, 0) : Math.min(offset, length);
+}
+
+// Skip the fixed middle slot. Reversing a row with any other populated
+// coordinate would put a named address at the wrong index.
+function reverse(this: unknown[]) {
+  const view = views.get(this);
+  if (!view) return Array.prototype.reverse.call(this);
+  const last = this.length - 1;
+  if (last > 0) view.reverse(last);
+  return this;
 }
 
 // The native method can delete an earlier destination before discovering
@@ -125,6 +137,7 @@ export function matrixView<T>(
   }
   const handler: ProxyHandler<(T | undefined)[]> = {
     get(array, key, receiver) {
+      if (key === 'reverse' && !Object.hasOwn(array, key)) return reverse;
       if (key === 'copyWithin' && !Object.hasOwn(array, key)) return copyWithin;
       if (key === 'fill' && !Object.hasOwn(array, key)) return fill;
       if (key === 'push' && !Object.hasOwn(array, key)) return push;
@@ -175,6 +188,7 @@ export function matrixView<T>(
   };
   const view = new Proxy<(T | undefined)[]>([], handler);
   views.set(view, {
+    reverse: edits.reverse,
     copyWithin: edits.copyWithin,
     snapshot: edits.snapshot ?? lookup,
     fill: edits.fill,

@@ -83,6 +83,16 @@ export class MatrixShape {
     this.#write(top, bottom, width);
   }
 
+  reverseRows(last: number) {
+    if (this.width(last) !== undefined) throw new RangeError('Matrix indices start at one');
+    const bands = this.#bands;
+    this.#bands = [];
+    for (let i = bands.length - 1; i >= 0; i--) {
+      const { top, bottom, width } = bands[i]!;
+      this.#append(last - bottom, last - top, width);
+    }
+  }
+
   // Read all three slices from the original bands, including for overlaps.
   // A missing band is a hole, distinct from a present row of width zero.
   copyRows(target: number, source: number, count: number) {

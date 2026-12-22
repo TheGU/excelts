@@ -531,6 +531,13 @@ with TemporaryDirectory() as directory:
             const copyGrid = copied.sheets.Rules;
             copyGrid.copyWithin(-1,0,1);
             copyGrid[1].copyWithin(1,2,3);
+            const reversedGrid = windows.definedNames.getMatrix('Reversed');
+            reversedGrid.addCell('Rules!C3');
+            const reversible = reversedGrid.sheets.Rules;
+            reversible.length=7;
+            reversible[1]=new Array(4);
+            reversible[3].length=7;
+            reversible.reverse()[3].reverse();
             const appended = windows.definedNames.getMatrix('Appended').findSheet({sheetName:'Rules'},true);
             appended.push(undefined, [undefined,undefined,{sheetName:'Rules',row:1,col:2}], []);
             appended[2].push(undefined, {sheetName:'Rules',row:2,col:1});
@@ -1476,6 +1483,7 @@ with TemporaryDirectory() as directory:
     assert [heights.row_dimensions[r].height for r in range(1,6)] == [11,22,33,22,44]
     assert [cell.value for cell in heights['A']] == [11,'first','second','replacement',44]
     assert list(windows.defined_names["thing2"].destinations) == [("Rules", "$A$1")]
+    assert list(windows.defined_names["Reversed"].destinations) == [("Rules","$C$3")]
     assert list(windows.defined_names["CopyPoints"].destinations) == [("Rules","$D$1")]
     assert sorted(windows.defined_names["FillCheck"].destinations) == [("Rules","$B$3"),("Rules","$D$3")]
     assert sorted(windows.defined_names["Appended"].destinations) == [("Rules","$A$2"),("Rules","$B$1")]

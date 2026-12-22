@@ -448,6 +448,10 @@
       2 in appendedGrid[1]
     )
       throw new Error('Sparse named address copy');
+    appendedGrid.length = 3;
+    if (appendedGrid.reverse() !== appendedGrid || appendedGrid[1].reverse()[1].address !== 'A1')
+      throw new Error('Centered named address reversal');
+    appendedGrid.length = 2;
     appendedGrid[1].length = 2;
     const filledRow = appendedGrid[1];
     if (filledRow.fill(undefined) !== filledRow || filledRow.length !== 2 || 1 in filledRow)

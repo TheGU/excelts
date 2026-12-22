@@ -45,7 +45,8 @@ if (grid) {
   if (Array.isArray(last)) Object.keys(last);
   const removedRows = grid.splice(-2);
   const removedSlots: number = removedRows.length;
-  void [rows, height, addresses, removedSlots];
+  const reversed: typeof grid = grid.reverse();
+  void [rows, height, addresses, removedSlots, reversed];
 }
 
 // Literal list of valid values.
