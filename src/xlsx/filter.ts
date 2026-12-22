@@ -34,7 +34,12 @@ function boolAttr(key: string, value: boolean | undefined): string {
   return value === undefined ? '' : ` ${key}="${Number(value)}"`;
 }
 
-function filterColumnXml({ colId, hiddenButton, showButton, filters }: FilterColumn): string {
+export function filterColumnXml({
+  colId,
+  hiddenButton,
+  showButton,
+  filters,
+}: FilterColumn): string {
   const start = `<filterColumn colId="${colId}"${boolAttr('hiddenButton', hiddenButton)}${boolAttr('showButton', showButton)}`;
   if (!filters) return start + '/>';
   const values = filters.values

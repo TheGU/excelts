@@ -37,7 +37,7 @@ test('table part preserves names, range, totals and style', () => {
   });
 });
 
-test('table import rejects filter criteria', () => {
+test('table import rejects custom filter criteria', () => {
   const table = {
     name: 'T',
     displayName: 'T',
@@ -49,7 +49,7 @@ test('table import rejects filter criteria', () => {
   };
   const xml = tableXml(table, 1).replace(
     /<filterColumn [^>]+\/>/,
-    '<filterColumn colId="0"><filters/></filterColumn>',
+    '<filterColumn colId="0"><customFilters/></filterColumn>',
   );
   assert.throws(() => readTable(parseXml(xml)), /UNSUPPORTED/);
 });

@@ -1,3 +1,4 @@
+import { copyFilterValues, type FilterValues } from './filter.js';
 import { Range } from './range.js';
 import { checkText, readValue, snapshotValue, storeFormulaResult } from './value.js';
 import { StylePatch } from './style.js';
@@ -42,6 +43,8 @@ class TableField {
   }
   name: string;
   filterButton?: boolean;
+  /** List choices are metadata. A commit does not change which rows are hidden. */
+  filters?: FilterValues;
   totalsRowLabel?: string;
   totalsRowFunction?:
     | 'none'
@@ -208,6 +211,8 @@ function checkedColumn(
   if (!column.name.trim() || column.name.length > 255) throw new RangeError('Invalid table column');
   const result: TableColumnProperties = { name: column.name };
   if (filterButton !== undefined) result.filterButton = filterButton;
+  const filters = column.filters;
+  if (filters !== undefined) result.filters = copyFilterValues(filters);
   const { calculatedColumnFormula: formula, calculatedColumnFormulaIsArray: array } = column;
   if (formula !== undefined) {
     snapshotValue({ formula });
@@ -320,6 +325,7 @@ function sameGrid(previous: Layout, next: Layout): boolean {
         (key) =>
           key === 'style' ||
           key === 'filterButton' ||
+          key === 'filters' ||
           key === 'calculatedColumnFormula' ||
           key === 'calculatedColumnFormulaIsArray' ||
           sameData(column[key], before[i]![key]),
@@ -618,6 +624,7 @@ export class Table {
       // Preserve the caller's editable style across validation and commits.
       const { style: _snapshot, ...fields } = new TableField(checked);
       Object.assign(column, fields);
+      if (checked.filters) column.filters = copyFilterValues(checked.filters);
       const cached = checked.totalsRowResult;
       if (cached instanceof Date) column.totalsRowResult = new Date(cached);
       else if (typeof cached === 'object') column.totalsRowResult = { ...cached };

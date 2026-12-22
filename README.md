@@ -298,6 +298,8 @@ Tables created with the same mutable `style` object share its theme and display 
 
 You can supply a column's `totalsRowResult` before enabling the totals row or choosing its function. ExcelTS retains that value across commits. Only an active formula writes its cached result to the worksheet. Update or clear the cache yourself after changing the data or calculation.
 
+For a table with headers, set `sales.getColumn(0).filters = { values: ['Sales', 'R&D'], blank: true }` and call `sales.commit()` to store a list of choices. This ExcelTS extension keeps the list with its column through inserts and removals. The filter button is controlled separately by `filterButton`. ExcelTS saves row visibility as supplied and does not execute the filter.
+
 ExcelTS preserves calculated column definitions separately from worksheet formulas. To edit one, set `sales.getColumn(1).calculatedColumnFormula` to a formula without the leading equals sign and call `sales.commit()`. The optional `calculatedColumnFormulaIsArray` flag belongs to that definition. Clear both fields to remove it. ExcelTS leaves existing cell formulas, cached results and manual exceptions in place. Supply formulas for new rows yourself. ExcelTS does not calculate results or rewrite structured references after renames.
 
 For the first column, an omitted totals function or `'none'` defaults to the label `Total`. Set `totalsRowLabel` to override it. ExcelTS uses Excel's SUBTOTAL codes 107 and 110 for `stdDev` and `var`. ExcelJS 4.4.0 uses 106 and 107, which can produce different results. An unchanged table keeps imported formulas. Committing data or layout changes regenerates built-in totals. Cached results remain caller-supplied.
@@ -325,7 +327,7 @@ Worksheet creation copies the top-level properties and shares nested tab colors 
 
 An object assigned to `sheet.autoFilter` stays editable until document export or streaming sheet commit. ExcelTS checks the endpoints again at that point. Loading the file returns a range string.
 
-ExcelTS preserves worksheet filter lists, blank selection, button settings and the active filter flag when loading and saving XLSX. `sheet.autoFilter` still returns the range. Reassigning it clears the imported criteria. Changing a cell or clearing the filter leaves existing hidden rows alone. ExcelTS does not recalculate which rows should be visible. Table criteria, date groups and custom filters are unsupported.
+ExcelTS preserves worksheet filter lists, blank selection, button settings and the active filter flag when loading and saving XLSX. `sheet.autoFilter` still returns the range. Reassigning it clears the imported criteria. Changing a cell or clearing the filter leaves existing hidden rows alone. ExcelTS does not recalculate which rows should be visible. Date groups, sorting and custom filters are unsupported.
 
 Use `tabSelected: true` on a worksheet view to select its tab in that window. Set the workbook window's `activeTab` separately to choose the active sheet. Both `frozenSplit` and `frozen` panes in incoming files load as `state: 'frozen'`.
 

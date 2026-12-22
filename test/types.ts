@@ -314,6 +314,10 @@ const decoratedTable = sheet.addTable({
 const calculatedColumn = decoratedTable.getColumn(0);
 calculatedColumn.calculatedColumnFormula = '1+1';
 calculatedColumn.calculatedColumnFormulaIsArray = false;
+calculatedColumn.filters = { blank: false, values: ['R&D'] };
+calculatedColumn.filters.values.push('Sales');
+// @ts-expect-error The filter blank flag must be boolean.
+calculatedColumn.filters.blank = 1;
 const columnFormula: string | undefined = calculatedColumn.column.calculatedColumnFormula;
 void columnFormula;
 // @ts-expect-error array metadata must be boolean

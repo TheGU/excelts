@@ -15,11 +15,31 @@ export function filterRange(input: AutoFilter): string {
   return Range.parse(ref).shortRange;
 }
 
+export interface FilterValues {
+  blank?: boolean;
+  values: string[];
+}
+
+function checkFilterValues(filters: FilterValues): void {
+  if (!Array.isArray(filters.values)) throw new TypeError('Expected a filter value list');
+  if (filters.blank !== undefined && typeof filters.blank !== 'boolean')
+    throw new TypeError('Invalid blank filter flag');
+  for (const value of filters.values) checkText(value);
+}
+
+export function copyFilterValues(filters: FilterValues): FilterValues {
+  const { blank, values } = filters;
+  if (!Array.isArray(values)) throw new TypeError('Expected a filter value list');
+  const snapshot = { values: Array.from(values), ...(blank !== undefined && { blank }) };
+  checkFilterValues(snapshot);
+  return snapshot;
+}
+
 export interface FilterColumn {
   colId: number;
   hiddenButton?: boolean;
   showButton?: boolean;
-  filters?: { blank?: boolean; values: string[] };
+  filters?: FilterValues;
 }
 
 export interface AutoFilterCriteria {
@@ -60,13 +80,10 @@ export function restoreFilterCriteria(
     if (!Number.isInteger(colId) || colId < 0 || colId >= width || seen.has(colId))
       throw new RangeError('Invalid filter column index');
     seen.add(colId);
-    for (const flag of [hiddenButton, showButton, filters?.blank])
+    for (const flag of [hiddenButton, showButton])
       if (flag !== undefined && typeof flag !== 'boolean')
         throw new TypeError('Invalid filter flag');
-    if (filters !== undefined) {
-      if (!Array.isArray(filters.values)) throw new TypeError('Expected a filter value list');
-      for (const value of filters.values) checkText(value);
-    }
+    if (filters !== undefined) checkFilterValues(filters);
   }
   criteria.set(sheet, input);
 }

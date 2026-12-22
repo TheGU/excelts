@@ -1,3 +1,5 @@
+import type { FilterColumn } from '../core/filter.js';
+import { filterColumnXml, readFilterColumn } from './filter.js';
 import { isTableTheme, type TableMetadata, type TableColumnProperties } from '../core/table.js';
 import { Range } from '../core/range.js';
 import { child, children, type XmlNode } from './reader/node.js';
@@ -21,9 +23,13 @@ export function tableXml(table: TableMetadata, id: number): string {
     range.bottom - Number(totalsRow),
     range.right,
   );
-  const filter = headerRow
-    ? `<autoFilter ref="${filterRange.range}">${columns.map((column, i) => `<filterColumn colId="${i}" hiddenButton="${+!column.filterButton}"/>`).join('')}</autoFilter>`
-    : '';
+  let filter = '';
+  if (headerRow) {
+    const buttons = columns.map(({ filterButton, filters }, colId) =>
+      filterColumnXml({ colId, hiddenButton: !filterButton, ...(filters && { filters }) }),
+    );
+    filter = `<autoFilter ref="${filterRange.range}">${buttons.join('')}</autoFilter>`;
+  }
   const fields = columns.map((column, index) => {
     const { name, totalsRowLabel, totalsRowFunction, totalsRowFormula } = column;
     const { calculatedColumnFormula: formula, calculatedColumnFormulaIsArray: array } = column;
@@ -62,18 +68,17 @@ export function readTable(node: XmlNode): TableMetadata {
   )
     invalid();
   const filter = child(node, 'autoFilter');
-  const buttons = new Map<number, boolean>();
+  const criteria = new Map<number, FilterColumn>();
   if (filter) {
-    for (const column of filter.children) {
-      if (column.uri !== filter.uri || column.name !== 'filterColumn' || column.children.length)
-        invalid('UNSUPPORTED');
-      const id = Number(column.attrs.colId);
-      if (!Number.isInteger(id) || id < 0 || id >= fields.length || buttons.has(id)) invalid();
-      buttons.set(id, !flag(column.attrs.hiddenButton) && flag(column.attrs.showButton, true));
+    for (const node of filter.children) {
+      const column = readFilterColumn(node, filter.uri);
+      if (column.colId >= fields.length || criteria.has(column.colId)) invalid();
+      criteria.set(column.colId, column);
     }
   }
   const columns = fields.map((column, i): TableColumnProperties => {
     const { name, totalsRowLabel, totalsRowFunction } = column.attrs;
+    const choice = criteria.get(i);
     const calculated = child(column, 'calculatedColumnFormula');
     const formula = child(column, 'totalsRowFormula');
     const expected = [calculated, formula].filter(Boolean);
@@ -84,7 +89,8 @@ export function readTable(node: XmlNode): TableMetadata {
       invalid('UNSUPPORTED');
     return {
       name: decodeText(name ?? invalid()),
-      filterButton: buttons.get(i) ?? Boolean(filter),
+      filterButton: choice ? !choice.hiddenButton && choice.showButton !== false : Boolean(filter),
+      ...(choice?.filters && { filters: choice.filters }),
       ...(totalsRowLabel !== undefined && { totalsRowLabel: decodeText(totalsRowLabel) }),
       ...(totalsRowFunction && {
         totalsRowFunction: totalsRowFunction as NonNullable<

@@ -17,6 +17,7 @@ from openpyxl.styles.numbers import BUILTIN_FORMATS
 from openpyxl.writer.theme import theme_xml
 from openpyxl.workbook.defined_name import DefinedName
 from openpyxl.worksheet.datavalidation import DataValidation
+from openpyxl.worksheet.filters import AutoFilter
 from openpyxl.worksheet.hyperlink import Hyperlink
 from openpyxl.worksheet.table import Table, TableColumn, TableFormula, TableStyleInfo
 
@@ -39,6 +40,17 @@ with TemporaryDirectory() as directory:
     data.sheet_properties.filterMode = True
     filtered.save(str(csv_out) + ".filters-input.xlsx")
     filtered.close()
+    staff = Workbook()
+    roster = staff.active
+    for record in [("Team", "Name"), ("Sales", "A"), ("HR", "B"), ("R&D", "C")]:
+        roster.append(record)
+    roster.row_dimensions[3].hidden = True
+    selections = AutoFilter(ref="A1:B4")
+    selections.add_filter_column(0, ["R&D", "Sales"], blank=True)
+    roster.add_table(Table(displayName="Staff", ref="A1:B4", autoFilter=selections,
+                           tableColumns=[TableColumn(id=1, name="Team"), TableColumn(id=2, name="Name")]))
+    staff.save(str(csv_out) + ".table-filter-input.xlsx")
+    staff.close()
     pane_input = Workbook()
     pane_input.active.freeze_panes = "B3"
     pane_input.active.sheet_view.pane.state = "frozenSplit"
@@ -628,6 +640,13 @@ with TemporaryDirectory() as directory:
               throw new Error('Missing list filter settings');
             filterSheet.getCell('B2').value=42;
             await filterBook.xlsx.writeFile(process.argv[7]+'.filters-output.xlsx');
+            const staffBook=await new Workbook().xlsx.readFile(process.argv[7]+'.table-filter-input.xlsx');
+            const staff=staffBook.getWorksheet().getTable('Staff');
+            const team=staff.getColumn(0);
+            if (team.filters.values[0]!=='R&D' || !team.filters.blank) throw new Error('Missing table filter');
+            staff.addColumn({name:'ID'},[1,2,3],0);
+            staff.commit();
+            await staffBook.xlsx.writeFile(process.argv[7]+'.table-filter-output.xlsx');
             const paneBook=await new Workbook().xlsx.readFile(process.argv[7]+'.pane-input.xlsx');
             const paneView=paneBook.getWorksheet().views[0];
             if (paneView.state !== 'frozen' || paneView.activeCell !== 'D5' || !paneView.tabSelected)
@@ -893,6 +912,15 @@ with TemporaryDirectory() as directory:
     assert field.colId == 0 and field.hiddenButton is False and field.showButton is True
     assert field.filters.blank is True and field.filters.filter == ["Sales", "R&D"]
     filtered.close()
+    staff = load_workbook(str(csv_out) + ".table-filter-output.xlsx")
+    roster = staff.active
+    selections = roster.tables["Staff"].autoFilter
+    assert selections.ref == "A1:C4" and roster["B1"].value == "Team"
+    field, = [item for item in selections.filterColumn if item.filters is not None]
+    assert field.colId == 1 and not field.hiddenButton and field.filters.blank is True
+    assert field.filters.filter == ["R&D", "Sales"]
+    assert roster.row_dimensions[3].hidden and roster["B3"].value == "HR"
+    staff.close()
     pane_output = load_workbook(str(csv_out) + ".pane-output.xlsx")
     pane_view = pane_output.active.sheet_view
     assert pane_view.pane.state == "frozen" and pane_view.tabSelected is True
