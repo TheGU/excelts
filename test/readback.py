@@ -217,6 +217,8 @@ with TemporaryDirectory() as directory:
             windows.definedNames.getMatrix('Earlier');
             windows.definedNames.add('Window!A1','Later');
             windows.definedNames.add('Window!A1','Earlier');
+            windows.definedNames.add('Window!A1:D4','Punctured');
+            windows.definedNames.remove('Window!B2','Punctured');
             const windowProperties = {...windowSheet.properties,tabColor:{argb:'FF0000FF'}};
             windowSheet.properties=windowProperties;
             windowProperties.tabColor.argb='FFFF0000';
@@ -654,6 +656,10 @@ with TemporaryDirectory() as directory:
     assert list(windows.defined_names)[:2] == ["Earlier", "Later"]
     for label in ["Earlier", "Later"]:
         assert list(windows.defined_names[label].destinations) == [("Window", "$A$1")]
+    assert list(windows.defined_names["Punctured"].destinations) == [
+        ("Window", "$A$1:$A$4"), ("Window", "$B$1:$D$1"),
+        ("Window", "$C$2:$D$4"), ("Window", "$B$3:$B$4"),
+    ]
     assert windows.calculation.fullCalcOnLoad
     assert windows.sheetnames[:3] == ["Window", "Split", "Frozen"]
     assert str(windows["Split"].print_area) == "'Split'!$C$1:$H$8"

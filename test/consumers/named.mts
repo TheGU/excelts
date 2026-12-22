@@ -68,6 +68,11 @@ sheet.eachRow({ includeEmpty: true }, (row, n) => {
 const namedPoints: string[] = [];
 workbook.definedNames.forEach((name, cell) => namedPoints.push(name + ' ' + cell.address));
 workbook.definedNames.getMatrix('Totals').forEach((cell) => namedPoints.push(cell.address));
+const reported: string[] = workbook.definedNames.getRanges(
+  'Alias',
+  workbook.definedNames.getMatrix('Totals'),
+).ranges;
+void reported;
 const options: stream.xlsx.WorkbookStreamReaderOptions = {
   sharedStrings: 'cache',
   entries: 'emit',

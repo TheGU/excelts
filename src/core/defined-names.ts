@@ -5,7 +5,7 @@ import { CellMatrix, orderedSheets } from './cell-matrix.js';
 import { checkSplice, spliceRange } from './splice.js';
 import { columnLabel, checkRow } from './address.js';
 import { Range, type Location } from './range.js';
-import { subtract } from './regions.js';
+import { namedRectangles, subtract } from './regions.js';
 import type { Cell } from './cell.js';
 import type { Worksheet } from './worksheet.js';
 
@@ -306,16 +306,19 @@ export class DefinedNames {
     if (matrix) return { name, ranges: matrix.ranges() };
     const entries = this.#entries.get(name);
     if (!entries) return { name, ranges: [] };
-    const order = new Map(orderedSheets(this.#members.get(name)).map((sheet, i) => [sheet, i]));
-    const ranges = entries
-      .slice()
-      .sort(
-        (a, b) =>
-          order.get(a.sheet)! - order.get(b.sheet)! ||
-          a.range.top - b.range.top ||
-          a.range.left - b.range.left,
-      )
-      .map(({ sheet, range }) => label(sheet.name) + '!' + range.$shortRange);
+    const groups = new Map<Worksheet, Range[]>();
+    for (const { sheet, range } of entries) {
+      const group = groups.get(sheet) ?? [];
+      group.push(range);
+      groups.set(sheet, group);
+    }
+    const ranges: string[] = [];
+    for (const sheet of orderedSheets(this.#members.get(name))) {
+      const group = groups.get(sheet);
+      if (!group) continue;
+      const prefix = label(sheet.name) + '!';
+      for (const rect of namedRectangles(group)) ranges.push(prefix + rect.$shortRange);
+    }
     return { name, ranges };
   }
   forEach(visit: (name: string, cell: NamedAddress) => void): void {

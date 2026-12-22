@@ -279,9 +279,11 @@ assert.deepEqual(activeName.map(cell=>{
   if(cell.address==='A1') activeName.addCell('Keyed!B1');
   return cell.address;
 }),['A1','B1','C1']);
+activeName.addCell('Keyed!A2');
 const inheritedCopy=await new Workbook().xlsx.load(await rowsBook.xlsx.writeBuffer());
 assert.equal(inheritedCopy.getWorksheet().getCell('B3').font.bold,true);
 assert.deepEqual(inheritedCopy.definedNames.getNames('Keyed!B1'),['Selected']);
+assert.deepEqual(inheritedCopy.definedNames.getRanges('Selected').ranges,['Keyed!$A$1:$A$2','Keyed!$B$1:$C$1']);
 assert.equal(inheritedCopy.getWorksheet('Keyed').getCell('A1').value,'final');
 const colsBook=new Workbook();
 const columns=colsBook.addWorksheet('Columns');

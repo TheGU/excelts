@@ -89,3 +89,48 @@ test('omitted names follow the one-argument ExcelJS API without relaxing model v
   const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
   assert.deepEqual(copy.definedNames.model, before);
 });
+
+test('stepped names grow downward first regardless of the order or overlap of additions', () => {
+  const book = new Workbook();
+  book.addWorksheet('Data');
+  const names = book.definedNames;
+  for (const steps of [
+    ['A1:C1', 'A2:B2', 'A3'],
+    ['C1', 'B2', 'B1', 'A3', 'A1', 'A2'],
+    ['A1:B2', 'A1:A3', 'A1:C1'],
+  ]) {
+    names.model = [{ name: 'Steps', ranges: steps.map((ref) => 'Data!' + ref) }];
+    const matrix = names.getMatrix('Steps');
+    const before = matrix.map((point) => point.address);
+    const ranges = ['Data!$A$1:$A$3', 'Data!$B$1:$B$2', 'Data!$C$1'];
+    assert.deepEqual(names.getRanges('Other', matrix), { name: 'Other', ranges });
+    assert.deepEqual(names.model, [{ name: 'Steps', ranges }]);
+    assert.deepEqual(
+      matrix.map((point) => point.address),
+      before,
+    );
+  }
+});
+
+test('a missing interior point splits a full worksheet without allocating worksheet cells', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Data');
+  const names = book.definedNames;
+  names.add('Data!A1:XFD1048576', 'AllButOne');
+  names.remove('Data!B2', 'AllButOne');
+  const ranges = [
+    'Data!$A$1:$A$1048576',
+    'Data!$B$1:$XFD$1',
+    'Data!$C$2:$XFD$1048576',
+    'Data!$B$3:$B$1048576',
+  ];
+  assert.deepEqual(names.getRanges('AllButOne').ranges, ranges);
+  assert.equal(sheet.rowCount, 0);
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer(), {
+    limits: { maxCells: 1, maxDefinedRanges: 4 },
+  });
+  assert.deepEqual(copy.definedNames.model, [{ name: 'AllButOne', ranges }]);
+  assert.deepEqual(copy.definedNames.getNames('Data!B2'), []);
+  assert.deepEqual(copy.definedNames.getNames('Data!XFD1048576'), ['AllButOne']);
+  assert.equal(copy.getWorksheet().rowCount, 0);
+});
