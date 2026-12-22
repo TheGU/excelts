@@ -565,3 +565,100 @@ test('moving intact merges up leaves gaps unallocated and failed replacements le
   assert.deepEqual(sheet.getCell('C1').names, ['Heading']);
   assert.equal(sheet.findRow(1048576), undefined);
 });
+
+test('worksheet column splices move merged titles, styles and names as one rectangle', async () => {
+  for (const [remove, insert] of [
+    [0, 1],
+    [1, 0],
+    [2, 1],
+    [1, 3],
+  ]) {
+    const book = new Workbook();
+    const sheet = book.addWorksheet('Report');
+    sheet.mergeCells('A1:A2');
+    sheet.getCell('A1').value = 'fixed';
+    sheet.getColumn(4).key = 'title';
+    const title = sheet.getCell('D4');
+    title.value = 'Title';
+    title.font = { bold: true };
+    title.note = 'kept';
+    title.name = 'Heading';
+    sheet.mergeCells('D4:G5');
+    const shared = sheet.getCell('E4').style;
+    sheet.getCell('G5').style = { numFmt: '0.00' };
+    sheet.mergeCellsWithoutStyle('I4:J4');
+    sheet.getCell('I4').value = 'other';
+    sheet.getCell('J4').font = { italic: true };
+    sheet.spliceColumns(2, remove, ...Array.from({ length: insert }, () => [, , 'added', 'free']));
+    const left = 4 + insert - remove;
+    assert.equal(sheet.getCell('A2').value, 'fixed');
+    assert.equal(sheet.getColumn('title').number, left);
+    for (let i = 0; i < insert; i++) {
+      assert.equal(sheet.getCell(4, 2 + i).value, 'free');
+      assert.equal(sheet.getCell(4, 2 + i).isMerged, false);
+    }
+    const master = sheet.getCell(4, left);
+    assert.equal(master.value, 'Title');
+    assert.equal(master.note, 'kept');
+    assert.deepEqual(master.names, ['Heading']);
+    assert.equal(sheet.getCell(4, left + 1).style, shared);
+    assert.equal(sheet.getCell(5, left + 3).numFmt, '0.00');
+    assert.equal(sheet.getCell(4, left + 6).font.italic, true);
+    assert.equal(sheet.getCell(4, left + 6).value, 'other');
+    sheet.getCell(4, left + 2).value = 'edited';
+    assert.equal(master.value, 'edited');
+    assert.equal(title.value, 'Title');
+    const copy = (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
+    assert.equal(copy.getCell(5, left + 3).master.address, master.address);
+    assert.equal(copy.getCell(5, left + 3).value, 'edited');
+    assert.equal(copy.getCell(4, left).font.bold, true);
+    assert.equal(copy.getCell(4, left + 6).value, 'other');
+    assert.deepEqual(copy.getCell(4, left).names, ['Heading']);
+    sheet.unMergeCells(master.address);
+    assert.equal(sheet.getCell(5, left + 3).value, null);
+  }
+});
+
+test('column splice does not clear a lazy follower at the old master position', () => {
+  const sheet = new Workbook().addWorksheet();
+  sheet.getCell('C1').value = 'wide';
+  sheet.mergeCells('C1:XFD1048576');
+  const before = sheet.getCell('C1');
+  assert.equal(sheet.findRow(1048576), undefined);
+  assert.throws(() => sheet.spliceColumns(1, 0, ['new']), RangeError);
+  assert.equal(sheet.findRow(1048576), undefined);
+  assert.equal(sheet.getCell('XFD1048576').master, before);
+  assert.throws(() => sheet.spliceColumns(1, 0, ['new']), RangeError);
+  assert.throws(() => sheet.spliceColumns(1, 3), /merge/i);
+  assert.throws(() => sheet.getRow(1).splice(1, 1), /merge/i);
+  assert.equal(sheet.getCell('C1'), before);
+  sheet.spliceColumns(1, 1);
+  assert.equal(sheet.getCell('C1').master.address, 'B1');
+  assert.equal(sheet.getCell('C1').value, 'wide');
+  assert.equal(sheet.findRow(500000), undefined);
+  assert.equal(sheet.getCell('XFC1048576').master.address, 'B1');
+  assert.equal(sheet.getCell('XFD1048576').isMerged, false);
+  sheet.spliceColumns(1, 0, ['new']);
+  assert.equal(sheet.getCell('XFD1048576').master.address, 'C1');
+  assert.equal(sheet.getCell('XFD1048576').value, 'wide');
+  assert.equal(sheet.findRow(500000), undefined);
+});
+
+test('late column splice failures keep original merge, cells, keys and ranges', () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Data');
+  sheet.getColumn(3).key = 'title';
+  const title = sheet.getCell('C4');
+  title.value = 'original';
+  sheet.mergeCells('C4:D5');
+  const follower = sheet.getCell('D5');
+  book.definedNames.add('Data!XFD5', 'Edge');
+  assert.throws(() => sheet.spliceColumns(1, 0, [1, 2, 3, 4, NaN]), TypeError);
+  assert.throws(() => sheet.spliceColumns(1, 0, ['new']), RangeError);
+  assert.equal(sheet.findRow(1), undefined);
+  assert.equal(sheet.getColumn('title').number, 3);
+  assert.equal(sheet.getCell('C4'), title);
+  assert.equal(follower.master, title);
+  assert.deepEqual(sheet.model.merges, ['C4:D5']);
+  assert.deepEqual(book.definedNames.getRanges('Edge').ranges, ['Data!$XFD$5']);
+});

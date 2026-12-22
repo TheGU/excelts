@@ -127,7 +127,7 @@ export class Row extends Axis {
     checkSplice('column', start, count, insert.length);
     if (!count && !insert.length) return;
     this.worksheet.checkGridEdit('column', start, count, insert.length, this.number);
-    this.prepareSplice(start, count, insert, true)();
+    this.prepareSplice(start, count, insert, true).publish();
   }
 
   /** @internal Stage changes so a later invalid row cannot leave a partial column edit. */
@@ -137,7 +137,7 @@ export class Row extends Axis {
     insert: readonly (CellValue | undefined)[],
     useColumnStyle = false,
     styles = new StyleValidation(),
-  ): () => void {
+  ) {
     const next = new GridMap<Cell>();
     for (const [col, source] of this.#cells) {
       if (col < start) {
@@ -171,13 +171,23 @@ export class Row extends Axis {
     });
     if (count > insert.length) {
       // Shrinking a row clears vacated handles. Never fill gaps between them.
-      for (const col of this.#cells.keys()) {
-        if (col >= start + insert.length && !next.has(col))
-          next.set(col, new Cell(this.worksheet, this.number, col));
+      clear: for (const col of this.#cells.keys()) {
+        if (col < start + insert.length || next.has(col)) continue;
+        // An unallocated follower can shift onto a formerly occupied position.
+        // Keep it lazy so the blank tail never masks the new master link.
+        const source = col + count - insert.length;
+        if (source <= MAX_COLUMNS && this.#merges?.size) {
+          for (const range of this.#merges.keys())
+            if (range.contains(this.number, source)) continue clear;
+        }
+        next.set(col, new Cell(this.worksheet, this.number, col));
       }
     }
-    return () => {
-      this.#cells = next;
+    return {
+      cells: next,
+      publish: () => {
+        this.#cells = next;
+      },
     };
   }
 

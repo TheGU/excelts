@@ -1681,3 +1681,24 @@ test('streaming row replacement above a merge preserves the title before commit'
   assert.equal(copy.getCell('D4').value, 'Title');
   assert.equal(copy.getCell('C3').font.bold, true);
 });
+
+test('streaming column splices move a complete merge before the first commit', async () => {
+  const writer = Writer({ useStyles: true });
+  const sheet = writer.addWorksheet('Report');
+  sheet.getCell('C4').value = 'Title';
+  sheet.getCell('C4').font = { bold: true };
+  sheet.getCell('C4').note = 'kept';
+  sheet.getCell('C4').name = 'Heading';
+  sheet.mergeCells('C4:D5');
+  sheet.spliceColumns(1, 0, ['new']);
+  sheet.getRow(1).commit();
+  assert.throws(() => sheet.spliceColumns(1, 1), /commit/);
+  await writer.commit();
+  const copy = (await new Workbook().xlsx.load(writer.stream.read())).getWorksheet();
+  assert.equal(copy.getCell('A1').value, 'new');
+  assert.equal(copy.getCell('E5').master.address, 'D4');
+  assert.equal(copy.getCell('E5').value, 'Title');
+  assert.equal(copy.getCell('D4').font.bold, true);
+  assert.equal(copy.getCell('D4').note, 'kept');
+  assert.deepEqual(copy.getCell('D4').names, ['Heading']);
+});

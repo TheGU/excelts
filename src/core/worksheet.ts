@@ -747,9 +747,10 @@ export class Worksheet {
     let shift = false;
     for (const range of this.#merges.keys()) {
       if (!touched(range)) continue;
-      // A row splice can move an entire rectangle when every removed row
-      // precedes the master. Reject any edit that would split or erase it.
-      if (axis !== 'row' || start + remove > range.top)
+      // Only a whole-axis splice ending before the master can move the
+      // complete rectangle. A row-local edit could split its followers.
+      const first = axis === 'row' ? range.top : range.left;
+      if (onlyRow !== undefined || start + remove > first)
         throw new Error('Unmerge cells before moving a merged range');
       shift = true;
     }
@@ -821,25 +822,39 @@ export class Worksheet {
 
   // Staged rows start with an empty registry. Otherwise a destination inside
   // an old merge would forward its writes to a live master before validation.
-  #shiftMerges(start: number, delta: number, pending: Map<number, Row>, staged: Map<Range, Cell>) {
-    const moved = (cell: Cell) => pending.get(cell.row + delta)!.getCell(cell.col);
+  #shiftMerges(
+    axis: 'row' | 'column',
+    start: number,
+    delta: number,
+    staged: Map<Range, Cell>,
+    moved: (source: Cell) => Cell,
+  ) {
     for (const [range, anchor] of this.#merges) {
-      if (range.top < start) {
+      if ((axis === 'row' ? range.top : range.left) < start) {
         staged.set(range, anchor);
         continue;
       }
-      const shifted = new Range(range.top + delta, range.left, range.bottom + delta, range.right);
+      const shifted =
+        axis === 'row'
+          ? new Range(range.top + delta, range.left, range.bottom + delta, range.right)
+          : new Range(range.top, range.left + delta, range.bottom, range.right + delta);
       const next = moved(anchor);
       next.relocateMerge(anchor, next);
       staged.set(shifted, next);
     }
-    // Unallocated followers will resolve against the new rectangle on demand.
+    // Unallocated followers resolve against the new rectangle on demand.
     for (const row of this.#rows.values()) {
-      if (row.number < start) continue;
+      if (axis === 'row' && row.number < start) continue;
       for (const cell of row.allocatedCells()) {
+        if (axis === 'column' && cell.col < start) continue;
         if (cell.master !== cell) moved(cell).relocateMerge(cell, moved(cell.master));
       }
     }
+  }
+
+  #publishMerges(merges: Map<Range, Cell>) {
+    this.#merges.clear();
+    for (const [range, anchor] of merges) this.#merges.set(range, anchor);
   }
 
   #editRows(
@@ -867,7 +882,10 @@ export class Worksheet {
       values,
       (value, i) => new Row(this, start + i, this.#keys, value, merges),
     );
-    if (shift) this.#shiftMerges(start + count, delta, pending, merges);
+    if (shift)
+      this.#shiftMerges('row', start + count, delta, merges, (cell) =>
+        pending.get(cell.row + delta)!.getCell(cell.col),
+      );
     if (duplicate) added.forEach(duplicate);
     const previous = style.startsWith('i') ? this.#formatSource(start - 1) : undefined;
     const original = style.startsWith('o');
@@ -880,8 +898,7 @@ export class Worksheet {
         if (source) row.copyFormatting(source, mode);
       }
     if (shift) {
-      this.#merges.clear();
-      for (const [range, anchor] of merges) this.#merges.set(range, anchor);
+      this.#publishMerges(merges);
       for (const row of added) row.useMerges(this.#merges);
       for (const row of pending.values()) row.useMerges(this.#merges);
     }
@@ -899,7 +916,7 @@ export class Worksheet {
   ): void {
     checkSplice('column', start, count, insert.length);
     if (!count && !insert.length) return;
-    this.checkGridEdit('column', start, count, insert.length);
+    const shift = this.checkGridEdit('column', start, count, insert.length);
     const delta = insert.length - count;
     const styles = new StyleValidation();
     const columns = this.#columns.slice(0, start - 1);
@@ -933,9 +950,10 @@ export class Worksheet {
           rows.set(i + 1, new Row(this, i + 1, this.#keys, undefined, this.#merges));
       });
     }
-    const commits = [];
+    const pending = new Map<number, ReturnType<Row['prepareSplice']>>();
     for (const [number, row] of rows) {
-      commits.push(
+      pending.set(
+        number,
         row.prepareSplice(
           start,
           count,
@@ -945,11 +963,17 @@ export class Worksheet {
         ),
       );
     }
+    const merges = shift ? new Map<Range, Cell>() : undefined;
+    if (merges)
+      this.#shiftMerges('column', start + count, delta, merges, (cell) =>
+        pending.get(cell.row)!.cells.get(cell.col + delta)!,
+      );
     this.workbook.definedNames.splice(this, 'column', start, count, insert.length);
+    if (merges) this.#publishMerges(merges);
     this.#columns = columns;
     this.#keys.clear();
     for (const [key, n] of keys) this.#keys.set(key, n);
-    for (const commit of commits) commit();
+    for (const edit of pending.values()) edit.publish();
     for (const [n, row] of rows) {
       this.#rows.set(n, row);
       this.#lastRow = Math.max(n, this.#lastRow);

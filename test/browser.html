@@ -413,6 +413,12 @@
       insertSheet.getCell('C4').value !== 'Title'
     )
       throw new Error('Merge after row replacement');
+    insertSheet.spliceColumns(1, 0, ['new']);
+    if (
+      insertSheet.getCell('D4').master.address !== 'C3' ||
+      insertSheet.getCell('D4').value !== 'Title'
+    )
+      throw new Error('Merge after column insertion');
     const cellsBook = new ExcelTS.Workbook();
     const editable = cellsBook.addWorksheet('Cell styles');
     editable.mergeCells('A4:B5');

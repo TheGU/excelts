@@ -482,6 +482,13 @@ with TemporaryDirectory() as directory:
             net.spliceRows(1,3,['first']);
             net.spliceRows(1,1,['new'],['second']);
             net.getCell('D4').value = 'Revised';
+            const sideways = mergeBook.addWorksheet('Sideways');
+            sideways.getCell('C4').value = 'Title';
+            sideways.getCell('C4').font = {italic:true};
+            sideways.mergeCells('C4:E5');
+            sideways.spliceColumns(1,2,['first']);
+            sideways.spliceColumns(1,1,['first'],['second'],['third']);
+            sideways.getCell('F5').value = 'Revised';
             const live = mergeBook.addWorksheet('Callbacks');
             for (const key of ['A1','D1','A5']) live.getCell(key).value = key;
             live.eachRow(row => row.eachCell(cell => {
@@ -1015,6 +1022,10 @@ with TemporaryDirectory() as directory:
     assert str(shifted.merged_cells) == 'B4:C5'
     assert shifted['B4'].value == 'edited' and shifted['B4'].font.bold
     assert (shifted['B2'].value, shifted['B3'].value) == ('first', 'second')
+    sideways = copies['Sideways']
+    assert str(sideways.merged_cells) == 'D4:F5'
+    assert sideways['D4'].value == 'Revised' and sideways['D4'].font.italic
+    assert [sideways[addr].value for addr in ('A1','B1','C1')] == ['first','second','third']
     net = copies['Net change']
     assert str(net.merged_cells) == 'C3:D4'
     assert net['C3'].value == 'Revised' and net['C3'].font.bold
