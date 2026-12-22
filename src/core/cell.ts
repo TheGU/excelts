@@ -23,8 +23,10 @@ import { columnLabel } from './address.js';
 
 import { ValueType, FormulaType } from './enums.js';
 import {
-  readValue,
-  snapshotValue,
+  assignCellValue,
+  captureCellValue,
+  liveCellValue,
+  type LiveCellValue,
   displayText,
   valueType,
   type CellValue,
@@ -348,7 +350,10 @@ export class Cell {
       .replaceAll("'", '&apos;');
   }
   get text(): string {
-    return displayText(this.master.#value);
+    const value = this.master.#value;
+    return displayText(
+      value && typeof value === 'object' && 'richText' in value ? this.value : value,
+    );
   }
   toString(): string {
     return this.text;
@@ -402,11 +407,15 @@ export class Cell {
     this.#author = next.author;
   }
 
-  get value(): StoredCellValue {
-    return readValue(this.master.#value);
+  /** @internal Capture the current rich text before serializing a model or row. */
+  get valueSnapshot(): StoredCellValue {
+    return captureCellValue(this.master.#value);
+  }
+  get value(): LiveCellValue {
+    return liveCellValue(this.master.#value);
   }
 
   set value(value: CellValue) {
-    this.master.#value = snapshotValue(value);
+    this.master.#value = assignCellValue(value);
   }
 }

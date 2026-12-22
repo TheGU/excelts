@@ -430,7 +430,11 @@ with TemporaryDirectory() as directory:
             incoming.views = [{x:100,y:150,width:12000,height:8000,activeTab:0}];
             incoming.calcProperties.fullCalcOnLoad = false;
             const sheet = incoming.getWorksheet();
-            sheet.getCell('A3').value = {richText:[{text:'Bold',font:{bold:true}},{text:' text'}]};
+            const richLabel={richText:[{text:'Initial',font:{bold:true}}]};
+            sheet.getCell('A3').value = richLabel;
+            richLabel.richText[0].text='Bold';
+            sheet.getCell('A3').value.richText[0].font.color={argb:'FF118855'};
+            sheet.getCell('A3').value.richText.push({text:' text'});
             sheet.getCell('B3').value = {error:'#N/A'};
             sheet.getCell('C3').value = {formula:'1/0',result:{error:'#DIV/0!'}};
             if (sheet.getCell('D8').dataValidation.type !== 'list') throw new Error('Validation missing');
@@ -516,6 +520,7 @@ with TemporaryDirectory() as directory:
             simpleSheet.getRow(3).model=simpleSheet.getRow(1).model;
             const simpleCopy = new Workbook();
             simpleCopy.model=simple.model;
+            simpleCopy.getWorksheet().getCell('B3').value.richText[0].text='Edited';
             await simpleCopy.xlsx.writeFile(process.argv[1]+'.inline.xlsx',{useSharedStrings:false,useStyles:false,zip:{compression:'STORE'}});
             await editedReport(Workbook).xlsx.writeFile(process.argv[2]);
             """,
@@ -987,6 +992,7 @@ with TemporaryDirectory() as directory:
     assert formatted.active["J3"].value == 4
     assert formatted.active["L3"].value == 8
     assert formatted.active["A3"].value[0].font.b
+    assert formatted.active["A3"].value[0].font.color.rgb == "FF118855"
     assert formatted.active["C3"].value == "#DIV/0!"
     formatted.close()
     book = load_workbook(target)
@@ -1079,6 +1085,7 @@ with TemporaryDirectory() as directory:
     assert simple.active["A1"].value == "  text Ω "
     assert not simple.active["A1"].font.italic
     assert str(simple.active["B1"].value) == "Bold text"
+    assert str(simple.active["B3"].value) == "Edited text"
     assert simple.active["B1"].value[0].font.bold
     assert simple.active["C1"].value == datetime(2024, 6, 1)
     assert simple.active["A3"].value == "  text Ω "

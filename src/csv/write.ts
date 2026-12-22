@@ -37,7 +37,7 @@ function* mappedRows(sheet: Worksheet | undefined, options: CsvWriteOptions): Ge
   let bytes = options.maxMergedBytes ?? 16 * 1024 * 1024;
   if (!Number.isSafeInteger(bytes) || bytes < 0) throw new RangeError('Invalid CSV merge limit');
   const encoder = new TextEncoder();
-  const rows = valueRows(sheet, options.maxMergedCells, (value, repetitions) => {
+  const rows = valueRows(sheet, 'snapshot', options.maxMergedCells, (value, repetitions) => {
     bytes -= repetitions * encoder.encode(String(convert(value, options) ?? '')).length;
     if (bytes < 0) throw new RangeError('CSV merged byte limit exceeded');
   });

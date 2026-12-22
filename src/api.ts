@@ -46,8 +46,8 @@ export type {
   CellHyperlinkValue,
   Scalar,
   CellErrorValue,
-  RichText,
-  CellRichTextValue,
+  EditableRichText as RichText,
+  EditableRichTextValue as CellRichTextValue,
   FormulaResult,
 } from './core/value.js';
 export type { XlsxReconcileModel } from './xlsx/reader/reconcile-model.js';

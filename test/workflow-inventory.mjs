@@ -210,7 +210,7 @@ track(
 );
 track(
   'Rich Text|Rich Text Value',
-  decoration,
+  decoration + ' compare-rich-edits.mjs',
   'ExcelJS can reuse one index for distinct rich strings while streaming.',
 );
 track(

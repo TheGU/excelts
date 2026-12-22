@@ -22,6 +22,7 @@ export function fillFollowers(
 // allocated rows in sheet snapshots. CSV can omit them or emit gaps separately.
 export function* valueRows(
   sheet: Worksheet | undefined,
+  mode: 'live' | 'snapshot',
   maxMergedCells = 250_000,
   checkMerge?: (value: StoredCellValue, repetitions: number) => void,
 ) {
@@ -36,7 +37,8 @@ export function* valueRows(
     .map((range) => {
       followers += range.count - 1;
       if (followers > positions) throw new RangeError('Merged cell limit exceeded');
-      const value = sheet.findCell(range.top, range.left)?.value ?? null;
+      const cell = sheet.findCell(range.top, range.left);
+      const value = (mode === 'snapshot' ? cell?.valueSnapshot : cell?.value) ?? null;
       checkMerge?.(value, range.count - 1);
       return { range, value };
     });
@@ -52,7 +54,7 @@ export function* valueRows(
       : Math.min(rows[r]?.number ?? Infinity, spans[m]?.range.top ?? Infinity);
     while (spans[m]?.range.top === number) active.add(spans[m++]!);
     const row = rows[r]?.number === number ? rows[r++] : undefined;
-    const values = row?.ownValues() ?? [];
+    const values = row?.ownValues(mode === 'snapshot') ?? [];
     let width = 0;
     for (const span of active) {
       const { range, value } = span;

@@ -623,7 +623,8 @@ export class Worksheet {
   /** maxMergedCells bounds positions through the last merged follower on each row. */
   getSheetValues(options: { maxMergedCells?: number } = {}): RowValues[] {
     const values: RowValues[] = [];
-    for (const row of valueRows(this, options.maxMergedCells)) values[row.number] = row.values;
+    for (const row of valueRows(this, 'live', options.maxMergedCells))
+      values[row.number] = row.values;
     return values;
   }
 

@@ -574,8 +574,11 @@ void [registeredFormat, assignedFormatId];
 streamWriter.styles.addStyleModel({ numFmt: 1 });
 const stringTable = streamWriter.sharedStrings;
 const labelIndex: number = stringTable.add(rich);
-const labelValue: string | ExcelTS.CellRichTextValue | undefined =
-  stringTable.getString(labelIndex);
+const labelValue = stringTable.getString(labelIndex);
+if (labelValue && typeof labelValue !== 'string') {
+  // @ts-expect-error Committed string records are immutable.
+  labelValue.richText[0]!.text = 'late';
+}
 const counts: number[] = [stringTable.count, stringTable.totalRefs];
 const commentName: string | undefined = streamWriter.commentRefs[0]?.commentName;
 void [labelValue, counts, commentName];

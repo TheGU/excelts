@@ -123,3 +123,19 @@ worksheet.getCell('A1').alignment!.horizontal = 'right';
 worksheet.getCell('A1').style.border!.diagonal!.style = 'thin';
 const gradient = worksheet.getCell('A4').fill;
 if (gradient?.type === 'gradient') gradient.stops[0]!.color.argb = 'FF112233';
+
+const editedRun: Excel.RichText = {
+  text: 'First',
+  font: { bold: true, color: { argb: 'FF112233' } },
+};
+const editedLabel: Excel.CellRichTextValue = { richText: [editedRun] };
+editedLabel.richText.push({ text: ' second' });
+editedRun.text = 'Edited';
+if (editedRun.font?.color) editedRun.font.color.argb = 'FF224466';
+const editCell = worksheet.getCell('C1');
+editCell.value = editedLabel;
+const liveLabel = worksheet.getCell('C1').value;
+if (liveLabel && typeof liveLabel === 'object' && 'richText' in liveLabel) {
+  liveLabel.richText[0]!.text = 'Changed';
+  liveLabel.richText.push({ text: '!' });
+}

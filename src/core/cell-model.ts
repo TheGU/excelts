@@ -78,7 +78,7 @@ export function cellModel(cell: Cell): CellModel {
       master: cell.master.address,
       ...(cell.directMerge && { directMerge: cell.directMerge }),
     };
-  const value = cell.value;
+  const value = cell.valueSnapshot;
   if (value === null) return base;
   if (
     typeof value === 'object' &&

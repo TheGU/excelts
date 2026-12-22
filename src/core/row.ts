@@ -384,9 +384,10 @@ export class Row extends Axis {
   }
 
   /** @internal One-based snapshot before expanding rectangular merges. */
-  ownValues(): CellValue[] {
+  ownValues(capture = false): CellValue[] {
     const values: CellValue[] = [];
-    for (const [col, cell] of this.#cells) if (hasOwnValue(cell)) values[col] = cell.value;
+    for (const [col, cell] of this.#cells)
+      if (hasOwnValue(cell)) values[col] = capture ? cell.valueSnapshot : cell.value;
     return values;
   }
 

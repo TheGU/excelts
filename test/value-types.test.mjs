@@ -49,7 +49,7 @@ test('all Excel error codes survive as cells and cached results, invalid assignm
     assert.deepEqual(loaded.getCell(index + 1, 2).result, { error });
   }
 });
-test('rich strings preserve runs and formatting, are immutable and deduplicate separately from plain text', async () => {
+test('rich strings keep live runs and deduplicate separately from plain text', async () => {
   const book = new Workbook();
   const sheet = book.addWorksheet();
   const rich = {
@@ -59,8 +59,11 @@ test('rich strings preserve runs and formatting, are immutable and deduplicate s
     ],
   };
   sheet.addRow([rich, rich, ' A&李_x0041_']);
-  rich.richText[0].font.bold = false;
-  assert.equal(sheet.getCell('A1').value.richText[0].font.bold, true);
+  const first = sheet.getCell('A1');
+  assert.equal(first.value, rich);
+  assert.equal(sheet.getCell('B1').value, rich);
+  rich.richText[0].font.italic = true;
+  assert.equal(first.value.richText[0].font.italic, true);
   assert.equal(sheet.getCell('A1').type, ValueType.RichText);
   assert.equal(sheet.getCell('A1').text, sheet.getCell('C1').text);
   const bytes = await book.xlsx.writeBuffer();
@@ -126,4 +129,110 @@ test('attribute whitespace in link tooltips survives XML normalization in both w
     const copy = await new Workbook().xlsx.load(bytes);
     assert.equal(copy.getWorksheet().getCell('A1').value.tooltip, tooltip);
   }
+});
+
+test('live rich text follows its cell through moves and merges while models stay detached', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  const label = {
+    richText: [{ text: 'One', font: { color: { argb: 'FF112233' } } }, { text: ' two' }],
+  };
+  sheet.getCell('A1').value = label;
+  sheet.mergeCells('A1:B2');
+  const model = sheet.getCell('A1').model;
+  sheet.getCell('B2').value.richText[0].text = 'One & <two>';
+  label.richText[0].font.color.argb = 'FF336699';
+  label.richText.push({ text: '!' });
+  sheet.insertRow(1, ['Title']);
+  const master = sheet.getCell('A2');
+  assert.equal(master.value, label);
+  assert.equal(sheet.getCell('B3').text, 'One & <two> two!');
+  assert.equal(master.html, 'One &amp; &lt;two&gt; two!');
+  assert.equal(master.toCsvString(), '"One & <two> two!"');
+  assert.equal(model.value.richText[0].text, 'One');
+  const detached = sheet.getCell('D1');
+  detached.model = { ...model, address: 'D1' };
+  detached.value.richText[0].text = 'New';
+  assert.equal(model.value.richText[0].text, 'One');
+  assert.equal(master.model.value.richText[0].font.color.argb, 'FF336699');
+  assert.equal(detached.text, 'New two');
+  const copy = (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
+  assert.deepEqual(copy.getCell('A2').value, label);
+  assert.equal(copy.getCell('D1').text, 'New two');
+});
+
+test('imported rich text shares an editable copy per shared string and stays local to the load', async () => {
+  const book = new Workbook();
+  const label = { richText: [{ text: 'Start', font: { bold: true } }, { text: ' here' }] };
+  book.addWorksheet('First').addRow([label, structuredClone(label)]);
+  book.addWorksheet('Second').addRow([label]);
+  for (const useSharedStrings of [true, false]) {
+    const bytes = await book.xlsx.writeBuffer({ useSharedStrings });
+    const loaded = await new Workbook().xlsx.load(bytes);
+    const independent = await new Workbook().xlsx.load(bytes);
+    const first = loaded.getWorksheet(1).getCell('A1');
+    const other = loaded.getWorksheet(2).getCell('A1');
+    const same = loaded.getWorksheet(1).getCell('B1');
+    assert.equal(first.value === same.value, useSharedStrings);
+    first.value.richText[0].text = 'Changed';
+    assert.equal(other.text, useSharedStrings ? 'Changed here' : 'Start here');
+    assert.equal(independent.getWorksheet().getCell('A1').text, 'Start here');
+    const roundtrip = await new Workbook().xlsx.load(await loaded.xlsx.writeBuffer());
+    assert.equal(roundtrip.getWorksheet(2).getCell('A1').text, other.text);
+    assert.equal(roundtrip.getWorksheet().getCell('A1').text, 'Changed here');
+  }
+});
+
+test('invalid rich text edits fail capture and can be repaired without overwriting stored values', async () => {
+  const book = new Workbook(),
+    sheet = book.addWorksheet();
+  const label = { richText: [{ text: 'Initial', font: { size: 12 } }] };
+  const cell = sheet.getCell('B1');
+  cell.value = label;
+  label.richText[0].font.size = -1;
+  assert.throws(() => cell.model, RangeError);
+  assert.throws(() => sheet.spliceColumns(1, 0, ['id']), RangeError);
+  assert.equal(sheet.getCell('B1'), cell);
+  await assert.rejects(book.xlsx.writeBuffer(), RangeError);
+  await assert.rejects(book.csv.writeBuffer(), RangeError);
+  label.richText[0].font.size = 14;
+  label.richText.push({ text: 'z'.repeat(32767) });
+  await assert.rejects(book.xlsx.writeBuffer({ useSharedStrings: false }), RangeError);
+  label.richText.pop();
+  label.richText[0].text = 'Repaired';
+  const loaded = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.equal(loaded.getWorksheet().getCell('B1').text, 'Repaired');
+});
+
+test('streaming rich strings capture each committed row independently', async () => {
+  for (const useSharedStrings of [true, false]) {
+    const writer = new ExcelTS.stream.xlsx.WorkbookWriter({ useSharedStrings });
+    const sheet = writer.addWorksheet();
+    const label = { richText: [{ text: 'Before', font: { bold: true } }, { text: ' commit' }] };
+    const row = sheet.addRow([label]);
+    assert.equal(row.getCell(1).value, label);
+    row.commit();
+    label.richText[0].text = 'After';
+    label.richText[0].font.italic = true;
+    sheet.addRow([label]).commit();
+    label.richText[0].text = 'Too late';
+    await writer.commit();
+    const copy = (await new Workbook().xlsx.load(writer.stream.read())).getWorksheet();
+    assert.equal(copy.getCell('A1').text, 'Before commit');
+    assert.equal(copy.getCell('A1').value.richText[0].font.italic, undefined);
+    assert.equal(copy.getCell('A2').text, 'After commit');
+    assert.equal(copy.getCell('A2').value.richText[0].font.italic, true);
+  }
+});
+
+test('live rich text cannot publish an invalid run to the streaming string registry', async () => {
+  const writer = new ExcelTS.stream.xlsx.WorkbookWriter({ useSharedStrings: true });
+  const row = writer
+    .addWorksheet()
+    .addRow([{ richText: [{ text: 'Before', font: { color: { argb: 'FF000099' } } }] }]);
+  row.getCell(1).value.richText[0].font.color.argb = 'not-a-color';
+  assert.throws(() => row.commit(), RangeError);
+  assert.equal(writer.sharedStrings.count, 0);
+  await assert.rejects(writer.commit(), RangeError);
+  assert.equal(writer.stream.read().length, 0);
 });

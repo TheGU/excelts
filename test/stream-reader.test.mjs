@@ -391,3 +391,25 @@ test('aborting a second read closes its active stream and releases the previous 
   assert.equal(reader.stream, input);
   assert.equal(reader.workbookRels, undefined);
 });
+
+test('cached rich strings share cell edits across rows without changing the reader registry', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  const label = { richText: [{ text: 'Start', font: { bold: true } }, { text: ' here' }] };
+  sheet.addRows([[label], [label]]);
+  const reader = open(await book.xlsx.writeBuffer(), { sharedStrings: 'cache' });
+  let first;
+  for await (const tab of reader) {
+    for await (const row of tab) {
+      const cell = row.getCell(1);
+      if (row.number === 1) {
+        first = cell.value;
+        first.richText[0].text = 'Changed';
+      } else {
+        assert.equal(cell.value, first);
+        assert.equal(cell.text, 'Changed here');
+      }
+    }
+  }
+  assert.equal(reader.sharedStrings[0].richText[0].text, 'Start');
+});

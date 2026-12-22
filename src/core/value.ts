@@ -19,6 +19,10 @@ export interface RichText {
 export interface CellRichTextValue {
   readonly richText: readonly RichText[];
 }
+export type EditableRichText = Editable<RichText>;
+export type EditableRichTextValue = Editable<CellRichTextValue>;
+export type LiveCellValue = Exclude<StoredCellValue, CellRichTextValue> | EditableRichTextValue;
+
 export type FormulaResult = Scalar | CellErrorValue;
 const errorCodes = new Set<string>(Object.values(ErrorValue));
 export function checkedError(error: string): CellErrorValue {
@@ -166,6 +170,37 @@ export function readValue(value: StoredCellValue): StoredCellValue {
   if (value && typeof value === 'object' && 'result' in value && value.result instanceof Date)
     return Object.freeze({ ...value, result: new Date(value.result) });
   return value;
+}
+
+// Imported cells that reference one shared-string record share one editable
+// value. Inline strings have distinct records. Leave frozen records untouched
+// for table comparisons, streaming output and the shared-string registry.
+const liveStrings = new WeakMap<CellRichTextValue, EditableRichTextValue>();
+
+function isRich(value: StoredCellValue): value is CellRichTextValue {
+  return value !== null && typeof value === 'object' && 'richText' in value;
+}
+
+export function assignCellValue(input: CellValue): StoredCellValue {
+  const stored = snapshotValue(input);
+  if (isRich(stored) && stored !== input) liveStrings.set(stored, input as EditableRichTextValue);
+  return stored;
+}
+
+export function liveCellValue(stored: StoredCellValue): LiveCellValue {
+  if (!isRich(stored)) return readValue(stored) as LiveCellValue;
+  let live = liveStrings.get(stored);
+  if (!live) {
+    live = structuredClone(stored) as EditableRichTextValue;
+    liveStrings.set(stored, live);
+  }
+  return live;
+}
+
+export function captureCellValue(stored: StoredCellValue): StoredCellValue {
+  if (!isRich(stored)) return readValue(stored);
+  const live = liveStrings.get(stored);
+  return live ? richValue(live.richText) : stored;
 }
 
 export function valueType(value: StoredCellValue): ValueType {
