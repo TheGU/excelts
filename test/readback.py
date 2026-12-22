@@ -138,6 +138,9 @@ with TemporaryDirectory() as directory:
             split.views = [{state:'split', xSplit:2000, ySplit:3000, topLeftCell:'G10', activeCell:'A1'}];
             split.autoFilter = {from:'D3',to:{row:7,column:5}};
             split.autoFilter.to.column = 8;
+            split.orderNo=1.5;
+            split.pageSetup.printArea='C1:H8';
+            split.getCell('D3').name='FilterStart';
             for (const name of ['Cut', 'Insert']) {
               const columns = windows.addWorksheet(name);
               columns.columns = [
@@ -455,6 +458,10 @@ with TemporaryDirectory() as directory:
     assert (view.visibility, view.activeTab) == ("visible", 0)
     assert windows.epoch == datetime(1904, 1, 1)
     assert windows.calculation.fullCalcOnLoad
+    assert windows.sheetnames[:3] == ["Window", "Split", "Frozen"]
+    assert str(windows["Split"].print_area) == "'Split'!$C$1:$H$8"
+    assert not windows["Frozen"].print_area
+    assert list(windows.defined_names["FilterStart"].destinations) == [("Split", "$D$3")]
     assert windows.active["A1"].value == datetime(2024, 1, 1)
     assert windows.active.sheet_properties.tabColor.rgb == "FFFF0000"
     assert windows.active.freeze_panes == "B2"

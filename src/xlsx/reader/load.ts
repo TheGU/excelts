@@ -72,6 +72,7 @@ function readModel(pkg: Package, budget: Budget, owner: Workbook) {
   const { tabs } = catalog(pkg, book, rels, budget);
   for (const { id, name, state, path } of tabs.values()) {
     const sheet = new Worksheet(owner, id, name);
+    sheet.orderNo = sheets.size;
     sheet.state = state;
     readSheet(pkg, path, sheet, {
       budget,

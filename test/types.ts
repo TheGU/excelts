@@ -47,6 +47,10 @@ sheet.getRows(1, 2)?.forEach((r) =>
 sheet.eachRow({ includeEmpty: true }, (r, n) => {
   if (n === 1) r.findCell(1);
 });
+const tabPosition: number = sheet.orderNo;
+sheet.orderNo = tabPosition + 1;
+// @ts-expect-error Tab order is numeric.
+sheet.orderNo = '2';
 book.eachSheet((tab, id) => {
   if (tab.name === 'Users') book.removeWorksheet(id);
 });

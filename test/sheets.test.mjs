@@ -87,3 +87,85 @@ test('initial filters use the same validation and editable endpoints as workshee
   assert.equal(copy.getWorksheet('Filtered').state, 'hidden');
   assert.equal(copy.getWorksheet('Other').autoFilter, 'A1:C2');
 });
+
+test('editable tab positions preserve ID lookup and use ID order to break ties', async () => {
+  const book = new Workbook();
+  const a = book.addWorksheet('A');
+  book.addWorksheet('B');
+  const c = book.addWorksheet('C');
+  book.removeWorksheet('B');
+  const d = book.addWorksheet('D');
+  const order = () => book.worksheets.map((s) => [s.id, s.orderNo]);
+  assert.deepEqual(order(), [
+    [1, 1],
+    [3, 3],
+    [2, 4],
+  ]);
+  c.orderNo = -1;
+  d.orderNo = 0.5;
+  assert.deepEqual(order(), [
+    [3, -1],
+    [2, 0.5],
+    [1, 1],
+  ]);
+  assert.equal(book.getWorksheet(), a);
+  assert.equal(book.getWorksheet(2), d);
+  assert.equal(book.getWorksheet('C'), c);
+  const visits = [];
+  book.eachSheet((s, id) => visits.push([s.name, id]));
+  assert.deepEqual(visits, [
+    ['C', 3],
+    ['D', 2],
+    ['A', 1],
+  ]);
+  a.orderNo = c.orderNo = d.orderNo = 7;
+  assert.deepEqual(order(), [
+    [1, 7],
+    [2, 7],
+    [3, 7],
+  ]);
+  const csv = await book.csv.read(
+    (async function* () {
+      yield 'value';
+    })(),
+    { sheetName: 'CSV' },
+  );
+  assert.equal(csv.orderNo, 8);
+  book.removeWorksheet(csv.id);
+  assert.equal(book.addWorksheet('Last').orderNo, 8);
+});
+
+test('tab order survives export with its sheet-scoped print settings and names', async () => {
+  const book = new Workbook();
+  book.addWorksheet('First').addRow(['one']);
+  const second = book.addWorksheet('Second');
+  second.addRow(['two']);
+  second.getCell('A1').name = 'Amount';
+  second.pageSetup = { printArea: 'A1:C8', printTitlesRow: '1:2' };
+  second.orderNo = 0;
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.deepEqual(
+    copy.worksheets.map((s) => [s.id, s.orderNo, s.getCell('A1').value]),
+    [
+      [2, 0, 'two'],
+      [1, 1, 'one'],
+    ],
+  );
+  assert.equal(copy.getWorksheet().pageSetup.printArea, undefined);
+  assert.equal(copy.getWorksheet(2).pageSetup.printArea, 'A1:C8');
+  assert.equal(copy.getWorksheet(2).pageSetup.printTitlesRow, '1:2');
+  assert.equal(copy.getWorksheet(2).getCell('A1').name, 'Amount');
+  assert.equal(copy.addWorksheet().orderNo, 2);
+});
+
+test('invalid worksheet order writes leave tab order unchanged', () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('One');
+  book.addWorksheet('Two');
+  for (const value of ['3', undefined, NaN, Infinity, -Infinity, null, Number.MAX_VALUE]) {
+    assert.throws(() => {
+      sheet.orderNo = value;
+    }, RangeError);
+    assert.equal(sheet.orderNo, 1);
+  }
+});

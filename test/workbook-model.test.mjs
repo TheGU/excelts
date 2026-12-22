@@ -111,3 +111,65 @@ test('worksheet replacement preserves the handle and validates before rebuilding
   assert.equal(s.getCell('C5').master, s.getCell('A5'));
   assert.equal(s.rowBreaks.length, 1);
 });
+
+test('model sheets order tabs independently of worksheet data order and lookup', () => {
+  const source = new Workbook();
+  for (const name of ['North', 'South', 'West']) source.addWorksheet(name).addRow([name]);
+  const model = source.model;
+  model.sheets = [model.sheets[2], model.sheets[0], model.sheets[1]];
+  const copy = new Workbook();
+  copy.model = model;
+  assert.deepEqual(
+    copy.worksheets.map((s) => [s.name, s.id, s.orderNo, s.getCell('A1').value]),
+    [
+      ['West', 3, 0, 'West'],
+      ['North', 1, 1, 'North'],
+      ['South', 2, 2, 'South'],
+    ],
+  );
+  assert.equal(copy.getWorksheet().name, 'North');
+  assert.deepEqual(
+    copy.model.worksheets.map((s) => s.id),
+    [3, 1, 2],
+  );
+  assert.deepEqual(
+    copy.model.sheets.map((s) => s.id),
+    [3, 1, 2],
+  );
+  assert.deepEqual(
+    source.worksheets.map((s) => s.id),
+    [1, 2, 3],
+  );
+  const west = copy.getWorksheet(3);
+  west.orderNo = 5;
+  west.model = west.model;
+  assert.equal(west.orderNo, 5);
+  assert.equal(copy.addWorksheet('Next').orderNo, 6);
+});
+
+test('partial order descriptors take the first match and missing lists fall back to the source order', () => {
+  const book = new Workbook();
+  for (const name of ['North', 'South', 'West']) book.addWorksheet(name);
+  const model = book.model;
+  model.sheets = [{ id: 2 }, { id: 2 }, { id: 1 }];
+  book.model = model;
+  assert.deepEqual(
+    book.worksheets.map((s) => [s.id, s.orderNo]),
+    [
+      [3, -1],
+      [2, 0],
+      [1, 2],
+    ],
+  );
+  delete model.sheets;
+  model.worksheets.reverse();
+  book.model = model;
+  assert.deepEqual(
+    book.worksheets.map((s) => [s.id, s.orderNo]),
+    [
+      [3, 0],
+      [2, 1],
+      [1, 2],
+    ],
+  );
+});

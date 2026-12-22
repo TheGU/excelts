@@ -404,6 +404,7 @@
     editable.getCell('J2').value = { error: '#N/A' };
     editable.getCell('J3').value = false;
     const grouped = cellsBook.addWorksheet('Groups');
+    grouped.orderNo = 0;
     grouped.properties.outlineProperties = { summaryRight: false };
     grouped.getColumn(3).outlineLevel = 1;
     grouped.properties.outlineLevelCol = 2;
@@ -417,6 +418,8 @@
       ],
     });
     const cellsCopy = await new ExcelTS.Workbook().xlsx.load(await cellsBook.xlsx.writeBuffer());
+    if (cellsCopy.worksheets[0].name !== 'Groups' || cellsCopy.getWorksheet().orderNo !== 1)
+      throw new Error('Worksheet tab position');
     if (cellsCopy.getWorksheet().getCell('A4').font.size !== 12) throw new Error('Edited font');
     const combined = cellsCopy.getWorksheet().getCell('F7');
     if (

@@ -281,6 +281,17 @@ export class Worksheet {
     this.#views = normalizeViews(views);
   }
 
+  #orderNo = 0;
+  /** Sort key for workbook tabs. The worksheet ID remains stable when this changes. */
+  get orderNo(): number {
+    return this.#orderNo;
+  }
+  set orderNo(value: number) {
+    if (!Number.isFinite(value) || Math.abs(value) > Number.MAX_SAFE_INTEGER)
+      throw new RangeError('Invalid worksheet order');
+    this.#orderNo = value;
+  }
+
   #name: string;
   #state: WorksheetState = 'visible';
   readonly #book: Workbook;

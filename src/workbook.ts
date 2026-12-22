@@ -123,7 +123,7 @@ export class Workbook {
     }
     return result;
   }
-  // Map insertion order tracks tabs independently of reusable numeric IDs.
+  // Identity and tab order are independent. A removed numeric ID may be reused.
   #sheets = new Map<number, Worksheet>();
   #names = new DefinedNames(this.#sheets);
   get definedNames(): DefinedNames {
@@ -131,7 +131,7 @@ export class Workbook {
   }
 
   get worksheets(): readonly Worksheet[] {
-    return [...this.#sheets.values()];
+    return [...this.#sheets.values()].sort((a, b) => a.orderNo - b.orderNo || a.id - b.id);
   }
 
   get nextId(): number {
@@ -176,10 +176,13 @@ export class Workbook {
   #attach(sheet: Worksheet): void {
     if (this.#sheets.has(sheet.id)) throw new Error('Workbook changed during import');
     const normalized = sheet.name.toLowerCase();
+    let last = 0;
     for (const existing of this.#sheets.values()) {
+      last = Math.max(last, existing.orderNo);
       if (existing.name.toLowerCase() === normalized)
         throw new Error(`Duplicate worksheet name: ${sheet.name}`);
     }
+    sheet.orderNo = last + 1;
     this.#sheets.set(sheet.id, sheet);
   }
 
@@ -201,8 +204,10 @@ export class Workbook {
 
   getWorksheet(idOrName?: number | string): Worksheet | undefined {
     if (typeof idOrName === 'number') return this.#sheets.get(idOrName);
-    if (typeof idOrName === 'string')
-      return this.worksheets.find((sheet) => sheet.name === idOrName);
+    if (typeof idOrName === 'string') {
+      for (const sheet of this.#sheets.values()) if (sheet.name === idOrName) return sheet;
+      return undefined;
+    }
     let first: Worksheet | undefined;
     for (const sheet of this.#sheets.values()) {
       if (!first || sheet.id < first.id) first = sheet;
