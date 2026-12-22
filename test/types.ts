@@ -316,6 +316,12 @@ calculatedColumn.calculatedColumnFormula = '1+1';
 calculatedColumn.calculatedColumnFormulaIsArray = false;
 calculatedColumn.filters = { blank: false, values: ['R&D'] };
 calculatedColumn.filters.values.push('Sales');
+calculatedColumn.filters.calendarType = 'gregorian';
+calculatedColumn.filters.dateGroups = [{ year: 2024, month: 2, dateTimeGrouping: 'month' }];
+// @ts-expect-error Weeks are not a date group unit.
+calculatedColumn.filters.dateGroups.push({ year: 2024, dateTimeGrouping: 'week' });
+// @ts-expect-error Calendar names are fixed by the XLSX format.
+calculatedColumn.filters.calendarType = 'unknown';
 // @ts-expect-error The filter blank flag must be boolean.
 calculatedColumn.filters.blank = 1;
 const comparisonColumn: import('excelts').TableColumnProperties = {

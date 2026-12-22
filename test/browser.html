@@ -762,7 +762,12 @@
       rows: [['pen', 0]],
     });
     delayedTable.getColumn(1).calculatedColumnFormula = '1-1';
-    delayedTable.getColumn(0).filters = { values: ['pen'], blank: true };
+    delayedTable.getColumn(0).filters = {
+      values: ['pen'],
+      blank: true,
+      calendarType: 'gregorian',
+      dateGroups: [{ year: 2024, month: 2, day: 29, dateTimeGrouping: 'day' }],
+    };
     delayedTable.getColumn(1).customFilters = {
       and: true,
       rules: [
@@ -789,6 +794,12 @@
       throw new Error('Table custom comparisons');
     const choices = delayedCopy.getWorksheet().getTable('Delayed').getColumn(0).filters;
     if (!choices.blank || choices.values[0] !== 'pen') throw new Error('Table list filter');
+    if (
+      choices.calendarType !== 'gregorian' ||
+      choices.dateGroups[0].day !== 29 ||
+      choices.dateGroups[0].dateTimeGrouping !== 'day'
+    )
+      throw new Error('Table date groups');
     if (delayedCopy.getWorksheet().getCell('B3').result !== 0)
       throw new Error('Delayed totals cache');
     const filteredBook = await new ExcelTS.Workbook().xlsx.load(

@@ -17,7 +17,7 @@ from openpyxl.styles.numbers import BUILTIN_FORMATS
 from openpyxl.writer.theme import theme_xml
 from openpyxl.workbook.defined_name import DefinedName
 from openpyxl.worksheet.datavalidation import DataValidation
-from openpyxl.worksheet.filters import AutoFilter, CustomFilter, CustomFilters, FilterColumn
+from openpyxl.worksheet.filters import AutoFilter, CustomFilter, CustomFilters, DateGroupItem, FilterColumn, Filters
 from openpyxl.worksheet.hyperlink import Hyperlink
 from openpyxl.worksheet.table import Table, TableColumn, TableFormula, TableStyleInfo
 
@@ -42,6 +42,15 @@ with TemporaryDirectory() as directory:
         customFilter=[CustomFilter(operator="greaterThanOrEqual", val="01"), CustomFilter(operator="lessThan", val="4")],
     )))
     data.sheet_properties.filterMode = True
+    dates = filtered.create_sheet("Calendar")
+    for value in ["Date", datetime(2024, 2, 29, 8, 30, 5), "TBD", datetime(2025, 3, 1)]:
+        dates.append([value])
+    dates.row_dimensions[4].hidden = True
+    dates.auto_filter.ref = "A1:A4"
+    dates.auto_filter.filterColumn.append(FilterColumn(colId=0, filters=Filters(
+        blank=True, calendarType="gregorian", filter=["TBD"],
+        dateGroupItem=[DateGroupItem(year=2024, month=2, day=29, hour=8, minute=30, second=5, dateTimeGrouping="second")],
+    )))
     filtered.save(str(csv_out) + ".filters-input.xlsx")
     filtered.close()
     staff = Workbook()
@@ -51,6 +60,7 @@ with TemporaryDirectory() as directory:
     roster.row_dimensions[3].hidden = True
     selections = AutoFilter(ref="A1:B4")
     selections.add_filter_column(0, ["R&D", "Sales"], blank=True)
+    selections.filterColumn[0].filters.dateGroupItem = [DateGroupItem(year=2024, month=2, dateTimeGrouping="month")]
     selections.filterColumn.append(FilterColumn(colId=1, customFilters=CustomFilters(
         _and=False, customFilter=[CustomFilter(val="A*"), CustomFilter(val="C*")],
     )))
@@ -921,6 +931,13 @@ with TemporaryDirectory() as directory:
     assert [(rule.operator, rule.val) for rule in rules.customFilter] == [("greaterThanOrEqual", "01"), ("lessThan", "4")]
     assert field.colId == 0 and field.hiddenButton is False and field.showButton is True
     assert field.filters.blank is True and field.filters.filter == ["Sales", "R&D"]
+    dates = filtered["Calendar"]
+    assert dates.row_dimensions[4].hidden and dates["A2"].value == datetime(2024, 2, 29, 8, 30, 5)
+    options = dates.auto_filter.filterColumn[0].filters
+    assert options.blank and options.calendarType == "gregorian" and options.filter == ["TBD"]
+    group, = options.dateGroupItem
+    assert group.dateTimeGrouping == "second" and (group.year, group.month, group.day) == (2024, 2, 29)
+    assert (group.hour, group.minute, group.second) == (8, 30, 5)
     filtered.close()
     staff = load_workbook(str(csv_out) + ".table-filter-output.xlsx")
     roster = staff.active
@@ -929,6 +946,8 @@ with TemporaryDirectory() as directory:
     field, = [item for item in selections.filterColumn if item.filters is not None]
     assert field.colId == 1 and not field.hiddenButton and field.filters.blank is True
     assert field.filters.filter == ["R&D", "Sales"]
+    month, = field.filters.dateGroupItem
+    assert month.dateTimeGrouping == "month" and (month.year, month.month, month.day) == (2024, 2, None)
     names, = [column for column in selections.filterColumn if column.customFilters is not None]
     assert names.colId == 2 and names.customFilters._and is False
     assert [rule.val for rule in names.customFilters.customFilter] == ["A*", "C*"]

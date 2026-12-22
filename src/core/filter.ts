@@ -15,23 +15,87 @@ export function filterRange(input: AutoFilter): string {
   return Range.parse(ref).shortRange;
 }
 
+const calendars = [
+  'none',
+  'gregorian',
+  'gregorianUs',
+  'japan',
+  'taiwan',
+  'korea',
+  'hijri',
+  'thai',
+  'hebrew',
+  'gregorianMeFrench',
+  'gregorianArabic',
+  'gregorianXlitEnglish',
+  'gregorianXlitFrench',
+  'saka',
+] as const;
+type Calendar = (typeof calendars)[number];
+
+export function filterCalendar(value: string): Calendar {
+  const calendar = calendars.find((name) => name === value);
+  if (!calendar) throw new RangeError('Invalid filter calendar');
+  return calendar;
+}
+
+// Grouping fields belong to the selected calendar and are independent of the
+// workbook date system. A JavaScript Date would normalize or shift them.
+export const dateUnits = ['year', 'month', 'day', 'hour', 'minute', 'second'] as const;
+type DateUnit = (typeof dateUnits)[number];
+const bounds: Record<DateUnit, [number, number]> = {
+  year: [0, 65535],
+  month: [1, 12],
+  day: [1, 31],
+  hour: [0, 23],
+  minute: [0, 59],
+  second: [0, 59],
+};
+export type DateGroup = { dateTimeGrouping: DateUnit; year: number } & Partial<
+  Record<DateUnit, number>
+>;
+
+export function filterGrouping(value: string): DateUnit {
+  const unit = dateUnits.find((name) => name === value);
+  if (!unit) throw new RangeError('Invalid filter grouping');
+  return unit;
+}
+
+function copyDateGroup(input: DateGroup): DateGroup {
+  const dateTimeGrouping = filterGrouping(input.dateTimeGrouping);
+  const group: DateGroup = { dateTimeGrouping, year: input.year };
+  const last = dateUnits.indexOf(dateTimeGrouping);
+  for (const [index, unit] of dateUnits.entries()) {
+    const value = unit === 'year' ? group.year : input[unit];
+    if (value === undefined && index > last) continue;
+    const [min, max] = bounds[unit];
+    if (value === undefined || !Number.isInteger(value) || value < min || value > max)
+      throw new RangeError('Invalid filter ' + unit);
+    group[unit] = value;
+  }
+  return group;
+}
+
 export interface FilterValues {
   blank?: boolean;
   values: string[];
-}
-
-function checkFilterValues(filters: FilterValues): void {
-  if (!Array.isArray(filters.values)) throw new TypeError('Expected a filter value list');
-  if (filters.blank !== undefined && typeof filters.blank !== 'boolean')
-    throw new TypeError('Invalid blank filter flag');
-  for (const value of filters.values) checkText(value);
+  calendarType?: Calendar;
+  dateGroups?: DateGroup[];
 }
 
 export function copyFilterValues(filters: FilterValues): FilterValues {
-  const { blank, values } = filters;
+  const { blank, values, calendarType, dateGroups } = filters;
   if (!Array.isArray(values)) throw new TypeError('Expected a filter value list');
-  const snapshot = { values: Array.from(values), ...(blank !== undefined && { blank }) };
-  checkFilterValues(snapshot);
+  if (blank !== undefined && typeof blank !== 'boolean')
+    throw new TypeError('Invalid blank filter flag');
+  const snapshot: FilterValues = { values: Array.from(values) };
+  for (const value of snapshot.values) checkText(value);
+  if (blank !== undefined) snapshot.blank = blank;
+  if (calendarType !== undefined) snapshot.calendarType = filterCalendar(calendarType);
+  if (dateGroups !== undefined) {
+    if (!Array.isArray(dateGroups)) throw new TypeError('Expected filter date groups');
+    if (dateGroups.length) snapshot.dateGroups = Array.from(dateGroups, copyDateGroup);
+  }
   return snapshot;
 }
 
@@ -119,7 +183,7 @@ export function restoreFilterCriteria(
     for (const flag of [hiddenButton, showButton])
       if (flag !== undefined && typeof flag !== 'boolean')
         throw new TypeError('Invalid filter flag');
-    if (filters !== undefined) checkFilterValues(filters);
+    if (filters !== undefined) column.filters = copyFilterValues(filters);
     if (customFilters !== undefined) {
       if (filters !== undefined) throw new RangeError('Conflicting filter criteria');
       column.customFilters = copyCustomFilters(customFilters);

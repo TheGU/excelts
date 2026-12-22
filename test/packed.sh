@@ -509,7 +509,7 @@ assert.equal(salesUnits.table,salesTable);
 assert.equal(salesUnits.column,salesTable.table.columns[1]);
 assert.equal(salesUnits.index,1);
 salesTable.getColumn(0).customFilters={rules:[{value:'P*'}]};
-salesUnits.filters={values:['5','42'],blank:false};
+salesUnits.filters={values:['5','42'],blank:false,calendarType:'gregorian',dateGroups:[{dateTimeGrouping:'month',year:2024,month:2}]};
 salesUnits.calculatedColumnFormula='2+3';
 salesUnits.totalsRowFunction='sum';
 salesUnits.style={font:{bold:true,name:'Comic Sans MS'}};
@@ -645,7 +645,7 @@ assert.deepEqual(reloaded.getWorksheet().conditionalFormattings[0].rules[0].icon
 assert.equal(reloaded.getWorksheet().conditionalFormattings[0].rules[1].gradient,false);
 assert.equal(reloaded.getWorksheet().conditionalFormattings[0].rules[1].negativeFillColor.argb,'FFFF0000');
 assert.deepEqual(reloaded.getWorksheet().getTable('Sales').getColumn(0).customFilters,{rules:[{value:'P*'}]});
-assert.deepEqual(reloaded.getWorksheet().getTable('Sales').getColumn(1).filters,{values:['5','42'],blank:false});
+assert.deepEqual(reloaded.getWorksheet().getTable('Sales').getColumn(1).filters,{values:['5','42'],blank:false,calendarType:'gregorian',dateGroups:[{dateTimeGrouping:'month',year:2024,month:2}]});
 assert.equal(reloaded.getWorksheet().getTable('Sales').getColumn(1).calculatedColumnFormula,'2+3');
 assert.equal(reloaded.getWorksheet().getTable('Sales').getColumn(1).name,'Units');
 assert.equal(reloaded.getWorksheet().getCell('I2').numFmt,'0.00');

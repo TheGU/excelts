@@ -327,7 +327,9 @@ Worksheet creation copies the top-level properties and shares nested tab colors 
 
 An object assigned to `sheet.autoFilter` stays editable until document export or streaming sheet commit. ExcelTS checks the endpoints again at that point. Loading the file returns a range string.
 
-ExcelTS preserves worksheet filter lists, blank selection, button settings and the active filter flag when loading and saving XLSX. `sheet.autoFilter` still returns the range. Reassigning it clears the imported criteria. Changing a cell or clearing the filter leaves existing hidden rows alone. ExcelTS does not recalculate which rows should be visible. Grouped dates and sorting remain unsupported.
+ExcelTS preserves worksheet filter lists, blank selection, button settings and the active filter flag when loading and saving XLSX. `sheet.autoFilter` still returns the range. Reassigning it clears the imported criteria. Changing a cell or clearing the filter leaves existing hidden rows alone. ExcelTS does not recalculate which rows should be visible. Sorting remains unsupported.
+
+A worksheet or table filter list can combine text, blanks and dates. For example, `{ values: ['TBD'], blank: true, calendarType: 'gregorian', dateGroups: [{ dateTimeGrouping: 'month', year: 2024, month: 2 }] }` selects February 2024 alongside TBD and blanks. Supply every field from year through the grouping unit. Months start at 1. ExcelTS preserves these calendar fields independently of the workbook's date system.
 
 For a numeric interval, assign `{ and: true, rules: [{ operator: 'greaterThanOrEqual', value: '1' }, { operator: 'lessThan', value: '3' }] }` to a table column's `customFilters` and commit the table. A column can have either a list or custom comparisons. The same records are available in `sheet.model.autoFilterCriteria?.columns` for worksheet filters. ExcelTS preserves the predicates and wildcard text without evaluating them.
 

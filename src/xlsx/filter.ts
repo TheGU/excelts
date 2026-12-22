@@ -1,5 +1,15 @@
 import type { Worksheet } from '../core/worksheet.js';
-import { filterRange, filterCriteria, filterOperator, type FilterColumn } from '../core/filter.js';
+import {
+  filterRange,
+  filterCriteria,
+  filterOperator,
+  filterCalendar,
+  filterGrouping,
+  dateUnits,
+  type DateGroup,
+  type FilterValues,
+  type FilterColumn,
+} from '../core/filter.js';
 import { invalid } from './reader/budget.js';
 import { child, type XmlNode } from './reader/node.js';
 import { decodeText, escapeAttribute } from './xml.js';
@@ -8,6 +18,37 @@ function flag(value: string): boolean {
   if (value === '1' || value === 'true') return true;
   if (value === '0' || value === 'false') return false;
   return invalid();
+}
+
+function dateField(value: string): number {
+  if (!/^\d+$/.test(value)) invalid();
+  return Number(value);
+}
+
+function readDateGroup({ attrs }: XmlNode): DateGroup {
+  const group: DateGroup = {
+    dateTimeGrouping: filterGrouping(attrs.dateTimeGrouping ?? invalid()),
+    year: dateField(attrs.year ?? invalid()),
+  };
+  for (const unit of dateUnits) {
+    if (unit !== 'year' && attrs[unit] !== undefined) group[unit] = dateField(attrs[unit]);
+  }
+  return group;
+}
+
+function readList(filters: XmlNode): FilterValues {
+  const result: FilterValues = { values: [] };
+  const { blank, calendarType } = filters.attrs;
+  if (blank !== undefined) result.blank = flag(blank);
+  if (calendarType !== undefined) result.calendarType = filterCalendar(calendarType);
+  for (const item of filters.children) {
+    if (item.uri !== filters.uri || item.children.length || item.text.trim())
+      invalid('UNSUPPORTED');
+    if (item.name === 'filter') result.values.push(decodeText(item.attrs.val ?? invalid()));
+    else if (item.name === 'dateGroupItem') (result.dateGroups ??= []).push(readDateGroup(item));
+    else invalid('UNSUPPORTED');
+  }
+  return result;
 }
 
 export function readFilterColumn(node: XmlNode, uri: string): FilterColumn {
@@ -40,18 +81,20 @@ export function readFilterColumn(node: XmlNode, uri: string): FilterColumn {
   }
   const filters = child(node, 'filters');
   if (!filters || filters.text.trim()) invalid('UNSUPPORTED');
-  const values = filters.children.map((item) => {
-    if (item.uri !== uri || item.name !== 'filter' || item.children.length || item.text.trim())
-      invalid('UNSUPPORTED');
-    return decodeText(item.attrs.val ?? invalid());
-  });
-  column.filters = { values };
-  if (filters.attrs.blank !== undefined) column.filters.blank = flag(filters.attrs.blank);
+  column.filters = readList(filters);
   return column;
 }
 
 function boolAttr(key: string, value: boolean | undefined): string {
   return value === undefined ? '' : ` ${key}="${Number(value)}"`;
+}
+
+function dateGroupXml(group: DateGroup): string {
+  let fields = '';
+  for (const unit of dateUnits) {
+    if (group[unit] !== undefined) fields += ` ${unit}="${group[unit]}"`;
+  }
+  return `<dateGroupItem${fields} dateTimeGrouping="${group.dateTimeGrouping}"/>`;
 }
 
 export function filterColumnXml({
@@ -75,7 +118,10 @@ export function filterColumnXml({
   const values = filters.values
     .map((value) => `<filter val="${escapeAttribute(value)}"/>`)
     .join('');
-  return `${start}><filters${boolAttr('blank', filters.blank)}>${values}</filters></filterColumn>`;
+  const calendar =
+    filters.calendarType === undefined ? '' : ` calendarType="${filters.calendarType}"`;
+  const groups = filters.dateGroups?.map(dateGroupXml).join('') ?? '';
+  return `${start}><filters${boolAttr('blank', filters.blank)}${calendar}>${values}${groups}</filters></filterColumn>`;
 }
 
 export function captureFilter(sheet: Worksheet) {
