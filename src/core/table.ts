@@ -1,4 +1,9 @@
-import { copyFilterValues, type FilterValues } from './filter.js';
+import {
+  copyFilterValues,
+  copyCustomFilters,
+  type CustomFilters,
+  type FilterValues,
+} from './filter.js';
 import { Range } from './range.js';
 import { checkText, readValue, snapshotValue, storeFormulaResult } from './value.js';
 import { StylePatch } from './style.js';
@@ -45,6 +50,7 @@ class TableField {
   filterButton?: boolean;
   /** List choices are metadata. A commit does not change which rows are hidden. */
   filters?: FilterValues;
+  customFilters?: CustomFilters;
   totalsRowLabel?: string;
   totalsRowFunction?:
     | 'none'
@@ -211,7 +217,11 @@ function checkedColumn(
   if (!column.name.trim() || column.name.length > 255) throw new RangeError('Invalid table column');
   const result: TableColumnProperties = { name: column.name };
   if (filterButton !== undefined) result.filterButton = filterButton;
-  const filters = column.filters;
+  const { filters, customFilters } = column;
+  if (customFilters !== undefined) {
+    if (filters !== undefined) throw new RangeError('Conflicting filter criteria');
+    result.customFilters = copyCustomFilters(customFilters);
+  }
   if (filters !== undefined) result.filters = copyFilterValues(filters);
   const { calculatedColumnFormula: formula, calculatedColumnFormulaIsArray: array } = column;
   if (formula !== undefined) {
@@ -326,6 +336,7 @@ function sameGrid(previous: Layout, next: Layout): boolean {
           key === 'style' ||
           key === 'filterButton' ||
           key === 'filters' ||
+          key === 'customFilters' ||
           key === 'calculatedColumnFormula' ||
           key === 'calculatedColumnFormulaIsArray' ||
           sameData(column[key], before[i]![key]),
@@ -625,6 +636,7 @@ export class Table {
       const { style: _snapshot, ...fields } = new TableField(checked);
       Object.assign(column, fields);
       if (checked.filters) column.filters = copyFilterValues(checked.filters);
+      if (checked.customFilters) column.customFilters = copyCustomFilters(checked.customFilters);
       const cached = checked.totalsRowResult;
       if (cached instanceof Date) column.totalsRowResult = new Date(cached);
       else if (typeof cached === 'object') column.totalsRowResult = { ...cached };

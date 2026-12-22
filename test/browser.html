@@ -763,6 +763,13 @@
     });
     delayedTable.getColumn(1).calculatedColumnFormula = '1-1';
     delayedTable.getColumn(0).filters = { values: ['pen'], blank: true };
+    delayedTable.getColumn(1).customFilters = {
+      and: true,
+      rules: [
+        { operator: 'greaterThanOrEqual', value: '0' },
+        { operator: 'lessThan', value: '10' },
+      ],
+    };
     delayedTable.totalsRow = true;
     delayedTable.getColumn(1).totalsRowFunction = 'sum';
     delayedTable.commit();
@@ -773,6 +780,13 @@
       delayedCopy.getWorksheet().getTable('Delayed').getColumn(1).calculatedColumnFormula !== '1-1'
     )
       throw new Error('Calculated column metadata');
+    const comparisons = delayedCopy.getWorksheet().getTable('Delayed').getColumn(1).customFilters;
+    if (
+      !comparisons.and ||
+      comparisons.rules[1].operator !== 'lessThan' ||
+      comparisons.rules[1].value !== '10'
+    )
+      throw new Error('Table custom comparisons');
     const choices = delayedCopy.getWorksheet().getTable('Delayed').getColumn(0).filters;
     if (!choices.blank || choices.values[0] !== 'pen') throw new Error('Table list filter');
     if (delayedCopy.getWorksheet().getCell('B3').result !== 0)

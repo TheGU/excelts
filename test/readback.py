@@ -17,7 +17,7 @@ from openpyxl.styles.numbers import BUILTIN_FORMATS
 from openpyxl.writer.theme import theme_xml
 from openpyxl.workbook.defined_name import DefinedName
 from openpyxl.worksheet.datavalidation import DataValidation
-from openpyxl.worksheet.filters import AutoFilter
+from openpyxl.worksheet.filters import AutoFilter, CustomFilter, CustomFilters, FilterColumn
 from openpyxl.worksheet.hyperlink import Hyperlink
 from openpyxl.worksheet.table import Table, TableColumn, TableFormula, TableStyleInfo
 
@@ -37,6 +37,10 @@ with TemporaryDirectory() as directory:
     data.row_dimensions[3].hidden = True
     data.auto_filter.ref = "A1:B5"
     data.auto_filter.add_filter_column(0, ["Sales", "R&D"], blank=True)
+    data.auto_filter.filterColumn.append(FilterColumn(colId=1, customFilters=CustomFilters(
+        _and=True,
+        customFilter=[CustomFilter(operator="greaterThanOrEqual", val="01"), CustomFilter(operator="lessThan", val="4")],
+    )))
     data.sheet_properties.filterMode = True
     filtered.save(str(csv_out) + ".filters-input.xlsx")
     filtered.close()
@@ -47,6 +51,9 @@ with TemporaryDirectory() as directory:
     roster.row_dimensions[3].hidden = True
     selections = AutoFilter(ref="A1:B4")
     selections.add_filter_column(0, ["R&D", "Sales"], blank=True)
+    selections.filterColumn.append(FilterColumn(colId=1, customFilters=CustomFilters(
+        _and=False, customFilter=[CustomFilter(val="A*"), CustomFilter(val="C*")],
+    )))
     roster.add_table(Table(displayName="Staff", ref="A1:B4", autoFilter=selections,
                            tableColumns=[TableColumn(id=1, name="Team"), TableColumn(id=2, name="Name")]))
     staff.save(str(csv_out) + ".table-filter-input.xlsx")
@@ -908,7 +915,10 @@ with TemporaryDirectory() as directory:
     assert data.auto_filter.ref == "A1:B5" and data["B2"].value == 42
     assert data.row_dimensions[3].hidden and data["A3"].value == "HR"
     assert data.sheet_properties.filterMode is True
-    field, = data.auto_filter.filterColumn
+    field, amount_filter = data.auto_filter.filterColumn
+    rules = amount_filter.customFilters
+    assert amount_filter.colId == 1 and rules._and is True
+    assert [(rule.operator, rule.val) for rule in rules.customFilter] == [("greaterThanOrEqual", "01"), ("lessThan", "4")]
     assert field.colId == 0 and field.hiddenButton is False and field.showButton is True
     assert field.filters.blank is True and field.filters.filter == ["Sales", "R&D"]
     filtered.close()
@@ -919,6 +929,9 @@ with TemporaryDirectory() as directory:
     field, = [item for item in selections.filterColumn if item.filters is not None]
     assert field.colId == 1 and not field.hiddenButton and field.filters.blank is True
     assert field.filters.filter == ["R&D", "Sales"]
+    names, = [column for column in selections.filterColumn if column.customFilters is not None]
+    assert names.colId == 2 and names.customFilters._and is False
+    assert [rule.val for rule in names.customFilters.customFilter] == ["A*", "C*"]
     assert roster.row_dimensions[3].hidden and roster["B3"].value == "HR"
     staff.close()
     pane_output = load_workbook(str(csv_out) + ".pane-output.xlsx")

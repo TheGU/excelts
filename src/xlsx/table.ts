@@ -25,8 +25,13 @@ export function tableXml(table: TableMetadata, id: number): string {
   );
   let filter = '';
   if (headerRow) {
-    const buttons = columns.map(({ filterButton, filters }, colId) =>
-      filterColumnXml({ colId, hiddenButton: !filterButton, ...(filters && { filters }) }),
+    const buttons = columns.map(({ filterButton, filters, customFilters }, colId) =>
+      filterColumnXml({
+        colId,
+        hiddenButton: !filterButton,
+        ...(filters && { filters }),
+        ...(customFilters && { customFilters }),
+      }),
     );
     filter = `<autoFilter ref="${filterRange.range}">${buttons.join('')}</autoFilter>`;
   }
@@ -91,6 +96,7 @@ export function readTable(node: XmlNode): TableMetadata {
       name: decodeText(name ?? invalid()),
       filterButton: choice ? !choice.hiddenButton && choice.showButton !== false : Boolean(filter),
       ...(choice?.filters && { filters: choice.filters }),
+      ...(choice?.customFilters && { customFilters: choice.customFilters }),
       ...(totalsRowLabel !== undefined && { totalsRowLabel: decodeText(totalsRowLabel) }),
       ...(totalsRowFunction && {
         totalsRowFunction: totalsRowFunction as NonNullable<

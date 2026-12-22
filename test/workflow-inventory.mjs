@@ -113,8 +113,8 @@ track(
 );
 track(
   'Auto filters',
-  'views compare-filter-lists.mjs compare-view-examples.mjs compare-sheet-options.mjs compare-commit-settings.mjs consumers/views.mts',
-  'Custom filters, date groups and sorting.',
+  'views compare-custom-filters.mjs compare-filter-lists.mjs compare-view-examples.mjs compare-sheet-options.mjs compare-commit-settings.mjs consumers/views.mts',
+  'Date groups and sorting.',
 );
 track(
   'Columns',
@@ -179,8 +179,8 @@ track(
 );
 track(
   'Tables|Table Properties|Table Column Properties|Modifying Tables',
-  'compare-table-examples.mjs compare-calculated-columns.mjs compare-table-commit.mjs compare-table-handles.mjs compare-table-filter-lists.mjs compare-table-filter-edits.mjs compare-table-display-name.mjs compare-return-records.mjs compare-table-styles.mjs consumers/tables.mts',
-  'Strict edit bounds. No calculated column fill-down or custom filters.',
+  'compare-table-examples.mjs compare-calculated-columns.mjs compare-table-commit.mjs compare-table-handles.mjs compare-table-filter-lists.mjs compare-custom-filters.mjs compare-table-filter-edits.mjs compare-table-display-name.mjs compare-return-records.mjs compare-table-styles.mjs consumers/tables.mts',
+  'Strict edit bounds. No calculated column fill-down or date groups.',
 );
 track(
   'Table Style Properties|Table Style Themes',

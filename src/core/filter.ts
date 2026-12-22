@@ -35,11 +35,46 @@ export function copyFilterValues(filters: FilterValues): FilterValues {
   return snapshot;
 }
 
+const operators = [
+  'equal',
+  'notEqual',
+  'lessThan',
+  'lessThanOrEqual',
+  'greaterThan',
+  'greaterThanOrEqual',
+] as const;
+type FilterOperator = (typeof operators)[number];
+
+export interface CustomFilters {
+  and?: boolean;
+  rules: { operator?: FilterOperator; value: string }[];
+}
+
+export function filterOperator(input: string): FilterOperator {
+  const operator = operators.find((value) => value === input);
+  if (!operator) throw new RangeError('Invalid filter comparison');
+  return operator;
+}
+
+export function copyCustomFilters(filters: CustomFilters): CustomFilters {
+  const { and, rules } = filters;
+  if (and !== undefined && typeof and !== 'boolean')
+    throw new TypeError('Invalid filter conjunction');
+  if (!Array.isArray(rules) || rules.length < 1 || rules.length > 2)
+    throw new RangeError('Expected one or two filter comparisons');
+  const copy = Array.from(rules, ({ operator, value }) => {
+    checkText(value);
+    return operator === undefined ? { value } : { operator: filterOperator(operator), value };
+  });
+  return and === undefined ? { rules: copy } : { and, rules: copy };
+}
+
 export interface FilterColumn {
   colId: number;
   hiddenButton?: boolean;
   showButton?: boolean;
   filters?: FilterValues;
+  customFilters?: CustomFilters;
 }
 
 export interface AutoFilterCriteria {
@@ -76,7 +111,8 @@ export function restoreFilterCriteria(
   if (!Array.isArray(columns) || columns.length > width)
     throw new RangeError('Invalid filter columns');
   const seen = new Set<number>();
-  for (const { colId, hiddenButton, showButton, filters } of columns) {
+  for (const column of columns) {
+    const { colId, hiddenButton, showButton, filters, customFilters } = column;
     if (!Number.isInteger(colId) || colId < 0 || colId >= width || seen.has(colId))
       throw new RangeError('Invalid filter column index');
     seen.add(colId);
@@ -84,6 +120,10 @@ export function restoreFilterCriteria(
       if (flag !== undefined && typeof flag !== 'boolean')
         throw new TypeError('Invalid filter flag');
     if (filters !== undefined) checkFilterValues(filters);
+    if (customFilters !== undefined) {
+      if (filters !== undefined) throw new RangeError('Conflicting filter criteria');
+      column.customFilters = copyCustomFilters(customFilters);
+    }
   }
   criteria.set(sheet, input);
 }

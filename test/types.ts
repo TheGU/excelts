@@ -318,6 +318,12 @@ calculatedColumn.filters = { blank: false, values: ['R&D'] };
 calculatedColumn.filters.values.push('Sales');
 // @ts-expect-error The filter blank flag must be boolean.
 calculatedColumn.filters.blank = 1;
+const comparisonColumn: import('excelts').TableColumnProperties = {
+  name: 'Label',
+  customFilters: { rules: [{ value: 'P*' }, { operator: 'notEqual', value: 'Pen' }] },
+};
+// @ts-expect-error Operators use the OOXML literal names.
+comparisonColumn.customFilters?.rules.push({ operator: '!=', value: 'Paper' });
 const columnFormula: string | undefined = calculatedColumn.column.calculatedColumnFormula;
 void columnFormula;
 // @ts-expect-error array metadata must be boolean

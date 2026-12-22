@@ -1,5 +1,5 @@
 import type { Worksheet } from '../core/worksheet.js';
-import { filterRange, filterCriteria, type FilterColumn } from '../core/filter.js';
+import { filterRange, filterCriteria, filterOperator, type FilterColumn } from '../core/filter.js';
 import { invalid } from './reader/budget.js';
 import { child, type XmlNode } from './reader/node.js';
 import { decodeText, escapeAttribute } from './xml.js';
@@ -18,8 +18,28 @@ export function readFilterColumn(node: XmlNode, uri: string): FilterColumn {
   if (hiddenButton !== undefined) column.hiddenButton = flag(hiddenButton);
   if (showButton !== undefined) column.showButton = flag(showButton);
   if (!node.children.length) return column;
+  if (node.children.length !== 1) invalid('UNSUPPORTED');
+  const custom = child(node, 'customFilters');
+  if (custom) {
+    if (custom.text.trim() || !custom.children.length || custom.children.length > 2) invalid();
+    const rules = custom.children.map((item) => {
+      if (
+        item.name !== 'customFilter' ||
+        item.uri !== uri ||
+        item.children.length ||
+        item.text.trim()
+      )
+        invalid('UNSUPPORTED');
+      const { operator, val } = item.attrs;
+      const value = decodeText(val ?? invalid());
+      return operator === undefined ? { value } : { operator: filterOperator(operator), value };
+    });
+    column.customFilters = { rules };
+    if (custom.attrs.and !== undefined) column.customFilters.and = flag(custom.attrs.and);
+    return column;
+  }
   const filters = child(node, 'filters');
-  if (!filters || node.children.length !== 1 || filters.text.trim()) invalid('UNSUPPORTED');
+  if (!filters || filters.text.trim()) invalid('UNSUPPORTED');
   const values = filters.children.map((item) => {
     if (item.uri !== uri || item.name !== 'filter' || item.children.length || item.text.trim())
       invalid('UNSUPPORTED');
@@ -39,8 +59,18 @@ export function filterColumnXml({
   hiddenButton,
   showButton,
   filters,
+  customFilters,
 }: FilterColumn): string {
   const start = `<filterColumn colId="${colId}"${boolAttr('hiddenButton', hiddenButton)}${boolAttr('showButton', showButton)}`;
+  if (customFilters) {
+    const rules = customFilters.rules
+      .map(({ operator, value }) => {
+        const op = operator === undefined ? '' : ` operator="${operator}"`;
+        return `<customFilter${op} val="${escapeAttribute(value)}"/>`;
+      })
+      .join('');
+    return `${start}><customFilters${boolAttr('and', customFilters.and)}>${rules}</customFilters></filterColumn>`;
+  }
   if (!filters) return start + '/>';
   const values = filters.values
     .map((value) => `<filter val="${escapeAttribute(value)}"/>`)

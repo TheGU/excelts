@@ -508,6 +508,7 @@ const salesUnits=salesTable.getColumn(1);
 assert.equal(salesUnits.table,salesTable);
 assert.equal(salesUnits.column,salesTable.table.columns[1]);
 assert.equal(salesUnits.index,1);
+salesTable.getColumn(0).customFilters={rules:[{value:'P*'}]};
 salesUnits.filters={values:['5','42'],blank:false};
 salesUnits.calculatedColumnFormula='2+3';
 salesUnits.totalsRowFunction='sum';
@@ -643,6 +644,7 @@ assert.equal(reloaded.getWorksheet().conditionalFormattings[0].rules[0].iconSet,
 assert.deepEqual(reloaded.getWorksheet().conditionalFormattings[0].rules[0].icons[2],{iconSet:'5Boxes',iconId:4});
 assert.equal(reloaded.getWorksheet().conditionalFormattings[0].rules[1].gradient,false);
 assert.equal(reloaded.getWorksheet().conditionalFormattings[0].rules[1].negativeFillColor.argb,'FFFF0000');
+assert.deepEqual(reloaded.getWorksheet().getTable('Sales').getColumn(0).customFilters,{rules:[{value:'P*'}]});
 assert.deepEqual(reloaded.getWorksheet().getTable('Sales').getColumn(1).filters,{values:['5','42'],blank:false});
 assert.equal(reloaded.getWorksheet().getTable('Sales').getColumn(1).calculatedColumnFormula,'2+3');
 assert.equal(reloaded.getWorksheet().getTable('Sales').getColumn(1).name,'Units');
