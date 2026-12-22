@@ -850,6 +850,15 @@ streamSheet.committed = false;
 // @ts-expect-error The setting takes a boolean.
 streamSheet.useSharedStrings = 1;
 const fragmentStream: stream.xlsx.WorksheetStream = streamSheet.stream;
+fragmentStream.cork();
+const fragmentCorked: boolean = fragmentStream.corked;
+fragmentStream.uncork();
+fragmentStream.setEncoding('hex');
+const fragmentEncoding: string | null = fragmentStream.encoding;
+fragmentStream.setEncoding(null);
+void [fragmentCorked, fragmentEncoding];
+// @ts-expect-error Cork state is read-only.
+fragmentStream.corked = false;
 fragmentStream.once('finish', () => {}).on('zipped', () => {});
 const fragmentResult: Promise<boolean> = fragmentStream.write('<row r="2"/>');
 void fragmentResult;

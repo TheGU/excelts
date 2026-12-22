@@ -151,12 +151,32 @@ export class WorksheetStream extends StreamEvents<Events> {
   #pending: Fragments | undefined;
   #closed = false;
   #paused = true;
+  #corked = false;
+  #encoding: string | null = null;
   /** @internal */
   constructor(
     private readonly sheet: Worksheet,
     private readonly abort: (error: unknown) => void,
   ) {
     super();
+  }
+  // ExcelJS corking controls downstream delivery. Our worksheet spool
+  // already holds every row until the workbook assembles the ZIP.
+  get corked() {
+    return this.#corked;
+  }
+  cork() {
+    this.#corked = true;
+  }
+  uncork() {
+    this.#corked = false;
+  }
+  get encoding() {
+    return this.#encoding;
+  }
+  setEncoding(encoding: string | null) {
+    // The output label is independent of each fragment's input encoding.
+    this.#encoding = encoding;
   }
   get paused() {
     return this.#paused;

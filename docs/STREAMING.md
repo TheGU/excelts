@@ -111,6 +111,8 @@ The [input checks](../test/worksheet-encodings.test.mjs) reject odd hex lengths,
 
 A fragment may use the current writer’s [registered string and style IDs](../test/compare-worksheet-indexes.mjs). With styles enabled, obtain a cell or row style ID with `writer.styles.addStyleModel({ numFmt: '0.00' })`. For a shared string, pass the index from `writer.sharedStrings.add('Region')` in the value element of a cell with `t="s"`. The explicit index still works when the worksheet writes ordinary strings inline. Using an existing ID does not increment totalRefs. Finish registration before the row closes. An unknown ID aborts the export. Resolve shared strings from a different workbook to their values before copying them.
 
+The [worksheet stream control comparison](../test/compare-worksheet-controls.mjs) checks eight transfers after explicit sheet commit or workbook auto-commit. The initial `encoding` is null. Calling `setEncoding('hex')` records the output label. It leaves ordinary UTF-8 XML and explicit per-write input encodings unchanged. A single `uncork()` clears `corked` even after multiple `cork()` calls. A corked sheet can still accept rows and finish. ExcelTS already delays ZIP delivery until workbook commit and does not buffer extra XML when corked.
+
 The stream starts paused, as observed in ExcelJS 4.4.0. Pause state does not prevent writing. Calling end or committing the sheet emits zipped followed by finish once. These events mean the sheet is closed for editing. Await workbook commit for archive completion. ExcelTS keeps the raw spool private. Reading, piping, external string or style indices and arbitrary worksheet markup are unsupported.
 
 ## Declared and available methods

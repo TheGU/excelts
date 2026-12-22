@@ -252,3 +252,43 @@ test('trailing whitespace belongs to the XML budget and split inline text', asyn
   });
   await assert.rejects(large.commit(), { code: 'LIMIT' });
 });
+
+test('corking and encoding labels leave per-write decoding and worksheet completion intact', async () => {
+  const book = writer();
+  const sheet = book.addWorksheet('Rows');
+  const input = sheet.stream;
+  assert.equal(input.corked, false);
+  assert.equal(input.encoding, null);
+  input.cork();
+  input.cork();
+  input.uncork();
+  assert.equal(input.corked, false);
+  input.setEncoding('hex');
+  assert.equal(input.encoding, 'hex');
+  assert.equal(input.isPaused(), true);
+  input.cork();
+  sheet.addRow(['Start']).commit();
+  await input.write(row.slice(0, 9));
+  await input.write(Buffer.from(row.slice(9)).toString('base64'), 'base64');
+  await book.commit();
+  assert.equal(input.corked, true);
+  assert.equal(input.encoding, 'hex');
+  const copy = await new Workbook().xlsx.load(book.stream.read());
+  assert.equal(copy.getWorksheet().getCell('B2').value, '李 & Ada');
+});
+
+test('stream controls cannot reopen cancelled worksheets or retain incomplete rows', async () => {
+  const book = writer(),
+    sheet = book.addWorksheet('Rows');
+  const input = sheet.stream;
+  input.cork();
+  input.setEncoding('base64');
+  await input.write('<row r="2">');
+  book.abort();
+  input.uncork();
+  input.setEncoding(null);
+  assert.equal(input.encoding, null);
+  assert.equal(input.corked, false);
+  await assert.rejects(input.write('</row>'), /closed/);
+  await assert.rejects(book.commit(), { name: 'AbortError' });
+});

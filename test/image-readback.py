@@ -121,6 +121,9 @@ with TemporaryDirectory() as directory:
         writer.getImage(latest).base64='AQID';
         const output=writer.addWorksheet('Images');
         output.addRow(['Image']).commit();
+        output.stream.setEncoding('hex');
+        output.stream.cork();
+        await output.stream.write('<row r="2"><c r="A2"><v>12</v></c></row>');
         output.addImage(id,'C2:D3');
         output.getImages()[0].range.br.col=4.25;
         output.addBackgroundImage(id);
@@ -177,6 +180,7 @@ with TemporaryDirectory() as directory:
     assert anchors[1].ext.cx == 100 * 9525 and anchors[1].ext.cy == 25 * 9525
     book.close()
     book = load_workbook(streamed)
+    assert book.active["A2"].value == 12
     image, = book.active._images
     assert image._data() == png
     assert image.anchor._from.col == 2 and image.anchor._from.row == 1
