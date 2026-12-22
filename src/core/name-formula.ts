@@ -1,18 +1,75 @@
 import { checkRow, columnNumber } from './address.js';
 import { Range } from './range.js';
+import { tableName } from './table.js';
+
+// A selector contains one field, or a sequence of bracketed fields.
+// Commas and colons have meaning only between fields. Escaped brackets
+// belong to the column name and cannot end a field.
+function selectorEnd(text: string, start: number): number {
+  let index = start + 1;
+  const currentRow = text[index] === '@';
+  if (currentRow) index++;
+
+  let previousItem: string | undefined;
+  function field() {
+    const begin = index;
+    while (index < text.length) {
+      const ch = text[index++]!;
+      if (ch === "'") {
+        if (!/^[\[\]'#@]$/.test(text[index] ?? '')) return;
+        index++;
+      } else if (ch === '[' || ch === '@') return;
+      else if (ch === ']') {
+        const label = text.slice(begin, index - 1).trim();
+        if (!label) return;
+        if (label.startsWith('#')) {
+          const item = label.toLowerCase();
+          if (currentRow || !/^#(?:all|data|headers|totals|this row)$/.test(item)) return;
+          // Only adjacent header, data and total sections can be combined.
+          if (
+            previousItem &&
+            !(previousItem === '#headers' && item === '#data') &&
+            !(previousItem === '#data' && item === '#totals')
+          )
+            return;
+          previousItem = item;
+          return 'item';
+        }
+        return 'column';
+      }
+    }
+    return undefined;
+  }
+
+  if (text[index] !== '[') return field() ? index : -1;
+  let range = false;
+  while (text[index] === '[') {
+    index++;
+    const kind = field();
+    if (!kind || (range && kind !== 'column')) return -1;
+    while (text[index] === ' ') index++;
+    const separator = text[index++];
+    if (separator === ']') return index;
+    if (range || separator !== (kind === 'item' ? ',' : ':')) return -1;
+    range = separator === ':';
+    while (text[index] === ' ') index++;
+  }
+  return -1;
+}
 
 // Defined names have no type tag in XLSX. Recognize an expression only
-// after seeing an operation or call. A lone literal or reference must still
-// pass through the stricter constant or range reader.
+// after seeing an operation, call or explicit table reference. A lone literal
+// or cell reference must still pass through the constant or range reader.
 export function isNameFormula(text: string): boolean {
-  if (!text || text.length > 8192 || !/[()+*/^%&=<>-]/.test(text)) return false;
+  if (!text || text.length > 8192 || (!text.includes('[') && !/[()+*/^%&=<>-]/.test(text)))
+    return false;
   const string = /"(?:[^"]|"")*"/y;
   const number = /(?:\d+(?:\.\d*)?|\.\d+)(?:[Ee][+-]?\d+)?/y;
   const qualifier = /(?:'(?:[^'\[\]]|'')+'|[\p{L}\p{N}\p{M}_.\\]+)!/uy;
   const identifier = /[_\\\p{L}][_\\.\p{L}\p{N}\p{M}]*/uy;
   const axis = /(?:\$?[A-Za-z]{1,3}:\$?[A-Za-z]{1,3}|\$?[1-9]\d{0,6}:\$?[1-9]\d{0,6})/y;
   const reference =
-    /\$?[A-Za-z]{1,3}\$?[1-9]\d{0,6}(?::\$?[A-Za-z]{1,3}\$?[1-9]\d{0,6})?(?![\p{L}\p{N}\p{M}_.\\(])/uy;
+    /\$?[A-Za-z]{1,3}\$?[1-9]\d{0,6}(?::\$?[A-Za-z]{1,3}\$?[1-9]\d{0,6})?(?![\p{L}\p{N}\p{M}_.\\(\[])/uy;
   const operator = /<>|<=|>=|[+*/^&=<>-]/y;
   let index = 0;
   function take(pattern: RegExp) {
@@ -79,8 +136,18 @@ export function isNameFormula(text: string): boolean {
         }
       } else if (sheet) return false;
       else if (!take(number)) {
-        if (!take(identifier)) return false;
-        if (text[index] === '(') {
+        const name = take(identifier);
+        if (!name) return false;
+        if (text[index] === '[') {
+          try {
+            tableName(name);
+          } catch {
+            return false;
+          }
+          index = selectorEnd(text, index);
+          if (index < 0) return false;
+          expression = true;
+        } else if (text[index] === '(') {
           expression = true;
           index++;
           if (text[index] === ')') index++;

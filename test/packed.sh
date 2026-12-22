@@ -36,7 +36,8 @@ data.addRows([['Name','Cost'],['R&D',1],['HR',2]]);
 data.getRow(3).hidden=true;
 filtered.definedNames.model=[{name:'Rate',ranges:['Choices!$B$3'],hidden:false,comment:'Global & only'}];
 data.model={...data.model,definedNameFormulas:[{name:'Selection',formula:'IF(Enabled,"a,b","c")',hidden:true}],definedNameConstants:[{name:'Caption',value:'Jan, "sales"!',hidden:true}],localDefinedNames:[{name:'Rate',ranges:['Choices!$B$2'],hidden:true}],autoFilterCriteria:{ref:'A1:B3',sortState:{ref:'A1:B3',conditions:[{ref:'B2:B3',descending:true}]},columns:[{colId:0,filters:{blank:true,values:['R&D']}}]}};
-filtered.model={...filtered.model,definedNameFormulas:[{name:'Revenue',formula:'SUM(Choices!$B$2:$B$3)',comment:'Net & fees'}],definedNameConstants:[{name:'Amount',value:-125,comment:'Tax & fee'},{name:'Enabled',value:false}]};
+filtered.addWorksheet('Report').addTable({name:'Sales',ref:'A1',columns:[{name:'Team'},{name:'Net, USD'}],rows:[['A',2],['B',4]]});
+filtered.model={...filtered.model,definedNameFormulas:[{name:'Revenue',formula:'SUM(Choices!$B$2:$B$3)',comment:'Net & fees'},{name:'Rollup',formula:'SUM(Sales[[#Data],[Net, USD]])'}],definedNameConstants:[{name:'Amount',value:-125,comment:'Tax & fee'},{name:'Enabled',value:false}]};
 writeFileSync('filters.xlsx',await filtered.xlsx.writeBuffer());
 writeFileSync('phonetic.xlsx',await phoneticBytes(true));
 writeFileSync('locale.xlsx',await localeBytes(ExcelTS));
@@ -748,7 +749,7 @@ const filteredBook = await new Workbook().xlsx.load(readFileSync('filters.xlsx')
 const filteredSheet = filteredBook.getWorksheet();
 assert.equal(filteredSheet.autoFilter,'A1:B3');
 assert.equal(filteredSheet.getRow(3).hidden,true);
-assert.deepEqual(filteredBook.model.definedNameFormulas,[{name:'Revenue',formula:'SUM(Choices!$B$2:$B$3)',comment:'Net & fees'}]);
+assert.deepEqual(filteredBook.model.definedNameFormulas,[{name:'Revenue',formula:'SUM(Choices!$B$2:$B$3)',comment:'Net & fees'},{name:'Rollup',formula:'SUM(Sales[[#Data],[Net, USD]])'}]);
 assert.deepEqual(filteredSheet.model.definedNameFormulas,[{name:'Selection',formula:'IF(Enabled,"a,b","c")',hidden:true}]);
 assert.deepEqual(filteredBook.model.definedNameConstants,[{name:'Amount',value:-125,comment:'Tax & fee'},{name:'Enabled',value:false}]);
 assert.deepEqual(filteredSheet.model.definedNameConstants,[{name:'Caption',value:'Jan, "sales"!',hidden:true}]);

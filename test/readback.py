@@ -202,6 +202,7 @@ with TemporaryDirectory() as directory:
     table = Table(displayName="ArchiveList", ref="A1:B2")
     table.tableStyleInfo = TableStyleInfo(name="TableStyleLight2", showRowStripes=True)
     archive.add_table(table)
+    source.defined_names.add(DefinedName("ArchivedUnits", attr_text="SUM(ArchiveList[[#Data],[Units]])"))
     source.active["B2"].comment = Comment("From Python", "Sample Author")
     source.loaded_theme = theme_xml.replace("4F81BD", "EA0234").encode("utf-8")
     source.save(incoming)
@@ -1544,6 +1545,7 @@ with TemporaryDirectory() as directory:
     assert rules[6].formula == ['NOT(ISERROR(SEARCH("say ""yes"" & go",B2)))']
     assert rules[7].type == 'notContainsBlanks' and rules[7].formula == ['LEN(TRIM(B2))>0']
     assert rules[8].timePeriod == 'tomorrow' and rules[8].formula == ['B2>DATE(2024,1,1)']
+    assert roundtrip.defined_names["ArchivedUnits"].attr_text == "SUM(ArchiveList[[#Data],[Units]])"
     assert roundtrip["Archive"].tables["ArchiveList"].ref == "A1:B3"
     assert roundtrip["Archive"]["A3"].value == "Ink"
     totals = roundtrip["Grid"].tables["Totals"]

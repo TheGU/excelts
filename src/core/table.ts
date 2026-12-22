@@ -135,7 +135,8 @@ const functions = {
   var: 110,
   sum: 109,
 };
-function tableName(value: string): string {
+/** @internal */
+export function tableName(value: string): string {
   checkText(value);
   if (
     value.length > 255 ||

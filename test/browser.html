@@ -823,6 +823,8 @@
     )
       throw new Error('Workbook and worksheet constants');
     if (
+      filteredCopy.model.definedNameFormulas[1].formula !== 'SUM(Sales[[#Data],[Net, USD]])' ||
+      filteredCopy.getWorksheet('Report').getTable('Sales').getColumn(1).name !== 'Net, USD' ||
       filteredCopy.model.definedNameFormulas[0].formula !== 'SUM(Choices!$B$2:$B$3)' ||
       filteredSheet.model.definedNameFormulas[0].formula !== 'IF(Enabled,"a,b","c")'
     )
