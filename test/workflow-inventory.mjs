@@ -90,7 +90,11 @@ track(
   'metadata ' + workbookExamples,
   'Extra worksheet properties and streaming edits.',
 );
-track('Worksheet Metrics', 'metadata grid compare-merge-grid.mjs', 'Edits to merge geometry.');
+track(
+  'Worksheet Metrics',
+  'metadata grid compare-merge-grid.mjs compare-range-model.mjs',
+  'Edits to merge geometry.',
+);
 track(
   'Page Setup',
   'page-setup compare-page-examples.mjs',
@@ -237,7 +241,7 @@ track(
 );
 track(
   'File I/O|XLSX',
-  'load ignore-nodes compare-xlsx-examples.mjs',
+  'load ignore-nodes compare-xlsx-examples.mjs compare-adapter-owners.mjs',
   'Unknown OOXML part preservation and resource limits.',
 );
 track(
@@ -252,7 +256,7 @@ track(
 );
 track(
   'CSV',
-  'csv compare-csv-dates.mjs compare-csv-values.mjs',
+  'csv compare-csv-dates.mjs compare-csv-values.mjs compare-adapter-owners.mjs',
   'Header object behavior, strict column handling and additional date formats.',
 );
 track(

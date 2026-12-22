@@ -553,7 +553,9 @@ export class Worksheet {
       bottom = Math.max(bottom, range.bottom);
       right = Math.max(right, range.right);
     }
-    return bottom ? new Dimensions(top, left, bottom, right) : new Dimensions();
+    const dimensions = new Dimensions();
+    if (bottom) dimensions.expand(top, left, bottom, right);
+    return dimensions;
   }
 
   get hasMerges(): boolean {

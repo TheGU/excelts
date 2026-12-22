@@ -1,6 +1,12 @@
 import ExcelTS, { Workbook, type Worksheet, type CellValue, type Row } from 'excelts';
 
 const book: Workbook = new ExcelTS.Workbook();
+const xlsxOwner: Workbook = book.xlsx.workbook;
+const csvOwner: Workbook = book.csv.workbook;
+const csvPlaceholder: null = book.csv.worksheet;
+void [xlsxOwner, csvOwner, csvPlaceholder];
+// @ts-expect-error Adapter owners are fixed for the lifetime of a workbook.
+book.csv.workbook = book;
 const sheet: Worksheet = book.addWorksheet('Users');
 sheet.columns = [{ header: 'ID', key: 'id', width: 12 }];
 const row: Row = sheet.addRow({ id: 1 });
@@ -396,6 +402,11 @@ const transform: RowTransformFunction = (input, done: RowTransformCallback) =>
 void book.csv.writeBuffer({ formatterOptions: { quoteColumns: quoted, transform, headers: true } });
 void book.csv.writeBuffer({ formatterOptions: { transform: (row) => ({ id: row[0] }) } });
 const extent: import('excelts').Range = sheet.dimensions;
+extent.model = { top: 1, left: 2, bottom: 3, right: 4 };
+extent.model.sheetName = 'Data';
+extent.model.right = 5;
+const rightEdge: number = extent.model.right;
+void rightEdge;
 extent.decode("'July Data'!B2:C4");
 extent.decode([1, 2, 3, 4, 'Sales']);
 extent.decode('A1', 'C4', 'Sales');
@@ -573,6 +584,11 @@ const arrayData: ExcelBuffer = new ArrayBuffer(4);
 void book.xlsx.load(bufferData.slice(0, bufferData.byteLength));
 book.addImage({ extension: 'png', buffer: arrayData });
 const modelBox = new ModelContainer(book.model);
+const modelOwner: ModelContainer = modelBox.xlsx.workbook;
+void modelOwner;
+// @ts-expect-error A model container owns its own XLSX adapter.
+const wrongOwner: Workbook = modelBox.xlsx.workbook;
+void wrongOwner;
 const again: Promise<ModelContainer> = modelBox.xlsx.load(bufferData);
 void again;
 declare const xmlPart: AsyncIterable<Uint8Array>;

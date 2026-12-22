@@ -79,22 +79,76 @@ function decode(args: Input): { rect: Rectangle | undefined; name: string | unde
   throw new RangeError('Invalid range arguments');
 }
 
+interface Extent {
+  rect: Rectangle | undefined;
+  name: string | undefined;
+  named: boolean;
+  model?: Qualified;
+}
+
+function edit(state: Extent, key: keyof Location, value: number) {
+  const edges = { ...(state.rect ?? origin), [key]: value };
+  state.rect = new Rectangle(edges.top, edges.left, edges.bottom, edges.right);
+}
+
+function rename(state: Extent, value: string | undefined) {
+  const name = value === undefined ? undefined : checkedSheetName(value);
+  if (!state.named && state.model)
+    Object.defineProperty(state.model, 'sheetName', { enumerable: true, configurable: false });
+  state.named = true;
+  state.name = name;
+}
+
+// Allocate the live model only on request. A retained model follows edits to
+// its extent, but stays detached when decode or assignment replaces that extent.
+function view(state: Extent): Qualified {
+  const model: Qualified = { top: 0, left: 0, bottom: 0, right: 0 };
+  for (const key of ['top', 'left', 'bottom', 'right'] as const) {
+    Object.defineProperty(model, key, {
+      get: () => state.rect?.[key] ?? 0,
+      set: (value: number) => edit(state, key, value),
+      enumerable: true,
+      configurable: false,
+    });
+  }
+  Object.defineProperty(model, 'sheetName', {
+    get: () => state.name,
+    set: (value: string | undefined) => rename(state, value),
+    enumerable: state.named,
+    configurable: !state.named,
+  });
+  return model;
+}
+
 /** A detached, editable extent. Stored worksheet regions use immutable rectangles. */
 export class Range implements Location {
-  #rect: Rectangle | undefined;
-  #name: string | undefined;
+  #state: Extent;
   constructor(...args: Input) {
-    this.decode(...args);
+    this.#state = this.#decode(args);
   }
-  decode(...args: Input): void {
+  #decode(args: Input): Extent {
     if (args[0] instanceof Range && args.length === 1) {
-      this.#rect = args[0].#rect;
-      this.#name = args[0].#name;
-      return;
+      const { rect, name, named } = args[0].#state;
+      return { rect, name, named };
     }
     const { rect, name } = decode(args);
-    this.#rect = rect;
-    this.#name = name;
+    return { rect, name, named: rect !== undefined };
+  }
+  decode(...args: Input): void {
+    this.#state = this.#decode(args);
+  }
+  get model(): Qualified {
+    return (this.#state.model ??= view(this.#state));
+  }
+  set model(input: Qualified) {
+    const { top, left, bottom, right, sheetName } = input;
+    const empty = top === 0 && left === 0 && bottom === 0 && right === 0;
+    this.#state = {
+      rect: empty ? undefined : new Rectangle(top, left, bottom, right),
+      name: sheetName === undefined ? undefined : checkedSheetName(sheetName),
+      named:
+        sheetName !== undefined || Object.prototype.propertyIsEnumerable.call(input, 'sheetName'),
+    };
   }
   setTLBR(...args: [string, string, string?] | [number, number, number, number, string?]): void {
     this.decode(...args);
@@ -107,40 +161,40 @@ export class Range implements Location {
     }
   }
   get sheetName() {
-    return this.#name;
+    return this.#state.name;
   }
   set sheetName(name: string | undefined) {
-    this.#name = name === undefined ? undefined : checkedSheetName(name);
+    rename(this.#state, name);
   }
   get #extent() {
-    return this.#rect ?? origin;
+    return this.#state.rect ?? origin;
   }
   get top() {
     return this.#extent.top;
   }
   set top(value: number) {
-    this.#rect = new Rectangle(value, this.left, this.bottom, this.right);
+    edit(this.#state, 'top', value);
   }
   get bottom() {
     return this.#extent.bottom;
   }
   set bottom(value: number) {
-    this.#rect = new Rectangle(this.top, this.left, value, this.right);
+    edit(this.#state, 'bottom', value);
   }
   get left() {
     return this.#extent.left;
   }
   set left(value: number) {
-    this.#rect = new Rectangle(this.top, value, this.bottom, this.right);
+    edit(this.#state, 'left', value);
   }
   get right() {
     return this.#extent.right;
   }
   set right(value: number) {
-    this.#rect = new Rectangle(this.top, this.left, this.bottom, value);
+    edit(this.#state, 'right', value);
   }
   get #prefix() {
-    const name = this.#name;
+    const name = this.#state.name;
     if (!name) return '';
     return /^[A-Za-z0-9]+$/.test(name) ? name + '!' : "'" + name.replaceAll("'", "''") + "'!";
   }
@@ -177,7 +231,7 @@ export class Range implements Location {
 
   expand(top: number, left: number, bottom: number, right: number): void {
     const next = new Rectangle(top, left, bottom, right);
-    this.#rect = this.#rect
+    this.#state.rect = this.#state.rect
       ? new Rectangle(
           Math.min(top, this.top),
           Math.min(left, this.left),
@@ -195,7 +249,7 @@ export class Range implements Location {
     this.expand(row, col, row, col);
   }
   #matches(name: string | undefined) {
-    return !name || !this.#name || this.#name === name;
+    return !name || !this.#state.name || this.#state.name === name;
   }
   contains(address: string): boolean;
   contains(row: number, col: number): boolean;

@@ -64,6 +64,8 @@ When a change affects multiple modules or the public contract, add a short dated
 
 ## Editable dimensions and stored rectangles
 
+Each editable extent owns its current immutable rectangle and optional sheet name. Create the live model only on demand. Validated edits replace the rectangle within that extent. Decoding or assigning a model starts a new extent so retained views cannot edit the replacement. A worksheet computes a new extent from its grid on each access. A streaming reader expands a single extent as it parses rows.
+
 Worksheet dimensions count the blank followers of a merge even when the corresponding cells are unallocated. An unused master alone contributes no position. On export, the XML dimension includes the entire merged rectangle. A single-row or single-column range can therefore extend the XML dimension by one position at its start.
 
 2026-12-20. Merged row and column counts use the union of follower intervals along each axis. Two disjoint rectangles can cover the same rows or columns. Counting each range separately overstates the totals, while expanding a full-sheet merge would require billions of cells. The worksheet builds intervals on demand and counts allocated positions outside them. Row queries scan the ranges. Default traversal combines sorted allocated coordinates with disjoint follower spans. It yields one position at a time so callbacks can stop early. Column callbacks share the worksheet walk. The worksheet checks the total uncommitted follower count before calling user code, since nested cell callbacks could otherwise expand an entire worksheet from a single merge. Revisit indexing if measured query times warrant the invalidation cost.
@@ -85,6 +87,8 @@ Reuse ZIP directory policy, expanded-byte accounting, relationship resolution, t
 The workbook and worksheet readers retain their document base classes. Worksheet handles are frozen. Store each Node EventEmitter separately in a weak map and bind listeners and rejection hooks to the public handle. Node 22, 24 and 26 read the listener limit directly from `_maxListeners` in the static helper. A non-enumerable prototype getter forwards this read without exposing mutable state or adding a TypeScript API. Recheck the [event comparison](../test/compare-reader-events.mjs) on Node upgrades. Native EventEmitter prototype identity remains a compatibility gap.
 
 ## Compatibility adapters
+
+XLSX and CSV adapters expose their original owner through read-only, non-enumerable accessors. This avoids cycles when serializing a workbook. ModelContainer stays the owner across imports and exports even though each operation uses a temporary workbook.
 
 Keep binary input portable and use conditional platform modules to return exact-length Node Buffer views or browser bytes. Adapt the public promise at API boundaries so internal async functions and global Promise remain unchanged. ModelContainer translates between a model reference and short-lived workbook instances, keeping document validation and serialization in one place. Compare actual Node exports separately from the static declaration surface.
 

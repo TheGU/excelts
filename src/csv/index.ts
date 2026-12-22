@@ -24,7 +24,13 @@ export function csvAdapter(book: Workbook, attach: (sheet: Worksheet) => void): 
       await writeCsv(book.getWorksheet(options.sheetName ?? options.sheetId), options),
     );
   }
-  return {
+  const adapter: Csv = {
+    get workbook() {
+      return book;
+    },
+    get worksheet() {
+      return null;
+    },
     // Open inputs only after parser settings and the target sheet are validated.
     read: promised((source: AsyncIterable<string | Uint8Array>, options?: CsvReadOptions) =>
       read(() => source, options),
@@ -45,4 +51,5 @@ export function csvAdapter(book: Workbook, attach: (sheet: Worksheet) => void): 
       await writeBytes(stream, await writeBuffer(options));
     }),
   };
+  return Object.defineProperty(adapter, 'workbook', { enumerable: false, configurable: false });
 }

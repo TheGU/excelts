@@ -107,3 +107,29 @@ test('null row input clears keyed rows and returned arrays are editable copies',
   assert.deepEqual(sheet.addRow(null).values, []);
   assert.deepEqual(sheet.addRow(undefined).values, []);
 });
+
+test('adapter owner links stay bound to the original workbook without creating JSON cycles', async () => {
+  const book = report();
+  const { xlsx, csv } = book;
+  const container = new ModelContainer(book.model);
+  assert.equal(xlsx.workbook, book);
+  assert.equal(csv.workbook, book);
+  assert.equal(csv.worksheet, null);
+  assert.equal(container.xlsx.workbook, container);
+  for (const adapter of [csv, xlsx, container.xlsx]) {
+    assert.doesNotThrow(() => JSON.stringify(adapter));
+    assert.throws(() => {
+      adapter.workbook = new Workbook();
+    }, TypeError);
+  }
+  assert.throws(() => {
+    csv.worksheet = book.getWorksheet();
+  }, TypeError);
+  await csv.read(Readable.from(['a,1']), { sheetName: 'Imported' });
+  assert.equal(csv.worksheet, null);
+  await xlsx.load(await container.xlsx.writeBuffer());
+  assert.equal(book.xlsx, xlsx);
+  assert.equal(csv.workbook.getWorksheet().getCell('B1').value, 42);
+  await assert.rejects(container.xlsx.load(Uint8Array.of(0)));
+  assert.equal(container.xlsx.workbook, container);
+});

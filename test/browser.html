@@ -7,6 +7,8 @@
   const status = document.getElementById('result');
   try {
     const book = new ExcelTS.Workbook();
+    if (book.xlsx.workbook !== book || book.csv.workbook !== book || book.csv.worksheet !== null)
+      throw new Error('Adapter owner');
     book.views = [{ activeTab: 0 }];
     const xml =
       '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><t>李</t></si></sst>';
@@ -365,6 +367,8 @@
     extent.decode('B2:D4');
     extent.expandToAddress('E6');
     if (extent.range !== 'B2:E6') throw new Error('Range');
+    extent.model.top = 1;
+    if (extent.range !== 'B1:E6' || extent.model.right !== 5) throw new Error('Range model');
     const insertSheet = new ExcelTS.Workbook().addWorksheet('Legacy', 'FF112233');
     if (insertSheet.properties.tabColor.argb !== 'FF112233') throw new Error('Legacy tab color');
     insertSheet.addRow([1, , , 4]).font = { name: 'Original' };

@@ -52,6 +52,7 @@ export interface WorkbookProperties {
   date1904: boolean;
 }
 export interface Xlsx<Owner = Workbook> extends PartReaders, PartWriters {
+  readonly workbook: Owner;
   /** @deprecated Use read instead. */
   createInputStream(options?: XlsxReadOptions): never;
   load(input: Uint8Array | ArrayBuffer, options?: XlsxReadOptions): Promise<Owner>;
@@ -64,9 +65,13 @@ export interface Xlsx<Owner = Workbook> extends PartReaders, PartWriters {
 
 /** @internal */
 export function xlsxAdapter<T>(
-  methods: Omit<Xlsx<T>, 'createInputStream' | keyof PartReaders | keyof PartWriters>,
+  owner: T,
+  methods: Omit<Xlsx<T>, 'workbook' | 'createInputStream' | keyof PartReaders | keyof PartWriters>,
 ): Xlsx<T> {
-  return {
+  const adapter: Xlsx<T> = {
+    get workbook() {
+      return owner;
+    },
     ...partReaders,
     ...createPartWriters(() => new Workbook()),
     createInputStream() {
@@ -79,6 +84,8 @@ export function xlsxAdapter<T>(
     writeFile: promised(methods.writeFile),
     writeBuffer: promised(methods.writeBuffer),
   };
+  // Owner links must not turn JSON serialization into a circular traversal.
+  return Object.defineProperty(adapter, 'workbook', { enumerable: false, configurable: false });
 }
 
 export class Workbook {
@@ -270,7 +277,7 @@ export class Workbook {
 
   readonly csv: Csv = csvAdapter(this, (sheet) => this.#attach(sheet));
 
-  readonly xlsx: Xlsx = xlsxAdapter<Workbook>({
+  readonly xlsx: Xlsx = xlsxAdapter<Workbook>(this, {
     load: async (input, options) => {
       const budget = new Budget(options);
       budget.checkpoint();

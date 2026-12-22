@@ -72,3 +72,61 @@ test('range changes validate before updating the snapshot', () => {
   r.left = 2;
   assert.equal(r.range, 'Sales!B2:F6');
 });
+
+test('dimension model keeps zero bounds until expansion and remains live across edits', () => {
+  const sheet = new Workbook().addWorksheet();
+  const range = sheet.dimensions;
+  const model = range.model;
+  assert.deepEqual(model, { top: 0, left: 0, bottom: 0, right: 0 });
+  assert.equal(range.range, 'A1:A1');
+  range.expandToAddress('E8');
+  assert.equal(range.model, model);
+  assert.deepEqual(model, { top: 8, left: 5, bottom: 8, right: 5 });
+  model.top = 4;
+  model.left = 2;
+  model.sheetName = 'Report';
+  range.right = 6;
+  assert.equal(range.range, 'Report!B4:F8');
+  assert.equal(model.right, 6);
+  range.setTLBR(1, 1, 3, 3, 'New');
+  assert.notEqual(range.model, model);
+  assert.equal(model.sheetName, 'Report');
+  model.right = 8;
+  assert.equal(range.range, 'New!A1:C3');
+  assert.equal(sheet.dimensions.range, 'A1:A1');
+});
+
+test('dimension model replacement validates a complete snapshot and preserves the prior bounds on errors', () => {
+  const sheet = new Workbook().addWorksheet();
+  sheet.getCell('D3').value = 1;
+  const range = sheet.dimensions;
+  assert.deepEqual(range.model, { top: 3, left: 4, bottom: 3, right: 4 });
+  const next = { top: 4, left: 2, bottom: 7, right: 5, sheetName: 'Data' };
+  range.model = next;
+  next.left = 3;
+  assert.equal(range.range, 'Data!B4:E7');
+  for (const edit of [
+    () => {
+      range.model.top = 8;
+    },
+    () => {
+      range.model.right = 0;
+    },
+    () => {
+      range.model.sheetName = 'Bad/Sheet';
+    },
+    () => {
+      range.model = { ...next, bottom: 1 };
+    },
+    () => {
+      range.model = { ...next, top: 0 };
+    },
+  ]) {
+    assert.throws(edit, RangeError);
+    assert.equal(range.range, 'Data!B4:E7');
+  }
+  range.model = { top: 0, left: 0, bottom: 0, right: 0 };
+  range.expandToAddress('C3');
+  assert.equal(range.range, 'C3:C3');
+  assert.equal(sheet.dimensions.range, 'D3:D3');
+});
