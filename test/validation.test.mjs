@@ -45,7 +45,18 @@ test('range validation stays sparse and supports exceptions without overwriting 
   assert.equal(sheet.findRow(1000), undefined);
   const bytes = await book.xlsx.writeBuffer();
   const copy = (await new Workbook().xlsx.load(bytes, { limits: { maxCells: 1 } })).getWorksheet();
-  assert.equal(copy.rowCount, 0);
+  // Accessing B3 and B4 created blank handles. Their rows survive the
+  // first save, but the range itself never allocates cells or fills gaps.
+  assert.equal(copy.rowCount, 4);
+  assert.equal(copy.actualRowCount, 0);
+  assert.deepEqual(
+    copy.allocatedRows().map((row) => [row.number, row.cellCount]),
+    [
+      [3, 0],
+      [4, 0],
+    ],
+  );
+  assert.equal(copy.findRow(1000), undefined);
   assert.deepEqual(copy.getCell('A3').dataValidation, list);
   assert.equal(copy.getCell('B3').dataValidation.type, 'custom');
   assert.equal(copy.getCell('B4').dataValidation, undefined);

@@ -304,6 +304,12 @@ with TemporaryDirectory() as directory:
             for (const height of [11,22,33,44]) heights.addRow([height]).height=height;
             heights.insertRows(2, [['first'], ['second']]);
             heights.spliceRows(4,2,['replacement']);
+            const cleared=windows.addWorksheet('Column blanks');
+            const amounts=cleared.getColumn(1);
+            amounts.values=['remove','keep','old'];
+            cleared.getCell('A1').font={bold:true};
+            cleared.getCell('A1').note='retained';
+            amounts.values=[undefined,,'new',undefined];
             const spliced=windows.addWorksheet('Spliced');
             spliced.addRows([[1],[2],[3],[4],[5],[6],[7]]);
             spliced.spliceRows(4,3);
@@ -798,6 +804,10 @@ with TemporaryDirectory() as directory:
             assert sheet.cell(row + 2, 1).value == row
     assert [cell.value for cell in windows["Spliced"][3]] == [1, 2, 5, "new value 1", "new value 2"]
     assert windows["Spliced"]["A5"].value == 7
+    cleared = windows['Column blanks']
+    assert cleared['A1'].value is None and cleared['A1'].font.bold
+    assert cleared['A1'].comment.text == 'retained'
+    assert (cleared['A2'].value, cleared['A3'].value) == ('keep', 'new')
     heights = windows['Heights']
     assert [heights.row_dimensions[r].height for r in range(1,6)] == [11,22,33,22,44]
     assert [cell.value for cell in heights['A']] == [11,'first','second','replacement',44]

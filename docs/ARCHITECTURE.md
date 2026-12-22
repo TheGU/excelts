@@ -50,6 +50,8 @@ Each rich text cell stores a validated record. A weak map associates that record
 
 A rich note retains the caller's object. Sharing it between cells also shares text runs, fonts, margins and protection. Assignment validates the initial content. Model capture, grid movement and serialization validate the current state. Capture each setting once and use the same validated snapshot for the comment and VML drawing. This keeps late mutations out of committed streaming rows. XLSX import and model restoration create independent editable objects because files and models do not preserve the original sharing relationships.
 
+Column value assignment validates present array entries first. Sparse iteration leaves holes untouched and normalizes an explicit undefined to a stored blank. The document writer emits a row element for an allocated blank cell without emitting a cell element. An empty row alone has no effect on subsequent export. Streaming output can omit the blank row at commit. This keeps gaps sparse and preserves the observed first-read row count.
+
 The XLSX writer builds fresh font, fill, format and shared-string tables per export. Canonically ordered XML records serve as deduplication keys. The codec traverses allocated entries so styled blanks and custom row heights survive even though public iteration normally skips empty data.
 
 Use UTC milliseconds for dates. ExcelJS 4.4.0 encodes February 28, 1900 as serial 60. Excel reserves that number for a fictitious leap day. The writer maps real dates to serial 59 or 61 at the boundary and lets callers supply 60 explicitly as a number.

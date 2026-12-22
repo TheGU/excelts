@@ -1716,3 +1716,27 @@ test('the streaming writer snapshots reused heights on inserted and displaced ro
   assert.equal(copy.getRow(1).height, 24);
   assert.equal(copy.getRow(2).height, 30);
 });
+
+test('column values distinguish a clear from a hole before and after a row commit', async () => {
+  const writer = Writer({ useStyles: true });
+  const sheet = writer.addWorksheet('Data');
+  const col = sheet.getColumn(2);
+  col.values = ['first', 'old', 'keep', 'last'];
+  sheet.getCell('B2').font = { bold: true };
+  sheet.getRow(1).commit();
+  assert.throws(() => {
+    col.values = [undefined, 'bad'];
+  }, /commit/i);
+  assert.equal(sheet.getCell('B2').value, 'old');
+  const sparse = [];
+  sparse[2] = undefined;
+  sparse[4] = 'changed';
+  col.values = sparse;
+  await writer.commit();
+  const copy = (await new Workbook().xlsx.load(writer.stream.read())).getWorksheet();
+  assert.equal(copy.getCell('B1').value, 'first');
+  assert.equal(copy.getCell('B2').value, null);
+  assert.equal(copy.getCell('B2').font.bold, true);
+  assert.equal(copy.getCell('B3').value, 'keep');
+  assert.equal(copy.getCell('B4').value, 'changed');
+});

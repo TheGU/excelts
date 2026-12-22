@@ -307,6 +307,10 @@ assert.deepEqual(inheritedCopy.definedNames.getRanges('Selected').ranges,['Keyed
 assert.equal(inheritedCopy.getWorksheet('Keyed').findCell(1,3).font.italic,true);
 assert.equal(inheritedCopy.getWorksheet('Keyed').getCell('A1').value,'final');
 const colsBook=new Workbook();
+const clearColumn=new Workbook().addWorksheet('Clear column').getColumn(1);
+clearColumn.values=['remove','keep','old'];
+clearColumn.values=[undefined,,'new'];
+assert.deepEqual(clearColumn.values,[,,'keep','new']);
 const columns=colsBook.addWorksheet('Columns');
 columns.getColumn(5).outlineLevel=1;
 columns.getColumn(7).values=[,,2,3,,5,,7,,,,11];

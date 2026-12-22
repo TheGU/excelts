@@ -36,6 +36,7 @@ dobColumn.eachCell({ includeEmpty: true }, (cell: Excel.Cell, rowNumber: number)
 });
 
 worksheet.getColumn(6).values = [1, 2, 3, 4, 5];
+worksheet.getColumn(6).values = [undefined, , 30, null];
 const sparseValues: (number | undefined)[] = [];
 sparseValues[2] = 2;
 sparseValues[3] = 3;

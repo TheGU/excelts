@@ -315,3 +315,68 @@ test('a deleted key with a pending value cannot partially replace an existing ro
   }, RangeError);
   assert.deepEqual(row.values.slice(1), ['a', 'b']);
 });
+
+test('explicit undefined clears a column value while gaps leave existing cells alone', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Input');
+  const column = sheet.getColumn(1);
+  column.values = ['old', 'keep', 'change'];
+  const first = sheet.getCell('A1');
+  first.font = { bold: true };
+  first.note = 'Keep note';
+  column.values = [undefined, , 'new', undefined];
+  assert.equal(sheet.findCell(1, 1), first);
+  assert.equal(first.value, null);
+  assert.equal(first.font.bold, true);
+  assert.equal(first.note, 'Keep note');
+  assert.equal(sheet.rowCount, 4);
+  assert.equal(sheet.findCell(4, 1).value, null);
+  assert.deepEqual(column.values, [, , 'keep', 'new']);
+  const copy = (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
+  assert.equal(copy.getCell('A1').value, null);
+  assert.equal(copy.getCell('A1').font.bold, true);
+  assert.equal(copy.getCell('A1').note, 'Keep note');
+  assert.deepEqual(copy.getColumn(1).values, [, , 'keep', 'new']);
+});
+
+test('one-based column clears use the merged master and validate later values before editing', () => {
+  const sheet = new Workbook().addWorksheet('Data');
+  const col = sheet.getColumn('C');
+  sheet.getCell('B2').value = 'Title';
+  sheet.mergeCells('B2:C3');
+  const sparse = [];
+  sparse[3] = undefined;
+  sparse[8] = Infinity;
+  assert.throws(() => {
+    col.values = sparse;
+  }, TypeError);
+  assert.equal(sheet.getCell('B2').value, 'Title');
+  assert.equal(sheet.findRow(3), undefined);
+  sparse[8] = 'last';
+  col.values = sparse;
+  assert.equal(sheet.getCell('B2').value, null);
+  assert.equal(sheet.getCell('C3').master.address, 'B2');
+  assert.equal(sheet.findRow(1), undefined);
+  assert.equal(sheet.findRow(7), undefined);
+  assert.equal(sheet.getCell('C8').value, 'last');
+});
+
+test('document export retains rows containing blank cell handles for exactly one transfer', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Data');
+  sheet.getRow(1);
+  sheet.getCell('A2');
+  sheet.getCell('B3').value = undefined;
+  sheet.getCell('C4').value = null;
+  sheet.getCell('D6').value = 'old';
+  sheet.getCell('D6').value = null;
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  const loaded = copy.getWorksheet();
+  assert.equal(loaded.rowCount, 6);
+  assert.equal(loaded.actualRowCount, 0);
+  assert.equal(loaded.findRow(1), undefined);
+  assert.equal(loaded.findRow(5), undefined);
+  for (const row of [2, 3, 4, 6]) assert.equal(loaded.findRow(row).cellCount, 0);
+  const second = await new Workbook().xlsx.load(await copy.xlsx.writeBuffer());
+  assert.equal(second.getWorksheet().rowCount, 0);
+});

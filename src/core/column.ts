@@ -190,11 +190,11 @@ export class Column extends Axis {
   set values(values: readonly (CellValue | undefined)[]) {
     const offset = Object.hasOwn(values, 0) ? 1 : 0;
     if (values.length > MAX_ROWS + 1 - offset) throw new RangeError('Too many rows');
-    const pending = values.map((value) =>
-      value === undefined ? undefined : assignCellValue(value),
-    );
+    // map and forEach skip holes. An explicit undefined is a write that
+    // clears the value. Validate the entire batch before allocating cells.
+    const pending = values.map(assignCellValue);
     pending.forEach((value, i) => {
-      if (value !== undefined) this.worksheet.getCell(i + offset, this.number).value = value;
+      this.worksheet.getCell(i + offset, this.number).value = value;
     });
   }
 }

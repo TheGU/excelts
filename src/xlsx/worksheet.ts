@@ -152,9 +152,10 @@ export function rowXml(
   row: Row,
   context: ExportContext,
   groups: ReturnType<typeof formulaGroups>,
+  preserveBlankCells = false,
 ): string {
-  const cells = row
-    .allocatedCells()
+  const allocated = row.allocatedCells();
+  const cells = allocated
     .map((cell) => {
       if (cell.master === cell) return cellXml(cell, context, groups);
       const index = context.styles.indexOf(cell.styleSnapshot, false);
@@ -164,7 +165,10 @@ export function rowXml(
   const height = row.height === undefined ? '' : ` ht="${row.height}" customHeight="1"`;
   const style = context.styles.indexOf(row.styleSnapshot, false);
   const attrs = height + axisAttrs(row) + (style ? ` s="${style}" customFormat="1"` : '');
-  return cells || attrs ? `<row r="${row.number}"${attrs}>${cells}</row>` : '';
+  if (cells || attrs) return `<row r="${row.number}"${attrs}>${cells}</row>`;
+  // Document output retains the row of a blank handle without writing
+  // a cell. A bare row handle alone does not survive a second export.
+  return preserveBlankCells && allocated.length ? `<row r="${row.number}"/>` : '';
 }
 
 export function captureSheetSettings(
@@ -222,24 +226,12 @@ export function worksheetEnd(
 
 export function worksheetXml(sheet: Worksheet, context: ExportContext): string {
   const groups = formulaGroups(sheet);
-  // ExcelJS document output derives merges from follower cells. A one-cell
-  // merge keeps its row, but only the streaming writer emits its merge tag.
-  const singleRows = new Set<number>();
-  const merges = sheet.mergedRanges.filter((range) => {
-    if (range.count > 1) return true;
-    singleRows.add(range.top);
-    return false;
-  });
+  // Only the streaming writer emits a merge tag for a one-cell merge.
+  const merges = sheet.mergedRanges.filter((range) => range.count > 1);
   const captured = captureSheetSettings(sheet, context);
   return [
     worksheetStart(sheet, context, captured.fitToPage),
-    ...sheet
-      .allocatedRows()
-      .map(
-        (row) =>
-          rowXml(row, context, groups) ||
-          (singleRows.has(row.number) ? `<row r="${row.number}"/>` : ''),
-      ),
+    ...sheet.allocatedRows().map((row) => rowXml(row, context, groups, true)),
     worksheetEnd(sheet, context, captured, merges),
   ].join('');
 }

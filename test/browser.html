@@ -422,6 +422,15 @@
       insertSheet.getCell('D4').value !== 'Title'
     )
       throw new Error('Merge after column insertion');
+    const clearColumn = insertSheet.getColumn(7);
+    clearColumn.values = ['remove', 'keep', 'old'];
+    clearColumn.values = [undefined, , 'new'];
+    if (
+      insertSheet.getCell('G1').value !== null ||
+      insertSheet.getCell('G2').value !== 'keep' ||
+      insertSheet.getCell('G3').value !== 'new'
+    )
+      throw new Error('Explicit blank column values');
     const cellsBook = new ExcelTS.Workbook();
     const editable = cellsBook.addWorksheet('Cell styles');
     editable.mergeCells('A4:B5');
