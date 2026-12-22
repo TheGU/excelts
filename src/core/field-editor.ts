@@ -9,14 +9,18 @@ import {
 } from './style.js';
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
-// Accept read-only arrays of gradient stops while exposing editable entries.
-type Live<T> = T extends readonly (infer Entry)[]
-  ? readonly Live<Entry>[]
+// Public style records expose live nested colors and gradient stop arrays.
+// Setters continue to accept the read-only input shapes from style.ts.
+export type Editable<T, ReadonlyArrays extends boolean = false> = T extends readonly (infer Entry)[]
+  ? ReadonlyArrays extends true
+    ? readonly Editable<Entry>[]
+    : Editable<Entry>[]
   : T extends object
-    ? { -readonly [K in keyof T]: Live<T[K]> }
+    ? { -readonly [K in keyof T]: Editable<T[K], ReadonlyArrays> }
     : T;
-export type EditableFont = Live<Font>;
-export type EditableStyle = Live<CellStyle>;
+export type StyleInput = Editable<CellStyle, true>;
+export type EditableFont = Editable<Font>;
+export type EditableStyle = Editable<CellStyle>;
 
 // Direct property writes need no accessor object. Only create the public view
 // when someone requests it, and keep its enumerable fields in sync thereafter.
@@ -78,8 +82,8 @@ export class StyleEditor extends FieldEditor<CellStyle> {
     editor.#assigned = input;
     return editor;
   }
-  override get view(): Mutable<CellStyle> {
-    return this.#assigned ?? super.view;
+  override get view(): EditableStyle {
+    return (this.#assigned ?? super.view) as EditableStyle;
   }
   constructor(
     style: CellStyle,

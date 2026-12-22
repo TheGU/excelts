@@ -32,7 +32,12 @@ with TemporaryDirectory() as directory:
             import { Workbook } from 'excelts';
             const book = new Workbook();
             await book.xlsx.readFile(process.argv[1]);
-            book.getWorksheet(1).getCell('C1').value = 'edited';
+            const sheet = book.getWorksheet(1);
+            sheet.getCell('C1').value = 'edited';
+            const fill = sheet.getCell('A1').fill;
+            fill.stops.splice(1, 0, {position: 0.5, color: {argb:'FF223344'}});
+            fill.stops[1].position = 0.75;
+            fill.stops[1].color.argb = 'FF778899';
             await book.xlsx.writeFile(process.argv[2]);
             """,
             str(source_path), str(result_path),
@@ -49,8 +54,12 @@ with TemporaryDirectory() as directory:
         assert fill.type == "path"
         actual.append((fill.left, fill.right, fill.top, fill.bottom))
         assert actual[-1] == edges, f"{cell.coordinate}: expected {edges}, got {actual[-1]}"
-        assert [stop.position for stop in fill.stop] == [0, 1]
-        assert [stop.color.rgb for stop in fill.stop] == ["FF112233", "FFABCDEF"]
+        positions, colors = [0, 1], ["FF112233", "FFABCDEF"]
+        if cell.coordinate == "A1":
+            positions.insert(1, 0.75)
+            colors.insert(1, "FF778899")
+        assert [stop.position for stop in fill.stop] == positions
+        assert [stop.color.rgb for stop in fill.stop] == colors
     assert sheet["A1"].style_id != sheet["B1"].style_id
     assert sheet["C1"].value == "edited"
     result.close()

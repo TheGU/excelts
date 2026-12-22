@@ -124,6 +124,74 @@ worksheet.getCell('A1').style.border!.diagonal!.style = 'thin';
 const gradient = worksheet.getCell('A4').fill;
 if (gradient?.type === 'gradient') gradient.stops[0]!.color.argb = 'FF112233';
 
+// Named style records remain writable after construction.
+const alignment: Partial<Excel.Alignment> = {};
+alignment.horizontal = 'center';
+const color: Partial<Excel.Color> = {};
+color.argb = 'FF112233';
+const border: Excel.Border = { style: 'thin', color: { argb: 'FF112233' } };
+border.style = 'double';
+border.color!.argb = 'FF223344';
+const diagonal: Excel.BorderDiagonal = {
+  style: 'dotted',
+  color: { argb: 'FF112233' },
+  up: true,
+  down: false,
+};
+diagonal.down = true;
+const borders: Excel.Borders = {
+  top: { style: 'thin' },
+  left: { style: 'thin' },
+  bottom: { style: 'thin' },
+  right: { style: 'thin' },
+  diagonal: { up: true, down: false },
+};
+borders.top!.style = 'double';
+const editableProtection: Excel.Protection = { locked: true, hidden: false };
+editableProtection.locked = false;
+const pattern: Excel.FillPattern = {
+  type: 'pattern',
+  pattern: 'solid',
+  fgColor: { argb: 'FF112233' },
+};
+pattern.fgColor!.argb = 'FF223344';
+const angle: Excel.FillGradientAngle = {
+  type: 'gradient',
+  gradient: 'angle',
+  degree: 0,
+  stops: [
+    { position: 0, color: { argb: 'FF112233' } },
+    { position: 1, color: { argb: 'FF556677' } },
+  ],
+};
+angle.degree = 90;
+angle.stops.splice(1, 0, { position: 0.5, color: { argb: 'FF223344' } });
+const path: Excel.FillGradientPath = {
+  type: 'gradient',
+  gradient: 'path',
+  center: { left: 0.5, top: 0.5 },
+  stops: [
+    { position: 0, color: { argb: 'FF112233' } },
+    { position: 1, color: { argb: 'FF556677' } },
+  ],
+};
+path.center.left = 0.25;
+path.stops[0]!.position = 0.25;
+const stop: Excel.GradientStop = { position: 0.5, color: { argb: 'FF112233' } };
+stop.color.argb = 'FF223344';
+stop.position = 0.75;
+const fill: Excel.Fill = angle;
+if (fill.type === 'gradient' && fill.gradient === 'angle') {
+  fill.degree = 180;
+  fill.stops.splice(2, 0, { position: 0.75, color: { argb: 'FF334455' } });
+}
+const editableFillCell = worksheet.getCell('D1');
+editableFillCell.fill = angle;
+const editableFill = editableFillCell.fill;
+if (editableFill?.type === 'gradient' && editableFill.gradient === 'angle') {
+  editableFill.stops.splice(1, 0, { position: 0.25, color: { argb: 'FF445566' } });
+}
+
 const editedRun: Excel.RichText = {
   text: 'First',
   font: { bold: true, color: { argb: 'FF112233' } },

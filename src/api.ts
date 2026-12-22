@@ -1,3 +1,6 @@
+import type * as StyleRecord from './core/style.js';
+import type { Editable } from './core/field-editor.js';
+
 export * as config from './config.js';
 export { ModelContainer } from './model-container.js';
 /** Binary input accepted by XLSX and embedded images in Node and browsers. */
@@ -13,23 +16,20 @@ export * from './core/enums.js';
 export { PaperSize } from './core/page-setup.js';
 export type { PageSetup, Margins, RowBreak } from './core/page-setup.js';
 
-export type {
-  CellStyle,
-  Color,
-  Fill,
-  Alignment,
-  Border,
-  BorderDiagonal,
-  Borders,
-  BorderStyle,
-  Protection,
-  FillGradientAngle,
-  FillGradientPath,
-  FillPattern,
-  FillPatterns,
-  GradientStop,
-} from './core/style.js';
+export type { CellStyle, BorderStyle, FillPatterns } from './core/style.js';
 export type { EditableFont as Font, EditableStyle as Style } from './core/field-editor.js';
+export type Color = Editable<StyleRecord.Color>;
+export type Alignment = Editable<StyleRecord.Alignment>;
+export type Protection = Editable<StyleRecord.Protection>;
+export type Border = Editable<StyleRecord.Border>;
+export type BorderDiagonal = Editable<StyleRecord.BorderDiagonal>;
+export type Borders = Editable<StyleRecord.Borders>;
+export type GradientStop = Editable<StyleRecord.GradientStop>;
+export type FillPattern = Editable<StyleRecord.FillPattern>;
+export type FillGradientAngle = Editable<StyleRecord.FillGradientAngle>;
+export type FillGradientPath = Editable<StyleRecord.FillGradientPath>;
+export type Fill = Editable<StyleRecord.Fill>;
+
 export type { Location } from './core/range.js';
 export type { Range } from './core/dimensions.js';
 export type {

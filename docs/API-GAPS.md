@@ -134,16 +134,16 @@ The [image anchor comparison](../test/compare-anchor-edits.mjs) checks coordinat
 
 ## Additional record assignments
 
-Checked 320 scalar reads and 319 writable fields on 74 additional types. ExcelTS rejected 138 reads and 86 writes that compile against ExcelJS. Of those writes, 85 target read-only properties. Other write failures include their TypeScript diagnostic code.
+Checked 320 scalar reads and 319 writable fields on 74 additional types. ExcelTS rejected 138 reads and 62 writes that compile against ExcelJS. Of those writes, 61 target read-only properties. Other write failures include their TypeScript diagnostic code.
 
 These probes cover configuration records, public models and other declarations outside the 17 runtime owners above. They include fields declared in the ExcelJS entry file, including inherited ExcelJS fields, and skip incidental members of built-in types. Each read assigns the property to its ExcelJS scalar type. Each write assigns the complete ExcelJS scalar type to the property. Related types can expose the same field. Counts describe compiler checks and do not establish runtime behavior or the number of missing features.
 
 - `AboveAverageRuleType` · 3 reads, 3 writes. Read gaps affect `aboveAverage`, `priority`. Write gaps affect `aboveAverage`, `priority`, `type`.
 - `AddWorksheetOptions` · 1 read, 1 write. Read gaps affect `state`.
 - `Address` · 5 reads, 5 writes. Read gaps affect `col`, `row`.
-- `Alignment` · 7 reads, 7 writes. Read gaps affect `horizontal`, `indent`, `readingOrder`, `shrinkToFit`, `textRotation`, `vertical`, `wrapText`. Write gaps affect `horizontal`, `indent`, `readingOrder`, `shrinkToFit`, `textRotation`, `vertical`, `wrapText`.
-- `Border` · 1 read, 1 write. Read gaps affect `style`. Write gaps affect `style`.
-- `BorderDiagonal` · 3 reads, 3 writes. Read gaps affect `down`, `style`, `up`. Write gaps affect `down`, `style`, `up`.
+- `Alignment` · 7 reads, 7 writes. Read gaps affect `horizontal`, `indent`, `readingOrder`, `shrinkToFit`, `textRotation`, `vertical`, `wrapText`.
+- `Border` · 1 read, 1 write. Read gaps affect `style`.
+- `BorderDiagonal` · 3 reads, 3 writes. Read gaps affect `down`, `style`, `up`.
 - `CalculationProperties` · 1 read, 1 write. All passed.
 - `CellErrorValue` · 1 read, 1 write. Write gaps affect `error`.
 - `CellFormulaValue` · 2 reads, 2 writes. Write gaps affect `date1904`, `formula`.
@@ -151,7 +151,7 @@ These probes cover configuration records, public models and other declarations o
 - `CellIsRuleType` · 3 reads, 3 writes. Read gaps affect `operator`, `priority`. Write gaps affect `operator`, `priority`, `type`.
 - `CellModel` · 5 reads, 5 writes. Read gaps affect `master`.
 - `CellSharedFormulaValue` · 3 reads, 2 writes. Write gaps affect `date1904`, `sharedFormula`.
-- `Color` · 2 reads, 2 writes. Read gaps affect `argb`, `theme`. Write gaps affect `argb`, `theme`.
+- `Color` · 2 reads, 2 writes. Read gaps affect `argb`, `theme`.
 - `ColorScaleRuleType` · 2 reads, 2 writes. Read gaps affect `priority`. Write gaps affect `priority`, `type`.
 - `Comment` · 1 read, 1 write. All passed.
 - `CommentMargins` · 1 read, 1 write. All passed.
@@ -169,12 +169,12 @@ These probes cover configuration records, public models and other declarations o
 - `ExpressionRuleType` · 2 reads, 2 writes. Read gaps affect `priority`. Write gaps affect `priority`, `type`.
 - `FastCsvFormatterOptionsArgs` · 8 reads, 8 writes. Read gaps affect `alwaysWriteHeaders`, `delimiter`, `escape`, `includeEndRowDelimiter`, `objectMode`, `quote`, `rowDelimiter`, `writeBOM`.
 - `FastCsvParserOptionsArgs` · 16 reads, 16 writes. Read gaps affect `comment`, `delimiter`, `discardUnmappedColumns`, `encoding`, `escape`, `ignoreEmpty`, `ltrim`, `maxRows`, `objectMode`, `quote`, `renameHeaders`, `rtrim`, `skipLines`, `skipRows`, `strictColumnHandling`, `trim`.
-- `Fill` · 1 read, 1 write. Write gaps affect `type`.
-- `FillGradientAngle` · 3 reads, 3 writes. Write gaps affect `degree`, `gradient`, `type`.
-- `FillGradientPath` · 2 reads, 2 writes. Write gaps affect `gradient`, `type`.
-- `FillPattern` · 2 reads, 2 writes. Write gaps affect `pattern`, `type`.
+- `Fill` · 1 read, 1 write. All passed.
+- `FillGradientAngle` · 3 reads, 3 writes. All passed.
+- `FillGradientPath` · 2 reads, 2 writes. All passed.
+- `FillPattern` · 2 reads, 2 writes. All passed.
 - `Font` · 11 reads, 11 writes. Read gaps affect `bold`, `charset`, `family`, `italic`, `name`, `outline`, `scheme`, `size`, `strike`, `underline`, `vertAlign`.
-- `GradientStop` · 1 read, 1 write. Write gaps affect `position`.
+- `GradientStop` · 1 read, 1 write. All passed.
 - `HeaderFooter` · 8 reads, 8 writes. Read gaps affect `differentFirst`, `differentOddEven`, `evenFooter`, `evenHeader`, `firstFooter`, `firstHeader`, `oddFooter`, `oddHeader`.
 - `IconSetRuleType` · 6 reads, 6 writes. Read gaps affect `priority`. Write gaps affect `custom`, `iconSet`, `priority`, `reverse`, `showValue`, `type`.
 - `Image` · 3 reads, 3 writes. Write gaps affect `base64`, `extension`, `filename`.
@@ -184,7 +184,7 @@ These probes cover configuration records, public models and other declarations o
 - `Margins` · 6 reads, 6 writes. All passed.
 - `Media` · 3 reads, 3 writes. Write gaps affect `extension`, `name`, `type`.
 - `PageSetup` · 20 reads, 20 writes. Read gaps affect `firstPageNumber`, `printArea`, `printTitlesColumn`, `printTitlesRow`.
-- `Protection` · 2 reads, 2 writes. Read gaps affect `hidden`, `locked`. Write gaps affect `hidden`, `locked`.
+- `Protection` · 2 reads, 2 writes. Read gaps affect `hidden`, `locked`.
 - `RichText` · 1 read, 1 write. All passed.
 - `RowBreak` · 4 reads, 4 writes. All passed.
 - `RowModel` · 7 reads, 7 writes. Read gaps affect `height`.

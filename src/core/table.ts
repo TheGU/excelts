@@ -5,7 +5,7 @@ import type { Worksheet } from './worksheet.js';
 import { columnLabel, parseAddress } from './address.js';
 
 import type { CellValue, FormulaResult, StoredCellValue } from './value.js';
-import type { EditableStyle } from './field-editor.js';
+import type { EditableStyle, StyleInput } from './field-editor.js';
 
 type DarkNumber = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
 type LightNumber = DarkNumber | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21;
@@ -35,7 +35,7 @@ export interface TableStyleProperties {
 // Draft fields carry only column data. Handles reference a field without
 // making the table owner part of the serializable model.
 class TableField {
-  constructor(input: TableColumnProperties) {
+  constructor(input: ColumnInput) {
     this.name = input.name;
     for (const key of Object.keys(this) as (keyof TableField)[])
       if (Object.hasOwn(input, key)) Reflect.set(this, key, input[key]);
@@ -59,6 +59,8 @@ class TableField {
   style?: EditableStyle;
 }
 export type TableColumnProperties = TableField;
+// Options and committed metadata can carry read-only arrays. Handles expose live fields.
+type ColumnInput = Omit<TableField, 'style'> & { style?: StyleInput };
 export interface TableColumn extends TableColumnProperties {
   readonly table: Table;
   readonly column: TableColumnProperties;
@@ -88,7 +90,7 @@ export interface TableProperties {
   headerRow?: boolean;
   totalsRow?: boolean;
   style?: TableStyleProperties;
-  columns: readonly TableColumnProperties[];
+  columns: readonly ColumnInput[];
   rows: readonly (readonly CellValue[])[];
 }
 export interface TableMetadata {
@@ -98,7 +100,7 @@ export interface TableMetadata {
   headerRow: boolean;
   totalsRow: boolean;
   style: TableStyleProperties;
-  columns: readonly TableColumnProperties[];
+  columns: readonly ColumnInput[];
 }
 
 const functions = {
@@ -435,11 +437,7 @@ export class Table {
     position(index, count, this.rows.length);
     this.rows.splice(index, count);
   }
-  addColumn(
-    column: TableColumnProperties,
-    values: readonly CellValue[],
-    index = this.columns.length,
-  ): void {
+  addColumn(column: ColumnInput, values: readonly CellValue[], index = this.columns.length): void {
     position(index, 0, this.columns.length);
     const data = checkedRow(values, this.rows.length);
     this.columns.splice(index, 0, new TableField(column));
@@ -483,7 +481,7 @@ export class Table {
     const keys = new Set<string>();
     const patches: Layout['patches'] = [];
     const columns = Array.from(this.columns, (c, i) => {
-      const column = checkedColumn(c, i, name);
+      const column: ColumnInput = checkedColumn(c, i, name);
       const style = c.style;
       const patch = style && new StylePatch(style);
       patches.push(patch);

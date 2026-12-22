@@ -4,6 +4,7 @@ import {
   type StyleValidation,
   type EditableFont,
   type EditableStyle,
+  type StyleInput,
 } from './field-editor.js';
 import {
   copyStyle,
@@ -75,7 +76,8 @@ export abstract class Axis {
     if (this.#style instanceof StyleEditor) this.#style.set(key, value);
     else this.#style = withStyleField(this.#style, key, value);
     this.visitExisting((cell) => {
-      const fields: EditableStyle = cell;
+      // Assign through the cell setters, which accept read-only input arrays.
+      const fields: StyleInput = cell;
       fields[key] = value;
     });
   }

@@ -125,8 +125,44 @@ async function exerciseStreaming(Writer, Readers) {
       );
   }
 }
+async function editGradient(Writer, Readers) {
+  const book = new Writer.Workbook();
+  const cell = book.addWorksheet('Gradient').getCell('A1');
+  cell.value = 'Stops';
+  const stops = [
+    { position: 0, color: { argb: 'FF112233' } },
+    { position: 1, color: { argb: 'FF445566' } },
+  ];
+  cell.fill = { type: 'gradient', gradient: 'angle', degree: 90, stops };
+  assert.equal(cell.fill.stops, stops);
+  cell.fill.stops.splice(1, 0, { position: 0.5, color: { argb: 'FF556677' } });
+  stops[1].color.argb = 'FF123456';
+  cell.fill.degree = 135;
+  const bytes = await book.xlsx.writeBuffer();
+  for (const Reader of Readers) {
+    const copy = await new Reader.Workbook().xlsx.load(bytes);
+    const fill = copy.getWorksheet('Gradient').getCell('A1').fill;
+    assert.deepEqual(fill, { type: 'gradient', gradient: 'angle', degree: 135, stops });
+    const inserted = { position: 0.75, color: { argb: 'FF998877' } };
+    fill.stops.splice(2, 0, inserted);
+    const next = await copy.xlsx.writeBuffer();
+    for (const SecondReader of Readers) {
+      const saved = await new SecondReader.Workbook().xlsx.load(next);
+      assert.deepEqual(saved.getWorksheet('Gradient').getCell('A1').fill.stops, [
+        stops[0],
+        stops[1],
+        inserted,
+        stops[2],
+      ]);
+    }
+  }
+}
+
 for (const Writer of libraries) {
+  await editGradient(Writer, libraries);
   await exercise(Writer, libraries);
   await exerciseStreaming(Writer, libraries);
 }
-console.log(`Verified live style mutation and ${libraries.length ** 2 * 2} workbook transfers`);
+console.log(
+  `Verified live styles with ${libraries.length ** 2 * 3} transfers. Gradient second saves passed in all ${libraries.length ** 3} cases.`,
+);

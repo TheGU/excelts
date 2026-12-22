@@ -262,6 +262,23 @@ const pathFill: import('excelts').FillGradientPath = {
   stops,
 };
 sheet.getCell('A4').fill = pathFill;
+const immutableStops: readonly import('excelts').GradientStop[] = stops;
+const gradientInput = { ...pathFill, stops: immutableStops };
+sheet.getCell('A4').fill = gradientInput;
+sheet.getRow(4).style = { fill: gradientInput };
+sheet.getColumn(4).fill = gradientInput;
+const inputColumns: import('excelts').TableProperties['columns'] = [
+  { name: 'Units', style: { fill: gradientInput } },
+];
+const decoratedTable = sheet.addTable({
+  name: 'Decorated',
+  ref: 'H20',
+  columns: inputColumns,
+  rows: [[1]],
+});
+const tableFill = decoratedTable.getColumn(0).style?.fill;
+if (tableFill?.type === 'gradient')
+  tableFill.stops.splice(1, 0, { position: 0.5, color: { theme: 3 } });
 const presentation: import('excelts').Style = {
   border: borders,
   fill: { type: 'gradient', gradient: 'angle', degree: 90, stops },

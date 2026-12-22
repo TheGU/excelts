@@ -159,3 +159,7 @@ One dictionary with a null prototype stores worksheet tables under their origina
 A document worksheet keeps the supplied array so changes to display settings and panes remain visible through shared handles. [View normalization](../src/core/views.ts) validates a single reading of each record and computes missing frozen origins only for output. Model capture validates a detached copy and preserves the distinction between an omitted origin and an explicit scroll position. A restored sheet can therefore recalculate the default when its split changes.
 
 The [streaming worksheet](../src/stream/worksheet-stream.ts) keeps the validated opening snapshot separately. The spool assembles its header later, but ExcelJS fixes view settings when the worksheet is created. The streaming getter exposes the original array and shadows the document setter. This keeps later edits out of the file even before the first row commit.
+
+## Named style declarations · 2026-12-22
+
+Use the same mapped type for the [public style names](../src/api.ts) and [live style fields](../src/core/field-editor.ts). This lets named gradients, stop arrays, nested colors and cell getters support the edits already accepted by the runtime. Keep validation and internal records in style.ts immutable. Input positions accept read-only arrays, including table column options and cell or axis setters. As elsewhere in the style API, a supplied object retains its identity, including any restrictions imposed by the caller.
