@@ -465,3 +465,95 @@ test('matrix grid edits reject invalid rows, lengths and detached sheets before 
   }, RangeError);
   assert.deepEqual(book.definedNames.model, before);
 });
+
+test('named matrix registries expose live sparse grids without allocating worksheet cells', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Data');
+  const notes = book.addWorksheet('Notes');
+  const names = book.definedNames;
+  const registry = names.matrixMap;
+  assert.deepEqual(Object.keys(registry), []);
+  const matrix = names.getMatrix('Area');
+  const sheets = matrix.sheets;
+  assert.equal(registry.Area, matrix);
+  assert.deepEqual(Object.keys(sheets), []);
+  names.add('Data!A1:B1048576', 'Area');
+  names.add('Data!C3', 'Extra');
+  assert.deepEqual(Object.keys(registry), ['Area', 'Extra']);
+  assert.deepEqual(Object.keys(sheets), ['Data']);
+  const grid = sheets.Data;
+  assert.equal(grid, matrix.findSheet('Data!A1'));
+  assert.equal(grid[1048576][2].address, 'B1048576');
+  delete grid[1048576][2];
+  assert.equal(matrix.findCell('Data!B1048576'), undefined);
+  assert.equal(registry.Extra.sheets.Data[3][3].address, 'C3');
+  names.remove('Data!C3', 'Extra');
+  assert.deepEqual(Object.keys(registry.Extra.sheets), ['Data']);
+  assert.equal(registry.Extra.sheets.Data[3]?.[3], undefined);
+  const empty = matrix.findSheet('Notes!A1', true);
+  assert.equal(sheets.Notes, empty);
+  assert.equal(sheet.rowCount, 0);
+  assert.equal(notes.rowCount, 0);
+  const loaded = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.equal(loaded.definedNames.matrixMap.Area.sheets.Data[1048576][1].address, 'A1048576');
+  assert.equal(loaded.getWorksheet('Data').rowCount, 0);
+});
+
+test('matrix registries track worksheet identity, validation and model replacement', () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Data');
+  const names = book.definedNames;
+  names.add('Data!C3', 'Selected');
+  const registry = names.matrixMap;
+  const sheets = registry.Selected.sheets;
+  const old = sheets.Data;
+  sheet.name = 'Renamed';
+  assert.equal(sheets.Data, undefined);
+  assert.equal(sheets.Renamed, old);
+  assert.equal(old[3][3].sheetName, 'Renamed');
+  assert.throws(() => {
+    names.model = [{ name: 'broken name', ranges: ['Renamed!D4'] }];
+  }, RangeError);
+  assert.equal(sheets.Renamed, old);
+  names.model = [
+    { name: 'Selected', ranges: ['Renamed!$B$2'] },
+    { name: 'More', ranges: ['Renamed!$F$7'] },
+  ];
+  assert.equal(old[2][2].address, 'B2');
+  assert.equal(names.matrixMap.More.sheets.Renamed[7][6].address, 'F7');
+  book.removeWorksheet(sheet.id);
+  assert.equal(sheets.Renamed, undefined);
+  const replacement = book.addWorksheet('Renamed');
+  names.add('Renamed!D4', 'Selected');
+  assert.notEqual(names.matrixMap.Selected.sheets.Renamed, old);
+  assert.equal(old[2], undefined);
+  assert.equal(replacement.rowCount, 0);
+});
+
+test('matrix registry lookup treats inherited property names as ordinary keys and rejects replacement', () => {
+  const book = new Workbook();
+  book.addWorksheet('__proto__');
+  const registry = book.definedNames.matrixMap;
+  assert.equal(registry.constructor, undefined);
+  for (const name of ['constructor', '__proto__', 'toString']) {
+    book.definedNames.add('__proto__!D1', name);
+    const matrix = registry[name];
+    assert.equal(matrix.sheets.__proto__[1][4].address, 'D1');
+    assert.throws(() => {
+      matrix.sheets.__proto__ = [];
+    }, TypeError);
+    assert.throws(() => {
+      delete registry[name];
+    }, TypeError);
+    assert.throws(() => {
+      Object.setPrototypeOf(matrix.sheets, {});
+    }, TypeError);
+    assert.throws(() => {
+      Object.defineProperty(registry, name, { value: 1 });
+    }, TypeError);
+    assert.throws(() => {
+      Object.preventExtensions(registry);
+    }, TypeError);
+  }
+  assert.deepEqual(Object.keys(registry), ['constructor', '__proto__', 'toString']);
+});

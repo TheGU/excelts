@@ -1,4 +1,5 @@
 import { checkName } from './defined-name.js';
+import { registryView } from './matrix-view.js';
 import { CellMatrix } from './cell-matrix.js';
 import { checkSplice, spliceRange } from './splice.js';
 import { columnLabel, checkRow } from './address.js';
@@ -50,6 +51,25 @@ function join(a: Range, b: Range): Range | undefined {
 
 export class DefinedNames {
   #entries = new Map<string, Entry[]>();
+  // A matrix and its sheet grids survive removal of the last point, but
+  // empty grids do not create defined-name records in the exported model.
+  #members = new Map<string, Set<Worksheet>>();
+  #registry: Readonly<Record<string, CellMatrix>> | undefined;
+  get matrixMap(): Readonly<Record<string, CellMatrix>> {
+    return (this.#registry ??= registryView(
+      () => this.#members.keys(),
+      (name) => this.#members.has(name),
+      (name) => (this.#members.has(name) ? this.getMatrix(name) : undefined),
+    ));
+  }
+  #register(name: string, sheet?: Worksheet) {
+    let members = this.#members.get(name);
+    if (!members) {
+      members = new Set();
+      this.#members.set(name, members);
+    }
+    if (sheet) members.add(sheet);
+  }
   constructor(private readonly sheets: ReadonlyMap<number, Worksheet>) {}
 
   #resolve(input: Input): Entry {
@@ -112,6 +132,7 @@ export class DefinedNames {
       entries.push({ sheet, range: next });
     }
     this.#entries.set(name, entries);
+    this.#register(name, sheet);
   }
   /** @internal Reject ambiguous overlapping definitions before editing. */
   importRange(address: string, name: string): void {
@@ -122,6 +143,7 @@ export class DefinedNames {
       throw new RangeError('Overlapping name ranges');
     entries.push(item);
     this.#entries.set(name, entries);
+    this.#register(name, item.sheet);
   }
   remove(input: Input, name: string): void {
     this.removeEx(input, name);
@@ -129,7 +151,11 @@ export class DefinedNames {
   removeEx(input: Input, name: string): void {
     const { sheet, range } = this.#resolve(input);
     const entries = this.#entries.get(name);
-    if (!entries) return;
+    if (!entries) {
+      checkName(name);
+      this.#register(name);
+      return;
+    }
     const next = entries.flatMap((e) =>
       e.sheet === sheet ? subtract(e.range, range).map((part) => ({ sheet, range: part })) : [e],
     );
@@ -209,6 +235,7 @@ export class DefinedNames {
   }
   /** @internal */
   removeSheet(sheet: Worksheet): void {
+    for (const members of this.#members.values()) members.delete(sheet);
     for (const [name, entries] of this.#entries) {
       const next = entries.filter((e) => e.sheet !== sheet);
       if (next.length) this.#entries.set(name, next);
@@ -228,6 +255,7 @@ export class DefinedNames {
   readonly #matrices = new Map<string, CellMatrix>();
   getMatrix(name: string): CellMatrix {
     checkName(name);
+    this.#register(name);
     let matrix = this.#matrices.get(name);
     if (!matrix) {
       matrix = new CellMatrix(
@@ -235,6 +263,8 @@ export class DefinedNames {
         name,
         (input) => this.#resolve(input),
         () => this.#entries.get(name) ?? [],
+        () => this.#members.get(name),
+        (sheet) => this.#register(name, sheet),
       );
       this.#matrices.set(name, matrix);
     }
@@ -262,5 +292,6 @@ export class DefinedNames {
     const next = new DefinedNames(this.sheets);
     for (const { name, ranges } of model) for (const address of ranges) next.addEx(address, name);
     this.#entries = next.#entries;
+    this.#members = next.#members;
   }
 }

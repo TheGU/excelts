@@ -354,6 +354,8 @@
     const area = copy.definedNames.getMatrix('Report');
     const namedPoint = { sheetName: loaded.name, row: 2, col: 1 };
     const namedGrid = area.findSheet(namedPoint, true);
+    if (copy.definedNames.matrixMap.Report !== area || area.sheets[loaded.name] !== namedGrid)
+      throw new Error('Named matrix registries');
     const namedRow = area.findSheetRow(namedGrid, namedPoint, true);
     area.getCellAt(loaded.name, 2, 1);
     if (namedRow[1].address !== 'A2') throw new Error('Named address insertion');

@@ -163,7 +163,7 @@ track(
 );
 track(
   'Defined Names',
-  'compare-validation-examples.mjs consumers/validation.mts compare-matrix-views.mjs compare-matrix-grid.mjs',
+  'compare-validation-examples.mjs consumers/validation.mts compare-matrix-views.mjs compare-matrix-grid.mjs compare-matrix-registries.mjs',
   'Sheet-local and formula names, general array mutations on views.',
 );
 track(

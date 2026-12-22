@@ -206,7 +206,8 @@ with TemporaryDirectory() as directory:
             named.removeName('thing1');
             const gridName = windows.definedNames.getMatrix('Selection');
             const point = {sheetName:'Rules',row:4,col:3};
-            const view = gridName.findSheet(point,true);
+            gridName.findSheet(point,true);
+            const view = windows.definedNames.matrixMap.Selection.sheets.Rules;
             const memberRow = gridName.findSheetRow(view,point,true);
             gridName.findRowCell(memberRow,point,true);
             memberRow[4] = {sheetName:'Rules',row:4,col:4,address:'D4',$col$row:'$D$4'};

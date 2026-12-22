@@ -1,5 +1,5 @@
 import { checkColumn, checkRow, columnLabel, MAX_COLUMNS, MAX_ROWS } from './address.js';
-import { matrixView } from './matrix-view.js';
+import { matrixView, registryView } from './matrix-view.js';
 import type { DefinedNames, NamedAddress } from './defined-names.js';
 import type { Range, Location } from './range.js';
 import type { Worksheet } from './worksheet.js';
@@ -68,8 +68,25 @@ export class CellMatrix {
     private readonly name: string,
     private readonly resolve: (input: Input) => Entry,
     private readonly entries: () => readonly Entry[],
+    private readonly members: () => ReadonlySet<Worksheet> | undefined,
+    private readonly register: (sheet: Worksheet) => void,
   ) {}
 
+  #sheetViews: Readonly<Record<string, MatrixSheet>> | undefined;
+  get sheets(): Readonly<Record<string, MatrixSheet>> {
+    return (this.#sheetViews ??= registryView(
+      () => Array.from(this.members() ?? [], (sheet) => sheet.name),
+      (name) => this.#member(name) !== undefined,
+      (name) => {
+        const sheet = this.#member(name);
+        return sheet && this.#grid(sheet);
+      },
+    ));
+  }
+  #member(name: string) {
+    for (const sheet of this.members() ?? []) if (sheet.name === name) return sheet;
+    return undefined;
+  }
   /** @internal */
   ranges(): string[] {
     return this.owner.getRanges(this.name).ranges;
@@ -267,9 +284,13 @@ export class CellMatrix {
   }
   findSheet(input: Input, create = false): MatrixSheet | undefined {
     const { sheet } = this.#single(input);
+    if (create) this.register(sheet);
+    else if (!this.members()?.has(sheet)) return undefined;
+    return this.#grid(sheet);
+  }
+  #grid(sheet: Worksheet): MatrixSheet {
     const existing = this.#grids.get(sheet);
     if (existing) return existing.grid;
-    if (!create && !this.#extent(sheet)) return undefined;
     // An indexed walk of a whole column must not retain a million row arrays.
     const rows = new Map<number, MatrixRow>();
     const grid = matrixView<MatrixRow>(

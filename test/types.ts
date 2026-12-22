@@ -429,6 +429,13 @@ extent.decode(extent);
 // @ts-expect-error A single numeric coordinate is incomplete.
 extent.decode(1);
 const matrix: import('excelts').CellMatrix = book.definedNames.getMatrix('Items');
+const namedMatrix: ExcelTS.CellMatrix | undefined = book.definedNames.matrixMap.Items;
+const namedMember: ExcelTS.MatrixAddress | undefined = namedMatrix?.sheets.Users?.[1]?.[2];
+void namedMember;
+// @ts-expect-error Matrix registrations belong to DefinedNames.
+book.definedNames.matrixMap.Items = matrix;
+// @ts-expect-error Edit cells through the sparse grid instead of replacing its registration.
+matrix.sheets.Users = [];
 const targetCell = matrix.getCellAt('Users', 1, 2);
 matrix.removeCellEx(targetCell);
 matrix.findCellEx({ sheetName: 'Users', row: 1, col: 3 }, true);

@@ -48,7 +48,7 @@ These are single Linux x86_64 samples with Node 24.22.3 on 2026-12-18. Skips and
 
 ## Whole-grid named range
 
-Run `npm run build` and then `node --max-old-space-size=96 benchmark/matrix.mjs`. This [scale check](../benchmark/matrix.mjs) names the entire grid, enumerates the last row, deletes E1048576 and truncates that row after column AO. A second whole-grid name tests deleting row 2, truncating after row 4 and replacing row 3 with A3. The XLSX round trip must preserve three rectangles per name and allocate no worksheet rows. The 96 MiB limit applies to V8 old space. It does not cap total process memory. Never use CellMatrix.map to enumerate this entire name because it visits every coordinate.
+Run `npm run build` and then `node --max-old-space-size=64 benchmark/matrix.mjs`. This [scale check](../benchmark/matrix.mjs) names the entire grid, enumerates the last row, deletes E1048576 and truncates that row after column AO. A second whole-grid name tests deleting row 2, truncating after row 4 and replacing row 3 with A3. The XLSX round trip must preserve three rectangles per name and allocate no worksheet rows. A separate workbook enumerates 10,000 registered whole-column names and looks up the final row of 100 sampled grids. Both workloads passed on Node 22, 24 and 26 with a 64 MiB V8 old-space limit. This does not cap total process memory. Never use CellMatrix.map to enumerate this entire name because it visits every coordinate.
 
 ## Table commit checks
 

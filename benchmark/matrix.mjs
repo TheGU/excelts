@@ -37,3 +37,20 @@ assert.equal(result.findCell('Data!AO1048576').address, 'AO1048576');
 assert.equal(result.findCell('Data!XFD1048575').address, 'XFD1048575');
 assert.equal(copy.definedNames.getRanges('FullGrid').ranges.length, 3);
 console.log(process.version, 'verified full-grid edits and reload in', bytes.length, 'XLSX bytes');
+
+// Enumerate registrations without walking the millions of covered positions.
+const registryBook = new Workbook();
+const data = registryBook.addWorksheet('Data');
+const { definedNames } = registryBook;
+const registry = definedNames.matrixMap;
+for (let i = 0; i < 10000; i++) definedNames.add('Data!A1:A1048576', 'Area_' + i);
+const keys = Object.keys(registry);
+assert.equal(keys.length, 10000);
+for (let i = 0; i < keys.length; i += 100) {
+  const matrix = registry[keys[i]];
+  assert.deepEqual(Object.keys(matrix.sheets), ['Data']);
+  const grid = matrix.sheets.Data;
+  assert.equal(grid[1048576][1].address, 'A1048576');
+}
+assert.equal(data.rowCount, 0);
+console.log(process.version, 'verified 100 last-row lookups across', keys.length, 'named columns');

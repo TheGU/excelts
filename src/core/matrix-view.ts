@@ -79,3 +79,26 @@ export function matrixView<T>(
   };
   return new Proxy<(T | undefined)[]>([], handler);
 }
+
+// Expose dictionary lookups without materializing every matrix or grid during
+// enumeration. The owner controls membership, including names like __proto__.
+export function registryView<T>(
+  keys: () => Iterable<string>,
+  has: (key: string) => boolean,
+  lookup: (key: string) => T | undefined,
+): Readonly<Record<string, T>> {
+  return new Proxy(Object.create(null), {
+    get: (_, key) => (typeof key === 'string' ? lookup(key) : undefined),
+    has: (_, key) => typeof key === 'string' && has(key),
+    ownKeys: () => Array.from(keys()),
+    getOwnPropertyDescriptor(_, key) {
+      if (typeof key !== 'string' || !has(key)) return undefined;
+      return { enumerable: true, configurable: true, get: () => lookup(key) };
+    },
+    set: () => false,
+    defineProperty: () => false,
+    deleteProperty: () => false,
+    preventExtensions: () => false,
+    setPrototypeOf: () => false,
+  });
+}
