@@ -1,8 +1,9 @@
+import { Range } from '../core/range.js';
 import type { Row } from '../core/row.js';
 import { protectionXml } from './protection.js';
 import { conditionalXml } from './conditional-formatting.js';
 import { colorXml } from './color.js';
-import { formulaGroups, formulaXml } from './formulas.js';
+import { recordFormulaGroup, formulaXml, type FormulaGroup } from './formulas.js';
 import { validationsXml } from './validation.js';
 import { pageSetup } from '../core/page-setup.js';
 import { pageXml, breaksXml } from './page-setup.js';
@@ -34,7 +35,7 @@ export interface ExportContext {
 function cellXml(
   { address, valueSnapshot: value, styleSnapshot: style, note }: Cell,
   context: ExportContext,
-  groups: ReturnType<typeof formulaGroups>,
+  groups: ReadonlyMap<string, FormulaGroup>,
 ): string {
   const { strings, styles, date1904, links, relationships } = context;
   let formula = '';
@@ -96,10 +97,52 @@ function axisAttrs(axis: Axis & { readonly collapsed: boolean }): string {
   );
 }
 
+// A direct link need not describe a rectangular merge. Count the allocated
+// followers rather than enumerating the area between distant endpoints.
+function documentGroups(sheet: Worksheet, rows: readonly Row[]) {
+  const groups = new Map<string, FormulaGroup>();
+  const links = new Map<Cell, { bottom: number; right: number; count: number } | null>();
+  for (const row of rows) {
+    for (const cell of row.allocatedCells()) {
+      const master = cell.master;
+      if (master === cell) {
+        recordFormulaGroup(cell, groups);
+        continue;
+      }
+      if (!cell.directMerge) continue;
+      // A follower above or left of the master disqualifies the whole group.
+      if (cell.row < master.row || cell.col < master.col) {
+        links.set(master, null);
+        continue;
+      }
+      let group = links.get(master);
+      if (group === null) continue;
+      if (!group) {
+        group = { bottom: master.row, right: master.col, count: 1 };
+        links.set(master, group);
+      }
+      group.count++;
+      group.bottom = Math.max(group.bottom, cell.row);
+      group.right = Math.max(group.right, cell.col);
+    }
+  }
+  const merges = [...sheet.mergedRanges];
+  if (!links.size) return { groups, merges };
+  const tables = sheet.getTables().map((table) => table.range);
+  for (const [master, group] of links) {
+    if (!group) continue;
+    const range = new Range(master.row, master.col, group.bottom, group.right);
+    // Each address belongs to one cell. Equal counts prove full coverage.
+    if (range.count === group.count && !tables.some((table) => table.intersects(range)))
+      merges.push(range);
+  }
+  return { groups, merges };
+}
+
 // Worksheet XML covers the whole merge even when its master is blank.
-function storedDimension(sheet: Worksheet): string {
+function storedDimension(sheet: Worksheet, merges: readonly Range[]): string {
   const extent = sheet.dimensions;
-  for (const { top, left, bottom, right } of sheet.mergedRanges) {
+  for (const { top, left, bottom, right } of merges) {
     if (top === bottom || left === right) extent.expand(top, left, bottom, right);
   }
   return extent.range;
@@ -109,7 +152,7 @@ export function worksheetStart(
   sheet: Worksheet,
   context: ExportContext,
   { fitToPage, filterMode }: ReturnType<typeof captureSheetSettings>,
-  staged?: { dimension: string; columnsXml: string },
+  layout: { dimension: string; columnsXml?: string },
 ): string {
   const xml = [declaration, `<worksheet xmlns="${spreadsheet}" xmlns:r="${officeRels}">`];
   const props = sheet.propertiesForExport;
@@ -126,13 +169,13 @@ export function worksheetStart(
     if (fitToPage) xml.push('<pageSetUpPr fitToPage="1"/>');
     xml.push('</sheetPr>');
   }
-  xml.push(`<dimension ref="${staged?.dimension ?? storedDimension(sheet)}"/>`);
+  xml.push(`<dimension ref="${layout.dimension}"/>`);
   xml.push(sheetViewsXml(sheet.viewsForExport, props.showGridLines));
   const widthAttr = defaultColWidth === undefined ? '' : ` defaultColWidth="${defaultColWidth}"`;
   xml.push(
     `<sheetFormatPr defaultRowHeight="${props.defaultRowHeight}"${widthAttr} outlineLevelCol="${props.outlineLevelCol}" outlineLevelRow="${props.outlineLevelRow}" xmlns:x14ac="http://schemas.microsoft.com/office/spreadsheetml/2009/9/ac" x14ac:dyDescent="${props.dyDescent}"/>`,
   );
-  xml.push(staged?.columnsXml ?? columnsXml(sheet, context.styles, defaultColWidth), '<sheetData>');
+  xml.push(layout.columnsXml ?? columnsXml(sheet, context.styles, defaultColWidth), '<sheetData>');
   return xml.join('');
 }
 
@@ -161,7 +204,7 @@ export function columnsXml(
 export function rowXml(
   row: Row,
   context: ExportContext,
-  groups: ReturnType<typeof formulaGroups>,
+  groups: ReadonlyMap<string, FormulaGroup>,
   preserveBlankCells = false,
 ): string {
   const allocated = row.allocatedCells();
@@ -233,13 +276,18 @@ export function worksheetEnd(
 }
 
 export function worksheetXml(sheet: Worksheet, context: ExportContext): string {
-  const groups = formulaGroups(sheet);
-  // Only the streaming writer emits a merge tag for a one-cell merge.
-  const merges = sheet.mergedRanges.filter((range) => range.count > 1);
+  const rows = sheet.allocatedRows();
+  const { groups, merges } = documentGroups(sheet, rows);
   const captured = captureSheetSettings(sheet, context);
   return [
-    worksheetStart(sheet, context, captured),
-    ...sheet.allocatedRows().map((row) => rowXml(row, context, groups, true)),
-    worksheetEnd(sheet, context, captured, merges),
+    worksheetStart(sheet, context, captured, { dimension: storedDimension(sheet, merges) }),
+    ...rows.map((row) => rowXml(row, context, groups, true)),
+    // Only the streaming writer emits a merge tag for a one-cell merge.
+    worksheetEnd(
+      sheet,
+      context,
+      captured,
+      merges.filter((range) => range.count > 1),
+    ),
   ].join('');
 }

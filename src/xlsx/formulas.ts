@@ -1,52 +1,45 @@
 import { Range } from '../core/range.js';
-import type { Worksheet } from '../core/worksheet.js';
+import type { Cell } from '../core/cell.js';
 import type { CellFormulaValue, CellSharedFormulaValue } from '../core/value.js';
 import { escapeText } from './xml.js';
 
-interface Group {
+export interface FormulaGroup {
   index: number;
   range: Range;
   declared: boolean;
 }
 
 // Resolve explicit and manually linked groups without modifying the source workbook.
-export function formulaGroups(sheet: Worksheet): Map<string, Group> {
-  const groups = new Map<string, Group>();
-  for (const row of sheet.allocatedRows()) {
-    for (const cell of row.allocatedCells()) {
-      if (cell.master !== cell) continue;
-      const value = cell.value;
-      if (!value || typeof value !== 'object') continue;
-      if ('sharedFormula' in value) {
-        const { origin } = sheet.checkedFormulaMaster(cell, value.sharedFormula);
-        const group = groups.get(origin.address);
-        if (!group) {
-          groups.set(origin.address, {
-            index: groups.size,
-            range: new Range(origin.row, origin.col, cell.row, cell.col),
-            declared: false,
-          });
-        } else if (!group.range.containsEx(cell)) {
-          if (group.declared) throw new Error('Shared formula outside its declared range');
-          const { top, left, bottom, right } = group.range;
-          group.range = new Range(top, left, Math.max(bottom, cell.row), Math.max(right, cell.col));
-        }
-      } else if ('formula' in value && value.shareType) {
-        const range = Range.parse(value.ref!);
-        if (range.tl !== cell.address)
-          throw new Error('Shared or array formula must start at the top left');
-        if (value.shareType === 'shared')
-          groups.set(cell.address, { index: groups.size, range, declared: true });
-      }
+export function recordFormulaGroup(cell: Cell, groups: Map<string, FormulaGroup>): void {
+  const value = cell.value;
+  if (!value || typeof value !== 'object') return;
+  if ('sharedFormula' in value) {
+    const { origin } = cell.worksheet.checkedFormulaMaster(cell, value.sharedFormula);
+    const group = groups.get(origin.address);
+    if (!group) {
+      groups.set(origin.address, {
+        index: groups.size,
+        range: new Range(origin.row, origin.col, cell.row, cell.col),
+        declared: false,
+      });
+    } else if (!group.range.containsEx(cell)) {
+      if (group.declared) throw new Error('Shared formula outside its declared range');
+      const { top, left, bottom, right } = group.range;
+      group.range = new Range(top, left, Math.max(bottom, cell.row), Math.max(right, cell.col));
     }
+  } else if ('formula' in value && value.shareType) {
+    const range = Range.parse(value.ref!);
+    if (range.tl !== cell.address)
+      throw new Error('Shared or array formula must start at the top left');
+    if (value.shareType === 'shared')
+      groups.set(cell.address, { index: groups.size, range, declared: true });
   }
-  return groups;
 }
 
 export function formulaXml(
   address: string,
   value: CellFormulaValue | CellSharedFormulaValue,
-  groups: ReadonlyMap<string, Group>,
+  groups: ReadonlyMap<string, FormulaGroup>,
 ): string {
   if ('sharedFormula' in value)
     return `<f t="shared" si="${groups.get(value.sharedFormula)!.index}"/>`;

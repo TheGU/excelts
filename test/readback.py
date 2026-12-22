@@ -638,6 +638,16 @@ with TemporaryDirectory() as directory:
             groups.fillFormula('F3:G4','A1:B2*2',[2,4,6,8],'array');
             groups.insertRow(1,['Title']);
             groups.spliceColumns(1,0,[]);
+            const directGroups = mergeBook.addWorksheet('Direct groups');
+            for (const [address,followers] of [['C2',['D2']],['F3',['F4']],['H5',['I5','H6','I6']]]) {
+              const master = directGroups.getCell(address);
+              master.value = address;
+              master.font = {italic:true};
+              for (const follower of followers) directGroups.getCell(follower).merge(master);
+            }
+            directGroups.getCell('C8').value = 'start';
+            directGroups.getCell('D8').value = 'keep';
+            directGroups.getCell('E8').merge(directGroups.getCell('C8'));
             const linkedCopies = mergeBook.addWorksheet('Copied links');
             linkedCopies.getCell('C2').value = 'title';
             linkedCopies.getCell('C2').font = {bold:true};
@@ -1528,6 +1538,11 @@ with TemporaryDirectory() as directory:
     assert copies['Removed formulas']['F3'].value == '=A1+2'
     assert copies['Removed formulas']['G4'].value == '=B2+2'
     assert [cached_groups['Removed formulas'][addr].value for addr in ('F3','G3','F4','G4')] == [6,7,8,9]
+    direct_groups = copies['Direct groups']
+    assert {str(r) for r in direct_groups.merged_cells.ranges} == {'C2:D2','F3:F4','H5:I6'}
+    for address in ('C2','F3','H5'):
+        assert direct_groups[address].value == address and direct_groups[address].font.italic
+    assert direct_groups['D8'].value == 'keep' and direct_groups['E8'].value is None
     linked_copies = copies['Copied links']
     assert not linked_copies.merged_cells.ranges
     assert linked_copies['C2'].value == 'title' and linked_copies['A6'].value == 'after'

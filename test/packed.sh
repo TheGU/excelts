@@ -271,6 +271,13 @@ const copiedLinks=(await new Workbook().xlsx.load(await duplicates.workbook.xlsx
 assert.equal(copiedLinks.getCell('E11').value,null);
 assert.equal(copiedLinks.getCell('E12').value,'copy');
 assert.equal(copiedLinks.getCell('E13').value,'title');
+const directSheet=duplicates.workbook.addWorksheet('Direct groups');
+directSheet.getCell('B2').value='title';
+for(const address of ['C2','B3','C3']) directSheet.getCell(address).merge(directSheet.getCell('B2'));
+const savedDirect=(await new Workbook().xlsx.load(await duplicates.workbook.xlsx.writeBuffer())).getWorksheet('Direct groups');
+assert.equal(savedDirect.getCell('C3').master.address,'B2');
+assert.equal(savedDirect.getCell('C3').value,'title');
+assert.equal(directSheet.hasMerges,false);
 const cellsBook=new Workbook();
 const editable=cellsBook.addWorksheet('Cell styles');
 editable.mergeCells([5,2,4,1]);

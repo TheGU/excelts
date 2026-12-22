@@ -132,3 +132,10 @@ linked.getCell('E3').merge(master, true);
 linked.duplicateRow(3, 2, true);
 const copied: Excel.CellValue = linked.getCell('E4').value;
 void copied;
+
+const adjacent = workbook.addWorksheet('Direct rectangle');
+const topLeft: Excel.Cell = adjacent.getCell('B2');
+topLeft.value = 'title';
+for (const address of ['C2', 'B3', 'C3']) adjacent.getCell(address).merge(topLeft);
+const linkedMaster: Excel.Cell = adjacent.getCell('C3').master;
+void linkedMaster;

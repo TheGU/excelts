@@ -153,7 +153,7 @@ track(
 track('cell.model', 'cell-model lifecycle runtime', 'Address overloads and mutable handles.');
 track(
   'Splice vs Merge',
-  'merges merge-options compare-merge-grid.mjs compare-insert-merges.mjs compare-splice-merges.mjs compare-splice-columns-merged.mjs compare-row-splice-merges.mjs compare-splice-removed-merges.mjs removed-merges compare-grid-replacements.mjs',
+  'merges merge-options compare-direct-rectangles.mjs compare-merge-grid.mjs compare-insert-merges.mjs compare-splice-merges.mjs compare-splice-columns-merged.mjs compare-row-splice-merges.mjs compare-splice-removed-merges.mjs removed-merges compare-grid-replacements.mjs',
   'Whole merges can move or be removed. Partial cuts remain restricted.',
 );
 track(
@@ -320,8 +320,8 @@ track(
 );
 track(
   'Merge Cell',
-  'merges lifecycle merge-options compare-duplicate-links.mjs compare-inherited-merges.mjs compare-cell-display.mjs readback.py',
-  'Distinct follower formats are protected. Check detached handles.',
+  'merges lifecycle merge-options direct-rectangles compare-direct-rectangles.mjs compare-duplicate-links.mjs compare-inherited-merges.mjs compare-cell-display.mjs readback.py',
+  'Buffered output preserves complete direct rectangles. Streaming omits direct links.',
 );
 track(
   'Date Value',
