@@ -68,6 +68,41 @@ function fill(this: unknown[], value: unknown, start = 0, end?: number) {
   return this;
 }
 
+// Slot zero is always a hole. Removing it shifts the first real slot to
+// zero, so that slot must also be empty before we can move the rest.
+function shift(this: unknown[]) {
+  const view = views.get(this);
+  if (!view) return Array.prototype.shift.call(this);
+  if (this.length <= 1) {
+    if (this.length) this.length = 0;
+    return;
+  }
+  if (1 in this) throw new RangeError('Matrix indices start at one');
+  view.splice(1, 1, []);
+}
+
+function unshift(this: unknown[], ...items: unknown[]): number {
+  const view = views.get(this);
+  if (!view) return Reflect.apply(Array.prototype.unshift, this, items);
+  const length = this.length;
+  if (!items.length) return length;
+  if (!length) return initialize(this, view, items);
+  if (items[0] !== undefined) throw new RangeError('Matrix indices start at one');
+  // The incoming placeholder becomes the new zero. The old zero moves
+  // behind the inserted entries, just before the previous first row or cell.
+  const values = items.slice(1);
+  values.push(undefined);
+  view.splice(1, 0, values);
+  return length + items.length;
+}
+
+function initialize(receiver: unknown[], view: ViewOperations, items: unknown[]) {
+  if (items[0] !== undefined) throw new RangeError('Matrix indices start at one');
+  if (items.length > 1) view.splice(1, 0, items.slice(1));
+  receiver.length = items.length;
+  return items.length;
+}
+
 // Native push writes each index immediately. Stage all entries through the
 // same validated edit as splice, including when a later getter can throw.
 function push(this: unknown[], ...items: unknown[]): number {
@@ -75,13 +110,8 @@ function push(this: unknown[], ...items: unknown[]): number {
   if (!view) return Reflect.apply(Array.prototype.push, this, items);
   const start = this.length;
   if (!items.length) return start;
-  if (start) view.splice(start, 0, items);
-  else {
-    // Index zero is reserved. Keep it as a hole even for an explicit undefined.
-    if (items[0] !== undefined) throw new RangeError('Matrix indices start at one');
-    if (items.length > 1) view.splice(1, 0, items.slice(1));
-    this.length = items.length;
-  }
+  if (!start) return initialize(this, view, items);
+  view.splice(start, 0, items);
   return start + items.length;
 }
 
@@ -120,6 +150,8 @@ function splice(this: unknown[], start?: number, deleteCount?: number, ...items:
   return removed;
 }
 
+const methods = { reverse, copyWithin, fill, push, pop, splice, shift, unshift };
+
 function index(key: string | symbol): number | undefined {
   return typeof key === 'string' && /^(?:0|[1-9]\d*)$/.test(key) ? Number(key) : undefined;
 }
@@ -137,12 +169,8 @@ export function matrixView<T>(
   }
   const handler: ProxyHandler<(T | undefined)[]> = {
     get(array, key, receiver) {
-      if (key === 'reverse' && !Object.hasOwn(array, key)) return reverse;
-      if (key === 'copyWithin' && !Object.hasOwn(array, key)) return copyWithin;
-      if (key === 'fill' && !Object.hasOwn(array, key)) return fill;
-      if (key === 'push' && !Object.hasOwn(array, key)) return push;
-      if (key === 'pop' && !Object.hasOwn(array, key)) return pop;
-      if (key === 'splice' && !Object.hasOwn(array, key)) return splice;
+      if (Object.hasOwn(methods, key) && !Object.hasOwn(array, key))
+        return methods[key as keyof typeof methods];
       if (key === 'length' && Reflect.getOwnPropertyDescriptor(array, key)?.writable) {
         return extent();
       }

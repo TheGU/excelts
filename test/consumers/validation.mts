@@ -45,6 +45,9 @@ if (grid) {
   if (Array.isArray(last)) Object.keys(last);
   const removedRows = grid.splice(-2);
   const removedSlots: number = removedRows.length;
+  const extendedLength: number = grid.unshift();
+  const firstSlot = grid.shift();
+  void [extendedLength, firstSlot];
   const reversed: typeof grid = grid.reverse();
   void [rows, height, addresses, removedSlots, reversed];
 }

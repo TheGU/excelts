@@ -154,7 +154,7 @@ track(
 );
 track(
   'Defined Names',
-  'compare-validation-examples.mjs consumers/validation.mts compare-callbacks.mjs compare-name-shapes.mjs compare-name-model.mjs compare-local-names.mjs compare-name-targets.mjs compare-name-constants.mjs compare-name-expressions.mjs compare-name-selectors.mjs compare-name-flags.mjs compare-return-records.mjs compare-name-walks.mjs compare-matrix-views.mjs compare-matrix-arrays.mjs compare-matrix-grid.mjs compare-matrix-push.mjs compare-matrix-reverse.mjs compare-matrix-copy.mjs compare-matrix-fill.mjs compare-matrix-pop.mjs compare-matrix-tail-splice.mjs compare-matrix-replacements.mjs compare-matrix-shifts.mjs compare-matrix-row-shifts.mjs compare-matrix-points.mjs compare-matrix-registries.mjs compare-matrix-template.mjs',
+  'compare-validation-examples.mjs consumers/validation.mts compare-callbacks.mjs compare-name-shapes.mjs compare-name-model.mjs compare-local-names.mjs compare-name-targets.mjs compare-name-constants.mjs compare-name-expressions.mjs compare-name-selectors.mjs compare-name-flags.mjs compare-return-records.mjs compare-name-walks.mjs compare-matrix-views.mjs compare-matrix-arrays.mjs compare-matrix-grid.mjs compare-matrix-push.mjs compare-matrix-front.mjs compare-matrix-reverse.mjs compare-matrix-copy.mjs compare-matrix-fill.mjs compare-matrix-pop.mjs compare-matrix-tail-splice.mjs compare-matrix-replacements.mjs compare-matrix-shifts.mjs compare-matrix-row-shifts.mjs compare-matrix-points.mjs compare-matrix-registries.mjs compare-matrix-template.mjs',
   'Additional named formula syntax and general array mutations on views.',
 );
 track(

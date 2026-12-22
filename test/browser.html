@@ -451,6 +451,12 @@
     appendedGrid.length = 3;
     if (appendedGrid.reverse() !== appendedGrid || appendedGrid[1].reverse()[1].address !== 'A1')
       throw new Error('Centered named address reversal');
+    appendedGrid.unshift(undefined);
+    appendedGrid[2].unshift(undefined);
+    if (appendedGrid[2][2].address !== 'B2') throw new Error('Moved named address');
+    appendedGrid[2].shift();
+    appendedGrid.shift();
+    if (appendedGrid[1][1].address !== 'A1') throw new Error('Restored named address');
     appendedGrid.length = 2;
     appendedGrid[1].length = 2;
     const filledRow = appendedGrid[1];
