@@ -37,7 +37,7 @@ Run `npm run build` and `node --max-old-space-size=96 benchmark/string-switching
 
 ## Repeated formats in streaming workbooks
 
-Run `npm run build` and `node --max-old-space-size=96 benchmark/stream-styles.mjs`. The [style check](../benchmark/stream-styles.mjs) registers two formats, alternates them across 50,000 numeric rows and checks each released row. Both the writer and cached reader expose only those two format IDs and the default. Readback checks each value, number format and font. Node 22.13.0, 24.22.3 and 26.15.0 passed on 2026-12-22. The 96 MiB limit applies to V8 old space. The check makes no claim about total process memory.
+Run `npm run build` and `node --max-old-space-size=96 benchmark/stream-styles.mjs`. The [style check](../benchmark/stream-styles.mjs) registers two formats, alternates them across 50,000 numeric rows and checks each released row. Half use whole-style assignments. The rest set a live font, edit it before commit and check reference identity. Both the writer and cached reader expose only those two format IDs and the default. Readback checks each value, number format and font. Node 22.13.0, 24.22.3 and 26.15.0 passed on 2026-12-22. The 96 MiB limit applies to V8 old space. The check makes no claim about total process memory.
 
 ## Streaming reads
 

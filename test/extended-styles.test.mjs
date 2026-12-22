@@ -236,7 +236,8 @@ test('color validation accepts six or eight digits without relaxing source and t
   const cell = sheet.getCell('A1');
   cell.font = { color: { argb: 'abcdef', tint: 0.1 } };
   cell.border = { top: { style: 'thin', color: { argb: '123456' } } };
-  assert.deepEqual(cell.font.color, { argb: 'FFABCDEF', tint: 0.1 });
+  assert.deepEqual(cell.font.color, { argb: 'abcdef', tint: 0.1 });
+  assert.deepEqual(cell.model.style.font.color, { argb: 'FFABCDEF', tint: 0.1 });
   assert.equal(cell.border.top.color.argb, 'FF123456');
   const prior = cell.font;
   for (const argb of [

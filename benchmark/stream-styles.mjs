@@ -20,7 +20,16 @@ try {
     assert.equal(writer.styles.addStyleModel(style), index + 1);
   for (let i = 1; i <= count; i++) {
     const row = sheet.addRow([i]);
-    row.getCell(1).style = formats[i % 2];
+    const cell = row.getCell(1);
+    const expected = formats[i % 2];
+    if (i % 4 < 2) cell.style = expected;
+    else {
+      const font = {};
+      cell.font = font;
+      cell.numFmt = expected.numFmt;
+      Object.assign(font, expected.font);
+      assert.equal(cell.font, font);
+    }
     row.commit();
     assert.equal(sheet.findRow(i), undefined);
   }

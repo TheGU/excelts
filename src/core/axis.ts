@@ -1,11 +1,10 @@
 import type { Cell } from './cell.js';
-import { StyleEditor, type EditableStyle } from './field-editor.js';
+import { StyleEditor, type EditableFont, type EditableStyle } from './field-editor.js';
 import {
   copyStyle,
   withStyleField,
   defaultStyle,
   type CellStyle,
-  type Font,
   type Fill,
   type Alignment,
   type Borders,
@@ -52,9 +51,11 @@ export abstract class Axis {
 
   protected abstract visitExisting(visit: (cell: Cell) => void): void;
   #apply<K extends keyof CellStyle>(key: K, value: CellStyle[K]): void {
-    if (this.#style instanceof StyleEditor) this.#style.view[key] = value;
+    if (key === 'font' && !(this.#style instanceof StyleEditor))
+      this.#style = new StyleEditor(this.#style);
+    if (this.#style instanceof StyleEditor) this.#style.set(key, value);
     else this.#style = withStyleField(this.#style, key, value);
-    const field = this.styleSnapshot[key];
+    const field = key === 'font' ? value : this.styleSnapshot[key];
     this.visitExisting((cell) => {
       const fields: EditableStyle = cell;
       fields[key] = field;
@@ -66,10 +67,14 @@ export abstract class Axis {
   set numFmt(value: string | undefined) {
     this.#apply('numFmt', value);
   }
-  get font() {
-    return this.styleSnapshot.font;
+  get font(): EditableFont | undefined {
+    if (!(this.#style instanceof StyleEditor)) {
+      if (!this.#style.font) return undefined;
+      this.#style = new StyleEditor(this.#style);
+    }
+    return this.#style.readFont();
   }
-  set font(value: Font | undefined) {
+  set font(value: EditableFont | undefined) {
     this.#apply('font', value);
   }
   get fill() {
@@ -98,7 +103,11 @@ export abstract class Axis {
   }
 }
 
-export function inheritedStyle(row: CellStyle, column: CellStyle = defaultStyle): CellStyle {
+export function inheritedStyle(row: Axis, column: Axis | undefined): CellStyle | StyleEditor {
+  const style = copyStyle(combineDefaults(row.styleSnapshot, column?.styleSnapshot));
+  return style.font ? new StyleEditor(style, row.font ?? column?.font) : style;
+}
+function combineDefaults(row: CellStyle, column: CellStyle = defaultStyle): CellStyle {
   if (row === defaultStyle) return column;
   if (column === defaultStyle) return row;
   return {

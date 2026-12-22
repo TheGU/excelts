@@ -33,7 +33,7 @@ for (const writer of libraries) {
   const shared = b.style;
   const font = { name: 'Arial', size: 12 };
   b.style.font = font;
-  assert.equal(a.style.font === font, writer === ExcelJS);
+  assert.equal(a.style.font, font);
   assert.deepEqual(a.style.font, font);
   assert.equal(b.font, a.font);
   assert.equal(a.style, shared);

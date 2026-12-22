@@ -11,7 +11,7 @@ assert.equal(ref('exceljs/package.json').version, '4.4.0');
 const ExcelJS = ref('exceljs');
 const libraries = [ExcelJS, ExcelTS];
 
-function check(book, writer, omitted = false) {
+function check(book, omitted = false) {
   const sheet = book.getWorksheet('Defaults');
   assert.equal(sheet.getCell('A1').numFmt, '0.00%');
   assert.equal(sheet.getCell('B1').font.name, 'Arial Black');
@@ -49,7 +49,7 @@ function check(book, writer, omitted = false) {
       size: 14,
       italic: true,
     });
-    assert.equal(fonts.getCell('A3').font.size, writer === ExcelJS ? 20 : 12);
+    assert.equal(fonts.getCell('A3').font.size, 20);
     assert.deepEqual(fonts.getCell('A4').font, { vertAlign: 'superscript' });
     alignments.forEach((value, i) => assert.deepEqual(aligned.getCell(1, i + 1).alignment, value));
   }
@@ -90,12 +90,12 @@ for (const writer of libraries) {
       ? new writer.stream.xlsx.WorkbookWriter({ useStyles: true })
       : new writer.Workbook();
     addStyleExamples(book);
-    check(book, writer);
+    check(book);
     if (streaming) await book.commit();
     const bytes = streaming ? book.stream.read() : await book.xlsx.writeBuffer();
     for (const reader of libraries) {
       const copy = await new reader.Workbook().xlsx.load(bytes);
-      check(copy, writer, streaming && writer === ExcelJS);
+      check(copy, streaming && writer === ExcelJS);
     }
   }
 }

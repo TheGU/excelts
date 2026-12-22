@@ -17,7 +17,6 @@ export type {
   CellStyle,
   Style,
   Color,
-  Font,
   Fill,
   Alignment,
   Border,
@@ -31,6 +30,7 @@ export type {
   FillPatterns,
   GradientStop,
 } from './core/style.js';
+export type { EditableFont as Font } from './core/field-editor.js';
 export type { Location } from './core/range.js';
 export type { Range } from './core/dimensions.js';
 export type {

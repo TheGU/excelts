@@ -116,7 +116,10 @@ editable.mergeCells('A4:B5');
 const masterStyle=editable.getCell('A4').style;
 const follower=editable.getCell('B5');
 follower.value='Hello';
-follower.style.font={name:'Arial',size:12};
+const liveFont={name:'Arial',size:12};
+follower.style.font=liveFont;
+assert.equal(masterStyle.font,liveFont);
+liveFont.size=20;
 assert.equal(follower.style,masterStyle);
 assert.equal(masterStyle.font.name,'Arial');
 editable.unMergeCells('A4');
@@ -150,7 +153,7 @@ grouped.addConditionalFormatting({ref:'A1:E7',rules:[
   {type:'expression',formulae:['MOD(ROW()+COLUMN(),2)=0']}
 ]});
 const cellsCopy=await new Workbook().xlsx.load(await cellsBook.xlsx.writeBuffer());
-assert.equal(cellsCopy.getWorksheet().getCell('A4').font.size,12);
+assert.equal(cellsCopy.getWorksheet().getCell('A4').font.size,20);
 assert.deepEqual(cellsCopy.getWorksheet().getCell('B1').note,noted.note);
 assert.deepEqual(cellsCopy.getWorksheet().getCell('F7').font,{vertAlign:'superscript'});
 assert.equal(cellsCopy.getWorksheet().getCell('F7').numFmt,'0.000');

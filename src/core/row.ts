@@ -1,6 +1,6 @@
 import { styleModel, type RowModel } from './cell-model.js';
 import { rowBreak } from './page-setup.js';
-import { Axis, inheritedStyle } from './axis.js';
+import { Axis } from './axis.js';
 import { defaultStyle } from './style.js';
 import type { Worksheet } from './worksheet.js';
 import type { Range } from './range.js';
@@ -101,11 +101,7 @@ export class Row extends Axis {
     let cell = this.#cells.get(col);
     if (!cell) {
       cell = new Cell(this.worksheet, this.number, col);
-      const style = inheritedStyle(
-        this.styleSnapshot,
-        this.worksheet.existingColumn(col)?.styleSnapshot,
-      );
-      if (style !== defaultStyle) cell.style = style;
+      cell.inheritStyle(this, this.worksheet.existingColumn(col));
       if (this.#merges?.size) {
         for (const [range, anchor] of this.#merges) {
           if (range.contains(this.number, col)) {
@@ -172,10 +168,7 @@ export class Row extends Axis {
       if (value === undefined) return;
       const col = start + index;
       const cell = new Cell(this.worksheet, this.number, col);
-      cell.style = inheritedStyle(
-        this.styleSnapshot,
-        useColumnStyle ? this.worksheet.existingColumn(col)?.styleSnapshot : undefined,
-      );
+      cell.inheritStyle(this, useColumnStyle ? this.worksheet.existingColumn(col) : undefined);
       cell.value = value;
       next.set(col, cell);
     });

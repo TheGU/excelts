@@ -60,9 +60,10 @@ test('style assignments preserve immutable independent snapshots and share equal
   b.style = { ...style, font: { bold: true, color: { argb: 'FF123456' }, name: 'A&B' } };
   style.font.color.argb = '00000000';
   assert.equal(a.font.color.argb, 'FF123456');
-  assert.throws(() => {
-    a.style.font.bold = false;
-  }, TypeError);
+  a.style.font.bold = false;
+  assert.equal(a.font.bold, false);
+  assert.equal(b.font.bold, true);
+  a.font.bold = true;
   const xml = (await parts(book))['xl/styles.xml'];
   assert.match(xml, /<fonts count="2">/);
   assert.match(xml, /<fills count="3">/);
@@ -97,7 +98,7 @@ test('cell style fields update one owner and survive direct property edits', asy
   style.protection = { locked: false };
   a.value = 3;
   font.size = 20;
-  assert.equal(a.font.size, 12);
+  assert.equal(a.font.size, 20);
   assert.equal(b.font, undefined);
   assert.throws(() => {
     style.font = { size: -1 };
@@ -272,4 +273,72 @@ test('column property edits skip empty rows and reach allocated blanks in popula
   sheet.getCell('A3').value = 2;
   column.numFmt = '0%';
   assert.equal(empty.numFmt, '0%');
+});
+
+test('a shared font remains live until replacement and is copied into each model', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  const first = sheet.getCell('A1'),
+    second = sheet.getCell('B1');
+  const font = { name: 'Arial', size: 12, color: { argb: 'FF010203' } };
+  first.font = font;
+  second.style.font = font;
+  const model = first.model;
+  font.size = 20;
+  first.style.font.bold = true;
+  second.font.color.argb = 'FF112233';
+  assert.equal(first.font, font);
+  assert.equal(second.font, font);
+  assert.equal(model.style.font.size, 12);
+  assert.equal(model.style.font.color.argb, 'FF010203');
+  assert.equal(first.model.style.font.size, 20);
+  sheet.mergeCells('B1:C1');
+  assert.equal(sheet.getCell('C1').font, font);
+  first.font = { size: 10 };
+  font.size = 18;
+  assert.equal(first.font.size, 10);
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  const loaded = copy.getWorksheet().getCell('B1');
+  assert.equal(loaded.font.size, 18);
+  assert.equal(loaded.font.bold, true);
+  assert.equal(loaded.font.color.argb, 'FF112233');
+  loaded.font.color.argb = 'FF998877';
+  loaded.style.font.size = 19;
+  const again = await new Workbook().xlsx.load(await copy.xlsx.writeBuffer());
+  assert.equal(again.getWorksheet().getCell('B1').font.size, 19);
+  assert.equal(again.getWorksheet().getCell('B1').font.color.argb, 'FF998877');
+});
+test('invalid font edits fail at snapshot boundaries and remain repairable', async () => {
+  const book = new Workbook();
+  const cell = book.addWorksheet().getCell('A1');
+  const font = { size: 14, color: { argb: 'FF123456' } };
+  cell.font = font;
+  font.size = -1;
+  assert.throws(() => cell.model, RangeError);
+  await assert.rejects(book.xlsx.writeBuffer(), RangeError);
+  cell.font.size = 14;
+  font.color.argb = 'invalid';
+  await assert.rejects(book.xlsx.writeBuffer(), RangeError);
+  cell.font = { bold: true };
+  assert.equal(cell.font.bold, true);
+  await book.xlsx.writeBuffer();
+});
+test('axis fonts are shared with existing and later cells until directly replaced', () => {
+  const sheet = new Workbook().addWorksheet();
+  const a = sheet.getCell('A1');
+  a.value = 1;
+  const column = sheet.getColumn(1);
+  const row = sheet.getRow(1);
+  const font = { name: 'Column' };
+  column.font = font;
+  assert.equal(a.font, font);
+  const later = sheet.getCell('A2');
+  assert.equal(later.font, font);
+  const other = { name: 'Row' };
+  row.font = other;
+  assert.equal(a.font, other);
+  assert.equal(sheet.getCell('B1').font, other);
+  other.bold = true;
+  assert.equal(a.font.bold, true);
+  assert.equal(later.font.bold, undefined);
 });

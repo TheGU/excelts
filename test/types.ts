@@ -79,8 +79,13 @@ styled.style.alignment = { horizontal: 'center' };
 styled.style.fill = { type: 'pattern', pattern: 'solid' };
 styled.style.border = { left: { style: 'thin' } };
 styled.style.protection = { locked: false };
-// @ts-expect-error Nested style fields are immutable.
 styled.style.font.bold = false;
+const editedFont: ExcelTS.Font = { size: 12, color: { argb: 'FF112233' } };
+editedFont.size = 20;
+styled.font = editedFont;
+styled.font!.color!.argb = 'FF223344';
+// @ts-expect-error Font size remains numeric.
+styled.font!.size = '20';
 // @ts-expect-error A formula result cannot contain another expression.
 sheet.getCell('C1').value = { formula: '1', result: { formula: '2' } };
 const readOptions: import('excelts').XlsxReadOptions = {

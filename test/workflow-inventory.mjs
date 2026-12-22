@@ -143,7 +143,7 @@ track(
 track(
   'Handling Individual Cells|Merged Cells',
   'formats compare-cell-examples.mjs consumers/cells.mts',
-  'Nested style data is immutable. Font assignment takes a copy.',
+  'Direct fonts are shared. Other nested style data stays immutable.',
 );
 track('cell.model', 'cell-model lifecycle runtime', 'Address overloads and mutable handles.');
 track(
@@ -193,8 +193,8 @@ track(
 );
 track(
   'Styles|Number Formats|Fonts|Alignment',
-  'compare-style-examples.mjs consumers/styles.mts',
-  'Assigned fonts are copied. Application rendering needs checks.',
+  'compare-style-examples.mjs compare-live-fonts.mjs consumers/styles.mts',
+  'Direct fonts are live. Whole-style assignments are copied. Application rendering needs checks.',
 );
 const decoration = 'compare-decoration-examples.mjs consumers/decoration.mts';
 track('Borders|Cell Protection', decoration, 'Rendered appearance and sheet protection settings.');

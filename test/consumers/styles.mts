@@ -42,6 +42,10 @@ worksheet.getCell('A3').font = { vertAlign: 'superscript' };
 const font = { name: 'Arial', size: 12 };
 worksheet.getCell('A3').font = font;
 font.size = 20;
+worksheet.getCell('A3').font!.bold = true;
+worksheet.getCell('A3').style.font!.size = 18;
+worksheet.getRow(2).font!.italic = true;
+worksheet.getColumn(1).font!.name = 'Arial';
 
 worksheet.getCell('A1').alignment = { vertical: 'top', horizontal: 'left' };
 worksheet.getCell('B1').alignment = { vertical: 'middle', horizontal: 'center' };

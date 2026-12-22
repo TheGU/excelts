@@ -641,7 +641,7 @@ with TemporaryDirectory() as directory:
     assert windows["Numbers"]["A1"].number_format == "# ?/?"
     assert windows["Numbers"]["B1"].number_format == "0.00%"
     assert windows["Fonts"]["A2"].font.color.rgb == "FF00FF00"
-    assert windows["Fonts"]["A3"].font.sz == 12
+    assert windows["Fonts"]["A3"].font.sz == 20
     superscript = windows["Fonts"]["A4"].font
     assert superscript.vertAlign == "superscript" and superscript.name is None and superscript.sz is None
     aligned = windows["Alignment"]

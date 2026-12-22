@@ -243,6 +243,8 @@ export function copyStyle(input: CellStyle): CellStyle {
   let { numFmt, font, fill, alignment, border, protection } = input;
   if (numFmt !== undefined) checkString(numFmt, 255);
   if (font) {
+    // Validate and freeze the same values even when a live font has getters.
+    font = { ...font };
     if (font.name !== undefined) checkString(font.name, 31);
     if (font.size !== undefined) numeric(font.size, 1, 409);
     if (font.charset !== undefined) numeric(font.charset, 0, 255, true);
@@ -259,7 +261,8 @@ export function copyStyle(input: CellStyle): CellStyle {
       'doubleAccounting',
     ]);
     flags(font.strike, font.bold, font.italic, font.outline);
-    font = Object.freeze({ ...font, ...(font.color && { color: copyColor(font.color) }) });
+    if (font.color) font = { ...font, color: copyColor(font.color) };
+    font = Object.freeze(font);
   }
   if (fill) fill = copyFill(fill);
   if (border) border = copyBorders(border);

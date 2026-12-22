@@ -1,7 +1,7 @@
-import { FieldEditor, StyleEditor, type EditableStyle } from './field-editor.js';
+import { FieldEditor, StyleEditor, type EditableFont, type EditableStyle } from './field-editor.js';
 import { cellModel, decodeCell, type CellModel } from './cell-model.js';
 import { copyNote, withCommentField, type Comment, type CellNote } from './note.js';
-import { inheritedStyle } from './axis.js';
+import { inheritedStyle, type Axis } from './axis.js';
 import { translateFormula } from './translate.js';
 import type { DataValidation } from './validation.js';
 import type { Worksheet } from './worksheet.js';
@@ -10,7 +10,6 @@ import {
   withStyleField,
   defaultStyle,
   type CellStyle,
-  type Font,
   type Fill,
   type Alignment,
   type Borders,
@@ -162,14 +161,13 @@ export class Cell {
     this.#style = defaultStyle;
   }
   /** @internal */
+  inheritStyle(row: Axis, column: Axis | undefined) {
+    this.#style = inheritedStyle(row, column);
+  }
+  /** @internal */
   setAnchor(anchor: Cell | 'single' | undefined, shareStyle = true): void {
     if (!anchor && this.master !== this) {
-      this.#style = copyStyle(
-        inheritedStyle(
-          this.worksheet.getRow(this.row).styleSnapshot,
-          this.worksheet.existingColumn(this.col)?.styleSnapshot,
-        ),
-      );
+      this.inheritStyle(this.worksheet.getRow(this.row), this.worksheet.existingColumn(this.col));
     }
     this.#shareStyle = shareStyle;
     this.#anchor = anchor;
@@ -206,7 +204,9 @@ export class Cell {
   }
   #setStyle<K extends keyof CellStyle>(key: K, value: CellStyle[K]): void {
     const owner = this.#styleOwner;
-    if (owner.#style instanceof StyleEditor) owner.#style.view[key] = value;
+    if (key === 'font' && !(owner.#style instanceof StyleEditor))
+      owner.#style = new StyleEditor(owner.#style);
+    if (owner.#style instanceof StyleEditor) owner.#style.set(key, value);
     else owner.#style = withStyleField(owner.#style, key, value);
   }
   get numFmt(): string | undefined {
@@ -215,10 +215,15 @@ export class Cell {
   set numFmt(numFmt: string | undefined) {
     this.#setStyle('numFmt', numFmt);
   }
-  get font(): Font | undefined {
-    return this.styleSnapshot.font;
+  get font(): EditableFont | undefined {
+    const owner = this.#styleOwner;
+    if (!(owner.#style instanceof StyleEditor)) {
+      if (!owner.#style.font) return undefined;
+      owner.#style = new StyleEditor(owner.#style);
+    }
+    return owner.#style.readFont();
   }
-  set font(font: Font | undefined) {
+  set font(font: EditableFont | undefined) {
     this.#setStyle('font', font);
   }
   get fill(): Fill | undefined {
