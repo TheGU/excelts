@@ -9,7 +9,7 @@ import {
   type CellRichTextValue,
   type RichText,
 } from '../../core/value.js';
-import { child, children, type XmlNode } from './node.js';
+import { child, type XmlNode } from './node.js';
 import { invalid } from './budget.js';
 
 import { decodeText } from '../xml.js';
@@ -17,22 +17,61 @@ export { decodeText };
 export type SharedString = string | CellRichTextValue;
 
 function readRun(run: XmlNode): RichText {
-  const text = decodeText(child(run, 't')?.text ?? invalid());
+  const content = child(run, 't');
   const props = child(run, 'rPr');
+  if (!content || content.children.length || run.children.length !== (props ? 2 : 1)) invalid();
+  const text = decodeText(content.text);
   if (!props) return { text };
   return { text, font: readFont(props, true) };
 }
 
+function unsigned(value: string | undefined): number {
+  if (value === undefined || !/^\d+$/.test(value) || Number(value) > 0xffffffff) invalid();
+  return Number(value);
+}
+
+// CT_Rst stores pronunciation guides after the displayed text. Their nested
+// t elements are annotations, never part of the string or its rich runs.
+function checkGuides(node: XmlNode, start: number, length: number): void {
+  let previousEnd = 0;
+  for (let i = start; i < node.children.length; i++) {
+    const item = node.children[i]!;
+    if (item.uri !== node.uri || item.text.trim()) invalid();
+    if (item.name === 'phoneticPr') {
+      if (i !== node.children.length - 1 || item.children.length) invalid();
+      unsigned(item.attrs.fontId);
+    } else if (item.name === 'rPh') {
+      const text = child(item, 't');
+      if (!text || text.children.length || item.children.length !== 1) invalid();
+      const begin = unsigned(item.attrs.sb);
+      const end = unsigned(item.attrs.eb);
+      if (begin < previousEnd || begin >= end || end > length) invalid();
+      previousEnd = end;
+    } else invalid('UNSUPPORTED');
+  }
+}
+
 export function readString(node: XmlNode): SharedString {
   if (node.name !== 'si' && node.name !== 'is' && node.name !== 'text') invalid();
-  const runs = children(node, 'r');
-  if (runs.length) {
-    if (node.children.length !== runs.length) invalid('UNSUPPORTED');
-    return richValue(runs.map(readRun));
+  const first = node.children[0];
+  if (!first || first.uri !== node.uri) invalid();
+  if (first.name === 't') {
+    if (first.children.length) invalid();
+    const text = decodeText(first.text);
+    checkGuides(node, 1, text.length);
+    return text;
   }
-  const text = child(node, 't');
-  if (!text || node.children.length !== 1 || text.children.length) invalid();
-  return decodeText(text.text);
+  const runs: RichText[] = [];
+  let length = 0;
+  for (const item of node.children) {
+    if (item.uri !== node.uri || item.name !== 'r') break;
+    const run = readRun(item);
+    runs.push(run);
+    length += run.text.length;
+  }
+  if (!runs.length) invalid();
+  checkGuides(node, runs.length, length);
+  return richValue(runs);
 }
 
 function numberValue(text: string): number {

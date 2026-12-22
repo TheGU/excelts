@@ -590,6 +590,11 @@ with TemporaryDirectory() as directory:
             } finally {
               mock.timers.reset();
             }
+            import {phoneticBytes} from './test/phonetic-fixture.mjs';
+            for (const shared of [false,true]) {
+              const guided = await new Workbook().xlsx.load(await phoneticBytes(shared));
+              await guided.xlsx.writeFile(process.argv[7]+'.guided-'+Number(shared)+'.xlsx',{useSharedStrings:!shared});
+            }
             import {localeBytes} from './test/accounting-fixture.mjs';
             const regional = await new Workbook().xlsx.load(await localeBytes({Workbook}));
             regional.getWorksheet().getCell('D1').value = 42;
@@ -827,6 +832,12 @@ with TemporaryDirectory() as directory:
                 assert int(xfs[int(cell.get("s"))].get("numFmtId")) == format_id
             assert [float(cell.findtext("{*}v")) for cell in (a, b, c)] == [45292.5, 0.5, 45292.5]
             assert b.findtext("{*}f") == a.get("r")
+    for shared in (0, 1):
+        guided = load_workbook(str(csv_out) + f".guided-{shared}.xlsx", rich_text=True)
+        assert guided.active["A1"].value == "東京"
+        label = guided.active["B1"].value
+        assert str(label) == "東京" and label[0].text == "東" and label[0].font.b
+        guided.close()
     accounting = load_workbook(str(csv_out) + ".accounting-output.xlsx")
     for i, format_id in enumerate(accounting_ids, 1):
         amount = accounting.active.cell(i, 1)

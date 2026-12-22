@@ -57,3 +57,51 @@ test('reads dates and cached formula values, rejects invalid data', () => {
   ])
     assert.throws(() => readValue(n, ['x'], false, false));
 });
+
+const guide = (sb = '0', eb = '2') => node('rPh', { sb, eb }, '', [node('t', {}, 'とうきょう')]);
+const properties = node('phoneticPr', { fontId: '0' });
+const base = node('t', {}, '東京');
+
+test('phonetic guides follow the base text and never become part of it', () => {
+  for (const kind of ['si', 'is']) {
+    const read = (...parts) => readString(node(kind, {}, '', parts));
+    assert.equal(read(base, properties), '東京');
+    assert.equal(read(base, guide()), '東京');
+    assert.equal(read(base, guide('0', '1'), guide('1', '2'), properties), '東京');
+    const first = node('r', {}, '', [node('t', {}, '_x6771_')]);
+    const second = node('r', {}, '', [node('t', {}, '京')]);
+    assert.deepEqual(read(first, second, guide(), properties), {
+      richText: [{ text: '東' }, { text: '京' }],
+    });
+  }
+});
+
+test('phonetic guides cannot hide malformed or unrelated string content', () => {
+  for (const parts of [
+    [guide()],
+    [properties],
+    [guide(), base],
+    [base, properties, guide()],
+    [base, properties, properties],
+    [base, guide(), base],
+    [base, node('other')],
+    [base, { ...guide(), uri: 'urn:other' }],
+    [base, { ...properties, uri: 'urn:other' }],
+    [base, { ...guide(), children: [] }],
+    [base, { ...guide(), children: [base, base] }],
+    [base, { ...guide(), children: [{ ...base, uri: 'urn:other' }] }],
+    [base, { ...guide(), children: [node('t', {}, '', [base])] }],
+    [base, { ...properties, children: [base] }],
+    [base, node('phoneticPr')],
+    [base, guide('-1')],
+    [base, guide('x')],
+    [base, guide('1', '0')],
+    [base, guide('0', '4294967296')],
+    [base, guide('0', '3')],
+    [base, guide(), guide()],
+    [node('r', {}, '', [base, guide()])],
+    [node('r', {}, '', [node('t', {}, '東京', [guide()])])],
+    [base, { ...guide(), attrs: {} }],
+  ])
+    assert.throws(() => readString(node('si', {}, '', parts)), { name: 'XlsxReadError' });
+});

@@ -767,6 +767,15 @@
     );
     if (delayedCopy.getWorksheet().getCell('B3').result !== 0)
       throw new Error('Delayed totals cache');
+    const guided = await new ExcelTS.Workbook().xlsx.load(
+      await (await fetch('phonetic.xlsx')).arrayBuffer(),
+    );
+    if (
+      guided.getWorksheet().getCell('A1').value !== '東京' ||
+      guided.getWorksheet().getCell('B1').text !== '東京' ||
+      !guided.getWorksheet().getCell('B1').value.richText[0].font.bold
+    )
+      throw new Error('Pronunciation guides changed the label');
     const accounting = await new ExcelTS.Workbook().xlsx.load(
       await (await fetch('accounting.xlsx')).arrayBuffer(),
     );

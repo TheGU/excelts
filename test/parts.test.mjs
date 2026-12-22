@@ -119,3 +119,19 @@ test('cancellation of a pending part read closes the iterator', async () => {
   });
   assert.equal(closed, true);
 });
+
+test('standalone shared strings charge pronunciation text to the XML budget', async () => {
+  const { xlsx } = new Workbook();
+  const guide = '<rPh sb="0" eb="1"><t>リー</t></rPh>';
+  const xml = strings.replace('</si>', guide + '</si>');
+  // Namespace, count, base character, two offsets and two guide characters.
+  const maxText = main.length + 6;
+  assert.deepEqual(await xlsx.parseSharedStrings(stream(xml), { limits: { maxText } }), {
+    values: ['李', ''],
+    count: 2,
+  });
+  await assert.rejects(xlsx.parseSharedStrings(stream(xml), { limits: { maxText: maxText - 1 } }), {
+    code: 'LIMIT',
+    limit: 'maxText',
+  });
+});

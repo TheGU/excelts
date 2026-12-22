@@ -211,8 +211,8 @@ track(
 );
 track(
   'Rich Text|Rich Text Value',
-  decoration + ' compare-rich-edits.mjs',
-  'ExcelJS can reuse one index for distinct rich strings while streaming.',
+  decoration + ' compare-rich-edits.mjs compare-phonetic-strings.mjs',
+  'Guides are discarded. ExcelJS can reuse one rich string index in streams.',
 );
 track(
   'Conditional Formatting|Expression',

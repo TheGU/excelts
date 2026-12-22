@@ -201,6 +201,7 @@ sheet.fillFormula('E2:E4', 'C2:C4*2', [10, 12, 14], 'array');
 sheet.getCell('D2').value = { text: 'Project', hyperlink: 'https://github.com/TheGU/excelts' };
 ```
 
+- When reading XLSX labels with pronunciation guides, ExcelTS keeps the base text and rich formatting. Saving drops the phonetic guides and their settings. Keep the original if you need those annotations.
 - Assign `cell.value = { richText: [{ text: 'Draft', font: { bold: true } }] }` and edit runs through `cell.value.richText`. Assigning the same object to two cells shares changes. After XLSX import, cells referencing the same shared string share edits. Inline strings stay independent. See [rich text checks](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#rich-text-edits).
 - `cell.toCsvString()` returns one string. Booleans become `'0'` or `'1'` and rich text is quoted. For CSV files, use `workbook.csv.writeBuffer()` or a writer. These methods handle delimiters and row formatting separately.
 - Pass an explicit name to `workbook.definedNames.add(address, name)`. Omitting it creates the literal workbook name `undefined` for compatibility with ExcelJS 4.4.0.
