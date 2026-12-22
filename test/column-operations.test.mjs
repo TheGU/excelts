@@ -180,7 +180,7 @@ test('invalid outline flags fail before creating a sheet or writing invalid XML'
   const source = { summaryBelow: false, summaryRight: true };
   const sheet = book.addWorksheet('Valid', { properties: { outlineProperties: source } });
   source.summaryRight = false;
-  assert.equal(sheet.properties.outlineProperties.summaryRight, true);
+  assert.equal(sheet.properties.outlineProperties.summaryRight, false);
   for (const bad of [null, false, [], { summaryRight: 'false' }, { summaryBelow: 2 }]) {
     assert.throws(
       () => book.addWorksheet('Invalid', { properties: { outlineProperties: bad } }),

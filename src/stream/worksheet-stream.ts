@@ -1,7 +1,7 @@
 import type { WorkbookWriter } from './writer.js';
 import type { WorksheetView } from '../core/views.js';
 import type { Range } from '../core/range.js';
-import type { WorksheetProperties } from '../core/properties.js';
+import { prepareSheetProperties, type WorksheetProperties } from '../core/properties.js';
 import { Worksheet } from '../core/worksheet.js';
 import { promised } from '../promise.js';
 import { spreadsheet } from '../xlsx/xml.js';
@@ -126,6 +126,11 @@ export class WorksheetWriter extends Worksheet {
   #groups?: ReadonlyMap<string, CommittedGroup>;
   #progress?: Readonly<SheetProgress>;
   // The opening header is fixed before any rows are written, even on an empty sheet.
+  readonly #openingProperties: WorksheetProperties;
+  /** @internal */
+  override get propertiesForExport() {
+    return this.#openingProperties;
+  }
   #openingViews: readonly WorksheetView[] = [];
   override get views(): WorksheetView[] {
     return super.views;
@@ -188,7 +193,10 @@ export class WorksheetWriter extends Worksheet {
     name: string,
     properties?: Partial<WorksheetProperties>,
   ) {
-    super(owner, id, name, properties);
+    super(owner, id, name);
+    const { live, captured } = prepareSheetProperties(properties);
+    this.properties = live;
+    this.#openingProperties = captured;
     this.#stream = new WorksheetStream(this, (error) => owner.abort(error));
   }
   override getBackgroundImageId(): number | undefined {

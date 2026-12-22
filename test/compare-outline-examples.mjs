@@ -66,7 +66,7 @@ for (const writer of libraries) {
     if (streaming) await book.commit();
     const bytes = streaming ? book.stream.read() : await book.xlsx.writeBuffer();
     const xml = strFromU8(unzipSync(bytes)['xl/worksheets/sheet1.xml']);
-    const lostSettings = writer === ExcelJS && streaming;
+    const lostSettings = streaming;
     assert.equal(xml.includes('<outlinePr '), !lostSettings);
     assert.equal(xml.includes('<row r="3"'), writer === ExcelTS);
     assert.ok(xml.includes('<formula>' + formula + '</formula>'));

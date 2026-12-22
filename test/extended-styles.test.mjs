@@ -233,7 +233,8 @@ test('color validation accepts six or eight digits without relaxing source and t
   const sheet = new Workbook().addWorksheet('Colors', {
     properties: { tabColor: { argb: '00ff00' } },
   });
-  assert.equal(sheet.properties.tabColor.argb, 'FF00FF00');
+  assert.equal(sheet.properties.tabColor.argb, '00ff00');
+  assert.equal(sheet.model.properties.tabColor.argb, 'FF00FF00');
   const cell = sheet.getCell('A1');
   cell.font = { color: { argb: 'abcdef', tint: 0.1 } };
   cell.border = { top: { style: 'thin', color: { argb: '123456' } } };

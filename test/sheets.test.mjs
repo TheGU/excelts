@@ -45,7 +45,7 @@ test('getWorksheet() picks the lowest ID while iteration follows tab order', () 
   assert.equal(book.getWorksheet(), undefined);
 });
 
-test('worksheet creation accepts legacy tab colors and snapshots them before registration', async () => {
+test('worksheet creation validates legacy tab colors and retains supplied records', async () => {
   const book = new Workbook();
   const color = { theme: 4, tint: 0.25 };
   book.addWorksheet('Red', 'FFFF0000');
@@ -56,12 +56,12 @@ test('worksheet creation accepts legacy tab colors and snapshots them before reg
   const expected = [
     { argb: 'FFFF0000' },
     { argb: 'FF0000FF' },
-    { theme: 4, tint: 0.25 },
+    { theme: 2, tint: 0.25 },
     { indexed: 5 },
   ];
   assert.deepEqual(
     book.worksheets.map((s) => s.properties.tabColor),
-    expected,
+    [expected[0], { argb: '0000ff' }, color, expected[3]],
   );
   const loaded = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
   assert.deepEqual(
@@ -168,4 +168,45 @@ test('invalid worksheet order writes leave tab order unchanged', () => {
     }, RangeError);
     assert.equal(sheet.orderNo, 1);
   }
+});
+
+test('properties shallow-copy options, keep live nested edits and detach model snapshots', async () => {
+  const book = new Workbook();
+  const input = {
+    defaultRowHeight: 18,
+    tabColor: { argb: 'FF0000FF' },
+    outlineProperties: { summaryBelow: true, summaryRight: true },
+  };
+  const sheet = book.addWorksheet('Report', { properties: input });
+  input.defaultRowHeight = 20;
+  assert.equal(sheet.properties.defaultRowHeight, 18);
+  assert.equal(sheet.properties.tabColor, input.tabColor);
+  assert.equal(sheet.properties.outlineProperties, input.outlineProperties);
+  input.tabColor.argb = '123abc';
+  input.outlineProperties.summaryRight = false;
+  const saved = book.model;
+  assert.equal(saved.worksheets[0].properties.tabColor.argb, 'FF123ABC');
+  input.tabColor.argb = 'bad';
+  assert.throws(() => book.model, RangeError);
+  await assert.rejects(book.xlsx.writeBuffer(), RangeError);
+  const copy = new Workbook();
+  copy.model = saved;
+  saved.worksheets[0].properties.tabColor.argb = 'FFEEEEEE';
+  assert.equal(copy.getWorksheet().properties.tabColor.argb, 'FF123ABC');
+  assert.equal(copy.getWorksheet().properties.outlineProperties.summaryRight, false);
+});
+
+test('direct properties assignment stays live and imported tab colors remain editable', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Report');
+  const settings = { ...sheet.properties, tabColor: { argb: 'FF0000FF' } };
+  sheet.properties = settings;
+  assert.equal(sheet.properties, settings);
+  settings.defaultRowHeight = 26;
+  const loaded = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  const imported = loaded.getWorksheet();
+  assert.equal(imported.properties.defaultRowHeight, 26);
+  imported.properties.tabColor.argb = 'FF123456';
+  const again = await new Workbook().xlsx.load(await loaded.xlsx.writeBuffer());
+  assert.equal(again.getWorksheet().properties.tabColor.argb, 'FF123456');
 });

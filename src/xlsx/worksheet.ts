@@ -9,7 +9,6 @@ import { pageXml, breaksXml } from './page-setup.js';
 import { sheetViewsXml } from './sheet-views.js';
 import { headerFooterXml } from './header-footer.js';
 import { filterRange } from '../core/filter.js';
-import { sheetProperties } from '../core/properties.js';
 import type { Axis } from '../core/axis.js';
 import type { Cell } from '../core/cell.js';
 import type { Worksheet } from '../core/worksheet.js';
@@ -105,7 +104,7 @@ export function worksheetStart(
   dimension = storedDimension(sheet),
 ): string {
   const xml = [declaration, `<worksheet xmlns="${spreadsheet}" xmlns:r="${officeRels}">`];
-  const props = sheetProperties(sheet.properties);
+  const props = sheet.propertiesForExport;
   const { tabColor, outlineProperties, defaultColWidth } = props;
   if (tabColor || outlineProperties || fitToPage) {
     xml.push('<sheetPr>');

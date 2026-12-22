@@ -1,5 +1,5 @@
 import type { Worksheet, WorksheetState } from './worksheet.js';
-import type { WorksheetProperties } from './properties.js';
+import { sheetProperties, type WorksheetProperties } from './properties.js';
 import { pageSetupModel, rowBreak, type PageSetup, type RowBreak } from './page-setup.js';
 import type { AutoFilter } from './filter.js';
 import { captureHeaderFooter, type HeaderFooter } from './header-footer.js';
@@ -68,7 +68,7 @@ export function worksheetModel(sheet: Worksheet): WorksheetModel {
     id: sheet.id,
     name: sheet.name,
     state: sheet.state,
-    properties: sheet.properties,
+    properties: sheetProperties(sheet.properties),
     pageSetup: pageSetupModel(sheet.pageSetup),
     headerFooter: captureHeaderFooter(sheet.headerFooter),
     rowBreaks: sheet.rowBreaks,

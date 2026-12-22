@@ -28,7 +28,7 @@ import { DataValidations } from './validation.js';
 import { pageSetup, type PageSetup, type RowBreak } from './page-setup.js';
 import type { HeaderFooter } from './header-footer.js';
 import { filterRange, type AutoFilter } from './filter.js';
-import { sheetProperties, type WorksheetProperties } from './properties.js';
+import { prepareSheetProperties, sheetProperties, type WorksheetProperties } from './properties.js';
 import type { Workbook } from '../workbook.js';
 import { normalizeViews, type WorksheetView } from './views.js';
 import { assignCellValue, type CellValue, type FormulaResult } from './value.js';
@@ -248,10 +248,20 @@ export class Worksheet {
   }
   set tabColor(value: WorksheetProperties['tabColor']) {
     if (value === undefined) delete this.#properties.tabColor;
-    else this.#properties.tabColor = copyColor(value);
+    else {
+      copyColor(value);
+      this.#properties.tabColor = value;
+    }
   }
   get properties() {
     return this.#properties;
+  }
+  set properties(value: WorksheetProperties) {
+    this.#properties = value;
+  }
+  /** @internal */
+  get propertiesForExport(): WorksheetProperties {
+    return sheetProperties(this.#properties);
   }
   get rowBreaks() {
     return this.#breaks;
@@ -335,7 +345,7 @@ export class Worksheet {
     name: string,
     properties?: Partial<WorksheetProperties>,
   ) {
-    this.#properties = sheetProperties(properties);
+    this.#properties = prepareSheetProperties(properties).live;
     this.#book = workbook;
     this.#name = checkedSheetName(name);
     Object.freeze(this);

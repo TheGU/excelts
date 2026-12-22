@@ -90,6 +90,9 @@
     assignedFooter.oddFooter = '&RPage &P of &N';
     const assignedPage = { orientation: 'portrait' };
     sheet.pageSetup = assignedPage;
+    const assignedProperties = { ...sheet.properties, tabColor: { theme: 2 } };
+    sheet.properties = assignedProperties;
+    assignedProperties.tabColor.theme = 5;
     assignedPage.orientation = 'landscape';
     assignedPage.printArea = 'A1:G10&&A11:G20';
     sheet.addRows([
@@ -284,6 +287,7 @@
       throw new Error('Worksheet views and filters');
     if (
       loaded.headerFooter.oddFooter !== '&RPage &P of &N' ||
+      loaded.properties.tabColor.theme !== 5 ||
       loaded.pageSetup.orientation !== 'landscape' ||
       loaded.pageSetup.printArea !== 'A1:G10&&A11:G20'
     )

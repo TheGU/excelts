@@ -90,7 +90,7 @@ function readProperties(root: XmlNode, sheet: Worksheet): void {
   const pr = child(root, 'sheetPr');
   if (pr) {
     const tabColor = readColor(child(pr, 'tabColor'));
-    if (tabColor) properties.tabColor = tabColor;
+    if (tabColor) properties.tabColor = { ...tabColor };
     const outline = child(pr, 'outlinePr')?.attrs;
     if (outline)
       properties.outlineProperties = {

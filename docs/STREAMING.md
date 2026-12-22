@@ -31,6 +31,8 @@ The [collection comparison](../test/compare-writer-collections.mjs) checks `writ
 
 Sheet commit fixes the filter range, data validations, worksheet protection, row breaks and background image ID. Invalid filter or break edits abort the writer at commit. Await protection before committing. Changing the background selection afterwards changes the getter, while the file retains the choice at commit. Media registration and byte capture still follow the workbook media lifecycle.
 
+Supply worksheet properties such as tab color, outline summary settings, default row height and default column width at creation. Edits to `sheet.properties` remain visible to callers, but the saved worksheet uses the initial settings.
+
 Set `fitToPage` when creating a streaming worksheet. The opening sheet properties already contain that flag. You can edit orientation, fit dimensions and margins until sheet commit. Print areas and repeated titles live in workbook names, so set those before workbook commit. ExcelTS supports streaming print grid lines even though ExcelJS omits them.
 
 Edit `sheet.headerFooter` until sheet commit. You can assign the same settings object to multiple worksheets. The first sheet keeps its committed text when you edit a later sheet. Invalid flag or text edits cause commit to fail.

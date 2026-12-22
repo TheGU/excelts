@@ -17,7 +17,7 @@ Reviewed 2026-12-22 against ExcelJS 4.4.0. The project is in [M4](ROADMAP.md#m4-
 
 The [read classification](API-GAPS.md#scalar-reads-after-allowing-missing-values) separates 164 assignments that need an undefined check, seven that also need a null check and eight that still differ with both checks. The [runtime comparison](../test/compare-record-reads.mjs) covers the latter two groups in both libraries. These differences remain in the strict counts.
 
-The 599-test pilot was rebuilt from scratch. A fresh copy of the staged sources, built with Node 24.22.3, npm 11.19.1 and TypeScript 7.0.2, produced the same 570-file archive as the packed runtime checks. Reproduce from a clean checkout with `npm ci --offline --ignore-scripts`, `npm run build` and `npm pack --offline --ignore-scripts` using a populated npm cache. Compare the resulting archive with the saved pilot from the same revision and toolchain. The private guard remains in place.
+The 602-test pilot was rebuilt from scratch. A fresh copy of the staged sources, built with Node 24.22.3, npm 11.19.1 and TypeScript 7.0.2, produced the same 570-file archive as the packed runtime checks. Reproduce from a clean checkout with `npm ci --offline --ignore-scripts`, `npm run build` and `npm pack --offline --ignore-scripts` using a populated npm cache. Compare the resulting archive with the saved pilot from the same revision and toolchain. The private guard remains in place.
 
 ## Before a public prerelease
 

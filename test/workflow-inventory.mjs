@@ -87,8 +87,8 @@ track(
 );
 track(
   'Worksheet Properties',
-  'metadata ' + workbookExamples,
-  'Extra worksheet properties and streaming edits.',
+  'metadata compare-property-edits.mjs ' + workbookExamples,
+  'Extra worksheet properties and nonstandard formatting attributes.',
 );
 track(
   'Worksheet Metrics',

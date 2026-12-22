@@ -53,6 +53,9 @@ if (firstWorksheet !== undefined) firstWorksheet.state = 'veryHidden';
 const propertySheet: Excel.Worksheet = workbook.addWorksheet('Property Sheet', {
   properties: { tabColor: { argb: 'FF00FF00' } },
 });
+const assignedProperties: Excel.WorksheetProperties = { ...propertySheet.properties };
+propertySheet.properties = assignedProperties;
+if (assignedProperties.tabColor) assignedProperties.tabColor.argb = 'FF336699';
 propertySheet.properties.outlineLevelCol = 2;
 propertySheet.properties.defaultRowHeight = 15;
 

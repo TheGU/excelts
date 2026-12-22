@@ -281,6 +281,8 @@ sheet.headerFooter.oddFooter = '&RPage &P of &N';
 
 You can pass `autoFilter` when creating a worksheet in either writer. Use `book.addWorksheet('Sales', { autoFilter: 'A1:C20', properties: { tabColor: { argb: 'FF336699' } } })`. ExcelTS also accepts a legacy tab color string or color object as the second argument. The streaming writer accepts the older top-level `tabColor` option.
 
+Worksheet creation copies the top-level properties and shares nested tab colors and outline settings. Assigning `sheet.properties` directly keeps your object. The document writer includes later edits. For streaming sheets, supply these properties when you create the sheet. Six-digit RGB tab colors keep their original spelling until model capture or export.
+
 An object assigned to `sheet.autoFilter` stays editable until document export or streaming sheet commit. ExcelTS checks the endpoints again at that point. Loading the file returns a range string.
 
 On a document worksheet you can edit `sheet.views[0].zoomScale` or push another view, including after loading a file. The writer validates the current settings on export. Worksheet views restore default display settings on load, including 100 percent zoom and the top left pane for a split view. For a streaming worksheet, pass `views` to `addWorksheet`. Replacing the array throws and later edits do not change streaming output.

@@ -164,6 +164,8 @@ One dictionary with a null prototype stores worksheet tables under their origina
 
 A document worksheet keeps the supplied array so changes to display settings and panes remain visible through shared handles. [View normalization](../src/core/views.ts) validates a single reading of each record and computes missing frozen origins only for output. Model capture validates a detached copy and preserves the distinction between an omitted origin and an explicit scroll position. A restored sheet can therefore recalculate the default when its split changes.
 
+[Worksheet property preparation](../src/core/properties.ts) reads supported fields once and separates the live settings from an immutable, validated copy. A streaming sheet saves that copy for its opening XML. This avoids reading getter-backed colors and outlines a second time. Document saves and model snapshots capture current values, and the reader gives the sheet its own editable tab color.
+
 The [streaming worksheet](../src/stream/worksheet-stream.ts) keeps the validated opening snapshot separately. The spool assembles its header later, but ExcelJS fixes view settings when the worksheet is created. The streaming getter exposes the original array and shadows the document setter. This keeps later edits out of the file even before the first row commit.
 
 ## Named style declarations · 2026-12-22

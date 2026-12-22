@@ -117,6 +117,9 @@ with TemporaryDirectory() as directory:
               pageSetup: {fitToPage:true, fitToWidth:7, fitToHeight:5},
               headerFooter: {firstHeader:'&CHello Exceljs', firstFooter:'&CHello World'},
             });
+            streamed.properties.tabColor.argb='FF0000FF';
+            streamed.properties.outlineLevelCol=2;
+            streamed.properties.defaultRowHeight=31;
             const numberId=streaming.styles.addStyleModel({numFmt:'0.00'});
             if(numberId!==1||streaming.styles.addDxfStyle({font:{italic:true}})!==0)throw new Error('Unexpected style IDs');
             streamed.addConditionalFormatting({ref:'B2:B3001',rules:[{type:'expression',formulae:['B2>100'],style:{font:{bold:true}}}]});
@@ -203,6 +206,10 @@ with TemporaryDirectory() as directory:
                 differentFirst:true, firstHeader:'&CHello Exceljs', differentOddEven:true, evenFooter:'&C&A',
               },
             });
+            const windowProperties = {...windowSheet.properties,tabColor:{argb:'FF0000FF'}};
+            windowSheet.properties=windowProperties;
+            windowProperties.tabColor.argb='FFFF0000';
+            windowProperties.defaultRowHeight=22;
             windowSheet.getCell('A1').value = new Date('2024-01-01T00:00:00Z');
             const frozen = windows.addWorksheet('Frozen',{autoFilter:{from:{row:3,column:1},to:{row:5,column:12}}});
             frozen.views = [{state:'frozen', xSplit:2, ySplit:1, topLeftCell:'G10', activeCell:'A1'}];
@@ -639,6 +646,7 @@ with TemporaryDirectory() as directory:
     assert list(windows.defined_names["FilterStart"].destinations) == [("Split", "$D$3")]
     assert windows.active["A1"].value == datetime(2024, 1, 1)
     assert windows.active.sheet_properties.tabColor.rgb == "FFFF0000"
+    assert windows.active.sheet_format.defaultRowHeight == 22
     assert windows.active.freeze_panes == "B2"
     assert windows.active.sheet_view.showGridLines is False
     assert str(windows.active.page_setup.paperSize) == "9"
@@ -1155,6 +1163,7 @@ with TemporaryDirectory() as directory:
     assert [cell.value for cell in streamed["Labels"][1]] == ["Region", "Region"]
     assert streamed["Labels"]["A2"].value == "unique"
     assert streamed.active.sheet_format.outlineLevelCol == 1
+    assert streamed.active.sheet_format.defaultRowHeight == 15
     assert streamed.active.sheet_properties.pageSetUpPr.fitToPage
     assert streamed.active.page_setup.orientation == 'landscape'
     assert streamed.active.page_margins.left == 0.9

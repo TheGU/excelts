@@ -1564,3 +1564,36 @@ test('sheet commit fixes both the selected background and an absent background',
   assert.equal(copy.getWorksheet('Selected').getBackgroundImageId(), first);
   assert.equal(copy.getWorksheet('Empty').getBackgroundImageId(), undefined);
 });
+
+test('streaming captures worksheet properties once at creation including nested colors', async () => {
+  const writer = Writer();
+  let reads = 0;
+  const tabColor = {
+    get argb() {
+      reads++;
+      return 'FFABCD00';
+    },
+  };
+  const sheet = writer.addWorksheet('Report', {
+    properties: {
+      tabColor,
+      defaultColWidth: 11,
+      defaultRowHeight: 18,
+      outlineProperties: { summaryBelow: true, summaryRight: true },
+    },
+  });
+  assert.equal(reads, 1);
+  sheet.properties.defaultColWidth = 14;
+  sheet.properties.outlineProperties.summaryBelow = false;
+  sheet.properties.defaultRowHeight = 22;
+  sheet.addRow(['test']).commit();
+  sheet.commit();
+  sheet.properties.tabColor = { argb: 'invalid' };
+  await writer.commit();
+  assert.equal(reads, 1);
+  const copy = (await new Workbook().xlsx.load(writer.stream.read())).getWorksheet();
+  assert.equal(copy.properties.defaultRowHeight, 18);
+  assert.equal(copy.properties.defaultColWidth, 11);
+  assert.equal(copy.properties.outlineProperties.summaryBelow, true);
+  assert.equal(copy.properties.tabColor.argb, 'FFABCD00');
+});
