@@ -108,8 +108,8 @@ track(
 );
 track(
   'Columns',
-  'compare-column-examples.mjs compare-column-headers.mjs compare-column-values.mjs compare-column-defaults.mjs compare-column-capture.mjs compare-column-keys.mjs compare-splice-styles.mjs consumers/columns.mts',
-  'Splices keep row gaps sparse and omit unused trailing definitions.',
+  'compare-column-examples.mjs compare-column-headers.mjs compare-column-values.mjs compare-column-defaults.mjs compare-column-capture.mjs compare-column-keys.mjs compare-replaced-column-keys.mjs column-operations compare-splice-styles.mjs consumers/columns.mts',
+  'Splices keep row gaps sparse. Replacement keys bind to the new layout. XLSX drops key metadata.',
 );
 track(
   'Outline Levels',
@@ -124,12 +124,12 @@ track(
 track(
   'Worksheet.getRow',
   'rows merged-values merged-traversal compare-merge-walks.mjs compare-model-walks.mjs',
-  'Object inputs and retained column keys.',
+  'Check unusual object inputs and inherited properties.',
 );
 track(
   'Worksheet.eachRow',
   'traversal-mutation compare-merge-grid.mjs compare-merge-walks.mjs model-walks compare-model-walks.mjs consumers/inserts.mts readback.py',
-  'ExcelJS drops the moved vertical merge on save. Check retained column keys.',
+  'ExcelJS drops the moved vertical merge on save.',
 );
 track(
   'Handling Individual Cells|Merged Cells',

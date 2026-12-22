@@ -46,10 +46,40 @@ export interface WorksheetModel extends DefinedNameValues {
   mergeCells?: string[];
   rows: RowModel[];
   cols?: ColumnModel[];
+  /** Complete ordered bindings when definitions alone would change keyed row writes. */
+  columnKeys?: [key: string, column: number][];
   tables: TableProperties[];
   dataValidations: Record<string, DataValidation | undefined>;
   conditionalFormattings: Worksheet['conditionalFormattings'];
   sheetProtection: SheetProtection | null;
+}
+
+// A column's declared key and the worksheet's active bindings can differ.
+// Keep ordinary models editable through cols alone. An explicit empty list
+// means that all declared keys have been removed.
+function columnKeyModel(sheet: Worksheet, columns: Worksheet['columns']) {
+  const defaults: Record<string, number> = Object.create(null);
+  let declarations = 0;
+  for (const column of columns) {
+    if (column.key === undefined) continue;
+    declarations++;
+    defaults[column.key] = column.number;
+  }
+  const names = Object.keys(defaults);
+  const entries: [string, number][] = [];
+  sheet.eachColumnKey((column, key) => {
+    if (!column) throw new RangeError('Missing column key target');
+    entries.push([key, column.number]);
+  });
+  // A deleted key can later be declared on a second column. Only the
+  // registry can distinguish the current owner in this case.
+  if (
+    declarations === names.length &&
+    entries.length === names.length &&
+    entries.every(([key, number], index) => key === names[index] && defaults[key] === number)
+  )
+    return {};
+  return { columnKeys: entries };
 }
 
 export function worksheetModel(sheet: Worksheet, usedNames = new Set<string>()): WorksheetModel {
@@ -60,6 +90,7 @@ export function worksheetModel(sheet: Worksheet, usedNames = new Set<string>()):
   });
   const criteria = filterCriteria(sheet);
   const localNames = localDefinedNames(sheet);
+  const columns = sheet.columns;
   const snapshot = structuredClone({
     id: sheet.id,
     name: sheet.name,
@@ -75,7 +106,8 @@ export function worksheetModel(sheet: Worksheet, usedNames = new Set<string>()):
     ...localNameValues(sheet),
     media,
     merges: sheet.mergedRanges.map((r) => r.range),
-    cols: sheet.columns.map((c) => ({
+    ...columnKeyModel(sheet, columns),
+    cols: columns.map((c) => ({
       ...c.definitionSnapshot,
       style: styleModel(c.styleSnapshot),
       min: c.number,
@@ -190,7 +222,7 @@ export function applyWorksheetModel(
     for (let i = c.min; i <= c.max; i++) columns[i - 1] = c;
     last = c.max;
   }
-  sheet.loadColumns(columns);
+  sheet.loadColumns(columns, model.columnKeys);
   restoreRows(sheet, model);
   for (const [ref, rule] of Object.entries(model.dataValidations ?? {}))
     sheet.dataValidations.importRange(ref, rule);

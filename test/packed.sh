@@ -761,6 +761,16 @@ mergeWalk.eachRow((row,n)=>{
 assert.deepEqual(visitedRows,[[1,'start'],[2,'title'],[3,'title'],[4,'title']]);
 assert.equal(mergeWalk.rowCount,4);
 assert.equal(mergeWalk.getCell('B4').master.address,'B2');
+const keyCopy=new Workbook().addWorksheet('Keys');
+keyCopy.columns=[{key:'first'},{key:'later'}];
+const oldTarget=keyCopy.getColumn(2);
+keyCopy.setColumnKey('alias',oldTarget);
+keyCopy.deleteColumnKey('first');
+keyCopy.setColumnKey('later',keyCopy.getColumn(1));
+keyCopy.model=keyCopy.model;
+assert.notEqual(keyCopy.getColumnKey('alias'),oldTarget);
+assert.equal(keyCopy.getColumnKey('alias'),keyCopy.getColumn(2));
+assert.deepEqual(keyCopy.addRow({first:'ignored',later:'left',alias:'right'}).values.slice(1),['left','right']);
 const modelWalk=new Workbook().addWorksheet('ModelWalk');
 modelWalk.getCell('A1').value='first';
 modelWalk.getCell('A3').value='last';

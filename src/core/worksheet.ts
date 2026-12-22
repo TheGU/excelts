@@ -453,26 +453,51 @@ export class Worksheet {
     this.#checkOpen(1);
   }
   /** @internal Restore column definitions without overwriting edited headers. */
-  loadColumns(definitions: readonly ColumnDefinition[]): void {
-    this.#setColumns(definitions, false);
+  loadColumns(
+    definitions: readonly ColumnDefinition[],
+    bindings?: WorksheetModel['columnKeys'],
+  ): void {
+    this.#setColumns(definitions, false, bindings);
     this.#columns.forEach((column, i) => {
       column.width = definitions[i]?.width;
     });
   }
-  #setColumns(definitions: readonly ColumnDefinition[], applyHeaders: boolean) {
+  #setColumns(
+    definitions: readonly ColumnDefinition[],
+    applyHeaders: boolean,
+    bindings?: WorksheetModel['columnKeys'],
+  ) {
     if (definitions.length > MAX_COLUMNS) throw new RangeError('Too many columns');
     const keys = new Map<string, number>();
     const headers: string[][] = [];
     const columns = Array.from(definitions, (definition, index) => {
       const { column, lines } = Column.prepare(this, index + 1, definition);
       headers.push(lines);
-      if (column.key !== undefined) {
+      if (bindings === undefined && column.key !== undefined) {
         if (keys.has(column.key)) throw new RangeError('Duplicate column key');
         keys.set(column.key, column.number);
       }
       return column;
     });
 
+    if (bindings !== undefined) {
+      if (!Array.isArray(bindings)) throw new TypeError('Invalid column key list');
+      for (const entry of bindings) {
+        if (!Array.isArray(entry) || entry.length !== 2)
+          throw new TypeError('Invalid column key entry');
+        const [key, number] = entry;
+        if (
+          typeof key !== 'string' ||
+          !key ||
+          keys.has(key) ||
+          !Number.isInteger(number) ||
+          number < 1 ||
+          number > columns.length
+        )
+          throw new RangeError('Invalid column key or target');
+        keys.set(key, number);
+      }
+    }
     if (applyHeaders && headers.some((lines) => lines.length)) this.checkHeaderWrite();
     // Existing rows resolve keys through this same map, even after reconfiguration.
     this.#columns = columns;

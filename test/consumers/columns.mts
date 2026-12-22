@@ -56,3 +56,14 @@ const newCol4Values: string[] = ['one', 'two', 'three', 'four', 'five'];
 worksheet.spliceColumns(3, 1, newCol3Values, newCol4Values);
 
 void [idColumn, nameColumn, fourthCollapsed, fifthCollapsed];
+
+const keys: Excel.Worksheet = workbook.addWorksheet('Keys');
+keys.columns = [{ key: 'first' }, { key: 'later' }];
+keys.setColumnKey('alias', keys.getColumn(2));
+keys.deleteColumnKey('first');
+keys.setColumnKey('later', keys.getColumn(1));
+keys.model = keys.model;
+const target: Excel.Column | undefined = keys.getColumnKey('alias');
+const imported: Excel.Row = keys.addRow({ first: 'ignored', later: 'left', alias: 'right' });
+const aliasCell: Excel.Cell = imported.getCell('alias');
+void [target, aliasCell];

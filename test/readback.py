@@ -734,6 +734,13 @@ with TemporaryDirectory() as directory:
               if (n === 1) modelWalk.model = newModel.model;
             });
             modelBook.addWorksheet('Visited').addRow(originalValues);
+            const keyCopy = modelBook.addWorksheet('KeyCopy');
+            keyCopy.columns = [{key:'first',width:11}, {key:'later',width:22}];
+            keyCopy.setColumnKey('alias', keyCopy.getColumn(2));
+            keyCopy.deleteColumnKey('first');
+            keyCopy.setColumnKey('later', keyCopy.getColumn(1));
+            keyCopy.model = keyCopy.model;
+            keyCopy.addRow({first:'ignored',later:'left',alias:'right'});
             await modelBook.xlsx.writeFile(process.argv[7] + '.model-walk.xlsx');
             await walkBook.xlsx.writeFile(process.argv[7] + '.walk.xlsx');
             const dxfBook = new Workbook();
@@ -1402,6 +1409,8 @@ with TemporaryDirectory() as directory:
     assert list(model_book["Visited"].values) == [("start", "old", "old", "old")]
     assert list(model_book["ModelWalk"].values) == [("new",)]
     assert not model_book["ModelWalk"].merged_cells.ranges
+    assert list(model_book["KeyCopy"].values) == [("left", "right")]
+    assert model_book["KeyCopy"].column_dimensions["B"].width == 22
     model_book.close()
     windows = load_workbook(str(csv_out) + ".windows.xlsx")
     assert [v.visibility for v in windows.views] == ["visible", "hidden", "veryHidden"]

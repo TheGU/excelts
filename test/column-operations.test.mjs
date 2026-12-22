@@ -464,3 +464,205 @@ test('reassigning edited headers validates every line before publishing and keep
   assert.equal(sheet.getColumn('title').headers, header);
   assert.equal(sheet.getCell('B1').value, 'manual');
 });
+
+function bindings(sheet) {
+  const result = [];
+  sheet.eachColumnKey((column, key) => {
+    assert.equal(column, sheet.getColumn(column.number));
+    result.push([key, column.number]);
+  });
+  return result;
+}
+
+test('model round trips preserve removed keys, alias targets and keyed import positions', () => {
+  for (const target of ['self', 'other', 'workbook']) {
+    const book = new Workbook();
+    const sheet = book.addWorksheet('Keys');
+    sheet.columns = [
+      { key: 'first', width: 11 },
+      { key: 'later', width: 22 },
+    ];
+    const previous = sheet.getColumn(2);
+    sheet.setColumnKey('alias', previous);
+    sheet.deleteColumnKey('first');
+    sheet.setColumnKey('later', sheet.getColumn(1));
+    const snapshot = sheet.model;
+    let restored = sheet;
+    if (target === 'workbook') {
+      book.model = book.model;
+      restored = book.getWorksheet('Keys');
+    } else {
+      if (target === 'other') restored = new Workbook().addWorksheet('Keys');
+      restored.model = snapshot;
+    }
+    assert.deepEqual(bindings(restored), [
+      ['later', 1],
+      ['alias', 2],
+    ]);
+    assert.notEqual(restored.getColumnKey('alias'), previous);
+    assert.equal(restored.getColumnKey('first'), undefined);
+    assert.equal(restored.getColumn(2).key, 'later');
+    assert.deepEqual(
+      restored.addRow({ first: 'ignored', later: 'left', alias: 'right' }).values.slice(1),
+      ['left', 'right'],
+    );
+    snapshot.columnKeys[0][1] = 2;
+    assert.equal(restored.getColumnKey('later').number, 1);
+    assert.throws(() => restored.setColumnKey('alias', previous), RangeError);
+  }
+});
+
+test('default column models remain editable and empty key overrides stay empty', () => {
+  const sheet = new Workbook().addWorksheet('Keys');
+  sheet.columns = [{ key: '10' }, { key: '2' }, { key: 'name' }];
+  const model = sheet.model;
+  assert.equal(Object.hasOwn(model, 'columnKeys'), false);
+  model.cols[2].key = 'changed';
+  sheet.model = model;
+  assert.deepEqual(bindings(sheet), [
+    ['2', 2],
+    ['10', 1],
+    ['changed', 3],
+  ]);
+  for (const key of ['changed', '10', '2']) sheet.deleteColumnKey(key);
+  assert.deepEqual(sheet.model.columnKeys, []);
+  sheet.model = sheet.model;
+  assert.deepEqual(bindings(sheet), []);
+  assert.equal(sheet.addRow({ changed: 'ignored' }).hasValues, false);
+});
+
+test('model key order survives reinsertion, numeric names and special property names', () => {
+  const sheet = new Workbook().addWorksheet('Keys');
+  sheet.columns = [{ key: 'first' }, { key: 'second' }];
+  sheet.deleteColumnKey('first');
+  sheet.setColumnKey('first', sheet.getColumn(1));
+  sheet.model = sheet.model;
+  assert.deepEqual(bindings(sheet), [
+    ['second', 2],
+    ['first', 1],
+  ]);
+  for (const key of ['__proto__', 'constructor', '2', '01'])
+    sheet.setColumnKey(key, sheet.getColumn(1));
+  const before = bindings(sheet);
+  sheet.model = JSON.parse(JSON.stringify(sheet.model));
+  assert.deepEqual(bindings(sheet), before);
+  assert.equal(
+    sheet.addRow({ ['__proto__']: 'a', first: 'old', constructor: 'b', '01': 'last' }).getCell(1)
+      .value,
+    'last',
+  );
+});
+
+test('malformed key registries fail before replacing live worksheet or workbook handles', () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Keys');
+  sheet.columns = [{ key: 'keep' }];
+  const column = sheet.getColumn(1);
+  const row = sheet.addRow({ keep: 'still here' });
+  for (const invalid of [
+    null,
+    {},
+    ['bad'],
+    [null],
+    [['a']],
+    [['a', 1, 'extra']],
+    [['', 1]],
+    [[5, 1]],
+    [['a', 0]],
+    [['a', 2]],
+    [['a', '1']],
+    [['a', 1.1]],
+    [
+      ['a', 1],
+      ['a', 1],
+    ],
+  ]) {
+    const model = book.model;
+    model.worksheets[0].columnKeys = invalid;
+    assert.throws(() => {
+      sheet.model = model.worksheets[0];
+    }, /column key/i);
+    assert.throws(() => {
+      book.model = model;
+    }, /column key/i);
+    assert.equal(book.getWorksheet('Keys'), sheet);
+    assert.equal(sheet.getColumnKey('keep'), column);
+    assert.equal(sheet.getRow(1), row);
+    assert.equal(row.getCell('keep').value, 'still here');
+  }
+});
+
+test('sparse column model ranges bind aliases to gaps and targets inside runs', () => {
+  const sheet = new Workbook().addWorksheet('Keys');
+  const model = sheet.model;
+  model.cols = [
+    { min: 3, max: 4, width: 30, hidden: true },
+    { min: 7, max: 7, width: 10 },
+  ];
+  model.columnKeys = [
+    ['gap', 2],
+    ['run', 4],
+    ['end', 7],
+  ];
+  sheet.model = model;
+  const row = sheet.addRow({ gap: 'B', run: 'D', end: 'G' });
+  assert.deepEqual(
+    [2, 4, 7].map((n) => row.getCell(n).value),
+    ['B', 'D', 'G'],
+  );
+  assert.equal(sheet.getColumnKey('run').width, 30);
+  assert.equal(sheet.getColumnKey('gap').width, undefined);
+  sheet.model = sheet.model;
+  assert.deepEqual(bindings(sheet), model.columnKeys);
+});
+
+test('a model replacement during a key walk updates pending lookups but not the original key list', () => {
+  const sheet = new Workbook().addWorksheet('Keys');
+  sheet.columns = [{ key: 'first' }, { key: 'second' }, { key: 'third' }];
+  const replacement = new Workbook().addWorksheet('Keys');
+  replacement.columns = [{ key: 'next' }, { key: 'last' }];
+  replacement.setColumnKey('second', replacement.getColumn(1));
+  const outer = [];
+  let inner;
+  sheet.eachColumnKey((col, key) => {
+    outer.push([key, col?.number]);
+    if (key === 'first') {
+      sheet.model = replacement.model;
+      inner = bindings(sheet);
+    }
+  });
+  assert.deepEqual(outer, [
+    ['first', 1],
+    ['second', 1],
+    ['third', undefined],
+  ]);
+  assert.deepEqual(inner, [
+    ['next', 1],
+    ['last', 2],
+    ['second', 1],
+  ]);
+});
+
+test('reusing a deleted key keeps the active owner without losing the old declaration', () => {
+  const sheet = new Workbook().addWorksheet('Keys');
+  sheet.columns = [{ key: 'old' }, { key: 'current' }];
+  sheet.deleteColumnKey('old');
+  sheet.getColumn(2).key = 'old';
+  const model = sheet.model;
+  assert.deepEqual(model.columnKeys, [['old', 2]]);
+  sheet.model = model;
+  assert.deepEqual(
+    sheet.columns.map((column) => column.key),
+    ['old', 'old'],
+  );
+  assert.deepEqual(bindings(sheet), [['old', 2]]);
+  assert.equal(sheet.addRow({ old: 'right' }).getCell(2).value, 'right');
+  delete model.columnKeys;
+  assert.throws(() => {
+    sheet.model = model;
+  }, /duplicate column key/i);
+  assert.throws(() => {
+    sheet.columns = [{ key: 'same' }, { key: 'same' }];
+  }, /duplicate column key/i);
+  assert.equal(sheet.getColumnKey('old'), sheet.getColumn(2));
+});

@@ -22,6 +22,18 @@
       if (n === 1) mergeWalk.mergeCells('B2:B4');
     });
     if (mergedRows.join() !== 'B1,B2,B2,B5') throw new Error('Merge during column iteration');
+    const aliasBook = new ExcelTS.Workbook();
+    const aliasSheet = aliasBook.addWorksheet('Keys');
+    aliasSheet.columns = [{ key: 'old' }, { key: 'label' }];
+    aliasSheet.deleteColumnKey('old');
+    aliasSheet.setColumnKey('title', aliasSheet.getColumn(1));
+    aliasBook.model = aliasBook.model;
+    const keyedCopy = aliasBook.getWorksheet('Keys');
+    if (
+      keyedCopy.getColumnKey('old') ||
+      keyedCopy.addRow({ title: 'new' }).getCell(1).value !== 'new'
+    )
+      throw new Error('Restoring key aliases');
     const modelWalk = new ExcelTS.Workbook().addWorksheet('ModelWalk');
     modelWalk.getCell('A1').value = 'first';
     modelWalk.getCell('A3').value = 'last';
