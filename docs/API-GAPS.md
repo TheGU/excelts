@@ -75,6 +75,34 @@ Checked 7 calls without arguments that return scalar values. Found 3 differences
 
 See the paired [background tests](COMPATIBILITY.md#images) and [reader getter notes](COMPATIBILITY.md#typescript-migration-fixtures). These three ExcelTS types follow the observed Node runtime.
 
+## Additional return assignments
+
+Compiled 108 additional return assignments on the same 17 owners with zero arguments, sampled primitive arguments or a sheet-qualified location for DefinedNames.addEx. 6 calls fail before the result is assigned, all listed under [primitive calls](#primitive-call-probes). Of the 102 accepted calls, 13 fail when assigned to the destination type shown below. API names resolve against each package separately.
+
+The following counts describe exclusions within the sampled calls. Calls requiring other arguments remain untested. Overloads are included only when all their signatures share a return type.
+
+- 92 calls with void, any or unknown
+- 7 calls with an existing scalar return check
+- 1 call with an external type
+
+The following result assignments failed after a successful call check. Widening the destination with undefined resolves 5 of these assignments.
+
+- `Worksheet.getColumnKey(string) → API.Column` (TS2322) · accepts undefined
+- `Worksheet.getTable(string) → API.Table` (TS2322) · accepts undefined
+- `CellMatrix.getCell(string) → API.Cell` (TS2740)
+- `CellMatrix.findCell(string) → API.Cell | undefined` (TS2322)
+- `CellMatrix.findCellAt(string, number, number) → API.Cell | undefined` (TS2322)
+- `CellMatrix.getCellAt(string, number, number) → API.Cell` (TS2740)
+- `Workbook.getImage(number) → API.Image` (TS2322) · accepts undefined
+- `Table.getColumn(number) → Required<API.TableColumnProperties>` (TS2322)
+- `stream.xlsx.WorkbookWriter.getImage(number) → API.Image` (TS2322) · accepts undefined
+- `stream.xlsx.WorkbookReader.getImage(number) → API.Image` (TS2322) · accepts undefined
+- `DefinedNames.addEx(API.Location & { sheetName: string }, string) → API.Cell` (TS2322)
+- `Worksheet.getImages() → { type: "image"; imageId: string; range: API.ImageRange; }[]` (TS2322)
+- `Worksheet.getTables() → [API.Table, void][]` (TS2322)
+
+The [paired runtime checks](../test/compare-return-records.mjs) cover the failed destinations. Both libraries return tables directly, use numeric image IDs and produce named address records. Some lookups can return undefined. The ExcelJS streaming reader lacks the getImage method inherited in its declarations. See [migration guidance](COMPATIBILITY.md#typescript-migration-fixtures).
+
 ## Scalar property reads
 
 Checked 107 scalar property reads on the same 17 types. Found 41 incompatible assignments to the ExcelJS type shown after the arrow. The probes include string and numeric literals, booleans, null, undefined and unions of these types. They exclude enum members, object types and writes. Each assignment must first compile against ExcelJS.

@@ -124,6 +124,74 @@ function samples(ts, checker, properties) {
   return cases;
 }
 
+// A migration changes the package import, including the names used in the
+// destination type. Avoid comparing nominal classes from different packages.
+// Only combine overloads when every signature has the same return type.
+function returnAssignments(ts, checker, properties, input, cases, scalar) {
+  const calls = new Map(cases);
+  const location = 'API.Location & { sheetName: string }';
+  calls.set('DefinedNames.addEx(' + location + ', string)', {
+    owner: 'DefinedNames',
+    method: 'addEx',
+    args: [location, 'string'],
+  });
+  const assignments = new Map();
+  const excluded = new Map();
+  const moduleName = input.replaceAll('\\', '/').replace(/\.d\.ts$/, '');
+  const qualifier = 'import(' + JSON.stringify(moduleName) + ').';
+  for (const [member, type] of properties) {
+    const dot = member.lastIndexOf('.');
+    const owner = member.slice(0, dot),
+      method = member.slice(dot + 1);
+    if (!owners.has(owner)) continue;
+    const signatures = checker.getNonNullableType(type).getCallSignatures();
+    if (signatures.some((sig) => sig.minArgumentCount === 0 && !sig.typeParameters))
+      calls.set(member + '()', { owner, method, args: [] });
+  }
+  for (const [call, sample] of calls) {
+    const member = sample.owner + '.' + sample.method;
+    const type = properties.get(member);
+    const signatures = checker.getNonNullableType(type).getCallSignatures();
+    const destinations = new Set(
+      signatures.map((sig) =>
+        checker
+          .typeToString(
+            sig.getReturnType(),
+            undefined,
+            ts.TypeFormatFlags.UseFullyQualifiedType | ts.TypeFormatFlags.NoTruncation,
+          )
+          .replaceAll(qualifier, 'API.'),
+      ),
+    );
+    if (destinations.size !== 1 || signatures.some((sig) => sig.typeParameters)) {
+      excluded.set(call, 'generic or ambiguous overloads');
+      continue;
+    }
+    const [expected] = destinations;
+    if (['void', 'any', 'unknown'].includes(expected)) {
+      excluded.set(call, 'void, any or unknown');
+      continue;
+    }
+    if (expected.includes('import(')) {
+      excluded.set(call, 'an external type');
+      continue;
+    }
+    const label = call + ' → ' + expected;
+    if (scalar.has(label)) {
+      excluded.set(call, 'an existing scalar return check');
+      continue;
+    }
+    assignments.set(label, { ...sample, expected, call });
+  }
+  assert.equal(calls.size, assignments.size + excluded.size);
+  assert.ok(assignments.has('Worksheet.getTables() → [API.Table, void][]'));
+  assert.ok(assignments.has('CellMatrix.getCell(string) → API.Cell'));
+  assert.ok(assignments.has('Workbook.getWorksheet() → API.Worksheet | undefined'));
+  assert.ok(assignments.has('DefinedNames.addEx(' + location + ', string) → API.Cell'));
+  assert.ok(excluded.has('Worksheet.getBackgroundImageId()'));
+  return { calls, assignments, excluded };
+}
+
 // Consumer callbacks with explicit ExcelJS parameter annotations. Resolve the
 // named types against each library separately, as a migrating project would.
 function callbackCalls() {
@@ -216,7 +284,18 @@ export function primitiveCalls(ts, checker, properties, input, output, declared)
   assert.ok(cases.has('Table.getColumn(number)'));
   assert.ok(reads.has('Worksheet.rowCount → number'));
   const callbacks = callbackCalls();
-  const all = new Map([...cases, ...callbacks, ...returns, ...reads, ...records]);
+  const extra = returnAssignments(ts, checker, properties, input, cases, returns);
+  const all = new Map([
+    ...extra.calls,
+    ...extra.assignments,
+    ...callbacks,
+    ...returns,
+    ...reads,
+    ...records,
+  ]);
+  for (const [label, sample] of extra.assignments) {
+    all.set('optional ' + label, { ...sample, expected: '(' + sample.expected + ') | undefined' });
+  }
   const writes = new Map();
   // Also compile the original read expression against successively wider
   // destinations. No casts or changes to the strict assignment are involved.
@@ -273,9 +352,32 @@ export function primitiveCalls(ts, checker, properties, input, output, declared)
       reason: nullable ? 'present' : optional ? 'null' : 'undefined',
     });
   }
+  const additionalResults = {
+    count: extra.assignments.size,
+    excluded: {},
+    invalid: [],
+    optional: 0,
+    failed: [],
+  };
+  for (const reason of extra.excluded.values())
+    additionalResults.excluded[reason] = (additionalResults.excluded[reason] ?? 0) + 1;
+  for (const [label, { call }] of extra.assignments) {
+    if (diagnostics.has(call)) {
+      additionalResults.invalid.push(call);
+    } else if (diagnostics.has(label)) {
+      const optional = !diagnostics.has('optional ' + label);
+      if (optional) additionalResults.optional++;
+      additionalResults.failed.push({ label, code: diagnostics.get(label), optional });
+    } else assert.ok(!diagnostics.has('optional ' + label));
+  }
+  assert.deepEqual(
+    additionalResults.invalid,
+    [...cases.keys()].filter((key) => diagnostics.has(key)),
+  );
   const failures = [...diagnostics.keys()];
   return {
     readVariants,
+    additionalResults,
     callbackCount: callbacks.size,
     callbackGaps: failures
       .filter((key) => callbacks.has(key))

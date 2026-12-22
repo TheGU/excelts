@@ -92,3 +92,9 @@ declare const mediaType: string, mediaExtension: string;
 imageRecord.type = mediaType;
 imageRecord.name = 'after';
 imageRecord.extension = mediaExtension;
+
+for (const placement of worksheet.getImages()) {
+  const id = Number(placement.imageId);
+  const media = workbook.getImage(id);
+  if (media) void media.extension;
+}

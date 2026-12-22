@@ -107,3 +107,12 @@ const cleared = sheet.getCell('H2');
 cleared.value = clear;
 const csvText: string = cleared.toCsvString();
 void csvText;
+
+const qualified = { sheetName: sheet.name, top: 3, left: 1, bottom: 3, right: 1 };
+workbook.definedNames.addEx(qualified, 'TotalValue');
+const namedAddress: string | undefined = workbook.definedNames
+  .getMatrix('TotalValue')
+  .findCell('Orders!A3')?.address;
+const missingColumn: number | undefined = sheet.getColumnKey('pending')?.number;
+const firstField: string | undefined = sheet.getTable('Inventory')?.getColumn(0).name;
+void [namedAddress, missingColumn, firstField];

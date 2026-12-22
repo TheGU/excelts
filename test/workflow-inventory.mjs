@@ -163,7 +163,7 @@ track(
 );
 track(
   'Defined Names',
-  'compare-validation-examples.mjs consumers/validation.mts compare-callbacks.mjs compare-name-shapes.mjs compare-name-model.mjs compare-name-walks.mjs compare-matrix-views.mjs compare-matrix-grid.mjs compare-matrix-registries.mjs compare-matrix-template.mjs',
+  'compare-validation-examples.mjs consumers/validation.mts compare-callbacks.mjs compare-name-shapes.mjs compare-name-model.mjs compare-return-records.mjs compare-name-walks.mjs compare-matrix-views.mjs compare-matrix-grid.mjs compare-matrix-registries.mjs compare-matrix-template.mjs',
   'Sheet-local and formula names, general array mutations on views.',
 );
 track(
@@ -178,7 +178,7 @@ track(
 );
 track(
   'Tables|Table Properties|Table Column Properties|Modifying Tables',
-  'compare-table-examples.mjs compare-table-commit.mjs compare-table-handles.mjs compare-table-styles.mjs consumers/tables.mts',
+  'compare-table-examples.mjs compare-table-commit.mjs compare-table-handles.mjs compare-return-records.mjs compare-table-styles.mjs consumers/tables.mts',
   'Strict edit bounds. Calculated columns and filter criteria remain open.',
 );
 track(
@@ -237,7 +237,7 @@ track(
 track('Time Period', 'time-period', 'Locale and time-zone boundary cases.');
 track(
   'Images|Add Image to Workbook|Add image background to worksheet|Add image over a range|Add image to a cell|Add image with hyperlinks',
-  'compare-image-examples.mjs compare-anchor-edits.mjs compare-placement-edits.mjs compare-media.mjs compare-media-edits.mjs consumers/images.mts',
+  'compare-image-examples.mjs compare-return-records.mjs compare-anchor-edits.mjs compare-placement-edits.mjs compare-media.mjs compare-media-edits.mjs consumers/images.mts',
   'Standalone absolute anchors, effects, cropping and linked images.',
 );
 track(
