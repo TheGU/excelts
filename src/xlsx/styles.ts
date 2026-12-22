@@ -4,7 +4,14 @@ import { fontProperties } from './font.js';
 import { borderXml } from './border.js';
 import { fillXml } from './fill.js';
 import { alignmentXml, protectionXml } from './xf.js';
-import { copyStyle, defaultStyle, type CellStyle, type Font, type Fill } from '../core/style.js';
+import {
+  copyStyle,
+  defaultStyle,
+  retainedFormatId,
+  type CellStyle,
+  type Font,
+  type Fill,
+} from '../core/style.js';
 import { ValueType } from '../core/enums.js';
 import { declaration, escapeAttribute, spreadsheet } from './xml.js';
 
@@ -120,7 +127,8 @@ export class Styles {
   indexOf(style: CellStyle, isDate: boolean): number {
     if (!this.useStyles && !isDate) return 0;
     const { numFmt, font, fill, alignment, border, protection } = this.useStyles ? style : {};
-    const formatId = this.#formatId(numFmt ?? (isDate ? 'mm-dd-yy' : undefined));
+    const retained = this.useStyles ? retainedFormatId(style) : undefined;
+    const formatId = retained ?? this.#formatId(numFmt ?? (isDate ? 'mm-dd-yy' : undefined));
     const applyNumberFormat = formatId !== 0 || numFmt === 'General';
     if (!applyNumberFormat && !font && !fill && !alignment && !border && !protection) return 0;
     const fontId = font ? this.#fonts.add(fontXml(font)) : 0;
@@ -142,14 +150,17 @@ export class Styles {
     );
     if (!this.useStyles && isDate) this.#dateId = id;
     if (this.#models && this.#models[id] === undefined) {
-      this.#models[id] = copyStyle({
-        numFmt: numFmt ?? (isDate ? 'mm-dd-yy' : undefined),
-        font,
-        fill,
-        alignment,
-        border,
-        protection,
-      });
+      this.#models[id] = copyStyle(
+        {
+          numFmt: numFmt ?? (isDate && retained === undefined ? 'mm-dd-yy' : undefined),
+          font,
+          fill,
+          alignment,
+          border,
+          protection,
+        },
+        retained,
+      );
     }
     return id;
   }

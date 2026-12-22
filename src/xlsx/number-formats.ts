@@ -1,5 +1,9 @@
+// Only the consuming spreadsheet application knows the local currency.
+export function isAccountingFormat(id: number): boolean {
+  return (id >= 5 && id <= 8) || (id >= 41 && id <= 44);
+}
+
 // Exact spellings matter. ExcelJS treats other spellings as custom formats.
-// Locale-dependent IDs without a single format code are excluded.
 const formats = new Map<number, string>([
   [0, 'General'],
   [1, '0'],

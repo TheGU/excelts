@@ -1,6 +1,6 @@
 import { StyleValidation, type Editable } from './field-editor.js';
 import { readOnlyView } from './collection-view.js';
-import { copyColor, styleKeys } from './style.js';
+import { copyColor, hasStyle, retainedFormatId, styleKeys } from './style.js';
 import { adapt } from '../promise.js';
 import {
   worksheetModel,
@@ -608,13 +608,25 @@ export class Worksheet {
 
   #canMergeFollower(cell: Cell, shareStyle: boolean): boolean {
     if (cell.type !== ValueType.Null) return false;
-    if (!shareStyle || !cell.used) return true;
+    if (!shareStyle) return true;
     if (cell.note !== undefined) return false;
+    const style = cell.styleSnapshot;
+    if (!hasStyle(style)) return true;
     // Unmerge restores the current row and column defaults. Only replace
     // those same components, never an independently edited lookalike.
     const row = this.#rows.get(cell.row)!;
     const column = this.existingColumn(cell.col);
-    return styleKeys.every((key) => cell[key] === (row[key] ?? column?.[key]));
+    const id = retainedFormatId(style);
+    if (id !== undefined) {
+      const defaults = row.styleSnapshot;
+      if (defaults.numFmt !== undefined) return false;
+      const inherited =
+        retainedFormatId(defaults) ?? (column && retainedFormatId(column.styleSnapshot));
+      if (id !== inherited) return false;
+    }
+    return styleKeys.every((key) =>
+      key === 'numFmt' && id !== undefined ? true : cell[key] === (row[key] ?? column?.[key]),
+    );
   }
 
   #merge(range: Range, shareStyle: boolean): void {

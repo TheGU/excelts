@@ -28,6 +28,13 @@ with TemporaryDirectory() as directory:
     outgoing = Path(directory, "outgoing.xlsx")
     csv_in = Path(directory, "input.csv")
     csv_out = Path(directory, "output.csv")
+    accounting_ids = [5, 6, 7, 8, 41, 42, 43, 44]
+    accounting = Workbook()
+    for i, format_id in enumerate(accounting_ids, 1):
+        accounting.active.cell(i, 1, -1234.56).number_format = BUILTIN_FORMATS[format_id]
+    accounting.active["B1"].number_format = BUILTIN_FORMATS[5]
+    accounting.save(str(csv_out) + ".accounting-input.xlsx")
+    accounting.close()
     scientific = Workbook()
     scientific.active["A1"] = 45292.5
     scientific.active["A1"].number_format = "##0.0E+0"
@@ -583,6 +590,9 @@ with TemporaryDirectory() as directory:
             } finally {
               mock.timers.reset();
             }
+            const budget = await new Workbook().xlsx.readFile(process.argv[7]+'.accounting-input.xlsx');
+            budget.getWorksheet().getCell('A2').font = { bold:true };
+            await budget.xlsx.writeFile(process.argv[7]+'.accounting-output.xlsx');
             const scientific = await new Workbook().xlsx.readFile(process.argv[7]+'.scientific-input.xlsx');
             const measurement = scientific.getWorksheet().getCell('A1');
             if (measurement.numFmt !== '##0.0E+0' || measurement.value !== 45292.5)
@@ -788,6 +798,14 @@ with TemporaryDirectory() as directory:
     utc = [d.astimezone(timezone.utc).replace(tzinfo=None) for d in local]
     assert list(dates.active.values) == [(*utc, "02-30", 9)]
     dates.close()
+    accounting = load_workbook(str(csv_out) + ".accounting-output.xlsx")
+    for i, format_id in enumerate(accounting_ids, 1):
+        amount = accounting.active.cell(i, 1)
+        assert amount.value == -1234.56 and amount.number_format == BUILTIN_FORMATS[format_id]
+    assert accounting.active["A2"].font.bold
+    assert accounting.active["B1"].value is None
+    assert accounting.active["B1"].number_format == BUILTIN_FORMATS[5]
+    accounting.close()
     scientific = load_workbook(str(csv_out) + ".scientific-output.xlsx")
     assert scientific.active["A1"].value == 45292.5
     assert scientific.active["A1"].number_format == "##0.0E+0"

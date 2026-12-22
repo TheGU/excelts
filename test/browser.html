@@ -767,6 +767,15 @@
     );
     if (delayedCopy.getWorksheet().getCell('B3').result !== 0)
       throw new Error('Delayed totals cache');
+    const accounting = await new ExcelTS.Workbook().xlsx.load(
+      await (await fetch('accounting.xlsx')).arrayBuffer(),
+    );
+    const amount = accounting.getWorksheet().getCell('A8');
+    if (amount.value !== -1234.56 || amount.numFmt !== undefined)
+      throw new Error('Accounting format');
+    amount.font = { bold: true };
+    const accounts = await new ExcelTS.Workbook().xlsx.load(await accounting.xlsx.writeBuffer());
+    if (!accounts.getWorksheet().getCell('A8').font.bold) throw new Error('Accounting edit');
     const measurements = new ExcelTS.Workbook();
     const measurement = measurements.addWorksheet().getCell('A1');
     measurement.value = 45292.5;

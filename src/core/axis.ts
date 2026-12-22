@@ -8,6 +8,7 @@ import {
 } from './field-editor.js';
 import {
   copyStyle,
+  retainedFormatId,
   withStyleField,
   defaultStyle,
   type CellStyle,
@@ -128,7 +129,7 @@ export abstract class Axis {
 }
 
 export function inheritedStyle(row: Axis, column: Axis | undefined): CellStyle | StyleEditor {
-  const style = copyStyle(combineDefaults(row.styleSnapshot, column?.styleSnapshot));
+  const style = combineDefaults(row.styleSnapshot, column?.styleSnapshot);
   if (!style.font && !style.border && !style.alignment && !style.fill && !style.protection)
     return style;
   return new StyleEditor(style, {
@@ -142,12 +143,16 @@ export function inheritedStyle(row: Axis, column: Axis | undefined): CellStyle |
 function combineDefaults(row: CellStyle, column: CellStyle = defaultStyle): CellStyle {
   if (row === defaultStyle) return column;
   if (column === defaultStyle) return row;
-  return {
-    font: row.font ?? column.font,
-    numFmt: row.numFmt ?? column.numFmt,
-    fill: row.fill ?? column.fill,
-    border: row.border ?? column.border,
-    protection: row.protection ?? column.protection,
-    alignment: row.alignment ?? column.alignment,
-  };
+  const rowFormat = retainedFormatId(row);
+  return copyStyle(
+    {
+      font: row.font ?? column.font,
+      numFmt: rowFormat === undefined ? (row.numFmt ?? column.numFmt) : undefined,
+      fill: row.fill ?? column.fill,
+      border: row.border ?? column.border,
+      protection: row.protection ?? column.protection,
+      alignment: row.alignment ?? column.alignment,
+    },
+    rowFormat ?? retainedFormatId(column),
+  );
 }

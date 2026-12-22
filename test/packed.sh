@@ -22,6 +22,14 @@ cp "$root/test/node-streams.ts" node/streams.mts
 "$root/node_modules/.bin/tsc" --strict --target es2022 --module nodenext --noEmit ./*.mts ./*.cts
 "$root/node_modules/.bin/tsc" --strict --target es2022 --module nodenext --noEmit \
   --typeRoots "$root/node_modules/@types" --types node ./node/*.mts
+# Build a local fixture for all packed Node and browser consumers.
+cp "$root/test/accounting-fixture.mjs" .
+node --input-type=module <<'JS'
+import {writeFileSync} from 'node:fs';
+import * as ExcelTS from 'excelts';
+import {accountingBytes} from './accounting-fixture.mjs';
+writeFileSync('accounting.xlsx',await accountingBytes(ExcelTS));
+JS
 cat > smoke.mjs <<'JS'
 import { strict as assert } from 'node:assert';
 import { createRequire } from 'node:module';
@@ -713,6 +721,12 @@ assert.equal(blankLines.getCell('A1').value,null);
 assert.equal(blankLines.getCell('A2').value,null);
 assert.equal(blankLines.getCell('B2').value,'value');
 assert.equal(blankLines.getCell('A3').value,7);
+import { readFileSync } from 'node:fs';
+import { accountingIds, exportedNumberFormats } from './accounting-fixture.mjs';
+const accounting = await new Workbook().xlsx.load(readFileSync('accounting.xlsx'));
+accounting.getWorksheet().getCell('A1').font = { bold: true };
+const accounts = exportedNumberFormats(await accounting.xlsx.writeBuffer());
+assert.deepEqual(accountingIds.map((_,i)=>accounts.cells.get('A'+(i+1))),accountingIds);
 const scientificBook=new Workbook();
 const measured=scientificBook.addWorksheet().getCell('A1');
 measured.value=45292.5;
@@ -893,7 +907,10 @@ cp "$root/test/browser-vm.mjs" .
 cat > smoke-browser.mjs <<'JS'
 import assert from 'node:assert/strict';
 import { browserScript } from './browser-vm.mjs';
-const {api: ExcelTS} = browserScript(process.argv[2]);
+const {api: ExcelTS, Bytes} = browserScript(process.argv[2]);
+import {readFileSync} from 'node:fs';
+const accounts = await new ExcelTS.Workbook().xlsx.load(new Bytes(readFileSync('accounting.xlsx')));
+assert.equal(accounts.getWorksheet().getCell('A8').value,-1234.56);
 const browser = {ExcelTS};
 assert.throws(()=>new browser.ExcelTS.stream.xlsx.WorkbookWriter(), /require Node/);
 assert.throws(()=>new browser.ExcelTS.stream.xlsx.WorkbookReader('input.xlsx'), /require Node/);

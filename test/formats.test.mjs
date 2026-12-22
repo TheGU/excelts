@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { accountingBytes, accountingIds, exportedNumberFormats } from './accounting-fixture.mjs';
 import { Workbook, stream } from 'excelts';
 import { Readable } from 'node:stream';
 import { strFromU8, strToU8, zipSync, unzipSync } from 'fflate';
@@ -712,4 +713,103 @@ test('inherited scientific formatting survives a streaming writer and cached sty
   for await (const tab of reader)
     for await (const row of tab) rows.push([row.getCell(1).numFmt, row.getCell(1).value]);
   assert.deepEqual(rows, [['##0.0E+0', 45292.5]]);
+});
+
+async function accountingWorkbook(date1904 = false) {
+  const bytes = await accountingBytes({ Workbook }, date1904, (sheet) => {
+    sheet.getCell('B9').numFmt = sheet.getCell('A1').numFmt;
+    sheet.getColumn(5).numFmt = sheet.getCell('A3').numFmt;
+    sheet.getRow(10).numFmt = sheet.getCell('A2').numFmt;
+    sheet.getColumn(6).numFmt = '0%';
+    sheet.getRow(11).font = { italic: true };
+  });
+  return new Workbook().xlsx.load(bytes);
+}
+
+test('accounting IDs stay attached to styled numbers and blank cells through repeated saves', async () => {
+  for (const calendar of [false, true]) {
+    let book = await accountingWorkbook(calendar);
+    for (let pass = 0; pass < 2; pass++) {
+      const sheet = book.getWorksheet();
+      assert.equal(book.properties.date1904 ?? false, calendar);
+      for (const i of accountingIds.keys()) {
+        const cell = sheet.getCell(i + 1, 1);
+        assert.equal(cell.numFmt, undefined);
+        assert.equal(cell.value, -1234.56);
+        assert.deepEqual(Object.keys(cell.style), []);
+      }
+      assert.equal(sheet.getCell('B9').value, null);
+      const { cells } = exportedNumberFormats(await book.xlsx.writeBuffer());
+      assert.deepEqual(
+        accountingIds.map((_, i) => cells.get('A' + (i + 1))),
+        accountingIds,
+      );
+      assert.equal(cells.get('B9'), 5);
+      book = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+    }
+  }
+});
+
+test('accounting IDs survive unrelated edits but explicit formats and clears take precedence', async () => {
+  const book = await accountingWorkbook();
+  const sheet = book.getWorksheet();
+  sheet.getCell('A1').font = { bold: true };
+  sheet.getCell('A1').font.italic = true;
+  sheet.getCell('A2').style.alignment = { horizontal: 'right' };
+  sheet.getCell('A3').numFmt = '0.00%';
+  sheet.getCell('A4').style.numFmt = undefined;
+  sheet.getCell('A5').style = { font: { bold: true } };
+  sheet.getCell('A6').numFmt = '0.000"x"';
+  const { cells } = exportedNumberFormats(await book.xlsx.writeBuffer());
+  assert.deepEqual(
+    accountingIds.map((_, i) => cells.get('A' + (i + 1))),
+    [5, 6, 10, 0, 0, 164, 43, 44],
+  );
+  const loaded = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.equal(loaded.getWorksheet().getCell('A1').font.italic, true);
+  assert.equal(loaded.getWorksheet().getCell('A6').numFmt, '0.000"x"');
+});
+
+test('accounting column defaults and row priority survive import and new cell creation', async () => {
+  const book = await accountingWorkbook();
+  const sheet = book.getWorksheet();
+  const col = sheet.getColumn(5);
+  assert.equal(col.isDefault, false);
+  assert.equal(col.equivalentTo(sheet.getColumn(4)), false);
+  for (const address of ['E10', 'E11', 'F10', 'F11']) sheet.getCell(address).value = 42;
+  const { cells, xml, ids } = exportedNumberFormats(await book.xlsx.writeBuffer());
+  assert.deepEqual(
+    ['E10', 'E11', 'F10', 'F11'].map((key) => cells.get(key)),
+    [6, 7, 6, 9],
+  );
+  assert.equal(ids[Number(xml.match(/<col min="5"[^>]* style="(\d+)"/)[1])], 7);
+});
+
+test('a merge cannot erase an independent accounting format on a blank follower', async () => {
+  const book = await accountingWorkbook();
+  const sheet = book.getWorksheet();
+  assert.throws(() => sheet.mergeCells('A9:B9'), /discard/);
+  assert.equal(sheet.getCell('B9').isMerged, false);
+  sheet.getCell('E12');
+  sheet.mergeCells('D12:E12');
+  sheet.unMergeCells('E12');
+  const { cells } = exportedNumberFormats(await book.xlsx.writeBuffer());
+  assert.equal(cells.get('B9'), 5);
+  assert.equal(cells.get('E12'), 7);
+});
+
+test('a table column style patch only replaces accounting when it specifies a format', async () => {
+  const book = await accountingWorkbook();
+  const sheet = book.getWorksheet();
+  const table = sheet.addTable({
+    name: 'Amounts',
+    ref: 'A1',
+    columns: [{ name: 'Amount', style: { font: { italic: true } } }],
+    rows: [[5], [6]],
+  });
+  const formats = async () => exportedNumberFormats(await book.xlsx.writeBuffer()).cells;
+  assert.equal((await formats()).get('A2'), 6);
+  table.getColumn(0).style = { numFmt: '0.00' };
+  table.commit();
+  assert.equal((await formats()).get('A2'), 2);
 });

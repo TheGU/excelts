@@ -12,6 +12,7 @@ import type { DataValidation } from './validation.js';
 import type { Worksheet } from './worksheet.js';
 import {
   withStyleField,
+  hasStyle,
   defaultStyle,
   type CellStyle,
   type Fill,
@@ -205,12 +206,8 @@ export class Cell {
 
   /** @internal */
   get used(): boolean {
-    const { numFmt, font, fill, alignment, border, protection } = this.styleSnapshot;
-    return (
-      this.#note !== undefined ||
-      this.#value !== null ||
-      Boolean(numFmt || font || fill || alignment || border || protection)
-    );
+    const style = this.styleSnapshot;
+    return this.#note !== undefined || this.#value !== null || hasStyle(style);
   }
 
   #editor(): StyleEditor {

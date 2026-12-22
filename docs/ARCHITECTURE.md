@@ -62,6 +62,8 @@ The [number format registry](../src/xlsx/number-formats.ts) derives both lookup 
 
 The XLSX writer builds fresh font, fill, format and shared-string tables per export. Canonically ordered XML records serve as deduplication keys. The codec traverses allocated entries so styled blanks and custom row heights survive even though public iteration normally skips empty data.
 
+Some built-in formats have no fixed spelling. The reader recognizes currency and accounting IDs 5–8 and 41–44 and passes the ID to the validated style snapshot. A WeakMap tracks snapshot identity and its optional format ID. Public styles remain free of extra fields. Capturing a live font edit, inheriting row and column defaults or applying a partial style patch keeps the ID unless the caller supplies a number format. This distinction also protects blank cells during merges. A plain model or JSON copy loses this internal association.
+
 [Clock values](../src/core/date.ts) use the ExcelJS UTC day of December 30, 1899 for time-only data in 1900 workbooks. This is the only exception to the normal cell year bounds. CSV date recognition keeps the normal bounds. In the XLSX codec, styled serials from zero up to one use the clock day and serialize back as fractions. Keep negative 1900 serials numeric to avoid aliasing a time. A fractional value so close to one that it rounds into the next day also stays numeric. The 1904 system already has a representable epoch.
 
 Use UTC milliseconds for dates. ExcelJS 4.4.0 encodes February 28, 1900 as serial 60. Excel reserves that number for a fictitious leap day. The writer maps real dates to serial 59 or 61 at the boundary and lets callers supply 60 explicitly as a number.

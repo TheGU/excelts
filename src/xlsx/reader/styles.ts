@@ -1,4 +1,4 @@
-import { builtinFormatCode } from '../number-formats.js';
+import { builtinFormatCode, isAccountingFormat } from '../number-formats.js';
 import { StyleEditor } from '../../core/field-editor.js';
 import { readDifferential } from '../differential.js';
 import { copyStyle, defaultStyle, type CellStyle } from '../../core/style.js';
@@ -66,25 +66,30 @@ function readTable<T>(
       fmtId || applied === '1' || applied === 'true'
         ? (custom.get(fmtId) ?? builtinFormatCode(fmtId))
         : undefined;
-    if (fmtId !== 0 && fmt === undefined) throw new RangeError('Unknown number format reference');
+    const retained = isAccountingFormat(fmtId) ? fmtId : undefined;
+    if (fmtId !== 0 && fmt === undefined && retained === undefined)
+      throw new RangeError('Unknown number format reference');
     const font = fontId === 0 ? undefined : referenced(fonts, fontId);
     const fill = fillId === 0 ? undefined : referenced(fills, fillId);
     const borderId = numberAttr(xf, 'borderId');
     const border = borderId ? referenced(borders, borderId) : undefined;
     const align = child(xf, 'alignment');
     const protection = child(xf, 'protection');
-    const style = copyStyle({
-      ...(fmt !== undefined && { numFmt: fmt }),
-      ...(font && { font }),
-      ...(fill && { fill }),
-      ...(align && { alignment: readAlignment(align) }),
-      // Ordinary cell formats have implicit defaults. Differential records
-      // keep only explicit flags so they can overlay an existing format.
-      ...(protection && {
-        protection: { locked: true, hidden: false, ...readProtection(protection) },
-      }),
-      ...(border && { border }),
-    });
+    const style = copyStyle(
+      {
+        ...(fmt !== undefined && { numFmt: fmt }),
+        ...(font && { font }),
+        ...(fill && { fill }),
+        ...(align && { alignment: readAlignment(align) }),
+        // Ordinary cell formats have implicit defaults. Differential records
+        // keep only explicit flags so they can overlay an existing format.
+        ...(protection && {
+          protection: { locked: true, hidden: false, ...readProtection(protection) },
+        }),
+        ...(border && { border }),
+      },
+      retained,
+    );
     return format(style, fontId, fillId, borderId);
   });
   return { styles, defaults: { font: fonts[0], fill: fills[0], border: borders[0] } };

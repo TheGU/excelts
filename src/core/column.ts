@@ -4,7 +4,7 @@ import { columnLabel, MAX_ROWS } from './address.js';
 import { checkText, assignCellValue, type CellValue } from './value.js';
 import { fillFollowers, hasOwnValue } from './value-rows.js';
 import type { Cell } from './cell.js';
-import type { CellStyle } from './style.js';
+import { hasStyle, retainedFormatId, type CellStyle } from './style.js';
 import { Axis } from './axis.js';
 
 type Header = string | readonly string[];
@@ -129,12 +129,8 @@ export class Column extends Axis {
     return this.width !== undefined && this.width !== 9;
   }
   get isDefault(): boolean {
-    return (
-      !this.isCustomWidth &&
-      !this.hidden &&
-      !this.outlineLevel &&
-      !Object.values(this.styleSnapshot).some(Boolean)
-    );
+    if (this.isCustomWidth || this.hidden || this.outlineLevel) return false;
+    return !hasStyle(this.styleSnapshot);
   }
   get defn(): ColumnDefinition {
     return { ...this.#properties(), style: this.style };
@@ -175,11 +171,17 @@ export class Column extends Axis {
     this.#header = next.#header;
   }
   equivalentTo(other: Column): boolean {
+    if (
+      this.width !== other.width ||
+      this.hidden !== other.hidden ||
+      this.outlineLevel !== other.outlineLevel
+    )
+      return false;
+    const left = this.styleSnapshot;
+    const right = other.styleSnapshot;
     return (
-      this.width === other.width &&
-      this.hidden === other.hidden &&
-      this.outlineLevel === other.outlineLevel &&
-      JSON.stringify(this.styleSnapshot) === JSON.stringify(other.styleSnapshot)
+      retainedFormatId(left) === retainedFormatId(right) &&
+      JSON.stringify(left) === JSON.stringify(right)
     );
   }
   override toString(): string {

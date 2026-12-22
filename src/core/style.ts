@@ -238,8 +238,21 @@ function copyBorders(border: Borders): Borders {
   }
   return Object.freeze(result);
 }
-const snapshots = new WeakSet<CellStyle>([defaultStyle]);
-export function copyStyle(input: CellStyle): CellStyle {
+// A validated snapshot may have a built-in number format with no fixed
+// spelling. Keep its ID off public style objects and tied to the snapshot.
+const snapshots = new WeakMap<CellStyle, number | undefined>([[defaultStyle, undefined]]);
+export function retainedFormatId(style: CellStyle): number | undefined {
+  return snapshots.get(style);
+}
+
+export function hasStyle(style: CellStyle): boolean {
+  const { numFmt, font, fill, alignment, border, protection } = style;
+  return Boolean(
+    numFmt || font || fill || alignment || border || protection || retainedFormatId(style),
+  );
+}
+
+export function copyStyle(input: CellStyle, formatId?: number): CellStyle {
   if (snapshots.has(input)) return input;
   let { numFmt, font, fill, alignment, border, protection } = input;
   if (numFmt !== undefined) checkString(numFmt, 255);
@@ -290,7 +303,7 @@ export function copyStyle(input: CellStyle): CellStyle {
       numeric(alignment.textRotation, -90, 90, true);
   }
   const snapshot = Object.freeze({ numFmt, font, fill, alignment, border, protection });
-  snapshots.add(snapshot);
+  snapshots.set(snapshot, numFmt === undefined ? formatId : undefined);
   return snapshot;
 }
 
@@ -302,7 +315,7 @@ export function withStyleField<K extends keyof CellStyle>(
 ): CellStyle {
   const field = copyStyle({ [key]: value })[key];
   const result = Object.freeze({ ...source, [key]: field });
-  snapshots.add(result);
+  snapshots.set(result, key === 'numFmt' ? undefined : retainedFormatId(source));
   return result;
 }
 
@@ -323,7 +336,7 @@ export class StylePatch {
 
   apply(source: CellStyle): CellStyle {
     const result = Object.freeze({ ...source, ...this.snapshot });
-    snapshots.add(result);
+    snapshots.set(result, this.keys.includes('numFmt') ? undefined : retainedFormatId(source));
     return result;
   }
 

@@ -5,6 +5,7 @@ import {
   styleKeys,
   defaultStyle,
   copyStyle,
+  retainedFormatId,
   withStyleField,
 } from './style.js';
 
@@ -137,13 +138,16 @@ export class StyleEditor extends FieldEditor<CellStyle> {
     const fill = this.links?.fill?.value;
     const border = this.links?.border?.value;
     if (!this.#live && !font && !fill && !border) return this.current;
-    return copyStyle({
-      ...this.current,
-      ...this.#live,
-      ...(font && { font }),
-      ...(fill && { fill }),
-      ...(border && { border }),
-    });
+    return copyStyle(
+      {
+        ...this.current,
+        ...this.#live,
+        ...(font && { font }),
+        ...(fill && { fill }),
+        ...(border && { border }),
+      },
+      retainedFormatId(this.current),
+    );
   }
 }
 
