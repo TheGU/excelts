@@ -37,6 +37,12 @@ Run `BENCH_SNAPSHOTS=1 BENCH_VERIFY=1 node --max-old-space-size=96 benchmark/str
 
 One Linux x86_64 run on Node 24.22.3 on 2026-12-22 wrote 100,000 rows and verified 600,000 values. It took 1,274 ms to generate a 3,629,005-byte archive. Peak process RSS was 119,877,632 bytes. This measures ten bounded snapshots. Keeping a sheet corked through the entire report increases temporary storage and the allocation for each snapshot.
 
+## Worksheet pipe and snapshot readback
+
+Run `BENCH_PIPE=1 BENCH_SNAPSHOTS=1 BENCH_VERIFY=1 node --max-old-space-size=96 benchmark/stream.mjs stream`. This also pipes the sheet to a separate file with a one-byte writable high water mark. Python compares the copy with the uncompressed ZIP part in 64 KiB chunks before checking every cell with openpyxl.
+
+On 2026-12-22, a Linux x86_64 run with Node 24.22.3 copied 34,334,139 XML bytes, wrote a 3,629,005-byte XLSX file and verified 600,000 values. Generation and output took 1,195 ms with peak process RSS of 151,932,928 bytes. Include space for the extra XML file when running the comparison.
+
 ## Changing string storage during export
 
 Run `npm run build` and `node --max-old-space-size=96 benchmark/string-switching.mjs`. The [mixed string check](../benchmark/string-switching.mjs) alternates 25,000 unique identifiers with 25,000 labels from a set of five. It changes the setting after adding each row and before committing it. The check requires the writer to release each committed row, then streams the workbook back and verifies every value and the five-entry shared table. The 96 MiB flag limits V8 old space. It does not measure or cap total process memory.

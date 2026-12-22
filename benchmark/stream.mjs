@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { stream, Workbook } from 'excelts';
 import { mkdtemp, rm, stat } from 'node:fs/promises';
+import { createWriteStream } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
@@ -23,6 +24,12 @@ const b =
   mode === 'stream' ? new stream.xlsx.WorkbookWriter({ filename: file, zip }) : new Workbook();
 try {
   const sheet = b.addWorksheet('Generated');
+  const pipe = process.env.BENCH_PIPE === '1';
+  const copy = join(directory, 'sheet.xml');
+  if (pipe) {
+    assert.equal(mode, 'stream');
+    sheet.stream.pipe(createWriteStream(copy, { highWaterMark: 1 }));
+  }
   const snapshots = process.env.BENCH_SNAPSHOTS === '1';
   if (snapshots) {
     assert.equal(mode, 'stream');
@@ -59,6 +66,7 @@ try {
       zip,
       rows,
       columns,
+      worksheetBytes: pipe ? (await stat(copy)).size : undefined,
       elapsedMs: Math.round(elapsed),
       bytes: (await stat(file)).size,
       peakRssBytes: process.resourceUsage().maxRSS * 1024,
@@ -78,7 +86,14 @@ try {
 import sys
 from openpyxl import load_workbook
 book = load_workbook(sys.argv[1], read_only=True)
-count, width = map(int, sys.argv[2:])
+count, width = map(int, sys.argv[2:4])
+if sys.argv[4]:
+    from zipfile import ZipFile
+    with ZipFile(sys.argv[1]) as archive, archive.open("xl/worksheets/sheet1.xml") as part, open(sys.argv[4],"rb") as copy:
+        while chunk := part.read(65536):
+            assert copy.read(len(chunk)) == chunk
+        assert not copy.read(1)
+        print('Verified complete worksheet pipe against ZIP entry')
 try:
     sheet = book['Generated']
     for n, row in enumerate(sheet.values, 1):
@@ -91,6 +106,7 @@ finally:
         file,
         String(rows),
         String(columns),
+        pipe ? copy : '',
       ],
       { stdio: 'inherit' },
     );

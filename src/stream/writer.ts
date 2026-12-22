@@ -84,7 +84,7 @@ class SheetRows implements StagedRows {
   end = '';
   columnsXml = '';
   readonly #initialFit: boolean;
-  readonly #observe: (xml: string) => void;
+  readonly #observer: ReturnType<WorksheetWriter['stream']['bindRows']>;
   relationshipId?: string;
   #fragment: { row: Row; stringCount: number } | undefined;
   #captured?: StagedRows['captured'];
@@ -106,17 +106,21 @@ class SheetRows implements StagedRows {
   ) {
     this.#initialFit = sheet.pageSetup.fitToPage ?? false;
     sheet.bindWriter(this.#groups, this.#progress);
-    this.#observe = sheet.stream.bindRows(styles.registeredModels, (row) => {
-      // Validate against the registry as it stood when the fragment closed,
-      // before flushing any older pending rows can add strings.
-      this.#fragment = { row, stringCount: strings.count };
-      try {
-        row.commit();
-      } finally {
-        this.#fragment = undefined;
-      }
-    });
-    this.#observe(worksheetPreamble(sheet, this.#initialFit));
+    this.#observer = sheet.stream.bindRows(
+      styles.registeredModels,
+      () => (this.#progress.startedData ? this.spool.size : undefined),
+      (row) => {
+        // Validate against the registry as it stood when the fragment closed,
+        // before flushing any older pending rows can add strings.
+        this.#fragment = { row, stringCount: strings.count };
+        try {
+          row.commit();
+        } finally {
+          this.#fragment = undefined;
+        }
+      },
+    );
+    this.#observer.append(worksheetPreamble(sheet, this.#initialFit));
     this.context = {
       strings: undefined,
       styles,
@@ -182,8 +186,8 @@ class SheetRows implements StagedRows {
       // Fragment writes expose their original bytes, including partial tokens.
       // Only generated rows need mirroring here.
       if (!fragment) {
-        if (!this.#progress.startedData) this.#observe(this.columnsXml + '<sheetData>');
-        this.#observe(xml);
+        if (!this.#progress.startedData) this.#observer.append(this.columnsXml + '<sheetData>');
+        this.#observer.append(xml);
       }
       this.#progress.startedData = true;
       if (!this.#progress.hasComments && this.notes.length) {
@@ -203,7 +207,14 @@ class SheetRows implements StagedRows {
       this.sheet.stream.close(true);
     }
   }
-  dispose() {
+  part(name: string, bytes: Uint8Array) {
+    return this.#observer.pipes.observe(
+      { name, bytes, body: this.spool.read(), end: this.end },
+      this.columnsXml,
+    );
+  }
+  dispose(error?: Error) {
+    this.#observer.pipes.dispose(error);
     this.#groups.clear();
     this.#closed = true;
     this.sheet.stream.close(false);
@@ -386,10 +397,10 @@ export class WorkbookWriter extends Workbook {
     }
     super.removeWorksheetEx(sheet);
   }
-  #cleanup() {
+  #cleanup(error?: Error) {
     this.#signal?.removeEventListener('abort', this.#abort);
     for (const rows of this.#sheets.values()) {
-      rows.dispose();
+      rows.dispose(error);
     }
     this.#parts = undefined;
     this.#media.length = 0;
@@ -400,7 +411,7 @@ export class WorkbookWriter extends Workbook {
     const error =
       reason instanceof Error ? reason : new Error('Workbook write aborted', { cause: reason });
     this.#output.abort(error);
-    this.#cleanup();
+    this.#cleanup(error);
     this.#archive.fail(error);
   }
   async [Symbol.asyncDispose](): Promise<void> {
@@ -432,10 +443,7 @@ export class WorkbookWriter extends Workbook {
       for (const [name, bytes] of Object.entries(files)) {
         const match = /^xl\/worksheets\/sheet(\d+)\.xml$/.exec(name);
         const rows = match && this.#sheets.get(Number(match[1]));
-        parts.set(
-          name,
-          rows ? { name, bytes, body: rows.spool.read(), end: rows.end } : { name, bytes },
-        );
+        parts.set(name, rows ? rows.part(name, bytes) : { name, bytes });
       }
       return parts;
     } catch (error) {

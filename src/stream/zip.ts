@@ -200,6 +200,7 @@ export type Part = {
   bytes: Uint8Array;
   body?: AsyncIterable<Uint8Array>;
   end?: string;
+  observe?: (chunks: AsyncIterable<Uint8Array>) => AsyncIterable<Uint8Array>;
 };
 
 async function* partChunks(part: Part, signal: AbortSignal) {
@@ -258,7 +259,8 @@ export async function streamZip(
       // Give fflate an in-range placeholder, then stamp both headers ourselves.
       const mtime = new Date(2000, 0, 1);
       nextHeader = true;
-      const chunks = partChunks(part, signal);
+      const source = partChunks(part, signal);
+      const chunks = part.observe ? part.observe(source) : source;
       if (options.native && !options.store) {
         // fflate supplies the headers and descriptor. Supply compressed bytes
         // as they arrive and finish only once the CRC and size are known.

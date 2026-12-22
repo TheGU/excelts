@@ -27,7 +27,7 @@ export function readableInput<T>(source: DocumentInput<T>): AsyncIterable<T> {
   throw new TypeError('Expected a readable stream or async iterable');
 }
 
-function writableOutput(stream: DocumentOutput): ByteSink {
+export function writableOutput(stream: DocumentOutput): ByteSink {
   if (
     !stream ||
     !('write' in stream) ||

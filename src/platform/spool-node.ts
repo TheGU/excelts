@@ -61,10 +61,12 @@ export function createWorksheetBuffer(base: string = tmpdir()) {
   let block: Buffer | undefined;
   let used = 0;
   let cursor = 0;
+  let total = 0;
   let overflow: ReturnType<typeof spillFile> | undefined;
   function append(input: string | Uint8Array, corked: boolean) {
     const bytes = typeof input === 'string' ? Buffer.from(input) : input;
     if (!bytes.length) return;
+    total += bytes.length;
     // A full block remains visible until the following byte arrives.
     // Skip discarded blocks in a large uncorked write.
     let pos = 0;
@@ -129,11 +131,25 @@ export function createWorksheetBuffer(base: string = tmpdir()) {
     overflow?.dispose();
     overflow = undefined;
   }
-  return { bufSize: LIMIT, append, snapshot, read, clear };
+  return {
+    bufSize: LIMIT,
+    append,
+    snapshot,
+    read,
+    clear,
+    // The active window can roll over or be drained before a pipe attaches.
+    get empty() {
+      return (overflow?.size ?? 0) + used === cursor;
+    },
+    get offset() {
+      return total - (overflow?.size ?? 0) - used + cursor;
+    },
+  };
 }
 
 /** Synchronous append spool that spills buffered UTF-8 data to private disk. */
 export function createSpool(base: string = tmpdir()): {
+  readonly size: number;
   append(text: string): void;
   read(): AsyncIterable<Uint8Array>;
   dispose(): void;
@@ -191,5 +207,12 @@ export function createSpool(base: string = tmpdir()): {
     file.dispose();
     buffer = [];
   };
-  return { append, read, dispose };
+  return {
+    get size() {
+      return file.size + bufferedBytes;
+    },
+    append,
+    read,
+    dispose,
+  };
 }

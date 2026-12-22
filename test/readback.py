@@ -242,6 +242,7 @@ with TemporaryDirectory() as directory:
               pageSetup: {fitToPage:true, fitToWidth:7, fitToHeight:5},
               headerFooter: {firstHeader:'&CHello Exceljs', firstFooter:'&CHello World'},
             });
+            streamed.stream.pipe(createWriteStream(process.argv[1]+'.sheet.xml',{highWaterMark:1}));
             streamed.properties.tabColor.argb='FF0000FF';
             streamed.properties.outlineLevelCol=2;
             streamed.properties.defaultRowHeight=31;
@@ -1930,6 +1931,7 @@ with TemporaryDirectory() as directory:
     cached.close()
     assert Path(str(target) + ".archive.xlsx").read_bytes() == Path(str(target) + ".stream.xlsx").read_bytes()
     with ZipFile(str(target) + ".stream.xlsx") as archive:
+        assert Path(str(target) + ".sheet.xml").read_bytes() == archive.read("xl/worksheets/sheet1.xml")
         assert archive.comment == "Report 梅".encode()
         assert {part.date_time for part in archive.infolist()} == {(2024, 7, 13, 12, 34, 56)}
         assert archive.testzip() is None

@@ -123,7 +123,32 @@ Use `sheet.stream.read(n)` with a positive safe integer to consume up to n bytes
 
 The [worksheet read comparison](../test/compare-worksheet-read.mjs) demonstrates two differences from ExcelJS 4.4.0. Two successive eight-byte reads returned zeroes for the second slice in ExcelJS. Reading a sheet’s opening XML removed that data from the final ZIP entry. ExcelTS returns the original bytes and keeps the ZIP source intact even after consuming the entire window. Both libraries read back all 2,302 rows of the resulting ExcelTS workbook.
 
-The stream starts paused, as observed in ExcelJS 4.4.0. Pause state does not prevent writing. Calling end or committing the sheet emits zipped followed by finish once. These events mean the sheet is closed for editing. Await workbook commit for archive completion. ExcelTS keeps the raw spool private. Piping, external string or style indices and arbitrary worksheet markup remain unsupported.
+The stream starts paused, as observed in ExcelJS 4.4.0. Pause state does not prevent writing. Calling end or committing the sheet emits zipped followed by finish once. These events mean the sheet is closed for editing. Await workbook commit for archive completion. ExcelTS keeps the raw spool private. External string or style indices and arbitrary worksheet markup remain unsupported.
+
+### Worksheet XML pipes
+
+Use a dedicated Node writable for each copy. Attach before committing rows or draining the observation window for a full worksheet part.
+
+```ts
+import { createWriteStream } from 'node:fs';
+import { stream } from 'excelts';
+
+const writer = new stream.xlsx.WorkbookWriter({ filename: 'report.xlsx' });
+const sheet = writer.addWorksheet('Report');
+const xml = createWriteStream('report.xml');
+sheet.stream.pipe(xml);
+sheet.addRow(['Quarter', 'Total']).commit();
+sheet.addRow(['Q1', 42]).commit();
+await writer.commit();
+```
+
+The [pipe comparison](../test/compare-worksheet-pipe.mjs) checks 12 workbook transfers. In each implementation both early copies match the entire uncompressed worksheet entry. A destination added after row 1,100 in the example skips the first 65,536 bytes. A destination added while corked includes the retained blocks. Both `pipe(destination)` and `unpipe(destination)` return undefined. The latter releases a waiting drain and leaves the destination open. An argument-free `unpipe()` leaves destinations attached, as observed in ExcelJS 4.4.0.
+
+ExcelTS delivers bytes during workbook commit, when dimensions and relationship IDs are known. The worksheet finish event can occur before any copy is written. ExcelJS can deliver full blocks during row commits and flush more on uncork. In ExcelTS a destination removed before workbook commit gets no bytes. Repeated registration of the same destination on one sheet makes one copy. New destinations must be attached before the sheet closes.
+
+A late attachment starts at the first unread byte offset of the observed window. After a complete drain or uncork between rows, the next destination starts with the next row or the column section if rows have yet to begin. A partial read, automatic rollover or flush during a fragment can put the starting offset inside XML or a UTF-8 character. Raw fragments and the preview header can change length when serialized. Use an early attachment for a complete document. Reading the window later leaves an existing subscription intact.
+
+The [lifecycle tests](../test/worksheet-pipe.test.mjs) exercise separate copies, cancellation, stalled drains, slow final callbacks, malformed input, removal and sink errors. Attached copies get independent buffers up to 64 KiB. Workbook commit waits for drain and finish. A failed destination rejects commit and aborts remaining output. Partial files can remain on disk. Removing a sheet detaches its destinations without ending them.
 
 ## Declared and available methods
 

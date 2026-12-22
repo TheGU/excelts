@@ -17,6 +17,10 @@ void book.csv.write(input);
 
 // Callers with Node declarations can forward the standard encoding union.
 declare const sheetStream: import('excelts').stream.xlsx.WorksheetStream;
+sheetStream.pipe(output);
+sheetStream.unpipe(output);
+// @ts-expect-error A worksheet pipe needs a writable destination.
+sheetStream.pipe(input);
 declare const label: BufferEncoding;
 const completed: Promise<boolean> = sheetStream.write('PHJvdyByPSI0Ii8+', label);
 void completed;

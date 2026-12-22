@@ -1,4 +1,6 @@
 import { createWorksheetBuffer, encodeStreamText } from '#file';
+import type { ByteSink } from '../platform/streams.js';
+import { WorksheetPipes } from './worksheet-pipes.js';
 import type { Row } from '../core/row.js';
 import type { CellStyle } from '../core/style.js';
 import type { WorkbookWriter } from './writer.js';
@@ -17,6 +19,7 @@ interface FragmentTarget {
   sheet: Worksheet;
   styles: readonly CellStyle[];
   commit(row: Row): void;
+  rowBytes(): number | undefined;
 }
 
 type Chunk = string | Uint8Array | ArrayBuffer;
@@ -141,6 +144,18 @@ function appendRows(
 export class WorksheetStream extends StreamEvents<Events> {
   #target: FragmentTarget | undefined;
   readonly #buffer = createWorksheetBuffer();
+  readonly #pipes = new WorksheetPipes(this.#buffer.bufSize);
+  /** Subscribe to uncompressed worksheet XML during workbook commit. */
+  pipe(destination: ByteSink): void {
+    if (this.#closed) throw new Error('Worksheet stream is closed');
+    if (destination instanceof WorksheetStream || destination === this.primary)
+      throw new TypeError('Expected a separate writable destination');
+    this.#pipes.attach(destination, this.#buffer.offset, this.abort);
+  }
+  /** Detach a specific destination without ending it. */
+  unpipe(destination?: ByteSink): void {
+    if (destination !== undefined) this.#pipes.detach(destination);
+  }
   get bufSize() {
     return this.#buffer.bufSize;
   }
@@ -153,13 +168,26 @@ export class WorksheetStream extends StreamEvents<Events> {
   }
   /** Consume observed bytes only. An omitted or zero size drains the window. */
   read(size?: number): Uint8Array {
-    return this.#buffer.read(size);
+    const bytes = this.#buffer.read(size);
+    if (this.#buffer.empty) this.#resetPipes();
+    return bytes;
+  }
+  #resetPipes() {
+    if (this.#target && !this.#pending)
+      this.#pipes.reset(this.#buffer.offset, this.#target.rowBytes());
   }
   /** @internal */
-  bindRows(styles: readonly CellStyle[], commit: (row: Row) => void) {
-    if (this.#target) throw new Error('Stream already bound');
-    this.#target = { sheet: this.sheet, styles, commit };
-    return (xml: string) => this.#buffer.append(xml, this.#corked);
+  bindRows(
+    styles: readonly CellStyle[],
+    rowBytes: FragmentTarget['rowBytes'],
+    commit: (row: Row) => void,
+  ) {
+    if (this.#closed || this.#target) throw new Error('Stream already bound');
+    this.#target = { sheet: this.sheet, styles, commit, rowBytes };
+    return {
+      append: (xml: string) => this.#buffer.append(xml, this.#corked),
+      pipes: this.#pipes,
+    };
   }
   #pending: Fragments | undefined;
   #closed = false;
@@ -169,6 +197,7 @@ export class WorksheetStream extends StreamEvents<Events> {
   /** @internal */
   constructor(
     private readonly sheet: Worksheet,
+    private readonly primary: ByteSink,
     private readonly abort: (error: unknown) => void,
   ) {
     super();
@@ -184,6 +213,7 @@ export class WorksheetStream extends StreamEvents<Events> {
   uncork() {
     this.#corked = false;
     this.#buffer.clear();
+    this.#resetPipes();
   }
   get encoding() {
     return this.#encoding;
@@ -342,7 +372,7 @@ export class WorksheetWriter extends Worksheet {
     const { live, captured } = prepareSheetProperties(properties);
     this.properties = live;
     this.#openingProperties = captured;
-    this.#stream = new WorksheetStream(this, (error) => owner.abort(error));
+    this.#stream = new WorksheetStream(this, owner.stream, (error) => owner.abort(error));
   }
   override getBackgroundImageId(): number | undefined {
     return this.backgroundForExport();

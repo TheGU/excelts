@@ -853,6 +853,12 @@ streamSheet.committed = false;
 // @ts-expect-error The setting takes a boolean.
 streamSheet.useSharedStrings = 1;
 const fragmentStream: stream.xlsx.WorksheetStream = streamSheet.stream;
+const pipeResult: void = fragmentStream.pipe(reportSink);
+const detachResult: void = fragmentStream.unpipe(reportSink);
+void [pipeResult, detachResult];
+fragmentStream.unpipe();
+// @ts-expect-error Worksheet pipes require a destination.
+fragmentStream.pipe();
 const rowBlock: number = fragmentStream.bufSize;
 const rowBatch: boolean = fragmentStream.batch;
 const xmlSnapshot: Uint8Array | null = fragmentStream.toBuffer();

@@ -70,14 +70,14 @@ These four handles come from the same completed writer. Shared string and style 
 
 ### Prototype names
 
-| Object        | Scanned | Absent on ExcelTS instance                                                                                                                                                                                                             |
-| ------------- | ------: | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| sharedStrings |       5 | None                                                                                                                                                                                                                                   |
-| styles        |      19 | `init`, `initIndex`, `mergeModel`, `parse`, `parseClose`, `parseOpen`, `parseStream`, `parseText`, `prepare`, `reconcile`, `render`, `reset`, `toXml`, `xml`                                                                           |
-| writer.stream |      40 | `push`, `readableBuffer`, `readableFlowing`, `readableHighWaterMark`, `readableLength`, `unshift`, `wrap`                                                                                                                              |
-| sheet.stream  |      40 | `destroy`, `destroyed`, `pipe`, `push`, `readableBuffer`, `readableFlowing`, `readableHighWaterMark`, `readableLength`, `setDefaultEncoding`, `unpipe`, `unshift`, `wrap`, `writableBuffer`, `writableHighWaterMark`, `writableLength` |
+| Object        | Scanned | Absent on ExcelTS instance                                                                                                                                                                                           |
+| ------------- | ------: | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| sharedStrings |       5 | None                                                                                                                                                                                                                 |
+| styles        |      19 | `init`, `initIndex`, `mergeModel`, `parse`, `parseClose`, `parseOpen`, `parseStream`, `parseText`, `prepare`, `reconcile`, `render`, `reset`, `toXml`, `xml`                                                         |
+| writer.stream |      40 | `push`, `readableBuffer`, `readableFlowing`, `readableHighWaterMark`, `readableLength`, `unshift`, `wrap`                                                                                                            |
+| sheet.stream  |      40 | `destroy`, `destroyed`, `push`, `readableBuffer`, `readableFlowing`, `readableHighWaterMark`, `readableLength`, `setDefaultEncoding`, `unshift`, `wrap`, `writableBuffer`, `writableHighWaterMark`, `writableLength` |
 
-Scanned 104 names across 4 samples. Found 36 unmatched names, counting each object separately.
+Scanned 104 names across 4 samples. Found 34 unmatched names, counting each object separately.
 
 ### Instance fields
 
