@@ -1,3 +1,4 @@
+import { builtinFormatId } from './number-formats.js';
 import { differentialXml } from './differential.js';
 import { fontProperties } from './font.js';
 import { borderXml } from './border.js';
@@ -6,29 +7,6 @@ import { alignmentXml, protectionXml } from './xf.js';
 import { copyStyle, defaultStyle, type CellStyle, type Font, type Fill } from '../core/style.js';
 import { ValueType } from '../core/enums.js';
 import { declaration, escapeAttribute, spreadsheet } from './xml.js';
-
-const builtins = new Map<string, number>([
-  ['General', 0],
-  ['0', 1],
-  ['0.00', 2],
-  ['#,##0', 3],
-  ['#,##0.00', 4],
-  ['0%', 9],
-  ['0.00%', 10],
-  ['0.00E+00', 11],
-  ['# ?/?', 12],
-  ['# ??/??', 13],
-  ['mm-dd-yy', 14],
-  ['d-mmm-yy', 15],
-  ['d-mmm', 16],
-  ['mmm-yy', 17],
-  ['h:mm AM/PM', 18],
-  ['h:mm:ss AM/PM', 19],
-  ['h:mm', 20],
-  ['h:mm:ss', 21],
-  ['m/d/yy h:mm', 22],
-  ['@', 49],
-]);
 
 function fontXml(font: Font): string {
   return `<font>${fontProperties(font)}</font>`;
@@ -132,7 +110,7 @@ export class Styles {
 
   #formatId(format: string | undefined): number {
     if (!format) return 0;
-    const known = builtins.get(format) ?? this.#custom.get(format);
+    const known = builtinFormatId(format) ?? this.#custom.get(format);
     if (known !== undefined) return known;
     const id = 164 + this.#custom.size;
     this.#custom.set(format, id);

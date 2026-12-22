@@ -58,6 +58,8 @@ A multi-line column header keeps the caller’s array as live metadata. Validati
 
 Column value assignment validates present array entries first. Sparse iteration leaves holes untouched and normalizes an explicit undefined to a stored blank. The document writer emits a row element for an allocated blank cell without emitting a cell element. An empty row alone has no effect on subsequent export. Streaming output can omit the blank row at commit. This keeps gaps sparse and preserves the observed first-read row count.
 
+The [number format registry](../src/xlsx/number-formats.ts) derives both lookup directions from one list of fixed IDs and exact ExcelJS spellings. Padding and quotes can affect rendering. A different spelling gets its own custom ID starting at 164. The reader still rejects unknown IDs and distinguishes implicit style zero from an explicitly applied General format.
+
 The XLSX writer builds fresh font, fill, format and shared-string tables per export. Canonically ordered XML records serve as deduplication keys. The codec traverses allocated entries so styled blanks and custom row heights survive even though public iteration normally skips empty data.
 
 [Clock values](../src/core/date.ts) use the ExcelJS UTC day of December 30, 1899 for time-only data in 1900 workbooks. This is the only exception to the normal cell year bounds. CSV date recognition keeps the normal bounds. In the XLSX codec, styled serials from zero up to one use the clock day and serialize back as fractions. Keep negative 1900 serials numeric to avoid aliasing a time. A fractional value so close to one that it rounds into the next day also stays numeric. The 1904 system already has a representable epoch.

@@ -13,6 +13,7 @@ from zipfile import ZipFile
 from openpyxl import Workbook, load_workbook
 from openpyxl.comments import Comment
 from openpyxl.formatting.rule import DataBarRule
+from openpyxl.styles.numbers import BUILTIN_FORMATS
 from openpyxl.writer.theme import theme_xml
 from openpyxl.workbook.defined_name import DefinedName
 from openpyxl.worksheet.datavalidation import DataValidation
@@ -27,6 +28,11 @@ with TemporaryDirectory() as directory:
     outgoing = Path(directory, "outgoing.xlsx")
     csv_in = Path(directory, "input.csv")
     csv_out = Path(directory, "output.csv")
+    scientific = Workbook()
+    scientific.active["A1"] = 45292.5
+    scientific.active["A1"].number_format = "##0.0E+0"
+    scientific.save(str(csv_out) + ".scientific-input.xlsx")
+    scientific.close()
     clocks = Workbook()
     clocks.active.append([time(), time(12), time(12, 34, 56, 123000), 0.5])
     clocks.save(str(csv_out) + ".clock-input.xlsx")
@@ -577,6 +583,13 @@ with TemporaryDirectory() as directory:
             } finally {
               mock.timers.reset();
             }
+            const scientific = await new Workbook().xlsx.readFile(process.argv[7]+'.scientific-input.xlsx');
+            const measurement = scientific.getWorksheet().getCell('A1');
+            if (measurement.numFmt !== '##0.0E+0' || measurement.value !== 45292.5)
+              throw new Error('Unexpected scientific format');
+            scientific.getWorksheet().getCell('B1').value = -12.25;
+            scientific.getWorksheet().getCell('B1').numFmt = '#,##0.00 ;[Red](#,##0.00)';
+            await scientific.xlsx.writeFile(process.argv[7]+'.scientific-output.xlsx');
             const clocks = await new Workbook().xlsx.readFile(process.argv[7]+'.clock-input.xlsx');
             const clock = clocks.getWorksheet();
             const instants = ['00:00:00.000', '12:00:00.000', '12:34:56.123'];
@@ -775,6 +788,13 @@ with TemporaryDirectory() as directory:
     utc = [d.astimezone(timezone.utc).replace(tzinfo=None) for d in local]
     assert list(dates.active.values) == [(*utc, "02-30", 9)]
     dates.close()
+    scientific = load_workbook(str(csv_out) + ".scientific-output.xlsx")
+    assert scientific.active["A1"].value == 45292.5
+    assert scientific.active["A1"].number_format == "##0.0E+0"
+    assert scientific.active["B1"].value == -12.25
+    # openpyxl spells the alignment padding in built-in 40 as "_)".
+    assert scientific.active["B1"].number_format == BUILTIN_FORMATS[40]
+    scientific.close()
     clocks = load_workbook(str(csv_out) + ".clock-output.xlsx", data_only=True)
     assert next(clocks.active.values) == (time(), time(12), time(12, 34, 56, 123000), 0.5, time(12))
     clocks.close()

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Workbook } from 'excelts';
-import { strFromU8, unzipSync } from 'fflate';
+import { Workbook, stream } from 'excelts';
+import { Readable } from 'node:stream';
+import { strFromU8, strToU8, zipSync, unzipSync } from 'fflate';
 
 async function parts(book) {
   const archive = unzipSync(await book.xlsx.writeBuffer());
@@ -635,4 +636,80 @@ test('column setters visit stored rows without expanding merged spans or interve
   assert.equal(sheet.findCell(1048576, 3)?.font.bold, true);
   assert.equal(sheet.findRow(900000), undefined);
   assert.equal(sheet.allocatedRows().length, 2);
+});
+
+test('built-in scientific notation loads as numbers and still rejects unknown formats', async () => {
+  const book = new Workbook();
+  const cell = book.addWorksheet().getCell('A1');
+  cell.value = 45292.5;
+  cell.numFmt = '0.00E+00';
+  const archive = unzipSync(await book.xlsx.writeBuffer());
+  const xml = strFromU8(archive['xl/styles.xml']);
+  function withId(id) {
+    archive['xl/styles.xml'] = strToU8(xml.replace('numFmtId="11"', 'numFmtId="' + id + '"'));
+    return zipSync(archive);
+  }
+  const copy = await new Workbook().xlsx.load(withId(48));
+  const imported = copy.getWorksheet().getCell('A1');
+  assert.equal(imported.numFmt, '##0.0E+0');
+  assert.equal(imported.value, 45292.5);
+  await assert.rejects(new Workbook().xlsx.load(withId(163)), { code: 'DATA' });
+});
+
+test('built-in negative, clock and scientific formats use standard IDs before custom formats', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  const formats = [
+    [22, 'm/d/yy "h":mm'],
+    [37, '#,##0 ;(#,##0)'],
+    [38, '#,##0 ;[Red](#,##0)'],
+    [39, '#,##0.00 ;(#,##0.00)'],
+    [40, '#,##0.00 ;[Red](#,##0.00)'],
+    [45, 'mm:ss'],
+    [46, '[h]:mm:ss'],
+    [47, 'mmss.0'],
+    [48, '##0.0E+0'],
+    [164, 'm/d/yy h:mm'],
+    [165, '#,##0.00;(#,##0.00)'],
+    [164, 'm/d/yy h:mm'],
+  ];
+  for (const [, format] of formats) {
+    const cell = sheet.addRow([45292.5]).getCell(1);
+    cell.numFmt = format;
+  }
+  const archive = await parts(book);
+  const xml = archive['xl/styles.xml'];
+  assert.match(xml, /<numFmts count="2">/);
+  const xfs = Array.from(
+    xml.match(/<cellXfs\b.*?<\/cellXfs>/)[0].matchAll(/numFmtId="(\d+)"/g),
+    (m) => Number(m[1]),
+  );
+  const indices = Array.from(
+    archive['xl/worksheets/sheet1.xml'].matchAll(/<c r="A\d+" s="(\d+)"/g),
+    (m) => Number(m[1]),
+  );
+  assert.deepEqual(
+    indices.map((index) => xfs[index]),
+    formats.map(([id]) => id),
+  );
+  const loaded = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  for (const [i, [, format]] of formats.entries())
+    assert.equal(loaded.getWorksheet().getCell(i + 1, 1).numFmt, format);
+});
+
+test('inherited scientific formatting survives a streaming writer and cached style reader', async () => {
+  const writer = new stream.xlsx.WorkbookWriter({ useStyles: true });
+  const sheet = writer.addWorksheet('Scientific');
+  sheet.getColumn(1).numFmt = '##0.0E+0';
+  sheet.addRow([45292.5]).commit();
+  await writer.commit();
+  const bytes = writer.stream.read();
+  const xml = strFromU8(unzipSync(new Uint8Array(bytes))['xl/styles.xml']);
+  assert.match(xml, /numFmtId="48"/);
+  assert.doesNotMatch(xml, /<numFmts/);
+  const rows = [];
+  const reader = new stream.xlsx.WorkbookReader(Readable.from([bytes]), { styles: 'cache' });
+  for await (const tab of reader)
+    for await (const row of tab) rows.push([row.getCell(1).numFmt, row.getCell(1).value]);
+  assert.deepEqual(rows, [['##0.0E+0', 45292.5]]);
 });

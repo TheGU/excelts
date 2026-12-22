@@ -767,6 +767,14 @@
     );
     if (delayedCopy.getWorksheet().getCell('B3').result !== 0)
       throw new Error('Delayed totals cache');
+    const measurements = new ExcelTS.Workbook();
+    const measurement = measurements.addWorksheet().getCell('A1');
+    measurement.value = 45292.5;
+    measurement.numFmt = '##0.0E+0';
+    const measured = await new ExcelTS.Workbook().xlsx.load(await measurements.xlsx.writeBuffer());
+    const observed = measured.getWorksheet().getCell('A1');
+    if (observed.value !== 45292.5 || observed.numFmt !== '##0.0E+0')
+      throw new Error('Scientific number format');
     const clockBook = new ExcelTS.Workbook();
     const noon = clockBook.addWorksheet().getCell('A1');
     noon.value = 0.5;
