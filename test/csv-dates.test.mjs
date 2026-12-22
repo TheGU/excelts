@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { Workbook } from 'excelts';
 import assert from 'node:assert/strict';
 import { parseCsvDate, formatCsvDate } from '../dist/csv/dates.js';
 
@@ -85,4 +86,48 @@ test('partial dates reject invalid fields without treating zero as an omitted co
     ['24:00', 'HH:mm'],
   ])
     assert.equal(parseCsvDate(text, [format]), undefined, text);
+});
+
+test('local CSV fields retain historical seconds at midnight and UTC stays exact', () => {
+  const date = new Date(1900, 0, 2, 0, 0, 0, 123);
+  const pattern = 'YYYY-MM-DD[T]HH:mm:ss.SSS';
+  assert.equal(formatCsvDate(date, pattern), '1900-01-02T00:00:00.123');
+  assert.equal(formatCsvDate(date, pattern + '[Z]', true), date.toISOString());
+});
+
+test('CSV preserves original text if an offset moves a date outside the Excel year range', async () => {
+  const records = [
+    '1900-01-01T01:00:00+01:01',
+    '1900-01-01T01:00:00+01:00',
+    '9999-12-31T22:59:59-01:00',
+    '9999-12-31T22:59:59-01:01',
+    'ok',
+  ];
+  const book = new Workbook();
+  const sheet = await book.csv.read(
+    (async function* () {
+      yield records.join('\n');
+    })(),
+  );
+  const expected = [
+    records[0],
+    new Date('1900-01-01T00:00:00Z'),
+    new Date('9999-12-31T23:59:59Z'),
+    records[3],
+    'ok',
+  ];
+  for (const source of [
+    sheet,
+    (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet(),
+  ]) {
+    assert.deepEqual(
+      records.map((_, i) => source.getCell(i + 1, 1).value),
+      expected,
+    );
+  }
+  for (const text of [records[0], records[3]]) {
+    assert.throws(() => {
+      sheet.getCell('B1').value = new Date(text);
+    }, RangeError);
+  }
 });

@@ -234,6 +234,7 @@ const csvSheet: Promise<Worksheet> = csv.read(
   })(),
   csvOptions,
 );
+void book.csv.writeBuffer({ sheetName: '', sheetId: 2 });
 void csvSheet;
 void book.csv.writeBuffer({
   sheetName: 'Grid',

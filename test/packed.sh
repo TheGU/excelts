@@ -724,6 +724,14 @@ const recordBytes=await recordBook.csv.writeBuffer({map(value,i,row){
 }});
 assert.equal(new TextDecoder().decode(recordBytes),'left,right!');
 assert.equal(recordBook.getWorksheet().getCell('B1').value,'right');
+const selection=recordBook.addWorksheet('Selection');
+selection.addRow(['selected',2]);
+assert.equal(String(await recordBook.csv.writeBuffer({sheetName:'',sheetId:selection.id})),'selected,2');
+assert.equal(String(await recordBook.csv.writeBuffer({sheetName:'',sheetId:1})),'left,right');
+const edgeBook=new Workbook();
+const edgeSheet=await edgeBook.csv.read((async function*(){yield '1900-01-01T01:00:00+01:01,ok';})());
+assert.equal(edgeSheet.getCell('A1').value,'1900-01-01T01:00:00+01:01');
+assert.equal(edgeSheet.getCell('B1').value,'ok');
 const csvBook=new Workbook();
 await csvBook.csv.read((async function*(){yield 'id,name\n1,"李, Ada"';})());
 const mapped = await csvBook.csv.writeBuffer({formatterOptions:{headers:true,transform:([id,name])=>({key:id,value:name})}});

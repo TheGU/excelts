@@ -584,6 +584,12 @@ with TemporaryDirectory() as directory:
               if(i===0) row[1]+='!';
               return value;
             }});
+            const edgeSheet=await csvBook.csv.read((async function*(){
+              yield '1900-01-01T01:00:00+01:01,1900-01-01T01:00:00+01:00,9999-12-31T22:59:59-01:01';
+            })());
+            await csvBook.csv.writeFile(process.argv[7]+'.edges.csv',{
+              sheetName:'',sheetId:edgeSheet.id,dateUTC:true
+            });
             await csvBook.csv.writeFile(process.argv[7]);
             const selective = await new Workbook().xlsx.readFile(process.argv[4], {ignoreNodes:['autoFilter','dataValidations','tableParts','hyperlinks']});
             if(selective.getWorksheet().autoFilter || selective.getWorksheet().getCell('D5').dataValidation || selective.getWorksheet().getCell('A2').value!=='Example' || selective.getWorksheet('Archive').getTables().length) throw new Error('Selective import');
@@ -755,6 +761,10 @@ with TemporaryDirectory() as directory:
     utc = [d.astimezone(timezone.utc).replace(tzinfo=None) for d in local]
     assert list(dates.active.values) == [(*utc, "02-30", 9)]
     dates.close()
+    with Path(str(csv_out) + ".edges.csv").open(encoding="utf-8", newline="") as stream:
+        assert list(csv.reader(stream)) == [
+            ["1900-01-01T01:00:00+01:01", "1900-01-01T00:00:00Z", "9999-12-31T22:59:59-01:01"]
+        ]
     with Path(str(csv_out) + ".records.csv").open(encoding="utf-8", newline="") as stream:
         assert list(csv.reader(stream)) == [[key, key + ": " + note + "!"] for key, note in records]
     with Path(str(csv_out) + ".merged.csv").open(encoding="utf-8", newline="") as stream:

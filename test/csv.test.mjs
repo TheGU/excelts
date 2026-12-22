@@ -491,3 +491,52 @@ test('blank CSV records respect skip and row settings and still consume input bu
   await assert.rejects(book.csv.read(chunks('  '), { maxInputBytes: 1 }), /byte limit/);
   assert.deepEqual(book.worksheets, [sheet, data]);
 });
+
+test('CSV output falls back from an empty name to the ID or lowest remaining ID', async () => {
+  const book = new Workbook();
+  const original = book.addWorksheet('Temporary');
+  const other = book.addWorksheet('Second');
+  other.addRow(['explicit', 2]);
+  book.removeWorksheet(original.id);
+  const replacement = book.addWorksheet('First');
+  replacement.addRow(['default', 1]);
+  assert.equal(book.worksheets[0], other);
+  assert.equal(replacement.id, 1);
+  const output = async (options) => decode(await book.csv.writeBuffer(options));
+  assert.equal(await output({ sheetName: '', sheetId: other.id }), 'explicit,2');
+  assert.equal(await output({ sheetName: '' }), 'default,1');
+  assert.equal(await output({ sheetName: '', sheetId: 0 }), '');
+  assert.equal(await output({ sheetName: 'Second', sheetId: replacement.id }), 'explicit,2');
+  for (const sheetName of ['second', 'Missing', ' ', '2']) {
+    assert.equal(await output({ sheetName, sheetId: other.id }), '');
+  }
+  book.removeWorksheet(replacement.id);
+  assert.equal(await output({ sheetName: '' }), 'explicit,2');
+  book.removeWorksheet(other.id);
+  assert.equal(await output({ sheetName: '' }), '');
+});
+
+test('CSV output resolves each selector once and skips the ID for a nonempty name', async () => {
+  const book = new Workbook();
+  book.addWorksheet('One').addRow(['first']);
+  book.addWorksheet('Two').addRow(['second']);
+  for (const [name, expected] of [
+    ['One', 'first'],
+    ['Missing', ''],
+    ['', 'second'],
+  ]) {
+    const calls = [];
+    const bytes = await book.csv.writeBuffer({
+      get sheetName() {
+        calls.push('name');
+        return name;
+      },
+      get sheetId() {
+        calls.push('id');
+        return 2;
+      },
+    });
+    assert.deepEqual(calls, name ? ['name'] : ['name', 'id']);
+    assert.equal(decode(bytes), expected);
+  }
+});

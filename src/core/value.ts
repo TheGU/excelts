@@ -122,11 +122,14 @@ export function checkHyperlink(hyperlink: string, tooltip?: string): void {
     throw new TypeError('Expected an HTTP, HTTPS or mailto link');
 }
 
+export function isExcelDate(date: Date): boolean {
+  const year = date.getUTCFullYear();
+  return year >= 1900 && year <= 9999;
+}
+
 function scalar(value: Scalar): Scalar {
   if (value instanceof Date) {
-    const year = value.getUTCFullYear();
-    if (!Number.isFinite(year) || year < 1900 || year > 9999)
-      throw new RangeError('Invalid date for Excel');
+    if (!isExcelDate(value)) throw new RangeError('Invalid date for Excel');
     return new Date(value);
   }
   if (typeof value === 'string') checkText(value);

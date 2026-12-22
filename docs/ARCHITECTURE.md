@@ -84,6 +84,8 @@ The reader loads lazily, snapshots input and builds a detached sheet map. Workbo
 
 ## CSV input and output
 
+Resolve the worksheet once in the CSV adapter for all three output methods. ExcelJS treats an empty output name as absent. Keep that rule local to export so creation and lookup remain strict. During import, check the converted instant against the same UTC year limits that cells enforce. Unsupported dates stay text. Local CSV formatting reads calendar fields directly because the minute offset cannot reconstruct historical clocks that included seconds. Only the output zone label uses ExcelJS quarter-hour rounding.
+
 CSV export and whole-sheet snapshots share a single ordered walk of merge ranges and allocated rows. A snapshot keeps allocated blank rows. CSV decides how to handle blank records and supplies its own repeated byte check. Individual row and column snapshots visit only their axis and reuse the same value copying routine. Only ranges that intersect the current row contribute values to its temporary array. This preserves sparsity and lets a mapper distinguish untouched fields from blank merged followers. A follower count and repeated byte check reject large expansions up front. Counting through the last affected field on each row also bounds delimiter work for narrow ranges near column XFD. These checks apply before custom formatting and cannot bound the output of caller code.
 
 Capture each CSV mapper once. Map over the completed input record or a zero-based snapshot of one worksheet row. Native array mapping preserves sparse fields and lets callbacks change pending positions without extending the traversal. On import, count fields before mapping and check for cancellation after each callback.

@@ -785,6 +785,20 @@
       recordBook.getWorksheet().getCell('B1').value !== 'right'
     )
       throw new Error('CSV record mapper');
+    const selectedTab = recordBook.addWorksheet('Selected');
+    selectedTab.addRow(['selected', 2]);
+    const selectedCsv = await recordBook.csv.writeBuffer({
+      sheetName: '',
+      sheetId: selectedTab.id,
+    });
+    if (new TextDecoder().decode(selectedCsv) !== 'selected,2')
+      throw new Error('CSV tab selection');
+    const edgeTab = await recordBook.csv.read(new Blob(['9999-12-31T23:59:59-01:00,ok']).stream());
+    if (
+      edgeTab.getCell('A1').value !== '9999-12-31T23:59:59-01:00' ||
+      edgeTab.getCell('B1').value !== 'ok'
+    )
+      throw new Error('CSV calendar bounds');
     const literalTsv = await new ExcelTS.Workbook().csv.read(
       (async function* () {
         yield '"李"\t{"formula":';

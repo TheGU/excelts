@@ -162,6 +162,10 @@ await data.csv.writeFile('output.csv', {
 
 `csv.read` accepts async chunks of bytes or text. Import creates one worksheet after parsing succeeds. The defaults allow 16 MiB and 250,000 fields. Configure `maxInputBytes`, `maxCells` or `signal` as needed. Aborting a pending CSV read rejects with the signal reason and leaves the workbook unchanged. ExcelTS destroys the active Node input or cancels and unlocks its web stream. Without a custom map, empty fields become blank and recognized numbers, dates, lowercase booleans and Excel errors become typed values.
 
+CSV export selects a worksheet by exact, case-sensitive `sheetName`. An empty name now falls back to `sheetId`, then to the lowest worksheet ID if no ID was supplied. A nonempty name that has no match exports no worksheet rows. Validate user-supplied names before exporting so an empty selection cannot accidentally export a different tab.
+
+CSV import keeps the original text if a date falls outside 1900–9999 after conversion to UTC. This can happen at local midnight on January 1, 1900. Historical local output uses the local clock with ExcelJS's quarter-hour rounding for zone labels. Use `dateUTC: true` for exact historical instants.
+
 A CSV `map(value, index, row)` callback receives the current record with zero-based indexes. On input the fields are strings. On output the row holds worksheet values. You can change a later field before the mapper reaches it. Assigning a field in the output array leaves the worksheet unchanged.
 
 For tab-separated input with literal quotes or JSON fields, use `parserOptions: { delimiter: '\t', quote: false }`. Both `false` and `null` disable quote handling. Delimiters and newlines still separate fields and records. A custom map can convert selected JSON strings into cell values.

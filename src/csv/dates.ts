@@ -1,3 +1,5 @@
+import { isExcelDate } from '../core/value.js';
+
 const defaults = ['YYYY-MM-DD[T]HH:mm:ssZ', 'YYYY-MM-DD[T]HH:mm:ss', 'MM-DD-YYYY', 'YYYY-MM-DD'];
 const months =
   'January February March April May June July August September October November December'.split(
@@ -62,15 +64,16 @@ function* segments(format: string): Generator<Segment> {
 
 const pad = (n: number, len = 2) => String(n).padStart(len, '0');
 export function formatCsvDate(date: Date, format?: string, utc = false): string {
-  const offset = utc ? 0 : -date.getTimezoneOffset();
-  const clock = new Date(date.getTime() + offset * 60000);
-  const year = clock.getUTCFullYear();
-  const month = clock.getUTCMonth();
-  const day = clock.getUTCDate();
-  const weekday = clock.getUTCDay();
-  const hour = clock.getUTCHours();
-  const minute = clock.getUTCMinutes();
-  const second = clock.getUTCSeconds();
+  // Historical local clocks can include seconds that getTimezoneOffset loses.
+  // ExcelJS rounds only the displayed zone label to a quarter hour.
+  const offset = utc ? 0 : -Math.round(date.getTimezoneOffset() / 15) * 15;
+  const year = utc ? date.getUTCFullYear() : date.getFullYear();
+  const month = utc ? date.getUTCMonth() : date.getMonth();
+  const day = utc ? date.getUTCDate() : date.getDate();
+  const weekday = utc ? date.getUTCDay() : date.getDay();
+  const hour = utc ? date.getUTCHours() : date.getHours();
+  const minute = utc ? date.getUTCMinutes() : date.getMinutes();
+  const second = utc ? date.getUTCSeconds() : date.getSeconds();
   const zone = (offset < 0 ? '-' : '+') + pad(Math.floor(Math.abs(offset) / 60));
   const zoneMinutes = pad(Math.abs(offset) % 60);
   const values: Record<Token, string> = {
@@ -94,7 +97,7 @@ export function formatCsvDate(date: Date, format?: string, utc = false): string 
     mm: pad(minute),
     s: String(second),
     ss: pad(second),
-    SSS: pad(clock.getUTCMilliseconds(), 3),
+    SSS: pad(date.getUTCMilliseconds(), 3),
     A: hour < 12 ? 'AM' : 'PM',
     a: hour < 12 ? 'am' : 'pm',
     Z: zone + ':' + zoneMinutes,
@@ -200,7 +203,7 @@ export function parseCsvDate(
   if (formats === defaults && ![10, 19, 25].includes(text.length)) return;
   for (const format of formats) {
     const date = parse(text, format);
-    if (date) return date;
+    if (date && isExcelDate(date)) return date;
   }
   return undefined;
 }

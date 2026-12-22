@@ -27,7 +27,7 @@ export function csvAdapter(book: Workbook, attach: (sheet: Worksheet) => void): 
   }
   async function writeBuffer(options: CsvWriteOptions = {}) {
     return outputBytes(
-      await writeCsv(book.getWorksheet(options.sheetName ?? options.sheetId), options),
+      await writeCsv(book.getWorksheet(options.sheetName || options.sheetId), options),
     );
   }
   const adapter: Csv = {

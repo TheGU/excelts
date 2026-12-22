@@ -15,6 +15,13 @@ assert.equal(requireRef('exceljs/package.json').version, '4.4.0');
 const ExcelJS = requireRef('exceljs');
 
 const stamp = '2024-01-02T00:05:06.000Z';
+const boundaryCases = [
+  ['YYYY-MM-DD', '1900-01-01'],
+  ['YYYY-MM-DD', '1900-01-02'],
+  ['YYYY-MM-DD HH:mm:ss', '9999-12-31 23:59:59'],
+  ['YYYY-MM-DD', '1900-01-03'],
+  ['YYYY-MM-DD HH:mm:ss', '9999-12-30 23:59:59'],
+];
 const readCases = [
   ['YY-M-D H:m:s', '24-1-2 0:5:6'],
   ['DD MMM YYYY h:mm A', '02 Jan 2024 12:05 AM'],
@@ -33,6 +40,7 @@ const readCases = [
   ['YYYY-MM-DD', '2023-02-29'],
   ['MM-DD', '13-40'],
   ['DD', '09'],
+  ...boundaryCases,
 ];
 const writeCases = [
   ['YY-M-D H:m:s', false],
@@ -69,6 +77,14 @@ async function write(lib) {
       await wb.csv.writeBuffer({ dateFormat: format, dateUTC: utc }),
     ).toString();
   }
+  for (const dateUTC of [false, true]) {
+    const wb = new lib.Workbook();
+    wb.addWorksheet('Dates').addRow([new Date(1900, 0, 2), new Date(1900, 0, 2, 0, 0, 0, 123)]);
+    for (const dateFormat of [undefined, 'YYYY-MM-DD HH:mm:ss.SSS Z ZZ']) {
+      const key = `historical ${dateUTC ? 'UTC' : 'local'} ${dateFormat ?? 'default'}`;
+      results[key] = Buffer.from(await wb.csv.writeBuffer({ dateFormat, dateUTC })).toString();
+    }
+  }
   return results;
 }
 
@@ -83,16 +99,37 @@ for (const year of [2024, 2023]) {
     assert.equal(fields.get('02-29').kind, year === 2024 ? 'date' : 'string');
     assert.equal(fields.get('13-40').kind, 'string');
     assert.equal(fields.get('09').value, 9);
+    for (const [, raw] of boundaryCases) {
+      assert.equal(fields.get(raw)?.kind, 'date', `ExcelJS should import ${raw} as a date`);
+    }
+    if (zone === 'Asia/Kathmandu')
+      assert.equal(
+        reference.write['historical local default'],
+        '1900-01-02T00:00:00+05:45,1900-01-02T00:00:00+05:45',
+      );
     if (referenceOnly) {
       console.log(`TZ=${zone} July 13, ${year} ExcelJS 4.4.0 observations`);
       console.log(JSON.stringify(reference, null, 2));
     } else {
       const actual = { read: await read(ExcelTS), write: await write(ExcelTS) };
-      assert.deepEqual(actual, reference, `CSV date behavior differs in ${year} with TZ=${zone}`);
+      // ExcelTS preserves text when conversion crosses the supported UTC calendar.
+      const expected = {
+        ...reference,
+        read: reference.read.map((field) => {
+          if (field.kind !== 'date') return field;
+          const year = new Date(field.value).getUTCFullYear();
+          return year < 1900 || year > 9999
+            ? { raw: field.raw, kind: 'string', value: field.raw }
+            : field;
+        }),
+      };
+      assert.deepEqual(actual, expected, `CSV date behavior differs in ${year} with TZ=${zone}`);
     }
   } finally {
     mock.timers.reset();
   }
 }
 if (!referenceOnly)
-  console.log(`CSV dates match ExcelJS in leap and non-leap years with TZ=${zone}`);
+  console.log(
+    `Verified CSV dates and supported year limits in leap and non-leap years with TZ=${zone}`,
+  );
