@@ -41,7 +41,9 @@ if (grid) {
   const addresses: string[] = selection.map((cell) => cell.address);
   const last = grid.pop();
   if (Array.isArray(last)) Object.keys(last);
-  void [rows, height, addresses];
+  const removedRows = grid.splice(-2);
+  const removedSlots: number = removedRows.length;
+  void [rows, height, addresses, removedSlots];
 }
 
 // Literal list of valid values.

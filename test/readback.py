@@ -503,6 +503,11 @@ with TemporaryDirectory() as directory:
             gridName.addCell('Rules!C8');
             const popped = view.pop();
             if(popped[3].address!=='C8' || view.length!==8) throw new Error('Missing removed address');
+            gridName.addCell('Rules!D8');
+            gridName.addCell('Rules!F10');
+            const cut = view.splice(-3);
+            if (cut[0][4].address !== 'D8' || 1 in cut || cut[2][6].address !== 'F10')
+              throw new Error('Incorrect sparse row removal');
             validationExamples(new Date('2016-01-01Z')).forEach((rule, i) => {
               validated.getCell(i + 1, 1).dataValidation = rule;
             });

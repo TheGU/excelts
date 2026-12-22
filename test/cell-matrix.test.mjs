@@ -1401,3 +1401,93 @@ test('popping the reserved zero slot of a matrix row returns undefined', () => {
   assert.equal(row.pop(), undefined);
   assert.equal(m.findCell('Data!A1'), undefined);
 });
+
+test('a grid tail splice preserves sparse widths, template edits and prior row handles', async () => {
+  const book = new Workbook(),
+    sheet = book.addWorksheet('Data');
+  const m = book.definedNames.getMatrix('Coverage');
+  m.template = { labels: [] };
+  for (const cell of ['B2', 'D4', 'F4', 'C6']) m.addCell('Data!' + cell);
+  book.definedNames.add('Data!C6', 'Keep');
+  const grid = m.sheets.Data,
+    held = grid[4];
+  held[6].labels.push('old');
+  held.length = 10;
+  const removed = grid.splice(-3);
+  assert.equal(removed.length, 3);
+  assert.deepEqual(Object.keys(removed), ['0', '2']);
+  assert.equal(removed[0].length, 10);
+  assert.deepEqual(Object.keys(removed[0]), ['4', '6']);
+  assert.deepEqual(removed[0][6].labels, ['old']);
+  assert.equal(removed[2][3].address, 'C6');
+  assert.equal(grid.length, 4);
+  assert.equal(held[6], undefined);
+  assert.deepEqual(
+    m.map((c) => c.address),
+    ['B2'],
+  );
+  const saved = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.deepEqual(
+    saved.definedNames.getMatrix('Coverage').map((c) => c.address),
+    ['B2'],
+  );
+  assert.equal(saved.definedNames.getMatrix('Keep').findCell('Data!C6').address, 'C6');
+  m.addCell('Data!F4');
+  removed[0][6].labels.push('detached');
+  assert.deepEqual(held[6].labels, []);
+  assert.equal(sheet.rowCount, 0);
+});
+
+test('tail splice follows array argument rules and preserves empty rows', () => {
+  for (const args of [[2], [2, 3], [-3, 99], [2.9, Infinity]]) {
+    const book = new Workbook();
+    book.addWorksheet('Data');
+    const m = book.definedNames.getMatrix('Coverage');
+    m.addCell('Data!A1:A2');
+    const grid = m.sheets.Data;
+    m.findSheetRow(grid, 'Data!A4', true).length = 6;
+    for (const noop of [[], [2, undefined], [2, -1], [2, NaN], [5], [10, 9]]) {
+      assert.deepEqual(grid.splice(...noop), []);
+      assert.equal(grid.length, 5);
+    }
+    const result = grid.splice(...args);
+    assert.deepEqual(Object.keys(result), ['0', '2']);
+    assert.equal(result[0][1].address, 'A2');
+    assert.equal(result[2].length, 6);
+    assert.deepEqual(Object.keys(result[2]), []);
+    assert.equal(grid.length, 2);
+    const all = grid.splice(-Infinity);
+    assert.equal(all.length, 2);
+    assert.equal(0 in all, false);
+    assert.equal(all[1][1].address, 'A1');
+    assert.equal(grid.length, 0);
+  }
+});
+
+test('tail splice snapshots just the last rows and works with borrowed receivers', () => {
+  const book = new Workbook(),
+    sheet = book.addWorksheet('Data');
+  const matrix = book.definedNames.getMatrix('Tall');
+  matrix.addCell('Data!B1:B1048576');
+  const grid = matrix.sheets.Data;
+  const splice = grid.splice;
+  const result = grid.splice(-2);
+  assert.deepEqual(
+    result.map((row) => row[2].address),
+    ['B1048575', 'B1048576'],
+  );
+  assert.equal(grid.length, 1048575);
+  assert.equal(grid[1048574][2].address, 'B1048574');
+  const other = book.definedNames.getMatrix('Other');
+  other.addCell('Data!B2:C3');
+  const rows = other.sheets.Data;
+  assert.equal(splice.call(rows, 3)[0][3].address, 'C3');
+  const points = splice.call(rows[2], 0, 999);
+  assert.deepEqual(Object.keys(points), ['2', '3']);
+  assert.equal(points[3].address, 'C2');
+  assert.equal(rows[2].length, 0);
+  assert.equal(sheet.rowCount, 0);
+  const array = [1, 2, 3];
+  assert.deepEqual(splice.call(array, 1, 1, 5), [2]);
+  assert.deepEqual(array, [1, 5, 3]);
+});

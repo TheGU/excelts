@@ -22,6 +22,29 @@ function pop(this: unknown[]) {
   return removed;
 }
 
+// A tail deletion needs no coordinate shifts. Snapshot its contents while
+// the original names still exist, then truncate through one registry edit.
+function splice(this: unknown[], start?: number, deleteCount?: number) {
+  const snapshot = snapshots.get(this);
+  if (!snapshot || arguments.length > 2)
+    return Reflect.apply(Array.prototype.splice, this, arguments);
+  if (!arguments.length) return [];
+  const length = this.length;
+  const offset = Math.trunc(start ?? 0) || 0;
+  const first = offset < 0 ? Math.max(length + offset, 0) : Math.min(offset, length);
+  const remaining = length - first;
+  const count = arguments.length === 1 ? remaining : Math.trunc(deleteCount ?? 0);
+  if (!(count > 0) || !remaining) return [];
+  if (count < remaining) return Array.prototype.splice.call(this, first, count);
+  const removed = new Array<unknown>(remaining);
+  for (let i = Math.max(1, first); i < length; i++) {
+    const value = snapshot(i);
+    if (value !== undefined) removed[i - first] = value;
+  }
+  this.length = first;
+  return removed;
+}
+
 function index(key: string | symbol): number | undefined {
   return typeof key === 'string' && /^(?:0|[1-9]\d*)$/.test(key) ? Number(key) : undefined;
 }
@@ -40,6 +63,7 @@ export function matrixView<T>(
   const handler: ProxyHandler<(T | undefined)[]> = {
     get(array, key, receiver) {
       if (key === 'pop' && !Object.hasOwn(array, key)) return pop;
+      if (key === 'splice' && !Object.hasOwn(array, key)) return splice;
       if (key === 'length' && Reflect.getOwnPropertyDescriptor(array, key)?.writable) {
         return extent();
       }

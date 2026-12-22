@@ -576,7 +576,10 @@ const matrixSheet = matrix.findSheet(point, false);
 const matrixRow = matrix.findSheetRow(matrixSheet, point, false);
 const removedPoint: ExcelTS.MatrixAddress | undefined = matrixRow?.pop();
 const removedNamedRow: (ExcelTS.MatrixAddress | undefined)[] | undefined = matrixSheet?.pop();
-void [removedPoint, removedNamedRow];
+const removedNamedRows: ((ExcelTS.MatrixAddress | undefined)[] | undefined)[] | undefined =
+  matrixSheet?.splice(-3);
+const removedPoints: (ExcelTS.MatrixAddress | undefined)[] | undefined = matrixRow?.splice(1, 10);
+void [removedPoint, removedNamedRow, removedNamedRows, removedPoints];
 const scratchRows: ExcelTS.Address[][] = [];
 const scratchAddress: ExcelTS.Address = { row: '2', col: '3', address: 'C2', $col$row: '$C$2' };
 const qualifiedPoint = { ...scratchAddress, sheetName: 'Users' };
