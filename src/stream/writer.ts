@@ -88,6 +88,7 @@ class SheetRows implements StagedRows {
   commit(through?: Row) {
     if (this.#closed) return;
     const { sheet } = this;
+    sheet.stream.finishRows();
     // A commit also flushes earlier pending rows under the current setting.
     this.context.strings = sheet.useSharedStrings ? this.strings : undefined;
     for (const row of sheet.allocatedRows()) {
@@ -355,10 +356,11 @@ export class WorkbookWriter extends Workbook {
     this.#started = true;
     try {
       for (const sheet of this.worksheets) {
-        if (this.#sheets.get(sheet.id)?.sheet !== sheet)
-          throw new Error('Unexpected streaming worksheet');
-        sheet.commit();
+        const rows = this.#sheets.get(sheet.id);
+        if (!rows || rows.sheet !== sheet) throw new Error('Unexpected streaming worksheet');
+        rows.sheet.stream.finishRows();
       }
+      for (const sheet of this.worksheets) sheet.commit();
       await this.#startup.ready;
       await this.#stageMedia();
       this.#cancel.signal.throwIfAborted();

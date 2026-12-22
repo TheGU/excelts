@@ -835,7 +835,10 @@ for (let n=1;n<900;n++){
   if(n===1) row.getCell(1).fill=pathFill;
   row.commit();
 }
-assert.equal(await log.stream.write('<row r="900"><c r="B900"><v>900</v></c></row>'),true);
+const lastRecord=Buffer.from('<row r="900"><c r="A900" t="inlineStr"><is><t>李 &amp; Ada</t></is></c><c r="B900"><v>900</v></c></row>');
+const splitRecord=lastRecord.indexOf('李')+1;
+assert.equal(await log.stream.write(lastRecord.subarray(0,splitRecord)),true);
+assert.equal(await log.stream.write(lastRecord.subarray(splitRecord)),true);
 assert.equal(log.findRow(1),undefined);
 await writer.commit();
 mock.timers.reset();
@@ -919,6 +922,7 @@ await callbacks.read();
 assert.deepEqual(await finishedEvents,[]);
 assert.equal(firstRow,1);
 assert.equal(callbacks.listenerCount('worksheet'),0);
+assert.equal(written.getWorksheet().getCell('A900').value,'李 & Ada');
 assert.equal(written.getWorksheet().getCell('B900').value,900);
 assert.ok(Buffer.isBuffer(await written.xlsx.writeBuffer()));
 assert.ok(Buffer.isBuffer(await written.csv.writeBuffer()));

@@ -62,8 +62,11 @@ test('ending a sheet stream closes its rows and workbook commit finishes other s
 test('unsupported worksheet fragments abort the writer before publication', async () => {
   for (const chunk of [
     '<row r="1"/>',
-    '<row r="2">',
+    '<row r="2"></wrong>',
     '<sheetData/>',
+    'unexpected text',
+    '<row r="2"/>extra',
+    '</sheetData>',
     '<row r="2"><c r="D2" t="s"><v>0</v></c></row>',
     '<row r="2"><c r="A4"/></row>',
     Buffer.from([255]),
@@ -97,4 +100,155 @@ test('late XML failures after disk spill cancel the entire export', async () => 
   await assert.rejects(sheet.stream.write(bytes.buffer), { code: 'UNSUPPORTED' });
   await assert.rejects(book.commit(), { code: 'UNSUPPORTED' });
   assert.deepEqual(events, []);
+});
+
+test('single-byte XML writes release rows as they close, including adjacent fragments', async () => {
+  const book = writer();
+  const sheet = book.addWorksheet();
+  sheet.addRow(['Start']).commit();
+  const bytes = Buffer.from(row.replace('Ada', 'Ada 🌱'));
+  for (const byte of bytes.subarray(0, -1)) {
+    assert.equal(await sheet.stream.write(Uint8Array.of(byte)), true);
+    assert.equal(sheet.rowCount, 1);
+  }
+  await sheet.stream.write('>\n<ro');
+  assert.equal(sheet.rowCount, 2);
+  assert.equal(sheet.findRow(2), undefined);
+  await sheet.stream.write('w r="3"><c r="A3"><v>7</v></c></row>   ');
+  sheet.addRow([8]).commit();
+  sheet.stream.end('<row r="5"><c r="A5"><v>9</v></c></row>');
+  await book.commit();
+  const copy = (await new Workbook().xlsx.load(book.stream.read())).getWorksheet();
+  assert.equal(copy.getCell('B2').value, '李 & Ada 🌱');
+  assert.deepEqual(
+    ['A3', 'A4', 'A5'].map((a) => copy.getCell(a).value),
+    [7, 8, 9],
+  );
+});
+
+test('end, sheet commit and workbook commit reject incomplete XML before closure or output', async () => {
+  for (const stop of ['end', 'sheet', 'workbook']) {
+    for (const tail of [
+      '<row r="2">',
+      '<ro',
+      '<row r="2"><c r="B2" t="inlineStr"><is><t>&am',
+      Buffer.from([0xe6, 0x9d]),
+    ]) {
+      const book = writer();
+      const sheet = book.addWorksheet();
+      const events = [];
+      sheet.stream.on('finish', () => events.push('finish'));
+      sheet.stream.on('zipped', () => events.push('zipped'));
+      sheet.addRow([1]).commit();
+      await sheet.stream.write(tail);
+      if (stop === 'end') assert.throws(() => sheet.stream.end(), { code: 'XML' });
+      if (stop === 'sheet') assert.throws(() => sheet.commit(), { code: 'XML' });
+      await assert.rejects(book.commit(), { code: 'XML' });
+      assert.deepEqual(events, []);
+      assert.equal(book.zip.pointer(), 0);
+      assert.equal(sheet.committed, false);
+      await assert.rejects(sheet.stream.write(row), /closed/);
+    }
+  }
+});
+
+test('unfinished bytes after a complete row cannot be hidden by a clean boundary', async () => {
+  const book = writer();
+  const sheet = book.addWorksheet();
+  await sheet.stream.write(Buffer.concat([Buffer.from(row), Buffer.from([0xe6])]));
+  assert.equal(sheet.rowCount, 2);
+  await assert.rejects(book.commit(), { code: 'XML' });
+  assert.equal(book.zip.pointer(), 0);
+});
+
+test('removal discards a partial row and abort discards pending XML after spool spill', async () => {
+  const book = writer();
+  const removed = book.addWorksheet();
+  await removed.stream.write('<row r="1"><c');
+  book.removeWorksheet(removed.id);
+  await assert.rejects(removed.stream.write('/>'), /closed/);
+  book.addWorksheet().addRow(['kept']).commit();
+  await book.commit();
+  const copy = await new Workbook().xlsx.load(book.stream.read());
+  assert.equal(copy.getWorksheet().getCell('A1').value, 'kept');
+  const aborted = writer();
+  const sheet = aborted.addWorksheet();
+  for (let i = 0; i < 100; i++) sheet.addRow([String(i).repeat(1024)]).commit();
+  await sheet.stream.write('<row r="101"><c r="A101">');
+  aborted.abort();
+  await assert.rejects(sheet.stream.write('</c></row>'), /closed/);
+  await assert.rejects(aborted.commit(), { name: 'AbortError' });
+});
+
+test('malformed continuations abort immediately and limits span writes', async () => {
+  for (const [start, end, code] of [
+    ['<row r="2"><c', '></row>', 'XML'],
+    ['<row r="2"><bad', '/></row>', 'UNSUPPORTED'],
+    ['<row r="2" extra="' + 'a'.repeat(40000), '" other="' + 'b'.repeat(30000) + '"/>', 'LIMIT'],
+    [Buffer.from([0xe6]), Buffer.from([255]), 'XML'],
+  ]) {
+    const book = writer();
+    const sheet = book.addWorksheet();
+    await sheet.stream.write(start);
+    await assert.rejects(sheet.stream.write(end), { code });
+    await assert.rejects(book.commit(), { code });
+  }
+});
+
+test('workbook commit checks pending fragments on every sheet before reporting completion', async () => {
+  const book = writer();
+  const a = book.addWorksheet('A');
+  const b = book.addWorksheet('B');
+  a.addRow(['ready']).commit();
+  const events = [];
+  a.stream.once('finish', () => events.push('A'));
+  b.stream.once('finish', () => events.push('B'));
+  await b.stream.write('<row');
+  await assert.rejects(book.commit(), { code: 'XML' });
+  assert.deepEqual(events, []);
+  assert.equal(a.committed, false);
+  assert.equal(book.zip.pointer(), 0);
+});
+
+test('an ordinary row cannot overtake XML still in progress', async () => {
+  const book = writer();
+  const sheet = book.addWorksheet();
+  await sheet.stream.write('<row r="1"><c r="A1">');
+  assert.throws(() => sheet.addRow([1]).commit(), { code: 'XML' });
+  await assert.rejects(book.commit(), { code: 'XML' });
+});
+
+test('fragment boundaries distinguish quoted text, entities and incomplete tags', async () => {
+  const book = writer();
+  const sheet = book.addWorksheet();
+  for (const piece of [
+    '<row r="1" spans="1:1"><c r="A1" t="inlineStr"><is><t><![CDATA[</row>',
+    ']]> &gt;',
+    '</t></is></c></row>\n<row r="2"><c r="A2"><v>',
+    '3',
+    '</v></c></row>',
+  ]) {
+    await sheet.stream.write(piece);
+  }
+  await book.commit();
+  const copy = (await new Workbook().xlsx.load(book.stream.read())).getWorksheet();
+  assert.equal(copy.getCell('A1').value, '</row> >');
+  assert.equal(copy.getCell('A2').value, 3);
+});
+
+test('trailing whitespace belongs to the XML budget and split inline text', async () => {
+  const book = writer();
+  const sheet = book.addWorksheet();
+  await sheet.stream.write('<row r="1"><c r="A1" t="inlineStr"><is><t>keep  ');
+  await sheet.stream.write(' the gap</t></is></c></row>\r\n');
+  await book.commit();
+  const copy = (await new Workbook().xlsx.load(book.stream.read())).getWorksheet();
+  assert.equal(copy.getCell('A1').value, 'keep   the gap');
+  const large = writer();
+  const input = large.addWorksheet().stream;
+  await assert.rejects(input.write(Buffer.alloc(8_000_001, 32)), {
+    code: 'LIMIT',
+    limit: 'maxText',
+  });
+  await assert.rejects(large.commit(), { code: 'LIMIT' });
 });

@@ -222,7 +222,12 @@ with TemporaryDirectory() as directory:
               if(i===10)row.addPageBreak(1,2);
               row.commit();
             }
-            await streamed.stream.write('<row r="3001"><c r="A3001" t="inlineStr"><is><t>A &amp; 李</t></is></c><c r="B3001"><v>3001</v></c></row>');
+            const splitRow = Buffer.from('<row r="3001"><c r="A3001" t="inlineStr"><is><t>A &amp; 李</t></is></c><c r="B3001"><v>3001</v></c></row>');
+            const splitEntity = splitRow.indexOf('&amp;') + 2;
+            const splitChar = splitRow.indexOf('李') + 1;
+            await streamed.stream.write(splitRow.subarray(0,splitEntity));
+            await streamed.stream.write(splitRow.subarray(splitEntity,splitChar));
+            await streamed.stream.write(splitRow.subarray(splitChar));
             const capturedHeader = {firstHeader:'&CInitial',firstFooter:'&CInitial'};
             streamed.headerFooter=capturedHeader;
             capturedHeader.firstHeader='&CHello Exceljs';

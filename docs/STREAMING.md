@@ -95,9 +95,13 @@ A pipe can be attached before or after commit. Delivery starts once the in-memor
 
 ### Worksheet row streams
 
-The [worksheet stream](../test/worksheet-stream.test.mjs) accepts one or more complete UTF-8 row elements per write. Pass a string, Uint8Array or ArrayBuffer. Supply explicit row numbers above the current row count. Inline strings, ordinary values and formulas use the existing XML decoder and commit path. Per-call XML limits apply. The worksheet releases the committed rows. An invalid fragment aborts the workbook and disposes its spools.
+The [worksheet stream](../test/worksheet-stream.test.mjs) accepts UTF-8 row elements in one or more writes. Pass a string, Uint8Array or ArrayBuffer. Supply explicit row numbers above the current row count. Inline strings, ordinary values and formulas use the existing XML decoder and commit path. The worksheet releases each committed row. An invalid fragment aborts the workbook and disposes its spools.
 
-The stream starts paused, as observed in ExcelJS 4.4.0. Pause state does not prevent writing. Calling end or committing the sheet emits zipped followed by finish once. These events mean the sheet is closed for editing. Await workbook commit for archive completion. ExcelTS keeps the raw spool private. Reading, piping, partial XML tokens across writes, external string or style indices and arbitrary worksheet markup are unsupported.
+The [split row comparison](../test/compare-worksheet-chunks.mjs) covers tag names, entities and UTF-8 characters across writes. Supply complete Unicode strings or use bytes for a split code point. Await each write. A successful write can leave a partial row in the parser. Complete it before committing an ordinary row, ending the stream or committing the sheet or workbook. Unfinished XML at those boundaries fails the export. Removing the sheet or cancelling the workbook discards unfinished data.
+
+Each write is limited to 16 MiB. A partial fragment shares the parser's XML limits and 10-second deadline with its continuation through the first completed row. That deadline includes time waiting for the next chunk. A new group of rows can then start with fresh limits.
+
+The stream starts paused, as observed in ExcelJS 4.4.0. Pause state does not prevent writing. Calling end or committing the sheet emits zipped followed by finish once. These events mean the sheet is closed for editing. Await workbook commit for archive completion. ExcelTS keeps the raw spool private. Reading, piping, external string or style indices and arbitrary worksheet markup are unsupported.
 
 ## Declared and available methods
 

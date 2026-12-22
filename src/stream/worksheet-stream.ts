@@ -15,23 +15,23 @@ type Events = { zipped: void; finish: void };
 const encode = new TextEncoder();
 const open = encode.encode(`<sheetData xmlns="${spreadsheet}">`);
 const close = encode.encode('</sheetData>');
+const tagEnd = '>'.charCodeAt(0);
 
-// Keep raw markup out of the spool. Each complete fragment goes through the
-// ordinary XLSX row decoder, then the normal commit and row release path.
-function appendRows(sheet: Worksheet, chunk: Chunk) {
-  const budget = new Budget();
+function chunkBytes(chunk: Chunk, budget: Budget) {
   if (typeof chunk === 'string') {
     budget.check('maxInputBytes', chunk.length);
     if (!chunk.isWellFormed()) invalid('XML');
+    return encode.encode(chunk);
   }
-  const bytes =
-    typeof chunk === 'string'
-      ? encode.encode(chunk)
-      : chunk instanceof ArrayBuffer
-        ? new Uint8Array(chunk)
-        : chunk;
-  if (!(bytes instanceof Uint8Array)) throw new TypeError('Expected UTF-8 worksheet rows');
-  budget.check('maxInputBytes', bytes.byteLength);
+  if (chunk instanceof ArrayBuffer) return new Uint8Array(chunk);
+  if (!(chunk instanceof Uint8Array)) throw new TypeError('Expected UTF-8 worksheet rows');
+  return chunk;
+}
+
+// Only keep a parser across writes while a fragment is unfinished. SAX and
+// TextDecoder own the partial token and UTF-8 state. Raw XML never enters the spool.
+function rowFragments(sheet: Worksheet) {
+  const budget = new Budget();
   const rows = rowDecoder(sheet, {
     budget,
     styles: [],
@@ -50,13 +50,71 @@ function appendRows(sheet: Worksheet, chunk: Chunk) {
     return true;
   });
   parser.write(open);
-  for (let i = 0; i < bytes.length; i += 4096) parser.write(bytes.subarray(i, i + 4096));
-  parser.write(close);
-  if (parser.finish().text.trim()) invalid('XML');
+  return {
+    budget,
+    write(bytes: Uint8Array) {
+      budget.take('maxInputBytes', bytes.byteLength);
+      for (let i = 0; i < bytes.length; i += 4096) parser.write(bytes.subarray(i, i + 4096));
+      parser.checkFragment();
+      // A trailing UTF-8 prefix can be held by TextDecoder without advancing
+      // the XML parser. Require the actual closing byte as well.
+      return bytes.at(-1) === tagEnd && parser.atChildBoundary;
+    },
+    finish() {
+      parser.write(close);
+      if (parser.finish().text.trim()) invalid('XML');
+    },
+  };
+}
+
+function whitespace(byte: number) {
+  return byte === 32 || byte === 9 || byte === 10 || byte === 13;
+}
+
+type Fragments = ReturnType<typeof rowFragments>;
+
+function appendRows(
+  sheet: Worksheet,
+  chunk: Chunk,
+  pending: Fragments | undefined,
+): Fragments | undefined {
+  const input = pending ?? rowFragments(sheet);
+  const bytes = chunkBytes(chunk, input.budget);
+  input.budget.check('maxInputBytes', bytes.length);
+  let offset = 0;
+  // A continuation can finish one fragment and start another. End the old
+  // budget at the first complete row so overlapping writes do not accumulate
+  // an entire worksheet under one deadline.
+  if (pending) {
+    while (offset < bytes.length) {
+      const next = bytes.indexOf(tagEnd, offset);
+      const end = next === -1 ? bytes.length : next + 1;
+      const complete = pending.write(bytes.subarray(offset, end));
+      offset = end;
+      if (complete) {
+        pending.finish();
+        pending = undefined;
+        break;
+      }
+    }
+    if (pending) return pending;
+  }
+  if (offset === bytes.length) return undefined;
+  let end = bytes.length;
+  while (end > offset && whitespace(bytes[end - 1]!)) end--;
+  const current = offset ? rowFragments(sheet) : input;
+  const complete = end === offset || current.write(bytes.subarray(offset, end));
+  // Feed trailing whitespace too. It counts toward text limits and can
+  // belong to an unfinished inline string.
+  if (end < bytes.length) current.write(bytes.subarray(end));
+  if (!complete) return current;
+  current.finish();
+  return undefined;
 }
 
 /** A write-only row fragment stream. Worksheet completion is separate from ZIP delivery. */
 export class WorksheetStream extends StreamEvents<Events> {
+  #pending: Fragments | undefined;
   #closed = false;
   #paused = true;
   /** @internal */
@@ -81,7 +139,11 @@ export class WorksheetStream extends StreamEvents<Events> {
   #append(chunk: Chunk) {
     if (this.#closed) throw new Error('Worksheet stream is closed');
     try {
-      appendRows(this.sheet, chunk);
+      // Decoded rows call the normal row commit hook synchronously. Remove
+      // the decoder from the pending slot until that write has returned.
+      const pending = this.#pending;
+      this.#pending = undefined;
+      this.#pending = appendRows(this.sheet, chunk, pending);
     } catch (error) {
       this.abort(error);
       throw error;
@@ -95,10 +157,16 @@ export class WorksheetStream extends StreamEvents<Events> {
     if (chunk !== undefined) this.#append(chunk);
     if (!this.#closed) this.sheet.commit();
   }
+  /** @internal Validate pending input before the writer seals any rows. */
+  finishRows() {
+    this.#pending?.finish();
+    this.#pending = undefined;
+  }
   /** @internal */
   close(committed: boolean) {
     if (this.#closed) return;
     this.#closed = true;
+    this.#pending = undefined;
     if (committed) {
       this.emit('zipped');
       this.emit('finish');

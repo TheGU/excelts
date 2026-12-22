@@ -750,6 +750,8 @@ const fragmentStream: stream.xlsx.WorksheetStream = streamSheet.stream;
 fragmentStream.once('finish', () => {}).on('zipped', () => {});
 const fragmentResult: Promise<boolean> = fragmentStream.write('<row r="2"/>');
 void fragmentResult;
+void fragmentStream.write(new TextEncoder().encode('<row r="3"'));
+void fragmentStream.write(new TextEncoder().encode('/>').buffer);
 // @ts-expect-error Worksheet row fragments must be XML strings or bytes.
 void fragmentStream.write(1);
 // @ts-expect-error Document worksheets do not have a row fragment stream.

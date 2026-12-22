@@ -16,6 +16,7 @@ export function xmlDecoder(
   const parser = sax.parser(true, options);
   const stack: XmlNode[] = [];
   let root: XmlNode | undefined;
+  let childEnd: number | undefined;
   const attributes = new Set<string>();
   let start: number | undefined;
   const illegal = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/u;
@@ -65,12 +66,27 @@ export function xmlDecoder(
   parser.onclosetag = () => {
     const node = stack.pop()!;
     const parent = stack.at(-1);
+    if (stack.length === 1) childEnd = parser.position;
     if (!parent) root = node;
     // The direct child of the part root identifies the section even for nested records.
     else if (!consume?.(node, parent, stack[1] ?? node)) parent.children.push(node);
   };
   const decoder = new TextDecoder('utf-8', { fatal: true });
   return {
+    // The fragment writer can release a decoder only after a real child
+    // close, never a greater-than sign inside text, an attribute or CDATA.
+    get atChildBoundary() {
+      return stack.length === 1 && childEnd === parser.position;
+    },
+    checkFragment() {
+      // A caller-supplied fragment must neither close the synthetic root nor
+      // inject text between rows. Flush text without closing incomplete tags.
+      if (root) fail();
+      if (stack.length === 1) parser.flush();
+      const wrapper = stack[0];
+      if (wrapper?.text.trim()) fail();
+      if (wrapper) wrapper.text = '';
+    },
     write(bytes: Uint8Array) {
       budget.checkpoint();
       try {
