@@ -598,6 +598,17 @@ assert.equal(walk.join(','),'A1,B1,C1,B2,A4');
 const literalTsv=await new Workbook().csv.read((async function*(){yield '"李"\t{"formula":'; yield '"6*7","result":42}';})(),{parserOptions:{delimiter:'\t',quote:false},map:(v,i)=>i===1?JSON.parse(v):v});
 assert.equal(literalTsv.getCell('A1').value,'"李"');
 assert.equal(literalTsv.getCell('B1').result,42);
+const recordBook=new Workbook();
+await recordBook.csv.read((async function*(){yield 'left,old';})(),{map(value,i,row){
+  if(i===0) row[1]='right';
+  return value;
+}});
+const recordBytes=await recordBook.csv.writeBuffer({map(value,i,row){
+  if(i===0) row[1]+='!';
+  return value;
+}});
+assert.equal(new TextDecoder().decode(recordBytes),'left,right!');
+assert.equal(recordBook.getWorksheet().getCell('B1').value,'right');
 const csvBook=new Workbook();
 await csvBook.csv.read((async function*(){yield 'id,name\n1,"李, Ada"';})());
 const mapped = await csvBook.csv.writeBuffer({formatterOptions:{headers:true,transform:([id,name])=>({key:id,value:name})}});

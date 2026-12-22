@@ -205,6 +205,18 @@ const csvOptions: import('excelts').CsvReadOptions = {
   parserOptions: { delimiter: ';', trim: true, quote: false },
   map: (value, index) => (index ? Number(value) : value),
 };
+void csvOptions.map?.('001', 0);
+const recordRead: import('excelts').CsvReadOptions = {
+  map(value, index, record) {
+    if (record && !index) {
+      record[1] = value;
+      // @ts-expect-error raw input fields are strings
+      record[1] = 42;
+    }
+    return value;
+  },
+};
+void recordRead;
 const csvSheet: Promise<Worksheet> = csv.read(
   (async function* () {
     yield 'ID;1';
@@ -215,6 +227,10 @@ void csvSheet;
 void book.csv.writeBuffer({
   sheetName: 'Grid',
   maxMergedCells: 250_000,
+  map(value, index, record) {
+    if (record && !index) record[1] = { formula: '1+2', result: 3 };
+    return value;
+  },
   maxMergedBytes: 16 * 1024 * 1024,
   formatterOptions: { quoteColumns: [true, false], writeBOM: true, writeHeaders: false },
   escapeFormulas: true,

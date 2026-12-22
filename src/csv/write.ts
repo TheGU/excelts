@@ -34,6 +34,7 @@ function isPairs(row: readonly unknown[]): row is readonly [string, unknown][] {
 }
 
 function* mappedRows(sheet: Worksheet | undefined, options: CsvWriteOptions): Generator<unknown[]> {
+  const { map } = options;
   let bytes = options.maxMergedBytes ?? 16 * 1024 * 1024;
   if (!Number.isSafeInteger(bytes) || bytes < 0) throw new RangeError('Invalid CSV merge limit');
   const encoder = new TextEncoder();
@@ -48,9 +49,8 @@ function* mappedRows(sheet: Worksheet | undefined, options: CsvWriteOptions): Ge
     if (options.includeEmptyRows !== false)
       for (let n = previous + 1; n < row.number; n++) yield [];
     previous = row.number;
-    yield row.values
-      .slice(1)
-      .map((v, i) => (options.map ? options.map(v ?? null, i) : convert(v ?? null, options)));
+    const values = row.values.slice(1);
+    yield map ? values.map(map) : values.map((value) => convert(value ?? null, options));
   }
 }
 

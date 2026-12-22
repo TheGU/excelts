@@ -41,7 +41,7 @@ export async function readCsv(
   sheet: Worksheet,
   options: CsvReadOptions,
 ): Promise<void> {
-  const { signal } = options;
+  const { signal, map } = options;
   const parser = options.parserOptions ?? {};
   // The ExcelJS TSV example uses false as the unquoted mode also exposed as null.
   const quote = parser.quote === false ? null : parser.quote === undefined ? '"' : parser.quote;
@@ -119,8 +119,8 @@ export async function readCsv(
       if (parser.discardUnmappedColumns && values.length > columnCount) values.length = columnCount;
     }
     const mapped = values.map((value, i) => {
-      if (!options.map) return convert(value, options.dateFormats);
-      const result = options.map(value, i);
+      if (!map) return convert(value, options.dateFormats);
+      const result = map(value, i, values);
       signal?.throwIfAborted();
       return result;
     });

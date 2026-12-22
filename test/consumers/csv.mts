@@ -12,6 +12,12 @@ const input: Partial<Excel.CsvReadOptions> = {
   dateFormats: ['DD MMM YYYY h:mm A', 'YYYY-MM-DD', 'MM-DD', 'HH:mm'],
   parserOptions: parser,
 };
+const asText: Partial<Excel.CsvReadOptions> = {
+  map(value, index) {
+    return index ? Number(value) : String(value);
+  },
+};
+if (asText.map) void asText.map('001', 0);
 const report: Excel.Worksheet = await workbook.csv.readFile('history.csv', input);
 report.fillFormula('D2:E3', 'SUM($A:B,$1:2)', (row, column) => row * column);
 report.fillFormula('F2:G3', 'D2*2', [

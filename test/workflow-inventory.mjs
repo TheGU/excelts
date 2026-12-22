@@ -267,12 +267,12 @@ track(
 );
 track(
   'Reading CSV',
-  'csv csv-cancellation compare-csv-parser.mjs',
+  'csv csv-cancellation compare-csv-mappers.mjs compare-csv-parser.mjs',
   'Header object behavior and strict column handling.',
 );
 track(
   'Writing CSV',
-  'csv-merge-io compare-csv-formatter.mjs consumers/csv.mts',
+  'csv-merge-io compare-csv-mappers.mjs compare-csv-formatter.mjs consumers/csv.mts',
   'Cached formula results and punctuation in quote strings.',
 );
 track(

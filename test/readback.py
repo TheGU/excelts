@@ -479,6 +479,15 @@ with TemporaryDirectory() as directory:
             }
             const csvBook = new Workbook();
             await csvBook.csv.readFile(process.argv[6], {map:value=>value});
+            const liveRecords=new Workbook();
+            await liveRecords.csv.readFile(process.argv[6],{map(value,i,row){
+              if(i===0) row[1]=value+': '+row[1];
+              return value;
+            }});
+            await liveRecords.csv.writeFile(process.argv[7]+'.records.csv',{map(value,i,row){
+              if(i===0) row[1]+='!';
+              return value;
+            }});
             await csvBook.csv.writeFile(process.argv[7]);
             const selective = await new Workbook().xlsx.readFile(process.argv[4], {ignoreNodes:['autoFilter','dataValidations','tableParts','hyperlinks']});
             if(selective.getWorksheet().autoFilter || selective.getWorksheet().getCell('D5').dataValidation || selective.getWorksheet().getCell('A2').value!=='Example' || selective.getWorksheet('Archive').getTables().length) throw new Error('Selective import');
@@ -634,6 +643,8 @@ with TemporaryDirectory() as directory:
     utc = [d.astimezone(timezone.utc).replace(tzinfo=None) for d in local]
     assert list(dates.active.values) == [(*utc, "02-30", 9)]
     dates.close()
+    with Path(str(csv_out) + ".records.csv").open(encoding="utf-8", newline="") as stream:
+        assert list(csv.reader(stream)) == [[key, key + ": " + note + "!"] for key, note in records]
     with Path(str(csv_out) + ".merged.csv").open(encoding="utf-8", newline="") as stream:
         assert list(csv.reader(stream)) == [["", "李, Ada", "李, Ada"]] * 2
     with Path(str(csv_out) + ".mapped.csv").open(encoding="utf-8", newline="") as stream:

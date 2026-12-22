@@ -72,7 +72,8 @@ export interface FastCsvFormatterOptionsArgs extends FormatterOptions<CallableTr
 
 export interface CsvReadOptions {
   dateFormats?: readonly string[];
-  map?: (value: string, index: number) => CellValue | undefined;
+  /** CSV supplies the live zero-based row. Existing consumers may also invoke a mapper directly with two arguments. */
+  map?: (value: string, index: number, row?: string[]) => CellValue | undefined;
   sheetName?: string;
   parserOptions?: FastCsvParserOptionsArgs;
   signal?: AbortSignal;
@@ -86,7 +87,8 @@ export interface CsvWriteOptions {
   sheetId?: number;
   /** Node file stream label. All CSV output is formatted as UTF-8 bytes. */
   encoding?: string;
-  map?: (value: CellValue, index: number) => unknown;
+  /** CSV supplies the live zero-based row. Existing consumers may also invoke a mapper directly with two arguments. */
+  map?: (value: CellValue, index: number, row?: CellValue[]) => unknown;
   includeEmptyRows?: boolean;
   /** Sum of row widths through each last merged follower. Defaults to 250,000. */
   maxMergedCells?: number;

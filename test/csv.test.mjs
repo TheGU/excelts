@@ -311,3 +311,113 @@ test('CSV converts partial dates after number detection even across input chunks
     '02-30',
   ]);
 });
+
+test('CSV readers pass a live source record and capture the mapper once per operation', async () => {
+  const book = new Workbook();
+  let accesses = 0;
+  const calls = [],
+    records = [];
+  const imported = await book.csv.read(chunks('A,old,skip,C\nD,old,skip,F'), {
+    get map() {
+      accesses++;
+      return function (value, index, record) {
+        assert.equal(this, undefined);
+        assert.equal(arguments.length, 3);
+        calls.push([index, value]);
+        if (index === 0) {
+          records.push(record);
+          record[1] = value + '!';
+          delete record[2];
+          record.push('ignored');
+        }
+        assert.equal(records.at(-1), record);
+        return value;
+      };
+    },
+  });
+  assert.equal(accesses, 1);
+  assert.notEqual(records[0], records[1]);
+  assert.deepEqual(calls, [
+    [0, 'A'],
+    [1, 'A!'],
+    [3, 'C'],
+    [0, 'D'],
+    [1, 'D!'],
+    [3, 'F'],
+  ]);
+  assert.deepEqual(imported.getRow(1).values, [, 'A', 'A!', , 'C']);
+  assert.deepEqual(imported.getRow(2).values, [, 'D', 'D!', , 'F']);
+});
+
+test('CSV writer mappers edit a sparse record without changing the sheet', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Data');
+  sheet.addRow([1, , 3, 4]);
+  sheet.addRow([5, , 7, 8]);
+  let reads = 0;
+  const calls = [],
+    rows = [];
+  const bytes = await book.csv.writeBuffer({
+    get map() {
+      reads++;
+      return function (value, index, row) {
+        assert.equal(this, undefined);
+        assert.equal(arguments.length, 3);
+        calls.push([index, value]);
+        if (index === 0) {
+          rows.push(row);
+          assert.equal(1 in row, false);
+          row[1] = value + 1;
+          delete row[2];
+          row.push('ignored');
+        }
+        assert.equal(row, rows.at(-1));
+        return value;
+      };
+    },
+  });
+  assert.equal(reads, 1);
+  assert.notEqual(rows[0], rows[1]);
+  assert.deepEqual(calls, [
+    [0, 1],
+    [1, 2],
+    [3, 4],
+    [0, 5],
+    [1, 6],
+    [3, 8],
+  ]);
+  assert.equal(decode(bytes), '1,2,,4\n5,6,,8');
+  assert.deepEqual(sheet.getRow(1).values, [, 1, , 3, 4]);
+  assert.deepEqual(sheet.getRow(2).values, [, 5, , 7, 8]);
+});
+
+test('CSV mapper edits cannot bypass raw field limits or cancellation', async () => {
+  const book = new Workbook();
+  const controller = new AbortController();
+  let calls = 0;
+  await assert.rejects(
+    book.csv.read(chunks('a,b,c'), {
+      maxCells: 2,
+      map(value) {
+        calls++;
+        return value;
+      },
+    }),
+    /field limit/,
+  );
+  assert.equal(calls, 0);
+  await assert.rejects(
+    book.csv.read(chunks('a,b,c'), {
+      signal: controller.signal,
+      map(value, index, row) {
+        calls++;
+        row[2] = 'changed';
+        controller.abort();
+        return value;
+      },
+    }),
+    { name: 'AbortError' },
+  );
+  assert.equal(calls, 1);
+  assert.deepEqual(book.worksheets, []);
+});

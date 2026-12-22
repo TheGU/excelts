@@ -156,6 +156,8 @@ await data.csv.writeFile('output.csv', {
 
 `csv.read` accepts async chunks of bytes or text. Import creates one worksheet after parsing succeeds. The defaults allow 16 MiB and 250,000 fields. Configure `maxInputBytes`, `maxCells` or `signal` as needed. Aborting a pending CSV read rejects with the signal reason and leaves the workbook unchanged. ExcelTS destroys the active Node input or cancels and unlocks its web stream. Without a custom map, empty fields become blank and recognized numbers, dates, lowercase booleans and Excel errors become typed values.
 
+A CSV `map(value, index, row)` callback receives the current record with zero-based indexes. On input the fields are strings. On output the row holds worksheet values. You can change a later field before the mapper reaches it. Assigning a field in the output array leaves the worksheet unchanged.
+
 For tab-separated input with literal quotes or JSON fields, use `parserOptions: { delimiter: '\t', quote: false }`. Both `false` and `null` disable quote handling. Delimiters and newlines still separate fields and records. A custom map can convert selected JSON strings into cell values.
 
 The parser ignores whitespace outside quoted fields. Unquoted values retain their whitespace unless trimming is enabled. `skipLines` counts complete records before headers, so a quoted newline stays within one record. Header options keep values in positional columns. See the [CSV behavior differences](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#csv) for strict column checks and object mode.

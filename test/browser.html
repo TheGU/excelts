@@ -614,6 +614,24 @@
       }),
     );
     if (walk.join(',') !== 'A1,B1,C1,B2,A4') throw new Error('Callback mutations');
+    const recordBook = new ExcelTS.Workbook();
+    await recordBook.csv.read(new Blob(['left,old']).stream(), {
+      map(value, i, row) {
+        if (i === 0) row[1] = 'right';
+        return value;
+      },
+    });
+    const recordBytes = await recordBook.csv.writeBuffer({
+      map(value, i, row) {
+        if (i === 0) row[1] += '!';
+        return value;
+      },
+    });
+    if (
+      new TextDecoder().decode(recordBytes) !== 'left,right!' ||
+      recordBook.getWorksheet().getCell('B1').value !== 'right'
+    )
+      throw new Error('CSV record mapper');
     const literalTsv = await new ExcelTS.Workbook().csv.read(
       (async function* () {
         yield '"李"\t{"formula":';
