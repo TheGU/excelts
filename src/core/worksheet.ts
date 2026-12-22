@@ -970,8 +970,10 @@ export class Worksheet {
     checkRow(rowNum + count);
     const source =
       this.findRow(rowNum) ?? new Row(this, rowNum, this.#keys, undefined, this.#merges);
-    if (source.allocatedCells().some((cell) => cell.hasMergeLinks))
-      throw new Error('Cannot duplicate a row containing linked cells');
+    // Row snapshots expand direct links into ordinary values. The splice
+    // preflight still protects both endpoints against movement or removal.
+    if (source.allocatedCells().some((cell) => cell.hasManualMergeRefs))
+      throw new Error('Cannot duplicate a row with manual merge references');
     const values = source.values;
     // Reuse one sparse row for plain values. Only the grouped records need
     // different coordinates in each copy, before the staged rows go live.

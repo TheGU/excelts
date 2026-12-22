@@ -74,7 +74,9 @@ Grid splices move frozen style records or existing editors directly with their a
 
 A formula group's range and its shared master addresses are grid coordinates. Move them by the same offset as the cells while preserving the source expression and cached values. Check the full declared range even if its last cell is blank. For manual links without a declared range, check the rectangle from the master to each follower. Splices, row duplication and the XLSX writer share the same master validation.
 
-Row duplication takes a single sparse snapshot of the values. Set aside only the formula records that need new coordinates. Each staged copy receives the ordinary values, then its own master ranges and shared links using the same offset logic as splices. This avoids a temporary array for every copy. Reject a master spanning multiple rows or a follower linked to a different row before editing the grid.
+Row duplication takes a single sparse snapshot of the values. The snapshot already expands direct cell links. Reuse those values in ordinary cells, retaining the follower style even when it differs from the master. The splice checks both linked endpoints for movement or removal. A manual merge reference count identifies no endpoint, so it still blocks duplication of its row.
+
+Set aside only the formula records that need new coordinates. Each staged copy receives the ordinary values, then its own master ranges and shared links using the same offset logic as splices. This avoids a temporary array for every copy. Reject a master spanning multiple rows or a follower linked to a different row before editing the grid.
 
 Merges and grouped formulas use the same splice decision for each rectangle. Leave it in place, move it intact, remove it completely or reject a split. An edit within one row must cover the full height. Validate affected formula origins and shared links before staging any change, even on deletion. Only moving groups need destination bounds checks. Removing the cells also removes their formula records, so no separate formula registry needs updating.
 

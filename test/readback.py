@@ -638,6 +638,14 @@ with TemporaryDirectory() as directory:
             groups.fillFormula('F3:G4','A1:B2*2',[2,4,6,8],'array');
             groups.insertRow(1,['Title']);
             groups.spliceColumns(1,0,[]);
+            const linkedCopies = mergeBook.addWorksheet('Copied links');
+            linkedCopies.getCell('C2').value = 'title';
+            linkedCopies.getCell('C2').font = {bold:true};
+            linkedCopies.getCell('E3').merge(linkedCopies.getCell('C2'));
+            linkedCopies.getCell('G3').font = {italic:true};
+            linkedCopies.getCell('G3').merge(linkedCopies.getCell('C2'),true);
+            linkedCopies.getCell('A4').value = 'after';
+            linkedCopies.duplicateRow(3,2,true);
             const groupedCopies = mergeBook.addWorksheet('Copied formulas');
             groupedCopies.fillFormula('C3:E3','A1+1',[2,3,4]);
             groupedCopies.fillFormula('G3:I3','A1:C1*2',[2,4,6],'array');
@@ -1520,6 +1528,14 @@ with TemporaryDirectory() as directory:
     assert copies['Removed formulas']['F3'].value == '=A1+2'
     assert copies['Removed formulas']['G4'].value == '=B2+2'
     assert [cached_groups['Removed formulas'][addr].value for addr in ('F3','G3','F4','G4')] == [6,7,8,9]
+    linked_copies = copies['Copied links']
+    assert not linked_copies.merged_cells.ranges
+    assert linked_copies['C2'].value == 'title' and linked_copies['A6'].value == 'after'
+    for n in (3,4,5):
+        expected = None if n == 3 else 'title'
+        assert linked_copies[f'E{n}'].value == expected and linked_copies[f'E{n}'].font.bold
+        assert linked_copies[f'G{n}'].value == expected and linked_copies[f'G{n}'].font.italic
+        assert not linked_copies[f'G{n}'].font.bold
     grouped_copies = copies['Copied formulas']
     assert grouped_copies['A6'].value == 'after'
     for n in (3,4,5):

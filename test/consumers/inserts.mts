@@ -124,3 +124,11 @@ const spliceRow: void = spreadSheet.getRow(1).splice(1, 0, ...cells);
 const spliceRows: void = spreadSheet.spliceRows(2, 0, ...block);
 const spliceColumns: void = spreadSheet.spliceColumns(2, 0, ...block);
 void [spliceRow, spliceRows, spliceColumns];
+
+const linked = workbook.addWorksheet('Linked cells');
+const master = linked.getCell('C2');
+master.value = 'title';
+linked.getCell('E3').merge(master, true);
+linked.duplicateRow(3, 2, true);
+const copied: Excel.CellValue = linked.getCell('E4').value;
+void copied;

@@ -163,7 +163,7 @@ track(
 );
 track(
   'Duplicate a Row',
-  'duplicate-merged duplicate-formulas compare-duplicate-formulas.mjs compare-merge-grid.mjs compare-insert-merges.mjs compare-duplicate-styles.mjs consumers/inserts.mts',
+  'duplicate-merged duplicate-links compare-duplicate-links.mjs duplicate-formulas compare-duplicate-formulas.mjs compare-merge-grid.mjs compare-insert-merges.mjs compare-duplicate-styles.mjs consumers/inserts.mts',
   'Pass all three arguments. Do not copy a master spanning multiple rows.',
 );
 track(
@@ -320,7 +320,7 @@ track(
 );
 track(
   'Merge Cell',
-  'merges lifecycle merge-options compare-inherited-merges.mjs compare-cell-display.mjs readback.py',
+  'merges lifecycle merge-options compare-duplicate-links.mjs compare-inherited-merges.mjs compare-cell-display.mjs readback.py',
   'Distinct follower formats are protected. Check detached handles.',
 );
 track(

@@ -79,13 +79,10 @@ test('duplicateRow rejects an insertion that splits a merge without changing the
   assert.equal(sheet.rowCount, before.rows);
 });
 
-test('duplicateRow keeps direct links, references and multi-row formula groups protected', () => {
+test('duplicateRow keeps manual references and multi-row formula groups protected', () => {
   const sheet = new Workbook().addWorksheet();
-  sheet.getCell('B1').merge(sheet.getCell('A1'));
-  assert.throws(() => sheet.duplicateRow(1, 1), /linked/);
-  sheet.getCell('B1').release();
   sheet.getCell('A1').addMergeRef();
-  assert.throws(() => sheet.duplicateRow(1, 1), /linked/);
+  assert.throws(() => sheet.duplicateRow(1, 1), /reference/);
   sheet.getCell('A1').releaseMergeRef();
   sheet.fillFormula('A1:B2', 'C1');
   assert.throws(() => sheet.duplicateRow(1, 1), /grouped/);

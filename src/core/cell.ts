@@ -115,6 +115,10 @@ export class Cell {
   get hasMergeLinks(): boolean {
     return this.#direct || this.#dependents > 0 || this.#references > 0;
   }
+  /** @internal Manual counts have no known endpoint to validate during duplication. */
+  get hasManualMergeRefs(): boolean {
+    return this.#references > 0;
+  }
   /** @internal */
   get directMerge(): 'shared' | 'independent' | undefined {
     return this.#direct ? (this.style === this.master.style ? 'shared' : 'independent') : undefined;
