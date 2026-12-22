@@ -747,7 +747,9 @@ export class Worksheet {
     let shift = false;
     for (const range of this.#merges.keys()) {
       if (!touched(range)) continue;
-      if (axis !== 'row' || remove !== 0 || start > range.top)
+      // A row splice can move an entire rectangle when every removed row
+      // precedes the master. Reject any edit that would split or erase it.
+      if (axis !== 'row' || start + remove > range.top)
         throw new Error('Unmerge cells before moving a merged range');
       shift = true;
     }
@@ -865,7 +867,7 @@ export class Worksheet {
       values,
       (value, i) => new Row(this, start + i, this.#keys, value, merges),
     );
-    if (shift) this.#shiftMerges(start, delta, pending, merges);
+    if (shift) this.#shiftMerges(start + count, delta, pending, merges);
     if (duplicate) added.forEach(duplicate);
     const previous = style.startsWith('i') ? this.#formatSource(start - 1) : undefined;
     const original = style.startsWith('o');

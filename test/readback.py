@@ -475,6 +475,13 @@ with TemporaryDirectory() as directory:
             shifted.getCell('B2').font = { bold: true };
             shifted.insertRows(2, [[1,'first'],[2,'second']]);
             shifted.getCell('C5').value = 'edited';
+            const net = mergeBook.addWorksheet('Net change');
+            net.getCell('C4').value = 'Title';
+            net.getCell('C4').font = {bold:true};
+            net.mergeCells('C4:D5');
+            net.spliceRows(1,3,['first']);
+            net.spliceRows(1,1,['new'],['second']);
+            net.getCell('D4').value = 'Revised';
             const live = mergeBook.addWorksheet('Callbacks');
             for (const key of ['A1','D1','A5']) live.getCell(key).value = key;
             live.eachRow(row => row.eachCell(cell => {
@@ -1008,6 +1015,10 @@ with TemporaryDirectory() as directory:
     assert str(shifted.merged_cells) == 'B4:C5'
     assert shifted['B4'].value == 'edited' and shifted['B4'].font.bold
     assert (shifted['B2'].value, shifted['B3'].value) == ('first', 'second')
+    net = copies['Net change']
+    assert str(net.merged_cells) == 'C3:D4'
+    assert net['C3'].value == 'Revised' and net['C3'].font.bold
+    assert (net['A1'].value, net['A2'].value) == ('new', 'second')
     copies.close()
     with csv_out.open(encoding="utf-8", newline="") as stream:
         assert list(csv.reader(stream)) == records

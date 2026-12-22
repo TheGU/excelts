@@ -489,3 +489,79 @@ test('equal column replacement preserves the later column handles and their keys
   assert.equal(sheet.getColumn(6).width, 22);
   checkGroups(sheet);
 });
+
+test('row deletion and replacement move intact merged titles by the net change', async () => {
+  for (const [remove, insert] of [
+    [1, 0],
+    [2, 1],
+    [1, 2],
+    [2, 4],
+  ]) {
+    const book = new Workbook();
+    const sheet = book.addWorksheet('Report');
+    sheet.mergeCells('A1:B1');
+    sheet.getCell('A1').value = 'fixed';
+    sheet.getCell('B2').value = 'old';
+    const title = sheet.getCell('C4');
+    title.value = 'Title';
+    title.font = { bold: true };
+    title.note = 'kept';
+    title.name = 'Heading';
+    sheet.mergeCells('C4:D5');
+    const shared = sheet.getCell('D4').style;
+    sheet.getCell('D5').style = { numFmt: '0.00' };
+    sheet.mergeCellsWithoutStyle('B7:C7');
+    sheet.getCell('C7').font = { italic: true };
+    sheet.getCell('B7').value = 'Footer';
+    const rows = Array.from({ length: insert }, (_, i) => [i, 'new', 'free']);
+    sheet.spliceRows(2, remove, ...rows);
+    const top = 4 + insert - remove;
+    const end = top + 3;
+    assert.deepEqual(sheet.model.merges, ['A1:B1', `C${top}:D${top + 1}`, `B${end}:C${end}`]);
+    assert.equal(sheet.getCell('B1').value, 'fixed');
+    for (let i = 0; i < insert; i++) {
+      assert.equal(sheet.getCell(2 + i, 3).value, 'free');
+      assert.equal(sheet.getCell(2 + i, 3).isMerged, false);
+    }
+    assert.equal(sheet.getCell(top, 4).style, shared);
+    assert.equal(sheet.getCell(top + 1, 4).numFmt, '0.00');
+    assert.equal(sheet.getCell(top, 3).note, 'kept');
+    assert.equal(sheet.getCell(end, 3).font.italic, true);
+    assert.equal(sheet.getCell(end, 3).value, 'Footer');
+    assert.deepEqual(sheet.getCell(top, 3).names, ['Heading']);
+    sheet.getCell(top + 1, 3).value = 'edited';
+    assert.equal(title.value, 'Title');
+    const copy = (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
+    assert.equal(copy.getCell(top + 1, 4).master.address, 'C' + top);
+    assert.equal(copy.getCell(top + 1, 4).value, 'edited');
+    assert.equal(copy.getCell(top, 3).font.bold, true);
+    assert.equal(copy.getCell(end, 3).master.address, 'B' + end);
+    assert.deepEqual(copy.getCell(top, 3).names, ['Heading']);
+    sheet.unMergeCells('C' + top);
+    assert.equal(sheet.getCell(top + 1, 4).value, null);
+  }
+});
+
+test('moving intact merges up leaves gaps unallocated and failed replacements leave handles untouched', () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Data');
+  const title = sheet.getCell('C4');
+  title.value = 'Title';
+  sheet.mergeCells('C4:XFD1048576');
+  const follower = sheet.getCell('D5');
+  book.definedNames.add('Data!C4', 'Heading');
+  assert.throws(() => sheet.spliceRows(2, 2, ['bad'], [], [1]), RangeError);
+  assert.throws(() => sheet.spliceRows(1, 3, [NaN]), TypeError);
+  assert.throws(() => sheet.spliceRows(2, 3), /merge/i);
+  assert.equal(sheet.getCell('C4'), title);
+  assert.equal(follower.master, title);
+  assert.deepEqual(sheet.getCell('C4').names, ['Heading']);
+  assert.equal(sheet.findRow(1), undefined);
+  sheet.spliceRows(1, 3);
+  assert.equal(sheet.rowCount, 1048573);
+  assert.equal(sheet.findRow(500000), undefined);
+  assert.equal(sheet.getCell('XFD1048573').master.address, 'C1');
+  assert.equal(sheet.getCell('D2').value, 'Title');
+  assert.deepEqual(sheet.getCell('C1').names, ['Heading']);
+  assert.equal(sheet.findRow(1048576), undefined);
+});

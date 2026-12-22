@@ -405,6 +405,14 @@
     const inserted = insertSheet.insertRow(1, [2, 3], 'o+');
     if (inserted.findCell(3).font.name !== 'Original' || insertSheet.getCell('A2').value !== 1)
       throw new Error('Original row formatting');
+    insertSheet.getCell('B4').value = 'Title';
+    insertSheet.mergeCells('B4:C5');
+    insertSheet.spliceRows(1, 2, ['new']);
+    if (
+      insertSheet.getCell('C4').master.address !== 'B3' ||
+      insertSheet.getCell('C4').value !== 'Title'
+    )
+      throw new Error('Merge after row replacement');
     const cellsBook = new ExcelTS.Workbook();
     const editable = cellsBook.addWorksheet('Cell styles');
     editable.mergeCells('A4:B5');

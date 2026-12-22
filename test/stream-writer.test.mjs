@@ -1664,3 +1664,20 @@ test('a sheet with no flushed rows keeps its default width and omits unused colu
   assert.match(xml, /defaultColWidth="16"/);
   assert.doesNotMatch(xml, /<cols>/);
 });
+
+test('streaming row replacement above a merge preserves the title before commit', async () => {
+  const writer = Writer({ useStyles: true });
+  const sheet = writer.addWorksheet('Report');
+  sheet.getCell('C4').value = 'Title';
+  sheet.getCell('C4').font = { bold: true };
+  sheet.mergeCells('C4:D5');
+  sheet.spliceRows(1, 2, ['new']);
+  sheet.getRow(1).commit();
+  assert.throws(() => sheet.spliceRows(2, 1), /commit/);
+  await writer.commit();
+  const copy = (await new Workbook().xlsx.load(writer.stream.read())).getWorksheet();
+  assert.equal(copy.getCell('A1').value, 'new');
+  assert.equal(copy.getCell('D4').master.address, 'C3');
+  assert.equal(copy.getCell('D4').value, 'Title');
+  assert.equal(copy.getCell('C3').font.bold, true);
+});

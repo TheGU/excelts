@@ -81,7 +81,9 @@ merged.getCell('B2').value = 'heading';
 merged.insertRows(2, [['first'], ['second']]);
 const movedMaster: Excel.Cell = merged.getCell('C5').master;
 merged.duplicateRow(1, 1, true);
-void movedMaster;
+merged.spliceRows(1, 2, ['new']);
+const shiftedTitle: Excel.Cell = merged.getCell('C5').master;
+void [movedMaster, shiftedTitle];
 
 const duplicates = workbook.addWorksheet('Copies');
 duplicates.addRow([1]).getCell(1).font = { size: 12 };
