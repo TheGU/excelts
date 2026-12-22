@@ -47,8 +47,20 @@ export async function readCsv(
 ): Promise<void> {
   const { signal, dateFormats, map } = options;
   const parser = options.parserOptions ?? {};
+  // Capture field and record settings before the source or a mapper can change them.
+  const {
+    quote: quoteSetting = '"',
+    trim,
+    ltrim,
+    rtrim,
+    ignoreEmpty,
+    headers,
+    renameHeaders,
+    strictColumnHandling,
+    discardUnmappedColumns,
+  } = parser;
   // The ExcelJS TSV example uses false as the unquoted mode also exposed as null.
-  const quote = parser.quote === false ? null : parser.quote === undefined ? '"' : parser.quote;
+  const quote = quoteSetting === false ? null : quoteSetting;
   const { delimiter = ',', escape = quote, comment } = parser;
   for (const symbol of [delimiter, quote, escape, comment]) {
     if (
@@ -79,9 +91,8 @@ export async function readCsv(
     escaped = false,
     ignored = false,
     started = false;
-  let needHeaders =
-    parser.headers === true || typeof parser.headers === 'function' || parser.renameHeaders;
-  if (Array.isArray(parser.headers)) columnCount = parser.headers.length;
+  let needHeaders = headers === true || typeof headers === 'function' || renameHeaders;
+  if (Array.isArray(headers)) columnCount = headers.length;
   const malformed = () => {
     throw new SyntaxError('Malformed CSV record');
   };
@@ -93,8 +104,8 @@ export async function readCsv(
   function finishField(endOfRecord = false) {
     if (fields.length >= MAX_COLUMNS || ++cells > cellLimit)
       throw new RangeError('CSV field limit exceeded');
-    if (parser.trim || parser.ltrim) field = field.trimStart();
-    if (parser.trim || parser.rtrim) field = field.trimEnd();
+    if (trim || ltrim) field = field.trimStart();
+    if (trim || rtrim) field = field.trimEnd();
     if (!atRecordStart()) fields.push(field);
     else if (!endOfRecord) fields.push('');
     field = '';
@@ -106,7 +117,7 @@ export async function readCsv(
     const values = fields;
     fields = [];
     started = false;
-    if (parser.ignoreEmpty && values.every((v) => !v.trim())) return;
+    if (ignoreEmpty && values.every((v) => !v.trim())) return;
     // fast-csv skips parsed records, excluding comments and ignored empty rows.
     // Skipped fields are still subject to the same input limits.
     if (skipLines) {
@@ -114,7 +125,7 @@ export async function readCsv(
       return;
     }
     if (needHeaders) {
-      const names = typeof parser.headers === 'function' ? parser.headers(values) : values;
+      const names = typeof headers === 'function' ? headers.call(parser, values) : values;
       signal?.throwIfAborted();
       columnCount ??= names.length;
       needHeaders = false;
@@ -125,8 +136,8 @@ export async function readCsv(
       return;
     }
     if (columnCount !== undefined) {
-      if (parser.strictColumnHandling && values.length !== columnCount) malformed();
-      if (parser.discardUnmappedColumns && values.length > columnCount) values.length = columnCount;
+      if (strictColumnHandling && values.length !== columnCount) malformed();
+      if (discardUnmappedColumns && values.length > columnCount) values.length = columnCount;
     }
     const mapped = values.map((value, i) => {
       if (!map) return convert(value, dateFormats);

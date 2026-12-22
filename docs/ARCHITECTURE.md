@@ -110,6 +110,8 @@ The reader loads lazily, snapshots input and builds a detached sheet map. Workbo
 
 ## CSV input and output
 
+Read supported CSV parser settings once before opening the source. A field mapper or an asynchronous iterator can mutate the caller's options between records. Holding the scalar settings and header callback keeps parsing independent of chunk boundaries without copying unrelated properties or evaluating their getters. Reusing the same options for a new import picks up the new settings.
+
 Keep the distinction between bracketed literals and unmatched characters when tokenizing CSV date formats. Import can then reject parser-only letters while export still prints them. The parser tracks whether it saw a date field, a bracketed literal or a recognized separator. This prevents an isolated unknown label from defaulting to the current date. A failed format leaves the original field available for later formats.
 
 ExcelJS checks printed weekdays but leaves their characters in its date parser while it searches for later words. The [CSV date parser](../src/csv/dates.ts) tracks the width of weekday labels and the run of separating punctuation and spaces in the remaining literals. Numeric fields do not add to that run. When a weekday still obscures a month name or a required PM marker, the format fails. This uses two counters without copying or rescanning a shrinking input string. The calendar check still rejects a mismatched weekday.

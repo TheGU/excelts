@@ -905,6 +905,14 @@ for(const [encoding,bytes,expected] of [
   const sheet=await new Workbook().csv.read((async function*(){for(const byte of bytes)yield Uint8Array.of(byte);})(),{parserOptions:{encoding}});
   assert.deepEqual(sheet.getRow(1).values.slice(1),expected);
 }
+const trimSettings={trim:true,ignoreEmpty:true};
+const trimSource=async function*(){yield ' 李 , " café " \r\n';yield '  \r\n next , last ';};
+const trimmed=await new Workbook().csv.read(trimSource(),{parserOptions:trimSettings,
+  map(value){trimSettings.trim=trimSettings.ignoreEmpty=false;return value;}});
+assert.equal(trimmed.rowCount,2);
+assert.deepEqual(trimmed.getRow(2).values.slice(1),['next','last']);
+const untrimmed=await new Workbook().csv.read(trimSource(),{parserOptions:trimSettings});
+assert.deepEqual(untrimmed.getRow(3).values.slice(1),[' next ',' last ']);
 const spaced=await new Workbook().csv.read((async function*(){yield ' "skip\nline",header\n1,  '; yield '"a,b"';})(),{parserOptions:{skipLines:1}});
 assert.deepEqual(spaced.getRow(1).values,[,1,'a,b']);
 const mergeBook=new Workbook();

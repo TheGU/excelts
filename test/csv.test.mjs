@@ -623,3 +623,82 @@ test('CSV conversion keeps the original format array and observes edits to its e
   assert.deepEqual(sheet.getCell('A2').value, new Date(2024, 6, 11));
   assert.equal(sheet.getCell('A3').value, '2024-07-12');
 });
+
+test('CSV parser captures trimming and blank row settings before reading the first chunk', async () => {
+  const book = new Workbook();
+  const parserOptions = { trim: true, ignoreEmpty: true };
+  const data = ' 李 , " café " \r\n  \r\n next , last ';
+  const options = {
+    parserOptions,
+    map(value) {
+      parserOptions.trim = parserOptions.ignoreEmpty = false;
+      return value;
+    },
+  };
+  const first = await book.csv.read(chunks(data), options);
+  assert.equal(first.rowCount, 2);
+  assert.deepEqual(first.getRow(1).values.slice(1), ['李', 'café']);
+  assert.deepEqual(first.getRow(2).values.slice(1), ['next', 'last']);
+  const next = await book.csv.read(chunks(data), options);
+  assert.equal(next.rowCount, 3);
+  assert.deepEqual(next.getRow(3).values.slice(1), [' next ', ' last ']);
+});
+
+test('CSV parser reads supported settings once and keeps the original header callback', async () => {
+  const book = new Workbook();
+  const seen = new Map();
+  const settings = {
+    trim: false,
+    ltrim: true,
+    rtrim: true,
+    quote: '"',
+    ignoreEmpty: true,
+    strictColumnHandling: false,
+    discardUnmappedColumns: true,
+    renameHeaders: false,
+    headers(values) {
+      assert.equal(this, options);
+      assert.deepEqual(values, ['a', 'b']);
+      settings.discardUnmappedColumns = false;
+      settings.strictColumnHandling = true;
+      return values;
+    },
+  };
+  const options = new Proxy(settings, {
+    get(target, key, receiver) {
+      if (Object.hasOwn(target, key)) seen.set(key, (seen.get(key) ?? 0) + 1);
+      return Reflect.get(target, key, receiver);
+    },
+  });
+  async function* input() {
+    settings.headers = () => assert.fail('used the replacement callback');
+    yield ' a , b \n 1 , 2 , 3 \n4,5';
+  }
+  const sheet = await book.csv.read(input(), { parserOptions: options });
+  assert.deepEqual(sheet.getRow(1).values.slice(1), [1, 2]);
+  assert.deepEqual(sheet.getRow(2).values.slice(1), [4, 5]);
+  for (const key of Object.keys(settings)) assert.equal(seen.get(key), 1, key);
+});
+
+test('CSV parser option errors precede input access and leave the workbook unchanged', async () => {
+  const book = new Workbook();
+  const original = book.addWorksheet('Original');
+  const failure = new Error('unavailable');
+  let opened = false;
+  async function* input() {
+    opened = true;
+    yield 'x';
+  }
+  await assert.rejects(
+    book.csv.read(input(), {
+      parserOptions: {
+        get trim() {
+          throw failure;
+        },
+      },
+    }),
+    (error) => error === failure,
+  );
+  assert.equal(opened, false);
+  assert.deepEqual(book.worksheets, [original]);
+});

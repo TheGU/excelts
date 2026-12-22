@@ -1136,6 +1136,23 @@
       literalDates.getCell('D1').value.getMilliseconds() !== 123
     )
       throw new Error('CSV literal date tokens');
+    const trimSettings = { trim: true, ignoreEmpty: true };
+    const trimSource = new Blob([' 李 , " café " \r\n  \r\n next , last ']);
+    const trimmed = await dates.csv.read(trimSource.stream(), {
+      parserOptions: trimSettings,
+      map(value) {
+        trimSettings.trim = trimSettings.ignoreEmpty = false;
+        return value;
+      },
+    });
+    const untrimmed = await dates.csv.read(trimSource.stream(), { parserOptions: trimSettings });
+    if (
+      trimmed.rowCount !== 2 ||
+      trimmed.getCell('B2').value !== 'last' ||
+      untrimmed.rowCount !== 3 ||
+      untrimmed.getCell('B3').value !== ' last '
+    )
+      throw new Error('CSV input settings across imports');
     const typedDates = await dates.csv.read(new Blob(['true,false,#N/A,#REF!,09']).stream(), {
       dateFormats: ['[true]', '[#N/A]', '[09]'],
     });

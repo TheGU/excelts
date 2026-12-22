@@ -147,6 +147,8 @@ with TemporaryDirectory() as directory:
         csv.writer(stream).writerow(["\ufeff李", "😀, snow", 42])
     with Path(str(csv_in) + ".latin").open("w", newline="", encoding="latin-1") as stream:
         csv.writer(stream).writerow(["\x80", "café", 3])
+    with Path(str(csv_in) + ".settings").open("w", newline="", encoding="utf-8") as stream:
+        csv.writer(stream).writerows([[" 李 ", " café "], [], [" next ", " last "]])
     with Path(str(csv_in) + ".blanks").open("w", newline="", encoding="utf-8") as stream:
         stream.write("1,first\r\n   \r\n\r\n  ,next\r\n7,last\r\n  ")
     with Path(str(csv_in) + ".dates").open("w", newline="", encoding="utf-8") as stream:
@@ -854,6 +856,14 @@ with TemporaryDirectory() as directory:
             await decoded.csv.readFile(process.argv[6] + '.wide', {sheetName:'Wide',parserOptions:{encoding:'ucs2'}});
             await decoded.csv.readFile(process.argv[6] + '.latin', {sheetName:'Latin',parserOptions:{encoding:'binary'}});
             await decoded.xlsx.writeFile(process.argv[7] + '.decoded.xlsx');
+            const settingsBook = new Workbook();
+            const trimSettings = {trim:true, ignoreEmpty:true};
+            await settingsBook.csv.readFile(process.argv[6]+'.settings', {
+              parserOptions:trimSettings,
+              map(value){trimSettings.trim=trimSettings.ignoreEmpty=false;return value;}
+            });
+            await settingsBook.csv.readFile(process.argv[6]+'.settings', {parserOptions:trimSettings});
+            await settingsBook.xlsx.writeFile(process.argv[7]+'.settings.xlsx');
             const blanks = new Workbook();
             await blanks.csv.readFile(process.argv[6] + '.blanks');
             await blanks.xlsx.writeFile(process.argv[7] + '.blanks.xlsx');
@@ -1150,6 +1160,12 @@ with TemporaryDirectory() as directory:
     assert list(decoded["Wide"].values) == [("李", "😀, snow", 42)]
     assert list(decoded["Latin"].values) == [("\x80", "café", 3)]
     decoded.close()
+    settings = load_workbook(str(csv_out) + ".settings.xlsx")
+    assert list(settings.worksheets[0].values) == [("李", "café"), ("next", "last")]
+    assert list(settings.worksheets[1].values) == [
+        (" 李 ", " café "), (None, None), (" next ", " last ")
+    ]
+    settings.close()
     blanks = load_workbook(str(csv_out) + ".blanks.xlsx")
     assert list(blanks.active.values) == [
         (1, "first"), (None, None), (None, None), (None, "next"), (7, "last"),
