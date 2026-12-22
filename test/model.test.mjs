@@ -111,7 +111,7 @@ test('column labels round-trip over the entire grid', () => {
 
 test('invalid coordinates fail before creating rows', () => {
   const sheet = new Workbook().addWorksheet();
-  for (const address of ['A0', 'A01', 'A1:B2', 'A1!', 'XFE1', 'A1048577', '1A', 'A', '']) {
+  for (const address of ['A0', 'A01', 'A1:B0', 'A1!', 'XFE1', 'A1048577', '1A', 'A', '']) {
     assert.throws(() => sheet.getCell(address), RangeError);
   }
   for (const index of [NaN, Infinity, -1, 0, 1.2, 1048577]) {

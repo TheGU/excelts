@@ -173,8 +173,9 @@ function restoreRows(sheet: Worksheet, model: WorksheetModel) {
   for (const ref of model.merges ?? model.mergeCells ?? [])
     sheet.mergeCellsWithoutStyle(Range.parse(ref));
   for (const { address, master, independent } of direct) {
+    const { row, col } = parseAddress(master);
     const cell = sheet.findCell(address),
-      anchor = sheet.findCell(master);
+      anchor = sheet.findCell(row, col);
     if (!cell || !anchor) throw new RangeError('Missing direct merge cell');
     cell.merge(anchor, independent);
   }

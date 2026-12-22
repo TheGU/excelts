@@ -22,7 +22,7 @@ sheet.getCell('B3').value = 'Lin Chen';
 await book.xlsx.writeFile('users.xlsx');
 ```
 
-Use `sheet.getCell('B3')` or `sheet.getCell(3, 2)` to create or retrieve a cell. The two-coordinate form also accepts decimal strings. Column keys take precedence over strings that look like labels or numbers. Use a numeric column index to avoid ambiguity. `sheet.findCell('3', '2')` checks for an existing cell without allocating a row.
+Use `sheet.getCell('B3')` or `sheet.getCell(3, 2)` to create or retrieve a cell. A local range selects its first endpoint. For example, `sheet.getCell('C3:B2')` returns C3. Both endpoints must be valid. The two-coordinate form also accepts decimal strings. Column keys take precedence over strings that look like labels or numbers. Use a numeric column index to avoid ambiguity. `sheet.findCell('3', '2')` checks for an existing cell without allocating a row.
 
 The default import works as a type namespace in TypeScript, including `ExcelTS.Workbook`, `ExcelTS.Worksheet` and `ExcelTS.CellValue`. Named imports (`import { Workbook } from 'excelts'`) and modern Node `require('excelts')` use the same build. Use `await book.xlsx.writeBuffer()` for a Node Buffer or browser Uint8Array. The portable return type is Uint8Array. Node Buffer slices share storage. Use `Uint8Array.from(bytes)` for an independent copy.
 

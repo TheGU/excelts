@@ -36,6 +36,8 @@ Replacing `row.values` validates a detached row first, then swaps its cell map. 
 
 ## Formatting and expressions · 2026-12-14
 
+Worksheet point lookup validates each local A1 endpoint separately and uses the first one, preserving reversed order. Range geometry would normalize the corners and select a different cell. Keep the shared single-address parser strict for imported links, model coordinates and formula masters.
+
 A cell starts with a frozen style snapshot. Accessing `cell.style` creates an editable view on demand. Its six setters validate a replacement field before installing a new snapshot. Direct whole-style assignment validates the supplied record and keeps its identity. External additions, deletions and edits are visible on the next access. Model creation and serialization validate the current values again. Internal snapshots from a row copy or model transfer remain detached.
 
 A blank follower with a format can join a shared merge when its components match the current row and column defaults by identity. Unmerge reinstates those defaults. A separately assigned font with the same visible properties can still carry an independent edit link, so equality of appearance is insufficient. In XLSX, number format ID zero without an application flag is implicit. A font-only row must leave a column number format available to newly created and unmerged cells. Write an explicit application flag for a deliberate General override.

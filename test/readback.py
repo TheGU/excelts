@@ -423,6 +423,9 @@ with TemporaryDirectory() as directory:
             titles.getCell('B1').font = {italic:true};
             titles.mergeCells('B1:D2');
             titles.addRow([1,2,3,4], 'i');
+            const rangeLookup = windows.addWorksheet('Range lookup');
+            rangeLookup.getCell('A1:XFD1048576').value='start';
+            rangeLookup.getCell('$D$4:B2').value='reversed';
             const cells = windows.addWorksheet('Cell styles');
             cells.getCell('C3').value=new Date('1968-06-01T00:00:00Z');
             cells.mergeCells('A4:B5');
@@ -1233,6 +1236,10 @@ with TemporaryDirectory() as directory:
     assert str(windows["Split"].print_area) == "'Split'!$C$1:$H$8"
     assert not windows["Frozen"].print_area
     assert list(windows.defined_names["FilterStart"].destinations) == [("Split", "$D$3")]
+    endpoints = windows["Range lookup"]
+    assert endpoints.max_row == endpoints.max_column == 4
+    assert endpoints["A1"].value == "start" and endpoints["D4"].value == "reversed"
+    assert endpoints["B2"].value is None and not endpoints.merged_cells.ranges
     assert windows.active["A1"].value == datetime(2024, 1, 1)
     assert windows.active.sheet_properties.tabColor.rgb == "FFFF0000"
     assert windows.active.sheet_format.defaultRowHeight == 22

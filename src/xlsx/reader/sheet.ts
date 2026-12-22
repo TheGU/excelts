@@ -296,7 +296,8 @@ export function readSheet(pkg: Package, path: string, sheet: Worksheet, context:
         attrs.location === undefined ? undefined : internalLink(decodeText(attrs.location));
       if (location && rel && location !== rel.target) invalid('UNSUPPORTED');
       const hyperlink = rel?.target ?? location ?? invalid('PACKAGE');
-      const cell = sheet.getCell(ref);
+      const { row, col } = parseAddress(ref);
+      const cell = sheet.getCell(row, col);
       const text = cell.value;
       if (typeof text !== 'string') invalid('UNSUPPORTED');
       cell.value = {

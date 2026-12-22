@@ -3,6 +3,9 @@ import * as Excel from 'exceljs';
 const workbook: Excel.Workbook = new Excel.Workbook();
 const worksheet: Excel.Worksheet = workbook.addWorksheet('Cells');
 const cell: Excel.Cell = worksheet.getCell('C3');
+const anchor: Excel.Cell = worksheet.getCell('$C$3:A1');
+const existing: Excel.Cell | undefined = worksheet.findCell(3, 3);
+void [anchor, existing];
 
 cell.value = new Date(1968, 5, 1);
 const cellType: Excel.ValueType = cell.type;

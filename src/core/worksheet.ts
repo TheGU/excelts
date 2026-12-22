@@ -758,7 +758,8 @@ export class Worksheet {
 
   /** @internal Validate a shared link before moving or serializing the group. */
   checkedFormulaMaster(cell: Cell, address: string) {
-    const origin = this.findCell(address);
+    const { row, col } = parseAddress(address);
+    const origin = this.findCell(row, col);
     const source = origin?.value;
     if (
       !origin ||
@@ -777,7 +778,8 @@ export class Worksheet {
 
   /** @internal A streaming sheet can retain a formula without retaining its row. */
   formulaSource(address: string): { formula: string; row: number; col: number } | undefined {
-    const origin = this.findCell(address);
+    const { row, col } = parseAddress(address);
+    const origin = this.findCell(row, col);
     const value = origin?.value;
     if (
       !origin ||
@@ -795,7 +797,13 @@ export class Worksheet {
   #coordinates(address: number | string, column: number | string | undefined) {
     if (column === undefined) {
       if (typeof address !== 'string') throw new TypeError('Missing column number');
-      return parseAddress(address);
+      // A local range selects its first written endpoint, even when reversed.
+      // Validate the second endpoint too, without normalizing the rectangle.
+      const separator = address.indexOf(':');
+      if (separator < 0) return parseAddress(address);
+      const first = parseAddress(address.slice(0, separator));
+      parseAddress(address.slice(separator + 1));
+      return first;
     }
     if (typeof address !== 'number' && (typeof address !== 'string' || !/^\d{1,7}$/.test(address)))
       throw new RangeError('Invalid row coordinate');

@@ -309,6 +309,16 @@ const liveDxf=(await new Workbook().xlsx.load(await dxfSheet.workbook.xlsx.write
 assert.equal(liveDxf.getTable('Sales').getColumn(1).style.numFmt,'0.0000');
 assert.equal(liveDxf.getCell('C4').numFmt,'0.00');
 assert.equal(liveDxf.getCell('C4').font.bold,true);
+const rangeBook=new Workbook();
+const rangeLookup=rangeBook.addWorksheet('Range lookup');
+assert.equal(rangeLookup.findCell('D4:B2'),undefined);
+rangeLookup.getCell('$D$4:B2').value='last';
+assert.ok(rangeLookup.getCell(4,4)===rangeLookup.findCell('D4:B2'));
+rangeLookup.getCell('A1:XFD1048576').value='first';
+assert.equal(rangeLookup.rowCount,4);
+const rangeSaved=(await new Workbook().xlsx.load(await rangeBook.xlsx.writeBuffer())).getWorksheet();
+assert.equal(rangeSaved.getCell('D4:B2').value,'last');
+assert.equal(rangeSaved.findCell('B2:D4'),undefined);
 const cellsBook=new Workbook();
 const editable=cellsBook.addWorksheet('Cell styles');
 editable.mergeCells([5,2,4,1]);
