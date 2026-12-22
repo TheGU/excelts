@@ -271,7 +271,7 @@ track(
 );
 track(
   'Streaming I/O|Streaming XLSX|Streaming XLSX Writer',
-  'compare-writer-examples.mjs compare-writer-fields.mjs compare-sheet-options.mjs compare-string-switching.mjs compare-zip64.mjs compare-zlib.mjs compare-zip-times.mjs consumers/writer.mts',
+  'compare-writer-examples.mjs compare-writer-collections.mjs compare-writer-fields.mjs compare-sheet-options.mjs compare-string-switching.mjs compare-zip64.mjs compare-zlib.mjs compare-zip-times.mjs consumers/writer.mts',
   'Direct row-time output, large ZIP64 files and restricted zlib modes.',
 );
 track(

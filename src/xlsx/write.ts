@@ -18,6 +18,10 @@ import { declaration, escapeAttribute, officeRels, spreadsheet } from './xml.js'
 const packageNamespace = 'http://schemas.openxmlformats.org/package/2006';
 const contentType = 'application/vnd.openxmlformats-officedocument.spreadsheetml';
 
+export function commentReference(sheetId: number) {
+  return Object.freeze({ commentName: 'comments' + sheetId, vmlDrawing: 'vmlDrawing' + sheetId });
+}
+
 function relationships(entries: string[]): string {
   return `${declaration}<Relationships xmlns="${packageNamespace}/relationships">${entries.join('')}</Relationships>`;
 }
@@ -208,8 +212,9 @@ export function renderPackage(
       extras.add(
         '<Default Extension="vml" ContentType="application/vnd.openxmlformats-officedocument.vmlDrawing"/>',
       );
-      const comments = `comments${sheet.id}.xml`,
-        drawing = `drawings/vmlDrawing${sheet.id}.vml`;
+      const { commentName, vmlDrawing } = commentReference(sheet.id);
+      const comments = commentName + '.xml',
+        drawing = 'drawings/' + vmlDrawing + '.vml';
       extras.add(
         `<Override PartName="/xl/${comments}" ContentType="${contentType}.comments+xml"/>`,
       );

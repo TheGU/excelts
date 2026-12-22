@@ -526,6 +526,19 @@ void [emittedId, streamRules];
 streamSheet.rId = 'manual';
 // @ts-expect-error Use addConditionalFormatting to register a validated group.
 streamSheet.conditionalFormatting.push({ ref: 'A1', rules: [] });
+const stringTable = streamWriter.sharedStrings;
+const labelIndex: number = stringTable.add(rich);
+const labelValue: string | ExcelTS.CellRichTextValue | undefined =
+  stringTable.getString(labelIndex);
+const counts: number[] = [stringTable.count, stringTable.totalRefs];
+const commentName: string | undefined = streamWriter.commentRefs[0]?.commentName;
+void [labelValue, counts, commentName];
+// @ts-expect-error Use add to register a validated string.
+stringTable.values.push('bad');
+// @ts-expect-error Formula cells cannot be added to the string table.
+stringTable.add({ formula: 'A1' });
+// @ts-expect-error Comment parts are assigned when rows are released.
+streamWriter.commentRefs[0]!.vmlDrawing = 'manual';
 const writerStatus: boolean[] = [
   streamSheet.committed,
   streamSheet.hasComments,

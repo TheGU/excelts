@@ -964,3 +964,100 @@ test('streaming conditional formatting exposes validated groups and priorities a
   const copy = await new Workbook().xlsx.load(writer.stream.read());
   assert.deepEqual(priorities(copy.getWorksheet().conditionalFormattings), priorities(view));
 });
+
+test('shared string lookups stay live and count repeated references across committed rows', async () => {
+  const writer = Writer({ useSharedStrings: true });
+  const first = writer.addWorksheet('First');
+  const other = writer.addWorksheet('Other', { useSharedStrings: false });
+  const strings = writer.sharedStrings;
+  const values = strings.values;
+  assert.equal(strings.add('seed'), 0);
+  assert.equal(strings.add('seed'), 0);
+  first.addRow(['alpha', 'alpha', 'seed']);
+  assert.deepEqual(values, ['seed']);
+  other.addRow(['inline']).commit();
+  first.getRow(1).commit();
+  assert.equal(strings.totalRefs, 5);
+  assert.equal(strings.count, 2);
+  assert.equal(strings.getString(1), 'alpha');
+  assert.equal(strings.getString(2), undefined);
+  assert.equal(strings.getString(-1), undefined);
+  assert.deepEqual(values, ['seed', 'alpha']);
+  assert.throws(() => values.push('bad'), TypeError);
+  assert.throws(() => strings.add('x'.repeat(32768)), RangeError);
+  assert.throws(() => strings.add({ formula: '1+1' }), TypeError);
+  assert.equal(strings.totalRefs, 5);
+  await writer.commit();
+  assert.equal(strings, writer.sharedStrings);
+  assert.throws(() => strings.add('late'), /finalized/);
+  const bytes = writer.stream.read();
+  const xml = strFromU8(unzipSync(bytes)['xl/sharedStrings.xml']);
+  assert.match(xml, /count="5" uniqueCount="2"/);
+  const copy = await new Workbook().xlsx.load(bytes);
+  assert.equal(copy.getWorksheet('First').getCell('C1').value, 'seed');
+  assert.equal(copy.getWorksheet('Other').getCell('A1').value, 'inline');
+});
+
+test('registered rich strings are immutable, deduplicated and distinct from literal XML text', async () => {
+  const writer = Writer({ useSharedStrings: true });
+  const sheet = writer.addWorksheet();
+  const strings = writer.sharedStrings;
+  const label = { richText: [{ text: 'A&B', font: { bold: true } }] };
+  const literal = '<r><t xml:space="preserve">A&amp;B</t></r>';
+  assert.equal(strings.add(label), 0);
+  label.richText[0].text = 'changed';
+  assert.equal(strings.getString(0).richText[0].text, 'A&B');
+  assert.throws(() => {
+    strings.values[0].richText[0].text = 'changed';
+  }, TypeError);
+  assert.equal(strings.add('A&B'), 1);
+  assert.equal(strings.add(literal), 2);
+  assert.equal(strings.add({ richText: [{ text: 'A&B' }] }), 3);
+  sheet.addRow([{ richText: [{ text: 'A&B', font: { bold: true } }] }, 'A&B', literal]).commit();
+  assert.equal(strings.count, 4);
+  assert.equal(strings.totalRefs, 7);
+  await writer.commit();
+  const copy = await new Workbook().xlsx.load(writer.stream.read());
+  const row = copy.getWorksheet().getRow(1);
+  assert.equal(row.getCell(1).value.richText[0].font.bold, true);
+  assert.equal(row.getCell(2).value, 'A&B');
+  assert.equal(row.getCell(3).value, literal);
+});
+
+test('comment references track the first committed note per sheet and discard removed sheets', async () => {
+  const writer = Writer();
+  const first = writer.addWorksheet('First');
+  const second = writer.addWorksheet('Second');
+  const refs = writer.commentRefs;
+  const ref = (id) => ({ commentName: 'comments' + id, vmlDrawing: 'vmlDrawing' + id });
+  assert.deepEqual(refs, []);
+  first.getCell('A1').note = 'one';
+  second.getCell('B2').note = 'two';
+  assert.deepEqual(refs, []);
+  second.getRow(2).commit();
+  first.getRow(1).commit();
+  assert.deepEqual(refs, [ref(2), ref(1)]);
+  first.getCell('B3').note = 'three';
+  first.commit();
+  assert.equal(refs.length, 2);
+  assert.throws(() => {
+    refs[0].commentName = 'bad';
+  }, TypeError);
+  assert.throws(() => refs.pop(), TypeError);
+  writer.removeWorksheet(second.id);
+  assert.deepEqual(refs, [ref(1)]);
+  const replacement = writer.addWorksheet('Replacement');
+  assert.equal(replacement.id, second.id);
+  replacement.getCell('A1').note = 'new';
+  await writer.commit();
+  assert.deepEqual(refs, [ref(1), ref(2)]);
+  const bytes = writer.stream.read();
+  const parts = unzipSync(bytes);
+  for (const item of refs) {
+    assert.ok(parts['xl/' + item.commentName + '.xml']);
+    assert.ok(parts['xl/drawings/' + item.vmlDrawing + '.vml']);
+  }
+  const copy = await new Workbook().xlsx.load(bytes);
+  assert.equal(copy.getWorksheet('First').getCell('B3').note, 'three');
+  assert.equal(copy.getWorksheet('Replacement').getCell('A1').note, 'new');
+});

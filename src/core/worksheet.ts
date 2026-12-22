@@ -1,3 +1,4 @@
+import { readOnlyView } from './collection-view.js';
 import { copyColor } from './style.js';
 import { adapt } from '../promise.js';
 import {
@@ -54,17 +55,6 @@ export interface RowIterationOptions {
 }
 type RowVisitor = (row: Row, number: number) => void;
 type SheetImage = ImagePlacement | { readonly type: 'background'; readonly imageId: number };
-
-// Keep live collection reads without allowing writes to bypass validation.
-function readOnlyView<T extends object>(source: T): Readonly<T> {
-  return new Proxy(source, {
-    set: () => false,
-    deleteProperty: () => false,
-    defineProperty: () => false,
-    setPrototypeOf: () => false,
-    preventExtensions: () => false,
-  });
-}
 
 export class Worksheet {
   #committedThrough = 0;

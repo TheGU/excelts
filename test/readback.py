@@ -108,6 +108,10 @@ with TemporaryDirectory() as directory:
             labels.addRow(['unique']);
             labels.useSharedStrings=false;
             await streaming.commit();
+            const strings=streaming.sharedStrings;
+            if(strings.count!==1||strings.totalRefs!==2||strings.values[0]!=='Region')throw new Error('Unexpected labels');
+            const refs=streaming.commentRefs;
+            if(refs.length!==1||refs[0].commentName!=='comments1'||refs[0].vmlDrawing!=='vmlDrawing1')throw new Error('Unexpected comment parts');
             if(streamed.rId!=='rId4'||labels.rId!=='rId5')throw new Error('Wrong relationship IDs');
             mock.timers.reset();
             import { createWriteStream } from 'node:fs';

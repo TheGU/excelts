@@ -14,7 +14,8 @@ import { streamLabels } from '../xlsx/metadata.js';
 import { Styles } from '../xlsx/styles.js';
 import { SharedStrings } from '../xlsx/shared-strings.js';
 import { rowXml } from '../xlsx/worksheet.js';
-import { packageParts, type StagedRows } from '../xlsx/write.js';
+import { readOnlyView } from '../core/collection-view.js';
+import { commentReference, packageParts, type StagedRows } from '../xlsx/write.js';
 import { streamZip, zipOptions, type ArchiverZipOptions, type Part } from './zip.js';
 
 export interface WorkbookWriterOptions {
@@ -60,6 +61,7 @@ class SheetRows implements StagedRows {
     readonly sheet: WorksheetWriter,
     private readonly strings: SharedStrings,
     styles: Styles,
+    private readonly registerComments: () => void,
   ) {
     sheet.bindWriter(this.#groups, this.#progress);
     this.context = {
@@ -108,7 +110,10 @@ class SheetRows implements StagedRows {
       }
       this.spool.append(rowXml(row, this.context, this.#groups));
       this.#progress.startedData = true;
-      this.#progress.hasComments = this.notes.length > 0;
+      if (!this.#progress.hasComments && this.notes.length) {
+        this.#progress.hasComments = true;
+        this.registerComments();
+      }
       sheet.releaseThrough(row.number);
     }
     if (!through) {
@@ -136,6 +141,18 @@ export class WorkbookWriter extends Workbook {
   readonly #output: ReturnType<typeof createOutput>;
   readonly #styles: Styles;
   readonly #strings = new SharedStrings();
+  readonly #stringView = this.#strings.view(() => {
+    this.#cancel.signal.throwIfAborted();
+    if (this.#started) throw new Error('Workbook already finalized');
+  });
+  readonly #commentRefs: ReturnType<typeof commentReference>[] = [];
+  readonly #commentView = readOnlyView(this.#commentRefs);
+  get sharedStrings() {
+    return this.#stringView;
+  }
+  get commentRefs() {
+    return this.#commentView;
+  }
   #useSharedStrings: boolean;
   get useSharedStrings() {
     return this.#useSharedStrings;
@@ -238,7 +255,9 @@ export class WorkbookWriter extends Workbook {
     }
     const sheet = this.addSheet(WorksheetWriter, name, options);
     sheet.useSharedStrings = shared;
-    const rows = new SheetRows(sheet, this.#strings, this.#styles);
+    const rows = new SheetRows(sheet, this.#strings, this.#styles, () => {
+      this.#commentRefs.push(commentReference(sheet.id));
+    });
     this.#sheets.set(sheet.id, rows);
     sheet.onCommit((row) => {
       try {
@@ -259,6 +278,9 @@ export class WorkbookWriter extends Workbook {
     if (rows?.sheet === sheet) {
       rows.dispose();
       this.#sheets.delete(sheet.id);
+      const { commentName } = commentReference(sheet.id);
+      const index = this.#commentRefs.findIndex((ref) => ref.commentName === commentName);
+      if (index >= 0) this.#commentRefs.splice(index, 1);
     }
     super.removeWorksheetEx(sheet);
   }
