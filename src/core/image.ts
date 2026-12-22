@@ -73,7 +73,19 @@ export interface ImageRange extends CommonPosition {
 export interface ImagePosition extends CommonPosition {
   readonly ext: { width: number; height: number };
 }
+export interface ImagePlacementModel {
+  type: 'image';
+  imageId: number;
+  range: ImageRange | ImagePosition;
+  hyperlinks?: ImageHyperlinkValue;
+}
+type PlacementInput = Omit<ImagePlacementModel, 'range'> & {
+  range: string | ImageRange | ImagePosition;
+};
 export interface ImagePlacement {
+  readonly worksheet: Worksheet;
+  get model(): ImagePlacementModel;
+  set model(input: PlacementInput);
   readonly type: 'image';
   readonly imageId: number;
   readonly range: {
@@ -152,12 +164,52 @@ export function placement(
   sheet: Worksheet,
   imageId: number,
   input: string | ImageRange | ImagePosition,
+  link?: ImageHyperlinkValue,
 ): ImagePlacement {
+  let current = { imageId, range: placementRange(sheet, input, link) };
+  const handle: ImagePlacement = {
+    type: 'image',
+    worksheet: sheet,
+    get imageId() {
+      return current.imageId;
+    },
+    get range() {
+      return current.range;
+    },
+    get model(): ImagePlacementModel {
+      const { imageId, range } = current;
+      const { tl, br, ext, hyperlinks, editAs } = captureImageRange(range);
+      const start = { tl: tl.model, editAs };
+      return {
+        type: 'image',
+        imageId,
+        ...(hyperlinks && { hyperlinks: { ...hyperlinks } }),
+        range: br ? { ...start, br: br.model } : { ...start, ext: ext! },
+      };
+    },
+    set model(value: PlacementInput) {
+      const { type, imageId, range, hyperlinks } = value;
+      if (type !== 'image') throw new RangeError('Expected an image placement');
+      sheet.workbook.checkImage(imageId);
+      // Publish the new registration and both anchors in a single step.
+      current = { imageId, range: placementRange(sheet, range, hyperlinks) };
+    },
+  };
+  Object.defineProperty(handle, 'model', { enumerable: false });
+  return Object.freeze(handle);
+}
+
+function placementRange(
+  sheet: Worksheet,
+  input: string | ImageRange | ImagePosition,
+  link?: ImageHyperlinkValue,
+): ImagePlacement['range'] {
   if (typeof input === 'string') {
     const { top, left, bottom, right } = Range.parse(input);
     input = { tl: { col: left - 1, row: top - 1 }, br: { col: right, row: bottom } };
   }
-  const { editAs = 'oneCell', hyperlinks } = input;
+  const { editAs = 'oneCell' } = input;
+  const hyperlinks = link ?? input.hyperlinks;
   if (!['oneCell', 'twoCell', 'absolute'].includes(editAs))
     throw new RangeError('Invalid image positioning mode');
   const tl = new Anchor(sheet, input.tl);
@@ -167,20 +219,18 @@ export function placement(
     editAs,
     ...(hyperlinks !== undefined && { hyperlinks }),
   };
-  if ('br' in input) {
-    const br = new Anchor(sheet, input.br);
+  const end = 'br' in input ? input.br : undefined;
+  const ext = 'ext' in input ? input.ext : undefined;
+  if (end !== undefined) {
+    const br = new Anchor(sheet, end);
     checkImageBounds(tl, br);
-    if ('ext' in input) throw new RangeError('Invalid image rectangle');
-    return Object.freeze({ type: 'image', imageId, range: Object.freeze({ ...common, br }) });
+    if (ext !== undefined) throw new RangeError('Invalid image rectangle');
+    return Object.freeze({ ...common, br });
   }
   checkImageBounds(tl);
-  const ext = input.ext;
+  if (ext === undefined) throw new RangeError('Missing image dimensions');
   imageExtent(ext);
-  return Object.freeze({
-    type: 'image',
-    imageId,
-    range: Object.freeze({ ...common, ext }),
-  });
+  return Object.freeze({ ...common, ext });
 }
 
 function imageExtent({ width, height }: ImagePosition['ext']) {

@@ -10,6 +10,10 @@ No missing Node export keys detected.
 
 | Object          | Scanned | Absent on ExcelTS instance |
 | --------------- | ------: | -------------------------- |
+| ModelContainer  |       1 | None                       |
+| Image           |       0 | None                       |
+| ImagePlacement  |       1 | None                       |
+| Anchor          |       5 | None                       |
 | Workbook        |      14 | None                       |
 | Worksheet       |      50 | None                       |
 | Row             |      25 | None                       |
@@ -28,7 +32,7 @@ No missing Node export keys detected.
 | WorkbookReader  |      17 | None                       |
 | WorksheetReader |      25 | None                       |
 
-Scanned 361 names across 17 samples. Found 0 unmatched names, counting each object separately.
+Scanned 368 names across 21 samples. Found 0 unmatched names, counting each object separately.
 
 ## Instance fields
 
@@ -36,6 +40,10 @@ These fields were present on the sampled objects themselves. The writer sample h
 
 | Object          | Scanned | Absent on ExcelTS instance |
 | --------------- | ------: | -------------------------- |
+| ModelContainer  |       1 | None                       |
+| Image           |       3 | None                       |
+| ImagePlacement  |       4 | None                       |
+| Anchor          |       5 | None                       |
 | Workbook        |      13 | None                       |
 | Worksheet       |      13 | None                       |
 | Row             |       1 | None                       |
@@ -54,6 +62,6 @@ These fields were present on the sampled objects themselves. The writer sample h
 | WorkbookReader  |       8 | None                       |
 | WorksheetReader |       6 | None                       |
 
-Scanned 87 names across 17 samples. Found 0 unmatched names, counting each object separately.
+Scanned 100 names across 21 samples. Found 0 unmatched names, counting each object separately.
 
 The reference runtime exports ModelContainer without a matching declaration. Its README and types describe config.setValue, which the Node build omits. ExcelTS supports both. See the [workflow inventory](FEATURES.md) and [declaration report](API-GAPS.md).

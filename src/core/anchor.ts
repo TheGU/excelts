@@ -111,15 +111,21 @@ export class Anchor implements IAnchor {
     Object.freeze(this);
   }
 
+  get colWidth(): number {
+    return colWidth(this.worksheet, this.nativeCol);
+  }
+  get rowHeight(): number {
+    return rowHeight(this.worksheet, this.nativeRow);
+  }
   get col(): number {
-    const width = colWidth(this.worksheet, this.nativeCol);
+    const width = this.colWidth;
     return this.nativeCol + Math.min(width - 1, this.nativeColOff) / width;
   }
   set col(value: number) {
     this.model = { ...this.#position, ...columnPosition(this.worksheet, value) };
   }
   get row(): number {
-    const height = rowHeight(this.worksheet, this.nativeRow);
+    const height = this.rowHeight;
     return this.nativeRow + Math.min(height - 1, this.nativeRowOff) / height;
   }
   set row(value: number) {

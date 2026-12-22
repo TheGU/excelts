@@ -201,3 +201,20 @@ test('invalid edited placements fail at model capture and export and can be repa
   assert.equal(a.range.br.col, 7);
   assert.equal(b.range.tl.row, 3);
 });
+
+test('anchor scales track live worksheet dimensions without allocating cells or rows', () => {
+  const sheet = new Workbook().addWorksheet();
+  const point = new Anchor(sheet, { col: 1.5, row: 2.5 });
+  assert.deepEqual([point.colWidth, point.rowHeight], [640000, 180000]);
+  assert.equal(sheet.rowCount, 0);
+  assert.equal(sheet.columnCount, 0);
+  sheet.getColumn(2).width = 12.5;
+  sheet.getRow(3).height = 22;
+  assert.deepEqual([point.colWidth, point.rowHeight], [125000, 220000]);
+  point.col = 2;
+  point.row = 3;
+  assert.deepEqual([point.colWidth, point.rowHeight], [640000, 180000]);
+  assert.equal(sheet.rowCount, 3);
+  const outside = new Anchor({ col: 16384, row: 1048576 });
+  assert.deepEqual([outside.colWidth, outside.rowHeight], [640000, 180000]);
+});

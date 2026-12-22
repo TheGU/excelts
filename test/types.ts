@@ -483,6 +483,15 @@ sheet.addImage(pictureId, {
   ext: { width: 200, height: 100 },
   hyperlinks: { hyperlink: 'https://example.org' },
 });
+const placedPicture = sheet.getImages()[1]!;
+const pictureSheet: ExcelTS.Worksheet = placedPicture.worksheet;
+const pictureModel: ExcelTS.ImagePlacementModel = placedPicture.model;
+const scale: number = placedPicture.range.tl.colWidth + placedPicture.range.tl.rowHeight;
+placedPicture.model = { type: 'image', imageId: pictureId, range: 'C3:D4' };
+placedPicture.model = pictureModel;
+// @ts-expect-error Use addBackgroundImage to set a worksheet background.
+placedPicture.model = { type: 'background', imageId: pictureId };
+void [pictureSheet, scale];
 const editablePicture = sheet.getImages()[1]!.range;
 editablePicture.ext!.width = 210;
 editablePicture.ext!.height = 110;

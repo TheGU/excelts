@@ -152,6 +152,7 @@ export type {
   ImagePosition,
   ImageHyperlinkValue,
   ImagePlacement,
+  ImagePlacementModel,
 } from './core/image.js';
 
 export type { JSZipGeneratorOptions, XlsxWriteOptions } from './xlsx/write-options.js';

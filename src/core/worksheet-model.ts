@@ -25,22 +25,9 @@ import { protectionSettings, type SheetProtection } from './protection.js';
 import { checkColumn, checkRow, parseAddress } from './address.js';
 import { Range } from './range.js';
 import { ValueType } from './enums.js';
-import {
-  captureImageRange,
-  placement,
-  type ImagePosition,
-  type ImageRange,
-  type ImageHyperlinkValue,
-} from './image.js';
+import { type ImagePlacementModel, placement } from './image.js';
 
-type SheetMedia =
-  | { type: 'background'; imageId: number }
-  | {
-      type: 'image';
-      imageId: number;
-      range: ImagePosition | ImageRange;
-      hyperlinks?: ImageHyperlinkValue;
-    };
+type SheetMedia = { type: 'background'; imageId: number } | ImagePlacementModel;
 type ColumnModel = ColumnDefinition & { min: number; max: number };
 export interface WorksheetModel extends DefinedNameValues {
   id: number;
@@ -69,15 +56,7 @@ export function worksheetModel(sheet: Worksheet, usedNames = new Set<string>()):
   const media: SheetMedia[] = Array.from(sheet.mediaEntries(), (entry) => {
     sheet.workbook.checkImage(entry.imageId);
     if (entry.type === 'background') return { type: entry.type, imageId: entry.imageId };
-    const { imageId, range } = entry;
-    const { tl, br, ext, hyperlinks, editAs } = captureImageRange(range);
-    const start = { tl: tl.model, editAs };
-    return {
-      type: 'image',
-      imageId,
-      ...(hyperlinks && { hyperlinks }),
-      range: br ? { ...start, br: br.model } : { ...start, ext: ext! },
-    };
+    return entry.model;
   });
   const criteria = filterCriteria(sheet);
   const localNames = localDefinedNames(sheet);
@@ -226,18 +205,7 @@ export function applyWorksheetModel(
     if (item.type === 'background') {
       images.push(Object.freeze({ type: 'background', imageId: item.imageId }));
     } else if (item.type === 'image') {
-      const { tl, editAs } = item.range;
-      const hyperlinks = item.hyperlinks ?? item.range.hyperlinks;
-      const base = {
-        tl,
-        ...(editAs !== undefined && { editAs }),
-        ...(hyperlinks && { hyperlinks }),
-      };
-      const input =
-        'br' in item.range && item.range.br
-          ? { ...base, br: item.range.br }
-          : { ...base, ext: (item.range as ImagePosition).ext };
-      images.push(placement(sheet, item.imageId, input));
+      images.push(placement(sheet, item.imageId, item.range, item.hyperlinks));
     } else throw new RangeError('Unknown worksheet media');
   }
   sheet.loadImages(images);

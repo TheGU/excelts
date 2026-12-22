@@ -90,7 +90,12 @@ with TemporaryDirectory() as directory:
         picture.range.tl.row=1.5;
         picture.range.tl.nativeColOff=75000;
         sheet.addImage(picture.imageId,'E3:G6');
-        sheet.getImages()[1].range.br.nativeRowOff=80000;
+        const [original, added]=sheet.getImages();
+        assert.equal(original.worksheet,sheet);
+        const changed=added.model;
+        changed.range.br.nativeRowOff=80000;
+        added.model=changed;
+        assert.equal(added.range.br.rowHeight,180000);
         const ext={width:50,height:10};
         const hyperlinks={hyperlink:'https://example.org',tooltip:'Before'};
         sheet.addImage(picture.imageId,{tl:new Anchor({col:1.5,row:3.25}),ext,hyperlinks});

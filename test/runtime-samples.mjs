@@ -1,6 +1,7 @@
 // Representative handles for both the Node inventory and declaration cross-check.
 import { Readable } from 'node:stream';
 import assert from 'node:assert/strict';
+import { png } from './image-examples.mjs';
 import { metadataFirst } from './reader-fixture.mjs';
 
 export async function samples(lib) {
@@ -29,7 +30,14 @@ export async function samples(lib) {
     for await (const row of sheet) assert.ok(row.number > 0);
   }
   assert.equal(WorksheetReader?.name, 'Sample');
+  const pictureId = Workbook.addImage({ extension: 'png', buffer: png });
+  Worksheet.addImage(pictureId, 'B2:D4');
+  const [ImagePlacement] = Worksheet.getImages();
   return {
+    ModelContainer: new lib.ModelContainer(),
+    Image: Workbook.getImage(pictureId),
+    ImagePlacement,
+    Anchor: ImagePlacement.range.tl,
     Workbook,
     Worksheet,
     Row,

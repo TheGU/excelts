@@ -543,3 +543,97 @@ test('filename registrations capture the latest path and isolate concurrent byte
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('image handles expose their owner and accept complete placement models atomically', async () => {
+  const book = new Workbook(),
+    sheet = book.addWorksheet('Pictures');
+  const first = book.addImage({ extension: 'png', buffer: png() });
+  const second = book.addImage({ extension: 'png', buffer: png() });
+  sheet.addImage(first, 'B2:D4');
+  const [placed] = sheet.getImages();
+  assert.equal(placed.worksheet, sheet);
+  const before = placed.model;
+  assert.deepEqual(before, sheet.model.media[0]);
+  before.range.tl.nativeCol = 7;
+  assert.equal(placed.range.tl.nativeCol, 1);
+  const replacement = {
+    type: 'image',
+    imageId: second,
+    range: { tl: { col: 2.5, row: 3 }, ext: { width: 50, height: 60 } },
+    hyperlinks: { hyperlink: 'https://example.org/', tooltip: 'Logo' },
+  };
+  placed.model = replacement;
+  assert.equal(placed, sheet.getImages()[0]);
+  assert.equal(placed.imageId, second);
+  assert.equal(placed.range.tl.col, 2.5);
+  assert.equal(placed.range.tl.worksheet, sheet);
+  assert.equal(placed.range.br, undefined);
+  assert.equal(placed.range.hyperlinks.tooltip, 'Logo');
+  const state = placed.model;
+  assert.deepEqual(state, sheet.model.media[0]);
+  state.range.ext.width = 99;
+  state.hyperlinks.tooltip = 'Changed';
+  assert.equal(placed.range.ext.width, 50);
+  assert.equal(placed.range.hyperlinks.tooltip, 'Logo');
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  const restored = copy.getWorksheet().getImages()[0];
+  assert.equal(restored.worksheet, copy.getWorksheet());
+  assert.equal(restored.range.ext.width, 50);
+  assert.equal(restored.range.tl.col, 2.5);
+  assert.equal(restored.range.hyperlinks.tooltip, 'Logo');
+  restored.model = { type: 'image', imageId: restored.imageId, range: 'C4:E6' };
+  assert.equal(restored.range.tl.col, 2);
+  assert.equal(restored.range.br.row, 6);
+  assert.equal(restored.range.ext, undefined);
+});
+
+test('rejected placement models preserve the previous picture ID and anchor handles', () => {
+  const book = new Workbook(),
+    sheet = book.addWorksheet('Pictures');
+  const imageId = book.addImage({ extension: 'png', buffer: png() });
+  const other = book.addImage({ extension: 'png', buffer: png() });
+  sheet.addImage(imageId, 'A1:B2');
+  const [placed] = sheet.getImages();
+  const held = placed.range;
+  for (const input of [
+    { type: 'background', imageId },
+    { type: 'image', imageId: 999, range: 'C2:D3' },
+    { type: 'image', imageId: other, range: { tl: { col: 2, row: 3 }, br: { col: 1, row: 2 } } },
+    {
+      type: 'image',
+      imageId: other,
+      range: { tl: { col: 0, row: 0 }, ext: { width: 0, height: 3 } },
+    },
+    {
+      type: 'image',
+      imageId: other,
+      range: 'C2:D3',
+      hyperlinks: { hyperlink: 'file:///tmp/invalid' },
+    },
+  ]) {
+    assert.throws(() => {
+      placed.model = input;
+    });
+    assert.equal(placed.range, held);
+    assert.equal(placed.imageId, imageId);
+  }
+  placed.model = { ...placed.model, imageId: other };
+  assert.equal(placed.imageId, other);
+});
+
+test('placement models and worksheet imports reject two competing end positions', () => {
+  const sheet = new Workbook().addWorksheet('Images');
+  const imageId = sheet.workbook.addImage({ extension: 'png', buffer: png() });
+  sheet.addImage(imageId, 'A1:B2');
+  const [placed] = sheet.getImages();
+  const snapshot = sheet.model;
+  snapshot.media[0].range.ext = { width: 15, height: 30 };
+  assert.throws(() => {
+    placed.model = snapshot.media[0];
+  }, /rectangle/);
+  assert.throws(() => {
+    sheet.model = snapshot;
+  }, /rectangle/);
+  assert.equal(sheet.getImages()[0], placed);
+  assert.equal(placed.range.br.col, 2);
+});
