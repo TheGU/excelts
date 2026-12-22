@@ -159,8 +159,8 @@ track(
 );
 track(
   'Defined Names',
-  'compare-validation-examples.mjs consumers/validation.mts',
-  'Sheet-local and formula names, mutable matrix arrays.',
+  'compare-validation-examples.mjs consumers/validation.mts compare-matrix-views.mjs',
+  'Sheet-local and formula names, direct array edits and enumeration.',
 );
 track(
   'Data Validations',

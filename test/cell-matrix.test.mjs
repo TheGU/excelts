@@ -143,3 +143,94 @@ test('named splices roll back all ranges on overflow and normalize foreign addre
   assert.equal(stale.address, 'C4');
   assert.equal(stale.col, 3);
 });
+
+test('missing parents pass through low-level lookups and empty views survive repeat calls', () => {
+  const book = new Workbook();
+  book.addWorksheet('Data');
+  const m = book.definedNames.getMatrix('Area');
+  const p = { sheetName: 'Data', row: 4, col: 3 };
+  const absent = m.findSheet(p, false);
+  assert.equal(m.findSheetRow(absent, p, false), undefined);
+  assert.equal(m.findRowCell(undefined, p, false), undefined);
+  const grid = m.findSheet(p, true);
+  assert.equal(grid.length, 0);
+  assert.equal(m.findSheet(p, false), grid);
+  const row = m.findSheetRow(grid, p, true);
+  assert.equal(m.findSheetRow(m.findSheet(p, false), p, false), row);
+  assert.equal(grid.length, 5);
+  assert.equal(row.length, 0);
+  assert.deepEqual(book.definedNames.model, []);
+});
+
+test('retained named matrix arrays reflect edits, deletions, renames and sheet replacement', () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Data');
+  const m = book.definedNames.getMatrix('Area');
+  const p = { sheetName: 'Data', row: 4, col: 3 };
+  const grid = m.findSheet(p, true);
+  const row = m.findSheetRow(grid, p, true);
+  m.findRowCell(row, p, true);
+  m.addCell('Data!F4');
+  m.addCell('Data!A6');
+  assert.equal(row[6].address, 'F4');
+  assert.equal(grid[6][1].address, 'A6');
+  assert.deepEqual([grid.length, row.length], [7, 7]);
+  assert.equal(6 in row, true);
+  assert.equal(5 in grid, false);
+  assert.equal(4 in row, false);
+  m.removeCellEx(p);
+  assert.equal(3 in row, false);
+  assert.equal(row[3], undefined);
+  assert.equal(m.findRowCell(row, p, false), undefined);
+  sheet.name = 'Renamed';
+  assert.equal(row[6].sheetName, 'Renamed');
+  assert.equal(m.findSheet('Renamed!F4'), grid);
+  book.removeWorksheet(sheet.id);
+  const replacement = book.addWorksheet('Data');
+  m.addCell('Data!F4');
+  assert.equal(row[6], undefined);
+  assert.notEqual(m.findSheet(p), grid);
+  assert.throws(() => m.findRowCell(row, p, true), RangeError);
+  assert.equal(m.findCell('Data!C4'), undefined);
+  assert.equal(replacement.rowCount, 0);
+});
+
+test('retained matrix views stay sparse through whole-column edits and range replacement', () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Data');
+  const names = book.definedNames;
+  names.add('Data!A1:B1048576', 'Area');
+  const m = names.getMatrix('Area');
+  const grid = m.findSheet('Data!A1');
+  const end = grid[1048576];
+  assert.equal(grid.length, 1048577);
+  assert.equal(end[2].address, 'B1048576');
+  m.removeCellEx('Data!B1048576');
+  assert.equal(end[2], undefined);
+  names.model = [{ name: 'Area', ranges: ['Data!$XFD$1048576'] }];
+  assert.equal(end[16384].address, 'XFD1048576');
+  assert.equal(1 in end, false);
+  assert.equal(sheet.rowCount, 0);
+});
+
+test('matrix helper creation rejects mismatched views and still accepts plain arrays', () => {
+  const book = new Workbook();
+  book.addWorksheet('Data');
+  const names = book.definedNames;
+  const m = names.getMatrix('Original');
+  const other = names.getMatrix('Unrelated');
+  const p = { sheetName: 'Data', row: 4, col: 3 };
+  const grid = m.findSheet(p, true);
+  const row = m.findSheetRow(grid, p, true);
+  assert.throws(() => other.findSheetRow(grid, p, true), RangeError);
+  assert.throws(() => other.findRowCell(row, p, true), RangeError);
+  assert.throws(() => m.findRowCell(row, { ...p, row: 5 }, true), RangeError);
+  assert.throws(() => m.findRowCell(undefined, p, true), TypeError);
+  assert.throws(() => m.findSheetRow(undefined, p, true), TypeError);
+  assert.deepEqual(names.model, []);
+  const plain = [];
+  const foreign = m.findSheetRow(plain, p, true);
+  assert.equal(m.findRowCell(foreign, p, true).address, 'C4');
+  assert.equal(plain[4][3].address, 'C4');
+  assert.equal(row[3].address, 'C4');
+});

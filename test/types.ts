@@ -399,6 +399,11 @@ const targetCell = matrix.getCellAt('Users', 1, 2);
 matrix.removeCellEx(targetCell);
 matrix.findCellEx({ sheetName: 'Users', row: 1, col: 3 }, true);
 matrix.map((addr) => addr.$col$row);
+const point = { sheetName: 'Users', row: 2, col: 3 };
+const matrixSheet = matrix.findSheet(point, false);
+const matrixRow = matrix.findSheetRow(matrixSheet, point, false);
+const matrixLabel: string | undefined = matrix.findRowCell(matrixRow, point, false)?.address;
+void matrixLabel;
 book.definedNames.getRanges('Alias', matrix);
 
 const cellState: import('excelts').CellModel = row.getCell(1).model;

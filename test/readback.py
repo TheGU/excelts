@@ -189,6 +189,13 @@ with TemporaryDirectory() as directory:
             named.name = 'PI';
             named.names = ['thing1','thing2'];
             named.removeName('thing1');
+            const gridName = windows.definedNames.getMatrix('Selection');
+            const point = {sheetName:'Rules',row:4,col:3};
+            const view = gridName.findSheet(point,true);
+            const memberRow = gridName.findSheetRow(view,point,true);
+            gridName.findRowCell(memberRow,point,true);
+            gridName.addCell('Rules!D4');
+            gridName.removeCellEx(point);
             validationExamples(new Date('2016-01-01Z')).forEach((rule, i) => {
               validated.getCell(i + 1, 1).dataValidation = rule;
             });
@@ -496,6 +503,7 @@ with TemporaryDirectory() as directory:
     assert [cell.value for cell in windows["Spliced"][3]] == [1, 2, 5, "new value 1", "new value 2"]
     assert windows["Spliced"]["A5"].value == 7
     assert list(windows.defined_names["thing2"].destinations) == [("Rules", "$A$1")]
+    assert list(windows.defined_names["Selection"].destinations) == [("Rules", "$D$4")]
     assert "PI" not in windows.defined_names and "thing1" not in windows.defined_names
     rules = {str(r.sqref): r for r in windows["Rules"].data_validations.dataValidation}
     assert len(rules) == 6
