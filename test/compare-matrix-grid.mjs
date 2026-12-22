@@ -87,6 +87,47 @@ async function exercise(Lib) {
   return { sparse, afterDelete, afterReplace, bytes };
 }
 
+async function exerciseSheetOnly(Lib) {
+  const book = new Lib.Workbook();
+  const sheet = book.addWorksheet('Data');
+  const matrix = book.definedNames.getMatrix('Local');
+  const sheetOnly = { sheetName: 'Data' };
+  const rectangle = {
+    sheetName: 'Data',
+    top: 1,
+    left: 1,
+    bottom: 3,
+    right: 3,
+  };
+  const pointInput = { sheetName: 'Data', row: '2', col: '1', address: 'A2', $col$row: '$A$2' };
+  const misses = [sheetOnly, rectangle, pointInput].map((input) => matrix.findSheet(input, false));
+  const created = matrix.findSheet(sheetOnly, true);
+  const identities = [
+    matrix.findSheet(sheetOnly, false) === created,
+    matrix.findSheet(rectangle, false) === created,
+    matrix.findSheet(pointInput, false) === created,
+  ];
+  const emptyKeys = Object.keys(created);
+  const namesBeforeEdit = book.definedNames.model;
+  assert.equal(created.length, 0);
+  matrix.addCell('Data!A2');
+  assert.equal(created[2][1].address, 'A2');
+  matrix.removeCellEx(pointInput);
+  assert.equal(created[2][1], undefined);
+  matrix.addCell('Data!A2');
+  const observed = {
+    misses,
+    empty: emptyKeys,
+    identities,
+    matrix: matrix.map((cell) => cell.address),
+    namesBeforeEdit,
+    definedNames: book.definedNames.model,
+    rowCount: sheet.rowCount,
+  };
+  const bytes = await book.xlsx.writeBuffer();
+  return { observed, bytes };
+}
+
 const ExcelTS = referenceOnly ? undefined : await import('excelts');
 const libraries = ExcelTS ? [ExcelJS, ExcelTS] : [ExcelJS];
 let reference;
@@ -130,4 +171,24 @@ for (const Writer of libraries) {
     );
   }
 }
-console.log(`Verified sparse named matrix grids and transfers (${libraries.length ** 2})`);
+let emptyReference;
+for (const Writer of libraries) {
+  const { observed, bytes } = await exerciseSheetOnly(Writer);
+  if (Writer === ExcelJS) emptyReference = observed;
+  else assert.deepEqual(observed, emptyReference);
+  assert.deepEqual(observed, {
+    misses: [undefined, undefined, undefined],
+    empty: [],
+    identities: [true, true, true],
+    matrix: ['A2'],
+    namesBeforeEdit: [],
+    definedNames: [{ name: 'Local', ranges: ['Data!$A$2'] }],
+    rowCount: 0,
+  });
+  for (const Reader of libraries) {
+    const copy = await new Reader.Workbook().xlsx.load(bytes);
+    assert.equal(copy.getWorksheet('Data').rowCount, 0);
+    assert.deepEqual(copy.definedNames.model, [{ name: 'Local', ranges: ['Data!$A$2'] }]);
+  }
+}
+console.log(`Verified sparse and empty matrix grids across ${2 * libraries.length ** 2} transfers`);

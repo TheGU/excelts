@@ -1,5 +1,8 @@
 import {
   type Address,
+  type RowLookup,
+  type QualifiedPoint,
+  addressCoordinates,
   checkColumn,
   checkRow,
   columnLabel,
@@ -14,12 +17,13 @@ import type { Range, Location } from './range.js';
 import type { Worksheet } from './worksheet.js';
 
 type Point = { sheetName: string; row: number; col: number };
-type Input = string | Point;
+type Input = string | QualifiedPoint;
+type QualifiedRange = Location & { sheetName: string };
+type SheetLookup = Input | QualifiedRange | { sheetName: string };
 type Visitor = (cell: MatrixAddress, row: number, col: number) => void;
 type Entry = { sheet: Worksheet; range: Range };
 type AddressRow = (Address | undefined)[];
 type AddressSheet = (AddressRow | undefined)[];
-type RowLookup = Pick<Address, 'row'> & Partial<Address>;
 type MatrixRow = (MatrixAddress | undefined)[];
 type MatrixSheet = (MatrixRow | undefined)[];
 // Distinguish library views from caller-supplied arrays even across workbooks.
@@ -42,6 +46,10 @@ function address(sheetName: string, row: number, col: number): MatrixAddress {
     address: letter + row,
     $col$row: '$' + letter + '$' + row,
   });
+}
+
+function completeAddress(point: Address | QualifiedPoint): point is Address {
+  return 'address' in point && '$col$row' in point;
 }
 
 function checkAddress(sheet: Worksheet, row: number, col: number, value: MatrixAddress) {
@@ -116,7 +124,7 @@ export class CellMatrix {
   constructor(
     private readonly owner: NameRegistry,
     private readonly name: string,
-    private readonly resolve: (input: Input) => Entry,
+    private readonly resolve: (input: Input | QualifiedRange) => Entry,
     private readonly entries: () => readonly Entry[],
     private readonly members: () => ReadonlyMap<Worksheet, MatrixShape> | undefined,
     private readonly register: (sheet: Worksheet) => void,
@@ -171,7 +179,7 @@ export class CellMatrix {
   addCell(input: string): void {
     this.addCellEx(input);
   }
-  addCellEx(input: Input | (Location & { sheetName: string })): void {
+  addCellEx(input: Input | QualifiedRange): void {
     this.owner.addEx(input, this.name);
   }
   removeCellEx(input: Input): void {
@@ -351,8 +359,24 @@ export class CellMatrix {
     replacement.length = length;
     rows.set(row, replacement);
   }
-  findSheet(input: Input, create = false): MatrixSheet | undefined {
-    const { sheet } = this.#single(input);
+  findSheet(input: SheetLookup, create = false): MatrixSheet | undefined {
+    // Only a sheet is needed. Validate any supplied location before creating
+    // its grid, without expanding rectangles into individual addresses.
+    let sheet: Worksheet;
+    if (typeof input === 'string' || 'top' in input || 'row' in input) {
+      sheet = this.resolve(input).sheet;
+    } else {
+      if (
+        'left' in input ||
+        'right' in input ||
+        'bottom' in input ||
+        'col' in input ||
+        'address' in input ||
+        '$col$row' in input
+      )
+        throw new RangeError('Incomplete matrix location');
+      sheet = this.owner.resolveSheet(input.sheetName);
+    }
     if (create) this.register(sheet);
     else if (!this.members()?.has(sheet)) return undefined;
     return this.#grid(sheet);
@@ -406,7 +430,7 @@ export class CellMatrix {
       return undefined;
     }
     const point = typeof input === 'string' ? this.#point(input) : input;
-    const { row, col } = coordinates(point, true);
+    const { row, col } = addressCoordinates(point, true);
     const parent = parents.get(grid);
     // Ordinary arrays have no worksheet owner, even when the caller
     // supplies a complete address from a different workbook.
@@ -441,7 +465,7 @@ export class CellMatrix {
     }
     const parent = parents.get(row);
     const point = typeof input === 'string' ? this.#point(input) : input;
-    const { row: r, col, expected } = coordinates(point, false);
+    const { row: r, col, expected } = addressCoordinates(point);
     if (parent) {
       const sheetName = point.sheetName ?? parent.sheet.name;
       const position = { sheetName, row: r, col };
@@ -457,36 +481,10 @@ export class CellMatrix {
     // complete address or fill in missing text for a numeric point.
     const found = row[col];
     if (found || !create) return found;
-    const value =
-      'address' in point && '$col$row' in point
-        ? point
-        : { ...point, address: expected + r, $col$row: '$' + expected + '$' + r };
+    const value = completeAddress(point)
+      ? point
+      : { ...point, address: expected + r, $col$row: '$' + expected + '$' + r };
     const template = templates.get(this)?.copy();
     return (row[col] = template ? { ...template, ...value } : value);
   }
-}
-
-function coordinates(point: RowLookup, rowOnly: boolean) {
-  const row = coordinate(point.row);
-  checkRow(row);
-  // Use the first column solely to resolve the owner of a row-only lookup.
-  if (rowOnly && !('col' in point) && !('address' in point) && !('$col$row' in point))
-    return { row, col: 1, expected: 'A' };
-  const col = coordinate(point.col);
-  const expected = columnLabel(col);
-  if (
-    ('address' in point && point.address !== expected + row) ||
-    ('$col$row' in point && point.$col$row !== '$' + expected + '$' + row)
-  )
-    throw new RangeError('Mismatched matrix address');
-  return { row, col, expected };
-}
-
-// Address declares strings in ExcelJS. Only canonical decimal indices refer
-// to actual array slots. Validate before reading or writing the array.
-function coordinate(value: number | string | undefined): number {
-  if (typeof value === 'number') return value;
-  if (typeof value !== 'string' || !/^[1-9][0-9]{0,6}$/.test(value))
-    throw new RangeError('Invalid matrix coordinate');
-  return Number(value);
 }

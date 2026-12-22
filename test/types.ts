@@ -508,6 +508,25 @@ const matrixSheet = matrix.findSheet(point, false);
 const matrixRow = matrix.findSheetRow(matrixSheet, point, false);
 const scratchRows: ExcelTS.Address[][] = [];
 const scratchAddress: ExcelTS.Address = { row: '2', col: '3', address: 'C2', $col$row: '$C$2' };
+const qualifiedPoint = { ...scratchAddress, sheetName: 'Users' };
+matrix.findSheet({ sheetName: 'Users' }, true);
+matrix.findSheet({ sheetName: 'Users', top: 1, left: 1, bottom: 3, right: 3 });
+matrix.findSheet(qualifiedPoint);
+matrix.addCellEx(qualifiedPoint);
+const decimalResult: number = matrix.getCellEx(qualifiedPoint).row;
+matrix.findCellEx(qualifiedPoint, true);
+matrix.removeCellEx(qualifiedPoint);
+book.definedNames.addEx(qualifiedPoint, 'Items');
+book.definedNames.getNamesEx(qualifiedPoint);
+book.definedNames.removeEx(qualifiedPoint, 'Items');
+book.definedNames.removeAllNames(qualifiedPoint);
+void decimalResult;
+// @ts-expect-error A plain address does not guarantee a sheet.
+matrix.findSheet(scratchAddress);
+// @ts-expect-error A rectangle alone cannot identify a worksheet.
+matrix.findSheet({ top: 1, left: 1, bottom: 3, right: 3 });
+// @ts-expect-error A point lookup requires both coordinates.
+matrix.findCellEx({ sheetName: 'Users' });
 const scratchRow = matrix.findSheetRow(scratchRows, { row: '2' }, true);
 const scratchPoint: ExcelTS.Address | undefined = matrix.findRowCell(
   scratchRow,

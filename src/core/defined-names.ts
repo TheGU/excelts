@@ -4,7 +4,7 @@ import { registryView } from './matrix-view.js';
 import { templates } from './matrix-template.js';
 import { CellMatrix, orderedSheets } from './cell-matrix.js';
 import { checkSplice, spliceRange } from './splice.js';
-import { columnLabel, checkRow } from './address.js';
+import { addressCoordinates, columnLabel, checkRow, type QualifiedPoint } from './address.js';
 import { Range, type Location } from './range.js';
 import { namedRectangles, subtract } from './regions.js';
 import type { Cell } from './cell.js';
@@ -25,7 +25,7 @@ type Input =
   | Cell
   | string
   | (Location & { sheetName: string; worksheet?: Worksheet })
-  | { sheetName: string; row: number; col: number; worksheet?: Worksheet };
+  | (QualifiedPoint & { worksheet?: Worksheet });
 interface Entry {
   sheet: Worksheet;
   range: Range;
@@ -92,7 +92,7 @@ export class NameRegistry {
   }
 
   #resolve(input: Input): Entry {
-    let sheetName: string, range: Range;
+    let sheetName: string | undefined, range: Range;
     if (typeof input === 'string') {
       const separator = input.lastIndexOf('!');
       if (separator <= 0) throw new RangeError('A sheet-qualified reference is required');
@@ -101,22 +101,27 @@ export class NameRegistry {
         sheetName = sheetName.slice(1, -1).replaceAll("''", "'");
       range = Range.parse(input.slice(separator + 1));
     } else {
-      range =
-        'top' in input
-          ? new Range(input.top, input.left, input.bottom, input.right)
-          : new Range(input.row, input.col, input.row, input.col);
-      if (input.worksheet) {
-        if (this.sheets.get(input.worksheet.id) !== input.worksheet)
-          throw new RangeError('Detached worksheet');
-        return { sheet: input.worksheet, range };
+      if ('top' in input) {
+        range = new Range(input.top, input.left, input.bottom, input.right);
+      } else {
+        const { row, col } = addressCoordinates(input);
+        range = new Range(row, col, row, col);
       }
-      if (typeof input.sheetName !== 'string')
-        throw new RangeError('A sheet-qualified reference is required');
+      const { worksheet } = input;
+      if (worksheet) {
+        if (this.sheets.get(worksheet.id) !== worksheet) throw new RangeError('Detached worksheet');
+        return { sheet: worksheet, range };
+      }
       sheetName = input.sheetName;
     }
+    return { sheet: this.resolveSheet(sheetName), range };
+  }
+
+  resolveSheet(sheetName: string | undefined): Worksheet {
+    if (typeof sheetName !== 'string')
+      throw new RangeError('A sheet-qualified reference is required');
     const key = sheetName.toLowerCase();
-    for (const sheet of this.sheets.values())
-      if (sheet.name.toLowerCase() === key) return { sheet, range };
+    for (const sheet of this.sheets.values()) if (sheet.name.toLowerCase() === key) return sheet;
     throw new RangeError('Unknown worksheet in defined name');
   }
 
@@ -171,7 +176,9 @@ export class NameRegistry {
     this.#register(name, item.sheet).get(item.sheet)!.include(item.range);
   }
   removeEx(input: Input, name: string): void {
-    const { sheet, range } = this.#resolve(input);
+    this.#remove(this.#resolve(input), name);
+  }
+  #remove({ sheet, range }: Entry, name: string): void {
     const entries = this.#entries.get(name);
     if (!entries) {
       checkName(name);
@@ -186,7 +193,11 @@ export class NameRegistry {
     else this.#entries.delete(name);
   }
   removeAllNames(input: Input): void {
-    for (const name of this.getNamesEx(input)) this.removeEx(input, name);
+    this.#removeAll(this.#resolve(input));
+  }
+  #removeAll(entry: Entry): void {
+    // Reuse the validated location for every name, including getter-backed inputs.
+    for (const name of this.#namesFor(entry)) this.#remove(entry, name);
   }
   /** @internal */
   replace(input: Cell, names: readonly string[]): void {
@@ -198,7 +209,7 @@ export class NameRegistry {
       checkName(name);
       return { name, install: this.#metadata(name)?.prepare(sheet, range.top, range.left) };
     });
-    this.removeAllNames(input);
+    this.#removeAll(entry);
     for (const { name, install } of additions) {
       this.#insert(name, entry, false);
       install?.();
@@ -259,7 +270,9 @@ export class NameRegistry {
     }
   }
   getNamesEx(input: Input): string[] {
-    const { sheet, range } = this.#resolve(input);
+    return this.#namesFor(this.#resolve(input));
+  }
+  #namesFor({ sheet, range }: Entry): string[] {
     const names: string[] = [];
     for (const name of this.#members.keys())
       if (this.#entries.get(name)?.some((e) => e.sheet === sheet && e.range.intersects(range)))

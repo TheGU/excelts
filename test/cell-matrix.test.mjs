@@ -1080,3 +1080,133 @@ test('row-only matrix lookups use the owning live sheet and reject foreign views
   assert.equal(matrix.findCell('Data!A2').address, 'A2');
   assert.equal(sheet.rowCount, 0);
 });
+
+test('sheet lookups accept a sheet name, a qualified rectangle or a decimal point without allocating cells', () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Data');
+  const names = book.definedNames;
+  const matrix = names.getMatrix('Local');
+  const inputs = [
+    { sheetName: 'Data' },
+    { sheetName: 'data', top: 1, left: 1, bottom: 1048576, right: 16384 },
+    { sheetName: 'Data', row: '2', col: '1', address: 'A2', $col$row: '$A$2' },
+    'Data!B1',
+  ];
+  for (const input of inputs) assert.equal(matrix.findSheet(input), undefined);
+  assert.deepEqual(Object.keys(matrix.sheets), []);
+  const grid = matrix.findSheet(inputs[0], true);
+  assert.equal(grid, matrix.sheets.Data);
+  for (const input of inputs) assert.equal(matrix.findSheet(input, true), grid);
+  assert.equal(grid.length, 0);
+  assert.deepEqual(names.model, []);
+  matrix.addCell('Data!B2');
+  sheet.name = 'Revised';
+  assert.equal(matrix.findSheet({ sheetName: 'Revised' }), grid);
+  assert.equal(grid[2][2].sheetName, 'Revised');
+  assert.equal(sheet.rowCount, 0);
+  book.removeWorksheet(sheet.id);
+  book.addWorksheet('Revised');
+  assert.equal(matrix.findSheet({ sheetName: 'Revised' }), undefined);
+  assert.notEqual(matrix.findSheet({ sheetName: 'Revised' }, true), grid);
+});
+
+test('sheet lookup validates supplied coordinates and the worksheet before registration', () => {
+  const book = new Workbook();
+  book.addWorksheet('Data');
+  const matrix = book.definedNames.getMatrix('Local');
+  for (const fields of [
+    { sheetName: 'Other' },
+    { sheetName: undefined },
+    { row: '1' },
+    { col: 2 },
+    { address: 'A1' },
+    { row: 1, col: 1, address: 'B2' },
+    { row: 1, col: 1, $col$row: '$A$2' },
+    { row: 1, col: '02' },
+    { row: '1048577', col: 2 },
+    { row: 1, col: 16385 },
+    { right: 2 },
+    { top: 1, left: 1, bottom: 2 },
+    { top: 2, left: 1, bottom: 1, right: 1 },
+  ]) {
+    assert.throws(() => matrix.findSheet({ sheetName: 'Data', ...fields }, true), RangeError);
+  }
+  assert.throws(() => matrix.findSheet({ top: 1, left: 1, bottom: 3, right: 3 }, true), RangeError);
+  assert.throws(() => matrix.getCellEx('Data!A1:B2'), RangeError);
+  assert.deepEqual(Object.keys(matrix.sheets), []);
+});
+
+test('sheet-qualified decimal addresses support point and name operations with numeric results', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Data');
+  const names = book.definedNames;
+  const matrix = names.getMatrix('Local');
+  const point = Object.freeze({
+    sheetName: 'Data',
+    row: '2',
+    col: '1',
+    address: 'A2',
+    $col$row: '$A$2',
+  });
+  const normalized = { ...point, row: 2, col: 1 };
+  assert.equal(matrix.findCellEx(point), undefined);
+  assert.deepEqual(matrix.getCellEx(point), normalized);
+  assert.deepEqual(matrix.findCellEx(point), normalized);
+  matrix.removeCellEx(point);
+  assert.equal(matrix.findCellEx(point), undefined);
+  matrix.addCellEx(point);
+  names.addEx(point, 'Other');
+  assert.deepEqual(names.getNamesEx(point), ['Local', 'Other']);
+  names.removeEx(point, 'Local');
+  assert.deepEqual(names.getNamesEx(point), ['Other']);
+  assert.deepEqual(matrix.findCellEx(point, true), normalized);
+  const loaded = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.deepEqual(loaded.definedNames.getNamesEx(point), ['Local', 'Other']);
+  names.removeAllNames(point);
+  assert.deepEqual(names.model, []);
+  assert.equal(sheet.rowCount, 0);
+});
+
+test('malformed point records cannot add or remove named cells', () => {
+  const book = new Workbook();
+  book.addWorksheet('Data');
+  const names = book.definedNames;
+  const matrix = names.getMatrix('Local');
+  matrix.addCell('Data!A2');
+  const before = names.model;
+  for (const fields of [
+    { row: '2e0' },
+    { col: '01' },
+    { col: '16385' },
+    { row: '0' },
+    { address: 'B2' },
+    { $col$row: '$A$1' },
+    { sheetName: 'Other' },
+  ]) {
+    const point = { sheetName: 'Data', row: 2, col: 1, ...fields };
+    assert.throws(() => names.addEx(point, 'Other'), RangeError);
+    assert.throws(() => matrix.findCellEx(point, true), RangeError);
+    assert.throws(() => names.removeAllNames(point), RangeError);
+    assert.throws(() => matrix.removeCellEx(point), RangeError);
+    assert.deepEqual(names.model, before);
+  }
+});
+
+test('removing all names captures a changing coordinate only once', () => {
+  const book = new Workbook();
+  book.addWorksheet('Data');
+  const names = book.definedNames;
+  names.add('Data!A2:A3', 'First');
+  names.add('Data!A2:A3', 'Second');
+  let reads = 0;
+  names.removeAllNames({
+    sheetName: 'Data',
+    get row() {
+      return ++reads === 1 ? '2' : '3';
+    },
+    col: '1',
+  });
+  assert.equal(reads, 1);
+  assert.deepEqual(names.getNames('Data!A2'), []);
+  assert.deepEqual(names.getNames('Data!A3'), ['First', 'Second']);
+});

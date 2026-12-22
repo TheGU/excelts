@@ -49,3 +49,31 @@ export interface Address {
   row: string | number;
   $col$row: string;
 }
+
+export type RowLookup = Pick<Address, 'row'> & Partial<Address>;
+export type QualifiedPoint = RowLookup & { sheetName: string; col: Address['col'] };
+
+export function addressCoordinates(point: RowLookup, rowOnly = false) {
+  const row = coordinate(point.row);
+  checkRow(row);
+  // Use the first column solely to resolve the owner of a row-only lookup.
+  if (rowOnly && !('col' in point) && !('address' in point) && !('$col$row' in point))
+    return { row, col: 1, expected: 'A' };
+  const col = coordinate(point.col);
+  const expected = columnLabel(col);
+  if (
+    ('address' in point && point.address !== expected + row) ||
+    ('$col$row' in point && point.$col$row !== '$' + expected + '$' + row)
+  )
+    throw new RangeError('Mismatched matrix address');
+  return { row, col, expected };
+}
+
+// Address declares strings in ExcelJS. Only canonical decimal indices refer
+// to actual array slots. Validate before reading or writing the array.
+function coordinate(value: number | string | undefined): number {
+  if (typeof value === 'number') return value;
+  if (typeof value !== 'string' || !/^[1-9][0-9]{0,6}$/.test(value))
+    throw new RangeError('Invalid matrix coordinate');
+  return Number(value);
+}
