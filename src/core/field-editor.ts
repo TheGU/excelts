@@ -1,8 +1,14 @@
-import { type CellStyle, type Color, type Font, withStyleField } from './style.js';
+import { type CellStyle, type Font, copyStyle, withStyleField } from './style.js';
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
-export type EditableFont = Omit<Mutable<Font>, 'color'> & { color?: Mutable<Color> };
-export type EditableStyle = Omit<Mutable<CellStyle>, 'font'> & { font?: EditableFont | undefined };
+// Accept read-only arrays of gradient stops while exposing editable entries.
+type Live<T> = T extends readonly (infer Entry)[]
+  ? readonly Live<Entry>[]
+  : T extends object
+    ? { -readonly [K in keyof T]: Live<T[K]> }
+    : T;
+export type EditableFont = Live<Font>;
+export type EditableStyle = Live<CellStyle>;
 
 // Direct property writes need no accessor object. Only create the public view
 // when someone requests it, and keep its enumerable fields in sync thereafter.
@@ -43,27 +49,25 @@ export class FieldEditor<T extends object> {
 
 const styleKeys = ['font', 'numFmt', 'alignment', 'fill', 'border', 'protection'] as const;
 export class StyleEditor extends FieldEditor<CellStyle> {
-  #font: EditableFont | undefined;
-  constructor(style: CellStyle, font?: EditableFont) {
+  #live: Mutable<CellStyle> | undefined;
+  constructor(style: CellStyle, live?: Mutable<CellStyle>) {
     super(style, styleKeys, withStyleField);
-    this.#font = font;
+    this.#live = live;
   }
-  // ExcelJS shares directly assigned fonts, including edits made by the
-  // caller. Only expose a private copy when starting from a frozen snapshot.
-  readFont(): EditableFont | undefined {
-    const font = this.current.font;
-    if (!font) return undefined;
-    return (this.#font ??= { ...font, ...(font.color && { color: { ...font.color } }) });
-  }
-  protected override read(key: keyof CellStyle) {
-    return key === 'font' ? this.readFont() : super.read(key);
+  // A direct assignment keeps the caller's reference. When the starting
+  // record is frozen, copy only the requested field on first public access.
+  override read<K extends keyof CellStyle>(key: K): EditableStyle[K] {
+    const value = this.current[key];
+    if (key === 'numFmt' || value === undefined) return value as EditableStyle[K];
+    const live = (this.#live ??= {});
+    return (live[key] ??= structuredClone(value)) as EditableStyle[K];
   }
   override set<K extends keyof CellStyle>(key: K, value: CellStyle[K]) {
     super.set(key, value);
-    if (key === 'font') this.#font = value as Font | undefined;
+    if (key !== 'numFmt') (this.#live ??= {})[key] = value;
   }
   override get snapshot() {
-    // Model and serialization boundaries must revalidate the current values.
-    return this.#font ? withStyleField(this.current, 'font', this.#font) : this.current;
+    // Revalidate all caller-owned inputs together at the point of capture.
+    return this.#live ? copyStyle({ ...this.current, ...this.#live }) : this.current;
   }
 }

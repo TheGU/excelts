@@ -96,7 +96,11 @@ function readTable(root: XmlNode) {
       ...(font && { font }),
       ...(fill && { fill }),
       ...(align && { alignment: readAlignment(align) }),
-      ...(protection && { protection: readProtection(protection) }),
+      // Ordinary cell formats have implicit defaults. Differential records
+      // keep only explicit flags so they can overlay an existing format.
+      ...(protection && {
+        protection: { locked: true, hidden: false, ...readProtection(protection) },
+      }),
       ...(border && { border }),
     });
   });

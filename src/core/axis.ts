@@ -51,52 +51,55 @@ export abstract class Axis {
 
   protected abstract visitExisting(visit: (cell: Cell) => void): void;
   #apply<K extends keyof CellStyle>(key: K, value: CellStyle[K]): void {
-    if (key === 'font' && !(this.#style instanceof StyleEditor))
+    if (key !== 'numFmt' && !(this.#style instanceof StyleEditor))
       this.#style = new StyleEditor(this.#style);
     if (this.#style instanceof StyleEditor) this.#style.set(key, value);
     else this.#style = withStyleField(this.#style, key, value);
-    const field = key === 'font' ? value : this.styleSnapshot[key];
     this.visitExisting((cell) => {
       const fields: EditableStyle = cell;
-      fields[key] = field;
+      fields[key] = value;
     });
   }
   get numFmt() {
-    return this.styleSnapshot.numFmt;
+    const style = this.#style;
+    return style instanceof StyleEditor ? style.read('numFmt') : style.numFmt;
   }
   set numFmt(value: string | undefined) {
     this.#apply('numFmt', value);
   }
-  get font(): EditableFont | undefined {
+  #field<K extends keyof CellStyle>(key: K): EditableStyle[K] {
     if (!(this.#style instanceof StyleEditor)) {
-      if (!this.#style.font) return undefined;
+      if (this.#style[key] === undefined) return undefined;
       this.#style = new StyleEditor(this.#style);
     }
-    return this.#style.readFont();
+    return this.#style.read(key);
+  }
+  get font(): EditableFont | undefined {
+    return this.#field('font');
   }
   set font(value: EditableFont | undefined) {
     this.#apply('font', value);
   }
-  get fill() {
-    return this.styleSnapshot.fill;
+  get fill(): EditableStyle['fill'] {
+    return this.#field('fill');
   }
   set fill(value: Fill | undefined) {
     this.#apply('fill', value);
   }
-  get border(): Borders | undefined {
-    return this.styleSnapshot.border;
+  get border(): EditableStyle['border'] {
+    return this.#field('border');
   }
   set border(value: Borders | undefined) {
     this.#apply('border', value);
   }
-  get protection(): Protection | undefined {
-    return this.styleSnapshot.protection;
+  get protection(): EditableStyle['protection'] {
+    return this.#field('protection');
   }
   set protection(value: Protection | undefined) {
     this.#apply('protection', value);
   }
-  get alignment() {
-    return this.styleSnapshot.alignment;
+  get alignment(): EditableStyle['alignment'] {
+    return this.#field('alignment');
   }
   set alignment(value: Alignment | undefined) {
     this.#apply('alignment', value);
@@ -105,7 +108,15 @@ export abstract class Axis {
 
 export function inheritedStyle(row: Axis, column: Axis | undefined): CellStyle | StyleEditor {
   const style = copyStyle(combineDefaults(row.styleSnapshot, column?.styleSnapshot));
-  return style.font ? new StyleEditor(style, row.font ?? column?.font) : style;
+  if (!style.font && !style.border && !style.alignment && !style.fill && !style.protection)
+    return style;
+  return new StyleEditor(style, {
+    font: row.font ?? column?.font,
+    fill: row.fill ?? column?.fill,
+    border: row.border ?? column?.border,
+    alignment: row.alignment ?? column?.alignment,
+    protection: row.protection ?? column?.protection,
+  });
 }
 function combineDefaults(row: CellStyle, column: CellStyle = defaultStyle): CellStyle {
   if (row === defaultStyle) return column;

@@ -192,7 +192,7 @@ export function pathCenter({
 const savedFills = new WeakSet<Fill>();
 function copyFill(fill: Fill): Fill {
   if (savedFills.has(fill)) return fill;
-  const result = validatedFill(fill);
+  const result = validatedFill({ ...fill });
   savedFills.add(result);
   return result;
 }
@@ -229,10 +229,11 @@ export const borderSides = ['left', 'right', 'top', 'bottom', 'diagonal'] as con
 function copyBorders(border: Borders): Borders {
   const result: Partial<Record<keyof Borders, BorderDiagonal>> = {};
   for (const side of borderSides) {
-    const line = border[side];
-    if (!line) continue;
+    const source = border[side];
+    if (!source) continue;
+    const line: BorderDiagonal = { ...source };
     option(line.style, lines);
-    if (side === 'diagonal') flags(border.diagonal?.up, border.diagonal?.down);
+    if (side === 'diagonal') flags(line.up, line.down);
     result[side] = Object.freeze({ ...line, ...(line.color && { color: copyColor(line.color) }) });
   }
   return Object.freeze(result);
@@ -267,10 +268,11 @@ export function copyStyle(input: CellStyle): CellStyle {
   if (fill) fill = copyFill(fill);
   if (border) border = copyBorders(border);
   if (protection) {
-    flags(protection.locked, protection.hidden);
     protection = Object.freeze({ ...protection });
+    flags(protection.locked, protection.hidden);
   }
   if (alignment) {
+    alignment = Object.freeze({ ...alignment });
     option(alignment.horizontal, [
       'left',
       'center',
@@ -286,7 +288,6 @@ export function copyStyle(input: CellStyle): CellStyle {
     if (alignment.indent !== undefined) numeric(alignment.indent, 0, 250, true);
     if (alignment.textRotation !== undefined && alignment.textRotation !== 'vertical')
       numeric(alignment.textRotation, -90, 90, true);
-    alignment = Object.freeze({ ...alignment });
   }
   const snapshot = Object.freeze({ numFmt, font, fill, alignment, border, protection });
   snapshots.add(snapshot);

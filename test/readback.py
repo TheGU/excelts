@@ -406,10 +406,15 @@ with TemporaryDirectory() as directory:
             grid.spliceColumns(1,0,['a','b','c','d','e']);
             const header=grid.getCell('A1');
             header.font={name:'Aptos',strike:true,outline:true,underline:'double',color:{theme:4,tint:-0.25}};
-            header.alignment={readingOrder:'rtl',textRotation:-45,indent:2};
-            header.protection={locked:false,hidden:true};
-            header.border={diagonal:{up:true,down:true,style:'dashed',color:{indexed:3}}};
-            header.fill={type:'gradient',gradient:'path',center:{left:0.15,top:0.35},stops:[{position:0,color:{argb:'FF112233'}},{position:1,color:{theme:3}}]};
+            header.alignment={readingOrder:'rtl',textRotation:45,indent:2};
+            header.protection={locked:false,hidden:false};
+            const diagonal={up:true,down:true,style:'dashed',color:{indexed:1}};
+            header.border={diagonal};
+            header.fill={type:'gradient',gradient:'path',center:{left:0.1,top:0.35},stops:[{position:0,color:{argb:'FF112233'}},{position:1,color:{theme:3}}]};
+            header.style.alignment.textRotation=-45;
+            header.protection.hidden=true;
+            diagonal.color.indexed=3;
+            header.fill.center.left=0.15;
             grid.addConditionalFormatting({ref:'B2:C5',rules:[
               {type:'cellIs',operator:'between',formulae:[1,9],style:{font:{bold:true},fill:{type:'pattern',pattern:'solid',bgColor:{argb:'FFEEEEDD'}}}},
               {type:'timePeriod',timePeriod:'today'},

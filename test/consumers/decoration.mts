@@ -116,3 +116,10 @@ worksheet.getCell('B1').value = {
 worksheet.getCell('A1').protection = { locked: false, hidden: true };
 const protection = worksheet.getCell('A1').protection;
 void protection;
+
+// Style objects remain editable after the original assignment.
+worksheet.getCell('A1').protection!.locked = true;
+worksheet.getCell('A1').alignment!.horizontal = 'right';
+worksheet.getCell('A1').style.border!.diagonal!.style = 'thin';
+const gradient = worksheet.getCell('A4').fill;
+if (gradient?.type === 'gradient') gradient.stops[0]!.color.argb = 'FF112233';

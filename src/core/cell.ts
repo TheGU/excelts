@@ -204,48 +204,52 @@ export class Cell {
   }
   #setStyle<K extends keyof CellStyle>(key: K, value: CellStyle[K]): void {
     const owner = this.#styleOwner;
-    if (key === 'font' && !(owner.#style instanceof StyleEditor))
+    if (key !== 'numFmt' && !(owner.#style instanceof StyleEditor))
       owner.#style = new StyleEditor(owner.#style);
     if (owner.#style instanceof StyleEditor) owner.#style.set(key, value);
     else owner.#style = withStyleField(owner.#style, key, value);
   }
   get numFmt(): string | undefined {
-    return this.styleSnapshot.numFmt;
+    const style = this.#styleOwner.#style;
+    return style instanceof StyleEditor ? style.read('numFmt') : style.numFmt;
   }
   set numFmt(numFmt: string | undefined) {
     this.#setStyle('numFmt', numFmt);
   }
-  get font(): EditableFont | undefined {
+  #field<K extends keyof CellStyle>(key: K): EditableStyle[K] {
     const owner = this.#styleOwner;
     if (!(owner.#style instanceof StyleEditor)) {
-      if (!owner.#style.font) return undefined;
+      if (owner.#style[key] === undefined) return undefined;
       owner.#style = new StyleEditor(owner.#style);
     }
-    return owner.#style.readFont();
+    return owner.#style.read(key);
+  }
+  get font(): EditableFont | undefined {
+    return this.#field('font');
   }
   set font(font: EditableFont | undefined) {
     this.#setStyle('font', font);
   }
-  get fill(): Fill | undefined {
-    return this.styleSnapshot.fill;
+  get fill(): EditableStyle['fill'] {
+    return this.#field('fill');
   }
   set fill(fill: Fill | undefined) {
     this.#setStyle('fill', fill);
   }
-  get border(): Borders | undefined {
-    return this.styleSnapshot.border;
+  get border(): EditableStyle['border'] {
+    return this.#field('border');
   }
   set border(value: Borders | undefined) {
     this.#setStyle('border', value);
   }
-  get protection(): Protection | undefined {
-    return this.styleSnapshot.protection;
+  get protection(): EditableStyle['protection'] {
+    return this.#field('protection');
   }
   set protection(value: Protection | undefined) {
     this.#setStyle('protection', value);
   }
-  get alignment(): Alignment | undefined {
-    return this.styleSnapshot.alignment;
+  get alignment(): EditableStyle['alignment'] {
+    return this.#field('alignment');
   }
   set alignment(alignment: Alignment | undefined) {
     this.#setStyle('alignment', alignment);

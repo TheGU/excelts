@@ -45,8 +45,8 @@ test('extended styles survive the style table and rich text runs', async () => {
   c.value = { richText: [{ text: 'Title', font: extended.font }] };
   c.style = extended;
   s.getCell('C2').style = extended;
-  assert.ok(Object.isFrozen(c.border.diagonal.color));
-  assert.ok(Object.isFrozen(c.fill.stops[0].color));
+  assert.notEqual(c.border.diagonal.color, extended.border.diagonal.color);
+  assert.notEqual(c.fill.stops[0].color, extended.fill.stops[0].color);
   const bytes = await w.xlsx.writeBuffer();
   const xml = strFromU8(unzipSync(bytes)['xl/styles.xml']);
   assert.match(xml, /<borders count="2">/);
@@ -71,11 +71,11 @@ test('axis defaults cover borders and cell protection, pattern and angle fills, 
   s.getCell('B2').fill = { type: 'gradient', gradient: 'angle', degree: 120, stops };
   const copy = (await new Workbook().xlsx.load(await w.xlsx.writeBuffer())).getWorksheet();
   const cell = copy.getCell('C3');
-  for (const field of ['fill', 'alignment', 'border', 'protection'])
-    assert.deepEqual(cell[field], c[field]);
+  for (const field of ['fill', 'alignment', 'border']) assert.deepEqual(cell[field], c[field]);
   assert.deepEqual(copy.getCell('B2').fill, s.getCell('B2').fill);
   assert.deepEqual(copy.getRow(3).border, c.border);
-  assert.deepEqual(copy.getColumn(3).protection, c.protection);
+  assert.deepEqual(cell.protection, { locked: false, hidden: false });
+  assert.deepEqual(copy.getColumn(3).protection, cell.protection);
 });
 test('invalid style data cannot replace a previously assigned style', () => {
   const c = new Workbook().addWorksheet().getCell('A1');
@@ -156,7 +156,7 @@ test('all pattern and border names round-trip through the shared style table', a
   }
 });
 
-test('path gradients preserve asymmetric centers through frozen snapshots and model transfers', async () => {
+test('path gradients preserve edits to asymmetric centers through model transfers', async () => {
   const book = new Workbook(),
     sheet = book.addWorksheet('Colors');
   const first = { left: 0.2, top: 0.3, right: 0, bottom: 0.5 };
@@ -169,9 +169,9 @@ test('path gradients preserve asymmetric centers through frozen snapshots and mo
   modelBook.model = book.model;
   const copy = await new Workbook().xlsx.load(await modelBook.xlsx.writeBuffer());
   for (const s of [sheet, modelBook.getWorksheet(), copy.getWorksheet()]) {
-    assert.deepEqual(s.getCell('A1').fill.center, first);
+    assert.deepEqual(s.getCell('A1').fill.center, mutable);
     assert.deepEqual(s.getCell('B1').fill.center, second);
-    assert.ok(Object.isFrozen(s.getCell('B1').fill.center));
+    assert.equal(s.getCell('B1').model.style.fill.center.bottom, 0);
   }
 });
 
@@ -215,7 +215,8 @@ test('six-digit RGB input matches XLSX import and shares the opaque ARGB style',
   sheet.getCell('B1').fill = solid('FFF08080');
   sheet.getCell('C1').fill = solid('00F08080');
   assert.equal(coral.fgColor.argb, 'f08080');
-  assert.deepEqual(sheet.getCell('A1').fill, solid('FFF08080'));
+  assert.equal(sheet.getCell('A1').fill, coral);
+  assert.deepEqual(sheet.getCell('A1').model.style.fill, solid('FFF08080'));
   const bytes = await book.xlsx.writeBuffer();
   const files = unzipSync(bytes);
   const xml = strFromU8(files['xl/styles.xml']);
@@ -238,7 +239,8 @@ test('color validation accepts six or eight digits without relaxing source and t
   cell.border = { top: { style: 'thin', color: { argb: '123456' } } };
   assert.deepEqual(cell.font.color, { argb: 'abcdef', tint: 0.1 });
   assert.deepEqual(cell.model.style.font.color, { argb: 'FFABCDEF', tint: 0.1 });
-  assert.equal(cell.border.top.color.argb, 'FF123456');
+  assert.equal(cell.border.top.color.argb, '123456');
+  assert.equal(cell.model.style.border.top.color.argb, 'FF123456');
   const prior = cell.font;
   for (const argb of [
     'fff',
@@ -266,4 +268,131 @@ test('color validation accepts six or eight digits without relaxing source and t
     }, RangeError);
     assert.equal(cell.font, prior);
   }
+});
+
+test('style fields keep their caller objects through edits and detach on replacement', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  const a = sheet.getCell('A1');
+  const b = sheet.getCell('B1');
+  a.value = 1;
+  b.value = 2;
+  const fields = structuredClone(extended);
+  for (const key of ['alignment', 'protection', 'fill', 'border']) {
+    a[key] = fields[key];
+    b.style[key] = fields[key];
+    assert.equal(a.style[key], fields[key]);
+    assert.equal(b[key], fields[key]);
+  }
+  const before = a.model;
+  a.alignment.indent = 7;
+  b.protection.hidden = false;
+  fields.fill.stops[0].color = { argb: 'FF998877' };
+  fields.border.left.color.indexed = 5;
+  assert.deepEqual(before.style.alignment, extended.alignment);
+  assert.deepEqual(before.style.fill, extended.fill);
+  assert.deepEqual(before.style.border, extended.border);
+  assert.deepEqual(before.style.protection, extended.protection);
+  a.alignment = { horizontal: 'right' };
+  fields.alignment.indent = 8;
+  assert.equal(a.alignment.indent, undefined);
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  const loaded = copy.getWorksheet().getCell('B1');
+  assert.equal(loaded.alignment.indent, 8);
+  assert.equal(loaded.protection.hidden, false);
+  assert.equal(loaded.fill.stops[0].color.argb, 'FF998877');
+  assert.equal(loaded.border.left.color.indexed, 5);
+  loaded.fill.stops[0].color.argb = 'FF123456';
+  const again = await new Workbook().xlsx.load(await copy.xlsx.writeBuffer());
+  assert.equal(again.getWorksheet().getCell('B1').fill.stops[0].color.argb, 'FF123456');
+});
+
+test('late style edits are validated on export and can be corrected', async () => {
+  const book = new Workbook();
+  const cell = book.addWorksheet().getCell('A1');
+  cell.style = extended;
+  for (const [field, property, bad] of [
+    [cell.alignment, 'indent', -1],
+    [cell.protection, 'locked', 123],
+    [cell.fill.stops[0], 'position', 2],
+    [cell.border.left, 'style', 'broken'],
+  ]) {
+    const valid = field[property];
+    field[property] = bad;
+    assert.throws(() => cell.model);
+    await assert.rejects(book.xlsx.writeBuffer());
+    field[property] = valid;
+  }
+  await book.xlsx.writeBuffer();
+});
+
+test('new cells share each applicable axis field and row defaults take priority', () => {
+  const sheet = new Workbook().addWorksheet();
+  const row = sheet.getRow(2),
+    column = sheet.getColumn(3);
+  const alignment = { horizontal: 'center' },
+    protection = { locked: false },
+    border = { left: { style: 'thin' } };
+  row.style.alignment = alignment;
+  column.alignment = { horizontal: 'left' };
+  column.style.border = border;
+  row.protection = protection;
+  const cell = sheet.getCell('C2');
+  assert.equal(cell.alignment, alignment);
+  assert.equal(cell.border, border);
+  assert.equal(cell.protection, protection);
+  border.left.style = 'double';
+  assert.equal(cell.border.left.style, 'double');
+  const override = { vertical: 'top' };
+  row.alignment = override;
+  assert.equal(cell.alignment, override);
+  assert.equal(cell.border, border);
+});
+
+test('ordinary cell protection fills omitted flags at import without inventing protection on plain cells', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  sheet.addRow([1, 2, 3]);
+  sheet.getCell('A1').protection = { locked: false };
+  sheet.getCell('B1').protection = { hidden: true };
+  const copy = (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
+  assert.deepEqual(copy.getCell('A1').protection, { locked: false, hidden: false });
+  assert.deepEqual(copy.getCell('B1').protection, { locked: true, hidden: true });
+  assert.equal(copy.getCell('C1').protection, undefined);
+});
+
+test('a style snapshot validates the exact values it captures from getters', () => {
+  const cell = new Workbook().addWorksheet().getCell('A1');
+  const reads = { horizontal: 0, locked: 0, style: 0, pattern: 0 };
+  cell.style = {
+    alignment: {
+      get horizontal() {
+        return ++reads.horizontal === 1 ? 'left' : 'invalid';
+      },
+    },
+    protection: {
+      get locked() {
+        return ++reads.locked === 1 ? false : 123;
+      },
+    },
+    border: {
+      top: {
+        get style() {
+          return ++reads.style === 1 ? 'thin' : 'invalid';
+        },
+      },
+    },
+    fill: {
+      type: 'pattern',
+      get pattern() {
+        return ++reads.pattern === 1 ? 'solid' : 'invalid';
+      },
+    },
+  };
+  const { style } = cell.model;
+  assert.deepEqual(reads, { horizontal: 1, locked: 1, style: 1, pattern: 1 });
+  assert.equal(style.alignment.horizontal, 'left');
+  assert.equal(style.protection.locked, false);
+  assert.equal(style.border.top.style, 'thin');
+  assert.equal(style.fill.pattern, 'solid');
 });

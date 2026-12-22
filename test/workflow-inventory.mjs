@@ -143,7 +143,7 @@ track(
 track(
   'Handling Individual Cells|Merged Cells',
   'formats compare-cell-examples.mjs consumers/cells.mts',
-  'Direct fonts are shared. Other nested style data stays immutable.',
+  'Object fields are shared. Whole-style assignments are copied.',
 );
 track('cell.model', 'cell-model lifecycle runtime', 'Address overloads and mutable handles.');
 track(
@@ -193,15 +193,20 @@ track(
 );
 track(
   'Styles|Number Formats|Fonts|Alignment',
-  'compare-style-examples.mjs compare-live-fonts.mjs consumers/styles.mts',
-  'Direct fonts are live. Whole-style assignments are copied. Application rendering needs checks.',
+  'compare-style-examples.mjs compare-live-fonts.mjs compare-live-styles.mjs consumers/styles.mts',
+  'Assigned style fields are live. Whole-style assignments are copied. Application rendering needs checks.',
 );
 const decoration = 'compare-decoration-examples.mjs consumers/decoration.mts';
-track('Borders|Cell Protection', decoration, 'Rendered appearance and sheet protection settings.');
+const liveDecoration = decoration + ' compare-live-styles.mjs';
+track(
+  'Borders|Cell Protection',
+  liveDecoration,
+  'Rendered appearance and sheet protection settings.',
+);
 track(
   'Fills|Pattern Fills|Gradient Fills',
-  decoration,
-  'Six-digit RGB gains opaque alpha. Check rendered palette and gradients.',
+  liveDecoration,
+  'Six-digit RGB gains opaque alpha on export. Check rendered palette and gradients.',
 );
 track(
   'Rich Text|Rich Text Value',

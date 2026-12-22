@@ -51,7 +51,7 @@ for (const writer of libraries) {
         ? new writer.stream.xlsx.WorkbookWriter(options)
         : new writer.Workbook();
       addDecorationExamples(book);
-      check(book, { opaque: writer === ExcelTS });
+      check(book, { opaque: false });
       if (streaming) await book.commit();
       const bytes = streaming ? book.stream.read() : await book.xlsx.writeBuffer(options);
       const files = unzipSync(bytes);
