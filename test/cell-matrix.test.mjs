@@ -1019,3 +1019,64 @@ test('plain matrix row creation validates bounds and copies templates before ass
   assert.equal(plain.length, 4);
   assert.deepEqual(book.definedNames.model, []);
 });
+
+test('caller-owned matrix grids locate sparse rows without a workbook sheet', () => {
+  const book = new Workbook();
+  const matrix = book.definedNames.getMatrix('Points');
+  const grid = [];
+  assert.equal(matrix.findSheetRow(grid, { row: 4 }, false), undefined);
+  assert.equal(grid.length, 0);
+  const row = matrix.findSheetRow(grid, { row: '4' }, true);
+  assert.equal(grid.length, 5);
+  assert.deepEqual(Object.keys(grid), ['4']);
+  assert.equal(row, grid[4]);
+  const address = { row: '4', col: '2', address: 'B4', $col$row: '$B$4' };
+  assert.equal(matrix.findSheetRow(grid, address, true), row);
+  assert.equal(matrix.findRowCell(row, address, true), address);
+  assert.equal(matrix.findSheetRow(grid, { ...address, sheetName: 'NotInWorkbook' }), row);
+  assert.equal(grid[4][2], address);
+  assert.deepEqual(Object.keys(matrix.sheets), []);
+  assert.deepEqual(book.definedNames.model, []);
+  assert.equal(book.worksheets.length, 0);
+});
+
+test('matrix grid row lookup validates coordinates before reading or creating an array slot', () => {
+  const matrix = new Workbook().definedNames.getMatrix('Points');
+  const grid = [];
+  for (const row of [0, -1, 0.5, 1048577, '03', ' 2', '2.0', '2x', 'length', '__proto__', null]) {
+    assert.throws(() => matrix.findSheetRow(grid, { row }, true), RangeError);
+    assert.throws(() => matrix.findSheetRow(grid, { row }, false), RangeError);
+  }
+  for (const extra of [
+    { col: 0 },
+    { col: '16385' },
+    { col: 2, address: 'B1' },
+    { col: 1, $col$row: '$B$2' },
+  ])
+    assert.throws(() => matrix.findSheetRow(grid, { row: 2, ...extra }, true), RangeError);
+  assert.equal(grid.length, 0);
+  assert.throws(() => matrix.findSheetRow(grid, 'Missing!A1', true), RangeError);
+  assert.equal(matrix.findSheetRow(grid, { row: '1048576' }, true), grid[1048576]);
+});
+
+test('row-only matrix lookups use the owning live sheet and reject foreign views', () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Data');
+  book.addWorksheet('Other');
+  const matrix = book.definedNames.getMatrix('Points');
+  const grid = matrix.findSheet('Data!A1', true);
+  const row = matrix.findSheetRow(grid, { row: '2' }, true);
+  assert.equal(matrix.findSheetRow(grid, 'Data!B2'), row);
+  const address = { row: '2', col: '1', address: 'A2', $col$row: '$A$2' };
+  assert.equal(matrix.findSheetRow(grid, address), row);
+  assert.throws(() => matrix.findSheetRow(grid, { row: 3, sheetName: 'Other' }, true), RangeError);
+  assert.throws(() => matrix.findSheetRow(row, { row: 3 }, true), RangeError);
+  assert.throws(
+    () => book.definedNames.getMatrix('OtherPoints').findSheetRow(grid, { row: 3 }, true),
+    RangeError,
+  );
+  assert.equal(grid.length, 3);
+  matrix.findRowCell(row, address, true);
+  assert.equal(matrix.findCell('Data!A2').address, 'A2');
+  assert.equal(sheet.rowCount, 0);
+});

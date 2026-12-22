@@ -506,6 +506,23 @@ matrix.map((addr) => addr.$col$row);
 const point = { sheetName: 'Users', row: 2, col: 3 };
 const matrixSheet = matrix.findSheet(point, false);
 const matrixRow = matrix.findSheetRow(matrixSheet, point, false);
+const scratchRows: ExcelTS.Address[][] = [];
+const scratchAddress: ExcelTS.Address = { row: '2', col: '3', address: 'C2', $col$row: '$C$2' };
+const scratchRow = matrix.findSheetRow(scratchRows, { row: '2' }, true);
+const scratchPoint: ExcelTS.Address | undefined = matrix.findRowCell(
+  scratchRow,
+  scratchAddress,
+  true,
+);
+const livePoint: ExcelTS.MatrixAddress | undefined = matrix.findSheetRow(
+  matrixSheet,
+  scratchAddress,
+)?.[3];
+void [scratchPoint, livePoint];
+// @ts-expect-error A row lookup needs a row number or its decimal representation.
+matrix.findSheetRow(scratchRows, { row: false }, true);
+// @ts-expect-error A column alone does not select a row.
+matrix.findSheetRow(scratchRows, { col: 2 }, false);
 const matrixLabel: string | undefined = matrix.findRowCell(matrixRow, point, false)?.address;
 void matrixLabel;
 if (matrixRow) {

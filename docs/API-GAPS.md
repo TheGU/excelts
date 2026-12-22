@@ -162,7 +162,7 @@ The following calls failed against ExcelTS. The Node stream parameter in the dec
 - `CellMatrix.removeCellEx(string | API.Location)` (TS2345)
 - `CellMatrix.forEach((cell: API.Cell) => void)` (TS2345)
 - `CellMatrix.findSheet(string | API.Location, boolean)` (TS2345)
-- `CellMatrix.findSheetRow(API.Cell[][], string | API.Location, boolean)` (TS2345)
+- `CellMatrix.findSheetRow(API.Cell[][], string | API.Location, boolean)` (TS2769)
 - `DefinedNames.addEx(string | API.Location, string)` (TS2345)
 - `DefinedNames.remove(string | API.Location, string)` (TS2345)
 - `DefinedNames.removeEx(string | API.Location, string)` (TS2345)

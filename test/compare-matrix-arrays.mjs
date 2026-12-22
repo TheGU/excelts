@@ -27,6 +27,37 @@ async function exercise(Lib) {
   const book = new Lib.Workbook();
   const sheet = book.addWorksheet('Data');
   const names = book.definedNames;
+  const emptyBook = new Lib.Workbook();
+  const empty = emptyBook.definedNames.getMatrix('EmptyWorkbook');
+  const scratchRows = [];
+  const rowOnly = { row: 4 };
+  const scratchRow = empty.findSheetRow(scratchRows, rowOnly, true);
+  const scratchRowAgain = empty.findSheetRow(scratchRows, { row: '4' }, true);
+  assert.equal(scratchRow, scratchRows[4]);
+  assert.equal(scratchRowAgain, scratchRow);
+  assert.deepEqual(Object.keys(scratchRows), ['4']);
+  assert.deepEqual(emptyBook.definedNames.model, [], 'scratch rows do not register a defined name');
+  assert.equal(emptyBook.worksheets.length, 0, 'scratch rows work without a worksheet');
+  const numericGrid = [];
+  const numericRow = empty.findSheetRow(
+    numericGrid,
+    { row: 2, col: 3, sheetName: 'Elsewhere', address: 'C2' },
+    true,
+  );
+  assert.equal(numericRow, numericGrid[2]);
+  const canonicalGrid = [];
+  const canonicalRow = empty.findSheetRow(
+    canonicalGrid,
+    { row: '6', col: '2', sheetName: 'Elsewhere', address: 'B6' },
+    true,
+  );
+  assert.equal(canonicalRow, canonicalGrid[6]);
+  assert.equal(
+    empty.findSheetRow(canonicalGrid, { row: 5 }, false),
+    undefined,
+    'read misses do not allocate',
+  );
+  assert.equal(5 in canonicalGrid, false);
   const plain = [];
   const plainPoint = { ...point('Data', '2', '3', 'C2'), $col$row: '$C$2' };
   assert.equal(names.getMatrix('Plain').findCell('Data!C2'), undefined);
@@ -48,6 +79,10 @@ async function exercise(Lib) {
   assert.deepEqual(names.model, []);
   const matrix = names.getMatrix('Registered');
   matrix.addCell('Data!A4');
+  const liveGrid = matrix.sheets.Data;
+  const liveScratchRow = matrix.findSheetRow(liveGrid, { row: 5, sheetName: 'Data' }, true);
+  assert.equal(liveScratchRow, liveGrid[5]);
+  assert.equal(matrix.findSheetRow(liveGrid, { row: 5 }, false), liveScratchRow);
   const liveRow = matrix.sheets.Data[4];
   const registeredPoint = point('Data', 4, 5, 'E4');
   assert.equal(matrix.findRowCell(liveRow, registeredPoint, false), undefined);

@@ -18,11 +18,13 @@ type Input = string | Point;
 type Visitor = (cell: MatrixAddress, row: number, col: number) => void;
 type Entry = { sheet: Worksheet; range: Range };
 type AddressRow = (Address | undefined)[];
+type AddressSheet = (AddressRow | undefined)[];
+type RowLookup = Pick<Address, 'row'> & Partial<Address>;
 type MatrixRow = (MatrixAddress | undefined)[];
 type MatrixSheet = (MatrixRow | undefined)[];
 // Distinguish library views from caller-supplied arrays even across workbooks.
 const parents = new WeakMap<
-  MatrixSheet | AddressRow,
+  AddressSheet | AddressRow,
   { matrix: CellMatrix; sheet: Worksheet; row?: number }
 >();
 
@@ -384,23 +386,43 @@ export class CellMatrix {
     parents.set(grid, { matrix: this, sheet });
     return grid;
   }
-  findSheetRow(grid: MatrixSheet | undefined, input: Input, create = false): MatrixRow | undefined {
+  findSheetRow(
+    grid: MatrixSheet | undefined,
+    input: string | RowLookup,
+    create?: boolean,
+  ): MatrixRow | undefined;
+  findSheetRow(
+    grid: AddressSheet | undefined,
+    input: string | RowLookup,
+    create?: boolean,
+  ): AddressRow | undefined;
+  findSheetRow(
+    grid: AddressSheet | undefined,
+    input: string | RowLookup,
+    create = false,
+  ): AddressRow | undefined {
     if (!grid) {
       if (create) throw new TypeError('A matrix sheet is required');
       return undefined;
     }
-    const { sheet, range } = this.#single(input);
-    const row = range.top;
+    const point = typeof input === 'string' ? this.#point(input) : input;
+    const { row, col } = coordinates(point, true);
     const parent = parents.get(grid);
-    if (parent && (parent.matrix !== this || parent.sheet !== sheet || parent.row !== undefined))
+    // Ordinary arrays have no worksheet owner, even when the caller
+    // supplies a complete address from a different workbook.
+    if (!parent) return grid[row] ?? (create ? (grid[row] = []) : undefined);
+    const sheetName = point.sheetName ?? parent.sheet.name;
+    const { sheet } = this.#single({ sheetName, row, col });
+    if (parent.matrix !== this || parent.sheet !== sheet || parent.row !== undefined)
       throw new RangeError('Mismatched matrix sheet');
-    const found = grid[row];
+    const live = this.#grids.get(sheet)!;
+    const found = live.grid[row];
     if (!found && !create) return undefined;
-    if (!parent) return found ?? (grid[row] = []);
     // Retain rows explicitly requested through the helper, including empty ones.
     if (!found) this.members()?.get(sheet)?.setRow(row, 0);
-    this.#grids.get(sheet)!.rows.set(row, found ?? this.#rowView(sheet, row));
-    return grid[row];
+    const result = found ?? this.#rowView(sheet, row);
+    live.rows.set(row, result);
+    return result;
   }
   findRowCell(
     row: MatrixRow | undefined,
@@ -419,16 +441,7 @@ export class CellMatrix {
     }
     const parent = parents.get(row);
     const point = typeof input === 'string' ? this.#point(input) : input;
-    const r = coordinate(point.row);
-    const col = coordinate(point.col);
-    checkRow(r);
-    checkColumn(col);
-    const expected = columnLabel(col);
-    if (
-      ('address' in point && point.address !== expected + r) ||
-      ('$col$row' in point && point.$col$row !== '$' + expected + '$' + r)
-    )
-      throw new RangeError('Mismatched matrix address');
+    const { row: r, col, expected } = coordinates(point, false);
     if (parent) {
       const sheetName = point.sheetName ?? parent.sheet.name;
       const position = { sheetName, row: r, col };
@@ -453,9 +466,25 @@ export class CellMatrix {
   }
 }
 
+function coordinates(point: RowLookup, rowOnly: boolean) {
+  const row = coordinate(point.row);
+  checkRow(row);
+  // Use the first column solely to resolve the owner of a row-only lookup.
+  if (rowOnly && !('col' in point) && !('address' in point) && !('$col$row' in point))
+    return { row, col: 1, expected: 'A' };
+  const col = coordinate(point.col);
+  const expected = columnLabel(col);
+  if (
+    ('address' in point && point.address !== expected + row) ||
+    ('$col$row' in point && point.$col$row !== '$' + expected + '$' + row)
+  )
+    throw new RangeError('Mismatched matrix address');
+  return { row, col, expected };
+}
+
 // Address declares strings in ExcelJS. Only canonical decimal indices refer
 // to actual array slots. Validate before reading or writing the array.
-function coordinate(value: number | string): number {
+function coordinate(value: number | string | undefined): number {
   if (typeof value === 'number') return value;
   if (typeof value !== 'string' || !/^[1-9][0-9]{0,6}$/.test(value))
     throw new RangeError('Invalid matrix coordinate');

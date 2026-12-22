@@ -412,7 +412,10 @@
     if (namedRow[1].address !== 'A2') throw new Error('Named address insertion');
     area.removeCellEx(namedPoint);
     if (1 in namedRow) throw new Error('Named address deletion');
-    const scratchRow = [];
+    const scratchGrid = [];
+    const scratchRow = area.findSheetRow(scratchGrid, { row: '2' }, true);
+    if (scratchRow !== scratchGrid[2] || area.findSheetRow(scratchGrid, { row: 2 }) !== scratchRow)
+      throw new Error('Plain matrix grid');
     area.findRowCell(scratchRow, { row: '2', col: '1', address: 'A2', $col$row: '$A$2' }, true);
     if (scratchRow[1].address !== 'A2' || 1 in namedRow) throw new Error('Plain matrix row');
     const restoredPoint = area.findRowCell(namedRow, namedPoint, true);
