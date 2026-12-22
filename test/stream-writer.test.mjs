@@ -1702,3 +1702,17 @@ test('streaming column splices move a complete merge before the first commit', a
   assert.equal(copy.getCell('D4').note, 'kept');
   assert.deepEqual(copy.getCell('D4').names, ['Heading']);
 });
+
+test('the streaming writer snapshots reused heights on inserted and displaced rows', async () => {
+  const writer = Writer({});
+  const sheet = writer.addWorksheet('Heights');
+  sheet.addRow(['old']).height = 24;
+  const added = sheet.insertRow(1, ['new']);
+  assert.equal(added.height, 24);
+  added.commit();
+  sheet.getRow(2).height = 30;
+  await writer.commit();
+  const copy = (await new Workbook().xlsx.load(writer.stream.read())).getWorksheet();
+  assert.equal(copy.getRow(1).height, 24);
+  assert.equal(copy.getRow(2).height, 30);
+});

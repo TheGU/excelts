@@ -300,6 +300,10 @@ with TemporaryDirectory() as directory:
               }
               sheet.insertRows(2,[[4,5],[6,7]],mode);
             }
+            const heights=windows.addWorksheet('Heights');
+            for (const height of [11,22,33,44]) heights.addRow([height]).height=height;
+            heights.insertRows(2, [['first'], ['second']]);
+            heights.spliceRows(4,2,['replacement']);
             const spliced=windows.addWorksheet('Spliced');
             spliced.addRows([[1],[2],[3],[4],[5],[6],[7]]);
             spliced.spliceRows(4,3);
@@ -794,6 +798,9 @@ with TemporaryDirectory() as directory:
             assert sheet.cell(row + 2, 1).value == row
     assert [cell.value for cell in windows["Spliced"][3]] == [1, 2, 5, "new value 1", "new value 2"]
     assert windows["Spliced"]["A5"].value == 7
+    heights = windows['Heights']
+    assert [heights.row_dimensions[r].height for r in range(1,6)] == [11,22,33,22,44]
+    assert [cell.value for cell in heights['A']] == [11,'first','second','replacement',44]
     assert list(windows.defined_names["thing2"].destinations) == [("Rules", "$A$1")]
     assert sorted(windows.defined_names["Selection"].destinations) == [("Rules", "$A$7"), ("Rules", "$D$4")]
     assert "PI" not in windows.defined_names and "thing1" not in windows.defined_names

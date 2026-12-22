@@ -878,10 +878,15 @@ export class Worksheet {
         pending.set(number + delta, delta ? row.relocated(number + delta, merges, styles) : row);
       }
     }
-    const added = Array.from(
-      values,
-      (value, i) => new Row(this, start + i, this.#keys, value, merges),
-    );
+    // Plain insertions reuse the height at each destination. An explicit
+    // style source or duplication can override it below. A shrinking splice
+    // starting on the last row discards that row before writing replacements.
+    const discardLast = delta < 0 && start === this.#lastRow;
+    const added = Array.from(values, (value, i) => {
+      const row = new Row(this, start + i, this.#keys, value, merges);
+      if (!discardLast) row.height = this.findRow(row.number)?.height;
+      return row;
+    });
     if (shift)
       this.#shiftMerges('row', start + count, delta, merges, (cell) =>
         pending.get(cell.row + delta)!.getCell(cell.col),

@@ -662,3 +662,63 @@ test('late column splice failures keep original merge, cells, keys and ranges', 
   assert.deepEqual(sheet.model.merges, ['C4:D5']);
   assert.deepEqual(book.definedNames.getRanges('Edge').ranges, ['Data!$XFD$5']);
 });
+
+test('plain row splices reuse position heights independently from displaced rows', async () => {
+  for (const [remove, insert] of [
+    [0, 2],
+    [1, 2],
+    [2, 2],
+    [2, 1],
+  ]) {
+    const book = new Workbook();
+    const sheet = book.addWorksheet('Rows');
+    for (const height of [11, 22, 33, 44]) {
+      const row = sheet.addRow([height]);
+      row.height = height;
+      row.font = { bold: true };
+    }
+    const former = sheet.getRow(2);
+    const added = Array.from({ length: insert }, (_, i) => ['added' + i]);
+    sheet.spliceRows(2, remove, ...added);
+    const expected = [11, ...[22, 33].slice(0, insert), ...[22, 33, 44].slice(remove)];
+    assert.deepEqual(
+      sheet.getRows(1, expected.length).map((r) => r.height),
+      expected,
+    );
+    assert.equal(sheet.getRow(2).font?.bold, undefined);
+    assert.notEqual(sheet.getRow(2), former);
+    const copy = (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
+    assert.deepEqual(
+      copy.getRows(1, expected.length).map((r) => r.height),
+      expected,
+    );
+    sheet.getRow(2).height = 50;
+    assert.equal(former.height, 22);
+    assert.equal(sheet.getRow(2 + insert).height, [22, 33, 44][remove]);
+  }
+});
+
+test('row height fallback respects sparse gaps, explicit style sources and duplication', () => {
+  const sheet = new Workbook().addWorksheet('Rows');
+  sheet.getRow(3).height = 33;
+  sheet.getRow(5).height = 55;
+  const rows = sheet.insertRows(3, [[1], [2], [3]], 'i');
+  assert.deepEqual(
+    rows.map((row) => row.height),
+    [33, undefined, 55],
+  );
+  assert.equal(sheet.findRow(2), undefined);
+  sheet.getRow(2);
+  assert.equal(sheet.insertRow(3, ['from blank'], 'i').height, undefined);
+  const next = sheet.insertRow(4, ['plain']);
+  assert.equal(next.height, 33);
+  sheet.getRow(3).height = 18;
+  sheet.duplicateRow(3, 1, false);
+  assert.equal(sheet.getRow(4).height, 18);
+  assert.equal(sheet.getRow(5).height, 33);
+  const last = sheet.lastRow.number;
+  assert.throws(() => sheet.spliceRows(last, 1, [NaN]), TypeError);
+  assert.equal(sheet.getRow(last).height, 55);
+  sheet.spliceRows(last, 2, ['past end']);
+  assert.equal(sheet.getRow(last).height, undefined);
+});

@@ -154,7 +154,7 @@ track(
 track(
   'Insert Rows|Splice',
   'compare-insert-examples.mjs compare-insert-merges.mjs compare-splice-merges.mjs compare-splice-columns-merged.mjs compare-splice-styles.mjs compare-grid-replacements.mjs consumers/inserts.mts',
-  'Empty batch return, default height and reference shifts differ.',
+  'Empty batch return and reference shifts differ.',
 );
 track(
   'Duplicate a Row',
