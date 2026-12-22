@@ -79,7 +79,7 @@ with TemporaryDirectory() as directory:
             "-e",
             """
             import { Workbook,stream } from 'excelts';
-            const streaming = new stream.xlsx.WorkbookWriter({filename:process.argv[1]+'.stream.xlsx',useStyles:true,creator:'Reporter',created:new Date('2024-03-21T01:02:03Z'),lastPrinted:new Date('2024-04-01T02:03:04Z')});
+            const streaming = new stream.xlsx.WorkbookWriter({filename:process.argv[1]+'.stream.xlsx',zip:{forceZip64:true,comment:'Report 梅'},useStyles:true,creator:'Reporter',created:new Date('2024-03-21T01:02:03Z'),lastPrinted:new Date('2024-04-01T02:03:04Z')});
             const streamed = streaming.addWorksheet('Large', {
               properties: { outlineLevelCol: 1 },
               pageSetup: {fitToPage:true, fitToWidth:7, fitToHeight:5},
@@ -847,6 +847,9 @@ with TemporaryDirectory() as directory:
     assert cached.active["E10"].value == 641.75
     assert cached.active["C10"].value == 51
     cached.close()
+    with ZipFile(str(target) + ".stream.xlsx") as archive:
+        assert archive.comment == "Report 梅".encode()
+        assert archive.testzip() is None
     streamed = load_workbook(str(target)+".stream.xlsx")
     assert streamed.active.sheet_format.outlineLevelCol == 1
     assert streamed.active.sheet_properties.pageSetUpPr.fitToPage

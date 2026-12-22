@@ -371,7 +371,7 @@ assert.equal(new TextDecoder().decode(mapped),'key,value\nid,name\n1,"李, Ada"'
 assert.equal(new TextDecoder().decode(await csvBook.csv.writeBuffer()), 'id,name\n1,"李, Ada"');
 assert.deepEqual(await csvBook.csv.writeBuffer({encoding:'latin1'}),await csvBook.csv.writeBuffer());
 assert.throws(()=>csvBook.csv.writeFile('unused.csv',{encoding:'bogus'}),{code:'ERR_INVALID_ARG_VALUE'});
-const writer=new ExcelTS.stream.xlsx.WorkbookWriter({useStyles:true,creator:'Reporter',created:new Date('2024-01-01T00:00:00Z')});
+const writer=new ExcelTS.stream.xlsx.WorkbookWriter({zip:{forceZip64:true},useStyles:true,creator:'Reporter',created:new Date('2024-01-01T00:00:00Z')});
 const mediaId=writer.addImage({extension:'png',base64:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='});
 const finalId=writer.addImage({extension:'gif',base64:'R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='});
 await writer.addMedia();
@@ -397,6 +397,8 @@ assert.equal(log.findRow(1),undefined);
 await writer.commit();
 assert.deepEqual(sheetEvents,['zipped','finish']);
 const streamed=writer.stream.read();
+assert.equal(streamed.readUInt32LE(streamed.length-98),0x06064b50);
+assert.equal(streamed.readUInt32LE(streamed.length-42),0x07064b50);
 const written=await new Workbook().xlsx.load(streamed);
 assert.equal(written.creator,'Reporter');
 assert.equal(written.lastModifiedBy,'ExcelJS');

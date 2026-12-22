@@ -98,6 +98,8 @@ try {
 
 A row commit releases rows through that number. Finish edits before committing. Row XML spills to private temporary storage and can block on disk writes. Workbook commit sends the ZIP to the file or writable stream. Omit both destinations to collect the ZIP in memory. After commit, `writer.stream.read()` consumes the bytes. You can also call `writer.stream.pipe(destination)` before or after commit. Await `finished(destination)` from `node:stream/promises` to check delivery. Styles and shared strings default off. See the [streaming lifecycle and limits](https://github.com/TheGU/excelts/blob/main/docs/STREAMING.md) and [measurements](https://github.com/TheGU/excelts/blob/main/docs/BENCHMARKS.md).
 
+For a consumer that requires a ZIP64 end record, set `zip: { forceZip64: true }` on the streaming writer. This keeps the ordinary entry format and current size limits. ZIP comments, STORE and DEFLATE compression levels are supported.
+
 The writer also accepts [complete XML row fragments](https://github.com/TheGU/excelts/blob/main/docs/STREAMING.md#worksheet-row-streams) through `await sheet.stream.write(xml)`. Use increasing row numbers. The adapter validates and commits rows. It does not expose the underlying ZIP stream.
 
 ## Read XLSX rows on Node

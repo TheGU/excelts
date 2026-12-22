@@ -166,7 +166,12 @@ test('streaming cancellation rejects pending backpressure and cleans up committe
 });
 
 test('invalid options and unsupported formula followers fail without publishing a ZIP', async () => {
-  assert.throws(() => Writer({ zip: { forceZip64: true } }));
+  assert.throws(() => Writer({ zip: { forceZip64: 'yes' } }), /forceZip64/);
+  assert.throws(() => Writer({ zip: { forceZip64: true, zlib: { level: 11 } } }), /level/);
+  assert.throws(
+    () => Writer({ zip: { forceZip64: true, comment: '梅'.repeat(21846) } }),
+    /comment/,
+  );
   assert.throws(() => Writer({ zip: { zlib: { level: 11 } } }));
   const w = Writer();
   const s = w.addWorksheet();
@@ -503,5 +508,64 @@ test('new followers resolve released master text until the sheet closes or writi
     else sheet.commit();
     assert.equal(cell.formula, undefined);
     if (!abort) await writer.commit();
+  }
+});
+
+test('forced ZIP64 preserves the entries and points to the original directory', async () => {
+  async function write(zip) {
+    const writer = Writer({ created: new Date('2024-01-01T00:00:00Z'), zip });
+    writer.addWorksheet('First').addRow(['first', 1]).commit();
+    writer.addWorksheet('Last').addRow(['last', 2]).commit();
+    await writer.commit();
+    return Buffer.from(writer.stream.read());
+  }
+  const ordinary = await write({});
+  assert.deepEqual(await write({ forceZip64: false }), ordinary);
+  const end = ordinary.length - 22;
+  const count = ordinary.readUInt16LE(end + 10);
+  const size = ordinary.readUInt32LE(end + 12);
+  const start = ordinary.readUInt32LE(end + 16);
+  assert.equal(start + size, end);
+  const comment = 'Reçu 梅';
+  const forced = await write({ forceZip64: true, comment });
+  assert.deepEqual(forced.subarray(0, end), ordinary.subarray(0, end));
+  assert.equal(forced.readUInt32LE(end), 0x06064b50);
+  assert.equal(forced.readBigUInt64LE(end + 4), 44n);
+  assert.equal(forced.readUInt16LE(end + 14), 45);
+  assert.equal(forced.readBigUInt64LE(end + 16), 0n);
+  for (const [offset, value] of [
+    [24, count],
+    [32, count],
+    [40, size],
+    [48, start],
+  ])
+    assert.equal(forced.readBigUInt64LE(end + offset), BigInt(value));
+  const locator = end + 56;
+  assert.equal(forced.readUInt32LE(locator), 0x07064b50);
+  assert.equal(forced.readUInt32LE(locator + 4), 0);
+  assert.equal(forced.readBigUInt64LE(locator + 8), BigInt(end));
+  assert.equal(forced.readUInt32LE(locator + 16), 1);
+  const classic = locator + 20;
+  assert.equal(forced.readUInt32LE(classic), 0x06054b50);
+  assert.deepEqual(forced.subarray(classic + 8, classic + 20), Buffer.alloc(12, 0xff));
+  assert.equal(forced.readUInt16LE(classic + 20), Buffer.byteLength(comment));
+  assert.equal(forced.toString('utf8', classic + 22), comment);
+  const loaded = await new Workbook().xlsx.load(forced);
+  assert.equal(loaded.getWorksheet('Last').getCell('B1').value, 2);
+});
+
+test('level zero keeps DEFLATE only when ZIP64 is forced without explicit STORE', async () => {
+  for (const [options, method] of [
+    [{}, 0],
+    [{ forceZip64: true }, 8],
+    [{ forceZip64: true, store: true }, 0],
+  ]) {
+    const writer = Writer({ zip: { ...options, zlib: { level: 0 } } });
+    writer.addWorksheet('Level').addRow([1]).commit();
+    await writer.commit();
+    const bytes = writer.stream.read();
+    assert.equal(bytes.readUInt16LE(8), method);
+    const copy = await new Workbook().xlsx.load(bytes);
+    assert.equal(copy.getWorksheet().getCell('A1').value, 1);
   }
 });

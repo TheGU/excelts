@@ -21,7 +21,9 @@ The writer accepts `creator`, `lastModifiedBy`, `created`, `modified` and `lastP
 
 A pending shared formula can refer to a committed master when the master declares its range. The writer retains its formula and coordinates in the existing group index until sheet commit, removal or abort. Earlier row and cell objects are released. A caller retaining an old cell cannot change the committed expression by editing it.
 
-Styles and shared strings are workbook options. Their dictionaries, links, notes, media, shared formula groups and other metadata can still grow with the workbook. Supplying no destination also retains the archive. ZIP comments, STORE and compression levels are supported. Timestamps are fixed, forceLocalTime has no effect and ZIP64 and additional zlib tuning are rejected. See [measured costs](BENCHMARKS.md).
+Styles and shared strings are workbook options. Their dictionaries, links, notes, media, shared formula groups and other metadata can still grow with the workbook. Supplying no destination also retains the archive. ZIP comments, STORE and compression levels are supported. Timestamps are fixed, forceLocalTime has no effect and additional zlib tuning is rejected. See [measured costs](BENCHMARKS.md).
+
+The default ZIP ends with a classic directory record. To match ExcelJS on ordinary workbooks, `zip.forceZip64` inserts a ZIP64 end record and locator immediately before that record. The writer checks the directory count, length and offset before adding these records. With the same compression method the entry bytes stay identical. As in ExcelJS, level zero selects STORE in a classic archive and uncompressed DEFLATE when ZIP64 is forced. Explicit STORE always wins. UTF-8 comments allow up to 65,535 bytes. Both modes still require fewer than 65,535 entries, each uncompressed entry below 4,294,967,295 bytes and a total archive smaller than that limit. The reader continues to reject individual ZIP64 entries and enforce its own [input limits](READER.md).
 
 ### In-memory workbook output
 
