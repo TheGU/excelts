@@ -97,22 +97,31 @@ function parseView(node: XmlNode): WorksheetView {
   if (!pane) return { ...common, ...presentation, state: 'normal' } as WorksheetView;
   const state = pane.state === 'frozenSplit' ? 'frozen' : (pane.state ?? 'split');
   if (state !== 'split' && state !== 'frozen') invalid('UNSUPPORTED');
+  // Missing coordinates default to zero. Number() would also coerce blank attributes.
+  if (pane.xSplit?.trim() === '' || pane.ySplit?.trim() === '') invalid();
   const position = {
     xSplit: Number(pane.xSplit ?? 0),
     ySplit: Number(pane.ySplit ?? 0),
-    ...(pane.topLeftCell && { topLeftCell: pane.topLeftCell }),
   };
   if (state === 'split') {
     const split = {
       ...common,
       ...presentation,
       ...position,
+      // ExcelJS exposes this key even for a split with no scroll origin.
+      topLeftCell: pane.topLeftCell || undefined,
       state,
       activePane,
     };
     return split as WorksheetViewSplit;
   }
-  return { ...common, ...presentation, ...position, state } as WorksheetView;
+  return {
+    ...common,
+    ...presentation,
+    ...position,
+    ...(pane.topLeftCell && { topLeftCell: pane.topLeftCell }),
+    state,
+  } as WorksheetView;
 }
 export function readSheetViews(container: XmlNode): WorksheetView[] {
   return children(container, 'sheetView').map(parseView);

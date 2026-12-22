@@ -4,6 +4,13 @@ const workbook: Excel.Workbook = new Excel.Workbook();
 const worksheet: Excel.Worksheet = workbook.addWorksheet('Views');
 
 worksheet.views = [
+  { state: 'frozen' },
+  { state: 'frozen', xSplit: 0, ySplit: 0, activeCell: 'C5' },
+  { state: 'split' },
+  { state: 'split', xSplit: 0, ySplit: 0, activePane: 'topLeft' },
+];
+
+worksheet.views = [
   {
     state: 'frozen',
     xSplit: 2,

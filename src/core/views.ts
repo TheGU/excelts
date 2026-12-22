@@ -27,7 +27,7 @@ export interface WorksheetViewNormal {
 interface Panes {
   xSplit?: number;
   ySplit?: number;
-  topLeftCell?: string;
+  topLeftCell?: string | undefined;
 }
 export interface WorksheetViewFrozen extends Panes {
   state: 'frozen';
@@ -70,13 +70,7 @@ function normalize(view: WorksheetView): WorksheetView {
   if (input.state !== 'frozen' && input.state !== 'split')
     throw new RangeError('Invalid worksheet view');
   const { xSplit = 0, ySplit = 0 } = input;
-  if (
-    !Number.isFinite(xSplit) ||
-    !Number.isFinite(ySplit) ||
-    xSplit < 0 ||
-    ySplit < 0 ||
-    (!xSplit && !ySplit)
-  )
+  if (!Number.isFinite(xSplit) || !Number.isFinite(ySplit) || xSplit < 0 || ySplit < 0)
     throw new RangeError('Invalid split position');
   if (input.state === 'split') {
     if (

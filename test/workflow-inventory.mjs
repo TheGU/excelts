@@ -98,7 +98,7 @@ track(
 );
 track(
   'Worksheet Views|Frozen Views|Split Views',
-  'views compare-view-examples.mjs compare-view-edits.mjs compare-selected-tabs.mjs consumers/views.mts',
+  'views compare-view-examples.mjs compare-zero-panes.mjs compare-view-edits.mjs compare-selected-tabs.mjs consumers/views.mts',
   'Validate panes in desktop Excel.',
 );
 track(

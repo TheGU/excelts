@@ -54,23 +54,23 @@ export const tableEvidence = new Map([
     [
       'compare-view-examples.mjs',
       'consumers/views.mts',
-      'Check omitted view defaults and right-to-left zoom settings',
+      'Display defaults and right-to-left zoom checked. Verify the layout in desktop Excel',
     ],
   ],
   [
     589,
     [
-      'compare-view-examples.mjs',
+      'compare-zero-panes.mjs',
       'consumers/views.mts',
-      'Review frozen pane boundary and active cell interactions',
+      'Zero offsets, A1 origin and selection checked. Verify rendering at grid boundaries',
     ],
   ],
   [
     605,
     [
-      'compare-view-examples.mjs',
+      'compare-zero-panes.mjs',
       'consumers/views.mts',
-      'Review split view coordinates and serialization',
+      'Zero offsets and selection checked. ExcelJS truncates fractional splits',
     ],
   ],
   [

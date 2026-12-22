@@ -652,6 +652,11 @@ with TemporaryDirectory() as directory:
             addFormulaExamples(expressionStream);
             expressionStream.getWorksheet('Callback').getRow(2).commit();
             await expressionStream.commit();
+            for (const state of ['frozen', 'split']) {
+              windows.addWorksheet('Zero ' + state, {
+                views: [{state, xSplit: 0, ySplit: 0, activeCell: 'C5'}],
+              }).getCell('C5').value = 42;
+            }
             const resetSheet = windows.addWorksheet('Before reset');
             resetSheet.getCell('A1').value=42;
             resetSheet.getCell('A1').name='ResetValue';
@@ -1319,6 +1324,13 @@ with TemporaryDirectory() as directory:
         assert (selection.pane or "topLeft") == pane
         assert selection.activeCell == str(selection.sqref) == "A1"
         assert windows[name].auto_filter.ref == ref
+    for state, pane, origin in [("frozen", "bottomLeft", "A1"), ("split", "topLeft", None)]:
+        view = windows["Zero " + state].sheet_view
+        assert view.pane.state == state and view.pane.activePane == pane
+        assert view.pane.topLeftCell == origin
+        assert view.pane.xSplit is None and view.pane.ySplit is None
+        selection, = view.selection
+        assert (selection.pane or "topLeft") == pane and selection.activeCell == "C5"
     cut, inserted = windows["Cut"], windows["Insert"]
     assert (cut.max_column, inserted.max_column) == (5, 6)
     assert cut.column_dimensions["C"].width == 9

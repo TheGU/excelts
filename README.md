@@ -363,6 +363,8 @@ A worksheet or table filter list can combine text, blanks and dates. For example
 
 For a numeric interval, assign `{ and: true, rules: [{ operator: 'greaterThanOrEqual', value: '1' }, { operator: 'lessThan', value: '3' }] }` to a table column's `customFilters` and commit the table. A column can have either a list or custom comparisons. The same records are available in `sheet.model.autoFilterCriteria?.columns` for worksheet filters. ExcelTS preserves the predicates and wildcard text without evaluating them.
 
+A frozen or split view can have both offsets set to zero or omitted. ExcelTS keeps the pane and active cell on reload. With no explicit scroll origin, a zero-offset frozen view starts at `A1` and a split view leaves `topLeftCell` undefined. To remove the pane, set the view state to `normal`.
+
 Use `tabSelected: true` on a worksheet view to select its tab in that window. Set the workbook window's `activeTab` separately to choose the active sheet. Both `frozenSplit` and `frozen` panes in incoming files load as `state: 'frozen'`.
 
 On a document worksheet you can edit `sheet.views[0].zoomScale` or push another view, including after loading a file. The writer validates the current settings on export. Worksheet views restore default display settings on load, including 100 percent zoom and the top left pane for a split view. For a streaming worksheet, pass `views` to `addWorksheet`. Replacing the array throws and later edits do not change streaming output.

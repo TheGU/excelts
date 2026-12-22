@@ -15,7 +15,8 @@ test('normalizes and freezes zero or one frozen view', () => {
 test('rejects invalid frozen views and scroll origins inside the frozen region', () => {
   for (const view of [
     { state: 'split', xSplit: -1 },
-    { state: 'frozen', xSplit: 0, ySplit: 0 },
+    { state: 'frozen', xSplit: NaN },
+    { state: 'split', ySplit: Infinity },
     { state: 'frozen', xSplit: -1, ySplit: 1 },
     { state: 'frozen', xSplit: 1.5 },
     { state: 'frozen', xSplit: 1, topLeftCell: 'A2' },
@@ -351,4 +352,44 @@ test('frozenSplit imports as frozen with the active selection and scroll positio
   await assert.rejects(loaded.xlsx.load(source('frozen', 'yes')), { code: 'DATA' });
   assert.equal(loaded.getWorksheet(), sheet);
   assert.equal(sheet.views[0], view);
+});
+
+test('zero and omitted pane offsets retain their state and active cell after two saves', async () => {
+  const book = new Workbook();
+  for (const state of ['frozen', 'split']) {
+    for (const explicit of [false, true]) {
+      const view = { state, activeCell: 'C5', ...(explicit && { xSplit: 0, ySplit: 0 }) };
+      const sheet = book.addWorksheet(state + explicit, { views: [view] });
+      assert.deepEqual(sheet.views, [view]);
+      sheet.getCell('C5').value = 42;
+    }
+  }
+  let current = book;
+  for (let pass = 0; pass < 2; pass++) {
+    current = await new Workbook().xlsx.load(await current.xlsx.writeBuffer());
+    for (const sheet of current.worksheets) {
+      const [view] = sheet.views;
+      const frozen = sheet.name.startsWith('frozen');
+      assert.equal(view.state, frozen ? 'frozen' : 'split');
+      assert.deepEqual([view.xSplit, view.ySplit, view.activeCell], [0, 0, 'C5']);
+      assert.ok(Object.hasOwn(view, 'topLeftCell'));
+      assert.equal(view.topLeftCell, frozen ? 'A1' : undefined);
+      assert.equal(view.activePane, frozen ? undefined : 'topLeft');
+      assert.equal(sheet.getCell('C5').value, 42);
+    }
+  }
+});
+
+test('empty pane offset attributes are not valid zeroes', async () => {
+  const book = new Workbook();
+  book.addWorksheet('Original', { views: [{ state: 'split', xSplit: 10 }] });
+  const parts = unzipSync(await book.xlsx.writeBuffer());
+  const path = 'xl/worksheets/sheet1.xml';
+  const xml = strFromU8(parts[path]);
+  assert.match(xml, /xSplit="10"/);
+  for (const field of ['xSplit=""', 'ySplit="  "', 'xSplit="not-a-number"']) {
+    parts[path] = strToU8(xml.replace('xSplit="10"', field));
+    await assert.rejects(book.xlsx.load(zipSync(parts)), { code: 'DATA' });
+    assert.equal(book.getWorksheet().views[0].xSplit, 10);
+  }
 });

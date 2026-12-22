@@ -186,6 +186,7 @@ const split: import('excelts').WorksheetView = {
   xSplit: 1500,
   activePane: 'topRight',
 };
+split.topLeftCell = undefined;
 grid.views = [split, { state: 'normal', showGridLines: false, zoomScale: 125 }];
 grid.autoFilter = { from: 'A1', to: { row: 2, column: 4 } };
 grid.headerFooter.oddHeader = '&CReport';
