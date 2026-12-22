@@ -421,6 +421,11 @@ export class Worksheet {
   set columns(definitions: readonly ColumnDefinition[]) {
     this.#setColumns(definitions, true);
   }
+  /** @internal A header assignment starts at row one. Check it before
+   * replacing any definitions, column keys or styles. */
+  checkHeaderWrite(): void {
+    this.#checkOpen(1);
+  }
   /** @internal Restore column definitions without overwriting edited headers. */
   loadColumns(definitions: readonly ColumnDefinition[]): void {
     this.#setColumns(definitions, false);
@@ -431,8 +436,10 @@ export class Worksheet {
   #setColumns(definitions: readonly ColumnDefinition[], applyHeaders: boolean) {
     if (definitions.length > MAX_COLUMNS) throw new RangeError('Too many columns');
     const keys = new Map<string, number>();
+    const headers: string[][] = [];
     const columns = Array.from(definitions, (definition, index) => {
-      const column = new Column(this, index + 1, definition);
+      const { column, lines } = Column.prepare(this, index + 1, definition);
+      headers.push(lines);
       if (column.key !== undefined) {
         if (keys.has(column.key)) throw new RangeError('Duplicate column key');
         keys.set(column.key, column.number);
@@ -440,11 +447,12 @@ export class Worksheet {
       return column;
     });
 
+    if (applyHeaders && headers.some((lines) => lines.length)) this.checkHeaderWrite();
     // Existing rows resolve keys through this same map, even after reconfiguration.
     this.#columns = columns;
     this.#keys.clear();
     for (const [key, col] of keys) this.#keys.set(key, col);
-    if (applyHeaders) for (const column of columns) column.applyHeader();
+    if (applyHeaders) columns.forEach((column, index) => column.applyHeader(headers[index]!));
   }
   /** @internal */
   existingColumn(n: number): Column | undefined {

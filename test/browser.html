@@ -431,6 +431,17 @@
       insertSheet.getCell('G3').value !== 'new'
     )
       throw new Error('Explicit blank column values');
+    const liveHeaders = ['Original', 'Second'];
+    clearColumn.header = liveHeaders;
+    liveHeaders.push('Third');
+    if (
+      clearColumn.headers !== liveHeaders ||
+      clearColumn.headerCount !== 3 ||
+      insertSheet.getCell('G3').value !== 'new'
+    )
+      throw new Error('Live column header metadata');
+    clearColumn.header = liveHeaders;
+    if (insertSheet.getCell('G3').value !== 'Third') throw new Error('Reassigned column header');
     const cellsBook = new ExcelTS.Workbook();
     const editable = cellsBook.addWorksheet('Cell styles');
     editable.mergeCells('A4:B5');

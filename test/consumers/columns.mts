@@ -19,6 +19,11 @@ const dobColumn: Excel.Column = worksheet.getColumn(3);
 
 dobColumn.header = 'Date of Birth';
 dobColumn.header = ['Date of Birth', 'A.K.A. D.O.B.'];
+const labels: string[] = ['Period', 'Total'];
+idColumn.header = labels;
+idColumn.headers.push('Notes');
+labels[0] = 'Updated';
+idColumn.header = labels;
 dobColumn.key = 'dob';
 dobColumn.width = 15;
 dobColumn.hidden = true;

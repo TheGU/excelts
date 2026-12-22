@@ -380,3 +380,87 @@ test('document export retains rows containing blank cell handles for exactly one
   const second = await new Workbook().xlsx.load(await copy.xlsx.writeBuffer());
   assert.equal(second.getWorksheet().rowCount, 0);
 });
+
+test('multi-line headers share metadata until reassigned, independently of cell edits', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Report');
+  const lines = ['First', 'Second'];
+  sheet.columns = [{ header: lines, key: 'label' }, { key: 'again' }];
+  const column = sheet.getColumn('label');
+  const other = sheet.getColumn('again');
+  other.header = lines;
+  assert.equal(column.header, lines);
+  assert.equal(column.headers, lines);
+  assert.equal(column.defn.header, lines);
+  assert.equal(other.header, lines);
+  lines[0] = 'Revised';
+  column.headers[1] = 'Edited';
+  lines.push('Third');
+  assert.equal(other.headerCount, 3);
+  assert.deepEqual(other.headers, ['Revised', 'Edited', 'Third']);
+  assert.equal(sheet.getCell('A1').value, 'First');
+  assert.equal(sheet.getCell('B2').value, 'Second');
+  assert.equal(sheet.findRow(3), undefined);
+  const snapshot = sheet.model;
+  other.header = other.header;
+  assert.equal(sheet.getCell('B3').value, 'Third');
+  assert.equal(sheet.findCell(3, 1), undefined);
+  lines[2] = 'Later';
+  assert.equal(snapshot.cols[0].header[2], 'Third');
+  assert.equal(sheet.getCell('B3').value, 'Third');
+  const copy = (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
+  assert.equal(copy.getCell('A1').value, 'First');
+  assert.equal(copy.getCell('B1').value, 'Revised');
+  assert.equal(copy.getCell('B3').value, 'Third');
+  assert.equal(copy.getColumn(2).header, undefined);
+});
+
+test('header writes capture each line once and validate before touching columns or cells', () => {
+  const sheet = new Workbook().addWorksheet();
+  let reads = 0;
+  const lines = ['initial', 'second'];
+  Object.defineProperty(lines, 0, {
+    get() {
+      return ++reads === 1 ? 'captured' : 'changed';
+    },
+  });
+  sheet.columns = [{ header: lines, key: 'stable' }];
+  const col = sheet.getColumn('stable');
+  assert.equal(reads, 1);
+  assert.equal(sheet.getCell('A1').value, 'captured');
+  assert.equal(col.header[0], 'changed');
+  const invalid = ['new', 42];
+  assert.throws(() => {
+    col.header = invalid;
+  });
+  assert.throws(() => {
+    col.defn = { header: invalid, key: 'new' };
+  });
+  assert.equal(sheet.getColumn('stable'), col);
+  assert.equal(col.header, lines);
+  assert.equal(sheet.getCell('A1').value, 'captured');
+  assert.equal(sheet.getCell('A2').value, 'second');
+});
+
+test('reassigning edited headers validates every line before publishing and keeps lower cells', () => {
+  const sheet = new Workbook().addWorksheet('Lines');
+  const header = ['a', 'b', 'c'];
+  const column = sheet.getColumn(1);
+  column.defn = { key: 'title', header };
+  header[0] = 'new';
+  header[2] = 42;
+  assert.throws(() => {
+    column.header = header;
+  });
+  assert.throws(() => sheet.model);
+  assert.equal(sheet.getCell('A1').value, 'a');
+  assert.equal(sheet.getCell('A3').value, 'c');
+  header.pop();
+  column.header = header;
+  assert.equal(sheet.getCell('A1').value, 'new');
+  assert.equal(sheet.getCell('A3').value, 'c');
+  sheet.getCell('A1').value = 'manual';
+  sheet.spliceColumns(1, 0, ['new column']);
+  assert.equal(sheet.getColumn('title').headers, header);
+  assert.equal(sheet.getCell('B1').value, 'manual');
+});

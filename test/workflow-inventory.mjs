@@ -117,7 +117,7 @@ track(
 );
 track(
   'Columns',
-  'compare-column-examples.mjs compare-column-values.mjs compare-column-defaults.mjs compare-column-capture.mjs compare-column-keys.mjs compare-splice-styles.mjs consumers/columns.mts',
+  'compare-column-examples.mjs compare-column-headers.mjs compare-column-values.mjs compare-column-defaults.mjs compare-column-capture.mjs compare-column-keys.mjs compare-splice-styles.mjs consumers/columns.mts',
   'Splices keep row gaps sparse and omit unused trailing definitions.',
 );
 track(

@@ -304,6 +304,12 @@ with TemporaryDirectory() as directory:
             for (const height of [11,22,33,44]) heights.addRow([height]).height=height;
             heights.insertRows(2, [['first'], ['second']]);
             heights.spliceRows(4,2,['replacement']);
+            const headed=windows.addWorksheet('Live headers');
+            const headerLines=['Original','Second'];
+            headed.columns=[{header:headerLines},{header:headerLines}];
+            headerLines[0]='Revised';
+            headed.getColumn(1).headers.push('Third');
+            headed.getColumn(2).header=headerLines;
             const cleared=windows.addWorksheet('Column blanks');
             const amounts=cleared.getColumn(1);
             amounts.values=['remove','keep','old'];
@@ -804,6 +810,9 @@ with TemporaryDirectory() as directory:
             assert sheet.cell(row + 2, 1).value == row
     assert [cell.value for cell in windows["Spliced"][3]] == [1, 2, 5, "new value 1", "new value 2"]
     assert windows["Spliced"]["A5"].value == 7
+    headed = windows['Live headers']
+    assert [cell.value for cell in headed['A']] == ['Original','Second',None]
+    assert [cell.value for cell in headed['B']] == ['Revised','Second','Third']
     cleared = windows['Column blanks']
     assert cleared['A1'].value is None and cleared['A1'].font.bold
     assert cleared['A1'].comment.text == 'retained'

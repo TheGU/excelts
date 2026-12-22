@@ -18,17 +18,22 @@ export interface ColumnDefinition {
   readonly style?: CellStyle;
 }
 
-function checkedHeader(value: Header | undefined): Header | undefined {
-  if (value === undefined) return undefined;
+// Metadata retains the caller's array. Capture cell text once per assignment
+// so editing metadata never rewrites a worksheet implicitly.
+function checkedHeader(value: Header | undefined): {
+  source: string | string[] | undefined;
+  lines: string[];
+} {
+  if (value === undefined) return { source: undefined, lines: [] };
   if (typeof value === 'string') {
     checkText(value);
-    return value;
+    return { source: value, lines: [value] };
   }
   if (!Array.isArray(value) || value.length > MAX_ROWS)
     throw new TypeError('Invalid column header');
   const lines = Array.from(value);
   for (const line of lines) checkText(line);
-  return Object.freeze(lines);
+  return { source: value, lines };
 }
 
 function checkKey(value: string | undefined): void {
@@ -38,7 +43,7 @@ function checkKey(value: string | undefined): void {
 
 export class Column extends Axis {
   #key: string | undefined;
-  #header: Header | undefined;
+  #header: string | string[] | undefined;
   #width: number | undefined;
   readonly #sheet: Worksheet;
 
@@ -49,16 +54,28 @@ export class Column extends Axis {
   ) {
     super();
     this.#sheet = worksheet;
-    if (definition) {
-      checkKey(definition.key);
-      this.#key = definition.key;
-      this.#header = checkedHeader(definition.header);
-      this.width = definition.width ?? 9;
-      this.hidden = definition.hidden ?? false;
-      this.outlineLevel = definition.outlineLevel ?? 0;
-      if (definition.style) this.style = definition.style;
-    }
+    if (definition) this.#configure(definition);
     Object.freeze(this);
+  }
+
+  #configure(definition: ColumnDefinition) {
+    const { key, header } = definition;
+    checkKey(key);
+    this.#key = key;
+    const { source, lines } = checkedHeader(header);
+    this.#header = source;
+    this.width = definition.width ?? 9;
+    this.hidden = definition.hidden ?? false;
+    this.outlineLevel = definition.outlineLevel ?? 0;
+    if (definition.style) this.style = definition.style;
+    return lines;
+  }
+
+  /** @internal Stage header text until every column definition has passed validation. */
+  static prepare(sheet: Worksheet, number: number, definition: ColumnDefinition | undefined) {
+    const column = new Column(sheet, number);
+    const lines = definition ? column.#configure(definition) : [];
+    return { column, lines };
   }
 
   get worksheet(): Worksheet {
@@ -75,14 +92,15 @@ export class Column extends Axis {
     this.worksheet.changeColumnKey(this, key);
     this.#key = key;
   }
-  get header(): Header | undefined {
+  get header(): string | string[] | undefined {
     return this.#header;
   }
   set header(value: Header | undefined) {
-    this.#header = checkedHeader(value);
-    this.applyHeader();
+    const { source, lines } = checkedHeader(value);
+    this.applyHeader(lines);
+    this.#header = source;
   }
-  get headers(): readonly (string | undefined)[] {
+  get headers(): (string | undefined)[] {
     return typeof this.#header === 'string' || this.#header === undefined
       ? [this.#header]
       : this.#header;
@@ -91,9 +109,9 @@ export class Column extends Axis {
     return this.headers.length;
   }
   /** @internal */
-  applyHeader(): void {
-    this.headers.forEach((text, i) => {
-      if (text !== undefined) this.worksheet.getCell(i + 1, this.number).value = text;
+  applyHeader(lines: readonly string[]): void {
+    lines.forEach((text, i) => {
+      this.worksheet.getCell(i + 1, this.number).value = text;
     });
   }
   get width(): number | undefined {
@@ -119,11 +137,16 @@ export class Column extends Axis {
     );
   }
   get defn(): ColumnDefinition {
-    return { ...this.definitionSnapshot, style: this.style };
+    return { ...this.#properties(), style: this.style };
   }
   /** @internal */
   get definitionSnapshot(): ColumnDefinition {
-    return { ...this.#properties(), style: this.styleSnapshot };
+    const header = this.#header;
+    return {
+      ...this.#properties(),
+      header: Array.isArray(header) ? checkedHeader(header).lines : header,
+      style: this.styleSnapshot,
+    };
   }
   /** @internal */
   relocated(number: number, styles: StyleValidation): Column {
@@ -141,13 +164,15 @@ export class Column extends Axis {
     };
   }
   set defn(value: ColumnDefinition) {
-    const next = new Column(this.worksheet, this.number, value);
+    const { column: next, lines } = Column.prepare(this.worksheet, this.number, value);
+    if (lines.length) this.worksheet.checkHeaderWrite();
     this.key = next.key;
     this.width = next.width;
     this.hidden = next.hidden;
     this.outlineLevel = next.outlineLevel;
     this.style = next.styleSnapshot;
-    this.header = next.header;
+    this.applyHeader(lines);
+    this.#header = next.#header;
   }
   equivalentTo(other: Column): boolean {
     return (

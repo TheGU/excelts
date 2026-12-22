@@ -1740,3 +1740,30 @@ test('column values distinguish a clear from a hole before and after a row commi
   assert.equal(copy.getCell('B3').value, 'keep');
   assert.equal(copy.getCell('B4').value, 'changed');
 });
+
+test('late multi-line headers cannot replace committed text, keys or column definitions', async () => {
+  const writer = Writer({});
+  const sheet = writer.addWorksheet('Labels');
+  const lines = ['First', 'Second'];
+  sheet.columns = [{ key: 'label', header: lines, width: 21 }];
+  const column = sheet.getColumn('label');
+  sheet.getRow(1).commit();
+  lines[0] = 'Metadata';
+  assert.throws(() => {
+    column.header = ['new', 'new'];
+  }, /commit/);
+  assert.throws(() => {
+    column.defn = { key: 'changed', header: ['new', 'new'] };
+  }, /commit/);
+  assert.throws(() => {
+    sheet.columns = [{ key: 'new', header: ['new'] }];
+  }, /commit/);
+  assert.equal(sheet.getColumnKey('label'), column);
+  assert.equal(column.width, 21);
+  assert.equal(column.header, lines);
+  assert.equal(sheet.getCell('A2').value, 'Second');
+  await writer.commit();
+  const copy = (await new Workbook().xlsx.load(writer.stream.read())).getWorksheet();
+  assert.equal(copy.getCell('A1').value, 'First');
+  assert.equal(copy.getCell('A2').value, 'Second');
+});
