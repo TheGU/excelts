@@ -846,8 +846,8 @@ for (let n=1;n<900;n++){
 const existingLabel=writer.sharedStrings.add('Registered');
 const lastRecord=Buffer.from('<row r="900"><c r="A900" t="inlineStr"><is><t>李 &amp; Ada</t></is></c><c r="B900" s="'+logStyleId+'"><v>900</v></c><c r="C900" t="s"><v>'+existingLabel+'</v></c></row>');
 const splitRecord=lastRecord.indexOf('李')+1;
-assert.equal(await log.stream.write(lastRecord.subarray(0,splitRecord)),true);
-assert.equal(await log.stream.write(lastRecord.subarray(splitRecord)),true);
+assert.equal(await log.stream.write(lastRecord.subarray(0,splitRecord).toString('base64url'),'base64url'),true);
+assert.equal(await log.stream.write(lastRecord.subarray(splitRecord).toString('hex'),'hex'),true);
 assert.equal(log.findRow(1),undefined);
 await writer.commit();
 mock.timers.reset();

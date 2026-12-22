@@ -1,3 +1,4 @@
+import { encodeStreamText } from '#file';
 import type { Row } from '../core/row.js';
 import type { CellStyle } from '../core/style.js';
 import type { WorkbookWriter } from './writer.js';
@@ -19,17 +20,34 @@ interface FragmentTarget {
 }
 
 type Chunk = string | Uint8Array | ArrayBuffer;
+type EncodingLabel =
+  | 'utf8'
+  | 'utf-8'
+  | 'base64'
+  | 'base64url'
+  | 'hex'
+  | 'ascii'
+  | 'binary'
+  | 'latin1'
+  | 'ucs2'
+  | 'ucs-2'
+  | 'utf16le'
+  | 'utf-16le';
+type RowEncoding = EncodingLabel | Uppercase<EncodingLabel>;
 type Events = { zipped: void; finish: void };
 const encode = new TextEncoder();
 const open = encode.encode(`<sheetData xmlns="${spreadsheet}">`);
 const close = encode.encode('</sheetData>');
 const tagEnd = '>'.charCodeAt(0);
 
-function chunkBytes(chunk: Chunk, budget: Budget) {
+function chunkBytes(chunk: Chunk, budget: Budget, encoding: RowEncoding = 'utf8') {
   if (typeof chunk === 'string') {
-    budget.check('maxInputBytes', chunk.length);
-    if (!chunk.isWellFormed()) invalid('XML');
-    return encode.encode(chunk);
+    // Hex needs two characters per byte. Bound the source as well as the
+    // decoded size, even for a string consisting entirely of Base64 whitespace.
+    budget.check('maxInputBytes', Math.ceil(chunk.length / 2));
+    if (typeof encoding === 'string' && /^utf-?8$/i.test(encoding) && !chunk.isWellFormed())
+      invalid('XML');
+    return encodeStreamText(chunk, encoding, (size) => budget.check('maxInputBytes', size));
   }
   if (chunk instanceof ArrayBuffer) return new Uint8Array(chunk);
   if (!(chunk instanceof Uint8Array)) throw new TypeError('Expected UTF-8 worksheet rows');
@@ -86,9 +104,10 @@ function appendRows(
   target: FragmentTarget,
   chunk: Chunk,
   pending: Fragments | undefined,
+  encoding?: RowEncoding,
 ): Fragments | undefined {
   const input = pending ?? rowFragments(target);
-  const bytes = chunkBytes(chunk, input.budget);
+  const bytes = chunkBytes(chunk, input.budget, encoding);
   input.budget.check('maxInputBytes', bytes.length);
   let offset = 0;
   // A continuation can finish one fragment and start another. End the old
@@ -151,7 +170,7 @@ export class WorksheetStream extends StreamEvents<Events> {
   isPaused() {
     return this.#paused;
   }
-  #append(chunk: Chunk) {
+  #append(chunk: Chunk, encoding?: RowEncoding) {
     if (this.#closed) throw new Error('Worksheet stream is closed');
     try {
       // Decoded rows call the normal row commit hook synchronously. Remove
@@ -159,18 +178,18 @@ export class WorksheetStream extends StreamEvents<Events> {
       const pending = this.#pending;
       this.#pending = undefined;
       if (!this.#target) throw new Error('Missing streaming worksheet');
-      this.#pending = appendRows(this.#target, chunk, pending);
+      this.#pending = appendRows(this.#target, chunk, pending, encoding);
     } catch (error) {
       this.abort(error);
       throw error;
     }
   }
-  readonly write = promised(async (chunk: Chunk) => {
-    this.#append(chunk);
+  readonly write = promised(async (chunk: Chunk, encoding?: RowEncoding) => {
+    this.#append(chunk, encoding);
     return true;
   });
-  end(chunk?: Chunk) {
-    if (chunk !== undefined) this.#append(chunk);
+  end(chunk?: Chunk, encoding?: RowEncoding) {
+    if (chunk !== undefined) this.#append(chunk, encoding);
     if (!this.#closed) this.sheet.commit();
   }
   /** @internal Validate pending input before the writer seals any rows. */

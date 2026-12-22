@@ -246,8 +246,8 @@ with TemporaryDirectory() as directory:
             const splitEntity = splitRow.indexOf('&amp;') + 2;
             const splitChar = splitRow.indexOf('李') + 1;
             await streamed.stream.write(splitRow.subarray(0,splitEntity));
-            await streamed.stream.write(splitRow.subarray(splitEntity,splitChar));
-            await streamed.stream.write(splitRow.subarray(splitChar));
+            await streamed.stream.write(splitRow.subarray(splitEntity,splitChar).toString('base64'),'base64');
+            await streamed.stream.write(splitRow.subarray(splitChar).toString('hex'),'hex');
             const capturedHeader = {firstHeader:'&CInitial',firstFooter:'&CInitial'};
             streamed.headerFooter=capturedHeader;
             capturedHeader.firstHeader='&CHello Exceljs';

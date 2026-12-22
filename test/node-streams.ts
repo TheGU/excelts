@@ -14,3 +14,10 @@ void book.xlsx.write(input);
 void book.csv.read(output);
 // @ts-expect-error A Readable alone cannot accept CSV bytes.
 void book.csv.write(input);
+
+// Callers with Node declarations can forward the standard encoding union.
+declare const sheetStream: import('excelts').stream.xlsx.WorksheetStream;
+declare const label: BufferEncoding;
+const completed: Promise<boolean> = sheetStream.write('PHJvdyByPSI0Ii8+', label);
+void completed;
+sheetStream.end('', label);

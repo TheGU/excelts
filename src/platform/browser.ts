@@ -9,6 +9,9 @@ export function fileSource(_path: string): AsyncIterable<Uint8Array> {
   throw new Error('File input requires Node.js.');
 }
 
+export function encodeStreamText(): never {
+  throw new Error('Streaming workbooks require Node.js');
+}
 export function deflateRaw(): never {
   throw new Error('Streaming workbooks require Node.js');
 }

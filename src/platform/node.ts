@@ -4,6 +4,71 @@ import { createDeflateRaw, crc32, type ZlibOptions } from 'node:zlib';
 import { writeFile } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 
+// Buffer accepts both Base64 alphabets and ignores whitespace. It also
+// silently skips invalid characters, so check the complete payload first.
+function base64Length(text: string): number {
+  let digits = 0;
+  let padding = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c === 9 || c === 10 || c === 13 || c === 32) continue;
+    if (c === 61) {
+      if (++padding > 2) throw new TypeError('Invalid Base64 padding');
+      continue;
+    }
+    if (
+      padding ||
+      !(
+        (c >= 65 && c <= 90) ||
+        (c >= 97 && c <= 122) ||
+        (c >= 48 && c <= 57) ||
+        c === 43 ||
+        c === 47 ||
+        c === 45 ||
+        c === 95
+      )
+    )
+      throw new TypeError('Invalid Base64 text');
+    digits++;
+  }
+  if (digits % 4 === 1 || (padding && (digits + padding) % 4 !== 0))
+    throw new TypeError('Invalid Base64 length');
+  return Math.floor((digits * 3) / 4);
+}
+
+export function encodeStreamText(
+  text: string,
+  encoding: string,
+  checkSize: (size: number) => void,
+): Uint8Array {
+  if (typeof encoding !== 'string' || !Buffer.isEncoding(encoding))
+    throw Object.assign(new TypeError('Unknown stream encoding'), { code: 'ERR_UNKNOWN_ENCODING' });
+  let length: number;
+  switch (encoding.toLowerCase()) {
+    case 'hex':
+      if (text.length % 2 || /[^0-9a-fA-F]/.test(text))
+        throw new TypeError('Invalid hexadecimal text');
+      length = text.length / 2;
+      break;
+    case 'base64':
+    case 'base64url':
+      length = base64Length(text);
+      break;
+    case 'latin1':
+    case 'binary':
+    case 'ascii':
+      if (/[^\x00-\xff]/.test(text)) throw new TypeError('Expected one byte per character');
+      length = text.length;
+      break;
+    default:
+      length = Buffer.byteLength(text, encoding);
+  }
+  checkSize(length);
+  const bytes = Buffer.alloc(length);
+  if (bytes.write(text, encoding) !== length) throw new TypeError('Incomplete stream encoding');
+  return bytes;
+}
+
 export function validateFileEncoding(encoding?: string) {
   if (!encoding || Buffer.isEncoding(encoding)) return;
   // Node fs accepts the special label "buffer" for reads only.

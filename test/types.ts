@@ -786,6 +786,16 @@ const fragmentResult: Promise<boolean> = fragmentStream.write('<row r="2"/>');
 void fragmentResult;
 void fragmentStream.write(new TextEncoder().encode('<row r="3"'));
 void fragmentStream.write(new TextEncoder().encode('/>').buffer);
+const encodedWrite: Promise<boolean> = fragmentStream.write('PHJvdyByPSI0Ii8+', 'base64');
+void encodedWrite;
+void fragmentStream.write('<row r="5"/>', 'UTF-8');
+void fragmentStream.write(new Uint8Array(), 'latin1');
+void fragmentStream.write('PHJvdyByPSI2Ii8-', 'base64url');
+fragmentStream.end('3c726f7720723d2237222f3e', 'hex');
+// @ts-expect-error Only recognized string encodings are accepted.
+void fragmentStream.write('abc', 'utf7');
+// @ts-expect-error End uses the same encoding labels as write.
+fragmentStream.end('abc', 'utf16be');
 // @ts-expect-error Worksheet row fragments must be XML strings or bytes.
 void fragmentStream.write(1);
 // @ts-expect-error Document worksheets do not have a row fragment stream.
