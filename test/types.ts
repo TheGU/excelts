@@ -429,6 +429,12 @@ extent.decode(extent);
 // @ts-expect-error A single numeric coordinate is incomplete.
 extent.decode(1);
 const matrix: import('excelts').CellMatrix = book.definedNames.getMatrix('Items');
+matrix.template = { review: { tags: ['input'] }, priority: 1 };
+const templateField: unknown = matrix.getCell('Users!B1').review;
+void templateField;
+matrix.template = undefined;
+// @ts-expect-error A matrix template is a metadata record.
+matrix.template = 'text';
 const namedMatrix: ExcelTS.CellMatrix | undefined = book.definedNames.matrixMap.Items;
 const namedMember: ExcelTS.MatrixAddress | undefined = namedMatrix?.sheets.Users?.[1]?.[2];
 void namedMember;

@@ -1,4 +1,5 @@
 import { checkColumn, checkRow, columnLabel, MAX_COLUMNS, MAX_ROWS } from './address.js';
+import { MatrixTemplate, templates } from './matrix-template.js';
 import { matrixView, registryView } from './matrix-view.js';
 import type { DefinedNames, NamedAddress } from './defined-names.js';
 import type { Range, Location } from './range.js';
@@ -17,6 +18,7 @@ const parents = new WeakMap<
 >();
 
 export interface MatrixAddress extends NamedAddress {
+  [field: string]: unknown;
   readonly $col$row: string;
 }
 
@@ -46,7 +48,7 @@ function checkAddress(sheet: Worksheet, row: number, col: number, value: MatrixA
 }
 
 // Traverse horizontal bands. Adjacent disjoint rectangles may share rows.
-function visitRanges(sheetName: string, ranges: Range[], visit: (cell: MatrixAddress) => void) {
+function visitRanges(ranges: Range[], visit: (row: number, col: number) => void) {
   const cuts = [...new Set(ranges.flatMap((r) => [r.top, r.bottom + 1]))].sort((a, b) => a - b);
   const ordered = ranges.slice().sort((a, b) => a.left - b.left);
   for (let i = 1; i < cuts.length; i++) {
@@ -56,7 +58,7 @@ function visitRanges(sheetName: string, ranges: Range[], visit: (cell: MatrixAdd
     if (!active.length) continue;
     for (let row = start; row < end; row++)
       for (const area of active)
-        for (let col = area.left; col <= area.right; col++) visit(address(sheetName, row, col));
+        for (let col = area.left; col <= area.right; col++) visit(row, col);
   }
 }
 
@@ -71,6 +73,23 @@ export class CellMatrix {
     private readonly members: () => ReadonlySet<Worksheet> | undefined,
     private readonly register: (sheet: Worksheet) => void,
   ) {}
+
+  get template(): Record<string, unknown> | undefined {
+    return templates.get(this)?.source;
+  }
+  set template(value: Record<string, unknown> | undefined) {
+    if (value !== undefined && (!value || typeof value !== 'object' || Array.isArray(value)))
+      throw new TypeError('Expected a matrix template record');
+    let metadata = templates.get(this);
+    if (!metadata) {
+      metadata = new MatrixTemplate();
+      templates.set(this, metadata);
+    }
+    metadata.source = value;
+  }
+  #address(sheet: Worksheet, row: number, col: number): MatrixAddress {
+    return templates.get(this)?.get(sheet, row, col) ?? address(sheet.name, row, col);
+  }
 
   #sheetViews: Readonly<Record<string, MatrixSheet>> | undefined;
   get sheets(): Readonly<Record<string, MatrixSheet>> {
@@ -114,7 +133,9 @@ export class CellMatrix {
     return this.getCellEx(input);
   }
   getCellAt(sheetName: string, row: number, col: number): MatrixAddress {
-    return this.getCellEx({ sheetName, row, col });
+    // ExcelJS uses this route to fill rectangles without applying a template.
+    this.owner.addEx({ sheetName, top: row, bottom: row, left: col, right: col }, this.name);
+    return this.findCellAt(sheetName, row, col)!;
   }
   getCellEx(input: Input): MatrixAddress {
     return this.findCellEx(input, true)!;
@@ -126,13 +147,14 @@ export class CellMatrix {
     return this.findCellEx({ sheetName, row, col }, false);
   }
   findCellEx(input: Input, create = false): MatrixAddress | undefined {
-    const p = this.#point(input);
-    if (create) this.owner.addEx(p, this.name);
-    else if (
-      !this.entries().some((e) => e.sheet.name === p.sheetName && e.range.contains(p.row, p.col))
-    )
+    const {
+      sheet,
+      range: { top: row, left: col },
+    } = this.#single(input);
+    if (create) this.owner.addEx({ sheetName: sheet.name, worksheet: sheet, row, col }, this.name);
+    else if (!this.entries().some((e) => e.sheet === sheet && e.range.contains(row, col)))
       return undefined;
-    return address(p.sheetName, p.row, p.col);
+    return this.#address(sheet, row, col);
   }
   spliceRows(sheetName: string, start: number, remove: number, insert: number): void {
     this.owner.spliceNames(sheetName, 'row', start, remove, insert, this.name);
@@ -141,20 +163,22 @@ export class CellMatrix {
     this.owner.spliceNames(sheetName, 'column', start, remove, insert, this.name);
   }
   forEachInSheet(sheetName: string, visit: Visitor): void {
+    const sheet = this.#member(sheetName);
+    if (!sheet) return;
     const ranges = this.entries()
-      .filter((entry) => entry.sheet.name === sheetName)
+      .filter((entry) => entry.sheet === sheet)
       .map((entry) => entry.range);
-    visitRanges(sheetName, ranges, (cell) => visit(cell, cell.row, cell.col));
+    visitRanges(ranges, (row, col) => visit(this.#address(sheet, row, col), row, col));
   }
   forEach(visit: Visitor): void {
-    const groups = new Map<string, Range[]>();
+    const groups = new Map<Worksheet, Range[]>();
     for (const { sheet, range } of this.entries()) {
-      const group = groups.get(sheet.name) ?? [];
+      const group = groups.get(sheet) ?? [];
       group.push(range);
-      groups.set(sheet.name, group);
+      groups.set(sheet, group);
     }
-    for (const [name, ranges] of groups)
-      visitRanges(name, ranges, (cell) => visit(cell, cell.row, cell.col));
+    for (const [sheet, ranges] of groups)
+      visitRanges(ranges, (row, col) => visit(this.#address(sheet, row, col), row, col));
   }
   map<T>(visit: (cell: MatrixAddress) => T): T[] {
     const result: T[] = [];
@@ -198,7 +222,7 @@ export class CellMatrix {
       () => this.#extent(sheet, row),
       (col) =>
         this.entries().some((e) => e.sheet === sheet && e.range.contains(row, col))
-          ? address(sheet.name, row, col)
+          ? this.#address(sheet, row, col)
           : undefined,
       {
         indices: () => this.#columns(sheet, row),
@@ -256,6 +280,8 @@ export class CellMatrix {
       return;
     }
     if (!Array.isArray(value)) throw new RangeError('Invalid matrix row');
+    const source = parents.get(value);
+    if (source?.matrix === this && source.sheet === sheet && source.row === row) return;
     // Validate and snapshot runs before removing anything. The source may
     // itself be a live view of the row being replaced.
     const length = value.length;

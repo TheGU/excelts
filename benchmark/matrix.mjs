@@ -14,7 +14,13 @@ assert.equal(Object.keys(row).length, 40);
 assert.equal(sheet.rowCount, 0);
 
 const region = book.definedNames.getMatrix('Region');
+region.template = { tag: { source: 'local' } };
 region.addCell('Data!A1:XFD1048576');
+assert.equal(region.findCell('Data!XFD1048576').tag, undefined);
+region.removeCellEx('Data!XFD1048576');
+const corner = region.getCell('Data!XFD1048576');
+assert.equal(corner.tag.source, 'local');
+assert.notEqual(corner.tag, region.template.tag);
 const grid = region.findSheet('Data!A1');
 delete grid[2];
 grid.length = 5;

@@ -218,7 +218,9 @@ with TemporaryDirectory() as directory:
             gridName.findSheet(point,true);
             const view = windows.definedNames.matrixMap.Selection.sheets.Rules;
             const memberRow = gridName.findSheetRow(view,point,true);
+            gridName.template={details:{label:'internal-only'}};
             gridName.findRowCell(memberRow,point,true);
+            if(memberRow[3].details.label!=='internal-only')throw new Error('Missing point template');
             memberRow[4] = {sheetName:'Rules',row:4,col:4,address:'D4',$col$row:'$D$4'};
             delete memberRow[3];
             gridName.addCell('Rules!F4');

@@ -557,3 +557,142 @@ test('matrix registry lookup treats inherited property names as ordinary keys an
   }
   assert.deepEqual(Object.keys(registry), ['constructor', '__proto__', 'toString']);
 });
+
+test('matrix templates copy only on point creation and share mutable metadata across lookup paths', () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Grid');
+  const names = book.definedNames;
+  const matrix = names.getMatrix('Area');
+  const template = { data: { labels: ['first'] }, amount: 1 };
+  matrix.template = template;
+  const a = matrix.getCell('Grid!A1');
+  matrix.getCellAt('Grid', 1, 2);
+  matrix.addCell('Grid!C1:D1');
+  matrix.addCell('Grid!E1:E1');
+  names.add('Grid!F1', 'Area');
+  sheet.getCell('G1').name = 'Area';
+  assert.deepEqual(
+    matrix.map((cell) => cell.amount),
+    [1, undefined, undefined, undefined, undefined, 1, 1],
+  );
+  assert.equal(matrix.sheets.Grid[1][1], a);
+  assert.equal(matrix.findCellAt('Grid', 1, 1), a);
+  assert.equal(matrix.getCell('Grid!B1').data, undefined);
+  a.data.labels.push('edited');
+  a.amount = 2;
+  template.data.labels[0] = 'later';
+  assert.deepEqual(matrix.getCell('Grid!H1').data.labels, ['later']);
+  assert.deepEqual(matrix.findCell('Grid!F1').data.labels, ['first']);
+  assert.deepEqual(matrix.sheets.Grid[1][1].data.labels, ['first', 'edited']);
+  const seen = [];
+  names.forEach((name, cell) => seen.push([name, cell.address, cell.amount]));
+  assert.deepEqual(seen[0], ['Area', 'A1', 2]);
+  matrix.template = undefined;
+  assert.equal(matrix.getCell('Grid!I1').data, undefined);
+  assert.equal(matrix.findCell('Grid!A1'), a);
+});
+
+test('template metadata follows validated splices and sheet identity and stays out of XLSX', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Grid');
+  const names = book.definedNames;
+  const matrix = names.getMatrix('Area');
+  matrix.template = {
+    detail: { key: 'private-label' },
+    row: 99,
+    col: 4,
+    sheetName: 'Wrong',
+    address: 'D99',
+    $col$row: '$D$99',
+  };
+  const cell = matrix.getCell('Grid!B2');
+  assert.equal(cell.address, 'B2');
+  assert.throws(() => {
+    cell.row = 8;
+  }, TypeError);
+  assert.throws(() => {
+    cell.address = 'B8';
+  }, TypeError);
+  names.spliceRows('Grid', 1, 0, 2);
+  matrix.spliceColumns('Grid', 2, 0, 2);
+  sheet.name = 'Renamed';
+  assert.equal(cell.sheetName, 'Renamed');
+  assert.equal(cell.address, 'D4');
+  assert.equal(cell.$col$row, '$D$4');
+  assert.equal(matrix.sheets.Renamed[4][4], cell);
+  assert.equal(sheet.rowCount, 0);
+  const bytes = await book.xlsx.writeBuffer();
+  const copy = await new Workbook().xlsx.load(bytes);
+  assert.equal(copy.definedNames.getMatrix('Area').findCell('Renamed!D4').detail, undefined);
+  assert.ok(!JSON.stringify(book.model.definedNames).includes('private-label'));
+  matrix.template = { detail: { key: 'new' } };
+  names.spliceRows('Renamed', 4, 1, 0);
+  assert.equal(matrix.findCell('Renamed!D4'), undefined);
+  assert.equal(matrix.getCell('Renamed!D4').detail.key, 'new');
+  book.removeWorksheet(sheet.id);
+  book.addWorksheet('Renamed');
+  matrix.template = undefined;
+  assert.equal(matrix.getCell('Renamed!D4').detail, undefined);
+});
+
+test('template points are sparse and removed by truncation or model replacement', () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Data');
+  const names = book.definedNames;
+  const matrix = names.getMatrix('Label');
+  matrix.template = { flag: true };
+  matrix.addCell('Data!A1:A1048576');
+  const cell = matrix.getCell('Data!B1048576');
+  assert.equal(cell.flag, true);
+  assert.equal(matrix.findCell('Data!A1048576').flag, undefined);
+  assert.throws(() => names.spliceRows('Data', 1, 0, 1), RangeError);
+  assert.equal(matrix.findCell('Data!B1048576'), cell);
+  const grid = matrix.sheets.Data;
+  grid[1048576] = grid[1048576];
+  assert.equal(grid[1048576][2], cell);
+  grid[1048576].length = 2;
+  assert.equal(matrix.getCellAt('Data', 1048576, 2).flag, undefined);
+  matrix.getCell('Data!C3');
+  grid.length = 3;
+  assert.equal(matrix.getCellAt('Data', 3, 3).flag, undefined);
+  matrix.getCell('Data!B2');
+  names.model = [{ name: 'Label', ranges: ['Data!B2'] }];
+  assert.equal(matrix.findCell('Data!B2').flag, undefined);
+  assert.equal(matrix.template, undefined);
+  assert.equal(sheet.rowCount, 0);
+});
+
+test('a failed template copy leaves the name and earlier point intact', () => {
+  const book = new Workbook();
+  book.addWorksheet('Data');
+  const matrix = book.definedNames.getMatrix('Region');
+  matrix.template = { status: 1 };
+  const point = matrix.getCell('Data!A1');
+  const loop = {};
+  loop.self = loop;
+  matrix.template = loop;
+  assert.throws(() => matrix.addCell('Data!A2'), TypeError);
+  assert.equal(matrix.findCell('Data!A2'), undefined);
+  assert.equal(matrix.getCell('Data!A1'), point);
+  assert.equal(point.status, 1);
+});
+
+test('cell name replacement prepares all metadata before removing old names', () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Grid');
+  const cell = sheet.getCell('D5');
+  cell.name = 'Earlier';
+  const first = book.definedNames.getMatrix('First');
+  const second = book.definedNames.getMatrix('Second');
+  first.template = { source: 'first' };
+  second.template = { cycle: 1n };
+  assert.throws(() => {
+    cell.names = ['First', 'Second'];
+  }, TypeError);
+  assert.deepEqual(cell.names, ['Earlier']);
+  assert.equal(first.findCell('Grid!D5'), undefined);
+  second.template = { source: 'second' };
+  cell.names = ['First', 'Second'];
+  assert.equal(first.findCell('Grid!D5').source, 'first');
+  assert.equal(second.findCell('Grid!D5').source, 'second');
+});

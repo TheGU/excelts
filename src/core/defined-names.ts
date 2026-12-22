@@ -1,5 +1,6 @@
 import { checkName } from './defined-name.js';
 import { registryView } from './matrix-view.js';
+import { templates } from './matrix-template.js';
 import { CellMatrix } from './cell-matrix.js';
 import { checkSplice, spliceRange } from './splice.js';
 import { columnLabel, checkRow } from './address.js';
@@ -107,7 +108,15 @@ export class DefinedNames {
   }
   addEx(input: Input, name: string): void {
     checkName(name);
-    const { sheet, range } = this.#resolve(input);
+    const entry = this.#resolve(input);
+    // An explicit A1:A1 range still uses the reference's rectangle path.
+    const point =
+      typeof input === 'string'
+        ? !input.slice(input.lastIndexOf('!') + 1).includes(':')
+        : !('top' in input);
+    this.#insert(name, entry, point);
+  }
+  #insert(name: string, { sheet, range }: Entry, point: boolean) {
     const entries = this.#entries.get(name) ?? [];
     let pending = [range];
     for (const item of entries) {
@@ -115,6 +124,7 @@ export class DefinedNames {
         pending = pending.flatMap((piece) => subtract(piece, item.range));
       if (!pending.length) return;
     }
+    if (point && range.count === 1) this.#metadata(name)?.prepare(sheet, range.top, range.left)?.();
     for (let next of pending) {
       let changed = true;
       while (changed) {
@@ -159,6 +169,7 @@ export class DefinedNames {
     const next = entries.flatMap((e) =>
       e.sheet === sheet ? subtract(e.range, range).map((part) => ({ sheet, range: part })) : [e],
     );
+    this.#metadata(name)?.remove(sheet, range);
     if (next.length) this.#entries.set(name, next);
     else this.#entries.delete(name);
   }
@@ -166,10 +177,20 @@ export class DefinedNames {
     for (const name of this.getNamesEx(input)) this.removeEx(input, name);
   }
   /** @internal */
-  replace(input: Input, names: readonly string[]): void {
-    for (const name of names) checkName(name);
+  replace(input: Cell, names: readonly string[]): void {
+    if (!Array.isArray(names)) throw new TypeError('Expected an array of names');
+    const entry = this.#resolve(input);
+    const { sheet, range } = entry;
+    // A cyclic template must fail before the first membership change.
+    const additions = Array.from(new Set(names), (name) => {
+      checkName(name);
+      return { name, install: this.#metadata(name)?.prepare(sheet, range.top, range.left) };
+    });
     this.removeAllNames(input);
-    for (const name of names) this.addEx(input, name);
+    for (const { name, install } of additions) {
+      this.#insert(name, entry, false);
+      install?.();
+    }
   }
   /** ExcelTS matrices derive addresses from immutable ranges. Legacy matrix
    * adapters may instead carry stale coordinates after an array splice. */
@@ -231,11 +252,16 @@ export class DefinedNames {
       );
       if (moved.length) next.set(name, moved);
     }
+    // Move held records only after every range has passed the bounds checks.
+    for (const [name, matrix] of this.#matrices)
+      if (only === undefined || only === name)
+        templates.get(matrix)?.splice(sheet, axis, start, remove, insert);
     this.#entries = next;
   }
   /** @internal */
   removeSheet(sheet: Worksheet): void {
     for (const members of this.#members.values()) members.delete(sheet);
+    for (const matrix of this.#matrices.values()) templates.get(matrix)?.remove(sheet);
     for (const [name, entries] of this.#entries) {
       const next = entries.filter((e) => e.sheet !== sheet);
       if (next.length) this.#entries.set(name, next);
@@ -253,6 +279,10 @@ export class DefinedNames {
     return names;
   }
   readonly #matrices = new Map<string, CellMatrix>();
+  #metadata(name: string) {
+    const matrix = this.#matrices.get(name);
+    return matrix && templates.get(matrix);
+  }
   getMatrix(name: string): CellMatrix {
     checkName(name);
     this.#register(name);
@@ -278,12 +308,22 @@ export class DefinedNames {
     return { name, ranges };
   }
   forEach(visit: (name: string, cell: NamedAddress) => void): void {
-    for (const [name, entries] of this.#entries)
+    for (const [name, entries] of this.#entries) {
+      const metadata = this.#metadata(name);
       for (const { sheet, range } of entries) {
         for (let row = range.top; row <= range.bottom; row++)
           for (let col = range.left; col <= range.right; col++)
-            visit(name, { sheetName: sheet.name, row, col, address: columnLabel(col) + row });
+            visit(
+              name,
+              metadata?.get(sheet, row, col) ?? {
+                sheetName: sheet.name,
+                row,
+                col,
+                address: columnLabel(col) + row,
+              },
+            );
       }
+    }
   }
   get model(): DefinedNamesModel {
     return Array.from(this.#entries.keys(), (name) => this.getRanges(name));
@@ -291,6 +331,7 @@ export class DefinedNames {
   set model(model: DefinedNamesModel) {
     const next = new DefinedNames(this.sheets);
     for (const { name, ranges } of model) for (const address of ranges) next.addEx(address, name);
+    for (const matrix of this.#matrices.values()) templates.delete(matrix);
     this.#entries = next.#entries;
     this.#members = next.#members;
   }

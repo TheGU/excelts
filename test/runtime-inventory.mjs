@@ -118,7 +118,8 @@ function reportMembers(collect) {
       Object.keys(upstream).length +
       ' samples. Found ' +
       gaps +
-      ' unmatched names, counting each object separately.',
+      (gaps === 1 ? ' unmatched name' : ' unmatched names') +
+      ', counting each object separately.',
     '',
   );
 }
