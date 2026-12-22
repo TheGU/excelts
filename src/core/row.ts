@@ -185,7 +185,7 @@ export class Row extends Axis {
     return {
       cells: next,
       publish: () => {
-        this.#cells = next;
+        this.#cells = this.#cells.publishSplice(next);
       },
     };
   }
@@ -375,6 +375,15 @@ export class Row extends Axis {
       for (let col = 1; col <= last; col++) visit(this.getCell(col), col);
       return;
     }
+    // Replacing row.values detaches the map. Finish walking its original cells.
+    const cells = this.#cells;
+    for (const col of cells.positions(() => this.#followerSpans())) {
+      const cell = cells.get(col) ?? this.getCell(col);
+      if (cell.type !== ValueType.Null) visit(cell, col);
+    }
+  }
+
+  #followerSpans() {
     const spans = [];
     if (this.#merges?.size) {
       for (const range of this.#merges.keys()) {
@@ -384,12 +393,7 @@ export class Row extends Axis {
       }
       spans.sort((a, b) => a.start - b.start);
     }
-    // Replacing row.values detaches the map. Finish walking its original cells.
-    const cells = this.#cells;
-    for (const col of cells.positions(spans)) {
-      const cell = cells.get(col) ?? this.getCell(col);
-      if (cell.type !== ValueType.Null) visit(cell, col);
-    }
+    return spans;
   }
 
   /** @internal One-based snapshot before expanding rectangular merges. */

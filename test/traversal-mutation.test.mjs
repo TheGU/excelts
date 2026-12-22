@@ -114,3 +114,145 @@ test('replacing row values leaves the active walk on the original handles', () =
   assert.equal(row.findCell(3), undefined);
   assert.equal(row.getCell(2).value, 'next');
 });
+
+test('row and worksheet column splices change upcoming cells within the original width', () => {
+  for (const bySheet of [false, true]) {
+    for (const [remove, insert, expected] of [
+      [
+        0,
+        ['b'],
+        [
+          [1, 'a'],
+          [2, 'b'],
+          [4, 'c'],
+        ],
+      ],
+      [
+        1,
+        [],
+        [
+          [1, 'a'],
+          [2, 'c'],
+          [4, 'e'],
+        ],
+      ],
+      [
+        2,
+        ['new', 'd'],
+        [
+          [1, 'a'],
+          [2, 'new'],
+          [3, 'd'],
+          [5, 'e'],
+        ],
+      ],
+      [4, [], [[1, 'a']]],
+      [
+        0,
+        ['b', 'x', 'y', 'z', 'extra'],
+        [
+          [1, 'a'],
+          [2, 'b'],
+          [3, 'x'],
+          [4, 'y'],
+          [5, 'z'],
+        ],
+      ],
+    ]) {
+      const sheet = new Workbook().addWorksheet('Data');
+      const row = sheet.addRow(['a', , 'c', , 'e']);
+      const seen = [];
+      row.eachCell((cell, n) => {
+        assert.equal(row.findCell(n), cell);
+        seen.push([n, cell.value]);
+        if (n === 1) {
+          if (bySheet) sheet.spliceColumns(2, remove, ...insert.map((value) => [value]));
+          else row.splice(2, remove, ...insert);
+        }
+      });
+      assert.deepEqual(seen, expected);
+    }
+  }
+});
+
+test('nested cell walks refresh after splicing and keep their own bounds on failure', () => {
+  const row = new Workbook().addWorksheet().addRow(['a', , 'c', , 'e']);
+  const outer = [],
+    inner = [];
+  row.eachCell((cell, n) => {
+    outer.push(cell.value);
+    if (n === 1) {
+      row.splice(2, 0, 'b');
+      assert.throws(
+        () =>
+          row.eachCell((current, i) => {
+            inner.push(current.value);
+            if (i === 2) row.splice(3, 1, 'x');
+            if (i === 6) throw new Error('stop');
+          }),
+        /stop/,
+      );
+      row.getCell(5).value = 'y';
+    }
+  });
+  assert.deepEqual(outer, ['a', 'b', 'x', 'c', 'y']);
+  assert.deepEqual(inner, ['a', 'b', 'x', 'c', 'e']);
+});
+
+test('a rejected splice preserves pending cells and the original walk', () => {
+  const row = new Workbook().addWorksheet().addRow(['a', , 'c', , 'e']);
+  const seen = [];
+  row.eachCell((cell, n) => {
+    seen.push([n, cell.value]);
+    if (n === 1) {
+      row.getCell(2).value = 'b';
+      assert.throws(() => row.splice(2, 1, 'new', { unknown: 3 }), TypeError);
+    }
+  });
+  assert.deepEqual(seen, [
+    [1, 'a'],
+    [2, 'b'],
+    [3, 'c'],
+    [5, 'e'],
+  ]);
+});
+
+test('a spliced walk keeps its cells when a subsequent values assignment detaches them', () => {
+  const row = new Workbook().addWorksheet().addRow(['a', , 'c', , 'e']);
+  const seen = [];
+  row.eachCell((cell, n) => {
+    seen.push(cell.value);
+    if (n === 1) {
+      row.splice(2, 0, 'b');
+      row.values = ['replacement'];
+    }
+  });
+  assert.deepEqual(seen, ['a', 'b', 'c']);
+  assert.deepEqual(row.values.slice(1), ['replacement']);
+});
+
+test('splicing a lazy merged interval refreshes upcoming followers without expanding past the old end', () => {
+  for (const bySheet of [false, true]) {
+    const sheet = new Workbook().addWorksheet();
+    sheet.getCell('A1').value = 'start';
+    sheet.getCell('D1').value = 'title';
+    sheet.mergeCells('D1:F1');
+    const row = sheet.getRow(1);
+    const seen = [];
+    row.eachCell((cell, n) => {
+      seen.push([n, cell.value]);
+      if (n === 1) {
+        if (bySheet) sheet.spliceColumns(2, 2);
+        else row.splice(2, 2);
+      }
+    });
+    assert.deepEqual(seen, [
+      [1, 'start'],
+      [2, 'title'],
+      [3, 'title'],
+      [4, 'title'],
+    ]);
+    assert.equal(row.findCell(5), undefined);
+    assert.equal(row.findCell(6), undefined);
+  }
+});

@@ -1,25 +1,42 @@
+type Spans = readonly { start: number; end: number }[];
+
 // Public walks observe new positions inside the initial bounds. Keep a separate
 // queue for each nested walk, without maintaining an index between walks.
 export class GridMap<T> extends Map<number, T> {
-  #onAdd: ((key: number) => void) | undefined;
+  #onChange: ((key: number | 'splice') => void) | undefined;
 
   override set(key: number, value: T): this {
-    if (this.#onAdd && !this.has(key)) this.#onAdd(key);
+    if (this.#onChange && !this.has(key)) this.#onChange(key);
     return super.set(key, value);
+  }
+
+  // A splice edits the same collection in ExcelJS. Keep the original map
+  // only while a callback is walking it. A full values replacement still
+  // detaches the old map, leaving its unfinished walks alone.
+  publishSplice(next: GridMap<T>): GridMap<T> {
+    if (!this.#onChange) return next;
+    super.clear();
+    for (const [key, value] of next) super.set(key, value);
+    this.#onChange('splice');
+    return this;
   }
 
   // Spans are sorted disjoint intervals of lazy merge followers. An allocated
   // position inside a span is visited once, whether it was added before or
   // during a callback. Ordinary deleted positions are skipped.
-  *positions(spans: readonly { start: number; end: number }[], after = 0) {
-    const keys = [...this.keys()].sort((a, b) => a - b);
+  *positions(coverage: Spans | (() => Spans), after = 0) {
+    const sortedKeys = () => [...this.keys()].sort((a, b) => a - b);
+    let keys = sortedKeys();
+    let spans = typeof coverage === 'function' ? coverage() : coverage;
+    let spliced = false;
     const last = Math.max(keys.at(-1) ?? 0, spans.at(-1)?.end ?? 0);
     const pending: number[] = [];
     let dirty = false;
-    const outer = this.#onAdd;
-    this.#onAdd = (key) => {
+    const outer = this.#onChange;
+    this.#onChange = (key) => {
       outer?.(key);
-      if (key > after && key <= last) {
+      if (key === 'splice') spliced = true;
+      else if (key > after && key <= last) {
         pending.push(key);
         dirty = true;
       }
@@ -28,6 +45,16 @@ export class GridMap<T> extends Map<number, T> {
       let i = 0,
         j = 0;
       while (after < last) {
+        if (spliced) {
+          // Nested walks resume at their own cursor and keep their old limit.
+          keys = sortedKeys();
+          if (typeof coverage === 'function') spans = coverage();
+          i = 0;
+          j = 0;
+          pending.length = 0;
+          spliced = false;
+          dirty = false;
+        }
         if (dirty) {
           if (pending.length > 1) pending.sort((a, b) => b - a);
           dirty = false;
@@ -38,10 +65,11 @@ export class GridMap<T> extends Map<number, T> {
         const span = spans[j];
         const follower = span ? Math.max(span.start, after + 1) : Infinity;
         after = Math.min(keys[i] ?? Infinity, pending.at(-1) ?? Infinity, follower);
+        if (after > last) break;
         if (after === follower || this.has(after)) yield after;
       }
     } finally {
-      this.#onAdd = outer;
+      this.#onChange = outer;
     }
   }
 }

@@ -702,6 +702,16 @@ with TemporaryDirectory() as directory:
             resetSheet.getCell('A1').name='ResetValue';
             resetSheet.name=undefined;
             await windows.xlsx.writeFile(process.argv[7] + '.windows.xlsx');
+            const walkBook = new Workbook();
+            const liveWalk = walkBook.addWorksheet('SpliceWalk');
+            const callbackRow = liveWalk.addRow(['a', , 'c', , 'e']);
+            const visitedColumns = [];
+            callbackRow.eachCell((cell, n) => {
+              visitedColumns.push(n, cell.value);
+              if (n === 1) callbackRow.splice(2, 0, 'b');
+            });
+            liveWalk.addRow(visitedColumns);
+            await walkBook.xlsx.writeFile(process.argv[7] + '.walk.xlsx');
             const dxfBook = new Workbook();
             const dxfSheet = dxfBook.addWorksheet('Table styles');
             dxfSheet.addTable({
@@ -1353,6 +1363,12 @@ with TemporaryDirectory() as directory:
         assert item.font.sz == 17 and item.border.top.style == "double"
         assert item.fill.fgColor.rgb == "FF778899"
     components.close()
+    walk_book = load_workbook(str(csv_out) + ".walk.xlsx")
+    assert list(walk_book["SpliceWalk"].values) == [
+        ("a", "b", None, "c", None, "e"),
+        (1, "a", 2, "b", 4, "c"),
+    ]
+    walk_book.close()
     windows = load_workbook(str(csv_out) + ".windows.xlsx")
     assert [v.visibility for v in windows.views] == ["visible", "hidden", "veryHidden"]
     view = windows.views[0]

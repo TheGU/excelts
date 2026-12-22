@@ -139,3 +139,12 @@ topLeft.value = 'title';
 for (const address of ['C2', 'B3', 'C3']) adjacent.getCell(address).merge(topLeft);
 const linkedMaster: Excel.Cell = adjacent.getCell('C3').master;
 void linkedMaster;
+
+const walkSheet: Excel.Worksheet = workbook.addWorksheet('Walk');
+const walkRow: Excel.Row = walkSheet.addRow(['a', null, 'c', null, 'e']);
+walkRow.eachCell((cell: Excel.Cell, column: number) => {
+  if (column === 1) walkRow.splice(2, 0, cell.value);
+});
+walkRow.eachCell({ includeEmpty: true }, (cell, column) => {
+  if (column === 1) walkSheet.spliceColumns(2, 1, [cell.value]);
+});

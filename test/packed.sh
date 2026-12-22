@@ -741,6 +741,14 @@ assert.equal(copyGrid[2].shift(),undefined);
 assert.equal(copyGrid.shift(),undefined);
 assert.equal(copyGrid[1][1].address,'A1');
 assert.throws(()=>copyGrid.shift(),RangeError);
+const walkRow=new Workbook().addWorksheet('Walk').addRow(['a',,'c',,'e']);
+const visitedCells=[];
+walkRow.eachCell((cell,n)=>{
+  visitedCells.push([n,cell.value]);
+  if(n===1) walkRow.splice(2,0,'b');
+});
+assert.deepEqual(visitedCells,[[1,'a'],[2,'b'],[4,'c']]);
+assert.equal(walkRow.getCell(6).value,'e');
 const fillMatrix=book.definedNames.getMatrix('FillCheck');
 for (const [r,c] of [[2,2],[2,4],[3,3],[4,4]]) fillMatrix.getCellAt(sheet.name,r,c);
 const fillGrid=fillMatrix.sheets[sheet.name];

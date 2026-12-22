@@ -6,6 +6,13 @@
 <script type="module">
   const status = document.getElementById('result');
   try {
+    const walkSheet = new ExcelTS.Workbook().addWorksheet('Walk');
+    const visitedCells = [];
+    walkSheet.addRow(['a', , 'c', , 'e']).eachCell((cell, n) => {
+      visitedCells.push(n + cell.value);
+      if (n === 1) walkSheet.spliceColumns(2, 1);
+    });
+    if (visitedCells.join() !== '1a,2c,4e') throw new Error('Column splice during a cell walk');
     const book = new ExcelTS.Workbook();
     if (book.xlsx.workbook !== book || book.csv.workbook !== book || book.csv.worksheet !== null)
       throw new Error('Adapter owner');
