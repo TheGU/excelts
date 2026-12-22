@@ -123,3 +123,15 @@ pendingTotal.totalsRowResult = 0;
 table.commit();
 pendingTotal.totalsRowFunction = 'sum';
 table.commit();
+
+const titles = workbook.addWorksheet('Titles');
+const movedTable = titles.addTable({
+  name: 'Sales',
+  ref: 'A1',
+  columns: [{ name: 'Team' }],
+  rows: [['A']],
+});
+titles.insertRow(1, ['Report']);
+titles.spliceColumns(1, 0, []);
+const movedAddress: string = movedTable.ref;
+void movedAddress;

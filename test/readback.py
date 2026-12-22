@@ -822,6 +822,9 @@ with TemporaryDirectory() as directory:
             const archiveTable=incoming.getWorksheet('Archive').getTable('ArchiveList');
             archiveTable.addRow(['Ink',4]);
             archiveTable.commit();
+            const archiveSheet=incoming.getWorksheet('Archive');
+            archiveSheet.insertRow(1,['Supplies']);
+            archiveSheet.spliceColumns(1,0,['Title']);
             incoming.creator = 'ExcelTS';
             incoming.views = [{x:100,y:150,width:12000,height:8000,activeTab:0}];
             incoming.calcProperties.fullCalcOnLoad = false;
@@ -1558,8 +1561,11 @@ with TemporaryDirectory() as directory:
     assert rules[7].type == 'notContainsBlanks' and rules[7].formula == ['LEN(TRIM(B2))>0']
     assert rules[8].timePeriod == 'tomorrow' and rules[8].formula == ['B2>DATE(2024,1,1)']
     assert roundtrip.defined_names["ArchivedUnits"].attr_text == "SUM(ArchiveList[[#Data],[Units]])"
-    assert roundtrip["Archive"].tables["ArchiveList"].ref == "A1:B3"
-    assert roundtrip["Archive"]["A3"].value == "Ink"
+    assert roundtrip["Archive"].tables["ArchiveList"].ref == "B2:C4"
+    assert roundtrip["Archive"].tables["ArchiveList"].autoFilter.ref == "B2:C4"
+    assert roundtrip["Archive"]["B2"].value == "Name"
+    assert roundtrip["Archive"]["B4"].value == "Ink"
+    assert roundtrip["Archive"]["C4"].value == 4
     totals = roundtrip["Grid"].tables["Totals"]
     assert totals.ref == "E2:F5" and totals.autoFilter.ref == "E2:F4"
     assert totals.tableStyleInfo.showRowStripes and totals.tableStyleInfo.name == "TableStyleDark2"

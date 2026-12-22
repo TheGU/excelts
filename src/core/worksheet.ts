@@ -56,6 +56,12 @@ export interface RowIterationOptions {
 type RowVisitor = (row: Row, number: number) => void;
 type SheetImage = ImagePlacement | { readonly type: 'background'; readonly imageId: number };
 
+function shiftedRange(range: Range, axis: 'row' | 'column', delta: number) {
+  return axis === 'row'
+    ? new Range(range.top + delta, range.left, range.bottom + delta, range.right)
+    : new Range(range.top, range.left + delta, range.bottom, range.right + delta);
+}
+
 export class Worksheet {
   #committedThrough = 0;
   #activeFills = 0;
@@ -819,7 +825,7 @@ export class Worksheet {
     count: number,
     insert: readonly (CellValue | undefined)[],
   ): void {
-    const shift = this.#checkGridEdit('column', start, count, insert.length, row.number);
+    const { shift } = this.#checkGridEdit('column', start, count, insert.length, row.number);
     if (shift && this.findRow(row.number) !== row) throw new Error('Detached row');
     const pending = row.prepareSplice(start, count, insert, true);
     if (shift) {
@@ -838,14 +844,14 @@ export class Worksheet {
     pending.publish();
   }
 
-  // Validate grouped references and report whether merges need to shift.
+  // Stage intact table moves and check grouped references before editing cells.
   #checkGridEdit(
     axis: 'row' | 'column',
     start: number,
     remove: number,
     insert: number,
     onlyRow?: number,
-  ): boolean {
+  ) {
     if (this.#commitHandler && (this.#closed || this.#committedThrough))
       throw new Error('Cannot splice after row commit');
     // An equal-size replacement leaves every coordinate past its end in
@@ -856,8 +862,15 @@ export class Worksheet {
       (axis === 'column'
         ? range.right >= start && range.left <= end
         : range.bottom >= start && range.top <= end);
-    for (const table of this.getTables())
-      if (touched(table.range)) throw new Error('Edit the table before moving its range');
+    const tableMoves: (() => void)[] = [];
+    for (const table of this.getTables()) {
+      const range = table.range;
+      if (!touched(range)) continue;
+      const first = axis === 'row' ? range.top : range.left;
+      if (onlyRow !== undefined || start + remove > first)
+        throw new Error('Cannot splice through a table');
+      tableMoves.push(table.prepareShift(shiftedRange(range, axis, insert - remove)));
+    }
     let shift = false;
     for (const range of this.#merges.keys()) {
       if (!touched(range)) continue;
@@ -880,7 +893,7 @@ export class Worksheet {
         } else if ('formula' in value && value.ref && touched(Range.parse(value.ref)))
           throw new Error('Cannot move a grouped formula range');
       }
-    return shift;
+    return { shift, tableMoves };
   }
 
   insertRow(pos: number, value: RowInput, style = 'n'): Row {
@@ -951,10 +964,7 @@ export class Worksheet {
         staged.set(range, anchor);
         continue;
       }
-      const shifted =
-        axis === 'row'
-          ? new Range(range.top + delta, range.left, range.bottom + delta, range.right)
-          : new Range(range.top, range.left + delta, range.bottom, range.right + delta);
+      const shifted = shiftedRange(range, axis, delta);
       const next = moved(anchor);
       next.relocateMerge(anchor, next);
       staged.set(shifted, next);
@@ -984,7 +994,7 @@ export class Worksheet {
   ): Row[] {
     checkSplice('row', start, count, values.length);
     if (!count && !values.length) return [];
-    const shift = this.#checkGridEdit('row', start, count, values.length);
+    const { shift, tableMoves } = this.#checkGridEdit('row', start, count, values.length);
     const delta = values.length - count;
     const merges = shift ? new Map<Range, Cell>() : this.#merges;
     const styles = new StyleValidation();
@@ -1028,6 +1038,7 @@ export class Worksheet {
     for (const n of this.#rows.keys()) if (n >= start) this.#rows.delete(n);
     for (const row of added) this.#rows.set(row.number, row);
     for (const [n, row] of pending) this.#rows.set(n, row);
+    for (const move of tableMoves) move();
     this.#recountRows();
     return added;
   }
@@ -1039,7 +1050,7 @@ export class Worksheet {
   ): void {
     checkSplice('column', start, count, insert.length);
     if (!count && !insert.length) return;
-    const shift = this.#checkGridEdit('column', start, count, insert.length);
+    const { shift, tableMoves } = this.#checkGridEdit('column', start, count, insert.length);
     const delta = insert.length - count;
     const styles = new StyleValidation();
     const columns = this.#columns.slice(0, start - 1);
@@ -1097,6 +1108,7 @@ export class Worksheet {
     this.#keys.clear();
     for (const [key, n] of keys) this.#keys.set(key, n);
     for (const edit of pending.values()) edit.publish();
+    for (const move of tableMoves) move();
     for (const [n, row] of rows) {
       this.#rows.set(n, row);
       this.#lastRow = Math.max(n, this.#lastRow);

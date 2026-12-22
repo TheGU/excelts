@@ -285,6 +285,16 @@ function draft(options: TableProperties): TableModel {
     tableRef: options.ref,
   };
 }
+function geometry(range: Range, totalsRow: boolean) {
+  const { top: row, left: col } = range;
+  return {
+    ref: range.tl,
+    tl: { row, col, address: range.tl, $col$row: range.$t$l },
+    tableRef: range.range,
+    autoFilterRef: new Range(row, col, range.bottom - Number(totalsRow), range.right).range,
+  };
+}
+
 interface Layout {
   // Retain field identities separately from the validated column snapshots.
   fields: readonly TableColumnProperties[];
@@ -555,6 +565,23 @@ export class Table {
   get range(): Range {
     return this.#layout!.range;
   }
+  /** @internal Stage only the geometry. The worksheet moves the cells. */
+  prepareShift(range: Range): () => void {
+    const layout = this.#layout!;
+    const draft = this.#draft;
+    if (draft.ref !== layout.range.tl)
+      throw new Error('Commit the pending table move before splicing');
+    const next = geometry(range, layout.metadata.totalsRow);
+    for (const key of Object.keys(next))
+      if (!Object.getOwnPropertyDescriptor(draft, key)?.writable)
+        throw new Error('Cannot move a table with read-only coordinates');
+    const metadata = { ...layout.metadata, tableRef: next.tableRef };
+    return () => {
+      Object.assign(draft, next);
+      this.#layout = { ...layout, metadata, range };
+      if (this.#cached) this.#cached = range;
+    };
+  }
   /** @internal */
   detach(): void {
     this.#detached = true;
@@ -620,17 +647,7 @@ export class Table {
   }
   #normalize(layout: Layout): void {
     const { range, metadata } = layout;
-    const row = range.top,
-      col = range.left;
-    this.ref = range.tl;
-    this.#draft.tl = { row, col, address: range.tl, $col$row: '$' + columnLabel(col) + '$' + row };
-    this.#draft.tableRef = range.range;
-    this.#draft.autoFilterRef = new Range(
-      row,
-      col,
-      range.bottom - Number(metadata.totalsRow),
-      range.right,
-    ).range;
+    Object.assign(this.#draft, geometry(range, metadata.totalsRow));
     this.columns.forEach((column, index) => {
       const checked = metadata.columns[index]!;
       // Preserve the caller's editable style across validation and commits.
