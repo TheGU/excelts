@@ -117,7 +117,7 @@ track(
 );
 track(
   'Columns',
-  'compare-column-examples.mjs compare-splice-styles.mjs consumers/columns.mts',
+  'compare-column-examples.mjs compare-column-capture.mjs compare-splice-styles.mjs consumers/columns.mts',
   'Splices keep row gaps sparse and omit unused trailing definitions.',
 );
 track(
@@ -277,7 +277,7 @@ track(
 );
 track(
   'Streaming I/O|Streaming XLSX|Streaming XLSX Writer',
-  'compare-writer-examples.mjs compare-writer-startup.mjs compare-writer-archive.mjs compare-stream-styles.mjs compare-writer-collections.mjs compare-writer-fields.mjs compare-sheet-options.mjs compare-string-switching.mjs compare-zip64.mjs compare-zlib.mjs compare-zip-times.mjs consumers/writer.mts',
+  'compare-writer-examples.mjs compare-writer-startup.mjs compare-writer-archive.mjs compare-stream-styles.mjs compare-column-capture.mjs compare-writer-collections.mjs compare-writer-fields.mjs compare-sheet-options.mjs compare-string-switching.mjs compare-zip64.mjs compare-zlib.mjs compare-zip-times.mjs consumers/writer.mts',
   'Direct row-time output, large ZIP64 files and restricted zlib modes.',
 );
 track(

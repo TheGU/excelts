@@ -106,6 +106,8 @@ With `useStyles: true`, `writer.styles.addStyleModel(style)` registers a format 
 
 Inspect `writer.sharedStrings.count` for distinct labels and `writer.sharedStrings.totalRefs` for all registrations, including repeats. `writer.sharedStrings.add(value)` registers a label and returns its zero-based index. The live lists `writer.sharedStrings.values` and `writer.commentRefs` are read-only. The first committed note on a sheet registers its comments and drawing part names.
 
+Set streaming column widths, visibility, outline levels and styles before committing the first row, even a blank row. Later style edits can affect subsequent cells. A sheet with no rows omits column definitions.
+
 Calling `sheet.commit()` saves the filter, validation rules, worksheet protection, row breaks and background selection. Later edits to those settings do not change the file. Await `sheet.protect()` before committing a protected sheet.
 
 You can `await writer.promise` before adding sheets. This prepares the Office theme and root relationships. Await `writer.commit()` for delivery. With a `zip` option, `writer.zipOptions` exposes a read-only snapshot of supported settings. Streaming compression defaults to level 1.

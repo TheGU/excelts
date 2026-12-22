@@ -101,7 +101,7 @@ export function worksheetStart(
   sheet: Worksheet,
   context: ExportContext,
   fitToPage: boolean,
-  dimension = storedDimension(sheet),
+  staged?: { dimension: string; columnsXml: string },
 ): string {
   const xml = [declaration, `<worksheet xmlns="${spreadsheet}" xmlns:r="${officeRels}">`];
   const props = sheet.propertiesForExport;
@@ -116,27 +116,36 @@ export function worksheetStart(
     if (fitToPage) xml.push('<pageSetUpPr fitToPage="1"/>');
     xml.push('</sheetPr>');
   }
-  xml.push(`<dimension ref="${dimension}"/>`);
+  xml.push(`<dimension ref="${staged?.dimension ?? storedDimension(sheet)}"/>`);
   xml.push(sheetViewsXml(sheet.viewsForExport, props.showGridLines));
   const widthAttr = defaultColWidth === undefined ? '' : ` defaultColWidth="${defaultColWidth}"`;
   xml.push(
     `<sheetFormatPr defaultRowHeight="${props.defaultRowHeight}"${widthAttr} outlineLevelCol="${props.outlineLevelCol}" outlineLevelRow="${props.outlineLevelRow}" xmlns:x14ac="http://schemas.microsoft.com/office/spreadsheetml/2009/9/ac" x14ac:dyDescent="${props.dyDescent}"/>`,
   );
+  xml.push(staged?.columnsXml ?? columnsXml(sheet, context.styles, defaultColWidth), '<sheetData>');
+  return xml.join('');
+}
+
+// A streaming worksheet records column styles in the same registry as its rows.
+// Even an empty column list is final once the first row has been flushed.
+export function columnsXml(
+  sheet: Worksheet,
+  styles: Styles,
+  defaultColWidth: number | undefined,
+): string {
   const columns: string[] = [];
   for (const column of sheet.columns) {
     if (column.isDefault && defaultColWidth === undefined) continue;
     const number = column.number;
     const width = column.width ?? (defaultColWidth === undefined ? 9 : undefined);
-    const style = context.styles.indexOf(column.styleSnapshot, false);
+    const style = styles.indexOf(column.styleSnapshot, false);
     const attrs =
       axisAttrs(column) +
       (width === undefined ? '' : ` width="${width}" customWidth="1"`) +
       (style ? ` style="${style}"` : '');
     if (attrs) columns.push(`<col min="${number}" max="${number}"${attrs}/>`);
   }
-  if (columns.length) xml.push('<cols>', columns.join(''), '</cols>');
-  xml.push('<sheetData>');
-  return xml.join('');
+  return columns.length ? `<cols>${columns.join('')}</cols>` : '';
 }
 
 export function rowXml(

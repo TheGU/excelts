@@ -13,7 +13,7 @@ import { Range } from '../core/range.js';
 import { streamLabels } from '../xlsx/metadata.js';
 import { Styles } from '../xlsx/styles.js';
 import { SharedStrings } from '../xlsx/shared-strings.js';
-import { captureSheetSettings, rowXml } from '../xlsx/worksheet.js';
+import { captureSheetSettings, columnsXml, rowXml } from '../xlsx/worksheet.js';
 import { readOnlyView } from '../core/collection-view.js';
 import { officeTheme } from '../xlsx/office-theme.js';
 import { commentReference, startPackage, packageParts, type StagedRows } from '../xlsx/write.js';
@@ -51,6 +51,7 @@ class SheetRows implements StagedRows {
   readonly #progress: SheetProgress = { startedData: false, hasComments: false, committed: false };
   #closed = false;
   end = '';
+  columnsXml = '';
   readonly #initialFit: boolean;
   relationshipId?: string;
   #captured?: StagedRows['captured'];
@@ -91,6 +92,12 @@ class SheetRows implements StagedRows {
     this.context.strings = sheet.useSharedStrings ? this.strings : undefined;
     for (const row of sheet.allocatedRows()) {
       if (through && row.number > through.number) break;
+      if (!this.#progress.startedData)
+        this.columnsXml = columnsXml(
+          sheet,
+          this.context.styles,
+          sheet.propertiesForExport.defaultColWidth,
+        );
       for (const cell of row.allocatedCells()) {
         if (cell.used) this.#extent.expand(row.number, cell.col, row.number, cell.col);
         const noteSnapshot = cell.noteSnapshot;

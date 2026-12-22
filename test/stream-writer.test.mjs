@@ -1597,3 +1597,70 @@ test('streaming captures worksheet properties once at creation including nested 
   assert.equal(copy.properties.outlineProperties.summaryBelow, true);
   assert.equal(copy.properties.tabColor.argb, 'FFABCD00');
 });
+
+test('the first flushed row fixes column declarations while later rows inherit new styles', async () => {
+  const writer = Writer({ useStyles: true });
+  const first = writer.addWorksheet('First');
+  const other = writer.addWorksheet('Pending');
+  for (const sheet of [first, other]) {
+    const column = sheet.getColumn(1);
+    column.width = 12;
+    column.outlineLevel = 1;
+    column.numFmt = '0.00';
+    sheet.addRow([1]);
+  }
+  first.getRow(1).commit();
+  for (const sheet of [first, other]) {
+    const column = sheet.getColumn(1);
+    column.width = 24;
+    column.outlineLevel = 2;
+    column.hidden = true;
+    column.numFmt = '0.000';
+    sheet.addRow([2]);
+  }
+  await writer.commit();
+  const copy = await new Workbook().xlsx.load(writer.stream.read());
+  for (const sheet of copy.worksheets) {
+    const early = sheet.name === 'First';
+    const column = sheet.getColumn(1);
+    assert.equal(column.width, early ? 12 : 24);
+    assert.equal(column.outlineLevel, early ? 1 : 2);
+    assert.equal(column.hidden, !early);
+    assert.equal(column.numFmt, early ? '0.00' : '0.000');
+    assert.equal(sheet.getCell('A1').numFmt, column.numFmt);
+    assert.equal(sheet.getCell('A2').numFmt, '0.000');
+  }
+});
+
+test('blank commits freeze column XML, including missing columns and disabled styles', async () => {
+  const writer = Writer();
+  const blank = writer.addWorksheet('Blank');
+  const late = writer.addWorksheet('Late');
+  const empty = writer.addWorksheet('Empty');
+  blank.getColumn(1).width = 14;
+  blank.getColumn(1).numFmt = '0.000';
+  blank.getRow(1).commit();
+  late.getRow(1).commit();
+  blank.getColumn(1).width = 28;
+  late.getColumn(1).width = 28;
+  empty.getColumn(1).width = 28;
+  await writer.commit();
+  const files = unzipSync(writer.stream.read());
+  const first = strFromU8(files['xl/worksheets/sheet1.xml']);
+  assert.match(first, /<col [^>]*width="14"/);
+  assert.doesNotMatch(first, /<col [^>]*style=/);
+  for (const id of [2, 3])
+    assert.doesNotMatch(strFromU8(files['xl/worksheets/sheet' + id + '.xml']), /<cols>/);
+});
+
+test('a sheet with no flushed rows keeps its default width and omits unused column definitions', async () => {
+  const writer = Writer({ useStyles: true });
+  const sheet = writer.addWorksheet('Empty', { properties: { defaultColWidth: 16 } });
+  sheet.getColumn(2).width = 22;
+  sheet.getColumn(2).font = { bold: true };
+  sheet.commit();
+  await writer.commit();
+  const xml = strFromU8(unzipSync(writer.stream.read())['xl/worksheets/sheet1.xml']);
+  assert.match(xml, /defaultColWidth="16"/);
+  assert.doesNotMatch(xml, /<cols>/);
+});

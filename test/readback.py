@@ -123,10 +123,18 @@ with TemporaryDirectory() as directory:
             const numberId=streaming.styles.addStyleModel({numFmt:'0.00'});
             if(numberId!==1||streaming.styles.addDxfStyle({font:{italic:true}})!==0)throw new Error('Unexpected style IDs');
             streamed.addConditionalFormatting({ref:'B2:B3001',rules:[{type:'expression',formulae:['B2>100'],style:{font:{bold:true}}}]});
+            const countColumn=streamed.getColumn(2);
+            countColumn.width=12;
+            countColumn.numFmt='0.00';
+            countColumn.outlineLevel=1;
             streamed.addRow(['Name','Count']).commit();
+            countColumn.width=24;
+            countColumn.hidden=true;
+            countColumn.outlineLevel=2;
+            countColumn.numFmt='0.000';
             for(let i=2;i<=3000;i++){
               const row=streamed.addRow(['User '+i,i]);
-              row.getCell(2).numFmt='0.00';
+              if(i>2)row.getCell(2).numFmt='0.00';
               if(i===3)row.getCell(1).note='Row note';
               if(i===10)row.addPageBreak(1,2);
               row.commit();
@@ -1159,6 +1167,10 @@ with TemporaryDirectory() as directory:
     threshold, = streamed.active.conditional_formatting["B2:B3001"]
     assert threshold.priority == 1 and threshold.formula == ["B2>100"]
     assert threshold.dxfId == 1 and threshold.dxf.font.bold
+    count_column = streamed.active.column_dimensions["B"]
+    assert count_column.width == 12 and not count_column.hidden
+    assert count_column.outlineLevel == 1 and count_column.number_format == "0.00"
+    assert streamed.active["B2"].number_format == "0.000"
     assert streamed.active["B3000"].style_id == 1
     assert [cell.value for cell in streamed["Labels"][1]] == ["Region", "Region"]
     assert streamed["Labels"]["A2"].value == "unique"

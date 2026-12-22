@@ -128,6 +128,7 @@ export interface StagedRows {
   context: ExportContext;
   notes: NoteCell[];
   dimension: string;
+  columnsXml: string;
   end: string;
 }
 
@@ -268,7 +269,7 @@ export function renderPackage(
       'worksheets',
       `xl/worksheets/sheet${sheet.id}.xml`,
       rows
-        ? worksheetStart(sheet, context, rows.captured.fitToPage, rows.dimension)
+        ? worksheetStart(sheet, context, rows.captured.fitToPage, rows)
         : worksheetXml(sheet, context),
     );
     if (rows) rows.end = worksheetEnd(sheet, context, rows.captured);
