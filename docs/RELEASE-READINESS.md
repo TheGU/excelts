@@ -21,6 +21,8 @@ The [live method inventory](API-GAPS.md#declared-methods-on-live-instances) chec
 
 The [additional return checks](API-GAPS.md#additional-return-assignments) found 13 assignment differences among 102 accepted calls. Five permit a missing result. Six more probes failed on the same optional column arguments already counted above. [Paired runtime checks](COMPATIBILITY.md#typescript-migration-fixtures) cover lookups, table and image lists, matrix addresses, and the differences between the declared and actual streaming reader.
 
+The [declared argument checks](API-GAPS.md#declared-argument-lists) found 26 failures in 228 calls, including eight calls typed with a base Node stream and thirteen involving named cells and matrices. These counts overlap other checks. The [migration guidance](COMPATIBILITY.md#typescript-migration-fixtures) covers narrower stream types, qualified addresses and callbacks.
+
 The [rest parameter checks](API-GAPS.md#rest-parameter-calls) cover all three public splice methods. All 15 typed calls passed. ExcelTS rejected the three spreads of unknown values allowed by ExcelJS. Validate untyped input before passing it to these methods.
 
 The [callback probes](API-GAPS.md#explicit-callback-assignments) found four differences in twelve typed calls. ExcelJS declares a numeric index for `Worksheet.eachColumnKey` and a `Cell` for callbacks on `CellMatrix.forEach`, `CellMatrix.map` and `DefinedNames.forEach`. Both runtimes pass string keys and address records. The paired checks now cover key order and changes made during iteration. More callback and overload coverage is still needed.

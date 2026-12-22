@@ -192,6 +192,75 @@ function returnAssignments(ts, checker, properties, input, cases, scalar) {
   return { calls, assignments, excluded };
 }
 
+// Compile the argument types a consumer could forward unchanged from each
+// overload. Keep these separate from probes of individual scalar alternatives.
+function declaredCalls(ts, checker, properties, input, declared) {
+  const calls = new Map();
+  const coverage = new Map(
+    [...owners].map((owner) => [owner, { owner, signatures: 0, tested: 0, calls: 0, failures: 0 }]),
+  );
+  const excluded = [];
+  const ranges = new Set([
+    'Range.decode',
+    'Worksheet.mergeCells',
+    'Worksheet.mergeCellsWithoutStyle',
+    'Worksheet.unMergeCells',
+  ]);
+  const moduleName = input.replaceAll('\\', '/').replace(/\.d\.ts$/, '');
+  const qualifier = 'import(' + JSON.stringify(moduleName) + ').';
+  let dynamic = 0;
+  for (const [member, type] of properties) {
+    const dot = member.lastIndexOf('.');
+    const owner = member.slice(0, dot),
+      method = member.slice(dot + 1);
+    if (!owners.has(owner) || !declared.has(member)) continue;
+    const row = coverage.get(owner);
+    const signatures = checker.getNonNullableType(type).getCallSignatures();
+    if (ranges.has(member))
+      assert.equal(signatures.length, 10, 'Review range overloads for ' + member);
+    for (const sig of signatures) {
+      row.signatures++;
+      if (sig.typeParameters || sig.parameters.some((p) => p.valueDeclaration?.dotDotDotToken)) {
+        excluded.push({ member, reason: sig.typeParameters ? 'generic' : 'rest' });
+        continue;
+      }
+      const full = sig.parameters.map((p) =>
+        checker
+          .typeToString(
+            checker.getTypeOfSymbolAtLocation(p, p.valueDeclaration),
+            undefined,
+            ts.TypeFormatFlags.UseFullyQualifiedType | ts.TypeFormatFlags.NoTruncation,
+          )
+          .replaceAll(qualifier, 'API.'),
+      );
+      row.tested++;
+      for (let n = sig.minArgumentCount; n <= full.length; n++) {
+        const args = full.slice(0, n);
+        const label = member + '(' + args.join(', ') + ')';
+        if (calls.has(label)) continue;
+        if (args.some((arg) => /\bany\b/.test(arg))) dynamic++;
+        calls.set(label, { owner, method, args });
+        row.calls++;
+      }
+    }
+  }
+  for (const member of ranges) {
+    const forms = [...calls.keys()].filter((label) => label.startsWith(member + '('));
+    assert.equal(
+      forms.length,
+      12,
+      'Expected ten overloads with two optional sheet names for ' + member,
+    );
+    assert.ok(calls.has(member + '(API.Range)'));
+    assert.ok(calls.has(member + '([number, number, number, number, string])'));
+  }
+  assert.equal(
+    calls.size,
+    [...coverage.values()].reduce((n, row) => n + row.calls, 0),
+  );
+  return { calls, coverage, excluded, dynamic };
+}
+
 // The upstream rest parameters use any. Probe concrete tuples and
 // variable-length spreads separately, preserving each package's CellValue.
 function restCalls(ts, file) {
@@ -332,10 +401,12 @@ export function primitiveCalls(ts, program, properties, input, output, declared)
   assert.ok(cases.has('stream.xlsx.WorkbookWriter.getWorksheet(number)'));
   assert.ok(cases.has('Table.getColumn(number)'));
   assert.ok(reads.has('Worksheet.rowCount → number'));
+  const fixed = declaredCalls(ts, checker, properties, input, declared);
   const callbacks = callbackCalls();
   const rest = restCalls(ts, program.getSourceFile(input));
   const extra = returnAssignments(ts, checker, properties, input, cases, returns);
   const all = new Map([
+    ...[...fixed.calls].map(([label, sample]) => ['signature ' + label, sample]),
     ...extra.calls,
     ...extra.assignments,
     ...callbacks,
@@ -426,7 +497,21 @@ export function primitiveCalls(ts, program, properties, input, output, declared)
     [...cases.keys()].filter((key) => diagnostics.has(key)),
   );
   const failures = [...diagnostics.keys()];
+  const signatureGaps = [];
+  for (const [label, { owner }] of fixed.calls) {
+    const code = diagnostics.get('signature ' + label);
+    if (!code) continue;
+    fixed.coverage.get(owner).failures++;
+    signatureGaps.push({ label, code });
+  }
+
   return {
+    signatures: {
+      rows: [...fixed.coverage.values()],
+      excluded: fixed.excluded,
+      dynamic: fixed.dynamic,
+      gaps: signatureGaps,
+    },
     readVariants,
     additionalResults,
     restCount: rest.size,

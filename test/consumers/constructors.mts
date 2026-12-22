@@ -1,5 +1,5 @@
 import * as Excel from 'exceljs';
-import { PassThrough, Readable } from 'node:stream';
+import { PassThrough, Readable, type Writable } from 'node:stream';
 
 const workbook: Excel.Workbook = new Excel.Workbook();
 const emptyAnchor: Excel.Anchor = new Excel.Anchor();
@@ -46,3 +46,20 @@ const selective: Excel.Workbook = await new Excel.Workbook().xlsx.load(outputByt
   ignoreNodes: ['dataValidations'],
 });
 void [fileWrite, streamWrite, fromFile, fromStream, fromBuffer, selective];
+
+// The base Node Stream type leaves the direction unspecified.
+function forwardStreams(
+  book: Excel.Workbook,
+  source: Readable,
+  destination: Writable,
+  xlsxRead?: Partial<Excel.XlsxReadOptions>,
+  xlsxWrite?: Partial<Excel.XlsxWriteOptions>,
+  csvRead?: Partial<Excel.CsvReadOptions>,
+  csvWrite?: Partial<Excel.CsvWriteOptions>,
+) {
+  void book.xlsx.read(source, xlsxRead);
+  void book.csv.read(source, csvRead);
+  void book.xlsx.write(destination, xlsxWrite);
+  void book.csv.write(destination, csvWrite);
+}
+void forwardStreams;

@@ -37,6 +37,36 @@ void [
   unmergedFont,
 ];
 
+function rangeOverloadCoverage(
+  sheet: Excel.Worksheet,
+  range: Excel.Range,
+  location: Excel.Location,
+  mergeMethod: 'mergeCells' | 'mergeCellsWithoutStyle' | 'unMergeCells',
+): void {
+  range.decode();
+  range.decode(range);
+  range.decode('A1:B2');
+  range.decode(location);
+  range.decode(1, 1, 2, 2, 'Cells');
+  range.decode('A1', 'B2', 'Cells');
+  range.decode(['A1', 'B2']);
+  range.decode(['A1', 'B2', 'Cells']);
+  range.decode([1, 1, 2, 2]);
+  range.decode([1, 1, 2, 2, 'Cells']);
+
+  sheet[mergeMethod]();
+  sheet[mergeMethod](range);
+  sheet[mergeMethod]('A1:B2');
+  sheet[mergeMethod](location);
+  sheet[mergeMethod](1, 1, 2, 2, 'Cells');
+  sheet[mergeMethod]('A1', 'B2', 'Cells');
+  sheet[mergeMethod](['A1', 'B2']);
+  sheet[mergeMethod](['A1', 'B2', 'Cells']);
+  sheet[mergeMethod]([1, 1, 2, 2]);
+  sheet[mergeMethod]([1, 1, 2, 2, 'Cells']);
+}
+void rangeOverloadCoverage;
+
 const mergedByCells: Excel.Worksheet = workbook.addWorksheet('Merged by cells');
 mergedByCells.mergeCells('K10', 'M12');
 const mergedByIndexes: Excel.Worksheet = workbook.addWorksheet('Merged by indexes');

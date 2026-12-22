@@ -313,6 +313,12 @@ for (const [name, members] of upstream) {
   }
 }
 const probes = primitiveCalls(ts, program, reference.properties, input, output, reference.declared);
+const signatures = probes.signatures;
+const totals = { owner: 'Total', signatures: 0, tested: 0, calls: 0, failures: 0 };
+for (const row of signatures.rows)
+  for (const field of ['signatures', 'tested', 'calls', 'failures']) totals[field] += row[field];
+assert.equal(totals.signatures, totals.tested + signatures.excluded.length);
+assert.equal(totals.failures, signatures.gaps.length);
 const coveredReads = Object.entries(scalarReads).flatMap(([owner, keys]) =>
   keys.map((key) => owner + '.' + key),
 );
@@ -490,6 +496,27 @@ const lines = [
   '',
   ...probes.failed.map((label) => '- \`' + label + '\`'),
   ...(probes.failed.length ? [''] : []),
+  '## Declared argument lists',
+  '',
+  `The [forwarding probes](../test/primitive-calls.mjs) found ${totals.signatures} call signatures declared in the ExcelJS entry on the same ${signatures.rows.length} owners, including inherited members and individual overloads. They compiled ${totals.calls} distinct calls against ExcelJS, of which ExcelTS rejected ${totals.failures}. Each call forwards the full declared parameter types and omits optional trailing arguments one at a time. Named library types resolve separately for each library. These calls overlap other probes. They do not check the return type or guarantee that a value built with one library works with the other.`,
+  '',
+  `Of these calls, ${signatures.dynamic} contain an explicit any in the generated arguments. They give limited evidence about the accepted inputs. Each of Range.decode, Worksheet.mergeCells, Worksheet.mergeCellsWithoutStyle and Worksheet.unMergeCells contributes ten overloads and twelve calls. See the [range fixture](../test/consumers/cells.mts) and [runtime comparison](../test/compare-merge-corners.mjs).`,
+  '',
+  '| Owner | Signatures | Tested | Calls | Rejected |',
+  '| --- | ---: | ---: | ---: | ---: |',
+  ...[...signatures.rows, totals].map(
+    (row) =>
+      '| ' + [row.owner, row.signatures, row.tested, row.calls, row.failures].join(' | ') + ' |',
+  ),
+  '',
+  'Generic and rest signatures are excluded from this count of tested signatures. Separate probes cover the rest parameters and a callback for CellMatrix.map.',
+  '',
+  ...signatures.excluded.map(({ member, reason }) => '- ' + label(member) + ' · ' + reason),
+  '',
+  'The following calls failed against ExcelTS. The Node stream parameter in the declaration is printed as the module import by TypeScript.',
+  '',
+  ...signatures.gaps.map(({ label: call, code }) => '- ' + label(call) + ' (TS' + code + ')'),
+  '',
   '## Rest parameter calls',
   '',
   `The upstream declaration contains three rest parameters. Compiled ${probes.restCount} calls assigning the result to void across Row.splice, Worksheet.spliceRows and Worksheet.spliceColumns. ExcelTS rejected ${probes.restGaps.length}. Each method is tested with no insertion, a typed insertion, a mixed tuple, a CellValue spread, a spread with undefined entries and a spread of unknown values.`,
