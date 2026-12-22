@@ -786,8 +786,34 @@ export class Worksheet {
     return this.#rows.get(row) ?? this.#createRow(row);
   }
 
-  /** @internal Validate grouped references and report whether merges need to shift. */
-  checkGridEdit(
+  /** @internal Only the worksheet can publish a changed merge registry. */
+  spliceRowCells(
+    row: Row,
+    start: number,
+    count: number,
+    insert: readonly (CellValue | undefined)[],
+  ): void {
+    const shift = this.#checkGridEdit('column', start, count, insert.length, row.number);
+    if (shift && this.findRow(row.number) !== row) throw new Error('Detached row');
+    const pending = row.prepareSplice(start, count, insert, true);
+    if (shift) {
+      const delta = insert.length - count;
+      const merges = new Map<Range, Cell>();
+      this.#shiftMerges(
+        'column',
+        start + count,
+        delta,
+        merges,
+        (cell) => pending.cells.get(cell.col + delta)!,
+        row.number,
+      );
+      this.#publishMerges(merges);
+    }
+    pending.publish();
+  }
+
+  // Validate grouped references and report whether merges need to shift.
+  #checkGridEdit(
     axis: 'row' | 'column',
     start: number,
     remove: number,
@@ -809,10 +835,9 @@ export class Worksheet {
     let shift = false;
     for (const range of this.#merges.keys()) {
       if (!touched(range)) continue;
-      // Only a whole-axis splice ending before the master can move the
-      // complete rectangle. A row-local edit could split its followers.
+      // A row-local edit can move a rectangle only if it fits on that row.
       const first = axis === 'row' ? range.top : range.left;
-      if (onlyRow !== undefined || start + remove > first)
+      if ((onlyRow !== undefined && range.top !== range.bottom) || start + remove > first)
         throw new Error('Unmerge cells before moving a merged range');
       shift = true;
     }
@@ -890,9 +915,13 @@ export class Worksheet {
     delta: number,
     staged: Map<Range, Cell>,
     moved: (source: Cell) => Cell,
+    onlyRow?: number,
   ) {
     for (const [range, anchor] of this.#merges) {
-      if ((axis === 'row' ? range.top : range.left) < start) {
+      if (
+        (onlyRow !== undefined && range.top !== onlyRow) ||
+        (axis === 'row' ? range.top : range.left) < start
+      ) {
         staged.set(range, anchor);
         continue;
       }
@@ -906,6 +935,7 @@ export class Worksheet {
     }
     // Unallocated followers resolve against the new rectangle on demand.
     for (const row of this.#rows.values()) {
+      if (onlyRow !== undefined && row.number !== onlyRow) continue;
       if (axis === 'row' && row.number < start) continue;
       for (const cell of row.allocatedCells()) {
         if (axis === 'column' && cell.col < start) continue;
@@ -928,7 +958,7 @@ export class Worksheet {
   ): Row[] {
     checkSplice('row', start, count, values.length);
     if (!count && !values.length) return [];
-    const shift = this.checkGridEdit('row', start, count, values.length);
+    const shift = this.#checkGridEdit('row', start, count, values.length);
     const delta = values.length - count;
     const merges = shift ? new Map<Range, Cell>() : this.#merges;
     const styles = new StyleValidation();
@@ -983,7 +1013,7 @@ export class Worksheet {
   ): void {
     checkSplice('column', start, count, insert.length);
     if (!count && !insert.length) return;
-    const shift = this.checkGridEdit('column', start, count, insert.length);
+    const shift = this.#checkGridEdit('column', start, count, insert.length);
     const delta = insert.length - count;
     const styles = new StyleValidation();
     const columns = this.#columns.slice(0, start - 1);

@@ -501,6 +501,14 @@ with TemporaryDirectory() as directory:
             net.spliceRows(1,3,['first']);
             net.spliceRows(1,1,['new'],['second']);
             net.getCell('D4').value = 'Revised';
+            const horizontal = mergeBook.addWorksheet('Horizontal');
+            horizontal.getCell('D3').value = 'Title';
+            horizontal.getCell('D3').font = {bold:true};
+            horizontal.getCell('D3').note = 'note';
+            horizontal.mergeCells('D3:F3');
+            horizontal.getCell('G3').value = 'last';
+            horizontal.getCell('D4').value = 'other';
+            horizontal.getRow(3).splice(1,1);
             const sideways = mergeBook.addWorksheet('Sideways');
             sideways.getCell('C4').value = 'Title';
             sideways.getCell('C4').font = {italic:true};
@@ -1057,6 +1065,11 @@ with TemporaryDirectory() as directory:
     assert str(shifted.merged_cells) == 'B4:C5'
     assert shifted['B4'].value == 'edited' and shifted['B4'].font.bold
     assert (shifted['B2'].value, shifted['B3'].value) == ('first', 'second')
+    horizontal = copies['Horizontal']
+    assert str(horizontal.merged_cells) == 'C3:E3'
+    assert horizontal['C3'].value == 'Title' and horizontal['C3'].font.bold
+    assert horizontal['C3'].comment.text == 'note'
+    assert horizontal['F3'].value == 'last' and horizontal['D4'].value == 'other'
     sideways = copies['Sideways']
     assert str(sideways.merged_cells) == 'D4:F5'
     assert sideways['D4'].value == 'Revised' and sideways['D4'].font.italic

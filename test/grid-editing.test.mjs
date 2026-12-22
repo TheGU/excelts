@@ -722,3 +722,91 @@ test('row height fallback respects sparse gaps, explicit style sources and dupli
   sheet.spliceRows(last, 2, ['past end']);
   assert.equal(sheet.getRow(last).height, undefined);
 });
+
+test('a row splice moves intact horizontal merges only on the selected row', async () => {
+  for (const [remove, insert] of [
+    [1, 0],
+    [0, 1],
+    [1, 2],
+    [2, 1],
+  ]) {
+    const book = new Workbook();
+    const sheet = book.addWorksheet('Data');
+    sheet.getColumn(4).key = 'fixed';
+    sheet.getCell('D1').value = 'Other';
+    sheet.mergeCells('D1:F2');
+    const unrelated = sheet.getCell('F2');
+    const row = sheet.getRow(3);
+    const title = row.getCell(4);
+    title.value = 'Title';
+    title.font = { bold: true };
+    title.note = 'keep';
+    title.name = 'Coordinate';
+    sheet.mergeCells('D3:F3');
+    const shared = row.getCell(5).style;
+    row.getCell(7).value = 'last';
+    sheet.mergeCellsWithoutStyle('I3:J3');
+    row.getCell(9).value = 'secondary';
+    row.getCell(10).font = { italic: true };
+    row.splice(2, remove, ...Array(insert).fill('new'));
+    const first = 4 + insert - remove;
+    assert.equal(sheet.getRow(3), row);
+    assert.equal(sheet.getCell('F2'), unrelated);
+    assert.equal(sheet.getColumn('fixed').number, 4);
+    assert.equal(row.getCell(first + 1).style, shared);
+    assert.equal(row.getCell(first + 6).font.italic, true);
+    const copy = (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
+    for (const grid of [sheet, copy]) {
+      assert.equal(grid.getCell('F2').master.address, 'D1');
+      assert.equal(grid.getCell('F2').value, 'Other');
+      assert.deepEqual(grid.getCell('D3').names, ['Coordinate']);
+      const master = grid.getCell(3, first);
+      assert.equal(master.value, 'Title');
+      assert.equal(master.note, 'keep');
+      assert.equal(master.font.bold, true);
+      assert.equal(grid.getCell(3, first + 2).master, master);
+      assert.equal(grid.getCell(3, first + 3).value, 'last');
+      assert.equal(grid.getCell(3, first + 6).value, 'secondary');
+      assert.equal(grid.getCell(3, first + 6).master, grid.getCell(3, first + 5));
+    }
+    row.getCell(first + 2).value = 'edited';
+    assert.equal(row.getCell(first).value, 'edited');
+    assert.equal(title.value, 'Title');
+    sheet.unMergeCells(row.getCell(first).address);
+    assert.equal(row.getCell(first + 2).value, null);
+  }
+});
+
+test('row splice validates the full sparse rectangle and preserves handles on failure', () => {
+  const sheet = new Workbook().addWorksheet();
+  sheet.getCell('D4').value = 'wide';
+  sheet.mergeCells('D4:XFD4');
+  const row = sheet.getRow(4);
+  const title = row.getCell(4);
+  assert.throws(() => row.splice(1, 0, 'new'), RangeError);
+  assert.throws(() => row.splice(2, 2, NaN), TypeError);
+  assert.throws(() => row.splice(2, 3), /merge/i);
+  assert.equal(row.getCell(4), title);
+  assert.equal(row.findCell(16384), undefined);
+  row.splice(1, 1);
+  assert.equal(row.findCell(4), undefined);
+  assert.equal(row.getCell(4).master.address, 'C4');
+  assert.equal(row.getCell(16383).value, 'wide');
+  assert.equal(row.getCell(16384).isMerged, false);
+  row.splice(1, 0, 'restored');
+  assert.equal(row.getCell(16384).master.address, 'D4');
+});
+
+test('row splice refuses to separate a multi-row merge or update one through a detached row', () => {
+  const sheet = new Workbook().addWorksheet();
+  const detached = sheet.addRow(['old']);
+  sheet.spliceRows(1, 1, ['new']);
+  sheet.getCell('D1').value = 'Title';
+  sheet.mergeCells('D1:E1');
+  assert.throws(() => detached.splice(1, 1), /detach/i);
+  sheet.mergeCells('G1:H2');
+  for (const row of [1, 2]) assert.throws(() => sheet.getRow(row).splice(2, 0, 'split'), /merge/i);
+  assert.equal(sheet.getCell('E1').master.address, 'D1');
+  assert.equal(sheet.getCell('H2').master.address, 'G1');
+  assert.equal(sheet.getCell('E1').value, 'Title');
+});

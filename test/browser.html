@@ -422,6 +422,14 @@
       insertSheet.getCell('D4').value !== 'Title'
     )
       throw new Error('Merge after column insertion');
+    insertSheet.getCell('D6').value = 'Line';
+    insertSheet.mergeCells('D6:F6');
+    insertSheet.getRow(6).splice(1, 0, 'new');
+    if (
+      insertSheet.getCell('G6').master.address !== 'E6' ||
+      insertSheet.getCell('G6').value !== 'Line'
+    )
+      throw new Error('Horizontal merge after row splice');
     const clearColumn = insertSheet.getColumn(7);
     clearColumn.values = ['remove', 'keep', 'old'];
     clearColumn.values = [undefined, , 'new'];

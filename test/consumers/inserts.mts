@@ -43,6 +43,13 @@ const insertedRowsOriginal: Excel.Row[] = worksheet.insertRows(1, rowValues, 'o'
 const insertedRowsOriginalIncluded: Excel.Row[] = worksheet.insertRows(1, rowValues, 'o+');
 const insertedRowsNone: Excel.Row[] = worksheet.insertRows(1, rowValues, 'n');
 
+const horizontal = workbook.addWorksheet('Horizontal');
+horizontal.getCell('D3').value = 'Title';
+horizontal.mergeCells('D3:F3');
+horizontal.getRow(3).splice(1, 1);
+const horizontalTitle: Excel.Cell = horizontal.getCell('E3').master;
+void horizontalTitle;
+
 const cutRows: void = worksheet.spliceRows(4, 3);
 const replacedRows: void = worksheet.spliceRows(
   3,

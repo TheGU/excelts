@@ -1787,3 +1787,21 @@ test('a callback fill cannot flush provisional results and permits commit after 
   const copy = (await new Workbook().xlsx.load(writer.stream.read())).getWorksheet();
   assert.equal(copy.getCell('B3').result, 3);
 });
+
+test('a streaming row splice shifts its merged title before the first commit', async () => {
+  const writer = Writer({ useStyles: true });
+  const sheet = writer.addWorksheet('Titles');
+  sheet.getCell('D3').value = 'Heading';
+  sheet.getCell('D3').font = { bold: true };
+  sheet.mergeCells('D3:F3');
+  sheet.getCell('G3').value = 'last';
+  sheet.getRow(3).splice(1, 1);
+  sheet.getRow(1).commit();
+  assert.throws(() => sheet.getRow(3).splice(1, 1), /commit/);
+  await writer.commit();
+  const copy = (await new Workbook().xlsx.load(writer.stream.read())).getWorksheet();
+  assert.equal(copy.getCell('E3').master.address, 'C3');
+  assert.equal(copy.getCell('C3').font.bold, true);
+  assert.equal(copy.getCell('E3').value, 'Heading');
+  assert.equal(copy.getCell('F3').value, 'last');
+});
