@@ -296,6 +296,8 @@ The [ZIP clock comparison](../test/compare-zip-times.mjs) freezes four instants 
 
 ## Node streaming reader
 
+The [reader field comparison](../test/compare-reader-fields.mjs) checks the original input stream, worksheet byte iterator and ordered workbook relationship records in four transfers. ExcelJS 4.4.0 omits WorksheetReader from its Node exports. The comparison obtains its constructor from a yielded sheet. ExcelTS also exports it directly and supports both `entry` and `iterator` input names.
+
 The [three reader examples](../test/compare-reader-examples.mjs) exercise both writers and both readers with files and split streams across 24 transfers. Both readers yield one row per iteration. The default caches shared strings, ignores styles and omits entry and hyperlink events. Registering listeners immediately after calling read works for the tested inputs. Register them first to avoid missing events.
 
 ExcelJS 4.4.0 emits raw string records through parse, so the documented switch and shared-strings listener miss those records. ExcelTS supports both forms and keeps the raw enumerable fields. [Independent XlsxWriter input](../test/reader-input.py) checks repeated and rich strings, row indices, hyperlinks and completion. Listener failure stops reading and releases the input.

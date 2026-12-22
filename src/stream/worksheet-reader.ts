@@ -28,6 +28,11 @@ export interface WorksheetReaderOptions {
   entry: AsyncIterable<Uint8Array>;
   options: WorkbookStreamReaderOptions;
 }
+// ExcelJS declares entry but its runtime constructor receives iterator.
+type IteratorOptions = Pick<WorksheetReaderOptions, 'workbook' | 'id'> & {
+  iterator: AsyncIterable<Uint8Array>;
+  options?: WorkbookStreamReaderOptions;
+};
 type SheetLink = { ref: string; rId?: string; location?: string };
 type Event = { eventType: 'row'; value: Row } | { eventType: 'hyperlink'; value: SheetLink };
 type SheetEvents = { row: Row; hyperlink: SheetLink; finished: void; error: unknown };
@@ -54,15 +59,23 @@ export class WorksheetReader extends Worksheet {
   #started = false;
   #expired = false;
   constructor(options: WorksheetReaderOptions);
+  constructor(options: IteratorOptions);
   /** @internal */
   constructor(options: WorksheetReaderOptions, context: Context);
-  constructor({ workbook, id, entry, options }: WorksheetReaderOptions, context?: Context) {
+  constructor(input: WorksheetReaderOptions | IteratorOptions, context?: Context) {
+    const { workbook, id, options = {} } = input;
+    const entry = 'iterator' in input ? input.iterator : input.entry;
+    if (typeof entry?.[Symbol.asyncIterator] !== 'function')
+      throw new TypeError('Expected an async iterable of worksheet bytes');
     super(workbook, id, context?.name ?? 'Sheet' + id);
     initializeEvents(this);
     this.state = context?.state ?? 'visible';
     this.#options = options;
     this.#source = entry;
     this.#context = context;
+  }
+  get iterator() {
+    return this.#source;
   }
   get options() {
     return this.#options;

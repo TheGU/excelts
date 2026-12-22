@@ -9,6 +9,7 @@ export async function stageInput(
   input: string | AsyncIterable<Uint8Array>,
   budget: Pick<Budget, 'checkpoint' | 'next' | 'check'>,
   base = tmpdir(),
+  onSource?: (source: AsyncIterable<Uint8Array>) => void,
 ): Promise<{
   size: number;
   readUint8Array(offset: number, length: number): Promise<Uint8Array>;
@@ -35,6 +36,7 @@ export async function stageInput(
       typeof input === 'string' ? createReadStream(input) : input;
     const iterator = source[Symbol.asyncIterator]();
     try {
+      onSource?.(source);
       while (true) {
         budget.checkpoint();
         const step = await budget.next(iterator);

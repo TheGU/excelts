@@ -27,12 +27,17 @@ with TemporaryDirectory() as directory:
         const done = reader.read();
         reader.on('shared-strings', value => callbacks.push(value));
         reader.on('worksheet', sheet => {
+          assert.equal(reader.stream.path,file);
+          assert.equal(typeof sheet.iterator[Symbol.asyncIterator],'function');
           sheet.on('row', row => rows.push([sheet.name, row.number, ...row.values.slice(1).map(v => v.sharedString)]));
           sheet.on('hyperlink', link => refs.push(link.ref));
         });
         reader.on('end', () => order.push('end'));
         reader.on('finished', () => order.push('finished'));
         await done;
+        assert.equal(reader.stream.readableEnded,true);
+        const targets=reader.workbookRels.filter(rel=>rel.Type.endsWith('/worksheet')).map(rel=>rel.Target);
+        assert.deepEqual(targets,['worksheets/sheet1.xml','worksheets/sheet2.xml']);
         assert.deepEqual(rows, [['Rows',1,0,0,1],['Rows',4,2],['Other',1,0]]);
         assert.deepEqual(refs, ['A4']);
         assert.deepEqual(order, ['end','finished']);

@@ -102,6 +102,14 @@ export class WorkbookReader extends Workbook {
   readonly options: ReturnType<typeof settings>;
   sharedStrings: SharedString[] | undefined;
   #active = false;
+  #stream: AsyncIterable<Uint8Array> | undefined;
+  #workbookRels: Awaited<ReturnType<typeof readPackage>>['workbookRels'] | undefined;
+  get stream() {
+    return this.#stream;
+  }
+  get workbookRels() {
+    return this.#workbookRels;
+  }
   constructor(
     readonly input: Input,
     options: WorkbookStreamReaderOptions = {},
@@ -120,13 +128,18 @@ export class WorkbookReader extends Workbook {
     const budget = new Budget(config);
     this.#active = true;
     this.sharedStrings = undefined;
+    this.#workbookRels = undefined;
+    this.#stream = typeof input === 'string' ? undefined : input;
     try {
-      const source = await stageInput(input, budget);
+      const source = await stageInput(input, budget, undefined, (stream) => {
+        this.#stream = stream;
+      });
       try {
         const archive = await directory(randomAccess(source), budget);
         try {
           const model = await readPackage(archive, budget, config.styles === 'cache');
           this.properties.date1904 = model.date1904;
+          this.#workbookRels = model.workbookRels;
           const entry = (info: Entry) => {
             if (config.entries === 'emit') this.emit('entry', info);
           };

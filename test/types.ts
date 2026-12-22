@@ -605,6 +605,20 @@ const sheetReaderOptions: stream.xlsx.WorksheetReaderOptions = {
 };
 const sheetReader = new stream.xlsx.WorksheetReader(sheetReaderOptions);
 void sheetReader.parse();
+const inputBytes: AsyncIterable<Uint8Array> | undefined = streamReader.stream;
+const relationshipTarget: string | undefined = streamReader.workbookRels?.[0]?.Target;
+const directReader = new stream.xlsx.WorksheetReader({
+  workbook: book,
+  id: 2,
+  iterator: sheetReader.iterator,
+  options: { worksheets: 'emit' },
+});
+const sourceBytes: AsyncIterable<Uint8Array> = directReader.iterator;
+void [inputBytes, relationshipTarget, sourceBytes];
+// @ts-expect-error A relationship snapshot cannot redirect a worksheet.
+streamReader.workbookRels![0]!.Target = 'another.xml';
+// @ts-expect-error A worksheet source is required.
+new stream.xlsx.WorksheetReader({ workbook: book, id: 3, options: {} });
 streamReader.prependOnceListener('worksheet', function (s) {
   this.removeAllListeners('worksheet');
   s.prependListener('row', function (row) {

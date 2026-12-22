@@ -523,7 +523,14 @@ assert.equal(jump.getWorksheet().getCell('D1').hyperlink,"#'Records'!Item.Price"
 assert.equal(jump.getWorksheet().getCell('C1').hyperlink,"#'Records'!B900");
 const reader=new ExcelTS.stream.xlsx.WorkbookReader((async function*(){yield streamed;})());
 let rows=0;
-for await(const sheet of reader)for await(const row of sheet)assert.equal(row.number,++rows);
+assert.equal(reader.stream,undefined);
+assert.equal(reader.workbookRels,undefined);
+for await(const sheet of reader){
+  assert.equal(reader.stream,reader.input);
+  assert.equal(typeof sheet.iterator[Symbol.asyncIterator],'function');
+  for await(const row of sheet)assert.equal(row.number,++rows);
+}
+assert.equal(reader.workbookRels.find(rel=>rel.Type.endsWith('/worksheet')).Target,'worksheets/sheet1.xml');
 assert.equal(rows,900);
 const sharedBook=new Workbook();
 sharedBook.addWorksheet().addRow(['Name','Name','李']);

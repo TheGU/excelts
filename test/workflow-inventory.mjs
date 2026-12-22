@@ -276,7 +276,7 @@ track(
 );
 track(
   'Streaming XLSX Reader|Readable stream',
-  'compare-reader-examples.mjs consumers/reader.mts',
+  'compare-reader-examples.mjs compare-reader-fields.mjs consumers/reader.mts',
   'Staged input and temporary file lifetime.',
 );
 track(

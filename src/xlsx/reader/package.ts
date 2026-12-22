@@ -1,3 +1,4 @@
+import type { Relationship as RelationshipRecord } from './parts.js';
 import { themeContentType, themeXml } from '../theme.js';
 import type { WorkbookImage } from '../../core/image.js';
 import { drawingNs } from '../drawing.js';
@@ -150,7 +151,11 @@ export class Package {
     if (this.#type(path) !== propertyTypes[kind]) invalid('PACKAGE');
     return this.#xml(path);
   }
-  relationships(source: string, allowed: readonly string[]): Relationships {
+  relationships(
+    source: string,
+    allowed: readonly string[],
+    collect?: (record: Readonly<RelationshipRecord>) => void,
+  ): Relationships {
     const path = relsPath(source);
     const result: Relationships = new Map();
     if (!this.parts.has(path)) return result;
@@ -186,6 +191,12 @@ export class Package {
         const target = resolveTarget(source, Target);
         if (!this.parts.has(target) || target === source) invalid('PACKAGE');
         result.set(Id, { kind, target });
+      }
+      // Keep the original target for callers only after validating the resolved path.
+      if (collect) {
+        const record: RelationshipRecord = { Id, Type, Target };
+        if (node.attrs.TargetMode !== undefined) record.TargetMode = TargetMode;
+        collect(Object.freeze(record));
       }
     }
     return result;

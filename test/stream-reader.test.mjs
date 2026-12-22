@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Readable } from 'node:stream';
+import { PassThrough, Readable } from 'node:stream';
 import { Workbook, stream, XlsxReadError } from 'excelts';
 import { strToU8, unzipSync, zipSync } from 'fflate';
 
@@ -94,12 +94,17 @@ test('file iteration can stop early, skip sheets, and resume with a fresh read',
       break;
     }
     await assert.rejects(first.read(), /no longer/);
+    const source = reader.stream;
+    assert.equal(source.path, filename);
+    assert.equal(source.readableEnded, true);
     const seen = [];
     for await (const s of reader) {
       if (s.id === 1) continue;
       for await (const row of s) seen.push(row.getCell(1).value);
     }
     assert.deepEqual(seen, ['done']);
+    assert.notEqual(reader.stream, source);
+    assert.equal(reader.stream.path, filename);
     let count = 0;
     for await (const s of reader) {
       if (s.id !== 1) continue;
@@ -277,4 +282,112 @@ test('a shared-string listener failure stops the read, cleans up and reports one
   assert.deepEqual(events, [failure]);
   await reader.read(Readable.from([bytes]));
   assert.deepEqual(events, [failure, 'sheet', 'sheet', 'finished']);
+});
+
+test('reader exposes its current input and validated workbook relationships through early exit and reuse', async () => {
+  const bytes = await sample();
+  const source = Readable.from([bytes]);
+  const reader = new stream.xlsx.WorkbookReader(source);
+  const iterator = reader.parse();
+  assert.equal(reader.stream, undefined);
+  assert.equal(reader.workbookRels, undefined);
+  const first = await iterator.next();
+  assert.equal(first.value.eventType, 'worksheet');
+  assert.equal(reader.stream, source);
+  const rels = reader.workbookRels;
+  const tabs = rels.filter((item) => item.Type.endsWith('/worksheet'));
+  assert.deepEqual(
+    tabs.map((item) => item.Target),
+    ['worksheets/sheet1.xml', 'worksheets/sheet2.xml'],
+  );
+  assert.ok(tabs.every((item) => item.Id));
+  assert.throws(() => {
+    tabs[0].Target = 'wrong.xml';
+  }, TypeError);
+  assert.throws(() => rels.pop(), TypeError);
+  const sheet = first.value.value;
+  const chunks = sheet.iterator;
+  assert.equal(typeof chunks[Symbol.asyncIterator], 'function');
+  await iterator.return();
+  assert.equal(reader.workbookRels, rels);
+  assert.equal(reader.stream, source);
+  assert.equal((await chunks.next()).done, true);
+  await assert.rejects(sheet.read(), /no longer available/);
+  const broken = Readable.from([Buffer.from('broken')]);
+  await assert.rejects(reader.read(broken), XlsxReadError);
+  assert.equal(reader.stream, broken);
+  assert.equal(reader.workbookRels, undefined);
+  const next = Readable.from([bytes]);
+  await reader.read(next);
+  assert.equal(reader.stream, next);
+  assert.deepEqual(reader.workbookRels, rels);
+  assert.notEqual(reader.workbookRels, rels);
+});
+
+test('reader retains original absolute relationship targets after package validation', async () => {
+  const files = unzipSync(await sample());
+  const path = 'xl/_rels/workbook.xml.rels';
+  const xml = new TextDecoder().decode(files[path]);
+  const target = 'Target="worksheets/sheet1.xml"';
+  files[path] = strToU8(
+    xml.replace(target, 'Target="/xl/worksheets/sheet1.xml" TargetMode="Internal"'),
+  );
+  const reader = open(zipSync(files));
+  await reader.read();
+  const item = reader.workbookRels.find((rel) => rel.Target.startsWith('/'));
+  assert.equal(item.Target, '/xl/worksheets/sheet1.xml');
+  assert.equal(item.TargetMode, 'Internal');
+  files[path] = strToU8(xml.replace(target, 'Target="worksheets/missing.xml"'));
+  await assert.rejects(reader.read(Readable.from([zipSync(files)])), XlsxReadError);
+  assert.equal(reader.workbookRels, undefined);
+});
+
+test('runtime worksheet iterator and declared entry use the same parser and input budget', async () => {
+  const workbook = new Workbook();
+  workbook.addWorksheet().addRow([7]);
+  const xml = unzipSync(await workbook.xlsx.writeBuffer())['xl/worksheets/sheet1.xml'];
+  for (const key of ['iterator', 'entry']) {
+    const source = Readable.from([xml]);
+    const sheet = new stream.xlsx.WorksheetReader({
+      workbook,
+      id: 9,
+      [key]: source,
+      options: { worksheets: 'emit' },
+    });
+    assert.equal(sheet.iterator, source);
+    const seen = [];
+    for await (const row of sheet) seen.push(row.getCell(1).value);
+    assert.deepEqual(seen, [7]);
+    await assert.rejects(sheet.read(), /no longer available/);
+  }
+  const limited = new stream.xlsx.WorksheetReader({
+    workbook,
+    id: 3,
+    iterator: Readable.from([xml]),
+    options: { limits: { maxInputBytes: 1 } },
+  });
+  await assert.rejects(
+    limited.read(),
+    (error) => error instanceof XlsxReadError && error.limit === 'maxInputBytes',
+  );
+  assert.throws(() => new stream.xlsx.WorksheetReader({ workbook, id: 3, options: {} }), TypeError);
+});
+
+test('aborting a second read closes its active stream and releases the previous relationship list', async () => {
+  const reader = open(await sample());
+  await reader.read();
+  assert.ok(reader.workbookRels.length);
+  const input = new PassThrough();
+  const controller = new AbortController();
+  const listening = new Promise((resolve) => input.once('newListener', resolve));
+  const pending = reader.read(input, { signal: controller.signal });
+  input.write(Uint8Array.of(1));
+  await listening;
+  assert.equal(reader.stream, input);
+  assert.equal(reader.workbookRels, undefined);
+  controller.abort();
+  await assert.rejects(pending, { code: 'ABORTED' });
+  assert.equal(input.destroyed, true);
+  assert.equal(reader.stream, input);
+  assert.equal(reader.workbookRels, undefined);
 });

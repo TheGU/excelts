@@ -119,6 +119,8 @@ for await (const sheet of reader) {
 }
 ```
 
+During iteration, `reader.stream` identifies the input and `reader.workbookRels` lists validated workbook relationships. The sheet's `iterator` is the same byte source consumed by the row parser. Read it directly only if you are handling the XML yourself.
+
 A filename or async byte stream is staged on private temporary storage before the first sheet. Consume each sheet once before moving to the next. By default the reader caches shared strings and ignores styles. Set `styles: 'cache'` for date conversion. The [input limits](https://github.com/TheGU/excelts/blob/main/docs/READER.md) also apply here. Rows can arrive before the worksheet checksum or later records have been verified. See [events, cleanup and limits](https://github.com/TheGU/excelts/blob/main/docs/STREAMING.md#reader).
 
 With `sharedStrings: 'emit'`, rows contain `{ sharedString: index }` references. Use `reader.on('shared-strings', ({ index, text }) => ...)` with `await reader.read()`, or handle `eventType === 'shared-strings'` in a `reader.parse()` loop. ExcelJS 4.4.0 only delivers the raw `{ index, text }` records through `parse()`. ExcelTS preserves those fields too.
