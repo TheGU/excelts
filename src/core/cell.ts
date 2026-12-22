@@ -209,7 +209,11 @@ export class Cell {
   set style(style: CellStyle) {
     this.#style = StyleEditor.assign(style);
   }
-  /** @internal Reuse a nondefault format from this document's style table. */
+  /** @internal Share the editable handle without allocating its public view. */
+  get styleEditor(): StyleEditor {
+    return this.#editor();
+  }
+  /** @internal Reuse a format from a document load or row duplication. */
   attachStyle(editor: StyleEditor) {
     this.#style = editor;
   }

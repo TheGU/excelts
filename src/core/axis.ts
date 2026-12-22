@@ -42,13 +42,17 @@ export abstract class Axis {
     return this.#style instanceof StyleEditor ? this.#style.snapshot : this.#style;
   }
   get style(): EditableStyle {
-    if (!(this.#style instanceof StyleEditor)) this.#style = new StyleEditor(this.#style);
-    return this.#style.view;
+    return this.styleEditor.view;
   }
   set style(style: CellStyle) {
     this.#style = StyleEditor.assign(style);
   }
-  /** @internal Reuse a nondefault format from this document's style table. */
+  /** @internal Share the editable handle without allocating its public view. */
+  protected get styleEditor(): StyleEditor {
+    if (!(this.#style instanceof StyleEditor)) this.#style = new StyleEditor(this.#style);
+    return this.#style;
+  }
+  /** @internal Reuse a format from a document load or row duplication. */
   attachStyle(editor: StyleEditor) {
     this.#style = editor;
   }

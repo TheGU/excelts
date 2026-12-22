@@ -2,6 +2,7 @@ import { styleModel, type RowModel } from './cell-model.js';
 import { rowBreak } from './page-setup.js';
 import { Axis } from './axis.js';
 import { defaultStyle } from './style.js';
+import type { StyleEditor } from './field-editor.js';
 import type { Worksheet } from './worksheet.js';
 import type { Range } from './range.js';
 import { GridMap } from './grid-map.js';
@@ -184,23 +185,34 @@ export class Row extends Axis {
     };
   }
 
-  /** @internal Include lazy follower styles without materializing them in the sheet. */
-  duplicationStyles(): Row {
-    let template: Row | undefined;
+  /** @internal Validate live styles before the splice can change defined names. */
+  duplicationStyles(): (target: Row) => void {
+    const height = this.height;
+    const rowStyle = this.styleEditor;
+    const styles = new Map<number, StyleEditor>();
+    for (const [col, cell] of this.#cells) styles.set(col, cell.styleEditor);
     if (this.#merges?.size) {
       for (const [range, anchor] of this.#merges) {
         if (range.bottom !== this.number) continue;
         for (let col = range.left; col <= range.right; col++) {
-          if (this.#cells.has(col)) continue;
-          if (!template) {
-            template = new Row(this.worksheet, this.number, this.#keys);
-            template.copyFormatting(this, 'allocated');
-          }
-          template.getCell(col).setAnchor(anchor);
+          if (styles.has(col)) continue;
+          // Resolve an implicit follower without allocating it on the source row.
+          const follower = new Cell(this.worksheet, this.number, col);
+          follower.inheritStyle(this, this.worksheet.existingColumn(col));
+          follower.setAnchor(anchor);
+          styles.set(col, follower.styleEditor);
         }
       }
     }
-    return template ?? this;
+    // A wide merge can repeat the same large fill thousands of times.
+    const unique = new Set(styles.values());
+    unique.add(rowStyle);
+    for (const editor of unique) void editor.snapshot;
+    return (target) => {
+      target.height = height;
+      target.attachStyle(rowStyle);
+      for (const [col, style] of styles) target.getCell(col).attachStyle(style);
+    };
   }
 
   /** @internal */
@@ -210,7 +222,7 @@ export class Row extends Axis {
     const copy = (cell: Cell) => {
       this.getCell(cell.col).style = cell.styleSnapshot;
     };
-    // Relocating or duplicating a row must not fill its sparse gaps.
+    // Relocating a row must not fill its sparse gaps.
     if (mode === 'allocated') source.#cells.forEach(copy);
     else source.eachCell({ includeEmpty: mode === 'all' }, copy);
   }

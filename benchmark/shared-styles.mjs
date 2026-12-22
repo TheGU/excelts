@@ -57,3 +57,18 @@ console.log(
   stops,
   'stop gradient',
 );
+
+// A shared merge can produce thousands of implicit followers. Duplicating
+// its bottom row should not snapshot a 512-stop fill once per coordinate.
+const wide = new Workbook().addWorksheet('Wide');
+wide.getCell('A1').value = 'master';
+wide.getCell('A1').fill = cell.fill;
+wide.mergeCells('A1:XFD2');
+wide.duplicateRow(2, 1, true);
+assert.equal(wide.findRow(2), undefined);
+assert.equal(wide.getCell('XFD3').value, 'master');
+assert.equal(wide.getCell('XFD3').style, wide.getCell('A1').style);
+wide.getCell('XFD3').fill.stops[0].color.argb = 'FFABCDEF';
+assert.equal(wide.getCell('A3').fill.stops[0].color.argb, 'FFABCDEF');
+assert.equal(wide.getCell('A1').fill.stops[0].color.argb, 'FFABCDEF');
+console.log(process.version, 'verified 16384 unmerged copies sharing the master fill');

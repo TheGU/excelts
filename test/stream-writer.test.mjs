@@ -1322,3 +1322,19 @@ test('streaming insertion shifts whole merges before the first row commit', asyn
   assert.equal(copy.getCell('C4').value, 'master');
   assert.equal(copy.getCell('B3').font.bold, true);
 });
+
+test('duplicated streaming rows snapshot shared styles at each commit', async () => {
+  const writer = Writer({ useStyles: true });
+  const sheet = writer.addWorksheet('Copies');
+  const first = sheet.addRow([1]);
+  first.getCell(1).font = { size: 12 };
+  sheet.duplicateRow(1, 2, true);
+  first.commit();
+  sheet.getCell('A2').font.size = 16;
+  assert.equal(sheet.getCell('A3').font.size, 16);
+  await writer.commit();
+  const copy = (await new Workbook().xlsx.load(writer.stream.read())).getWorksheet();
+  assert.equal(copy.getCell('A1').font.size, 12);
+  assert.equal(copy.getCell('A2').font.size, 16);
+  assert.equal(copy.getCell('A3').font.size, 16);
+});

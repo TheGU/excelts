@@ -41,7 +41,7 @@ Run `npm run build` and `node --max-old-space-size=96 benchmark/stream-styles.mj
 
 ## Shared document styles
 
-Run `node --max-old-space-size=96 benchmark/shared-styles.mjs` after building. The [fixture](../benchmark/shared-styles.mjs) writes one gradient with 512 stops and builds a worksheet of 10,000 cells alternating between two formats. It checks that the two distinct style objects share one editable fill and that editing a stop changes every cell. Node 22.13.0, 24.22.3 and 26.15.0 passed on 2026-12-22. The 96 MiB bound is for V8 old space and covers import and access. It does not quantify peak process memory or re-export cost.
+Run `node --max-old-space-size=96 benchmark/shared-styles.mjs` after building. The [fixture](../benchmark/shared-styles.mjs) writes one gradient with 512 stops and builds a worksheet of 10,000 cells alternating between two formats. It checks that the two distinct style objects share one editable fill and that editing a stop changes every cell. A second case duplicates the bottom row of A1:XFD2. All 16,384 unmerged cells in the copy share the same master style and 512-stop fill. The original follower row stays unallocated. Node 22.13.0, 24.22.3 and 26.15.0 passed on 2026-12-22. The 96 MiB bound is for V8 old space and covers import and access. It does not quantify peak process memory or re-export cost.
 
 ## Streaming reads
 

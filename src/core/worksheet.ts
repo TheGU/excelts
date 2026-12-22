@@ -773,6 +773,7 @@ export class Worksheet {
       rowNum + 1,
       insert ? 0 : count,
       Array<RowInput>(count).fill(values),
+      'n',
       source.duplicationStyles(),
     );
   }
@@ -811,7 +812,13 @@ export class Worksheet {
     }
   }
 
-  #editRows(start: number, count: number, values: readonly RowInput[], style: string | Row): Row[] {
+  #editRows(
+    start: number,
+    count: number,
+    values: readonly RowInput[],
+    style: string,
+    duplicate?: (target: Row) => void,
+  ): Row[] {
     checkSplice('row', start, count, values.length);
     if (!count && !values.length) return [];
     const shift = this.checkGridEdit(count === 0 ? 'insertRows' : 'row', start);
@@ -830,20 +837,17 @@ export class Worksheet {
       (value, i) => new Row(this, start + i, this.#keys, value, merges),
     );
     if (shift) this.#shiftMerges(start, delta, pending, merges);
-    const duplicate = style instanceof Row;
-    const previous = duplicate
-      ? style
-      : style.startsWith('i')
-        ? this.#formatSource(start - 1)
-        : undefined;
-    const original = !duplicate && style.startsWith('o');
-    const mode = duplicate ? 'allocated' : style.endsWith('+') ? 'all' : 'populated';
+    if (duplicate) added.forEach(duplicate);
+    const previous = style.startsWith('i') ? this.#formatSource(start - 1) : undefined;
+    const original = style.startsWith('o');
+    const mode = style.endsWith('+') ? 'all' : 'populated';
     // Validate the range movement before i+ can allocate source cells.
     this.workbook.definedNames.splice(this, 'row', start, count, values.length);
-    for (const row of added) {
-      const source = original ? pending.get(row.number + delta) : previous;
-      if (source) row.copyFormatting(source, mode);
-    }
+    if (previous || original)
+      for (const row of added) {
+        const source = original ? pending.get(row.number + delta) : previous;
+        if (source) row.copyFormatting(source, mode);
+      }
     if (shift) {
       this.#merges.clear();
       for (const [range, anchor] of merges) this.#merges.set(range, anchor);

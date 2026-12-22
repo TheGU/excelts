@@ -82,3 +82,10 @@ merged.insertRows(2, [['first'], ['second']]);
 const movedMaster: Excel.Cell = merged.getCell('C5').master;
 merged.duplicateRow(1, 1, true);
 void movedMaster;
+
+const duplicates = workbook.addWorksheet('Copies');
+duplicates.addRow([1]).getCell(1).font = { size: 12 };
+duplicates.duplicateRow(1, 2, false);
+const duplicateCell = duplicates.getCell('A2');
+if (duplicateCell.font) duplicateCell.font.size = 18;
+duplicateCell.style = { numFmt: '0.00' };

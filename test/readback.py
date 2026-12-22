@@ -332,6 +332,13 @@ with TemporaryDirectory() as directory:
             mergeSheet.eachRow(row => row.eachCell(cell => {
               if (cell.address === 'C3') cell.value = 'through follower';
             }));
+            const duplicated = mergeBook.addWorksheet('Duplicated');
+            duplicated.addRow([1]).getCell(1).font={size:12};
+            duplicated.duplicateRow(1,2,true);
+            duplicated.getCell('A3').style = { font: { size: 13 } };
+            duplicated.getCell('A2').font.size = 18;
+            duplicated.getCell('A1').numFmt = '0.00';
+            duplicated.getCell('A2').value = 2;
             const shifted = mergeBook.addWorksheet('Shifted');
             shifted.getCell('B2').value = 'heading';
             shifted.mergeCells('B2:C3');
@@ -797,6 +804,10 @@ with TemporaryDirectory() as directory:
         assert copies['Callbacks'][key].value == 'visited ' + key
     for key in ('H1', 'A6'):
         assert copies['Callbacks'][key].value == key
+    duplicates = copies['Duplicated']['A']
+    assert [c.value for c in duplicates] == [1, 2, 1]
+    assert [c.font.sz for c in duplicates] == [18, 18, 13]
+    assert [c.number_format for c in duplicates] == ['0.00', '0.00', 'General']
     shifted = copies['Shifted']
     assert str(shifted.merged_cells) == 'B4:C5'
     assert shifted['B4'].value == 'edited' and shifted['B4'].font.bold

@@ -158,7 +158,7 @@ track(
 );
 track(
   'Duplicate a Row',
-  'duplicate-merged compare-merge-grid.mjs compare-insert-merges.mjs',
+  'duplicate-merged compare-merge-grid.mjs compare-insert-merges.mjs compare-duplicate-styles.mjs consumers/inserts.mts',
   'Pass all three arguments. Splitting a merge is restricted.',
 );
 track(
