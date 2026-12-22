@@ -319,7 +319,18 @@ const orders: import('excelts').Table = sheet.addTable({
   rows: [[1, 2]],
 });
 orders.addRow([2, 5]);
-orders.getColumn(1).filterButton = true;
+const orderColumn: ExcelTS.TableColumn = orders.getColumn(1);
+const registeredOrder: ExcelTS.Table | undefined = sheet.tables.Orders;
+const orderModel: ExcelTS.TableModel = orders.table;
+const field: ExcelTS.TableColumnProperties = orderColumn.column;
+const ownerTable: ExcelTS.Table = orderColumn.table;
+const originalIndex: number = orderColumn.index;
+void [registeredOrder, orderModel, field, ownerTable, originalIndex];
+orderColumn.filterButton = true;
+// @ts-expect-error Registry changes go through addTable or removeTable.
+sheet.tables.Orders = orders;
+// @ts-expect-error A handle keeps its original index.
+orderColumn.index = 2;
 orders.addColumn({ name: 'Tax' }, [3, 4], 1);
 orders.removeColumns(1, 1);
 orders.commit();

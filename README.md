@@ -243,6 +243,8 @@ Set `style.theme` to `TableStyleLight1` through `TableStyleLight21`, `TableStyle
 
 For the first column, an omitted totals function or `'none'` defaults to the label `Total`. Set `totalsRowLabel` to override it. ExcelTS uses Excel's SUBTOTAL codes 107 and 110 for `stdDev` and `var`. ExcelJS 4.4.0 uses 106 and 107, which can produce different results. An unchanged table keeps imported formulas. Committing a changed draft regenerates built-in totals. Cached results remain caller-supplied.
 
+Use `sheet.tables.Sales` or `sheet.getTable('Sales')` to find the table. The registry is read-only. A renamed table keeps its registration key until you reload the file. A handle from `sales.getColumn(1)` follows its original column after insertions and keeps its original index. Reacquire handles after replacing the draft.
+
 Table edits use zero-based row and column indices. Creating a table or committing a changed table overwrites destination values. Calling `commit()` with an unchanged draft preserves direct worksheet edits. Those edits do not update the draft, so make further data changes through the table to avoid overwriting them. Column styles replace just the fields you supply. For example, `sales.getColumn(1).style = { font: { bold: true } }` followed by `sales.commit()` preserves the number format. Insert within the current bounds and supply one value per column for a new row or one per data row for a new column. See [table behavior and limits](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#tables).
 
 ## Display and print settings

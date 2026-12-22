@@ -37,12 +37,12 @@ These fields were present on the sampled objects themselves. The writer sample h
 | Object          | Scanned | Absent on ExcelTS instance                                               |
 | --------------- | ------: | ------------------------------------------------------------------------ |
 | Workbook        |      13 | None                                                                     |
-| Worksheet       |      13 | `tables`                                                                 |
+| Worksheet       |      13 | None                                                                     |
 | Row             |       1 | None                                                                     |
 | Cell            |       1 | None                                                                     |
 | Column          |       1 | None                                                                     |
-| Table           |       2 | `table`                                                                  |
-| TableColumn     |       3 | `column`, `index`, `table`                                               |
+| Table           |       2 | None                                                                     |
+| TableColumn     |       3 | None                                                                     |
 | Xlsx            |       1 | None                                                                     |
 | Csv             |       2 | None                                                                     |
 | DefinedNames    |       1 | `matrixMap`                                                              |
@@ -54,6 +54,6 @@ These fields were present on the sampled objects themselves. The writer sample h
 | WorkbookReader  |       8 | `stream`, `styles`, `workbookRels`                                       |
 | WorksheetReader |       6 | `iterator`                                                               |
 
-Scanned 87 names across 17 samples. Found 20 unmatched names, counting each object separately.
+Scanned 87 names across 17 samples. Found 15 unmatched names, counting each object separately.
 
 The reference runtime exports ModelContainer without a matching declaration. Its README and types describe config.setValue, which the Node build omits. ExcelTS supports both. See the [workflow inventory](FEATURES.md) and [declaration report](API-GAPS.md).

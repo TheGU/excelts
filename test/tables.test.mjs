@@ -418,3 +418,94 @@ test('an unchanged imported table leaves legacy totals intact until the next dra
   assert.equal(target.getCell('H5').formula, 'SUBTOTAL(107,Stats[Spread])');
   assert.equal(target.getCell('I5').formula, 'SUBTOTAL(110,Stats[Variance])');
 });
+
+test('the worksheet table registry follows registration keys through rename, reload and removal', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Report');
+  const registry = sheet.tables;
+  const table = sheet.addTable(sales());
+  assert.deepEqual(Object.keys(registry), ['Sales']);
+  assert.equal(registry.Sales, table);
+  assert.equal(table.table, table.model);
+  table.name = 'Revised';
+  table.commit();
+  assert.equal(table.displayName, 'Revised');
+  assert.equal(sheet.getTable('Sales'), table);
+  assert.equal(sheet.getTable('Revised'), undefined);
+  assert.equal(registry.Sales, table);
+  assert.throws(() => sheet.addTable({ ...sales(), ref: 'G1' }), /Duplicate table/);
+  assert.equal(sheet.findCell('G1'), undefined);
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  const loaded = copy.getWorksheet();
+  assert.deepEqual(Object.keys(loaded.tables), ['Revised']);
+  assert.equal(loaded.tables.Revised, loaded.getTable('Revised'));
+  assert.equal(loaded.tables.Revised.table.name, 'Revised');
+  sheet.removeTable('Sales');
+  assert.deepEqual(Object.keys(registry), []);
+  assert.throws(() => table.commit(), /Detached/);
+});
+
+test('table column handles follow draft fields across insertion and detach on model replacement', () => {
+  const sheet = new Workbook().addWorksheet();
+  const table = sheet.addTable(sales());
+  const units = table.getColumn(1);
+  assert.notEqual(units, table.getColumn(1));
+  assert.equal(units.table, table);
+  assert.equal(units.column, table.model.columns[1]);
+  assert.equal(units.index, 1);
+  table.addColumn({ name: 'New' }, [3, 4], 0);
+  assert.equal(units.column, table.columns[2]);
+  assert.equal(units.index, 1);
+  assert.equal(table.getColumn(2).index, 2);
+  units.column.name = 'Count';
+  assert.equal(units.name, 'Count');
+  units.name = 'Units';
+  units.filterButton = false;
+  units.totalsRowResult = 99;
+  units.style = { font: { bold: true } };
+  table.commit();
+  assert.equal(sheet.getCell('D2').value, 'Units');
+  assert.equal(sheet.getCell('D3').font.bold, true);
+  assert.equal(sheet.getCell('D5').result, 99);
+  assert.equal(units.column.filterButton, false);
+  assert.equal(units.column, table.table.columns[2]);
+  const before = table.table;
+  assert.throws(() => {
+    table.table = { ...before, ref: 'XFD1048576' };
+  }, RangeError);
+  assert.equal(table.table, before);
+  table.table = structuredClone(before);
+  assert.notEqual(table.table, before);
+  units.name = 'Old';
+  assert.equal(table.getColumn(2).name, 'Units');
+});
+
+test('registry keys cannot alter the prototype or bypass table validation', () => {
+  const sheet = new Workbook().addWorksheet();
+  const registry = sheet.tables;
+  assert.equal(registry.constructor, undefined);
+  assert.equal(sheet.getTable('__proto__'), undefined);
+  for (const [name, ref] of [
+    ['__proto__', 'A1'],
+    ['constructor', 'E1'],
+    ['toString', 'I1'],
+  ]) {
+    const table = sheet.addTable({ ...sales(), name, ref });
+    assert.equal(registry[name], table);
+    assert.equal(sheet.getTable(name), table);
+    assert.throws(() => {
+      delete registry[name];
+    }, TypeError);
+    assert.throws(() => {
+      registry[name] = undefined;
+    }, TypeError);
+  }
+  assert.throws(() => Object.defineProperty(registry, 'Invalid', { value: 42 }), TypeError);
+  assert.throws(() => Object.setPrototypeOf(registry, {}), TypeError);
+  assert.throws(() => Object.preventExtensions(registry), TypeError);
+  assert.deepEqual(Object.keys(registry), ['__proto__', 'constructor', 'toString']);
+  const previous = sheet.getTable('constructor');
+  sheet.model = sheet.model;
+  assert.notEqual(sheet.getTable('constructor'), previous);
+  assert.equal(sheet.tables.constructor, sheet.getTable('constructor'));
+});

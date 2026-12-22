@@ -32,8 +32,8 @@ export interface TableStyleProperties {
   showRowStripes?: boolean;
   showColumnStripes?: boolean;
 }
-// A field is a live edit handle. Keep optional properties available even before
-// the user assigns a style or a totals formula.
+// Draft fields carry only column data. Handles reference a field without
+// making the table owner part of the serializable model.
 class TableField {
   constructor(input: TableColumnProperties) {
     this.name = input.name;
@@ -59,7 +59,28 @@ class TableField {
   style?: Style;
 }
 export type TableColumnProperties = TableField;
-export type TableColumn = TableColumnProperties;
+export interface TableColumn extends TableColumnProperties {
+  readonly table: Table;
+  readonly column: TableColumnProperties;
+  readonly index: number;
+}
+
+// Inserting columns moves fields, not handles. The index records the position
+// at lookup, while property reads and writes follow the original draft field.
+const columnKeys = Object.keys(new TableField({ name: '' })) as (keyof TableColumnProperties)[];
+function columnHandle(table: Table, column: TableColumnProperties, index: number): TableColumn {
+  const handle = { table, column, index } as TableColumn;
+  for (const key of columnKeys) {
+    Object.defineProperty(handle, key, {
+      get: () => column[key],
+      set: (value: unknown) => {
+        if (!Reflect.set(column, key, value)) throw new TypeError('Cannot edit table column');
+      },
+    });
+  }
+  return Object.freeze(handle);
+}
+
 export interface TableProperties {
   name: string;
   displayName?: string;
@@ -248,6 +269,12 @@ export class Table {
     this.#sheet = sheet;
     this.#draft = draft(options);
   }
+  get table(): TableModel {
+    return this.model;
+  }
+  set table(input: TableProperties) {
+    this.model = input;
+  }
   get model(): TableModel {
     return this.#draft;
   }
@@ -295,6 +322,7 @@ export class Table {
     return this.#draft.name;
   }
   set name(value: TableModel['name']) {
+    if (this.#draft.displayName === this.#draft.name) this.#draft.displayName = value;
     this.#draft.name = value;
   }
   get displayName() {
@@ -384,7 +412,7 @@ export class Table {
   }
   getColumn(index: number): TableColumn {
     position(index, 1, this.columns.length);
-    return this.columns[index]!;
+    return columnHandle(this, this.columns[index]!, index);
   }
   addRow(values: readonly CellValue[], index = this.rows.length): void {
     position(index, 0, this.rows.length);

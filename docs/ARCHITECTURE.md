@@ -113,3 +113,7 @@ A table can be edited through its setters, exposed arrays, column handles and mu
 ## Workbook media
 
 Keep image IDs separate from filenames. Each sheet references the workbook registration by zero-based ID. Both writers generate paths from the ID, a validated extension and the writer mode. Imported stems are descriptive metadata and never control ZIP destinations or filesystem reads. Model restore rejects filenames and inconsistent indices. Public lookups copy image bytes to isolate workbook state. Use getImage for one picture to avoid copying the entire media collection.
+
+## Table registration and column handles
+
+One dictionary with a null prototype stores worksheet tables under their original registration keys. Expose a read-only view on demand. All mutations pass through worksheet registration and removal so a failed draft cannot replace a table or shadow inherited keys. A column handle keeps its original index and forwards field edits to a draft column by identity. Keeping the handle separate from the field prevents owner references from entering model snapshots.

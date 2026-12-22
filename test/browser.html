@@ -150,7 +150,15 @@
     });
     sheet.getCell('E2').alignment = { horizontal: 'right' };
     const itemsTable = sheet.getTable('Items');
-    itemsTable.getColumn(0).style = { font: { bold: true } };
+    const itemHandle = itemsTable.getColumn(0);
+    if (
+      sheet.tables.Items !== itemsTable ||
+      itemHandle.table !== itemsTable ||
+      itemHandle.column !== itemsTable.table.columns[0] ||
+      itemHandle.index !== 0
+    )
+      throw new Error('Table registry and handle');
+    itemHandle.style = { font: { bold: true } };
     itemsTable.commit();
     sheet.getCell('E2').value = 'Pencil';
     itemsTable.commit();

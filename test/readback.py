@@ -234,6 +234,15 @@ with TemporaryDirectory() as directory:
             tabular.getCell('H2').value=42;
             tabular.getCell('H3').value={formula:'H2*2',result:84};
             stock.commit();
+            const original = tabular.addTable({
+              name:'Current',ref:'J1',columns:[{name:'Item'},{name:'Units'}],
+              rows:[['Paper',3]]
+            });
+            const units = tabular.tables.Current.getColumn(1);
+            original.addColumn({name:'Type'},['Box'],1);
+            units.column.name='Quantity';
+            original.name='Revised';
+            original.commit();
             import { addStyleExamples } from './test/style-examples.mjs';
             addStyleExamples(windows);
             import { addDecorationExamples } from './test/decoration-examples.mjs';
@@ -581,6 +590,11 @@ with TemporaryDirectory() as directory:
         assert summary.cell(5, i).value == f"=SUBTOTAL({code},Stats[{columns[i - 1].name}])"
     tabular = windows["Table examples"]
     assert tabular["H2"].value == 42 and tabular["H3"].value == "=H2*2"
+    assert "Current" not in tabular.tables
+    revised = tabular.tables["Revised"]
+    assert revised.ref == "J1:L2" and revised.displayName == "Revised"
+    assert [col.name for col in revised.tableColumns] == ["Item", "Type", "Quantity"]
+    assert [cell.value for cell in tabular["J2:L2"][0]] == ["Paper", "Box", 3]
     report = tabular.tables["MyTable"]
     assert report.ref == "D4:E8" and report.autoFilter.ref == "D4:E7"
     assert report.tableStyleInfo.name == "TableStyleDark3" and report.tableStyleInfo.showRowStripes

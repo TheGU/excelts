@@ -255,7 +255,12 @@ sheet.addConditionalFormatting({ref:'A1:A3',rules:[{type:'iconSet',iconSet:'3Sta
 sheet.addTable({name:'Sales',ref:'H1',totalsRow:true,style:{theme:'TableStyleMedium28'},columns:[{name:'Item',totalsRowFunction:'none'},{name:'Units',totalsRowFunction:'sum'}],rows:[['Pen',5]]});
 sheet.getCell('I2').numFmt='0.00';
 const salesTable=sheet.getTable('Sales');
-salesTable.getColumn(1).style={font:{bold:true,name:'Comic Sans MS'}};
+assert.equal(sheet.tables.Sales,salesTable);
+const salesUnits=salesTable.getColumn(1);
+assert.equal(salesUnits.table,salesTable);
+assert.equal(salesUnits.column,salesTable.table.columns[1]);
+assert.equal(salesUnits.index,1);
+salesUnits.style={font:{bold:true,name:'Comic Sans MS'}};
 salesTable.commit();
 sheet.getCell('I2').value=42;
 sheet.getCell('I3').value={formula:'I2*2',result:84};
