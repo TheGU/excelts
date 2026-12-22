@@ -58,7 +58,12 @@ track(
   'packed.sh types.ts consumer-compatibility.mjs',
   'Private package. Verify final install name before release.',
 );
-track('ES5 Imports|Browserify', '', 'Legacy builds and polyfills are unavailable.');
+track('ES5 Imports', '', 'Legacy builds and polyfills are unavailable.');
+track(
+  'Browserify',
+  'compare-browser-examples.mjs browser packed.sh',
+  'Both modern scripts are polyfill-free. No legacy polyfills or separate bare build.',
+);
 const workbookExamples = 'compare-workbook-examples.mjs';
 track(
   'Create a Workbook',
@@ -282,8 +287,8 @@ track(
 );
 track(
   'Prebundled|Caveats|Dist Folder',
-  '',
-  'No prebuilt browser globals or legacy distribution files.',
+  'compare-browser-examples.mjs package-contents.mjs packed.sh',
+  'Readable and minified ExcelTS globals. No legacy builds.',
 );
 track(
   'Value Types|Null Value|Number Value|String Value|Boolean Value|Error Value',

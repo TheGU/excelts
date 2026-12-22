@@ -1,5 +1,5 @@
 #!/bin/sh
-# Run from the repository root with esbuild on PATH and optional extra Node binaries.
+# Run from the repository root with optional extra Node binaries.
 set -eu
 root=$PWD
 work=$(mktemp -d)
@@ -452,14 +452,14 @@ for runtime in node "$@"; do
   "$runtime" smoke.mjs
 done
 
-# Execute the browser target in a JS context with Web APIs and no Node globals.
-esbuild excelts --bundle --platform=browser --format=iife --global-name=ExcelTS --outfile=browser.js
-node --input-type=module <<'JS'
+# Exercise both the consumer's own build and the shipped classic scripts.
+"$root/node_modules/.bin/esbuild" excelts --bundle --platform=browser --format=iife --global-name=ExcelTS --outfile=browser.js
+cp "$root/test/browser-vm.mjs" .
+cat > smoke-browser.mjs <<'JS'
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
-const browser = {atob,btoa,structuredClone,TextEncoder, TextDecoder, URL, performance, ReadableStream, WritableStream, TransformStream, DecompressionStream, CompressionStream, AbortController, AbortSignal, Blob, crypto, setTimeout, clearTimeout, queueMicrotask};
-runInNewContext(readFileSync('browser.js', 'utf8'), browser);
+import { browserScript } from './browser-vm.mjs';
+const {api: ExcelTS} = browserScript(process.argv[2]);
+const browser = {ExcelTS};
 assert.throws(()=>new browser.ExcelTS.stream.xlsx.WorkbookWriter(), /require Node/);
 assert.throws(()=>new browser.ExcelTS.stream.xlsx.WorkbookReader('input.xlsx'), /require Node/);
 const book = new browser.ExcelTS.Workbook();
@@ -591,13 +591,17 @@ assert.equal(new TextDecoder().decode(await book.csv.writeBuffer({encoding:'utf1
 const dates=new browser.ExcelTS.Workbook();
 await dates.csv.read((async function*(){ yield '2024-02-29 12:03:00 +0000'; })(),{dateFormats:['YYYY-MM-DD HH:mm:ss ZZ']});
 assert.equal(new TextDecoder().decode(await dates.csv.writeBuffer({dateUTC:true,dateFormat:'D MMMM YYYY h:mm a ZZ'})), '29 February 2024 12:03 pm +0000');
-console.log('Browser bundle passed without Node globals');
+console.log(process.argv[2], 'passed without Node globals');
 JS
+set -- browser.js node_modules/excelts/dist/excelts.js node_modules/excelts/dist/excelts.min.js
+for script do
+  node smoke-browser.mjs "$script"
+done
 
 # Optional real browser check with a fresh profile and only local test assets.
 if [ -n "${EXCELTS_CHROMIUM:-}" ]; then
   cp "$root/test/browser.html" .
-  python3 "$root/test/browser.py"
+  python3 "$root/test/browser.py" "$@"
 fi
 
 # Optional local pilot. Preserve only the exact tarball that passed the checks.

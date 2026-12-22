@@ -16,7 +16,8 @@ const meta = JSON.parse(readFileSync('package.json', 'utf8'));
 assert.equal(pkg.filename, meta.name + '-' + meta.version + '.tgz');
 assert.equal(pkg.name, meta.name);
 assert.equal(pkg.version, meta.version);
-const expected = new Set(['package.json', 'LICENSE', 'README.md']);
+const bundles = ['dist/excelts.js', 'dist/excelts.min.js'];
+const expected = new Set(['package.json', 'LICENSE', 'README.md', ...bundles]);
 function sources(directory = 'src', prefix = '') {
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
     const name = prefix + entry.name;
@@ -45,6 +46,20 @@ if (unexpected.length || expected.size) {
       JSON.stringify([...expected]) +
       '\nMove old dist output aside and rebuild from source.',
   );
+}
+const [readable, minified] = bundles.map((path) => readFileSync(path, 'utf8'));
+assert.ok(minified.length < readable.length, 'Expected a smaller minified script');
+for (const script of [readable, minified]) {
+  for (const path of [
+    'LICENSE',
+    'node_modules/fflate/LICENSE',
+    'node_modules/sax/LICENSE.md',
+    'node_modules/@zip.js/zip.js/LICENSE',
+    'node_modules/esbuild/LICENSE.md',
+  ]) {
+    const license = readFileSync(path, 'utf8').trim().replaceAll('\r\n', '\n');
+    assert.ok(script.includes(license), 'Missing license from ' + path);
+  }
 }
 console.error('Verified', pkg.files.length, 'package files,', pkg.size, 'compressed bytes');
 if (manifest) console.log(pkg.filename);

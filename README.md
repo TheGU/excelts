@@ -28,6 +28,22 @@ The default import works as a type namespace in TypeScript, including `ExcelTS.W
 
 The [runtime inventory](https://github.com/TheGU/excelts/blob/main/docs/RUNTIME-GAPS.md) covers APIs missing from the ExcelJS declarations. `new ExcelTS.ModelContainer(book.model)` provides XLSX operations on a plain model. The documented `ExcelTS.config.setValue('promise', Constructor)` selects a Promise implementation for public operations across this package instance. Use `Promise` to restore native promises. See [compatibility notes](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#runtime-exports-and-types).
 
+## Use a browser script
+
+After `npm run build`, copy `dist/excelts.min.js` to your web server. Load it once as a classic script before your application code. The readable `dist/excelts.js` exposes the same `ExcelTS` global.
+
+```html
+<script src="./excelts.min.js"></script>
+<script type="module">
+  const book = new ExcelTS.Workbook();
+  book.addWorksheet('Items').addRow(['Tea', 3]);
+  const bytes = await book.xlsx.writeBuffer();
+  console.log(bytes.byteLength);
+</script>
+```
+
+Use a modern browser with Web Streams and native raw deflate decompression for XLSX input. Use a secure context for password protection. File paths and streaming workbooks require Node. These scripts include their license notices and ship without legacy polyfills. The ES5 build and separate ExcelJS bare bundle remain open.
+
 ## Current scope
 
 | Area        | Behavior                                                                                                                                                                                                                                                                                                        |
@@ -38,7 +54,7 @@ The [runtime inventory](https://github.com/TheGU/excelts/blob/main/docs/RUNTIME-
 | Sparse data | Arrays with a hole at index zero use one-based indexes. Rows return one-based sparse values. Iteration visits populated entries in coordinate order. Passing `{ includeEmpty: true }` fills gaps.                                                                                                               |
 | Output      | Buffered XLSX with shared strings and multiple sheets. Writing requires at least one sheet. XML generation and ZIP compression occupy the calling thread.                                                                                                                                                       |
 
-Some ExcelJS workflows remain open. See the [feature inventory](https://github.com/TheGU/excelts/blob/main/docs/FEATURES.md). The packed browser bundle passed local VM and Chromium smoke tests. Other browsers remain untested. The built-in file adapter targets Node. Reader behavior can differ for control characters encoded with OOXML escapes.
+Some ExcelJS workflows remain open. See the [feature inventory](https://github.com/TheGU/excelts/blob/main/docs/FEATURES.md). Both packed scripts and a consumer-built bundle passed local VM and Chromium smoke tests. Other browsers remain untested. The built-in file adapter targets Node. Reader behavior can differ for control characters encoded with OOXML escapes.
 
 See the [compatibility matrix](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md) for examples, differences from ExcelJS 4.4.0 and reproducible checks. [Benchmarks](https://github.com/TheGU/excelts/blob/main/docs/BENCHMARKS.md) cover both dense and sparse exports.
 
@@ -257,7 +273,7 @@ npm run verify:local
 sh test/compare-all.sh "$reference"
 ```
 
-`npm run check:package` verifies that the offline npm dry run contains exactly the expected sources, JavaScript, declarations, source maps and package metadata. It runs in `verify:local`. If obsolete compiler output is detected, move the previous `dist` directory aside and rebuild.
+`npm run check:package` verifies that the offline npm dry run contains exactly the expected sources, JavaScript, declarations, source maps, both browser scripts with license notices and package metadata. It runs in `verify:local`. If obsolete compiler output is detected, move the previous `dist` directory aside and rebuild.
 
 To [check TypeScript migrations](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#typescript-migration-fixtures), install TypeScript 5.9.3 in the isolated reference prefix and run `node test/consumer-compatibility.mjs "$reference"`. Pass a second prefix if the compiler is installed separately. With Bluebird available in the isolated prefix, run `node test/promise-provider.mjs "$reference"` to check the optional Promise integration.
 
@@ -265,7 +281,7 @@ For an optional independent streaming reader check, install XlsxWriter 3.2.9 in 
 
 For an optional independent drawing check, install Pillow 13.0.0 in the same virtual environment and run `python3 test/image-readback.py` offline.
 
-With esbuild on PATH and the npm cache populated, `sh test/packed.sh` installs the tarball offline and verifies a TypeScript consumer, Node and the browser bundle in a VM. Pass additional Node executable paths as arguments. For an optional real browser test, install Python Playwright separately and set the path to a local Chromium executable.
+With the npm cache populated, `sh test/packed.sh` installs the tarball offline and verifies a TypeScript consumer, Node and all three browser builds in a VM. The project pins esbuild as a development dependency. Pass additional Node executable paths as arguments. For an optional real browser test, install Python Playwright separately and set the path to a local Chromium executable.
 
 ```sh
 EXCELTS_CHROMIUM=/usr/bin/chromium sh test/packed.sh

@@ -17,8 +17,8 @@ The public `Workbook` owns the ordered sheets and exposes the familiar `xlsx` me
 
 ## Initial decisions
 
-- **One package and one ESM build.** Modern Node can also load it with `require`. This preserves a single identity for classes across import styles. A conditional package import selects file I/O. Browser support needs a real bundling check before it is advertised.
-- **Strict TypeScript, npm lockfile, tsc, Node test runner, Prettier.** The initial build needs no bundler or test framework. Add tools when a concrete workflow justifies their maintenance cost.
+- **One package and one ESM build.** Modern Node can also load it with `require`. This preserves a single identity for classes across import styles. A conditional package import selects file I/O. The two classic browser scripts bundle this entry with the browser file adapter.
+- **Strict TypeScript, npm lockfile, tsc, Node test runner, Prettier.** Use the same compiler output for Node and browsers. Keep bundling out of the runtime dependencies.
 - **One-based coordinates and sparse maps.** Stable cell identity and ordered iteration matter. Sort allocated rows and cells during traversal. Measure this cost before introducing indices or caches. Validate bounds before allocating and validate row inputs before attachment.
 - **Shared strings per export.** ExcelJS 4.4.0 loses an empty inline string on read. Shared strings keep empty text distinct from missing cells and deduplicate repeated text. Unique strings consume memory. The streaming writer defaults to inline text.
 - **ZIP output.** Use fflate for ZIP output. Keep XML construction small and specific to the supported types, with centralized escaping. Never use the writer as an input parser. Only fixed names and internal numeric IDs determine archive paths.
@@ -85,3 +85,9 @@ Keep binary input portable and use conditional platform modules to return exact-
 ## XLSX package assembly
 
 The serializer emits each part with a group, fixed package path and XML or binary payload. Document writes encode these directly into the ZIP file map. Streaming writes attach staged rows between worksheet fragments. Low-level append helpers retain the groups in a weak map keyed by the detached model on its adapter. This keeps the same relationship IDs across interleaved exports and lets the model and rendered parts be collected together. Re-preparing replaces the snapshot. Standalone preparation trades memory for a consistent set of parts and does not expose writable codec objects or accept caller-provided ZIP paths.
+
+## Browser scripts
+
+The [browser build](../scripts/browser.mjs) packages the compiled ESM entry into readable and minified classic scripts for direct script tags. Both expose ExcelTS. The pinned esbuild development dependency replaces a separately installed CLI and handles bundling and minification together. A TypeScript-only build would still require visitors to resolve package imports and third-party modules. The cost is one platform-specific build binary and two additional files in the tarball. Offline builds need the matching optional esbuild binary in the npm cache. No install scripts are required.
+
+Keep the dependency license texts in each file so a copied script retains its notices. Review these when the dependency graph changes. The browser target uses native Web APIs. The SAX parser handles the absence of its optional Node stream module. The workbook file adapter rejects operations that need Node. Keep the packaged scripts, a separately bundled consumer and the Node exports under test.
