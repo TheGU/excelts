@@ -54,6 +54,17 @@ The [coordinate comparison](../test/compare.mjs) confirms that a numeric row wit
 - `Worksheet.getCell(number | string, undefined)`
 - `Worksheet.getCell(number | string, number | string | undefined)`
 
+## Explicit callback assignments
+
+Compiled 12 calls with [explicit callback types](../test/primitive-calls.mjs) against ExcelJS. ExcelTS rejected 4. The probes cover worksheet and column keys, row and cell iteration with and without options, formula fills, matrix walks and defined names. Each API type resolves against the library being tested. These samples are separate from the primitive calls and do not cover every callback signature.
+
+- `Worksheet.eachColumnKey((column: API.Column, index: number) => void)` (TS2345)
+- `CellMatrix.forEach((cell: API.Cell) => void)` (TS2345)
+- `CellMatrix.map((cell: API.Cell) => string)` (TS2345)
+- `DefinedNames.forEach((name: string, cell: API.Cell) => void)` (TS2345)
+
+The [column key comparison](../test/compare-column-keys.mjs) checks string keys and deletion during a walk. The [callback comparison](../test/compare-callbacks.mjs) checks worksheet and cell iteration, formula coordinates and the address records passed by both runtimes. ExcelJS declares a numeric key and full cells for name and matrix callbacks.
+
 ## Scalar return assignments
 
 Checked 7 calls without arguments that return scalar values. Found 3 differences when assigning each result to the type expected by ExcelJS consumers. The same owner list applies. The type after the arrow is the ExcelJS declaration.

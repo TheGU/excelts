@@ -28,6 +28,8 @@ The default import works as a type namespace in TypeScript, including `ExcelTS.W
 
 The [runtime inventory](https://github.com/TheGU/excelts/blob/main/docs/RUNTIME-GAPS.md) covers APIs missing from the ExcelJS declarations. `new ExcelTS.ModelContainer(book.model)` provides XLSX operations on a plain model. The documented `ExcelTS.config.setValue('promise', Constructor)` selects a Promise implementation for public operations across this package instance. Use `Promise` to restore native promises. See [compatibility notes](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#runtime-exports-and-types).
 
+For keyed rows and `sheet.eachColumnKey`, array index keys such as `'2'` and `'10'` come first in ascending order. Other keys such as `'02'` follow in registration order. If two keys refer to the same column, the last supplied value in that order wins. The callback receives a string key. Guard the column against `undefined` if an earlier callback can remove it.
+
 ## Use a browser script
 
 After `npm run build`, copy `dist/excelts.min.js` to your web server. Load it once as a classic script before your application code. The readable `dist/excelts.js` exposes the same `ExcelTS` global.

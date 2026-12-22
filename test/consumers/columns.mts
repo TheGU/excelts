@@ -9,6 +9,10 @@ worksheet.columns = [
   { header: 'D.O.B.', key: 'DOB', width: 10, outlineLevel: 1 },
 ];
 
+worksheet.eachColumnKey((column, key) => {
+  if (column) void [column.number, String(key)];
+});
+
 const idColumn: Excel.Column = worksheet.getColumn('id');
 const nameColumn: Excel.Column = worksheet.getColumn('B');
 const dobColumn: Excel.Column = worksheet.getColumn(3);

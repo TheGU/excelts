@@ -193,3 +193,125 @@ test('invalid outline flags fail before creating a sheet or writing invalid XML'
   sheet.properties.outlineProperties = source;
   assert.ok((await book.xlsx.writeBuffer()).length);
 });
+
+test('column keys follow object key order without looking up inherited properties', () => {
+  const sheet = new Workbook().addWorksheet();
+  const order = [
+    'zz',
+    '4294967295',
+    '10',
+    '02',
+    '0',
+    '2',
+    '4294967294',
+    '__proto__',
+    'constructor',
+    'toString',
+  ];
+  sheet.columns = order.map((key) => ({ key }));
+  const seen = [];
+  sheet.eachColumnKey((column, key) => seen.push([key, column.number]));
+  assert.deepEqual(
+    seen.map(([k]) => k),
+    [
+      '0',
+      '2',
+      '10',
+      '4294967294',
+      'zz',
+      '4294967295',
+      '02',
+      '__proto__',
+      'constructor',
+      'toString',
+    ],
+  );
+  const row = sheet.addRow({ ['__proto__']: 'safe' });
+  assert.equal(row.getCell(8).value, 'safe');
+  assert.equal(row.getCell(9).value, null);
+  assert.equal(row.getCell(10).value, null);
+});
+
+test('key walks snapshot names, resolve live aliases, and isolate nested walks', () => {
+  const sheet = new Workbook().addWorksheet();
+  sheet.columns = [{ key: 'first' }, { key: 'second' }, { key: 'third' }];
+  const outer = [],
+    inner = [];
+  sheet.eachColumnKey((column, key) => {
+    outer.push([key, column?.number]);
+    if (key === 'first') {
+      sheet.deleteColumnKey('second');
+      sheet.setColumnKey('second', sheet.getColumn(1));
+      sheet.deleteColumnKey('third');
+      sheet.setColumnKey('new', sheet.getColumn(3));
+      sheet.eachColumnKey((c, k) => inner.push([k, c?.number]));
+    }
+  });
+  assert.deepEqual(outer, [
+    ['first', 1],
+    ['second', 1],
+    ['third', undefined],
+  ]);
+  assert.deepEqual(inner, [
+    ['first', 1],
+    ['second', 1],
+    ['new', 3],
+  ]);
+  sheet.spliceColumns(1, 1);
+  const after = [];
+  sheet.eachColumnKey((c, k) => after.push([k, c.number]));
+  assert.deepEqual(after, [['new', 2]]);
+  sheet.columns = [{ key: 'only' }];
+  sheet.eachColumnKey((c, k) => assert.equal(k, 'only'));
+});
+
+test('keyed row assignments honor alias order and additions apply on the next row', () => {
+  const sheet = new Workbook().addWorksheet();
+  sheet.columns = [{ key: 'label' }, { key: 'next' }];
+  sheet.setColumnKey('2', sheet.getColumn(1));
+  assert.equal(sheet.addRow({ label: 'name', 2: 'two' }).getCell(1).value, 'name');
+  const input = {
+    get label() {
+      sheet.setColumnKey('extra', sheet.getColumn(2));
+      return 'one';
+    },
+    next: 'two',
+    extra: 'three',
+  };
+  assert.equal(sheet.addRow(input).getCell(2).value, 'two');
+  assert.equal(sheet.addRow(input).getCell(2).value, 'three');
+});
+
+test('explicit aliases can be rebound without moving the key or allowing foreign columns', () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Aliases');
+  sheet.columns = [{ key: 'first' }, { key: 'second' }];
+  sheet.setColumnKey('title', sheet.getColumn(1));
+  sheet.setColumnKey('after', sheet.getColumn(1));
+  const before = sheet.addRow({ title: 'original' });
+  sheet.setColumnKey('title', sheet.getColumn(2));
+  assert.equal(before.getCell(1).value, 'original');
+  assert.equal(sheet.addRow({ title: 'updated' }).getCell(2).value, 'updated');
+  const names = [];
+  sheet.eachColumnKey((_, key) => names.push(key));
+  assert.deepEqual(names, ['first', 'second', 'title', 'after']);
+  const other = book.addWorksheet('Other');
+  assert.throws(() => sheet.setColumnKey('title', other.getColumn(1)), RangeError);
+  assert.equal(sheet.getColumnKey('title'), sheet.getColumn(2));
+});
+
+test('a deleted key with a pending value cannot partially replace an existing row', () => {
+  const sheet = new Workbook().addWorksheet();
+  sheet.columns = [{ key: 'first' }, { key: 'second' }];
+  const row = sheet.addRow(['a', 'b']);
+  assert.throws(() => {
+    row.values = {
+      get first() {
+        sheet.deleteColumnKey('second');
+        return 'c';
+      },
+      second: 'd',
+    };
+  }, RangeError);
+  assert.deepEqual(row.values.slice(1), ['a', 'b']);
+});

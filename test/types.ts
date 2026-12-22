@@ -162,7 +162,7 @@ grid.getRow(3).style.font = { name: 'Arial' };
 grid.getColumn(2).style.numFmt = '0.00';
 grid.getColumn(2).style.alignment = { horizontal: 'center' };
 grid.eachColumnKey((col, key) => {
-  if (key === 'customer') col.width = 24;
+  if (col && key === 'customer') col.width = 24;
 });
 const split: import('excelts').WorksheetView = {
   state: 'split',

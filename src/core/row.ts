@@ -5,7 +5,7 @@ import { defaultStyle } from './style.js';
 import { StyleValidation, type StyleEditor } from './field-editor.js';
 import type { Worksheet } from './worksheet.js';
 import type { Range } from './range.js';
-import { GridMap } from './grid-map.js';
+import { ColumnKeys, GridMap } from './grid-map.js';
 import { checkSplice } from './splice.js';
 import {
   checkRow,
@@ -419,10 +419,13 @@ export class Row extends Axis {
       return;
     }
     const record = values as Readonly<Record<string, CellValue | undefined>>;
-    for (const [key, col] of this.#keys) {
+    for (const key of ColumnKeys.ordered(this.#keys)) {
       if (!Object.hasOwn(record, key)) continue;
+      const col = this.#keys.get(key);
       const value = record[key];
-      if (value !== undefined) this.getCell(col).value = value;
+      if (value === undefined) continue;
+      if (col === undefined) throw new RangeError('Column key removed during row assignment');
+      this.getCell(col).value = value;
     }
   }
 }

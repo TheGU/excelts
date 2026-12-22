@@ -248,10 +248,11 @@ with TemporaryDirectory() as directory:
             }
             const rowsSheet = windows.addWorksheet('Rows');
             rowsSheet.columns = [{key:'id'},{key:'name',style:{numFmt:'0.00'}},{key:'dob'}];
+            rowsSheet.setColumnKey('2',rowsSheet.getColumn(1));
             const sourceRow = rowsSheet.addRow([1,,,4]);
             sourceRow.height = 19;
             sourceRow.font = {bold:true};
-            const results = rowsSheet.addRows([,[2,3],,{id:3,name:4,dob:new Date('2024-02-29T12:00:00Z')}], 'i+');
+            const results = rowsSheet.addRows([,[2,3],,{id:3,2:99,name:4,dob:new Date('2024-02-29T12:00:00Z')}], 'i+');
             results[1].addPageBreak();
             const titles = windows.addWorksheet('Titles');
             titles.getCell('B1').font = {italic:true};
@@ -698,6 +699,7 @@ with TemporaryDirectory() as directory:
     assert [cell.value for cell in inserted[5]] == [None, None, 5, "five", 5, 5]
     assert all(cell.value is None for cell in inserted[6])
     inherited = windows["Rows"]
+    assert inherited["A3"].value == 3
     assert inherited.max_row == 3
     assert inherited["B2"].value == 3 and inherited["B3"].value == 4
     assert inherited["C3"].value == datetime(2024, 2, 29, 12)

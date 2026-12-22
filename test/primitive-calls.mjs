@@ -124,6 +124,37 @@ function samples(ts, checker, properties) {
   return cases;
 }
 
+// Consumer callbacks with explicit ExcelJS parameter annotations. Resolve the
+// named types against each library separately, as a migrating project would.
+function callbackCalls() {
+  const calls = new Map();
+  function add(owner, method, ...args) {
+    const label = owner + '.' + method + '(' + args.join(', ') + ')';
+    calls.set(label, { owner, method, args });
+  }
+  add('Workbook', 'eachSheet', '(sheet: API.Worksheet, id: number) => void');
+  add('Worksheet', 'eachColumnKey', '(column: API.Column, index: number) => void');
+  for (const [owner, method, callback] of [
+    ['Worksheet', 'eachRow', '(row: API.Row, rowNumber: number) => void'],
+    ['Row', 'eachCell', '(cell: API.Cell, colNumber: number) => void'],
+    ['Column', 'eachCell', '(cell: API.Cell, rowNumber: number) => void'],
+  ]) {
+    add(owner, method, callback);
+    add(owner, method, '{ includeEmpty: boolean }', callback);
+  }
+  add(
+    'Worksheet',
+    'fillFormula',
+    'string',
+    'string',
+    '(row: number, col: number) => string | number',
+  );
+  add('CellMatrix', 'forEach', '(cell: API.Cell) => void');
+  add('CellMatrix', 'map', '(cell: API.Cell) => string');
+  add('DefinedNames', 'forEach', '(name: string, cell: API.Cell) => void');
+  return calls;
+}
+
 // Build against each declaration entry in isolation, without writing temporary
 // source into the checkout. Each probe occupies one line for diagnostic mapping.
 function check(ts, entry, cases) {
@@ -184,7 +215,8 @@ export function primitiveCalls(ts, checker, properties, input, output, declared)
   assert.ok(cases.has('stream.xlsx.WorkbookWriter.getWorksheet(number)'));
   assert.ok(cases.has('Table.getColumn(number)'));
   assert.ok(reads.has('Worksheet.rowCount → number'));
-  const all = new Map([...cases, ...returns, ...reads, ...records]);
+  const callbacks = callbackCalls();
+  const all = new Map([...cases, ...callbacks, ...returns, ...reads, ...records]);
   const writes = new Map();
   // Also compile the original read expression against successively wider
   // destinations. No casts or changes to the strict assignment are involved.
@@ -244,6 +276,10 @@ export function primitiveCalls(ts, checker, properties, input, output, declared)
   const failures = [...diagnostics.keys()];
   return {
     readVariants,
+    callbackCount: callbacks.size,
+    callbackGaps: failures
+      .filter((key) => callbacks.has(key))
+      .map((label) => ({ label, code: diagnostics.get(label) })),
     writeCount: runtimeWrites.size,
     readonlyCount: reads.size - runtimeWrites.size,
     fields,

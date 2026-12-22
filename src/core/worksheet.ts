@@ -32,7 +32,7 @@ import { prepareSheetProperties, sheetProperties, type WorksheetProperties } fro
 import type { Workbook } from '../workbook.js';
 import { normalizeViews, type WorksheetView } from './views.js';
 import { assignCellValue, type CellValue, type FormulaResult } from './value.js';
-import { GridMap } from './grid-map.js';
+import { ColumnKeys, GridMap } from './grid-map.js';
 import { valueRows } from './value-rows.js';
 import { ValueType } from './enums.js';
 import {
@@ -302,7 +302,7 @@ export class Worksheet {
 
   readonly #merges = new Map<Range, Cell>();
   readonly #rows = new GridMap<Row>();
-  readonly #keys = new Map<string, number>();
+  readonly #keys = new ColumnKeys();
   #columns: Column[] = [];
   #lastRow = 0;
   #views: WorksheetView[] = [];
@@ -458,20 +458,23 @@ export class Worksheet {
   setColumnKey(key: string, column: Column): void {
     if (!key || typeof key !== 'string' || this.existingColumn(column.number) !== column)
       throw new RangeError('Invalid column key or owner');
-    const existing = this.getColumnKey(key);
-    if (existing && existing !== column) throw new RangeError('Duplicate column key');
     this.#keys.set(key, column.number);
   }
   deleteColumnKey(key: string): void {
     this.#keys.delete(key);
   }
-  eachColumnKey(visit: (column: Column, key: string) => void): void {
-    for (const [key, n] of [...this.#keys]) visit(this.#columns[n - 1]!, key);
+  /** A key removed by an earlier visit still receives a callback with undefined. */
+  eachColumnKey(visit: (column: Column | undefined, key: string) => void): void {
+    for (const key of ColumnKeys.ordered(this.#keys)) visit(this.getColumnKey(key), key);
   }
   /** @internal */
   changeColumnKey(column: Column, key: string | undefined): void {
     if (this.existingColumn(column.number) !== column) throw new RangeError('Detached column');
-    if (key !== undefined) this.setColumnKey(key, column);
+    if (key !== undefined) {
+      const existing = this.getColumnKey(key);
+      if (existing && existing !== column) throw new RangeError('Duplicate column key');
+      this.setColumnKey(key, column);
+    }
     if (column.key !== undefined && column.key !== key && this.getColumnKey(column.key) === column)
       this.deleteColumnKey(column.key);
   }

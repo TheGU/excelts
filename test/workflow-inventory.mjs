@@ -117,7 +117,7 @@ track(
 );
 track(
   'Columns',
-  'compare-column-examples.mjs compare-column-capture.mjs compare-splice-styles.mjs consumers/columns.mts',
+  'compare-column-examples.mjs compare-column-capture.mjs compare-column-keys.mjs compare-splice-styles.mjs consumers/columns.mts',
   'Splices keep row gaps sparse and omit unused trailing definitions.',
 );
 track(
@@ -163,7 +163,7 @@ track(
 );
 track(
   'Defined Names',
-  'compare-validation-examples.mjs consumers/validation.mts compare-matrix-views.mjs compare-matrix-grid.mjs compare-matrix-registries.mjs compare-matrix-template.mjs',
+  'compare-validation-examples.mjs consumers/validation.mts compare-callbacks.mjs compare-matrix-views.mjs compare-matrix-grid.mjs compare-matrix-registries.mjs compare-matrix-template.mjs',
   'Sheet-local and formula names, general array mutations on views.',
 );
 track(

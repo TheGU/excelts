@@ -45,3 +45,32 @@ export class GridMap<T> extends Map<number, T> {
     }
   }
 }
+
+// Object rows and eachColumnKey visit names in JavaScript property order.
+// Cache only names. Rebinding a key during a walk changes the next lookup.
+export class ColumnKeys extends Map<string, number> {
+  #order: readonly string[] | undefined;
+
+  static ordered(keys: ReadonlyMap<string, number>): readonly string[] {
+    if (keys instanceof ColumnKeys && keys.#order) return keys.#order;
+    // fromEntries creates own data properties even for "__proto__".
+    const order = Object.freeze(Object.keys(Object.fromEntries(keys)));
+    if (keys instanceof ColumnKeys) keys.#order = order;
+    return order;
+  }
+
+  override set(key: string, column: number): this {
+    if (!this.has(key)) this.#order = undefined;
+    return super.set(key, column);
+  }
+
+  override delete(key: string): boolean {
+    const changed = super.delete(key);
+    if (changed) this.#order = undefined;
+    return changed;
+  }
+  override clear(): void {
+    this.#order = undefined;
+    super.clear();
+  }
+}
