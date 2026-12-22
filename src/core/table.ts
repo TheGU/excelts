@@ -254,9 +254,11 @@ function sameData(a: unknown, b: unknown): boolean {
   );
 }
 
-function unchanged(previous: Layout, next: Layout): boolean {
-  const { columns: before, ...oldSettings } = previous.metadata;
-  const { columns, ...settings } = next.metadata;
+// The table theme and stripe flags live in the table part. They do not
+// change cell contents or the per-column style patches applied to the grid.
+function sameGrid(previous: Layout, next: Layout): boolean {
+  const { columns: before, style: _previousStyle, ...oldSettings } = previous.metadata;
+  const { columns, style: _nextStyle, ...settings } = next.metadata;
   return (
     before.length === columns.length &&
     sameData(oldSettings, settings) &&
@@ -575,7 +577,9 @@ export class Table {
   }
   commit(): void {
     const next = this.#prepare(false);
-    if (!this.#cached && this.#layout && unchanged(this.#layout, next)) {
+    if (!this.#cached && this.#layout && sameGrid(this.#layout, next)) {
+      if (!sameData(this.#layout.metadata.style, next.metadata.style))
+        this.style = { ...next.metadata.style };
       this.#layout = next;
       return;
     }

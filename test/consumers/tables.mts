@@ -37,6 +37,9 @@ worksheet.addTable({
   style: {
     theme: 'TableStyleDark3',
     showRowStripes: true,
+    showFirstColumn: false,
+    showLastColumn: true,
+    showColumnStripes: false,
   },
   columns: [
     { name: 'Date', totalsRowLabel: 'Totals:', filterButton: true },

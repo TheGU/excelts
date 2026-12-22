@@ -183,8 +183,8 @@ track(
 );
 track(
   'Table Style Properties|Table Style Themes',
-  'tables table-xml compare.mjs',
-  'ExcelJS getter reads a different field. Custom themes remain unsupported.',
+  'tables table-xml compare.mjs compare-table-appearance.mjs consumers/tables.mts readback.py',
+  'ExcelJS exports live flags before commit. Its theme getter reads a different field.',
 );
 track(
   'Totals Functions',

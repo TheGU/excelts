@@ -406,6 +406,11 @@ with TemporaryDirectory() as directory:
             });
             tabular.getCell('H2').value=42;
             tabular.getCell('H3').value={formula:'H2*2',result:84};
+            stock.showFirstColumn=true;
+            stock.showLastColumn=true;
+            stock.showRowStripes=true;
+            stock.showColumnStripes=true;
+            stock.theme='TableStyleLight3';
             stock.commit();
             const original = tabular.addTable({
               name:'Current',ref:'J1',columns:[{name:'Item'},{name:'Units'}],
@@ -927,6 +932,9 @@ with TemporaryDirectory() as directory:
         assert summary.cell(5, i).value == f"=SUBTOTAL({code},Stats[{columns[i - 1].name}])"
     tabular = windows["Table examples"]
     assert tabular["H2"].value == 42 and tabular["H3"].value == "=H2*2"
+    appearance = tabular.tables["Stock"].tableStyleInfo
+    assert appearance.name == "TableStyleLight3" and appearance.showFirstColumn and appearance.showLastColumn
+    assert appearance.showRowStripes and appearance.showColumnStripes
     assert "Current" not in tabular.tables
     revised = tabular.tables["Revised"]
     assert revised.ref == "J1:L2" and revised.displayName == "Revised"

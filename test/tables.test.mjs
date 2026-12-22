@@ -744,3 +744,82 @@ test('table cache dates and errors detach from inputs and update cells only on c
   assert.equal(sheet.getCell('C5').result.getUTCFullYear(), 2027);
   assert.equal(sheet.getCell('D5').result.error, '#DIV/0!');
 });
+
+test('committing table appearance preserves worksheet edits on fresh and imported tables', async () => {
+  const book = new Workbook();
+  const data = sales();
+  data.columns[1].style = { font: { bold: true } };
+  book.addWorksheet().addTable(data);
+  const loaded = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  for (const source of [book, loaded]) {
+    const sheet = source.getWorksheet();
+    const table = sheet.getTable('Sales');
+    const cell = sheet.getCell('C3');
+    cell.value = 42;
+    const editedFont = { italic: true };
+    cell.font = editedFont;
+    sheet.getCell('B2').value = 'Edited header';
+    sheet.getCell('C5').value = { formula: 'C3*2', result: 84 };
+    for (const key of [
+      'showFirstColumn',
+      'showLastColumn',
+      'showRowStripes',
+      'showColumnStripes',
+    ]) {
+      table[key] = !table[key];
+      table.commit();
+      assert.equal(cell.value, 42, key);
+      assert.equal(cell.font, editedFont);
+      assert.equal(sheet.getCell('B2').value, 'Edited header');
+      assert.deepEqual(sheet.getCell('C5').value, { formula: 'C3*2', result: 84 });
+    }
+    for (const theme of [null, 'TableStyleLight3', undefined]) {
+      table.theme = theme;
+      table.commit();
+      assert.equal(cell.value, 42);
+      assert.equal(table.theme, theme === undefined ? 'TableStyleMedium2' : theme);
+    }
+    const copy = await new Workbook().xlsx.load(await source.xlsx.writeBuffer());
+    const target = copy.getWorksheet();
+    assert.equal(target.getCell('C3').value, 42);
+    assert.equal(target.getCell('C3').font.italic, true);
+    assert.deepEqual(target.getCell('C5').value, { formula: 'C3*2', result: 84 });
+    assert.deepEqual(target.getTable('Sales').style, table.style);
+  }
+});
+
+test('invalid table flags preserve the grid and committed flags until a corrected commit', () => {
+  const book = new Workbook(),
+    sheet = book.addWorksheet(),
+    table = sheet.addTable(sales());
+  sheet.getCell('C3').value = 42;
+  table.style.showLastColumn = 'yes';
+  assert.throws(() => table.commit(), /style flag/);
+  assert.equal(table.metadata.style.showLastColumn, false);
+  assert.equal(sheet.getCell('C3').value, 42);
+  table.style.showLastColumn = true;
+  table.commit();
+  assert.equal(table.metadata.style.showLastColumn, true);
+  assert.equal(sheet.getCell('C3').value, 42);
+  table.style.showLastColumn = false;
+  assert.equal(table.metadata.style.showLastColumn, true);
+  table.addRow(['appended', 5, 1]);
+  table.commit();
+  assert.equal(sheet.getCell('C3').value, 4);
+  assert.equal(sheet.getCell('B5').value, 'appended');
+  assert.equal(table.metadata.style.showLastColumn, false);
+});
+
+test('explicit cacheState and column formatting still write when appearance changes', () => {
+  const sheet = new Workbook().addWorksheet(),
+    table = sheet.addTable(sales());
+  sheet.getCell('C3').value = 42;
+  table.cacheState();
+  table.showFirstColumn = true;
+  table.commit();
+  assert.equal(sheet.getCell('C3').value, 4);
+  table.getColumn(1).style = { font: { bold: true } };
+  table.showRowStripes = false;
+  table.commit();
+  assert.equal(sheet.getCell('C3').font.bold, true);
+});
