@@ -51,7 +51,7 @@ function fixture() {
     definedNames: [
       { name: '_xlnm.Print_Area', localSheetId: 0, ranges: ["'Report'!$A$1:$D$2"] },
       { name: '_xlnm.Print_Titles', localSheetId: 0, ranges: ["'Report'!$A:$B", "'Report'!$1:$2"] },
-      { name: 'Sales', ranges: ['Report!$B$2'] },
+      { name: 'Sales', ranges: ['Report!$B$2'], hidden: false, comment: 'Income' },
     ],
     sharedStrings: { values: ['Website'], count: 1 },
     styles: {
@@ -73,7 +73,9 @@ test('reconciliation binds sheet order and print settings and resolves cell reco
         [1, 'Totals', 'visible'],
       ],
     );
-    assert.deepEqual(model.definedNames, [{ name: 'Sales', ranges: ['Report!$B$2'] }]);
+    assert.deepEqual(model.definedNames, [
+      { name: 'Sales', ranges: ['Report!$B$2'], hidden: false, comment: 'Income' },
+    ]);
     const [sheet] = model.worksheets;
     assert.deepEqual(sheet.pageSetup, {
       printArea: 'A1:D2',

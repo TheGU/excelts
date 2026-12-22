@@ -222,6 +222,7 @@ test('standalone workbook parsing keeps quoted scalar text in one raw name recor
   const caption = parsed.definedNames.find((record) => record.name === 'Caption');
   assert.deepEqual(caption, {
     name: 'Caption',
+    hidden: true,
     localSheetId: 0,
     ranges: [`"Jan, ""sales""! O'Brien & _x0041_"`],
   });

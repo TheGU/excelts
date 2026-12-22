@@ -1,7 +1,8 @@
 import { reconcile } from './reconcile.js';
 import { promised } from '../../promise.js';
 import type { WorksheetState } from '../../core/worksheet.js';
-import { references } from '../names.js';
+import { nameAttributes, references } from '../names.js';
+import type { DefinedNamesRanges } from '../../core/defined-names.js';
 import { readBookViews, type WorkbookView } from '../workbook-views.js';
 import { spreadsheet, decodeText } from '../xml.js';
 import { Budget, invalid, type XlsxReadOptions } from './budget.js';
@@ -24,9 +25,7 @@ export interface PartSheet {
   rId: string;
   state?: WorksheetState | undefined;
 }
-export interface PartName {
-  name: string;
-  ranges: string[];
+export interface PartName extends DefinedNamesRanges {
   localSheetId?: number;
 }
 export interface WorkbookPart {
@@ -122,7 +121,11 @@ async function parseWorkbook(source: Source, options?: XlsxReadOptions): Promise
   const names = child(root, 'definedNames');
   if (names)
     result.definedNames = children(names, 'definedName').map(({ attrs, text }) => {
-      const name: PartName = { name: decodeText(attrs.name ?? invalid()), ranges: [] };
+      const name: PartName = {
+        name: decodeText(attrs.name ?? invalid()),
+        ranges: [],
+        ...nameAttributes(attrs),
+      };
       if (attrs.localSheetId !== undefined) name.localSheetId = index(attrs.localSheetId);
       for (const range of references(decodeText(text))) {
         budget.take('maxDefinedRanges');

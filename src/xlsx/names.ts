@@ -6,6 +6,7 @@ import {
   type DefinedNames,
   type LocalDefinedName,
 } from '../core/defined-names.js';
+import { checkText } from '../core/value.js';
 import type { Budget } from './reader/budget.js';
 import { checkRow, columnLabel, columnNumber } from '../core/address.js';
 import { Range } from '../core/range.js';
@@ -136,10 +137,21 @@ function attributes(node: XmlNode) {
     )
   )
     invalid('UNSUPPORTED');
-  const { hidden, comment } = node.attrs;
+  return nameAttributes(node.attrs);
+}
+
+export function nameAttributes({ hidden, comment }: XmlNode['attrs']) {
+  const note = comment === undefined ? undefined : decodeText(comment);
+  if (note !== undefined) {
+    try {
+      checkText(note);
+    } catch {
+      invalid();
+    }
+  }
   return {
     ...(hidden !== undefined && { hidden: readFlag(hidden) }),
-    ...(comment !== undefined && { comment: decodeText(comment) }),
+    ...(note !== undefined && { comment: note }),
   };
 }
 
@@ -182,10 +194,11 @@ export function readNames(
         budget.take('maxDefinedRanges');
         budget.checkpoint();
         if (!ref.includes('!')) invalid('UNSUPPORTED');
-        if (scope) ranges.push(ref);
-        else defined.importRange(ref, name);
+        ranges.push(ref);
       }
-      if (scope) scope.ranges.push({ name, ranges, ...attributes(node) });
+      const record = { name, ranges, ...attributes(node) };
+      if (scope) scope.ranges.push(record);
+      else defined.importRanges(record, () => budget.checkpoint());
       continue;
     }
     if (!sheet) invalid('UNSUPPORTED');

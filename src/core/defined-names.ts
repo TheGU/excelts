@@ -5,13 +5,19 @@ import { registryView } from './matrix-view.js';
 import { templates } from './matrix-template.js';
 import { CellMatrix, orderedSheets } from './cell-matrix.js';
 import { checkSplice, spliceRange } from './splice.js';
-import { addressCoordinates, columnLabel, checkRow, type QualifiedPoint } from './address.js';
+import {
+  addressCoordinates,
+  columnLabel,
+  checkRow,
+  MAX_COLUMNS,
+  type QualifiedPoint,
+} from './address.js';
 import { Range, type Location } from './range.js';
 import { namedRectangles, subtract } from './regions.js';
 import type { Cell } from './cell.js';
 import type { Worksheet } from './worksheet.js';
 
-export interface DefinedNamesRanges {
+export interface DefinedNamesRanges extends NameAttributes {
   name: string;
   ranges: string[];
 }
@@ -72,11 +78,17 @@ function join(a: Range, b: Range): Range | undefined {
   return undefined;
 }
 
+// Attributes belong to the active definition. An empty matrix may outlive it.
+interface RangeDefinition {
+  entries: Entry[];
+  attributes: NameAttributes;
+}
+
 // Every matrix and registry view belongs to exactly one set of definitions.
 // Replacing a workbook model leaves retained views on their original set.
 /** @internal */
 export class NameRegistry {
-  #entries = new Map<string, Entry[]>();
+  #definitions = new Map<string, RangeDefinition>();
   #constants = new Map<string, DefinedNameConstant>();
   #checkRangeName(name: string) {
     checkName(name);
@@ -128,13 +140,17 @@ export class NameRegistry {
     model: DefinedNamesModel,
   ) {
     if (!Array.isArray(model)) throw new TypeError('Expected a defined names array');
-    for (const { name, ranges } of model) {
+    for (const record of model) {
+      const { name, ranges } = record;
+      const attributes = attributesOf(record);
       this.#checkRangeName(name);
       if (!Array.isArray(ranges)) throw new TypeError('Expected a defined ranges array');
       // A repeated key keeps its first position but replaces the previous matrix.
       this.#members.set(name, new Map());
-      this.#entries.delete(name);
+      this.#definitions.delete(name);
       for (const address of ranges) this.addEx(address, name);
+      const definition = this.#definitions.get(name);
+      if (definition) definition.attributes = attributes;
     }
   }
 
@@ -183,8 +199,13 @@ export class NameRegistry {
         : 'top' in input;
     this.#insert(name, entry, source === 'names' || !rectangle);
   }
-  #insert(name: string, { sheet, range }: Entry, applyTemplate: boolean) {
-    const current = this.#entries.get(name) ?? [];
+  #insert(
+    name: string,
+    { sheet, range }: Entry,
+    applyTemplate: boolean,
+    attributes: NameAttributes = this.#definitions.get(name)?.attributes ?? {},
+  ) {
+    const current = this.#definitions.get(name)?.entries ?? [];
     let pending = [range];
     for (const item of current) {
       if (item.sheet === sheet && item.range.intersects(range))
@@ -214,35 +235,53 @@ export class NameRegistry {
       }
       entries.push({ sheet, range: next });
     }
-    this.#entries.set(name, entries);
+    this.#definitions.set(name, { entries, attributes });
     this.#register(name, sheet).get(sheet)!.include(range);
   }
-  /** @internal Reject ambiguous overlapping definitions before editing. */
-  importRange(address: string, name: string, targets = this.sheets): void {
+  /** @internal Import only non-overlapping references into a staged registry. */
+  importRanges(record: DefinedNamesRanges, targets = this.sheets, checkpoint?: () => void): void {
+    const { name, ranges } = record;
     this.#checkRangeName(name);
-    const item = this.#resolve(address, targets);
-    const entries = this.#entries.get(name) ?? [];
-    if (entries.some((e) => e.sheet === item.sheet && e.range.intersects(item.range)))
-      throw new RangeError('Overlapping name ranges');
-    this.#entries.set(name, [...entries, item]);
-    this.#register(name, item.sheet).get(item.sheet)!.include(item.range);
+    if (!Array.isArray(ranges) || !ranges.length) throw new RangeError('Missing name ranges');
+    const attributes = attributesOf(record);
+    const previous = this.#definitions.get(name);
+    if (
+      previous &&
+      (previous.attributes.hidden !== attributes.hidden ||
+        previous.attributes.comment !== attributes.comment)
+    )
+      throw new RangeError('Conflicting defined name attributes');
+    const entries = previous?.entries.slice() ?? [];
+    for (const address of ranges) {
+      checkpoint?.();
+      if (typeof address !== 'string') throw new TypeError('Expected a qualified range');
+      const item = this.#resolve(address, targets);
+      if (entries.some((e) => e.sheet === item.sheet && e.range.intersects(item.range)))
+        throw new RangeError('Overlapping name ranges');
+      entries.push(item);
+    }
+    this.#definitions.set(name, { entries, attributes });
+    for (let i = previous?.entries.length ?? 0; i < entries.length; i++) {
+      const { sheet, range } = entries[i]!;
+      this.#register(name, sheet).get(sheet)!.include(range);
+    }
   }
   removeEx(input: Input, name: string): void {
     this.#remove(this.#resolve(input), name);
   }
   #remove({ sheet, range }: Entry, name: string): void {
-    const entries = this.#entries.get(name);
-    if (!entries) {
+    const definition = this.#definitions.get(name);
+    if (!definition) {
       this.#checkRangeName(name);
       this.#register(name);
       return;
     }
-    const next = entries.flatMap((e) =>
+    const next = definition.entries.flatMap((e) =>
       e.sheet === sheet ? subtract(e.range, range).map((part) => ({ sheet, range: part })) : [e],
     );
     this.#metadata(name)?.remove(sheet, range);
-    if (next.length) this.#entries.set(name, next);
-    else this.#entries.delete(name);
+    if (next.length) definition.entries = next;
+    else this.#definitions.delete(name);
   }
   removeAllNames(input: Input): void {
     this.#removeAll(this.#resolve(input));
@@ -259,13 +298,39 @@ export class NameRegistry {
     // A cyclic template must fail before the first membership change.
     const additions = Array.from(new Set(names), (name) => {
       this.#checkRangeName(name);
-      return { name, install: this.#metadata(name)?.prepare(sheet, range.top, range.left) };
+      return {
+        name,
+        attributes: this.#definitions.get(name)?.attributes,
+        install: this.#metadata(name)?.prepare(sheet, range.top, range.left),
+      };
     });
     this.#removeAll(entry);
-    for (const { name, install } of additions) {
-      this.#insert(name, entry, false);
+    for (const { name, attributes, install } of additions) {
+      this.#insert(name, entry, false, attributes);
       install?.();
     }
+  }
+  /** @internal Row replacement is one edit even when clearing the row temporarily empties the name. */
+  replaceMatrixRow(
+    name: string,
+    sheet: Worksheet,
+    row: number,
+    runs: { left: number; right: number }[],
+  ): void {
+    const attributes = this.#definitions.get(name)?.attributes;
+    this.removeEx(
+      {
+        worksheet: sheet,
+        sheetName: sheet.name,
+        top: row,
+        bottom: row,
+        left: 1,
+        right: MAX_COLUMNS,
+      },
+      name,
+    );
+    for (const { left, right } of runs)
+      this.#insert(name, { sheet, range: new Range(row, left, row, right) }, false, attributes);
   }
   /** @internal */
   spliceNames(
@@ -292,18 +357,18 @@ export class NameRegistry {
     insert: number,
     only?: string,
   ): () => void {
-    const next = new Map<string, Entry[]>();
-    for (const [name, entries] of this.#entries) {
+    const next = new Map<string, RangeDefinition>();
+    for (const [name, definition] of this.#definitions) {
       if (only !== undefined && name !== only) {
-        next.set(name, entries);
+        next.set(name, definition);
         continue;
       }
-      const moved = entries.flatMap((entry) =>
+      const moved = definition.entries.flatMap((entry) =>
         entry.sheet === sheet
           ? spliceRange(entry.range, axis, start, remove, insert).map((range) => ({ sheet, range }))
           : [entry],
       );
-      if (moved.length) next.set(name, moved);
+      if (moved.length) next.set(name, { entries: moved, attributes: definition.attributes });
     }
     return () => {
       for (const [name, matrix] of this.#matrices)
@@ -312,17 +377,17 @@ export class NameRegistry {
       for (const [name, members] of this.#members)
         if (only === undefined || only === name)
           members.get(sheet)?.splice(axis, start, remove, insert);
-      this.#entries = next;
+      this.#definitions = next;
     };
   }
   /** @internal */
   removeSheet(sheet: Worksheet): void {
     for (const members of this.#members.values()) members.delete(sheet);
     for (const matrix of this.#matrices.values()) templates.get(matrix)?.remove(sheet);
-    for (const [name, entries] of this.#entries) {
-      const next = entries.filter((e) => e.sheet !== sheet);
-      if (next.length) this.#entries.set(name, next);
-      else this.#entries.delete(name);
+    for (const [name, definition] of this.#definitions) {
+      const next = definition.entries.filter((e) => e.sheet !== sheet);
+      if (next.length) definition.entries = next;
+      else this.#definitions.delete(name);
     }
   }
   getNamesEx(input: Input): string[] {
@@ -331,7 +396,11 @@ export class NameRegistry {
   #namesFor({ sheet, range }: Entry): string[] {
     const names: string[] = [];
     for (const name of this.#members.keys())
-      if (this.#entries.get(name)?.some((e) => e.sheet === sheet && e.range.intersects(range)))
+      if (
+        this.#definitions
+          .get(name)
+          ?.entries.some((e) => e.sheet === sheet && e.range.intersects(range))
+      )
         names.push(name);
     return names;
   }
@@ -349,7 +418,7 @@ export class NameRegistry {
         this,
         name,
         (input) => this.#resolve(input),
-        () => this.#entries.get(name) ?? [],
+        () => this.#definitions.get(name)?.entries ?? [],
         () => this.#members.get(name),
         (sheet) => this.#register(name, sheet),
       );
@@ -358,9 +427,10 @@ export class NameRegistry {
     return matrix;
   }
   getRanges(name: string, matrix?: CellMatrix): DefinedNamesRanges {
-    if (matrix) return { name, ranges: matrix.ranges() };
-    const entries = this.#entries.get(name);
-    if (!entries) return { name, ranges: [] };
+    if (matrix) return { ...matrix.rangeRecord(), name };
+    const definition = this.#definitions.get(name);
+    if (!definition) return { name, ranges: [] };
+    const { entries, attributes } = definition;
     const groups = new Map<Worksheet, Range[]>();
     for (const { sheet, range } of entries) {
       const group = groups.get(sheet) ?? [];
@@ -374,42 +444,33 @@ export class NameRegistry {
       const prefix = label(sheet.name) + '!';
       for (const rect of namedRectangles(group)) ranges.push(prefix + rect.$shortRange);
     }
-    return { name, ranges };
+    return { name, ranges, ...attributes };
   }
   forEach(visit: (name: string, cell: NamedAddress) => void): void {
     for (const name of [...this.#members.keys()]) {
-      if (this.#entries.has(name)) this.getMatrix(name).forEach((cell) => visit(name, cell));
+      if (this.#definitions.has(name)) this.getMatrix(name).forEach((cell) => visit(name, cell));
     }
   }
   get model(): DefinedNamesModel {
     const model: DefinedNamesModel = [];
     for (const name of this.#members.keys())
-      if (this.#entries.has(name)) model.push(this.getRanges(name));
+      if (this.#definitions.has(name)) model.push(this.getRanges(name));
     return model;
   }
 }
 
-export interface LocalDefinedName extends DefinedNamesRanges, NameAttributes {}
+export interface LocalDefinedName extends DefinedNamesRanges {}
 
 // The worksheet owns the scope. Each range independently tracks its target by identity.
-const localScopes = new WeakMap<
-  Worksheet,
-  {
-    registry: NameRegistry;
-    attributes: Map<string, NameAttributes>;
-  }
->();
+const localScopes = new WeakMap<Worksheet, NameRegistry>();
 
 export function localDefinedNames(sheet: Worksheet): LocalDefinedName[] | undefined {
-  const scope = localScopes.get(sheet);
-  if (!scope) return undefined;
-  const names = scope.registry.model;
-  if (!names.length) return undefined;
-  return names.map((record) => ({ ...record, ...scope.attributes.get(record.name) }));
+  const names = localScopes.get(sheet)?.model;
+  return names?.length ? names : undefined;
 }
 
 export function localNameConstants(sheet: Worksheet): DefinedNameConstant[] | undefined {
-  return localScopes.get(sheet)?.registry.constants;
+  return localScopes.get(sheet)?.constants;
 }
 
 export function restoreLocalNames(
@@ -427,20 +488,14 @@ export function restoreLocalNames(
   }
   // Only the referenced worksheets should survive an import through this registry.
   const registry = new NameRegistry(new Map(), []);
-  const attributes = new Map<string, NameAttributes>();
+  const seen = new Set<string>();
   for (const record of names ?? []) {
-    const { name, ranges } = record;
-    if (attributes.has(name)) throw new RangeError('Duplicate local defined name');
-    if (!Array.isArray(ranges) || !ranges.length) throw new RangeError('Missing local name ranges');
-    for (const range of ranges) {
-      checkpoint?.();
-      if (typeof range !== 'string') throw new TypeError('Expected a qualified range');
-      registry.importRange(range, name, targets);
-    }
-    attributes.set(name, attributesOf(record));
+    if (seen.has(record.name)) throw new RangeError('Duplicate local defined name');
+    seen.add(record.name);
+    registry.importRanges(record, targets, checkpoint);
   }
   registry.restoreConstants(constants);
-  localScopes.set(sheet, { registry, attributes });
+  localScopes.set(sheet, registry);
 }
 
 // The workbook keeps this public handle across atomic registry replacements.
@@ -476,8 +531,8 @@ export class DefinedNames {
     this.#current.addEx(input, name);
   }
   /** @internal */
-  importRange(address: string, name: string): void {
-    this.#current.importRange(address, name);
+  importRanges(record: DefinedNamesRanges, checkpoint?: () => void): void {
+    this.#current.importRanges(record, this.#current.sheets, checkpoint);
   }
   remove(input: Input, name: string): void {
     this.removeEx(input, name);
@@ -534,7 +589,7 @@ export class DefinedNames {
     yield this.#current;
     for (const owner of this.#current.sheets.values()) {
       const scope = localScopes.get(owner);
-      if (scope) yield scope.registry;
+      if (scope) yield scope;
     }
   }
   /** @internal */

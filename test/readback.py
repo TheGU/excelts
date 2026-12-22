@@ -40,7 +40,7 @@ with TemporaryDirectory() as directory:
                                          hidden=tab.title == "East", comment="Tax & fee"))
     scoped.active.defined_names.add(DefinedName("Peer", attr_text="'East'!$A$1"))
     scoped["East"]["A3"] = 5
-    scoped.defined_names.add(DefinedName("Rate", attr_text="'East'!$A$3"))
+    scoped.defined_names.add(DefinedName("Rate", attr_text="'East'!$A$3", hidden=True, comment="Global & only"))
     scoped.defined_names.add(DefinedName("Amount", attr_text="-1.25E+2", comment="Tax & fee"))
     scoped.defined_names.add(DefinedName("Enabled", attr_text="TRUE"))
     caption_text = '"Jan, ""sales"""'
@@ -958,7 +958,9 @@ with TemporaryDirectory() as directory:
             assert b.findtext("{*}f") == a.get("r")
     scoped = load_workbook(str(csv_out) + ".names-output.xlsx")
     assert scoped.sheetnames == ["East", "West, O'Brien"]
-    assert list(scoped.defined_names["Rate"].destinations) == [("East", "$A$4")]
+    global_rate = scoped.defined_names["Rate"]
+    assert list(global_rate.destinations) == [("East", "$A$4")]
+    assert global_rate.hidden is True and global_rate.comment == "Global & only"
     assert list(scoped["West, O'Brien"].defined_names["Peer"].destinations) == [("East", "$A$2")]
     assert "Peer" not in scoped.defined_names and "Peer" not in scoped["East"].defined_names
     amount_constant = scoped.defined_names["Amount"]

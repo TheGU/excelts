@@ -820,6 +820,13 @@
       !captionConstant.hidden
     )
       throw new Error('Workbook and worksheet constants');
+    const globalRate = filteredCopy.definedNames.getRanges('Rate');
+    if (
+      globalRate.hidden !== false ||
+      globalRate.comment !== 'Global & only' ||
+      globalRate.ranges[0] !== 'Choices!$B$3'
+    )
+      throw new Error('Workbook range metadata');
     const rate = filteredSheet.model.localDefinedNames[0];
     if (
       rate.name !== 'Rate' ||

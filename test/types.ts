@@ -216,7 +216,19 @@ names.add('Grid!$C$2:$C$10', 'Values');
 grid.getCell('A1').names = ['Label', 'Title'];
 grid.getCell('A1').removeName('Title');
 const nameModel: import('excelts').DefinedNamesModel = names.model;
-void nameModel;
+const rangeRecord: import('excelts').DefinedNamesRanges = {
+  name: 'Rate',
+  ranges: ['Grid!$A$1'],
+  hidden: true,
+  comment: 'Tax & fee',
+};
+names.model = [...nameModel, rangeRecord];
+const rangeComment: string | undefined = names.getRanges('Rate').comment;
+void rangeComment;
+// @ts-expect-error Visibility is a boolean.
+rangeRecord.hidden = 1;
+// @ts-expect-error A range comment must be text.
+rangeRecord.comment = false;
 const csv: import('excelts').Csv = book.csv;
 const csvOptions: import('excelts').CsvReadOptions = {
   sheetName: 'Import',

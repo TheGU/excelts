@@ -163,8 +163,12 @@ export class CellMatrix {
     return undefined;
   }
   /** @internal */
+  rangeRecord() {
+    return this.owner.getRanges(this.name);
+  }
+  /** @internal */
   ranges(): string[] {
-    return this.owner.getRanges(this.name).ranges;
+    return this.rangeRecord().ranges;
   }
 
   #single(input: Input): Entry {
@@ -353,13 +357,7 @@ export class CellMatrix {
       if (last && last.right === col - 1) last.right = col;
       else runs.push({ left: col, right: col });
     }
-    this.#clearRows(sheet, row, row);
-    for (const { left, right } of runs)
-      this.owner.addEx(
-        { worksheet: sheet, sheetName: sheet.name, top: row, bottom: row, left, right },
-        this.name,
-        'matrix',
-      );
+    this.owner.replaceMatrixRow(this.name, sheet, row, runs);
     const replacement = this.#rowView(sheet, row);
     replacement.length = length;
     rows.set(row, replacement);
