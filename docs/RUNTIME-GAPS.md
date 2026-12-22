@@ -126,6 +126,6 @@ Each missing name is counted once per handle. The scanner reads getters and call
 | Getter throws TypeError         | `readableFlowing`, `readableHighWaterMark`, `readableLength` | `readableFlowing`, `readableHighWaterMark`, `readableLength`, `writableHighWaterMark`, `writableLength` |     8 |
 | Method throws `Not Implemented` | `unshift`, `wrap`                                            | `unshift`, `wrap`                                                                                       |     4 |
 
-The memory destination in ExcelTS is a Node Writable, so it already has `setDefaultEncoding`. The worksheet accepts an explicit encoding per write. Neither ExcelJS stream accepted `setDefaultEncoding("utf8")`. The separate style manager methods and instance fields above still need review.
+The memory destination in ExcelTS is a Node Writable, so it already has `setDefaultEncoding`. The worksheet accepts an explicit encoding per write. Neither ExcelJS stream accepted `setDefaultEncoding("utf8")`. The [nine writer style transform probes](STREAMING.md#writer-style-transforms) cover both modes. Direct transform state changes remain unsupported. The instance fields above still need review.
 
 The reference runtime exports ModelContainer without a matching declaration. Its README and types describe config.setValue, which the Node build omits. ExcelTS supports both. See the [workflow inventory](FEATURES.md) and [declaration report](API-GAPS.md).

@@ -65,6 +65,21 @@ Read registered formats with `getStyleModel(id)` and differential formats with `
 
 Set the reader's styles option to cache to resolve number formats and dates. The reader exposes the workbook's default font, border and fill through explicit lookups. Ordinary row processing still uses the existing inheritance rules. Each cached read installs a new style table. Ignored reads use an empty lookup. See the [style comparison](../test/compare-stream-styles.mjs) and [local regressions](../test/stream-styles.test.mjs).
 
+#### Writer style transforms
+
+The [transform probes](../test/compare-writer-style-transforms.mjs) call each of the nine remaining ExcelJS 4.4.0 methods on a separate completed writer with a date cell. Each probe checks a subsequent XML snapshot. The original XLSX bytes were saved before calling the method. The results apply to the specific inputs below.
+
+| ExcelJS method                                                | Default writer                               | With styles enabled                                        |
+| ------------------------------------------------------------- | -------------------------------------------- | ---------------------------------------------------------- |
+| `init`                                                        | Replaces the formats with one default format | Same                                                       |
+| `initIndex`, `parseOpen` on a style sheet root                | XML contains `[object Object]`               | Unchanged XML                                              |
+| `mergeModel` with an extra field, `parseText` outside a child | Unchanged XML                                | Unchanged XML                                              |
+| `reset`, `parseClose` on the root                             | Reading XML throws TypeError                 | Same                                                       |
+| `parse` with events from the saved part                       | XML contains `[object Object]`               | Same                                                       |
+| `parseStream`                                                 | Drains the supplied entry without parsing    | Parses the saved part, then XML contains `[object Object]` |
+
+These operations switch or modify internal codec state. ExcelTS keeps them unavailable on the writer. Replacing a format table can invalidate IDs in rows already written. Use the streaming reader with `styles: 'cache'` to read styles. Register new formats on the writer and inspect the resulting XML with `render` or `toXml`. Direct manipulation of the transform model remains a compatibility gap.
+
 ### Archive observers
 
 The [archive comparison](../test/compare-writer-archive.mjs) covers `writer.zip` with DEFLATE, STORE and forced ZIP64 output. Register listeners and secondary pipes before commit. ExcelJS starts producing ZIP bytes during startup. ExcelTS starts during workbook commit, after worksheet edits are complete.
