@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { Readable } from 'node:stream';
+import { metadataFirst } from './reader-fixture.mjs';
 
 const referenceOnly = process.argv.includes('--reference');
 const prefix = process.argv.find((arg, index) => index > 1 && arg !== '--reference');
@@ -87,22 +88,28 @@ for (const Writer of libraries) {
   data.getCell('C2').value = 'first';
   data.getCell('F7').value = 'last';
   const bytes = await book.xlsx.writeBuffer();
+  const ordered = metadataFirst(bytes);
   for (const Reader of libraries) {
     const copy = await new Reader.Workbook().xlsx.load(bytes);
     assert.deepEqual(snapshot(copy.getWorksheet('First').dimensions), wanted.empty);
     assert.deepEqual(snapshot(copy.getWorksheet('Second').dimensions), wanted.empty);
     assert.deepEqual(snapshot(copy.getWorksheet('Data').dimensions), wanted.populated);
-    const stream = new Reader.stream.xlsx.WorkbookReader(Readable.from([bytes]));
-    const observed = [];
-    for await (const sheet of stream) {
-      const extent = sheet.dimensions;
-      const model = extent.model;
-      assert.deepEqual(snapshot(extent), wanted.empty);
-      for await (const row of sheet) observed.push(row.number);
-      assert.equal(sheet.dimensions.model, model);
-      assert.deepEqual(snapshot(extent), sheet.name === 'Data' ? wanted.populated : wanted.empty);
+    for (const input of Reader === ExcelJS ? [ordered] : [bytes, ordered]) {
+      const stream = new Reader.stream.xlsx.WorkbookReader(Readable.from([input]));
+      const observed = [];
+      const names = [];
+      for await (const sheet of stream) {
+        names.push(sheet.name);
+        const extent = sheet.dimensions;
+        const model = extent.model;
+        assert.deepEqual(snapshot(extent), wanted.empty);
+        for await (const row of sheet) observed.push(row.number);
+        assert.equal(sheet.dimensions.model, model);
+        assert.deepEqual(snapshot(extent), sheet.name === 'Data' ? wanted.populated : wanted.empty);
+      }
+      assert.deepEqual(names, ['First', 'Second', 'Data']);
+      assert.deepEqual(observed, [2, 7]);
     }
-    assert.deepEqual(observed, [2, 7]);
   }
 }
 

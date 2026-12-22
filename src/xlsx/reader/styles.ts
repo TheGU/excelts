@@ -87,7 +87,13 @@ function readTable<T>(
     const fmtId = numberAttr(xf, 'numFmtId');
     const fontId = numberAttr(xf, 'fontId');
     const fillId = numberAttr(xf, 'fillId');
-    const fmt = custom.get(fmtId) ?? builtins.get(fmtId);
+    // Zero is also the placeholder in font-only formats. An implicit General
+    // on a row must not shadow the column's number format on unmerge.
+    const applied = xf.attrs.applyNumberFormat;
+    const fmt =
+      fmtId || applied === '1' || applied === 'true'
+        ? (custom.get(fmtId) ?? builtins.get(fmtId))
+        : undefined;
     if (fmtId !== 0 && fmt === undefined) throw new RangeError('Unknown number format reference');
     const font = fontId === 0 ? undefined : referenced(fonts, fontId);
     const fill = fillId === 0 ? undefined : referenced(fills, fillId);

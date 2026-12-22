@@ -143,14 +143,15 @@ export class Styles {
     if (!this.useStyles && !isDate) return 0;
     const { numFmt, font, fill, alignment, border, protection } = this.useStyles ? style : {};
     const formatId = this.#formatId(numFmt ?? (isDate ? 'mm-dd-yy' : undefined));
-    if (!formatId && !font && !fill && !alignment && !border && !protection) return 0;
+    const applyNumberFormat = formatId !== 0 || numFmt === 'General';
+    if (!applyNumberFormat && !font && !fill && !alignment && !border && !protection) return 0;
     const fontId = font ? this.#fonts.add(fontXml(font)) : 0;
     const fillId = fill ? this.#fillId(fill) : 0;
     const borderId = border ? this.#borders.add(borderXml(border)) : 0;
     const protect = protection ? protectionXml(protection) : '';
     const align = alignment ? alignmentXml(alignment) : '';
     const flags = [
-      formatId ? ' applyNumberFormat="1"' : '',
+      applyNumberFormat ? ' applyNumberFormat="1"' : '',
       fontId ? ' applyFont="1"' : '',
       fillId ? ' applyFill="1"' : '',
       borderId ? ' applyBorder="1"' : '',

@@ -1,6 +1,6 @@
 import { StyleValidation, type Editable } from './field-editor.js';
 import { readOnlyView } from './collection-view.js';
-import { copyColor } from './style.js';
+import { copyColor, styleKeys } from './style.js';
 import { adapt } from '../promise.js';
 import {
   worksheetModel,
@@ -604,6 +604,17 @@ export class Worksheet {
     this.#merge(mergeRange(args), false);
   }
 
+  #canMergeFollower(cell: Cell, shareStyle: boolean): boolean {
+    if (cell.type !== ValueType.Null) return false;
+    if (!shareStyle || !cell.used) return true;
+    if (cell.note !== undefined) return false;
+    // Unmerge restores the current row and column defaults. Only replace
+    // those same components, never an independently edited lookalike.
+    const row = this.#rows.get(cell.row)!;
+    const column = this.existingColumn(cell.col);
+    return styleKeys.every((key) => cell[key] === (row[key] ?? column?.[key]));
+  }
+
   #merge(range: Range, shareStyle: boolean): void {
     for (const table of this.getTables())
       if (table.range.intersects(range)) throw new Error('Merge overlaps table');
@@ -616,7 +627,7 @@ export class Worksheet {
       if (cell.isMerged) throw new Error('Overlapping merged cells');
       if (
         (cell.row !== range.top || cell.col !== range.left) &&
-        (shareStyle ? cell.used : cell.value !== null)
+        !this.#canMergeFollower(cell, shareStyle)
       )
         throw new Error('Merge would discard cell content or formatting');
     }

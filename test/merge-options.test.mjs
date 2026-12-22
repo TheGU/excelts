@@ -161,3 +161,134 @@ test('worksheet model and XML ranges remain ordered and local after public merge
     assert.equal(title.value, 'kept');
   }
 });
+
+test('accessing a blank follower with axis defaults does not block a merge or a write', async () => {
+  for (const readFirst of [true, false]) {
+    const book = new Workbook();
+    const sheet = book.addWorksheet();
+    const row = sheet.getRow(1);
+    const column = sheet.getColumn(2);
+    row.font = { bold: true };
+    column.font = { italic: true };
+    column.numFmt = '0.00';
+    column.alignment = { horizontal: 'right' };
+    column.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFAABBCC' } };
+    row.border = { bottom: { style: 'thin' } };
+    row.protection = { hidden: true };
+    const before = readFirst ? sheet.getCell('B1') : undefined;
+    const master = sheet.getCell('A1');
+    master.value = 'first';
+    sheet.mergeCells('A1:B1');
+    const follower = sheet.getCell('B1');
+    if (before) assert.equal(follower, before);
+    assert.equal(follower.style, master.style);
+    follower.value = 'second';
+    assert.equal(master.value, 'second');
+    const loaded = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+    assert.equal(loaded.getWorksheet().getCell('B1').master.value, 'second');
+    sheet.unMergeCells('B1');
+    assert.equal(follower.value, null);
+    assert.equal(follower.font, row.font);
+    assert.equal(follower.border, row.border);
+    assert.equal(follower.protection, row.protection);
+    assert.equal(follower.fill, column.fill);
+    assert.equal(follower.alignment, column.alignment);
+    assert.equal(follower.numFmt, column.numFmt);
+  }
+});
+
+test('a styled blank follower protects independent edits and leaves earlier cells untouched', () => {
+  for (const edit of [
+    (cell) => {
+      cell.font = { bold: true };
+    },
+    (cell) => {
+      cell.numFmt = '0.00';
+    },
+    (cell) => {
+      cell.note = 'keep';
+    },
+    (cell) => {
+      cell.value = false;
+    },
+    (cell) => {
+      cell.font.size = -1;
+    },
+    (cell) => {
+      cell.worksheet.getRow(1).style.font = { italic: true };
+    },
+  ]) {
+    const sheet = new Workbook().addWorksheet();
+    sheet.getRow(1).font = { bold: true };
+    const blank = sheet.getCell('B1');
+    const last = sheet.getCell('C1');
+    edit(last);
+    assert.throws(() => sheet.mergeCells('A1:C1'), /discard|Invalid/);
+    assert.equal(blank.master, blank);
+    assert.equal(last.master, last);
+    assert.equal(sheet.findCell('A1'), undefined);
+  }
+});
+
+test('inherited formats on distant allocated followers keep huge merges sparse', () => {
+  const sheet = new Workbook().addWorksheet();
+  sheet.getColumn(16384).numFmt = '0.00';
+  const last = sheet.getCell('XFD1048576');
+  sheet.mergeCells('A1:XFD1048576');
+  last.value = 42;
+  assert.equal(sheet.getCell('A1').value, 42);
+  assert.equal(sheet.findRow(500000), undefined);
+  sheet.unMergeCells('A1');
+  assert.equal(last.numFmt, '0.00');
+  assert.equal(sheet.findRow(500000), undefined);
+});
+
+test('a font-only row does not override the column number format after a reload', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  sheet.getRow(1).font = { bold: true };
+  sheet.getColumn(2).numFmt = '0.000';
+  sheet.mergeCells('A1:B1');
+  sheet.getCell('B1').value = 'Title';
+  const bytes = await book.xlsx.writeBuffer();
+  const loaded = (await new Workbook().xlsx.load(bytes)).getWorksheet();
+  loaded.unMergeCells('B1');
+  assert.equal(loaded.getRow(1).numFmt, undefined);
+  assert.equal(loaded.getCell('B1').numFmt, '0.000');
+  assert.equal(loaded.getCell('B1').font.bold, true);
+  loaded.getCell('B1').value = 1.5;
+  const again = await new Workbook().xlsx.load(await loaded.workbook.xlsx.writeBuffer());
+  assert.equal(again.getWorksheet().getCell('B1').numFmt, '0.000');
+
+  // An explicit reset to General on the row still overrides the column.
+  const parts = unzipSync(bytes);
+  const path = 'xl/styles.xml';
+  const xml = strFromU8(parts[path]);
+  const explicit = xml.replace(
+    /<xf numFmtId="0" fontId="1"/,
+    '<xf applyNumberFormat="1" numFmtId="0" fontId="1"',
+  );
+  assert.notEqual(explicit, xml);
+  parts[path] = strToU8(explicit);
+  const reset = (await new Workbook().xlsx.load(zipSync(parts))).getWorksheet();
+  reset.unMergeCells('B1');
+  assert.equal(reset.getCell('B1').numFmt, 'General');
+});
+
+test('explicit General on a row or cell is distinct from the implicit number format', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  sheet.getColumn(2).numFmt = '0.00';
+  sheet.getRow(1).numFmt = 'General';
+  sheet.getRow(2).font = { italic: true };
+  sheet.getCell('B3').numFmt = 'General';
+  sheet.getCell('B3').value = 7;
+  for (let i = 0; i < 2; i++) {
+    await book.xlsx.load(await book.xlsx.writeBuffer());
+    const loaded = book.getWorksheet();
+    assert.equal(loaded.getRow(1).numFmt, 'General');
+    assert.equal(loaded.getCell('B1').numFmt, 'General');
+    assert.equal(loaded.getCell('B2').numFmt, '0.00');
+    assert.equal(loaded.getCell('B3').numFmt, 'General');
+  }
+});

@@ -268,6 +268,14 @@ with TemporaryDirectory() as directory:
             sourceRow.font = {bold:true};
             const results = rowsSheet.addRows([,[2,3],,{id:3,2:99,name:4,dob:new Date('2024-02-29T12:00:00Z')}], 'i+');
             results[1].addPageBreak();
+            const inheritedTitle = windows.addWorksheet('Inherited title');
+            inheritedTitle.getRow(1).font = {bold:true};
+            inheritedTitle.getColumn(2).numFmt='0.000';
+            const heldBlank=inheritedTitle.getCell('B1');
+            inheritedTitle.mergeCells('A1:B1');
+            heldBlank.value='Heading';
+            inheritedTitle.getCell('B2').numFmt='General';
+            inheritedTitle.getCell('B2').value=5;
             const titles = windows.addWorksheet('Titles');
             titles.getCell('B1').font = {italic:true};
             titles.mergeCells('B1:D2');
@@ -814,6 +822,10 @@ with TemporaryDirectory() as directory:
         assert inherited[address].font.bold and inherited[address].number_format == "0.00"
     page_break, = inherited.row_breaks.brk
     assert (page_break.id, page_break.min, page_break.max) == (3, 0, 16383)
+    heading = windows["Inherited title"]
+    assert str(heading.merged_cells) == "A1:B1" and heading["A1"].value == "Heading"
+    assert heading["A1"].font.bold and heading.column_dimensions["B"].number_format == "0.000"
+    assert heading["B2"].value == 5 and heading["B2"].number_format == "General"
     assert windows["Titles"]["C3"].value == 3
     assert windows["Titles"]["C3"].font.italic
     assert str(windows["Titles"].merged_cells) == "B1:D2"

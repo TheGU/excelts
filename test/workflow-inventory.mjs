@@ -313,7 +313,11 @@ track(
   'compare-value-examples.mjs compare-value-edits.mjs consumers/values.mts',
   'Boolean CSV helper return type and cached result differences.',
 );
-track('Merge Cell', 'merges lifecycle', 'Detached handle behavior.');
+track(
+  'Merge Cell',
+  'merges lifecycle merge-options compare-inherited-merges.mjs compare-cell-display.mjs readback.py',
+  'Distinct follower formats are protected. Check detached handles.',
+);
 track(
   'Date Value',
   'compare-value-examples.mjs consumers/values.mts',

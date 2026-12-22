@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { Readable } from 'node:stream';
 import * as ExcelTS from 'excelts';
+import { metadataFirst } from './reader-fixture.mjs';
 if (!process.argv[2]) throw new Error('Pass the isolated ExcelJS prefix');
 const ref = createRequire(resolve(process.argv[2], 'package.json'));
 assert.equal(ref('exceljs/package.json').version, '4.4.0');
@@ -94,15 +95,18 @@ try {
     sheet.getCell('A3').value = 'Entry 梅';
     book.addWorksheet('Other').addRow(['Total']);
     const bytes = await book.xlsx.writeBuffer();
-    await writeFile(path, bytes);
+    const ordered = metadataFirst(bytes);
     for (const lib of [ExcelJS, ExcelTS]) {
-      await examples(lib, () => path);
-      await examples(lib, () => Readable.from([bytes.subarray(0, 127), bytes.subarray(127)]));
+      for (const input of lib === ExcelJS ? [ordered] : [bytes, ordered]) {
+        await writeFile(path, input);
+        await examples(lib, () => path);
+        await examples(lib, () => Readable.from([input.subarray(0, 127), input.subarray(127)]));
+      }
     }
   }
 } finally {
   await rm(dir, { recursive: true, force: true });
 }
 console.log(
-  'Checked three reader examples over 24 file and stream transfers, including shared string callback differences',
+  'Checked three reader examples over 36 file and stream transfers, including shared string callback differences',
 );

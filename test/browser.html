@@ -468,6 +468,22 @@
       throw new Error('Live column header metadata');
     clearColumn.header = liveHeaders;
     if (insertSheet.getCell('G3').value !== 'Third') throw new Error('Reassigned column header');
+    const inheritedBook = new ExcelTS.Workbook();
+    const withDefaults = inheritedBook.addWorksheet('Inherited');
+    withDefaults.getRow(1).font = { bold: true };
+    withDefaults.getColumn(2).numFmt = '0.000';
+    const heldBlank = withDefaults.getCell('B1');
+    withDefaults.mergeCells('A1:B1');
+    heldBlank.value = 'Heading';
+    const importedDefaults = (
+      await new ExcelTS.Workbook().xlsx.load(await inheritedBook.xlsx.writeBuffer())
+    ).getWorksheet();
+    importedDefaults.unMergeCells('B1');
+    if (
+      importedDefaults.getCell('A1').value !== 'Heading' ||
+      importedDefaults.getCell('B1').numFmt !== '0.000'
+    )
+      throw new Error('Inherited merge defaults');
     const cellsBook = new ExcelTS.Workbook();
     const editable = cellsBook.addWorksheet('Cell styles');
     editable.mergeCells('$B$5:$A$4');
