@@ -14,6 +14,10 @@ const value: CellValue = row.getCell('id').value;
 const normalized: Exclude<CellValue, undefined> = sheet.getCell('Z1').value;
 void normalized;
 sheet.addRow([value, false, null] as const);
+const clockTime = new Date('1899-12-30T12:00:00Z');
+sheet.getCell('A4').value = clockTime;
+sheet.getCell('B4').value = { formula: 'A4', result: clockTime };
+sheet.getCell('B4').numFmt = 'hh:mm:ss';
 const output: Promise<Uint8Array> = book.xlsx.writeBuffer();
 void output;
 

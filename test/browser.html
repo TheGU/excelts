@@ -767,6 +767,13 @@
     );
     if (delayedCopy.getWorksheet().getCell('B3').result !== 0)
       throw new Error('Delayed totals cache');
+    const clockBook = new ExcelTS.Workbook();
+    const noon = clockBook.addWorksheet().getCell('A1');
+    noon.value = 0.5;
+    noon.numFmt = 'hh:mm:ss';
+    const clockCopy = await new ExcelTS.Workbook().xlsx.load(await clockBook.xlsx.writeBuffer());
+    if (clockCopy.getWorksheet().getCell('A1').value.toISOString() !== '1899-12-30T12:00:00.000Z')
+      throw new Error('Time-only XLSX value');
     const recordBook = new ExcelTS.Workbook();
     await recordBook.csv.read(new Blob(['left,old']).stream(), {
       map(value, i, row) {

@@ -321,7 +321,7 @@ track(
 );
 track(
   'Date Value',
-  'compare-value-examples.mjs consumers/values.mts',
+  'compare-value-examples.mjs compare-clock-serials.mjs dates consumers/values.mts',
   'Calendar boundaries and date formatting.',
 );
 track(

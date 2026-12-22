@@ -1,3 +1,4 @@
+import { isClockTime, isExcelDate } from './date.js';
 import { internalLink } from './hyperlink.js';
 import { Range } from './range.js';
 import { ErrorValue, ValueType } from './enums.js';
@@ -122,15 +123,12 @@ export function checkHyperlink(hyperlink: string, tooltip?: string): void {
     throw new TypeError('Expected an HTTP, HTTPS or mailto link');
 }
 
-export function isExcelDate(date: Date): boolean {
-  const year = date.getUTCFullYear();
-  return year >= 1900 && year <= 9999;
-}
-
 function scalar(value: Scalar): Scalar {
   if (value instanceof Date) {
-    if (!isExcelDate(value)) throw new RangeError('Invalid date for Excel');
-    return new Date(value);
+    const date = new Date(value);
+    if (!isExcelDate(date) && !isClockTime(date.getTime()))
+      throw new RangeError('Invalid date for Excel');
+    return date;
   }
   if (typeof value === 'string') checkText(value);
   else if (typeof value !== 'boolean' && !Number.isFinite(value))

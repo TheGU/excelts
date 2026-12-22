@@ -3,7 +3,7 @@
 import csv
 import warnings
 import xml.etree.ElementTree as ET
-from datetime import datetime, timezone
+from datetime import datetime, time, timezone
 from io import BytesIO
 from pathlib import Path
 from subprocess import run
@@ -27,6 +27,10 @@ with TemporaryDirectory() as directory:
     outgoing = Path(directory, "outgoing.xlsx")
     csv_in = Path(directory, "input.csv")
     csv_out = Path(directory, "output.csv")
+    clocks = Workbook()
+    clocks.active.append([time(), time(12), time(12, 34, 56, 123000), 0.5])
+    clocks.save(str(csv_out) + ".clock-input.xlsx")
+    clocks.close()
     records = [["ID", "Note"], ["001", 'Ada, "李"'], ["002", "two\nlines"], ["003", "=text"]]
     with csv_in.open("w", newline="", encoding="utf-8-sig") as stream:
         csv.writer(stream).writerows(records)
@@ -573,6 +577,16 @@ with TemporaryDirectory() as directory:
             } finally {
               mock.timers.reset();
             }
+            const clocks = await new Workbook().xlsx.readFile(process.argv[7]+'.clock-input.xlsx');
+            const clock = clocks.getWorksheet();
+            const instants = ['00:00:00.000', '12:00:00.000', '12:34:56.123'];
+            for (const [i, time] of instants.entries()) {
+              if (clock.getCell(1, i+1).value.toISOString() !== '1899-12-30T'+time+'Z')
+                throw new Error('Unexpected imported time');
+            }
+            clock.getCell('E1').value = { formula: 'B1', result: clock.getCell('B1').value };
+            clock.getCell('E1').numFmt = 'hh:mm:ss';
+            await clocks.xlsx.writeFile(process.argv[7]+'.clock-output.xlsx');
             const csvBook = new Workbook();
             await csvBook.csv.readFile(process.argv[6], {map:value=>value});
             const liveRecords=new Workbook();
@@ -761,6 +775,9 @@ with TemporaryDirectory() as directory:
     utc = [d.astimezone(timezone.utc).replace(tzinfo=None) for d in local]
     assert list(dates.active.values) == [(*utc, "02-30", 9)]
     dates.close()
+    clocks = load_workbook(str(csv_out) + ".clock-output.xlsx", data_only=True)
+    assert next(clocks.active.values) == (time(), time(12), time(12, 34, 56, 123000), 0.5, time(12))
+    clocks.close()
     with Path(str(csv_out) + ".edges.csv").open(encoding="utf-8", newline="") as stream:
         assert list(csv.reader(stream)) == [
             ["1900-01-01T01:00:00+01:01", "1900-01-01T00:00:00Z", "9999-12-31T22:59:59-01:01"]

@@ -60,6 +60,8 @@ Column value assignment validates present array entries first. Sparse iteration 
 
 The XLSX writer builds fresh font, fill, format and shared-string tables per export. Canonically ordered XML records serve as deduplication keys. The codec traverses allocated entries so styled blanks and custom row heights survive even though public iteration normally skips empty data.
 
+[Clock values](../src/core/date.ts) use the ExcelJS UTC day of December 30, 1899 for time-only data in 1900 workbooks. This is the only exception to the normal cell year bounds. CSV date recognition keeps the normal bounds. In the XLSX codec, styled serials from zero up to one use the clock day and serialize back as fractions. Keep negative 1900 serials numeric to avoid aliasing a time. A fractional value so close to one that it rounds into the next day also stays numeric. The 1904 system already has a representable epoch.
+
 Use UTC milliseconds for dates. ExcelJS 4.4.0 encodes February 28, 1900 as serial 60. Excel reserves that number for a fictitious leap day. The writer maps real dates to serial 59 or 61 at the boundary and lets callers supply 60 explicitly as a number.
 
 Grid splices move frozen style records or existing editors directly with their allocated cells and axes. This keeps edits through retained style references visible and avoids creating editors for unobserved cells. A validation set belongs to one staged operation and checks each distinct live editor once. Later edits start a fresh set because callers can mutate a nested field between splices. Inheriting formatting for a newly inserted row still takes an independent snapshot.

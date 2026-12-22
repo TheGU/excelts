@@ -713,6 +713,12 @@ assert.equal(blankLines.getCell('A1').value,null);
 assert.equal(blankLines.getCell('A2').value,null);
 assert.equal(blankLines.getCell('B2').value,'value');
 assert.equal(blankLines.getCell('A3').value,7);
+const clockBook=new Workbook();
+const clockRow=clockBook.addWorksheet().addRow([0.5, {formula:'A1',result:0.5}]);
+clockRow.eachCell(cell=>{cell.numFmt='hh:mm:ss';});
+const clockCopy=await new Workbook().xlsx.load(await clockBook.xlsx.writeBuffer());
+assert.deepEqual(clockCopy.getWorksheet().getCell('A1').value,new Date('1899-12-30T12:00:00Z'));
+assert.deepEqual(clockCopy.getWorksheet().getCell('B1').result,new Date('1899-12-30T12:00:00Z'));
 const recordBook=new Workbook();
 await recordBook.csv.read((async function*(){yield 'left,old';})(),{map(value,i,row){
   if(i===0) row[1]='right';

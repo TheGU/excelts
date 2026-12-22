@@ -1,4 +1,4 @@
-import { isExcelDate } from '../core/value.js';
+import { isExcelDate } from '../core/date.js';
 
 const defaults = ['YYYY-MM-DD[T]HH:mm:ssZ', 'YYYY-MM-DD[T]HH:mm:ss', 'MM-DD-YYYY', 'YYYY-MM-DD'];
 const months =
