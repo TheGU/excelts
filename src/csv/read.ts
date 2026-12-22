@@ -81,18 +81,24 @@ export async function readCsv(
   const malformed = () => {
     throw new SyntaxError('Malformed CSV record');
   };
-  function finishField() {
+  // A newline after only leading whitespace represents a row with no
+  // fields. A delimiter in the same position starts with an empty field.
+  function atRecordStart() {
+    return !fields.length && onlySpace && !afterQuote;
+  }
+  function finishField(endOfRecord = false) {
     if (fields.length >= MAX_COLUMNS || ++cells > cellLimit)
       throw new RangeError('CSV field limit exceeded');
     if (parser.trim || parser.ltrim) field = field.trimStart();
     if (parser.trim || parser.rtrim) field = field.trimEnd();
-    fields.push(field);
+    if (!atRecordStart()) fields.push(field);
+    else if (!endOfRecord) fields.push('');
     field = '';
     onlySpace = true;
     afterQuote = undefined;
   }
   function record() {
-    finishField();
+    finishField(true);
     const values = fields;
     fields = [];
     started = false;
@@ -204,5 +210,5 @@ export async function readCsv(
   signal?.throwIfAborted();
   if (consume(decoder.decode())) return;
   if (quoted || escaped) malformed();
-  if (started) record();
+  if (started && !atRecordStart()) record();
 }

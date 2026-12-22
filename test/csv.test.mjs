@@ -421,3 +421,73 @@ test('CSV mapper edits cannot bypass raw field limits or cancellation', async ()
   assert.equal(calls, 1);
   assert.deepEqual(book.worksheets, []);
 });
+
+test('blank CSV lines keep row positions without invoking a mapper or inventing zeros', async () => {
+  const text = '\ufeff \r\n\t\r\n\n\u00a0\u3000\n7\r\n   ';
+  const book = new Workbook();
+  const sheet = await book.csv.read(chunks(text));
+  assert.equal(sheet.rowCount, 5);
+  assert.equal(sheet.actualRowCount, 1);
+  for (let number = 1; number <= 4; number++) assert.equal(sheet.getRow(number).cellCount, 0);
+  assert.equal(sheet.getCell('A5').value, 7);
+  const seen = [];
+  const mapped = await book.csv.read(chunks(text), {
+    map(value, index, row) {
+      seen.push([value, index, row.length]);
+      return value;
+    },
+  });
+  assert.deepEqual(seen, [['7', 0, 1]]);
+  assert.equal(mapped.getCell('A5').value, '7');
+  const copy = (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
+  assert.equal(copy.getCell('A1').value, null);
+  assert.equal(copy.getCell('A5').value, 7);
+  const empty = await book.csv.read(chunks('  '));
+  assert.equal(empty.rowCount, 0);
+});
+
+test('CSV whitespace handling distinguishes the first unquoted field and explicit empty strings', async () => {
+  const records = [];
+  const sheet = await new Workbook().csv.read(
+    chunks('  ,x,  \r\n"  ",  ,\n"",2\n  ""\n  x ,y\n  ,'),
+    {
+      map(value, i, row) {
+        if (i === 0) records.push([...row]);
+        return value;
+      },
+    },
+  );
+  assert.deepEqual(records, [
+    ['', 'x', '  '],
+    ['  ', '  ', ''],
+    ['', '2'],
+    [''],
+    ['  x ', 'y'],
+    ['', ''],
+  ]);
+  assert.equal(sheet.getCell('A4').value, '');
+  const tab = await new Workbook().csv.read(chunks('\t1\n \t2\n" "'), {
+    parserOptions: { delimiter: '\t' },
+    map: (v) => v,
+  });
+  assert.deepEqual(tab.getRow(1).values, [, '', '1']);
+  assert.deepEqual(tab.getRow(2).values, [, '', '2']);
+  assert.equal(tab.getCell('A3').value, ' ');
+});
+
+test('blank CSV records respect skip and row settings and still consume input budgets', async () => {
+  const book = new Workbook();
+  const text = ' \r\n7\n  \n8\n';
+  const sheet = await book.csv.read(chunks(text), {
+    parserOptions: { skipLines: 1, skipRows: 1, maxRows: 1 },
+  });
+  assert.equal(sheet.rowCount, 1);
+  assert.equal(sheet.actualRowCount, 0);
+  const data = await book.csv.read(chunks(text), {
+    parserOptions: { ignoreEmpty: true, skipLines: 1 },
+  });
+  assert.equal(data.getCell('A1').value, 8);
+  await assert.rejects(book.csv.read(chunks('\n \n'), { maxCells: 1 }), /field limit/);
+  await assert.rejects(book.csv.read(chunks('  '), { maxInputBytes: 1 }), /byte limit/);
+  assert.deepEqual(book.worksheets, [sheet, data]);
+});

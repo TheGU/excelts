@@ -275,7 +275,7 @@ track(
 );
 track(
   'Reading CSV',
-  'csv csv-cancellation compare-csv-mappers.mjs compare-csv-parser.mjs compare-base-streams.mjs',
+  'csv csv-cancellation compare-csv-blank-records.mjs compare-csv-mappers.mjs compare-csv-parser.mjs compare-base-streams.mjs',
   'Header object behavior and strict column handling.',
 );
 track(

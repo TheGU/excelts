@@ -677,6 +677,12 @@ assert.equal(walk.join(','),'A1,B1,C1,B2,A4');
 const literalTsv=await new Workbook().csv.read((async function*(){yield '"李"\t{"formula":'; yield '"6*7","result":42}';})(),{parserOptions:{delimiter:'\t',quote:false},map:(v,i)=>i===1?JSON.parse(v):v});
 assert.equal(literalTsv.getCell('A1').value,'"李"');
 assert.equal(literalTsv.getCell('B1').result,42);
+const blankLines=await new Workbook().csv.read((async function*(){yield '  \r'; yield '\n  ,value\n7\n  ';})());
+assert.equal(blankLines.rowCount,3);
+assert.equal(blankLines.getCell('A1').value,null);
+assert.equal(blankLines.getCell('A2').value,null);
+assert.equal(blankLines.getCell('B2').value,'value');
+assert.equal(blankLines.getCell('A3').value,7);
 const recordBook=new Workbook();
 await recordBook.csv.read((async function*(){yield 'left,old';})(),{map(value,i,row){
   if(i===0) row[1]='right';

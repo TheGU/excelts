@@ -36,6 +36,8 @@ with TemporaryDirectory() as directory:
         csv.writer(stream, delimiter="\t", quotechar=None, quoting=csv.QUOTE_NONE).writerow(
             ['"李"', '{"formula":"6*7","result":42}']
         )
+    with Path(str(csv_in) + ".blanks").open("w", newline="", encoding="utf-8") as stream:
+        stream.write("1,first\r\n   \r\n\r\n  ,next\r\n7,last\r\n  ")
     with Path(str(csv_in) + ".dates").open("w", newline="", encoding="utf-8") as stream:
         csv.writer(stream).writerow(["02-29", "13:14", "05 day", "April", "02-30", "09"])
     # Reproduce the empty extension marker emitted by ExcelJS on a standard
@@ -545,6 +547,9 @@ with TemporaryDirectory() as directory:
               cell.value = 'visited ' + cell.value;
             }));
             await mergeBook.xlsx.writeFile(process.argv[7] + '.copies.xlsx');
+            const blanks = new Workbook();
+            await blanks.csv.readFile(process.argv[6] + '.blanks');
+            await blanks.xlsx.writeFile(process.argv[7] + '.blanks.xlsx');
             const tsv = new Workbook();
             await tsv.csv.readFile(process.argv[6] + '.tsv', {
               parserOptions: {delimiter:'\\t', quote:false},
@@ -731,6 +736,11 @@ with TemporaryDirectory() as directory:
         assert tsv.active["A1"].value == '"李"'
         assert tsv.active["B1"].value == expected
         tsv.close()
+    blanks = load_workbook(str(csv_out) + ".blanks.xlsx")
+    assert list(blanks.active.values) == [
+        (1, "first"), (None, None), (None, None), (None, "next"), (7, "last"),
+    ]
+    blanks.close()
     # XLSX export stores the UTC instant of a local CSV date.
     dates = load_workbook(str(csv_out) + ".dates.xlsx")
     local = [datetime(2024, 2, 29), datetime(2024, 7, 13, 13, 14),

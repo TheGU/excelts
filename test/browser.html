@@ -771,6 +771,17 @@
       })(),
     );
     if (data.getCell('C3').value !== 40) throw new Error('CSV');
+    const blankLines = await new ExcelTS.Workbook().csv.read(
+      new Blob(['  \r\n  ,value\n7\n  ']).stream(),
+    );
+    if (
+      blankLines.rowCount !== 3 ||
+      blankLines.getCell('A1').value !== null ||
+      blankLines.getCell('A2').value !== null ||
+      blankLines.getCell('B2').value !== 'value' ||
+      blankLines.getCell('A3').value !== 7
+    )
+      throw new Error('CSV blank records');
     const spaced = await new ExcelTS.Workbook().csv.read(
       (async function* () {
         yield ' "skip\nline",header\n1,  ';
