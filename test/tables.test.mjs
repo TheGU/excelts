@@ -277,3 +277,72 @@ test('table styles never write unrelated cell properties', () => {
   assert.equal(cell.note, undefined);
   assert.deepEqual(cell.names, []);
 });
+
+test('unchanged table commits preserve worksheet edits before and after XLSX load', async () => {
+  const book = new Workbook();
+  book.addWorksheet().addTable(sales());
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  for (const source of [book, copy]) {
+    const sheet = source.getWorksheet(),
+      table = sheet.getTable('Sales');
+    const total = { formula: 'C3*2', result: 84 };
+    sheet.getCell('C3').value = 42;
+    sheet.getCell('C5').value = total;
+    sheet.getCell('B2').value = 'Edited header';
+    table.commit();
+    table.commit();
+    assert.equal(sheet.getCell('C3').value, 42);
+    assert.equal(sheet.getCell('B2').value, 'Edited header');
+    assert.deepEqual(sheet.getCell('C5').value, total);
+    const saved = (await new Workbook().xlsx.load(await source.xlsx.writeBuffer())).getWorksheet();
+    assert.equal(saved.getCell('C3').value, 42);
+    assert.deepEqual(saved.getCell('C5').value, total);
+  }
+});
+
+test('explicit store and cacheState still apply a table even without draft edits', () => {
+  const sheet = new Workbook().addWorksheet(),
+    table = sheet.addTable(sales());
+  sheet.getCell('C3').value = 42;
+  table.store();
+  assert.equal(sheet.getCell('C3').value, 4);
+  sheet.getCell('C3').value = 43;
+  table.cacheState();
+  table.commit();
+  assert.equal(sheet.getCell('C3').value, 4);
+  sheet.getCell('C3').value = 44;
+  table.commit();
+  assert.equal(sheet.getCell('C3').value, 44);
+});
+
+test('table commit detects nested draft edits and mutable dates without losing rollback', () => {
+  const sheet = new Workbook().addWorksheet();
+  const options = sales();
+  const date = new Date('2022-01-01T00:00:00Z');
+  options.rows[0] = [date, 4, { formula: 'B3', result: date }];
+  options.columns[2].totalsRowResult = date;
+  const table = sheet.addTable(options);
+  table.rows[0][0].setUTCFullYear(2023);
+  table.commit();
+  assert.equal(sheet.getCell('B3').value.getUTCFullYear(), 2023);
+  table.model.rows[0][2].result.setUTCFullYear(2024);
+  table.commit();
+  assert.equal(sheet.getCell('D3').result.getUTCFullYear(), 2024);
+  table.getColumn(2).totalsRowResult.setUTCFullYear(2025);
+  table.commit();
+  assert.equal(sheet.getCell('D5').result.getUTCFullYear(), 2025);
+  const iso = table.rows[0][0].toISOString();
+  table.rows[0][0] = iso;
+  table.commit();
+  assert.equal(sheet.getCell('B3').value, iso);
+  table.model.rows[0][1] = 17;
+  table.validate();
+  table.commit();
+  assert.equal(sheet.getCell('C3').value, 17);
+  sheet.getCell('C3').value = 99;
+  table.rows[0][1] = NaN;
+  assert.throws(() => table.commit());
+  table.rows[0][1] = 17;
+  table.commit();
+  assert.equal(sheet.getCell('C3').value, 99);
+});

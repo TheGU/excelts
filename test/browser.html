@@ -142,6 +142,8 @@
     const itemsTable = sheet.getTable('Items');
     itemsTable.getColumn(0).style = { font: { bold: true } };
     itemsTable.commit();
+    sheet.getCell('E2').value = 'Pencil';
+    itemsTable.commit();
     const imageId = book.addImage({
       extension: 'png',
       base64:
@@ -271,7 +273,7 @@
     )
       throw new Error('Defined name link');
     if (loaded.getCell('B2').note !== 'Amount') throw new Error('Note');
-    if (loaded.getTable('Items').rows[0][0] !== 'Pen') throw new Error('Table');
+    if (loaded.getTable('Items').rows[0][0] !== 'Pencil') throw new Error('Table');
     if (loaded.getCell('E2').alignment.horizontal !== 'right' || !loaded.getCell('E2').font.bold)
       throw new Error('Table column formatting');
     const edges = loaded.getCell('A2').fill.center;

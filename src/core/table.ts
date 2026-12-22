@@ -1,10 +1,10 @@
 import { Range } from './range.js';
-import { checkText, snapshotValue } from './value.js';
+import { checkText, readValue, snapshotValue } from './value.js';
 import { copyStyle } from './style.js';
 import type { Worksheet } from './worksheet.js';
 import { columnLabel, parseAddress } from './address.js';
 
-import type { CellValue, FormulaResult } from './value.js';
+import type { CellValue, FormulaResult, StoredCellValue } from './value.js';
 import type { Style } from './style.js';
 
 type DarkNumber = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
@@ -132,7 +132,7 @@ function position(index: number, count: number, limit: number): void {
   )
     throw new RangeError('Invalid table index');
 }
-function checkedRow(row: readonly CellValue[], width: number): CellValue[] {
+function checkedRow(row: readonly CellValue[], width: number): StoredCellValue[] {
   if (!Array.isArray(row) || row.length !== width)
     throw new RangeError('Table row does not match the column count');
   return Array.from(row, (v) => snapshotValue(v ?? null));
@@ -213,8 +213,30 @@ function draft(options: TableProperties): TableModel {
 interface Layout {
   metadata: TableMetadata;
   range: Range;
-  rows: CellValue[][];
+  rows: StoredCellValue[][];
 }
+
+// Compare validated records only. Array and object edits bypass table setters,
+// and an ISO string is distinct from a Date with the same serialized text.
+function sameData(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+  if (a instanceof Date || b instanceof Date)
+    return a instanceof Date && b instanceof Date && a.getTime() === b.getTime();
+  if (Array.isArray(a) || Array.isArray(b))
+    return (
+      Array.isArray(a) &&
+      Array.isArray(b) &&
+      a.length === b.length &&
+      a.every((item, i) => sameData(item, b[i]))
+    );
+  const keys = Object.keys(a);
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every((key) => Object.hasOwn(b, key) && sameData(Reflect.get(a, key), Reflect.get(b, key)))
+  );
+}
+
 export class Table {
   #draft: TableModel;
   readonly #sheet: Worksheet;
@@ -257,7 +279,7 @@ export class Table {
     this.#cached ??= this.#layout?.range;
   }
   store(): void {
-    this.commit();
+    this.initialize(false);
   }
   load(target: Worksheet): void {
     if (target === this.#sheet) {
@@ -466,8 +488,11 @@ export class Table {
     this.columns.forEach((column, index) => {
       const checked = metadata.columns[index]!;
       Object.assign(column, new TableField(checked));
+      if (checked.totalsRowResult instanceof Date)
+        column.totalsRowResult = new Date(checked.totalsRowResult);
     });
-    this.rows = layout.rows;
+    // The editable draft must not mutate the last committed layout.
+    this.rows = layout.rows.map((row) => row.map(readValue));
     this.style = { ...metadata.style };
   }
   #apply({ range, metadata, rows }: Layout, target = this.#sheet): void {
@@ -505,6 +530,15 @@ export class Table {
       });
   }
   commit(): void {
-    this.initialize(false);
+    const next = this.#prepare(false);
+    if (
+      !this.#cached &&
+      this.#layout &&
+      sameData(this.#layout.metadata, next.metadata) &&
+      sameData(this.#layout.rows, next.rows)
+    )
+      return;
+    this.#apply(next);
+    this.#publish(next);
   }
 }

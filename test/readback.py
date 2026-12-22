@@ -211,6 +211,14 @@ with TemporaryDirectory() as directory:
             reportTable.ref = 'D4';
             reportTable.commit();
             changeColumn(reportTable);
+            const stock = tabular.addTable({
+              name:'Stock',ref:'G1',totalsRow:true,
+              columns:[{name:'Product'},{name:'Qty',totalsRowFunction:'sum'}],
+              rows:[['Pen',2]]
+            });
+            tabular.getCell('H2').value=42;
+            tabular.getCell('H3').value={formula:'H2*2',result:84};
+            stock.commit();
             import { addStyleExamples } from './test/style-examples.mjs';
             addStyleExamples(windows);
             import { addDecorationExamples } from './test/decoration-examples.mjs';
@@ -541,6 +549,7 @@ with TemporaryDirectory() as directory:
         assert data.findtext("{*}Locked") == data.findtext("{*}LockText") == "False"
         assert data.find("{*}MoveWithCells") is None and data.find("{*}SizeWithCells") is None
     tabular = windows["Table examples"]
+    assert tabular["H2"].value == 42 and tabular["H3"].value == "=H2*2"
     report = tabular.tables["MyTable"]
     assert report.ref == "D4:E8" and report.autoFilter.ref == "D4:E7"
     assert report.tableStyleInfo.name == "TableStyleDark3" and report.tableStyleInfo.showRowStripes
@@ -557,6 +566,7 @@ with TemporaryDirectory() as directory:
         assert cell.font.name == "Comic Sans MS" and cell.font.bold
     cached = load_workbook(str(csv_out) + ".windows.xlsx", data_only=True)
     assert cached["Table examples"]["E8"].value == 10
+    assert cached["Table examples"]["H3"].value == 84
     cached.close()
     defaults = windows["Defaults"]
     assert defaults["A1"].number_format == "0.00%"

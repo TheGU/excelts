@@ -228,6 +228,9 @@ sheet.getCell('I2').numFmt='0.00';
 const salesTable=sheet.getTable('Sales');
 salesTable.getColumn(1).style={font:{bold:true,name:'Comic Sans MS'}};
 salesTable.commit();
+sheet.getCell('I2').value=42;
+sheet.getCell('I3').value={formula:'I2*2',result:84};
+salesTable.commit();
 const protecting=sheet.protect('Synthetic',{spinCount:5,sort:true});
 await assert.rejects(sheet.protect('Invalid',{sort:1}),TypeError);
 await protecting;
@@ -308,6 +311,8 @@ assert.equal(reloaded.getWorksheet().conditionalFormattings[0].rules[1].gradient
 assert.equal(reloaded.getWorksheet().conditionalFormattings[0].rules[1].negativeFillColor.argb,'FFFF0000');
 assert.equal(reloaded.getWorksheet().getTable('Sales').getColumn(1).name,'Units');
 assert.equal(reloaded.getWorksheet().getCell('I2').numFmt,'0.00');
+assert.equal(reloaded.getWorksheet().getCell('I2').value,42);
+assert.deepEqual(reloaded.getWorksheet().getCell('I3').value,{formula:'I2*2',result:84});
 assert.equal(reloaded.getWorksheet().getCell('I2').font.bold,true);
 assert.equal(reloaded.getWorksheet().getTable('Sales').theme,'TableStyleMedium28');
 assert.equal(reloaded.getWorksheet().sheetProtection.sort,true);

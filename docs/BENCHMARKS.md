@@ -45,3 +45,7 @@ These are single Linux x86_64 samples with Node 24.22.3 on 2026-12-18. Skips and
 ## Whole-grid named range
 
 Run `npm run build` and then `node --max-old-space-size=96 benchmark/matrix.mjs`. This [scale check](../benchmark/matrix.mjs) names the entire grid, enumerates the last row, deletes E1048576 and truncates that row after column AO. The XLSX round trip must preserve the three remaining rectangles and allocate no worksheet rows. The 96 MiB limit applies to V8 old space. It does not cap total process memory. Never use CellMatrix.map to enumerate this entire name because it visits every coordinate.
+
+## Table commit checks
+
+Run `npm run build` and then `node --max-old-space-size=512 benchmark/table.mjs`. The [table check](../benchmark/table.mjs) creates 25,000 rows with four columns including dates. An unchanged commit must leave the worksheet edit in C25001 alone. Editing the last Date in the draft and committing again must apply the draft, including the original value of C25001. This checks correctness under a V8 old-space limit. It makes no throughput guarantee.
