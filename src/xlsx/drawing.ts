@@ -2,7 +2,7 @@ import type { Anchor } from '../core/anchor.js';
 import {
   captureImageRange,
   placement,
-  type Media,
+  type ImagePart,
   type ImagePlacement,
   type ImagePosition,
 } from '../core/image.js';
@@ -22,7 +22,7 @@ function anchorXml(name: 'from' | 'to', anchor: Anchor): string {
 }
 export function drawingXml(
   images: ImagePlacement[],
-  media: readonly Media[],
+  media: readonly ImagePart[],
   relationships: string[],
 ): string {
   const refs = new Map<number, string>();

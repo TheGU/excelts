@@ -4,7 +4,7 @@ import { adapt } from '../promise.js';
 import { createOutput, createSpool } from '#file';
 import { Workbook, type AddWorksheetOptions } from '../workbook.js';
 import type { ByteSink } from '../platform/streams.js';
-import type { Image, Media } from '../core/image.js';
+import type { Image, ImagePart } from '../core/image.js';
 import type { Row } from '../core/row.js';
 import type { Color } from '../core/style.js';
 import type { Worksheet } from '../core/worksheet.js';
@@ -191,7 +191,7 @@ export class WorkbookWriter extends Workbook {
   readonly #cancel = new AbortController();
   #completion: Promise<void> | undefined;
   #parts: Promise<Map<string, Part>> | undefined;
-  readonly #media: Media[] = [];
+  readonly #media: ImagePart[] = [];
   #pendingMedia: Promise<void> = Promise.resolve();
   #done = false;
   #started = false;

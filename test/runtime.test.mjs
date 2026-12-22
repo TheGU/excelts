@@ -12,13 +12,15 @@ test('Node exports real buffers and accepts exact ArrayBuffer input for images a
   const book = report();
   const input = new Uint8Array([71, 73, 70, 56, 57, 97]);
   const id = book.addImage({ extension: 'gif', buffer: input.buffer });
-  input.fill(0);
-  assert.equal(book.getImage(id).buffer[0], 71);
+  assert.equal(book.getImage(id).buffer, input.buffer);
+  input[4] = 55;
+  assert.equal(new Uint8Array(book.getImage(id).buffer)[4], 55);
   const bytes = await book.xlsx.writeBuffer();
   assert.ok(Buffer.isBuffer(bytes));
   assert.equal(bytes.buffer.byteLength, bytes.byteLength);
   const result = await new Workbook().xlsx.load(bytes.buffer);
   assert.equal(result.getWorksheet().getCell('B1').value, 42);
+  assert.deepEqual(result.getImage(id).buffer, input);
   const csv = await book.csv.writeBuffer();
   assert.ok(Buffer.isBuffer(csv));
   assert.equal(csv.toString('utf8'), 'item,42');

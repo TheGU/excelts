@@ -74,3 +74,21 @@ editableLink.hyperlink = 'https://example.org/details';
 editableLink.tooltip = 'Details';
 dimensions.ext.width = 120;
 dimensions.ext.height = 60;
+
+const editableImage: Excel.Image = { extension: 'png', base64: myBase64Image };
+editableImage.base64 = 'aW1hZ2U=';
+editableImage.extension = 'gif';
+delete editableImage.base64;
+editableImage.filename = 'path/to/updated.gif';
+const registeredImage = workbook.getImage(imageId3);
+if (registeredImage) registeredImage.base64 = myBase64Image;
+const imageRecord: Excel.Media = {
+  type: 'image',
+  name: 'before',
+  extension: 'png',
+  buffer: fs.readFileSync('path/to/image.png'),
+};
+declare const mediaType: string, mediaExtension: string;
+imageRecord.type = mediaType;
+imageRecord.name = 'after';
+imageRecord.extension = mediaExtension;

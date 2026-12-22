@@ -1381,3 +1381,20 @@ test('streaming checks picture links and dimensions when it writes the drawing',
     await assert.rejects(writer.commit(), invalid === 'link' ? /mailto/ : /dimensions/);
   }
 });
+
+test('streaming media keeps live bytes until staging and isolates them afterwards', async () => {
+  const writer = Writer({});
+  const bytes = Buffer.from([1, 2, 3]);
+  const id = writer.addImage({ buffer: bytes, extension: 'png' });
+  const entry = writer.getImage(id);
+  assert.equal(entry, writer.media[id]);
+  assert.equal(entry.buffer, bytes);
+  bytes[1] = 4;
+  await writer.addMedia();
+  bytes[2] = 5;
+  entry.buffer = Buffer.from([6, 7, 8]);
+  writer.addWorksheet().addBackgroundImage(id);
+  await writer.commit();
+  const copy = await new Workbook().xlsx.load(writer.stream.read());
+  assert.deepEqual([...copy.getImage(0).buffer], [1, 4, 3]);
+});

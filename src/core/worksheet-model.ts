@@ -53,6 +53,7 @@ export interface WorksheetModel {
 
 export function worksheetModel(sheet: Worksheet): WorksheetModel {
   const media: SheetMedia[] = Array.from(sheet.mediaEntries(), (entry) => {
+    sheet.workbook.checkImage(entry.imageId);
     if (entry.type === 'background') return { type: entry.type, imageId: entry.imageId };
     const { imageId, range } = entry;
     const { tl, br, ext, hyperlinks, editAs } = captureImageRange(range);

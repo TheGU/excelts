@@ -134,7 +134,7 @@ The [image anchor comparison](../test/compare-anchor-edits.mjs) checks coordinat
 
 ## Additional record assignments
 
-Checked 320 scalar reads and 319 writable fields on 74 additional types. ExcelTS rejected 138 reads and 7 writes that compile against ExcelJS. Of those writes, 6 target read-only properties. Other write failures include their TypeScript diagnostic code.
+Checked 320 scalar reads and 319 writable fields on 74 additional types. ExcelTS rejected 138 reads and 1 write that compile against ExcelJS. The number of rejected writes to read-only properties is 0. Other write failures include their TypeScript diagnostic code.
 
 These probes cover configuration records, public models and other declarations outside the 17 runtime owners above. They include fields declared in the ExcelJS entry file, including inherited ExcelJS fields, and skip incidental members of built-in types. Each read assigns the property to its ExcelJS scalar type. Each write assigns the complete ExcelJS scalar type to the property. Related types can expose the same field. Counts describe compiler checks and do not establish runtime behavior or the number of missing features.
 
@@ -177,12 +177,12 @@ These probes cover configuration records, public models and other declarations o
 - `GradientStop` · 1 read, 1 write. All passed.
 - `HeaderFooter` · 8 reads, 8 writes. Read gaps affect `differentFirst`, `differentOddEven`, `evenFooter`, `evenHeader`, `firstFooter`, `firstHeader`, `oddFooter`, `oddHeader`.
 - `IconSetRuleType` · 6 reads, 6 writes. Read gaps affect `priority`.
-- `Image` · 3 reads, 3 writes. Write gaps affect `base64`, `extension`, `filename`.
+- `Image` · 3 reads, 3 writes. All passed.
 - `ImageHyperlinkValue` · 2 reads, 2 writes. All passed.
 - `JSZipGeneratorOptions` · 1 read, 1 write. All passed.
 - `Location` · 4 reads, 4 writes. All passed.
 - `Margins` · 6 reads, 6 writes. All passed.
-- `Media` · 3 reads, 3 writes. Write gaps affect `extension`, `name`, `type`.
+- `Media` · 3 reads, 3 writes. All passed.
 - `PageSetup` · 20 reads, 20 writes. Read gaps affect `firstPageNumber`, `printArea`, `printTitlesColumn`, `printTitlesRow`.
 - `Protection` · 2 reads, 2 writes. Read gaps affect `hidden`, `locked`.
 - `RichText` · 1 read, 1 write. All passed.

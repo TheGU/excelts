@@ -1,5 +1,5 @@
 import { promised } from '../promise.js';
-import { imageMedia, imageStem, type Media } from '../core/image.js';
+import { imageMedia, imageStem, type ImagePart } from '../core/image.js';
 import type { Workbook } from '../workbook.js';
 import type { WorkbookModel } from '../workbook-model.js';
 import { coreXml, appXml, type AppProperties, type DocumentProperties } from './metadata.js';
@@ -26,7 +26,7 @@ function snapshot(
   { useStyles, useSharedStrings }: ReturnType<typeof writeSettings>,
 ): Groups {
   book.model = model;
-  const media: Media[] = [];
+  const media: ImagePart[] = [];
   for (let i = 0; ; i++) {
     const image = book.getImage(i);
     if (!image) break;

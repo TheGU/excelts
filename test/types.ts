@@ -379,8 +379,8 @@ const mediaEntry: Readonly<import('excelts').WorkbookImage> | undefined = book.m
 const imageIndex: number | undefined = book.getImage(pictureId)?.index;
 const imageName: string | undefined = mediaEntry?.name;
 void [imageName, imageIndex];
-// @ts-expect-error Workbook media is a detached read-only view.
-book.media.push({ type: 'image', ...pixel });
+book.media[pictureId]!.buffer = new Uint8Array([1, 2, 3]);
+book.getImage(pictureId)!.extension = 'png';
 sheet.addImage(pictureId, 'B2:C3');
 sheet.addImage(pictureId, {
   tl: { col: 0.5, row: 1 },

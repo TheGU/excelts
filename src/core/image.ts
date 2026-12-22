@@ -5,10 +5,10 @@ import { checkHyperlink, checkText } from './value.js';
 import { MAX_COLUMNS, MAX_ROWS } from './address.js';
 
 export interface Image {
-  readonly extension: 'jpeg' | 'gif' | 'png';
-  readonly base64?: string;
-  readonly buffer?: Uint8Array | ArrayBuffer;
-  readonly filename?: string;
+  extension: 'jpeg' | 'gif' | 'png';
+  base64?: string;
+  buffer?: Uint8Array | ArrayBuffer;
+  filename?: string;
 }
 /** An image registration. Import assigns an index and the original part stem. */
 export interface WorkbookImage extends Image {
@@ -17,21 +17,20 @@ export interface WorkbookImage extends Image {
   index?: number;
 }
 
-export function copyImage(image: WorkbookImage): WorkbookImage {
-  const { buffer } = image;
-  return buffer === undefined
-    ? { ...image }
-    : {
-        ...image,
-        buffer: buffer instanceof ArrayBuffer ? buffer.slice(0) : new Uint8Array(buffer),
-      };
-}
-
-export function restoreImage(image: WorkbookImage, id: number): WorkbookImage {
-  const { name, index } = image;
-  if (image.type !== 'image' || image.filename !== undefined)
+// Only addImage can register a filesystem source. An image loaded from an
+// archive or supplied in a model cannot opt into file access by editing fields.
+export function captureImage(
+  image: WorkbookImage,
+  id: number,
+  mode: 'model' | 'export' = 'model',
+  allowFile = false,
+): WorkbookImage {
+  const { type, name, index } = image;
+  if (type !== 'image') throw new TypeError('Expected an image registration');
+  const source = imageSource(image, mode);
+  if (source.filename !== undefined && !allowFile)
     throw new TypeError('Workbook models require embedded image data');
-  const result: WorkbookImage = { ...imageSnapshot(image), type: 'image' };
+  const result: WorkbookImage = { ...source, type };
   if (name !== undefined) {
     if (
       typeof name !== 'string' ||
@@ -50,7 +49,7 @@ export function restoreImage(image: WorkbookImage, id: number): WorkbookImage {
   return result;
 }
 
-export interface Media {
+export interface ImagePart {
   readonly type: 'image';
   readonly name: string;
   readonly extension: Image['extension'];
@@ -102,7 +101,7 @@ export function imageMedia(
   index: number,
   fileBytes?: Uint8Array,
   streaming = false,
-): Media {
+): ImagePart {
   const { extension, buffer, base64 } = image;
   const bytes =
     (buffer instanceof ArrayBuffer ? new Uint8Array(buffer) : buffer) ??
@@ -111,23 +110,29 @@ export function imageMedia(
   return { type: 'image', name: imageStem(index, streaming), extension, buffer: bytes };
 }
 
-export function imageSnapshot({ extension, filename, base64, buffer }: Image): Image {
+export function imageSource(
+  { extension, filename, base64, buffer }: Image,
+  mode: 'register' | 'model' | 'export',
+): Image {
   if (!['jpeg', 'png', 'gif'].includes(extension)) throw new RangeError('Unsupported image format');
   if ([buffer, filename, base64].filter((v) => v !== undefined).length !== 1)
     throw new TypeError('Expected one image source');
   if (filename !== undefined) {
     checkText(filename);
     if (!filename || filename.includes('\0')) throw new RangeError('Invalid image filename');
-    return Object.freeze({ extension, filename });
+    return { extension, filename };
   }
   if (base64 !== undefined) {
-    if (!decodeImage(base64, extension).length) throw new RangeError('Empty image');
-    return Object.freeze({ extension, base64 });
+    if (typeof base64 !== 'string') throw new TypeError('Expected base64 image text');
+    const bytes = decodeImage(base64, extension);
+    if (!bytes.length) throw new RangeError('Empty image');
+    return mode === 'export' ? { extension, buffer: bytes } : { extension, base64 };
   }
-  if (buffer instanceof ArrayBuffer) buffer = new Uint8Array(buffer);
-  if (!(buffer instanceof Uint8Array) || !buffer.length)
+  if (!(buffer instanceof ArrayBuffer || buffer instanceof Uint8Array) || !buffer.byteLength)
     throw new TypeError('Expected image bytes');
-  return Object.freeze({ extension, buffer: new Uint8Array(buffer) });
+  if (mode === 'register') return { extension, buffer };
+  const copy = buffer instanceof ArrayBuffer ? buffer.slice(0) : new Uint8Array(buffer);
+  return { extension, buffer: copy };
 }
 
 function imageLink({ hyperlink, tooltip }: ImageHyperlinkValue): ImageHyperlinkValue {

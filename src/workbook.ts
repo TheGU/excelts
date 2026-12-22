@@ -5,13 +5,13 @@ import {
   type ModelDetails,
 } from './workbook-model.js';
 import {
-  copyImage,
-  imageSnapshot,
+  captureImage,
+  imageSource,
   imageMedia,
   imageStem,
   type Image,
   type WorkbookImage,
-  type Media,
+  type ImagePart,
 } from './core/image.js';
 import { csvAdapter } from './csv/index.js';
 import type { Csv } from './csv/types.js';
@@ -108,45 +108,58 @@ export class Workbook {
   calcProperties: CalculationProperties = { fullCalcOnLoad: true };
   readonly properties: WorkbookProperties = { date1904: false };
   #images: WorkbookImage[] = [];
+  readonly #fileImages = new WeakSet<WorkbookImage>();
   /** @internal */
   protected get streamingImages(): boolean {
     return false;
   }
   addImage(image: Image): number {
-    const entry: WorkbookImage = { ...imageSnapshot(image), type: 'image' };
+    const entry: WorkbookImage = { ...imageSource(image, 'register'), type: 'image' };
+    if (entry.filename !== undefined) this.#fileImages.add(entry);
     const id = this.#images.length;
     if (this.streamingImages) entry.name = imageStem(id, true) + '.' + entry.extension;
     this.#images.push(entry);
     return id;
   }
-  get media(): readonly Readonly<WorkbookImage>[] {
-    return Object.freeze(this.#images.map((image) => Object.freeze(copyImage(image))));
+  get media(): WorkbookImage[] {
+    return this.#images;
   }
-  getImage(id: number): Readonly<WorkbookImage> | undefined {
-    if (!Number.isInteger(id)) return undefined;
-    const image = this.#images[id];
-    return image && Object.freeze(copyImage(image));
+  getImage(id: number): WorkbookImage | undefined {
+    return Number.isInteger(id) && id >= 0 && Object.hasOwn(this.#images, id)
+      ? this.#images[id]
+      : undefined;
   }
   /** @internal */
   checkImage(id: number): void {
-    if (!Number.isInteger(id) || !this.#images[id]) throw new RangeError('Unknown workbook image');
+    if (!this.getImage(id)) throw new RangeError('Unknown workbook image');
+  }
+  // Capture all selected sources before asynchronous file reads begin.
+  #captureImages(mode: 'model' | 'export', start = 0): WorkbookImage[] {
+    const images: WorkbookImage[] = [];
+    const count = this.#images.length;
+    for (let id = start; id < count; id++) {
+      const entry = this.getImage(id);
+      if (!entry) throw new RangeError('Missing workbook image');
+      images.push(captureImage(entry, id, mode, this.#fileImages.has(entry)));
+    }
+    return images;
   }
   /** @internal */
   get themeForExport(): string | undefined {
     return this.#details.themes?.theme1;
   }
   /** @internal */
-  async mediaForExport(start = 0, signal?: AbortSignal): Promise<Media[]> {
-    const result: Media[] = [];
-    const count = this.#images.length;
-    for (let index = start; index < count; index++) {
+  async mediaForExport(start = 0, signal?: AbortSignal): Promise<ImagePart[]> {
+    const result: ImagePart[] = [];
+    signal?.throwIfAborted();
+    const images = this.#captureImages('export', start);
+    for (const [offset, image] of images.entries()) {
       signal?.throwIfAborted();
-      const image = this.#images[index]!;
       const bytes =
         image.filename === undefined
           ? undefined
           : await collectBytes(fileSource(image.filename), new Budget(signal ? { signal } : {}));
-      result.push(imageMedia(image, index, bytes, this.streamingImages));
+      result.push(imageMedia(image, start + offset, bytes, this.streamingImages));
     }
     return result;
   }
@@ -255,7 +268,7 @@ export class Workbook {
     delete this.#details.themes;
   }
   get model(): WorkbookModel {
-    return workbookModel(this, this.#images, this.#details);
+    return workbookModel(this, this.#captureImages('model'), this.#details);
   }
   set model(input: WorkbookModel) {
     this.#publish(restoreWorkbook(this, input));
@@ -305,7 +318,10 @@ export class Workbook {
       const media = images.length ? await this.mediaForExport() : [];
       const output = outputBytes(writeXlsx(this, media, settings));
       if (!this.streamingImages) {
-        for (const [index, part] of media.entries()) images[index]!.name = part.name;
+        for (const [index, part] of media.entries()) {
+          const image = images[index];
+          if (image) Reflect.set(image, 'name', part.name);
+        }
       }
       return output;
     },

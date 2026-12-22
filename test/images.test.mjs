@@ -17,8 +17,10 @@ test('shared PNG media round trips as backgrounds, cell ranges and fixed sizes w
     id = book.addImage({ extension: 'png', buffer: bytes });
   assert.equal(id, 0);
   assert.equal(book.getImage(id).type, 'image');
-  bytes.fill(0);
-  assert.deepEqual(book.getImage(id).buffer, png());
+  assert.equal(book.getImage(id).buffer, bytes);
+  bytes[0] = 0;
+  assert.equal(book.getImage(id).buffer[0], 0);
+  bytes.set(png());
   s.getColumn(2).width = 20;
   s.getRow(3).height = 32;
   s.addImage(id, 'A1:C4');
@@ -255,7 +257,7 @@ test('image links read supported fields once per capture and ignore unrelated pr
   assert.equal(sheet.getImages().length, 1);
 });
 
-test('media lookup snapshots the registered source, then exposes document export names', async () => {
+test('media lookup retains a live registration and exposes document export names', async () => {
   const book = new Workbook();
   book.addWorksheet();
   const source = { extension: 'png', buffer: png() };
@@ -263,10 +265,21 @@ test('media lookup snapshots the registered source, then exposes document export
   assert.deepEqual(book.media, [{ ...source, type: 'image' }]);
   assert.equal(book.getImage(-1), undefined);
   assert.equal(book.getImage('map'), undefined);
+  const entry = book.getImage(id);
+  assert.equal(book.media, book.media);
+  assert.equal(book.media[id], entry);
+  assert.notEqual(entry, source);
+  assert.equal(entry.buffer, source.buffer);
+  source.extension = 'gif';
+  assert.equal(entry.extension, 'png');
+  const snapshot = book.model;
   book.media[id].buffer.fill(0);
-  assert.deepEqual(book.getImage(id).buffer, png());
+  assert.deepEqual(snapshot.media[id].buffer, png());
+  assert.equal(entry.buffer[0], 0);
+  entry.buffer = png();
   await book.xlsx.writeBuffer();
-  assert.equal(book.media[id].name, 'image1');
+  assert.equal(book.getImage(id), entry);
+  assert.equal(entry.name, 'image1');
   assert.equal(book.getImage(id).index, undefined);
   assert.deepEqual(book.model.media, book.media);
   assert.equal(source.name, undefined);
@@ -411,4 +424,122 @@ test('picture dimensions use only the two validated getter results for each capt
   const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
   assert.deepEqual(copy.getWorksheet().getImages()[0].range.ext, { width: 3, height: 6 });
   assert.deepEqual([widths, heights], [3, 3]);
+});
+
+test('edited registrations validate source and metadata, then recover without stale bytes', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  const id = book.addImage({ extension: 'png', base64: tiny });
+  sheet.addBackgroundImage(id);
+  const entry = book.getImage(id);
+  for (const [key, value] of [
+    ['name', '../escape'],
+    ['index', 1],
+    ['extension', '../jpg'],
+    ['type', 'drawing'],
+    ['base64', 'bad!'],
+    ['buffer', png()],
+  ]) {
+    const previous = entry[key];
+    entry[key] = value;
+    assert.throws(() => book.model);
+    await assert.rejects(book.xlsx.writeBuffer());
+    if (previous === undefined) delete entry[key];
+    else entry[key] = previous;
+  }
+  const gif = 'R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';
+  entry.extension = 'gif';
+  entry.base64 = gif;
+  entry.name = 'metadata';
+  const bytes = await book.xlsx.writeBuffer();
+  assert.equal(entry.name, 'image1');
+  const parts = unzipSync(bytes);
+  assert.deepEqual(Buffer.from(parts['xl/media/image1.gif']), Buffer.from(gif, 'base64'));
+  assert.equal(parts['xl/media/metadata.gif'], undefined);
+  const loaded = await new Workbook().xlsx.load(bytes);
+  const image = loaded.getImage(0);
+  assert.equal(image, loaded.media[0]);
+  image.extension = 'png';
+  image.buffer = png();
+  const copy = await new Workbook().xlsx.load(await loaded.xlsx.writeBuffer());
+  assert.deepEqual(copy.getImage(0).buffer, png());
+});
+
+test('imported and restored images cannot be converted into implicit file reads', async () => {
+  const book = new Workbook();
+  book.addWorksheet();
+  book.addImage({ extension: 'png', buffer: png() });
+  const loaded = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  const restored = new Workbook();
+  restored.model = book.model;
+  for (const workbook of [book, loaded, restored]) {
+    const image = workbook.getImage(0);
+    delete image.buffer;
+    image.filename = 'unregistered.png';
+    assert.throws(() => workbook.model, /embedded|registered/);
+    await assert.rejects(workbook.xlsx.writeBuffer(), /embedded|registered/);
+  }
+});
+
+test('media capture uses validated fields once and ignores unrelated getters', async () => {
+  const book = new Workbook();
+  book.addWorksheet();
+  const id = book.addImage({ extension: 'png', buffer: png() });
+  const image = book.getImage(id);
+  let reads = 0;
+  Object.defineProperty(image, 'extension', {
+    get() {
+      return ++reads === 1 ? 'png' : 'bad';
+    },
+  });
+  Object.defineProperty(image, 'ignored', {
+    enumerable: true,
+    get() {
+      throw new Error('unused');
+    },
+  });
+  const parts = unzipSync(await book.xlsx.writeBuffer());
+  assert.equal(reads, 1);
+  assert.deepEqual(parts['xl/media/image1.png'], png());
+  await assert.rejects(book.xlsx.writeBuffer(), /format/);
+});
+
+test('live media array mutations cannot leave holes or dangling image IDs in a capture', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  const image = { type: 'image', extension: 'png', buffer: png() };
+  book.media.push(image);
+  sheet.addBackgroundImage(0);
+  delete book.media[0];
+  assert.throws(() => book.model, /image/);
+  await assert.rejects(book.xlsx.writeBuffer(), /image/);
+  book.media.pop();
+  assert.throws(() => sheet.model, /image/);
+  await assert.rejects(book.xlsx.writeBuffer(), /image/);
+  book.media.push(image);
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.deepEqual(copy.getImage(0).buffer, png());
+});
+
+test('filename registrations capture the latest path and isolate concurrent byte edits', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'excelts-edit-'));
+  try {
+    const filename = join(dir, 'picture.png');
+    await writeFile(filename, png());
+    const book = new Workbook();
+    book.addWorksheet();
+    const file = book.addImage({ extension: 'png', filename: join(dir, 'unused.png') });
+    book.getImage(file).filename = filename;
+    const bytes = png().buffer;
+    const next = book.addImage({ extension: 'png', buffer: bytes });
+    assert.equal(book.getImage(next).buffer, bytes);
+    const writing = book.xlsx.writeBuffer();
+    new Uint8Array(bytes).fill(0);
+    const parts = unzipSync(await writing);
+    assert.deepEqual(parts['xl/media/image1.png'], png());
+    assert.deepEqual(parts['xl/media/image2.png'], png());
+    assert.deepEqual(new Uint8Array(book.model.media[next].buffer), new Uint8Array(bytes));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });

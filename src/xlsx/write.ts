@@ -2,7 +2,7 @@ import type { CapturedFormatting } from '../core/conditional-formatting.js';
 import { officeTheme } from './office-theme.js';
 import { themeContentType } from './theme.js';
 import type { writeSettings } from './write-options.js';
-import type { Media } from '../core/image.js';
+import type { ImagePart } from '../core/image.js';
 import { drawingXml } from './drawing.js';
 import { noteParts, type NoteCell } from './notes.js';
 import { tableXml } from './table.js';
@@ -139,7 +139,7 @@ export function startPackage(theme: string) {
 
 export function packageParts(
   book: Workbook,
-  media: readonly Media[],
+  media: readonly ImagePart[],
   styles: Styles,
   strings: SharedStrings | undefined,
   theme?: string,
@@ -172,7 +172,7 @@ export function packageParts(
 export function renderPackage(
   emit: Emit,
   book: Workbook,
-  media: readonly Media[],
+  media: readonly ImagePart[],
   styles: Styles,
   strings: SharedStrings | undefined,
   theme?: string,
@@ -219,7 +219,8 @@ export function renderPackage(
       );
     }
     if (background !== undefined) {
-      const image = media[background]!;
+      const image = media[background];
+      if (!image) throw new RangeError('Unknown workbook image');
       backgroundId = 'rId' + (targets.length + 1);
       targets.push(
         `<Relationship Id="${backgroundId}" Type="${officeRels}/image" Target="../media/${image.name}.${image.extension}"/>`,
@@ -282,7 +283,7 @@ export function documentTheme(book: Workbook) {
 
 export function writeXlsx(
   book: Workbook,
-  media: readonly Media[],
+  media: readonly ImagePart[],
   { useStyles, useSharedStrings, level }: ReturnType<typeof writeSettings>,
 ): Uint8Array {
   const files = packageParts(
