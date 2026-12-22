@@ -31,6 +31,10 @@ For the native compression path, run `BENCH_ZLIB=1 BENCH_VERIFY=1 node benchmark
 
 Openpyxl checked all 600,000 values in the first case. Peak memory still grows. Include temporary disk capacity and retained metadata when sizing a workload.
 
+## Changing string storage during export
+
+Run `npm run build` and `node --max-old-space-size=96 benchmark/string-switching.mjs`. The [mixed string check](../benchmark/string-switching.mjs) alternates 25,000 unique identifiers with 25,000 labels from a set of five. It changes the setting after adding each row and before committing it. The check requires the writer to release each committed row, then streams the workbook back and verifies every value and the five-entry shared table. The 96 MiB flag limits V8 old space. It does not measure or cap total process memory.
+
 ## Streaming reads
 
 Set `BENCH_VERIFY=reader` to start a fresh Node process on the generated file. The child checks every row number, width and value as it iterates. The measurements below include staging and verification in that process. The benchmark raises selected limits explicitly for known synthetic files. Production limits are unchanged.

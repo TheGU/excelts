@@ -20,10 +20,14 @@ export function stringXml(value: string | CellRichTextValue): string {
 /** One table per export. Plain values and formatted runs have distinct XML keys. */
 export class SharedStrings {
   readonly #indices = new Map<string, number>();
-  #count = 0;
+  #totalRefs = 0;
+
+  get count(): number {
+    return this.#indices.size;
+  }
 
   indexOf(value: string | CellRichTextValue): number {
-    this.#count++;
+    this.#totalRefs++;
     const key = stringXml(value);
     const existing = this.#indices.get(key);
     if (existing !== undefined) return existing;
@@ -34,6 +38,6 @@ export class SharedStrings {
 
   toXml(): string {
     const entries = Array.from(this.#indices.keys(), (xml) => `<si>${xml}</si>`);
-    return `${declaration}<sst xmlns="${spreadsheet}" count="${this.#count}" uniqueCount="${entries.length}">${entries.join('')}</sst>`;
+    return `${declaration}<sst xmlns="${spreadsheet}" count="${this.#totalRefs}" uniqueCount="${entries.length}">${entries.join('')}</sst>`;
   }
 }

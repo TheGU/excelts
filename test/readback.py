@@ -98,7 +98,11 @@ with TemporaryDirectory() as directory:
               row.commit();
             }
             await streamed.stream.write('<row r="3001"><c r="A3001" t="inlineStr"><is><t>A &amp; 李</t></is></c><c r="B3001"><v>3001</v></c></row>');
-            streaming.addWorksheet('Labels',{useSharedStrings:true}).addRow(['Region','Region']).commit();
+            streaming.useSharedStrings=true;
+            const labels=streaming.addWorksheet('Labels');
+            labels.addRow(['Region','Region']).commit();
+            labels.addRow(['unique']);
+            labels.useSharedStrings=false;
             await streaming.commit();
             mock.timers.reset();
             import { createWriteStream } from 'node:fs';
@@ -908,11 +912,14 @@ with TemporaryDirectory() as directory:
         assert archive.testzip() is None
         assert b'count="2" uniqueCount="1"' in archive.read("xl/sharedStrings.xml")
         assert b' t="inlineStr"' in archive.read("xl/worksheets/sheet1.xml")
-        assert b' t="s"' in archive.read("xl/worksheets/sheet2.xml")
+        labels_xml = archive.read("xl/worksheets/sheet2.xml")
+        assert b' t="s"' in labels_xml and b' t="inlineStr"' in labels_xml
+        assert b'unique<' not in archive.read("xl/sharedStrings.xml")
     streamed = load_workbook(str(target)+".stream.xlsx")
     assert streamed.active.sheet_properties.tabColor.rgb == "FF336699"
     assert streamed.active.auto_filter.ref == "A1:B3001"
     assert [cell.value for cell in streamed["Labels"][1]] == ["Region", "Region"]
+    assert streamed["Labels"]["A2"].value == "unique"
     assert streamed.active.sheet_format.outlineLevelCol == 1
     assert streamed.active.sheet_properties.pageSetUpPr.fitToPage
     assert streamed.active.page_setup.fitToWidth == 7

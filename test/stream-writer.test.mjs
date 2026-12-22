@@ -820,3 +820,87 @@ test('invalid streaming options do not register sheets or enable an unused strin
   await writer.commit();
   assert.equal(unzipSync(writer.stream.read())['xl/sharedStrings.xml'], undefined);
 });
+
+test('live string storage settings apply to pending commits and newly created sheets only', async () => {
+  const writer = Writer();
+  const first = writer.addWorksheet('First');
+  assert.equal(writer.useSharedStrings, false);
+  writer.useSharedStrings = true;
+  const second = writer.addWorksheet('Second');
+  writer.useSharedStrings = false;
+  assert.equal(first.useSharedStrings, false);
+  assert.equal(second.useSharedStrings, true);
+  for (const target of [writer, first]) {
+    for (const invalid of [1, null, undefined, 'false'])
+      assert.throws(() => {
+        target.useSharedStrings = invalid;
+      }, TypeError);
+    assert.equal(target.useSharedStrings, false);
+  }
+  first.addRow(['one']).commit();
+  first.addRow(['two']);
+  const pending = first.addRow(['three']);
+  first.useSharedStrings = true;
+  pending.commit();
+  first.useSharedStrings = false;
+  first.addRow(['four']).commit();
+  second.addRow(['two']).commit();
+  await writer.commit();
+  const bytes = writer.stream.read();
+  const files = unzipSync(bytes);
+  const sst = strFromU8(files['xl/sharedStrings.xml']);
+  assert.match(sst, /count="3" uniqueCount="2"/);
+  assert.doesNotMatch(sst, />one<|>four</);
+  const body = strFromU8(files['xl/worksheets/sheet1.xml']);
+  assert.deepEqual(
+    [...body.matchAll(/<c r="A\d+" t="(\w+)"/g)].map((m) => m[1]),
+    ['inlineStr', 's', 's', 'inlineStr'],
+  );
+  const copy = await new Workbook().xlsx.load(bytes);
+  assert.deepEqual(copy.getWorksheet('First').getColumn(1).values.slice(1), [
+    'one',
+    'two',
+    'three',
+    'four',
+  ]);
+});
+
+test('unused string tables are omitted from streaming parts and relationships', async () => {
+  const writer = Writer({ useSharedStrings: true });
+  writer.addWorksheet('Numbers').addRow([1, 2]).commit();
+  const sheet = writer.addWorksheet('Inline');
+  sheet.addRow(['one']);
+  sheet.useSharedStrings = false;
+  await writer.commit();
+  const files = unzipSync(writer.stream.read());
+  assert.equal(files['xl/sharedStrings.xml'], undefined);
+  for (const part of ['xl/_rels/workbook.xml.rels', '[Content_Types].xml'])
+    assert.doesNotMatch(strFromU8(files[part]), /sharedStrings/);
+});
+
+test('streaming status tracks successful row and sheet commits independently from cleanup', async () => {
+  const writer = Writer();
+  const status = (sheet) => [sheet.startedData, sheet.hasComments, sheet.committed];
+  const empty = writer.addWorksheet('Empty');
+  const data = writer.addWorksheet('Data');
+  const row = data.addRow(['Heading']);
+  assert.deepEqual(status(data), [false, false, false]);
+  row.commit();
+  assert.deepEqual(status(data), [true, false, false]);
+  const withNote = data.addRow([1]);
+  withNote.getCell(1).note = 'Review';
+  assert.equal(data.hasComments, false);
+  withNote.commit();
+  assert.deepEqual(status(data), [true, true, false]);
+  data.commit();
+  data.commit();
+  assert.deepEqual(status(data), [true, true, true]);
+  await writer.commit();
+  assert.deepEqual(status(empty), [false, false, true]);
+  assert.deepEqual(status(data), [true, true, true]);
+  const aborted = Writer();
+  const uncommitted = aborted.addWorksheet('Pending');
+  uncommitted.addRow([1]);
+  aborted.abort();
+  assert.deepEqual(status(uncommitted), [false, false, false]);
+});

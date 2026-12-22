@@ -474,7 +474,19 @@ const streamSheet: stream.xlsx.WorksheetWriter = streamWriter.addWorksheet('Shar
 streamWriter.addWorksheet('Inline', { useSharedStrings: false });
 // @ts-expect-error Shared strings are enabled with a boolean.
 streamWriter.addWorksheet('Invalid', { useSharedStrings: 'yes' });
+streamWriter.useSharedStrings = true;
+streamSheet.useSharedStrings = streamWriter.useSharedStrings;
 streamSheet.addRow([1, 'hello']).commit();
+const writerStatus: boolean[] = [
+  streamSheet.committed,
+  streamSheet.hasComments,
+  streamSheet.startedData,
+];
+void writerStatus;
+// @ts-expect-error Worksheet status is read-only.
+streamSheet.committed = false;
+// @ts-expect-error The setting takes a boolean.
+streamSheet.useSharedStrings = 1;
 const fragmentStream: stream.xlsx.WorksheetStream = streamSheet.stream;
 fragmentStream.once('finish', () => {}).on('zipped', () => {});
 const fragmentResult: Promise<boolean> = fragmentStream.write('<row r="2"/>');

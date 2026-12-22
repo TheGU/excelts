@@ -113,11 +113,38 @@ export interface CommittedGroup {
   readonly declared: true;
 }
 
+/** @internal Only the spool updates these flags. No row handles are retained. */
+export interface SheetProgress {
+  startedData: boolean;
+  hasComments: boolean;
+  committed: boolean;
+}
+
 export class WorksheetWriter extends Worksheet {
   #groups?: ReadonlyMap<string, CommittedGroup>;
-  /** @internal Share the writer's group index without keeping committed rows alive. */
-  useCommittedGroups(groups: ReadonlyMap<string, CommittedGroup>) {
+  #progress?: Readonly<SheetProgress>;
+  #useSharedStrings = false;
+  get useSharedStrings() {
+    return this.#useSharedStrings;
+  }
+  set useSharedStrings(value: boolean) {
+    if (typeof value !== 'boolean')
+      throw new TypeError('Invalid worksheet useSharedStrings option');
+    this.#useSharedStrings = value;
+  }
+  get startedData() {
+    return this.#progress?.startedData ?? false;
+  }
+  get hasComments() {
+    return this.#progress?.hasComments ?? false;
+  }
+  get committed() {
+    return this.#progress?.committed ?? false;
+  }
+  /** @internal */
+  bindWriter(groups: ReadonlyMap<string, CommittedGroup>, progress: Readonly<SheetProgress>) {
     this.#groups = groups;
+    this.#progress = progress;
   }
   /** @internal */
   override formulaSource(address: string) {

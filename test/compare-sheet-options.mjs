@@ -63,10 +63,18 @@ async function verifyStrings(Writer, defaultValue) {
   const flags = [!defaultValue, defaultValue, true, false];
   for (const [i, shared] of flags.entries()) {
     const sheet = book.addWorksheet('S' + i, i === 1 ? {} : { useSharedStrings: shared });
-    sheet.addRow(['repeat', 'row' + i]).commit();
+    const status = () => [sheet.startedData, sheet.hasComments, sheet.committed];
+    const row = sheet.addRow(['repeat', 'row' + i]);
+    if (i === 1) row.getCell(1).note = 'Review';
+    assert.deepEqual(status(), [false, false, false]);
+    row.commit();
+    assert.deepEqual(status(), [true, i === 1, false]);
     sheet.commit();
+    assert.deepEqual(status(), [true, i === 1, true]);
   }
+  const empty = book.addWorksheet('Empty');
   await book.commit();
+  assert.deepEqual([empty.startedData, empty.hasComments, empty.committed], [false, false, true]);
   const data = book.stream.read();
   const files = unzipSync(data);
   const strings = strFromU8(files['xl/sharedStrings.xml']);

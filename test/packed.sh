@@ -45,7 +45,14 @@ assert.equal(mergedOutput.getCell('G3').formula,'SUM(𐐀A1,A1𐐀,A1́,éA1,B2
 assert.equal(mergedOutput.findRow(2),undefined);
 assert.equal(mergedOutput.getCell('D4').formula,'D3+1');
 assert.equal(mergedOutput.getCell('D4').result,4);
-memoryWriter.addWorksheet('Inline',{useSharedStrings:false,tabColor:{theme:4},autoFilter:'A1:B2'}).addRow(['plain']).commit();
+const mixed=memoryWriter.addWorksheet('Inline',{useSharedStrings:false,tabColor:{theme:4},autoFilter:'A1:B2'});
+mixed.addRow(['plain']).commit();
+assert.equal(mixed.startedData,true);
+assert.equal(mixed.hasComments,false);
+assert.equal(mixed.committed,false);
+mixed.addRow(['shared']);
+mixed.useSharedStrings=memoryWriter.useSharedStrings;
+assert.equal(mixed.useSharedStrings,true);
 const piped = new PassThrough();
 const pipedCopy = new Workbook().xlsx.read(piped);
 memoryWriter.stream.pipe(piped);
@@ -54,7 +61,9 @@ assert.equal((await pipedCopy).getWorksheet().getCell('B2').value,'I am merged')
 assert.equal((await pipedCopy).getWorksheet().getCell('D4').formula,'D3+1');
 assert.equal((await pipedCopy).getWorksheet().getCell('G3').formula,'SUM(𐐀A1,A1𐐀,A1́,éA1,B2)');
 const inlineSheet = (await pipedCopy).getWorksheet('Inline');
+assert.equal(mixed.committed,true);
 assert.equal(inlineSheet.getCell('A1').value,'plain');
+assert.equal(inlineSheet.getCell('A2').value,'shared');
 assert.equal(inlineSheet.properties.tabColor.theme,4);
 assert.equal(inlineSheet.autoFilter,'A1:B2');
 const stalled = new PassThrough();

@@ -1,5 +1,5 @@
 /// <reference lib="esnext.disposable" preserve="true" />
-import { WorksheetWriter, type CommittedGroup } from './worksheet-stream.js';
+import { WorksheetWriter, type CommittedGroup, type SheetProgress } from './worksheet-stream.js';
 import { adapt } from '../promise.js';
 import { createOutput, createSpool } from '#file';
 import { Workbook, type AddWorksheetOptions } from '../workbook.js';
@@ -45,6 +45,7 @@ class SheetRows implements StagedRows {
   readonly context: StagedRows['context'];
   readonly #groups = new Map<string, CommittedGroup>();
   readonly #extent = new Dimensions();
+  readonly #progress: SheetProgress = { startedData: false, hasComments: false, committed: false };
   #closed = false;
   end = '';
   get dimension() {
@@ -52,12 +53,12 @@ class SheetRows implements StagedRows {
   }
   constructor(
     readonly sheet: WorksheetWriter,
-    strings: SharedStrings | undefined,
+    private readonly strings: SharedStrings,
     styles: Styles,
   ) {
-    sheet.useCommittedGroups(this.#groups);
+    sheet.bindWriter(this.#groups, this.#progress);
     this.context = {
-      strings,
+      strings: undefined,
       styles,
       links: [],
       relationships: [],
@@ -71,6 +72,8 @@ class SheetRows implements StagedRows {
   commit(through?: Row) {
     if (this.#closed) return;
     const { sheet } = this;
+    // A commit also flushes earlier pending rows under the current setting.
+    this.context.strings = sheet.useSharedStrings ? this.strings : undefined;
     for (const row of sheet.allocatedRows()) {
       if (through && row.number > through.number) break;
       for (const cell of row.allocatedCells()) {
@@ -99,6 +102,8 @@ class SheetRows implements StagedRows {
         }
       }
       this.spool.append(rowXml(row, this.context, this.#groups));
+      this.#progress.startedData = true;
+      this.#progress.hasComments = this.notes.length > 0;
       sheet.releaseThrough(row.number);
     }
     if (!through) {
@@ -107,6 +112,7 @@ class SheetRows implements StagedRows {
       this.#groups.clear();
       sheet.closeRows();
       this.#closed = true;
+      this.#progress.committed = true;
       this.sheet.stream.close(true);
     }
   }
@@ -122,8 +128,15 @@ class SheetRows implements StagedRows {
 export class WorkbookWriter extends Workbook {
   readonly #output: ReturnType<typeof createOutput>;
   readonly #styles: Styles;
-  readonly #useSharedStrings: boolean;
-  #strings: SharedStrings | undefined;
+  readonly #strings = new SharedStrings();
+  #useSharedStrings: boolean;
+  get useSharedStrings() {
+    return this.#useSharedStrings;
+  }
+  set useSharedStrings(value: boolean) {
+    if (typeof value !== 'boolean') throw new TypeError('Invalid workbook useSharedStrings option');
+    this.#useSharedStrings = value;
+  }
   readonly #sheets = new Map<number, SheetRows>();
   readonly #zip: ReturnType<typeof zipOptions>;
   readonly #signal: AbortSignal | undefined;
@@ -213,9 +226,8 @@ export class WorkbookWriter extends Workbook {
         options = { ...options, properties: { tabColor: options.tabColor, ...options.properties } };
     }
     const sheet = this.addSheet(WorksheetWriter, name, options);
-    // Opting in on one sheet must not change the default for subsequent sheets.
-    const strings = shared ? (this.#strings ??= new SharedStrings()) : undefined;
-    const rows = new SheetRows(sheet, strings, this.#styles);
+    sheet.useSharedStrings = shared;
+    const rows = new SheetRows(sheet, this.#strings, this.#styles);
     this.#sheets.set(sheet.id, rows);
     sheet.onCommit((row) => {
       try {
@@ -273,7 +285,7 @@ export class WorkbookWriter extends Workbook {
         this,
         this.#media,
         this.#styles,
-        this.#strings,
+        this.#strings.count ? this.#strings : undefined,
         this.themeForExport,
         this.#sheets,
       );
