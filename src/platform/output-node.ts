@@ -8,6 +8,8 @@ class MemoryOutput extends Writable {
   #chunks: Buffer[] = [];
   #head = 0;
   #paused = false;
+  #corked = false;
+  #encoding: string | null = null;
   #reader: Readable | undefined;
 
   constructor() {
@@ -22,6 +24,25 @@ class MemoryOutput extends Writable {
         this.#detach();
       }
     });
+  }
+  // StreamBuf corking applies to pipe delivery. Our pipes already wait
+  // for finish. Corking the Node Writable would also block archive writes
+  // and prevent the drain needed to reach finish on a large workbook.
+  get corked() {
+    return this.#corked;
+  }
+  override cork() {
+    this.#corked = true;
+  }
+  override uncork() {
+    this.#corked = false;
+  }
+  get encoding() {
+    return this.#encoding;
+  }
+  setEncoding(encoding: string | null) {
+    // ExcelJS records a label but keeps ZIP chunks binary.
+    this.#encoding = encoding;
   }
   get paused() {
     return this.#paused;

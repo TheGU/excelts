@@ -44,6 +44,11 @@ interface OutputListener {
 }
 
 interface WorkbookOutput extends ByteSink {
+  readonly corked?: boolean;
+  cork?: () => void;
+  uncork?: () => void;
+  readonly encoding?: string | null;
+  setEncoding?: (encoding: string | null) => void;
   readonly paused?: boolean;
   isPaused?: () => boolean;
   pause?: () => void;

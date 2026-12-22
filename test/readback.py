@@ -296,6 +296,8 @@ with TemporaryDirectory() as directory:
             await Promise.all([buffered.commit(),finished(destination)]);
             const observed = new stream.xlsx.WorkbookWriter();
             observed.addWorksheet('Observed').addRow(['Report',7]).commit();
+            observed.stream.setEncoding('hex');
+            observed.stream.cork();
             observed.stream.pause();
             const observedChunks = [];
             observed.stream.on('readable',()=>observedChunks.push(observed.stream.read()));
