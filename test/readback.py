@@ -79,7 +79,9 @@ with TemporaryDirectory() as directory:
             "-e",
             """
             import { Workbook,stream } from 'excelts';
-            const streaming = new stream.xlsx.WorkbookWriter({filename:process.argv[1]+'.stream.xlsx',zip:{forceZip64:true,comment:'Report 梅',zlib:{level:3,strategy:1,memLevel:5,windowBits:13,chunkSize:2048,flush:2,finishFlush:4}},useStyles:true,creator:'Reporter',created:new Date('2024-03-21T01:02:03Z'),lastPrinted:new Date('2024-04-01T02:03:04Z')});
+            import { mock } from 'node:test';
+            mock.timers.enable({apis:['Date'], now:new Date(2024, 6, 13, 12, 34, 57)});
+            const streaming = new stream.xlsx.WorkbookWriter({filename:process.argv[1]+'.stream.xlsx',zip:{forceZip64:true,forceLocalTime:true,comment:'Report 梅',zlib:{level:3,strategy:1,memLevel:5,windowBits:13,chunkSize:2048,flush:2,finishFlush:4}},useStyles:true,creator:'Reporter',created:new Date('2024-03-21T01:02:03Z'),lastPrinted:new Date('2024-04-01T02:03:04Z')});
             const streamed = streaming.addWorksheet('Large', {
               properties: { outlineLevelCol: 1 },
               pageSetup: {fitToPage:true, fitToWidth:7, fitToHeight:5},
@@ -94,6 +96,7 @@ with TemporaryDirectory() as directory:
             }
             await streamed.stream.write('<row r="3001"><c r="A3001" t="inlineStr"><is><t>A &amp; 李</t></is></c><c r="B3001"><v>3001</v></c></row>');
             await streaming.commit();
+            mock.timers.reset();
             import { createWriteStream } from 'node:fs';
             import { finished } from 'node:stream/promises';
             import { writeRows } from './test/writer-examples.mjs';
@@ -266,7 +269,6 @@ with TemporaryDirectory() as directory:
               map: (value,index) => index === 1 ? JSON.parse(value) : value
             });
             await tsv.xlsx.writeFile(process.argv[7] + '.tsv.xlsx');
-            import { mock } from 'node:test';
             mock.timers.enable({apis:['Date'], now:new Date(2024, 6, 13, 12)});
             try {
               const dates = new Workbook();
@@ -849,6 +851,7 @@ with TemporaryDirectory() as directory:
     cached.close()
     with ZipFile(str(target) + ".stream.xlsx") as archive:
         assert archive.comment == "Report 梅".encode()
+        assert {part.date_time for part in archive.infolist()} == {(2024, 7, 13, 12, 34, 56)}
         assert archive.testzip() is None
     streamed = load_workbook(str(target)+".stream.xlsx")
     assert streamed.active.sheet_format.outlineLevelCol == 1

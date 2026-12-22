@@ -71,7 +71,14 @@ function compressionOptions(zlib: Partial<ZlibOptions>) {
 }
 
 export function zipOptions(options: Partial<ArchiverZipOptions> = {}) {
-  const { comment = '', store = false, zlib = {}, forceZip64 = false } = options;
+  const {
+    comment = '',
+    store = false,
+    zlib = {},
+    forceZip64 = false,
+    forceLocalTime = false,
+  } = options;
+  if (typeof forceLocalTime !== 'boolean') throw new TypeError('Invalid forceLocalTime flag');
   if (typeof forceZip64 !== 'boolean') throw new TypeError('Invalid forceZip64 flag');
   const { level = 6, native } = compressionOptions(zlib);
   if (typeof comment !== 'string' || comment.length > 65535)
@@ -84,9 +91,27 @@ export function zipOptions(options: Partial<ArchiverZipOptions> = {}) {
     // Explicit STORE takes precedence in both formats.
     store: store || (!forceZip64 && level === 0),
     native,
+    forceLocalTime,
     forceZip64,
     comment: encoded,
   };
+}
+
+// DOS dates have no offset. Encode the desired clock directly so even a
+// UTC time in a local daylight-saving gap keeps its original hour.
+function zipTimestamp(local: boolean): number {
+  const now = new Date();
+  const clock = local ? now.getTime() - now.getTimezoneOffset() * 60000 : now.getTime();
+  // ExcelJS's archive writer bounds the timestamp to 1980 through 2043.
+  const date = new Date(Math.max(Date.UTC(1980, 0, 1), Math.min(clock, Date.UTC(2044, 0, 1) - 1)));
+  return (
+    ((date.getUTCFullYear() - 1980) << 25) |
+    ((date.getUTCMonth() + 1) << 21) |
+    (date.getUTCDate() << 16) |
+    (date.getUTCHours() << 11) |
+    (date.getUTCMinutes() << 5) |
+    (date.getUTCSeconds() >> 1)
+  );
 }
 
 // fflate 0.8.4 marks streamed local headers with the descriptor flag but omits
@@ -94,16 +119,18 @@ export function zipOptions(options: Partial<ArchiverZipOptions> = {}) {
 // generated directory only. Verify the layout in case the encoder changes.
 function finishDirectory(
   directory: Uint8Array,
-  count: number,
+  timestamps: readonly number[],
   start: number,
   { comment, forceZip64 }: ReturnType<typeof zipOptions>,
 ) {
   const view = new DataView(directory.buffer, directory.byteOffset, directory.byteLength);
+  const count = timestamps.length;
   let offset = 0;
-  for (let i = 0; i < count; i++) {
+  for (const timestamp of timestamps) {
     if (view.getUint32(offset, true) !== 0x02014b50)
       throw new Error('Unexpected ZIP directory layout');
     view.setUint16(offset + 8, view.getUint16(offset + 8, true) | 8, true);
+    view.setUint32(offset + 12, timestamp, true);
     offset +=
       46 +
       view.getUint16(offset + 28, true) +
@@ -179,11 +206,21 @@ export async function streamZip(
 ) {
   const { level } = options;
   const pending: Uint8Array[] = [];
+  const timestamps: number[] = [];
+  let nextHeader = false;
   let bytes = 0;
   if (parts.length >= 65535) throw new RangeError('ZIP64 required');
   const archive = new Zip((error, chunk, final) => {
     if (error) throw error;
-    const output = final ? finishDirectory(chunk, parts.length, bytes, options) : chunk;
+    if (nextHeader) {
+      const header = new DataView(chunk.buffer, chunk.byteOffset, chunk.byteLength);
+      if (header.getUint32(0, true) !== 0x04034b50) throw new Error('Unexpected ZIP local header');
+      const timestamp = zipTimestamp(options.forceLocalTime);
+      header.setUint32(10, timestamp, true);
+      timestamps.push(timestamp);
+      nextHeader = false;
+    }
+    const output = final ? finishDirectory(chunk, timestamps, bytes, options) : chunk;
     bytes += output.length;
     if (bytes >= 0xffffffff) throw new RangeError('ZIP64 required');
     if (output.length) pending.push(output);
@@ -198,7 +235,9 @@ export async function streamZip(
   try {
     for (const part of parts) {
       signal.throwIfAborted();
+      // Give fflate an in-range placeholder, then stamp both headers ourselves.
       const mtime = new Date(2000, 0, 1);
+      nextHeader = true;
       const chunks = partChunks(part, signal);
       if (options.native && !options.store) {
         // fflate supplies the headers and descriptor. Supply compressed bytes

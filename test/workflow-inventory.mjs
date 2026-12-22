@@ -267,8 +267,8 @@ track(
 );
 track(
   'Streaming I/O|Streaming XLSX|Streaming XLSX Writer',
-  'compare-writer-examples.mjs compare-zip64.mjs compare-zlib.mjs consumers/writer.mts',
-  'Direct row-time output, large ZIP64 files, timestamps and restricted zlib modes.',
+  'compare-writer-examples.mjs compare-zip64.mjs compare-zlib.mjs compare-zip-times.mjs consumers/writer.mts',
+  'Direct row-time output, large ZIP64 files and restricted zlib modes.',
 );
 track(
   'Streaming XLSX Reader|Readable stream',

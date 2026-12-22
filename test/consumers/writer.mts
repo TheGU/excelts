@@ -4,6 +4,7 @@ const workbook: Excel.stream.xlsx.WorkbookWriter = new Excel.stream.xlsx.Workboo
   filename: './streamed-workbook.xlsx',
   zip: {
     forceZip64: true,
+    forceLocalTime: true,
     comment: 'pilot',
     zlib: {
       level: 2,

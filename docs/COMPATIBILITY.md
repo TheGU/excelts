@@ -254,6 +254,8 @@ A local LibreOfficeDev 26.8.0.0.alpha0 smoke check converted three streaming exp
 
 The [zlib comparison](../test/compare-zlib.mjs) exercises four configurations across 16 writer and reader transfers, including explicit flush settings and a forced ZIP64 ending. Both readers recover formulas and results. The [regressions](../test/stream-writer.test.mjs) check that changing strategy affects the compressed bytes and cover invalid settings, multiple flush modes, cancellation and sink failure. ExcelTS [restricts dictionaries and flush modes](STREAMING.md#node-compression-settings) to keep XLSX entries independently readable.
 
+The [ZIP clock comparison](../test/compare-zip-times.mjs) freezes four instants for omitted, false and true `forceLocalTime` in UTC, New York and Kathmandu. Every local file header and corresponding directory entry must match the expected clock, including the 1980 and 2043 bounds. Both document readers recover both sheets. Python zipfile checks all timestamps in the 3,001-row forced ZIP64 file. The [writer tests](../test/stream-writer.test.mjs) also advance the clock between entries to verify that the directory keeps the time of each original header.
+
 ## Node streaming reader
 
 The [three reader examples](../test/compare-reader-examples.mjs) exercise both writers and both readers with files and split streams across 24 transfers. Both readers yield one row per iteration. The default caches shared strings, ignores styles and omits entry and hyperlink events. Registering listeners immediately after calling read works for the tested inputs. Register them first to avoid missing events.

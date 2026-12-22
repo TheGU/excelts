@@ -511,7 +511,8 @@ test('new followers resolve released master text until the sheet closes or writi
   }
 });
 
-test('forced ZIP64 preserves the entries and points to the original directory', async () => {
+test('forced ZIP64 preserves the entries and points to the original directory', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2024-01-01T12:34:56Z') });
   async function write(zip) {
     const writer = Writer({ created: new Date('2024-01-01T00:00:00Z'), zip });
     writer.addWorksheet('First').addRow(['first', 1]).commit();
@@ -673,5 +674,82 @@ test('native zlib preserves cancellation and sink failures through backpressure'
     await assert.rejects(writer.commit(), (error) => error === reason);
     assert.equal(sink.destroyed, true);
     assert.equal(writes, 2);
+  }
+});
+
+function zipClock(bytes, offset) {
+  const stamp = bytes.readUInt32LE(offset);
+  return [
+    1980 + (stamp >>> 25),
+    (stamp >>> 21) & 15,
+    (stamp >>> 16) & 31,
+    (stamp >>> 11) & 31,
+    (stamp >>> 5) & 63,
+    (stamp & 31) * 2,
+  ];
+}
+
+test('streaming entry timestamps use UTC by default, independent of document metadata', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2024-03-10T02:30:05Z') });
+  for (const zip of [
+    {},
+    { forceLocalTime: false, store: true },
+    { forceZip64: true, zlib: { strategy: 1 } },
+  ]) {
+    const writer = Writer({ zip, created: new Date('1999-01-02T03:04:05Z') });
+    writer.addWorksheet().addRow([42]).commit();
+    await writer.commit();
+    const bytes = writer.stream.read();
+    const end = bytes.length - 22;
+    const directory = zip.forceZip64
+      ? Number(bytes.readBigUInt64LE(end - 76 + 48))
+      : bytes.readUInt32LE(end + 16);
+    assert.deepEqual(zipClock(bytes, 10), [2024, 3, 10, 2, 30, 4]);
+    assert.deepEqual(zipClock(bytes, directory + 12), zipClock(bytes, 10));
+    const book = await new Workbook().xlsx.load(bytes);
+    assert.equal(book.created.toISOString(), '1999-01-02T03:04:05.000Z');
+  }
+});
+
+test('streaming local file time uses the selected clock at export and checks the flag', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(2024, 0, 1, 12) });
+  assert.throws(() => Writer({ zip: { forceLocalTime: 'false' } }), /forceLocalTime/);
+  const zip = { forceLocalTime: true };
+  const writer = Writer({ zip });
+  zip.forceLocalTime = false;
+  writer.addWorksheet().addRow([1]).commit();
+  t.mock.timers.setTime(new Date(2024, 6, 19, 18, 27, 33).getTime());
+  await writer.commit();
+  assert.deepEqual(zipClock(writer.stream.read(), 10), [2024, 7, 19, 18, 27, 32]);
+});
+
+test('each ZIP directory time matches its own header when the clock advances during output', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2024-12-31T23:59:59Z') });
+  const chunks = [];
+  const writer = Writer({
+    stream: new Writable({
+      write(bytes, _, done) {
+        chunks.push(bytes);
+        if (chunks.length === 1) t.mock.timers.setTime(Date.parse('2025-01-01T00:00:02Z'));
+        done();
+      },
+    }),
+  });
+  writer.addWorksheet('Times').addRow([1]).commit();
+  await writer.commit();
+  const bytes = Buffer.concat(chunks);
+  const directory = bytes.readUInt32LE(bytes.length - 6);
+  const second =
+    directory +
+    46 +
+    bytes.readUInt16LE(directory + 28) +
+    bytes.readUInt16LE(directory + 30) +
+    bytes.readUInt16LE(directory + 32);
+  for (const [index, expected] of [
+    [directory, [2024, 12, 31, 23, 59, 58]],
+    [second, [2025, 1, 1, 0, 0, 2]],
+  ]) {
+    assert.deepEqual(zipClock(bytes, index + 12), expected);
+    assert.deepEqual(zipClock(bytes, bytes.readUInt32LE(index + 42) + 10), expected);
   }
 });

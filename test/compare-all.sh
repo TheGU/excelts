@@ -6,7 +6,7 @@ reference=${1:?Pass the isolated ExcelJS prefix}
 for suite in test/compare.mjs test/compare-*.mjs; do
   echo "Running $suite"
   case "${suite#test/compare-}" in
-    workbook-examples.mjs|row-examples.mjs|insert-examples.mjs|validation-examples.mjs|cell-examples.mjs|value-examples.mjs|cell-display.mjs|csv-examples.mjs|csv-values.mjs|csv-dates.mjs)
+    workbook-examples.mjs|row-examples.mjs|insert-examples.mjs|validation-examples.mjs|cell-examples.mjs|value-examples.mjs|cell-display.mjs|csv-examples.mjs|csv-values.mjs|csv-dates.mjs|zip-times.mjs)
       for zone in UTC America/New_York Asia/Kathmandu; do
         TZ="$zone" node "$suite" "$reference"
       done

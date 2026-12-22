@@ -23,6 +23,7 @@ mv constructors.mts node/
 cat > smoke.mjs <<'JS'
 import { strict as assert } from 'node:assert';
 import { createRequire } from 'node:module';
+import { mock } from 'node:test';
 import ExcelTS, { Workbook } from 'excelts';
 assert.equal(Workbook, ExcelTS.Workbook);
 assert.equal(Workbook, createRequire(import.meta.url)('excelts').Workbook);
@@ -371,7 +372,8 @@ assert.equal(new TextDecoder().decode(mapped),'key,value\nid,name\n1,"李, Ada"'
 assert.equal(new TextDecoder().decode(await csvBook.csv.writeBuffer()), 'id,name\n1,"李, Ada"');
 assert.deepEqual(await csvBook.csv.writeBuffer({encoding:'latin1'}),await csvBook.csv.writeBuffer());
 assert.throws(()=>csvBook.csv.writeFile('unused.csv',{encoding:'bogus'}),{code:'ERR_INVALID_ARG_VALUE'});
-const writer=new ExcelTS.stream.xlsx.WorkbookWriter({zip:{forceZip64:true,zlib:{chunkSize:2048,windowBits:13,memLevel:5,strategy:1,level:3}},useStyles:true,creator:'Reporter',created:new Date('2024-01-01T00:00:00Z')});
+mock.timers.enable({apis:['Date'],now:new Date(2024,6,13,12,34,57)});
+const writer=new ExcelTS.stream.xlsx.WorkbookWriter({zip:{forceZip64:true,forceLocalTime:true,zlib:{chunkSize:2048,windowBits:13,memLevel:5,strategy:1,level:3}},useStyles:true,creator:'Reporter',created:new Date('2024-01-01T00:00:00Z')});
 const mediaId=writer.addImage({extension:'png',base64:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='});
 const finalId=writer.addImage({extension:'gif',base64:'R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='});
 await writer.addMedia();
@@ -395,8 +397,11 @@ for (let n=1;n<900;n++){
 assert.equal(await log.stream.write('<row r="900"><c r="B900"><v>900</v></c></row>'),true);
 assert.equal(log.findRow(1),undefined);
 await writer.commit();
+mock.timers.reset();
 assert.deepEqual(sheetEvents,['zipped','finish']);
 const streamed=writer.stream.read();
+assert.equal(streamed.readUInt16LE(10),(12<<11)|(34<<5)|28);
+assert.equal(streamed.readUInt16LE(12),((2024-1980)<<9)|(7<<5)|13);
 assert.equal(streamed.readUInt32LE(streamed.length-98),0x06064b50);
 assert.equal(streamed.readUInt32LE(streamed.length-42),0x07064b50);
 const written=await new Workbook().xlsx.load(streamed);
