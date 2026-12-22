@@ -327,7 +327,10 @@ with TemporaryDirectory() as directory:
             await labels.stream.write('<row r="3"><c r="A3" t="s"><v>0</v></c><c r="B3" s="'+numberId+'"><v>4.5</v></c></row>');
             await streaming.commit();
             if(streaming.styles.xml!==streaming.styles.toXml())throw new Error('Final style snapshot mismatch');
-            await writeFile(process.argv[1]+'.styles.xml',streaming.styles.xml);
+            const styleParts=[];
+            streaming.styles.render({writeXml:xml=>styleParts.push(xml)});
+            if(styleParts.length!==1)throw new Error('Expected one style snapshot');
+            await writeFile(process.argv[1]+'.styles.xml',styleParts[0]);
             const strings=streaming.sharedStrings;
             if(strings.count!==1||strings.totalRefs!==2||strings.values[0]!=='Region')throw new Error('Unexpected labels');
             const refs=streaming.commentRefs;

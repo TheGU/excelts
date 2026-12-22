@@ -73,11 +73,11 @@ These four handles come from the same completed writer. Shared string and style 
 | Object        | Scanned | Absent on ExcelTS instance                                                                                                                                                                   |
 | ------------- | ------: | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | sharedStrings |       5 | None                                                                                                                                                                                         |
-| styles        |      19 | `init`, `initIndex`, `mergeModel`, `parse`, `parseClose`, `parseOpen`, `parseStream`, `parseText`, `prepare`, `reconcile`, `render`, `reset`                                                 |
+| styles        |      19 | `init`, `initIndex`, `mergeModel`, `parse`, `parseClose`, `parseOpen`, `parseStream`, `parseText`, `reset`                                                                                   |
 | writer.stream |      40 | `push`, `readableBuffer`, `readableFlowing`, `readableHighWaterMark`, `readableLength`, `unshift`, `wrap`                                                                                    |
 | sheet.stream  |      40 | `push`, `readableBuffer`, `readableFlowing`, `readableHighWaterMark`, `readableLength`, `setDefaultEncoding`, `unshift`, `wrap`, `writableBuffer`, `writableHighWaterMark`, `writableLength` |
 
-Scanned 104 names across 4 samples. Found 30 unmatched names, counting each object separately.
+Scanned 104 names across 4 samples. Found 27 unmatched names, counting each object separately.
 
 ### Instance fields
 

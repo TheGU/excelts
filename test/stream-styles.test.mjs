@@ -197,3 +197,66 @@ test('disabled style previews leave the date ID available and independent across
     assert.equal(writer.styles.xml, strFromU8(unzipSync(writer.stream.read())['xl/styles.xml']));
   }
 });
+
+test('style transform hooks ignore opaque inputs and render a stable snapshot to a receiver', async () => {
+  const writer = new stream.xlsx.WorkbookWriter({ useStyles: true });
+  const { styles } = writer;
+  const opaque = Object.freeze({
+    get fonts() {
+      assert.fail('Unexpected access');
+    },
+  });
+  const initial = styles.xml;
+  assert.equal(styles.prepare(opaque, opaque), undefined);
+  assert.equal(styles.reconcile(opaque, opaque), undefined);
+  assert.equal(styles.xml, initial);
+  const sink = {
+    snapshots: [],
+    writeXml(xml) {
+      this.snapshots.push(xml);
+      styles.addStyleModel({ numFmt: '0.00000' });
+      return this;
+    },
+  };
+  assert.equal(styles.render(sink), undefined);
+  assert.deepEqual(sink.snapshots, [initial]);
+  assert.notEqual(styles.xml, initial);
+  assert.equal(styles.render(sink, null), undefined);
+  assert.deepEqual(sink.snapshots, [initial, styles.xml]);
+  writer.addWorksheet('Data').addRow([2]).commit();
+  await writer.commit();
+  const saved = strFromU8(unzipSync(writer.stream.read())['xl/styles.xml']);
+  const chunks = [];
+  styles.render({ writeXml: (xml) => chunks.push(xml) });
+  assert.deepEqual(chunks, [saved]);
+});
+
+test('invalid style sinks, external models and write failures do not finalize the writer', async () => {
+  const writer = new stream.xlsx.WorkbookWriter();
+  const { styles } = writer;
+  const initial = styles.xml;
+  const failure = new Error('Rejected style part');
+  let attempts = 0;
+  const sink = {
+    writeXml() {
+      attempts++;
+      throw failure;
+    },
+  };
+  assert.throws(() => styles.render({}, null), TypeError);
+  assert.throws(() => styles.render(sink, { fonts: ['<bad/>'] }), TypeError);
+  assert.equal(attempts, 0);
+  assert.throws(
+    () => styles.render(sink),
+    (error) => error === failure,
+  );
+  assert.equal(attempts, 1);
+  assert.equal(styles.xml, initial);
+  writer
+    .addWorksheet()
+    .addRow([new Date('2024-06-30')])
+    .commit();
+  await writer.commit();
+  assert.notEqual(styles.xml, initial);
+  assert.equal(styles.xml, strFromU8(unzipSync(writer.stream.read())['xl/styles.xml']));
+});

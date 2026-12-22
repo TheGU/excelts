@@ -74,14 +74,23 @@ export class Styles {
     const table = this;
     const models = (this.#models ??= [defaultStyle]);
     const differentials = (this.#dxfModels ??= []);
+    function toXml(model?: null): string {
+      if (model != null) throw new TypeError('External style transform models are unsupported');
+      return table.toXml();
+    }
     return Object.freeze({
       /** XML for the formats registered so far. Reading it does not finalize the writer. */
       get xml(): string {
         return table.toXml();
       },
-      toXml(model?: null): string {
-        if (model != null) throw new TypeError('External style transform models are unsupported');
-        return table.toXml();
+      toXml,
+      // These inherited ExcelJS hooks do no work on a writer's style table.
+      prepare(_model?: unknown, _options?: unknown): void {},
+      reconcile(_model?: unknown, _options?: unknown): void {},
+      /** Write one snapshot without exposing partial XML to a reentrant sink. */
+      render(sink: { writeXml(xml: string): void }, model?: null): void {
+        const xml = toXml(model);
+        sink.writeXml(xml);
       },
       addStyleModel(model: CellStyle, type?: ValueType) {
         const style = copyStyle(model);

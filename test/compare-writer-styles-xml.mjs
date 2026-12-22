@@ -10,6 +10,7 @@ if (!prefix) throw new Error('Pass the isolated ExcelJS prefix');
 const ref = createRequire(resolve(prefix, 'package.json'));
 assert.equal(ref('exceljs/package.json').version, '4.4.0');
 const ExcelJS = ref('exceljs');
+const XmlStream = ref('exceljs/lib/utils/xml-stream');
 const libraries = [ExcelJS];
 if (!referenceOnly) libraries.push(await import('excelts'));
 
@@ -23,6 +24,19 @@ function snapshot(styles, stage) {
   assert.equal(styles.toXml(), methodXml, `${stage}: toXml() is nonmutating`);
   assert.equal(methodXml, xml, `${stage}: both accessors agree`);
   assert.equal(styles.toXml(null), xml);
+  for (const args of [[], [null]]) {
+    const sink = new XmlStream();
+    assert.equal(styles.render(sink, ...args), undefined, `${stage}: render return`);
+    assert.equal(sink.xml, xml, `${stage}: render XML`);
+  }
+  const opaque = new Proxy(Object.freeze({}), {
+    get() {
+      assert.fail(`${stage}: unexpected access to transform input`);
+    },
+  });
+  assert.equal(styles.prepare(opaque, opaque), undefined, `${stage}: prepare return`);
+  assert.equal(styles.reconcile(opaque, opaque), undefined, `${stage}: reconcile return`);
+  assert.equal(styles.xml, xml, `${stage}: transform hooks leave XML unchanged`);
   return xml;
 }
 

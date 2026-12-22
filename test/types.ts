@@ -859,6 +859,15 @@ const styleXml: string = streamWriter.styles.xml;
 const stylePreview: string = streamWriter.styles.toXml();
 const styleDefault: string = streamWriter.styles.toXml(null);
 void [styleXml, stylePreview, styleDefault];
+const parts: string[] = [];
+const rendered: void = streamWriter.styles.render({ writeXml: (xml) => parts.push(xml) }, null);
+streamWriter.styles.prepare({}, {});
+streamWriter.styles.reconcile();
+void rendered;
+// @ts-expect-error Render requires a synchronous XML sink.
+streamWriter.styles.render({ write: (xml: string) => parts.push(xml) });
+// @ts-expect-error External transform models are unsupported.
+streamWriter.styles.render({ writeXml: (xml) => parts.push(xml) }, {});
 // @ts-expect-error The writer owns the registry.
 streamWriter.styles.xml = '';
 // @ts-expect-error Caller-supplied style transform models are unsupported.
