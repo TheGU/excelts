@@ -10,7 +10,7 @@ export type Editable<T> = T extends Date
     : T;
 
 export interface CellErrorValue {
-  readonly error: `${ErrorValue}`;
+  error: `${ErrorValue}`;
 }
 export interface RichText {
   readonly text: string;
@@ -25,9 +25,37 @@ export type LiveCellValue = Exclude<StoredCellValue, CellRichTextValue> | Editab
 
 export type FormulaResult = Scalar | CellErrorValue;
 const errorCodes = new Set<string>(Object.values(ErrorValue));
+// Every stored error has an immutable code for type dispatch. Associate live
+// caller records separately so imports and model snapshots get independent
+// editable errors, even when the caller assigns a frozen object.
+const errorEdits = new WeakMap<CellErrorValue, CellErrorValue | undefined>();
+
 export function checkedError(error: string): CellErrorValue {
   if (!errorCodes.has(error)) throw new RangeError('Unknown Excel error');
-  return Object.freeze({ error: error as CellErrorValue['error'] });
+  const stored = Object.freeze({ error: error as CellErrorValue['error'] });
+  errorEdits.set(stored, undefined);
+  return stored;
+}
+
+function storeError(input: CellErrorValue, assigned: boolean) {
+  const stored = checkedError(input.error);
+  // Bulk assignments stage validated entries before installing them. Carry
+  // the original handle through that second assignment, never the snapshot.
+  if (assigned) errorEdits.set(stored, errorEdits.has(input) ? errorEdits.get(input) : input);
+  return stored;
+}
+
+function liveError(stored: CellErrorValue) {
+  const previous = errorEdits.get(stored);
+  if (previous) return previous;
+  const live = { ...stored };
+  errorEdits.set(stored, live);
+  return live;
+}
+
+function captureError(stored: CellErrorValue) {
+  const live = errorEdits.get(stored);
+  return live ? checkedError(live.error) : stored;
 }
 
 const snapshots = new WeakSet<CellRichTextValue>();
@@ -49,24 +77,24 @@ export function richValue(runs: readonly RichText[]): CellRichTextValue {
 export type Scalar = string | number | boolean | Date;
 
 export interface CellFormulaValue {
-  readonly formula: string;
-  readonly shareType?: 'shared' | 'array';
-  readonly ref?: string;
-  readonly result?: FormulaResult;
-  readonly date1904?: boolean;
+  formula: string;
+  shareType?: 'shared' | 'array';
+  ref?: string;
+  result?: FormulaResult;
+  date1904?: boolean;
 }
 
 export interface CellSharedFormulaValue {
-  readonly sharedFormula: string;
+  sharedFormula: string;
   readonly formula?: never;
-  readonly result?: FormulaResult;
-  readonly date1904?: boolean;
+  result?: FormulaResult;
+  date1904?: boolean;
 }
 
 export interface CellHyperlinkValue {
-  readonly text: string;
-  readonly hyperlink: string;
-  readonly tooltip?: string;
+  text: string;
+  hyperlink: string;
+  tooltip?: string;
 }
 
 // A direct undefined assignment clears the cell. Stored blanks always read as null.
@@ -108,6 +136,10 @@ function scalar(value: Scalar): Scalar {
 }
 
 export function snapshotValue(value: CellValue): StoredCellValue {
+  return storeValue(value, false);
+}
+
+function storeValue(value: CellValue, assigned: boolean): StoredCellValue {
   if (value === null || value === undefined) return null;
   if (typeof value !== 'object' || value instanceof Date) return scalar(value);
   if (
@@ -122,14 +154,16 @@ export function snapshotValue(value: CellValue): StoredCellValue {
     return Object.freeze({ sharedString: value.sharedString });
   }
   if ('richText' in value) return snapshots.has(value) ? value : richValue(value.richText);
-  if ('error' in value) return checkedError(value.error);
+  if ('error' in value) return storeError(value, assigned);
   if ('sharedFormula' in value || 'formula' in value) {
     const { result, date1904 } = value;
+    if (date1904 !== undefined && typeof date1904 !== 'boolean')
+      throw new TypeError('Invalid formula date system');
     const cached =
       result === undefined
         ? undefined
         : result && typeof result === 'object' && 'error' in result
-          ? checkedError(result.error)
+          ? storeError(result, assigned)
           : scalar(result);
     const metadata = {
       ...(cached !== undefined && { result: cached }),
@@ -167,8 +201,13 @@ export function snapshotValue(value: CellValue): StoredCellValue {
 // A frozen Date is still mutable through setTime and related methods.
 export function readValue(value: StoredCellValue): StoredCellValue {
   if (value instanceof Date) return new Date(value);
-  if (value && typeof value === 'object' && 'result' in value && value.result instanceof Date)
-    return Object.freeze({ ...value, result: new Date(value.result) });
+  if (value && typeof value === 'object') {
+    if ('hyperlink' in value) return { ...value };
+    if ('formula' in value || 'sharedFormula' in value)
+      return value.result instanceof Date
+        ? { ...value, result: new Date(value.result) }
+        : { ...value };
+  }
   return value;
 }
 
@@ -182,12 +221,17 @@ function isRich(value: StoredCellValue): value is CellRichTextValue {
 }
 
 export function assignCellValue(input: CellValue): StoredCellValue {
-  const stored = snapshotValue(input);
+  const stored = storeValue(input, true);
   if (isRich(stored) && stored !== input) liveStrings.set(stored, input as EditableRichTextValue);
   return stored;
 }
 
 export function liveCellValue(stored: StoredCellValue): LiveCellValue {
+  if (stored && typeof stored === 'object') {
+    if ('error' in stored) return liveError(stored);
+    if ('result' in stored && isError(stored.result))
+      return { ...stored, result: liveError(stored.result) };
+  }
   if (!isRich(stored)) return readValue(stored) as LiveCellValue;
   let live = liveStrings.get(stored);
   if (!live) {
@@ -197,8 +241,21 @@ export function liveCellValue(stored: StoredCellValue): LiveCellValue {
   return live;
 }
 
+function isError(value: FormulaResult | undefined): value is CellErrorValue {
+  return typeof value === 'object' && 'error' in value;
+}
+
 export function captureCellValue(stored: StoredCellValue): StoredCellValue {
-  if (!isRich(stored)) return readValue(stored);
+  if (!stored || typeof stored !== 'object') return stored;
+  if (stored instanceof Date) return new Date(stored);
+  if ('error' in stored) return captureError(stored);
+  if ('result' in stored) {
+    if (isError(stored.result))
+      return Object.freeze({ ...stored, result: captureError(stored.result) });
+    if (stored.result instanceof Date)
+      return Object.freeze({ ...stored, result: new Date(stored.result) });
+  }
+  if (!isRich(stored)) return stored;
   const live = liveStrings.get(stored);
   return live ? richValue(live.richText) : stored;
 }

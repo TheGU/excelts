@@ -302,7 +302,7 @@ track(
 );
 track(
   'Value Types|Null Value|Number Value|String Value|Boolean Value|Error Value',
-  'compare-value-examples.mjs consumers/values.mts',
+  'compare-value-examples.mjs compare-value-edits.mjs consumers/values.mts',
   'Boolean CSV helper return type and cached result differences.',
 );
 track('Merge Cell', 'merges lifecycle', 'Detached handle behavior.');
@@ -313,17 +313,17 @@ track(
 );
 track(
   'Hyperlink Value',
-  'compare-value-examples.mjs consumers/values.mts internal-links',
+  'compare-value-examples.mjs compare-value-edits.mjs consumers/values.mts internal-links',
   'ExcelJS drops tooltips on read and omits them in streaming output.',
 );
 track(
   'Formula Value|Formula Type|Array Formula',
-  'compare-formula-examples.mjs compare-formula-names.mjs consumers/formulas.mts',
+  'compare-formula-examples.mjs compare-formula-names.mjs compare-value-edits.mjs consumers/formulas.mts',
   'External link parts. No calculation engine.',
 );
 track(
   'Shared Formula',
-  'compare-formula-examples.mjs compare-formula-names.mjs consumers/formulas.mts',
+  'compare-formula-examples.mjs compare-formula-names.mjs compare-value-edits.mjs consumers/formulas.mts',
   'ExcelJS can shift names and header text and leave whole axes fixed.',
 );
 track(

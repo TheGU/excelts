@@ -31,7 +31,7 @@ import { filterRange, type AutoFilter } from './filter.js';
 import { sheetProperties, type WorksheetProperties } from './properties.js';
 import type { Workbook } from '../workbook.js';
 import { normalizeViews, type WorksheetView } from './views.js';
-import { snapshotValue, type CellValue, type FormulaResult } from './value.js';
+import { assignCellValue, type CellValue, type FormulaResult } from './value.js';
 import { GridMap } from './grid-map.js';
 import { valueRows } from './value-rows.js';
 import { ValueType } from './enums.js';
@@ -499,7 +499,7 @@ export class Worksheet {
             : shareType === 'shared'
               ? { sharedFormula: tl, ...cache }
               : (result ?? null);
-        pending.push(snapshotValue(value));
+        pending.push(assignCellValue(value));
       }
     }
     let index = 0;

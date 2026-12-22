@@ -424,7 +424,12 @@
       hyperlink: 'https://example.org/report',
       tooltip: linkTip,
     };
-    editable.getCell('J2').value = { error: '#N/A' };
+    editable.getCell('J2').value = { error: '#REF!' };
+    editable.getCell('J2').value.error = '#N/A';
+    const editedLink = editable.getCell('J1').value;
+    editedLink.text = 'Revised report';
+    if (editable.getCell('J1').text !== 'Report') throw new Error('Detached link');
+    editable.getCell('J1').value = editedLink;
     editable.getCell('J3').value = false;
     const grouped = cellsBook.addWorksheet('Groups');
     grouped.orderNo = 0;
@@ -463,6 +468,7 @@
       throw new Error('Shared rich text');
     if (
       cellsCopy.getWorksheet().getCell('J1').value.tooltip !== linkTip ||
+      cellsCopy.getWorksheet().getCell('J1').text !== 'Revised report' ||
       cellsCopy.getWorksheet().getCell('J2').text !== '#N/A' ||
       cellsCopy.getWorksheet().getCell('J3').value !== false
     )

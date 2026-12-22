@@ -350,10 +350,7 @@ export class Cell {
       .replaceAll("'", '&apos;');
   }
   get text(): string {
-    const value = this.master.#value;
-    return displayText(
-      value && typeof value === 'object' && 'richText' in value ? this.value : value,
-    );
+    return displayText(this.value);
   }
   toString(): string {
     return this.text;
@@ -407,7 +404,7 @@ export class Cell {
     this.#author = next.author;
   }
 
-  /** @internal Capture the current rich text before serializing a model or row. */
+  /** @internal Validate and capture live records before serializing a model or row. */
   get valueSnapshot(): StoredCellValue {
     return captureCellValue(this.master.#value);
   }

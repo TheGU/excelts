@@ -134,7 +134,7 @@ The [image anchor comparison](../test/compare-anchor-edits.mjs) checks coordinat
 
 ## Additional record assignments
 
-Checked 320 scalar reads and 319 writable fields on 74 additional types. ExcelTS rejected 138 reads and 17 writes that compile against ExcelJS. Of those writes, 16 target read-only properties. Other write failures include their TypeScript diagnostic code.
+Checked 320 scalar reads and 319 writable fields on 74 additional types. ExcelTS rejected 138 reads and 9 writes that compile against ExcelJS. Of those writes, 8 target read-only properties. Other write failures include their TypeScript diagnostic code.
 
 These probes cover configuration records, public models and other declarations outside the 17 runtime owners above. They include fields declared in the ExcelJS entry file, including inherited ExcelJS fields, and skip incidental members of built-in types. Each read assigns the property to its ExcelJS scalar type. Each write assigns the complete ExcelJS scalar type to the property. Related types can expose the same field. Counts describe compiler checks and do not establish runtime behavior or the number of missing features.
 
@@ -145,12 +145,12 @@ These probes cover configuration records, public models and other declarations o
 - `Border` · 1 read, 1 write. Read gaps affect `style`.
 - `BorderDiagonal` · 3 reads, 3 writes. Read gaps affect `down`, `style`, `up`.
 - `CalculationProperties` · 1 read, 1 write. All passed.
-- `CellErrorValue` · 1 read, 1 write. Write gaps affect `error`.
-- `CellFormulaValue` · 2 reads, 2 writes. Write gaps affect `date1904`, `formula`.
-- `CellHyperlinkValue` · 3 reads, 3 writes. Write gaps affect `hyperlink`, `text`, `tooltip`.
+- `CellErrorValue` · 1 read, 1 write. All passed.
+- `CellFormulaValue` · 2 reads, 2 writes. All passed.
+- `CellHyperlinkValue` · 3 reads, 3 writes. All passed.
 - `CellIsRuleType` · 3 reads, 3 writes. Read gaps affect `operator`, `priority`.
 - `CellModel` · 5 reads, 5 writes. Read gaps affect `master`.
-- `CellSharedFormulaValue` · 3 reads, 2 writes. Write gaps affect `date1904`, `sharedFormula`.
+- `CellSharedFormulaValue` · 3 reads, 2 writes. All passed.
 - `Color` · 2 reads, 2 writes. Read gaps affect `argb`, `theme`.
 - `ColorScaleRuleType` · 2 reads, 2 writes. Read gaps affect `priority`.
 - `Comment` · 1 read, 1 write. All passed.

@@ -86,3 +86,24 @@ void [
   qualifiedInternalLink,
   quotedQualifiedInternalLink,
 ];
+
+// Formula and hyperlink getters return editable records for reassignment.
+const changedError: Excel.CellErrorValue = { error: Excel.ErrorValue.NotApplicable };
+changedError.error = Excel.ErrorValue.Ref;
+const changedFormula: Excel.CellFormulaValue = { formula: 'A1' };
+changedFormula.formula = 'A2';
+changedFormula.result = changedError;
+changedFormula.date1904 = true;
+const changedShared: Excel.CellSharedFormulaValue = { sharedFormula: 'A1' };
+changedShared.sharedFormula = 'A2';
+changedShared.date1904 = false;
+const changedLink: Excel.CellHyperlinkValue = { text: 'Before', hyperlink: '#Sheet2!A1' };
+changedLink.text = 'After';
+changedLink.hyperlink = '#Sheet2!A2';
+changedLink.tooltip = 'Second row';
+hyperlinkCell.value = changedLink;
+const returnedLink = hyperlinkCell.value;
+if (returnedLink && typeof returnedLink === 'object' && 'hyperlink' in returnedLink) {
+  returnedLink.tooltip = 'Go to row 2';
+  hyperlinkCell.value = returnedLink;
+}

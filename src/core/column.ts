@@ -1,7 +1,7 @@
 import type { StyleValidation } from './field-editor.js';
 import type { RowIterationOptions, Worksheet } from './worksheet.js';
 import { columnLabel, MAX_ROWS } from './address.js';
-import { checkText, snapshotValue, type CellValue } from './value.js';
+import { checkText, assignCellValue, type CellValue } from './value.js';
 import { fillFollowers, hasOwnValue } from './value-rows.js';
 import type { Cell } from './cell.js';
 import type { CellStyle } from './style.js';
@@ -192,7 +192,9 @@ export class Column extends Axis {
   set values(values: readonly (CellValue | undefined)[]) {
     const offset = Object.hasOwn(values, 0) ? 1 : 0;
     if (values.length > MAX_ROWS + 1 - offset) throw new RangeError('Too many rows');
-    const pending = values.map((value) => (value === undefined ? undefined : snapshotValue(value)));
+    const pending = values.map((value) =>
+      value === undefined ? undefined : assignCellValue(value),
+    );
     pending.forEach((value, i) => {
       if (value !== undefined) this.worksheet.getCell(i + offset, this.number).value = value;
     });

@@ -236,3 +236,92 @@ test('live rich text cannot publish an invalid run to the streaming string regis
   await assert.rejects(writer.commit(), RangeError);
   assert.equal(writer.stream.read().length, 0);
 });
+
+test('assigned and cached errors share edits while model snapshots and separate loads stay independent', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  const error = { error: '#N/A' };
+  const a = sheet.getCell('A1');
+  const b = sheet.getCell('B1');
+  a.value = error;
+  b.value = { formula: 'NA()', result: error };
+  sheet.mergeCells('A1:A2');
+  assert.equal(a.value, error);
+  assert.equal(b.value.result, error);
+  assert.equal(b.result, error);
+  const model = book.model;
+  sheet.getCell('A2').value.error = '#REF!';
+  assert.equal(a.text, '#REF!');
+  assert.equal(b.text, '#REF!');
+  assert.equal(b.toCsvString(), '#REF!');
+  const restored = new Workbook();
+  restored.model = model;
+  assert.equal(restored.getWorksheet().getCell('A1').text, '#N/A');
+  restored.getWorksheet().getCell('B1').result.error = '#NAME?';
+  assert.equal(b.result.error, '#REF!');
+  const bytes = await book.xlsx.writeBuffer();
+  const copy = await new Workbook().xlsx.load(bytes);
+  const loaded = copy.getWorksheet();
+  assert.equal(loaded.getCell('A1').text, '#REF!');
+  loaded.getCell('A1').value.error = '#N/A';
+  assert.equal(loaded.getCell('B1').result.error, '#REF!');
+  loaded.getCell('B1').result.error = '#NUM!';
+  const again = await new Workbook().xlsx.load(await copy.xlsx.writeBuffer());
+  assert.equal(again.getWorksheet().getCell('A1').text, '#N/A');
+  assert.equal(again.getWorksheet().getCell('B1').text, '#NUM!');
+  assert.equal((await new Workbook().xlsx.load(bytes)).getWorksheet().getCell('B1').text, '#REF!');
+});
+
+test('direct and cached live error edits must validate before capture and can be repaired', async () => {
+  for (const cached of [false, true]) {
+    const book = new Workbook();
+    const cell = book.addWorksheet().getCell('A1');
+    const error = { error: '#N/A' };
+    cell.value = cached ? { formula: 'NA()', result: error } : error;
+    error.error = '#OTHER!';
+    assert.throws(() => cell.model, /Unknown Excel error/);
+    await assert.rejects(book.xlsx.writeBuffer(), /Unknown Excel error/);
+    await assert.rejects(book.csv.writeBuffer(), /Unknown Excel error/);
+    error.error = '#VALUE!';
+    const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+    assert.equal(copy.getWorksheet().getCell('A1').text, '#VALUE!');
+  }
+});
+
+test('bulk error assignments keep identity without exposing partially validated rows', () => {
+  const sheet = new Workbook().addWorksheet();
+  const error = { error: '#N/A' };
+  sheet.getColumn(1).values = [error, { formula: 'NA()', result: error }];
+  sheet.fillFormula('B1:B2', 'NA()', [error, error]);
+  assert.throws(() => {
+    sheet.getColumn(1).values = [1, { error: 'invalid' }];
+  });
+  assert.throws(() => sheet.fillFormula('B1:B2', 'NA()', [1, { error: 'invalid' }]));
+  error.error = '#VALUE!';
+  for (const address of ['A1', 'A2', 'B1', 'B2'])
+    assert.equal(sheet.getCell(address).text, '#VALUE!');
+  const frozen = Object.freeze({ error: '#NUM!' });
+  sheet.getCell('D1').value = frozen;
+  assert.equal(sheet.getCell('D1').value, frozen);
+});
+
+test('invalid cached errors prevent stream row commit and committed rows keep their codes', async () => {
+  const writer = new ExcelTS.stream.xlsx.WorkbookWriter();
+  const error = { error: '#N/A' };
+  const row = writer.addWorksheet().addRow([{ formula: 'NA()', result: error }]);
+  error.error = 'invalid';
+  assert.throws(() => row.commit(), /Unknown Excel error/);
+  await assert.rejects(writer.commit(), /Unknown Excel error/);
+  assert.equal(writer.stream.read().length, 0);
+  const valid = new ExcelTS.stream.xlsx.WorkbookWriter();
+  error.error = '#REF!';
+  valid
+    .addWorksheet()
+    .addRow([error, { formula: 'NA()', result: error }])
+    .commit();
+  error.error = '#N/A';
+  await valid.commit();
+  const copy = await new Workbook().xlsx.load(valid.stream.read());
+  assert.equal(copy.getWorksheet().getCell('A1').text, '#REF!');
+  assert.equal(copy.getWorksheet().getCell('B1').result.error, '#REF!');
+});

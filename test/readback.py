@@ -475,8 +475,13 @@ with TemporaryDirectory() as directory:
             richLabel.richText[0].text='Bold';
             sheet.getCell('A3').value.richText[0].font.color={argb:'FF118855'};
             sheet.getCell('A3').value.richText.push({text:' text'});
-            sheet.getCell('B3').value = {error:'#N/A'};
-            sheet.getCell('C3').value = {formula:'1/0',result:{error:'#DIV/0!'}};
+            sheet.getCell('B3').value = {error:'#REF!'};
+            sheet.getCell('B3').value.error = '#N/A';
+            sheet.getCell('C3').value = {formula:'NA()',result:{error:'#N/A'}};
+            const revised = sheet.getCell('C3').value;
+            revised.formula = '1/0';
+            sheet.getCell('C3').value = revised;
+            sheet.getCell('C3').result.error = '#DIV/0!';
             if (sheet.getCell('D8').dataValidation.type !== 'list') throw new Error('Validation missing');
             sheet.getCell('E4').dataValidation={type:'whole',operator:'between',formulae:[1,5]};
             if (sheet.getCell('A1').name !== 'Items') throw new Error('Missing name');
@@ -1041,6 +1046,7 @@ with TemporaryDirectory() as directory:
     assert roundtrip.active.oddHeader.center.text == "Orders"
     assert roundtrip.active.sheet_view.zoomScale == 130
     assert roundtrip.active["A3"].value == "Bold text"
+    assert roundtrip.active["C3"].value == "=1/0"
     assert roundtrip.active["B3"].data_type == "e" and roundtrip.active["B3"].value == "#N/A"
     roundtrip.close()
     formatted = load_workbook(outgoing, rich_text=True, data_only=True)
