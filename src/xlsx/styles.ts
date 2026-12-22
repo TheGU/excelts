@@ -3,7 +3,8 @@ import { fontProperties } from './font.js';
 import { borderXml } from './border.js';
 import { fillXml } from './fill.js';
 import { alignmentXml, protectionXml } from './xf.js';
-import type { CellStyle, Font, Fill } from '../core/style.js';
+import { copyStyle, defaultStyle, type CellStyle, type Font, type Fill } from '../core/style.js';
+import { ValueType } from '../core/enums.js';
 import { declaration, escapeAttribute, spreadsheet } from './xml.js';
 
 const builtins = new Map<string, number>([
@@ -71,9 +72,62 @@ export class Styles {
   );
   readonly #borders = new Records('<border/>');
   readonly #formats = new Records(base);
-  readonly #differentials = new Records();
+  readonly #differentials: string[] = [];
+  readonly #dxfIds = new Map<string, number>();
+  #models?: CellStyle[];
+  #dxfModels?: (CellStyle & { readonly numFmtId?: number })[];
+  #dateId: number | undefined;
+
+  // Only the streaming writer exposes lookups. Keep one snapshot per unique
+  // style, regardless of how many rows refer to it.
+  view(beforeAdd: () => void) {
+    const table = this;
+    const models = (this.#models ??= [defaultStyle]);
+    const differentials = (this.#dxfModels ??= []);
+    return Object.freeze({
+      addStyleModel(model: CellStyle, type?: ValueType) {
+        const style = copyStyle(model);
+        beforeAdd();
+        return table.indexOf(style, type === ValueType.Date);
+      },
+      getStyleModel(id: number): CellStyle | null {
+        if (!table.useStyles) return defaultStyle;
+        return Number.isInteger(id) ? (models[id] ?? null) : null;
+      },
+      get dateStyleId() {
+        if (table.useStyles) return undefined;
+        if (table.#dateId === undefined) {
+          beforeAdd();
+          table.indexOf(defaultStyle, true);
+        }
+        return table.#dateId;
+      },
+      addDxfStyle(model: CellStyle) {
+        if (!table.useStyles) throw new TypeError('Differential styles require useStyles');
+        const style = copyStyle(model);
+        beforeAdd();
+        return table.#registerDifferential(style, true);
+      },
+      getDxfStyle(id: number) {
+        return Number.isInteger(id) ? differentials[id] : undefined;
+      },
+    });
+  }
   differential(style: CellStyle): number {
-    return this.#differentials.add(differentialXml(style, this.#formatId(style.numFmt)));
+    return this.#registerDifferential(style, false);
+  }
+  #registerDifferential(style: CellStyle, append: boolean) {
+    const numFmtId = this.#formatId(style.numFmt);
+    const xml = differentialXml(style, numFmtId);
+    const existing = this.#dxfIds.get(xml);
+    if (!append && existing !== undefined) return existing;
+    const id = this.#differentials.push(xml) - 1;
+    if (existing === undefined) this.#dxfIds.set(xml, id);
+    if (this.#dxfModels)
+      this.#dxfModels.push(
+        Object.freeze({ ...copyStyle(style), ...(style.numFmt && { numFmtId }) }),
+      );
+    return id;
   }
 
   #formatId(format: string | undefined): number {
@@ -104,9 +158,21 @@ export class Styles {
       protect ? ' applyProtection="1"' : '',
     ].join('');
     const attrs = `numFmtId="${formatId}" fontId="${fontId}" fillId="${fillId}" borderId="${borderId}" xfId="0"${flags}`;
-    return this.#formats.add(
+    const id = this.#formats.add(
       align || protect ? `<xf ${attrs}>${align}${protect}</xf>` : `<xf ${attrs}/>`,
     );
+    if (!this.useStyles && isDate) this.#dateId = id;
+    if (this.#models && this.#models[id] === undefined) {
+      this.#models[id] = copyStyle({
+        numFmt: numFmt ?? (isDate ? 'mm-dd-yy' : undefined),
+        font,
+        fill,
+        alignment,
+        border,
+        protection,
+      });
+    }
+    return id;
   }
 
   toXml(): string {
@@ -124,7 +190,7 @@ export class Styles {
       '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>',
       this.#formats.xml('cellXfs'),
       '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>',
-      this.#differentials.xml('dxfs'),
+      `<dxfs count="${this.#differentials.length}">${this.#differentials.join('')}</dxfs>`,
       '</styleSheet>',
     ].join('');
   }

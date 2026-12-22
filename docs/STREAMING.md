@@ -39,6 +39,14 @@ Each streaming ZIP entry records the current UTC clock by default. Set `zip.forc
 
 The default ZIP ends with a classic directory record. To match ExcelJS on ordinary workbooks, `zip.forceZip64` inserts a ZIP64 end record and locator immediately before that record. The writer checks the directory count, length and offset before adding these records. With the same compression method the entry bytes stay identical. As in ExcelJS, level zero selects STORE in a classic archive and uncompressed DEFLATE when ZIP64 is forced. Explicit STORE always wins. UTF-8 comments allow up to 65,535 bytes. Both modes still require fewer than 65,535 entries, each uncompressed entry below 4,294,967,295 bytes and a total archive smaller than that limit. The reader continues to reject individual ZIP64 entries and enforce its own [input limits](READER.md).
 
+### Style lookups
+
+On a writer with styles enabled, `writer.styles.addStyleModel(style, cellType)` registers the same cell format used by committed rows. The optional cell type supplies the date format when a date has no explicit number format. Repeated formats share one ID. Explicit `addDxfStyle(style)` calls append separate conditional formatting records. Register formats before finalization. When styles are disabled, ordinary styles resolve to ID zero and dates use `dateStyleId`. The disabled writer returns an empty object for style lookups and rejects explicit differential styles.
+
+Read registered formats with `getStyleModel(id)` and differential formats with `getDxfStyle(id)`. Missing records return null and undefined respectively. ExcelJS 4.4.0 throws on some lookups before its internal indexes exist. ExcelTS exposes immutable snapshots and permits lookup on a styles-enabled writer even after row release. A writer's differential record contains a number format string and its numFmtId when set. A cached reader returns the parsed id and formatCode pair.
+
+Set the reader's styles option to cache to resolve number formats and dates. The reader exposes the workbook's default font, border and fill through explicit lookups. Ordinary row processing still uses the existing inheritance rules. Each cached read installs a new style table. Ignored reads use an empty lookup. See the [style comparison](../test/compare-stream-styles.mjs) and [local regressions](../test/stream-styles.test.mjs).
+
 ### Node compression settings
 
 When the constructor receives no `zip` object, `writer.zipOptions` is undefined. Supplying even an empty object exposes a stable read-only snapshot with the UTF-8 comment, STORE flag, time and ZIP64 flags and zlib options. The default level is 1 for streaming output. A level of −1 selects the encoder default. ExcelJS mutates the caller's object and includes additional Archiver settings. ExcelTS leaves the caller's settings intact and reports only the options used by its ZIP writer.

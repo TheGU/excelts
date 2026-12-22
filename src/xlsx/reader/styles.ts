@@ -1,4 +1,5 @@
-import { copyStyle, type CellStyle } from '../../core/style.js';
+import { readDifferential } from '../differential.js';
+import { copyStyle, defaultStyle, type CellStyle } from '../../core/style.js';
 import { readFont } from '../font.js';
 import { readFill } from '../fill.js';
 import { readBorder } from '../border.js';
@@ -62,7 +63,7 @@ function referenced<T>(items: T[], id: number): T {
   if (item === undefined) throw new RangeError('Style reference is out of range');
   return item;
 }
-export function readStyles(root: XmlNode): CellStyle[] {
+function readTable(root: XmlNode) {
   if (root.name !== 'styleSheet' || root.uri !== MAIN) throw new RangeError('Invalid styles root');
   const custom = new Map<number, string>();
   const numFmts = child(root, 'numFmts');
@@ -78,7 +79,7 @@ export function readStyles(root: XmlNode): CellStyle[] {
   const borders = entries(root, 'borders').map(readBorder);
   const xfs = child(root, 'cellXfs');
   if (!xfs) throw new RangeError('Missing cell formats');
-  return children(xfs, 'xf').map((xf) => {
+  const styles = children(xfs, 'xf').map((xf) => {
     const fmtId = numberAttr(xf, 'numFmtId');
     const fontId = numberAttr(xf, 'fontId');
     const fillId = numberAttr(xf, 'fillId');
@@ -99,4 +100,60 @@ export function readStyles(root: XmlNode): CellStyle[] {
       ...(border && { border }),
     });
   });
+  return { styles, defaults: { font: fonts[0], fill: fills[0], border: borders[0] } };
+}
+
+export function readStyles(root: XmlNode): CellStyle[] {
+  return readTable(root).styles;
+}
+
+// Cells inherit their defaults through the worksheet. Explicit lookups instead
+// resolve component zero against the source file's own style table.
+export function streamStyles(root?: XmlNode) {
+  const table = root && readTable(root);
+  const styles = table?.styles ?? [];
+  const defaults = table ? copyStyle(table.defaults) : defaultStyle;
+  const models = new Map<number, CellStyle>();
+  const dxfs = root && child(root, 'dxfs');
+  const nodes = dxfs ? children(dxfs, 'dxf') : [];
+  const differentials = nodes.map((node) => {
+    const style = readDifferential(node);
+    const format = child(node, 'numFmt');
+    return Object.freeze({
+      alignment: style.alignment ?? null,
+      border: style.border ?? null,
+      fill: style.fill ?? null,
+      font: style.font ?? null,
+      numFmt: style.numFmt
+        ? Object.freeze({ id: numberAttr(format, 'numFmtId'), formatCode: style.numFmt })
+        : null,
+      protection: style.protection ?? null,
+    });
+  });
+  const view = Object.freeze({
+    getStyleModel(id: number): CellStyle | null {
+      if (!Number.isInteger(id)) return null;
+      const style = styles[id];
+      if (!style) return null;
+      const known = models.get(id);
+      if (known) return known;
+      const font = style.font ?? defaults.font;
+      const fill = style.fill ?? defaults.fill;
+      const border = style.border ?? defaults.border;
+      const model = Object.freeze({
+        ...(style.numFmt && style.numFmt !== 'General' && { numFmt: style.numFmt }),
+        ...(font && { font }),
+        ...(border && { border }),
+        ...(fill && { fill }),
+        ...(style.alignment && { alignment: style.alignment }),
+        ...(style.protection && { protection: style.protection }),
+      });
+      models.set(id, model);
+      return model;
+    },
+    getDxfStyle(id: number) {
+      return Number.isInteger(id) ? differentials[id] : undefined;
+    },
+  });
+  return { styles, view };
 }

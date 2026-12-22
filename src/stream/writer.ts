@@ -142,10 +142,15 @@ export class WorkbookWriter extends Workbook {
   readonly #output: ReturnType<typeof createOutput>;
   readonly #styles: Styles;
   readonly #strings = new SharedStrings();
-  readonly #stringView = this.#strings.view(() => {
+  readonly #beforeRegistration = () => {
     this.#cancel.signal.throwIfAborted();
     if (this.#started) throw new Error('Workbook already finalized');
-  });
+  };
+  readonly #stringView = this.#strings.view(this.#beforeRegistration);
+  readonly #styleView: ReturnType<Styles['view']>;
+  get styles() {
+    return this.#styleView;
+  }
   readonly #commentRefs: ReturnType<typeof commentReference>[] = [];
   readonly #commentView = readOnlyView(this.#commentRefs);
   get sharedStrings() {
@@ -208,6 +213,7 @@ export class WorkbookWriter extends Workbook {
     this.#signal = signal;
     signal?.throwIfAborted();
     this.#styles = new Styles(useStyles);
+    this.#styleView = this.#styles.view(this.#beforeRegistration);
     this.#useSharedStrings = useSharedStrings;
     this.#startup = startPackage(officeTheme);
     this.#ready = adapt(this.#startup.ready);

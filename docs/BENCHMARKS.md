@@ -35,6 +35,10 @@ Openpyxl checked all 600,000 values in the first case. Peak memory still grows. 
 
 Run `npm run build` and `node --max-old-space-size=96 benchmark/string-switching.mjs`. The [mixed string check](../benchmark/string-switching.mjs) alternates 25,000 unique identifiers with 25,000 labels from a set of five. It changes the setting after adding each row and before committing it. The check requires the writer to release each committed row, then streams the workbook back and verifies every value and the five-entry shared table. The 96 MiB flag limits V8 old space. It does not measure or cap total process memory.
 
+## Repeated formats in streaming workbooks
+
+Run `npm run build` and `node --max-old-space-size=96 benchmark/stream-styles.mjs`. The [style check](../benchmark/stream-styles.mjs) registers two formats, alternates them across 50,000 numeric rows and checks each released row. Both the writer and cached reader expose only those two format IDs and the default. Readback checks each value, number format and font. Node 22.13.0, 24.22.3 and 26.15.0 passed on 2026-12-22. The 96 MiB limit applies to V8 old space. The check makes no claim about total process memory.
+
 ## Streaming reads
 
 Set `BENCH_VERIFY=reader` to start a fresh Node process on the generated file. The child checks every row number, width and value as it iterates. The measurements below include staging and verification in that process. The benchmark raises selected limits explicitly for known synthetic files. Production limits are unchanged.

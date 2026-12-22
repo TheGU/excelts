@@ -4,7 +4,7 @@ import { catalog, styleSheet, uses1904, type Tab } from '../xlsx/reader/catalog.
 import type { Relationship } from '../xlsx/reader/parts.js';
 import { Package, single } from '../xlsx/reader/package.js';
 import { relsPath } from '../xlsx/reader/paths.js';
-import { readStyles } from '../xlsx/reader/styles.js';
+import { streamStyles } from '../xlsx/reader/styles.js';
 import { readString, type SharedString } from '../xlsx/reader/values.js';
 import { checkText } from '../core/value.js';
 import { xmlEvents } from '../xlsx/reader/xml.js';
@@ -41,7 +41,8 @@ export async function readPackage({ entries }: Archive, budget: Budget, cacheSty
   const stylesPath = single(rels, 'styles'),
     stringsPath = single(rels, 'sharedStrings');
   if (stylesPath && cacheStyles) await load(stylesPath);
-  const styles = stylesPath && cacheStyles ? readStyles(styleSheet(pkg, stylesPath, budget)) : [];
+  const styleTable =
+    stylesPath && cacheStyles ? streamStyles(styleSheet(pkg, stylesPath, budget)) : undefined;
   if (stringsPath) pkg.checkType(stringsPath, 'sst');
   const { tabs, relationships } = catalog(pkg, book, rels, budget);
   async function links(tab: Tab) {
@@ -84,7 +85,8 @@ export async function readPackage({ entries }: Archive, budget: Budget, cacheSty
     relationships,
     links,
     strings,
-    styles,
+    styles: styleTable?.styles ?? [],
+    styleView: styleTable?.view,
     date1904,
   };
 }

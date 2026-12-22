@@ -23,22 +23,22 @@ export function differentialXml(
 }
 export function readDifferentials(root: XmlNode): CellStyle[] {
   const dxfs = child(root, 'dxfs');
-  return dxfs
-    ? children(dxfs, 'dxf').map((node) => {
-        const font = child(node, 'font'),
-          fill = child(node, 'fill'),
-          numFmt = child(node, 'numFmt')?.attrs.formatCode;
-        const alignment = child(node, 'alignment'),
-          border = child(node, 'border'),
-          protection = child(node, 'protection');
-        return copyStyle({
-          ...(font && { font: readFont(font, false, true) }),
-          ...(numFmt && { numFmt: decodeText(numFmt) }),
-          ...(fill && { fill: readFill(fill) }),
-          ...(alignment && { alignment: readAlignment(alignment) }),
-          ...(border && { border: readBorder(border) }),
-          ...(protection && { protection: readProtection(protection) }),
-        });
-      })
-    : [];
+  return dxfs ? children(dxfs, 'dxf').map(readDifferential) : [];
+}
+
+export function readDifferential(node: XmlNode): CellStyle {
+  const font = child(node, 'font'),
+    fill = child(node, 'fill'),
+    numFmt = child(node, 'numFmt')?.attrs.formatCode;
+  const alignment = child(node, 'alignment'),
+    border = child(node, 'border'),
+    protection = child(node, 'protection');
+  return copyStyle({
+    ...(font && { font: readFont(font, false, true) }),
+    ...(numFmt && { numFmt: decodeText(numFmt) }),
+    ...(fill && { fill: readFill(fill) }),
+    ...(alignment && { alignment: readAlignment(alignment) }),
+    ...(border && { border: readBorder(border) }),
+    ...(protection && { protection: readProtection(protection) }),
+  });
 }

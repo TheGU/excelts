@@ -534,6 +534,17 @@ void [emittedId, streamRules];
 streamSheet.rId = 'manual';
 // @ts-expect-error Use addConditionalFormatting to register a validated group.
 streamSheet.conditionalFormatting.push({ ref: 'A1', rules: [] });
+const styleIndex: number = streamWriter.styles.addStyleModel(
+  { numFmt: '0.00' },
+  ExcelTS.ValueType.Number,
+);
+const registeredFormat: ExcelTS.CellStyle | null = streamWriter.styles.getStyleModel(styleIndex);
+const differentialIndex: number = streamWriter.styles.addDxfStyle({ font: { italic: true } });
+const assignedFormatId: number | undefined =
+  streamWriter.styles.getDxfStyle(differentialIndex)?.numFmtId;
+void [registeredFormat, assignedFormatId];
+// @ts-expect-error Number formats are strings.
+streamWriter.styles.addStyleModel({ numFmt: 1 });
 const stringTable = streamWriter.sharedStrings;
 const labelIndex: number = stringTable.add(rich);
 const labelValue: string | ExcelTS.CellRichTextValue | undefined =
@@ -605,6 +616,11 @@ const sheetReaderOptions: stream.xlsx.WorksheetReaderOptions = {
 };
 const sheetReader = new stream.xlsx.WorksheetReader(sheetReaderOptions);
 void sheetReader.parse();
+const cachedFormat: ExcelTS.CellStyle | null = streamReader.styles.getStyleModel(1);
+const differentialCode: string | undefined = streamReader.styles.getDxfStyle(0)?.numFmt?.formatCode;
+void [cachedFormat, differentialCode];
+// @ts-expect-error Readers cannot add formats to a file.
+streamReader.styles.addStyleModel({});
 const inputBytes: AsyncIterable<Uint8Array> | undefined = streamReader.stream;
 const relationshipTarget: string | undefined = streamReader.workbookRels?.[0]?.Target;
 const directReader = new stream.xlsx.WorksheetReader({

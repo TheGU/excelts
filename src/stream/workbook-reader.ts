@@ -1,3 +1,4 @@
+import { streamStyles } from '../xlsx/reader/styles.js';
 import { adapt } from '../promise.js';
 import type { Tab } from '../xlsx/reader/catalog.js';
 import { stageInput } from '#file';
@@ -102,6 +103,11 @@ export class WorkbookReader extends Workbook {
   readonly options: ReturnType<typeof settings>;
   sharedStrings: SharedString[] | undefined;
   #active = false;
+  readonly #emptyStyles = streamStyles().view;
+  #styles = this.#emptyStyles;
+  get styles() {
+    return this.#styles;
+  }
   #stream: AsyncIterable<Uint8Array> | undefined;
   #workbookRels: Awaited<ReturnType<typeof readPackage>>['workbookRels'] | undefined;
   get stream() {
@@ -129,6 +135,7 @@ export class WorkbookReader extends Workbook {
     this.#active = true;
     this.sharedStrings = undefined;
     this.#workbookRels = undefined;
+    this.#styles = this.#emptyStyles;
     this.#stream = typeof input === 'string' ? undefined : input;
     try {
       const source = await stageInput(input, budget, undefined, (stream) => {
@@ -140,6 +147,7 @@ export class WorkbookReader extends Workbook {
           const model = await readPackage(archive, budget, config.styles === 'cache');
           this.properties.date1904 = model.date1904;
           this.#workbookRels = model.workbookRels;
+          this.#styles = model.styleView ?? this.#emptyStyles;
           const entry = (info: Entry) => {
             if (config.entries === 'emit') this.emit('entry', info);
           };

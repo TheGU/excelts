@@ -1,0 +1,116 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Readable } from 'node:stream';
+import { strFromU8, unzipSync } from 'fflate';
+import { Workbook, stream, ValueType } from 'excelts';
+
+const readerFor = (bytes, styles) =>
+  new stream.xlsx.WorkbookReader(Readable.from([bytes]), { styles });
+test('writer style registration shares row IDs and exposes stable snapshots through commit', async () => {
+  const writer = new stream.xlsx.WorkbookWriter({ useStyles: true });
+  const styles = writer.styles;
+  assert.equal(styles.getStyleModel(90), null);
+  const style = { numFmt: '0.00', font: { bold: true } };
+  const id = styles.addStyleModel(style, ValueType.Number);
+  assert.equal(id, 1);
+  assert.equal(styles.addStyleModel(structuredClone(style)), id);
+  style.font.bold = false;
+  const snapshot = styles.getStyleModel(id);
+  assert.equal(snapshot.font.bold, true);
+  assert.throws(() => {
+    snapshot.font.bold = false;
+  }, TypeError);
+  assert.equal(styles.getStyleModel(id), snapshot);
+  assert.throws(() => styles.addStyleModel({ font: { size: -1 } }), RangeError);
+  const sheet = writer.addWorksheet();
+  const row = sheet.addRow([12, new Date('2025-03-16')]);
+  row.getCell(1).style = { numFmt: '0.00', font: { bold: true } };
+  row.commit();
+  assert.equal(styles.getStyleModel(2).numFmt, 'mm-dd-yy');
+  await writer.commit();
+  assert.equal(writer.styles, styles);
+  assert.throws(() => styles.addStyleModel({ font: { italic: true } }), /finalized/);
+  const bytes = writer.stream.read();
+  const files = unzipSync(bytes);
+  assert.match(strFromU8(files['xl/styles.xml']), /<cellXfs count="3">/);
+  assert.match(strFromU8(files['xl/worksheets/sheet1.xml']), /<c r="A1" s="1"/);
+  const reader = readerFor(bytes, 'cache');
+  const before = reader.styles;
+  assert.equal(before.getStyleModel(1), null);
+  await reader.read();
+  const cached = reader.styles;
+  assert.notEqual(cached, before);
+  assert.equal(cached.getStyleModel(1).font.bold, true);
+  assert.equal(cached.getStyleModel(1).numFmt, '0.00');
+  assert.equal(cached.getStyleModel(1), cached.getStyleModel(1));
+  assert.equal(cached.getStyleModel(2).numFmt, 'mm-dd-yy');
+  assert.equal(cached.getStyleModel(0).font.name, 'Calibri');
+  assert.deepEqual(cached.getStyleModel(0).fill, { type: 'pattern', pattern: 'none' });
+  assert.deepEqual(cached.getStyleModel(0).border, {});
+  assert.equal(cached.getStyleModel(900), null);
+  assert.equal(cached.getStyleModel('constructor'), null);
+  assert.throws(() => {
+    cached.getStyleModel(1).font.bold = false;
+  }, TypeError);
+  await reader.read(Readable.from([bytes]), { styles: 'ignore' });
+  assert.equal(reader.styles.getStyleModel(1), null);
+  assert.equal(cached.getStyleModel(1).font.bold, true);
+});
+
+test('explicit differential registrations append records and preserve number format IDs in both views', async () => {
+  const writer = new stream.xlsx.WorkbookWriter({ useStyles: true });
+  const styles = writer.styles;
+  const format = { font: { italic: true }, numFmt: '0.00000' };
+  assert.equal(styles.addDxfStyle(format), 0);
+  assert.equal(styles.addDxfStyle(format), 1);
+  assert.equal(styles.getDxfStyle(0).numFmtId, 164);
+  assert.equal(styles.getDxfStyle(1).font.italic, true);
+  assert.equal(styles.getDxfStyle(2), undefined);
+  assert.equal(format.numFmtId, undefined);
+  const sheet = writer.addWorksheet();
+  sheet.addRow([12]);
+  sheet.addConditionalFormatting({
+    ref: 'A1',
+    rules: [{ type: 'expression', formulae: ['A1>0'], style: { font: { bold: true } } }],
+  });
+  await writer.commit();
+  assert.throws(() => styles.addDxfStyle({}), /finalized/);
+  const bytes = writer.stream.read();
+  const xml = strFromU8(unzipSync(bytes)['xl/styles.xml']);
+  assert.match(xml, /<dxfs count="3">/);
+  const copy = await new Workbook().xlsx.load(bytes);
+  assert.equal(copy.getWorksheet().conditionalFormattings[0].rules[0].style.font.bold, true);
+  const reader = readerFor(bytes, 'cache');
+  await reader.read();
+  const dxf = reader.styles.getDxfStyle(0);
+  assert.equal(dxf.font.italic, true);
+  assert.deepEqual(dxf.numFmt, { id: 164, formatCode: '0.00000' });
+  assert.equal(dxf.alignment, null);
+  assert.equal(reader.styles.getDxfStyle(2).font.bold, true);
+  assert.equal(reader.styles.getDxfStyle(3), undefined);
+});
+
+test('disabled streaming styles keep date registration and ignore other cell formats', async () => {
+  const writer = new stream.xlsx.WorkbookWriter();
+  const styles = writer.styles;
+  assert.equal(styles.addStyleModel({ font: { bold: true } }), 0);
+  assert.equal(styles.dateStyleId, 1);
+  assert.equal(styles.addStyleModel({}, ValueType.Date), 1);
+  assert.deepEqual(styles.getStyleModel(1), {});
+  assert.throws(() => styles.addDxfStyle({}), TypeError);
+  writer
+    .addWorksheet()
+    .addRow([new Date('2025-01-03')])
+    .commit();
+  await writer.commit();
+  assert.equal(styles.dateStyleId, 1);
+  const bytes = writer.stream.read();
+  const ignored = readerFor(bytes, 'ignore');
+  const before = ignored.styles;
+  await ignored.read();
+  assert.equal(ignored.styles, before);
+  assert.equal(ignored.styles.getStyleModel(1), null);
+  const cached = readerFor(bytes, 'cache');
+  await cached.read();
+  assert.equal(cached.styles.getStyleModel(1).numFmt, 'mm-dd-yy');
+});

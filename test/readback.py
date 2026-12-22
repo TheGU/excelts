@@ -93,7 +93,9 @@ with TemporaryDirectory() as directory:
               pageSetup: {fitToPage:true, fitToWidth:7, fitToHeight:5},
               headerFooter: {firstHeader:'&CHello Exceljs', firstFooter:'&CHello World'},
             });
-            streamed.addConditionalFormatting({ref:'B2:B3001',rules:[{type:'expression',formulae:['B2>100']}]});
+            const numberId=streaming.styles.addStyleModel({numFmt:'0.00'});
+            if(numberId!==1||streaming.styles.addDxfStyle({font:{italic:true}})!==0)throw new Error('Unexpected style IDs');
+            streamed.addConditionalFormatting({ref:'B2:B3001',rules:[{type:'expression',formulae:['B2>100'],style:{font:{bold:true}}}]});
             streamed.addRow(['Name','Count']).commit();
             for(let i=2;i<=3000;i++){
               const row=streamed.addRow(['User '+i,i]);
@@ -955,6 +957,8 @@ with TemporaryDirectory() as directory:
     assert streamed.active.auto_filter.ref == "A1:B3001"
     threshold, = streamed.active.conditional_formatting["B2:B3001"]
     assert threshold.priority == 1 and threshold.formula == ["B2>100"]
+    assert threshold.dxfId == 1 and threshold.dxf.font.bold
+    assert streamed.active["B3000"].style_id == 1
     assert [cell.value for cell in streamed["Labels"][1]] == ["Region", "Region"]
     assert streamed["Labels"]["A2"].value == "unique"
     assert streamed.active.sheet_format.outlineLevelCol == 1

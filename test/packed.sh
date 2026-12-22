@@ -477,6 +477,9 @@ const mediaId=writer.addImage({extension:'png',base64:'iVBORw0KGgoAAAANSUhEUgAAA
 const finalId=writer.addImage({extension:'gif',base64:'R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='});
 await writer.addMedia();
 const log=writer.addWorksheet('Records');
+const logStyleId=writer.styles.addStyleModel({fill:pathFill});
+assert.equal(logStyleId,1);
+assert.equal(writer.styles.addDxfStyle({font:{bold:true}}),0);
 class PictureLink {
   get hyperlink(){return 'https://example.org/report'}
   get tooltip(){return 'Report'}
@@ -521,7 +524,7 @@ written.getWorksheet().getCell('D1').value={text:'Price',hyperlink:"#'Records'!I
 const jump=await new Workbook().xlsx.load(await written.xlsx.writeBuffer());
 assert.equal(jump.getWorksheet().getCell('D1').hyperlink,"#'Records'!Item.Price");
 assert.equal(jump.getWorksheet().getCell('C1').hyperlink,"#'Records'!B900");
-const reader=new ExcelTS.stream.xlsx.WorkbookReader((async function*(){yield streamed;})());
+const reader=new ExcelTS.stream.xlsx.WorkbookReader((async function*(){yield streamed;})(),{styles:'cache'});
 let rows=0;
 assert.equal(reader.stream,undefined);
 assert.equal(reader.workbookRels,undefined);
@@ -532,6 +535,8 @@ for await(const sheet of reader){
 }
 assert.equal(reader.workbookRels.find(rel=>rel.Type.endsWith('/worksheet')).Target,'worksheets/sheet1.xml');
 assert.equal(rows,900);
+assert.deepEqual(reader.styles.getStyleModel(logStyleId).fill,pathFill);
+assert.equal(reader.styles.getDxfStyle(0).font.bold,true);
 const sharedBook=new Workbook();
 sharedBook.addWorksheet().addRow(['Name','Name','李']);
 const sharedInput=await sharedBook.xlsx.writeBuffer();
