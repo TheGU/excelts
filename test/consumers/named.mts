@@ -65,6 +65,12 @@ sheet.eachRow({ includeEmpty: true }, (row, n) => {
     if (cell.type === ValueType.String) void [cell.text, n, col];
   });
 });
+const oldMatrix = workbook.definedNames.getMatrix('Totals');
+workbook.definedNames.model = [
+  { name: 'Totals', ranges: [] },
+  { name: 'Totals', ranges: ['Orders!$C$2'] },
+];
+oldMatrix.addCell('Orders!A1');
 const namedPoints: string[] = [];
 workbook.definedNames.forEach((name, cell) => namedPoints.push(name + ' ' + cell.address));
 workbook.definedNames.getMatrix('Totals').forEach((cell) => namedPoints.push(cell.address));

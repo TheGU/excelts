@@ -134,3 +134,73 @@ test('a missing interior point splits a full worksheet without allocating worksh
   assert.deepEqual(copy.definedNames.getNames('Data!XFD1048576'), ['AllButOne']);
   assert.equal(copy.getWorksheet().rowCount, 0);
 });
+
+test('model assignment keeps empty registration order and replaces earlier ranges for a repeated name', async () => {
+  const book = new Workbook();
+  book.addWorksheet('Data');
+  const n = book.definedNames;
+  n.model = [
+    { name: 'Empty', ranges: [] },
+    { name: 'Values', ranges: ['Data!$B$1'] },
+    { name: 'Other', ranges: ['Data!$D$4'] },
+    { name: 'Values', ranges: ['Data!$C$4'] },
+    { name: 'Cleared', ranges: ['Data!$A$1'] },
+    { name: 'Cleared', ranges: [] },
+  ];
+  assert.deepEqual(Object.keys(n.matrixMap), ['Empty', 'Values', 'Other', 'Cleared']);
+  assert.deepEqual(Object.keys(n.matrixMap.Cleared.sheets), []);
+  assert.deepEqual(n.model, [
+    { name: 'Values', ranges: ['Data!$C$4'] },
+    { name: 'Other', ranges: ['Data!$D$4'] },
+  ]);
+  n.add('Data!C4', 'Empty');
+  assert.deepEqual(n.getNames('Data!C4'), ['Empty', 'Values']);
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.deepEqual(copy.definedNames.model, n.model);
+  assert.deepEqual(Object.keys(copy.definedNames.matrixMap), ['Empty', 'Values', 'Other']);
+});
+
+test('failed model assignment leaves the registry, sparse addresses and template untouched', () => {
+  const book = new Workbook();
+  book.addWorksheet('Data');
+  const n = book.definedNames;
+  const registry = n.matrixMap;
+  const m = n.getMatrix('Values');
+  m.template = { tag: true };
+  const point = m.getCell('Data!A1');
+  for (const bad of [
+    { name: 'bad name', ranges: [] },
+    { name: 'Later', ranges: ['Missing!A1'] },
+    { name: 'Broken', ranges: 'Data!C3' },
+  ]) {
+    assert.throws(() => {
+      n.model = [{ name: 'Values', ranges: ['Data!B2'] }, bad];
+    });
+    assert.equal(n.matrixMap, registry);
+    assert.equal(n.getMatrix('Values'), m);
+    assert.equal(m.findCell('Data!A1'), point);
+    assert.equal(point.tag, true);
+  }
+});
+
+test('replacing a model during a walk keeps the current iterator on its original registry', () => {
+  const book = new Workbook();
+  book.addWorksheet('Data');
+  const n = book.definedNames;
+  n.add('Data!A1:B1', 'First');
+  n.add('Data!C1', 'Second');
+  const old = n.matrixMap;
+  const seen = [];
+  n.forEach((name, p) => {
+    seen.push(name + ' ' + p.address);
+    if (p.address === 'A1') n.model = [{ name: 'First', ranges: ['Data!$D$4'] }];
+  });
+  assert.deepEqual(seen, ['First A1', 'First B1', 'Second C1']);
+  old.First.addCell('Data!E2');
+  assert.deepEqual(n.getRanges('Alias', old.First), {
+    name: 'Alias',
+    ranges: ['Data!$A$1:$B$1', 'Data!$E$2'],
+  });
+  assert.deepEqual(n.getRanges('First').ranges, ['Data!$D$4']);
+  assert.deepEqual(Object.keys(old), ['First', 'Second']);
+});

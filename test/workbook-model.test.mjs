@@ -173,3 +173,20 @@ test('partial order descriptors take the first match and missing lists fall back
     ],
   );
 });
+
+test('workbook model uses the last definition for repeated names and preserves empty registration', () => {
+  const original = new Workbook();
+  original.addWorksheet('Data');
+  const copy = new Workbook();
+  copy.model = {
+    ...original.model,
+    definedNames: [
+      { name: 'Unused', ranges: [] },
+      { name: 'Quantity', ranges: ['Data!$D$7'] },
+      { name: 'Quantity', ranges: ['Data!$C$1'] },
+    ],
+  };
+  assert.deepEqual(Object.keys(copy.definedNames.matrixMap), ['Unused', 'Quantity']);
+  assert.deepEqual(copy.model.definedNames, [{ name: 'Quantity', ranges: ['Data!$C$1'] }]);
+  assert.equal(copy.getWorksheet().rowCount, 0);
+});

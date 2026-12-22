@@ -214,6 +214,15 @@ with TemporaryDirectory() as directory:
                 differentFirst:true, firstHeader:'&CHello Exceljs', differentOddEven:true, evenFooter:'&C&A',
               },
             });
+            const oldName=windows.definedNames.getMatrix('Separate');
+            windows.definedNames.model=[
+              {name:'Empty',ranges:[]},
+              {name:'Earlier',ranges:[]},
+              {name:'Later',ranges:[]},
+              {name:'Separate',ranges:['Window!$A$1']},
+              {name:'Separate',ranges:['Window!$D$5']},
+            ];
+            oldName.addCell('Window!H8');
             windows.definedNames.getMatrix('Earlier');
             windows.definedNames.add('Window!A1','Later');
             windows.definedNames.add('Window!A1','Earlier');
@@ -671,6 +680,8 @@ with TemporaryDirectory() as directory:
     assert (view.xWindow, view.yWindow, view.windowWidth, view.windowHeight) == (0, 0, 12000, 24000)
     assert (view.visibility, view.activeTab) == ("visible", 0)
     assert windows.epoch == datetime(1904, 1, 1)
+    assert "Empty" not in windows.defined_names
+    assert list(windows.defined_names["Separate"].destinations) == [("Window", "$D$5")]
     assert list(windows.defined_names)[:2] == ["Earlier", "Later"]
     for label in ["Earlier", "Later"]:
         assert list(windows.defined_names[label].destinations) == [("Window", "$A$1")]

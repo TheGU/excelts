@@ -1,7 +1,7 @@
 import { checkColumn, checkRow, columnLabel, MAX_COLUMNS, MAX_ROWS } from './address.js';
 import { MatrixTemplate, templates } from './matrix-template.js';
 import { matrixView, registryView } from './matrix-view.js';
-import type { DefinedNames, NamedAddress } from './defined-names.js';
+import type { NameRegistry, NamedAddress } from './defined-names.js';
 import type { Range, Location } from './range.js';
 import type { Worksheet } from './worksheet.js';
 
@@ -97,7 +97,7 @@ function visitRanges(current: () => readonly Range[], visit: (row: number, col: 
 export class CellMatrix {
   /** @internal */
   constructor(
-    private readonly owner: DefinedNames,
+    private readonly owner: NameRegistry,
     private readonly name: string,
     private readonly resolve: (input: Input) => Entry,
     private readonly entries: () => readonly Entry[],

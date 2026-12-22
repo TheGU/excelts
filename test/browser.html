@@ -518,6 +518,14 @@
     const inheritedRows = batchSheet.addRows([, [2, 3], , [3, 4]], 'i+');
     if (inheritedRows.length !== 2 || inheritedRows[1].number !== 3)
       throw new Error('Sparse row batch');
+    const earlierMatrix = rowBook.definedNames.getMatrix('Selected');
+    rowBook.definedNames.model = [
+      { name: 'Selected', ranges: ['Keyed!$B$8'] },
+      { name: 'Selected', ranges: [] },
+    ];
+    earlierMatrix.addCell('Keyed!A2');
+    if (rowBook.definedNames.model.length || !rowBook.definedNames.matrixMap.Selected)
+      throw new Error('Named matrix replacement');
     const activeName = rowBook.definedNames.getMatrix('Selected');
     activeName.addCell('Keyed!C1');
     activeName.addCell('Keyed!A1');

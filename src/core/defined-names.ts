@@ -50,7 +50,10 @@ function join(a: Range, b: Range): Range | undefined {
   return undefined;
 }
 
-export class DefinedNames {
+// Every matrix and registry view belongs to exactly one set of definitions.
+// Replacing a workbook model leaves retained views on their original set.
+/** @internal */
+export class NameRegistry {
   #entries = new Map<string, Entry[]>();
   // A matrix and its sheet grids survive removal of the last point, but
   // empty grids do not create defined-name records in the exported model.
@@ -71,7 +74,20 @@ export class DefinedNames {
     }
     if (sheet) members.add(sheet);
   }
-  constructor(private readonly sheets: ReadonlyMap<number, Worksheet>) {}
+  constructor(
+    readonly sheets: ReadonlyMap<number, Worksheet>,
+    model: DefinedNamesModel,
+  ) {
+    if (!Array.isArray(model)) throw new TypeError('Expected a defined names array');
+    for (const { name, ranges } of model) {
+      checkName(name);
+      if (!Array.isArray(ranges)) throw new TypeError('Expected a defined ranges array');
+      // A repeated key keeps its first position but replaces the previous matrix.
+      this.#members.set(name, new Set());
+      this.#entries.delete(name);
+      for (const address of ranges) this.addEx(address, name);
+    }
+  }
 
   #resolve(input: Input): Entry {
     let sheetName: string, range: Range;
@@ -102,10 +118,6 @@ export class DefinedNames {
     throw new RangeError('Unknown worksheet in defined name');
   }
 
-  /** ExcelJS 4.4.0 stores the literal name "undefined" when this argument is omitted. */
-  add(address: string, name = 'undefined'): void {
-    this.addEx(address, name);
-  }
   addEx(input: Input, name: string): void {
     checkName(name);
     const entry = this.#resolve(input);
@@ -156,9 +168,6 @@ export class DefinedNames {
     this.#entries.set(name, [...entries, item]);
     this.#register(name, item.sheet);
   }
-  remove(input: Input, name: string): void {
-    this.removeEx(input, name);
-  }
   removeEx(input: Input, name: string): void {
     const { sheet, range } = this.#resolve(input);
     const entries = this.#entries.get(name);
@@ -192,31 +201,6 @@ export class DefinedNames {
       this.#insert(name, entry, false);
       install?.();
     }
-  }
-  /** ExcelTS matrices derive addresses from immutable ranges. Legacy matrix
-   * adapters may instead carry stale coordinates after an array splice. */
-  normaliseMatrix(
-    matrix: {
-      forEachInSheet(
-        sheetName: string,
-        visit: (cell: NamedAddress, row: number, col: number) => void,
-      ): void;
-    },
-    sheetName: string,
-  ): void {
-    if (matrix instanceof CellMatrix) return;
-    matrix.forEachInSheet(sheetName, (cell, row, col) => {
-      if (!cell || (cell.row === row && cell.col === col)) return;
-      checkRow(row);
-      const address = columnLabel(col) + row;
-      Object.assign(cell, { row, col, address });
-    });
-  }
-  spliceRows(sheetName: string, start: number, remove: number, insert: number): void {
-    this.spliceNames(sheetName, 'row', start, remove, insert);
-  }
-  spliceColumns(sheetName: string, start: number, remove: number, insert: number): void {
-    this.spliceNames(sheetName, 'column', start, remove, insert);
   }
   /** @internal */
   spliceNames(
@@ -268,9 +252,6 @@ export class DefinedNames {
       if (next.length) this.#entries.set(name, next);
       else this.#entries.delete(name);
     }
-  }
-  getNames(address: string): string[] {
-    return this.getNamesEx(address);
   }
   getNamesEx(input: Input): string[] {
     const { sheet, range } = this.#resolve(input);
@@ -332,11 +313,99 @@ export class DefinedNames {
       if (this.#entries.has(name)) model.push(this.getRanges(name));
     return model;
   }
+}
+
+// The workbook keeps this public handle across atomic registry replacements.
+export class DefinedNames {
+  #current: NameRegistry;
+  constructor(sheets: ReadonlyMap<number, Worksheet>) {
+    this.#current = new NameRegistry(sheets, []);
+  }
+  get matrixMap(): Readonly<Record<string, CellMatrix>> {
+    return this.#current.matrixMap;
+  }
+  get model(): DefinedNamesModel {
+    return this.#current.model;
+  }
   set model(model: DefinedNamesModel) {
-    const next = new DefinedNames(this.sheets);
-    for (const { name, ranges } of model) for (const address of ranges) next.addEx(address, name);
-    for (const matrix of this.#matrices.values()) templates.delete(matrix);
-    this.#entries = next.#entries;
-    this.#members = next.#members;
+    this.#current = new NameRegistry(this.#current.sheets, model);
+  }
+  /** ExcelJS 4.4.0 stores the literal name "undefined" when this argument is omitted. */
+  add(address: string, name = 'undefined'): void {
+    this.addEx(address, name);
+  }
+  addEx(input: Input, name: string): void {
+    this.#current.addEx(input, name);
+  }
+  /** @internal */
+  importRange(address: string, name: string): void {
+    this.#current.importRange(address, name);
+  }
+  remove(input: Input, name: string): void {
+    this.removeEx(input, name);
+  }
+  removeEx(input: Input, name: string): void {
+    this.#current.removeEx(input, name);
+  }
+  removeAllNames(input: Input): void {
+    this.#current.removeAllNames(input);
+  }
+  /** @internal */
+  replace(input: Cell, names: readonly string[]): void {
+    this.#current.replace(input, names);
+  }
+  /** ExcelTS matrices derive addresses from immutable ranges. Legacy matrix
+   * adapters may instead carry stale coordinates after an array splice. */
+  normaliseMatrix(
+    matrix: {
+      forEachInSheet(
+        sheetName: string,
+        visit: (cell: NamedAddress, row: number, col: number) => void,
+      ): void;
+    },
+    sheetName: string,
+  ): void {
+    if (matrix instanceof CellMatrix) return;
+    matrix.forEachInSheet(sheetName, (cell, row, col) => {
+      if (!cell || (cell.row === row && cell.col === col)) return;
+      checkRow(row);
+      const address = columnLabel(col) + row;
+      Object.assign(cell, { row, col, address });
+    });
+  }
+  spliceRows(sheetName: string, start: number, remove: number, insert: number): void {
+    this.#current.spliceNames(sheetName, 'row', start, remove, insert);
+  }
+  spliceColumns(sheetName: string, start: number, remove: number, insert: number): void {
+    this.#current.spliceNames(sheetName, 'column', start, remove, insert);
+  }
+  /** @internal */
+  splice(
+    sheet: Worksheet,
+    axis: 'row' | 'column',
+    start: number,
+    remove: number,
+    insert: number,
+  ): void {
+    this.#current.splice(sheet, axis, start, remove, insert);
+  }
+  /** @internal */
+  removeSheet(sheet: Worksheet): void {
+    this.#current.removeSheet(sheet);
+  }
+  getNames(address: string): string[] {
+    return this.getNamesEx(address);
+  }
+  getNamesEx(input: Input): string[] {
+    return this.#current.getNamesEx(input);
+  }
+  getMatrix(name: string): CellMatrix {
+    return this.#current.getMatrix(name);
+  }
+  getRanges(name: string, matrix?: CellMatrix): DefinedNamesRanges {
+    return this.#current.getRanges(name, matrix);
+  }
+  forEach(visit: (name: string, cell: NamedAddress) => void): void {
+    this.#current.forEach(visit);
   }
 }

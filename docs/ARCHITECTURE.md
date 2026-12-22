@@ -144,6 +144,8 @@ Keep the dependency license texts in each file so a copied script retains its no
 
 ## Named matrix views · 2026-12-22
 
+A workbook retains its DefinedNames handle across model assignments. Each assignment constructs a new registry before switching that handle to it. Retained matrices, templates, grid views and active walks continue using the registry they started with. A failed assignment leaves that registry installed. Repeated entries replace only the previous ranges and sheet membership for that name. XLSX import separately checks for overlapping definitions.
+
 Track membership separately from occupied rectangles. This preserves the difference between an absent matrix and one whose final address was removed. A membership set holds worksheet identities so that renames follow the sheet and removal releases the reference. Registry enumeration reads names without allocating grids. Accessing a sheet key shares the sparse view used by findSheet. Empty registrations have no XLSX representation.
 
 Name and sheet registration survive removal of the last address. Use that order for lookups, callbacks and serialization. An iterator fixes the list of sheets and captures the last occupied row on entering each sheet. It captures the last occupied column on entering each row. Replacing the list of immutable rectangles signals that callbacks changed membership. Rebuild the affected traversal from the next coordinate, skipping gaps between horizontal bands. Nested iterators own their cursors. This allows a callback to remove a full worksheet without walking its former cells.

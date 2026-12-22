@@ -208,8 +208,11 @@ test('retained matrix views stay sparse through whole-column edits and range rep
   m.removeCellEx('Data!B1048576');
   assert.equal(end[2], undefined);
   names.model = [{ name: 'Area', ranges: ['Data!$XFD$1048576'] }];
-  assert.equal(end[16384].address, 'XFD1048576');
-  assert.equal(1 in end, false);
+  assert.equal(end[16384], undefined);
+  assert.equal(end[1].address, 'A1048576');
+  const replacement = names.getMatrix('Area').sheets.Data[1048576];
+  assert.equal(replacement[16384].address, 'XFD1048576');
+  assert.equal(1 in replacement, false);
   assert.equal(sheet.rowCount, 0);
 });
 
@@ -519,14 +522,19 @@ test('matrix registries track worksheet identity, validation and model replaceme
     { name: 'Selected', ranges: ['Renamed!$B$2'] },
     { name: 'More', ranges: ['Renamed!$F$7'] },
   ];
-  assert.equal(old[2][2].address, 'B2');
+  assert.notEqual(registry, names.matrixMap);
+  assert.equal(old[3][3].address, 'C3');
+  assert.equal(old[2], undefined);
+  const currentSheets = names.matrixMap.Selected.sheets;
+  const currentGrid = currentSheets.Renamed;
+  assert.equal(currentGrid[2][2].address, 'B2');
   assert.equal(names.matrixMap.More.sheets.Renamed[7][6].address, 'F7');
   book.removeWorksheet(sheet.id);
-  assert.equal(sheets.Renamed, undefined);
+  assert.equal(currentSheets.Renamed, undefined);
   const replacement = book.addWorksheet('Renamed');
   names.add('Renamed!D4', 'Selected');
-  assert.notEqual(names.matrixMap.Selected.sheets.Renamed, old);
-  assert.equal(old[2], undefined);
+  assert.notEqual(names.matrixMap.Selected.sheets.Renamed, currentGrid);
+  assert.equal(currentGrid[2], undefined);
   assert.equal(replacement.rowCount, 0);
 });
 
@@ -635,7 +643,7 @@ test('template metadata follows validated splices and sheet identity and stays o
   assert.equal(matrix.getCell('Renamed!D4').detail, undefined);
 });
 
-test('template points are sparse and removed by truncation or model replacement', () => {
+test('template points follow truncation and stay with their original registry', () => {
   const book = new Workbook();
   const sheet = book.addWorksheet('Data');
   const names = book.definedNames;
@@ -657,8 +665,11 @@ test('template points are sparse and removed by truncation or model replacement'
   assert.equal(matrix.getCellAt('Data', 3, 3).flag, undefined);
   matrix.getCell('Data!B2');
   names.model = [{ name: 'Label', ranges: ['Data!B2'] }];
-  assert.equal(matrix.findCell('Data!B2').flag, undefined);
-  assert.equal(matrix.template, undefined);
+  assert.equal(matrix.findCell('Data!B2').flag, true);
+  assert.deepEqual(matrix.template, { flag: true });
+  const replacement = names.getMatrix('Label');
+  assert.equal(replacement.findCell('Data!B2').flag, undefined);
+  assert.equal(replacement.template, undefined);
   assert.equal(sheet.rowCount, 0);
 });
 
