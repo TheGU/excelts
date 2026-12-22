@@ -3,24 +3,46 @@ import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 
 export const accountingIds = [5, 6, 7, 8, 41, 42, 43, 44];
 
-// Use the writer's actual cell style order. Neither library has an API for
-// choosing the locale-dependent built-in number format by ID.
-export async function accountingBytes(Lib, date1904 = false, configure) {
+export const localeIds = [
+  27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 67,
+  68, 69, 70, 81,
+];
+
+export function accountingBytes(Lib, date1904 = false, configure) {
+  return builtinBytes(
+    Lib,
+    'Accounting',
+    accountingIds,
+    date1904,
+    (sheet, id) => {
+      const row = sheet.addRow([-1234.56, -1234.56, -1234.56]);
+      row.getCell(1).numFmt = '0"builtin' + id + '"';
+      row.getCell(2).font = { bold: true };
+    },
+    configure,
+  );
+}
+
+export function localeBytes(Lib, date1904 = false, ids = localeIds) {
+  return builtinBytes(Lib, 'Locale', ids, date1904, (sheet, id, i) => {
+    const row = sheet.addRow([45292.5, { formula: 'A' + (i + 1), result: 0.5 }, 45292.5]);
+    row.getCell(1).numFmt = row.getCell(2).numFmt = '0"builtin' + id + '"';
+  });
+}
+
+// Substitute the locale IDs in the writer's actual cell style order.
+async function builtinBytes(Lib, name, ids, date1904, addRow, configure) {
   const book = new Lib.Workbook();
   book.properties.date1904 = date1904;
-  const sheet = book.addWorksheet('Accounting');
-  for (const [i, id] of accountingIds.entries()) {
-    const row = sheet.addRow([-1234.56, -1234.56, -1234.56]);
-    row.getCell(1).numFmt = '0"currency' + id + '"';
-    row.getCell(2).font = { bold: true };
-  }
+  const sheet = book.addWorksheet(name);
+  for (const [i, id] of ids.entries()) addRow(sheet, id, i);
   configure?.(sheet);
   const files = unzipSync(new Uint8Array(await book.xlsx.writeBuffer()));
   let xml = strFromU8(files['xl/styles.xml']);
   const formats = [
-    ...xml.matchAll(/<numFmt numFmtId="(\d+)" formatCode="0&quot;currency(\d+)&quot;"\/>/g),
+    ...xml.matchAll(/<numFmt numFmtId="(\d+)" formatCode="0&quot;builtin(\d+)&quot;"\/>/g),
   ];
-  assert.equal(formats.length, accountingIds.length);
+  assert.equal(formats.length, ids.length);
   for (const [, custom, builtin] of formats) {
     xml = xml.replaceAll('numFmtId="' + custom + '"', 'numFmtId="' + builtin + '"');
   }

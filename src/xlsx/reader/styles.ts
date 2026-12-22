@@ -1,4 +1,5 @@
-import { builtinFormatCode, isAccountingFormat } from '../number-formats.js';
+import { decodeText } from '../xml.js';
+import { builtinFormatCode, isLocaleFormat } from '../number-formats.js';
 import { StyleEditor } from '../../core/field-editor.js';
 import { readDifferential } from '../differential.js';
 import { copyStyle, defaultStyle, type CellStyle } from '../../core/style.js';
@@ -48,7 +49,7 @@ function readTable<T>(
       const id = numberAttr(item, 'numFmtId');
       if (id < 164 || custom.has(id) || !item.attrs.formatCode)
         throw new RangeError('Invalid custom number format');
-      custom.set(id, item.attrs.formatCode);
+      custom.set(id, decodeText(item.attrs.formatCode));
     }
   const fonts = entries(root, 'fonts').map((node) => readFont(node));
   const fills = entries(root, 'fills').map((node) => copyStyle({ fill: readFill(node) }).fill);
@@ -66,7 +67,7 @@ function readTable<T>(
       fmtId || applied === '1' || applied === 'true'
         ? (custom.get(fmtId) ?? builtinFormatCode(fmtId))
         : undefined;
-    const retained = isAccountingFormat(fmtId) ? fmtId : undefined;
+    const retained = isLocaleFormat(fmtId) ? fmtId : undefined;
     if (fmtId !== 0 && fmt === undefined && retained === undefined)
       throw new RangeError('Unknown number format reference');
     const font = fontId === 0 ? undefined : referenced(fonts, fontId);

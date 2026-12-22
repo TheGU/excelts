@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { accountingBytes, accountingIds, exportedNumberFormats } from './accounting-fixture.mjs';
+import {
+  accountingBytes,
+  accountingIds,
+  exportedNumberFormats,
+  localeBytes,
+  localeIds,
+} from './accounting-fixture.mjs';
 import { Workbook, stream } from 'excelts';
 import { Readable } from 'node:stream';
 import { strFromU8, strToU8, zipSync, unzipSync } from 'fflate';
@@ -812,4 +818,89 @@ test('a table column style patch only replaces accounting when it specifies a fo
   table.getColumn(0).style = { numFmt: '0.00' };
   table.commit();
   assert.equal((await formats()).get('A2'), 2);
+});
+
+test('locale-specific built-ins retain numeric values and formula caches in either calendar', async () => {
+  for (const calendar of [false, true]) {
+    const book = await new Workbook().xlsx.load(await localeBytes({ Workbook }, calendar));
+    const sheet = book.getWorksheet();
+    assert.equal(sheet.rowCount, localeIds.length);
+    for (const i of localeIds.keys()) {
+      const row = sheet.getRow(i + 1);
+      assert.equal(row.getCell(1).value, 45292.5);
+      assert.equal(row.getCell(2).result, 0.5);
+      assert.equal(row.getCell(1).numFmt, undefined);
+      assert.equal(row.getCell(2).numFmt, undefined);
+      assert.equal(row.getCell(3).value, 45292.5);
+    }
+    sheet.getCell('A1').alignment = { horizontal: 'right' };
+    sheet.getCell('A1').value = 1234;
+    sheet.getCell('A2').numFmt = '0.00%';
+    sheet.getCell('A3').numFmt = undefined;
+    const bytes = await book.xlsx.writeBuffer();
+    const { cells } = exportedNumberFormats(bytes);
+    assert.equal(cells.get('A1'), 27);
+    assert.equal(cells.get('B1'), 27);
+    assert.equal(cells.get('A2'), 10);
+    assert.equal(cells.get('B2'), 10);
+    assert.equal(cells.get('A3'), 0);
+    assert.equal(cells.get('B3'), 0);
+    const loaded = await new Workbook().xlsx.load(bytes);
+    assert.equal(loaded.properties.date1904 ?? false, calendar);
+    assert.equal(loaded.getWorksheet().getCell('A1').value, 1234);
+    assert.equal(loaded.getWorksheet().getCell('B1').result, 0.5);
+  }
+});
+
+test('unassigned built-in gaps and missing custom records still fail atomically', async () => {
+  const book = new Workbook();
+  const existing = book.addWorksheet('Existing');
+  for (const id of [23, 26, 63, 66, 71, 80, 82, 163, 164, 199]) {
+    const bytes = await localeBytes({ Workbook }, false, [id]);
+    await assert.rejects(book.xlsx.load(bytes), { code: 'DATA' }, 'ID ' + id);
+    assert.equal(book.getWorksheet(), existing);
+  }
+});
+
+test('custom formats decode OOXML escapes once through repeated XLSX saves', async () => {
+  const formats = [
+    '0"_x0041_"',
+    '0"_x005F_x0041_"',
+    '0"\u0001\t\r\n"',
+    '0"_x000D_\\x & <"',
+    '0"' + '_x0041_'.repeat(36) + '"',
+  ];
+  assert.equal(formats.at(-1).length, 255);
+  let book = new Workbook();
+  const sheet = book.addWorksheet();
+  for (const format of formats) sheet.addRow([42]).getCell(1).numFmt = format;
+  for (let pass = 0; pass < 4; pass++) {
+    const bytes = await book.xlsx.writeBuffer();
+    book = await new Workbook().xlsx.load(bytes);
+    const cells = book
+      .getWorksheet()
+      .getRows(1, formats.length)
+      .map((row) => row.getCell(1));
+    assert.deepEqual(
+      cells.map((cell) => cell.numFmt),
+      formats,
+    );
+    assert.ok(cells.every((cell) => cell.value === 42));
+  }
+});
+
+test('ordinary and conditional formats decode the same escaped characters', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  const format = '0"_x0041_ & <"';
+  sheet.getCell('A1').value = 1;
+  sheet.getCell('A1').numFmt = format;
+  sheet.addConditionalFormatting({
+    ref: 'A1',
+    rules: [{ type: 'expression', formulae: ['A1>0'], style: { numFmt: format } }],
+  });
+  const bytes = await book.xlsx.writeBuffer();
+  const copy = (await new Workbook().xlsx.load(bytes)).getWorksheet();
+  assert.equal(copy.conditionalFormattings[0].rules[0].style.numFmt, format);
+  assert.equal(copy.getCell('A1').numFmt, format);
 });

@@ -590,6 +590,14 @@ with TemporaryDirectory() as directory:
             } finally {
               mock.timers.reset();
             }
+            import {localeBytes} from './test/accounting-fixture.mjs';
+            const regional = await new Workbook().xlsx.load(await localeBytes({Workbook}));
+            regional.getWorksheet().getCell('D1').value = 42;
+            regional.getWorksheet().getCell('D1').numFmt = '0"_x0041_ & <"';
+            const refreshed = await new Workbook().xlsx.load(await regional.xlsx.writeBuffer());
+            if (refreshed.getWorksheet().getCell('D1').numFmt !== '0"_x0041_ & <"')
+              throw new Error('Unexpected custom number format');
+            await refreshed.xlsx.writeFile(process.argv[7]+'.regional.xlsx');
             const budget = await new Workbook().xlsx.readFile(process.argv[7]+'.accounting-input.xlsx');
             budget.getWorksheet().getCell('A2').font = { bold:true };
             await budget.xlsx.writeFile(process.argv[7]+'.accounting-output.xlsx');
@@ -798,6 +806,27 @@ with TemporaryDirectory() as directory:
     utc = [d.astimezone(timezone.utc).replace(tzinfo=None) for d in local]
     assert list(dates.active.values) == [(*utc, "02-30", 9)]
     dates.close()
+    # openpyxl has no localized spelling for these formats. Inspect the
+    # references independently and compare the stored numeric values.
+    regional_ids = [*range(27, 37), *range(50, 63), *range(67, 71), 81]
+    with ZipFile(str(csv_out) + ".regional.xlsx") as archive:
+        regional_styles = ET.fromstring(archive.read("xl/styles.xml"))
+        xfs = regional_styles.find("{*}cellXfs")
+        custom = regional_styles.find("{*}numFmts/{*}numFmt")
+        assert custom.get("formatCode") == '0"_x005F_x0041_ & <"'
+        data = ET.fromstring(archive.read("xl/worksheets/sheet1.xml")).find("{*}sheetData")
+        assert len(data) == len(regional_ids)
+        for row, format_id in zip(data, regional_ids):
+            a, b, c, *extra = row.findall("{*}c")
+            if format_id == 27:
+                assert len(extra) == 1 and extra[0].get("r") == "D1"
+                assert xfs[int(extra[0].get("s"))].get("numFmtId") == custom.get("numFmtId")
+            else:
+                assert not extra
+            for cell in (a, b):
+                assert int(xfs[int(cell.get("s"))].get("numFmtId")) == format_id
+            assert [float(cell.findtext("{*}v")) for cell in (a, b, c)] == [45292.5, 0.5, 45292.5]
+            assert b.findtext("{*}f") == a.get("r")
     accounting = load_workbook(str(csv_out) + ".accounting-output.xlsx")
     for i, format_id in enumerate(accounting_ids, 1):
         amount = accounting.active.cell(i, 1)

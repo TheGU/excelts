@@ -27,7 +27,8 @@ cp "$root/test/accounting-fixture.mjs" .
 node --input-type=module <<'JS'
 import {writeFileSync} from 'node:fs';
 import * as ExcelTS from 'excelts';
-import {accountingBytes} from './accounting-fixture.mjs';
+import {accountingBytes, localeBytes} from './accounting-fixture.mjs';
+writeFileSync('locale.xlsx',await localeBytes(ExcelTS));
 writeFileSync('accounting.xlsx',await accountingBytes(ExcelTS));
 JS
 cat > smoke.mjs <<'JS'
@@ -722,11 +723,18 @@ assert.equal(blankLines.getCell('A2').value,null);
 assert.equal(blankLines.getCell('B2').value,'value');
 assert.equal(blankLines.getCell('A3').value,7);
 import { readFileSync } from 'node:fs';
-import { accountingIds, exportedNumberFormats } from './accounting-fixture.mjs';
+import { accountingIds, localeIds, exportedNumberFormats } from './accounting-fixture.mjs';
 const accounting = await new Workbook().xlsx.load(readFileSync('accounting.xlsx'));
 accounting.getWorksheet().getCell('A1').font = { bold: true };
 const accounts = exportedNumberFormats(await accounting.xlsx.writeBuffer());
 assert.deepEqual(accountingIds.map((_,i)=>accounts.cells.get('A'+(i+1))),accountingIds);
+const regional = await new Workbook().xlsx.load(readFileSync('locale.xlsx'));
+assert.equal(regional.getWorksheet().getCell('B1').result,0.5);
+regional.getWorksheet().getCell('D1').numFmt='0"_x0041_"';
+const regionalCopy=await new Workbook().xlsx.load(await regional.xlsx.writeBuffer());
+assert.equal(regionalCopy.getWorksheet().getCell('D1').numFmt,'0"_x0041_"');
+const regionalFormats = exportedNumberFormats(await regional.xlsx.writeBuffer());
+assert.deepEqual(localeIds.map((_,i)=>regionalFormats.cells.get('B'+(i+1))),localeIds);
 const scientificBook=new Workbook();
 const measured=scientificBook.addWorksheet().getCell('A1');
 measured.value=45292.5;

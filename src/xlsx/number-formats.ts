@@ -1,6 +1,14 @@
-// Only the consuming spreadsheet application knows the local currency.
-export function isAccountingFormat(id: number): boolean {
-  return (id >= 5 && id <= 8) || (id >= 41 && id <= 44);
+// These currency, accounting, regional date and Thai formats have no
+// single spelling. Retain the ID and let the spreadsheet choose the locale.
+export function isLocaleFormat(id: number): boolean {
+  return (
+    (id >= 5 && id <= 8) ||
+    (id >= 27 && id <= 36) ||
+    (id >= 41 && id <= 44) ||
+    (id >= 50 && id <= 62) ||
+    (id >= 67 && id <= 70) ||
+    id === 81
+  );
 }
 
 // Exact spellings matter. ExcelJS treats other spellings as custom formats.

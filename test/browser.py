@@ -16,6 +16,7 @@ def verify(browser, script):
         page.route(f"{origin}/browser.html", lambda route: route.fulfill(path=Path("browser.html")))
         page.route(f"{origin}/browser.js", lambda route: route.fulfill(path=Path(script)))
         page.route(f"{origin}/accounting.xlsx", lambda route: route.fulfill(path=Path("accounting.xlsx")))
+        page.route(f"{origin}/locale.xlsx", lambda route: route.fulfill(path=Path("locale.xlsx")))
         page.goto(f"{origin}/browser.html")
         page.wait_for_function("document.querySelector('#result').textContent !== 'Pending'")
         result = page.locator("#result").inner_text()
