@@ -152,6 +152,13 @@
       ],
     });
     sheet.conditionalFormattings[0].rules[0].axisColor.tint = 0.5;
+    sheet.addConditionalFormatting({
+      ref: 'A2:A3',
+      rules: [
+        { type: 'containsText', text: '"李"' },
+        { type: 'timePeriod', timePeriod: 'yesterday' },
+      ],
+    });
     sheet.addTable({
       name: 'Items',
       ref: 'E1',
@@ -324,6 +331,12 @@
     if (loaded.getCell('A2').value !== '李' || loaded.getCell('C3').formula !== 'B3*2')
       throw new Error('Cells');
     if (loaded.getCell('B2').alignment.textRotation !== -45) throw new Error('Style');
+    const [search, period] = loaded.conditionalFormattings[1].rules;
+    if (
+      search.formulae[0] !== 'NOT(ISERROR(SEARCH("""李""",A2)))' ||
+      period.formulae[0] !== 'FLOOR(A2,1)=TODAY()-1'
+    )
+      throw new Error('Conditional formulas');
     const [bar, icons] = loaded.conditionalFormattings[0].rules;
     if (icons.icons[2].iconId !== 4) throw new Error('Custom icons');
     if (bar.gradient !== false || bar.axisColor.theme !== 3 || bar.axisColor.tint !== 0.5)

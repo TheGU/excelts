@@ -5,6 +5,8 @@ import { checkText } from './value.js';
 
 export const MAX_RULE_PRIORITY = 2147483647;
 
+const MAX_FORMULA_LENGTH = 8192;
+
 const comparisons = [
   'equal',
   'notEqual',
@@ -110,7 +112,7 @@ function checkedRule(
     return Object.freeze(
       Array.from(rule.formulae, (value: string | number) => {
         if (typeof value === 'number' && Number.isFinite(value)) return value;
-        if (typeof value !== 'string' || !value.trim() || value.length > 8192)
+        if (typeof value !== 'string' || !value.trim() || value.length > MAX_FORMULA_LENGTH)
           throw new RangeError('Invalid conditional formula');
         checkText(value);
         return value;
@@ -177,6 +179,10 @@ function checkedRule(
   }
 }
 
+export function searchFormula(text: string, anchor: string): string {
+  return `NOT(ISERROR(SEARCH("${text.replaceAll('"', '""')}",${anchor})))`;
+}
+
 function checkedGroup(
   { ref, rules }: ConditionalFormattingOptions,
   capture: (rule: ConditionalFormattingRule) => ConditionalFormattingRule,
@@ -188,7 +194,21 @@ function checkedGroup(
     .map((item) => Range.parse(item).shortRange);
   if (!Array.isArray(rules) || !rules.length)
     throw new RangeError('Conditional formatting requires rules');
-  return Object.freeze({ ref: ranges.join(' '), rules: Object.freeze(Array.from(rules, capture)) });
+  // Shared rules can have different anchors in different groups. Check the
+  // expanded search formula before writing priorities back to live rules.
+  const anchor = ranges[0]!.split(':')[0]!;
+  const checked = Array.from(rules, (source) => {
+    const rule = capture(source);
+    if (
+      rule.type === 'containsText' &&
+      rule.operator === 'containsText' &&
+      !rule.formulae &&
+      searchFormula(rule.text!, anchor).length > MAX_FORMULA_LENGTH
+    )
+      throw new RangeError('Invalid conditional formula');
+    return rule;
+  });
+  return Object.freeze({ ref: ranges.join(' '), rules: Object.freeze(checked) });
 }
 
 export function conditionalGroup(

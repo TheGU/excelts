@@ -232,6 +232,9 @@ grouped.addConditionalFormatting({ref:'A1:E7',rules:[
   {type:'expression',formulae:['TRUE'],priority:2147483647},
   {type:'expression',formulae:['MOD(ROW()+COLUMN(),2)=0']}
 ]});
+const searchRule={type:'containsText',text:'ok "now"'};
+assert.throws(()=>grouped.addConditionalFormatting({ref:'C7',rules:[{...searchRule,text:'"'.repeat(4100)}]}),RangeError);
+grouped.addConditionalFormatting({ref:'C7:D8',rules:[searchRule,{type:'timePeriod',timePeriod:'tomorrow'}]});
 const wholeStyle={font:{size:12},numFmt:'0.0'};
 for (const address of ['K1','L1']){
   editable.getCell(address).value=1;
@@ -275,6 +278,7 @@ assert.deepEqual(groupCopy.properties.outlineProperties,{summaryBelow:true,summa
 assert.equal(groupCopy.getColumn(3).collapsed,false);
 assert.equal(groupCopy.getRow(3).collapsed,true);
 assert.deepEqual(groupCopy.conditionalFormattings[0].rules.map(rule=>rule.priority),[2147483647,1]);
+assert.deepEqual(groupCopy.conditionalFormattings[1].rules.map(rule=>rule.formulae[0]),['NOT(ISERROR(SEARCH("ok ""now""",C7)))','FLOOR(C7,1)=TODAY()+1']);
 const rowsBook=new Workbook();
 const inheritedSheet=rowsBook.addWorksheet('Batch');
 const keyed=rowsBook.addWorksheet('Keyed');

@@ -220,8 +220,8 @@ track(
 );
 track(
   'Cell Is|Top 10|Above Average|Contains Text',
-  'conditional-formatting',
-  'Additional rule combinations and unsupported extensions.',
+  'conditional-formatting compare-conditional-operators.mjs consumers/outlines.mts readback.py',
+  'ExcelJS can omit text and default flags. Check desktop rendering.',
 );
 track('Color Scale', 'visual-rules readback.py', 'Desktop rendering and unrelated extensions.');
 track(
@@ -234,7 +234,11 @@ track(
   'visual-rules readback.py',
   'Explicit IDs survive export. ExcelJS assigns positional IDs.',
 );
-track('Time Period', 'time-period', 'Locale and time-zone boundary cases.');
+track(
+  'Time Period',
+  'time-period compare-time-periods.mjs consumers/outlines.mts readback.py',
+  'Locale and time-zone boundary cases.',
+);
 track(
   'Images|Add Image to Workbook|Add image background to worksheet|Add image over a range|Add image to a cell|Add image with hyperlinks',
   'compare-image-examples.mjs compare-return-records.mjs compare-anchor-edits.mjs compare-placement-edits.mjs compare-media.mjs compare-media-edits.mjs consumers/images.mts',

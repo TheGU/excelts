@@ -1,6 +1,7 @@
 import { VisualWriter, VisualReader } from './visual-rules.js';
 import {
   conditionalGroup,
+  searchFormula,
   type CapturedFormatting,
   textConditions,
   type ConditionalFormattingOptions,
@@ -21,7 +22,7 @@ import type { Styles } from './styles.js';
 function textFormula(operator: ContainsTextOperators, text: string, anchor: string): string {
   switch (operator) {
     case 'containsText':
-      return `NOT(ISERROR(SEARCH("${text.replaceAll('"', '""')}",${anchor})))`;
+      return searchFormula(text, anchor);
     case 'containsBlanks':
       return `LEN(TRIM(${anchor}))=0`;
     case 'notContainsBlanks':

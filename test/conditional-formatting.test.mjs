@@ -284,3 +284,64 @@ test('each loaded differential format has one editable style per workbook', asyn
     [true, true, undefined, true, true, undefined],
   );
 });
+
+test('generated search formulas apply the formula limit after doubling quotes', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  const text = '"'.repeat(4080) + 'abcde';
+  const rule = { type: 'containsText', text };
+  const ref = '$A$1:A3 XFD1048576';
+  assert.throws(
+    () => sheet.addConditionalFormatting({ ref, rules: [{ ...rule, text: text + 'x' }] }),
+    /conditional formula/,
+  );
+  assert.equal(sheet.conditionalFormattings.length, 0);
+  sheet.addConditionalFormatting({ ref, rules: [rule] });
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  const [saved] = copy.getWorksheet().conditionalFormattings[0].rules;
+  assert.equal(saved.text, text);
+  assert.equal(saved.formulae[0].length, 8192);
+  assert.ok(saved.formulae[0].endsWith('abcde",A1)))'));
+});
+
+test('each occurrence of a shared search rule is checked against its own anchor', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  const rule = { type: 'containsText', text: '"'.repeat(4080) };
+  sheet.addConditionalFormatting({ ref: 'A1', rules: [rule] });
+  const second = { ref: 'B2', rules: [rule] };
+  sheet.addConditionalFormatting(second);
+  second.ref = 'XFD1048576';
+  assert.throws(() => sheet.model, /conditional formula/);
+  await assert.rejects(book.xlsx.writeBuffer(), /conditional formula/);
+  assert.equal(rule.priority, undefined);
+  rule.formulae = ['TRUE'];
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  for (const group of copy.getWorksheet().conditionalFormattings) {
+    assert.deepEqual(group.rules[0].formulae, ['TRUE']);
+    assert.equal(group.rules[0].priority, 1);
+  }
+});
+
+test('loaded criteria keep their formulae until cleared for regeneration', async () => {
+  const book = new Workbook();
+  book.addWorksheet().addConditionalFormatting({
+    ref: 'B2:B8',
+    rules: [
+      { type: 'containsText', text: 'Open' },
+      { type: 'timePeriod', timePeriod: 'today' },
+    ],
+  });
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  const group = copy.getWorksheet().conditionalFormattings[0];
+  group.ref = 'C3:C9';
+  group.rules[0].text = 'Paid';
+  group.rules[1].timePeriod = 'tomorrow';
+  async function formulas() {
+    const saved = await new Workbook().xlsx.load(await copy.xlsx.writeBuffer());
+    return saved.getWorksheet().conditionalFormattings[0].rules.map((rule) => rule.formulae[0]);
+  }
+  assert.deepEqual(await formulas(), ['NOT(ISERROR(SEARCH("Open",B2)))', 'FLOOR(B2,1)=TODAY()']);
+  for (const rule of group.rules) delete rule.formulae;
+  assert.deepEqual(await formulas(), ['NOT(ISERROR(SEARCH("Paid",C3)))', 'FLOOR(C3,1)=TODAY()+1']);
+});

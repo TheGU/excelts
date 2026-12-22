@@ -1818,3 +1818,20 @@ test('streaming merges write ordered local bounds for reversed endpoints', async
   assert.equal(copy.getCell('A3').value, 'Title');
   assert.equal(copy.getCell('C5').master.address, 'A3');
 });
+
+test('streaming rejects oversized search formulas on assignment and aborts on invalid late edits', async () => {
+  const writer = Writer({ useStyles: true });
+  const sheet = writer.addWorksheet('Search');
+  const rule = { type: 'containsText', text: 'x'.repeat(8192) };
+  const group = { ref: 'B2:B10', rules: [rule] };
+  assert.throws(() => sheet.addConditionalFormatting(group), /conditional formula/);
+  assert.equal(sheet.conditionalFormatting.length, 0);
+  rule.text = 'ready';
+  sheet.addConditionalFormatting(group);
+  sheet.addRow(['saved']).commit();
+  rule.text = 'x'.repeat(8192);
+  assert.throws(() => sheet.commit(), /conditional formula/);
+  assert.equal(sheet.committed, false);
+  assert.equal(rule.priority, undefined);
+  await assert.rejects(writer.commit(), /conditional formula/);
+});

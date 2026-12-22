@@ -108,7 +108,7 @@ Worksheet dimensions return a fresh editable snapshot. Decoding or expanding tha
 
 ## Streaming output
 
-Document export and streaming sheet commit validate live conditional formatting before assigning missing priorities. Each capture takes one immutable copy per rule and per shared style so a repeated rule consumes one priority. Discard the lookup after capture so the next export sees new edits. On import the XLSX reader creates one editable style per referenced differential format ID across the workbook. Separate loads have independent lookups.
+Document export and streaming sheet commit validate live conditional formatting before assigning missing priorities. Each capture takes one immutable copy per rule and per shared style so a repeated rule consumes one priority. Discard the lookup after capture so the next export sees new edits. A generated search formula depends on the group's first cell. Validate that expansion for each use of a shared rule with the same quoting helper as the writer. A loaded or explicit formula takes precedence. On import the XLSX reader creates one editable style per referenced differential format ID across the workbook. Separate loads have independent lookups.
 
 Both writers use the same column XML serializer. The streaming writer calls it before the first row enters the spool, using that sheet’s opening default width and the workbook style registry. The saved XML can be empty. Finalization writes it alongside the final dimension without inspecting live columns again.
 

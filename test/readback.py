@@ -647,7 +647,13 @@ with TemporaryDirectory() as directory:
             grid.addConditionalFormatting({ref:'B2:C5',rules:[
               {type:'cellIs',operator:'between',formulae:[1,9],style:{font:{bold:true},fill:{type:'pattern',pattern:'solid',bgColor:{argb:'FFEEEEDD'}}}},
               {type:'timePeriod',timePeriod:'today'},
-              {type:'top10',rank:3,bottom:true}
+              {type:'top10',rank:3,bottom:true},
+              {type:'top10',rank:25,percent:true},
+              {type:'aboveAverage'},
+              {type:'aboveAverage',aboveAverage:false},
+              {type:'containsText',text:'say "yes" & go'},
+              {type:'containsText',operator:'notContainsBlanks'},
+              {type:'timePeriod',timePeriod:'tomorrow',formulae:['B2>DATE(2024,1,1)']}
             ]});
             const editedRule = grid.conditionalFormattings[0].rules[0];
             editedRule.formulae[1] = 12;
@@ -1143,6 +1149,12 @@ with TemporaryDirectory() as directory:
     assert rules[0].dxf.fill.bgColor.rgb == "FFEEEEDD"
     assert rules[1].formula == ["FLOOR(B2,1)=TODAY()"]
     assert rules[2].bottom and rules[2].rank == 3
+    assert rules[3].percent and rules[3].rank == 25
+    assert rules[4].aboveAverage is True and rules[5].aboveAverage is False
+    assert rules[6].text == 'say "yes" & go'
+    assert rules[6].formula == ['NOT(ISERROR(SEARCH("say ""yes"" & go",B2)))']
+    assert rules[7].type == 'notContainsBlanks' and rules[7].formula == ['LEN(TRIM(B2))>0']
+    assert rules[8].timePeriod == 'tomorrow' and rules[8].formula == ['B2>DATE(2024,1,1)']
     assert roundtrip["Archive"].tables["ArchiveList"].ref == "A1:B3"
     assert roundtrip["Archive"]["A3"].value == "Ink"
     totals = roundtrip["Grid"].tables["Totals"]

@@ -74,3 +74,42 @@ const scale: Excel.ColorScaleRuleType = {
   color: [{ theme: 1 }, { theme: 2 }],
 };
 scale.color![1]!.theme = 3;
+
+const compare: Excel.CellIsRuleType = {
+  type: 'cellIs',
+  priority: 6,
+  operator: 'between',
+  formulae: [1, 5],
+};
+const rank: Excel.Top10RuleType = {
+  type: 'top10',
+  priority: 7,
+  rank: 10,
+  percent: true,
+  bottom: false,
+};
+const average: Excel.AboveAverageRuleType = {
+  type: 'aboveAverage',
+  priority: 8,
+  aboveAverage: true,
+};
+const search: Excel.ContainsTextRuleType = {
+  type: 'containsText',
+  priority: 9,
+  operator: 'containsText',
+  text: 'Open',
+};
+const period: Excel.TimePeriodRuleType = {
+  type: 'timePeriod',
+  priority: 10,
+  timePeriod: 'thisMonth',
+};
+worksheet.addConditionalFormatting({
+  ref: 'B2:B20',
+  rules: [compare, rank, average, search, period],
+});
+compare.formulae![1] = 8;
+rank.bottom = true;
+average.aboveAverage = false;
+search.text = 'Paid';
+period.timePeriod = 'nextMonth';
