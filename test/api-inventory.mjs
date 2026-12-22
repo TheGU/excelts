@@ -1,6 +1,6 @@
 // Isolated reference installation keeps ExcelJS and the compiler API outside our dependency tree.
 import assert from 'node:assert/strict';
-import { scalarReads } from './scalar-reads.mjs';
+import { scalarReads, nullReads, presentReads } from './scalar-reads.mjs';
 import { primitiveCalls } from './primitive-calls.mjs';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
@@ -256,6 +256,9 @@ assert.equal(fields.length, 320, 'Review the ExcelJS 4.4.0 scalar record invento
 assert.equal(recordWrites.length, 319, 'Review writable ExcelJS record members');
 const badReads = fields.filter((field) => field.readError);
 const badWrites = recordWrites.filter((field) => field.writeError);
+assert.equal(probes.readVariants.count, probes.readCount + fields.length);
+assert.equal(probes.readVariants.owners.length, probes.readGaps.length);
+assert.equal(probes.readVariants.records.length, badReads.length);
 const label = (value) => '`' + value + '`';
 const affected = (group, key) =>
   group
@@ -271,6 +274,53 @@ assert.ok(records.get('DataValidation')?.some((field) => field.method === 'opera
 assert.ok(records.get('Font')?.some((field) => field.method === 'bold'));
 assert.ok(!records.has('Workbook') && !records.has('TableColumn'));
 assert.ok(!records.get('Buffer')?.some((field) => field.method === 'byteLength'));
+
+const { readVariants } = probes;
+function readSummary(group, name) {
+  const count = (reason) => group.filter((field) => field.reason === reason).length;
+  return (
+    '- ' +
+    name +
+    ' have ' +
+    count('undefined') +
+    ' reads that pass with undefined, ' +
+    count('null') +
+    ' that also need null and ' +
+    count('present') +
+    ' that still fail with both.'
+  );
+}
+const differences = [...readVariants.owners, ...readVariants.records];
+const otherReads = differences.filter((field) => field.reason !== 'undefined');
+for (const [reason, members] of [
+  ['null', nullReads],
+  ['present', presentReads],
+]) {
+  assert.deepEqual(
+    differences
+      .filter((field) => field.reason === reason)
+      .map((field) => field.member)
+      .sort(),
+    [...members].sort(),
+    'Review the paired read cases in test/compare-record-reads.mjs',
+  );
+}
+function describeRead({ member, expected, reason }) {
+  const type = candidate.properties.get(member);
+  assert.ok(type, member);
+  const actual = checker.typeToString(type, undefined, ts.TypeFormatFlags.NoTruncation);
+  return (
+    '- ' +
+    label(member) +
+    ' expects ' +
+    (member === 'TableStyleProperties.theme'
+      ? 'a built-in table theme or undefined'
+      : label(expected)) +
+    ' in ExcelJS. ExcelTS exposes ' +
+    label(actual) +
+    (reason === 'null' ? '. Allowing null resolves this assignment.' : '.')
+  );
+}
 
 const lines = [
   '# Public declaration gaps',
@@ -410,6 +460,17 @@ const lines = [
       (!reads && !writes ? ' All passed.' : '')
     );
   }),
+  '',
+  '## Scalar reads after allowing missing values',
+  '',
+  `Compiled all ${readVariants.count} property reads twice more against each library. The first extra assignment allows undefined in addition to the ExcelJS type. The second also allows null. The three counts in each group are mutually exclusive. All original strict assignments remain in the inventory above.`,
+  '',
+  readSummary(readVariants.owners, 'The 17 runtime owners'),
+  readSummary(readVariants.records, 'The additional records'),
+  '',
+  `The [runtime comparison](../test/compare-record-reads.mjs) covers the ${otherReads.length} fields that still fail after adding undefined. The other ${differences.length - otherReads.length} original read differences pass with undefined alone. These checks concern declarations. A missing value in a real workbook still needs a guard or a default.`,
+  '',
+  ...otherReads.map(describeRead),
   '',
   '## Reproduce',
   '',

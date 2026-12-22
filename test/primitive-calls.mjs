@@ -186,7 +186,13 @@ export function primitiveCalls(ts, checker, properties, input, output, declared)
   assert.ok(reads.has('Worksheet.rowCount → number'));
   const all = new Map([...cases, ...returns, ...reads, ...records]);
   const writes = new Map();
-  for (const { owner, method, expected } of [...reads.values(), ...records.values()]) {
+  // Also compile the original read expression against successively wider
+  // destinations. No casts or changes to the strict assignment are involved.
+  const propertiesRead = new Map([...reads, ...records]);
+  for (const [read, property] of propertiesRead) {
+    const { owner, method, expected } = property;
+    all.set('optional ' + read, { ...property, expected: expected + ' | undefined' });
+    all.set('nullable ' + read, { ...property, expected: expected + ' | undefined | null' });
     const label = `${owner}.${method} ← ${expected}`;
     writes.set(label, { owner, method, write: expected });
   }
@@ -220,8 +226,24 @@ export function primitiveCalls(ts, checker, properties, input, output, declared)
       writeError: diagnostics.get(write),
     });
   }
+  const readVariants = { count: propertiesRead.size, owners: [], records: [] };
+  for (const [read, { owner, method, expected }] of propertiesRead) {
+    const strict = diagnostics.has(read);
+    const optional = diagnostics.has('optional ' + read);
+    const nullable = diagnostics.has('nullable ' + read);
+    assert.ok(!optional || strict, 'Unexpected optional read failure: ' + read);
+    assert.ok(!nullable || optional, 'Unexpected nullable read failure: ' + read);
+    if (!strict) continue;
+    const result = reads.has(read) ? readVariants.owners : readVariants.records;
+    result.push({
+      member: owner + '.' + method,
+      expected,
+      reason: nullable ? 'present' : optional ? 'null' : 'undefined',
+    });
+  }
   const failures = [...diagnostics.keys()];
   return {
+    readVariants,
     writeCount: runtimeWrites.size,
     readonlyCount: reads.size - runtimeWrites.size,
     fields,

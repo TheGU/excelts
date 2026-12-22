@@ -213,6 +213,31 @@ These probes cover configuration records, public models and other declarations o
 - `stream.xlsx.WorksheetReaderOptions` · 1 read, 1 write. All passed.
 - `stream.xlsx.ZlibOptions` · 7 reads, 7 writes. All passed.
 
+## Scalar reads after allowing missing values
+
+Compiled all 427 property reads twice more against each library. The first extra assignment allows undefined in addition to the ExcelJS type. The second also allows null. The three counts in each group are mutually exclusive. All original strict assignments remain in the inventory above.
+
+- The 17 runtime owners have 38 reads that pass with undefined, 0 that also need null and 3 that still fail with both.
+- The additional records have 126 reads that pass with undefined, 7 that also need null and 5 that still fail with both.
+
+The [runtime comparison](../test/compare-record-reads.mjs) covers the 15 fields that still fail after adding undefined. The other 164 original read differences pass with undefined alone. These checks concern declarations. A missing value in a real workbook still needs a guard or a default.
+
+- `Cell.col` expects `string` in ExcelJS. ExcelTS exposes `number`.
+- `Cell.row` expects `string` in ExcelJS. ExcelTS exposes `number`.
+- `Row.dimensions` expects `number` in ExcelJS. ExcelTS exposes `{ min: number; max: number; } | null`.
+- `HeaderFooter.oddHeader` expects `string` in ExcelJS. ExcelTS exposes `string | null | undefined`. Allowing null resolves this assignment.
+- `HeaderFooter.oddFooter` expects `string` in ExcelJS. ExcelTS exposes `string | null | undefined`. Allowing null resolves this assignment.
+- `HeaderFooter.evenHeader` expects `string` in ExcelJS. ExcelTS exposes `string | null | undefined`. Allowing null resolves this assignment.
+- `HeaderFooter.evenFooter` expects `string` in ExcelJS. ExcelTS exposes `string | null | undefined`. Allowing null resolves this assignment.
+- `HeaderFooter.firstHeader` expects `string` in ExcelJS. ExcelTS exposes `string | null | undefined`. Allowing null resolves this assignment.
+- `HeaderFooter.firstFooter` expects `string` in ExcelJS. ExcelTS exposes `string | null | undefined`. Allowing null resolves this assignment.
+- `Cvfo.value` expects `undefined | number` in ExcelJS. ExcelTS exposes `string | number | undefined`.
+- `CellIsRuleType.operator` expects `undefined | "between" | "equal" | "greaterThan" | "lessThan"` in ExcelJS. ExcelTS exposes `"between" | "notBetween" | "equal" | "notEqual" | "greaterThan" | "lessThan" | "greaterThanOrEqual" | "lessThanOrEqual" | undefined`.
+- `FastCsvParserOptionsArgs.quote` expects `null | string` in ExcelJS. ExcelTS exposes `string | false | null | undefined`.
+- `Address.col` expects `string` in ExcelJS. ExcelTS exposes `string | number`.
+- `Address.row` expects `string` in ExcelJS. ExcelTS exposes `string | number`.
+- `TableStyleProperties.theme` expects a built-in table theme or undefined in ExcelJS. ExcelTS exposes `TableTheme | null | undefined`. Allowing null resolves this assignment.
+
 ## Reproduce
 
 Install ExcelJS 4.4.0 and TypeScript 5.9.3 in a separate npm prefix. Build ExcelTS and run `node test/api-inventory.mjs "$prefix"`. Pass a second prefix for TypeScript if the tools are installed separately. TypeScript 5 supplies the compiler API for this isolated check. The project build uses the compiler pinned in package.json.

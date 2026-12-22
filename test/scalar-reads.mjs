@@ -19,3 +19,25 @@ export const scalarReads = {
   'stream.xlsx.WorkbookWriter': metadata,
   'stream.xlsx.WorkbookReader': metadata,
 };
+
+// Each remaining read is exercised by compare-record-reads.mjs. If the
+// declarations change, review the runtime cases before updating these lists.
+export const nullReads = [
+  'HeaderFooter.oddHeader',
+  'HeaderFooter.oddFooter',
+  'HeaderFooter.evenHeader',
+  'HeaderFooter.evenFooter',
+  'HeaderFooter.firstHeader',
+  'HeaderFooter.firstFooter',
+  'TableStyleProperties.theme',
+];
+export const presentReads = [
+  'Cell.row',
+  'Cell.col',
+  'Row.dimensions',
+  'Address.row',
+  'Address.col',
+  'Cvfo.value',
+  'CellIsRuleType.operator',
+  'FastCsvParserOptionsArgs.quote',
+];
