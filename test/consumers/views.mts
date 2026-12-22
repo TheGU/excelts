@@ -47,3 +47,19 @@ worksheet.autoFilter = {
 worksheet.autoFilter = { from: 'D3', to: { row: 7, column: 5 } };
 
 void workbook;
+
+const split = worksheet.views[0];
+if (split.state === 'split') {
+  split.activePane = 'bottomLeft';
+  split.xSplit = 1750;
+}
+worksheet.views.push({ state: 'frozen', xSplit: 1 });
+for (const view of worksheet.views) {
+  view.zoomScale = 120;
+  view.activeCell = 'D4';
+  view.showGridLines = false;
+  if (view.state === 'frozen') {
+    view.ySplit = 2;
+    view.topLeftCell = 'B3';
+  }
+}

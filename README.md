@@ -275,7 +275,9 @@ sheet.headerFooter.oddFooter = '&RPage &P of &N';
 
 You can pass `autoFilter` when creating a worksheet in either writer. Use `book.addWorksheet('Sales', { autoFilter: 'A1:C20', properties: { tabColor: { argb: 'FF336699' } } })`. ExcelTS also accepts a legacy tab color string or color object as the second argument. The streaming writer accepts the older top-level `tabColor` option.
 
-An object assigned to `sheet.autoFilter` stays editable until export. ExcelTS checks the endpoints again when it writes the file. Loading the file returns a range string. Worksheet views restore default display settings on load, including 100 percent zoom and the top left pane for a split view.
+An object assigned to `sheet.autoFilter` stays editable until export. ExcelTS checks the endpoints again when it writes the file. Loading the file returns a range string.
+
+On a document worksheet you can edit `sheet.views[0].zoomScale` or push another view, including after loading a file. The writer validates the current settings on export. Worksheet views restore default display settings on load, including 100 percent zoom and the top left pane for a split view. For a streaming worksheet, pass `views` to `addWorksheet`. Replacing the array throws and later edits do not change streaming output.
 
 Join print areas with `&&`, for example `A1:G10&&A11:G20`. ExcelTS and openpyxl read both areas from ExcelTS output. ExcelJS 4.4.0 reads only the first. Use a single print area if a downstream ExcelJS application needs to re-export the file.
 

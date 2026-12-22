@@ -3,7 +3,7 @@ import type { WorksheetProperties } from './properties.js';
 import { rowBreak, type PageSetup, type RowBreak } from './page-setup.js';
 import type { AutoFilter } from './filter.js';
 import type { HeaderFooter } from './header-footer.js';
-import type { WorksheetView } from './views.js';
+import { normalizeViews, type WorksheetView } from './views.js';
 import type { TableProperties } from './table.js';
 import type { ColumnDefinition } from './column.js';
 import { type RowModel, styleModel } from './cell-model.js';
@@ -73,7 +73,7 @@ export function worksheetModel(sheet: Worksheet): WorksheetModel {
     pageSetup: sheet.pageSetup,
     headerFooter: sheet.headerFooter,
     rowBreaks: sheet.rowBreaks,
-    views: [...sheet.views],
+    views: sheet.views,
     autoFilter: sheet.autoFilter ?? null,
     media,
     merges: sheet.mergedRanges.map((r) => r.range),
@@ -90,6 +90,8 @@ export function worksheetModel(sheet: Worksheet): WorksheetModel {
     conditionalFormattings: [...sheet.conditionalFormattings],
     sheetProtection: sheet.sheetProtection,
   });
+  // Keep implicit pane origins implicit across an in-memory model transfer.
+  normalizeViews(snapshot.views);
   return {
     ...snapshot,
     mergeCells: snapshot.merges,
@@ -177,7 +179,7 @@ export function applyWorksheetModel(
       if (typeof value !== 'boolean') throw new TypeError('Invalid header/footer setting');
     } else if (value != null) checkText(value);
   }
-  sheet.views = model.views ?? [];
+  sheet.replaceViews(model.views ?? []);
   sheet.autoFilter = model.autoFilter ?? undefined;
   for (const b of model.rowBreaks ?? []) sheet.rowBreaks.push(rowBreak(b.id, b.min, b.max, b.man));
   if (model.sheetProtection) sheet.loadProtection(checkedProtection(model.sheetProtection));

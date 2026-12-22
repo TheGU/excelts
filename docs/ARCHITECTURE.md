@@ -153,3 +153,9 @@ Keep image IDs separate from filenames. Each sheet references the workbook regis
 ## Table registration and column handles
 
 One dictionary with a null prototype stores worksheet tables under their original registration keys. Expose a read-only view on demand. All mutations pass through worksheet registration and removal so a failed draft cannot replace a table or shadow inherited keys. A column handle keeps its original index and forwards field edits to a draft column by identity. Keeping the handle separate from the field prevents owner references from entering model snapshots.
+
+## Editable worksheet views · 2026-12-22
+
+A document worksheet keeps the supplied array so changes to display settings and panes remain visible through shared handles. [View normalization](../src/core/views.ts) validates a single reading of each record and computes missing frozen origins only for output. Model capture validates a detached copy and preserves the distinction between an omitted origin and an explicit scroll position. A restored sheet can therefore recalculate the default when its split changes.
+
+The [streaming worksheet](../src/stream/worksheet-stream.ts) keeps the validated opening snapshot separately. The spool assembles its header later, but ExcelJS fixes view settings when the worksheet is created. The streaming getter exposes the original array and shadows the document setter. This keeps later edits out of the file even before the first row commit.

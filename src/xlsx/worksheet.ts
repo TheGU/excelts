@@ -116,7 +116,7 @@ export function worksheetStart(
     xml.push('</sheetPr>');
   }
   xml.push(`<dimension ref="${dimension}"/>`);
-  xml.push(sheetViewsXml(sheet.views, props.showGridLines));
+  xml.push(sheetViewsXml(sheet.viewsForExport, props.showGridLines));
   const widthAttr = defaultColWidth === undefined ? '' : ` defaultColWidth="${defaultColWidth}"`;
   xml.push(
     `<sheetFormatPr defaultRowHeight="${props.defaultRowHeight}"${widthAttr} outlineLevelCol="${props.outlineLevelCol}" outlineLevelRow="${props.outlineLevelRow}" xmlns:x14ac="http://schemas.microsoft.com/office/spreadsheetml/2009/9/ac" x14ac:dyDescent="${props.dyDescent}"/>`,

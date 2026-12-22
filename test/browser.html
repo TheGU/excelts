@@ -80,6 +80,8 @@
     sheet.views = [
       { state: 'split', xSplit: 2000, ySplit: 3000, topLeftCell: 'G10', activeCell: 'A1' },
     ];
+    sheet.views[0].activePane = 'bottomLeft';
+    sheet.views[0].zoomScale = 112;
     sheet.autoFilter.to.column = 8;
     if (sheet.headerFooter.oddFooter !== null || sheet.headerFooter.differentFirst !== false)
       throw new Error('Fresh headers');
@@ -262,9 +264,9 @@
     if (
       loaded.autoFilter !== 'D3:H7' ||
       splitView.topLeftCell !== 'G10' ||
-      splitView.activePane !== 'topLeft' ||
+      splitView.activePane !== 'bottomLeft' ||
       splitView.activeCell !== 'A1' ||
-      splitView.zoomScale !== 100
+      splitView.zoomScale !== 112
     )
       throw new Error('Worksheet views and filters');
     if (

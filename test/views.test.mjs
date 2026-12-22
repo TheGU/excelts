@@ -26,7 +26,7 @@ test('rejects invalid frozen views and scroll origins inside the frozen region',
   assert.throws(() => normalizeViews([{ state: 'normal', zoomScale: 401 }]));
 });
 
-import { Workbook } from 'excelts';
+import { Workbook, stream } from 'excelts';
 import { unzipSync, strFromU8, strToU8, zipSync } from 'fflate';
 test('frozen settings use the correct active pane and clear cleanly', async () => {
   const book = new Workbook();
@@ -181,4 +181,97 @@ test('object filter endpoints remain editable and are revalidated before export'
   assert.equal(sheet.autoFilter.to.column, 5);
   sheet.autoFilter = undefined;
   assert.equal(sheet.autoFilter, undefined);
+});
+
+test('document views keep assigned handles and recompute implicit frozen origins on capture', async () => {
+  const book = new Workbook();
+  const views = [{ state: 'frozen', ySplit: 1 }];
+  const sheet = book.addWorksheet('Live', { views });
+  assert.equal(sheet.views, views);
+  assert.equal(sheet.views[0], views[0]);
+  sheet.views[0].ySplit = 3;
+  views[0].activeCell = '$d$4';
+  const model = sheet.model;
+  assert.deepEqual(model.views, views);
+  assert.notEqual(model.views[0], views[0]);
+  assert.equal(views[0].topLeftCell, undefined);
+  assert.equal(views[0].activeCell, '$d$4');
+  views[0].ySplit = 5;
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.equal(copy.getWorksheet().views[0].topLeftCell, 'A6');
+  assert.equal(model.views[0].ySplit, 3);
+  sheet.model = model;
+  model.views[0].activeCell = 'C2';
+  assert.equal(sheet.views[0].activeCell, '$d$4');
+  sheet.views[0].ySplit = 6;
+  const restored = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.equal(restored.getWorksheet().views[0].activeCell, 'D4');
+  assert.equal(restored.getWorksheet().views[0].topLeftCell, 'A7');
+  const next = [];
+  sheet.views = next;
+  sheet.views.push({ state: 'normal', zoomScale: 110 });
+  assert.equal(sheet.views, next);
+  assert.equal(next[0].zoomScale, 110);
+});
+
+test('invalid live edits block capture until repaired, including edits on imported views', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Edits', { views: [{ state: 'normal', zoomScale: 90 }] });
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  const loaded = copy.getWorksheet();
+  const views = loaded.views;
+  for (const bad of [
+    null,
+    1,
+    [],
+    { zoomScale: 401 },
+    { state: 'split', xSplit: -1 },
+    { showGridLines: 1 },
+  ]) {
+    views.push(bad);
+    assert.throws(() => loaded.model);
+    await assert.rejects(copy.xlsx.writeBuffer());
+    views.pop();
+  }
+  views[0].zoomScale = 112;
+  const saved = await new Workbook().xlsx.load(await copy.xlsx.writeBuffer());
+  assert.equal(saved.getWorksheet().views[0].zoomScale, 112);
+  assert.equal(sheet.views[0].zoomScale, 90);
+});
+
+test('worksheet capture validates the same values that are written', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Stable');
+  let reads = 0;
+  sheet.views.push({
+    get zoomScale() {
+      return ++reads === 1 ? 123 : 401;
+    },
+  });
+  const bytes = await book.xlsx.writeBuffer();
+  assert.equal(reads, 1);
+  assert.equal((await new Workbook().xlsx.load(bytes)).getWorksheet().views[0].zoomScale, 123);
+  assert.throws(() => sheet.model, RangeError);
+});
+
+test('streaming captures views at creation while retained arrays stay live', async () => {
+  const book = new stream.xlsx.WorkbookWriter();
+  const views = [{ state: 'frozen', ySplit: 1 }];
+  const sheet = book.addWorksheet('Open', { views });
+  assert.equal(sheet.views, views);
+  assert.throws(() => {
+    sheet.views = [];
+  }, TypeError);
+  sheet.views[0].ySplit = 2;
+  sheet.addRow(['header']).commit();
+  sheet.views[0].zoomScale = 999;
+  sheet.commit();
+  views.length = 0;
+  const empty = book.addWorksheet('Empty');
+  empty.views.push({ zoomScale: 130 });
+  await book.commit();
+  const copy = await new Workbook().xlsx.load(book.stream.read());
+  assert.equal(copy.getWorksheet('Open').views[0].ySplit, 1);
+  assert.equal(copy.getWorksheet('Open').views[0].zoomScale, 100);
+  assert.deepEqual(copy.getWorksheet('Empty').views, []);
 });

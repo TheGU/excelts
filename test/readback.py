@@ -159,9 +159,13 @@ with TemporaryDirectory() as directory:
             });
             windowSheet.getCell('A1').value = new Date('2024-01-01T00:00:00Z');
             const frozen = windows.addWorksheet('Frozen',{autoFilter:{from:{row:3,column:1},to:{row:5,column:12}}});
-            frozen.views = [{state:'frozen', xSplit:2, ySplit:3, topLeftCell:'G10', activeCell:'A1'}];
+            frozen.views = [{state:'frozen', xSplit:2, ySplit:1, topLeftCell:'G10', activeCell:'A1'}];
+            frozen.views[0].ySplit = 3;
+            frozen.views[0].zoomScale = 123;
             const split = windows.addWorksheet('Split');
             split.views = [{state:'split', xSplit:2000, ySplit:3000, topLeftCell:'G10', activeCell:'A1'}];
+            split.views[0].showGridLines = false;
+            split.views[0].activePane = 'topRight';
             split.autoFilter = {from:'D3',to:{row:7,column:5}};
             split.autoFilter.to.column = 8;
             split.orderNo=1.5;
@@ -594,9 +598,11 @@ with TemporaryDirectory() as directory:
     assert windows.active.oddHeader.center.text == "52 exceljs"
     footer = windows.active.oddFooter
     assert (footer.left.text, footer.center.text, footer.right.text) == ("exceljs", "&F", "Page &P")
+    assert windows["Frozen"].sheet_view.zoomScale == 123
+    assert windows["Split"].sheet_view.showGridLines is False
     for name, state, x, y, pane, ref in [
         ("Frozen", "frozen", 2, 3, "bottomRight", "A3:L5"),
-        ("Split", "split", 2000, 3000, "topLeft", "D3:H7"),
+        ("Split", "split", 2000, 3000, "topRight", "D3:H7"),
     ]:
         sheet_view = windows[name].sheet_view
         assert sheet_view.workbookViewId == 0

@@ -134,7 +134,7 @@ The [image anchor comparison](../test/compare-anchor-edits.mjs) checks coordinat
 
 ## Additional record assignments
 
-Checked 320 scalar reads and 319 writable fields on 74 additional types. ExcelTS rejected 138 reads and 115 writes that compile against ExcelJS. Of those writes, 114 target read-only properties. Other write failures include their TypeScript diagnostic code.
+Checked 320 scalar reads and 319 writable fields on 74 additional types. ExcelTS rejected 138 reads and 86 writes that compile against ExcelJS. Of those writes, 85 target read-only properties. Other write failures include their TypeScript diagnostic code.
 
 These probes cover configuration records, public models and other declarations outside the 17 runtime owners above. They include fields declared in the ExcelJS entry file, including inherited ExcelJS fields, and skip incidental members of built-in types. Each read assigns the property to its ExcelJS scalar type. Each write assigns the complete ExcelJS scalar type to the property. Related types can expose the same field. Counts describe compiler checks and do not establish runtime behavior or the number of missing features.
 
@@ -200,11 +200,11 @@ These probes cover configuration records, public models and other declarations o
 - `WorksheetModel` · 2 reads, 2 writes. All passed.
 - `WorksheetProperties` · 6 reads, 6 writes. Read gaps affect `showGridLines`.
 - `WorksheetProtection` · 16 reads, 16 writes. All passed.
-- `WorksheetView` · 9 reads, 9 writes. Read gaps affect `activeCell`, `rightToLeft`, `showGridLines`, `showRowColHeaders`, `showRuler`, `state`, `zoomScaleNormal`, `zoomScale`. Write gaps affect `activeCell`, `rightToLeft`, `showGridLines`, `showRowColHeaders`, `showRuler`, `state`, `style`, `zoomScaleNormal`, `zoomScale`.
-- `WorksheetViewCommon` · 7 reads, 7 writes. Read gaps affect `activeCell`, `rightToLeft`, `showGridLines`, `showRowColHeaders`, `showRuler`, `zoomScaleNormal`, `zoomScale`. Write gaps affect `activeCell`, `rightToLeft`, `showGridLines`, `showRowColHeaders`, `showRuler`, `zoomScaleNormal`, `zoomScale`.
-- `WorksheetViewFrozen` · 5 reads, 5 writes. Write gaps affect `state`, `style`, `topLeftCell`, `xSplit`, `ySplit`.
-- `WorksheetViewNormal` · 2 reads, 2 writes. Read gaps affect `state`, `style`. Write gaps affect `state`, `style`.
-- `WorksheetViewSplit` · 6 reads, 6 writes. Write gaps affect `activePane`, `state`, `style`, `topLeftCell`, `xSplit`, `ySplit`.
+- `WorksheetView` · 9 reads, 9 writes. Read gaps affect `activeCell`, `rightToLeft`, `showGridLines`, `showRowColHeaders`, `showRuler`, `state`, `zoomScaleNormal`, `zoomScale`.
+- `WorksheetViewCommon` · 7 reads, 7 writes. Read gaps affect `activeCell`, `rightToLeft`, `showGridLines`, `showRowColHeaders`, `showRuler`, `zoomScaleNormal`, `zoomScale`.
+- `WorksheetViewFrozen` · 5 reads, 5 writes. All passed.
+- `WorksheetViewNormal` · 2 reads, 2 writes. Read gaps affect `state`, `style`.
+- `WorksheetViewSplit` · 6 reads, 6 writes. All passed.
 - `XlsxWriteOptions` · 3 reads, 3 writes. Read gaps affect `filename`, `useSharedStrings`, `useStyles`.
 - `stream.xlsx.ArchiverZipOptions` · 4 reads, 4 writes. All passed.
 - `stream.xlsx.WorkbookStreamReaderOptions` · 5 reads, 5 writes. All passed.

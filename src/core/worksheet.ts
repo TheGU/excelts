@@ -304,13 +304,23 @@ export class Worksheet {
   readonly #keys = new Map<string, number>();
   #columns: Column[] = [];
   #lastRow = 0;
-  #views: readonly WorksheetView[] = Object.freeze([]);
+  #views: WorksheetView[] = [];
 
-  get views(): readonly WorksheetView[] {
+  get views(): WorksheetView[] {
     return this.#views;
   }
   set views(views: readonly WorksheetView[]) {
-    this.#views = normalizeViews(views);
+    this.replaceViews(views);
+  }
+  /** @internal Keep live handles only after checking the entire replacement. */
+  replaceViews(views: readonly WorksheetView[]): readonly WorksheetView[] {
+    const snapshot = normalizeViews(views);
+    this.#views = views as WorksheetView[];
+    return snapshot;
+  }
+  /** @internal */
+  get viewsForExport(): readonly WorksheetView[] {
+    return normalizeViews(this.#views);
   }
 
   #orderNo = 0;

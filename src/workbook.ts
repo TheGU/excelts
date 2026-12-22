@@ -194,7 +194,8 @@ export class Workbook {
     if (options.pageSetup) sheet.pageSetup = options.pageSetup;
     if (options.headerFooter)
       sheet.headerFooter = { ...sheet.headerFooter, ...options.headerFooter };
-    if (options.views) sheet.views = options.views;
+    const { views } = options;
+    if (views !== undefined) sheet.replaceViews(views);
     if (options.autoFilter !== undefined) sheet.autoFilter = options.autoFilter;
     this.#attach(sheet);
     return sheet;

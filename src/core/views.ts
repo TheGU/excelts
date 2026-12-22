@@ -1,33 +1,33 @@
 import { columnLabel, parseAddress } from './address.js';
 
 export interface WorksheetViewCommon {
-  readonly workbookViewId?: number;
-  readonly rightToLeft?: boolean;
-  readonly activeCell?: string;
-  readonly showRuler?: boolean;
-  readonly showRowColHeaders?: boolean;
-  readonly showGridLines?: boolean;
-  readonly zoomScale?: number;
-  readonly zoomScaleNormal?: number;
+  workbookViewId?: number;
+  rightToLeft?: boolean;
+  activeCell?: string;
+  showRuler?: boolean;
+  showRowColHeaders?: boolean;
+  showGridLines?: boolean;
+  zoomScale?: number;
+  zoomScaleNormal?: number;
 }
 type Presentation = 'pageBreakPreview' | 'pageLayout';
 export interface WorksheetViewNormal {
-  readonly state?: 'normal';
-  readonly style?: Presentation;
+  state?: 'normal';
+  style?: Presentation;
 }
 interface Panes {
-  readonly xSplit?: number;
-  readonly ySplit?: number;
-  readonly topLeftCell?: string;
+  xSplit?: number;
+  ySplit?: number;
+  topLeftCell?: string;
 }
 export interface WorksheetViewFrozen extends Panes {
-  readonly state: 'frozen';
-  readonly style?: 'pageBreakPreview';
+  state: 'frozen';
+  style?: 'pageBreakPreview';
 }
 export interface WorksheetViewSplit extends Panes {
-  readonly state: 'split';
-  readonly style?: Presentation;
-  readonly activePane?: 'topLeft' | 'topRight' | 'bottomLeft' | 'bottomRight';
+  state: 'split';
+  style?: Presentation;
+  activePane?: 'topLeft' | 'topRight' | 'bottomLeft' | 'bottomRight';
 }
 export type WorksheetView = WorksheetViewCommon &
   (WorksheetViewNormal | WorksheetViewFrozen | WorksheetViewSplit);
@@ -38,13 +38,16 @@ function canonical(address: string): string {
   return columnLabel(col) + row;
 }
 
-function normalize(input: WorksheetView): WorksheetView {
-  const common = { ...input };
-  const id = input.workbookViewId;
+function normalize(view: WorksheetView): WorksheetView {
+  if (!view || typeof view !== 'object' || Array.isArray(view))
+    throw new TypeError('Expected a worksheet view');
+  // Take one reading of each field before validating caller-owned settings.
+  const input = { ...view };
+  const { workbookViewId: id, style } = input;
   if (id !== undefined && (!Number.isInteger(id) || id < 0 || id > 4294967295))
     throw new RangeError('Invalid workbook view index');
-  if (input.activeCell !== undefined) common.activeCell = canonical(input.activeCell);
-  if (input.style !== undefined && !['pageBreakPreview', 'pageLayout'].includes(input.style))
+  if (input.activeCell !== undefined) input.activeCell = canonical(input.activeCell);
+  if (style !== undefined && !['pageBreakPreview', 'pageLayout'].includes(style))
     throw new RangeError('Invalid sheet presentation');
   for (const key of ['rightToLeft', 'showRuler', 'showRowColHeaders', 'showGridLines'] as const) {
     if (input[key] !== undefined && typeof input[key] !== 'boolean')
@@ -54,7 +57,7 @@ function normalize(input: WorksheetView): WorksheetView {
     if (zoom !== undefined && (!Number.isInteger(zoom) || zoom < 10 || zoom > 400))
       throw new RangeError('Zoom must be from 10 to 400 percent');
   }
-  if (input.state === undefined || input.state === 'normal') return { ...common, state: 'normal' };
+  if (input.state === undefined || input.state === 'normal') return { ...input, state: 'normal' };
   if (input.state !== 'frozen' && input.state !== 'split')
     throw new RangeError('Invalid worksheet view');
   const { xSplit = 0, ySplit = 0 } = input;
@@ -73,20 +76,20 @@ function normalize(input: WorksheetView): WorksheetView {
     )
       throw new RangeError('Invalid active pane');
     return {
-      ...common,
+      ...input,
       state: 'split',
       xSplit,
       ySplit,
       ...(input.topLeftCell !== undefined && { topLeftCell: canonical(input.topLeftCell) }),
     };
   }
-  if (!Number.isInteger(xSplit) || !Number.isInteger(ySplit) || common.style === 'pageLayout')
+  if (!Number.isInteger(xSplit) || !Number.isInteger(ySplit) || style === 'pageLayout')
     throw new RangeError('Invalid frozen pane');
   const topLeftCell = canonical(input.topLeftCell ?? columnLabel(xSplit + 1) + (ySplit + 1));
   const { row, col } = parseAddress(topLeftCell);
   if (col <= xSplit || row <= ySplit)
     throw new RangeError('Top-left cell must be outside the frozen region');
-  return { ...common, state: 'frozen', xSplit, ySplit, topLeftCell } as FrozenView;
+  return { ...input, state: 'frozen', xSplit, ySplit, topLeftCell };
 }
 export function normalizeViews(views: readonly WorksheetView[]): readonly WorksheetView[] {
   if (!Array.isArray(views)) throw new TypeError('Expected worksheet views');

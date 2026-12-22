@@ -39,6 +39,8 @@ test('formatted report survives load, editing and second read', async () => {
   assert.deepEqual(orders.views, [
     {
       ...source.getWorksheet('Orders').views[0],
+      xSplit: 0,
+      topLeftCell: 'A5',
       workbookViewId: 0,
       rightToLeft: false,
       showRuler: true,

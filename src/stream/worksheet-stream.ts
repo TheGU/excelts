@@ -1,4 +1,5 @@
 import type { WorkbookWriter } from './writer.js';
+import type { WorksheetView } from '../core/views.js';
 import type { Range } from '../core/range.js';
 import type { WorksheetProperties } from '../core/properties.js';
 import { Worksheet } from '../core/worksheet.js';
@@ -124,6 +125,22 @@ export interface SheetProgress {
 export class WorksheetWriter extends Worksheet {
   #groups?: ReadonlyMap<string, CommittedGroup>;
   #progress?: Readonly<SheetProgress>;
+  // The opening header is fixed before any rows are written, even on an empty sheet.
+  #openingViews: readonly WorksheetView[] = [];
+  override get views(): WorksheetView[] {
+    return super.views;
+  }
+  /** @internal */
+  override replaceViews(views: readonly WorksheetView[]) {
+    const snapshot = super.replaceViews(views);
+    if (!this.#progress) this.#openingViews = snapshot;
+    return snapshot;
+  }
+  /** @internal */
+  override get viewsForExport() {
+    return this.#openingViews;
+  }
+
   #useSharedStrings = false;
   get useSharedStrings() {
     return this.#useSharedStrings;

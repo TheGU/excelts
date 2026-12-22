@@ -64,7 +64,7 @@ function parseView(node: XmlNode): WorksheetView {
   const { attrs } = node;
   const id = attrs.workbookViewId ?? '0';
   if (!/^\d+$/.test(id)) invalid();
-  const common: { -readonly [K in keyof WorksheetViewCommon]: WorksheetViewCommon[K] } = {
+  const common: WorksheetViewCommon = {
     workbookViewId: Number(id),
     rightToLeft: false,
     showRuler: true,
