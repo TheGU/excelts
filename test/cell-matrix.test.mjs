@@ -1593,3 +1593,133 @@ test('grid replacement near the last row retains sparse coverage and works when 
   assert.equal(grid[1048575][1].address, 'A1048575');
   assert.equal(grid.length, 1048577);
 });
+
+test('middle grid removal shifts sparse rows and live metadata for just one sheet and name', async () => {
+  const book = new Workbook(),
+    sheet = book.addWorksheet('Data');
+  book.addWorksheet('Other');
+  const matrix = book.definedNames.getMatrix('Coverage');
+  matrix.template = { tags: [] };
+  for (const point of ['Data!B2', 'Data!D4', 'Data!F4', 'Data!C6', 'Other!C6'])
+    matrix.addCell(point);
+  book.definedNames.add('Data!C6', 'Keep');
+  const grid = matrix.sheets.Data;
+  const point = grid[6][3];
+  point.tags.push(6);
+  grid[6].length = 11;
+  const removed = grid.splice(4, 1);
+  assert.deepEqual(Object.keys(removed[0]), ['4', '6']);
+  assert.equal(grid.length, 6);
+  assert.equal(grid[5].length, 11);
+  assert.equal(grid[5][3], point);
+  assert.equal(point.address, 'C5');
+  assert.equal(grid[6], undefined);
+  assert.equal(matrix.sheets.Other[6][3].address, 'C6');
+  assert.equal(sheet.rowCount, 0);
+  const saved = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.equal(saved.definedNames.getMatrix('Coverage').findCell('Data!C5').address, 'C5');
+  assert.deepEqual(saved.definedNames.getNames('Data!C6'), ['Keep']);
+});
+
+test('grid growth and mixed replacement use destination coordinates and preserve flags', () => {
+  const book = new Workbook();
+  book.addWorksheet('Data');
+  book.definedNames.model = [
+    { name: 'Coverage', ranges: ['Data!$C$3'], hidden: true, comment: 'stay' },
+  ];
+  const m = book.definedNames.getMatrix('Coverage');
+  const grid = m.sheets.Data;
+  grid.length = 6;
+  assert.deepEqual(grid.splice(2, 0, replacementRow(2, 1), []), []);
+  assert.equal(grid.length, 8);
+  assert.equal(grid[3].length, 0);
+  assert.equal(grid[5][3].address, 'C5');
+  const old = grid.splice(2, 4, replacementRow(2, 4));
+  assert.deepEqual(Object.keys(old), ['0', '1', '3']);
+  assert.equal(old[3][3].address, 'C5');
+  assert.equal(grid.length, 5);
+  assert.deepEqual(book.definedNames.model, [
+    { name: 'Coverage', ranges: ['Data!$D$2'], hidden: true, comment: 'stay' },
+  ]);
+  const live = grid[2];
+  grid.splice(2, 0, live);
+  assert.equal(grid[2][4].address, 'D2');
+  assert.equal(grid[3][4].address, 'D3');
+});
+
+test('grid shifts reject invalid edits before touching surviving names or sparse row widths', () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Data');
+  const m = book.definedNames.getMatrix('Coverage');
+  m.addCell('Data!B2:D3');
+  const grid = m.sheets.Data;
+  const before = book.definedNames.model;
+  for (const edit of [
+    () => grid.splice(2, 1, replacementRow(2, 4), replacementRow(4, 4)),
+    () => grid.splice(0, 1),
+    () => grid.splice(2, 0, {}),
+  ]) {
+    assert.throws(edit, RangeError);
+    assert.deepEqual(book.definedNames.model, before);
+    assert.equal(grid.length, 4);
+  }
+  grid.length = 1048577;
+  assert.throws(() => grid.splice(1, 0, []), RangeError);
+  assert.equal(grid.length, 1048577);
+  assert.deepEqual(book.definedNames.model, before);
+  book.removeWorksheet(sheet.id);
+  book.addWorksheet('Data');
+  m.addCell('Data!A2');
+  assert.throws(() => grid.splice(1, 0, []), RangeError);
+  assert.equal(m.findCell('Data!A2').address, 'A2');
+});
+
+test('named grid deletion shifts a whole column without allocating worksheet rows', () => {
+  const book = new Workbook(),
+    sheet = book.addWorksheet('Data');
+  const m = book.definedNames.getMatrix('Whole');
+  m.addCell('Data!B1:B1048576');
+  const grid = m.sheets.Data;
+  const removed = grid.splice(2, 2);
+  assert.deepEqual(
+    removed.map((row) => row[2].address),
+    ['B2', 'B3'],
+  );
+  assert.equal(grid.length, 1048575);
+  assert.equal(grid[1048574][2].address, 'B1048574');
+  assert.equal(grid[1048575], undefined);
+  assert.equal(sheet.rowCount, 0);
+});
+
+test('successive grid splices agree with sparse arrays for occupied rows, holes and widths', () => {
+  const book = new Workbook();
+  book.addWorksheet('Data');
+  const m = book.definedNames.getMatrix('Edited');
+  const grid = m.findSheet('Data!A1', true);
+  grid.length = 8;
+  const expected = new Array(8);
+  let seed = 483;
+  const random = (n) => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed % n;
+  };
+  const describe = (rows) => rows.map((row) => [row.length, Object.keys(row)]);
+  for (let i = 0; i < 200; i++) {
+    const start = 1 + random(expected.length);
+    const remove = random(4);
+    const insert = Array.from({ length: random(4) }, (_, index) => {
+      const col = 1 + random(7);
+      return random(5) === 0 ? [] : replacementRow(start + index, col, col + 1 + random(3));
+    });
+    const before = expected.splice(start, remove, ...insert);
+    const removed = grid.splice(start, remove, ...insert);
+    assert.deepEqual(describe(removed), describe(before));
+    assert.deepEqual(describe(grid), describe(expected));
+    expected.forEach((row, r) =>
+      row.forEach((_, col) => {
+        assert.equal(grid[r][col].row, r);
+        assert.equal(grid[r][col].col, col);
+      }),
+    );
+  }
+});

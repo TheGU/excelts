@@ -330,7 +330,15 @@ export class CellMatrix {
     rows: Map<number, MatrixRow>,
     start: number,
     values: readonly unknown[],
+    remove = values.length,
   ) {
+    const shift = values.length !== remove;
+    if (shift) {
+      checkRow(start);
+      const length = this.members()?.get(sheet)?.length ?? 0;
+      if (length + values.length - remove > MAX_ROWS + 1)
+        throw new RangeError('Invalid matrix sheet length');
+    }
     // Resolve every input, including getters on sparse rows, before changing
     // any membership. An input may itself be a view of the affected grid.
     const changes = [];
@@ -343,7 +351,8 @@ export class CellMatrix {
       }
       if (!Array.isArray(value)) throw new RangeError('Invalid matrix row');
       const source = parents.get(value);
-      if (source?.matrix === this && source.sheet === sheet && source.row === row) continue;
+      if (!shift && source?.matrix === this && source.sheet === sheet && source.row === row)
+        continue;
       const length = value.length;
       if (!Number.isInteger(length) || length < 0 || length > MAX_COLUMNS + 1)
         throw new RangeError('Invalid matrix row length');
@@ -360,7 +369,13 @@ export class CellMatrix {
       }
       changes.push({ row, runs, length });
     }
-    this.owner.replaceMatrixRows(this.name, sheet, changes);
+    this.owner.replaceMatrixRows(
+      this.name,
+      sheet,
+      changes,
+      shift ? { start, remove, insert: values.length } : undefined,
+    );
+    if (shift) for (const row of rows.keys()) if (row >= start) rows.delete(row);
     const shape = this.members()?.get(sheet);
     for (const { row, length } of changes) {
       shape?.setRow(row, length);
@@ -421,7 +436,7 @@ export class CellMatrix {
           for (const row of rows.keys()) if (row >= length) rows.delete(row);
         },
         write: (row, value) => this.#replaceRows(sheet, rows, row, [value]),
-        replace: (start, values) => this.#replaceRows(sheet, rows, start, values),
+        splice: (start, remove, values) => this.#replaceRows(sheet, rows, start, values, remove),
       },
     );
     this.#grids.set(sheet, { grid, rows });

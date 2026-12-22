@@ -5,7 +5,7 @@ import { MAX_ROWS } from './address.js';
 interface Edits<T> {
   indices(): Iterable<number>;
   snapshot?(index: number): T | undefined;
-  replace?(start: number, values: readonly unknown[]): void;
+  splice?(start: number, remove: number, values: readonly unknown[]): void;
   resize(length: number): void;
   write(index: number, value: T | undefined): void;
 }
@@ -14,7 +14,7 @@ interface Edits<T> {
 // removed row first. Use the receiver so borrowed calls work on other grids.
 interface ViewOperations {
   snapshot(index: number): unknown;
-  replace: Edits<unknown>['replace'];
+  splice: Edits<unknown>['splice'];
 }
 const views = new WeakMap<object, ViewOperations>();
 function pop(this: unknown[]) {
@@ -27,11 +27,11 @@ function pop(this: unknown[]) {
   return removed;
 }
 
-// Tail deletions and equal-count replacements leave later coordinates
-// unchanged. Capture removed records while the original names still exist.
+// Capture removed records while the original names still exist. Delegate
+// shifts to the registry instead of moving individual live row handles.
 function splice(this: unknown[], start?: number, deleteCount?: number, ...items: unknown[]) {
   const view = views.get(this);
-  if (!view || (items.length && !view.replace))
+  if (!view || (items.length && !view.splice))
     return Reflect.apply(Array.prototype.splice, this, arguments);
   if (!arguments.length) return [];
   const length = this.length;
@@ -41,16 +41,15 @@ function splice(this: unknown[], start?: number, deleteCount?: number, ...items:
   const requested = arguments.length === 1 ? remaining : Math.trunc(deleteCount ?? 0) || 0;
   const count = Math.min(remaining, Math.max(0, requested));
   if (!items.length && !count) return [];
-  const replace = items.length === count ? view.replace : undefined;
   const truncate = items.length === 0 && count === remaining;
-  if (!replace && !truncate) return Array.prototype.splice.call(this, first, count, ...items);
+  if (!view.splice && !truncate) return Array.prototype.splice.call(this, first, count, ...items);
   const removed = new Array<unknown>(count);
   for (let i = Math.max(1, first); i < first + count; i++) {
     const value = view.snapshot(i);
     if (value !== undefined) removed[i - first] = value;
   }
-  if (replace) replace(first, items);
-  else this.length = first;
+  if (truncate) this.length = first;
+  else view.splice!(first, count, items);
   return removed;
 }
 
@@ -117,7 +116,7 @@ export function matrixView<T>(
     return true;
   };
   const view = new Proxy<(T | undefined)[]>([], handler);
-  views.set(view, { snapshot: edits.snapshot ?? lookup, replace: edits.replace });
+  views.set(view, { snapshot: edits.snapshot ?? lookup, splice: edits.splice });
   return view;
 }
 

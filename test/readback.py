@@ -508,6 +508,10 @@ with TemporaryDirectory() as directory:
             gridName.addCell('Rules!C8');
             const popped = view.pop();
             if(popped[3].address!=='C8' || view.length!==8) throw new Error('Missing removed address');
+            const shiftName = windows.definedNames.getMatrix('Shifted');
+            for(const cell of ['B2','D4','F4','C6']) shiftName.addCell('Rules!'+cell);
+            const removedNameRows = shiftName.sheets.Rules.splice(4,1);
+            if (removedNameRows[0][6].address !== 'F4') throw new Error('Missing removedNameRows name');
             gridName.addCell('Rules!D8');
             gridName.addCell('Rules!F10');
             const cut = view.splice(-3);
@@ -1343,6 +1347,7 @@ with TemporaryDirectory() as directory:
     assert [cell.value for cell in heights['A']] == [11,'first','second','replacement',44]
     assert list(windows.defined_names["thing2"].destinations) == [("Rules", "$A$1")]
     assert sorted(windows.defined_names["Selection"].destinations) == [("Rules", "$A$7"), ("Rules", "$D$4")]
+    assert sorted(windows.defined_names["Shifted"].destinations) == [("Rules","$B$2"),("Rules","$C$5")]
     assert "Plain" not in windows.defined_names
     assert "PI" not in windows.defined_names and "thing1" not in windows.defined_names
     rules = {str(r.sqref): r for r in windows["Rules"].data_validations.dataValidation}

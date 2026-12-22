@@ -582,7 +582,9 @@ const replacedNamedRow: (ExcelTS.MatrixAddress | undefined)[] | undefined = matr
   1,
   matrixRow,
 )[0];
-void replacedNamedRow;
+const shiftedRows = matrixSheet?.splice(2, 0, []);
+const shiftedEntry: ExcelTS.MatrixAddress | undefined = shiftedRows?.[0]?.[1];
+void [replacedNamedRow, shiftedEntry];
 const removedNamedRows: ((ExcelTS.MatrixAddress | undefined)[] | undefined)[] | undefined =
   matrixSheet?.splice(-3);
 const removedPoints: (ExcelTS.MatrixAddress | undefined)[] | undefined = matrixRow?.splice(1, 10);

@@ -356,8 +356,16 @@ export class NameRegistry {
     name: string,
     sheet: Worksheet,
     changes: readonly { row: number; runs: { left: number; right: number }[] }[],
+    shift?: { start: number; remove: number; insert: number },
   ): void {
     const attributes = this.#definitions.get(name)?.attributes;
+    if (shift) {
+      if (this.resolveSheet(sheet.name) !== sheet) throw new RangeError('Detached matrix sheet');
+      const { start, remove, insert } = shift;
+      checkSplice('row', start, remove, insert);
+      const move = this.prepareSplice(sheet, 'row', start, remove, insert, name);
+      move();
+    }
     for (const { row, runs } of changes) {
       this.removeEx(
         {
