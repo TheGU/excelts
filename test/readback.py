@@ -252,7 +252,20 @@ with TemporaryDirectory() as directory:
               validated.getCell(i + 1, 1).dataValidation = rule;
             });
             import { addExampleNotes } from './test/note-examples.mjs';
-            addExampleNotes(windows.addWorksheet('Notes'));
+            const notes = windows.addWorksheet('Notes');
+            addExampleNotes(notes);
+            const sharedNote = {
+              texts:[{text:'Before',font:{color:{argb:'FF112233'}}}],
+              margins:{insetmode:'custom',inset:[0.1,0.2,0.3,0.4]},
+              protection:{locked:'True',lockText:'True'}
+            };
+            notes.getCell('A2').note=sharedNote;
+            notes.getCell('B2').note=sharedNote;
+            notes.getCell('A2').note.texts[0].text='After';
+            notes.getCell('B2').note.texts.push({text:' edits'});
+            sharedNote.texts[0].font.color.argb='FF118855';
+            sharedNote.margins.inset[1]=0.8;
+            sharedNote.protection.locked='False';
             import { exampleTable, changeColumn, totalsTable } from './test/table-examples.mjs';
             windows.addWorksheet('Table totals').addTable(totalsTable());
             const tabular = windows.addWorksheet('Table examples');
@@ -642,6 +655,7 @@ with TemporaryDirectory() as directory:
     assert notes["A1"].comment.text == "Hello, ExcelJS!"
     assert notes["B1"].value is None
     assert notes["B1"].comment.text == "This is a colorful text with in-cell format"
+    assert notes["A2"].comment.text == notes["B2"].comment.text == "After edits"
     note_id = windows.sheetnames.index("Notes") + 1
     with ZipFile(str(csv_out) + ".windows.xlsx") as archive:
         comments = ET.fromstring(archive.read(f"xl/comments{note_id}.xml"))
@@ -649,6 +663,12 @@ with TemporaryDirectory() as directory:
         assert len(rich.findall(".//{*}r")) == 8
         assert rich.find(".//{*}color[@rgb='FFFF6600']") is not None
         drawing = ET.fromstring(archive.read(f"xl/drawings/vmlDrawing{note_id}.vml"))
+        for address in ["A2", "B2"]:
+            edited_note = comments.find(f".//{{*}}comment[@ref='{address}']")
+            assert edited_note.find(".//{*}color[@rgb='FF118855']") is not None
+        for shared in drawing.findall("{*}shape")[-2:]:
+            assert shared.find("{*}textbox").get("inset") == "1mm,8mm,3mm,4mm"
+            assert shared.find("{*}ClientData").findtext("{*}Locked") == "False"
         shape = drawing.findall("{*}shape")[1]
         assert shape.find("{*}textbox").get("inset") == "2.5mm,2.5mm,3.5mm,3.5mm"
         data = shape.find("{*}ClientData")

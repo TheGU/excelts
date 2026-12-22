@@ -1,12 +1,11 @@
 import {
-  FieldEditor,
   StyleEditor,
   type StyleValidation,
   type EditableFont,
   type EditableStyle,
 } from './field-editor.js';
 import { cellModel, decodeCell, type CellModel } from './cell-model.js';
-import { copyNote, withCommentField, type Comment, type CellNote } from './note.js';
+import { copyNote, type NoteInput, type CellNote } from './note.js';
 import { inheritedStyle, type Axis } from './axis.js';
 import { translateFormula } from './translate.js';
 import type { DataValidation } from './validation.js';
@@ -44,34 +43,32 @@ export class Cell {
   #dependents = 0;
   #references = 0;
 
-  #note: CellNote | FieldEditor<Comment> | undefined;
+  #note: CellNote | undefined;
   #author = 'Author';
   /** @internal */
-  get noteSnapshot(): CellNote | undefined {
-    return this.#note instanceof FieldEditor ? this.#note.snapshot : this.#note;
+  get noteSnapshot(): NoteInput | undefined {
+    return typeof this.#note === 'object' ? copyNote(this.#note) : this.#note;
   }
   get note(): CellNote | undefined {
-    if (typeof this.#note !== 'object') return this.#note;
-    if (!(this.#note instanceof FieldEditor)) {
-      this.#note = new FieldEditor<Comment>(
-        this.#note,
-        ['texts', 'margins', 'protection', 'editAs'],
-        withCommentField,
-      );
-    }
-    return this.#note.view;
+    return this.#note;
   }
-  set note(value: CellNote | null | undefined) {
-    this.#note = value == null ? undefined : copyNote(value);
-    if (value == null) this.#author = 'Author';
+  set note(value: NoteInput | null | undefined) {
+    if (value == null) {
+      this.#note = undefined;
+      this.#author = 'Author';
+      return;
+    }
+    // As with direct style assignments, the caller owns the live input.
+    copyNote(value);
+    this.#note = value as CellNote;
   }
   /** @internal */
   get noteAuthor(): string {
     return this.#author;
   }
   /** @internal */
-  attachNote(note: CellNote, author: string): void {
-    this.note = note;
+  attachNote(note: NoteInput, author: string): void {
+    this.#note = structuredClone(copyNote(note)) as CellNote;
     this.#author = author;
   }
 
@@ -188,8 +185,11 @@ export class Cell {
   relocated(row: number, col: number, styles: StyleValidation): Cell {
     const cell = new Cell(this.worksheet, row, col);
     if (this.master === this) cell.value = this.value;
-    const note = this.noteSnapshot;
-    if (note !== undefined) cell.attachNote(note, this.#author);
+    if (this.#note !== undefined) {
+      void this.noteSnapshot;
+      cell.#note = this.#note;
+      cell.#author = this.#author;
+    }
     styles.check(this.#style);
     cell.#style = this.#style;
     return cell;

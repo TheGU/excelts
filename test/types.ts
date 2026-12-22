@@ -348,6 +348,13 @@ const comment: import('excelts').Comment = {
   protection: { locked: 'True', lockText: 'False' },
 };
 sheet.getCell('A1').note = comment;
+comment.texts!.push({ text: ' appended' });
+comment.margins!.inset![1] = 0.4;
+const readonlyNote = {
+  texts: [{ text: 'Static' }],
+  margins: { inset: [0.1, 0.2, 0.3, 0.4] },
+} as const;
+sheet.getCell('C1').note = readonlyNote;
 sheet.getCell('B1').note = 'Plain note';
 const pixel: import('excelts').Image = { extension: 'png', buffer: new Uint8Array([1, 2]) };
 const pictureId = book.addImage(pixel);

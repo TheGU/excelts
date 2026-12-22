@@ -31,7 +31,7 @@ export interface ExportContext {
 }
 
 function cellXml(
-  { address, value, styleSnapshot: style, noteSnapshot: note }: Cell,
+  { address, value, styleSnapshot: style, note }: Cell,
   context: ExportContext,
   groups: ReturnType<typeof formulaGroups>,
 ): string {

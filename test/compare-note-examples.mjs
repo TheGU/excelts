@@ -43,7 +43,7 @@ for (const writer of libraries) {
         const original = exampleNote();
         cell.note = original;
         const handle = cell.note;
-        assert.equal(handle === original, writer === ExcelJS);
+        assert.equal(handle, original);
         handle.protection = { locked: 'False', lockText: 'False' };
         handle.editAs = mode;
         assert.equal(handle, cell.note);

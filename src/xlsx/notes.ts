@@ -14,12 +14,8 @@ const office = 'urn:schemas-microsoft-com:office:office';
 const excel = 'urn:schemas-microsoft-com:office:excel';
 
 export type NoteCell = Pick<Cell, 'col' | 'row' | 'address' | 'noteSnapshot' | 'noteAuthor'>;
-function noteShape(cell: NoteCell, id: number): string {
-  const {
-    margins,
-    protection,
-    editAs = 'absolute',
-  } = typeof cell.noteSnapshot === 'object' ? cell.noteSnapshot : {};
+function noteShape(cell: NoteCell, id: number, note: NoteCell['noteSnapshot']): string {
+  const { margins, protection, editAs = 'absolute' } = typeof note === 'object' ? note : {};
   const inset = (margins?.inset ?? [0.13, 0.13, 0.25, 0.25])
     .map((n) => Number((n * 10).toFixed(8)) + 'mm')
     .join(',');
@@ -57,7 +53,7 @@ export function noteParts(
     notes.push(
       `<comment ref="${cell.address}" authorId="${authors.get(author)}"><text>${runs.map(runXml).join('')}</text></comment>`,
     );
-    shapes.push(noteShape(cell, 1025 + shapes.length));
+    shapes.push(noteShape(cell, 1025 + shapes.length, note));
   }
   if (!notes.length) return undefined;
   const names = Array.from(authors.keys(), (name) => `<author>${escapeText(name)}</author>`).join(

@@ -48,7 +48,7 @@ async function disabledData(Writer) {
   return { data: book.stream.read(), dateStyleId };
 }
 
-async function read(lib, data, mode) {
+async function read(lib, data, mode, writer) {
   const reader = new lib.stream.xlsx.WorkbookReader(Readable.from([data]), {
     styles: mode,
     sharedStrings: 'cache',
@@ -65,7 +65,12 @@ async function read(lib, data, mode) {
       });
     }
   }
-  assert.equal(initial === reader.styles, mode === 'ignore');
+  const name = (lib) => (lib === ExcelJS ? 'ExcelJS' : 'ExcelTS');
+  assert.equal(
+    initial === reader.styles,
+    mode === 'ignore',
+    `${name(writer)} to ${name(lib)} with styles=${mode}, ${data.length} bytes and ${rows.length} rows`,
+  );
   assert.equal(reader.styles.getStyleModel(9999), null);
   const lookup = reader.styles.getStyleModel(1);
   const dxf =
@@ -79,7 +84,7 @@ async function verify(Writer, Readers) {
   assert.equal(enabled.formattedId, 1);
   assert.equal(enabled.dxfId, 0);
   for (const Reader of Readers) {
-    const cached = await read(Reader, enabled.data, 'cache');
+    const cached = await read(Reader, enabled.data, 'cache', Writer);
     assert.equal(cached.rows.length, 1);
     const transferred = cached.rows.find((row) => row.name === 'Transfer');
     assert.equal(transferred.values[1], 1.25);
@@ -92,12 +97,12 @@ async function verify(Writer, Readers) {
     assert.equal(cached.dxf.font.bold, true);
     assert.equal(cached.dxf.numFmt.id, 164);
     assert.equal(cached.dxf.numFmt.formatCode, '0.00000');
-    const ignored = await read(Reader, enabled.data, 'ignore');
+    const ignored = await read(Reader, enabled.data, 'ignore', Writer);
     assert.equal(ignored.rows.length, 1);
     assert.equal(typeof ignored.rows.find((row) => row.name === 'Transfer').values[2], 'number');
     assert.equal(ignored.lookup, null);
 
-    const disabledRead = await read(Reader, disabled.data, 'cache');
+    const disabledRead = await read(Reader, disabled.data, 'cache', Writer);
     assert.equal(disabledRead.rows[0].values[1].toISOString(), date.toISOString());
     assert.equal(disabledRead.lookup.numFmt, 'mm-dd-yy');
   }

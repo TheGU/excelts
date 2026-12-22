@@ -18,17 +18,21 @@ test('plain and rich notes preserve blank cells and positioning across multiple 
   const data = rich();
   s.getCell('B2').note = ' blank & _x0041_ ';
   s.getCell('C4').note = data;
+  assert.equal(s.getCell('C4').note, data);
   data.texts[0].font.bold = false;
   s.getCell('C4').value = 12;
   assert.equal(s.dimensions.range, 'B2:C4');
-  assert.equal(s.getCell('C4').note.texts[0].font.bold, true);
-  assert.ok(Object.isFrozen(s.getCell('C4').note.margins.inset));
+  assert.equal(s.getCell('C4').note.texts[0].font.bold, false);
+  s.getCell('C4').note.margins.inset[1] = 0.8;
   w.addWorksheet().getCell('A1').note = 'other';
   const copy = await new Workbook().xlsx.load(await w.xlsx.writeBuffer());
   assert.equal(copy.getWorksheet().getCell('B2').note, ' blank & _x0041_ ');
   assert.equal(copy.getWorksheet().getCell('B2').value, null);
   assert.equal(copy.getWorksheet().getCell('C4').value, 12);
-  assert.deepEqual(copy.getWorksheet().getCell('C4').note, rich());
+  // Both writers omit an explicit false bold flag.
+  const expected = structuredClone(data);
+  delete expected.texts[0].font.bold;
+  assert.deepEqual(copy.getWorksheet().getCell('C4').note, expected);
   assert.equal(copy.getWorksheet(2).getCell('A1').note, 'other');
 });
 test('notes follow sparse moves and removing the last one removes both parts and relationships', async () => {
@@ -88,8 +92,7 @@ test('rich note fields stay editable while replacing or clearing a note detaches
   const runs = view.texts;
   const settings = rich();
   view.margins = settings.margins;
-  settings.margins.inset[0] = 42;
-  assert.equal(view.margins.inset[0], 0.1);
+  assert.equal(view.margins, settings.margins);
   const margins = view.margins;
   view.protection = settings.protection;
   view.editAs = 'oneCells';
@@ -116,8 +119,9 @@ test('rich note fields stay editable while replacing or clearing a note detaches
   assert.equal(cell.note, undefined);
 });
 
-test('invalid edits to an existing note leave its contents and nested references intact', () => {
-  const cell = new Workbook().addWorksheet().getCell('A1');
+test('invalid live edits reject capture and can be repaired without replacing the note', async () => {
+  const book = new Workbook();
+  const cell = book.addWorksheet().getCell('A1');
   cell.note = rich();
   const view = cell.note;
   const original = { ...view };
@@ -130,9 +134,10 @@ test('invalid edits to an existing note leave its contents and nested references
     ['protection', { locked: true }],
     ['editAs', 'invalid'],
   ]) {
-    assert.throws(() => {
-      view[key] = value;
-    }, RangeError);
+    view[key] = value;
+    assert.throws(() => cell.model, RangeError);
+    await assert.rejects(book.xlsx.writeBuffer(), RangeError);
+    view[key] = original[key];
     assert.deepEqual(cell.note, rich());
     for (const field of Object.keys(original)) assert.equal(view[field], original[field]);
   }
@@ -146,8 +151,100 @@ test('streaming commit captures note fields before the cell is released', async 
   view.editAs = 'twoCells';
   row.commit();
   view.editAs = 'absolute';
-  view.texts = [{ text: 'Too late' }];
+  view.texts[0].text = 'Too late';
+  view.texts[0].font.bold = false;
+  view.margins.inset[1] = 0.9;
+  view.protection.locked = 'True';
   await writer.commit();
   const copy = await new Workbook().xlsx.load(writer.stream.read());
   assert.deepEqual(copy.getWorksheet().getCell('A1').note, { ...rich(), editAs: 'twoCells' });
+});
+
+test('shared rich notes retain live edits through splices and detach on model restore and import', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  const note = rich();
+  for (const addr of ['A1', 'B1']) {
+    sheet.getCell(addr).value = addr;
+    sheet.getCell(addr).note = note;
+  }
+  const originalModel = sheet.getCell('A1').model;
+  sheet.spliceRows(1, 0, ['header']);
+  sheet.spliceColumns(1, 0, ['id']);
+  const first = sheet.getCell('B2');
+  const second = sheet.getCell('C2');
+  assert.equal(first.note, note);
+  assert.equal(second.note, note);
+  first.note.texts[0].font.color.argb = 'FF001199';
+  first.note.texts.push({ text: '!' });
+  assert.equal(second.note.texts[2].text, '!');
+  assert.deepEqual(originalModel.comment.note, rich());
+  const restored = sheet.getCell('A1');
+  restored.model = originalModel;
+  restored.note.texts[0].text = 'Independent';
+  assert.deepEqual(originalModel.comment.note, rich());
+  const loaded = (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
+  assert.deepEqual(loaded.getCell('B2').note, note);
+  loaded.getCell('C2').note.texts[0].font.color.argb = 'FFFF3300';
+  assert.deepEqual(loaded.getCell('B2').note, note);
+  assert.equal(loaded.getCell('C2').model.comment.note.texts[0].font.color.argb, 'FFFF3300');
+});
+
+test('invalid nested edits cannot move a note or write a partial workbook', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  const cell = sheet.getCell('B1');
+  cell.value = 7;
+  const note = rich();
+  cell.note = note;
+  note.margins.inset[2] = -1;
+  assert.throws(() => sheet.spliceColumns(1, 0, [1]), RangeError);
+  assert.equal(sheet.getCell('B1'), cell);
+  assert.equal(cell.value, 7);
+  assert.throws(() => book.model, RangeError);
+  await assert.rejects(book.xlsx.writeBuffer(), RangeError);
+  note.margins.inset[2] = 0.3;
+  note.protection.locked = true;
+  await assert.rejects(book.xlsx.writeBuffer(), RangeError);
+  note.protection.locked = 'False';
+  note.texts[0].text = 'x'.repeat(32767);
+  await assert.rejects(book.xlsx.writeBuffer(), RangeError);
+  note.texts[0].text = 'Fixed';
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.deepEqual(copy.getWorksheet().getCell('B1').note, note);
+});
+
+test('note and drawing output capture margin and protection fields once per export', async () => {
+  for (const streaming of [false, true]) {
+    const book = streaming ? new stream.xlsx.WorkbookWriter() : new Workbook();
+    const row = book.addWorksheet().addRow([1]);
+    const note = rich();
+    let reads = 0;
+    Object.defineProperty(note.protection, 'locked', {
+      enumerable: true,
+      get() {
+        reads++;
+        return 'False';
+      },
+    });
+    row.getCell(1).note = note;
+    reads = 0;
+    if (streaming) row.commit();
+    const bytes = streaming
+      ? (await book.commit(), book.stream.read())
+      : await book.xlsx.writeBuffer();
+    assert.equal(reads, 1);
+    const copy = await new Workbook().xlsx.load(bytes);
+    assert.equal(copy.getWorksheet().getCell('A1').note.protection.locked, 'False');
+  }
+});
+
+test('streaming commit aborts on an invalid live note without publishing the row', async () => {
+  const writer = new stream.xlsx.WorkbookWriter();
+  const row = writer.addWorksheet().addRow([1]);
+  row.getCell(1).note = rich();
+  row.getCell(1).note.margins.inset[0] = NaN;
+  assert.throws(() => row.commit(), /Invalid note margins/);
+  await assert.rejects(writer.commit(), /Invalid note margins/);
+  assert.equal(writer.stream.read().length, 0);
 });

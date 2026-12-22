@@ -67,3 +67,10 @@ const noteMargins = note.margins;
 const noteProtection = note.protection;
 const noteEditAs = note.editAs;
 void [noteTexts, noteMargins, noteProtection, noteEditAs];
+
+note.texts.push({ text: '!', font: { bold: true, color: { argb: 'FF112233' } } });
+const run = note.texts[1]!;
+run.text = 'Edited';
+if (run.font?.color) run.font.color.argb = 'FF118855';
+if (note.margins.inset) note.margins.inset[0] = 0.5;
+note.protection.locked = 'True';

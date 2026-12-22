@@ -3,6 +3,12 @@ import { Range } from './range.js';
 import { ErrorValue, ValueType } from './enums.js';
 import { copyStyle, type Font } from './style.js';
 
+export type Editable<T> = T extends Date
+  ? Date
+  : T extends object
+    ? { -readonly [K in keyof T]: Editable<T[K]> }
+    : T;
+
 export interface CellErrorValue {
   readonly error: `${ErrorValue}`;
 }

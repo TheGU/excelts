@@ -87,8 +87,9 @@ class SheetRows implements StagedRows {
       if (through && row.number > through.number) break;
       for (const cell of row.allocatedCells()) {
         if (cell.used) this.#extent.expand(row.number, cell.col, row.number, cell.col);
-        if (cell.noteSnapshot !== undefined) {
-          const { row, col, address, noteSnapshot, noteAuthor } = cell;
+        const noteSnapshot = cell.noteSnapshot;
+        if (noteSnapshot !== undefined) {
+          const { row, col, address, noteAuthor } = cell;
           this.notes.push({ row, col, address, noteSnapshot, noteAuthor });
         }
         if (cell.master !== cell) continue;

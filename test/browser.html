@@ -396,7 +396,9 @@
     if (styleFollower.style.font !== undefined) throw new Error('Detached styles');
     const noted = editable.getCell('B1');
     noted.note = { texts: [{ text: 'Original' }] };
-    noted.note.texts = [{ text: 'Reviewed', font: { italic: true } }];
+    noted.note.texts[0].text = 'Reviewed';
+    noted.note.texts[0].font = { italic: true };
+    noted.note.texts.push({ text: ' today' });
     noted.note.protection = { locked: 'False', lockText: 'False' };
     noted.note.editAs = 'twoCells';
     editable.getRow(7).style.font = { vertAlign: 'superscript' };
@@ -469,6 +471,8 @@
     const noteCopy = cellsCopy.getWorksheet().getCell('B1').note;
     if (
       noteCopy.texts[0].text !== 'Reviewed' ||
+      noteCopy.texts[0].font.italic !== true ||
+      noteCopy.texts[1].text !== ' today' ||
       noteCopy.editAs !== 'twoCells' ||
       noteCopy.protection.locked !== 'False'
     )

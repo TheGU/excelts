@@ -1,21 +1,17 @@
 import { parseAddress } from './address.js';
 import type { Cell } from './cell.js';
 import { ValueType } from './enums.js';
-import { copyNote, type Comment, type CellNote } from './note.js';
+import { copyNote, type Comment, type CellNote, type NoteInput } from './note.js';
 import { copyStyle, defaultStyle, type CellStyle } from './style.js';
 import {
   checkText,
   snapshotValue,
   valueType,
+  type Editable,
   type StoredCellValue,
   type FormulaResult,
 } from './value.js';
 
-type Editable<T> = T extends Date
-  ? Date
-  : T extends object
-    ? { -readonly [K in keyof T]: Editable<T[K]> }
-    : T;
 export interface CellModel {
   address: string;
   style: Editable<CellStyle>;
@@ -32,7 +28,7 @@ export interface CellModel {
   shareType?: 'shared' | 'array';
   ref?: string;
   date1904?: boolean;
-  comment?: { type: 'note'; note: Editable<Comment>; author?: string };
+  comment?: { type: 'note'; note: Comment; author?: string };
 }
 
 export interface RowModel {
@@ -54,7 +50,7 @@ export function styleModel(style: CellStyle): Editable<CellStyle> {
 }
 
 const defaultInset = [0.13, 0.13, 0.25, 0.25];
-function commentModel(note: CellNote, author: string): NonNullable<CellModel['comment']> {
+function commentModel(note: NoteInput, author: string): NonNullable<CellModel['comment']> {
   const content = typeof note === 'string' ? { texts: [{ text: note }] } : note;
   return {
     type: 'note',
@@ -64,7 +60,7 @@ function commentModel(note: CellNote, author: string): NonNullable<CellModel['co
       margins: { insetmode: 'auto', inset: defaultInset, ...content.margins },
       protection: { locked: 'True', lockText: 'True', ...content.protection },
       editAs: content.editAs ?? 'absolute',
-    }) as Editable<Comment>,
+    }) as Comment,
   };
 }
 
@@ -159,7 +155,7 @@ function decodeNote(comment: NonNullable<CellModel['comment']>): CellNote {
     protection?.lockText !== 'False'
   )
     return texts[0]!.text;
-  return note;
+  return structuredClone(note) as Comment;
 }
 
 export function decodeCell(model: CellModel) {
