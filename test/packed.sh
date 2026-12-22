@@ -280,10 +280,15 @@ earlierMatrix.addCell('Keyed!A2');
 assert.deepEqual(rowsBook.definedNames.model,[]);
 assert.deepEqual(Object.keys(rowsBook.definedNames.matrixMap),['Selected']);
 const activeName=rowsBook.definedNames.getMatrix('Selected');
-activeName.addCell('Keyed!C1');
+activeName.addCell('Keyed!D1');
+activeName.removeCellEx('Keyed!D1');
+assert.equal(activeName.sheets.Keyed[1].length,5);
 activeName.addCell('Keyed!A1');
 assert.deepEqual(activeName.map(cell=>{
-  if(cell.address==='A1') activeName.addCell('Keyed!B1');
+  if(cell.address==='A1'){
+    activeName.addCell('Keyed!B1');
+    activeName.addCell('Keyed!C1');
+  }
   return cell.address;
 }),['A1','B1','C1']);
 activeName.addCell('Keyed!A2');

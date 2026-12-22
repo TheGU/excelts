@@ -28,7 +28,9 @@ if (grid) {
   const rows: string[] = Object.keys(grid);
   delete grid[3];
   grid.length = 5;
-  void rows;
+  const height: number = grid.length;
+  const addresses: string[] = selection.map((cell) => cell.address);
+  void [rows, height, addresses];
 }
 
 // Literal list of valid values.

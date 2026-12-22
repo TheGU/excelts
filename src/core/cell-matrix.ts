@@ -1,6 +1,7 @@
 import { checkColumn, checkRow, columnLabel, MAX_COLUMNS, MAX_ROWS } from './address.js';
 import { MatrixTemplate, templates } from './matrix-template.js';
 import { matrixView, registryView } from './matrix-view.js';
+import type { MatrixShape } from './matrix-shape.js';
 import type { NameRegistry, NamedAddress } from './defined-names.js';
 import type { Range, Location } from './range.js';
 import type { Worksheet } from './worksheet.js';
@@ -48,18 +49,24 @@ function checkAddress(sheet: Worksheet, row: number, col: number, value: MatrixA
 }
 
 // Object key order puts numeric sheet names before ordinary names.
-export function orderedSheets(members: ReadonlySet<Worksheet> | undefined): Worksheet[] {
+export function orderedSheets(
+  members: ReadonlyMap<Worksheet, MatrixShape> | undefined,
+): Worksheet[] {
   return Object.values(
-    Object.fromEntries(Array.from(members ?? [], (sheet) => [sheet.name, sheet])),
+    Object.fromEntries(Array.from(members?.keys() ?? [], (sheet) => [sheet.name, sheet])),
   );
 }
 
 // Like nested Array.forEach, fix the sheet height at entry and the width
 // of each row when reached. After an edit resume beyond the last coordinate.
 // Traverse bands of rectangles so gaps never require cell or row allocation.
-function visitRanges(current: () => readonly Range[], visit: (row: number, col: number) => void) {
+function visitRanges(
+  shape: MatrixShape,
+  current: () => readonly Range[],
+  visit: (row: number, col: number) => void,
+) {
   let ranges = current();
-  const lastRow = ranges.reduce((last, r) => Math.max(last, r.bottom), 0);
+  const lastRow = shape.length - 1;
   let row = 1,
     after = 0,
     lastCol = 0;
@@ -74,7 +81,7 @@ function visitRanges(current: () => readonly Range[], visit: (row: number, col: 
       if (!active.length) continue;
       if (row < start) after = 0;
       for (row = start; row < end; row++, after = 0) {
-        if (!after) lastCol = active.at(-1)!.right;
+        if (!after) lastCol = (shape.width(row) ?? 0) - 1;
         for (const area of active) {
           const right = Math.min(area.right, lastCol);
           for (let col = Math.max(after + 1, area.left); col <= right; col++) {
@@ -101,7 +108,7 @@ export class CellMatrix {
     private readonly name: string,
     private readonly resolve: (input: Input) => Entry,
     private readonly entries: () => readonly Entry[],
-    private readonly members: () => ReadonlySet<Worksheet> | undefined,
+    private readonly members: () => ReadonlyMap<Worksheet, MatrixShape> | undefined,
     private readonly register: (sheet: Worksheet) => void,
   ) {}
 
@@ -134,7 +141,7 @@ export class CellMatrix {
     ));
   }
   #member(name: string) {
-    for (const sheet of this.members() ?? []) if (sheet.name === name) return sheet;
+    for (const sheet of this.members()?.keys() ?? []) if (sheet.name === name) return sheet;
     return undefined;
   }
   /** @internal */
@@ -198,7 +205,10 @@ export class CellMatrix {
     const groups = new Map<Worksheet, Range[]>();
     const empty: readonly Range[] = [];
     for (const sheet of sheets) {
+      const shape = this.members()?.get(sheet);
+      if (!shape) continue;
       visitRanges(
+        shape,
         () => {
           const entries = this.entries();
           if (entries !== snapshot) {
@@ -230,16 +240,6 @@ export class CellMatrix {
   }
   readonly #grids = new WeakMap<Worksheet, { grid: MatrixSheet; rows: Map<number, MatrixRow> }>();
 
-  #extent(sheet: Worksheet, row?: number): number {
-    let length = 0;
-    for (const entry of this.entries()) {
-      if (entry.sheet !== sheet) continue;
-      const { top, bottom, right } = entry.range;
-      if (row === undefined) length = Math.max(length, bottom + 1);
-      else if (top <= row && row <= bottom) length = Math.max(length, right + 1);
-    }
-    return length;
-  }
   #columns(sheet: Worksheet, row: number): number[] {
     const columns: number[] = [];
     for (const entry of this.entries()) {
@@ -261,8 +261,9 @@ export class CellMatrix {
     this.owner.addEx(point, this.name);
   }
   #rowView(sheet: Worksheet, row: number): MatrixRow {
+    const extent = () => this.members()?.get(sheet)?.width(row) ?? 0;
     const view = matrixView<MatrixAddress>(
-      () => this.#extent(sheet, row),
+      extent,
       (col) =>
         this.entries().some((e) => e.sheet === sheet && e.range.contains(row, col))
           ? this.#address(sheet, row, col)
@@ -272,7 +273,7 @@ export class CellMatrix {
         resize: (length) => {
           if (!Number.isInteger(length) || length < 0 || length > MAX_COLUMNS + 1)
             throw new RangeError('Invalid matrix row length');
-          if (length <= MAX_COLUMNS && length < this.#extent(sheet, row))
+          if (length <= MAX_COLUMNS && length < extent())
             this.owner.removeEx(
               {
                 worksheet: sheet,
@@ -284,25 +285,13 @@ export class CellMatrix {
               },
               this.name,
             );
+          this.members()?.get(sheet)?.setRow(row, length);
         },
         write: (col, value) => this.#edit(sheet, row, col, value),
       },
     );
     parents.set(view, { matrix: this, sheet, row });
     return view;
-  }
-  // Different column intervals may occupy the same row. Merge their row
-  // spans as we enumerate, without walking or retaining the cells inside.
-  *#rows(sheet: Worksheet, retained: Map<number, MatrixRow>) {
-    const spans: { top: number; bottom: number }[] = [];
-    for (const entry of this.entries()) if (entry.sheet === sheet) spans.push(entry.range);
-    for (const row of retained.keys()) spans.push({ top: row, bottom: row });
-    spans.sort((a, b) => a.top - b.top);
-    let next = 1;
-    for (const { top, bottom } of spans) {
-      next = Math.max(next, top);
-      while (next <= bottom) yield next++;
-    }
   }
   #clearRows(sheet: Worksheet, top: number, bottom: number) {
     this.owner.removeEx(
@@ -319,6 +308,7 @@ export class CellMatrix {
     checkRow(row);
     if (value === undefined) {
       this.#clearRows(sheet, row, row);
+      this.members()?.get(sheet)?.setRow(row, undefined);
       rows.delete(row);
       return;
     }
@@ -362,16 +352,21 @@ export class CellMatrix {
     if (existing) return existing.grid;
     // An indexed walk of a whole column must not retain a million row arrays.
     const rows = new Map<number, MatrixRow>();
+    const shape = () => this.members()?.get(sheet);
     const grid = matrixView<MatrixRow>(
-      () => this.#extent(sheet),
-      (row) => rows.get(row) ?? (this.#extent(sheet, row) ? this.#rowView(sheet, row) : undefined),
+      () => shape()?.length ?? 0,
+      (row) =>
+        shape()?.width(row) === undefined
+          ? undefined
+          : (rows.get(row) ?? this.#rowView(sheet, row)),
       {
-        indices: () => this.#rows(sheet, rows),
+        indices: () => shape()?.rows() ?? [],
         resize: (length) => {
           if (!Number.isInteger(length) || length < 0 || length > MAX_ROWS + 1)
             throw new RangeError('Invalid matrix sheet length');
-          if (length <= MAX_ROWS && length < this.#extent(sheet))
+          if (length <= MAX_ROWS && length < (shape()?.length ?? 0))
             this.#clearRows(sheet, Math.max(1, length), MAX_ROWS);
+          shape()?.resize(length);
           for (const row of rows.keys()) if (row >= length) rows.delete(row);
         },
         write: (row, value) => this.#replaceRow(sheet, rows, row, value),
@@ -395,6 +390,7 @@ export class CellMatrix {
     if (!found && !create) return undefined;
     if (!parent) return found ?? (grid[row] = []);
     // Retain rows explicitly requested through the helper, including empty ones.
+    if (!found) this.members()?.get(sheet)?.setRow(row, 0);
     this.#grids.get(sheet)!.rows.set(row, found ?? this.#rowView(sheet, row));
     return grid[row];
   }

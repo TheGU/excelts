@@ -17,23 +17,16 @@ export function matrixView<T>(
   lookup: (index: number) => T | undefined,
   edits: Edits<T>,
 ): (T | undefined)[] {
-  // Deleting a point leaves a hole and preserves the observed array length.
-  let length = 0;
-  function size(array: (T | undefined)[]) {
-    length = Math.max(length, array.length, extent());
-    return length;
-  }
+  // Length belongs to the grid so newly obtained views see the same holes.
   function read(key: string | symbol) {
     const n = index(key);
     if (!n || n > MAX_ROWS) return undefined;
-    const value = lookup(n);
-    if (value !== undefined) length = Math.max(length, n + 1);
-    return value;
+    return lookup(n);
   }
   const handler: ProxyHandler<(T | undefined)[]> = {
     get(array, key, receiver) {
       if (key === 'length' && Reflect.getOwnPropertyDescriptor(array, key)?.writable) {
-        return size(array);
+        return extent();
       }
       return Reflect.has(array, key) ? Reflect.get(array, key, receiver) : read(key);
     },
@@ -49,7 +42,7 @@ export function matrixView<T>(
   };
   handler.getOwnPropertyDescriptor = (array, key) => {
     if (key === 'length')
-      return { ...Reflect.getOwnPropertyDescriptor(array, key), value: size(array) };
+      return { ...Reflect.getOwnPropertyDescriptor(array, key), value: extent() };
     const value = read(key);
     return value === undefined
       ? Reflect.getOwnPropertyDescriptor(array, key)
@@ -61,19 +54,17 @@ export function matrixView<T>(
   handler.set = (array, key, value) => {
     if (key === 'length') {
       edits.resize(value);
-      length = value;
       return true;
     }
     const n = index(key);
     if (n === undefined) return Reflect.set(array, key, value);
     edits.write(n, value);
-    length = Math.max(length, n + 1);
+    if (n >= extent()) edits.resize(n + 1);
     return true;
   };
   handler.deleteProperty = (array, key) => {
     const n = index(key);
     if (n === undefined) return Reflect.deleteProperty(array, key);
-    read(key);
     edits.write(n, undefined);
     return true;
   };

@@ -529,10 +529,15 @@
     if (rowBook.definedNames.model.length || !rowBook.definedNames.matrixMap.Selected)
       throw new Error('Named matrix replacement');
     const activeName = rowBook.definedNames.getMatrix('Selected');
-    activeName.addCell('Keyed!C1');
+    activeName.addCell('Keyed!D1');
+    activeName.removeCellEx('Keyed!D1');
+    if (activeName.sheets.Keyed[1].length !== 5) throw new Error('Named row extent');
     activeName.addCell('Keyed!A1');
     const walked = activeName.map((cell) => {
-      if (cell.address === 'A1') activeName.addCell('Keyed!B1');
+      if (cell.address === 'A1') {
+        activeName.addCell('Keyed!B1');
+        activeName.addCell('Keyed!C1');
+      }
       return cell.address;
     });
     if (walked.join(',') !== 'A1,B1,C1') throw new Error('Named address traversal');

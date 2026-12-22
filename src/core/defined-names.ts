@@ -1,4 +1,5 @@
 import { checkName } from './defined-name.js';
+import { MatrixShape } from './matrix-shape.js';
 import { registryView } from './matrix-view.js';
 import { templates } from './matrix-template.js';
 import { CellMatrix, orderedSheets } from './cell-matrix.js';
@@ -57,7 +58,7 @@ export class NameRegistry {
   #entries = new Map<string, Entry[]>();
   // A matrix and its sheet grids survive removal of the last point, but
   // empty grids do not create defined-name records in the exported model.
-  #members = new Map<string, Set<Worksheet>>();
+  #members = new Map<string, Map<Worksheet, MatrixShape>>();
   #registry: Readonly<Record<string, CellMatrix>> | undefined;
   get matrixMap(): Readonly<Record<string, CellMatrix>> {
     return (this.#registry ??= registryView(
@@ -69,10 +70,11 @@ export class NameRegistry {
   #register(name: string, sheet?: Worksheet) {
     let members = this.#members.get(name);
     if (!members) {
-      members = new Set();
+      members = new Map();
       this.#members.set(name, members);
     }
-    if (sheet) members.add(sheet);
+    if (sheet && !members.has(sheet)) members.set(sheet, new MatrixShape());
+    return members;
   }
   constructor(
     readonly sheets: ReadonlyMap<number, Worksheet>,
@@ -83,7 +85,7 @@ export class NameRegistry {
       checkName(name);
       if (!Array.isArray(ranges)) throw new TypeError('Expected a defined ranges array');
       // A repeated key keeps its first position but replaces the previous matrix.
-      this.#members.set(name, new Set());
+      this.#members.set(name, new Map());
       this.#entries.delete(name);
       for (const address of ranges) this.addEx(address, name);
     }
@@ -156,7 +158,7 @@ export class NameRegistry {
       entries.push({ sheet, range: next });
     }
     this.#entries.set(name, entries);
-    this.#register(name, sheet);
+    this.#register(name, sheet).get(sheet)!.include(range);
   }
   /** @internal Reject ambiguous overlapping definitions before editing. */
   importRange(address: string, name: string): void {
@@ -166,7 +168,7 @@ export class NameRegistry {
     if (entries.some((e) => e.sheet === item.sheet && e.range.intersects(item.range)))
       throw new RangeError('Overlapping name ranges');
     this.#entries.set(name, [...entries, item]);
-    this.#register(name, item.sheet);
+    this.#register(name, item.sheet).get(item.sheet)!.include(item.range);
   }
   removeEx(input: Input, name: string): void {
     const { sheet, range } = this.#resolve(input);
@@ -241,6 +243,9 @@ export class NameRegistry {
     for (const [name, matrix] of this.#matrices)
       if (only === undefined || only === name)
         templates.get(matrix)?.splice(sheet, axis, start, remove, insert);
+    for (const [name, members] of this.#members)
+      if (only === undefined || only === name)
+        members.get(sheet)?.splice(axis, start, remove, insert);
     this.#entries = next;
   }
   /** @internal */

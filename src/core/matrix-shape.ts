@@ -1,0 +1,105 @@
+import { MAX_COLUMNS, MAX_ROWS } from './address.js';
+import type { Range } from './range.js';
+
+type Band = { top: number; bottom: number; width: number };
+
+// A removed point leaves a hole. Its row still exists, and neither array
+// shrinks. Keep these lengths separately from the rectangles exported to XLSX.
+// Adjacent rows of equal length take one band, even across an entire sheet.
+export class MatrixShape {
+  length = 0;
+  #bands: Band[] = [];
+
+  width(row: number): number | undefined {
+    let start = 0,
+      end = this.#bands.length;
+    while (start < end) {
+      const mid = Math.floor((start + end) / 2);
+      const band = this.#bands[mid]!;
+      if (row < band.top) end = mid;
+      else if (row > band.bottom) start = mid + 1;
+      else return band.width;
+    }
+    return undefined;
+  }
+
+  *rows() {
+    for (const { top, bottom } of this.#bands) for (let row = top; row <= bottom; row++) yield row;
+  }
+
+  #append(top: number, bottom: number, width: number) {
+    if (top > bottom || top > MAX_ROWS) return;
+    bottom = Math.min(bottom, MAX_ROWS);
+    const last = this.#bands.at(-1);
+    if (last && last.bottom + 1 === top && last.width === width) last.bottom = bottom;
+    else this.#bands.push({ top, bottom, width });
+  }
+
+  // Replace an interval, preserving wider rows only for range additions.
+  #write(top: number, bottom: number, width?: number, grow = false) {
+    const bands = this.#bands;
+    if (top > (bands.at(-1)?.bottom ?? 0)) {
+      if (width !== undefined) this.#append(top, bottom, width);
+      return;
+    }
+    this.#bands = [];
+    let next = top;
+    const fill = (end: number) => {
+      if (width !== undefined) this.#append(next, end, width);
+      next = end + 1;
+    };
+    for (const band of bands) {
+      if (band.bottom < top || band.top > bottom) {
+        if (band.top > bottom && next <= bottom) fill(bottom);
+        this.#append(band.top, band.bottom, band.width);
+        continue;
+      }
+      this.#append(band.top, top - 1, band.width);
+      if (grow && width !== undefined && band.width > width) {
+        fill(Math.max(top, band.top) - 1);
+        const end = Math.min(bottom, band.bottom);
+        this.#append(next, end, band.width);
+        next = end + 1;
+      }
+      if (band.bottom > bottom) {
+        fill(bottom);
+        this.#append(bottom + 1, band.bottom, band.width);
+      }
+    }
+    if (next <= bottom) fill(bottom);
+  }
+
+  include({ top, bottom, right }: Range) {
+    this.length = Math.max(this.length, bottom + 1);
+    this.#write(top, bottom, right + 1, true);
+  }
+
+  setRow(row: number, width: number | undefined) {
+    if (width !== undefined) this.length = Math.max(this.length, row + 1);
+    this.#write(row, row, width);
+  }
+
+  resize(length: number) {
+    if (length < this.length) this.#write(Math.max(1, length), MAX_ROWS);
+    this.length = length;
+  }
+
+  splice(axis: 'row' | 'column', start: number, remove: number, insert: number) {
+    const adjusted = (length: number, limit: number) =>
+      Math.min(limit + 1, length - Math.min(remove, Math.max(0, length - start)) + insert);
+    const bands = this.#bands;
+    this.#bands = [];
+    if (axis === 'column') {
+      for (const { top, bottom, width } of bands)
+        this.#append(top, bottom, adjusted(width, MAX_COLUMNS));
+      return;
+    }
+    const at = Math.min(start, this.length);
+    for (const { top, bottom, width } of bands) this.#append(top, Math.min(at - 1, bottom), width);
+    this.#append(Math.max(1, at), at + insert - 1, 0);
+    const shift = insert - remove;
+    for (const { top, bottom, width } of bands)
+      this.#append(Math.max(top, at + remove) + shift, bottom + shift, width);
+    this.length = adjusted(this.length, MAX_ROWS);
+  }
+}

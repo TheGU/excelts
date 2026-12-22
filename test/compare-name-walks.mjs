@@ -69,6 +69,50 @@ function exercise(Lib) {
   return { registryOrder, ranges, initial, outer, nested, namesDuringWalk };
 }
 
+function exerciseTrailingHoles(Lib) {
+  const book = new Lib.Workbook();
+  book.addWorksheet('Data');
+  const names = book.definedNames;
+  names.add('Data!A1', 'Walk');
+  names.add('Data!D1', 'Walk');
+  names.add('Data!B4', 'Walk');
+  const matrix = names.getMatrix('Walk');
+  matrix.removeCellEx({ sheetName: 'Data', row: 1, col: 4 });
+  matrix.removeCellEx({ sheetName: 'Data', row: 4, col: 2 });
+  const grid = matrix.sheets.Data;
+  const lengthsAfterRemoval = { row: grid[1].length, last: grid[4].length, grid: grid.length };
+  const first = [];
+  matrix.forEach((cell) => {
+    first.push(cell.address);
+    if (cell.address === 'A1') {
+      matrix.addCell('Data!C1');
+      matrix.addCell('Data!C3');
+    }
+  });
+  const second = walk(matrix).map((entry) => entry.slice(entry.indexOf('!') + 1));
+  // Direct deletion exercises the same holes without a splice operation.
+  names.add('Data!F2', 'Walk');
+  delete grid[2][6];
+  assert.equal(grid[2].length, 7);
+  assert.deepEqual(Object.keys(grid[2]), []);
+  grid[1].length = 8;
+  grid.length = 9;
+  const expanded = matrix.map((cell) => {
+    if (cell.address === 'A1') {
+      matrix.addCell('Data!F1');
+      matrix.addCell('Data!D7');
+    }
+    return cell.address;
+  });
+  assert.deepEqual(expanded, ['A1', 'C1', 'F1', 'C3', 'D7']);
+  grid[1].length = 4;
+  grid.length = 4;
+  assert.equal(grid[1].length, 4);
+  assert.deepEqual(Object.keys(grid), ['1', '2', '3']);
+  const afterDirectDelete = walk(matrix).map((entry) => entry.slice(entry.indexOf('!') + 1));
+  return { lengthsAfterRemoval, first, second, afterDirectDelete };
+}
+
 const expected = {
   registryOrder: ['Area', 'Other'],
   ranges: ['2!$B$2', 'Zeta!$A$1', 'Zeta!$C$1', 'Zeta!$D$3', '02!$E$1'],
@@ -90,6 +134,13 @@ const expected = {
 };
 
 for (const Lib of libraries) assert.deepEqual(exercise(Lib), expected);
+const sparseExpected = {
+  lengthsAfterRemoval: { row: 5, last: 3, grid: 5 },
+  first: ['A1', 'C1', 'C3'],
+  second: ['A1', 'C1', 'C3'],
+  afterDirectDelete: ['A1', 'C1', 'C3'],
+};
+for (const Lib of libraries) assert.deepEqual(exerciseTrailingHoles(Lib), sparseExpected);
 function checkOrder(book) {
   const names = book.definedNames;
   assert.deepEqual(names.getNames('Data!B2'), ['Earlier', 'Later']);
@@ -121,6 +172,35 @@ for (const Writer of libraries) {
     for (const Next of libraries) checkOrder(await new Next.Workbook().xlsx.load(saved));
   }
 }
+
+for (const Writer of libraries) {
+  const book = new Writer.Workbook();
+  book.addWorksheet('Data');
+  const names = book.definedNames;
+  names.add('Data!A1', 'Sparse');
+  names.add('Data!D1', 'Sparse');
+  names.add('Data!B4', 'Sparse');
+  const matrix = names.getMatrix('Sparse');
+  matrix.removeCellEx({ sheetName: 'Data', row: 1, col: 4 });
+  matrix.removeCellEx({ sheetName: 'Data', row: 4, col: 2 });
+  matrix.addCell('Data!C1');
+  matrix.addCell('Data!C3');
+  const expectedRanges = ['Data!$A$1', 'Data!$C$1', 'Data!$C$3'];
+  assert.deepEqual(names.getRanges('Sparse').ranges, expectedRanges);
+  const bytes = await book.xlsx.writeBuffer();
+  for (const Reader of libraries) {
+    const copy = await new Reader.Workbook().xlsx.load(bytes);
+    assert.deepEqual(copy.definedNames.getRanges('Sparse').ranges, expectedRanges);
+    const grid = copy.definedNames.getMatrix('Sparse').sheets.Data;
+    assert.deepEqual([grid.length, grid[1].length, Object.keys(grid)], [4, 4, ['1', '3']]);
+    const saved = await copy.xlsx.writeBuffer();
+    for (const Next of libraries)
+      assert.deepEqual(
+        (await new Next.Workbook().xlsx.load(saved)).definedNames.getRanges('Sparse').ranges,
+        expectedRanges,
+      );
+  }
+}
 console.log(
-  `Verified named range walks, live edits, ${libraries.length ** 2} transfers and ${libraries.length ** 3} second saves`,
+  `Verified named range walks, live edits, ${2 * libraries.length ** 2} transfers and ${2 * libraries.length ** 3} second saves`,
 );

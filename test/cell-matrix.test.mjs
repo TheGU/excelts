@@ -822,3 +822,137 @@ test('a sparse traversal can remove a huge pending region without visiting stale
   assert.deepEqual(seen, ['A1', 'XFD1048576']);
   assert.equal(book.getWorksheet().rowCount, 0);
 });
+
+test('deleting trailing points preserves sparse matrix lengths before any grid lookup', () => {
+  const book = new Workbook();
+  book.addWorksheet('Data');
+  const names = book.definedNames;
+  for (const cell of ['A1', 'D1', 'B4']) names.add('Data!' + cell, 'Area');
+  names.remove('Data!D1', 'Area');
+  names.removeAllNames('Data!B4');
+  const m = names.getMatrix('Area');
+  const grid = m.sheets.Data;
+  assert.deepEqual([grid.length, grid[1].length, grid[4]?.length], [5, 5, 3]);
+  assert.deepEqual(Object.keys(grid), ['1', '4']);
+  assert.deepEqual(Object.keys(grid[4]), []);
+  const seen = [];
+  m.forEach((cell) => {
+    seen.push(cell.address);
+    if (cell.address === 'A1') {
+      for (const point of ['C1', 'C3', 'E1', 'B5']) m.addCell('Data!' + point);
+    }
+  });
+  assert.deepEqual(seen, ['A1', 'C1', 'C3']);
+  assert.deepEqual(
+    m.map((c) => c.address),
+    ['A1', 'C1', 'E1', 'C3', 'B5'],
+  );
+});
+
+test('all matrix views share explicit lengths and cuts without expanding a full sheet', () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Data');
+  const names = book.definedNames;
+  names.add('Data!A1:XFD1048576', 'Area');
+  names.remove('Data!A1:XFD1048576', 'Area');
+  const m = names.getMatrix('Area');
+  const grid = m.sheets.Data;
+  assert.equal(grid.length, 1048577);
+  assert.equal(grid[1048576].length, 16385);
+  assert.equal(grid[500000].length, 16385);
+  assert.deepEqual(names.model, []);
+  const held = grid[2];
+  grid[2].length = 0;
+  assert.equal(held.length, 0);
+  assert.equal(grid[2].length, 0);
+  held.length = 5;
+  assert.equal(grid[2].length, 5);
+  delete grid[3];
+  assert.equal(3 in grid, false);
+  assert.equal(grid[4].length, 16385);
+  grid.length = 5;
+  assert.deepEqual(Object.keys(grid), ['1', '2', '4']);
+  grid.length = 10;
+  assert.equal(9 in grid, false);
+  assert.deepEqual(names.model, []);
+  assert.equal(sheet.rowCount, 0);
+});
+
+test('matrix splices move trailing gaps and truncate deleted rows independently of names', () => {
+  const book = new Workbook();
+  book.addWorksheet('Data');
+  const m = book.definedNames.getMatrix('Area');
+  m.addCell('Data!F4');
+  m.removeCellEx('Data!F4');
+  const grid = m.sheets.Data;
+  m.spliceRows('Data', 2, 1, 0);
+  assert.equal(grid.length, 4);
+  assert.deepEqual(Object.keys(grid), ['3']);
+  m.spliceColumns('Data', 3, 2, 0);
+  assert.equal(grid[3].length, 5);
+  m.spliceRows('Data', 1, 0, 2);
+  assert.equal(grid[5].length, 5);
+  assert.equal(grid[1].length, 0);
+  assert.equal(grid[2].length, 0);
+  assert.deepEqual(book.definedNames.model, []);
+});
+
+test('sparse lengths and addresses agree with arrays through mixed rectangle and axis edits', () => {
+  const book = new Workbook();
+  book.addWorksheet('Data');
+  const names = book.definedNames;
+  const matrix = names.getMatrix('Area');
+  const grid = matrix.findSheet('Data!A1', true);
+  const expected = [];
+  let seed = 0x2044;
+  const pick = (n) => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) % n;
+  for (let i = 0; i < 400; i++) {
+    const op = pick(9);
+    const top = 1 + pick(10),
+      left = 1 + pick(8);
+    const bottom = top + pick(5),
+      right = left + pick(4);
+    const rect = { sheetName: 'Data', top, left, bottom, right };
+    if (op <= 2) {
+      names.addEx(rect, 'Area');
+      for (let r = top; r <= bottom; r++)
+        for (let c = left; c <= right; c++) (expected[r] ??= [])[c] = true;
+    } else if (op === 3) {
+      names.removeEx(rect, 'Area');
+      for (let r = top; r <= bottom; r++)
+        for (let c = left; c <= right; c++) delete expected[r]?.[c];
+    } else if (op === 4) {
+      delete grid[top];
+      delete expected[top];
+    } else if (op === 5) {
+      grid.length = expected.length = top;
+    } else if (op === 6) {
+      if (expected[top]) grid[top].length = expected[top].length = right;
+    } else if (op === 7) {
+      const remove = pick(3),
+        insert = pick(3);
+      if (expected.length) {
+        expected.splice(top, remove, ...Array.from({ length: insert }, () => []));
+        matrix.spliceRows('Data', top, remove, insert);
+      }
+    } else {
+      const remove = pick(3),
+        insert = pick(3);
+      expected.forEach((row) => row.splice(left, remove, ...new Array(insert).fill(null)));
+      matrix.spliceColumns('Data', left, remove, insert);
+    }
+    assert.equal(grid.length, expected.length);
+    assert.deepEqual(Object.keys(grid), Object.keys(expected));
+    const points = [];
+    expected.forEach((row, r) => {
+      assert.equal(grid[r].length, row.length);
+      row.forEach((present, c) => {
+        if (present) points.push([r, c]);
+      });
+    });
+    assert.deepEqual(
+      matrix.map((cell) => [cell.row, cell.col]),
+      points,
+    );
+  }
+});
