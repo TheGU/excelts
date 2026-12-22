@@ -538,7 +538,7 @@ export class Table {
   }
   /** @internal Appearance is live even while layout changes await commit. */
   captureMetadata(usedNames: Set<string>): TableMetadata {
-    const { fields, metadata } = this.#layout!;
+    const { fields, metadata, patches } = this.#layout!;
     // Renames can update both names together. Keep that pair with the
     // committed formulas until the structural change reaches the grid.
     const displayName =
@@ -547,7 +547,13 @@ export class Table {
     // An uncommitted splice can change indexes. Only fields still present
     // in the draft can update their corresponding committed filter button.
     const live = new Set(this.columns);
-    const columns = metadata.columns.map((column, index) => {
+    const columns = metadata.columns.map((committed, index) => {
+      // Nested changes to an installed format are live. Whole replacements
+      // and new columns stay pending until the next commit.
+      const patch = patches[index];
+      const column = patch
+        ? { ...committed, style: new StylePatch(patch.live).snapshot }
+        : committed;
       const field = fields[index]!;
       if (!live.has(field)) return column;
       const filterButton = checkedFilterButton(field.filterButton);

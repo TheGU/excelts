@@ -40,7 +40,7 @@ class Records {
 const base = '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>';
 
 export class Styles {
-  constructor(private readonly useStyles = true) {}
+  constructor(readonly useStyles = true) {}
   readonly #custom = new Map<string, number>();
   readonly #fonts = new Records(fontXml({ name: 'Calibri', size: 11 }));
   readonly #fillIds = new WeakMap<Fill, number>();

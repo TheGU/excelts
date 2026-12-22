@@ -124,12 +124,13 @@ table.commit();
 pendingTotal.totalsRowFunction = 'sum';
 table.commit();
 
+const styledQuantity = { name: 'Qty', style: { font: { bold: true }, numFmt: '0.00' } };
 const titles = workbook.addWorksheet('Titles');
 const movedTable = titles.addTable({
   name: 'Sales',
   ref: 'A1',
-  columns: [{ name: 'Team' }],
-  rows: [['A']],
+  columns: [{ name: 'Team' }, styledQuantity],
+  rows: [['A', 2]],
 });
 titles.insertRow(1, ['Report']);
 titles.spliceColumns(1, 0, []);

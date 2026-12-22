@@ -610,6 +610,21 @@ with TemporaryDirectory() as directory:
             resetSheet.getCell('A1').name='ResetValue';
             resetSheet.name=undefined;
             await windows.xlsx.writeFile(process.argv[7] + '.windows.xlsx');
+            const dxfBook = new Workbook();
+            const dxfSheet = dxfBook.addWorksheet('Table styles');
+            dxfSheet.addTable({
+              name: 'Sales', ref: 'B2',
+              columns: [{name:'Name'}, {name:'Qty', style:{font:{bold:true},numFmt:'0.00'}}],
+              rows: [['A', 4]],
+            });
+            dxfSheet.getCell('C3').font = {italic: true};
+            dxfSheet.getCell('C3').numFmt = '0.000';
+            await dxfBook.xlsx.writeFile(process.argv[7] + '.table-dxf.xlsx');
+            const dxfCopy = await new Workbook().xlsx.readFile(process.argv[7] + '.table-dxf.xlsx');
+            const dxfTable = dxfCopy.getWorksheet().getTable('Sales');
+            dxfTable.addRow(['B', 7]);
+            dxfTable.commit();
+            await dxfCopy.xlsx.writeFile(process.argv[7] + '.table-dxf-edit.xlsx');
             const mergeBook = new Workbook();
             const mergeSheet = mergeBook.addWorksheet();
             mergeSheet.getCell('B2').value = '李, Ada';
@@ -1518,6 +1533,19 @@ with TemporaryDirectory() as directory:
     observed = load_workbook(str(csv_out) + ".observed.xlsx")
     assert list(observed["Observed"].values) == [("Report", 7)]
     observed.close()
+    for suffix in (".table-dxf.xlsx", ".table-dxf-edit.xlsx"):
+        dxf_book = load_workbook(str(csv_out) + suffix)
+        grid = dxf_book["Table styles"]
+        field = grid.tables["Sales"].tableColumns[1]
+        assert field.name == "Qty" and field.dataDxfId == 0
+        differential = dxf_book._differential_styles.styles[field.dataDxfId]
+        assert differential.font.bold and differential.numFmt.formatCode == "0.00"
+        if suffix == ".table-dxf.xlsx":
+            assert grid["C3"].font.italic and grid["C3"].number_format == "0.000"
+        else:
+            assert grid["C4"].value == 7 and grid["C4"].font.bold
+            assert grid["C3"].number_format == grid["C4"].number_format == "0.00"
+        dxf_book.close()
     copies = load_workbook(str(csv_out) + ".copies.xlsx")
     assert copies.properties.creator == "Unknown" and copies.properties.lastModifiedBy == "Unknown"
     assert str(copies.active.merged_cells) == "B2:C3"

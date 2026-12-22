@@ -54,7 +54,8 @@ function readModel(pkg: Package, budget: Budget, owner: Workbook) {
   // One lazy view per style index in this document. Independent loads
   // and the streaming reader's immutable cache never share these handles.
   const styles = styleRoot ? documentStyles(styleRoot) : [];
-  const readConditionals = conditionalReader(styleRoot ? readDifferentials(styleRoot) : []);
+  const differentials = styleRoot ? readDifferentials(styleRoot) : [];
+  const readConditionals = conditionalReader(differentials);
   const strings: SharedString[] = [];
   const stringPath = single(rels, 'sharedStrings');
   if (stringPath) {
@@ -82,6 +83,7 @@ function readModel(pkg: Package, budget: Budget, owner: Workbook) {
       date1904,
       styles,
       readConditionals,
+      differentials,
       strings,
       tableNames,
       tableIds,

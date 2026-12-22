@@ -38,6 +38,7 @@ interface RowContext {
   sharedMaster?: (address: string, master: { formula: string; row: number; col: number }) => void;
 }
 interface Context extends RowContext {
+  differentials: readonly CellStyle[];
   tableNames: Set<string>;
   tableIds: Set<number>;
   imageIds: ReadonlyMap<string, number>;
@@ -368,10 +369,9 @@ export function readSheet(pkg: Package, path: string, sheet: Worksheet, context:
       const id = index(part.attrs.id);
       if (!id || context.tableIds.has(id)) invalid();
       context.tableIds.add(id);
-      const metadata = readTable(part);
+      const metadata = readTable(part, budget, context.differentials);
       const { headerRow, totalsRow, columns } = metadata;
       const range = Range.parse(metadata.tableRef);
-      budget.take('maxTableCells', range.count);
       for (const key of new Set([
         metadata.name.toLowerCase(),
         metadata.displayName.toLowerCase(),

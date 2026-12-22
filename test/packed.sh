@@ -290,6 +290,18 @@ const savedDirect=(await new Workbook().xlsx.load(await duplicates.workbook.xlsx
 assert.equal(savedDirect.getCell('C3').master.address,'B2');
 assert.equal(savedDirect.getCell('C3').value,'title');
 assert.equal(directSheet.hasMerges,false);
+const dxfBook=new Workbook();
+dxfBook.addWorksheet().addTable({
+  name:'Sales',ref:'B2',rows:[['A',4]],
+  columns:[{name:'Name'},{name:'Qty',style:{font:{bold:true},numFmt:'0.00'}}],
+});
+const dxfSheet=(await new Workbook().xlsx.load(await dxfBook.xlsx.writeBuffer())).getWorksheet();
+const dxfTable=dxfSheet.getTable('Sales');
+assert.equal(dxfTable.getColumn(1).style.numFmt,'0.00');
+dxfTable.addRow(['B',7]);
+dxfTable.commit();
+assert.equal(dxfSheet.getCell('C4').font.bold,true);
+assert.equal(dxfSheet.getCell('C4').numFmt,'0.00');
 const cellsBook=new Workbook();
 const editable=cellsBook.addWorksheet('Cell styles');
 editable.mergeCells([5,2,4,1]);

@@ -1,9 +1,12 @@
 import type { FilterColumn } from '../core/filter.js';
 import { filterColumnXml, readFilterColumn } from './filter.js';
 import { isTableTheme, type TableMetadata, type TableColumnProperties } from '../core/table.js';
+import { hasStyle, type CellStyle } from '../core/style.js';
+import type { EditableStyle } from '../core/field-editor.js';
+import type { Styles } from './styles.js';
 import { Range } from '../core/range.js';
 import { child, children, type XmlNode } from './reader/node.js';
-import { invalid } from './reader/budget.js';
+import { type Budget, invalid } from './reader/budget.js';
 import { declaration, spreadsheet, decodeText, escapeText, escapeAttribute } from './xml.js';
 
 function attrs(values: Record<string, string | number | null | undefined>): string {
@@ -14,7 +17,7 @@ function attrs(values: Record<string, string | number | null | undefined>): stri
 }
 const flags = ['showFirstColumn', 'showLastColumn', 'showRowStripes', 'showColumnStripes'] as const;
 
-export function tableXml(table: TableMetadata, id: number): string {
+export function tableXml(table: TableMetadata, id: number, styles: Styles): string {
   const { name, displayName, tableRef: ref, headerRow, totalsRow, style, columns } = table;
   const range = Range.parse(ref);
   const filterRange = new Range(
@@ -46,7 +49,11 @@ export function tableXml(table: TableMetadata, id: number): string {
       totalsRowFunction === 'custom' && totalsRowFormula
         ? `<totalsRowFormula>${escapeText(totalsRowFormula)}</totalsRowFormula>`
         : '';
-    return `<tableColumn${attrs({ id: index + 1, name, totalsRowLabel, totalsRowFunction })}>${calculated}${custom}</tableColumn>`;
+    const dataDxfId =
+      column.style && styles.useStyles && hasStyle(column.style)
+        ? styles.differential(column.style)
+        : undefined;
+    return `<tableColumn${attrs({ id: index + 1, name, totalsRowLabel, totalsRowFunction, dataDxfId })}>${calculated}${custom}</tableColumn>`;
   });
   const settings = flags.map((key) => ` ${key}="${Number(style[key] ?? false)}"`).join('');
   return `${declaration}<table xmlns="${spreadsheet}"${attrs({ id, name, displayName, ref, headerRowCount: +headerRow, totalsRowCount: +totalsRow, totalsRowShown: +totalsRow })}>${filter}<tableColumns count="${fields.length}">${fields.join('')}</tableColumns><tableStyleInfo${attrs({ name: style.theme })}${settings}/></table>`;
@@ -58,8 +65,36 @@ function flag(value: string | undefined, fallback = false): boolean {
   if (value === 'false' || value === '0') return false;
   return invalid();
 }
-export function readTable(node: XmlNode): TableMetadata {
+
+// ExcelJS uses dxfId for the table data format. The spreadsheet schema
+// names it dataDxfId. A file may supply both only when they agree.
+function columnStyle(
+  column: XmlNode,
+  styles: readonly CellStyle[],
+  budget: Budget,
+): EditableStyle | undefined {
+  const { dxfId, dataDxfId } = column.attrs;
+  const id = dataDxfId ?? dxfId;
+  if (id === undefined) return;
+  if (!/^\d+$/.test(id)) invalid();
+  if (dxfId !== undefined && (!/^\d+$/.test(dxfId) || Number(dxfId) !== Number(id))) invalid();
+  const style = styles[Number(id)] ?? invalid();
+  // One differential can be referenced by thousands of editable columns.
+  const stops = style.fill?.type === 'gradient' ? style.fill.stops.length : 0;
+  budget.take('maxStyles', 1 + stops);
+  // A table patch treats an own undefined property as an explicit clear.
+  // Keep only supplied fields and isolate edits from other users of this ID.
+  const fields = Object.entries(style).filter(([, value]) => value !== undefined);
+  return structuredClone(Object.fromEntries(fields)) as EditableStyle;
+}
+
+export function readTable(
+  node: XmlNode,
+  budget: Budget,
+  differentials: readonly CellStyle[] = [],
+): TableMetadata {
   const range = Range.parse(node.attrs.ref ?? invalid());
+  budget.take('maxTableCells', range.count);
   const name = decodeText(node.attrs.name ?? node.attrs.displayName ?? invalid());
   const displayName = decodeText(node.attrs.displayName ?? node.attrs.name ?? invalid());
   const headerRow = flag(node.attrs.headerRowCount, true),
@@ -84,6 +119,7 @@ export function readTable(node: XmlNode): TableMetadata {
   const columns = fields.map((column, i): TableColumnProperties => {
     const { name, totalsRowLabel, totalsRowFunction } = column.attrs;
     const choice = criteria.get(i);
+    const style = columnStyle(column, differentials, budget);
     const calculated = child(column, 'calculatedColumnFormula');
     const formula = child(column, 'totalsRowFormula');
     const expected = [calculated, formula].filter(Boolean);
@@ -94,6 +130,7 @@ export function readTable(node: XmlNode): TableMetadata {
       invalid('UNSUPPORTED');
     return {
       name: decodeText(name ?? invalid()),
+      ...(style && { style }),
       filterButton: choice ? !choice.hiddenButton && choice.showButton !== false : Boolean(filter),
       ...(choice?.filters && { filters: choice.filters }),
       ...(choice?.customFilters && { customFilters: choice.customFilters }),

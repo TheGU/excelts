@@ -948,9 +948,8 @@ test('filter-only commits preserve manual values, formulas and cell styles', asy
     qty.filterButton = true;
     table.commit();
     assert.equal(cell.value, 4);
-    // XLSX stores the applied font on cells, without a reusable column style.
-    if (source === book) assert.equal(cell.font.bold, true);
-    else assert.equal(cell.font, font);
+    // A forced grid rewrite reapplies even a reloaded column style.
+    assert.equal(cell.font.bold, true);
   }
 });
 

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { Styles } from '../lib/xlsx/styles.js';
 import { tableXml, readTable } from '../lib/xlsx/table.js';
 import { parseXml as parse } from '../lib/xlsx/reader/xml.js';
 import { Budget } from '../lib/xlsx/reader/budget.js';
@@ -23,9 +24,9 @@ test('table part preserves names, range, totals and style', () => {
     ],
     style: { theme: 'TableStyleMedium2', showRowStripes: true },
   };
-  const xml = tableXml(table, 4);
+  const xml = tableXml(table, 4, new Styles());
   assert.match(xml, /displayName="Sales &amp; Returns"/);
-  assert.deepEqual(readTable(parseXml(xml)), {
+  assert.deepEqual(readTable(parseXml(xml), new Budget()), {
     ...table,
     style: {
       theme: 'TableStyleMedium2',
@@ -47,11 +48,11 @@ test('table import rejects unsupported icon filter criteria', () => {
     columns: [{ name: 'A' }],
     style: {},
   };
-  const xml = tableXml(table, 1).replace(
+  const xml = tableXml(table, 1, new Styles()).replace(
     /<filterColumn [^>]+\/>/,
     '<filterColumn colId="0"><iconFilter/></filterColumn>',
   );
-  assert.throws(() => readTable(parseXml(xml)), /UNSUPPORTED/);
+  assert.throws(() => readTable(parseXml(xml), new Budget()), /UNSUPPORTED/);
 });
 
 test('the table part reader rejects unsupported theme names before returning metadata', () => {
@@ -64,7 +65,7 @@ test('the table part reader rejects unsupported theme names before returning met
     columns: [{ name: 'Item' }],
     style: { theme: 'TableStyleDark1' },
   };
-  const xml = tableXml(table, 1);
+  const xml = tableXml(table, 1, new Styles());
   for (const invalid of [
     'TableStyleLight0',
     'TableStyleDark12',
@@ -74,7 +75,7 @@ test('the table part reader rejects unsupported theme names before returning met
     'Custom',
   ]) {
     assert.throws(
-      () => readTable(parseXml(xml.replace('TableStyleDark1', invalid))),
+      () => readTable(parseXml(xml.replace('TableStyleDark1', invalid)), new Budget()),
       /UNSUPPORTED/,
     );
   }
@@ -98,14 +99,14 @@ test('calculated column formulas precede custom totals and escape the text once'
     ],
     style: {},
   };
-  const xml = tableXml(table, 1);
+  const xml = tableXml(table, 1, new Styles());
   assert.match(
     xml,
     /<calculatedColumnFormula array="1">IF\(1&lt;2,"&amp; _x005F_x0041_",0\)<\/calculatedColumnFormula><totalsRowFormula>/,
   );
-  const parsed = readTable(parseXml(xml));
+  const parsed = readTable(parseXml(xml), new Budget());
   assert.deepEqual(parsed.columns[0], { ...table.columns[0], filterButton: false });
-  assert.equal(tableXml(parsed, 1), xml);
+  assert.equal(tableXml(parsed, 1, new Styles()), xml);
 });
 
 test('malformed or duplicate table formulas cannot shadow the original', () => {
@@ -123,6 +124,6 @@ test('malformed or duplicate table formulas cannot shadow the original', () => {
       '<table xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" name="Test" ref="A1:A2"><tableColumns><tableColumn name="Item">' +
       body +
       '</tableColumn></tableColumns></table>';
-    assert.throws(() => readTable(parseXml(xml)), { name: 'XlsxReadError' });
+    assert.throws(() => readTable(parseXml(xml), new Budget()), { name: 'XlsxReadError' });
   }
 });
