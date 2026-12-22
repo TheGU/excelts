@@ -158,7 +158,7 @@ track(
 );
 track(
   'Insert Rows|Splice',
-  'compare-insert-examples.mjs compare-insert-merges.mjs compare-splice-merges.mjs compare-splice-columns-merged.mjs compare-row-splice-merges.mjs compare-splice-removed-merges.mjs removed-merges compare-splice-styles.mjs compare-splice-arguments.mjs compare-grid-replacements.mjs compare-splice-tables.mjs compare-splice-formulas.mjs compare-splice-removed-formulas.mjs removed-formulas consumers/inserts.mts',
+  'compare-insert-examples.mjs compare-insert-merges.mjs compare-splice-merges.mjs compare-splice-columns-merged.mjs compare-row-splice-merges.mjs compare-splice-removed-merges.mjs removed-merges compare-splice-styles.mjs compare-splice-arguments.mjs compare-grid-replacements.mjs compare-splice-tables.mjs compare-splice-removed-tables.mjs removed-tables compare-splice-formulas.mjs compare-splice-removed-formulas.mjs removed-formulas consumers/inserts.mts',
   'Empty batch return and reference shifts differ.',
 );
 track(
@@ -183,7 +183,7 @@ track(
 );
 track(
   'Tables|Table Properties|Table Column Properties|Modifying Tables',
-  'compare-table-examples.mjs compare-calculated-columns.mjs compare-table-commit.mjs compare-table-handles.mjs compare-table-filter-lists.mjs compare-custom-filters.mjs compare-filter-dates.mjs compare-table-filter-edits.mjs compare-table-display-name.mjs compare-return-records.mjs compare-table-styles.mjs consumers/tables.mts',
+  'compare-table-examples.mjs compare-splice-removed-tables.mjs removed-tables compare-calculated-columns.mjs compare-table-commit.mjs compare-table-handles.mjs compare-table-filter-lists.mjs compare-custom-filters.mjs compare-filter-dates.mjs compare-table-filter-edits.mjs compare-table-display-name.mjs compare-return-records.mjs compare-table-styles.mjs consumers/tables.mts',
   'Strict edit bounds. No calculated column fill-down or sorting.',
 );
 track(

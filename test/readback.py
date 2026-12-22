@@ -638,6 +638,12 @@ with TemporaryDirectory() as directory:
             groups.fillFormula('F3:G4','A1:B2*2',[2,4,6,8],'array');
             groups.insertRow(1,['Title']);
             groups.spliceColumns(1,0,[]);
+            const tableDeletion = mergeBook.addWorksheet('Removed tables');
+            for (const [name,ref] of [['DiscardedRows','C3'],['DiscardedColumns','C7'],['Survivor','E7']]) {
+              tableDeletion.addTable({name,ref,totalsRow:true,columns:[{name:'Team'},{name:'Amount',totalsRowFunction:'sum',totalsRowResult:6,filterButton:true}],rows:[['A',2],['B',4]]});
+            }
+            tableDeletion.spliceRows(3,4);
+            tableDeletion.spliceColumns(3,2);
             const removedFormulas = mergeBook.addWorksheet('Removed formulas');
             removedFormulas.fillFormula('C3:D4','A1+1',[2,3,4,5]);
             removedFormulas.fillFormula('F5:G6','A1:B2*2',[2,4,6,8],'array');
@@ -1490,6 +1496,12 @@ with TemporaryDirectory() as directory:
     assert str(replaced.merged_cells) == 'C4:D5' and replaced['C4'].value == 'Anchor'
     assert replaced.tables['Merchandise'].ref == 'F4:G5' and replaced['G5'].value == 42
     assert replaced['I4'].value == '=G5*2' and replaced['J5'].value == '=H6*2'
+    table_deletion = copies['Removed tables']
+    assert list(table_deletion.tables) == ['Survivor']
+    assert table_deletion.tables['Survivor'].ref == 'C3:D6'
+    assert table_deletion.tables['Survivor'].autoFilter.ref == 'C3:D5'
+    assert table_deletion['D4'].value == 2 and table_deletion['D5'].value == 4
+    assert table_deletion['D6'].value == '=SUBTOTAL(109,Survivor[Amount])'
     groups = copies['Moved formulas']
     assert groups['D4'].value == '=A1+$B$2' and groups['E5'].value == '=B2+$B$2'
     assert groups['G4'].value.ref == 'G4:H5' and groups['G4'].value.text == '=A1:B2*2'

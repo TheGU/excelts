@@ -565,6 +565,11 @@ export class Table {
   get range(): Range {
     return this.#layout!.range;
   }
+  /** @internal A worksheet splice must not silently discard pending grid edits. */
+  checkRemoval(): void {
+    if (this.#cached || !sameGrid(this.#layout!, this.#prepare(false)))
+      throw new Error('Commit pending table changes before removing the table with a splice');
+  }
   /** @internal Stage only the geometry. The worksheet moves the cells. */
   prepareShift(range: Range): () => void {
     const layout = this.#layout!;

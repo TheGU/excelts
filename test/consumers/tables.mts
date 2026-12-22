@@ -135,3 +135,6 @@ titles.insertRow(1, ['Report']);
 titles.spliceColumns(1, 0, []);
 const movedAddress: string = movedTable.ref;
 void movedAddress;
+titles.spliceRows(2, 2);
+const removed: Excel.Table | undefined = titles.getTable('Sales');
+void removed;

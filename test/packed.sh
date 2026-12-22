@@ -817,6 +817,13 @@ const removedFormulas=(await new Workbook().xlsx.load(await filteredBook.xlsx.wr
 assert.equal(removedFormulas.getTable('Sales').ref,'B2');
 assert.equal(removedFormulas.getCell('C4').value,4);
 for (const address of ['E4','F4','G5','H4','I5']) assert.equal(removedFormulas.getCell(address).value,null);
+const retired = removedFormulas.getTable('Sales');
+removedFormulas.getCell('D5').value = 'after';
+removedFormulas.spliceColumns(2,2);
+assert.throws(()=>retired.commit(),/Detached/);
+const withoutSales=await new Workbook().xlsx.load(await removedFormulas.workbook.xlsx.writeBuffer());
+assert.equal(withoutSales.getWorksheet('Report').getTables().length,0);
+assert.equal(withoutSales.getWorksheet('Report').getCell('B5').value,'after');
 const filteredSheet = filteredBook.getWorksheet();
 assert.equal(filteredSheet.autoFilter,'A1:B3');
 assert.equal(filteredSheet.getRow(3).hidden,true);

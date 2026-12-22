@@ -863,7 +863,7 @@ export class Worksheet {
     pending.publish();
   }
 
-  // Stage intact table moves and check grouped references before editing cells.
+  // Stage table edits and check grouped references before editing cells.
   #checkGridEdit(
     axis: 'row' | 'column',
     start: number,
@@ -881,15 +881,6 @@ export class Worksheet {
       (axis === 'column'
         ? range.right >= start && range.left <= end
         : range.bottom >= start && range.top <= end);
-    const tableMoves: (() => void)[] = [];
-    for (const table of this.getTables()) {
-      const range = table.range;
-      if (!touched(range)) continue;
-      const first = axis === 'row' ? range.top : range.left;
-      if (onlyRow !== undefined || start + remove > first)
-        throw new Error('Cannot splice through a table');
-      tableMoves.push(table.prepareShift(shiftedRange(range, axis, insert - remove)));
-    }
     const after = start + remove;
     // A row-local splice can only move or remove a group on that single row.
     const groupAction = (range: Range) => {
@@ -900,6 +891,19 @@ export class Worksheet {
       const last = axis === 'row' ? range.bottom : range.right;
       return first >= start && last < after ? 'remove' : 'split';
     };
+    const tableEdits: (() => void)[] = [];
+    // A committed rename keeps the original registry key until reload.
+    for (const [key, table] of Object.entries(this.#tables)) {
+      const range = table.range;
+      const action = groupAction(range);
+      if (action === 'keep') continue;
+      if (onlyRow !== undefined || action === 'split')
+        throw new Error('Cannot splice through a table');
+      if (action === 'remove') {
+        table.checkRemoval();
+        tableEdits.push(() => this.removeTable(key));
+      } else tableEdits.push(table.prepareShift(shiftedRange(range, axis, insert - remove)));
+    }
     let mergeEdit: MergeEdit | undefined;
     const removed = new Set<Range>();
     for (const range of this.#merges.keys()) {
@@ -939,7 +943,7 @@ export class Worksheet {
             throw new Error('Invalid formula group origin');
         }
       }
-    return { mergeEdit, tableMoves };
+    return { mergeEdit, tableEdits };
   }
 
   insertRow(pos: number, value: RowInput, style = 'n'): Row {
@@ -1038,7 +1042,7 @@ export class Worksheet {
   ): Row[] {
     checkSplice('row', start, count, values.length);
     if (!count && !values.length) return [];
-    const { mergeEdit, tableMoves } = this.#checkGridEdit('row', start, count, values.length);
+    const { mergeEdit, tableEdits } = this.#checkGridEdit('row', start, count, values.length);
     const delta = values.length - count;
     const merges = mergeEdit ? new Map<Range, Cell>() : this.#merges;
     const styles = new StyleValidation();
@@ -1082,7 +1086,7 @@ export class Worksheet {
     for (const n of this.#rows.keys()) if (n >= start) this.#rows.delete(n);
     for (const row of added) this.#rows.set(row.number, row);
     for (const [n, row] of pending) this.#rows.set(n, row);
-    for (const move of tableMoves) move();
+    for (const apply of tableEdits) apply();
     this.#recountRows();
     return added;
   }
@@ -1094,7 +1098,7 @@ export class Worksheet {
   ): void {
     checkSplice('column', start, count, insert.length);
     if (!count && !insert.length) return;
-    const { mergeEdit, tableMoves } = this.#checkGridEdit('column', start, count, insert.length);
+    const { mergeEdit, tableEdits } = this.#checkGridEdit('column', start, count, insert.length);
     const delta = insert.length - count;
     const styles = new StyleValidation();
     const columns = this.#columns.slice(0, start - 1);
@@ -1152,7 +1156,7 @@ export class Worksheet {
     this.#keys.clear();
     for (const [key, n] of keys) this.#keys.set(key, n);
     for (const edit of pending.values()) edit.publish();
-    for (const move of tableMoves) move();
+    for (const apply of tableEdits) apply();
     for (const [n, row] of rows) {
       this.#rows.set(n, row);
       this.#lastRow = Math.max(n, this.#lastRow);
