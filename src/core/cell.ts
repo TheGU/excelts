@@ -408,6 +408,16 @@ export class Cell {
   get valueSnapshot(): StoredCellValue {
     return captureCellValue(this.master.#value);
   }
+  /** @internal A public read and re-assignment would detach live rich text
+   * and error objects. Return a way to restore the exact previous value. */
+  writeFillValue(value: CellValue): () => void {
+    const target = this.master;
+    const previous = target.#value;
+    target.value = value;
+    return () => {
+      target.#value = previous;
+    };
+  }
   get value(): LiveCellValue {
     return liveCellValue(this.master.#value);
   }

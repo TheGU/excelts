@@ -59,6 +59,7 @@ type SheetImage = ImagePlacement | { readonly type: 'background'; readonly image
 
 export class Worksheet {
   #committedThrough = 0;
+  #activeFills = 0;
   #closed = false;
   /** @internal */
   releaseThrough(number: number): void {
@@ -82,9 +83,13 @@ export class Worksheet {
   commitRow(row: Row): void {
     if (this.#commitHandler && row.number <= this.#committedThrough) return;
     if (this.findRow(row.number) !== row) throw new Error('Detached row');
+    if (this.#commitHandler && this.#activeFills)
+      throw new Error('Cannot commit during a formula fill');
     this.#commitHandler?.(row);
   }
   commit(): void {
+    if (this.#commitHandler && this.#activeFills)
+      throw new Error('Cannot commit during a formula fill');
     this.#commitHandler?.();
   }
   /** @internal */
@@ -503,29 +508,78 @@ export class Worksheet {
     for (const merge of this.#merges.keys())
       if (merge.intersects(range)) throw new Error('Unmerge cells before filling formulas');
     const { top, left, bottom, right, tl, range: ref } = range;
+    const makeValue = (first: boolean, result: FormulaResult | undefined): CellValue => {
+      const cache = result === undefined ? {} : { result };
+      if (first) return { formula, shareType, ref, ...cache };
+      return shareType === 'shared' ? { sharedFormula: tl, ...cache } : (result ?? null);
+    };
+    if (typeof results === 'function') {
+      this.#fillCallbacks(range, (row, col) =>
+        makeValue(row === top && col === left, results(row, col)),
+      );
+      return;
+    }
     const pending: CellValue[] = [];
-    const matrix = typeof results !== 'function' && Array.isArray(results?.[0]);
+    const matrix = Array.isArray(results?.[0]);
     for (let r = top; r <= bottom; r++) {
+      const row = matrix ? (results as readonly (readonly FormulaResult[])[])[r - top] : undefined;
+      if (matrix && !Array.isArray(row))
+        throw new TypeError(`Expected an array of formula results for worksheet row ${r}`);
       for (let c = left; c <= right; c++) {
-        const result =
-          typeof results === 'function'
-            ? results(r, c)
-            : matrix
-              ? (results as readonly (readonly FormulaResult[])[])[r - top]?.[c - left]
-              : (results as readonly FormulaResult[] | undefined)?.[pending.length];
-        const cache = result === undefined ? {} : { result };
-        const value =
-          pending.length === 0
-            ? { formula, shareType, ref, ...cache }
-            : shareType === 'shared'
-              ? { sharedFormula: tl, ...cache }
-              : (result ?? null);
-        pending.push(assignCellValue(value));
+        const result = row
+          ? row[c - left]
+          : (results as readonly FormulaResult[] | undefined)?.[pending.length];
+        pending.push(assignCellValue(makeValue(!pending.length, result)));
       }
     }
     let index = 0;
     for (let row = top; row <= bottom; row++) {
       for (let col = left; col <= right; col++) this.getCell(row, col).value = pending[index++]!;
+    }
+  }
+
+  // The next callback can read every preceding result. Each nested fill
+  // owns its own undo log. Non-callback inputs still validate in full first.
+  #fillCallbacks(range: Range, valueAt: (row: number, col: number) => CellValue) {
+    this.#checkOpen(range.top);
+    const undo: Array<() => void> = [];
+    const newCells: Cell[] = [];
+    const newRows: Row[] = [];
+    this.#activeFills++;
+    try {
+      for (let r = range.top; r <= range.bottom; r++) {
+        const existing = this.findRow(r);
+        const row = existing ?? this.getRow(r);
+        if (!existing) newRows.push(row);
+        for (let c = range.left; c <= range.right; c++) {
+          const held = row.findCell(c);
+          const cell = held ?? row.getCell(c);
+          if (!held) newCells.push(cell);
+          const value = valueAt(r, c);
+          if (this.findRow(r) !== row || row.findCell(c) !== cell)
+            throw new Error('Formula fill target was replaced during callback');
+          if (cell.isMerged) throw new Error('Unmerge cells before filling formulas');
+          undo.push(cell.writeFillValue(value));
+        }
+      }
+    } catch (error) {
+      for (let i = undo.length - 1; i >= 0; i--) undo[i]!();
+      for (const cell of newCells)
+        if (cell.type === ValueType.Null && !cell.isMerged && cell.note === undefined)
+          this.findRow(cell.row)?.dropCell(cell);
+      for (const row of newRows)
+        if (
+          this.findRow(row.number) === row &&
+          !row.allocatedWidth &&
+          row.height === undefined &&
+          !row.hidden &&
+          !row.outlineLevel
+        )
+          this.#rows.delete(row.number);
+      this.#recountRows();
+      throw error;
+    } finally {
+      this.#activeFills--;
     }
   }
 

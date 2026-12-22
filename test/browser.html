@@ -737,14 +737,21 @@
     formulas.fillFormula('M2:N3', 'SUM(𐐀A1,A1𐐀,A1́,éA1,A1)', [1, 2, 3, 4]);
     formulas.getCell('A1').value = 1;
     formulas.fillFormula('A2:A100', 'A1+1', (row) => row);
-    formulas.fillFormula('J2:K3', 'A1', [1, 1, 1, 1], 'array');
+    formulas.fillFormula(
+      'B2:B5',
+      'B1+1',
+      (row, col) => (formulas.getCell(row - 1, col).result ?? 0) + 1,
+    );
+    formulas.fillFormula('J2:K3', 'A1', [[1], [1, 1]], 'array');
     const reloaded = await new ExcelTS.Workbook().xlsx.load(await expressions.xlsx.writeBuffer());
     const savedFormulas = reloaded.getWorksheet('Report');
     if (
       savedFormulas.getCell('A100').formula !== 'A99+1' ||
       savedFormulas.getCell('A100').result !== 100 ||
+      savedFormulas.getCell('B5').result !== 4 ||
       savedFormulas.getCell('N3').formula !== 'SUM(𐐀A1,A1𐐀,A1́,éA1,B2)' ||
       savedFormulas.getCell('J2').value.shareType !== 'array' ||
+      savedFormulas.getCell('K2').value !== null ||
       savedFormulas.getCell('K3').value !== 1
     )
       throw new Error('Formula fills');

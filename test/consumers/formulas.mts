@@ -37,10 +37,17 @@ const flatFillWorksheet: Excel.Worksheet = workbook.addWorksheet('Flat fill');
 flatFillWorksheet.getCell('A1').value = 1;
 flatFillWorksheet.fillFormula('A2:A10', 'A1+1', [2, 3, 4, 5, 6, 7, 8, 9, 10]);
 
+flatFillWorksheet.fillFormula('B2:C3', 'A1+1', [[1], []]);
+
 // Callback fillFormula example.
 const callbackWorksheet: Excel.Worksheet = workbook.addWorksheet('Callback fill');
 callbackWorksheet.getCell('A1').value = 1;
 callbackWorksheet.fillFormula('A2:A100', 'A1+1', (row, _col) => row);
+
+callbackWorksheet.fillFormula('B2:B5', 'B1+1', (row, col) => {
+  const previous = callbackWorksheet.getCell(row - 1, col).result;
+  return typeof previous === 'number' ? previous + 1 : 1;
+});
 
 // Formula Type example.
 const typeWorksheet: Excel.Worksheet = workbook.addWorksheet('Formula types');

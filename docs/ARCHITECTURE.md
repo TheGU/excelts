@@ -72,6 +72,8 @@ Merged rectangles store one anchor each. Cells link to it on demand. This preven
 
 Only explicit expression objects create formulas or external links. Links are worksheet-local relationships. Formula results are caller-supplied caches, with recalculation requested from the consuming application. Never evaluate expressions in the library. Preserve this boundary when reading untrusted workbooks.
 
+Stage list and matrix fills before writing. For callback fills, create the current handle first and apply each result before the next call. Each active fill keeps one undo entry per written cell and tracks new handles for cleanup. Restore stored values directly in reverse order to preserve the identity of live rich text and errors. A nested fill owns its own log. This rollback covers fill writes, leaving unrelated callback effects in place. Prevent streaming row and worksheet commits while results are provisional.
+
 ## XLSX input · 2026-12-14
 
 The reader loads lazily, snapshots input and builds a detached sheet map. Workbook ownership changes once, after validation and a final cancellation check. ZIP validation uses the native zip.js core and XML events use sax. [Adapter experiments](READER.md) record candidate versions, measured costs and tradeoffs. Both dependency families need continued review on upgrades. The reader retains expanded parts during import but releases completed row and shared-string XML subtrees. Promise-based file and byte stream methods use the same bounded document codec. The separate streaming reader owns its input until iteration ends.

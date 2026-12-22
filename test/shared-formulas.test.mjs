@@ -146,3 +146,150 @@ test('shared followers preserve named cells containing A1 across XLSX reload', a
     names.forEach((name, i) => assert.equal(target.getCell(5, i + 1).name, name));
   }
 });
+
+test('fill callbacks see the current handle and the preceding cached result in row order', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Data');
+  sheet.getCell('C2').value = 'old';
+  const seen = [];
+  sheet.fillFormula('B2:C3', 'A2+1', (row, col) => {
+    const current = sheet.findRow(row)?.findCell(col);
+    seen.push([current?.address, current?.value]);
+    const previous =
+      col === 2 ? sheet.findRow(row - 1)?.findCell(3) : sheet.findRow(row).findCell(2);
+    return (previous?.result ?? 0) + 1;
+  });
+  assert.deepEqual(seen, [
+    ['B2', null],
+    ['C2', 'old'],
+    ['B3', null],
+    ['C3', null],
+  ]);
+  const copy = (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
+  for (const grid of [sheet, copy]) {
+    assert.deepEqual(
+      ['B2', 'C2', 'B3', 'C3'].map((key) => grid.getCell(key).result),
+      [1, 2, 3, 4],
+    );
+    assert.equal(grid.getCell('C3').formula, 'B3+1');
+  }
+});
+
+test('failed callback fills restore exact values, remove created gaps and preserve unrelated edits', () => {
+  for (const failure of ['throw', 'invalid']) {
+    const book = new Workbook();
+    const sheet = book.addWorksheet('Data');
+    const first = sheet.getCell('B2');
+    first.value = { richText: [{ text: 'before' }] };
+    const held = first.value;
+    const prior = sheet.getCell('C2');
+    prior.value = 42;
+    prior.note = 'note';
+    sheet.getColumn(2).font = { bold: true };
+    const seen = [];
+    const fill = () =>
+      sheet.fillFormula('B2:C4', '1', (row, col) => {
+        seen.push([row, col]);
+        if (row === 3 && col === 2) sheet.getCell('F3').value = 'outside';
+        if (row === 4 && col === 2) {
+          if (failure === 'throw') throw new Error('stop');
+          return Infinity;
+        }
+        return 9;
+      });
+    assert.throws(fill, failure === 'throw' ? /stop/ : TypeError);
+    assert.equal(seen.length, 5);
+    assert.equal(sheet.getCell('B2'), first);
+    assert.equal(first.value, held);
+    assert.equal(prior.value, 42);
+    assert.equal(prior.note, 'note');
+    assert.equal(sheet.findCell(3, 2), undefined);
+    assert.equal(sheet.findCell(3, 3), undefined);
+    assert.equal(sheet.getCell('F3').value, 'outside');
+    assert.equal(sheet.findRow(4), undefined);
+    assert.equal(sheet.rowCount, 3);
+  }
+});
+
+test('a nested array fill can depend on an outer formula and handles its own rollback', () => {
+  const sheet = new Workbook().addWorksheet('Data');
+  sheet.fillFormula('A1:A2', '1', (r) => {
+    if (r === 1) return 5;
+    assert.throws(
+      () =>
+        sheet.fillFormula('D2:D4', '1', (row) => {
+          if (row === 4) throw new Error('nested');
+          return row;
+        }),
+      /nested/,
+    );
+    assert.equal(sheet.findRow(4), undefined);
+    sheet.fillFormula(
+      'C1:C3',
+      'A1:A3',
+      (row) => {
+        if (row === 1) return sheet.findCell(1, 1)?.result;
+        const previous = sheet.findCell(row - 1, 3);
+        return (row === 2 ? previous?.result : previous?.value) + 1;
+      },
+      'array',
+    );
+    return sheet.getCell('C3').value;
+  });
+  assert.equal(sheet.getCell('A2').result, 7);
+  assert.equal(sheet.getCell('C2').value, 6);
+});
+
+test('missing formula result rows fail before either group type changes the grid', () => {
+  for (const mode of ['shared', 'array']) {
+    for (const results of [[[1, 2]], [[1], , [3]], [[1], null], [[1], 2]]) {
+      const sheet = new Workbook().addWorksheet();
+      const prior = sheet.getCell('B2');
+      prior.value = 'retain';
+      assert.throws(() => sheet.fillFormula('B2:C3', 'A1+1', results, mode), TypeError);
+      assert.equal(prior.value, 'retain');
+      assert.equal(sheet.findCell(2, 3), undefined);
+      assert.equal(sheet.findRow(3), undefined);
+    }
+  }
+});
+
+test('short formula rows and lists leave missing caches empty and ignore excess data', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  sheet.fillFormula('B2:C3', 'A1+1', [[1], [3, 4, Infinity], [Infinity]]);
+  sheet.fillFormula('E2:F3', 'D1:E2+1', [[5], []], 'array');
+  sheet.fillFormula('H2:I3', 'G1+1', [7, 8]);
+  const copy = (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
+  for (const grid of [sheet, copy]) {
+    assert.deepEqual(
+      ['B2', 'C2', 'B3', 'C3'].map((key) => grid.getCell(key).result),
+      [1, undefined, 3, 4],
+    );
+    assert.equal(grid.getCell('E2').result, 5);
+    assert.deepEqual(
+      ['F2', 'E3', 'F3'].map((key) => grid.getCell(key).value),
+      [null, null, null],
+    );
+    assert.deepEqual(
+      ['H2', 'I2', 'H3', 'I3'].map((key) => grid.getCell(key).result),
+      [7, 8, undefined, undefined],
+    );
+  }
+});
+
+test('a callback cannot redirect a fill through a new merge to an unrelated title', () => {
+  const sheet = new Workbook().addWorksheet();
+  sheet.getCell('A3').value = 'Title';
+  assert.throws(
+    () =>
+      sheet.fillFormula('B2:B3', 'A1+1', (row) => {
+        if (row === 3) sheet.mergeCells('A3:B3');
+        return row;
+      }),
+    /merge/i,
+  );
+  assert.equal(sheet.getCell('A3').value, 'Title');
+  assert.equal(sheet.findRow(2), undefined);
+  assert.equal(sheet.getCell('B3').master, sheet.getCell('A3'));
+});

@@ -304,6 +304,9 @@ with TemporaryDirectory() as directory:
             for (const height of [11,22,33,44]) heights.addRow([height]).height=height;
             heights.insertRows(2, [['first'], ['second']]);
             heights.spliceRows(4,2,['replacement']);
+            const dependent=windows.addWorksheet('Dependent');
+            dependent.fillFormula('B2:B5','B1+1',(row,col)=>(dependent.getCell(row-1,col).result??0)+1);
+            dependent.fillFormula('E2:F3','D1+1',[[1],[3,4]]);
             const headed=windows.addWorksheet('Live headers');
             const headerLines=['Original','Second'];
             headed.columns=[{header:headerLines},{header:headerLines}];
@@ -810,6 +813,12 @@ with TemporaryDirectory() as directory:
             assert sheet.cell(row + 2, 1).value == row
     assert [cell.value for cell in windows["Spliced"][3]] == [1, 2, 5, "new value 1", "new value 2"]
     assert windows["Spliced"]["A5"].value == 7
+    assert windows['Dependent']['B5'].value == '=B4+1'
+    assert windows['Dependent']['F2'].value == '=E1+1'
+    caches = load_workbook(str(csv_out) + ".windows.xlsx", data_only=True)
+    assert [caches['Dependent'].cell(row, 2).value for row in range(2, 6)] == [1, 2, 3, 4]
+    assert [caches['Dependent'][key].value for key in ['E2','F2','E3','F3']] == [1,None,3,4]
+    caches.close()
     headed = windows['Live headers']
     assert [cell.value for cell in headed['A']] == ['Original','Second',None]
     assert [cell.value for cell in headed['B']] == ['Revised','Second','Third']

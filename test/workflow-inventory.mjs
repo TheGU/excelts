@@ -318,12 +318,12 @@ track(
 );
 track(
   'Formula Value|Formula Type|Array Formula',
-  'compare-formula-examples.mjs compare-formula-names.mjs compare-value-edits.mjs consumers/formulas.mts',
+  'compare-formula-examples.mjs compare-fill-callbacks.mjs compare-fill-matrices.mjs compare-formula-names.mjs compare-value-edits.mjs consumers/formulas.mts',
   'External link parts. No calculation engine.',
 );
 track(
   'Shared Formula',
-  'compare-formula-examples.mjs compare-formula-names.mjs compare-value-edits.mjs consumers/formulas.mts',
+  'compare-formula-examples.mjs compare-fill-callbacks.mjs compare-fill-matrices.mjs compare-formula-names.mjs compare-value-edits.mjs consumers/formulas.mts',
   'ExcelJS can shift names and header text and leave whole axes fixed.',
 );
 track(

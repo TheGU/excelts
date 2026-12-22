@@ -1767,3 +1767,23 @@ test('late multi-line headers cannot replace committed text, keys or column defi
   assert.equal(copy.getCell('A1').value, 'First');
   assert.equal(copy.getCell('A2').value, 'Second');
 });
+
+test('a callback fill cannot flush provisional results and permits commit after rollback', async () => {
+  const writer = Writer({});
+  const sheet = writer.addWorksheet('Results');
+  sheet.getCell('B1').value = 'initial';
+  assert.throws(
+    () =>
+      sheet.fillFormula('B1:B3', 'A1+1', (r) => {
+        if (r === 2) sheet.getRow(1).commit();
+        return r;
+      }),
+    /commit/i,
+  );
+  assert.equal(sheet.getCell('B1').value, 'initial');
+  assert.equal(sheet.findRow(2), undefined);
+  sheet.fillFormula('B1:B3', 'A1+1', (r) => (r === 1 ? 1 : sheet.getCell(r - 1, 2).result + 1));
+  await writer.commit();
+  const copy = (await new Workbook().xlsx.load(writer.stream.read())).getWorksheet();
+  assert.equal(copy.getCell('B3').result, 3);
+});
