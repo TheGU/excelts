@@ -848,6 +848,9 @@ const parsedDates=await dates.csv.read((async function*(){yield '29 Feb 2024 12:
 assert.equal(parsedDates.getCell('A1').value.getHours(),12);
 assert.equal(String(await dates.csv.writeBuffer({dateFormat:'ddd D MMMM YY h:mm a'})), 'Thu 29 February 24 12:03 pm');
 const today=new Date().toDateString();
+const repeatedDates=await dates.csv.read((async function*(){ yield '2024-07-10 2023,2024-07-10 2024'; })(),{dateFormats:['YYYY-MM-DD YYYY']});
+assert.equal(repeatedDates.getCell('A1').value, '2024-07-10 2023');
+assert.deepEqual(repeatedDates.getCell('B1').value, new Date(2024,6,10));
 const partialDates=await dates.csv.read((async function*(){ yield '13:14,09'; })(),{dateFormats:['HH:mm','DD']});
 const clock=partialDates.getCell('A1').value;
 assert.ok([today,new Date().toDateString()].includes(clock.toDateString()));

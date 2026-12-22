@@ -1064,6 +1064,17 @@
     if (new TextDecoder().decode(formatted) !== 'Thu 29 February 2024 12:03 pm +0000')
       throw new Error('CSV date format');
     const today = new Date().toDateString();
+    const repeatedDates = await dates.csv.read(
+      new Blob(['2024-07-10 June,2024-07-10 July']).stream(),
+      {
+        dateFormats: ['YYYY-MM-DD MMMM'],
+      },
+    );
+    if (
+      repeatedDates.getCell('A1').value !== '2024-07-10 June' ||
+      repeatedDates.getCell('B1').value.getMonth() !== 6
+    )
+      throw new Error('CSV repeated date fields');
     const clocks = await dates.csv.read(new Blob(['13:14,09']).stream(), {
       dateFormats: ['HH:mm', 'DD'],
     });

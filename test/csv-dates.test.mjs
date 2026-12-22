@@ -131,3 +131,37 @@ test('CSV preserves original text if an offset moves a date outside the Excel ye
     }, RangeError);
   }
 });
+
+test('repeated date fields must describe the same calendar and time', () => {
+  for (const [format, text] of [
+    ['YYYY-MM-DD YYYY', '2024-07-10 2023'],
+    ['YYYY-MM-DD MMMM', '2024-07-10 June'],
+    ['YYYY-MM-DD DD', '2024-07-10 11'],
+    ['YYYY-MM-DD HH:mm hh:mm A', '2024-07-10 09:30 09:15 AM'],
+    ['YYYY-MM-DD HH hh A', '2024-07-10 13 01 AM'],
+    ['YYYY-MM-DD hh A a', '2024-07-10 01 AM pm'],
+    ['YYYY-MM-DD HH:mm Z ZZ', '2024-07-10 09:00 +05:30 +0545'],
+  ])
+    assert.equal(parseCsvDate(text, [format]), undefined, text);
+  assert.deepEqual(
+    parseCsvDate('2024-07-10 June', ['YYYY-MM-DD MMMM', 'YYYY-MM-DD [June]']),
+    new Date(2024, 6, 10),
+  );
+});
+
+test('repeated tokens compare displayed values before converting explicit offsets', () => {
+  assert.deepEqual(parseCsvDate('01 1901-01-01', ['YY YYYY-MM-DD']), new Date(1901, 0, 1));
+  assert.equal(parseCsvDate('1901-01-01 01', ['YYYY-MM-DD YY']), undefined);
+  assert.deepEqual(
+    parseCsvDate('2024-07-10 13 01 PM', ['YYYY-MM-DD HH hh A']),
+    new Date(2024, 6, 10, 13),
+  );
+  assert.deepEqual(
+    parseCsvDate('2024-07-10 01 13', ['YYYY-MM-DD hh HH']),
+    new Date(2024, 6, 10, 13),
+  );
+  assert.deepEqual(
+    parseCsvDate('2024-07-10 July 00:05 +05:45 +0545', ['YYYY-MM-DD MMMM HH:mm Z ZZ']),
+    new Date('2024-07-09T18:20:00Z'),
+  );
+});

@@ -150,7 +150,7 @@ with TemporaryDirectory() as directory:
     with Path(str(csv_in) + ".blanks").open("w", newline="", encoding="utf-8") as stream:
         stream.write("1,first\r\n   \r\n\r\n  ,next\r\n7,last\r\n  ")
     with Path(str(csv_in) + ".dates").open("w", newline="", encoding="utf-8") as stream:
-        csv.writer(stream).writerow(["02-29", "13:14", "05 day", "April", "02-30", "09"])
+        csv.writer(stream).writerow(["02-29", "13:14", "05 day", "April", "02-30", "09", "2024-07-10 June", "2024-07-10 July"])
     # Reproduce the empty extension marker emitted by ExcelJS on a standard
     # bar generated independently of either JavaScript writer.
     bars = Workbook()
@@ -853,7 +853,7 @@ with TemporaryDirectory() as directory:
             try {
               const dates = new Workbook();
               await dates.csv.readFile(process.argv[6] + '.dates', {
-                dateFormats:['MM-DD','HH:mm','DD [day]','MMMM','DD']
+                dateFormats:['MM-DD','HH:mm','DD [day]','MMMM','DD','YYYY-MM-DD MMMM']
               });
               await dates.xlsx.writeFile(process.argv[7] + '.dates.xlsx');
             } finally {
@@ -1134,7 +1134,8 @@ with TemporaryDirectory() as directory:
     local = [datetime(2024, 2, 29), datetime(2024, 7, 13, 13, 14),
              datetime(2024, 7, 5), datetime(2024, 4, 1)]
     utc = [d.astimezone(timezone.utc).replace(tzinfo=None) for d in local]
-    assert list(dates.active.values) == [(*utc, "02-30", 9)]
+    repeated = datetime(2024, 7, 10).astimezone(timezone.utc).replace(tzinfo=None)
+    assert list(dates.active.values) == [(*utc, "02-30", 9, "2024-07-10 June", repeated)]
     dates.close()
     # openpyxl has no localized spelling for these formats. Inspect the
     # references independently and compare the stored numeric values.

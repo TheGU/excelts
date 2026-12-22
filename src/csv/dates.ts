@@ -67,6 +67,10 @@ export function formatCsvDate(date: Date, format?: string, utc = false): string 
   // Historical local clocks can include seconds that getTimezoneOffset loses.
   // ExcelJS rounds only the displayed zone label to a quarter hour.
   const offset = utc ? 0 : -Math.round(date.getTimezoneOffset() / 15) * 15;
+  return render(date, format || (utc ? 'YYYY-MM-DD[T]HH:mm:ss[Z]' : defaults[0]!), utc, offset);
+}
+
+function render(date: Date, format: string, utc: boolean, offset: number): string {
   const year = utc ? date.getUTCFullYear() : date.getFullYear();
   const month = utc ? date.getUTCMonth() : date.getMonth();
   const day = utc ? date.getUTCDate() : date.getDate();
@@ -104,8 +108,7 @@ export function formatCsvDate(date: Date, format?: string, utc = false): string 
     ZZ: zone + zoneMinutes,
   };
   let text = '';
-  for (const part of segments(format || (utc ? 'YYYY-MM-DD[T]HH:mm:ss[Z]' : defaults[0]!)))
-    text += 'token' in part ? values[part.token] : part.literal;
+  for (const part of segments(format)) text += 'token' in part ? values[part.token] : part.literal;
   return text;
 }
 
@@ -116,6 +119,7 @@ function parse(text: string, format: string): Date | undefined {
   let weekday: number | undefined;
   let period: number | undefined;
   let twelve = false;
+  let repeated = false;
   for (const part of segments(format)) {
     if ('literal' in part) {
       if (!text.startsWith(part.literal, position)) return;
@@ -128,6 +132,7 @@ function parse(text: string, format: string): Date | undefined {
       const pattern =
         token === 'Z' ? /^[+-](?:[01]\d|2[0-3]):[0-5]\d$/ : /^[+-](?:[01]\d|2[0-3])[0-5]\d$/;
       if (!pattern.test(zone)) return;
+      repeated ||= offset !== undefined;
       offset =
         (Number(zone.slice(1, 3)) * 60 + Number(zone.slice(-2))) * (zone[0] === '-' ? -1 : 1);
       position += zone.length;
@@ -136,9 +141,13 @@ function parse(text: string, format: string): Date | undefined {
       const index = choices.findIndex((value) => text.startsWith(value, position));
       if (index < 0) return;
       position += choices[index]!.length;
-      if (token === 'MMM' || token === 'MMMM') fields.month = index + 1;
-      else if (token === 'A' || token === 'a') period = index;
-      else {
+      if (token === 'MMM' || token === 'MMMM') {
+        repeated ||= fields.month !== undefined;
+        fields.month = index + 1;
+      } else if (token === 'A' || token === 'a') {
+        if (period !== undefined && period !== index) return;
+        period = index;
+      } else {
         if (weekday !== undefined && weekday !== index) return;
         weekday = index;
       }
@@ -153,9 +162,10 @@ function parse(text: string, format: string): Date | undefined {
       )
         return;
       const value = Number(digits);
-      if (token === 'YY') fields.year = value + (value > 68 ? 1900 : 2000);
-      else fields[numeric[token]] = value;
-      if (token === 'hh' || token === 'h') twelve = true;
+      const field = numeric[token];
+      repeated ||= fields[field] !== undefined;
+      fields[field] = token === 'YY' ? value + (value > 68 ? 1900 : 2000) : value;
+      if (field === 'hour') twelve = token === 'hh' || token === 'h';
       position += width;
     }
   }
@@ -189,6 +199,9 @@ function parse(text: string, format: string): Date | undefined {
     (weekday !== undefined && check.getUTCDay() !== weekday)
   )
     return;
+  // A later field can overwrite an earlier one. Compare the original wall clock
+  // before applying any offset, including when two tokens use different widths.
+  if (repeated && render(check, format, true, offset ?? 0) !== text) return;
   if (offset !== undefined) return new Date(check.getTime() - offset * 60000);
   const local = new Date(year, month - 1, day, hour, minute, second, ms);
   // A wall clock time skipped by a daylight saving change is not a valid match.
