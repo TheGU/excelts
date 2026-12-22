@@ -450,6 +450,11 @@ const comment: import('excelts').Comment = {
   margins: { insetmode: 'custom', inset: [0.1, 0.2, 0.3, 0.4] },
   protection: { locked: 'True', lockText: 'False' },
 };
+comment.anchor = '1, 34, 2, 9, 4, 51, 8, 4';
+const noteAnchor: string | undefined = comment.anchor;
+void noteAnchor;
+// @ts-expect-error A note anchor uses the comma-separated VML form.
+comment.anchor = { left: 1, right: 4, top: 2, bottom: 8 };
 sheet.getCell('A1').note = comment;
 comment.texts!.push({ text: ' appended' });
 comment.margins!.inset![1] = 0.4;

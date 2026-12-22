@@ -238,7 +238,7 @@ with TemporaryDirectory() as directory:
             for(let i=2;i<=3000;i++){
               const row=streamed.addRow(['User '+i,i]);
               if(i>2)row.getCell(2).numFmt='0.00';
-              if(i===3)row.getCell(1).note='Row note';
+              if(i===3)row.getCell(1).note={texts:[{text:'Row note'}],anchor:'1, 34, 2, 9, 4, 51, 8, 4'};
               if(i===10)row.addPageBreak(1,2);
               row.commit();
             }
@@ -496,6 +496,7 @@ with TemporaryDirectory() as directory:
             sharedNote.texts[0].font.color.argb='FF118855';
             sharedNote.margins.inset[1]=0.8;
             sharedNote.protection.locked='False';
+            sharedNote.anchor='1, 34, 2, 9, 4, 51, 8, 4';
             import { exampleTable, changeColumn, totalsTable } from './test/table-examples.mjs';
             windows.addWorksheet('Table totals').addTable(totalsTable());
             const intersections = windows.addWorksheet('Column defaults');
@@ -1242,6 +1243,7 @@ with TemporaryDirectory() as directory:
         for shared in drawing.findall("{*}shape")[-2:]:
             assert shared.find("{*}textbox").get("inset") == "1mm,8mm,3mm,4mm"
             assert shared.find("{*}ClientData").findtext("{*}Locked") == "False"
+            assert shared.find("{*}ClientData").findtext("{*}Anchor") == "1, 34, 2, 9, 4, 51, 8, 4"
         shape = drawing.findall("{*}shape")[1]
         assert shape.find("{*}textbox").get("inset") == "2.5mm,2.5mm,3.5mm,3.5mm"
         data = shape.find("{*}ClientData")
@@ -1717,6 +1719,9 @@ with TemporaryDirectory() as directory:
     assert streamed.properties.created == streamed.properties.modified == datetime(2024, 3, 21, 1, 2, 3)
     assert streamed.properties.lastPrinted == datetime(2024, 4, 1, 2, 3, 4)
     assert streamed.active["A3"].comment.text == "Row note"
+    with ZipFile(str(target) + ".stream.xlsx") as archive:
+        drawing = ET.fromstring(archive.read("xl/drawings/vmlDrawing1.vml"))
+        assert drawing.findtext(".//{*}Anchor") == "1, 34, 2, 9, 4, 51, 8, 4"
     assert streamed.active["B3000"].value == 3000
     assert streamed.active["B3000"].number_format == "0.00"
     assert streamed.active.max_row == 3001

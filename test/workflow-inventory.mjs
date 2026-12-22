@@ -174,8 +174,8 @@ track(
 );
 track(
   'Cell Comments|Cell Comments Properties|Cell Comments Margins|Supported Margins Properties|Cell Comments Protection|Supported Protection Properties|Cell Comments EditAs',
-  'compare-note-examples.mjs compare-note-edits.mjs consumers/notes.mts',
-  'Blank-cell reloads, custom geometry and VML shapes differ.',
+  'compare-note-examples.mjs compare-note-edits.mjs compare-note-positions.mjs consumers/notes.mts',
+  'Blank-cell reloads, generated anchors and custom VML shapes differ.',
 );
 track(
   'Tables|Table Properties|Table Column Properties|Modifying Tables',

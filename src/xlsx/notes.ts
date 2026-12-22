@@ -14,20 +14,25 @@ const office = 'urn:schemas-microsoft-com:office:office';
 const excel = 'urn:schemas-microsoft-com:office:excel';
 
 export type NoteCell = Pick<Cell, 'col' | 'row' | 'address' | 'noteSnapshot' | 'noteAuthor'>;
+function defaultAnchor(row: number, col: number, clamp = true): string {
+  const left = clamp ? Math.min(col, MAX_COLUMNS - 3) : col;
+  const above = Math.max(0, row - 2);
+  const top = clamp ? Math.min(above, MAX_ROWS - 5) : above;
+  return `${left}, 6, ${top}, 14, ${left + 2}, 2, ${top + 4}, 16`;
+}
+
 function noteShape(cell: NoteCell, id: number, note: NoteCell['noteSnapshot']): string {
-  const { margins, protection, editAs = 'absolute' } = typeof note === 'object' ? note : {};
+  const { margins, protection, anchor, editAs = 'absolute' } = typeof note === 'object' ? note : {};
   const inset = (margins?.inset ?? [0.13, 0.13, 0.25, 0.25])
     .map((n) => Number((n * 10).toFixed(8)) + 'mm')
     .join(',');
-  const left = Math.min(cell.col, MAX_COLUMNS - 3);
-  const top = Math.max(0, Math.min(cell.row - 2, MAX_ROWS - 5));
   return [
     `<v:shape id="_x0000_s${id}" type="#_x0000_t202" style="position:absolute;width:108pt;height:60pt;visibility:hidden" fillcolor="#ffffe1" o:insetmode="${margins?.insetmode ?? 'auto'}">`,
     `<v:textbox inset="${inset}"><div style="text-align:left"/></v:textbox>`,
     '<x:ClientData ObjectType="Note">',
     editAs === 'absolute' ? '<x:MoveWithCells/>' : '',
     editAs !== 'twoCells' ? '<x:SizeWithCells/>' : '',
-    `<x:Anchor>${left}, 6, ${top}, 14, ${left + 2}, 2, ${top + 4}, 16</x:Anchor>`,
+    `<x:Anchor>${anchor ?? defaultAnchor(cell.row, cell.col)}</x:Anchor>`,
     `<x:Locked>${protection?.locked ?? 'True'}</x:Locked><x:AutoFill>False</x:AutoFill><x:LockText>${protection?.lockText ?? 'True'}</x:LockText>`,
     `<x:Row>${cell.row - 1}</x:Row><x:Column>${cell.col - 1}</x:Column>`,
     '</x:ClientData></v:shape>',
@@ -95,7 +100,18 @@ function shapes(root: XmlNode): Map<string, Comment> {
     const inset = box?.attrs.inset?.split(',').map(margin) ?? [0.13, 0.13, 0.25, 0.25];
     const insetmode = shape.attrs['o:insetmode'] ?? 'auto';
     if (insetmode !== 'auto' && insetmode !== 'custom') invalid();
+    const anchors = children(data, 'Anchor');
+    if (anchors.length > 1 || anchors[0]?.children.length) invalid();
+    // Recognize both generators before validating explicit rectangles.
+    // ExcelJS can place the generated box beyond the last row or column.
+    const anchor = anchors[0]?.text
+      .split(',', 9)
+      .map((field) => field.trim())
+      .join(', ');
     result.set(address, {
+      ...(anchor !== undefined &&
+        anchor !== defaultAnchor(row, col) &&
+        anchor !== defaultAnchor(row, col, false) && { anchor }),
       margins: { insetmode, inset },
       protection: {
         locked: flag(child(data, 'Locked')?.text),
@@ -131,7 +147,8 @@ export function readNotes(sheet: Worksheet, comments: XmlNode, drawing?: XmlNode
       texts.length === 1 &&
       !texts[0]!.font &&
       (!settings ||
-        (settings.editAs === 'absolute' &&
+        (settings.anchor === undefined &&
+          settings.editAs === 'absolute' &&
           settings.margins?.insetmode === 'auto' &&
           settings.protection?.locked === 'True' &&
           settings.protection.lockText === 'True'));
