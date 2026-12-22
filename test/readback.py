@@ -526,6 +526,11 @@ with TemporaryDirectory() as directory:
             fillGrid[2].fill(undefined);
             fillGrid.fill(undefined, -2);
             fillGrid[3].fill(undefined, 3, 4);
+            const copied = windows.definedNames.getMatrix('CopyPoints');
+            for(const address of ['A1','D1','D4']) copied.addCell('Rules!'+address);
+            const copyGrid = copied.sheets.Rules;
+            copyGrid.copyWithin(-1,0,1);
+            copyGrid[1].copyWithin(1,2,3);
             const appended = windows.definedNames.getMatrix('Appended').findSheet({sheetName:'Rules'},true);
             appended.push(undefined, [undefined,undefined,{sheetName:'Rules',row:1,col:2}], []);
             appended[2].push(undefined, {sheetName:'Rules',row:2,col:1});
@@ -1471,6 +1476,7 @@ with TemporaryDirectory() as directory:
     assert [heights.row_dimensions[r].height for r in range(1,6)] == [11,22,33,22,44]
     assert [cell.value for cell in heights['A']] == [11,'first','second','replacement',44]
     assert list(windows.defined_names["thing2"].destinations) == [("Rules", "$A$1")]
+    assert list(windows.defined_names["CopyPoints"].destinations) == [("Rules","$D$1")]
     assert sorted(windows.defined_names["FillCheck"].destinations) == [("Rules","$B$3"),("Rules","$D$3")]
     assert sorted(windows.defined_names["Appended"].destinations) == [("Rules","$A$2"),("Rules","$B$1")]
     assert sorted(windows.defined_names["Selection"].destinations) == [("Rules", "$A$7"), ("Rules", "$D$4")]

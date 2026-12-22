@@ -4,6 +4,7 @@ import { MAX_ROWS } from './address.js';
 // resolve entries lazily and delegate edits to the named range registry.
 interface Edits<T> {
   indices(): Iterable<number>;
+  copyWithin(target: number, source: number, count: number): void;
   fill(first: number, last: number, value: T | undefined): void;
   snapshot?(index: number): T | undefined;
   splice(start: number, remove: number, values: readonly (T | undefined)[]): void;
@@ -13,6 +14,7 @@ interface Edits<T> {
 
 interface ViewOperations {
   snapshot(index: number): unknown;
+  copyWithin: Edits<unknown>['copyWithin'];
   fill: Edits<unknown>['fill'];
   splice: Edits<unknown>['splice'];
 }
@@ -21,6 +23,20 @@ const views = new WeakMap<object, ViewOperations>();
 function offsetWithin(length: number, index: number) {
   const offset = Math.trunc(index) || 0;
   return offset < 0 ? Math.max(length + offset, 0) : Math.min(offset, length);
+}
+
+// The native method can delete an earlier destination before discovering
+// that a later address belongs to another coordinate. Stage the interval.
+function copyWithin(this: unknown[], target: number, start: number, end?: number) {
+  const view = views.get(this);
+  if (!view) return Reflect.apply(Array.prototype.copyWithin, this, arguments);
+  const length = this.length;
+  const to = offsetWithin(length, target);
+  const from = offsetWithin(length, start);
+  const limit = end === undefined ? length : offsetWithin(length, end);
+  const count = Math.min(limit - from, length - to);
+  if (count > 0 && to !== from) view.copyWithin(to, from, count);
+  return this;
 }
 
 // Capture the bounds once, then edit the entire interval. Clearing index
@@ -109,6 +125,7 @@ export function matrixView<T>(
   }
   const handler: ProxyHandler<(T | undefined)[]> = {
     get(array, key, receiver) {
+      if (key === 'copyWithin' && !Object.hasOwn(array, key)) return copyWithin;
       if (key === 'fill' && !Object.hasOwn(array, key)) return fill;
       if (key === 'push' && !Object.hasOwn(array, key)) return push;
       if (key === 'pop' && !Object.hasOwn(array, key)) return pop;
@@ -157,7 +174,12 @@ export function matrixView<T>(
     return true;
   };
   const view = new Proxy<(T | undefined)[]>([], handler);
-  views.set(view, { snapshot: edits.snapshot ?? lookup, fill: edits.fill, splice: edits.splice });
+  views.set(view, {
+    copyWithin: edits.copyWithin,
+    snapshot: edits.snapshot ?? lookup,
+    fill: edits.fill,
+    splice: edits.splice,
+  });
   return view;
 }
 

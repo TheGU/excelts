@@ -83,6 +83,24 @@ export class MatrixShape {
     this.#write(top, bottom, width);
   }
 
+  // Read all three slices from the original bands, including for overlaps.
+  // A missing band is a hole, distinct from a present row of width zero.
+  copyRows(target: number, source: number, count: number) {
+    const bands = this.#bands;
+    this.#bands = [];
+    const copy = (first: number, limit: number, delta: number) => {
+      for (const { top, bottom, width } of bands) {
+        if (bottom < first) continue;
+        if (top >= limit) break;
+        this.#append(Math.max(top, first) + delta, Math.min(bottom, limit - 1) + delta, width);
+      }
+    };
+    copy(1, target, 0);
+    copy(source, source + count, target - source);
+    copy(target + count, MAX_ROWS + 1, 0);
+    this.length = Math.max(this.length, (this.#bands.at(-1)?.bottom ?? -1) + 1);
+  }
+
   resize(length: number) {
     if (length < this.length) this.#write(Math.max(1, length), MAX_ROWS);
     this.length = length;

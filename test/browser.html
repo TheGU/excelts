@@ -441,6 +441,14 @@
     appendedGrid[1].push(undefined, { sheetName: loaded.name, row: 1, col: 1 });
     if (appendedGrid.length !== 2 || appendedGrid[1][1].address !== 'A1')
       throw new Error('Batch named addresses');
+    appendedGrid[1].push({ sheetName: loaded.name, row: 1, col: 2 });
+    if (
+      appendedGrid.copyWithin(0, 0) !== appendedGrid ||
+      appendedGrid[1].copyWithin(2, 0, 1)[1].address !== 'A1' ||
+      2 in appendedGrid[1]
+    )
+      throw new Error('Sparse named address copy');
+    appendedGrid[1].length = 2;
     const filledRow = appendedGrid[1];
     if (filledRow.fill(undefined) !== filledRow || filledRow.length !== 2 || 1 in filledRow)
       throw new Error('Clear named row');

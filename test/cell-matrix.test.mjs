@@ -2114,3 +2114,121 @@ test('fill resolves bounds once against the original length and checks sheet ide
   );
   assert.equal(matrix.findCell('Data!C4').address, 'C4');
 });
+
+test('matrix copyWithin validates the entire source before clearing a single address', async () => {
+  const book = new Workbook();
+  book.addWorksheet('Data');
+  book.addWorksheet('Other');
+  const matrix = book.definedNames.getMatrix('Budget');
+  matrix.template = { detail: { amount: 0 } };
+  for (const address of ['Data!A1', 'Data!D1', 'Data!D4', 'Other!A1']) matrix.addCell(address);
+  const grid = matrix.sheets.Data;
+  const row = grid[1];
+  row[1].detail.amount = 42;
+  for (const view of [grid, row]) {
+    assert.throws(() => view.copyWithin(1, 3, 5), /Mismatched matrix address/);
+    assert.equal(row[1].detail.amount, 42);
+    assert.equal(view.copyWithin(0, 0), view);
+    assert.equal(view.copyWithin(0, 2, 3), view);
+    assert.throws(() => view.copyWithin(0, 1, 2), RangeError);
+    assert.equal(view.length, 5);
+    assert.deepEqual(Object.keys(view), ['1', '4']);
+  }
+  assert.equal(row.copyWithin(1, -3, -1), row);
+  assert.equal(grid.copyWithin(-1, 0, 1), grid);
+  assert.deepEqual(
+    matrix.map((c) => c.sheetName + '!' + c.address),
+    ['Data!D1', 'Other!A1'],
+  );
+  assert.equal(row.length, 5);
+  assert.equal(grid.length, 5);
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.deepEqual(copy.definedNames.getRanges('Budget').ranges, ['Data!$D$1', 'Other!$A$1']);
+});
+
+test('matrix copyWithin retains empty widths and holes across overlapping grid intervals', () => {
+  const book = new Workbook();
+  book.addWorksheet('Data');
+  const grid = book.definedNames.getMatrix('Band').findSheet({ sheetName: 'Data' }, true);
+  grid.push(undefined, new Array(3), undefined, [], new Array(9), undefined);
+  const widths = () => Array.from(grid, (r) => r?.length);
+  assert.throws(() => grid.copyWithin(0, 1, 2), RangeError);
+  grid.copyWithin(2, 1);
+  assert.deepEqual(widths(), [undefined, 3, 3, undefined, 0, 9]);
+  grid.copyWithin(1, 2, Infinity);
+  assert.deepEqual(widths(), [undefined, 3, undefined, 0, 9, 9]);
+  grid[1].length = 1;
+  assert.equal(grid[4].length, 9);
+  grid[4].length = 4;
+  assert.equal(grid[5].length, 9);
+  const plain = ['a', 'b', 'c'];
+  assert.equal(grid.copyWithin.call(plain, 1, 0, 2), plain);
+  assert.deepEqual(plain, ['a', 'a', 'b']);
+});
+
+test('matrix copyWithin normalizes bounds once and respects index zero on both levels', () => {
+  const book = new Workbook();
+  book.addWorksheet('Data');
+  const matrix = book.definedNames.getMatrix('Window');
+  matrix.addCell('Data!C3');
+  const grid = matrix.sheets.Data;
+  const row = grid[3];
+  for (const view of [row, grid]) {
+    const seen = [];
+    const offset = (n) => ({
+      valueOf() {
+        seen.push(n);
+        return n;
+      },
+    });
+    assert.equal(view.copyWithin(offset(-1), offset(NaN), offset(1.5)), view);
+    assert.deepEqual(seen, [-1, NaN, 1.5]);
+    assert.deepEqual(Object.keys(view), []);
+    assert.equal(view.copyWithin(-Infinity, 0), view);
+    assert.throws(() => view.copyWithin(1, 0, 2n), TypeError);
+  }
+});
+
+test('matrix copyWithin copies full-height empty bands without allocating a row per slot', () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Data');
+  const matrix = book.definedNames.getMatrix('Wide');
+  matrix.addCell('Data!XFD1048576');
+  const grid = matrix.sheets.Data;
+  grid.fill(new Array(16385), 1, 524289);
+  grid.copyWithin(524289, 1, 524289);
+  assert.equal(grid[1048576].length, 16385);
+  assert.equal(grid[524289].length, 16385);
+  assert.equal(grid[1048576][16384], undefined);
+  assert.equal(sheet.rowCount, 0);
+  assert.deepEqual(
+    matrix.map((c) => c.address),
+    [],
+  );
+});
+
+test('matrix copyWithin matches sparse array slices for every interval on a small empty grid', () => {
+  const book = new Workbook();
+  book.addWorksheet('Data');
+  const grid = book.definedNames.getMatrix('Sparse').findSheet({ sheetName: 'Data' }, true);
+  const original = [, , 0, 4, 4, , 6];
+  for (let target = 0; target <= original.length; target++) {
+    for (let start = 0; start <= original.length; start++) {
+      for (let end = start; end <= original.length; end++) {
+        const expected = original.slice();
+        grid.length = 0;
+        grid.push(...expected.map((width) => new Array(width)));
+        if (!target && start in expected && start < end) {
+          assert.throws(() => grid.copyWithin(target, start, end), RangeError);
+        } else {
+          expected.copyWithin(target, start, end);
+          grid.copyWithin(target, start, end);
+        }
+        assert.deepEqual(
+          grid.map((row) => row.length),
+          expected,
+        );
+      }
+    }
+  }
+});

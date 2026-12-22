@@ -332,6 +332,26 @@ export class CellMatrix {
             );
           this.members()?.get(sheet)?.setRow(row, length);
         },
+        copyWithin: (target, source, count) => {
+          if (
+            this.entries().some(
+              ({ sheet: owner, range }) =>
+                owner === sheet &&
+                range.top <= row &&
+                row <= range.bottom &&
+                range.left < source + count &&
+                source <= range.right,
+            )
+          )
+            throw new RangeError('Mismatched matrix address');
+          const left = Math.max(1, target);
+          const right = target + count - 1;
+          if (left <= right)
+            this.owner.removeEx(
+              { worksheet: sheet, sheetName: sheet.name, top: row, bottom: row, left, right },
+              this.name,
+            );
+        },
         fill: (left, right, value) => {
           if (value === undefined) {
             this.owner.removeEx(
@@ -465,6 +485,25 @@ export class CellMatrix {
             this.#clearRows(sheet, Math.max(1, length), MAX_ROWS);
           shape()?.resize(length);
           for (const row of rows.keys()) if (row >= length) rows.delete(row);
+        },
+        copyWithin: (target, source, count) => {
+          const current = shape();
+          if (!current) throw new RangeError('Detached matrix sheet');
+          if (!target && current.width(source) !== undefined)
+            throw new RangeError('Matrix indices start at one');
+          if (
+            this.entries().some(
+              ({ sheet: owner, range }) =>
+                owner === sheet && range.top < source + count && source <= range.bottom,
+            )
+          )
+            throw new RangeError('Mismatched matrix address');
+          const top = Math.max(1, target);
+          const bottom = target + count - 1;
+          if (top > bottom) return;
+          this.#clearRows(sheet, top, bottom);
+          current.copyRows(target, source, count);
+          for (const row of rows.keys()) if (top <= row && row <= bottom) rows.delete(row);
         },
         fill: (top, bottom, value) => {
           if (value !== undefined && top === bottom) {

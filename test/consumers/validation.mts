@@ -34,6 +34,8 @@ const position = {
 };
 const grid = selection.findSheet(position, false);
 if (grid) {
+  const sameGrid: typeof grid = grid.copyWithin(0, 0);
+  sameGrid.copyWithin(2, 0, 1);
   const rows: string[] = Object.keys(grid);
   delete grid[3];
   grid.length = 5;

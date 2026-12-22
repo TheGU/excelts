@@ -718,6 +718,15 @@ assert.equal(appended.push(undefined,[]),2);
 assert.equal(appended[1].push(undefined,{sheetName:sheet.name,row:1,col:1}),2);
 assert.throws(()=>appended[1].push({sheetName:sheet.name,row:1,col:2},{}),RangeError);
 assert.equal(appended[1].length,2);
+const copyPoints=book.definedNames.getMatrix('CopyPoints');
+for(const [r,c] of [[1,1],[1,4],[4,4]]) copyPoints.getCellAt(sheet.name,r,c);
+const copyGrid=copyPoints.sheets[sheet.name];
+for(const view of [copyGrid,copyGrid[1]]){
+  assert.throws(()=>view.copyWithin(1,3,5),RangeError);
+  assert.deepEqual(Object.keys(view),['1','4']);
+  assert.equal(view.copyWithin(-1,0,1),view);
+}
+assert.deepEqual(copyPoints.map(x=>x.address),['A1']);
 const fillMatrix=book.definedNames.getMatrix('FillCheck');
 for (const [r,c] of [[2,2],[2,4],[3,3],[4,4]]) fillMatrix.getCellAt(sheet.name,r,c);
 const fillGrid=fillMatrix.sheets[sheet.name];
