@@ -16,6 +16,26 @@ export interface DefinedNamesRanges {
   ranges: string[];
 }
 export type DefinedNamesModel = DefinedNamesRanges[];
+interface NameAttributes {
+  hidden?: boolean;
+  comment?: string;
+}
+
+export interface DefinedNameConstant extends NameAttributes {
+  name: string;
+  value: string | number | boolean;
+}
+
+function attributesOf({ hidden, comment }: NameAttributes): NameAttributes {
+  if (hidden !== undefined && typeof hidden !== 'boolean')
+    throw new TypeError('Invalid name visibility');
+  if (comment !== undefined) checkText(comment);
+  return {
+    ...(hidden !== undefined && { hidden }),
+    ...(comment !== undefined && { comment }),
+  };
+}
+
 export interface NamedAddress {
   sheetName: string;
   row: number;
@@ -57,6 +77,32 @@ function join(a: Range, b: Range): Range | undefined {
 /** @internal */
 export class NameRegistry {
   #entries = new Map<string, Entry[]>();
+  #constants = new Map<string, DefinedNameConstant>();
+  #checkRangeName(name: string) {
+    checkName(name);
+    if (this.#constants.has(name)) throw new RangeError('Name already defines a constant');
+  }
+  get constants(): DefinedNameConstant[] | undefined {
+    if (!this.#constants.size) return undefined;
+    return Array.from(this.#constants.values(), (record) => ({ ...record }));
+  }
+  restoreConstants(records: DefinedNameConstant[] | undefined) {
+    if (records !== undefined && !Array.isArray(records))
+      throw new TypeError('Expected defined name constants');
+    const constants = new Map<string, DefinedNameConstant>();
+    for (const record of records ?? []) {
+      const { name, value } = record;
+      checkName(name);
+      if (constants.has(name) || this.#members.has(name))
+        throw new RangeError('Duplicate defined name');
+      if (typeof value === 'string') checkText(value);
+      else if (typeof value !== 'boolean' && !Number.isFinite(value))
+        throw new TypeError('Invalid defined name constant');
+      constants.set(name, { name, value, ...attributesOf(record) });
+    }
+    this.#constants = constants;
+  }
+
   // A matrix and its sheet grids survive removal of the last point, but
   // empty grids do not create defined-name records in the exported model.
   #members = new Map<string, Map<Worksheet, MatrixShape>>();
@@ -83,7 +129,7 @@ export class NameRegistry {
   ) {
     if (!Array.isArray(model)) throw new TypeError('Expected a defined names array');
     for (const { name, ranges } of model) {
-      checkName(name);
+      this.#checkRangeName(name);
       if (!Array.isArray(ranges)) throw new TypeError('Expected a defined ranges array');
       // A repeated key keeps its first position but replaces the previous matrix.
       this.#members.set(name, new Map());
@@ -127,7 +173,7 @@ export class NameRegistry {
   }
 
   addEx(input: Input, name: string, source: 'names' | 'matrix' = 'names'): void {
-    checkName(name);
+    this.#checkRangeName(name);
     const entry = this.#resolve(input);
     // DefinedNames applies the template to every new address. Matrix
     // rectangle methods bypass it, even for an explicit A1:A1 rectangle.
@@ -173,7 +219,7 @@ export class NameRegistry {
   }
   /** @internal Reject ambiguous overlapping definitions before editing. */
   importRange(address: string, name: string, targets = this.sheets): void {
-    checkName(name);
+    this.#checkRangeName(name);
     const item = this.#resolve(address, targets);
     const entries = this.#entries.get(name) ?? [];
     if (entries.some((e) => e.sheet === item.sheet && e.range.intersects(item.range)))
@@ -187,7 +233,7 @@ export class NameRegistry {
   #remove({ sheet, range }: Entry, name: string): void {
     const entries = this.#entries.get(name);
     if (!entries) {
-      checkName(name);
+      this.#checkRangeName(name);
       this.#register(name);
       return;
     }
@@ -212,7 +258,7 @@ export class NameRegistry {
     const { sheet, range } = entry;
     // A cyclic template must fail before the first membership change.
     const additions = Array.from(new Set(names), (name) => {
-      checkName(name);
+      this.#checkRangeName(name);
       return { name, install: this.#metadata(name)?.prepare(sheet, range.top, range.left) };
     });
     this.#removeAll(entry);
@@ -295,7 +341,7 @@ export class NameRegistry {
     return matrix && templates.get(matrix);
   }
   getMatrix(name: string): CellMatrix {
-    checkName(name);
+    this.#checkRangeName(name);
     this.#register(name);
     let matrix = this.#matrices.get(name);
     if (!matrix) {
@@ -343,17 +389,14 @@ export class NameRegistry {
   }
 }
 
-export interface LocalDefinedName extends DefinedNamesRanges {
-  hidden?: boolean;
-  comment?: string;
-}
+export interface LocalDefinedName extends DefinedNamesRanges, NameAttributes {}
 
 // The worksheet owns the scope. Each range independently tracks its target by identity.
 const localScopes = new WeakMap<
   Worksheet,
   {
     registry: NameRegistry;
-    attributes: Map<string, Pick<LocalDefinedName, 'hidden' | 'comment'>>;
+    attributes: Map<string, NameAttributes>;
   }
 >();
 
@@ -365,37 +408,38 @@ export function localDefinedNames(sheet: Worksheet): LocalDefinedName[] | undefi
   return names.map((record) => ({ ...record, ...scope.attributes.get(record.name) }));
 }
 
+export function localNameConstants(sheet: Worksheet): DefinedNameConstant[] | undefined {
+  return localScopes.get(sheet)?.registry.constants;
+}
+
 export function restoreLocalNames(
   sheet: Worksheet,
   names: LocalDefinedName[] | undefined,
+  constants: DefinedNameConstant[] | undefined,
   targets: ReadonlyMap<number, Worksheet>,
   checkpoint?: () => void,
 ): void {
   if (names !== undefined && !Array.isArray(names))
     throw new TypeError('Expected local defined names');
-  if (!names?.length) {
+  if (!names?.length && constants === undefined) {
     localScopes.delete(sheet);
     return;
   }
   // Only the referenced worksheets should survive an import through this registry.
   const registry = new NameRegistry(new Map(), []);
-  const attributes = new Map<string, Pick<LocalDefinedName, 'hidden' | 'comment'>>();
-  for (const { name, ranges, hidden, comment } of names) {
+  const attributes = new Map<string, NameAttributes>();
+  for (const record of names ?? []) {
+    const { name, ranges } = record;
     if (attributes.has(name)) throw new RangeError('Duplicate local defined name');
     if (!Array.isArray(ranges) || !ranges.length) throw new RangeError('Missing local name ranges');
-    if (hidden !== undefined && typeof hidden !== 'boolean')
-      throw new TypeError('Invalid name visibility');
-    if (comment !== undefined) checkText(comment);
     for (const range of ranges) {
       checkpoint?.();
       if (typeof range !== 'string') throw new TypeError('Expected a qualified range');
       registry.importRange(range, name, targets);
     }
-    attributes.set(name, {
-      ...(hidden !== undefined && { hidden }),
-      ...(comment !== undefined && { comment }),
-    });
+    attributes.set(name, attributesOf(record));
   }
+  registry.restoreConstants(constants);
   localScopes.set(sheet, { registry, attributes });
 }
 
@@ -412,7 +456,17 @@ export class DefinedNames {
     return this.#current.model;
   }
   set model(model: DefinedNamesModel) {
-    this.#current = new NameRegistry(this.#current.sheets, model);
+    const next = new NameRegistry(this.#current.sheets, model);
+    next.restoreConstants(this.#current.constants);
+    this.#current = next;
+  }
+  /** @internal */
+  get constants(): DefinedNameConstant[] | undefined {
+    return this.#current.constants;
+  }
+  /** @internal */
+  restoreConstants(constants: DefinedNameConstant[] | undefined): void {
+    this.#current.restoreConstants(constants);
   }
   /** ExcelJS 4.4.0 stores the literal name "undefined" when this argument is omitted. */
   add(address: string, name = 'undefined'): void {

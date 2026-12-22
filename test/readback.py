@@ -41,6 +41,12 @@ with TemporaryDirectory() as directory:
     scoped.active.defined_names.add(DefinedName("Peer", attr_text="'East'!$A$1"))
     scoped["East"]["A3"] = 5
     scoped.defined_names.add(DefinedName("Rate", attr_text="'East'!$A$3"))
+    scoped.defined_names.add(DefinedName("Amount", attr_text="-1.25E+2", comment="Tax & fee"))
+    scoped.defined_names.add(DefinedName("Enabled", attr_text="TRUE"))
+    caption_text = '"Jan, ""sales"""'
+    scoped.active.defined_names.add(DefinedName("Caption", attr_text=caption_text, hidden=True))
+    scoped.active["C1"] = "=Caption"
+    scoped["East"]["C1"] = "=IF(Enabled,Amount,0)"
     scoped.save(str(csv_out) + ".names-input.xlsx")
     scoped.close()
     filtered = Workbook()
@@ -955,6 +961,14 @@ with TemporaryDirectory() as directory:
     assert list(scoped.defined_names["Rate"].destinations) == [("East", "$A$4")]
     assert list(scoped["West, O'Brien"].defined_names["Peer"].destinations) == [("East", "$A$2")]
     assert "Peer" not in scoped.defined_names and "Peer" not in scoped["East"].defined_names
+    amount_constant = scoped.defined_names["Amount"]
+    assert float(amount_constant.attr_text) == -125 and amount_constant.comment == "Tax & fee"
+    assert scoped.defined_names["Enabled"].attr_text == "TRUE"
+    caption_constant = scoped["West, O'Brien"].defined_names["Caption"]
+    assert caption_constant.attr_text == caption_text and caption_constant.hidden
+    assert "Caption" not in scoped.defined_names and "Caption" not in scoped["East"].defined_names
+    assert scoped["West, O'Brien"]["C1"].value == "=Caption"
+    assert scoped["East"]["C2"].value == "=IF(Enabled,Amount,0)"
     east_rate = scoped["East"].defined_names["Rate"]
     assert east_rate.hidden and east_rate.comment == "Tax & fee"
     assert list(east_rate.destinations) == [("East", "$A$2")]

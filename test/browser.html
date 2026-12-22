@@ -810,6 +810,16 @@
     );
     const filteredSheet = filteredCopy.getWorksheet();
     const list = filteredSheet.model.autoFilterCriteria.columns[0].filters;
+    const [amountConstant, enabledConstant] = filteredCopy.model.definedNameConstants;
+    const captionConstant = filteredSheet.model.definedNameConstants[0];
+    if (
+      amountConstant.value !== -125 ||
+      amountConstant.comment !== 'Tax & fee' ||
+      enabledConstant.value !== false ||
+      captionConstant.value !== 'Jan, "sales"!' ||
+      !captionConstant.hidden
+    )
+      throw new Error('Workbook and worksheet constants');
     const rate = filteredSheet.model.localDefinedNames[0];
     if (
       rate.name !== 'Rate' ||

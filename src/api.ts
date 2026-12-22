@@ -71,6 +71,7 @@ export type {
   DefinedNames,
   DefinedNamesModel,
   DefinedNamesRanges,
+  DefinedNameConstant,
   LocalDefinedName,
   NamedAddress,
 } from './core/defined-names.js';

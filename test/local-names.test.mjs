@@ -135,7 +135,7 @@ test('rejected local names and resource limits leave the existing workbook detac
     first + first,
     second.replace('East!', 'Other!'),
     second.replace('East!$A$1', 'SUM(East!A1)'),
-    second.replace('East!$A$1', '42'),
+    second.replace('East!$A$1', '42+1'),
     second.replace('East!$A$1', 'East!$XFE$1'),
     second.replace('Id="1"', 'Id="-1"'),
     second.replace('Id="1"', 'Id="2"'),

@@ -1,5 +1,7 @@
 import {
   localDefinedNames,
+  localNameConstants,
+  type DefinedNameConstant,
   restoreLocalNames,
   type DefinedNames,
   type LocalDefinedName,
@@ -45,16 +47,24 @@ export function titles(text: string, rows: boolean): string {
   return rows ? start + ':' + end : columnLabel(start) + ':' + columnLabel(end);
 }
 
+function nameXml(record: LocalDefinedName | DefinedNameConstant, index?: number): string {
+  const { name, hidden, comment } = record;
+  const scope = index === undefined ? '' : ` localSheetId="${index}"`;
+  const visibility = hidden === undefined ? '' : ` hidden="${Number(hidden)}"`;
+  const note = comment === undefined ? '' : ` comment="${escapeAttribute(comment)}"`;
+  let text: string;
+  if ('ranges' in record) text = record.ranges.join(',');
+  else if (typeof record.value === 'string') text = '"' + record.value.replaceAll('"', '""') + '"';
+  else if (typeof record.value === 'boolean') text = record.value ? 'TRUE' : 'FALSE';
+  else text = Object.is(record.value, -0) ? '-0' : String(record.value);
+  return `<definedName name="${escapeAttribute(name)}"${scope}${visibility}${note}>${escapeText(text)}</definedName>`;
+}
+
 export function namesXml(sheets: readonly Worksheet[], defined: DefinedNames): string {
   const names: string[] = [];
   sheets.forEach((sheet, i) => {
-    for (const { name, ranges, hidden, comment } of localDefinedNames(sheet) ?? []) {
-      const visibility = hidden === undefined ? '' : ` hidden="${Number(hidden)}"`;
-      const note = comment === undefined ? '' : ` comment="${escapeAttribute(comment)}"`;
-      names.push(
-        `<definedName name="${escapeAttribute(name)}" localSheetId="${i}"${visibility}${note}>${escapeText(ranges.join(','))}</definedName>`,
-      );
-    }
+    for (const record of localDefinedNames(sheet) ?? []) names.push(nameXml(record, i));
+    for (const record of localNameConstants(sheet) ?? []) names.push(nameXml(record, i));
     const { printArea, printTitlesColumn, printTitlesRow } = sheet.pageSetup;
     const write = (name: string, refs: string[]) => {
       const value = refs.map((ref) => prefix(sheet) + ref).join(',');
@@ -74,31 +84,63 @@ export function namesXml(sheets: readonly Worksheet[], defined: DefinedNames): s
   });
   // ExcelJS conflates scopes and keeps the last same-named record.
   // Emit globals last so they still resolve correctly for that reader.
-  for (const { name, ranges } of defined.model)
-    names.push(
-      `<definedName name="${escapeAttribute(name)}">${escapeText(ranges.join(','))}</definedName>`,
-    );
+  for (const record of defined.model) names.push(nameXml(record));
+  for (const record of defined.constants ?? []) names.push(nameXml(record));
   return names.length ? '<definedNames>' + names.join('') + '</definedNames>' : '';
 }
 
-// Split unions outside quoted sheet names. A doubled apostrophe is a literal.
+// The part reader also uses this scanner for raw names. Sheet names use
+// apostrophes and text literals use double quotes. Both escape by doubling.
 export function* references(text: string): Generator<string> {
-  let start = 0,
-    quoted = false;
+  let start = 0;
+  let quote: string | undefined;
   for (let i = 0; i < text.length; i++) {
-    if (text[i] === "'") {
-      if (quoted && text[i + 1] === "'") {
-        i++;
-        continue;
-      }
-      quoted = !quoted;
-    } else if (text[i] === ',' && !quoted) {
+    const char = text[i];
+    if (quote !== undefined) {
+      if (char !== quote) continue;
+      if (text[i + 1] === quote) i++;
+      else quote = undefined;
+    } else if (char === "'" || char === '"') quote = char;
+    else if (char === ',') {
       yield text.slice(start, i).trim();
       start = i + 1;
     }
   }
-  if (quoted) invalid();
+  if (quote !== undefined) invalid();
   yield text.slice(start).trim();
+}
+
+// Recognize only complete scalar literals. Quoted text can contain commas,
+// apostrophes and exclamation marks that would otherwise look like references.
+function constantValue(text: string): DefinedNameConstant['value'] | undefined {
+  if (text.startsWith('"')) {
+    if (text.length < 2 || !text.endsWith('"') || text.length > 2 * 32767 + 2) invalid();
+    const body = text.slice(1, -1);
+    if (body.replaceAll('""', '').includes('"')) invalid('UNSUPPORTED');
+    return body.replaceAll('""', '"');
+  }
+  if (/^(true|false)$/i.test(text)) return text.toUpperCase() === 'TRUE';
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(text)) return undefined;
+  const value = Number(text);
+  if (!Number.isFinite(value)) invalid();
+  // Avoid silently converting a nonzero significand to zero on underflow.
+  if (value === 0 && /[1-9]/.test(text.split(/[eE]/, 1)[0]!)) invalid();
+  return value;
+}
+
+function attributes(node: XmlNode) {
+  if (
+    node.children.length ||
+    Object.keys(node.attrs).some(
+      (key) => !['name', 'localSheetId', 'hidden', 'comment'].includes(key),
+    )
+  )
+    invalid('UNSUPPORTED');
+  const { hidden, comment } = node.attrs;
+  return {
+    ...(hidden !== undefined && { hidden: readFlag(hidden) }),
+    ...(comment !== undefined && { comment: decodeText(comment) }),
+  };
 }
 
 export function readNames(
@@ -109,46 +151,45 @@ export function readNames(
 ): void {
   const sheets = [...targets.values()];
   const areas = new Map<Worksheet, string[]>();
-  const locals = new Map<Worksheet, LocalDefinedName[]>();
+  const globals: DefinedNameConstant[] = [];
+  const locals = new Map<
+    Worksheet,
+    { ranges: LocalDefinedName[]; constants: DefinedNameConstant[] }
+  >();
   for (const node of container.children) {
     if (node.uri !== container.uri || node.name !== 'definedName') invalid('PACKAGE');
-    const { name, localSheetId } = node.attrs;
-    if (!name) invalid();
-    if (localSheetId === undefined) {
-      for (const ref of references(decodeText(node.text))) {
-        budget.take('maxDefinedRanges');
-        budget.checkpoint();
-        if (!ref.includes('!')) invalid('UNSUPPORTED');
-        defined.importRange(ref, decodeText(name));
-      }
-      continue;
+    const { localSheetId } = node.attrs;
+    if (!node.attrs.name) invalid();
+    const name = decodeText(node.attrs.name);
+    const text = decodeText(node.text);
+    let sheet: Worksheet | undefined;
+    if (localSheetId !== undefined) {
+      if (!/^\d+$/.test(localSheetId)) invalid('UNSUPPORTED');
+      sheet = sheets[Number(localSheetId)] ?? invalid();
     }
-    if (!/^\d+$/.test(localSheetId)) invalid('UNSUPPORTED');
-    const sheet = sheets[Number(localSheetId)] ?? invalid();
     if (!/^_xlnm\./i.test(name)) {
-      if (
-        node.children.length ||
-        Object.keys(node.attrs).some(
-          (key) => !['name', 'localSheetId', 'hidden', 'comment'].includes(key),
-        )
-      )
-        invalid('UNSUPPORTED');
-      const record: LocalDefinedName = { name: decodeText(name), ranges: [] };
-      const { hidden, comment } = node.attrs;
-      if (hidden !== undefined) record.hidden = readFlag(hidden);
-      if (comment !== undefined) record.comment = decodeText(comment);
-      for (const ref of references(decodeText(node.text))) {
+      const scope = sheet ? (locals.get(sheet) ?? { ranges: [], constants: [] }) : undefined;
+      if (sheet && scope) locals.set(sheet, scope);
+      const value = constantValue(text.trim());
+      if (value !== undefined) {
+        budget.take('maxDefinedRanges');
+        budget.checkpoint();
+        (scope?.constants ?? globals).push({ name, value, ...attributes(node) });
+        continue;
+      }
+      const ranges: string[] = [];
+      for (const ref of references(text)) {
         budget.take('maxDefinedRanges');
         budget.checkpoint();
         if (!ref.includes('!')) invalid('UNSUPPORTED');
-        record.ranges.push(ref);
+        if (scope) ranges.push(ref);
+        else defined.importRange(ref, name);
       }
-      const list = locals.get(sheet) ?? [];
-      list.push(record);
-      locals.set(sheet, list);
+      if (scope) scope.ranges.push({ name, ranges, ...attributes(node) });
       continue;
     }
-    for (const ref of locations(sheet, decodeText(node.text))) {
+    if (!sheet) invalid('UNSUPPORTED');
+    for (const ref of locations(sheet, text)) {
       budget.take('maxDefinedRanges');
       budget.checkpoint();
       switch (name) {
@@ -172,7 +213,8 @@ export function readNames(
       }
     }
   }
-  for (const [sheet, names] of locals)
-    restoreLocalNames(sheet, names, targets, () => budget.checkpoint());
+  defined.restoreConstants(globals);
+  for (const [sheet, { ranges, constants }] of locals)
+    restoreLocalNames(sheet, ranges, constants, targets, () => budget.checkpoint());
   for (const [sheet, ranges] of areas) sheet.pageSetup.printArea = ranges.join('&&');
 }

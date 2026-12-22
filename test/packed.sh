@@ -35,7 +35,8 @@ const data = filtered.addWorksheet('Choices', {autoFilter:'A1:B3'});
 data.addRows([['Name','Cost'],['R&D',1],['HR',2]]);
 data.getRow(3).hidden=true;
 data.getCell('B3').name='Rate';
-data.model={...data.model,localDefinedNames:[{name:'Rate',ranges:['Choices!$B$2'],hidden:true}],autoFilterCriteria:{ref:'A1:B3',sortState:{ref:'A1:B3',conditions:[{ref:'B2:B3',descending:true}]},columns:[{colId:0,filters:{blank:true,values:['R&D']}}]}};
+data.model={...data.model,definedNameConstants:[{name:'Caption',value:'Jan, "sales"!',hidden:true}],localDefinedNames:[{name:'Rate',ranges:['Choices!$B$2'],hidden:true}],autoFilterCriteria:{ref:'A1:B3',sortState:{ref:'A1:B3',conditions:[{ref:'B2:B3',descending:true}]},columns:[{colId:0,filters:{blank:true,values:['R&D']}}]}};
+filtered.model={...filtered.model,definedNameConstants:[{name:'Amount',value:-125,comment:'Tax & fee'},{name:'Enabled',value:false}]};
 writeFileSync('filters.xlsx',await filtered.xlsx.writeBuffer());
 writeFileSync('phonetic.xlsx',await phoneticBytes(true));
 writeFileSync('locale.xlsx',await localeBytes(ExcelTS));
@@ -746,6 +747,8 @@ const filteredBook = await new Workbook().xlsx.load(readFileSync('filters.xlsx')
 const filteredSheet = filteredBook.getWorksheet();
 assert.equal(filteredSheet.autoFilter,'A1:B3');
 assert.equal(filteredSheet.getRow(3).hidden,true);
+assert.deepEqual(filteredBook.model.definedNameConstants,[{name:'Amount',value:-125,comment:'Tax & fee'},{name:'Enabled',value:false}]);
+assert.deepEqual(filteredSheet.model.definedNameConstants,[{name:'Caption',value:'Jan, "sales"!',hidden:true}]);
 assert.deepEqual(filteredSheet.model.localDefinedNames,[{name:'Rate',ranges:['Choices!$B$2'],hidden:true}]);
 assert.deepEqual(filteredSheet.getCell('B3').names,['Rate']);
 assert.deepEqual(filteredSheet.getCell('B2').names,[]);

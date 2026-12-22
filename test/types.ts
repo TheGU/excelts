@@ -612,6 +612,17 @@ row.model = { height: 18, hidden: false };
 row.getCell(1).model = { ...cellState, address: 1 };
 const workbookSnapshot: import('excelts').WorkbookModel = book.model;
 const worksheetSnapshot: import('excelts').WorksheetModel = sheet.model;
+const namedAmount: import('excelts').DefinedNameConstant = {
+  name: 'Amount',
+  value: -125,
+  comment: 'Tax & fee',
+};
+workbookSnapshot.definedNameConstants = [namedAmount, { name: 'Enabled', value: false }];
+worksheetSnapshot.definedNameConstants = [{ name: 'Caption', value: 'January', hidden: true }];
+// @ts-expect-error Constants cannot carry formula objects.
+namedAmount.value = { formula: '1+1' };
+// @ts-expect-error Name visibility must be a boolean.
+worksheetSnapshot.definedNameConstants[0]!.hidden = 1;
 const scopedRate: import('excelts').LocalDefinedName = {
   name: 'Rate',
   ranges: ['East!$A$1'],

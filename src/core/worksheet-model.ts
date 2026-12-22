@@ -1,4 +1,10 @@
-import { localDefinedNames, restoreLocalNames, type LocalDefinedName } from './defined-names.js';
+import {
+  localNameConstants,
+  type DefinedNameConstant,
+  localDefinedNames,
+  restoreLocalNames,
+  type LocalDefinedName,
+} from './defined-names.js';
 import type { Worksheet, WorksheetState } from './worksheet.js';
 import { sheetProperties, type WorksheetProperties } from './properties.js';
 import { pageSetupModel, rowBreak, type PageSetup, type RowBreak } from './page-setup.js';
@@ -48,6 +54,7 @@ export interface WorksheetModel {
   autoFilter: AutoFilter | null;
   autoFilterCriteria?: AutoFilterCriteria;
   localDefinedNames?: LocalDefinedName[];
+  definedNameConstants?: DefinedNameConstant[];
   media: SheetMedia[];
   merges: string[];
   mergeCells?: string[];
@@ -75,6 +82,7 @@ export function worksheetModel(sheet: Worksheet, usedNames = new Set<string>()):
   });
   const criteria = filterCriteria(sheet);
   const localNames = localDefinedNames(sheet);
+  const constants = localNameConstants(sheet);
   const snapshot = structuredClone({
     id: sheet.id,
     name: sheet.name,
@@ -87,6 +95,7 @@ export function worksheetModel(sheet: Worksheet, usedNames = new Set<string>()):
     autoFilter: sheet.autoFilter ?? null,
     ...(criteria && { autoFilterCriteria: criteria }),
     ...(localNames && { localDefinedNames: localNames }),
+    ...(constants && { definedNameConstants: constants }),
     media,
     merges: sheet.mergedRanges.map((r) => r.range),
     cols: sheet.columns.map((c) => ({
@@ -184,7 +193,7 @@ export function applyWorksheetModel(
   checkImage: (id: number) => void,
   targets: ReadonlyMap<number, Worksheet>,
 ): void {
-  restoreLocalNames(sheet, model.localDefinedNames, targets);
+  restoreLocalNames(sheet, model.localDefinedNames, model.definedNameConstants, targets);
   sheet.state = model.state ?? 'visible';
   sheet.pageSetup = pageSetupModel(model.pageSetup ?? {});
   sheet.headerFooter = captureHeaderFooter(model.headerFooter ?? {});
