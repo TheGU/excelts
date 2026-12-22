@@ -296,3 +296,18 @@ test('unquoted TSV preserves literal quotes and JSON across UTF-8 chunk boundari
   );
   assert.deepEqual(workbook.worksheets, [sheet]);
 });
+
+test('CSV converts partial dates after number detection even across input chunks', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(2024, 6, 13, 12) });
+  const book = new Workbook();
+  const sheet = await book.csv.read(chunks('02-29,13:14,09,02-30'), {
+    dateFormats: ['MM-DD', 'HH:mm', 'DD'],
+  });
+  assert.deepEqual(sheet.getRow(1).values, [
+    ,
+    new Date(2024, 1, 29),
+    new Date(2024, 6, 13, 13, 14),
+    9,
+    '02-30',
+  ]);
+});

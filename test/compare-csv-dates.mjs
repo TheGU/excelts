@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { Readable } from 'node:stream';
+import { mock } from 'node:test';
 
 const referenceOnly = process.argv.includes('--reference');
 const prefix = process.argv.find((arg, i) => i > 1 && arg !== '--reference');
@@ -24,6 +25,14 @@ const readCases = [
   ['M/D/YY h:mm a', '1/2/69 7:30 pm'],
   ['YYYY-MM-DD HH:mm:ss', '2024-03-10 02:30:00'],
   ['YYYY-MM-DD HH:mm:ss', '2024-02-30 00:00:00'],
+  ['HH:mm', '13:14'],
+  ['MM-DD', '02-29'],
+  ['MMMM', 'July'],
+  ['D [day]', '5 day'],
+  ['YYYY-MM', '2023-04'],
+  ['YYYY-MM-DD', '2023-02-29'],
+  ['MM-DD', '13-40'],
+  ['DD', '09'],
 ];
 const writeCases = [
   ['YY-M-D H:m:s', false],
@@ -45,7 +54,7 @@ async function read(lib) {
     const value = sheet.getCell(i + 1, 1).value;
     return {
       raw,
-      kind: value instanceof Date ? 'date' : 'string',
+      kind: value instanceof Date ? 'date' : typeof value,
       value: value instanceof Date ? value.toISOString() : value,
     };
   });
@@ -63,22 +72,27 @@ async function write(lib) {
   return results;
 }
 
-const reference = { read: await read(ExcelJS), write: await write(ExcelJS) };
-assert.equal(reference.read.at(-1).kind, 'string');
-assert.equal(reference.read[0].kind, 'date');
-if (referenceOnly) {
-  console.log(`TZ=${process.env.TZ ?? '(system default)'} ExcelJS 4.4.0 observations`);
-  console.log(JSON.stringify(reference, null, 2));
-  process.exit(0);
+const zone = process.env.TZ ?? '(system default)';
+const ExcelTS = referenceOnly ? undefined : await import('excelts');
+for (const year of [2024, 2023]) {
+  mock.timers.enable({ apis: ['Date'], now: new Date(year, 6, 13, 12) });
+  try {
+    const reference = { read: await read(ExcelJS), write: await write(ExcelJS) };
+    const fields = new Map(reference.read.map((field) => [field.raw, field]));
+    assert.equal(fields.get('13:14').value, new Date(year, 6, 13, 13, 14).toISOString());
+    assert.equal(fields.get('02-29').kind, year === 2024 ? 'date' : 'string');
+    assert.equal(fields.get('13-40').kind, 'string');
+    assert.equal(fields.get('09').value, 9);
+    if (referenceOnly) {
+      console.log(`TZ=${zone} July 13, ${year} ExcelJS 4.4.0 observations`);
+      console.log(JSON.stringify(reference, null, 2));
+    } else {
+      const actual = { read: await read(ExcelTS), write: await write(ExcelTS) };
+      assert.deepEqual(actual, reference, `CSV date behavior differs in ${year} with TZ=${zone}`);
+    }
+  } finally {
+    mock.timers.reset();
+  }
 }
-
-const ExcelTS = await import('excelts');
-const actual = { read: await read(ExcelTS), write: await write(ExcelTS) };
-assert.deepEqual(
-  actual,
-  reference,
-  `CSV date behavior differs with TZ=${process.env.TZ ?? '(system default)'}`,
-);
-console.log(
-  `ExcelJS and ExcelTS CSV date behavior matches with TZ=${process.env.TZ ?? '(system default)'}`,
-);
+if (!referenceOnly)
+  console.log(`CSV dates match ExcelJS in leap and non-leap years with TZ=${zone}`);

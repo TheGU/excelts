@@ -566,6 +566,18 @@
     });
     if (new TextDecoder().decode(formatted) !== 'Thu 29 February 2024 12:03 pm +0000')
       throw new Error('CSV date format');
+    const today = new Date().toDateString();
+    const clocks = await dates.csv.read(new Blob(['13:14,09']).stream(), {
+      dateFormats: ['HH:mm', 'DD'],
+    });
+    const clock = clocks.getCell('A1').value;
+    if (
+      ![today, new Date().toDateString()].includes(clock.toDateString()) ||
+      clock.getHours() !== 13 ||
+      clock.getMinutes() !== 14 ||
+      clocks.getCell('B1').value !== 9
+    )
+      throw new Error('CSV time without a date');
     const projected = await book.csv.writeBuffer({
       formatterOptions: { headers: true, transform: ([name]) => ({ name }) },
     });

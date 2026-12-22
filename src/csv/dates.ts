@@ -107,7 +107,7 @@ export function formatCsvDate(date: Date, format?: string, utc = false): string 
 }
 
 function parse(text: string, format: string): Date | undefined {
-  const fields = { year: 1970, month: 1, day: 1, hour: 0, minute: 0, second: 0, ms: 0 };
+  const fields: Partial<Record<(typeof numeric)[keyof typeof numeric], number>> = {};
   let position = 0;
   let offset: number | undefined;
   let weekday: number | undefined;
@@ -157,12 +157,23 @@ function parse(text: string, format: string): Date | undefined {
     }
   }
   if (position !== text.length) return;
-  if (twelve && (fields.hour < 1 || fields.hour > 12)) return;
+  let { hour = 0 } = fields;
+  if (twelve && (hour < 1 || hour > 12)) return;
   if (period !== undefined) {
-    if (twelve) fields.hour = (fields.hour % 12) + 12 * period;
-    else if (Number(fields.hour >= 12) !== period) return;
+    if (twelve) hour = (hour % 12) + 12 * period;
+    else if (Number(hour >= 12) !== period) return;
   }
-  const { year, month, day, hour, minute, second, ms } = fields;
+  // Leading omissions use today's local calendar. Once a year or month
+  // is supplied, smaller missing components start at the first month or day.
+  if (fields.year === undefined) {
+    const today = new Date();
+    fields.year = today.getFullYear();
+    if (fields.month === undefined) {
+      fields.month = today.getMonth() + 1;
+      fields.day ??= today.getDate();
+    }
+  }
+  const { year, month = 1, day = 1, minute = 0, second = 0, ms = 0 } = fields;
   const check = new Date(Date.UTC(year, month - 1, day, hour, minute, second, ms));
   if (
     year < 1900 ||

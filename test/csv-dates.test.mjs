@@ -59,3 +59,30 @@ test('compact offsets preserve the represented instant independently of the loca
   assert.deepEqual(parseCsvDate('2024-07-02 20:01:02 -0400', [format]), date);
   assert.equal(parseCsvDate('2024-07-03 00:01:02 +1260', [format]), undefined);
 });
+
+test('partial CSV dates fill omitted leading components from the local calendar', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(2024, 6, 13, 17, 45) });
+  for (const [text, format, expected] of [
+    ['13:14', 'HH:mm', new Date(2024, 6, 13, 13, 14)],
+    ['02 day', 'DD [day]', new Date(2024, 6, 2)],
+    ['02-29', 'MM-DD', new Date(2024, 1, 29)],
+    ['Jun', 'MMM', new Date(2024, 5, 1)],
+    ['2021/05', 'YYYY/MM', new Date(2021, 4, 1)],
+    ['2021 day 09', 'YYYY [day] DD', new Date(2021, 0, 9)],
+    ['08:45 pm +0530', 'hh:mm a ZZ', new Date('2024-07-13T15:15:00Z')],
+  ])
+    assert.deepEqual(parseCsvDate(text, [format]), expected, format);
+});
+
+test('partial dates reject invalid fields without treating zero as an omitted component', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(2023, 3, 30, 12) });
+  for (const [text, format] of [
+    ['31 day', 'DD [day]'],
+    ['02-29', 'MM-DD'],
+    ['00-01', 'MM-DD'],
+    ['01-00', 'MM-DD'],
+    ['0000/02', 'YYYY/MM'],
+    ['24:00', 'HH:mm'],
+  ])
+    assert.equal(parseCsvDate(text, [format]), undefined, text);
+});

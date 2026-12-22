@@ -9,7 +9,7 @@ const parser: Partial<Excel.FastCsvParserOptionsArgs> = {
 };
 const input: Partial<Excel.CsvReadOptions> = {
   sheetName: 'History',
-  dateFormats: ['DD MMM YYYY h:mm A', 'YYYY-MM-DD'],
+  dateFormats: ['DD MMM YYYY h:mm A', 'YYYY-MM-DD', 'MM-DD', 'HH:mm'],
   parserOptions: parser,
 };
 const report: Excel.Worksheet = await workbook.csv.readFile('history.csv', input);

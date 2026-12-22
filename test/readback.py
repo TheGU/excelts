@@ -34,6 +34,8 @@ with TemporaryDirectory() as directory:
         csv.writer(stream, delimiter="\t", quotechar=None, quoting=csv.QUOTE_NONE).writerow(
             ['"李"', '{"formula":"6*7","result":42}']
         )
+    with Path(str(csv_in) + ".dates").open("w", newline="", encoding="utf-8") as stream:
+        csv.writer(stream).writerow(["02-29", "13:14", "05 day", "April", "02-30", "09"])
     source = Workbook()
     source.properties.title = "From openpyxl"
     source.properties.language = "th-TH"
@@ -264,6 +266,17 @@ with TemporaryDirectory() as directory:
               map: (value,index) => index === 1 ? JSON.parse(value) : value
             });
             await tsv.xlsx.writeFile(process.argv[7] + '.tsv.xlsx');
+            import { mock } from 'node:test';
+            mock.timers.enable({apis:['Date'], now:new Date(2024, 6, 13, 12)});
+            try {
+              const dates = new Workbook();
+              await dates.csv.readFile(process.argv[6] + '.dates', {
+                dateFormats:['MM-DD','HH:mm','DD [day]','MMMM','DD']
+              });
+              await dates.xlsx.writeFile(process.argv[7] + '.dates.xlsx');
+            } finally {
+              mock.timers.reset();
+            }
             const csvBook = new Workbook();
             await csvBook.csv.readFile(process.argv[6], {map:value=>value});
             await csvBook.csv.writeFile(process.argv[7]);
@@ -389,6 +402,13 @@ with TemporaryDirectory() as directory:
         assert tsv.active["A1"].value == '"李"'
         assert tsv.active["B1"].value == expected
         tsv.close()
+    # XLSX export stores the UTC instant of a local CSV date.
+    dates = load_workbook(str(csv_out) + ".dates.xlsx")
+    local = [datetime(2024, 2, 29), datetime(2024, 7, 13, 13, 14),
+             datetime(2024, 7, 5), datetime(2024, 4, 1)]
+    utc = [d.astimezone(timezone.utc).replace(tzinfo=None) for d in local]
+    assert list(dates.active.values) == [(*utc, "02-30", 9)]
+    dates.close()
     with Path(str(csv_out) + ".merged.csv").open(encoding="utf-8", newline="") as stream:
         assert list(csv.reader(stream)) == [["", "李, Ada", "李, Ada"]] * 2
     with Path(str(csv_out) + ".mapped.csv").open(encoding="utf-8", newline="") as stream:

@@ -142,6 +142,8 @@ CSV export repeats the top-left value across each merged area, even when the oth
 
 Use `dateFormats: ['DD MMM YYYY h:mm A']` to import dates such as `29 Feb 2024 12:03 PM`. For UTC output, use `dateUTC: true` with `dateFormat: 'YYYY-MM-DD[T]HH:mm:ss[Z]'`. Month and weekday names use English.
 
+Custom input formats can omit date components. `HH:mm` uses today's local date, `MM-DD` uses the current year and `MMMM` uses the first day of the named month this year. A date that is invalid this year, such as February 29 in a non-leap year, stays text. Numeric fields convert to numbers before date parsing. For repeatable historical imports, include the full date or supply a custom map.
+
 Use `formatterOptions: { headers: true, transform: ([id, name]) => ({ id, name }) }` to export named columns. An explicit header list selects and reorders object fields. Set `writeHeaders: false` inside `formatterOptions` to use those keys without printing a header. For array rows, `headers: true` uses the first row to select column positions. Supply a complete header list if that row has gaps or fewer fields than later rows. A transform can return null to skip a row. For callback-only transforms, type the options as `CsvWriteOptions` or pass them directly to the writer. The named `FastCsvFormatterOptionsArgs` interface requires a transform that also accepts a single argument. See [CSV compatibility](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#csv).
 
 ## Formatted reports
