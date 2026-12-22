@@ -721,6 +721,20 @@ with TemporaryDirectory() as directory:
               if (n === 1) mergeWalk.spliceRows(2, 2);
             });
             liveWalk.addRow(masterAddresses);
+            const modelBook = new Workbook();
+            const modelWalk = modelBook.addWorksheet('ModelWalk');
+            modelWalk.getCell('A1').value = 'start';
+            modelWalk.getCell('A3').value = 'old';
+            modelWalk.mergeCells('A3:A5');
+            const newModel = new Workbook().addWorksheet('ModelWalk');
+            newModel.getCell('A1').value = 'new';
+            const originalValues = [];
+            modelWalk.eachRow((row, n) => {
+              originalValues.push(row.getCell(1).value);
+              if (n === 1) modelWalk.model = newModel.model;
+            });
+            modelBook.addWorksheet('Visited').addRow(originalValues);
+            await modelBook.xlsx.writeFile(process.argv[7] + '.model-walk.xlsx');
             await walkBook.xlsx.writeFile(process.argv[7] + '.walk.xlsx');
             const dxfBook = new Workbook();
             const dxfSheet = dxfBook.addWorksheet('Table styles');
@@ -1384,6 +1398,11 @@ with TemporaryDirectory() as directory:
     assert moved_title["B2"].value == "title"
     assert str(moved_title.merged_cells) == "B2:B4"
     walk_book.close()
+    model_book = load_workbook(str(csv_out) + ".model-walk.xlsx")
+    assert list(model_book["Visited"].values) == [("start", "old", "old", "old")]
+    assert list(model_book["ModelWalk"].values) == [("new",)]
+    assert not model_book["ModelWalk"].merged_cells.ranges
+    model_book.close()
     windows = load_workbook(str(csv_out) + ".windows.xlsx")
     assert [v.visibility for v in windows.views] == ["visible", "hidden", "veryHidden"]
     view = windows.views[0]

@@ -322,8 +322,8 @@ export class Worksheet {
     restoreFilterCriteria(this, undefined);
   }
 
-  readonly #merges = new MergeMap();
-  readonly #rows = new GridMap<Row>();
+  #merges = new MergeMap();
+  #rows = new GridMap<Row>();
   readonly #keys = new ColumnKeys();
   #columns: Column[] = [];
   #lastRow = 0;
@@ -396,8 +396,9 @@ export class Worksheet {
     this.removeConditionalFormatting();
     this.unprotect();
     for (const name of Object.keys(this.#tables)) this.removeTable(name);
-    this.#merges.clear();
-    this.#rows.clear();
+    // Existing sparse walks keep the old rows and their lazy merge anchors.
+    this.#merges = new MergeMap();
+    this.#rows = new GridMap<Row>();
     this.#lastRow = 0;
     applyWorksheetModel(this, model, checkImage, targets.set(this.id, this));
   }
@@ -1238,10 +1239,10 @@ export class Worksheet {
     return this.addRows([values], style)[0]!;
   }
 
-  #createRow(number: number, values?: RowInput): Row {
-    const row = new Row(this, number, this.#keys, values, this.#merges);
-    this.#rows.set(number, row);
-    this.#lastRow = Math.max(this.#lastRow, number);
+  #createRow(number: number, rows = this.#rows, merges = this.#merges): Row {
+    const row = new Row(this, number, this.#keys, undefined, merges);
+    rows.set(number, row);
+    if (rows === this.#rows) this.#lastRow = Math.max(this.#lastRow, number);
     return row;
   }
 
@@ -1257,8 +1258,8 @@ export class Worksheet {
     return [...this.#rows.values()].sort((a, b) => a.number - b.number);
   }
 
-  #checkMergeLimit(remaining: number): void {
-    for (const range of this.#merges.keys()) {
+  #checkMergeLimit(remaining: number, merges = this.#merges): void {
+    for (const range of merges.keys()) {
       const first = Math.max(range.top, this.#committedThrough + 1);
       if (first > range.bottom) continue;
       remaining -=
@@ -1276,27 +1277,33 @@ export class Worksheet {
       throw new RangeError('Invalid merged cell limit');
     if (this.#closed) return;
     if (includeEmpty) {
-      let revision = this.#merges.revision;
+      let merges = this.#merges;
+      let revision = merges.revision;
       this.#checkMergeLimit(maxMergedCells);
       const last = this.rowCount;
       for (let n = this.#committedThrough + 1; n <= last && !this.#closed; n++) {
         if (n <= this.#committedThrough) continue;
-        if (revision !== this.#merges.revision) {
+        if (merges !== this.#merges || revision !== merges.revision) {
           this.#checkMergeLimit(maxMergedCells);
-          revision = this.#merges.revision;
+          merges = this.#merges;
+          revision = merges.revision;
         }
         visit(this.getRow(n), n);
       }
       return;
     }
+    // Sparse iteration follows the original collection. Explicit empty walks
+    // above use getRow on the current model for each requested coordinate.
+    const rows = this.#rows;
+    const merges = this.#merges;
     const coverage = () => {
-      this.#checkMergeLimit(maxMergedCells);
-      return followerCoverage(this.#merges.keys(), 'row').spans;
+      this.#checkMergeLimit(maxMergedCells, merges);
+      return followerCoverage(merges.keys(), 'row').spans;
     };
-    for (const n of this.#rows.positions(coverage, this.#merges, this.#committedThrough)) {
+    for (const n of rows.positions(coverage, merges, this.#committedThrough)) {
       if (this.#closed) break;
       if (n <= this.#committedThrough) continue;
-      const row = this.getRow(n);
+      const row = rows.get(n) ?? this.#createRow(n, rows, merges);
       if (row.hasValues) visit(row, n);
     }
   }

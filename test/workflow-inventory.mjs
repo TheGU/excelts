@@ -123,13 +123,13 @@ track(
 );
 track(
   'Worksheet.getRow',
-  'rows merged-values merged-traversal compare-merge-walks.mjs',
-  'Object inputs and model replacement during callbacks.',
+  'rows merged-values merged-traversal compare-merge-walks.mjs compare-model-walks.mjs',
+  'Object inputs and retained column keys.',
 );
 track(
   'Worksheet.eachRow',
-  'traversal-mutation compare-merge-grid.mjs compare-merge-walks.mjs consumers/inserts.mts readback.py',
-  'Model replacement during callbacks. ExcelJS drops the moved vertical merge on save.',
+  'traversal-mutation compare-merge-grid.mjs compare-merge-walks.mjs model-walks compare-model-walks.mjs consumers/inserts.mts readback.py',
+  'ExcelJS drops the moved vertical merge on save. Check retained column keys.',
 );
 track(
   'Handling Individual Cells|Merged Cells',

@@ -761,6 +761,19 @@ mergeWalk.eachRow((row,n)=>{
 assert.deepEqual(visitedRows,[[1,'start'],[2,'title'],[3,'title'],[4,'title']]);
 assert.equal(mergeWalk.rowCount,4);
 assert.equal(mergeWalk.getCell('B4').master.address,'B2');
+const modelWalk=new Workbook().addWorksheet('ModelWalk');
+modelWalk.getCell('A1').value='first';
+modelWalk.getCell('A3').value='last';
+const newModel=new Workbook().addWorksheet('ModelWalk');
+newModel.getCell('A2').value='replacement';
+const originalValues=[];
+modelWalk.getColumn(1).eachCell((cell,n)=>{
+  originalValues.push(cell.value);
+  if(n===1) modelWalk.model=newModel.model;
+});
+assert.deepEqual(originalValues,['first','last']);
+assert.equal(modelWalk.getCell('A2').value,'replacement');
+assert.equal(modelWalk.rowCount,2);
 const fillMatrix=book.definedNames.getMatrix('FillCheck');
 for (const [r,c] of [[2,2],[2,4],[3,3],[4,4]]) fillMatrix.getCellAt(sheet.name,r,c);
 const fillGrid=fillMatrix.sheets[sheet.name];

@@ -162,3 +162,13 @@ mergeWalk.eachRow({ includeEmpty: true }, (row, index) => {
   const current: Excel.Cell = row.getCell(2);
   void current;
 });
+
+const modelWalk = new Excel.Workbook().addWorksheet('ModelWalk');
+const nextSheet = new Excel.Workbook().addWorksheet('ModelWalk');
+modelWalk.getCell('A1').value = 'first';
+nextSheet.getCell('A2').value = 'replacement';
+modelWalk.eachRow((row: Excel.Row, n: number) => {
+  if (n === 1) modelWalk.model = nextSheet.model;
+  const previous: Excel.Cell = row.getCell(1);
+  void previous;
+});

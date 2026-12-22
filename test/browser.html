@@ -22,6 +22,18 @@
       if (n === 1) mergeWalk.mergeCells('B2:B4');
     });
     if (mergedRows.join() !== 'B1,B2,B2,B5') throw new Error('Merge during column iteration');
+    const modelWalk = new ExcelTS.Workbook().addWorksheet('ModelWalk');
+    modelWalk.getCell('A1').value = 'first';
+    modelWalk.getCell('A3').value = 'last';
+    const nextSheet = new ExcelTS.Workbook().addWorksheet('ModelWalk');
+    nextSheet.getCell('A2').value = 'replacement';
+    const modelRows = [];
+    modelWalk.eachRow((row, n) => {
+      modelRows.push(row.getCell(1).value);
+      if (n === 1) modelWalk.model = nextSheet.model;
+    });
+    if (modelRows.join() !== 'first,last' || modelWalk.getCell('A2').value !== 'replacement')
+      throw new Error('Model replacement during iteration');
     const book = new ExcelTS.Workbook();
     if (book.xlsx.workbook !== book || book.csv.workbook !== book || book.csv.worksheet !== null)
       throw new Error('Adapter owner');
