@@ -1403,7 +1403,13 @@ const streamReader: stream.xlsx.WorkbookReader = new ExcelTS.stream.xlsx.Workboo
   'report.xlsx',
   streamReadOptions,
 );
-const readerPart: ExcelTS.WorkbookPart | undefined = streamReader.model;
+const currentModel = streamReader.model;
+const readerPart: ExcelTS.WorkbookPart | undefined =
+  currentModel && 'worksheets' in currentModel ? undefined : currentModel;
+if (currentModel && 'worksheets' in currentModel) {
+  const documentModel: ExcelTS.WorkbookModel = currentModel;
+  book.model = documentModel;
+}
 const readerTab: ExcelTS.PartSheet | undefined = readerPart?.sheets?.[0];
 const relation: string | undefined = readerTab?.rId;
 const namedPart: ExcelTS.PartName | undefined = readerPart?.definedNames?.[0];

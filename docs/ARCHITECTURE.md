@@ -330,7 +330,7 @@ The writer exposes read-only views over the same string table and comment regist
 
 ## Streaming input
 
-The streaming reader and document workbook share WorkbookBase. Their model getters have separate contracts. Document copies include worksheet bodies. The reader exposes a [WorkbookPart](STREAMING.md#reader-workbook-metadata) with tab descriptors only. Generic owner types preserve the concrete workbook through adapters, tab creation, lookup and direct cell access. A handle without a known owner type can belong to either kind of workbook.
+The streaming reader and document workbook share WorkbookBase. Their model getters have separate contracts. Document copies include worksheet bodies. On file input the reader exposes a [WorkbookPart](STREAMING.md#reader-workbook-metadata) with tab descriptors only. Explicit document assignments pass through a separate Workbook for validation and capture. Store that snapshot until the next workbook entry callback returns or the caller replaces it. A new read clears previous parsed metadata. This keeps assigned rows out of the decoder and preserves the reader's memory bounds for normal file input. Generic owner types preserve the concrete workbook through adapters, tab creation, lookup and direct cell access. A handle without a known owner type can belong to either kind of workbook.
 
 Both the standalone workbook parser and the streaming reader use the same record decoder. Streaming preflight decodes the existing workbook XML tree after catalog validation. The catalog charges the worksheet budget and the record decoder charges the defined range budget. The public metadata becomes visible after the workbook entry event, independently of the internal tab map and row decoding calendar.
 

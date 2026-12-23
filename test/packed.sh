@@ -1968,8 +1968,11 @@ assert.deepEqual(styledValues,[[42,pathFill]]);
 const lateReader=new ExcelTS.stream.xlsx.WorkbookReader('late.xlsx',{entries:'emit'});
 const lateNames=[];
 assert.equal(lateReader.model,undefined);
+const manualReaderBook=new Workbook();
+manualReaderBook.addWorksheet('Manual').getCell('B2').value=12;
+lateReader.model=manualReaderBook.model;
 lateReader.on('entry',({type})=>{
-  if(type==='workbook')assert.equal(lateReader.model,undefined);
+  if(type==='workbook')assert.equal(lateReader.model.worksheets[0].name,'Manual');
   if(type==='styles')assert.equal(lateReader.workbookRels,undefined);
 });
 for await(const sheet of lateReader){

@@ -121,3 +121,55 @@ test('assigning metadata copies both ways and cannot redirect a later worksheet'
   reader.model = undefined;
   assert.equal(reader.model, undefined);
 });
+
+test('an assigned document remains detached until the incoming workbook entry replaces it', async () => {
+  const fixture = new Workbook();
+  const tab = fixture.addWorksheet('Manual');
+  tab.getCell('B2').value = 12;
+  const reader = readerFor(await sample(), { entries: 'emit' });
+  reader.model = { worksheets: fixture.worksheets };
+  tab.getCell('B2').value = 90;
+  const snapshot = reader.model;
+  assert.equal(snapshot.worksheets[0].rows[0].cells[0].value, 12);
+  snapshot.worksheets.length = 0;
+  const events = [];
+  reader.on('entry', ({ type }) => {
+    if (type === 'workbook') events.push(reader.model.worksheets[0].name);
+  });
+  for await (const sheet of reader) {
+    events.push(sheet.name);
+    assert.equal('worksheets' in reader.model, false);
+    assert.equal(reader.model.sheets[0].name, 'Hidden');
+    await sheet.read();
+  }
+  assert.deepEqual(events, ['Manual', 'Hidden', 'Other']);
+  assert.deepEqual(reader.worksheets, []);
+  reader.model = fixture.model;
+  assert.equal(reader.model.worksheets[0].rows[0].cells[0].value, 90);
+  assert.throws(() => {
+    reader.model = { worksheets: fixture.worksheets, themes: ['invalid'] };
+  });
+  assert.equal(reader.model.sheets[0].name, 'Manual');
+  reader.model = undefined;
+  assert.equal(reader.model, undefined);
+});
+
+test('a document assigned between sheets cannot change later names or retain streamed rows', async () => {
+  const fixture = new Workbook();
+  fixture.addWorksheet('Manual').getCell('A1').value = 'local';
+  const reader = readerFor(await sample());
+  const names = [];
+  for await (const sheet of reader) {
+    names.push(sheet.name);
+    if (sheet.name === 'Hidden') reader.model = fixture.model;
+    await sheet.read();
+  }
+  assert.deepEqual(names, ['Hidden', 'Other']);
+  assert.equal(reader.model.worksheets[0].rows[0].cells[0].value, 'local');
+  assert.deepEqual(reader.worksheets, []);
+  await assert.rejects(reader.read(input(Uint8Array.of(1))));
+  assert.equal(reader.model.sheets[0].name, 'Manual');
+  await reader.read(input(await sample()), { worksheets: 'ignore' });
+  assert.equal('worksheets' in reader.model, false);
+  assert.equal(reader.model.sheets[1].name, 'Other');
+});

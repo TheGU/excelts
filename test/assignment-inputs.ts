@@ -101,3 +101,7 @@ void [firstBody, themePart];
 writer.model = { ...legacyBook, media: ['image1.png'] };
 // @ts-expect-error Theme entries are XML strings.
 destination.model = { ...legacyBook, themes: [{}] };
+declare const workbookReader: import('excelts').stream.xlsx.WorkbookReader;
+workbookReader.model = legacyBook;
+workbookReader.model = destination.model;
+workbookReader.model = undefined;

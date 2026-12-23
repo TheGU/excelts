@@ -4,7 +4,8 @@ import type { Tab } from '../xlsx/reader/catalog.js';
 import { stageInput } from '#file';
 import { streamLabels } from '../xlsx/metadata.js';
 import type { WorkbookPart } from '../xlsx/reader/parts.js';
-import { WorkbookBase } from '../workbook.js';
+import { Workbook, WorkbookBase } from '../workbook.js';
+import type { WorkbookModel, WorkbookModelInput } from '../workbook-model.js';
 import { RelationshipType } from '../core/enums.js';
 import { Budget } from '../xlsx/reader/budget.js';
 import { directory, partChunks, randomAccess } from '../xlsx/reader/archive.js';
@@ -114,13 +115,20 @@ function settings(options: WorkbookStreamReaderOptions) {
 
 export interface WorkbookReader extends StreamEvents<Events> {}
 export class WorkbookReader extends WorkbookBase {
-  #metadata: WorkbookPart | undefined;
-  /** Detached metadata, available after the workbook entry in ZIP order. */
-  override get model(): WorkbookPart | undefined {
-    return structuredClone(this.#metadata);
+  #model: WorkbookPart | WorkbookModel | undefined;
+  /** Assigned documents give way to metadata after the workbook entry in ZIP order. */
+  override get model(): WorkbookPart | WorkbookModel | undefined {
+    return structuredClone(this.#model);
   }
-  override set model(value: WorkbookPart | undefined) {
-    this.#metadata = structuredClone(value);
+  override set model(value: WorkbookPart | WorkbookModelInput | undefined) {
+    if (value && 'worksheets' in value) {
+      // A document assignment cannot replace the validated archive or its sheet handles.
+      const draft = new Workbook();
+      draft.model = value;
+      this.#model = draft.model;
+    } else {
+      this.#model = structuredClone(value);
+    }
   }
   static readonly Options = modes;
   readonly options: ReturnType<typeof settings>;
@@ -157,7 +165,9 @@ export class WorkbookReader extends WorkbookBase {
     const config = options === this.#defaults ? this.#defaults : settings(options);
     const budget = new Budget(config);
     this.#active = true;
-    this.#metadata = undefined;
+    // Reuse clears stale archive metadata. A caller-supplied document is
+    // still visible to the entry listener until a new workbook part arrives.
+    if (this.#model && !('worksheets' in this.#model)) this.#model = undefined;
     this.sharedStrings = undefined;
     this.#workbookRels = undefined;
     this.#styles = this.#emptyStyles;
@@ -206,7 +216,7 @@ export class WorkbookReader extends WorkbookBase {
             if (path === model.workbookRelsPath) this.#workbookRels = model.workbookRels;
             else if (path === model.workbook) {
               entry({ type: 'workbook' });
-              this.#metadata = model.metadata;
+              this.#model = model.metadata;
             } else if (path === model.stylesPath) {
               entry({ type: 'styles' });
               this.#styles = model.styleView ?? this.#emptyStyles;

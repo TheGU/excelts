@@ -45,10 +45,16 @@ with TemporaryDirectory() as directory:
     run(["node", "--input-type=module", "-e", """
         import assert from 'node:assert/strict';
         import { createReadStream } from 'node:fs';
-        import { stream } from 'excelts';
+        import { Workbook, stream } from 'excelts';
         const file = process.argv[1];
         const late = new stream.xlsx.WorkbookReader(file+'.late.xlsx', {entries:'emit'});
         const timeline = [];
+        const manual=new Workbook();
+        manual.addWorksheet('Manual').getCell('B2').value=12;
+        late.model=manual.model;
+        late.on('entry',({type})=>{
+          if(type==='workbook')assert.equal(late.model.worksheets[0].name,'Manual');
+        });
         late.on('entry', ({type,id}) => timeline.push([type,id,!!late.workbookRels]));
         const lateRows=[];
         for await(const sheet of late)

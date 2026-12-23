@@ -169,7 +169,7 @@ for await (const sheet of reader) {
 }
 ```
 
-After the workbook entry, `reader.model?.sheets` gives tab names, IDs, visibility and relationship IDs in workbook order. Read the model after iteration if the file places its workbook entry late. Each read returns a detached [metadata snapshot](https://github.com/TheGU/excelts/blob/main/docs/STREAMING.md#reader-workbook-metadata). Consume rows during worksheet iteration. The reader keeps no worksheet bodies in this snapshot.
+After the workbook entry, `reader.model?.sheets` gives tab names, IDs, visibility and relationship IDs in workbook order. Read the model after iteration if the file places its workbook entry late. Each read returns a detached [metadata snapshot](https://github.com/TheGU/excelts/blob/main/docs/STREAMING.md#reader-workbook-metadata). Consume rows during worksheet iteration. The reader keeps no worksheet bodies in this snapshot. If you assign a document to `reader.model`, the reader exposes a detached copy until the next workbook entry completes. Check `model && 'worksheets' in model` for an assigned document before using sheet relationship IDs from parsed metadata.
 
 During iteration, `reader.stream` identifies the input and `reader.workbookRels` lists validated workbook relationships. The sheet's `iterator` is the same byte source consumed by the row parser. Read it directly only if you are handling the XML yourself.
 
