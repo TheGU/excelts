@@ -4,6 +4,15 @@ const workbook: Excel.Workbook = new Excel.Workbook();
 const worksheet: Excel.Worksheet = workbook.addWorksheet('Notes');
 worksheet.getCell('C1').note = {};
 worksheet.getCell('D1').note = { editAs: 'oneCells' };
+const automatic: Excel.Comment = {
+  texts: [{ text: 'Review' }],
+  margins: { inset: [0.21, 0.32, 0.43, 0.54] },
+};
+worksheet.getCell('F1').note = automatic;
+worksheet.getCell('G1').note = { texts: [{ text: 'Review' }], protection: { locked: 'False' } };
+worksheet.getCell('H1').note = { texts: [{ text: 'Review' }], protection: { lockText: 'False' } };
+const reloaded = worksheet.getCell('F1').note;
+if (reloaded && typeof reloaded !== 'string') void reloaded.margins?.inset?.[0];
 const emptyNote: Excel.Comment = { texts: [] };
 worksheet.getCell('E1').note = emptyNote;
 emptyNote.texts?.push({ text: 'Added later' });

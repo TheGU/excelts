@@ -9,6 +9,7 @@ import { readString } from './reader/values.js';
 import { invalid } from './reader/budget.js';
 import { child, children, type XmlNode } from './reader/node.js';
 
+const defaultInset = [0.13, 0.13, 0.25, 0.25] as const;
 const vml = 'urn:schemas-microsoft-com:vml';
 const office = 'urn:schemas-microsoft-com:office:office';
 const excel = 'urn:schemas-microsoft-com:office:excel';
@@ -23,7 +24,7 @@ function defaultAnchor(row: number, col: number, clamp = true): string {
 
 function noteShape(cell: NoteCell, id: number, note: NoteCell['noteSnapshot']): string {
   const { margins, protection, anchor, editAs = 'absolute' } = typeof note === 'object' ? note : {};
-  const inset = (margins?.inset ?? [0.13, 0.13, 0.25, 0.25])
+  const inset = (margins?.inset ?? defaultInset)
     .map((n) => Number((n * 10).toFixed(8)) + 'mm')
     .join(',');
   return [
@@ -97,7 +98,8 @@ function shapes(root: XmlNode): Map<string, Comment> {
     const address = columnLabel(col) + row;
     if (result.has(address)) invalid();
     const box = child(shape, 'textbox');
-    const inset = box?.attrs.inset?.split(',').map(margin) ?? [0.13, 0.13, 0.25, 0.25];
+    const inset = box?.attrs.inset?.split(',', 5).map(margin) ?? [...defaultInset];
+    if (inset.length !== defaultInset.length) invalid();
     const insetmode = shape.attrs['o:insetmode'] ?? 'auto';
     if (insetmode !== 'auto' && insetmode !== 'custom') invalid();
     const anchors = children(data, 'Anchor');
@@ -157,6 +159,7 @@ export function readNotes(sheet: Worksheet, comments: XmlNode, drawing?: XmlNode
         (settings.anchor === undefined &&
           settings.editAs === 'absolute' &&
           settings.margins?.insetmode === 'auto' &&
+          settings.margins.inset?.every((value, i) => value === defaultInset[i]) &&
           settings.protection?.locked === 'True' &&
           settings.protection.lockText === 'True'));
     cell.attachNote(plain ? texts[0]!.text : { texts, ...settings }, author);

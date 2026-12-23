@@ -14,6 +14,7 @@ function check(lib, sheet, missingTooltip) {
     const cell = sheet.getCell(ref);
     const label = kind === 'Hyperlink' ? value.text : String(value ?? '');
     assert.equal(cell.type, lib.ValueType[kind], ref);
+    assert.equal(cell.formulaType, undefined, ref);
     assert.equal(cell.effectiveType, cell.type, ref);
     assert.equal(cell.text, label, ref);
     assert.equal(cell.html, label, ref);
@@ -26,12 +27,24 @@ function check(lib, sheet, missingTooltip) {
   for (const [index, error] of errors.entries()) {
     const cell = sheet.getCell('B' + (index + 1));
     assert.equal(cell.type, lib.ValueType.Error);
+    assert.equal(cell.formulaType, undefined);
     assert.equal(cell.text, error);
     assert.deepEqual(cell.value, { error });
   }
 }
 for (const lib of libs) {
-  assert.deepEqual(new Set(Object.values(lib.ErrorValue)), new Set(errors));
+  assert.deepEqual(
+    { ...lib.ErrorValue },
+    {
+      NotApplicable: '#N/A',
+      Ref: '#REF!',
+      Name: '#NAME?',
+      DivZero: '#DIV/0!',
+      Null: '#NULL!',
+      Value: '#VALUE!',
+      Num: '#NUM!',
+    },
+  );
   for (const streaming of [false, true]) {
     for (const useSharedStrings of [false, true]) {
       const options = { useStyles: true, useSharedStrings };
@@ -41,6 +54,14 @@ for (const lib of libs) {
       if (streaming) await book.commit();
       const data = streaming ? book.stream.read() : await book.xlsx.writeBuffer(options);
       const xml = strFromU8(unzipSync(data)['xl/worksheets/sheet1.xml']);
+      const savedErrors = [...xml.matchAll(/<c\b[^>]*\br="(B[1-7])"[^>]*>.*?<\/c>/g)];
+      assert.equal(savedErrors.length, errors.length);
+      for (const [index, error] of errors.entries()) {
+        const [markup, address] = savedErrors[index];
+        assert.equal(address, 'B' + (index + 1));
+        assert.match(markup, /\bt="e"/);
+        assert.ok(markup.includes('<v>' + error + '</v>'), markup);
+      }
       const omitted = streaming && lib === ExcelJS;
       assert.equal(xml.includes('tooltip="www.mylink.com"'), !omitted);
       for (const reader of libs) {

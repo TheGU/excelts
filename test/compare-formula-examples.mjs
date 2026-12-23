@@ -29,6 +29,8 @@ function check(book, lib, filled, unresolved = false) {
   });
   assert.equal(cell('Manual', 'B2').formula, unresolved ? undefined : 'B1');
   assert.equal(cell('Manual', 'B2').result, 10);
+  assert.deepEqual([FormulaType.None, FormulaType.Master, FormulaType.Shared], [0, 1, 2]);
+  assert.equal(cell('Types', 'A1').formulaType, undefined);
   assert.equal(cell('Types', 'A3').formulaType, FormulaType.Master);
   assert.equal(cell('Types', 'B3').formulaType, FormulaType.Shared);
   assert.deepEqual(cell('Array', 'A2').value, {

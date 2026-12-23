@@ -122,6 +122,8 @@ A rich cell label can have an empty run array throughout editing and model trans
 
 The [note codec](../src/xlsx/notes.ts) recognizes automatic rectangles from both writers, including the ExcelJS default beyond the worksheet edge. Keeping those coordinates implicit lets the next export place the note beside its current cell. An explicit rectangle belongs to the note snapshot. The model validates both corners and renders a canonical string from numbers. The reader rejects duplicate or nested anchor elements. This avoids copying arbitrary VML into an export.
 
+Decide whether to collapse a single unformatted note run to a string after converting all four inset dimensions to centimeters. Validate the number of fields before checking defaults. Automatic margin mode can coexist with an explicit inset, so the mode alone cannot establish that the note has default settings. The [VML writer and reader](../src/xlsx/notes.ts) use the same default tuple.
+
 `Column.prepare` reads the style reference once and validates it before updating the worksheet. The `defn` setter transfers the prepared editor to the column before creating header cells. Copying its snapshot there would break later edits shared by the caller and the column. Cells inherit component references and take scalar formats at creation.
 
 Treat a falsy `defn` assignment as a metadata reset. Clear the private key field directly, preserving the worksheet's binding map exactly. Calling the public key setter would accidentally drop keyed values from later object rows. Re-registering the old key would undo a deliberate deletion or rebinding. Check column ownership before changing the declaration. An empty object follows normal definition replacement.

@@ -78,7 +78,7 @@ export const tableEvidence = new Map([
     [
       'compare-row-examples.mjs',
       'consumers/rows.mts',
-      'Compare inherited styles on empty cells and sparse arrays',
+      'Sparse inputs and inherited row styles checked. Include empty boundary cells in further style comparisons',
     ],
   ],
   [
@@ -86,7 +86,7 @@ export const tableEvidence = new Map([
     [
       'compare-insert-examples.mjs',
       'consumers/inserts.mts',
-      'Compare original and inherited styles at worksheet boundaries',
+      'Insert modes and reload checked. Mixed sparse and merged boundary rows still need review',
     ],
   ],
   [
@@ -94,7 +94,7 @@ export const tableEvidence = new Map([
     [
       'compare-splice-arguments.mjs',
       'consumers/inserts.mts',
-      'Check omitted counts and sparse inserts across rows and columns',
+      'Rest arguments, formulas and falsy values checked. Column splices preserve values ExcelJS can drop',
     ],
   ],
   [
@@ -102,7 +102,7 @@ export const tableEvidence = new Map([
     [
       'compare-duplicate-defaults.mjs',
       'consumers/inserts.mts',
-      'Check the default insert mode with existing styles and merges',
+      'Default overwrite and omitted amount checked. Multi-row merge cuts remain restricted',
     ],
   ],
   [
@@ -124,25 +124,25 @@ export const tableEvidence = new Map([
   [
     1156,
     [
-      'compare-note-examples.mjs',
+      'compare-note-defaults.mjs',
       'consumers/notes.mts',
-      'Check sparse comment defaults when only texts are supplied',
+      'Single and double runs checked in 30 combinations. ExcelJS drops single-run settings on reload',
     ],
   ],
   [
     1176,
     [
-      'compare-note-edits.mjs',
+      'compare-note-defaults.mjs',
       'consumers/notes.mts',
-      'Check default and custom inset modes and margin precision',
+      'Auto and custom modes, omitted fields and nondefault insets checked through a second save',
     ],
   ],
   [
     1196,
     [
-      'compare-note-edits.mjs',
+      'compare-note-defaults.mjs',
       'consumers/notes.mts',
-      'Check omitted locked and lockText flags independently',
+      'Each flag checked alone and with both omitted. Enforcement on a protected sheet requires Excel',
     ],
   ],
   [
@@ -150,7 +150,7 @@ export const tableEvidence = new Map([
     [
       'compare-note-positions.mjs',
       'consumers/notes.mts',
-      'Check all editAs values on comments with custom anchors',
+      'All modes checked with generated positions. Only oneCells has a custom position comparison',
     ],
   ],
   [
@@ -158,7 +158,7 @@ export const tableEvidence = new Map([
     [
       'compare-table-examples.mjs',
       'consumers/tables.mts',
-      'Review table property defaults and invalid combinations',
+      'Creation, relocation, header and total edits checked. Invalid combinations remain stricter in ExcelTS',
     ],
   ],
   [
@@ -166,7 +166,7 @@ export const tableEvidence = new Map([
     [
       'compare-table-appearance.mjs',
       'consumers/tables.mts',
-      'Check theme defaults and all four appearance flags together',
+      'Theme and flag edits checked. Test all four flags together and verify rendered appearance in Excel',
     ],
   ],
   [
@@ -174,7 +174,7 @@ export const tableEvidence = new Map([
     [
       'compare-table-examples.mjs',
       'consumers/tables.mts',
-      'Review column property edge cases and totals interactions',
+      'Filter buttons, totals and column edits checked. Label and function precedence still differs',
     ],
   ],
   [
@@ -182,7 +182,7 @@ export const tableEvidence = new Map([
     [
       'compare-table-totals.mjs',
       'consumers/tables.mts',
-      'Check all totals function outputs and formulas',
+      'Ten functions and saved formulas checked. ExcelTS corrects the stdDev and var SUBTOTAL codes',
     ],
   ],
   [
@@ -190,7 +190,7 @@ export const tableEvidence = new Map([
     [
       'compare-style-examples.mjs',
       'consumers/styles.mts',
-      'Review font property combinations outside examples',
+      'Four font examples and inherited styles checked. Further combinations include accounting underlines and scheme',
     ],
   ],
   [
@@ -198,7 +198,7 @@ export const tableEvidence = new Map([
     [
       'compare-style-examples.mjs',
       'consumers/styles.mts',
-      'Check alignment rotation and reading order edge cases',
+      'Eight examples include positive, negative and vertical rotation. Check boundary angles and reading order together',
     ],
   ],
   [
@@ -206,7 +206,7 @@ export const tableEvidence = new Map([
     [
       'compare-decoration-examples.mjs',
       'consumers/decoration.mts',
-      'Review pattern fill values and invalid combinations',
+      'Three pattern examples checked. Compare the remaining patterns with omitted foreground and background colors',
     ],
   ],
   [
@@ -214,7 +214,7 @@ export const tableEvidence = new Map([
     [
       'compare-decoration-examples.mjs',
       'consumers/decoration.mts',
-      'Review gradient stops and boundary values',
+      'Angle and path examples checked. Verify boundary positions and visual interpolation in Excel',
     ],
   ],
   [
@@ -222,7 +222,7 @@ export const tableEvidence = new Map([
     [
       'compare-style-components.mjs',
       'consumers/decoration.mts',
-      'Check default locked and hidden values on styled cells',
+      'Both flags checked on styled and blank cells. Verify default and single-flag combinations',
     ],
   ],
   [
@@ -230,7 +230,7 @@ export const tableEvidence = new Map([
     [
       'compare-conditional-operators.mjs',
       'consumers/outlines.mts',
-      'Review conditional formatting rule types not covered by examples',
+      'All eight listed rule types have model or formula checks. Rendered outcomes remain unverified',
     ],
   ],
   [
@@ -238,7 +238,7 @@ export const tableEvidence = new Map([
     [
       'compare-conditional-edits.mjs',
       'consumers/outlines.mts',
-      'Check expression rule inputs and formula edge cases',
+      'Expression edits, priorities and reload checked. No formula evaluation',
     ],
   ],
   [
@@ -246,7 +246,7 @@ export const tableEvidence = new Map([
     [
       'compare-conditional-operators.mjs',
       'consumers/outlines.mts',
-      'Check cell comparison rule inputs and operators',
+      'One and two operand numeric rules checked. Test additional operand types and boundary values',
     ],
   ],
   [
@@ -254,7 +254,7 @@ export const tableEvidence = new Map([
     [
       'compare-conditional-operators.mjs',
       'consumers/outlines.mts',
-      'Review all cell comparison operator mappings',
+      'Eight comparison operators checked through both writer modes and readers. No formula evaluation',
     ],
   ],
   [
@@ -262,7 +262,7 @@ export const tableEvidence = new Map([
     [
       'compare-conditional-operators.mjs',
       'consumers/outlines.mts',
-      'Check top ten rule boundaries and tie handling',
+      'Defaults, bottom ranks and percentages checked. Boundary ranks and tie handling remain open',
     ],
   ],
   [
@@ -270,7 +270,7 @@ export const tableEvidence = new Map([
     [
       'compare-conditional-operators.mjs',
       'consumers/outlines.mts',
-      'Review above average options and threshold behavior',
+      'Omitted, true and false options checked on reload. Display at the average still needs Excel',
     ],
   ],
   [
@@ -278,7 +278,7 @@ export const tableEvidence = new Map([
     [
       'compare-color-scales.mjs',
       'consumers/outlines.mts',
-      'Check color scale thresholds and stop ordering',
+      'Two through five stops checked. ExcelJS can lose formula thresholds on read',
     ],
   ],
   [
@@ -286,19 +286,23 @@ export const tableEvidence = new Map([
     [
       'compare-icon-families.mjs',
       'consumers/outlines.mts',
-      'Review icon set thresholds and reverse behavior',
+      'Family names, reverse and showValue checked. ExcelJS streaming output omits three extension families',
     ],
   ],
   [
     1874,
-    ['compare-bar-links.mjs', 'consumers/outlines.mts', 'Check data bar bounds and display flags'],
+    [
+      'compare-bar-links.mjs',
+      'consumers/outlines.mts',
+      'Gradient and extension links checked. Compare all display and length options together in streaming output',
+    ],
   ],
   [
     1892,
     [
       'compare-conditional-operators.mjs',
       'consumers/outlines.mts',
-      'Review text matching and formula behavior',
+      'Generated search formulas checked. Quoted and wildcard search text needs a separate comparison',
     ],
   ],
   [
@@ -306,7 +310,7 @@ export const tableEvidence = new Map([
     [
       'compare-conditional-operators.mjs',
       'consumers/outlines.mts',
-      'Check text operator matching semantics',
+      'All five generated operator formulas checked. Actual matches on error and blank cells require Excel',
     ],
   ],
   [
@@ -314,7 +318,7 @@ export const tableEvidence = new Map([
     [
       'compare-time-periods.mjs',
       'consumers/outlines.mts',
-      'Review time period boundary dates and locale behavior',
+      'Two anchors and an explicit formula override checked. Local date boundaries remain untested',
     ],
   ],
   [
@@ -322,7 +326,7 @@ export const tableEvidence = new Map([
     [
       'compare-time-periods.mjs',
       'consumers/outlines.mts',
-      'Check each documented time period against reference behavior',
+      'All ten period formulas checked through both writer modes, both readers and a second save',
     ],
   ],
   [
@@ -330,7 +334,7 @@ export const tableEvidence = new Map([
     [
       'compare-image-examples.mjs',
       'consumers/images.mts',
-      'Compare omitted and explicit editAs values for image ranges',
+      'Omitted and explicit anchor modes checked in seven image examples. Verify movement and resizing in Excel',
     ],
   ],
   [
@@ -338,7 +342,7 @@ export const tableEvidence = new Map([
     [
       'compare-protection-examples.mjs',
       'consumers/protection.mts',
-      'Check each protection option and default',
+      'All fifteen permission flags, defaults and removal checked. Permission enforcement needs desktop Excel',
     ],
   ],
   [
@@ -346,7 +350,7 @@ export const tableEvidence = new Map([
     [
       'compare-ignore-nodes.mjs',
       'consumers/constructors.mts',
-      'Compare ignored nodes individually and in combination',
+      'All 21 names checked separately with controls and re-export. Combinations still need review',
     ],
   ],
   [
@@ -354,7 +358,7 @@ export const tableEvidence = new Map([
     [
       'compare-csv-examples.mjs',
       'consumers/csv.mts',
-      'Review CSV read option fields and missing type coverage',
+      'File, stream, date and mapper examples checked. Header objects and strict column handling differ',
     ],
   ],
   [
@@ -362,7 +366,7 @@ export const tableEvidence = new Map([
     [
       'compare-csv-examples.mjs',
       'consumers/csv.mts',
-      'Review CSV write option fields and missing type coverage',
+      'File, buffer, sheet selection and mapping checked. Falsy formula results and quote punctuation differ',
     ],
   ],
   [
@@ -370,7 +374,7 @@ export const tableEvidence = new Map([
     [
       'compare-writer-examples.mjs',
       'consumers/writer.mts',
-      'Check output precedence and the supported subset of ZIP options',
+      'Five writer examples and early and late pipes checked. Review conflicting output options and ZIP limitations',
     ],
   ],
   [
@@ -378,7 +382,7 @@ export const tableEvidence = new Map([
     [
       'compare-reader-examples.mjs',
       'consumers/reader.mts',
-      'Check streaming reader arguments and cancellation behavior',
+      'File, stream and event APIs checked. Compare interacting cache and emit modes across archive orders',
     ],
   ],
   [
@@ -386,7 +390,7 @@ export const tableEvidence = new Map([
     [
       'compare-formula-examples.mjs',
       'consumers/formulas.mts',
-      'Check numeric values and classification of cells without formulas',
+      'All three enum values checked. Nonformula cells return undefined in both libraries',
     ],
   ],
   [
@@ -394,7 +398,7 @@ export const tableEvidence = new Map([
     [
       'compare-value-examples.mjs',
       'consumers/values.mts',
-      'Compare each named constant with its error code and serialized value',
+      'All seven names checked against literal error codes, worksheet XML and 16 workbook transfers',
     ],
   ],
 ]);
