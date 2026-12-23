@@ -1159,6 +1159,12 @@ const writerOptions: stream.xlsx.WorkbookStreamWriterOptions = {
 const streamWriter: stream.xlsx.WorkbookWriter = new ExcelTS.stream.xlsx.WorkbookWriter(
   writerOptions,
 );
+streamWriter.model = workbookSnapshot;
+streamWriter.model = minimalModel;
+const writerSnapshot: ExcelTS.WorkbookModel = streamWriter.model;
+void writerSnapshot;
+// @ts-expect-error A detached writer assignment must still be a valid workbook input.
+streamWriter.model = { worksheets: [{ id: 1 }] };
 const readyWriter: Promise<[void, void]> = streamWriter.promise;
 const configuredZip: Readonly<stream.xlsx.ArchiverZipOptions> | undefined = streamWriter.zipOptions;
 const zipLevel: number | undefined = streamWriter.zipOptions?.zlib.level;

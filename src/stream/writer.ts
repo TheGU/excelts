@@ -4,6 +4,7 @@ import { WorksheetWriter, type CommittedGroup, type SheetProgress } from './work
 import { adapt } from '../promise.js';
 import { createOutput, createSpool } from '#file';
 import { Workbook, type AddWorksheetOptions } from '../workbook.js';
+import type { WorkbookModel, WorkbookModelInput } from '../workbook-model.js';
 import type { ByteSink } from '../platform/streams.js';
 import type { Image, ImagePart } from '../core/image.js';
 import { isFormulaFollower, isFormulaMaster } from '../core/value.js';
@@ -270,6 +271,31 @@ export class WorkbookWriter extends Workbook {
     this.#useSharedStrings = value;
   }
   readonly #sheets = new Map<number, SheetRows>();
+  #assignedModel: WorkbookModel | undefined;
+
+  override get model(): WorkbookModel {
+    return this.#assignedModel ? structuredClone(this.#assignedModel) : super.model;
+  }
+  override set model(input: WorkbookModelInput) {
+    // ExcelJS stores writer.model separately from the live worksheets. A
+    // document sheet cannot replace the owner of a pending or spooled row.
+    const draft = new Workbook();
+    draft.model = input;
+    const snapshot = draft.model;
+    if (
+      !this.#started &&
+      !this.#sheets.size &&
+      !this.#media.length &&
+      !snapshot.worksheets.length
+    ) {
+      // Preserve the ExcelTS setup path for themes and workbook-scoped names.
+      super.model = snapshot;
+      this.#assignedModel = undefined;
+    } else {
+      this.#assignedModel = snapshot;
+    }
+  }
+
   readonly #archive: ReturnType<typeof WorkbookArchive.create>;
   get zip() {
     return this.#archive.view;

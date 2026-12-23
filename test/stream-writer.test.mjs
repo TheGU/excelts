@@ -1894,3 +1894,76 @@ test('invalid worksheet removal leaves a streaming sheet and its committed notes
     writer.abort();
   }
 });
+
+test('assigning a document model cannot replace streaming worksheets or their committed rows', async () => {
+  for (const stage of ['setup', 'pending', 'row', 'sheet']) {
+    const writer = Writer({ useSharedStrings: true, useStyles: true, creator: 'Original' });
+    const source = new Workbook();
+    source.creator = 'Other';
+    source.properties.date1904 = true;
+    source.addWorksheet('Replacement').addRow(['discard']);
+    const input = source.model;
+    const active = () => writer.addWorksheet('Original');
+    let sheet;
+    try {
+      if (stage !== 'setup') {
+        sheet = active();
+        const first = sheet.addRow(['keep']);
+        if (stage !== 'pending') first.commit();
+        if (stage === 'sheet') sheet.commit();
+      }
+      writer.model = input;
+      input.worksheets[0].name = 'Changed';
+      assert.equal(writer.model.worksheets[0].name, 'Replacement');
+      assert.equal(writer.creator, 'Original');
+      assert.equal(writer.properties.date1904, false);
+      assert.equal(writer.getWorksheet('Replacement'), undefined);
+      if (stage === 'setup') {
+        sheet = active();
+        sheet.addRow(['keep']);
+      }
+      assert.equal(writer.getWorksheet(1), sheet);
+      if (stage !== 'sheet') sheet.addRow(['next']).commit();
+      await writer.commit();
+      const copy = await new Workbook().xlsx.load(writer.stream.read());
+      assert.deepEqual(
+        copy.worksheets.map((s) => s.name),
+        ['Original'],
+      );
+      assert.equal(copy.creator, 'Original');
+      assert.equal(copy.properties.date1904, false);
+      assert.equal(copy.getWorksheet().getCell('A1').value, 'keep');
+      assert.equal(copy.getWorksheet().getCell('A2').value, stage === 'sheet' ? null : 'next');
+    } finally {
+      writer.abort();
+    }
+  }
+});
+
+test('empty or invalid model writes cannot detach live rows or erase an earlier assignment', async () => {
+  const writer = Writer();
+  const sheet = writer.addWorksheet('Live');
+  const row = sheet.addRow([123]);
+  const source = new Workbook();
+  source.title = 'Detached';
+  writer.model = source.model;
+  assert.equal(writer.getWorksheet(1), sheet);
+  assert.equal(writer.model.title, 'Detached');
+  assert.throws(() => {
+    writer.model = { worksheets: [], properties: { date1904: 1 } };
+  }, /properties/);
+  assert.equal(writer.model.title, 'Detached');
+  assert.equal(writer.getWorksheet(1), sheet);
+  row.commit();
+  await writer.commit();
+  const loaded = await new Workbook().xlsx.load(writer.stream.read());
+  assert.equal(loaded.getWorksheet('Live').getCell('A1').value, 123);
+  assert.notEqual(loaded.title, 'Detached');
+  source.title = 'Late';
+  writer.model = source.model;
+  const detached = writer.model;
+  detached.title = 'Edited';
+  assert.equal(writer.model.title, 'Late');
+  assert.equal(writer.getWorksheet(1), sheet);
+  assert.notEqual(writer.title, 'Late');
+});

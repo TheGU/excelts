@@ -351,6 +351,9 @@ with TemporaryDirectory() as directory:
             streamed.headerFooter.firstFooter='&CToo late';
             if (streamed.conditionalFormatting[0].rules[0].priority!==1) throw new Error('Missing rule priority');
             streamed.removeConditionalFormatting();
+            const replacement = new Workbook();
+            replacement.addWorksheet('Discarded').addRow(['Discarded']);
+            streaming.model = replacement.model;
             streaming.useSharedStrings=true;
             const labels=streaming.addWorksheet('Labels');
             labels.addRow(['Region','Region']).commit();
@@ -2967,6 +2970,8 @@ with TemporaryDirectory() as directory:
     assert extra.font.underline == "single" and extra.numFmt.formatCode == "0.0000000"
     appended.close()
     streamed = load_workbook(str(target)+".stream.xlsx")
+    assert "Discarded" not in streamed.sheetnames
+    assert streamed["Labels"]["A1"].value == "Region"
     assert b"4F81BD" in streamed.loaded_theme and b"Cambria" in streamed.loaded_theme
     assert streamed.active.sheet_properties.tabColor.rgb == "FF336699"
     assert streamed.active.auto_filter.ref == "A1:B3001"
