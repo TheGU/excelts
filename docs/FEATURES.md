@@ -50,7 +50,9 @@ The [explicit formula comparison](../test/compare-shared-expressions.mjs) verifi
 
 The [unstyled cell comparison](../test/compare-unstyled-cells.mjs) distinguishes stored cells with omitted, zero and explicit style indexes from new cells that inherit axis defaults. [Regression tests](../test/formats.test.mjs) check numbers, cached formulas, two calendars, streaming reads, selective reads and merges.
 
-Clearing a number format with an empty string is a known gap. On cells, rows and columns, ExcelJS 4.4.0 accepts `numFmt = ''` after `'0.00'` and retains the empty string on the live style. Both readers expose undefined after XLSX reload of ordinary numbers. ExcelTS currently throws on assignment and on import of the fresh and just-written ExcelJS cell models.
+The [empty number format comparison](../test/compare-empty-formats.mjs) covers clearing an assigned code, inherited defaults, dates, model copies, both XLSX writers and second saves. [Number format tests](../test/formats.test.mjs) also check shared style edits, retained regional IDs and invalid replacements.
+
+Empty and combined style colors are a known gap. ExcelJS 4.4.0 accepts `{}` and `{ argb: 'FF112233', theme: 3 }` in the partial colors of a font, pattern fill or border. It writes automatic color for the first and the RGB value for the second. ExcelTS currently rejects both on assignment and on fresh model transfer.
 
 ## Runtime field coverage
 

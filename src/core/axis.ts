@@ -145,13 +145,14 @@ export function inheritedStyle(row: Axis, column: Axis | undefined): CellStyle |
   });
 }
 function combineDefaults(row: CellStyle, column: CellStyle = defaultStyle): CellStyle {
-  if (row === defaultStyle) return column;
-  if (column === defaultStyle) return row;
+  // An explicit clear stays on its owner. Only nonempty codes are inherited.
+  if (row === defaultStyle && column.numFmt !== '') return column;
+  if (column === defaultStyle && row.numFmt !== '') return row;
   const rowFormat = retainedFormatId(row);
   return copyStyle(
     {
       font: row.font ?? column.font,
-      numFmt: rowFormat === undefined ? (row.numFmt ?? column.numFmt) : undefined,
+      numFmt: rowFormat === undefined ? row.numFmt || column.numFmt || undefined : undefined,
       fill: row.fill ?? column.fill,
       border: row.border ?? column.border,
       protection: row.protection ?? column.protection,

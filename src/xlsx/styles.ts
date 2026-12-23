@@ -150,7 +150,8 @@ export class Styles {
     if (!this.useStyles && !isDate) return 0;
     const { numFmt, font, fill, alignment, border, protection } = this.useStyles ? style : {};
     const retained = this.useStyles ? retainedFormatId(style) : undefined;
-    const formatId = retained ?? this.#formatId(numFmt ?? (isDate ? 'mm-dd-yy' : undefined));
+    const code = numFmt || (isDate && retained === undefined ? 'mm-dd-yy' : undefined);
+    const formatId = retained ?? this.#formatId(code);
     const applyNumberFormat = formatId !== 0 || numFmt === 'General';
     if (!applyNumberFormat && !font && !fill && !alignment && !border && !protection) return 0;
     const fontId = font ? this.#fonts.add(fontXml(font)) : 0;
@@ -174,7 +175,7 @@ export class Styles {
     if (this.#models && this.#models[id] === undefined) {
       this.#models[id] = copyStyle(
         {
-          numFmt: numFmt ?? (isDate && retained === undefined ? 'mm-dd-yy' : undefined),
+          numFmt: code,
           font,
           fill,
           alignment,

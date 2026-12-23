@@ -950,6 +950,12 @@ with TemporaryDirectory() as directory:
             axisSheet.getCell('A2').value={formula:'A1',result:45000};
             axisSheet.getCell('A2').style={};
             axisSheet.getCell('A3').value=45000;
+            axisSheet.getCell('A4').value=45000;
+            axisSheet.getCell('A4').numFmt='';
+            axisSheet.getCell('B1').value=new Date('2025-01-02Z');
+            axisSheet.getCell('B1').style.numFmt='';
+            axisSheet.getCell('B2').value={formula:'B1',result:new Date('2025-01-02Z')};
+            axisSheet.getCell('B2').numFmt='';
             const axisCopy=await new Workbook().xlsx.load(await axisBook.xlsx.writeBuffer());
             await axisCopy.xlsx.writeFile(process.argv[7]+'.unstyled.xlsx');
             const dxfBook = new Workbook();
@@ -1713,6 +1719,9 @@ with TemporaryDirectory() as directory:
     assert numbers["A1"].number_format == numbers["A2"].number_format == "General"
     assert numbers["A3"].value == datetime(2023, 3, 15)
     assert numbers.column_dimensions["A"].number_format == "mm-dd-yy"
+    assert numbers["A4"].value == 45000 and numbers["A4"].number_format == "General"
+    assert numbers["B1"].value == numbers["B2"].value == datetime(2025, 1, 2)
+    assert numbers["B1"].number_format == numbers["B2"].number_format == "mm-dd-yy"
     axis_book.close()
     recovered = model_book["Recovered"]
     assert recovered.tables["RecoveredOrders"].ref == "A1:B5"

@@ -244,6 +244,7 @@ export function decodeStyleModel(
     if (
       kind !== 'differential' ||
       typeof fields.numFmt !== 'string' ||
+      fields.numFmt === '' ||
       !Number.isInteger(id) ||
       id < 0 ||
       id > 0xffffffff

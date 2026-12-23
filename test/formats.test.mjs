@@ -18,6 +18,105 @@ async function parts(book) {
   );
 }
 
+test('empty number formats stay editable and override a previous code until XLSX reload', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  const cell = sheet.getCell('A1');
+  cell.value = 45000;
+  cell.numFmt = 'mm-dd-yy';
+  cell.numFmt = '';
+  assert.equal(cell.numFmt, '');
+  assert.equal(cell.model.style.numFmt, '');
+  for (const invalid of [null, false, 0, '0'.repeat(256), '\ud800']) {
+    assert.throws(() => {
+      cell.numFmt = invalid;
+    });
+    assert.equal(cell.numFmt, '');
+  }
+  const shared = { numFmt: '0.00', font: { bold: true } };
+  sheet.getCell('B1').value = 10;
+  sheet.getCell('C1').value = 11;
+  sheet.getCell('B1').style = sheet.getCell('C1').style = shared;
+  shared.numFmt = '';
+  const copy = new Workbook();
+  copy.model = book.model;
+  const tab = copy.getWorksheet();
+  assert.equal(tab.getCell('A1').numFmt, '');
+  assert.equal(tab.getCell('B1').numFmt, '');
+  tab.getCell('B1').style.numFmt = '0%';
+  assert.equal(tab.getCell('C1').numFmt, '0%');
+  assert.equal(shared.numFmt, '');
+  const bytes = await book.xlsx.writeBuffer();
+  assert.doesNotMatch(strFromU8(unzipSync(bytes)['xl/styles.xml']), /formatCode=""/);
+  const loaded = (await new Workbook().xlsx.load(bytes)).getWorksheet();
+  assert.equal(loaded.getCell('A1').value, 45000);
+  assert.equal(loaded.getCell('A1').numFmt, undefined);
+  assert.equal(loaded.getCell('B1').numFmt, undefined);
+  assert.equal(loaded.getCell('C1').font.bold, true);
+});
+
+test('cleared axis formats update allocated cells but new cells inherit only nonempty codes', async () => {
+  const book = new Workbook(),
+    sheet = book.addWorksheet();
+  const col = sheet.getColumn(1);
+  col.numFmt = '0.00';
+  const row = sheet.getRow(2);
+  row.font = { italic: true };
+  row.numFmt = 'mm-dd-yy';
+  sheet.getCell('C2').value = 45000;
+  row.numFmt = '';
+  assert.equal(sheet.getCell('C2').numFmt, '');
+  assert.equal(row.numFmt, '');
+  assert.equal(sheet.getCell('A2').numFmt, '0.00');
+  assert.equal(sheet.getCell('A2').font.italic, true);
+  assert.equal(sheet.getCell('B2').numFmt, undefined);
+  sheet.getColumn(2).numFmt = '';
+  assert.equal(sheet.getCell('B2').numFmt, '');
+  assert.equal(sheet.getCell('B3').numFmt, undefined);
+  assert.equal(sheet.getColumn(2).isDefault, true);
+  sheet.getRow(4).numFmt = '';
+  assert.equal(sheet.getCell('D4').numFmt, undefined);
+  sheet.getCell('A2').value = 10;
+  const again = (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
+  assert.equal(again.getCell('A2').numFmt, '0.00');
+  assert.equal(again.getCell('C2').numFmt, undefined);
+  assert.equal(again.getCell('C2').value, 45000);
+});
+
+test('empty date formats use the built-in date style for direct and cached dates', async () => {
+  const stamp = new Date('2025-01-02Z');
+  for (const date1904 of [false, true]) {
+    const book = new Workbook();
+    book.properties.date1904 = date1904;
+    const sheet = book.addWorksheet();
+    sheet.getCell('A1').value = stamp;
+    sheet.getCell('B1').value = { formula: 'A1', result: stamp };
+    for (const address of ['A1', 'B1']) sheet.getCell(address).style = { numFmt: '' };
+    const loaded = (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
+    assert.deepEqual(loaded.getCell('A1').value, stamp);
+    assert.deepEqual(loaded.getCell('B1').result, stamp);
+    for (const address of ['A1', 'B1']) assert.equal(loaded.getCell(address).numFmt, 'mm-dd-yy');
+  }
+});
+
+test('an empty number format supersedes a retained regional ID on edit or model import', async () => {
+  const book = await new Workbook().xlsx.load(await localeBytes({ Workbook }, false, [27]));
+  const sheet = book.getWorksheet();
+  const cell = sheet.getCell('A1');
+  assert.equal(cell.model.style.numFmtId, 27);
+  cell.style.numFmt = '';
+  assert.equal(cell.model.style.numFmtId, undefined);
+  const other = sheet.getCell('B1');
+  const model = other.model;
+  model.style.numFmt = '';
+  other.model = model;
+  assert.equal(other.numFmt, '');
+  assert.equal(other.model.style.numFmtId, undefined);
+  const again = (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
+  assert.equal(again.getCell('A1').value, 45292.5);
+  assert.equal(again.getCell('B1').result, 0.5);
+});
+
 async function unstyledNumbers(date1904, axis, zero) {
   const book = new Workbook();
   book.properties.date1904 = date1904;

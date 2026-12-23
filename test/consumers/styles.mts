@@ -10,6 +10,11 @@ const detachedStyleCell: Excel.CellModel = worksheet.getCell('A1').model;
 detachedStyleCell.style.numFmt = '0.00%';
 worksheet.getCell('A1').model = detachedStyleCell;
 worksheet.getCell('A1').numFmt = '0.00%';
+worksheet.getCell('A1').numFmt = '';
+worksheet.getRow(2).numFmt = '';
+worksheet.getColumn(3).style.numFmt = '';
+const clearedFormat: string | undefined = worksheet.getCell('A1').numFmt;
+void clearedFormat;
 worksheet.columns = [
   { header: 'Id', key: 'id', width: 10 },
   { header: 'Name', key: 'name', width: 32, style: { font: { name: 'Arial Black' } } },

@@ -355,7 +355,8 @@ export function checkedFont(source: Font, copies?: StyleCopies): Font {
 export function copyStyle(input: CellStyle, formatId?: number, copies?: StyleCopies): CellStyle {
   if (snapshots.has(input)) return input;
   let { numFmt, font, fill, alignment, border, protection } = input;
-  if (numFmt !== undefined) checkString(numFmt, 255);
+  // The empty string explicitly clears a previous format on the live style.
+  if (numFmt !== undefined && numFmt !== '') checkString(numFmt, 255);
   if (font) font = checkedFont(font, copies);
   if (fill) fill = copyFill(fill, copies);
   if (border) border = copyBorders(border, copies);

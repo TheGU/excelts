@@ -1389,12 +1389,22 @@
     unstyledSheet.getColumn(1).numFmt = 'mm-dd-yy';
     unstyledSheet.getCell('A1').value = 45000;
     unstyledSheet.getCell('A1').style = {};
+    unstyledSheet.getCell('B1').value = 45000;
+    unstyledSheet.getCell('B1').numFmt = 'mm-dd-yy';
+    unstyledSheet.getCell('B1').numFmt = '';
+    unstyledSheet.getCell('B2').value = new Date('2025-01-02Z');
+    unstyledSheet.getCell('B2').style.numFmt = '';
+    if (unstyledSheet.getCell('B1').model.style.numFmt !== '') throw new Error('Empty format');
     const unstyledCopy = (
       await new ExcelTS.Workbook().xlsx.load(await unstyledBook.xlsx.writeBuffer())
     ).getWorksheet();
     if (
       unstyledCopy.getCell('A1').value !== 45000 ||
       unstyledCopy.getCell('A1').numFmt !== undefined ||
+      unstyledCopy.getCell('B1').numFmt !== undefined ||
+      unstyledCopy.getCell('B1').value !== 45000 ||
+      unstyledCopy.getCell('B2').numFmt !== 'mm-dd-yy' ||
+      unstyledCopy.getCell('B2').value.toISOString() !== '2025-01-02T00:00:00.000Z' ||
       unstyledCopy.getCell('A2').numFmt !== 'mm-dd-yy'
     )
       throw new Error('Inherited date format');
