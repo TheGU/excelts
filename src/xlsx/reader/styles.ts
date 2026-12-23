@@ -1,3 +1,5 @@
+import type { ValueType } from '../../core/enums.js';
+import { cachedRegistration } from './style-registration.js';
 import { Styles, styleXmlMethods } from '../styles.js';
 import { decodeText } from '../xml.js';
 import { builtinFormatCode } from '../number-formats.js';
@@ -94,7 +96,7 @@ function readTable<T>(
     );
     return format(style, fontId, fillId, borderId);
   });
-  return { styles, defaults: { font: fonts[0], fill: fills[0], border: borders[0] } };
+  return { styles, custom, defaults: { font: fonts[0], fill: fills[0], border: borders[0] } };
 }
 
 export function readStyles(root: XmlNode): CellStyle[] {
@@ -136,22 +138,8 @@ export function streamStyleTable(view: unknown) {
   return view !== null && typeof view === 'object' ? streamTables.get(view) : undefined;
 }
 
-// Cells inherit their defaults through the worksheet. Explicit lookups instead
-// resolve component zero against the source file's own style table.
-function styleSnapshot(bytes?: Uint8Array) {
-  let xml: string | undefined;
-  return () => {
-    if (xml === undefined) {
-      xml = bytes ? new TextDecoder('utf-8', { fatal: true }).decode(bytes) : new Styles().toXml();
-      bytes = undefined;
-    }
-    return xml;
-  };
-}
-
 export function streamStyles(source?: { root: XmlNode; bytes: Uint8Array }) {
   const root = source?.root;
-  const snapshot = styleSnapshot(source?.bytes);
   const table = root && readTable(root, (style) => style);
   const styles = table?.styles ?? [];
   const defaults = table ? copyStyle(table.defaults) : defaultStyle;
@@ -172,12 +160,27 @@ export function streamStyles(source?: { root: XmlNode; bytes: Uint8Array }) {
       protection: style.protection ?? null,
     });
   });
+  // Never add caller-created records to streamTables. Only validated source
+  // styles may resolve row references, including in standalone worksheets.
+  const registry =
+    source && table
+      ? { cached: cachedRegistration(source.root, source.bytes, table.custom, nodes.length) }
+      : { local: new Styles().view(() => {}) };
+  const snapshot = () => (registry.cached ? registry.cached.xml() : registry.local.xml);
   const view = {
     get xml() {
       return snapshot();
     },
     ...styleXmlMethods(snapshot),
+    addStyleModel(model: CellStyle, type?: ValueType): number {
+      if (!registry.local) throw new TypeError('Cached cell formats are read-only');
+      return registry.local.addStyleModel(model, type);
+    },
+    addDxfStyle(model: CellStyle): number {
+      return registry.cached ? registry.cached.add(model) : registry.local.addDxfStyle(model);
+    },
     getStyleModel(id: number): CellStyle | null {
+      if (registry.local) return registry.local.getStyleModel(id);
       if (!Number.isInteger(id)) return null;
       const style = styles[id];
       if (!style) return null;
@@ -198,7 +201,9 @@ export function streamStyles(source?: { root: XmlNode; bytes: Uint8Array }) {
       return model;
     },
     getDxfStyle(id: number) {
-      return Number.isInteger(id) ? differentials[id] : undefined;
+      if (!Number.isInteger(id)) return undefined;
+      if (registry.local) return registry.local.getDxfStyle(id);
+      return differentials[id] ?? registry.cached.get(id);
     },
   };
   // Inspecting the reader as JSON should neither decode nor include the input.

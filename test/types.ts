@@ -1376,7 +1376,12 @@ const sheetReaderOptions = {
 const sheetReader = new stream.xlsx.WorksheetReader(sheetReaderOptions);
 void sheetReader.parse();
 const cachedFormat: ExcelTS.CellStyle | null = streamReader.styles.getStyleModel(1);
-const differentialCode: string | undefined = streamReader.styles.getDxfStyle(0)?.numFmt?.formatCode;
+const readerFormat = streamReader.styles.getDxfStyle(0)?.numFmt;
+const differentialCode: string | undefined =
+  typeof readerFormat === 'string' ? readerFormat : readerFormat?.formatCode;
+const localStyleId: number = streamReader.styles.addStyleModel({}, ExcelTS.ValueType.Date);
+const localDxfId: number = streamReader.styles.addDxfStyle({ numFmt: '0.00' });
+void [localStyleId, localDxfId];
 const readerXml: string = streamReader.styles.xml;
 const readerXmlPreview: string = streamReader.styles.toXml(null);
 streamReader.styles.render({
@@ -1391,8 +1396,10 @@ void [cachedFormat, differentialCode, readerXml, readerXmlPreview];
 streamReader.styles.toXml({ fonts: [] });
 // @ts-expect-error The reader style view is read-only.
 streamReader.styles.xml = '';
-// @ts-expect-error Readers cannot add formats to a file.
-streamReader.styles.addStyleModel({});
+// @ts-expect-error Registration requires a format string.
+streamReader.styles.addStyleModel({ numFmt: 1 });
+// @ts-expect-error Differential registrations also require a format string.
+streamReader.styles.addDxfStyle({ numFmt: 1 });
 const inputBytes: AsyncIterable<Uint8Array> | undefined = streamReader.stream;
 const relationshipTarget: string | undefined = streamReader.workbookRels?.[0]?.Target;
 const directReader = new stream.xlsx.WorksheetReader({

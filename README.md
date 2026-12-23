@@ -171,7 +171,7 @@ During iteration, `reader.stream` identifies the input and `reader.workbookRels`
 
 For uncompressed worksheet XML, construct `new stream.xlsx.WorksheetReader({ workbook, id: 1, entry: source, options: { worksheets: 'emit' } })`. Use an async stream of text, UTF-8 bytes or both, or a legacy readable Node stream. The runtime alias `iterator` also works in place of `entry`. The reader exposes the original source as `sheet.iterator`. ExcelJS 4.4.0 declares this constructor but omits it from its root export.
 
-With `styles: 'cache'`, inspect `reader.styles.xml` after the reader passes the styles entry. It returns the validated source XML. Initial and ignored views show the default stylesheet. Treat the XML as untrusted workbook content. See [style lookups](https://github.com/TheGU/excelts/blob/main/docs/STREAMING.md#style-lookups).
+With `styles: 'cache'`, inspect `reader.styles.xml` after the reader passes the styles entry. It starts with the validated source XML. Initial and ignored views have a local registry for `addStyleModel` and `addDxfStyle`. Cached views reject new cell formats and can append differential formats to an existing populated table. Registrations change the view’s XML and lookups only. ExcelTS snapshots inputs and leaves the view unchanged on failure. Treat the XML as untrusted workbook content. See [style lookups](https://github.com/TheGU/excelts/blob/main/docs/STREAMING.md#style-lookups).
 
 Streaming sheets may arrive out of workbook order. A sheet encountered before workbook relationships or cached shared strings is deferred. Use the sheet name or ID to select it. See [reader behavior](https://github.com/TheGU/excelts/blob/main/docs/STREAMING.md#reader).
 

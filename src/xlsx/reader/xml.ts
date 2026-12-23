@@ -3,7 +3,14 @@ import { readableInput, sourceChunks, type DocumentInput } from '../../platform/
 import sax from 'sax';
 import { type Budget, invalid, XlsxReadError } from './budget.js';
 import type { XmlNode } from './node.js';
-import { officeRels } from '../xml.js';
+import { officeRels, spreadsheet } from '../xml.js';
+
+// Only the two appendable stylesheet sections need source positions. SAX
+// and TextDecoder both count positions in the decoded UTF-16 string.
+const styleSections = new WeakMap<XmlNode, { start: number; openEnd: number; end: number }>();
+export function styleSection(node: XmlNode) {
+  return styleSections.get(node);
+}
 
 type OnClose = (node: XmlNode, parent: XmlNode, section: XmlNode) => boolean;
 
@@ -42,7 +49,6 @@ export function xmlDecoder(
     if (!stack.length && expected && (tag.local !== expected.name || tag.uri !== expected.uri))
       invalid('PACKAGE');
     budget.check('maxTagLength', parser.position - start);
-    start = undefined;
     const attrs: Record<string, string> = Object.create(null);
     for (const attr of Object.values(tag.attributes)) {
       if (attr.prefix === 'r' && attr.uri !== officeRels) fail();
@@ -55,7 +61,16 @@ export function xmlDecoder(
       if (Object.hasOwn(attrs, key)) fail();
       attrs[key] = attr.value;
     }
-    stack.push({ name: tag.local, uri: tag.uri, attrs, children: [], text: '' });
+    const node: XmlNode = { name: tag.local, uri: tag.uri, attrs, children: [], text: '' };
+    if (
+      stack.length === 1 &&
+      stack[0]?.name === 'styleSheet' &&
+      tag.uri === spreadsheet &&
+      (tag.local === 'numFmts' || tag.local === 'dxfs')
+    )
+      styleSections.set(node, { start, openEnd: parser.position, end: 0 });
+    start = undefined;
+    stack.push(node);
   };
   parser.ontext = parser.oncdata = (text) => {
     if (illegal.test(text)) fail();
@@ -67,7 +82,13 @@ export function xmlDecoder(
   parser.onclosetag = () => {
     const node = stack.pop()!;
     const parent = stack.at(-1);
-    if (stack.length === 1) childEnd = parser.position;
+    if (stack.length === 1) {
+      childEnd = parser.position;
+      if (parent?.name === 'styleSheet') {
+        const section = styleSections.get(node);
+        if (section) section.end = childEnd;
+      }
+    }
     if (!parent) root = node;
     // The direct child of the part root identifies the section even for nested records.
     else if (!consume?.(node, parent, stack[1] ?? node)) parent.children.push(node);

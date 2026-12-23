@@ -41,8 +41,8 @@ class Records {
 
 const base = '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>';
 
-// Both style views expose ExcelJS inspection hooks. Writers take a fresh
-// snapshot on each call. Readers supply a stable snapshot of one input part.
+// Both style views expose ExcelJS inspection hooks. Capture XML before calling
+// a sink because the callback can register more formats.
 export function styleXmlMethods(snapshot: () => string) {
   function toXml(model?: null): string {
     if (model != null) throw new TypeError('External style transform models are unsupported');
@@ -96,7 +96,7 @@ export class Styles {
     return this.#models ?? [];
   }
 
-  // Only the streaming writer exposes lookups. Keep one snapshot per unique
+  // Streaming views expose lookups. Keep one snapshot per unique
   // style, regardless of how many rows refer to it.
   view(beforeAdd: () => void) {
     const table = this;

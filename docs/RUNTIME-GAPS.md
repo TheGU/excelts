@@ -82,16 +82,16 @@ Scanned 6 names across 5 samples. Found 0 unmatched names, counting each object 
 
 ## Reader style helpers
 
-The initial view precedes input. The cached view comes from a completed read with styles enabled. The [XML comparison](../test/compare-reader-styles-xml.mjs) covers inspection and the [style comparison](../test/compare-stream-styles.mjs) covers lookups. Count each state separately. Unmatched names include codec operations and mutable storage, which still need classification.
+The initial view precedes input. The cached view comes from a completed read with styles enabled. The [XML comparison](../test/compare-reader-styles-xml.mjs) covers inspection. See [lookups](../test/compare-stream-styles.mjs) and [registration](../test/compare-reader-style-registration.mjs). Count each state separately. Unmatched names include codec operations and mutable storage, which still need classification.
 
 ### Prototype names
 
-| Object  | Scanned | Absent on ExcelTS instance                                                                                                                 |
-| ------- | ------: | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| initial |      18 | `addDxfStyle`, `addStyleModel`, `init`, `initIndex`, `mergeModel`, `parse`, `parseClose`, `parseOpen`, `parseStream`, `parseText`, `reset` |
-| cached  |      18 | `addDxfStyle`, `addStyleModel`, `init`, `initIndex`, `mergeModel`, `parse`, `parseClose`, `parseOpen`, `parseStream`, `parseText`, `reset` |
+| Object  | Scanned | Absent on ExcelTS instance                                                                                 |
+| ------- | ------: | ---------------------------------------------------------------------------------------------------------- |
+| initial |      18 | `init`, `initIndex`, `mergeModel`, `parse`, `parseClose`, `parseOpen`, `parseStream`, `parseText`, `reset` |
+| cached  |      18 | `init`, `initIndex`, `mergeModel`, `parse`, `parseClose`, `parseOpen`, `parseStream`, `parseText`, `reset` |
 
-Scanned 36 names across 2 samples. Found 22 unmatched names, counting each object separately.
+Scanned 36 names across 2 samples. Found 18 unmatched names, counting each object separately.
 
 ### Instance fields
 

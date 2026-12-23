@@ -363,6 +363,11 @@ with TemporaryDirectory() as directory:
             streaming.styles.render({writeXml:xml=>styleParts.push(xml)});
             if(styleParts.length!==1)throw new Error('Expected one style snapshot');
             await writeFile(process.argv[1]+'.styles.xml',styleParts[0]);
+            const cachedReader=new stream.xlsx.WorkbookReader(process.argv[1]+'.stream.xlsx',{styles:'cache',worksheets:'ignore'});
+            await cachedReader.read();
+            const extra=cachedReader.styles.addDxfStyle({font:{underline:true},numFmt:'0.0000000'});
+            if(extra!==2)throw new Error('Unexpected cached differential ID');
+            await writeFile(process.argv[1]+'.appended.xml',cachedReader.styles.xml);
             const strings=streaming.sharedStrings;
             if(strings.count!==1||strings.totalRefs!==2||strings.values[0]!=='Region')throw new Error('Unexpected labels');
             const refs=streaming.commentRefs;
@@ -2923,6 +2928,18 @@ with TemporaryDirectory() as directory:
         labels_xml = archive.read("xl/worksheets/sheet2.xml")
         assert b' t="s"' in labels_xml and b' t="inlineStr"' in labels_xml
         assert b'unique<' not in archive.read("xl/sharedStrings.xml")
+    # Inspect the appended stylesheet independently without modifying the source file.
+    appended_path = str(target) + ".appended.xlsx"
+    with ZipFile(str(target) + ".stream.xlsx") as source, ZipFile(appended_path, "w") as updated:
+        for name in source.namelist():
+            data = Path(str(target) + ".appended.xml").read_bytes() if name == "xl/styles.xml" else source.read(name)
+            updated.writestr(name, data)
+    appended = load_workbook(appended_path)
+    assert appended.active["B3000"].number_format == "0.00"
+    original, conditional, extra = appended._differential_styles.styles
+    assert original.font.italic and conditional.font.bold
+    assert extra.font.underline == "single" and extra.numFmt.formatCode == "0.0000000"
+    appended.close()
     streamed = load_workbook(str(target)+".stream.xlsx")
     assert b"4F81BD" in streamed.loaded_theme and b"Cambria" in streamed.loaded_theme
     assert streamed.active.sheet_properties.tabColor.rgb == "FF336699"

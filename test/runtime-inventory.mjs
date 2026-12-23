@@ -136,7 +136,7 @@ const readerCurrent = readerStyles(ExcelTS, current);
 lines.push(
   '## Reader style helpers',
   '',
-  'The initial view precedes input. The cached view comes from a completed read with styles enabled. The [XML comparison](../test/compare-reader-styles-xml.mjs) covers inspection and the [style comparison](../test/compare-stream-styles.mjs) covers lookups. Count each state separately. Unmatched names include codec operations and mutable storage, which still need classification.',
+  'The initial view precedes input. The cached view comes from a completed read with styles enabled. The [XML comparison](../test/compare-reader-styles-xml.mjs) covers inspection. See [lookups](../test/compare-stream-styles.mjs) and [registration](../test/compare-reader-style-registration.mjs). Count each state separately. Unmatched names include codec operations and mutable storage, which still need classification.',
   '',
   '### Prototype names',
   '',
