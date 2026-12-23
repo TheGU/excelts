@@ -76,7 +76,7 @@ function shiftedRange(range: Range, axis: 'row' | 'column', delta: number) {
 export class Worksheet {
   #committedThrough = 0;
   #activeFills = 0;
-  #prepareRowTail: (() => void) | undefined;
+  #prepareRowView: (() => void) | undefined;
   #closed = false;
   /** @internal */
   releaseThrough(number: number): void {
@@ -100,14 +100,14 @@ export class Worksheet {
   commitRow(row: Row): void {
     if (this.#commitHandler && row.number <= this.#committedThrough) return;
     if (this.findRow(row.number) !== row) throw new Error('Detached row');
-    if (this.#commitHandler && this.#prepareRowTail)
+    if (this.#commitHandler && this.#prepareRowView)
       throw new Error('Cannot commit while reading inserted rows');
     if (this.#commitHandler && this.#activeFills)
       throw new Error('Cannot commit during a formula fill');
     this.#commitHandler?.(row);
   }
   commit(): void {
-    if (this.#commitHandler && this.#prepareRowTail)
+    if (this.#commitHandler && this.#prepareRowView)
       throw new Error('Cannot commit while reading inserted rows');
     if (this.#commitHandler && this.#activeFills)
       throw new Error('Cannot commit during a formula fill');
@@ -407,7 +407,7 @@ export class Worksheet {
     this.#rows = new GridMap<Row>();
     this.#lastRow = 0;
     this.#appendThrough = 0;
-    this.#prepareRowTail = undefined;
+    this.#prepareRowView = undefined;
     applyWorksheetModel(this, model, checkImage, targets.set(this.id, this));
   }
   get workbook(): Workbook {
@@ -639,6 +639,7 @@ export class Worksheet {
 
   /** @internal */
   get mergedRanges(): readonly Range[] {
+    this.#prepareRowView?.();
     return [...this.#merges.keys()];
   }
 
@@ -715,6 +716,7 @@ export class Worksheet {
   }
 
   get dimensions(): Dimensions {
+    this.#prepareRowView?.();
     let top = Infinity,
       left = Infinity,
       bottom = 0,
@@ -743,9 +745,11 @@ export class Worksheet {
   }
 
   get hasMerges(): boolean {
+    this.#prepareRowView?.();
     return this.#merges.size > 0;
   }
   get lastRow(): Row | undefined {
+    this.#prepareRowView?.();
     return this.#rows.get(this.#lastRow);
   }
   get lastColumn(): Column | undefined {
@@ -753,6 +757,7 @@ export class Worksheet {
     return count ? this.getColumn(count) : undefined;
   }
   get columnCount(): number {
+    this.#prepareRowView?.();
     let last = 0;
     const followers = followerCoverage(this.#merges.keys(), 'row');
     for (const range of this.#merges.keys())
@@ -763,6 +768,7 @@ export class Worksheet {
     return last;
   }
   get actualColumnCount(): number {
+    this.#prepareRowView?.();
     const columns = new Set<number>();
     const followers = followerCoverage(this.#merges.keys(), 'column');
     for (const row of this.#rows.values()) {
@@ -862,14 +868,16 @@ export class Worksheet {
   findCell(row: number | string, column: number | string): Cell | undefined;
   findCell(address: string | number, column?: number | string): Cell | undefined {
     const { row, col } = this.#coordinates(address, column);
-    return this.#rows.get(row)?.findCell(col);
+    return this.findRow(row)?.findCell(col);
   }
 
   get rowCount(): number {
+    this.#prepareRowView?.();
     return this.#lastRow;
   }
 
   get actualRowCount(): number {
+    this.#prepareRowView?.();
     const followers = followerCoverage(this.#merges.keys(), 'row');
     let count = followers.count;
     for (const row of this.#rows.values())
@@ -886,14 +894,14 @@ export class Worksheet {
   }
 
   findRow(row: number): Row | undefined {
+    this.#prepareRowView?.();
     return this.#rows.get(row);
   }
 
   getRow(row: number): Row {
     checkRow(row);
     this.#checkOpen(row);
-    if (row > this.#lastRow) this.#prepareRowTail?.();
-    return this.#rows.get(row) ?? this.#createRow(row);
+    return this.findRow(row) ?? this.#createRow(row);
   }
 
   /** @internal Only the worksheet can publish a changed merge registry. */
@@ -1132,50 +1140,65 @@ export class Worksheet {
     const originalMerges = this.#merges;
     const last = this.#lastRow;
     const discardLast = delta < 0 && start === last;
-    const parent = this.#prepareRowTail;
+    const parent = this.#prepareRowView;
     let projected: GridMap<Row> | undefined;
-    let end = start + size - 1;
+    const reservation = this.#appendThrough;
+    const end = start + size - 1;
+    let shiftedEnd = end;
 
-    // A nested append must follow the shifted tail, even if a shrinking
-    // splice frees its old position. Only build the view for a tail write.
-    this.#prepareRowTail = () => {
+    // Ordinary inputs never inspect the worksheet. Build a sparse view only
+    // when a getter needs the shifted tail or a row currently being filled.
+    this.#prepareRowView = () => {
       if (projected || this.#rows !== grid) return;
       projected = new GridMap<Row>();
       for (const [n, row] of grid) if (n < start) projected.set(n, row);
+      // An insertion beyond the last row reveals one input at a time.
+      // Keep the rest reserved so a nested append cannot take their places.
+      let visible = added.at(-1)?.number ?? Math.min(last, start - 1);
       for (const [n, row] of pending) {
         projected.set(n, row);
-        end = Math.max(end, n);
+        visible = Math.max(visible, n);
       }
-      for (const range of merges.keys()) end = Math.max(end, range.bottom);
+      for (const range of merges.keys()) visible = Math.max(visible, range.bottom);
       for (const row of added) projected.set(row.number, row);
       this.#rows = projected;
       this.#merges = merges;
-      this.#lastRow = end;
+      shiftedEnd = Math.max(end, visible);
+      this.#lastRow = visible;
+      this.#appendThrough = Math.max(reservation, end);
+    };
+    const stage = (row: Row) => {
+      if (!discardLast) row.height = grid.get(row.number)?.height;
+      added.push(row);
+      if (projected && this.#rows === projected) {
+        projected.set(row.number, row);
+        this.#lastRow = Math.max(this.#lastRow, row.number);
+      }
     };
     try {
-      for (let i = 0; i < size; i++) {
-        const row = new Row(this, start + i, this.#keys, values[i], merges);
-        if (!discardLast) row.height = grid.get(row.number)?.height;
-        added.push(row);
-        projected?.set(row.number, row);
-      }
+      for (let i = 0; i < size; i++)
+        Row.stage(this, start + i, this.#keys, values[i], merges, stage);
       return added;
     } finally {
-      this.#prepareRowTail = parent;
+      this.#prepareRowView = parent;
       if (projected && this.#rows === projected) {
         this.#rows = grid;
         this.#merges = originalMerges;
         this.#lastRow = last;
+        this.#appendThrough = reservation;
         for (const [n, row] of projected) {
-          if (n <= end) continue;
-          pending.set(n, row);
-          // Independent writes survive a failed edit. Positions freed by
-          // shrinkage are available only if the splice succeeds.
-          if (n > last) {
-            row.useMerges(originalMerges);
-            grid.set(n, row);
-            this.#lastRow = Math.max(this.#lastRow, n);
+          // A lookup may have allocated a sparse row or merge follower.
+          if (n < start) {
+            if (grid.has(n)) continue;
+          } else {
+            if (n <= end || pending.has(n)) continue;
+            pending.set(n, row);
+            // Only independent appends beyond both tails survive rollback.
+            if (n <= last || n <= shiftedEnd) continue;
           }
+          row.useMerges(originalMerges);
+          grid.set(n, row);
+          this.#lastRow = Math.max(this.#lastRow, n);
         }
       }
     }
@@ -1310,7 +1333,7 @@ export class Worksheet {
 
   addRows(values: readonly RowInput[], style = 'n'): Row[] {
     if (!values.length) return [];
-    this.#prepareRowTail?.();
+    this.#prepareRowView?.();
     this.#checkOpen(this.#lastRow + 1);
     const rows: Row[] = [];
     let grid = this.#rows;
@@ -1386,6 +1409,7 @@ export class Worksheet {
 
   /** @internal Includes blank entries with formatting, without filling gaps. */
   allocatedRows(): Row[] {
+    this.#prepareRowView?.();
     return [...this.#rows.values()].sort((a, b) => a.number - b.number);
   }
 
@@ -1402,6 +1426,7 @@ export class Worksheet {
   eachRow(visit: RowVisitor): void;
   eachRow(options: RowIterationOptions, visit: RowVisitor): void;
   eachRow(options: RowIterationOptions | RowVisitor, callback?: RowVisitor): void {
+    this.#prepareRowView?.();
     const visit = typeof options === 'function' ? options : callback!;
     const { includeEmpty, maxMergedCells = 250_000 } = typeof options === 'function' ? {} : options;
     if (!Number.isSafeInteger(maxMergedCells) || maxMergedCells < 0)

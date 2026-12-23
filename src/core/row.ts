@@ -95,6 +95,20 @@ export class Row extends Axis {
     if (values !== undefined) this.#initialize(values);
   }
 
+  /** @internal Expose the new row to insertion callbacks before reading its cells. */
+  static stage(
+    worksheet: Worksheet,
+    number: number,
+    keys: ReadonlyMap<string, number>,
+    values: RowInput,
+    merges: ReadonlyMap<Range, Cell>,
+    register: (row: Row) => void,
+  ): void {
+    const row = new Row(worksheet, number, keys, undefined, merges);
+    register(row);
+    row.#initialize(values);
+  }
+
   getCell(column: number | string): Cell {
     const col =
       typeof column === 'number' ? column : (this.#keys.get(column) ?? columnNumber(column));

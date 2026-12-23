@@ -734,6 +734,14 @@ with TemporaryDirectory() as directory:
               if (n === 1) modelWalk.model = newModel.model;
             });
             modelBook.addWorksheet('Visited').addRow(originalValues);
+            const insertRead = modelBook.addWorksheet('InsertRead');
+            insertRead.columns = [{key:'label'}, {key:'copy'}];
+            insertRead.addRows([['top'],['bottom']]);
+            insertRead.insertRows(2, [{label:'first', get copy(){
+              return insertRead.getCell('A2').value+' copy';
+            }}, {get label(){
+              return insertRead.getCell('B2').value+' second';
+            }}]);
             const insertAppend = modelBook.addWorksheet('InsertAppend');
             insertAppend.columns = [{key:'label'}];
             insertAppend.addRows([['top'],['bottom']]);
@@ -1426,6 +1434,9 @@ with TemporaryDirectory() as directory:
     assert list(model_book["Visited"].values) == [("start", "old", "old", "old")]
     assert list(model_book["ModelWalk"].values) == [("new",)]
     assert not model_book["ModelWalk"].merged_cells.ranges
+    assert list(model_book["InsertRead"].values) == [
+        ("top", None), ("first", "first copy"), ("first copy second", None), ("bottom", None)
+    ]
     assert list(model_book["InsertAppend"].values) == [("top",), ("outer",), ("second",), ("bottom",), ("inner",)]
     assert list(model_book["Append"].values) == [("before",), ("outer",), ("inner",), ("after",)]
     assert list(model_book["Decimals"].values) == [(None, None, "coordinate", "keyed")]

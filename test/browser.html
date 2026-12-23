@@ -22,6 +22,16 @@
       if (n === 1) mergeWalk.mergeCells('B2:B4');
     });
     if (mergedRows.join() !== 'B1,B2,B2,B5') throw new Error('Merge during column iteration');
+    const insertRead = new ExcelTS.Workbook().addWorksheet('InsertRead');
+    insertRead.columns = [{ key: 'label' }];
+    insertRead.addRows([['top'], ['bottom']]);
+    insertRead.spliceRows(2, 0, ['first'], {
+      get label() {
+        return insertRead.findRow(2).getCell(1).value + ' second';
+      },
+    });
+    if (insertRead.getCell('A3').value !== 'first second')
+      throw new Error('Reading an earlier inserted row');
     const insertAppend = new ExcelTS.Workbook().addWorksheet('InsertAppend');
     insertAppend.columns = [{ key: 'label' }];
     insertAppend.addRows([['top'], ['bottom']]);

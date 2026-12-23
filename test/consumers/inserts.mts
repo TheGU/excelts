@@ -163,6 +163,20 @@ mergeWalk.eachRow({ includeEmpty: true }, (row, index) => {
   void current;
 });
 
+const insertRead = new Excel.Workbook().addWorksheet('InsertRead');
+insertRead.columns = [{ key: 'label' }];
+insertRead.addRows([['top'], ['bottom']]);
+const readRows: Excel.Row[] = insertRead.insertRows(2, [
+  ['first'],
+  {
+    get label(): string {
+      const previous: Excel.Cell = insertRead.getRow(2).getCell(1);
+      return String(previous.value) + ' second';
+    },
+  },
+]);
+void readRows;
+
 const insertAppend = new Excel.Workbook().addWorksheet('InsertAppend');
 insertAppend.columns = [{ key: 'label' }];
 insertAppend.addRows([['top'], ['bottom']]);

@@ -294,3 +294,210 @@ test('changing the source array during insertion cannot displace a name past its
   ]);
   assert.deepEqual(sheet.workbook.definedNames.getRanges('BottomValue').ranges, ['Data!$A$3']);
 });
+
+test('a later inserted row reads the earlier input and keeps its live row and cell handles', () => {
+  for (const read of [
+    (sheet) => sheet.getRow(2).getCell(1),
+    (sheet) => sheet.findRow(2)?.findCell(1),
+    (sheet) => sheet.getCell('A2'),
+    (sheet) => sheet.findCell('A2'),
+  ]) {
+    const sheet = data();
+    let cell, first;
+    const rows = sheet.insertRows(2, [
+      ['first'],
+      {
+        get label() {
+          cell = read(sheet);
+          first = sheet.findRow(2);
+          return cell.value + ' second';
+        },
+      },
+    ]);
+    assert.equal(rows[1].getCell(1).value, 'first second');
+    assert.equal(first, rows[0]);
+    assert.equal(cell, rows[0].getCell(1));
+    assert.equal(sheet.getCell('A4').value, 'bottom');
+  }
+});
+
+test('later columns in an input see the current row as it is populated', () => {
+  const sheet = data();
+  sheet.columns = [{ key: 'label' }, { key: 'copy' }];
+  let row, cell;
+  const added = sheet.insertRow(2, {
+    label: 'first',
+    get copy() {
+      row = sheet.getRow(2);
+      cell = row.getCell(1);
+      return cell.value + ' second';
+    },
+  });
+  assert.equal(added.getCell(2).value, 'first second');
+  assert.equal(row, added);
+  assert.equal(cell, added.getCell(1));
+});
+
+test('row metrics and shifted handles follow the edit when queried before any point reads', () => {
+  for (const [remove, count, tail] of [
+    [0, 7, 'bottom'],
+    [2, 5, 'fourth'],
+    [3, 4, 'fifth'],
+  ]) {
+    const sheet = data();
+    sheet.addRows([['third'], ['fourth'], ['fifth']]);
+    let shifted, current;
+    sheet.spliceRows(
+      2,
+      remove,
+      ['first'],
+      input(() => {
+        assert.equal(sheet.rowCount, count);
+        assert.equal(sheet.actualRowCount, count - 1);
+        assert.equal(sheet.lastRow.getCell(1).value, 'fifth');
+        shifted = sheet.getRow(4);
+        current = sheet.findRow(3);
+        assert.equal(shifted.getCell(1).value, tail);
+        assert.deepEqual(
+          sheet.findRows(2, 3).map((row) => row.number),
+          [2, 3, 4],
+        );
+        assert.equal(sheet.getSheetValues()[2][1], 'first');
+        assert.equal(records(sheet).length, count - 1);
+      }),
+    );
+    assert.equal(sheet.findRow(3), current);
+    assert.equal(sheet.findRow(4), shifted);
+  }
+});
+
+test('a getter retains handles allocated in gaps and in a shifted lazy merge', () => {
+  const sheet = data();
+  sheet.mergeCells('A2:B100000');
+  let follower;
+  sheet.insertRows(2, [
+    ['first'],
+    input(() => {
+      assert.equal(sheet.findCell('A2').value, 'first');
+      assert.equal(sheet.rowCount, 100002);
+      follower = sheet.getCell('B90000');
+      assert.equal(follower.master.address, 'A4');
+      assert.equal(follower.value, 'bottom');
+    }),
+  ]);
+  assert.equal(sheet.findCell('B90000'), follower);
+  assert.equal(sheet.findRow(89999), undefined);
+  assert.equal(sheet.findRow(90001), undefined);
+  const sparse = data();
+  sparse.getCell('A20').value = 'end';
+  let blank;
+  sparse.insertRows(2, [
+    ['first'],
+    input(() => {
+      blank = sparse.getRow(12);
+      blank.getCell(1).value = 'middle';
+    }),
+  ]);
+  assert.equal(sparse.findRow(12), blank);
+  assert.equal(sparse.getCell('A22').value, 'end');
+});
+
+test('a rejected insertion leaves the original grid intact after reading shifted rows', () => {
+  const sheet = data();
+  const original = sheet.getRow(2);
+  let staged;
+  assert.throws(
+    () =>
+      sheet.insertRows(2, [
+        ['first'],
+        input(() => {
+          staged = sheet.getRow(2);
+          sheet.getCell('A4').value = 'changed';
+          throw new Error('reject input');
+        }),
+      ]),
+    /reject input/,
+  );
+  assert.notEqual(staged, original);
+  assert.equal(sheet.getRow(2), original);
+  assert.deepEqual(records(sheet), [
+    [1, 'top'],
+    [2, 'bottom'],
+  ]);
+  assert.equal(sheet.addRow(['after']).number, 3);
+});
+
+test('model replacement after a staged read detaches the whole insertion', () => {
+  const sheet = data();
+  const replacement = data();
+  replacement.getCell('A2').value = 'replacement';
+  sheet.insertRows(2, [
+    ['first'],
+    input(() => {
+      assert.equal(sheet.getCell('A2').value, 'first');
+      sheet.model = replacement.model;
+      assert.equal(sheet.getCell('A2').value, 'replacement');
+    }),
+  ]);
+  assert.deepEqual(records(sheet), [
+    [1, 'top'],
+    [2, 'replacement'],
+  ]);
+});
+
+test('insertion beyond the tail exposes only rows reached so far while reserving later positions', () => {
+  const sheet = data();
+  const counts = [];
+  const capture = input(() => counts.push([sheet.rowCount, sheet.lastRow?.number]));
+  sheet.insertRows(7, [capture, capture, capture]);
+  assert.deepEqual(counts, [
+    [7, 7],
+    [8, 8],
+    [9, 9],
+  ]);
+  assert.equal(sheet.findRow(6), undefined);
+  let inner;
+  sheet.insertRows(10, [
+    input(() => {
+      inner = sheet.addRow(['inner']);
+    }),
+    ['second'],
+  ]);
+  assert.equal(inner.number, 12);
+  assert.equal(sheet.lastRow, inner);
+  assert.equal(sheet.getCell('A11').value, 'second');
+  assert.equal(sheet.addRow(['after']).number, 13);
+});
+
+test('a row created before the insertion point stays attached after a sparse lookup', () => {
+  const sheet = data();
+  let prefix;
+  sheet.insertRows(8, [
+    input(() => {
+      prefix = sheet.getRow(5);
+      prefix.getCell(1).value = 'prefix';
+    }),
+  ]);
+  assert.equal(sheet.findRow(5), prefix);
+  assert.equal(sheet.getCell('A5').value, 'prefix');
+  assert.equal(sheet.getCell('A8').value, 'new');
+});
+
+test('reading a shifted merge follower cannot extend the original sheet on rollback', () => {
+  const sheet = data();
+  sheet.mergeCells('A2:B10');
+  assert.throws(
+    () =>
+      sheet.insertRows(2, [
+        ['first'],
+        input(() => {
+          assert.equal(sheet.getCell('B12').master.address, 'A4');
+          throw new Error('stop');
+        }),
+      ]),
+    /stop/,
+  );
+  assert.equal(sheet.rowCount, 10);
+  assert.equal(sheet.findRow(12), undefined);
+  assert.equal(sheet.getCell('B10').master.address, 'A2');
+});
