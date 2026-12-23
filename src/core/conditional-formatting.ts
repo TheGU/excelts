@@ -45,8 +45,9 @@ export interface ConditionalFormattingBaseRule {
   readonly style?: Style;
   readonly stopIfTrue?: boolean;
 }
+type FormulaOperand = string | number | boolean;
 interface FormulaCondition extends ConditionalFormattingBaseRule {
-  readonly formulae?: readonly (string | number)[];
+  readonly formulae?: readonly FormulaOperand[];
 }
 export interface ExpressionRuleType extends FormulaCondition {
   readonly type: 'expression';
@@ -110,7 +111,8 @@ function checkedRule(
     if (!('formulae' in rule) || !Array.isArray(rule.formulae) || rule.formulae.length !== count)
       throw new RangeError('Invalid conditional formula count');
     return Object.freeze(
-      Array.from(rule.formulae, (value: string | number) => {
+      Array.from(rule.formulae, (value: FormulaOperand) => {
+        if (typeof value === 'boolean') return value;
         if (typeof value === 'number' && Number.isFinite(value)) return value;
         if (typeof value !== 'string' || !value.trim() || value.length > MAX_FORMULA_LENGTH)
           throw new RangeError('Invalid conditional formula');

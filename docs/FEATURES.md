@@ -62,7 +62,9 @@ The [whole-row and whole-column hyperlink comparison](../test/compare-axis-links
 
 The [sparse table row comparison](../test/compare-sparse-table-rows.mjs) checks full-width holes during table creation and `addRow`, including existing styles, explicit clears, model transfers, both document readers and second saves.
 
-Boolean conditional operands are a known gap. ExcelJS 4.4.0 accepts `formulae: [false]` and `formulae: [true]` for `expression` and `cellIs` and writes lowercase formula text. ExcelTS rejects both boolean operands at assignment and during fresh model import.
+The [boolean conditional rule comparison](../test/compare-boolean-rules.mjs) checks live booleans and lowercase formula text across six rules, worksheet and workbook models, document and streaming writers and second saves.
+
+Boolean formulas for custom and list validation remain a gap. ExcelJS 4.4.0 accepts both values, stores lowercase formula text in XLSX and returns strings on reload. ExcelTS currently rejects them. Boolean numeric bounds can reload as `NaN` in ExcelJS and should remain invalid.
 
 ## Runtime field coverage
 

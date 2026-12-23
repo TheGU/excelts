@@ -455,7 +455,7 @@ grouped.properties.outlineLevelCol=2;
 grouped.getRow(3).outlineLevel=1;
 grouped.properties.outlineLevelRow=1;
 grouped.addConditionalFormatting({ref:'A1:E7',rules:[
-  {type:'expression',formulae:['TRUE'],priority:2147483647},
+  {type:'expression',formulae:[false],priority:2147483647},
   {type:'expression',formulae:['MOD(ROW()+COLUMN(),2)=0']}
 ]});
 const searchRule={type:'containsText',text:'ok "now"'};
@@ -514,6 +514,7 @@ assert.deepEqual(groupCopy.properties.outlineProperties,{summaryBelow:true,summa
 assert.equal(groupCopy.getColumn(3).collapsed,false);
 assert.equal(groupCopy.getRow(3).collapsed,true);
 assert.deepEqual(groupCopy.conditionalFormattings[0].rules.map(rule=>rule.priority),[2147483647,1]);
+assert.deepEqual(groupCopy.conditionalFormattings[0].rules[0].formulae,['false']);
 assert.deepEqual(groupCopy.conditionalFormattings[1].rules.map(rule=>rule.formulae[0]),['NOT(ISERROR(SEARCH("ok ""now""",C7)))','FLOOR(C7,1)=TODAY()+1']);
 assert.equal(groupCopy.conditionalFormattings[2].rules[0].iconSet,'3TrafficLights1');
 assert.equal(groupCopy.conditionalFormattings[2].rules[1].cfvo[1].value,'MAX(D2:D10)');

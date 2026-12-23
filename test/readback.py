@@ -680,6 +680,11 @@ with TemporaryDirectory() as directory:
             const priorities = windows.addWorksheet('Priorities');
             const expressionRule = priority => ({type:'expression',formulae:['TRUE'],priority});
             priorities.addConditionalFormatting({ref:'B2',rules:[expressionRule(2147483647),expressionRule(),expressionRule(1)]});
+            priorities.addConditionalFormatting({ref:'C2',rules:[
+              {type:'expression',formulae:[false],priority:3},
+              {type:'cellIs',operator:'equal',formulae:[true],priority:4},
+              {type:'cellIs',operator:'between',formulae:[false,true],priority:5},
+            ]});
             priorities.properties.outlineProperties={summaryRight:false};
             import { addProtectionExamples } from './test/protection-examples.mjs';
             await addProtectionExamples(windows);
@@ -2116,6 +2121,9 @@ with TemporaryDirectory() as directory:
     assert rule.dxf.fill.bgColor.rgb == "FF00FF00"
     limits = windows["Priorities"]
     assert [r.priority for r in limits.conditional_formatting["B2"]] == [2147483647, 2, 1]
+    assert [r.formula for r in limits.conditional_formatting["C2"]] == [
+        ["false"], ["true"], ["false", "true"]
+    ]
     assert limits.sheet_properties.outlinePr.summaryBelow is True
     assert limits.sheet_properties.outlinePr.summaryRight is False
     # openpyxl exposes restrictions. The public ExcelJS options allow actions.

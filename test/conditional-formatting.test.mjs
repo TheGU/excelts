@@ -9,6 +9,72 @@ const style = {
   border: { top: { style: 'thin' } },
   numFmt: '0.00%',
 };
+test('boolean conditional operands survive live edits, detached models and two saves', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Flags');
+  const rule = { type: 'expression', formulae: [false] };
+  sheet.addConditionalFormatting({
+    ref: 'A1:A2',
+    rules: [
+      rule,
+      { type: 'cellIs', operator: 'equal', formulae: [true] },
+      { type: 'cellIs', operator: 'between', formulae: [false, true] },
+    ],
+  });
+  const values = (s) => s.conditionalFormattings[0].rules.map((r) => r.formulae);
+  assert.deepEqual(values(sheet), [[false], [true], [false, true]]);
+  const copy = new Workbook();
+  copy.model = book.model;
+  rule.formulae[0] = true;
+  assert.deepEqual(values(sheet)[0], [true]);
+  assert.deepEqual(values(copy.getWorksheet())[0], [false]);
+  const bytes = await copy.xlsx.writeBuffer();
+  const xml = strFromU8(unzipSync(bytes)['xl/worksheets/sheet1.xml']);
+  assert.match(xml, /<formula>false<\/formula><formula>true<\/formula>/);
+  const first = await new Workbook().xlsx.load(bytes);
+  const second = await new Workbook().xlsx.load(await first.xlsx.writeBuffer());
+  for (const loaded of [first, second])
+    assert.deepEqual(values(loaded.getWorksheet()), [['false'], ['true'], ['false', 'true']]);
+});
+
+test('boolean conditional formulas do not coerce other inputs or mask missing bounds', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Flags');
+  for (const formulae of [
+    [null],
+    [{}],
+    [undefined],
+    [NaN],
+    [Infinity],
+    [new Boolean(false)],
+    [''],
+    [false, true],
+  ]) {
+    assert.throws(
+      () =>
+        sheet.addConditionalFormatting({ ref: 'A1', rules: [{ type: 'expression', formulae }] }),
+      RangeError,
+    );
+  }
+  assert.throws(
+    () =>
+      sheet.addConditionalFormatting({
+        ref: 'A1',
+        rules: [{ type: 'cellIs', operator: 'between', formulae: [false] }],
+      }),
+    RangeError,
+  );
+  assert.equal(sheet.conditionalFormattings.length, 0);
+  const rule = { type: 'cellIs', operator: 'equal', formulae: [false] };
+  sheet.addConditionalFormatting({ ref: 'A1', rules: [rule] });
+  rule.formulae[0] = {};
+  await assert.rejects(book.xlsx.writeBuffer(), RangeError);
+  assert.equal(rule.priority, undefined);
+  rule.formulae[0] = false;
+  await book.xlsx.writeBuffer();
+  assert.equal(rule.priority, 1);
+});
+
 test('ExcelJS model differential styles omit null fields and decode number format records', async () => {
   const book = new Workbook(),
     sheet = book.addWorksheet();

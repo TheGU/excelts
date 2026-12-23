@@ -1071,7 +1071,7 @@
     grouped.addConditionalFormatting({
       ref: 'A1:E7',
       rules: [
-        { type: 'expression', formulae: ['TRUE'], priority: 2147483647 },
+        { type: 'expression', formulae: [false], priority: 2147483647 },
         { type: 'expression', formulae: ['MOD(ROW()+COLUMN(),2)=0'] },
       ],
     });
@@ -1121,6 +1121,7 @@
       groupCopy.properties.outlineProperties.summaryRight ||
       groupCopy.getColumn(3).collapsed ||
       !groupCopy.getRow(3).collapsed ||
+      groupCopy.conditionalFormattings[0].rules[0].formulae[0] !== 'false' ||
       groupCopy.conditionalFormattings[0].rules[1].priority !== 1
     )
       throw new Error('Grouping or conditional priority');

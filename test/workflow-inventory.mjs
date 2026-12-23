@@ -213,7 +213,7 @@ track(
 );
 track(
   'Cell Is|Top 10|Above Average|Contains Text',
-  'conditional-formatting compare-conditional-operators.mjs consumers/outlines.mts readback.py',
+  'conditional-formatting compare-boolean-rules.mjs compare-conditional-operators.mjs consumers/outlines.mts readback.py',
   'ExcelJS can omit text and default flags. Check desktop rendering.',
 );
 track(

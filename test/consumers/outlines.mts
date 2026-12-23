@@ -57,6 +57,15 @@ const bar: Excel.DataBarRuleType = {
     { type: 'num', value: 80 },
   ],
 };
+const flags: Excel.ConditionalFormattingOptions = {
+  ref: 'D1:D4',
+  rules: [
+    { type: 'expression', formulae: [false], priority: 8 },
+    { type: 'cellIs', operator: 'equal', formulae: [true], priority: 9 },
+    { type: 'cellIs', operator: 'between', formulae: [false, true], priority: 10 },
+  ],
+};
+worksheet.addConditionalFormatting(flags);
 const group: Excel.ConditionalFormattingOptions = { ref: 'A1', rules: [expression] };
 worksheet.addConditionalFormatting(group);
 group.ref = 'A1:A10';
