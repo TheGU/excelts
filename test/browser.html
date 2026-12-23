@@ -23,7 +23,17 @@
     });
     if (mergedRows.join() !== 'B1,B2,B2,B5') throw new Error('Merge during column iteration');
     const modelLinks = new ExcelTS.Workbook().addWorksheet('Links');
-    const modelLinkStyle = { font: { bold: true }, numFmt: '0%' };
+    const detailColor = { argb: 'FF112233' },
+      detailEdge = { color: detailColor, style: 'thin' };
+    const modelLinkStyle = {
+      font: { bold: true, color: detailColor },
+      numFmt: '0%',
+      border: { top: detailEdge },
+    };
+    modelLinks.getCell('E1').style = {
+      border: { bottom: detailEdge },
+      fill: { type: 'pattern', pattern: 'solid', fgColor: detailColor },
+    };
     modelLinks.getCell('A1').style = modelLinkStyle;
     modelLinks.getCell('B2').style = modelLinkStyle;
     modelLinks.getCell('C1').style = structuredClone(modelLinkStyle);
@@ -31,6 +41,16 @@
     modelLinks.getColumn(1).style = modelLinks.getRow(1).style = modelLinkStyle;
     modelLinks.getColumn(2).style = { ...modelLinkStyle };
     modelLinks.model = structuredClone(modelLinks.model);
+    modelLinks.getCell('A1').font.color.argb = 'FF445566';
+    modelLinks.getCell('A1').border.top.style = 'medium';
+    const detailTarget = modelLinks.getCell('E1');
+    if (
+      detailTarget.border.bottom.style !== 'medium' ||
+      detailTarget.fill.fgColor.argb !== 'FF445566' ||
+      detailTarget.fill.fgColor !== detailTarget.border.bottom.color ||
+      detailColor.argb !== 'FF112233'
+    )
+      throw new Error('Nested color and border sharing');
     modelLinks.getCell('A1').font.italic = true;
     if (
       !modelLinks.getCell('D1').font.italic ||

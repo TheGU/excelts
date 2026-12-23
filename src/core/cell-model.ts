@@ -5,7 +5,11 @@ import { StyleEditor, styleFields, type EditableStyle } from './field-editor.js'
 import { ValueType } from './enums.js';
 import { copyNote, type Comment, type CellNote, type NoteInput } from './note.js';
 import {
+  borderSides,
   copyStyle,
+  StyleCopies,
+  type Color,
+  type BorderDiagonal,
   defaultStyle,
   isLocaleFormat,
   retainedFormatId,
@@ -30,6 +34,52 @@ const components = ['font', 'alignment', 'protection', 'border', 'fill'] as cons
 type Component = (typeof components)[number];
 
 export class ModelStyles<T> extends WeakMap<object, T> {
+  readonly copies = new StyleCopies();
+  readonly #colors = new WeakMap<Color, Editable<Color>>();
+  readonly #edges = new WeakMap<BorderDiagonal, Editable<BorderDiagonal>>();
+
+  // Validation preserves identity in frozen records. Separate structured
+  // clones need one editable counterpart per checked color or edge.
+  #color(source: Color, copy: Editable<Color>): Editable<Color> {
+    const previous = this.#colors.get(source);
+    if (previous) return previous;
+    this.#colors.set(source, copy);
+    return copy;
+  }
+
+  linkDetails(
+    source: CellStyle,
+    target: EditableStyle,
+    identities: Partial<Record<Component, object | undefined>> = target,
+  ): void {
+    // A frozen snapshot can back several independent inherited styles.
+    // Only follow links from components with an editable identity.
+    if (identities.font && source.font?.color && target.font?.color)
+      target.font.color = this.#color(source.font.color, target.font.color);
+    const fill = identities.fill && source.fill,
+      copy = target.fill;
+    if (fill?.type === 'pattern' && copy?.type === 'pattern') {
+      if (fill.fgColor && copy.fgColor) copy.fgColor = this.#color(fill.fgColor, copy.fgColor);
+      if (fill.bgColor && copy.bgColor) copy.bgColor = this.#color(fill.bgColor, copy.bgColor);
+    } else if (fill?.type === 'gradient' && copy?.type === 'gradient') {
+      copy.stops.forEach((stop, index) => {
+        stop.color = this.#color(fill.stops[index]!.color, stop.color);
+      });
+    }
+    if (!identities.border || !source.border || !target.border) return;
+    for (const side of borderSides) {
+      const edge = source.border[side],
+        line = target.border[side];
+      if (!edge || !line) continue;
+      const previous = this.#edges.get(edge);
+      if (previous) target.border[side] = previous;
+      else {
+        if (edge.color && line.color) line.color = this.#color(edge.color, line.color);
+        this.#edges.set(edge, line);
+      }
+    }
+  }
+
   // Keep the fields separate: an empty object can serve as both a font and
   // an alignment, but the two records are validated and edited differently.
   readonly #owners: Partial<Record<Component, WeakMap<object, T>>> = {};
@@ -87,13 +137,14 @@ function styleModel(style: CellStyle): Editable<ModelStyle> {
 export function decodeStyleModel(
   style: ModelStyle = defaultStyle,
   fields: CellStyle = style,
+  copies?: StyleCopies,
 ): CellStyle {
   if (!style || typeof style !== 'object' || Array.isArray(style))
     throw new TypeError('Expected a model style object');
   const id = Object.hasOwn(style, 'numFmtId') ? style.numFmtId : undefined;
   if (id !== undefined && !isLocaleFormat(id)) throw new RangeError('Invalid model format ID');
   // A caller-supplied format, including an explicit clear, supersedes the ID.
-  return copyStyle(fields, Object.hasOwn(style, 'numFmt') ? undefined : id);
+  return copyStyle(fields, Object.hasOwn(style, 'numFmt') ? undefined : id, copies);
 }
 
 const defaultInset = [0.13, 0.13, 0.25, 0.25];
@@ -117,11 +168,13 @@ export function captureModelStyle(
   styles?: CapturedStyles,
 ): Editable<ModelStyle> {
   const key = target.styleIdentity;
-  if (!styles || !key) return styleModel(target.styleSnapshot);
+  if (!key) return styleModel(target.styleSnapshot);
+  styles ??= new ModelStyles();
   const existing = styles.get(key);
   if (existing) return existing;
-  const { snapshot, identities } = target.styleEditor.modelSource();
+  const { snapshot, identities } = target.styleEditor.modelSource(styles.copies);
   const style = styleModel(snapshot);
+  styles.linkDetails(snapshot, style, identities);
   styles.set(key, style);
   for (const field of components) {
     const source = identities[field];
@@ -232,13 +285,28 @@ export function restoreModelStyle(target: StyleOwner, source: ModelStyle, styles
   const previous = styles.get(source);
   if (previous) return previous.styleEditor;
   const fields = styleFields(source);
-  const snapshot = decodeStyleModel(source, fields);
+  const snapshot = decodeStyleModel(source, fields, styles.copies);
   let live: EditableStyle | undefined;
   for (const key of components) {
     const input = fields[key];
     if (!input || !snapshot[key]) continue;
     const owner = styles.previous(key, input, target);
     if (owner) Reflect.set((live ??= {}), key, owner[key]);
+  }
+  // Only open components that can contain nested references. Whole
+  // component links already point at the first owner's editable record.
+  const font = !live?.font && snapshot.font?.color && snapshot.font;
+  const border = !live?.border && snapshot.border;
+  const fill = !live?.fill && snapshot.fill;
+  const coloredFill = fill && (fill.type === 'gradient' || fill.fgColor || fill.bgColor);
+  if (font || border || coloredFill) {
+    const parts = structuredClone({
+      ...(font && { font }),
+      ...(border && { border }),
+      ...(coloredFill && { fill }),
+    }) as EditableStyle;
+    styles.linkDetails(snapshot, parts);
+    Object.assign((live ??= {}), parts);
   }
   styles.set(source, target);
   return live ? new StyleEditor(snapshot, live) : snapshot;
@@ -248,10 +316,9 @@ export function decodeCell(model: CellModel, cell: Cell, styles?: RestoredStyles
   parseAddress(model.address);
   const value = decodeValue(model);
   const source = model.style;
-  const style =
-    source && styles
-      ? restoreModelStyle(cell, source, styles)
-      : decodeStyleModel(source ?? defaultStyle);
+  const style = source
+    ? restoreModelStyle(cell, source, styles ?? new ModelStyles())
+    : decodeStyleModel(source ?? defaultStyle);
   const note = model.comment === undefined ? undefined : decodeNote(model.comment);
   const author = model.comment?.author ?? 'Author';
   checkText(author);

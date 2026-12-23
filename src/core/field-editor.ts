@@ -2,6 +2,7 @@ import {
   type CellStyle,
   type Font,
   type StylePatch,
+  type StyleCopies,
   styleKeys,
   defaultStyle,
   copyStyle,
@@ -98,10 +99,10 @@ export class StyleEditor extends FieldEditor<CellStyle> {
     return this.#assigned ?? this.viewIdentity;
   }
   /** @internal Capture live identities before validation copies the components. */
-  modelSource() {
+  modelSource(copies: StyleCopies) {
     if (this.#assigned) {
       const fields = styleFields(this.#assigned);
-      return { snapshot: copyStyle(fields), identities: fields };
+      return { snapshot: copyStyle(fields, undefined, copies), identities: fields };
     }
     // An unopened indexed component has no editable value yet. Its shared
     // slot identifies it without forcing allocation of a public copy.
@@ -112,7 +113,7 @@ export class StyleEditor extends FieldEditor<CellStyle> {
       const identity = slot?.value ?? slot ?? this.#live?.[key];
       if (identity) identities[key] = identity;
     }
-    return { snapshot: this.snapshot, identities };
+    return { snapshot: this.#snapshot(copies), identities };
   }
   override get view(): EditableStyle {
     return (this.#assigned ?? super.view) as EditableStyle;
@@ -162,6 +163,9 @@ export class StyleEditor extends FieldEditor<CellStyle> {
     }
   }
   override get snapshot() {
+    return this.#snapshot();
+  }
+  #snapshot(copies?: StyleCopies) {
     // Revalidate all caller-owned inputs together at the point of capture.
     if (this.#assigned) return copyStyle(this.#assigned);
     // A sibling may have edited a component never read through this format.
@@ -178,6 +182,7 @@ export class StyleEditor extends FieldEditor<CellStyle> {
         ...(border && { border }),
       },
       retainedFormatId(this.current),
+      copies,
     );
   }
 }

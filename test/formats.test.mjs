@@ -1540,3 +1540,191 @@ test('column links retain built-in IDs and a late invalid cell does not replace 
   assert.equal(sheet.getColumn(5).numFmt, '0%');
   assert.equal(model.cols[4].style.numFmtId, 5);
 });
+
+test('nested color and edge links survive row, worksheet and workbook copies and repeated capture', () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Colors');
+  const row = sheet.addRow([1, 2, 3, 4]);
+  const color = { argb: 'aabbcc' };
+  const edge = { style: 'thin', color };
+  row.getCell(1).style = { font: { bold: true, color }, border: { left: edge } };
+  row.getCell(2).style = { font: { italic: true, color }, border: { right: edge } };
+  row.getCell(3).fill = { type: 'pattern', pattern: 'solid', fgColor: color, bgColor: color };
+  row.getCell(4).style = structuredClone(row.getCell(1).style);
+  for (const scope of ['row', 'sheet', 'book']) {
+    const source = structuredClone({ row, sheet, book }[scope].model);
+    const tab = scope === 'book' ? source.worksheets[0] : source;
+    const cells = (scope === 'row' ? source : tab.rows[0]).cells;
+    const [a, b, c, d] = cells.map((cell) => cell.style);
+    assert.equal(a.font.color.argb, 'FFAABBCC');
+    assert.equal(a.font.color, b.font.color);
+    assert.equal(a.font.color, c.fill.fgColor);
+    assert.equal(a.font.color, c.fill.bgColor);
+    assert.equal(a.font.color, a.border.left.color);
+    assert.equal(a.border.left, b.border.right);
+    assert.notEqual(a.font.color, d.font.color);
+    assert.notEqual(a.border.left, d.border.left);
+    const copy = new Workbook();
+    if (scope === 'book') copy.model = source;
+    else if (scope === 'sheet') copy.addWorksheet('Colors').model = source;
+    else copy.addWorksheet('Colors').getRow(1).model = source;
+    const restored = copy.getWorksheet().getRow(1);
+    const [first, second, third, fourth] = [1, 2, 3, 4].map((n) => restored.getCell(n));
+    first.font.color.argb = 'FF102030';
+    first.border.left.style = 'medium';
+    assert.equal(second.border.right.style, 'medium');
+    assert.equal(second.border.right.color, third.fill.fgColor);
+    assert.equal(second.font.color.argb, 'FF102030');
+    assert.equal(third.fill.bgColor.argb, 'FF102030');
+    assert.equal(fourth.font.color.argb, 'FFAABBCC');
+    assert.equal(a.font.color.argb, 'FFAABBCC');
+    assert.equal(edge.style, 'thin');
+    assert.equal(color.argb, 'aabbcc');
+    const next = restored.model.cells;
+    assert.equal(next[0].style.font.color, next[1].style.border.right.color);
+    assert.equal(next[0].style.border.left, next[1].style.border.right);
+    second.font.color = { theme: 2 };
+    first.font.color.argb = 'FF112233';
+    assert.equal(second.font.color.theme, 2);
+    assert.equal(second.border.right.color.argb, 'FF112233');
+  }
+});
+
+test('a column can share a border edge and a color with cells on another tab while a restored row is independent', () => {
+  const book = new Workbook();
+  const first = book.addWorksheet('First');
+  const second = book.addWorksheet('Second');
+  const color = { theme: 4, tint: 0.25 };
+  const edge = { color, style: 'dotted' };
+  first.getColumn(1).border = { top: edge };
+  first.getRow(1).font = { color };
+  second.getCell('B2').style = { font: { color }, border: { bottom: edge } };
+  const input = book.model;
+  const left = input.worksheets[0],
+    right = input.worksheets[1];
+  assert.equal(left.cols[0].style.border.top, right.rows[0].cells[0].style.border.bottom);
+  assert.equal(left.rows[0].style.font.color, left.cols[0].style.border.top.color);
+  book.model = input;
+  const column = book.getWorksheet('First').getColumn(1);
+  const cell = book.getWorksheet('Second').getCell('B2');
+  column.border.top.color.tint = -0.5;
+  assert.equal(cell.font.color.tint, -0.5);
+  assert.equal(cell.border.bottom, column.border.top);
+  assert.equal(book.getWorksheet('First').getRow(1).font.color.tint, 0.25);
+  assert.equal(color.tint, 0.25);
+});
+
+test('cell-only model copies keep internal color and edge links including gradient stop colors', () => {
+  const sheet = new Workbook().addWorksheet();
+  const color = { indexed: 4 },
+    edge = { color, style: 'dashed' };
+  const cell = sheet.getCell('A1');
+  cell.style = {
+    font: { color },
+    border: { left: edge, top: edge },
+    fill: {
+      type: 'gradient',
+      gradient: 'angle',
+      degree: 30,
+      stops: [
+        { position: 0, color },
+        { position: 1, color: { indexed: 5 } },
+      ],
+    },
+  };
+  const model = cell.model;
+  assert.equal(model.style.font.color, model.style.fill.stops[0].color);
+  assert.equal(model.style.border.top, model.style.border.left);
+  cell.model = model;
+  cell.font.color.indexed = 7;
+  assert.equal(cell.fill.stops[0].color.indexed, 7);
+  assert.equal(cell.border.top.color.indexed, 7);
+  assert.equal(cell.border.top, cell.border.left);
+  assert.equal(model.style.font.color.indexed, 4);
+  assert.equal(color.indexed, 4);
+});
+
+test('nested style getters are read once per model operation and validated again for the next copy', () => {
+  const sheet = new Workbook().addWorksheet();
+  const row = sheet.addRow([1, 2]);
+  let colorReads = 0,
+    edgeReads = 0,
+    value = '001122';
+  const color = {
+    get argb() {
+      colorReads++;
+      return value;
+    },
+  };
+  const edge = {
+    style: 'thin',
+    get color() {
+      edgeReads++;
+      return color;
+    },
+  };
+  row.getCell(1).style = { font: { color }, border: { top: edge } };
+  row.getCell(2).style = { border: { bottom: edge } };
+  colorReads = edgeReads = 0;
+  const model = row.model;
+  assert.equal(colorReads, 1);
+  assert.equal(edgeReads, 1);
+  assert.equal(model.cells[1].style.border.bottom.color.argb, 'FF001122');
+  value = 'invalid';
+  assert.throws(() => row.model, /hexadecimal/);
+  const original = row.getCell(1);
+  const bad = { style: 'thin', up: 3 };
+  model.cells[0].style.border.left = bad;
+  model.cells[1].style.border.diagonal = bad;
+  assert.throws(() => {
+    row.model = model;
+  }, /style flag/i);
+  assert.equal(row.getCell(1), original);
+});
+
+test('restoring caller linked colors keeps accounting IDs and does not publish a late invalid color', async () => {
+  const book = await accountingWorkbook();
+  const row = book.getWorksheet().getRow(1);
+  const model = row.model;
+  const color = { argb: 'abcdef' };
+  model.cells[0].style.font = { color };
+  model.cells[1].style.fill = { type: 'pattern', pattern: 'solid', fgColor: color };
+  model.cells[2].style.border = { left: { color: { theme: 55 } } };
+  const old = row.getCell(1);
+  assert.throws(() => {
+    row.model = model;
+  }, RangeError);
+  assert.equal(row.getCell(1), old);
+  delete model.cells[2].style.border;
+  row.model = model;
+  row.getCell(1).font.color.argb = 'FFABC123';
+  assert.equal(row.getCell(2).fill.fgColor.argb, 'FFABC123');
+  assert.equal(row.getCell(1).model.style.numFmtId, 5);
+  assert.equal(color.argb, 'abcdef');
+  assert.equal(exportedNumberFormats(await book.xlsx.writeBuffer()).cells.get('A1'), 5);
+});
+
+test('opening two independent inherited style views does not link their frozen colors or edges in a model', () => {
+  const sheet = new Workbook().addWorksheet();
+  sheet.addRow([1]);
+  sheet.getCell('A1').style = {
+    font: { color: { argb: 'FF112233' } },
+    border: { left: { style: 'thin', color: { indexed: 3 } } },
+    fill: { type: 'pattern', pattern: 'solid', fgColor: { theme: 1 } },
+  };
+  sheet.addRows([[2], [3]], 'i');
+  const a = sheet.getCell('A2'),
+    b = sheet.getCell('A3');
+  assert.notEqual(a.style, b.style);
+  for (let i = 0; i < 2; i++) {
+    const [, first, second] = sheet.model.rows.map((row) => row.cells[0].style);
+    assert.notEqual(first.font.color, second.font.color);
+    assert.notEqual(first.border.left, second.border.left);
+    assert.notEqual(first.fill.fgColor, second.fill.fgColor);
+    a.alignment = { horizontal: 'center' };
+    b.alignment = { horizontal: 'center' };
+  }
+  sheet.model = sheet.model;
+  sheet.getCell('A2').font.color.argb = 'FF445566';
+  assert.equal(sheet.getCell('A3').font.color.argb, 'FF112233');
+});

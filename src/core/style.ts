@@ -188,29 +188,44 @@ export function pathCenter({
   });
 }
 
+// A model operation may encounter the same live record through several
+// components. Validate its getters once and reuse the checked identity.
+export class StyleCopies {
+  readonly colors = new WeakMap<Color, Color>();
+  readonly edges = new WeakMap<BorderDiagonal, BorderDiagonal>();
+}
+
+function checkedColor(source: Color, copies?: StyleCopies): Color {
+  const previous = copies?.colors.get(source);
+  if (previous) return previous;
+  const color = copyColor(source);
+  copies?.colors.set(source, color);
+  return color;
+}
+
 // A single imported gradient may be referenced by many formats and cells.
 const savedFills = new WeakSet<Fill>();
-function copyFill(fill: Fill): Fill {
+function copyFill(fill: Fill, copies?: StyleCopies): Fill {
   if (savedFills.has(fill)) return fill;
-  const result = validatedFill({ ...fill });
+  const result = validatedFill({ ...fill }, copies);
   savedFills.add(result);
   return result;
 }
-function validatedFill(fill: Fill): Fill {
+function validatedFill(fill: Fill, copies?: StyleCopies): Fill {
   if (fill.type === 'pattern') {
     if (!patterns.includes(fill.pattern)) throw new RangeError('Invalid fill pattern');
     return Object.freeze({
       type: fill.type,
       pattern: fill.pattern,
-      ...(fill.fgColor && { fgColor: copyColor(fill.fgColor) }),
-      ...(fill.bgColor && { bgColor: copyColor(fill.bgColor) }),
+      ...(fill.fgColor && { fgColor: checkedColor(fill.fgColor, copies) }),
+      ...(fill.bgColor && { bgColor: checkedColor(fill.bgColor, copies) }),
     });
   }
   if (fill.type !== 'gradient' || !Array.isArray(fill.stops) || fill.stops.length < 2)
     throw new RangeError('Invalid gradient fill');
   const stops = Object.freeze(
     Array.from(fill.stops, ({ position, color }: GradientStop) =>
-      Object.freeze({ position: numeric(position, 0, 1), color: copyColor(color) }),
+      Object.freeze({ position: numeric(position, 0, 1), color: checkedColor(color, copies) }),
     ),
   );
   if (fill.gradient === 'angle')
@@ -226,15 +241,24 @@ function validatedFill(fill: Fill): Fill {
 }
 
 export const borderSides = ['left', 'right', 'top', 'bottom', 'diagonal'] as const;
-function copyBorders(border: Borders): Borders {
+function copyBorders(border: Borders, copies?: StyleCopies): Borders {
   const result: Partial<Record<keyof Borders, BorderDiagonal>> = {};
   for (const side of borderSides) {
     const source = border[side];
     if (!source) continue;
-    const line: BorderDiagonal = { ...source };
-    option(line.style, lines);
-    if (side === 'diagonal') flags(line.up, line.down);
-    result[side] = Object.freeze({ ...line, ...(line.color && { color: copyColor(line.color) }) });
+    let checked = copies?.edges.get(source);
+    if (!checked) {
+      const line: BorderDiagonal = { ...source };
+      option(line.style, lines);
+      checked = Object.freeze({
+        ...line,
+        ...(line.color && { color: checkedColor(line.color, copies) }),
+      });
+      copies?.edges.set(source, checked);
+    }
+    // An edge first seen on a straight side may later serve as a diagonal.
+    if (side === 'diagonal') flags(checked.up, checked.down);
+    result[side] = checked;
   }
   return Object.freeze(result);
 }
@@ -266,7 +290,7 @@ export function hasStyle(style: CellStyle): boolean {
   );
 }
 
-export function copyStyle(input: CellStyle, formatId?: number): CellStyle {
+export function copyStyle(input: CellStyle, formatId?: number, copies?: StyleCopies): CellStyle {
   if (snapshots.has(input)) return input;
   let { numFmt, font, fill, alignment, border, protection } = input;
   if (numFmt !== undefined) checkString(numFmt, 255);
@@ -289,11 +313,11 @@ export function copyStyle(input: CellStyle, formatId?: number): CellStyle {
       'doubleAccounting',
     ]);
     flags(font.strike, font.bold, font.italic, font.outline);
-    if (font.color) font = { ...font, color: copyColor(font.color) };
+    if (font.color) font = { ...font, color: checkedColor(font.color, copies) };
     font = Object.freeze(font);
   }
-  if (fill) fill = copyFill(fill);
-  if (border) border = copyBorders(border);
+  if (fill) fill = copyFill(fill, copies);
+  if (border) border = copyBorders(border, copies);
   if (protection) {
     protection = Object.freeze({ ...protection });
     flags(protection.locked, protection.hidden);

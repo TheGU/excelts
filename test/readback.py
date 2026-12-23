@@ -780,12 +780,23 @@ with TemporaryDirectory() as directory:
             linkedSheet.getCell('C1').style=structuredClone(linkedFormat);
             linkedOther.getCell('B1').value=5;
             linkedOther.getCell('B1').style={...linkedFormat,numFmt:'0.00'};
+            const detailSheet=modelBook.addWorksheet('DetailLinks');
+            detailSheet.addRow([1,2,3,4]);
+            const detailColor={argb:'FF112233'};
+            const detailEdge={color:detailColor,style:'thin'};
+            detailSheet.getCell('A1').style={font:{bold:true,color:detailColor},border:{left:detailEdge}};
+            detailSheet.getCell('B1').style={font:{italic:true,color:detailColor},border:{right:detailEdge}};
+            detailSheet.getCell('C1').fill={type:'pattern',pattern:'solid',fgColor:detailColor};
+            detailSheet.getCell('D1').style=structuredClone(detailSheet.getCell('A1').style);
             const axisLinks=modelBook.addWorksheet('AxisLinks');
             axisLinks.addRow([1]);
             axisLinks.getColumn(1).width=20;
             const axisStyle={font:{bold:true},numFmt:'0%'};
             axisLinks.getCell('A1').style=axisLinks.getRow(1).style=axisLinks.getColumn(1).style=axisStyle;
             modelBook.model=structuredClone(modelBook.model);
+            const detailSource=modelBook.getWorksheet('DetailLinks').getCell('A1');
+            detailSource.font.color.argb='FF445566';
+            detailSource.border.left.style='medium';
             const copiedAxis=modelBook.getWorksheet('AxisLinks');
             copiedAxis.getCell('A1').numFmt='0.000';
             copiedAxis.getCell('A1').font.italic=true;
@@ -1483,6 +1494,13 @@ with TemporaryDirectory() as directory:
     assert linked_parts.number_format == "0.00" and linked_parts.font.italic
     assert linked_parts.alignment.horizontal == "right" and linked_parts.protection.hidden
     assert linked_parts.border.top.style == "thick" and linked_parts.fill.fgColor.rgb == "FFCCBB11"
+    details = model_book["DetailLinks"]
+    assert details["A1"].font.bold and details["B1"].font.italic
+    assert details["A1"].font.color.rgb == details["B1"].font.color.rgb == "FF445566"
+    assert details["C1"].fill.fgColor.rgb == "FF445566"
+    for edge in [details["A1"].border.left, details["B1"].border.right]:
+        assert edge.style == "medium" and edge.color.rgb == "FF445566"
+    assert details["D1"].border.left.style == "thin" and details["D1"].font.color.rgb == "FF112233"
     axis = model_book["AxisLinks"]
     for owner in [axis["A1"], axis["A2"], axis.column_dimensions["A"]]:
         assert owner.number_format == "0.000" and owner.font.bold and owner.font.italic
