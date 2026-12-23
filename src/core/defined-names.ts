@@ -205,7 +205,7 @@ export class NameRegistry {
       sheetName = input.slice(0, separator);
       if (sheetName.startsWith("'") && sheetName.endsWith("'"))
         sheetName = sheetName.slice(1, -1).replaceAll("''", "'");
-      range = Range.parse(input.slice(separator + 1));
+      range = Range.parseCorners(input.slice(separator + 1));
     } else {
       if ('top' in input) {
         range = new Range(input.top, input.left, input.bottom, input.right);

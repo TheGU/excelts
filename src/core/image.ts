@@ -219,7 +219,7 @@ function placementRange(
   link?: ImageHyperlinkValue,
 ): ImagePlacement['range'] {
   if (typeof input === 'string') {
-    const { top, left, bottom, right } = Range.parse(input);
+    const { top, left, bottom, right } = Range.parseCorners(input);
     input = { tl: { col: left - 1, row: top - 1 }, br: { col: right, row: bottom } };
   }
   const { editAs = 'oneCell' } = input;

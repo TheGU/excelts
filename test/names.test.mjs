@@ -55,6 +55,46 @@ test('name model replacement validates fully and sparse range removal leaves sur
   assert.equal(copy.getWorksheet().rowCount, 0);
 });
 
+test('qualified named corners stay sparse and validate both endpoints before replacement', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet("O'Brien");
+  const names = book.definedNames;
+  names.model = [{ name: 'Grid', ranges: ["'O''Brien'!$XFD$1048576:$A$1"] }];
+  names.add("'O''Brien'!B6:D3", 'Inputs');
+  const expected = [
+    { name: 'Grid', ranges: ["'O''Brien'!$A$1:$XFD$1048576"] },
+    { name: 'Inputs', ranges: ["'O''Brien'!$B$3:$D$6"] },
+  ];
+  assert.deepEqual(names.model, expected);
+  for (const ref of ['XFE2:A1', 'B1048577:A1', 'B2:A1:A2', 'B2:']) {
+    assert.throws(() => {
+      names.model = [{ name: 'Grid', ranges: ["'O''Brien'!" + ref] }];
+    }, RangeError);
+    assert.deepEqual(names.model, expected);
+  }
+  assert.throws(() =>
+    names.addEx({ sheetName: "O'Brien", top: 6, left: 4, bottom: 3, right: 2 }, 'Inputs'),
+  );
+  assert.equal(sheet.rowCount, 0);
+  const bytes = await book.xlsx.writeBuffer();
+  const copy = await new Workbook().xlsx.load(bytes, {
+    limits: { maxCells: 1, maxDefinedRanges: 2 },
+  });
+  assert.deepEqual(copy.definedNames.model, expected);
+  assert.deepEqual(copy.definedNames.getNames("'O''Brien'!C5"), ['Grid', 'Inputs']);
+  assert.equal(copy.getWorksheet().rowCount, 0);
+});
+
+test('print selections normalize each rectangular area without changing the live setting', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Print');
+  const input = 'D6:B3&&$F$9:$H$7';
+  sheet.pageSetup.printArea = input;
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.equal(sheet.pageSetup.printArea, input);
+  assert.equal(copy.getWorksheet().pageSetup.printArea, 'B3:D6&&F7:H9');
+});
+
 test('user names and print names share one workbook part', async () => {
   const book = new Workbook();
   const sheet = book.addWorksheet('Main', { pageSetup: { printArea: 'A1:C5' } });

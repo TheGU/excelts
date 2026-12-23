@@ -99,7 +99,7 @@ with TemporaryDirectory() as directory:
         picture.range.tl.col=2.5;
         assert.equal(picture.range.tl.nativeColOff,75000);
         assert.equal(picture.worksheet,sheet);
-        sheet.addImage(picture.imageId,'E3:G6');
+        sheet.addImage(picture.imageId,'$G$6:$E$3');
         const [original, added]=sheet.getImages();
         assert.equal(original.worksheet,sheet);
         const changed=added.model;
@@ -134,7 +134,7 @@ with TemporaryDirectory() as directory:
         output.stream.setEncoding('hex');
         output.stream.cork();
         await output.stream.write('<row r="2"><c r="A2"><v>12</v></c></row>');
-        output.addImage(id,'C2:D3');
+        output.addImage(id,'C3:D2');
         output.getImages()[0].range.br.col=4.25;
         output.addBackgroundImage(id);
         output.addBackgroundImage(latest);
@@ -218,6 +218,11 @@ with TemporaryDirectory() as directory:
         check_background(path, 1 if path == streamed else 2)
     with ZipFile(edited) as archive:
         drawing = ElementTree.fromstring(archive.read("xl/drawings/drawing1.xml"))
+        rectangle, = drawing.findall("{*}twoCellAnchor")
+        for tag, expected in (("from", (4, 2, 0, 0)), ("to", (7, 6, 0, 80000))):
+            marker = rectangle.find("{*}" + tag)
+            assert tuple(int(marker.findtext("{*}" + field))
+                         for field in ("col", "row", "colOff", "rowOff")) == expected
         link, = drawing.findall(".//{*}hlinkClick")
         assert link.get("tooltip") == "Updated & ready"
         rels = ElementTree.fromstring(archive.read("xl/drawings/_rels/drawing1.xml.rels"))
@@ -233,7 +238,7 @@ with TemporaryDirectory() as directory:
     anchors = {image.anchor._from.col: image.anchor for image in images}
     assert anchors[2]._from.row == 1
     assert anchors[2]._from.colOff == 75000 and anchors[2]._from.rowOff == 160000
-    assert anchors[4].to.rowOff == 80000
+    assert anchors[4]._from.row == 2 and anchors[4].to.rowOff == 80000
     assert anchors[4].to.col == 7 and anchors[4].to.row == 6
     assert anchors[1]._from.colOff == 320000
     assert anchors[1]._from.row == 3 and anchors[1]._from.rowOff == 45000

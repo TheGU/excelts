@@ -70,7 +70,7 @@ function bindValue(cell: Cell, model: XlsxReconcileModel, masters: Map<string, M
       cell.result = fromSerial(cell.result, date1904);
   }
   if (cell.type !== ValueType.Formula) return;
-  const range = cell.ref && cell.shareType ? Range.formulaRange(cell.ref) : undefined;
+  const range = cell.ref && cell.shareType ? Range.parseCorners(cell.ref) : undefined;
   if (range) cell.ref = range.range;
   if (cell.shareType === 'shared') {
     if (cell.si === undefined) invalid();

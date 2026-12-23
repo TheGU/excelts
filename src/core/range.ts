@@ -83,8 +83,8 @@ export class Range implements Location {
     return Range.#parseLocal(input, false);
   }
 
-  // ExcelJS writes the supplied corner order into formula group references.
-  static formulaRange(input: string): Range {
+  // Opt in only for references that allow the two corners in either order.
+  static parseCorners(input: string): Range {
     return Range.#parseLocal(input, true);
   }
 

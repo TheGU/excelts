@@ -736,7 +736,7 @@ const assignedProperties={...ioSheet.properties,tabColor:{theme:3}};
 ioSheet.properties=assignedProperties;
 assignedProperties.tabColor.theme=5;
 assignedPage.orientation='landscape';
-assignedPage.printArea='A1:G10&&A11:G20';
+assignedPage.printArea='G10:A1&&G11:A20';
 ioSheet.views=[{state:'split',xSplit:2000,ySplit:3000,topLeftCell:'G10',activeCell:'A1'}];
 ioSheet.views[0].tabSelected=true;
 ioSheet.views[0].zoomScale=123;
@@ -1502,10 +1502,15 @@ for(const bytes of [hostView,hostArchive.buffer]){
 }
 const hostMedia=new mergeBook.constructor();
 const hostPicture=hostMedia.addImage({extension:'gif',buffer:new Uint8Array(Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==','base64'))});
-hostMedia.addWorksheet().addImage(hostPicture,'A1:B2');
+hostMedia.addWorksheet().addImage(hostPicture,'$D$6:$B$3');
 const hostMediaCopy=new mergeBook.constructor();
 hostMediaCopy.model=hostMedia.model;
 assert.equal(hostMediaCopy.getImage(0).buffer[0],71);
+const pictureTab=hostMediaCopy.getWorksheet();
+hostMediaCopy.definedNames.add(pictureTab.name+'!D6:B3','ImageArea');
+assert.deepEqual([...pictureTab.getCell('C5').names],['ImageArea']);
+const hostRange=pictureTab.getImages()[0].range;
+assert.deepEqual([hostRange.tl.col,hostRange.tl.row,hostRange.br.col,hostRange.br.row],[1,2,4,6]);
 const mergeDates=new mergeBook.constructor();
 const dateTab=mergeDates.addWorksheet();
 const hostStamp=new Date('2024-02-03T04:05:06Z');

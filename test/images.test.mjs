@@ -57,6 +57,46 @@ test('shared PNG media round trips as backgrounds, cell ranges and fixed sizes w
   assert.equal(sheet.getCell('A1').hyperlink, 'https://example.org');
   assert.equal(sheet.getTable('Data').ref, 'G2');
 });
+test('local picture corners select the same cells in either order without allocating the grid', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Pictures');
+  const imageId = book.addImage({ extension: 'png', buffer: png() });
+  for (const ref of ['B3:D6', 'D6:B3', 'B6:D3', '$D3:B$6', 'd6:b3']) sheet.addImage(imageId, ref);
+  const [first, ...others] = sheet.getImages();
+  for (const picture of others) assert.deepEqual(picture.model, first.model);
+  first.model = { type: 'image', imageId, range: '$XFD$1048576:$XFC$1048575' };
+  sheet.addImage(imageId, 'C3');
+  function check(tab) {
+    const images = tab.getImages();
+    const corners = ({ range: { tl, br } }) => [tl.col, tl.row, br.col, br.row];
+    assert.deepEqual(corners(images[0]), [16382, 1048574, 16384, 1048576]);
+    for (const item of images.slice(1, 5)) assert.deepEqual(corners(item), [1, 2, 4, 6]);
+    assert.deepEqual(corners(images[5]), [2, 2, 3, 3]);
+    assert.equal(tab.rowCount, 0);
+    assert.equal(tab.columnCount, 0);
+  }
+  check(sheet);
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  check(copy.getWorksheet());
+});
+
+test('invalid picture corners leave the previous placement and drawing count unchanged', () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Pictures');
+  const imageId = book.addImage({ extension: 'png', buffer: png() });
+  sheet.addImage(imageId, 'A1:B2');
+  const [picture] = sheet.getImages();
+  const held = picture.range;
+  for (const range of ['C2:', 'B2:C3:D4', 'Pictures!B2:A1', 'XFE3:A1', 'C1048577:A1', 'A1:B0']) {
+    assert.throws(() => sheet.addImage(imageId, range), RangeError);
+    assert.throws(() => {
+      picture.model = { type: 'image', imageId, range };
+    }, RangeError);
+    assert.equal(picture.range, held);
+    assert.equal(sheet.getImages().length, 1);
+  }
+});
+
 test('base64, explicit files and raw buffers keep stable numeric indices', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'excelts-img-'));
   try {

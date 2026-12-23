@@ -47,7 +47,7 @@ export function titles(text: string, rows: boolean): string {
 // endpoints with both coordinates. Resolve only the bounds, never the cells.
 export function printRange(text: string): Range {
   const bounds = axisBounds(text);
-  if (!bounds) return Range.parse(text);
+  if (!bounds) return Range.parseCorners(text);
   const { start, end, rows } = bounds;
   return rows ? new Range(start, 1, end, MAX_COLUMNS) : new Range(1, start, MAX_ROWS, end);
 }

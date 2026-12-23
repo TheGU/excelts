@@ -481,7 +481,7 @@ with TemporaryDirectory() as directory:
               views: [{state: 'frozen', xSplit: 1, ySplit: 1, showGridLines: false}],
               pageSetup: {
                 paperSize: PaperSize.A3, orientation: 'landscape',
-                printArea: 'A1:G10&&A11:G20', printTitlesRow: '1:3', printTitlesColumn: 'A:C',
+                printArea: 'G10:A1&&A20:G11', printTitlesRow: '1:3', printTitlesColumn: 'A:C',
               },
               headerFooter: {
                 oddHeader: '&C&KCCCCCC&"Aril"52 exceljs', oddFooter: '&Lexceljs&C&F&RPage &P',
@@ -500,7 +500,7 @@ with TemporaryDirectory() as directory:
             windows.definedNames.getMatrix('Earlier');
             windows.definedNames.add('Window!A1','Later');
             windows.definedNames.add('Window!A1','Earlier');
-            windows.definedNames.add('Window!A1:D4','Punctured');
+            windows.definedNames.add('Window!$D$4:$A$1','Punctured');
             windows.definedNames.remove('Window!B2','Punctured');
             const windowProperties = {...windowSheet.properties,tabColor:{argb:'FF0000FF'}};
             windowSheet.properties=windowProperties;

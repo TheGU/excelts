@@ -130,7 +130,7 @@ export function isNameFormula(text: string): boolean {
               if (/^\d/.test(label)) checkRow(Number(label));
               else columnNumber(label);
             }
-          } else Range.formulaRange(address!);
+          } else Range.parseCorners(address!);
         } catch {
           return false;
         }

@@ -661,7 +661,7 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
   ): void {
     const range =
       typeof target === 'string'
-        ? Range.formulaRange(target)
+        ? Range.parseCorners(target)
         : new Range(target.top, target.left, target.bottom, target.right);
     for (const merge of this.#merges.keys())
       if (merge.intersects(range)) throw new Error('Unmerge cells before filling formulas');
