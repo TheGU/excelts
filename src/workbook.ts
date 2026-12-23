@@ -133,7 +133,7 @@ export class Workbook {
   lastPrinted: Date | undefined;
   views: WorkbookView[] = [];
   calcProperties: CalculationProperties = { fullCalcOnLoad: true };
-  readonly properties: WorkbookProperties = { date1904: false };
+  properties: WorkbookProperties = { date1904: false };
   #images: WorkbookImage[] = [];
   readonly #fileImages = new WeakSet<WorkbookImage>();
   /** @internal */
@@ -314,7 +314,7 @@ export class Workbook {
     this.modified = modified ?? new Date(this.created);
     this.views = model.views;
     this.calcProperties = model.calcProperties;
-    this.properties.date1904 = model.date1904;
+    this.properties = { date1904: model.date1904 };
     this.#sheets = model.sheets;
     this.#images = model.images;
     this.#names = model.definedNames;

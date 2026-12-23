@@ -1340,6 +1340,11 @@ const streamReader: stream.xlsx.WorkbookReader = new ExcelTS.stream.xlsx.Workboo
   'report.xlsx',
   streamReadOptions,
 );
+for (const owner of [book, streamReader, streamWriter]) {
+  owner.properties = { date1904: true };
+  // @ts-expect-error Calendar flags must be boolean.
+  owner.properties = { date1904: 'true' };
+}
 streamReader.on('shared-strings', ({ index, text }) => {
   const offset: number = index;
   if (typeof text !== 'string') void text.richText;

@@ -60,12 +60,10 @@ function workbookParts(
   extras: ReadonlySet<string>,
   shared: boolean,
   hasTheme: boolean,
+  date1904: boolean,
   staged?: ReadonlyMap<number, StagedRows>,
 ): void {
-  const {
-    worksheets: sheets,
-    properties: { date1904 },
-  } = book;
+  const sheets = book.worksheets;
   const types = [
     ...extras,
     '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>',
@@ -200,6 +198,10 @@ export function renderPackage(
   let tableId = 0;
   for (const sheet of sheets) {
     const rows = staged?.get(sheet.id);
+    // The asynchronous startup and media steps can yield after row commit.
+    // The workbook calendar must still match the serials already staged.
+    if (rows && rows.context.date1904 !== date1904)
+      throw new Error('Set the date system before creating streaming worksheets');
     const targets: string[] = rows?.context.relationships ?? [];
     const tableIds = sheet.getTables().map((table) => {
       const id = 'rId' + (targets.length + 1);
@@ -276,7 +278,7 @@ export function renderPackage(
       emit('worksheets', `xl/worksheets/_rels/sheet${sheet.id}.xml.rels`, relationships(targets));
   }
   emit('core', 'docProps/core.xml', coreXml(book, staged ? book : documentAuthors(book)));
-  workbookParts(emit, book, extras, !!strings, !!theme, staged);
+  workbookParts(emit, book, extras, !!strings, !!theme, date1904, staged);
   emit('styles', 'xl/styles.xml', styles.toXml());
   if (strings) emit('sharedStrings', 'xl/sharedStrings.xml', strings.toXml());
 }

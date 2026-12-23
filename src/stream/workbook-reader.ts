@@ -160,7 +160,7 @@ export class WorkbookReader extends Workbook {
         const archive = await directory(randomAccess(source), budget);
         try {
           const model = await readPackage(archive, budget, config.styles === 'cache');
-          this.properties.date1904 = model.date1904;
+          this.properties = { date1904: model.date1904 };
           const entry = (info: Entry) => {
             if (config.entries === 'emit') this.emit('entry', info);
           };

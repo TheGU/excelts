@@ -6,6 +6,13 @@ workbook.lastModifiedBy = 'Her';
 workbook.created = new Date(1985, 8, 30);
 workbook.modified = new Date();
 workbook.lastPrinted = new Date(2016, 9, 27);
+function setCalendar(
+  owner: Excel.Workbook | Excel.stream.xlsx.WorkbookReader | Excel.stream.xlsx.WorkbookWriter,
+  properties: Excel.WorkbookProperties,
+) {
+  owner.properties = properties;
+}
+setCalendar(workbook, { date1904: false });
 workbook.properties.date1904 = true;
 workbook.calcProperties.fullCalcOnLoad = true;
 workbook.views = [

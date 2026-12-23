@@ -356,6 +356,8 @@ Keep binary input portable and use conditional platform modules to return exact-
 
 ## XLSX package assembly
 
+[Workbook calendars](../test/workbook-properties.test.mjs) are caller-owned until model or XLSX import replaces them. Installing a fresh object lets a load complete even if the old settings are frozen or shared with another workbook. Streaming worksheets record their calendar when created. The row commit guard checks it against the live settings. Package assembly checks again because startup and media reads can yield after row commit. Render both the workbook flag and sheet data from one calendar snapshot. A mismatch would shift saved dates by 1,462 days.
+
 The serializer emits each part with a group, fixed package path and XML or binary payload. Document writes encode these directly into the ZIP file map. Streaming writes attach staged rows between worksheet fragments. Low-level append helpers retain the groups in a weak map keyed by the detached model on its adapter. This keeps the same relationship IDs across interleaved exports and lets the model and rendered parts be collected together. Re-preparing replaces the snapshot. Standalone preparation trades memory for a consistent set of parts and does not expose writable codec objects or accept caller-provided ZIP paths.
 
 ## Browser scripts

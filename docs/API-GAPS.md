@@ -414,6 +414,100 @@ The [runtime comparison](../test/compare-record-reads.mjs) covers the 17 fields 
 - `Address.row` expects `string` in ExcelJS. ExcelTS exposes `string | number`.
 - `TableStyleProperties.theme` expects a built-in table theme or undefined in ExcelJS. ExcelTS exposes `TableTheme | null | undefined`. Allowing null resolves this assignment.
 
+## Object property assignments
+
+Across the same 17 runtime owners, 83 declared non-callable properties have at least one object type in the union. These include arrays and Dates. Of 56 incompatible reads, 14 pass when the destination allows undefined. Allowing null as well resolves no further differences. The other 42 need additional changes.
+
+ExcelJS accepts 62 writes and marks 21 properties readonly. ExcelTS rejects 13 of those writes. Of these, 4 are readonly in ExcelTS. A diagnostic code in the table refers to the strict assignment.
+
+The probes import the original ExcelJS types and use indexed access for the expected read type and the input to each setter. For example, a consumer can pass a value of type `Reference.Worksheet["columns"]` to the replacement worksheet. A failed structural comparison can come from nested model members, recursive workbook references or private class fields. It does not establish that a runtime member is missing. See [migration guidance](COMPATIBILITY.md#typescript-migration-fixtures).
+
+| Property                                    | Read      | Write             |
+| ------------------------------------------- | --------- | ----------------- |
+| `Cell.worksheet`                            | TS2322    | readonly upstream |
+| `Cell.workbook`                             | TS2322    | readonly upstream |
+| `Cell.master`                               | TS2322    | readonly upstream |
+| `Cell.fullAddress`                          | pass      | readonly upstream |
+| `Cell.model`                                | TS2322    | TS2322            |
+| `Cell.names`                                | pass      | pass              |
+| `Cell.dataValidation`                       | TS2322    | TS2322            |
+| `Cell.value`                                | TS2322    | pass              |
+| `Cell.note`                                 | undefined | TS2322            |
+| `Cell.result`                               | TS2322    | readonly upstream |
+| `Cell.style`                                | pass      | pass              |
+| `Cell.font`                                 | undefined | pass              |
+| `Cell.alignment`                            | undefined | pass              |
+| `Cell.protection`                           | undefined | pass              |
+| `Cell.border`                               | undefined | pass              |
+| `Cell.fill`                                 | undefined | pass              |
+| `Row.worksheet`                             | TS2322    | readonly upstream |
+| `Row.model`                                 | TS2322    | TS2322            |
+| `Row.values`                                | TS2322    | pass              |
+| `Row.font`                                  | undefined | pass              |
+| `Row.alignment`                             | undefined | pass              |
+| `Row.protection`                            | undefined | pass              |
+| `Row.border`                                | undefined | pass              |
+| `Row.fill`                                  | undefined | pass              |
+| `Column.header`                             | pass      | pass              |
+| `Column.style`                              | pass      | pass              |
+| `Column.values`                             | TS2322    | pass              |
+| `Column.worksheet`                          | TS2322    | readonly upstream |
+| `Column.headers`                            | TS2322    | readonly upstream |
+| `Column.border`                             | pass      | pass              |
+| `Column.fill`                               | pass      | pass              |
+| `Column.font`                               | pass      | pass              |
+| `Column.alignment`                          | pass      | pass              |
+| `Column.protection`                         | pass      | pass              |
+| `Anchor.worksheet`                          | TS2322    | TS2540            |
+| `Worksheet.workbook`                        | TS2322    | readonly upstream |
+| `Worksheet.dimensions`                      | TS2322    | readonly upstream |
+| `Worksheet.pageSetup`                       | TS2322    | TS2322            |
+| `Worksheet.headerFooter`                    | TS2322    | pass              |
+| `Worksheet.properties`                      | TS2322    | pass              |
+| `Worksheet.views`                           | pass      | pass              |
+| `Worksheet.autoFilter`                      | pass      | pass              |
+| `Worksheet.lastColumn`                      | TS2322    | readonly upstream |
+| `Worksheet.columns`                         | TS4104    | pass              |
+| `Worksheet.lastRow`                         | TS2322    | readonly upstream |
+| `Worksheet.model`                           | TS2322    | TS2322            |
+| `DefinedNames.model`                        | pass      | pass              |
+| `Workbook.created`                          | pass      | pass              |
+| `Workbook.modified`                         | pass      | pass              |
+| `Workbook.lastPrinted`                      | undefined | pass              |
+| `Workbook.properties`                       | pass      | pass              |
+| `Workbook.calcProperties`                   | pass      | pass              |
+| `Workbook.xlsx`                             | TS2322    | readonly upstream |
+| `Workbook.csv`                              | TS2322    | readonly upstream |
+| `Workbook.definedNames`                     | TS2322    | readonly upstream |
+| `Workbook.model`                            | TS2322    | TS2322            |
+| `Workbook.views`                            | TS2322    | pass              |
+| `Workbook.worksheets`                       | TS4104    | TS2540            |
+| `Table.style`                               | TS2322    | pass              |
+| `Table.columns`                             | pass      | pass              |
+| `Table.rows`                                | pass      | pass              |
+| `stream.xlsx.WorkbookWriter.created`        | pass      | pass              |
+| `stream.xlsx.WorkbookWriter.modified`       | pass      | pass              |
+| `stream.xlsx.WorkbookWriter.lastPrinted`    | undefined | pass              |
+| `stream.xlsx.WorkbookWriter.properties`     | pass      | pass              |
+| `stream.xlsx.WorkbookWriter.calcProperties` | pass      | pass              |
+| `stream.xlsx.WorkbookWriter.xlsx`           | TS2322    | readonly upstream |
+| `stream.xlsx.WorkbookWriter.csv`            | TS2322    | readonly upstream |
+| `stream.xlsx.WorkbookWriter.definedNames`   | TS2322    | readonly upstream |
+| `stream.xlsx.WorkbookWriter.model`          | TS2322    | TS2322            |
+| `stream.xlsx.WorkbookWriter.views`          | TS2322    | pass              |
+| `stream.xlsx.WorkbookWriter.worksheets`     | TS4104    | TS2540            |
+| `stream.xlsx.WorkbookReader.created`        | pass      | pass              |
+| `stream.xlsx.WorkbookReader.modified`       | pass      | pass              |
+| `stream.xlsx.WorkbookReader.lastPrinted`    | undefined | pass              |
+| `stream.xlsx.WorkbookReader.properties`     | pass      | pass              |
+| `stream.xlsx.WorkbookReader.calcProperties` | pass      | pass              |
+| `stream.xlsx.WorkbookReader.xlsx`           | TS2322    | readonly upstream |
+| `stream.xlsx.WorkbookReader.csv`            | TS2322    | readonly upstream |
+| `stream.xlsx.WorkbookReader.definedNames`   | TS2322    | readonly upstream |
+| `stream.xlsx.WorkbookReader.model`          | TS2322    | TS2322            |
+| `stream.xlsx.WorkbookReader.views`          | TS2322    | pass              |
+| `stream.xlsx.WorkbookReader.worksheets`     | TS4104    | TS2540            |
+
 ## Reproduce
 
 Install ExcelJS 4.4.0 and TypeScript 5.9.3 in a separate npm prefix. Build ExcelTS and run `node test/api-inventory.mjs "$prefix"`. Pass a second prefix for TypeScript if the tools are installed separately. TypeScript 5 supplies the compiler API for this isolated check. The project build uses the compiler pinned in package.json.

@@ -82,6 +82,21 @@ The [nested writer comparison](../test/compare-nested-writer-fields.mjs) checks 
 
 Eight transfers check that each library reads the other writer's sheet and values as well as its own. The test checks the sheet relationship target and the number format with styles enabled. It uses the public stream read operation to get the bytes.
 
+#### Reader style transforms
+
+The [reader transform comparison](../test/compare-reader-style-transforms.mjs) isolates all nine extra ExcelJS methods on a new reader and a cached reader. The source workbook has a number and a date. The table describes the XML preview and the lookup of the date format at ID 1 after each call.
+
+| ExcelJS method                                          | Initial view                                                           | Cached view                           |
+| ------------------------------------------------------- | ---------------------------------------------------------------------- | ------------------------------------- |
+| `init`                                                  | Unchanged XML and no date format                                       | One default record and no date format |
+| `initIndex`, `parseOpen` on the root                    | Unchanged XML and no date format                                       | Unchanged XML and lookup throws       |
+| `mergeModel` with a marker, `parseText` with whitespace | Unchanged XML and no date format                                       | Unchanged XML and date lookup works   |
+| `parseClose` on the root                                | XML and lookup throw                                                   | Unchanged XML and date lookup works   |
+| `reset`                                                 | XML and lookup throw                                                   | XML and lookup throw                  |
+| `parse` and `parseStream` with the saved styles part    | Return the model, date lookup works and XML includes `[object Object]` | Same                                  |
+
+The [field inventory](RUNTIME-GAPS.md#reader-style-helpers) counts four fields per view. ExcelJS exposes a transform map, model and index in both states. The initial view also has a WeakMap for registrations. The cached view has a parser slot set to undefined after completion. The index changes from serialization keys to a model cache. ExcelTS keeps this storage private and omits direct transform replacement. Replacing validated formats mid-read could invalidate the IDs already used by rows. Use the workbook reader with cached styles, inspect the XML, or add formats through [style lookups](#style-lookups). Code using those nine methods directly still requires migration.
+
 #### Writer style transforms
 
 The [transform probes](../test/compare-writer-style-transforms.mjs) call each of the nine remaining ExcelJS 4.4.0 methods on a separate completed writer with a date cell. Each probe checks a subsequent XML snapshot. The original XLSX bytes were saved before calling the method. The results apply to the specific inputs below.

@@ -426,9 +426,27 @@ function callbackCalls() {
   return calls;
 }
 
-// Build against each declaration entry in isolation, without writing temporary
+// Keep upstream object types intact. Reprinting a type like Worksheet or
+// Partial<Font> against the replacement module would compare it to itself.
+function objectProperties(ts, checker, properties, declared) {
+  const fields = [];
+  for (const [member, type] of properties) {
+    const split = member.lastIndexOf('.');
+    const owner = member.slice(0, split);
+    const method = member.slice(split + 1);
+    if (!owners.has(owner) || !declared.has(member)) continue;
+    if (checker.getNonNullableType(type).getCallSignatures().length) continue;
+    const alternatives = type.isUnion() ? type.types : [type];
+    if (!alternatives.some((part) => part.flags & ts.TypeFlags.Object)) continue;
+    const expected = `Reference.${owner}[${JSON.stringify(method)}]`;
+    fields.push({ member, owner, method, expected });
+  }
+  return fields;
+}
+
+// Build against each declaration entry without writing temporary
 // source into the checkout. Each probe occupies one line for diagnostic mapping.
-function check(ts, entry, cases) {
+function check(ts, entry, cases, reference) {
   const file = resolve('test/primitive-probes.mts');
   const options = {
     target: ts.ScriptTarget.ES2022,
@@ -437,10 +455,11 @@ function check(ts, entry, cases) {
     noEmit: true,
     skipLibCheck: true,
     types: ['node'],
-    paths: { exceljs: [entry] },
+    paths: { exceljs: [entry], 'exceljs-reference': [reference] },
   };
   const lines = [
     "import type * as API from 'exceljs';",
+    "import type * as Reference from 'exceljs-reference';",
     'interface Item { readonly sku: string; qty: number; active?: boolean; at: Date }',
   ];
   const firstProbe = lines.length;
@@ -542,12 +561,28 @@ export function primitiveCalls(ts, program, properties, input, output, declared)
     const label = `${owner}.${method} ← ${expected}`;
     writes.set(label, { owner, method, write: expected });
   }
+  const objects = objectProperties(ts, checker, properties, declared);
+  const objectWrites = new Map();
+  for (const { member, owner, method, expected } of objects) {
+    all.set('object ' + member, { owner, method, expected });
+    all.set('optional object ' + member, { owner, method, expected: expected + ' | undefined' });
+    all.set('nullable object ' + member, {
+      owner,
+      method,
+      expected: expected + ' | undefined | null',
+    });
+    objectWrites.set('set ' + member, { owner, method, write: expected });
+  }
   // Only discard actual readonly assignments, never a failed import or malformed probe.
-  const excluded = check(ts, input, new Map([...all, ...writes]));
+  const excluded = check(ts, input, new Map([...all, ...writes, ...objectWrites]), input);
   for (const [label, code] of excluded) {
-    assert.ok(writes.has(label), 'Generated probe must compile against ExcelJS: ' + label);
+    assert.ok(
+      writes.has(label) || objectWrites.has(label),
+      'Generated probe must compile against ExcelJS: ' + label,
+    );
     assert.equal(code, 2540, 'Expected a readonly property: ' + label);
     writes.delete(label);
+    objectWrites.delete(label);
   }
   assert.ok(writes.has('Workbook.title ← string'));
   for (const field of ['col', 'row', 'nativeCol', 'nativeRow', 'nativeColOff', 'nativeRowOff'])
@@ -555,7 +590,7 @@ export function primitiveCalls(ts, program, properties, input, output, declared)
   assert.ok(writes.has('Row.outlineLevel ← number | undefined'));
   assert.ok(writes.has('Cell.sheetName ← string | undefined'));
   assert.ok(excluded.has('Worksheet.rowCount ← number'));
-  const diagnostics = check(ts, output, new Map([...all, ...writes]));
+  const diagnostics = check(ts, output, new Map([...all, ...writes, ...objectWrites]), input);
   // Keep the 17 runtime owners separate from option and model declarations.
   // Related aliases can expose the same field, so retain the owning type.
   const fields = [];
@@ -629,6 +664,19 @@ export function primitiveCalls(ts, program, properties, input, output, declared)
       dynamic: fixed.dynamic,
       gaps: signatureGaps,
     },
+    objects: objects.map(({ member }) => {
+      const read = diagnostics.get('object ' + member);
+      const optional = diagnostics.has('optional object ' + member);
+      const nullable = diagnostics.has('nullable object ' + member);
+      assert.ok(!optional || read);
+      assert.ok(!nullable || optional);
+      return {
+        member,
+        read: !read ? 'pass' : nullable ? 'TS' + read : optional ? 'null' : 'undefined',
+        readonly: excluded.has('set ' + member),
+        write: diagnostics.get('set ' + member),
+      };
+    }),
     readVariants,
     additionalResults,
     filterCount: filters.size,

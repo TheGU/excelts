@@ -674,6 +674,10 @@ const lines = [
   '',
   ...otherReads.map(describeRead),
   '',
+  '## Object property assignments',
+  '',
+  ...objectReport(probes.objects),
+  '',
   '## Reproduce',
   '',
   'Install ExcelJS 4.4.0 and TypeScript 5.9.3 in a separate npm prefix. Build ExcelTS and run `node test/api-inventory.mjs "$prefix"`. Pass a second prefix for TypeScript if the tools are installed separately. TypeScript 5 supplies the compiler API for this isolated check. The project build uses the compiler pinned in package.json.',
@@ -689,3 +693,29 @@ if (process.env.CHECK_INVENTORY) {
     throw new Error('Regenerate docs/API-GAPS.md. First difference at line ' + number);
   }
 } else process.stdout.write(report);
+
+function objectReport(fields) {
+  assert.equal(fields.length, 83, 'Review the ExcelJS 4.4.0 object property inventory');
+  const errors = fields.filter((item) => item.read !== 'pass');
+  const writes = fields.filter((item) => !item.readonly);
+  const failures = writes.filter((item) => item.write);
+  const nullable = errors.filter((item) => item.read === 'null').length;
+  for (const owner of ['Workbook', 'stream.xlsx.WorkbookReader', 'stream.xlsx.WorkbookWriter']) {
+    const calendar = fields.find((item) => item.member === owner + '.properties');
+    assert.ok(calendar && !calendar.readonly && !calendar.write && calendar.read === 'pass', owner);
+  }
+  return [
+    `Across the same 17 runtime owners, ${fields.length} declared non-callable properties have at least one object type in the union. These include arrays and Dates. Of ${errors.length} incompatible reads, ${errors.filter((f) => f.read === 'undefined').length} pass when the destination allows undefined. ${nullable ? nullable + ' more pass when it also allows null.' : 'Allowing null as well resolves no further differences.'} The other ${errors.filter((f) => f.read.startsWith('TS')).length} need additional changes.`,
+    '',
+    `ExcelJS accepts ${writes.length} writes and marks ${fields.length - writes.length} properties readonly. ExcelTS rejects ${failures.length} of those writes. Of these, ${failures.filter((item) => item.write === 2540).length} are readonly in ExcelTS. A diagnostic code in the table refers to the strict assignment.`,
+    '',
+    'The probes import the original ExcelJS types and use indexed access for the expected read type and the input to each setter. For example, a consumer can pass a value of type `Reference.Worksheet["columns"]` to the replacement worksheet. A failed structural comparison can come from nested model members, recursive workbook references or private class fields. It does not establish that a runtime member is missing. See [migration guidance](COMPATIBILITY.md#typescript-migration-fixtures).',
+    '',
+    '| Property | Read | Write |',
+    '| --- | --- | --- |',
+    ...fields.map(
+      ({ member, read, readonly, write }) =>
+        `| \`${member}\` | ${read} | ${readonly ? 'readonly upstream' : write ? 'TS' + write : 'pass'} |`,
+    ),
+  ];
+}

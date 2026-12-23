@@ -463,7 +463,7 @@ with TemporaryDirectory() as directory:
             await componentCopy.xlsx.writeFile(process.argv[7]+'.components.xlsx');
             const windows = new Workbook();
             windows.views = [{activeTab: 0}, {visibility:'hidden'}, {visibility:'veryHidden'}];
-            windows.properties.date1904 = true;
+            windows.properties = {date1904:true};
             windows.calcProperties.fullCalcOnLoad = true;
             const windowSheet = windows.addWorksheet('Window', {
               properties: {tabColor: {argb: 'FFFF0000'}},
