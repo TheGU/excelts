@@ -182,7 +182,9 @@ Worksheet dimensions return a fresh editable snapshot. Decoding or expanding tha
 
 ## Conditional formatting in models
 
-Clone the conditional formatting lists together when capturing a workbook. This reads shared inputs once and keeps the links among lists, groups, rules, formulas, visual thresholds and differential styles. A standalone worksheet captures its own list. Validate each group at its own anchor on capture and restore, without assigning export priorities. Both model setters already clone the input before staging, so the worksheet can install the checked list intact. Appending groups individually would split lists shared by multiple tabs.
+Clone the conditional formatting lists together when capturing a workbook. This reads shared inputs once and keeps the links among lists, groups, rules, formulas, visual thresholds and differential styles. A standalone worksheet captures its own list. Validate each group at its own anchor on capture and restore, without assigning export priorities. The worksheet installs the whole checked list to preserve links shared by multiple tabs.
+
+Process conditional styles and visual colors before the grid so either sheet order gives the same result. Each operation registers them with the style and component maps used by cells and columns. Temporarily separate these fields before cloning the rest of the rule graph. The cloned rule index identifies where to reattach the checked editable records. This preserves formula arrays, repeated thresholds and group identity without cloning a shared style or reading its getters twice. A restored conditional style owns a live style editor, so the first linked cell can reuse its record. Row style restoration retains its independent copy.
 
 ## Streaming output
 

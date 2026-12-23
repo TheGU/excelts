@@ -133,6 +133,8 @@ lights.reverse = true;
 stops[1]!.value = 45;
 
 const peer = workbook.addWorksheet('Peer');
+peer.getCell('C1').value = 1;
+peer.getCell('C1').style = expression.style!;
 peer.addConditionalFormatting({ ref: 'A1', rules: [expression] });
 peer.addConditionalFormatting({ ref: 'D1', rules: [{ ...expression }] });
 const formattingCopy = new Excel.Workbook();

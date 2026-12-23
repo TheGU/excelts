@@ -89,6 +89,10 @@ export class StyleEditor extends FieldEditor<CellStyle> {
     if (snapshot === input) return snapshot;
     // Keep only the live input. A validated copy from assignment would
     // become stale and retain duplicate gradient arrays per sharing cell.
+    return StyleEditor.fromLive(input);
+  }
+  /** @internal Bind a checked, editable record from a detached model. */
+  static fromLive(input: CellStyle): StyleEditor {
     const editor = new StyleEditor(defaultStyle);
     editor.#assigned = input;
     return editor;

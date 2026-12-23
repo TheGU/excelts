@@ -20,6 +20,8 @@ import { registerTableNames, type TableProperties } from './table.js';
 import type { ColumnDefinition } from './column.js';
 import {
   captureModelStyle,
+  captureRuleStyle,
+  restoreRuleStyle,
   ModelContext,
   type CaptureContext,
   type RestoreContext,
@@ -28,6 +30,9 @@ import {
   restoreModelStyle,
 } from './cell-model.js';
 import type { DataValidation } from './validation.js';
+import { barColorKeys } from './visual-rules.js';
+import type { Color } from './style.js';
+import type { EditableStyle } from './field-editor.js';
 import { conditionalGroup } from './conditional-formatting.js';
 import { protectionSettings, type SheetProtection } from './protection.js';
 import { checkColumn, checkRow, parseAddress } from './address.js';
@@ -90,11 +95,82 @@ function columnKeyModel(sheet: Worksheet, columns: Worksheet['columns']) {
   return { columnKeys: entries };
 }
 
+type RuleList = WorksheetModel['conditionalFormattings'];
+type Group = RuleList[number];
+type Rule = Group['rules'][number];
+type RuleLinks = {
+  style?: EditableStyle;
+  color?: Color | Color[];
+} & Partial<Record<(typeof barColorKeys)[number], Color>>;
+
+function mapOnce<T extends object>(project: (value: T) => T) {
+  const copies = new WeakMap<T, T>();
+  return (value: T): T => {
+    const previous = copies.get(value);
+    if (previous) return previous;
+    const copy = project(value);
+    copies.set(value, copy);
+    return copy;
+  };
+}
+
+// Clone the non-style data together so thresholds and formula arrays stay
+// shared. Styles go through the same identity maps as cells and columns.
+export function conditionalModels<T extends CaptureContext | RestoreContext>(
+  lists: RuleList[],
+  context: T,
+  mapStyle: (style: ModelStyle, context: T) => EditableStyle,
+) {
+  const colors = mapOnce<Color[]>((items) => items.map((color) => context.visualColor(color)));
+  const links = new Map<Rule, RuleLinks>();
+  const rule = mapOnce<Rule>((source) => {
+    const copy = { ...source };
+    const shared: RuleLinks = {};
+    if (copy.style) {
+      shared.style = mapStyle(copy.style, context);
+      delete copy.style;
+    }
+    if (copy.type === 'colorScale' && copy.color) {
+      shared.color = colors(copy.color);
+      delete copy.color;
+    }
+    if (copy.type === 'dataBar') {
+      for (const key of ['color', ...barColorKeys] as const) {
+        const value = copy[key];
+        if (value !== undefined) {
+          shared[key] = context.visualColor(value);
+          delete copy[key];
+        }
+      }
+    }
+    if (Object.keys(shared).length) links.set(copy, shared);
+    return copy;
+  });
+  const rules = mapOnce<Group['rules']>((items) => items.map(rule));
+  const group = mapOnce<Group>((source) => {
+    const copy = { ...source };
+    copy.rules = rules(copy.rules);
+    return copy;
+  });
+  const list = mapOnce<RuleList>((items) => items.map(group));
+  const groups = lists.map(list);
+  // The cloned index points into the cloned groups. Reattach each style
+  // once even when a rule occurs in more than one group.
+  const detached = structuredClone({ groups, linked: [...links.keys()] });
+  let i = 0;
+  for (const fields of links.values()) Object.assign(detached.linked[i++]!, fields);
+  return detached.groups;
+}
+
 export function worksheetModel(
   sheet: Worksheet,
   usedNames = new Set<string>(),
   context: CaptureContext = new ModelContext(),
-  conditionalFormattings = structuredClone(sheet.conditionalFormattings),
+  conditionalFormattings = conditionalModels(
+    [sheet.conditionalFormattings],
+    context,
+    captureRuleStyle,
+  )[0]!,
 ): WorksheetModel {
   const media: SheetMedia[] = Array.from(sheet.mediaEntries(), (entry) => {
     sheet.workbook.checkImage(entry.imageId);
@@ -218,6 +294,11 @@ export function applyWorksheetModel(
   checkImage: (id: number) => void,
   targets: ReadonlyMap<number, Worksheet>,
   context: RestoreContext = new ModelContext(),
+  conditionalFormattings = conditionalModels(
+    [model.conditionalFormattings ?? []],
+    context,
+    restoreRuleStyle,
+  )[0]!,
 ): void {
   restoreLocalNames(sheet, model.localDefinedNames, model, targets);
   sheet.state = model.state ?? 'visible';
@@ -250,8 +331,7 @@ export function applyWorksheetModel(
   restoreRows(sheet, model, context);
   for (const [ref, rule] of Object.entries(model.dataValidations ?? {}))
     sheet.dataValidations.importRange(ref, rule, context.validations);
-  // The caller already detached the input. Keep a shared list intact.
-  sheet.conditionalFormattings = model.conditionalFormattings ?? [];
+  sheet.conditionalFormattings = conditionalFormattings;
   for (const table of model.tables ?? []) {
     parseAddress(table.ref);
     sheet.importTable(table);

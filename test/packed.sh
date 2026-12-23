@@ -801,10 +801,17 @@ linksOne.getCell('M1').dataValidation=linksTwo.getCell('M1').dataValidation=mode
 linksTwo.getCell('N1').dataValidation={...modelRule};
 const linkedExpression={type:'expression',formulae:['A1>0'],style:{font:{bold:true}}};
 linksOne.addConditionalFormatting({ref:'A1',rules:[linkedExpression]});
+linksTwo.getCell('N2').value=1;
+linksTwo.getCell('N2').style=linkedExpression.style;
 linksTwo.addConditionalFormatting({ref:'B2',rules:[linkedExpression]});
 linkTarget.model=structuredClone(linkSource.model);
 const copiedExpression=linkTarget.getWorksheet('LinksOne').conditionalFormattings[0].rules[0];
 copiedExpression.formulae[0]='A1>10';
+const linkedExpressionCell=linkTarget.getWorksheet('LinksTwo').getCell('N2');
+linkedExpressionCell.font.italic=true;
+assert.equal(linkedExpressionCell.style,copiedExpression.style);
+assert.equal(copiedExpression.style.font.italic,true);
+assert.equal(linkedExpression.style.font.italic,undefined);
 assert.equal(copiedExpression,linkTarget.getWorksheet('LinksTwo').conditionalFormattings[0].rules[0]);
 assert.equal(linkedExpression.formulae[0],'A1>0');
 const copiedRule=linkTarget.getWorksheet('LinksOne').getCell('M1').dataValidation;

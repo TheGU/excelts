@@ -32,11 +32,15 @@
       formattingBook
         .addWorksheet(name)
         .addConditionalFormatting({ ref: 'A1', rules: [linkedExpression] });
+    formattingBook.getWorksheet('Two').getCell('A1').value = 1;
+    formattingBook.getWorksheet('Two').getCell('A1').style = linkedExpression.style;
     formattingBook.model = structuredClone(formattingBook.model);
     const [firstExpression, secondExpression] = formattingBook.worksheets.map(
       (s) => s.conditionalFormattings[0].rules[0],
     );
     firstExpression.style.font.italic = true;
+    if (!formattingBook.getWorksheet('Two').getCell('A1').font.italic)
+      throw new Error('Conditional rule and cell style link');
     if (!secondExpression.style.font.italic || linkedExpression.style.font.italic)
       throw new Error('Shared conditional rules');
     const modelLinks = new ExcelTS.Workbook().addWorksheet('Links');

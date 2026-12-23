@@ -8,6 +8,7 @@ import { copyNote, type Comment, type CellNote, type NoteInput } from './note.js
 import {
   borderSides,
   checkedFont,
+  checkedColor,
   type Font,
   copyStyle,
   StyleCopies,
@@ -76,6 +77,11 @@ export class ModelContext<T> implements ModelValues {
     if (previous) return previous;
     this.#colors.set(source, copy);
     return copy;
+  }
+
+  visualColor(input: Color): Editable<Color> {
+    const source = checkedColor(input, this.copies);
+    return this.#color(source, { ...source });
   }
 
   // A text run can use the same font as a cell or column. Use checked
@@ -164,7 +170,7 @@ export class ModelContext<T> implements ModelValues {
 }
 export type CaptureContext = ModelContext<Editable<ModelStyle>>;
 type StyleOwner = Cell | Axis;
-export type RestoreContext = ModelContext<StyleOwner>;
+export type RestoreContext = ModelContext<{ readonly styleEditor: StyleEditor }>;
 
 export interface CellModel {
   address: string;
@@ -199,7 +205,7 @@ export interface RowModel {
 
 function styleModel(
   style: CellStyle,
-  context?: CaptureContext,
+  context?: CaptureContext | RestoreContext,
   identities?: ComponentIdentities,
 ): Editable<ModelStyle> {
   const fields = Object.fromEntries(
@@ -251,6 +257,15 @@ export function captureModelStyle(
   const existing = context.styles.get(key);
   if (existing) return existing;
   const { snapshot, identities } = target.styleEditor.modelSource(context.copies);
+  return captureStyleRecord(key, snapshot, identities, context);
+}
+
+function captureStyleRecord(
+  key: object,
+  snapshot: CellStyle,
+  identities: ComponentIdentities,
+  context: CaptureContext,
+) {
   const style = styleModel(snapshot, context, identities);
   context.styles.set(key, style);
   for (const field of components) {
@@ -258,6 +273,32 @@ export function captureModelStyle(
     if (!source || !style[field]) continue;
     const previous = context.previous(field, source, style);
     if (previous) Reflect.set(style, field, previous[field]);
+  }
+  return style;
+}
+
+// A conditional style can be the first owner of a cell or column style.
+// Register it before walking the grid, including its nested component links.
+export function captureRuleStyle(source: CellStyle, context: CaptureContext): EditableStyle {
+  const existing = context.styles.get(source);
+  if (existing) return existing;
+  const fields = styleFields(source);
+  return captureStyleRecord(source, copyStyle(fields, undefined, context.copies), fields, context);
+}
+
+export function restoreRuleStyle(source: ModelStyle, context: RestoreContext): EditableStyle {
+  const existing = context.styles.get(source);
+  if (existing) return existing.styleEditor.view;
+  const fields = styleFields(source);
+  const checked = decodeStyleModel(source, fields, context.copies);
+  const style = styleModel(checked, context, fields);
+  const owner = { styleEditor: StyleEditor.fromLive(style) };
+  context.styles.set(source, owner);
+  for (const key of components) {
+    const input = fields[key];
+    if (!input || !style[key]) continue;
+    const previous = context.previous(key, input, owner);
+    if (previous) Reflect.set(style, key, previous.styleEditor.read(key));
   }
   return style;
 }
@@ -368,7 +409,7 @@ export function restoreModelStyle(target: StyleOwner, source: ModelStyle, contex
     const input = fields[key];
     if (!input || !snapshot[key]) continue;
     const owner = context.previous(key, input, target);
-    if (owner) Reflect.set((live ??= {}), key, owner[key]);
+    if (owner) Reflect.set((live ??= {}), key, owner.styleEditor.read(key));
   }
   // Only open components that can contain nested references. Whole
   // component links already point at the first owner's editable record.

@@ -206,7 +206,7 @@ export class StyleCopies {
   readonly edges = new WeakMap<BorderDiagonal, BorderDiagonal>();
 }
 
-function checkedColor(source: Color, copies?: StyleCopies): Color {
+export function checkedColor(source: Color, copies?: StyleCopies): Color {
   const previous = copies?.colors.get(source);
   if (previous) return previous;
   const color = copyColor(source);

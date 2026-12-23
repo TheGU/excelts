@@ -813,8 +813,10 @@ with TemporaryDirectory() as directory:
             for (const [n,year] of [2020,2021,2022,2022].entries())
               validationLinks.dataValidations.add('E'+(n+1),{type:'date',operator:'equal',formulae:[new Date(Date.UTC(year,0,1))]});
             errorLinks.getCell('A1').dataValidation=modelRule;
-            const linkedExpression={type:'expression',formulae:['A1>0'],style:{font:{bold:true}}};
+            const linkedExpression={type:'expression',formulae:['A1>0'],style:{font:{bold:true,color:{argb:'FF102030'}}}};
             const cfOne=modelBook.addWorksheet('RuleOne'),cfTwo=modelBook.addWorksheet('RuleTwo');
+            cfTwo.getCell('B2').value=1;
+            cfTwo.getCell('B2').style=linkedExpression.style;
             cfOne.addConditionalFormatting({ref:'A1',rules:[linkedExpression]});
             cfTwo.addConditionalFormatting({ref:'C1',rules:[linkedExpression]});
             cfTwo.addConditionalFormatting({ref:'D1',rules:[{...linkedExpression}]});
@@ -822,7 +824,8 @@ with TemporaryDirectory() as directory:
             modelBook.model=structuredClone(modelBook.model);
             const copiedExpression=modelBook.getWorksheet('RuleOne').conditionalFormattings[0].rules[0];
             copiedExpression.formulae[0]='A1>10';
-            copiedExpression.style.font.italic=true;
+            modelBook.getWorksheet('RuleTwo').getCell('B2').font.italic=true;
+            copiedExpression.style.font.color.argb='FF778899';
             const copiedRule=modelBook.getWorksheet('ErrorLinks').getCell('A1').dataValidation;
             copiedRule.allowBlank=false;
             copiedRule.formulae[1]=20;
@@ -1558,6 +1561,9 @@ with TemporaryDirectory() as directory:
         expression, = model_book[tab].conditional_formatting[address]
         assert expression.formula == (["A1>0"] if address == "E1" else ["A1>10"])
         assert expression.dxf.font.bold and bool(expression.dxf.font.italic) == (address != "E1")
+        assert expression.dxf.font.color.rgb == ("FF102030" if address == "E1" else "FF778899")
+    linked_font = model_book["RuleTwo"]["B2"].font
+    assert linked_font.italic and linked_font.color.rgb == "FF778899"
     linked_rules = model_book["ValidationLinks"].data_validations.dataValidation
     by_address = {str(rule.sqref): rule for rule in linked_rules}
     assert set(by_address) == {"A1:B2", "C1", "D1", "E1", "E2", "E3:E4"}

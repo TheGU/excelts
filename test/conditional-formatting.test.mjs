@@ -463,3 +463,154 @@ test('every conditional group is validated before publishing a workbook with sha
   assert.throws(() => book.model, RangeError);
   assert.equal(rule.priority, undefined);
 });
+
+test('cell and conditional styles link at the original depth in either sheet order', () => {
+  for (const order of [['Rules', 'Styles'], ['Styles', 'Rules'], ['Styles']]) {
+    const book = new Workbook();
+    for (const name of order) book.addWorksheet(name);
+    const cells = book.getWorksheet('Styles');
+    const rules = book.getWorksheet('Rules') ?? cells;
+    const font = { bold: true, color: { argb: 'FF102030' } };
+    const shared = { font };
+    cells.getCell('A1').value = 1;
+    cells.getCell('A1').style = shared;
+    cells.getColumn(2).width = 16;
+    cells.getColumn(2).style = shared;
+    cells.getRow(1).style = shared;
+    const styles = [shared, { font }, { font: { color: font.color } }, structuredClone(shared)];
+    styles.forEach((style, i) =>
+      rules.addConditionalFormatting({
+        ref: 'C' + (i + 1),
+        rules: [{ type: 'expression', formulae: ['TRUE'], style }],
+      }),
+    );
+    const copy = new Workbook();
+    if (order.length === 1) copy.addWorksheet('Styles').model = cells.model;
+    else copy.model = book.model;
+    const grid = copy.getWorksheet('Styles');
+    const [whole, part, color, other] = (
+      copy.getWorksheet('Rules') ?? grid
+    ).conditionalFormattings.map((g) => g.rules[0].style);
+    const cell = grid.getCell('A1');
+    assert.equal(whole, cell.style);
+    assert.equal(whole, grid.getColumn(2).style);
+    assert.notEqual(whole, grid.getRow(1).style);
+    assert.notEqual(whole, part);
+    assert.equal(whole.font, part.font);
+    assert.notEqual(whole.font, color.font);
+    assert.equal(whole.font.color, color.font.color);
+    assert.notEqual(whole.font.color, other.font.color);
+    cell.font.italic = true;
+    color.font.color.argb = 'FF778899';
+    assert.equal(part.font.italic, true);
+    assert.equal(cell.font.color.argb, 'FF778899');
+    assert.equal(other.font.color.argb, 'FF102030');
+    assert.equal(grid.getRow(1).font.italic, undefined);
+    assert.deepEqual(shared, other);
+    whole.font = { name: 'Arial' };
+    assert.equal(cell.font.name, 'Arial');
+    assert.equal(part.font.italic, true);
+  }
+});
+
+test('model capture reads shared conditional style getters once and keeps priorities private', () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Rules');
+  let reads = 0;
+  const shared = {
+    get font() {
+      reads++;
+      return { bold: true };
+    },
+  };
+  sheet.getCell('A1').value = 1;
+  sheet.getCell('A1').style = shared;
+  const rule = { type: 'expression', formulae: ['TRUE'], style: shared };
+  sheet.addConditionalFormatting({ ref: 'A1', rules: [rule] });
+  reads = 0;
+  const model = sheet.model;
+  assert.equal(reads, 1);
+  assert.equal(model.rows[0].cells[0].style, model.conditionalFormattings[0].rules[0].style);
+  assert.equal(rule.priority, undefined);
+  model.rows[0].cells[0].style.font.size = -1;
+  assert.throws(() => {
+    sheet.model = model;
+  }, RangeError);
+  assert.equal(sheet.getCell('A1').style, shared);
+});
+
+test('rule links to an exposed cell style survive repeated worksheet model transfers', () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Rules');
+  const original = sheet.getCell('A1');
+  original.value = 1;
+  original.font = { bold: true };
+  const rule = { type: 'expression', formulae: ['TRUE'], style: original.style };
+  sheet.addConditionalFormatting({ ref: 'B1', rules: [rule] });
+  for (let i = 0; i < 2; i++) {
+    const model = sheet.model;
+    sheet.model = model;
+    const restored = sheet.conditionalFormattings[0].rules[0];
+    assert.equal(restored.style, sheet.getCell('A1').style);
+    restored.style.font.italic = true;
+    assert.notEqual(restored.style, model.conditionalFormattings[0].rules[0].style);
+    assert.equal(original.font.italic, undefined);
+  }
+});
+
+test('shared colors link cells, conditional styles, scales and bar colors through model copies', () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  let reads = 0;
+  const color = {
+    get argb() {
+      reads++;
+      return 'FF102030';
+    },
+  };
+  const scale = [color, { theme: 3 }];
+  sheet.getCell('A1').value = 3;
+  sheet.getCell('A1').font = { color };
+  sheet.addConditionalFormatting({
+    ref: 'B2',
+    rules: [
+      { type: 'expression', formulae: ['TRUE'], style: { font: { color } } },
+      { type: 'colorScale', color: scale, cfvo: [{ type: 'min' }, { type: 'max' }] },
+      { type: 'colorScale', color: scale, cfvo: [{ type: 'min' }, { type: 'max' }] },
+      { type: 'dataBar', color, borderColor: color },
+    ],
+  });
+  reads = 0;
+  const model = book.model;
+  assert.equal(reads, 1);
+  const copy = new Workbook();
+  copy.model = model;
+  const [rule, a, b, bar] = copy.getWorksheet().conditionalFormattings[0].rules;
+  assert.equal(a.color, b.color);
+  assert.equal(rule.style.font.color, a.color[0]);
+  assert.equal(bar.color, bar.borderColor);
+  bar.color.argb = 'FF778899';
+  assert.equal(a.color[0].argb, 'FF778899');
+  assert.equal(copy.getWorksheet().getCell('A1').font.color.argb, 'FF778899');
+  assert.equal(color.argb, 'FF102030');
+});
+
+test('repeated conditional groups read their rules accessor once per workbook snapshot', () => {
+  const book = new Workbook();
+  const rules = [{ type: 'expression', formulae: ['TRUE'] }];
+  let reads = 0;
+  const group = {
+    ref: 'A1',
+    get rules() {
+      reads++;
+      return rules;
+    },
+  };
+  for (const name of ['One', 'Two']) book.addWorksheet(name).conditionalFormattings.push(group);
+  const model = book.model;
+  assert.equal(reads, 1);
+  assert.equal(
+    model.worksheets[0].conditionalFormattings[0],
+    model.worksheets[1].conditionalFormattings[0],
+  );
+});
