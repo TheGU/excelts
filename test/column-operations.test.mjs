@@ -584,6 +584,104 @@ test('a reset never restores a deleted key or steals a changed binding', () => {
   assert.equal(sheet.getColumn('new').number, 1);
 });
 
+test('column equivalence compares nested style fields independently of insertion order', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Styles');
+  const left = sheet.getColumn(1);
+  const right = sheet.getColumn(2);
+  left.defn = { key: 'first', header: 'A', width: 15 };
+  right.defn = { key: 'other', header: 'B', width: 15 };
+  left.style = {
+    font: { bold: true, italic: true, color: { argb: 'FF123456' } },
+    border: { bottom: { style: 'thin', color: { theme: 1, tint: 0.2 } } },
+    alignment: { horizontal: 'center', vertical: 'middle' },
+  };
+  right.style = {
+    alignment: { vertical: 'middle', horizontal: 'center' },
+    border: { bottom: { color: { tint: 0.2, theme: 1 }, style: 'thin' } },
+    font: { color: { argb: 'FF123456' }, italic: true, bold: true },
+  };
+  assert.equal(left.equivalentTo(right), true);
+  assert.equal(right.equivalentTo(left), true);
+  right.font.color.argb = 'FF234567';
+  assert.equal(left.equivalentTo(right), false);
+  right.font.color.argb = 'FF123456';
+  const copy = new Workbook();
+  copy.model = book.model;
+  const loaded = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  for (const current of [copy, loaded]) {
+    const [a, b] = current.getWorksheet().columns;
+    assert.equal(a.equivalentTo(b), true);
+  }
+});
+
+test('column equivalence respects field presence, gradient order and live edits', () => {
+  const sheet = new Workbook().addWorksheet();
+  const left = sheet.getColumn(1);
+  const right = sheet.getColumn(2);
+  assert.equal(left.equivalentTo(right), true);
+  left.style = { font: undefined };
+  assert.equal(left.equivalentTo(right), false);
+  left.style = { font: { italic: undefined } };
+  right.style = { font: {} };
+  assert.equal(left.equivalentTo(right), false);
+  delete left.font.italic;
+  assert.equal(left.equivalentTo(right), true);
+  const stops = [
+    { position: 0, color: { argb: 'FF112233' } },
+    { position: 1, color: { argb: 'FF445566' } },
+  ];
+  left.fill = { type: 'gradient', gradient: 'angle', degree: 45, stops };
+  right.fill = { type: 'gradient', gradient: 'angle', degree: 45, stops: structuredClone(stops) };
+  assert.equal(left.equivalentTo(right), true);
+  right.fill.stops.reverse();
+  assert.equal(left.equivalentTo(right), false);
+});
+
+test('column equivalence sees clears before the first style read and original color text', () => {
+  const sheet = new Workbook().addWorksheet();
+  const a = sheet.getColumn(1);
+  const b = sheet.getColumn(2);
+  a.numFmt = undefined;
+  assert.equal(a.equivalentTo(b), false);
+  b.style = { numFmt: undefined };
+  assert.equal(a.equivalentTo(b), true);
+  a.font = { color: { argb: 'ff123abc' } };
+  b.font = { color: { argb: 'FF123ABC' } };
+  assert.equal(a.equivalentTo(b), false);
+  b.font.color.argb = 'ff123abc';
+  assert.equal(a.equivalentTo(b), true);
+});
+
+test('column equivalence reads shared fields without invoking serialization hooks', () => {
+  const sheet = new Workbook().addWorksheet();
+  const a = sheet.getColumn(1);
+  const b = sheet.getColumn(2);
+  const toJSON = () => assert.fail('column equivalence must not serialize a live font');
+  a.font = { bold: true, toJSON };
+  b.font = { toJSON, bold: true };
+  a.font.extra = a.font;
+  b.font.extra = b.font;
+  assert.equal(a.equivalentTo(b), true);
+  b.font.bold = false;
+  assert.equal(a.equivalentTo(b), false);
+});
+
+test('column strings distinguish omitted headers, empty strings and empty header lists', () => {
+  const column = new Workbook().addWorksheet().getColumn(1);
+  assert.equal(column.toString(), '{"headers":[null]}');
+  column.header = '';
+  assert.equal(column.toString(), '{"headers":[""]}');
+  const lines = [];
+  column.header = lines;
+  assert.equal(column.toString(), '{}');
+  column.key = 'code';
+  column.width = 15;
+  assert.equal(column.toString(), '{"key":"code","width":15}');
+  lines.push('A', 'B');
+  assert.equal(column.toString(), '{"key":"code","width":15,"headers":["A","B"]}');
+});
+
 test('column definitions share the assigned style and cells inherit current fields', async () => {
   const book = new Workbook();
   const sheet = book.addWorksheet('Amounts');

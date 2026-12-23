@@ -82,7 +82,7 @@ The [column key comparison](../test/compare-column-keys.mjs) verifies same-key r
 
 The [column replacement comparison](../test/compare-splice-replacements.mjs) verifies key lookups, existing handles and visibility where insertions overlap removals. The [shift comparison](../test/compare-column-shifts.mjs) covers declared keys, alias collisions and positional handles. Extra blank handles beyond the edited grid can still differ.
 
-Column `equivalentTo` currently depends on the insertion order of nested style fields and treats some explicitly undefined fields as omitted. With an empty header array `toString` also includes an extra `headers` property.
+The [column comparison](../test/compare-column-equivalence.mjs) checks `equivalentTo` with reordered style fields, explicit clears, live changes, gradient order and loaded styles. It also checks `toString` on unset and empty headers.
 
 ## Runtime field coverage
 

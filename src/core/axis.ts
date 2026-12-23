@@ -81,6 +81,8 @@ export abstract class Axis {
 
   protected abstract visitExisting(visit: (cell: Cell) => void): void;
   #apply<K extends keyof CellStyle>(key: K, value: CellStyle[K]): void {
+    // Expose a cleared field even when nobody has read the style yet.
+    if (value === undefined) void this.styleEditor.view;
     if (key !== 'numFmt' && !(this.#style instanceof StyleEditor))
       this.#style = new StyleEditor(this.#style);
     if (this.#style instanceof StyleEditor) this.#style.set(key, value);

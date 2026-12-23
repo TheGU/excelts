@@ -4,7 +4,7 @@ import { columnLabel, MAX_ROWS } from './address.js';
 import { checkText, assignCellValue, type CellValue } from './value.js';
 import { fillFollowers, hasOwnValue } from './value-rows.js';
 import type { Cell } from './cell.js';
-import { defaultStyle, hasStyle, retainedFormatId, type CellStyle } from './style.js';
+import { defaultStyle, hasStyle, type CellStyle } from './style.js';
 import { Axis } from './axis.js';
 
 type Header = string | readonly string[];
@@ -39,6 +39,31 @@ function checkedHeader(value: Header | undefined): {
 function checkKey(value: string | undefined): void {
   if (value !== undefined && (typeof value !== 'string' || !value))
     throw new RangeError('Invalid column key');
+}
+
+// Compare live fields before XLSX normalization. Object key order is irrelevant,
+// but an explicit clear and the order of gradient stops are observable.
+function sameColumnStyle(left: CellStyle, right: CellStyle): boolean {
+  const pending: [unknown, unknown][] = [[left, right]];
+  const visited = new WeakMap<object, WeakSet<object>>();
+  while (pending.length) {
+    const [a, b] = pending.pop()!;
+    if (a === b) continue;
+    if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+    if (Array.isArray(a) !== Array.isArray(b)) return false;
+    if (Array.isArray(a) && Array.isArray(b) && a.length !== b.length) return false;
+    let matches = visited.get(a);
+    if (matches?.has(b)) continue;
+    if (!matches) visited.set(a, (matches = new WeakSet()));
+    matches.add(b);
+    const keys = Object.keys(a);
+    if (keys.length !== Object.keys(b).length) return false;
+    for (const key of keys) {
+      if (!Object.prototype.propertyIsEnumerable.call(b, key)) return false;
+      pending.push([Reflect.get(a, key), Reflect.get(b, key)]);
+    }
+  }
+  return true;
 }
 
 export class Column extends Axis {
@@ -204,15 +229,17 @@ export class Column extends Axis {
       this.outlineLevel !== other.outlineLevel
     )
       return false;
-    const left = this.styleSnapshot;
-    const right = other.styleSnapshot;
-    return (
-      retainedFormatId(left) === retainedFormatId(right) &&
-      JSON.stringify(left) === JSON.stringify(right)
-    );
+    const left = this.styleEditor;
+    const right = other.styleEditor;
+    return left.formatId === right.formatId && sameColumnStyle(left.view, right.view);
   }
   override toString(): string {
-    return JSON.stringify({ key: this.key, width: this.width, headers: this.headers });
+    const headers = this.headers;
+    return JSON.stringify({
+      key: this.key,
+      width: this.width,
+      headers: headers.length ? headers : undefined,
+    });
   }
   protected visitExisting(visit: (cell: Cell) => void): void {
     // A later column setter overrides the row default even at a blank

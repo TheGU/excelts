@@ -454,6 +454,16 @@
       shiftedRow.getCell(3).value !== 'C'
     )
       throw new Error('Shifted column alias');
+    const compareSheet = new ExcelTS.Workbook().addWorksheet('Compare');
+    const firstStyle = compareSheet.getColumn(1);
+    const secondStyle = compareSheet.getColumn(2);
+    firstStyle.font = { bold: true, italic: true };
+    secondStyle.font = { italic: true, bold: true };
+    firstStyle.header = [];
+    if (!firstStyle.equivalentTo(secondStyle) || firstStyle.toString() !== '{}')
+      throw new Error('Column style comparison and empty headers');
+    secondStyle.font.bold = false;
+    if (firstStyle.equivalentTo(secondStyle)) throw new Error('Live column style change');
     const modelWalk = new ExcelTS.Workbook().addWorksheet('ModelWalk');
     modelWalk.getCell('A1').value = 'first';
     modelWalk.getCell('A3').value = 'last';

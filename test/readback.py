@@ -818,6 +818,11 @@ with TemporaryDirectory() as directory:
             shiftedKeys.addRow(['old',1]);
             shiftedKeys.spliceColumns(2,0,['new']);
             shiftedKeys.addRow({item:'a',price:7,cost:9});
+            const sameStyle = modelBook.addWorksheet('Equivalent styles');
+            sameStyle.getColumn(1).font = { bold:true, italic:true };
+            sameStyle.getColumn(2).font = { italic:true, bold:true };
+            if (!sameStyle.getColumn(1).equivalentTo(sameStyle.getColumn(2))) throw Error('Style order');
+            sameStyle.addRow([1,2]);
             const linkedSheet = modelBook.addWorksheet('StyleLinks');
             const linkedOther = modelBook.addWorksheet('OtherLinks');
             const linkedFormat = {
@@ -1734,6 +1739,9 @@ with TemporaryDirectory() as directory:
     replaced_keys = model_book["Replacement keys"]
     assert list(replaced_keys.values) == [("Item", "Changed"), ("a", 7), ("b", 9)]
     assert replaced_keys.column_dimensions["B"].hidden
+    equivalent = model_book["Equivalent styles"]
+    assert list(equivalent.values) == [(1, 2)]
+    assert all(cell.font.bold and cell.font.italic for cell in equivalent[1])
     shifted_keys = model_book["Shifted keys"]
     assert list(shifted_keys.values) == [("old", "new", 1), ("a", 9, 7)]
     assert shifted_keys.column_dimensions["B"].hidden and shifted_keys.column_dimensions["C"].hidden

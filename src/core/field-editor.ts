@@ -166,6 +166,10 @@ export class StyleEditor extends FieldEditor<CellStyle> {
       if (key !== 'numFmt') Reflect.set((this.#live ??= {}), key, patch.live[key]);
     }
   }
+  /** @internal Accounting formats can have a retained ID without a public code. */
+  get formatId() {
+    return retainedFormatId(this.current);
+  }
   override get snapshot() {
     return this.#snapshot();
   }

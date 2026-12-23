@@ -16,6 +16,9 @@ worksheet.eachColumnKey((column, key) => {
 const idColumn: Excel.Column = worksheet.getColumn('id');
 const nameColumn: Excel.Column = worksheet.getColumn('B');
 const dobColumn: Excel.Column = worksheet.getColumn(3);
+const sameFormat: boolean = idColumn.equivalentTo(nameColumn);
+const description: string = idColumn.toString();
+void [sameFormat, description];
 
 dobColumn.header = 'Date of Birth';
 dobColumn.header = ['Date of Birth', 'A.K.A. D.O.B.'];

@@ -33,13 +33,15 @@ The [column reset comparison](../test/compare-column-resets.mjs) passed on all t
 
 The [column replacement comparison](../test/compare-splice-replacements.mjs) checks preserved bindings and visibility for overlapping positions in four layouts. The [column shift comparison](../test/compare-column-shifts.mjs) verifies that declared keys follow the shifted definitions and explicit aliases retain their column numbers.
 
+The [column equivalence comparison](../test/compare-column-equivalence.mjs) covers style field order, explicit clears, gradient order, visibility, outline, width and empty headers. The [column fixture](../test/consumers/columns.mts) checks both `equivalentTo` and `toString` against both sets of declarations.
+
 The [four caller-owned matrix row calls](API-GAPS.md#caller-owned-matrix-rows) pass. Array reads retain their element type. Dynamic inputs return `unknown` and require narrowing.
 
 The [six conditional formatting filter checks](API-GAPS.md#conditional-formatting-filters) pass for both packages. These are separate from the general callback probes.
 
 The [callback probes](API-GAPS.md#explicit-callback-assignments) found four differences in twelve typed calls. ExcelJS declares a numeric index for `Worksheet.eachColumnKey` and a `Cell` for callbacks on `CellMatrix.forEach`, `CellMatrix.map` and `DefinedNames.forEach`. Both runtimes pass string keys and address records. The paired checks now cover key order and changes made during iteration. More callback and overload coverage is still needed.
 
-The 1334-test pilot was rebuilt in an isolated checkout. A fresh copy of the staged sources, built with Node 24.22.3, npm 11.19.1 and TypeScript 7.0.2, produced the same 634-file archive as the packed runtime checks. Reproduce from a clean checkout with `npm ci --offline --ignore-scripts`, `npm run build` and `npm pack --offline --ignore-scripts` using a populated npm cache. Compare the resulting archive with the saved pilot from the same revision and toolchain. The private guard remains in place.
+The 1339-test pilot was rebuilt in an isolated checkout. A fresh copy of the staged sources, built with Node 24.22.3, npm 11.19.1 and TypeScript 7.0.2, produced the same 634-file archive as the packed runtime checks. Reproduce from a clean checkout with `npm ci --offline --ignore-scripts`, `npm run build` and `npm pack --offline --ignore-scripts` using a populated npm cache. Compare the resulting archive with the saved pilot from the same revision and toolchain. The private guard remains in place.
 
 ## Before a public prerelease
 
