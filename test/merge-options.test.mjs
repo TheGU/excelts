@@ -142,7 +142,7 @@ test('reversed merges enforce overlap, content and bounds checks without expandi
   assert.equal(sheet.hasMerges, false);
 });
 
-test('worksheet model and XML ranges remain ordered and local after public merge normalization', async () => {
+test('worksheet models and XML reject malformed, out-of-bounds and non-local merge corners', async () => {
   const book = new Workbook();
   const sheet = book.addWorksheet('Data');
   const title = sheet.getCell('A3');
@@ -151,7 +151,7 @@ test('worksheet model and XML ranges remain ordered and local after public merge
   const files = unzipSync(await book.xlsx.writeBuffer());
   const path = 'xl/worksheets/sheet1.xml';
   const xml = strFromU8(files[path]);
-  for (const ref of ['C5:A3', 'Data!A3:C5']) {
+  for (const ref of ['C5:A0', 'XFE5:A3', 'C5:A3:B4', 'Data!A3:C5']) {
     assert.throws(() => {
       sheet.model = { ...sheet.model, merges: [ref] };
     }, RangeError);

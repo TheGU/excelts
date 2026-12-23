@@ -257,7 +257,7 @@ export class DataValidations {
   ): void {
     insertDisjoint(
       this.#regions,
-      Range.parse(address),
+      Range.parseCorners(address),
       validation === undefined ? undefined : prepareRule(validation, 'snapshot', copies),
     );
   }

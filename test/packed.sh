@@ -776,11 +776,14 @@ identityBook.addWorksheet('Cover');
 const retainedTab=identityBook.addWorksheet('Destination',{state:'veryHidden'});
 const incomingTab=new Workbook().addWorksheet('Source',{state:'hidden'});
 incomingTab.getCell('B2').value=77;
-retainedTab.model=incomingTab.model;
+retainedTab.model={...incomingTab.model,merges:['C2:B2'],
+  dataValidations:{'D6:F3':{type:'whole',operator:'between',formulae:[1,5]}}};
 assert.equal(identityBook.getWorksheet(2),retainedTab);
 const loadedIdentity=await new Workbook().xlsx.load(await identityBook.xlsx.writeBuffer());
 for(const tab of [retainedTab,loadedIdentity.getWorksheet(2)])
   assert.deepEqual([tab.name,tab.id,tab.state,tab.getCell('B2').value],['Source',2,'veryHidden',77]);
+assert.equal(loadedIdentity.getWorksheet(2).getCell('C2').master.address,'B2');
+assert.deepEqual(loadedIdentity.getWorksheet(2).getCell('F6').dataValidation.formulae,[1,5]);
 const liveCopy=new Workbook();
 liveCopy.model={...loadedIdentity.model,worksheets:loadedIdentity.worksheets,
   themes:[loadedIdentity.model.themes.theme1.replace('4F81BD','EA0234')]};

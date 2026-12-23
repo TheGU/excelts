@@ -1466,7 +1466,8 @@ with TemporaryDirectory() as directory:
             const incomingTab=new Workbook().addWorksheet('Source',{state:'hidden'});
             incomingTab.getCell('B2').value=77;
             incomingTab.mergeCells('B2:C2');
-            retainedTab.model=incomingTab.model;
+            retainedTab.model={...incomingTab.model,merges:['C2:B2'],
+              dataValidations:{'D6:F3':{type:'whole',operator:'between',formulae:[1,5]}}};
             await identityBook.xlsx.writeFile(process.argv[7]+'.identity.xlsx');
             const liveTabs=await new Workbook().xlsx.readFile(process.argv[7]+'.identity.xlsx');
             const liveCopy=new Workbook();
@@ -1821,6 +1822,9 @@ with TemporaryDirectory() as directory:
     assert identity["Source"].sheet_state == "veryHidden"
     assert identity["Source"]["B2"].value == 77
     assert "B2:C2" in identity["Source"].merged_cells
+    imported_rule, = identity["Source"].data_validations.dataValidation
+    assert str(imported_rule.sqref) == "D3:F6"
+    assert (imported_rule.type, imported_rule.formula1, imported_rule.formula2) == ("whole", "1", "5")
     identity.close()
     live_copy = load_workbook(str(csv_out) + ".live-tabs.xlsx")
     assert live_copy.sheetnames == ["Cover", "Source"]

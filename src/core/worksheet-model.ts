@@ -466,7 +466,7 @@ function restoreRows(sheet: Worksheet, model: WorksheetModelInput, context: Rest
     sheet.getRow(row.number).applyModel({ ...row, cells }, context);
   }
   for (const ref of model.merges ?? model.mergeCells ?? [])
-    sheet.mergeCellsWithoutStyle(Range.parse(ref));
+    sheet.mergeCellsWithoutStyle(Range.parseCorners(ref));
   if (model.sharedMergeStyles !== undefined) {
     if (!Array.isArray(model.sharedMergeStyles)) throw new TypeError('Invalid merge styles');
     const remaining = new Map(

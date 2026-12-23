@@ -488,7 +488,7 @@ A worksheet copies the header and footer options supplied to `addWorksheet`. If 
 
 The worksheet copies top-level `pageSetup` options on creation and shares the supplied margins. Assigning `sheet.pageSetup` later keeps that exact object, so omitted fields can be undefined. An imported ExcelJS model can have `margins: null` when the file omits page margins. ExcelTS leaves that field unset and uses standard margins on export. For streaming sheets, set `fitToPage` at creation. Edit orientation and margins before sheet commit. Print areas and titles remain editable until workbook commit. ExcelTS preserves streaming print grid lines that ExcelJS 4.4.0 omits.
 
-Rectangular print areas, qualified named ranges and picture ranges accept either corner first. For example, `D6:B3` and `B6:D3` both select `B3:D6`. Use local A1 references for print areas and pictures. Include the sheet name when calling `workbook.definedNames.add('Data!D6:B3', 'Report')`.
+Rectangular print areas, qualified named ranges and picture ranges accept either corner first. Imported XLSX and worksheet models also accept reversed merge and validation ranges. For example, `D6:B3` and `B6:D3` both select `B3:D6`. Use local A1 references for print areas and pictures. Include the sheet name when calling `workbook.definedNames.add('Data!D6:B3', 'Report')`.
 
 Join print areas with `&&`, for example `A1:G10&&A11:G20`. ExcelTS and openpyxl read both areas from ExcelTS output. ExcelJS 4.4.0 reads only the first. Use a single print area if a downstream ExcelJS application needs to re-export the file.
 
