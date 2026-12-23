@@ -1354,6 +1354,18 @@
       mergeSheet.findCell('D2')?.value !== null
     )
       throw new Error('Unmerged blank positions');
+    const mergeDates = new ExcelTS.Workbook();
+    const dateTab = mergeDates.addWorksheet();
+    dateTab.getCell('B2').value = {
+      formula: 'DATE(2024,2,3)',
+      result: new Date('2024-02-03T00:00:00Z'),
+    };
+    dateTab.mergeCells('B2:D4');
+    const mergedDateCopy = await new ExcelTS.Workbook().xlsx.load(
+      await mergeDates.xlsx.writeBuffer(),
+    );
+    if (mergedDateCopy.getWorksheet().getCell('D4').numFmt !== 'mm-dd-yy')
+      throw new Error('Merged formula date');
     const implicitBook = new ExcelTS.Workbook();
     const implicitSheet = implicitBook.addWorksheet();
     implicitSheet.getColumn(3).numFmt = '0.00';

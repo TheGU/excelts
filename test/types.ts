@@ -223,6 +223,7 @@ grid.getRow(3).outlineLevel = 2;
 grid.getRow(3).font = { italic: true };
 grid.getRow(3).style.font = { name: 'Arial' };
 const mergedLayout = book.addWorksheet('Merged styles');
+mergedLayout.getCell('B2').value = { formula: 'TODAY()', result: new Date() };
 mergedLayout.mergeCells('B2:D4');
 mergedLayout.getRow(3).font = { bold: true };
 mergedLayout.getCell('B2').style = {};

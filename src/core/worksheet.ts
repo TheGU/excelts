@@ -833,14 +833,14 @@ export class Worksheet {
     return this.#merges.size > 0 || !this.#cleared.empty;
   }
 
-  /** @internal Undefined style means the position inherits its axis defaults. */
+  /** @internal An absent editor means the position inherits its axis defaults. */
   *implicitStyleRanges(first: number, last: number) {
     for (const [range, anchor] of this.#merges)
       if (range.count > 1 && range.bottom >= first && range.top <= last)
-        yield { range, style: anchor.mergeStyleEditor?.snapshot };
+        yield { range, anchor, editor: anchor.mergeStyleEditor };
     if (!this.#cleared.empty)
       for (const range of this.#cleared.outside(this.mergedRanges))
-        yield { range, style: undefined };
+        yield { range, anchor: undefined, editor: undefined };
   }
 
   /** @internal Row markers for document export. Projections can overlap. */

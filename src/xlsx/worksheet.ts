@@ -225,7 +225,7 @@ function cellsXml(
 ) {
   function stored(cell: Cell) {
     if (cell.master === cell) return cellXml(cell, context, groups);
-    const index = context.styles.indexOf(cell.styleSnapshot, false);
+    const index = context.styles.followerIndex(cell.master, cell.styleIdentity, cell.styleSnapshot);
     return index ? `<c r="${cell.address}" s="${index}"/>` : '';
   }
   if (!implicit) return allocated.map(stored).join('');

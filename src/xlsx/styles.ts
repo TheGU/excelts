@@ -13,6 +13,7 @@ import {
   type Font,
   type Fill,
 } from '../core/style.js';
+import type { Cell } from '../core/cell.js';
 import { ValueType } from '../core/enums.js';
 import { declaration, escapeAttribute, spreadsheet } from './xml.js';
 
@@ -153,6 +154,17 @@ export class Styles {
     const id = 164 + this.#custom.size;
     this.#custom.set(format, id);
     return id;
+  }
+
+  // ExcelJS shares the master's automatic date format through the original
+  // style object. Whole-style replacements detach only the affected cells.
+  followerIndex(master: Cell, identity: object | undefined, style: CellStyle): number {
+    const date =
+      this.useStyles &&
+      identity !== undefined &&
+      identity === master.styleIdentity &&
+      master.effectiveType === ValueType.Date;
+    return this.indexOf(style, date);
   }
 
   indexOf(style: CellStyle, isDate: boolean): number {

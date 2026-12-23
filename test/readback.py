@@ -519,6 +519,10 @@ with TemporaryDirectory() as directory:
                 formatted.getColumn(2).numFmt='0.000';
               }
             }
+            const dateTab=windows.addWorksheet('Merged date');
+            dateTab.getCell('B2').value=new Date('2024-02-03T00:00:00Z');
+            dateTab.mergeCells('B2:D4');
+            dateTab.getCell('C3');
             const standalone=windows.addWorksheet('Standalone row');
             standalone.getRow(10).model=cells.getRow(10).model;
             if(standalone.getRow(10).cellCount!==11) throw Error('Copied an active follower');
@@ -2138,6 +2142,13 @@ with TemporaryDirectory() as directory:
         assert notes[address].comment.text == "" and notes[address].comment.author == "Author"
     note_id = windows.sheetnames.index("Notes") + 1
     with ZipFile(str(csv_out) + ".windows.xlsx") as archive:
+        assert windows["Merged date"]["B2"].value == datetime(2024, 2, 3)
+        assert windows["Merged date"]["B2"].number_format == "mm-dd-yy"
+        date_id = windows.sheetnames.index("Merged date") + 1
+        date_xml = ET.fromstring(archive.read(f"xl/worksheets/sheet{date_id}.xml"))
+        date_cells = date_xml.findall("{*}sheetData/{*}row/{*}c")
+        assert len(date_cells) == 9 and all(cell.get("s") == date_cells[0].get("s") for cell in date_cells)
+        assert all(cell.find("{*}v") is None for cell in date_cells[1:])
         active_id = windows.sheetnames.index("Active styles") + 1
         active_xml = ET.fromstring(archive.read(f"xl/worksheets/sheet{active_id}.xml"))
         active_cells = active_xml.findall("{*}sheetData/{*}row/{*}c")

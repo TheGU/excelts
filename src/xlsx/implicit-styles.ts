@@ -46,9 +46,9 @@ export function implicitStyles(
   const columns = new Map<number, { style: CellStyle; index: number }>();
   let numbers: number[] | undefined;
   if (styles.useStyles) {
-    for (const { range, style } of sheet.implicitStyleRanges(first, last)) {
-      if (style !== undefined) {
-        const shared = styles.indexOf(style, false);
+    for (const { range, anchor, editor } of sheet.implicitStyleRanges(first, last)) {
+      if (editor && anchor) {
+        const shared = styles.followerIndex(anchor, editor.identity, editor.snapshot);
         if (!shared) continue;
         bands.push({ range, shared });
       } else {
