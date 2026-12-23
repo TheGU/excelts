@@ -57,7 +57,7 @@ import { protectionSettings, type SheetProtection } from './protection.js';
 import { checkColumn, checkRow, parseAddress } from './address.js';
 import { Range } from './range.js';
 import { ValueType } from './enums.js';
-import { type ImagePlacementModel, placement } from './image.js';
+import { type ImagePlacementModel, imageFields, placement, placementModel } from './image.js';
 
 type SheetMedia = { type: 'background'; imageId: number } | ImagePlacementModel;
 type ColumnModel = ColumnDefinition & { min: number; max: number; style?: ModelStyle };
@@ -222,10 +222,16 @@ export function captureSheetSettings(sheets: readonly Worksheet[], context: Capt
     appearance: mapOnce<TableStyleProperties>(checkedTableStyle),
     column: mapOnce((style) => captureTableStyle(style, context)),
   };
+  const pictures = { extent: mapOnce(imageFields.extent), link: mapOnce(imageFields.link) };
   const records = structuredClone(sheetSettings(sheets));
   const properties = propertyModels(context);
   return records.map((settings, i) => ({
     ...settings,
+    media: Array.from(sheets[i]!.mediaEntries(), (entry): SheetMedia => {
+      sheets[i]!.workbook.checkImage(entry.imageId);
+      if (entry.type === 'background') return { type: entry.type, imageId: entry.imageId };
+      return placementModel(entry, pictures);
+    }),
     tables: sheets[i]!.getTables().map((table) => table.captureModel(tableNames, tableStyles)),
     properties: properties(sheets[i]!.properties),
     conditionalFormattings: rules[i]!,
@@ -260,11 +266,6 @@ export function worksheetModel(
   context: CaptureContext = new ModelContext(),
   settings = captureSheetSettings([sheet], context)[0]!,
 ): WorksheetModel {
-  const media: SheetMedia[] = Array.from(sheet.mediaEntries(), (entry) => {
-    sheet.workbook.checkImage(entry.imageId);
-    if (entry.type === 'background') return { type: entry.type, imageId: entry.imageId };
-    return entry.model;
-  });
   const criteria = filterCriteria(sheet);
   const localNames = localDefinedNames(sheet);
   const columns = sheet.columns;
@@ -276,7 +277,6 @@ export function worksheetModel(
     ...(criteria && { autoFilterCriteria: criteria }),
     ...(localNames && { localDefinedNames: localNames }),
     ...localNameValues(sheet),
-    media,
     merges: sheet.mergedRanges.map((r) => r.range),
     ...columnKeyModel(sheet, columns),
     sheetProtection: sheet.sheetProtection,

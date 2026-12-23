@@ -149,7 +149,7 @@ export function imageSource(
 
 function imageLink({ hyperlink, tooltip }: ImageHyperlinkValue): ImageHyperlinkValue {
   checkHyperlink(hyperlink, tooltip);
-  return Object.freeze(tooltip === undefined ? { hyperlink } : { hyperlink, tooltip });
+  return tooltip === undefined ? { hyperlink } : { hyperlink, tooltip };
 }
 
 // Both corners are independently editable. Check them together at capture
@@ -177,15 +177,7 @@ export function placement(
       return current.range;
     },
     get model(): ImagePlacementModel {
-      const { imageId, range } = current;
-      const { tl, br, ext, hyperlinks, editAs } = captureImageRange(range);
-      const start = { tl: tl.model, editAs };
-      return {
-        type: 'image',
-        imageId,
-        ...(hyperlinks && { hyperlinks: { ...hyperlinks } }),
-        range: br ? { ...start, br: br.model } : { ...start, ext: ext! },
-      };
+      return placementModel(current);
     },
     set model(value: PlacementInput) {
       const { type, imageId, range, hyperlinks } = value;
@@ -244,12 +236,30 @@ function imageExtent({ width, height }: ImagePosition['ext']) {
   return { width, height };
 }
 
+// A transfer may reuse the validated size or link of a previous placement.
+// Coordinates always belong to the individual picture.
+export const imageFields = Object.freeze({ extent: imageExtent, link: imageLink });
+
+export function placementModel(
+  { imageId, range }: Pick<ImagePlacement, 'imageId' | 'range'>,
+  fields = imageFields,
+): ImagePlacementModel {
+  const { tl, br, ext, hyperlinks, editAs } = captureImageRange(range, fields);
+  const start = { tl: tl.model, editAs };
+  return {
+    type: 'image',
+    imageId,
+    ...(hyperlinks && { hyperlinks }),
+    range: br ? { ...start, br: br.model } : { ...start, ext: ext! },
+  };
+}
+
 // Check and copy only the fields we will serialize. Link and dimension
 // objects may be shared, have class getters or carry unrelated properties.
-export function captureImageRange(range: ImagePlacement['range']) {
+export function captureImageRange(range: ImagePlacement['range'], fields = imageFields) {
   const { tl, br, editAs, ext, hyperlinks } = range;
-  const link = hyperlinks && imageLink(hyperlinks);
-  const size = ext && imageExtent(ext);
+  const link = hyperlinks && fields.link(hyperlinks);
+  const size = ext && fields.extent(ext);
   checkImageBounds(tl, br);
   return { tl, br, editAs, ext: size, hyperlinks: link };
 }

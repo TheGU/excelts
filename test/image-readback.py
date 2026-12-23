@@ -71,6 +71,7 @@ with TemporaryDirectory() as directory:
     edited = Path(directory, "edited.xlsx")
     streamed = Path(directory, "streamed.xlsx")
     assembled = Path(directory, "parts.xlsx")
+    linked = Path(directory, "linked.xlsx")
     book = Workbook()
     book.active.add_image(Image(BytesIO(png)), "C2")
     book.save(original)
@@ -149,9 +150,37 @@ with TemporaryDirectory() as directory:
         const imageWriter = new stream.xlsx.WorkbookWriter({filename:process.argv[8]});
         addImageExamples(imageWriter, process.argv[6]);
         await imageWriter.commit();
+        const source = new Workbook();
+        const sharedId = source.addImage({extension:'png',buffer:book.getImage(picture.imageId).buffer});
+        const size={width:20,height:30}, link={hyperlink:'https://example.test/',tooltip:'Start'};
+        for (const name of ['One','Two'])
+          source.addWorksheet(name).addImage(sharedId,{tl:{col:0,row:1},ext:size,hyperlinks:link});
+        const copy = new Workbook();
+        copy.model=structuredClone(source.model);
+        const left=copy.getWorksheet('One').getImages()[0].range;
+        left.ext.width=77;
+        left.hyperlinks.tooltip='Edited';
+        left.hyperlinks.hyperlink='https://example.test/edited';
+        left.tl.col=2;
+        await copy.xlsx.writeFile(process.argv[9]);
         """, str(original), str(edited), str(streamed), str(assembled), gif_source,
-        str(background), str(examples), str(streaming_examples)
+        str(background), str(examples), str(streaming_examples), str(linked)
     ], check=True)
+    book = load_workbook(linked)
+    with ZipFile(linked) as archive:
+        for number, name in enumerate(("One", "Two"), start=1):
+            image, = book[name]._images
+            assert image._data() == png
+            assert image.anchor._from.col == (2 if number == 1 else 0)
+            assert (image.anchor.ext.cx, image.anchor.ext.cy) == (77 * 9525, 30 * 9525)
+            drawing = ElementTree.fromstring(archive.read(f"xl/drawings/drawing{number}.xml"))
+            link, = drawing.findall(".//{*}hlinkClick")
+            assert link.get("tooltip") == "Edited"
+            rel_id = link.get("{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id")
+            rels = ElementTree.fromstring(archive.read(f"xl/drawings/_rels/drawing{number}.xml.rels"))
+            rel, = [r for r in rels if r.get("Id") == rel_id]
+            assert rel.get("Target") == "https://example.test/edited"
+    book.close()
     for path in (examples, streaming_examples):
         check_examples(path, background, 0 if path == streaming_examples else 1)
     for path in (edited, streamed, assembled):

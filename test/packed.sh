@@ -817,8 +817,18 @@ linksOne.headerFooter=linksTwo.headerFooter={oddHeader:'&CShared'};
 const tableLook={showRowStripes:true},tablePatch={font:{bold:true}};
 for(const tab of [linksOne,linksTwo])tab.addTable({name:'Items'+tab.name,ref:'A8',style:tableLook,
   columns:[{name:'Item',style:tablePatch}],rows:[['Pen']]});
+const linkedPicture=linkSource.addImage({extension:'gif',base64:'R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='});
+const commonSize={width:20,height:30}, commonLink={hyperlink:'https://example.test/',tooltip:'Start'};
+for(const tab of [linksOne,linksTwo]) tab.addImage(linkedPicture,{tl:{col:0,row:1},ext:commonSize,hyperlinks:commonLink});
 linkTarget.model=structuredClone(linkSource.model);
 const [settingsOne,settingsTwo]=linkTarget.worksheets;
+const [leftPicture,rightPicture]=linkTarget.worksheets.map(tab=>tab.getImages()[0].range);
+leftPicture.ext.width=77;
+rightPicture.hyperlinks.tooltip='Edited';
+assert.equal(rightPicture.ext.width,77);
+assert.equal(leftPicture.hyperlinks.tooltip,'Edited');
+assert.equal(commonSize.width,20);
+assert.equal(commonLink.tooltip,'Start');
 const itemOne=settingsOne.getTable('ItemsLinksOne'),itemTwo=settingsTwo.getTable('ItemsLinksTwo');
 itemOne.showRowStripes=false;
 itemTwo.getColumn(0).style.font.italic=true;

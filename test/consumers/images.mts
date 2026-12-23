@@ -75,6 +75,19 @@ editableLink.tooltip = 'Details';
 dimensions.ext.width = 120;
 dimensions.ext.height = 60;
 
+const pictureBook = new Excel.Workbook();
+const sharedImage = pictureBook.addImage({ extension: 'png', base64: myBase64Image });
+for (const name of ['One', 'Two']) {
+  pictureBook.addWorksheet(name).addImage(sharedImage, { ...dimensions, hyperlinks: editableLink });
+}
+const pictureCopy = new Excel.Workbook();
+pictureCopy.model = structuredClone(pictureBook.model);
+const copiedRange = pictureCopy.getWorksheet('One')?.getImages()[0]?.range;
+if (copiedRange && 'ext' in copiedRange) {
+  const extent = copiedRange.ext;
+  if (extent && typeof extent === 'object' && 'width' in extent) extent.width = 77;
+}
+
 const editableImage: Excel.Image = { extension: 'png', base64: myBase64Image };
 editableImage.base64 = 'aW1hZ2U=';
 editableImage.extension = 'gif';

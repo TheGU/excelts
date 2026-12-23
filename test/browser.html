@@ -61,8 +61,27 @@
         columns: [{ name: 'Item', style: tablePatch }],
         rows: [['Pen']],
       });
+    const sharedId = viewBook.addImage({
+      extension: 'gif',
+      base64: 'R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==',
+    });
+    const sharedSize = { width: 20, height: 30 },
+      sharedLink = { hyperlink: 'https://example.test/', tooltip: 'Start' };
+    for (const tab of [viewOne, viewTwo])
+      tab.addImage(sharedId, { tl: { col: 0, row: 1 }, ext: sharedSize, hyperlinks: sharedLink });
     viewBook.model = structuredClone(viewBook.model);
     const [copyOne, copyTwo] = viewBook.worksheets;
+    const firstPicture = copyOne.getImages()[0].range,
+      nextPicture = copyTwo.getImages()[0].range;
+    firstPicture.ext.width = 77;
+    nextPicture.hyperlinks.tooltip = 'Edited';
+    if (
+      nextPicture.ext.width !== 77 ||
+      firstPicture.hyperlinks.tooltip !== 'Edited' ||
+      sharedSize.width !== 20 ||
+      sharedLink.tooltip !== 'Start'
+    )
+      throw new Error('Linked picture size and hyperlink');
     copyTwo.properties.tabColor.argb = 'FF778899';
     copyOne.getTable('ItemsOne').showRowStripes = false;
     if (

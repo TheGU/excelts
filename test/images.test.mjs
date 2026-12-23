@@ -375,6 +375,106 @@ test('placement dimensions and links stay editable through load with independent
   assert.deepEqual(edited.range.hyperlinks, { hyperlink: hyperlinks.hyperlink });
 });
 
+test('picture models share sizes and links inside one transfer and keep anchors local', async () => {
+  for (const standalone of [true, false]) {
+    const book = new Workbook();
+    const first = book.addWorksheet('One'),
+      second = standalone ? first : book.addWorksheet('Two');
+    const id = book.addImage({ extension: 'png', buffer: png() });
+    const tl = { col: 0, row: 1 },
+      ext = { width: 20, height: 30 };
+    const hyperlinks = { hyperlink: 'https://example.test/', tooltip: 'Start' };
+    first.addImage(id, { tl, ext, hyperlinks });
+    first.addBackgroundImage(id);
+    second.addImage(id, { tl, ext, hyperlinks });
+    second.addImage(id, { tl, br: { col: 3, row: 4 }, hyperlinks });
+    second.addImage(id, { tl, ext: { ...ext }, hyperlinks: { ...hyperlinks } });
+    const model = standalone ? first.model : book.model;
+    const sheets = standalone ? [model] : model.worksheets;
+    const [a, b, c, d] = sheets.flatMap((s) => s.media.filter((m) => m.type === 'image'));
+    assert.equal(a.range.ext, b.range.ext);
+    assert.equal(a.hyperlinks, b.hyperlinks);
+    assert.equal(a.hyperlinks, c.hyperlinks);
+    assert.notEqual(a.range.tl, b.range.tl);
+    assert.notEqual(a.range.ext, d.range.ext);
+    assert.notEqual(a.hyperlinks, d.hyperlinks);
+    assert.notEqual(a.range.ext, ext);
+    assert.notEqual(a.hyperlinks, hyperlinks);
+    a.range.ext.height = 44;
+    c.hyperlinks.tooltip = 'Model';
+    const copy = new Workbook();
+    if (standalone) {
+      copy.addImage({ extension: 'png', buffer: png() });
+      copy.addWorksheet('One').model = model;
+    } else copy.model = model;
+    const [left, right, rectangle, separate] = copy.worksheets.flatMap((s) =>
+      s.getImages().map((p) => p.range),
+    );
+    assert.equal(right.ext.height, 44);
+    assert.equal(left.hyperlinks.tooltip, 'Model');
+    left.ext.width = 77;
+    left.tl.col = 1;
+    rectangle.hyperlinks.tooltip = 'Edited';
+    assert.equal(right.ext.width, 77);
+    assert.equal(right.tl.col, 0);
+    assert.equal(right.hyperlinks.tooltip, 'Edited');
+    assert.equal(separate.ext.width, 20);
+    assert.equal(separate.hyperlinks.tooltip, 'Start');
+    assert.equal(a.range.ext.width, 20);
+    assert.equal(a.hyperlinks.tooltip, 'Model');
+    assert.equal(ext.height, 30);
+    assert.equal(hyperlinks.tooltip, 'Start');
+    const loaded = await new Workbook().xlsx.load(await copy.xlsx.writeBuffer());
+    const pictures = loaded.worksheets.flatMap((s) => s.getImages());
+    assert.deepEqual(
+      pictures.map((p) => p.range.ext?.width),
+      [77, 77, undefined, 20],
+    );
+    assert.deepEqual(
+      pictures.map((p) => p.range.hyperlinks.tooltip),
+      ['Edited', 'Edited', 'Edited', 'Start'],
+    );
+    assert.notEqual(pictures[0].range.ext, pictures[1].range.ext);
+  }
+});
+
+test('shared picture getters run once per model and a bad later placement cannot replace the target', () => {
+  const book = new Workbook();
+  const id = book.addImage({ extension: 'png', buffer: png() });
+  let widths = 0,
+    tips = 0;
+  const ext = {
+    get width() {
+      return ++widths;
+    },
+    height: 30,
+  };
+  const hyperlinks = {
+    hyperlink: 'https://example.test/',
+    get tooltip() {
+      return 'Tip ' + ++tips;
+    },
+  };
+  for (const name of ['One', 'Two'])
+    book.addWorksheet(name).addImage(id, { tl: { col: 0, row: 1 }, ext, hyperlinks });
+  widths = tips = 0;
+  const target = new Workbook();
+  const held = target.addWorksheet('Held');
+  for (const index of [1, 2]) {
+    const model = book.model;
+    assert.deepEqual([widths, tips], [index, index]);
+    const last = model.worksheets[1].media[0];
+    assert.equal(last.range.ext.width, index);
+    assert.equal(last.hyperlinks.tooltip, 'Tip ' + index);
+    if (index === 1) last.range.ext = { width: 0, height: 30 };
+    else last.hyperlinks = { hyperlink: 'https://example.test/', tooltip: 3 };
+    assert.throws(() => {
+      target.model = model;
+    });
+    assert.equal(target.getWorksheet(), held);
+  }
+});
+
 test('late picture edits validate before model and XLSX capture and allow repair', async () => {
   const book = new Workbook();
   const sheet = book.addWorksheet();
