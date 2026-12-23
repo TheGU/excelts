@@ -1,4 +1,4 @@
-import { isClockTime, isExcelDate } from './date.js';
+import { isClockTime, isDate, isExcelDate } from './date.js';
 import { internalLink } from './hyperlink.js';
 import { Range } from './range.js';
 import { ErrorValue, ValueType } from './enums.js';
@@ -255,7 +255,7 @@ function checkedDate(input: Date, context?: ModelValues): Date {
 }
 
 function scalar(value: Scalar, assigned: boolean, context?: ModelValues): Scalar {
-  if (value instanceof Date) {
+  if (isDate(value)) {
     const copy = checkedDate(value, context);
     return assigned ? value : copy;
   }
@@ -289,7 +289,7 @@ function checkFormula(formula: string): void {
 
 function storeValue(value: CellValue, assigned: boolean, context?: ModelValues): StoredCellValue {
   if (value === null || value === undefined) return null;
-  if (typeof value !== 'object' || value instanceof Date) return scalar(value, assigned, context);
+  if (typeof value !== 'object' || isDate(value)) return scalar(value, assigned, context);
   const hasFormula = Object.hasOwn(value, 'formula') || Object.hasOwn(value, 'sharedFormula');
   const otherKinds = ['sharedString', 'richText', 'error', 'hyperlink'].filter((key) =>
     Object.hasOwn(value, key),
@@ -350,7 +350,7 @@ function storeValue(value: CellValue, assigned: boolean, context?: ModelValues):
 
 // Getters copy the formula wrapper, keeping the editable result inside.
 export function readLiveValue(value: StoredCellValue): StoredCellValue {
-  if (value instanceof Date) return value;
+  if (isDate(value)) return value;
   if (
     value &&
     typeof value === 'object' &&
@@ -362,8 +362,8 @@ export function readLiveValue(value: StoredCellValue): StoredCellValue {
 
 // Table drafts and CSV callbacks must not mutate an existing snapshot.
 export function readValue(value: StoredCellValue): StoredCellValue {
-  if (value instanceof Date) return new Date(value);
-  if (value && typeof value === 'object' && 'result' in value && value.result instanceof Date)
+  if (isDate(value)) return new Date(value);
+  if (value && typeof value === 'object' && 'result' in value && isDate(value.result))
     return { ...value, result: new Date(value.result) };
   return readLiveValue(value);
 }
@@ -384,7 +384,7 @@ export function assignCellValue(input: CellValue): StoredCellValue {
 }
 
 export function liveCellValue(stored: StoredCellValue): LiveCellValue {
-  if (stored instanceof Date) return stored;
+  if (isDate(stored)) return stored;
   if (stored && typeof stored === 'object') {
     if ('error' in stored) return liveError(stored);
     if ('result' in stored && isError(stored.result))
@@ -400,9 +400,7 @@ export function liveCellValue(stored: StoredCellValue): LiveCellValue {
 }
 
 function isError(value: FormulaResult | undefined): value is ErrorRecord {
-  return (
-    value !== null && typeof value === 'object' && !(value instanceof Date) && 'error' in value
-  );
+  return value !== null && typeof value === 'object' && !isDate(value) && 'error' in value;
 }
 
 function modelError(stored: ErrorRecord, context: ModelValues): ErrorRecord {
@@ -420,8 +418,8 @@ export function captureModelValue(
   context: ModelValues,
 ): Editable<StoredCellValue> {
   if (!stored || typeof stored !== 'object') return stored;
-  if (stored instanceof Date) return checkedDate(stored, context);
-  if ('result' in stored && stored.result instanceof Date)
+  if (isDate(stored)) return checkedDate(stored, context);
+  if ('result' in stored && isDate(stored.result))
     return { ...stored, result: checkedDate(stored.result, context) };
   if (isRich(stored)) return context.richText.capture(stored);
   if ('error' in stored) return modelError(stored, context);
@@ -432,12 +430,12 @@ export function captureModelValue(
 
 export function captureCellValue(stored: StoredCellValue): StoredCellValue {
   if (!stored || typeof stored !== 'object') return stored;
-  if (stored instanceof Date) return checkedDate(stored);
+  if (isDate(stored)) return checkedDate(stored);
   if ('error' in stored) return captureError(stored);
   if ('result' in stored) {
     if (isError(stored.result))
       return Object.freeze({ ...stored, result: captureError(stored.result) });
-    if (stored.result instanceof Date)
+    if (isDate(stored.result))
       return Object.freeze({ ...stored, result: checkedDate(stored.result) });
   }
   if (!isRich(stored)) return stored;
@@ -450,7 +448,7 @@ export function valueType(value: StoredCellValue): ValueType {
   if (typeof value === 'string') return ValueType.String;
   if (typeof value === 'number') return ValueType.Number;
   if (typeof value === 'boolean') return ValueType.Boolean;
-  if (value instanceof Date) return ValueType.Date;
+  if (isDate(value)) return ValueType.Date;
   if ('sharedString' in value) return ValueType.SharedString;
   if ('error' in value) return ValueType.Error;
   if ('richText' in value) return ValueType.RichText;
@@ -460,7 +458,7 @@ export function valueType(value: StoredCellValue): ValueType {
 
 export function displayText(value: StoredCellValue): string {
   if (value === null) return '';
-  if (typeof value !== 'object' || value instanceof Date) return String(value);
+  if (typeof value !== 'object' || isDate(value)) return String(value);
   if ('sharedString' in value) return String(value.sharedString);
   if ('error' in value) return value.error;
   if ('richText' in value) return value.richText.map((run) => run.text).join('');

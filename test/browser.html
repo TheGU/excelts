@@ -1356,15 +1356,42 @@
       throw new Error('Unmerged blank positions');
     const mergeDates = new ExcelTS.Workbook();
     const dateTab = mergeDates.addWorksheet();
-    dateTab.getCell('B2').value = {
-      formula: 'DATE(2024,2,3)',
-      result: new Date('2024-02-03T00:00:00Z'),
+    const dateFrame = document.createElement('iframe');
+    document.body.append(dateFrame);
+    const foreignStamp = new dateFrame.contentWindow.Date('2024-02-03T00:00:00Z');
+    dateFrame.remove();
+    if (foreignStamp instanceof Date) throw new Error('Missing separate date context');
+    dateTab.getCell('A1').value = foreignStamp;
+    dateTab.getCell('B2').value = { formula: 'A1', result: foreignStamp };
+    dateTab.getCell('C1').dataValidation = {
+      type: 'date',
+      operator: 'equal',
+      formulae: [foreignStamp],
     };
+    dateTab.addTable({
+      name: 'RealmDates',
+      ref: 'F1',
+      columns: [{ name: 'When' }],
+      rows: [[foreignStamp]],
+    });
+    const realmBook = new ExcelTS.Workbook();
+    realmBook.model = mergeDates.model;
+    const realmSheet = realmBook.getWorksheet();
+    if (
+      realmSheet.getCell('B2').result !== realmSheet.getCell('A1').value ||
+      realmSheet.getCell('C1').dataValidation.formulae[0] !== realmSheet.getCell('A1').value ||
+      realmSheet.getCell('F2').value.toISOString() !== foreignStamp.toISOString()
+    )
+      throw new Error('Dates from another window');
     dateTab.mergeCells('B2:D4');
     const mergedDateCopy = await new ExcelTS.Workbook().xlsx.load(
       await mergeDates.xlsx.writeBuffer(),
     );
-    if (mergedDateCopy.getWorksheet().getCell('D4').numFmt !== 'mm-dd-yy')
+    if (
+      mergedDateCopy.getWorksheet().getCell('D4').numFmt !== 'mm-dd-yy' ||
+      mergedDateCopy.getWorksheet().getCell('B2').result.toISOString() !==
+        foreignStamp.toISOString()
+    )
       throw new Error('Merged formula date');
     const implicitBook = new ExcelTS.Workbook();
     const implicitSheet = implicitBook.addWorksheet();

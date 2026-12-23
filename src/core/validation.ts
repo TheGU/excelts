@@ -1,3 +1,4 @@
+import { isDate } from './date.js';
 import { Range } from './range.js';
 import { subtract } from './regions.js';
 import { checkText } from './value.js';
@@ -72,7 +73,7 @@ function copyFormula(value: ValidationFormula, copies?: ValidationCopies): Valid
   }
   if (typeof value === 'boolean') return value;
   if (typeof value === 'number' && Number.isFinite(value)) return value;
-  if (value instanceof Date) {
+  if (isDate(value)) {
     const existing = copies?.dates.get(value);
     if (existing) return existing;
     const date = new Date(value);
@@ -127,8 +128,7 @@ function prepareRule(
     const single = type === 'list' || type === 'custom';
     const needsPair = !single && (!operator || operator === 'between' || operator === 'notBetween');
     const values = copyFormulae(formulae, needsPair ? 2 : 1, copies);
-    if (type !== 'date' && values.some((value) => value instanceof Date))
-      throw new TypeError('Invalid validation formula');
+    if (type !== 'date' && values.some(isDate)) throw new TypeError('Invalid validation formula');
     if (single) result = { type, formulae: values };
     else {
       // A list or custom rule may have captured the same array already.

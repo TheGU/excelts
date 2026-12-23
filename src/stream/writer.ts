@@ -1,4 +1,5 @@
 /// <reference lib="esnext.disposable" preserve="true" />
+import { dateTime } from '../core/date.js';
 import { WorksheetWriter, type CommittedGroup, type SheetProgress } from './worksheet-stream.js';
 import { adapt } from '../promise.js';
 import { createOutput, createSpool } from '#file';
@@ -303,7 +304,7 @@ export class WorkbookWriter extends Workbook {
       if (name !== undefined && (typeof name !== 'string' || !name.isWellFormed()))
         throw new TypeError('Invalid metadata author');
     for (const date of [created, modified, lastPrinted])
-      if (date !== undefined && (!(date instanceof Date) || !Number.isFinite(date.getTime())))
+      if (date !== undefined && !Number.isFinite(dateTime(date)))
         throw new RangeError('Invalid metadata date');
     Object.assign(this, streamLabels);
     this.creator = creator || 'ExcelJS';

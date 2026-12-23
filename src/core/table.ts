@@ -1,3 +1,4 @@
+import { dateTime, isDate } from './date.js';
 import {
   copyFilterValues,
   copyCustomFilters,
@@ -352,8 +353,9 @@ interface Layout {
 function sameData(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
   if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
-  if (a instanceof Date || b instanceof Date)
-    return a instanceof Date && b instanceof Date && a.getTime() === b.getTime();
+  const leftTime = dateTime(a),
+    rightTime = dateTime(b);
+  if (leftTime !== undefined || rightTime !== undefined) return leftTime === rightTime;
   if (Array.isArray(a) || Array.isArray(b)) {
     if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
     // Array.every would miss a newly filled slot in the old layout.
@@ -734,7 +736,7 @@ export class Table {
       if (checked.filters) column.filters = copyFilterValues(checked.filters);
       if (checked.customFilters) column.customFilters = copyCustomFilters(checked.customFilters);
       const cached = checked.totalsRowResult;
-      if (cached instanceof Date) column.totalsRowResult = new Date(cached);
+      if (isDate(cached)) column.totalsRowResult = new Date(cached);
       else if (cached !== null && typeof cached === 'object')
         column.totalsRowResult = { ...cached };
     });

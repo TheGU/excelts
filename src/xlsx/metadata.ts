@@ -1,3 +1,4 @@
+import { dateTime } from '../core/date.js';
 import type { XmlNode } from './reader/node.js';
 import { declaration, escapeText, decodeText } from './xml.js';
 
@@ -77,7 +78,8 @@ function field(tag: string, value: string | undefined): string {
 export function copyRevision(value: DocumentProperties['revision']) {
   if (value === undefined || (typeof value === 'string' && value.isWellFormed())) return value;
   if (typeof value === 'number' && Number.isFinite(value)) return value;
-  if (value instanceof Date && Number.isFinite(value.getTime())) return new Date(value);
+  const time = dateTime(value);
+  if (time !== undefined && Number.isFinite(time)) return new Date(time);
   throw new TypeError('Invalid revision');
 }
 function readRevision(value: string | undefined) {
@@ -101,10 +103,9 @@ export function coreXml(
   for (const [key, tag, uri] of dates) {
     const date = props[key];
     if (date === undefined) continue;
-    if (!(date instanceof Date) || !Number.isFinite(date.getTime()))
-      throw new RangeError('Invalid metadata date');
+    if (!Number.isFinite(dateTime(date))) throw new RangeError('Invalid metadata date');
     const attr = uri === dcterms ? ' xsi:type="dcterms:W3CDTF"' : '';
-    entries.push(`<${tag}${attr}>${date.toISOString()}</${tag}>`);
+    entries.push(`<${tag}${attr}>${Date.prototype.toISOString.call(date)}</${tag}>`);
   }
   return `${declaration}<cp:coreProperties xmlns:cp="${core}" xmlns:dc="${dc}" xmlns:dcterms="${dcterms}" xmlns:xsi="${xsi}">${entries.join('')}</cp:coreProperties>`;
 }

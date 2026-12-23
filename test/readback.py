@@ -924,7 +924,8 @@ with TemporaryDirectory() as directory:
             errorLinks.addRow([modelError,modelError,{formula:'NA()',result:modelError},
               {formula:'1/0',result:modelError},structuredClone(modelError)]);
             const dateLinks=modelBook.addWorksheet('DateLinks');
-            const modelDate=new Date(Date.UTC(2020,0,2));
+            const {runInNewContext}=await import('node:vm');
+            const modelDate=runInNewContext('new Date(Date.UTC(2020,0,2))');
             const modelWindow={x:10,y:-20,width:12000,height:24000,activeTab:0,firstSheet:0};
             modelBook.views=[modelWindow,modelWindow,{...modelWindow}];
             modelBook.created=modelBook.modified=modelBook.lastPrinted=modelDate;

@@ -313,7 +313,7 @@ track(
 );
 track(
   'Date Value',
-  'compare-value-examples.mjs compare-clock-serials.mjs compare-model-dates.mjs compare-model-document.mjs dates consumers/values.mts',
+  'compare-value-examples.mjs compare-clock-serials.mjs compare-model-dates.mjs realm-dates compare-realm-dates.mjs compare-model-document.mjs dates consumers/values.mts',
   'Calendar boundaries, 1904 validation offsets and date formatting.',
 );
 track(

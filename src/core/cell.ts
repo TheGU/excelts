@@ -1,3 +1,4 @@
+import { isDate } from './date.js';
 import {
   StyleEditor,
   type StyleValidation,
@@ -380,7 +381,7 @@ export class Cell {
   toCsvString(): string {
     if (this.type === ValueType.Merge) return '';
     const value = this.#value;
-    if (value instanceof Date) return value.toISOString();
+    if (isDate(value)) return Date.prototype.toISOString.call(value);
     if (typeof value === 'boolean') return value ? '1' : '0';
     if (this.isHyperlink) return this.hyperlink!;
     if (typeof value === 'string' || this.type === ValueType.RichText)

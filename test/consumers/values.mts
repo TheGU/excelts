@@ -28,7 +28,11 @@ numberCell.value = 5;
 const stringCell: Excel.Cell = worksheet.getCell('A3');
 stringCell.value = 'Hello, World!';
 const dateCell: Excel.Cell = worksheet.getCell('A4');
-const sharedDate = new Date(2017, 2, 15);
+// A caller may supply the Date constructor of another window.
+function reportDate(Clock: DateConstructor): Date {
+  return new Clock(2017, 2, 15);
+}
+const sharedDate = reportDate(Date);
 dateCell.value = sharedDate;
 const datedFormula = worksheet.getCell('C4');
 datedFormula.value = { formula: 'A4', result: sharedDate };

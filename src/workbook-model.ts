@@ -1,3 +1,4 @@
+import { dateTime } from './core/date.js';
 import { mapOnce } from './core/model-copy.js';
 import { modelTheme } from './xlsx/theme.js';
 import type { Workbook, WorkbookProperties } from './workbook.js';
@@ -61,15 +62,8 @@ const labels = [
   'manager',
 ] as const;
 function documentDate(input: Date) {
-  // structuredClone can return a Date with a different realm's prototype.
-  // Check the native date slot without trusting public methods or coercion.
-  let time: number;
-  try {
-    time = Date.prototype.getTime.call(input);
-  } catch {
-    throw new TypeError('Invalid workbook date');
-  }
-  if (!Number.isFinite(time)) throw new TypeError('Invalid workbook date');
+  const time = dateTime(input);
+  if (time === undefined || !Number.isFinite(time)) throw new TypeError('Invalid workbook date');
   return new Date(time);
 }
 

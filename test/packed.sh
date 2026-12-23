@@ -1388,7 +1388,19 @@ const mergeBook=new Workbook();
 const mergeSheet=mergeBook.addWorksheet();
 const mergeDates=new mergeBook.constructor();
 const dateTab=mergeDates.addWorksheet();
-dateTab.getCell('B2').value=mergeDates.created;
+const hostStamp=new Date('2024-02-03T04:05:06Z');
+mergeDates.created=hostStamp;
+dateTab.getCell('B2').value=hostStamp;
+dateTab.getCell('E2').value={formula:'B2',result:hostStamp};
+dateTab.getCell('F2').dataValidation={type:'date',operator:'equal',formulae:[hostStamp]};
+const dateModelCopy=new mergeBook.constructor();
+dateModelCopy.model=mergeDates.model;
+const clonedTab=dateModelCopy.getWorksheet();
+for(const item of [clonedTab.getCell('B2').value,clonedTab.getCell('E2').result,clonedTab.getCell('F2').dataValidation.formulae[0]]){
+  assert.equal(item,dateModelCopy.created);
+  assert.notEqual(item,hostStamp);
+  assert.equal(item.toISOString(),hostStamp.toISOString());
+}
 dateTab.mergeCells('B2:D4');
 dateTab.getCell('C3');
 const mergedDateCopy=await new mergeBook.constructor().xlsx.load(await mergeDates.xlsx.writeBuffer());
@@ -1967,7 +1979,19 @@ const mergeBook=new browser.ExcelTS.Workbook();
 const mergeSheet=mergeBook.addWorksheet();
 const mergeDates=new mergeBook.constructor();
 const dateTab=mergeDates.addWorksheet();
-dateTab.getCell('B2').value=mergeDates.created;
+const hostStamp=new Date('2024-02-03T04:05:06Z');
+mergeDates.created=hostStamp;
+dateTab.getCell('B2').value=hostStamp;
+dateTab.getCell('E2').value={formula:'B2',result:hostStamp};
+dateTab.getCell('F2').dataValidation={type:'date',operator:'equal',formulae:[hostStamp]};
+const dateModelCopy=new mergeBook.constructor();
+dateModelCopy.model=mergeDates.model;
+const clonedTab=dateModelCopy.getWorksheet();
+for(const item of [clonedTab.getCell('B2').value,clonedTab.getCell('E2').result,clonedTab.getCell('F2').dataValidation.formulae[0]]){
+  assert.equal(item,dateModelCopy.created);
+  assert.notEqual(item,hostStamp);
+  assert.equal(item.toISOString(),hostStamp.toISOString());
+}
 dateTab.mergeCells('B2:D4');
 dateTab.getCell('C3');
 const mergedDateCopy=await new mergeBook.constructor().xlsx.load(await mergeDates.xlsx.writeBuffer());
