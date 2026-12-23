@@ -1926,7 +1926,9 @@ await styledDirect.read();
 assert.deepEqual(styledValues,[[42,pathFill]]);
 const lateReader=new ExcelTS.stream.xlsx.WorkbookReader('late.xlsx',{entries:'emit'});
 const lateNames=[];
+assert.equal(lateReader.model,undefined);
 lateReader.on('entry',({type})=>{
+  if(type==='workbook')assert.equal(lateReader.model,undefined);
   if(type==='styles')assert.equal(lateReader.workbookRels,undefined);
 });
 for await(const sheet of lateReader){
@@ -1935,6 +1937,9 @@ for await(const sheet of lateReader){
   await sheet.read();
 }
 assert.deepEqual(lateNames,['Report','Choices']);
+// Worksheet delivery is deferred independently of the tab order in workbook.xml.
+assert.deepEqual(lateReader.model.sheets.map(s=>s.name),['Choices','Report']);
+assert.ok(lateReader.model.sheets.every(s=>s.rId && !('rows' in s)));
 assert.deepEqual(ExcelTS.stream.xlsx.WorkbookReader.Options.entries,['emit','ignore']);
 const relSource=new Workbook();
 relSource.addWorksheet('Links').getCell('A1').value={text:'Report',hyperlink:'https://example.org/report'};

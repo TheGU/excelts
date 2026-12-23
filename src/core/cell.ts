@@ -10,6 +10,7 @@ import { copyNote, type NoteAssignment, type NoteInput, type CellNote } from './
 import { inheritedStyle, type Axis } from './axis.js';
 import { translateFormula } from './translate.js';
 import type { DataValidation, DataValidationInput } from './validation.js';
+import type { WorkbookBase } from '../workbook.js';
 import type { Worksheet } from './worksheet.js';
 import {
   withStyleField,
@@ -42,7 +43,7 @@ import {
 } from './value.js';
 export type { CellValue } from './value.js';
 
-export class Cell {
+export class Cell<Owner extends WorkbookBase = WorkbookBase> {
   static readonly Types = ValueType;
   declare readonly ['constructor']: typeof Cell;
 
@@ -310,12 +311,12 @@ export class Cell {
     this.#setStyle('alignment', alignment);
   }
 
-  readonly #sheet: Worksheet;
-  get worksheet(): Worksheet {
+  readonly #sheet: Worksheet<Owner>;
+  get worksheet(): Worksheet<Owner> {
     return this.#sheet;
   }
   constructor(
-    worksheet: Worksheet,
+    worksheet: Worksheet<Owner>,
     readonly row: number,
     readonly col: number,
   ) {

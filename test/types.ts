@@ -1374,6 +1374,20 @@ const streamReader: stream.xlsx.WorkbookReader = new ExcelTS.stream.xlsx.Workboo
   'report.xlsx',
   streamReadOptions,
 );
+const readerPart: ExcelTS.WorkbookPart | undefined = streamReader.model;
+const readerTab: ExcelTS.PartSheet | undefined = readerPart?.sheets?.[0];
+const relation: string | undefined = readerTab?.rId;
+const namedPart: ExcelTS.PartName | undefined = readerPart?.definedNames?.[0];
+const readerOwner: stream.xlsx.WorkbookReader = streamReader.xlsx.workbook;
+const linkedOwner: stream.xlsx.WorkbookReader = streamReader.csv.workbook;
+const knownSheetOwner: Workbook = book.getWorksheet('Extra')!.workbook;
+const knownTab: ExcelTS.WorksheetModel = book.worksheets[0]!.workbook.model.sheets[0]!;
+void [relation, namedPart, readerOwner, linkedOwner, knownSheetOwner, knownTab];
+streamReader.model = readerPart;
+// @ts-expect-error Streaming descriptors do not contain the row collection.
+void readerTab?.rows;
+// @ts-expect-error The streamed workbook part is not a document snapshot.
+book.model = readerPart;
 for (const owner of [book, streamReader, streamWriter]) {
   owner.properties = { date1904: true };
   // @ts-expect-error Calendar flags must be boolean.
@@ -1399,6 +1413,8 @@ for await (const item of streamReader.parse()) {
 }
 streamReader.on('worksheet', (s) => s.on('row', (r) => void r.values));
 for await (const s of streamReader) {
+  const streamOwner: stream.xlsx.WorkbookReader = s.workbook;
+  void streamOwner;
   const archivedXml: AsyncIterable<Uint8Array> = s.iterator;
   void archivedXml;
   const column: import('excelts').Column = s.getColumn(2);

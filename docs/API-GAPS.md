@@ -504,7 +504,7 @@ The probes import the original ExcelJS types and use indexed access for the expe
 | `stream.xlsx.WorkbookReader.xlsx`           | TS2322    | readonly upstream |
 | `stream.xlsx.WorkbookReader.csv`            | TS2322    | readonly upstream |
 | `stream.xlsx.WorkbookReader.definedNames`   | TS2322    | readonly upstream |
-| `stream.xlsx.WorkbookReader.model`          | TS2322    | TS2322            |
+| `stream.xlsx.WorkbookReader.model`          | TS2322    | TS2741            |
 | `stream.xlsx.WorkbookReader.views`          | TS2322    | pass              |
 | `stream.xlsx.WorkbookReader.worksheets`     | TS4104    | TS2540            |
 

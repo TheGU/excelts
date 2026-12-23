@@ -314,7 +314,9 @@ export interface SheetProgress {
   rId?: string;
 }
 
-export class WorksheetWriter extends Worksheet {
+export class WorksheetWriter<
+  Owner extends WorkbookWriter = WorkbookWriter,
+> extends Worksheet<Owner> {
   #groups?: ReadonlyMap<string, CommittedGroup>;
   #progress?: Readonly<SheetProgress>;
   // The opening header is fixed before any rows are written, even on an empty sheet.
@@ -379,12 +381,7 @@ export class WorksheetWriter extends Worksheet {
   }
 
   readonly #stream: WorksheetStream;
-  constructor(
-    owner: WorkbookWriter,
-    id: number,
-    name: string,
-    properties?: Partial<WorksheetProperties>,
-  ) {
+  constructor(owner: Owner, id: number, name: string, properties?: Partial<WorksheetProperties>) {
     super(owner, id, name);
     const { live, captured } = prepareSheetProperties(properties);
     this.properties = live;

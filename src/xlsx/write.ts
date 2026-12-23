@@ -7,7 +7,7 @@ import { noteParts, type NoteCell } from './notes.js';
 import { tableXml } from './table.js';
 import { namesXml } from './names.js';
 import { strToU8, zipSync } from 'fflate';
-import type { Workbook } from '../workbook.js';
+import type { WorkbookBase } from '../workbook.js';
 import { coreXml, appXml, documentAuthors } from './metadata.js';
 import { bookViewsXml, calcXml } from './workbook-views.js';
 import { SharedStrings } from './shared-strings.js';
@@ -56,7 +56,7 @@ type Emit = (group: PartGroup, name: string, content: string | Uint8Array) => vo
 
 function workbookParts(
   emit: Emit,
-  book: Workbook,
+  book: WorkbookBase,
   extras: ReadonlySet<string>,
   shared: boolean,
   hasTheme: boolean,
@@ -142,7 +142,7 @@ export function startPackage(theme: string) {
 }
 
 export function packageParts(
-  book: Workbook,
+  book: WorkbookBase,
   media: readonly ImagePart[],
   styles: Styles,
   strings: SharedStrings | undefined,
@@ -175,7 +175,7 @@ export function packageParts(
 // archive and append adapters share all relationship IDs and XML codecs.
 export function renderPackage(
   emit: Emit,
-  book: Workbook,
+  book: WorkbookBase,
   media: readonly ImagePart[],
   styles: Styles,
   strings: SharedStrings | undefined,
@@ -285,12 +285,12 @@ export function renderPackage(
 
 // ExcelJS carries imported themes forward and always writes a theme relationship.
 // Supply the default at export time so an edit there keeps the package complete.
-export function documentTheme(book: Workbook) {
+export function documentTheme(book: WorkbookBase) {
   return book.themeForExport ?? officeTheme;
 }
 
 export function writeXlsx(
-  book: Workbook,
+  book: WorkbookBase,
   media: readonly ImagePart[],
   { useStyles, maxImplicitStyleCells, useSharedStrings, level }: ReturnType<typeof writeSettings>,
 ): Uint8Array {

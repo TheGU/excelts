@@ -16,7 +16,10 @@ with TemporaryDirectory() as directory:
         sheet.write_string("B1", "Repeated 李")
         sheet.write_rich_string("C1", book.add_format({"bold": True}), "Name", " 梅")
         sheet.write_url("A4", "https://example.org/report", string="Visit")
-        book.add_worksheet("Other").write_string("A1", "Repeated 李")
+        other = book.add_worksheet("Other")
+        other.write_string("A1", "Repeated 李")
+        other.hide()
+        book.define_name("ReportLabel", "=Rows!$A$1")
 
     with ZipFile(path) as archive:
         Path(str(path) + ".xml").write_bytes(archive.read("xl/worksheets/sheet1.xml"))
@@ -50,6 +53,10 @@ with TemporaryDirectory() as directory:
         const lateRows=[];
         for await(const sheet of late)
           for await(const row of sheet)lateRows.push([sheet.name,row.getCell(1).value]);
+        assert.deepEqual(late.model.sheets.map(({name,id,rId,state})=>[name,id,rId,state]),[
+          ['Rows',1,'rId1',undefined],['Other',2,'rId2','hidden']
+        ]);
+        assert.deepEqual(late.model.definedNames,[{name:'ReportLabel',ranges:['Rows!$A$1']}]);
         assert.deepEqual(timeline,[
           ['workbook',undefined,false],['shared-strings',undefined,false],['styles',undefined,false],
           ['worksheet','2',true],['hyperlinks','1',true],['worksheet','1',true]

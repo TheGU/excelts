@@ -259,6 +259,14 @@ The reader inherits the Node capture-rejection setting in effect when constructe
 
 With `worksheets: 'ignore'` and deferred sheets, ExcelJS 4.4.0 on Node 24.22.3 produced an unhandled `ENOENT` for a temporary file after the reader completed. Its reader opens a temporary stream for a sheet that the caller cannot consume, then initiates file cleanup. The [ordering comparison](../test/compare-reader-order.mjs) tests ignored sheets with all dependencies ready on both libraries. The 20 ignored, deferred cases run only in ExcelTS. ExcelTS keeps no per-sheet temporary files.
 
+### Reader workbook metadata
+
+`reader.model` starts undefined. It remains undefined during the workbook entry callback. The metadata becomes available immediately afterwards in ZIP order and stays available through completion, including when worksheets are ignored. A worksheet can arrive before that entry. Use the model after a successful read when you need the complete tab list. A new parse clears the previous metadata before reading the input.
+
+The model has the shape returned by `xlsx.parseWorkbook`. Its sheets describe tab order, IDs, names, optional state and relationship IDs. A missing state means visible. Views and defined names can be absent. The properties record can omit date1904. Calculation properties are an empty record. These are raw workbook records. Read cells from the async worksheet iterator. See the [32 comparisons](../test/compare-reader-model.mjs), [lifecycle tests](../test/reader-model.test.mjs) and [XlsxWriter fixture](../test/reader-input.py).
+
+ExcelJS 4.4.0 declares WorkbookReader as a Workbook subclass even though its runtime provides only metadata in this field. ExcelTS represents that value as `WorkbookPart | undefined`. Code that expects a document model must load the file into a document Workbook. In ExcelTS, retrieving or assigning metadata copies it. Changes to that copy cannot rename a pending worksheet or redirect the decoder. Cache a snapshot locally when reading several fields. Assignment does not reconfigure parsing. The [strict type difference](API-GAPS.md#object-property-assignments) remains visible for callers mixing the two declaration sets.
+
 ### Intermittent ExcelJS reader failure
 
 On Node 22.13.0 one [ordering comparison](../test/compare-reader-order.mjs) stopped after the first worksheet with no styles entry or second sheet visible. The input placed workbook relationships late and cached shared strings. A separate 200-run reference-only test lost the styles entry and second sheet once at iteration 137 with early relationships and shared strings ignored. The exact trigger is unknown. Keep the complete event assertions enabled. To repeat the reference-only test from the repository root, set `prefix` to the isolated ExcelJS installation and run the following on Node 22.

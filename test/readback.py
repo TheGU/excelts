@@ -368,6 +368,9 @@ with TemporaryDirectory() as directory:
             await writeFile(process.argv[1]+'.styles.xml',styleParts[0]);
             const cachedReader=new stream.xlsx.WorkbookReader(process.argv[1]+'.stream.xlsx',{styles:'cache',worksheets:'ignore'});
             await cachedReader.read();
+            const descriptors=cachedReader.model.sheets;
+            if(descriptors.length!==2 || descriptors[0].name!=='Large' || descriptors[1].name!=='Labels' ||
+              descriptors[1].rId!==labels.rId)throw new Error('Streaming workbook metadata');
             const extra=cachedReader.styles.addDxfStyle({font:{underline:true},numFmt:'0.0000000'});
             if(extra!==2)throw new Error('Unexpected cached differential ID');
             await writeFile(process.argv[1]+'.appended.xml',cachedReader.styles.xml);

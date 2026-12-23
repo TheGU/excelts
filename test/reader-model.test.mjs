@@ -1,0 +1,123 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Readable } from 'node:stream';
+import { Workbook, stream } from 'excelts';
+import { unzipSync, zipSync, strToU8, strFromU8 } from 'fflate';
+import { metadataFirst } from './reader-fixture.mjs';
+
+async function sample() {
+  const book = new Workbook();
+  book.properties.date1904 = true;
+  book.views = [{ activeTab: 1 }];
+  const hidden = book.addWorksheet('Hidden', { state: 'hidden' });
+  hidden.getCell('A1').value = 'data';
+  book.addWorksheet('Other').getCell('B2').name = 'VisibleCell';
+  return metadataFirst(await book.xlsx.writeBuffer());
+}
+const input = (data) => Readable.from([data]);
+const readerFor = (data, options) => new stream.xlsx.WorkbookReader(input(data), options);
+
+test('reader publishes detached metadata after the workbook entry without retaining worksheets', async () => {
+  const bytes = await sample();
+  const reader = readerFor(bytes, {
+    entries: 'emit',
+    limits: { maxWorksheets: 2, maxDefinedRanges: 1 },
+  });
+  const expected = await new Workbook().xlsx.parseWorkbook(
+    input(unzipSync(bytes)['xl/workbook.xml']),
+  );
+  assert.equal(reader.model, undefined);
+  let entries = 0;
+  reader.on('entry', (e) => {
+    if (e.type === 'workbook') {
+      entries++;
+      assert.equal(reader.model, undefined);
+    }
+  });
+  const tabs = [];
+  for await (const sheet of reader) {
+    tabs.push(sheet.name);
+    const view = reader.model;
+    assert.deepEqual(view, expected);
+    view.sheets[1].name = 'Wrong';
+    view.views[0].activeTab = 42;
+    view.definedNames[0].ranges.length = 0;
+    view.properties.date1904 = false;
+    for await (const row of sheet)
+      if (sheet.name === 'Hidden') assert.equal(row.getCell(1).value, 'data');
+  }
+  assert.equal(entries, 1);
+  assert.deepEqual(tabs, ['Hidden', 'Other']);
+  assert.deepEqual(reader.model, expected);
+  assert.equal(reader.properties.date1904, true);
+  assert.deepEqual(reader.worksheets, []);
+  assert.equal('worksheets' in reader.model, false);
+});
+
+test('a fresh parse resets prior metadata, including ignored sheets and invalid workbooks', async () => {
+  const reader = readerFor(await sample(), { worksheets: 'ignore' });
+  await reader.read();
+  assert.equal(reader.model.sheets.length, 2);
+  const book = new Workbook();
+  book.addWorksheet('Next').addRow([1]);
+  await reader.read(input(await book.xlsx.writeBuffer()));
+  assert.deepEqual(
+    reader.model.sheets.map((s) => s.name),
+    ['Next'],
+  );
+  assert.equal(reader.model.views, undefined);
+  assert.equal(reader.model.definedNames, undefined);
+  await assert.rejects(reader.read(input(new Uint8Array([0]))));
+  assert.equal(reader.model, undefined);
+});
+
+test('metadata validation uses the archive budget before emitting the first entry', async () => {
+  const files = unzipSync(await sample());
+  const path = 'xl/workbook.xml';
+  files[path] = strToU8(strFromU8(files[path]).replace('Other!$B$2', 'Other!$B$2,Other!$C$3'));
+  const reader = readerFor(zipSync(files), { entries: 'emit', limits: { maxDefinedRanges: 1 } });
+  const events = [];
+  reader.on('entry', (e) => events.push(e));
+  await assert.rejects(reader.read(), { code: 'LIMIT', limit: 'maxDefinedRanges' });
+  assert.equal(reader.model, undefined);
+  assert.deepEqual(events, []);
+});
+
+test('metadata follows the workbook entry even when a worksheet is delivered first', async () => {
+  const parts = unzipSync(await sample());
+  const path = 'xl/workbook.xml';
+  const workbook = parts[path];
+  delete parts[path];
+  const reader = readerFor(zipSync({ ...parts, [path]: workbook }), { entries: 'emit' });
+  const events = [];
+  reader.on('entry', ({ type }) => {
+    if (type === 'workbook' || type === 'worksheet')
+      events.push([type, reader.model?.sheets.length]);
+  });
+  for await (const sheet of reader) await sheet.read();
+  assert.deepEqual(events, [
+    ['worksheet', undefined],
+    ['worksheet', undefined],
+    ['workbook', undefined],
+  ]);
+  assert.equal(reader.model.sheets.length, 2);
+});
+
+test('assigning metadata copies both ways and cannot redirect a later worksheet', async () => {
+  const reader = readerFor(await sample());
+  const seen = [];
+  for await (const sheet of reader) {
+    seen.push(sheet.name);
+    if (sheet.name === 'Hidden') {
+      const model = reader.model;
+      model.sheets[1].name = 'Detached';
+      reader.model = model;
+      model.sheets.length = 0;
+      assert.equal(reader.model.sheets[1].name, 'Detached');
+    }
+    await sheet.read();
+  }
+  assert.deepEqual(seen, ['Hidden', 'Other']);
+  reader.model = undefined;
+  assert.equal(reader.model, undefined);
+});

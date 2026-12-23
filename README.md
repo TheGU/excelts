@@ -169,6 +169,8 @@ for await (const sheet of reader) {
 }
 ```
 
+After the workbook entry, `reader.model?.sheets` gives tab names, IDs, visibility and relationship IDs in workbook order. Read the model after iteration if the file places its workbook entry late. Each read returns a detached [metadata snapshot](https://github.com/TheGU/excelts/blob/main/docs/STREAMING.md#reader-workbook-metadata). Consume rows during worksheet iteration. The reader keeps no worksheet bodies in this snapshot.
+
 During iteration, `reader.stream` identifies the input and `reader.workbookRels` lists validated workbook relationships. The sheet's `iterator` is the same byte source consumed by the row parser. Read it directly only if you are handling the XML yourself.
 
 For uncompressed worksheet XML, construct `new stream.xlsx.WorksheetReader({ workbook, id: 1, entry: source, options: { worksheets: 'emit' } })`. Use an async stream of text, UTF-8 bytes or both, or a legacy readable Node stream. The runtime alias `iterator` also works in place of `entry`. The reader exposes the original source as `sheet.iterator`. ExcelJS 4.4.0 declares this constructor but omits it from its root export.

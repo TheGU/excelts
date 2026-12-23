@@ -31,7 +31,7 @@ import { pageSetup, type PageSetup, type RowBreak } from './page-setup.js';
 import type { HeaderFooter } from './header-footer.js';
 import { filterRange, restoreFilterCriteria, type AutoFilter } from './filter.js';
 import { prepareSheetProperties, sheetProperties, type WorksheetProperties } from './properties.js';
-import type { Workbook } from '../workbook.js';
+import type { WorkbookBase } from '../workbook.js';
 import { normalizeViews, type WorksheetView } from './views.js';
 import {
   assignCellValue,
@@ -100,7 +100,7 @@ function shiftedRange(range: Range, axis: 'row' | 'column', delta: number) {
   return axis === 'row' ? range.offset(delta, 0) : range.offset(0, delta);
 }
 
-export class Worksheet {
+export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
   #committedThrough = 0;
   #activeFills = 0;
   #prepareRowView: (() => void) | undefined;
@@ -410,10 +410,10 @@ export class Worksheet {
 
   #name: string;
   #state: WorksheetState = 'visible';
-  readonly #book: Workbook;
+  readonly #book: Owner;
 
   constructor(
-    workbook: Workbook,
+    workbook: Owner,
     readonly id: number,
     name: string,
     properties?: Partial<WorksheetProperties>,
@@ -455,7 +455,7 @@ export class Worksheet {
     this.#prepareRowView = undefined;
     applyWorksheetModel(this, model, checkImage, targets.set(this.id, this));
   }
-  get workbook(): Workbook {
+  get workbook(): Owner {
     return this.#book;
   }
   get name(): string {
@@ -1630,10 +1630,10 @@ export class Worksheet {
     return row;
   }
 
-  getCell(addressOrRow: string, column?: number | string): Cell;
+  getCell(addressOrRow: string, column?: number | string): Cell<Owner>;
   /** A numeric row without a column always throws before a cell is allocated. */
   getCell(row: number, column?: undefined): never;
-  getCell(addressOrRow: number | string, column?: number | string): Cell;
+  getCell(addressOrRow: number | string, column?: number | string): Cell<Owner>;
   getCell(address: string | number, column?: number | string): Cell {
     const { row, col } = this.#coordinates(address, column);
     return this.getRow(row).getCell(col);

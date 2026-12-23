@@ -407,7 +407,7 @@ export class WorkbookWriter extends Workbook {
   override addWorksheet(
     name?: string,
     options: WriterSheetOptions | Color | string = {},
-  ): WorksheetWriter {
+  ): WorksheetWriter<this> {
     this.#cancel.signal.throwIfAborted();
     if (this.#started) throw new Error('Workbook already finalized');
     let shared = this.#useSharedStrings;
@@ -421,7 +421,7 @@ export class WorkbookWriter extends Workbook {
       if ('tabColor' in options && options.tabColor !== undefined)
         options = { ...options, properties: { tabColor: options.tabColor, ...options.properties } };
     }
-    const sheet = this.addSheet(WorksheetWriter, name, options);
+    const sheet = this.addSheet(WorksheetWriter<this>, name, options);
     sheet.useSharedStrings = shared;
     const rows = new SheetRows(sheet, this.#strings, this.#styles, () => {
       this.#commentRefs.push(commentReference(sheet.id));
@@ -478,7 +478,8 @@ export class WorkbookWriter extends Workbook {
     try {
       for (const sheet of this.worksheets) {
         const rows = this.#sheets.get(sheet.id);
-        if (!rows || rows.sheet !== sheet) throw new Error('Unexpected streaming worksheet');
+        if (!rows || !Object.is(rows.sheet, sheet))
+          throw new Error('Unexpected streaming worksheet');
         rows.sheet.stream.finishRows();
       }
       for (const sheet of this.worksheets) sheet.commit();

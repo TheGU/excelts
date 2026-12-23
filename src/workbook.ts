@@ -35,7 +35,7 @@ import {
   type DocumentOutput,
 } from './platform/streams.js';
 import { createPartWriters, type PartWriters } from './xlsx/part-writers.js';
-import { partReaders, type PartReaders } from './xlsx/reader/parts.js';
+import { partReaders, type PartReaders, type WorkbookPart } from './xlsx/reader/parts.js';
 import { promised } from './promise.js';
 import { saveFile, fileSource, outputBytes } from '#file';
 import { Worksheet, type WorksheetState } from './core/worksheet.js';
@@ -115,7 +115,9 @@ export function xlsxAdapter<T>(
   });
 }
 
-export class Workbook {
+// A streaming reader has workbook metadata without the document worksheet bodies.
+export abstract class WorkbookBase {
+  abstract get model(): WorkbookModel | WorkbookPart | undefined;
   creator: string | undefined;
   lastModifiedBy: string | undefined;
   title: string | undefined = '';
@@ -192,13 +194,13 @@ export class Workbook {
     return result;
   }
   // Identity and tab order are independent. A removed numeric ID may be reused.
-  #sheets = new Map<number, Worksheet>();
+  #sheets = new Map<number, Worksheet<this>>();
   #names = new DefinedNames(this.#sheets);
   get definedNames(): DefinedNames {
     return this.#names;
   }
 
-  get worksheets(): readonly Worksheet[] {
+  get worksheets(): readonly Worksheet<this>[] {
     return [...this.#sheets.values()].sort((a, b) => a.orderNo - b.orderNo || a.id - b.id);
   }
 
@@ -208,12 +210,12 @@ export class Workbook {
     return id;
   }
 
-  addWorksheet(name?: string, options: AddWorksheetOptions | string | Color = {}): Worksheet {
-    return this.addSheet(Worksheet, name, options);
+  addWorksheet(name?: string, options: AddWorksheetOptions | string | Color = {}): Worksheet<this> {
+    return this.addSheet(Worksheet<this>, name, options);
   }
 
   /** @internal Document and streaming sheets share registration and option handling. */
-  protected addSheet<T extends Worksheet>(
+  protected addSheet<T extends Worksheet<this>>(
     Sheet: new (
       owner: this,
       id: number,
@@ -243,7 +245,7 @@ export class Workbook {
     return sheet;
   }
 
-  #attach(sheet: Worksheet): void {
+  #attach(sheet: Worksheet<this>): void {
     if (this.#sheets.has(sheet.id)) throw new Error('Workbook changed during import');
     const normalized = sheet.name.toLowerCase();
     let last = 0;
@@ -268,11 +270,11 @@ export class Workbook {
     }
   }
 
-  eachSheet(visit: (sheet: Worksheet, id: number) => void): void {
+  eachSheet(visit: (sheet: Worksheet<this>, id: number) => void): void {
     for (const sheet of this.worksheets) visit(sheet, sheet.id);
   }
 
-  getWorksheet(idOrName?: number | string): Worksheet | undefined {
+  getWorksheet(idOrName?: number | string): Worksheet<this> | undefined {
     if (typeof idOrName === 'number') return this.#sheets.get(idOrName);
     if (typeof idOrName === 'string') {
       for (const sheet of this.#sheets.values()) if (sheet.name === idOrName) return sheet;
@@ -280,14 +282,14 @@ export class Workbook {
     }
     // Only an omitted selector chooses the first sheet. Removal uses this lookup too.
     if (idOrName !== undefined) return undefined;
-    let first: Worksheet | undefined;
+    let first: Worksheet<this> | undefined;
     for (const sheet of this.#sheets.values()) {
       if (!first || sheet.id < first.id) first = sheet;
     }
     return first;
   }
 
-  async #load(input: Uint8Array, budget: Budget): Promise<Workbook> {
+  async #load(input: Uint8Array, budget: Budget): Promise<this> {
     const { readXlsx } = await import('./xlsx/reader/load.js');
     const model = await readXlsx(input, budget, this);
     budget.checkpoint();
@@ -298,14 +300,16 @@ export class Workbook {
   clearThemes(): void {
     delete this.#details.themes;
   }
-  get model(): WorkbookModel {
+  /** @internal */
+  protected get documentModel(): WorkbookModel {
     return workbookModel(this, this.#captureImages('model'), this.#details);
   }
-  set model(input: WorkbookModelInput) {
+  /** @internal */
+  protected set documentModel(input: WorkbookModelInput) {
     this.#publish(restoreWorkbook(this, input));
   }
   #publish(
-    model: Omit<ReturnType<typeof restoreWorkbook>, 'details'> & { details?: ModelDetails },
+    model: Omit<ReturnType<typeof restoreWorkbook<this>>, 'details'> & { details?: ModelDetails },
   ): void {
     this.#details = model.details ?? {};
     const { created, modified, ...fields } = model.metadata;
@@ -320,9 +324,9 @@ export class Workbook {
     this.#names = model.definedNames;
   }
 
-  readonly csv: Csv = csvAdapter(this, (sheet) => this.#attach(sheet));
+  readonly csv: Csv<this> = csvAdapter(this, (sheet) => this.#attach(sheet));
 
-  readonly xlsx: Xlsx = xlsxAdapter<Workbook>(this, {
+  readonly xlsx: Xlsx<this> = xlsxAdapter<this>(this, {
     load: async (...[input, options]) => {
       const document = new WorkbookInput(options);
       return this.#load(document.snapshot(input), document.budget);
@@ -351,4 +355,13 @@ export class Workbook {
     },
     writeFile: async (path, options) => saveFile(path, await this.xlsx.writeBuffer(options)),
   });
+}
+
+export class Workbook extends WorkbookBase {
+  override get model(): WorkbookModel {
+    return this.documentModel;
+  }
+  override set model(input: WorkbookModelInput) {
+    this.documentModel = input;
+  }
 }

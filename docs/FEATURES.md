@@ -30,6 +30,8 @@ The [constructor inventory](RUNTIME-GAPS.md#constructor-properties) checks six n
 
 [Workbook property replacement](../test/compare-workbook-properties.mjs) covers both calendars, assigned object identity and both read paths. [Note margins](../test/compare-note-margins.mjs) cover numeric and boxed inputs. The [object assignment scan](API-GAPS.md#object-property-assignments) tracks read and write compatibility separately.
 
+[Streaming workbook metadata](../test/compare-reader-model.mjs) covers tab descriptors, window settings, calendars, names and optional records across both writers and readers. [Lifecycle checks](../test/reader-model.test.mjs) cover assignment, reuse and range limits.
+
 [Reader ordering](../test/compare-reader-order.mjs) covers entries, worksheets, rows and relationship visibility with early or late metadata. [Regressions](../test/reader-order.test.mjs) cover cancellation, reuse, invalid metadata and option validation.
 
 [Hyperlink reader checks](../test/compare-hyperlink-reader.mjs) cover both workbook APIs, the owner and options, exact relationship XML and one-time target events. [Cleanup tests](../test/hyperlink-reader.test.mjs) cover early exit, reuse and archive limits.

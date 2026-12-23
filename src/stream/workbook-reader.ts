@@ -3,7 +3,8 @@ import { adapt } from '../promise.js';
 import type { Tab } from '../xlsx/reader/catalog.js';
 import { stageInput } from '#file';
 import { streamLabels } from '../xlsx/metadata.js';
-import { Workbook } from '../workbook.js';
+import type { WorkbookPart } from '../xlsx/reader/parts.js';
+import { WorkbookBase } from '../workbook.js';
 import { RelationshipType } from '../core/enums.js';
 import { Budget } from '../xlsx/reader/budget.js';
 import { directory, partChunks, randomAccess } from '../xlsx/reader/archive.js';
@@ -13,7 +14,7 @@ import { StreamEvents, initializeEvents, installEvents } from './reader-events.j
 import { readPackage, type StringEvent } from './read-package.js';
 import { WorksheetReader, type WorkbookStreamReaderOptions } from './worksheet-reader.js';
 
-type ArchiveSheet = WorksheetReader<AsyncIterable<Uint8Array>>;
+type ArchiveSheet = WorksheetReader<AsyncIterable<Uint8Array>, WorkbookReader>;
 type Input = string | AsyncIterable<Uint8Array>;
 type Link = { type: RelationshipType; rId: string; target: string; targetMode: 'External' };
 type LinkEvents = { hyperlink: Link; finished: void; error: unknown };
@@ -112,7 +113,15 @@ function settings(options: WorkbookStreamReaderOptions) {
 }
 
 export interface WorkbookReader extends StreamEvents<Events> {}
-export class WorkbookReader extends Workbook {
+export class WorkbookReader extends WorkbookBase {
+  #metadata: WorkbookPart | undefined;
+  /** Detached metadata, available after the workbook entry in ZIP order. */
+  override get model(): WorkbookPart | undefined {
+    return structuredClone(this.#metadata);
+  }
+  override set model(value: WorkbookPart | undefined) {
+    this.#metadata = structuredClone(value);
+  }
   static readonly Options = modes;
   readonly options: ReturnType<typeof settings>;
   readonly #defaults: ReturnType<typeof settings>;
@@ -148,6 +157,7 @@ export class WorkbookReader extends Workbook {
     const config = options === this.#defaults ? this.#defaults : settings(options);
     const budget = new Budget(config);
     this.#active = true;
+    this.#metadata = undefined;
     this.sharedStrings = undefined;
     this.#workbookRels = undefined;
     this.#styles = this.#emptyStyles;
@@ -160,7 +170,7 @@ export class WorkbookReader extends Workbook {
         const archive = await directory(randomAccess(source), budget);
         try {
           const model = await readPackage(archive, budget, config.styles === 'cache');
-          this.properties = { date1904: model.date1904 };
+          this.properties = { date1904: model.metadata.properties.date1904 ?? false };
           const entry = (info: Entry) => {
             if (config.entries === 'emit') this.emit('entry', info);
           };
@@ -170,7 +180,7 @@ export class WorkbookReader extends Workbook {
             entry({ type: 'worksheet', id: tab.number });
             if (config.worksheets === 'ignore') return;
             const chunks = partChunks(archive.entries.get(tab.path)!, budget);
-            const value = new WorksheetReader<AsyncIterable<Uint8Array>>(
+            const value = new WorksheetReader<AsyncIterable<Uint8Array>, WorkbookReader>(
               { workbook: owner, id: tab.id, entry: chunks, options: config },
               {
                 budget,
@@ -194,8 +204,10 @@ export class WorkbookReader extends Workbook {
             // Preflight validates the catalog before any callbacks, but the public
             // relationship list becomes visible in ZIP order.
             if (path === model.workbookRelsPath) this.#workbookRels = model.workbookRels;
-            else if (path === model.workbook) entry({ type: 'workbook' });
-            else if (path === model.stylesPath) {
+            else if (path === model.workbook) {
+              entry({ type: 'workbook' });
+              this.#metadata = model.metadata;
+            } else if (path === model.stylesPath) {
               entry({ type: 'styles' });
               this.#styles = model.styleView ?? this.#emptyStyles;
             } else if (path === model.stringsPath) {

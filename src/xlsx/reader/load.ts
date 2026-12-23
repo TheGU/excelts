@@ -2,7 +2,7 @@ import { conditionalReader } from '../conditional-formatting.js';
 import { readDifferentials } from '../differential.js';
 import { DefinedNames } from '../../core/defined-names.js';
 import { readNames } from '../names.js';
-import type { Workbook } from '../../workbook.js';
+import type { WorkbookBase } from '../../workbook.js';
 import { readMetadata } from '../metadata.js';
 import { readBookViews, readCalc } from '../workbook-views.js';
 import { Worksheet } from '../../core/worksheet.js';
@@ -17,7 +17,7 @@ import { readSheet } from './sheet.js';
 import { documentStyles } from './styles.js';
 import { type SharedString, readString } from './values.js';
 
-function readModel(pkg: Package, budget: Budget, owner: Workbook) {
+function readModel<Owner extends WorkbookBase>(pkg: Package, budget: Budget, owner: Owner) {
   const rootRels = pkg.relationships('', [
     'officeDocument',
     'core-properties',
@@ -70,7 +70,7 @@ function readModel(pkg: Package, budget: Budget, owner: Workbook) {
     if (sst.children.length) invalid('UNSUPPORTED');
   }
   const { images, imageIds } = pkg.media();
-  const sheets = new Map<number, Worksheet>();
+  const sheets = new Map<number, Worksheet<Owner>>();
   const tableNames = new Set<string>(),
     tableIds = new Set<number>();
   const { tabs } = catalog(pkg, book, rels, budget);
@@ -109,7 +109,11 @@ function readModel(pkg: Package, budget: Budget, owner: Workbook) {
   };
 }
 
-export async function readXlsx(input: Uint8Array, budget: Budget, owner: Workbook) {
+export async function readXlsx<Owner extends WorkbookBase>(
+  input: Uint8Array,
+  budget: Budget,
+  owner: Owner,
+) {
   try {
     const parts = await openArchive(input, budget);
     return readModel(new Package(parts, budget), budget, owner);

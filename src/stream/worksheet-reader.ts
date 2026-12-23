@@ -1,7 +1,7 @@
 import { internalLink } from '../core/hyperlink.js';
 import { readableInput, type DocumentInput } from '../platform/streams.js';
 import { adapt } from '../promise.js';
-import type { Workbook } from '../workbook.js';
+import type { WorkbookBase } from '../workbook.js';
 import { Worksheet, type WorksheetState } from '../core/worksheet.js';
 import { Range } from '../core/dimensions.js';
 import { Range as Rectangle } from '../core/range.js';
@@ -26,15 +26,18 @@ export interface WorkbookStreamReaderOptions {
 }
 type WorksheetInput = DocumentInput<string | Uint8Array>;
 type ArchiveEntry = AsyncIterable<Uint8Array>;
-export interface WorksheetReaderOptions<Source extends WorksheetInput = WorksheetInput> {
-  workbook: Workbook;
+export interface WorksheetReaderOptions<
+  Source extends WorksheetInput = WorksheetInput,
+  Owner extends WorkbookBase = WorkbookBase,
+> {
+  workbook: Owner;
   id: number;
   entry: Source;
   options: WorkbookStreamReaderOptions;
 }
 // ExcelJS declares entry but its runtime constructor receives iterator.
-type IteratorOptions<Source extends WorksheetInput> = Pick<
-  WorksheetReaderOptions,
+type IteratorOptions<Source extends WorksheetInput, Owner extends WorkbookBase> = Pick<
+  WorksheetReaderOptions<Source, Owner>,
   'workbook' | 'id'
 > & {
   iterator: Source;
@@ -54,7 +57,7 @@ type Context = {
 // A standalone worksheet has no ZIP directory from which to load strings.
 // A streaming owner may already have the table. A writer's string registry
 // is not an array and cannot resolve references for a reader.
-function directStrings(owner: Workbook): readonly SharedString[] | undefined {
+function directStrings(owner: WorkbookBase): readonly SharedString[] | undefined {
   if (!('sharedStrings' in owner)) return undefined;
   const table = owner.sharedStrings;
   return Array.isArray(table) ? table : undefined;
@@ -62,8 +65,12 @@ function directStrings(owner: Workbook): readonly SharedString[] | undefined {
 
 export interface WorksheetReader<
   Source extends WorksheetInput = WorksheetInput,
+  Owner extends WorkbookBase = WorkbookBase,
 > extends StreamEvents<SheetEvents> {}
-export class WorksheetReader<Source extends WorksheetInput = WorksheetInput> extends Worksheet {
+export class WorksheetReader<
+  Source extends WorksheetInput = WorksheetInput,
+  Owner extends WorkbookBase = WorkbookBase,
+> extends Worksheet<Owner> {
   readonly #extent = new Range();
   readonly #options: WorkbookStreamReaderOptions;
   readonly #source: Source;
@@ -79,14 +86,14 @@ export class WorksheetReader<Source extends WorksheetInput = WorksheetInput> ext
   }
   #started = false;
   #expired = false;
-  constructor(options: WorksheetReaderOptions<Source>);
-  constructor(options: IteratorOptions<Source>);
+  constructor(options: WorksheetReaderOptions<Source, Owner>);
+  constructor(options: IteratorOptions<Source, Owner>);
   /** @internal */
-  constructor(options: WorksheetReaderOptions<Source & ArchiveEntry>, context: Context);
+  constructor(options: WorksheetReaderOptions<Source & ArchiveEntry, Owner>, context: Context);
   constructor(
     ...args:
-      | [input: WorksheetReaderOptions<Source> | IteratorOptions<Source>]
-      | [input: WorksheetReaderOptions<Source & ArchiveEntry>, context: Context]
+      | [input: WorksheetReaderOptions<Source, Owner> | IteratorOptions<Source, Owner>]
+      | [input: WorksheetReaderOptions<Source & ArchiveEntry, Owner>, context: Context]
   ) {
     const [input, context] = args;
     const { workbook, id, options = {} } = input;

@@ -1,7 +1,7 @@
 import { dateTime } from './core/date.js';
 import { mapOnce } from './core/model-copy.js';
 import { modelTheme } from './xlsx/theme.js';
-import type { Workbook, WorkbookProperties } from './workbook.js';
+import type { WorkbookBase, WorkbookProperties } from './workbook.js';
 import {
   DefinedNames,
   type DefinedNamesModel,
@@ -94,7 +94,7 @@ function metadata(source: DocumentProperties, dates: WeakMap<Date, Date>): Docum
 }
 
 export function workbookModel(
-  book: Workbook,
+  book: WorkbookBase,
   images: WorkbookImage[],
   details: ModelDetails,
 ): WorkbookModel {
@@ -117,7 +117,10 @@ export function workbookModel(
   };
 }
 
-export function restoreWorkbook(book: Workbook, input: WorkbookModelInput) {
+export function restoreWorkbook<Owner extends WorkbookBase>(
+  book: Owner,
+  input: WorkbookModelInput,
+) {
   const model = structuredClone(input);
   const context: RestoreContext = new ModelContext();
   const fields = metadata(model, context.dates);
@@ -132,7 +135,7 @@ export function restoreWorkbook(book: Workbook, input: WorkbookModelInput) {
   const checkImage = (id: number) => {
     if (!Number.isInteger(id) || !images[id]) throw new RangeError('Unknown workbook image');
   };
-  const sheets = new Map<number, Worksheet>();
+  const sheets = new Map<number, Worksheet<Owner>>();
   const names = new Set<string>();
   // Workbook tab descriptors and worksheet bodies can arrive in different
   // orders. Match IDs once, preserving the first index for repeated entries.

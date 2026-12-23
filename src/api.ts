@@ -52,6 +52,7 @@ export type {
   EditableRichTextValue as CellRichTextValue,
   FormulaResult,
 } from './core/value.js';
+export type { WorkbookPart, PartSheet, PartName } from './xlsx/reader/parts.js';
 export type { XlsxReconcileModel } from './xlsx/reader/reconcile-model.js';
 export type { XlsxPartSink } from './xlsx/part-writers.js';
 export type { Xlsx, WorkbookProperties, AddWorksheetOptions } from './workbook.js';

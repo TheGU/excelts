@@ -1,6 +1,6 @@
 import { promised } from '../promise.js';
 import { fileSource, saveFile, outputBytes, validateFileEncoding } from '#file';
-import type { Workbook } from '../workbook.js';
+import type { WorkbookBase } from '../workbook.js';
 import { Worksheet } from '../core/worksheet.js';
 import { sheetNameOrDefault } from '../core/sheet-name.js';
 import {
@@ -13,7 +13,10 @@ import { readCsv } from './read.js';
 import { writeCsv } from './write.js';
 import type { Csv, CsvReadOptions, CsvWriteOptions } from './types.js';
 
-export function csvAdapter(book: Workbook, attach: (sheet: Worksheet) => void): Csv {
+export function csvAdapter<Owner extends WorkbookBase>(
+  book: Owner,
+  attach: (sheet: Worksheet<Owner>) => void,
+): Csv<Owner> {
   async function read(
     open: () => AsyncIterable<string | Uint8Array>,
     options: CsvReadOptions = {},
@@ -30,7 +33,7 @@ export function csvAdapter(book: Workbook, attach: (sheet: Worksheet) => void): 
       await writeCsv(book.getWorksheet(options.sheetName || options.sheetId), options),
     );
   }
-  const adapter: Csv = {
+  const adapter: Csv<Owner> = {
     get workbook() {
       return book;
     },

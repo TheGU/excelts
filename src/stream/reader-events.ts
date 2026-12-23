@@ -122,7 +122,7 @@ export class StreamEvents<E extends object> {
   }
 }
 
-// WorkbookReader and WorksheetReader already extend their document counterparts.
+// WorkbookReader and WorksheetReader inherit from the workbook and worksheet implementations.
 // Share only the methods, leaving plain document handles unchanged.
 export function installEvents(prototype: object) {
   for (const name of Object.getOwnPropertyNames(StreamEvents.prototype)) {

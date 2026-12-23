@@ -1,7 +1,7 @@
 import { directory, partBytes, partChunks } from '../xlsx/reader/archive.js';
 import { type Budget, invalid } from '../xlsx/reader/budget.js';
-import { catalog, styleSheet, uses1904, type Tab } from '../xlsx/reader/catalog.js';
-import type { Relationship } from '../xlsx/reader/parts.js';
+import { catalog, styleSheet, type Tab } from '../xlsx/reader/catalog.js';
+import { workbookPart, type Relationship } from '../xlsx/reader/parts.js';
 import { Package, single } from '../xlsx/reader/package.js';
 import { relsPath } from '../xlsx/reader/paths.js';
 import { streamStyles } from '../xlsx/reader/styles.js';
@@ -34,7 +34,7 @@ export async function readPackage({ entries }: Archive, budget: Budget, cacheSty
   const workbookRelsPath = relsPath(workbook);
   await load(workbookRelsPath);
   const book = pkg.read(workbook, 'workbook');
-  const date1904 = uses1904(book);
+
   const records: Readonly<Relationship>[] = [];
   const rels = pkg.relationships(
     workbook,
@@ -51,6 +51,7 @@ export async function readPackage({ entries }: Archive, budget: Budget, cacheSty
   }
   if (stringsPath) pkg.checkType(stringsPath, 'sst');
   const { tabs, relationships } = catalog(pkg, book, rels, budget);
+  const metadata = workbookPart(book, budget);
   async function links(tab: Tab) {
     const path = relsPath(tab.path);
     const bytes = await load(path);
@@ -98,6 +99,6 @@ export async function readPackage({ entries }: Archive, budget: Budget, cacheSty
     strings,
     styles: styleTable?.styles ?? [],
     styleView: styleTable?.view,
-    date1904,
+    metadata,
   };
 }

@@ -113,6 +113,11 @@ async function parseWorkbook(source: Source, options?: XlsxReadOptions): Promise
     if (node.name === 'sheet' && parent.name === 'sheets') budget.take('maxWorksheets');
     return false;
   });
+  return workbookPart(root, budget);
+}
+
+// The streaming package reader already decoded this tree and counted its tabs.
+export function workbookPart(root: XmlNode, budget: Budget): WorkbookPart {
   const sheets = child(root, 'sheets');
   const result: WorkbookPart = {
     sheets: sheets && children(sheets, 'sheet').map(sheetRecord),
