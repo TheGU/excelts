@@ -1393,6 +1393,20 @@ linkReader.on('hyperlink', (link) => {
   void address;
 });
 void cachedLinkId;
+const directLabels = new stream.xlsx.WorksheetReader({
+  workbook: streamReader,
+  id: 1,
+  iterator: sheetChunks,
+  options: { worksheets: 'emit' },
+});
+for await (const row of directLabels) {
+  const value = row.getCell(1).value;
+  if (value && typeof value === 'object' && 'sharedString' in value) {
+    const index: number = value.sharedString;
+    const label = streamReader.sharedStrings?.[index];
+    if (label && typeof label !== 'string') void label.richText;
+  }
+}
 // @ts-expect-error A relationship snapshot cannot redirect a worksheet.
 streamReader.workbookRels![0]!.Target = 'another.xml';
 // @ts-expect-error A worksheet source is required.

@@ -3,6 +3,7 @@
 from pathlib import Path
 from subprocess import run
 from tempfile import TemporaryDirectory
+from zipfile import ZipFile
 
 import xlsxwriter
 
@@ -15,6 +16,9 @@ with TemporaryDirectory() as directory:
         sheet.write_rich_string("C1", book.add_format({"bold": True}), "Name", " 梅")
         sheet.write_url("A4", "https://example.org/report", string="Visit")
         book.add_worksheet("Other").write_string("A1", "Repeated 李")
+
+    with ZipFile(path) as archive:
+        Path(str(path) + ".xml").write_bytes(archive.read("xl/worksheets/sheet1.xml"))
 
     run(["node", "--input-type=module", "-e", """
         import assert from 'node:assert/strict';
@@ -46,6 +50,27 @@ with TemporaryDirectory() as directory:
         assert.equal(callbacks[1].text.richText[0].font.bold, true);
         assert.equal(callbacks[1].text.richText.map(run=>run.text).join(''), 'Name 梅');
         assert.equal(callbacks[2].text, 'Visit');
+        const owner = new stream.xlsx.WorkbookReader(file, { sharedStrings:'cache' });
+        await owner.read();
+        for (const workbook of [reader, owner]) {
+          const direct = new stream.xlsx.WorksheetReader({
+            workbook, id: 1, iterator: createReadStream(file + '.xml',{encoding:'utf8',highWaterMark:31}),
+            options:{worksheets:'emit'}
+          });
+          const observed=[];
+          for await (const row of direct) observed.push([row.number,...row.values.slice(1)]);
+          if (workbook===reader) {
+            assert.deepEqual(observed,[
+              [1,{sharedString:0},{sharedString:0},{sharedString:1}],
+              [4,{sharedString:2}]
+            ]);
+          } else {
+            assert.deepEqual(observed[0].slice(0,3), [1,'Repeated 李','Repeated 李']);
+            assert.equal(observed[0][3].richText[0].font.bold,true);
+            assert.equal(observed[0][3].richText.map(run=>run.text).join(''),'Name 梅');
+            assert.deepEqual(observed[1],[4,'Visit']);
+          }
+        }
         const parsed = [];
         const input = createReadStream(file, {highWaterMark: 127});
         for await (const {eventType, value} of new stream.xlsx.WorkbookReader(input, options).parse())

@@ -818,6 +818,18 @@ with TemporaryDirectory() as directory:
             xmlSource.emit('data','</sheetData></worksheet>');
             xmlSource.emit('end');
             await readingSheet;
+            const sharedOwner = new stream.xlsx.WorkbookReader((async function*(){
+              yield await partsBook.xlsx.writeBuffer({useSharedStrings:true});
+            })());
+            await sharedOwner.read();
+            const ownerStrings = new stream.xlsx.WorksheetReader({
+              workbook:sharedOwner,id:1,options:{worksheets:'emit', sharedStrings:'ignore'},
+              iterator:(async function*(){
+                yield '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="2"><c r="A2" t="s"><v>1</v></c><c r="B2" t="s"><v>0</v></c></row></sheetData></worksheet>';
+              })()
+            });
+            const resolved = partsBook.addWorksheet('Shared labels');
+            for await (const row of ownerStrings) resolved.getRow(row.number).values = row.values;
             await partsBook.xlsx.writeFile(process.argv[7]+'.part-text.xlsx');
             const walkBook = new Workbook();
             const liveWalk = walkBook.addWorksheet('SpliceWalk');
@@ -2010,6 +2022,8 @@ with TemporaryDirectory() as directory:
     assert text_parts["Direct input"]["A1"].value is None
     assert text_parts["Direct input"]["A3"].value == "東京"
     assert text_parts["Direct input"]["B3"].value == 42
+    assert text_parts["Shared labels"]["A2"].value == "東京"
+    assert text_parts["Shared labels"]["B2"].value == "東京 & 梅"
     legacy_input = load_workbook(str(csv_out) + ".legacy.xlsx")
     assert legacy_input["Old input"]["A1"].value == "梅"
     assert legacy_input["Old input"]["B1"].value == 42

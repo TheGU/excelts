@@ -1852,6 +1852,19 @@ assert.equal(reader.styles.getDxfStyle(0).font.bold,true);
 const sharedBook=new Workbook();
 sharedBook.addWorksheet().addRow(['Name','Name','李']);
 const sharedInput=await sharedBook.xlsx.writeBuffer();
+const sharedOwner=new ExcelTS.stream.xlsx.WorkbookReader((async function*(){yield sharedInput;})());
+await sharedOwner.read();
+for (const owner of [sharedOwner,sharedBook]){
+  const directStringsReader=new ExcelTS.stream.xlsx.WorksheetReader({
+    workbook:owner,id:1,options:{worksheets:'emit'},
+    iterator:(async function*(){
+      yield '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="s"><v>1</v></c></row></sheetData></worksheet>';
+    })()
+  });
+  const labels=[];
+  for await(const row of directStringsReader) labels.push(row.getCell(1).value);
+  assert.deepEqual(labels,owner===sharedOwner?['李']:[{sharedString:1}]);
+}
 const emitted=new ExcelTS.stream.xlsx.WorkbookReader((async function*(){yield sharedInput;})(),{sharedStrings:'emit'});
 const emittedNames=[];
 const readingNames=emitted.read();

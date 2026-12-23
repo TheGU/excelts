@@ -114,8 +114,13 @@ function rawValue(
   if (type === 's') {
     if (!/^\d+$/.test(text)) invalid();
     const index = Number(text);
-    if (!Number.isSafeInteger(index) || index < 0 || strings[index] === undefined) invalid();
-    return strings[index]!;
+    if (!Number.isSafeInteger(index) || !Object.hasOwn(strings, index)) invalid();
+    // Direct readers can receive a caller-owned cache. Look up only this
+    // index, once, and never reinterpret a non-string entry as a formula.
+    const label = strings[index];
+    if (typeof label === 'string') return label;
+    if (!label || typeof label !== 'object' || !Array.isArray(label.richText)) invalid();
+    return label;
   }
   if (type === 'str') return decodeText(text);
   if (type === 'b') {

@@ -50,6 +50,15 @@ type Context = {
   state: WorksheetState;
 };
 
+// A standalone worksheet has no ZIP directory from which to load strings.
+// A streaming owner may already have the table. A writer's string registry
+// is not an array and cannot resolve references for a reader.
+function directStrings(owner: Workbook): readonly SharedString[] | undefined {
+  if (!('sharedStrings' in owner)) return undefined;
+  const table = owner.sharedStrings;
+  return Array.isArray(table) ? table : undefined;
+}
+
 export interface WorksheetReader<
   Source extends WorksheetInput = WorksheetInput,
 > extends StreamEvents<SheetEvents> {}
@@ -135,14 +144,17 @@ export class WorksheetReader<Source extends WorksheetInput = WorksheetInput> ext
       return;
     }
     const source = context ? chunks : partBytes(chunks, budget);
+    const strings = context ? context.strings : rows ? directStrings(this.workbook) : undefined;
     const decoder = rowDecoder(this, {
       budget,
       styles: context?.styles ?? [],
       sharedMaster: (address, master) => this.#masters.set(address, master),
-      strings: context?.strings ?? [],
+      strings: strings ?? [],
       ignoreStyles: options.styles !== 'cache',
       inheritRowStyle: options.styles === 'cache',
-      indexes: options.sharedStrings === 'ignore' || options.sharedStrings === 'emit',
+      indexes: context
+        ? options.sharedStrings === 'ignore' || options.sharedStrings === 'emit'
+        : strings === undefined,
       date1904: this.workbook.properties.date1904,
     });
     let data = false;

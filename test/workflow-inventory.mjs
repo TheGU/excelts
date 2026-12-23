@@ -283,7 +283,7 @@ track(
 );
 track(
   'Streaming XLSX Reader|Readable stream',
-  'compare-reader-examples.mjs compare-reader-fields.mjs worksheet-input compare-worksheet-input.mjs worksheet-modes compare-worksheet-modes.mjs compare-reader-surface.mjs compare-stream-styles.mjs consumers/reader.mts',
+  'compare-reader-examples.mjs compare-reader-fields.mjs worksheet-input compare-worksheet-input.mjs worksheet-modes compare-worksheet-modes.mjs worksheet-strings compare-worksheet-strings.mjs compare-reader-surface.mjs compare-stream-styles.mjs consumers/reader.mts',
   'Staged input and temporary file lifetime.',
 );
 track(

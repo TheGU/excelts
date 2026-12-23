@@ -169,6 +169,8 @@ For uncompressed worksheet XML, construct `new stream.xlsx.WorksheetReader({ wor
 
 Set `worksheets: 'emit'` explicitly for rows. Direct readers using `iterator` skip rows when the option is omitted. The `entry` alias and WorkbookReader default to emitting them. On a direct reader, use `{ worksheets: 'ignore', hyperlinks: 'cache' }` to collect links by address without constructing rows. Read `sheet.hyperlinks?.A1` after parsing. The cache is absent in other modes. Use `hyperlinks: 'emit'` to receive events instead.
 
+Worksheet XML can store a shared-string index in place of text. A direct worksheet reader returns `{ sharedString: index }` without a cache. To resolve text and rich formatting, pass the WorkbookReader that cached the strings from the same file as `workbook`. The direct reader uses that table even when its own `sharedStrings` option is set to `ignore`.
+
 A filename or async byte stream is staged on private temporary storage before the first sheet. Consume each sheet once before moving to the next. By default the reader caches shared strings and ignores styles. Set `styles: 'cache'` for date conversion. The [input limits](https://github.com/TheGU/excelts/blob/main/docs/READER.md) also apply here. Rows can arrive before the worksheet checksum or later records have been verified. See [events, cleanup and limits](https://github.com/TheGU/excelts/blob/main/docs/STREAMING.md#reader).
 
 With `sharedStrings: 'emit'`, rows contain `{ sharedString: index }` references. Use `reader.on('shared-strings', ({ index, text }) => ...)` with `await reader.read()`, or handle `eventType === 'shared-strings'` in a `reader.parse()` loop. ExcelJS 4.4.0 only delivers the raw `{ index, text }` records through `parse()`. ExcelTS preserves those fields too.
