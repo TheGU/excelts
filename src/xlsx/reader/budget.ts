@@ -34,6 +34,8 @@ const defaults = {
 };
 export type XlsxReadLimits = Readonly<typeof defaults>;
 export interface XlsxReadOptions {
+  /** Decode a Base64-encoded document in load, read or readFile. */
+  base64?: boolean;
   limits?: Partial<XlsxReadLimits>;
   signal?: AbortSignal;
   ignoreNodes?: readonly string[];

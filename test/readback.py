@@ -767,6 +767,11 @@ with TemporaryDirectory() as directory:
             resetSheet.getCell('A1').name='ResetValue';
             resetSheet.name=undefined;
             await windows.xlsx.writeFile(process.argv[7] + '.windows.xlsx');
+            const encodedSource = new Workbook();
+            encodedSource.addWorksheet('Encoded').addRow(['梅',{formula:'6*7',result:42}]);
+            const encodedCopy = await new Workbook().xlsx.load(
+              Buffer.from(await encodedSource.xlsx.writeBuffer()).toString('base64'),{base64:true});
+            await encodedCopy.xlsx.writeFile(process.argv[7]+'.encoded.xlsx');
             const walkBook = new Workbook();
             const liveWalk = walkBook.addWorksheet('SpliceWalk');
             const callbackRow = liveWalk.addRow(['a', , 'c', , 'e']);
@@ -1953,6 +1958,10 @@ with TemporaryDirectory() as directory:
     assert [cell.value for cell in cached_errors] == ["#DIV/0!"] * 4 + ["#N/A"]
     assert all(cell.data_type == "e" for cell in cached_errors)
     cached_book.close()
+    for data_only, expected in ((False, "=6*7"), (True, 42)):
+        encoded = load_workbook(str(csv_out) + ".encoded.xlsx", data_only=data_only)
+        assert encoded["Encoded"]["A1"].value == "梅"
+        assert encoded["Encoded"]["B1"].value == expected
     windows = load_workbook(str(csv_out) + ".windows.xlsx")
     assert [v.visibility for v in windows.views] == ["visible", "hidden", "veryHidden"]
     view = windows.views[0]

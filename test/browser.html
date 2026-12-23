@@ -1391,6 +1391,15 @@
       throw new Error('Dates from another window');
     dateTab.mergeCells('B2:D4');
     const frameArchive = new FrameBytes(await mergeDates.xlsx.writeBuffer());
+    const encodedWorkbook = btoa(
+      Array.from(frameArchive, (byte) => String.fromCharCode(byte)).join(''),
+    );
+    const base64Copy = await new ExcelTS.Workbook().xlsx.load(encodedWorkbook, { base64: true });
+    if (
+      base64Copy.getWorksheet().getCell('B2').result.toISOString() !== foreignStamp.toISOString() ||
+      base64Copy.getImage(0).buffer[0] !== 71
+    )
+      throw new Error('Base64 document with date and image');
     if (frameArchive instanceof Uint8Array) throw new Error('Missing separate byte context');
     const mergedDateCopy = await new ExcelTS.Workbook().xlsx.load(frameArchive.buffer);
     const frameCopy = await new ExcelTS.Workbook().xlsx.read(

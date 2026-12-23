@@ -2,6 +2,8 @@
 
 **Buffered document reader.** Input is copied into memory. File methods use Node streams. ZIP extraction needs native Web Streams and raw deflate support. The packed consumer runs on supported Node versions and in a browser-like VM and in an optional headless Chromium test. Broader browser coverage remains open.
 
+The [document input adapter](../src/xlsx/reader/input.ts) accepts Base64 text only with an explicit `base64: true`. It also handles ASCII bytes from a buffer, stream or file. The encoded size counts against `maxInputBytes` before decoding. All valid characters occupy one byte. Decoding adds temporary storage proportional to that size. ZIP parsing, expansion limits, worksheet selection and cancellation share the original read budget. Standalone XML readers and the streaming workbook reader continue to consume their usual inputs.
+
 ## Preservation and errors
 
 The importer follows content-type declarations and internal package relationships. It supports transitional XLSX, shared and inline strings, rich-text runs, Excel error values, the documented scalar and formatted report subset, ordinary, shared and array formulas with optional caches, and inert external and [internal A1 and defined name hyperlinks](COMPATIBILITY.md#internal-workbook-links). Re-export reconstructs these features. Always save to a new file.

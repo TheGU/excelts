@@ -15,7 +15,7 @@ export class ModelContainer {
     return this;
   }
   readonly xlsx: Xlsx<ModelContainer> = xlsxAdapter<ModelContainer>(this, {
-    load: async (input, options) => this.#publish(await new Workbook().xlsx.load(input, options)),
+    load: async (...args) => this.#publish(await new Workbook().xlsx.load(...args)),
     read: async (source, options) => this.#publish(await new Workbook().xlsx.read(source, options)),
     readFile: async (path, options) =>
       this.#publish(await new Workbook().xlsx.readFile(path, options)),

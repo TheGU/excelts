@@ -141,7 +141,19 @@ function loadBrowserBytes(Bytes: Uint8ArrayConstructor, archive: ArrayBuffer) {
 }
 void loadBrowserBytes;
 void restored;
-// @ts-expect-error XLSX input must be binary.
+const fromBase64: Promise<Workbook> = book.xlsx.load('UEs=', {
+  base64: true,
+  ignoreNodes: ['mergeCells'],
+});
+void fromBase64;
+void book.xlsx.load(new Uint8Array(), { base64: true });
+void book.xlsx.readFile('report.b64', { base64: true });
+void new ModelContainer().xlsx.load('UEs=', { base64: true });
+// @ts-expect-error The Base64 option must be boolean.
+book.xlsx.load(new Uint8Array(), { base64: 'true' });
+// @ts-expect-error Text requires explicit Base64 decoding.
+book.xlsx.load('data', { base64: false });
+// @ts-expect-error XLSX strings cannot be inferred as Base64.
 book.xlsx.load('data');
 const runs: import('excelts').RichText[] = [
   { text: 'Hello', font: { bold: true } },

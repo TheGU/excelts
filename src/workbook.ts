@@ -1,4 +1,4 @@
-import { byteView } from './core/bytes.js';
+import { WorkbookInput } from './xlsx/reader/input.js';
 import {
   workbookModel,
   restoreWorkbook,
@@ -64,7 +64,11 @@ export interface Xlsx<Owner = Workbook> extends PartReaders, PartWriters {
   readonly workbook: Owner;
   /** @deprecated Use read instead. */
   createInputStream(options?: XlsxReadOptions): never;
-  load(input: Uint8Array | ArrayBuffer, options?: XlsxReadOptions): Promise<Owner>;
+  load(
+    ...args:
+      | [input: Uint8Array | ArrayBuffer, options?: XlsxReadOptions]
+      | [input: string, options: XlsxReadOptions & { base64: true }]
+  ): Promise<Owner>;
   read(source: DocumentInput<Uint8Array>, options?: XlsxReadOptions): Promise<Owner>;
   readFile(path: string, options?: XlsxReadOptions): Promise<Owner>;
   write(stream: DocumentOutput, options?: XlsxWriteOptions): Promise<void>;
@@ -305,22 +309,17 @@ export class Workbook {
   readonly csv: Csv = csvAdapter(this, (sheet) => this.#attach(sheet));
 
   readonly xlsx: Xlsx = xlsxAdapter<Workbook>(this, {
-    load: async (input, options) => {
-      const budget = new Budget(options);
-      budget.checkpoint();
-      const bytes = byteView(input);
-      if (!bytes) throw new TypeError('Expected XLSX bytes');
-      budget.check('maxInputBytes', bytes.byteLength);
-      return this.#load(bytes.slice(), budget);
+    load: async (...[input, options]) => {
+      const document = new WorkbookInput(options);
+      return this.#load(document.snapshot(input), document.budget);
     },
     read: async (source, options) => {
-      const budget = new Budget(options);
-      return this.#load(await collectBytes(readableInput(source), budget), budget);
+      const document = new WorkbookInput(options);
+      return this.#load(await document.collect(readableInput(source)), document.budget);
     },
     readFile: async (path, options) => {
-      const budget = new Budget(options);
-      budget.checkpoint();
-      return this.#load(await collectBytes(fileSource(path), budget), budget);
+      const document = new WorkbookInput(options);
+      return this.#load(await document.collect(fileSource(path)), document.budget);
     },
     write: (stream, options) => writeBytes(stream, () => this.xlsx.writeBuffer(options)),
     writeBuffer: async (options): Promise<Uint8Array> => {
