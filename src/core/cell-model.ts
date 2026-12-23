@@ -39,6 +39,7 @@ import {
   valueType,
   type Editable,
   type StoredCellValue,
+  type HyperlinkLabel,
   type FormulaResult,
 } from './value.js';
 
@@ -190,7 +191,7 @@ export interface CellModel {
   style: Editable<ModelStyle>;
   type: ValueType;
   value?: Editable<StoredCellValue>;
-  text?: string;
+  text?: HyperlinkLabel;
   hyperlink?: string;
   tooltip?: string;
   master?: string;

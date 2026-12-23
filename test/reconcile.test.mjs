@@ -62,6 +62,31 @@ function fixture() {
     media: [],
   };
 }
+test('reconciliation retains typed hyperlink labels without stringifying unsupported sources', () => {
+  for (const value of [0, false, true, 12.5]) {
+    const model = fixture();
+    const source = model.worksheetHash['xl/worksheets/sheet8.xml'].rows[1].cells[0];
+    source.value = value;
+    source.type = typeof value === 'boolean' ? T.Boolean : T.Number;
+    new Workbook().xlsx.reconcile(model);
+    const cell = model.worksheets[0].rows[0].cells[0];
+    assert.equal(cell.type, T.Hyperlink);
+    assert.equal(cell.text, value);
+    assert.equal(cell.hyperlink, 'https://example.org');
+  }
+  const uncoercible = { toString: null };
+  for (const record of [
+    { type: T.Number, value: NaN },
+    { type: T.Date, value: new Date() },
+    { type: T.RichText, value: uncoercible },
+    { type: T.Formula, formula: '1+2', result: 3 },
+  ]) {
+    const model = fixture();
+    model.worksheetHash['xl/worksheets/sheet8.xml'].rows[1].cells[0] = { address: 'A2', ...record };
+    assert.throws(() => new Workbook().xlsx.reconcile(model), { code: 'UNSUPPORTED' });
+  }
+});
+
 test('reconciliation converts compact print names to full-grid rectangles', () => {
   const model = fixture();
   model.definedNames[0].ranges = ["'Report'!$B:$D", "'Report'!$2:$4"];

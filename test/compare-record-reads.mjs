@@ -59,6 +59,8 @@ for (const Writer of libraries) {
     style: { theme: null },
   });
   sheet.getCell('B3').value = 2;
+  sheet.getCell('A4').value = { text: 12.5, hyperlink: 'https://example.test/' };
+  assert.equal(sheet.getCell('A4').model.text, 12.5);
   sheet.getCell('B3').dataValidation = { type: 'any', prompt: 'No constraint' };
   sheet.addConditionalFormatting({
     ref: 'B3',
@@ -93,6 +95,10 @@ for (const Writer of libraries) {
   for (const Reader of libraries) {
     const copy = await new Reader.Workbook().xlsx.load(bytes);
     const value = checkGrid(copy.getWorksheet('Records'), Reader);
+    assert.equal(
+      copy.getWorksheet('Records').getCell('A4').model.text,
+      Writer === ExcelJS ? '12.5' : 12.5,
+    );
     assert.equal(
       copy.getWorksheet('Records').conditionalFormattings[1].rules[0].iconSet,
       Writer === ExcelJS && Reader === ExcelJS ? '3TrafficLights' : '3TrafficLights1',

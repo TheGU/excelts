@@ -308,7 +308,7 @@ The [image anchor comparison](../test/compare-anchor-edits.mjs) checks coordinat
 
 ## Additional record assignments
 
-Checked 320 scalar reads and 319 writable fields on 74 additional types. ExcelTS rejected 140 reads that compile against ExcelJS. All 319 writes passed.
+Checked 320 scalar reads and 319 writable fields on 74 additional types. ExcelTS rejected 141 reads that compile against ExcelJS. All 319 writes passed.
 
 These probes cover configuration records, public models and other declarations outside the 17 runtime owners above. They include fields declared in the ExcelJS entry file, including inherited ExcelJS fields, and skip incidental members of built-in types. Each read assigns the property to its ExcelJS scalar type. Each write assigns the complete ExcelJS scalar type to the property. Related types can expose the same field. Counts describe compiler checks and do not establish runtime behavior or the number of missing features.
 
@@ -323,7 +323,7 @@ These probes cover configuration records, public models and other declarations o
 - `CellFormulaValue` · 2 reads, 2 writes. All passed.
 - `CellHyperlinkValue` · 3 reads, 3 writes. All passed.
 - `CellIsRuleType` · 3 reads, 3 writes. Read gaps affect `operator`, `priority`.
-- `CellModel` · 5 reads, 5 writes. Read gaps affect `master`.
+- `CellModel` · 5 reads, 5 writes. Read gaps affect `master`, `text`.
 - `CellSharedFormulaValue` · 3 reads, 2 writes. All passed.
 - `Color` · 2 reads, 2 writes. Read gaps affect `argb`, `theme`.
 - `ColorScaleRuleType` · 2 reads, 2 writes. Read gaps affect `priority`.
@@ -392,14 +392,15 @@ These probes cover configuration records, public models and other declarations o
 Compiled all 427 property reads twice more against each library. The first extra assignment allows undefined in addition to the ExcelJS type. The second also allows null. The three counts in each group are mutually exclusive. All original strict assignments remain in the inventory above.
 
 - The 17 runtime owners have 38 reads that pass with undefined, 0 that also need null and 3 that still fail with both.
-- The additional records have 126 reads that pass with undefined, 7 that also need null and 7 that still fail with both.
+- The additional records have 126 reads that pass with undefined, 7 that also need null and 8 that still fail with both.
 
-The [runtime comparison](../test/compare-record-reads.mjs) covers the 17 fields that still fail after adding undefined. The other 164 original read differences pass with undefined alone. These checks concern declarations. A missing value in a real workbook still needs a guard or a default.
+The [runtime comparison](../test/compare-record-reads.mjs) covers the 18 fields that still fail after adding undefined. The other 164 original read differences pass with undefined alone. These checks concern declarations. A missing value in a real workbook still needs a guard or a default.
 
 - `Cell.col` expects `string` in ExcelJS. ExcelTS exposes `number`.
 - `Cell.row` expects `string` in ExcelJS. ExcelTS exposes `number`.
 - `Row.dimensions` expects `number` in ExcelJS. ExcelTS exposes `{ min: number; max: number; } | null`.
 - `DataValidation.type` expects `"list" | "whole" | "decimal" | "date" | "textLength" | "custom"` in ExcelJS. ExcelTS exposes `"list" | "whole" | "decimal" | "date" | "textLength" | "custom" | "time" | "any"`.
+- `CellModel.text` expects `undefined | string` in ExcelJS. ExcelTS exposes `HyperlinkLabel | undefined`.
 - `HeaderFooter.oddHeader` expects `string` in ExcelJS. ExcelTS exposes `string | null | undefined`. Allowing null resolves this assignment.
 - `HeaderFooter.oddFooter` expects `string` in ExcelJS. ExcelTS exposes `string | null | undefined`. Allowing null resolves this assignment.
 - `HeaderFooter.evenHeader` expects `string` in ExcelJS. ExcelTS exposes `string | null | undefined`. Allowing null resolves this assignment.

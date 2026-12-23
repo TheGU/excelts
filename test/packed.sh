@@ -1503,6 +1503,15 @@ for(const bytes of [hostView,hostArchive.buffer]){
   const hostCopy=await new mergeBook.constructor().xlsx.load(bytes);
   assert.equal(hostCopy.worksheets.length,1);
 }
+const scalarBook=new mergeBook.constructor();
+scalarBook.addWorksheet('Links').addRow([0,false,12.5,true].map(text=>({text,hyperlink:'#Links!A1'})));
+const linkedCopy=await new mergeBook.constructor().xlsx.load(await scalarBook.xlsx.writeBuffer());
+for (const [index, label] of [0,false,12.5,true].entries()){
+  const linkedCell=linkedCopy.getWorksheet().getCell(1,index+1);
+  assert.equal(linkedCell.value.text,label);
+  assert.equal(linkedCell.text,String(label));
+  assert.equal(linkedCell.hyperlink,'#Links!A1');
+}
 const hostMedia=new mergeBook.constructor();
 const hostPicture=hostMedia.addImage({extension:'gif',buffer:new Uint8Array(Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==','base64'))});
 hostMedia.addWorksheet().addImage(hostPicture,'$D$6:$B$3');
@@ -2229,6 +2238,15 @@ const hostView=hostPadded.subarray(4,-4);
 for(const bytes of [hostView,hostArchive.buffer]){
   const hostCopy=await new mergeBook.constructor().xlsx.load(bytes);
   assert.equal(hostCopy.worksheets.length,1);
+}
+const scalarBook=new mergeBook.constructor();
+scalarBook.addWorksheet('Links').addRow([0,false,12.5,true].map(text=>({text,hyperlink:'#Links!A1'})));
+const linkedCopy=await new mergeBook.constructor().xlsx.load(await scalarBook.xlsx.writeBuffer());
+for (const [index, label] of [0,false,12.5,true].entries()){
+  const linkedCell=linkedCopy.getWorksheet().getCell(1,index+1);
+  assert.equal(linkedCell.value.text,label);
+  assert.equal(linkedCell.text,String(label));
+  assert.equal(linkedCell.hyperlink,'#Links!A1');
 }
 const hostMedia=new mergeBook.constructor();
 const hostPicture=hostMedia.addImage({extension:'gif',buffer:new Uint8Array(Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==','base64'))});

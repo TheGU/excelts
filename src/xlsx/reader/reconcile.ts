@@ -2,7 +2,7 @@ import { ValueType } from '../../core/enums.js';
 import { checkRow, parseAddress } from '../../core/address.js';
 import { checkedSheetName } from '../../core/sheet-name.js';
 import { Range } from '../../core/range.js';
-import { snapshotValue } from '../../core/value.js';
+import { isHyperlinkLabel, snapshotValue } from '../../core/value.js';
 import { fromSerial } from '../date.js';
 import { printRange, titles } from '../names.js';
 import { officeRels } from '../xml.js';
@@ -133,8 +133,9 @@ function bindRows(
       bindValue(cell, model, masters);
       const hyperlink = links.get(cell.address);
       if (hyperlink) {
-        const text = cell.type === ValueType.Formula ? cell.result : cell.value;
-        snapshotValue({ text: String(text ?? ''), hyperlink });
+        const text = cell.value;
+        if (cell.type === ValueType.Formula || !isHyperlinkLabel(text)) invalid('UNSUPPORTED');
+        snapshotValue({ text, hyperlink });
         cell.text = text;
         cell.hyperlink = hyperlink;
         delete cell.value;

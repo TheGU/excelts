@@ -34,6 +34,7 @@ export const nullReads = [
 export const presentReads = [
   'Cell.row',
   'Cell.col',
+  'CellModel.text',
   'Row.dimensions',
   'Address.row',
   'Address.col',

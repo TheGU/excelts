@@ -46,6 +46,22 @@ sheet.getCell(false, 1);
 // @ts-expect-error The optional column must be a string or a number.
 sheet.getCell(1, null);
 sheet.getCell('B1').value = { formula: 'SUM(A1:A3)', result: 10 };
+const ordinaryLink: ExcelTS.CellHyperlinkValue = { text: 'Help', hyperlink: '#A1' };
+const labelText: string = ordinaryLink.text;
+const numericLink: ExcelTS.CellHyperlinkValue<number> = { text: 0, hyperlink: '#A1' };
+const flagLink: ExcelTS.CellHyperlinkValue<boolean> = { text: false, hyperlink: '#A1' };
+sheet.addRow([numericLink, flagLink]);
+const linkedValue = sheet.getCell('C5').value;
+if (linkedValue && typeof linkedValue === 'object' && 'hyperlink' in linkedValue) {
+  const label: string | number | boolean = linkedValue.text;
+  sheet.getCell('C6').value = { text: label, hyperlink: linkedValue.hyperlink };
+}
+const linkDisplay: string = sheet.getCell('C6').text;
+void [labelText, linkDisplay];
+// @ts-expect-error Hyperlink labels do not accept arbitrary objects.
+sheet.getCell('C6').value = { text: {}, hyperlink: '#A1' };
+// @ts-expect-error The default label type remains string.
+ordinaryLink.text = false;
 sheet.getCell('B2').value = { text: 'Help', hyperlink: 'https://example.org/' };
 sheet.getCell('A1').value = { formula: '1+1' };
 // @ts-expect-error The lookup can miss.

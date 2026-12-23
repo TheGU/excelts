@@ -184,8 +184,15 @@ export interface CellSharedFormulaValue {
   date1904?: boolean;
 }
 
-export interface CellHyperlinkValue {
-  text: string;
+export type HyperlinkLabel = string | number | boolean;
+
+// An XLSX hyperlink belongs to a cell independently of its stored scalar type.
+export function isHyperlinkLabel(value: unknown): value is HyperlinkLabel {
+  return typeof value === 'string' || typeof value === 'boolean' || Number.isFinite(value);
+}
+
+export interface CellHyperlinkValue<T extends HyperlinkLabel = string> {
+  text: T;
   hyperlink: string;
   tooltip?: string;
 }
@@ -204,7 +211,7 @@ export type StoredCellValue =
   | CellRichTextValue
   | CellFormulaValue
   | CellSharedFormulaValue
-  | CellHyperlinkValue
+  | CellHyperlinkValue<HyperlinkLabel>
   | { readonly sharedString: number };
 
 // Classify stored formulas by their expression. A shared address alone requires translation.
@@ -339,7 +346,9 @@ function storeValue(value: CellValue, assigned: boolean, context?: ModelValues):
   }
   if ('hyperlink' in value && Object.hasOwn(value, 'hyperlink') && !('formula' in value)) {
     const { text, hyperlink, tooltip } = value;
-    checkText(text);
+    if (!isHyperlinkLabel(text))
+      throw new TypeError('Expected text, a finite number or a boolean for a hyperlink label');
+    if (typeof text === 'string') checkText(text);
     checkHyperlink(hyperlink, tooltip);
     return Object.freeze(
       tooltip === undefined ? { text, hyperlink } : { text, hyperlink, tooltip },
@@ -463,5 +472,5 @@ export function displayText(value: StoredCellValue): string {
   if ('error' in value) return value.error;
   if ('richText' in value) return value.richText.map((run) => run.text).join('');
   if ('sharedFormula' in value || 'formula' in value) return displayText(value.result ?? null);
-  return value.text;
+  return String(value.text);
 }

@@ -3,6 +3,7 @@ import { readSortState } from '../sort.js';
 import { StyleEditor } from '../../core/field-editor.js';
 import type { Cell } from '../../core/cell.js';
 import { internalLink } from '../../core/hyperlink.js';
+import { isHyperlinkLabel } from '../../core/value.js';
 import { readDrawing, imageRef } from '../drawing.js';
 import { readNotes } from '../notes.js';
 import { restoreFilterCriteria } from '../../core/filter.js';
@@ -307,7 +308,7 @@ export function readSheet(pkg: Package, path: string, sheet: Worksheet, context:
       const { row, col } = parseAddress(ref);
       const cell = sheet.getCell(row, col);
       const text = cell.value;
-      if (typeof text !== 'string') invalid('UNSUPPORTED');
+      if (!isHyperlinkLabel(text)) invalid('UNSUPPORTED');
       cell.value = {
         text,
         hyperlink,

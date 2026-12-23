@@ -24,6 +24,8 @@ The [constructor inventory](RUNTIME-GAPS.md#constructor-properties) checks six n
 
 [Reader style inspection](../test/compare-reader-styles-xml.mjs) covers XML access, rendering and entry timing. The [nested reader inventory](RUNTIME-GAPS.md#reader-style-helpers) tracks nine unmatched methods in both view states plus internal fields. [Style registration](../test/compare-reader-style-registration.mjs) covers fresh, ignored and cached views. [Parser lifecycle probes](STREAMING.md#reader-style-transforms) explain the remaining differences on both views.
 
+[Numeric and boolean hyperlink labels](../test/compare-scalar-hyperlinks.mjs) cover assignments, workbook models, both writers, both string settings and second reads. [Regression checks](../test/scalar-hyperlinks.test.mjs) cover zero, false, tooltip preservation, CSV output, rejected labels and rollback.
+
 [Imported merge and validation corners](../test/compare-import-corners.mjs) cover ordered second saves from both readers. [Model and XML regressions](../test/import-corners.test.mjs) check sparse ranges, disjoint validation areas, style retention and rollback.
 
 [Filter, conditional formatting and hyperlink corners](../test/compare-selection-corners.mjs) cover reversed strings, crossed numeric endpoints, an expression with a differential style and an internal destination. [Filter tests](../test/filter-sort.test.mjs) verify that imported criteria and sort keys survive.
