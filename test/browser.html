@@ -34,10 +34,17 @@
         .addConditionalFormatting({ ref: 'A1', rules: [linkedExpression] });
     formattingBook.getWorksheet('Two').getCell('A1').value = 1;
     formattingBook.getWorksheet('Two').getCell('A1').style = linkedExpression.style;
-    formattingBook.model = structuredClone(formattingBook.model);
+    const formattingModel = structuredClone(formattingBook.model);
+    Object.assign(formattingModel.worksheets[0].conditionalFormattings[0].rules[0].style, {
+      numFmt: '0.000%',
+      numFmtId: 164,
+    });
+    formattingBook.model = formattingModel;
     const [firstExpression, secondExpression] = formattingBook.worksheets.map(
       (s) => s.conditionalFormattings[0].rules[0],
     );
+    if (formattingBook.getWorksheet('Two').getCell('A1').numFmt !== '0.000%')
+      throw new Error('Written conditional number format');
     firstExpression.style.font.italic = true;
     if (!formattingBook.getWorksheet('Two').getCell('A1').font.italic)
       throw new Error('Conditional rule and cell style link');
@@ -83,6 +90,7 @@
     delete importedItems.ref;
     delete importedItems.rows;
     importedItems.tableRef = 'A8:A9';
+    Object.assign(importedItems.columns[0].style, { numFmt: '0.00', numFmtId: 2 });
     windowModel.worksheets[0].rowBreaks = [{ id: 4, max: 16838, man: 1 }];
     viewBook.model = windowModel;
     const pageBreak = viewBook.getWorksheet().rowBreaks[0];
@@ -125,6 +133,7 @@
     copiedItems.commit();
     if (copiedItems.rows[0][0] !== 'Pen' || copyOne.getCell('A10').value !== 'Cup')
       throw new Error('Restored table rows');
+    if (copyOne.getCell('A10').numFmt !== '0.00') throw new Error('Written table number format');
     copiedItems.showRowStripes = false;
     if (
       copyTwo.getTable('ItemsTwo').showRowStripes ||

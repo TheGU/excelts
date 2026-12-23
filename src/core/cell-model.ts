@@ -229,11 +229,23 @@ export function decodeStyleModel(
   style: ModelStyle = defaultStyle,
   fields: CellStyle = style,
   copies?: StyleCopies,
+  kind: 'ordinary' | 'differential' = 'ordinary',
 ): CellStyle {
   if (!style || typeof style !== 'object' || Array.isArray(style))
     throw new TypeError('Expected a model style object');
   const id = Object.hasOwn(style, 'numFmtId') ? style.numFmtId : undefined;
-  if (id !== undefined && !isLocaleFormat(id)) throw new RangeError('Invalid model format ID');
+  // ExcelJS writes a workbook-local unsigned ID onto a differential style.
+  // Its explicit code can change after export, so never reuse that ID.
+  if (id !== undefined && !isLocaleFormat(id)) {
+    if (
+      kind !== 'differential' ||
+      typeof fields.numFmt !== 'string' ||
+      !Number.isInteger(id) ||
+      id < 0 ||
+      id > 0xffffffff
+    )
+      throw new RangeError('Invalid model format ID');
+  }
   // A caller-supplied format, including an explicit clear, supersedes the ID.
   return copyStyle(fields, Object.hasOwn(style, 'numFmt') ? undefined : id, copies);
 }
@@ -349,7 +361,7 @@ export function restoreLinkedStyle(source: ModelStyle, context: RestoreContext):
   const existing = context.styles.get(source);
   if (existing) return existing.styleEditor.view;
   const fields = styleFields(source);
-  const checked = decodeStyleModel(source, fields, context.copies);
+  const checked = decodeStyleModel(source, fields, context.copies, 'differential');
   const style = styleModel(checked, context, fields);
   const owner = { styleEditor: StyleEditor.fromLive(style) };
   context.styles.set(source, owner);

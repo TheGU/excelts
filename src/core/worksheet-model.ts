@@ -95,9 +95,18 @@ export interface WorksheetModel extends DefinedNameValues {
   sheetProtection: SheetProtection | null;
 }
 
-export type WorksheetModelInput = Omit<WorksheetModel, 'tables' | 'rowBreaks'> & {
+// ExcelJS may attach a local number format ID to a rule or column during export.
+type WrittenStyle<T> = T & { style?: ModelStyle };
+type TableInput = (Omit<TableProperties, 'columns'> | Omit<GridTable, 'columns'>) & {
+  columns: readonly WrittenStyle<TableProperties['columns'][number]>[];
+};
+export type WorksheetModelInput = Omit<
+  WorksheetModel,
+  'tables' | 'rowBreaks' | 'conditionalFormattings'
+> & {
   rowBreaks: (Omit<RowBreak, 'min'> & { min?: number })[];
-  tables: (TableProperties | GridTable)[];
+  tables: TableInput[];
+  conditionalFormattings: (Omit<Group, 'rules'> & { rules: WrittenStyle<Rule>[] })[];
 };
 
 // A column's declared key and the worksheet's active bindings can differ.

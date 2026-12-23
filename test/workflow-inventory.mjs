@@ -175,7 +175,7 @@ track(
 );
 track(
   'Table Style Properties|Table Style Themes',
-  'tables table-xml compare.mjs compare-table-appearance.mjs compare-table-style-input.mjs compare-model-table-styles.mjs compare-model-loaded-tables.mjs consumers/tables.mts readback.py',
+  'tables table-xml compare.mjs compare-table-appearance.mjs compare-table-style-input.mjs compare-model-table-styles.mjs compare-model-loaded-tables.mjs compare-model-written-styles.mjs consumers/tables.mts readback.py',
   'ExcelJS rejects sparse frozen styles and its theme getter reads a different field.',
 );
 track(
@@ -207,7 +207,7 @@ track(
 );
 track(
   'Conditional Formatting|Expression',
-  'conditional-formatting compare-outline-examples.mjs compare-conditional-edits.mjs compare-conditional-model.mjs compare-model-loaded-tables.mjs compare-conditional-style-model.mjs consumers/outlines.mts',
+  'conditional-formatting compare-outline-examples.mjs compare-conditional-edits.mjs compare-conditional-model.mjs compare-model-loaded-tables.mjs compare-model-written-styles.mjs compare-conditional-style-model.mjs consumers/outlines.mts',
   'ExcelJS can assign duplicate priorities. Check desktop rendering.',
 );
 track(

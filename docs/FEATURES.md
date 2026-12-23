@@ -26,7 +26,9 @@ The [model migration comparison](../test/compare-model-imports.mjs) checks 14 ex
 
 The [direct link comparison](../test/compare-model-direct-links.mjs) covers fresh ExcelJS models with direct links to earlier, later and blank cells, with shared or independent styles. XLSX export still differs for sparse and reversed groups. ExcelTS preserves intervening cells and emits only complete, top-left anchored rectangles.
 
-ExcelJS 4.4.0 adds `numFmtId` beside the number format string on table column and conditional styles when writing XLSX. Importing the live workbook model immediately after `await book.xlsx.writeBuffer()` fails with `Invalid model format ID` for General, 0.00 and custom formats. This differs from importing a model loaded from the saved file.
+The [written style comparison](../test/compare-model-written-styles.mjs) checks table columns and conditional rules before an ExcelJS write, immediately afterward and after loading the bytes. ExcelTS keeps the explicit number format and shared style edits. ExcelJS can lose a column format or turn a loaded format into `[object Object]` on a later save.
+
+A live ExcelJS model can still fail after a write when it contains a manually linked formula. ExcelJS turns the ordinary master into a shared formula with inferred bounds in `range.model` and no `ref`. ExcelTS currently requires an explicit range on that model. Fresh manual links and groups reloaded from XLSX use other representations.
 
 ## Runtime field coverage
 

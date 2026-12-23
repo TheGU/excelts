@@ -135,6 +135,12 @@ for (const name of ['One', 'Two']) {
     rows: [[1]],
   });
 }
+const firstSheet = sharedBook.getWorksheet('One')!;
+firstSheet.addConditionalFormatting({
+  ref: 'A2',
+  rules: [{ type: 'expression', formulae: ['A2>0'], priority: 1, style: styledQuantity.style }],
+});
+await sharedBook.xlsx.writeBuffer();
 const sharedCopy = new Excel.Workbook();
 sharedCopy.model = structuredClone(sharedBook.model);
 const copiedItems = sharedCopy.getWorksheet('One')?.getTable('ItemsOne');

@@ -853,6 +853,11 @@ with TemporaryDirectory() as directory:
             const loadedBook=structuredClone(modelBook.model);
             for(const row of loadedBook.worksheets.find(s=>s.name==='DirectImport').rows)
               for(const cell of row.cells)delete cell.directMerge;
+            const writtenSheet=loadedBook.worksheets.find(s=>s.name==='SetupOne');
+            const writtenStyle=writtenSheet.tables[0].columns[0].style;
+            Object.assign(writtenStyle,{numFmt:'0.000%',numFmtId:164});
+            writtenSheet.conditionalFormattings=[{ref:'A9',rules:[{type:'expression',priority:1,
+              formulae:['A9<>""'],style:writtenStyle}]}];
             const recoveredModel=loadedBook.worksheets.find(s=>s.name==='Recovered');
             recoveredModel.rowBreaks=[{id:2,max:16838,man:1},{id:3,min:1,max:7,man:0}];
             recoveredModel.tables=[{name:'RecoveredOrders',tableRef:'A1:B4',headerRow:true,totalsRow:true,
@@ -869,6 +874,7 @@ with TemporaryDirectory() as directory:
             recoveredOrders.commit();
             const leftSettings=modelBook.getWorksheet('SetupOne'),rightSettings=modelBook.getWorksheet('SetupTwo');
             leftSettings.getTable('ItemsSetupOne').getColumn(0).style.font.color.argb='FF778899';
+            leftSettings.conditionalFormattings[0].rules[0].style.numFmt='0.0000%';
             rightSettings.getTable('ItemsSetupTwo').showRowStripes=false;
             leftSettings.properties.defaultRowHeight=28;
             rightSettings.properties.outlineProperties.summaryRight=false;
@@ -1636,6 +1642,11 @@ with TemporaryDirectory() as directory:
         assert items.ref == "A8:A9" and not items.tableStyleInfo.showRowStripes
         format_id = items.tableColumns[0].dataDxfId
         assert model_book._differential_styles[format_id].font.color.rgb == "FF778899"
+        assert model_book._differential_styles[format_id].numFmt.formatCode == "0.0000%"
+        if tab == "SetupOne":
+            written_rule, = settings.conditional_formatting["A9"]
+            assert written_rule.dxf.numFmt.formatCode == "0.0000%"
+            assert written_rule.dxf.font.color.rgb == "FF778899"
         assert settings["A8"].font.color.rgb == settings["A9"].font.color.rgb == "FF778899"
         assert settings.sheet_format.defaultRowHeight == 28
         assert settings.sheet_properties.tabColor.rgb == "FF778899"

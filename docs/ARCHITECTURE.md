@@ -308,6 +308,8 @@ ExcelJS returns different table data before and after an XLSX read. An explicit 
 
 The [table import helper](../src/core/table-import.ts) serves both model restoration and XLSX reading. Read cells from the staged worksheet, excluding header and totals rows. Recover visible custom formulas and cached results from the last row. Attaching the draft leaves cell overrides intact. The XLSX reader keeps its own limits and cancellation checkpoints. The model importer converts ExcelJS differential records once per style object. Omitting null components prevents a later commit from clearing unrelated cell styles.
 
+ExcelJS can also attach a workbook-local `numFmtId` to the original rule or column style during a write. Decode these styles before ordinary cells and associate the editor with the original identity in the detached model. An explicit code takes precedence over the unsigned 32-bit ID, which might refer to a different format after an edit. Reassign IDs during serialization. Without a code, keep the existing locale ID checks. Ordinary cells still require a recognized locale ID unless they share the exact style already registered for a rule or column.
+
 ## Unchanged table commits · 2026-12-22
 
 Validate table result caches separately from the selected totals operation. A draft can hold a result before the formula exists. Share the scalar and error checks with cell formula caches and give the editable draft its own dates and error records. Only an active formula transfers a result to the worksheet.

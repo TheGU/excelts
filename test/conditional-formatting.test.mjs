@@ -649,3 +649,90 @@ test('repeated conditional groups read their rules accessor once per workbook sn
     model.worksheets[1].conditionalFormattings[0],
   );
 });
+
+function writtenModel(style) {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Data');
+  sheet.getCell('A1').value = 2;
+  sheet.addTable({ name: 'Items', ref: 'B2', columns: [{ name: 'Qty' }], rows: [[1], [2]] });
+  const model = book.model;
+  const input = model.worksheets[0];
+  input.tables[0].columns[0].style = style;
+  input.conditionalFormattings = [
+    { ref: 'A1', rules: [{ type: 'expression', formulae: ['A1>0'], priority: 1, style }] },
+  ];
+  return model;
+}
+
+test('written ExcelJS models use the current differential code and keep linked styles', async () => {
+  for (const [numFmtId, numFmt] of [
+    [0, 'General'],
+    [2, '0.00'],
+    [164, '[Red]0.000;[Blue]-0.000'],
+    [2, '0.0%'],
+  ]) {
+    const style = { numFmtId, numFmt, font: { bold: true } };
+    const model = writtenModel(style);
+    const input = model.worksheets[0];
+    input.rows[0].cells[0].style = style;
+    const book = new Workbook();
+    const single = new Workbook().addWorksheet('Data');
+    book.model = model;
+    single.model = input;
+    for (const sheet of [book.getWorksheet(), single]) {
+      const column = sheet.getTable('Items').getColumn(0);
+      const rule = sheet.conditionalFormattings[0].rules[0];
+      assert.equal(rule.style, column.style);
+      assert.equal(sheet.getCell('A1').style, rule.style);
+      assert.equal(rule.style.numFmt, numFmt);
+      assert.equal(Object.hasOwn(rule.style, 'numFmtId'), false);
+      rule.style.numFmt = '0.000%';
+      assert.equal(column.style.numFmt, '0.000%');
+      assert.equal(sheet.getCell('A1').numFmt, '0.000%');
+      column.style.font.italic = true;
+      assert.equal(rule.style.font.italic, true);
+      assert.deepEqual(style, { numFmtId, numFmt, font: { bold: true } });
+    }
+    const loaded = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+    assert.equal(loaded.getWorksheet().conditionalFormattings[0].rules[0].style.numFmt, '0.000%');
+    assert.equal(loaded.getWorksheet().getTable('Items').getColumn(0).style.numFmt, '0.000%');
+  }
+});
+
+test('invalid differential IDs and ordinary cell format IDs cannot replace a live model', () => {
+  const book = new Workbook(),
+    sheet = book.addWorksheet('Data');
+  const held = sheet.getCell('A1');
+  held.value = 'held';
+  for (const style of [
+    ...[-1, 1.5, 2 ** 32, NaN, Infinity, '2', null].map((numFmtId) => ({
+      numFmt: '0.00',
+      numFmtId,
+    })),
+    { numFmtId: 2 },
+    { numFmtId: 164, numFmt: undefined },
+    { numFmtId: 2, numFmt: '' },
+  ]) {
+    const model = writtenModel(style);
+    assert.throws(() => {
+      book.model = model;
+    }, RangeError);
+    assert.throws(() => {
+      sheet.model = model.worksheets[0];
+    }, RangeError);
+    assert.equal(book.getWorksheet(), sheet);
+    assert.equal(sheet.getCell('A1'), held);
+  }
+  const ordinary = writtenModel({ numFmtId: 2, numFmt: '0.00' });
+  ordinary.worksheets[0].rows[0].cells[0].style = { numFmtId: 2, numFmt: '0.00' };
+  assert.throws(() => {
+    book.model = ordinary;
+  }, /format id/i);
+  assert.equal(book.getWorksheet(), sheet);
+  assert.equal(held.value, 'held');
+  const locale = writtenModel({ numFmtId: 5, font: { bold: true } });
+  book.model = locale;
+  const rule = book.getWorksheet().conditionalFormattings[0].rules[0];
+  assert.equal(rule.style.numFmt, undefined);
+  assert.equal(rule.style.font.bold, true);
+});

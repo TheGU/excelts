@@ -746,7 +746,30 @@ const loadedSheet = {
   ],
 };
 sheet.model = loadedSheet;
-book.model = { ...workbookSnapshot, worksheets: [loadedSheet], sheets: [loadedSheet] };
+const writtenSheet: import('excelts').WorksheetModelInput = {
+  ...loadedSheet,
+  tables: [
+    {
+      ...loadedSheet.tables[0]!,
+      columns: [{ name: 'Item' }, { name: 'Qty', style: { numFmt: '0.00', numFmtId: 2 } }],
+    },
+  ],
+  conditionalFormattings: [
+    {
+      ref: 'B2:B3',
+      rules: [
+        { type: 'expression', formulae: ['B2>0'], style: { numFmt: '0.0000', numFmtId: 164 } },
+      ],
+    },
+  ],
+};
+sheet.model = writtenSheet;
+book.model = { ...workbookSnapshot, worksheets: [writtenSheet], sheets: [writtenSheet] };
+const writtenRule = writtenSheet.conditionalFormattings[0]!.rules[0]!;
+// @ts-expect-error Workbook-local format IDs are numeric.
+writtenRule.style = { numFmt: '0.00', numFmtId: '2' };
+// @ts-expect-error Writer IDs are not part of live conditional styles.
+void sheet.conditionalFormattings[0]!.rules[0]!.style?.numFmtId;
 const restoredTableRows: readonly (readonly import('excelts').CellValue[])[] =
   sheet.model.tables[0]!.rows;
 const breakStart: number = sheet.model.rowBreaks[0]!.min;
