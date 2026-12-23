@@ -792,6 +792,18 @@ with TemporaryDirectory() as directory:
               yield '</t></si></sst>';
             })());
             partsBook.addWorksheet('Text parts').addRow(partValues.values);
+            const xmlSource = Object.assign(new Stream(),{readable:true});
+            const directInput = new stream.xlsx.WorksheetReader({
+              workbook:new Workbook(),id:1,entry:xmlSource,options:{worksheets:'emit'}
+            });
+            const directOutput = partsBook.addWorksheet('Direct input');
+            directInput.on('row',row=>{directOutput.getRow(row.number).values=row.values;});
+            const readingSheet = directInput.read();
+            xmlSource.emit('data','<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>');
+            xmlSource.emit('data',Buffer.from('<row r="3"><c r="A3" t="inlineStr"><is><t>東京</t></is></c><c r="B3"><v>42</v></c></row>'));
+            xmlSource.emit('data','</sheetData></worksheet>');
+            xmlSource.emit('end');
+            await readingSheet;
             await partsBook.xlsx.writeFile(process.argv[7]+'.part-text.xlsx');
             const walkBook = new Workbook();
             const liveWalk = walkBook.addWorksheet('SpliceWalk');
@@ -1981,6 +1993,9 @@ with TemporaryDirectory() as directory:
     cached_book.close()
     text_parts = load_workbook(str(csv_out) + ".part-text.xlsx")
     assert text_parts["Text parts"]["A1"].value == "東京 & 梅"
+    assert text_parts["Direct input"]["A1"].value is None
+    assert text_parts["Direct input"]["A3"].value == "東京"
+    assert text_parts["Direct input"]["B3"].value == 42
     legacy_input = load_workbook(str(csv_out) + ".legacy.xlsx")
     assert legacy_input["Old input"]["A1"].value == "梅"
     assert legacy_input["Old input"]["B1"].value == 42

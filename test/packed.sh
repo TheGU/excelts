@@ -1821,6 +1821,21 @@ for await(const sheet of reader){
 }
 assert.equal(reader.workbookRels.find(rel=>rel.Type.endsWith('/worksheet')).Target,'worksheets/sheet1.xml');
 assert.equal(rows,900);
+for(const key of ['iterator','entry']){
+  const directSource=Object.assign(new Stream(),{readable:true});
+  const directSheet=new ExcelTS.stream.xlsx.WorksheetReader({
+    workbook:new Workbook(),id:1,[key]:directSource,options:{worksheets:'emit'}
+  });
+  assert.equal(directSheet.iterator,directSource);
+  const seenRows=[];
+  directSheet.on('row',row=>seenRows.push(row.getCell(1).value));
+  const readingSheet=directSheet.read();
+  directSource.emit('data','<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>');
+  directSource.emit('data',Buffer.from('<row r="1"><c r="A1"><v>42</v></c></row></sheetData></worksheet>'));
+  directSource.emit('end');
+  await readingSheet;
+  assert.deepEqual(seenRows,[42]);
+}
 assert.deepEqual(reader.styles.getStyleModel(logStyleId).fill,pathFill);
 assert.equal(reader.styles.getDxfStyle(0).font.bold,true);
 const sharedBook=new Workbook();

@@ -74,6 +74,13 @@ function forwardBaseStreams(
   csvRead?: Partial<Excel.CsvReadOptions>,
   csvWrite?: Partial<Excel.CsvWriteOptions>,
 ) {
+  const direct: Excel.stream.xlsx.WorksheetReader = new Excel.stream.xlsx.WorksheetReader({
+    workbook: book,
+    id: 1,
+    entry: source,
+    options: { worksheets: 'emit' },
+  });
+  void direct;
   void book.xlsx.read(source);
   void book.xlsx.read(source, xlsxRead);
   void book.csv.read(source);

@@ -13,6 +13,7 @@ import { StreamEvents, initializeEvents, installEvents } from './reader-events.j
 import { readPackage, type StringEvent } from './read-package.js';
 import { WorksheetReader, type WorkbookStreamReaderOptions } from './worksheet-reader.js';
 
+type ArchiveSheet = WorksheetReader<AsyncIterable<Uint8Array>>;
 type Input = string | AsyncIterable<Uint8Array>;
 type Link = { type: RelationshipType; rId: string; target: string; targetMode: 'External' };
 type LinkEvents = { hyperlink: Link; finished: void; error: unknown };
@@ -53,7 +54,7 @@ type Entry =
   | { type: 'worksheet' | 'hyperlinks'; id: string };
 type Events = {
   entry: Entry;
-  worksheet: WorksheetReader;
+  worksheet: ArchiveSheet;
   hyperlinks: HyperlinkReader;
   'shared-strings': StringEvent;
   error: unknown;
@@ -71,7 +72,7 @@ function stringRecord(value: StringEvent) {
 
 type Parsed =
   | ReturnType<typeof stringRecord>
-  | { eventType: 'worksheet'; value: WorksheetReader }
+  | { eventType: 'worksheet'; value: ArchiveSheet }
   | { eventType: 'hyperlinks'; value: HyperlinkReader };
 
 const modes = {
@@ -157,7 +158,7 @@ export class WorkbookReader extends Workbook {
             entry({ type: 'worksheet', id: tab.number });
             if (config.worksheets === 'ignore') return;
             const chunks = partChunks(archive.entries.get(tab.path)!, budget);
-            const value = new WorksheetReader(
+            const value = new WorksheetReader<AsyncIterable<Uint8Array>>(
               { workbook: owner, id: tab.id, entry: chunks, options: config },
               {
                 budget,
@@ -213,7 +214,7 @@ export class WorkbookReader extends Workbook {
       this.#active = false;
     }
   }
-  async *[Symbol.asyncIterator](): AsyncGenerator<WorksheetReader> {
+  async *[Symbol.asyncIterator](): AsyncGenerator<ArchiveSheet> {
     for await (const event of this.parse()) if (event.eventType === 'worksheet') yield event.value;
   }
   read(input = this.input, options: WorkbookStreamReaderOptions = this.options): Promise<void> {

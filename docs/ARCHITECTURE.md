@@ -318,6 +318,10 @@ The streaming reader records the source opened by the input adapter, including t
 
 ### Reader events
 
+A [worksheet reader](../src/stream/worksheet-reader.ts) keeps the caller's source separate from its parsing input. Its generic parameter preserves the public iterator type. WorkbookReader yields readers of binary ZIP entries, already counted against the archive budget. Direct readers normalize text and bridge legacy streams through the standalone XML adapter. Both paths check the active budget between individual row events, even when one XML block contains multiple rows.
+
+Listener inspection returns method signatures so readers with different input types can share the same public WorksheetReader interface. Registration continues to check strict callback types. The [consumer checks](../test/types.ts) exercise the callback receiver, row type and input type.
+
 The workbook and worksheet readers retain their document base classes. Worksheet handles are frozen. Store each Node EventEmitter separately in a weak map and bind listeners and rejection hooks to the public handle. Node 22, 24 and 26 read the listener limit directly from `_maxListeners` in the static helper. A non-enumerable prototype getter forwards this read without exposing mutable state or adding a TypeScript API. Recheck the [event comparison](../test/compare-reader-events.mjs) on Node upgrades. Native EventEmitter prototype identity remains a compatibility gap.
 
 ## Compatibility adapters

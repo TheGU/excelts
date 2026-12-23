@@ -1326,17 +1326,19 @@ for await (const item of streamReader.parse()) {
 }
 streamReader.on('worksheet', (s) => s.on('row', (r) => void r.values));
 for await (const s of streamReader) {
+  const archivedXml: AsyncIterable<Uint8Array> = s.iterator;
+  void archivedXml;
   const column: import('excelts').Column = s.getColumn(2);
   for await (const r of s) void r.getCell(column.number).text;
 }
-const sheetReaderOptions: stream.xlsx.WorksheetReaderOptions = {
+const sheetReaderOptions = {
   workbook: book,
   id: 1,
   entry: (async function* () {
     yield new Uint8Array();
   })(),
   options: streamReadOptions,
-};
+} satisfies stream.xlsx.WorksheetReaderOptions;
 const sheetReader = new stream.xlsx.WorksheetReader(sheetReaderOptions);
 void sheetReader.parse();
 const cachedFormat: ExcelTS.CellStyle | null = streamReader.styles.getStyleModel(1);
@@ -1354,6 +1356,29 @@ const directReader = new stream.xlsx.WorksheetReader({
 });
 const sourceBytes: AsyncIterable<Uint8Array> = directReader.iterator;
 void [inputBytes, relationshipTarget, sourceBytes];
+declare const sheetText: AsyncIterable<string>;
+declare const sheetChunks: AsyncIterable<string | Uint8Array>;
+const textReader = new stream.xlsx.WorksheetReader({ workbook: book, id: 4, iterator: sheetText });
+const originalText: AsyncIterable<string> = textReader.iterator;
+const mixedReader = new stream.xlsx.WorksheetReader({
+  workbook: book,
+  id: 5,
+  entry: sheetChunks,
+  options: {},
+});
+const mixedSource: typeof sheetChunks = mixedReader.iterator;
+const generalReader: stream.xlsx.WorksheetReader = mixedReader;
+textReader.on('row', function (row) {
+  const source: typeof sheetText = this.iterator;
+  void [source, row.number];
+});
+// @ts-expect-error Registration requires a row listener.
+textReader.on('row', (n: number) => void n);
+// @ts-expect-error A text source is not a binary ZIP member.
+const wrongSource: AsyncIterable<Uint8Array> = textReader.iterator;
+// @ts-expect-error A worksheet XML source must be a stream.
+new stream.xlsx.WorksheetReader({ workbook: book, id: 6, iterator: 'sheet1.xml' });
+void [originalText, mixedSource, generalReader, wrongSource];
 // @ts-expect-error A relationship snapshot cannot redirect a worksheet.
 streamReader.workbookRels![0]!.Target = 'another.xml';
 // @ts-expect-error A worksheet source is required.

@@ -3,7 +3,11 @@ import { ReaderEvents } from '#file';
 type Name = string | symbol;
 type Args<E, K> = K extends keyof E ? (E[K] extends void ? [] : [value: E[K]]) : unknown[];
 type Handler<T, E, K> = (this: T, ...args: Args<E, K>) => void;
-type RawListener<T, E, K> = Handler<T, E, K> & { listener?: Handler<T, E, K> };
+// Reflected callbacks act as methods of their receiver. Method syntax lets
+// a reader with a more specific XML source widen to a general reader.
+// Registration still checks supplied handlers as strict functions.
+type Listener<T, E, K> = { invoke(this: T, ...args: Args<E, K>): void }['invoke'];
+type RawListener<T, E, K> = Listener<T, E, K> & { listener?: Listener<T, E, K> };
 const emitters = new WeakMap<object, InstanceType<typeof ReaderEvents>>();
 const originals = new WeakMap<Function, Function>();
 
@@ -87,8 +91,8 @@ export class StreamEvents<E extends object> {
     else emitter(this).removeAllListeners();
     return this;
   }
-  listeners<K extends Name>(name: K): Handler<this, E, K>[] {
-    return emitter(this).listeners(name) as Handler<this, E, K>[];
+  listeners<K extends Name>(name: K): Listener<this, E, K>[] {
+    return emitter(this).listeners(name) as Listener<this, E, K>[];
   }
   rawListeners<K extends Name>(name: K) {
     return emitter(this)

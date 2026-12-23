@@ -767,6 +767,8 @@ Assigning `undefined` to a row or column outline level resets it to zero. The op
 
 The named `FastCsvFormatterOptionsArgs` type mirrors the two ExcelJS transform overloads. Its transform can be called directly with a row or with a row and a callback. A callback-only function cannot fulfill both overloads. Use `CsvWriteOptions` or inline writer options for callback-only or asynchronous transforms. The writer supplies one argument to a direct transform and two to a callback transform. Both paths are checked against ExcelJS 4.4.0.
 
+The [direct worksheet comparison](../test/compare-worksheet-input.mjs) obtains the constructor from a real streaming sheet. ExcelJS 4.4.0 declares WorksheetReader but omits it from the root streaming namespace. It takes `iterator` at runtime. ExcelTS exports the constructor and also accepts the declared `entry`. Four input forms pass via row events and async iteration, including sparse row numbers and non-ASCII text. Openpyxl checks both values and the original row position after re-export.
+
 ## Standalone XML parts
 
 [Paired probes](../test/compare-parts.mjs) cover workbook sheet identifiers and visibility, date flags, view defaults, range names, plain and rich strings and raw internal and external relationships. [Local tests](../test/parts.test.mjs) cover both Workbook and ModelContainer, split UTF-8, quotas, malformed input and cancellation. Each call reads one uncompressed OOXML part. It leaves the owner unchanged and returns unresolved records. The string count reflects parsed entries, including duplicates. The workbook reader returns an empty calcProperties object as ExcelJS does. Defined names split on commas outside quoted sheet names. Formula names and extension records have no parity guarantee.

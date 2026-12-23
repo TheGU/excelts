@@ -1,4 +1,5 @@
 import { internalLink } from '../core/hyperlink.js';
+import { readableInput, type DocumentInput } from '../platform/streams.js';
 import { adapt } from '../promise.js';
 import type { Workbook } from '../workbook.js';
 import { Worksheet, type WorksheetState } from '../core/worksheet.js';
@@ -22,15 +23,20 @@ export interface WorkbookStreamReaderOptions {
   limits?: Partial<XlsxReadLimits>;
   signal?: AbortSignal;
 }
-export interface WorksheetReaderOptions {
+type WorksheetInput = DocumentInput<string | Uint8Array>;
+type ArchiveEntry = AsyncIterable<Uint8Array>;
+export interface WorksheetReaderOptions<Source extends WorksheetInput = WorksheetInput> {
   workbook: Workbook;
   id: number;
-  entry: AsyncIterable<Uint8Array>;
+  entry: Source;
   options: WorkbookStreamReaderOptions;
 }
 // ExcelJS declares entry but its runtime constructor receives iterator.
-type IteratorOptions = Pick<WorksheetReaderOptions, 'workbook' | 'id'> & {
-  iterator: AsyncIterable<Uint8Array>;
+type IteratorOptions<Source extends WorksheetInput> = Pick<
+  WorksheetReaderOptions,
+  'workbook' | 'id'
+> & {
+  iterator: Source;
   options?: WorkbookStreamReaderOptions;
 };
 type SheetLink = { ref: string; rId?: string; location?: string };
@@ -44,12 +50,17 @@ type Context = {
   state: WorksheetState;
 };
 
-export interface WorksheetReader extends StreamEvents<SheetEvents> {}
-export class WorksheetReader extends Worksheet {
+export interface WorksheetReader<
+  Source extends WorksheetInput = WorksheetInput,
+> extends StreamEvents<SheetEvents> {}
+export class WorksheetReader<Source extends WorksheetInput = WorksheetInput> extends Worksheet {
   readonly #extent = new Range();
   readonly #options: WorkbookStreamReaderOptions;
-  readonly #source: AsyncIterable<Uint8Array>;
-  readonly #context: Context | undefined;
+  readonly #source: Source;
+  readonly #input:
+    | { context: Context; chunks: ArchiveEntry }
+    | { context?: undefined; chunks: AsyncIterable<string | Uint8Array> };
+  #budget?: Budget;
   readonly #links: Record<string, SheetLink> = Object.create(null);
   readonly #masters = new Map<string, { formula: string; row: number; col: number }>();
   /** @internal */
@@ -58,21 +69,32 @@ export class WorksheetReader extends Worksheet {
   }
   #started = false;
   #expired = false;
-  constructor(options: WorksheetReaderOptions);
-  constructor(options: IteratorOptions);
+  constructor(options: WorksheetReaderOptions<Source>);
+  constructor(options: IteratorOptions<Source>);
   /** @internal */
-  constructor(options: WorksheetReaderOptions, context: Context);
-  constructor(input: WorksheetReaderOptions | IteratorOptions, context?: Context) {
+  constructor(options: WorksheetReaderOptions<Source & ArchiveEntry>, context: Context);
+  constructor(
+    ...args:
+      | [input: WorksheetReaderOptions<Source> | IteratorOptions<Source>]
+      | [input: WorksheetReaderOptions<Source & ArchiveEntry>, context: Context]
+  ) {
+    const [input, context] = args;
     const { workbook, id, options = {} } = input;
     const entry = 'iterator' in input ? input.iterator : input.entry;
-    if (typeof entry?.[Symbol.asyncIterator] !== 'function')
-      throw new TypeError('Expected an async iterable of worksheet bytes');
     super(workbook, id, context?.name ?? 'Sheet' + id);
     initializeEvents(this);
     this.state = context?.state ?? 'visible';
     this.#options = options;
     this.#source = entry;
-    this.#context = context;
+    // Archive chunks have already passed the ZIP byte limits. Only direct
+    // sources need the standalone XML adapter and its three byte budgets.
+    if (args.length === 2) this.#input = { context: args[1], chunks: args[0].entry };
+    else {
+      const chunks = readableInput<string | Uint8Array>(entry);
+      if (typeof chunks[Symbol.asyncIterator] !== 'function')
+        throw new TypeError('Expected a readable stream of worksheet XML');
+      this.#input = { chunks };
+    }
   }
   get iterator() {
     return this.#source;
@@ -94,13 +116,15 @@ export class WorksheetReader extends Worksheet {
     if (this.#started || this.#expired) throw new Error('Worksheet stream is no longer available');
     this.#started = true;
     const options = this.#options;
-    const budget = this.#context?.budget ?? new Budget(options);
-    const source = this.#context ? this.#source : partBytes(this.#source, budget);
+    const { context, chunks } = this.#input;
+    const budget = context?.budget ?? new Budget(options);
+    this.#budget = budget;
+    const source = context ? chunks : partBytes(chunks, budget);
     const decoder = rowDecoder(this, {
       budget,
-      styles: this.#context?.styles ?? [],
+      styles: context?.styles ?? [],
       sharedMaster: (address, master) => this.#masters.set(address, master),
-      strings: this.#context?.strings ?? [],
+      strings: context?.strings ?? [],
       ignoreStyles: options.styles !== 'cache',
       inheritRowStyle: options.styles === 'cache',
       indexes: options.sharedStrings === 'ignore' || options.sharedStrings === 'emit',
@@ -178,7 +202,7 @@ export class WorksheetReader extends Worksheet {
     for await (const batch of this.parse())
       for (const event of batch)
         if (event.eventType === 'row') {
-          this.#context?.budget.checkpoint();
+          this.#budget?.checkpoint();
           yield event.value;
         }
   }
@@ -189,7 +213,7 @@ export class WorksheetReader extends Worksheet {
     try {
       for await (const batch of this.parse())
         for (const event of batch) {
-          this.#context?.budget.checkpoint();
+          this.#budget?.checkpoint();
           if (event.eventType === 'row') this.emit('row', event.value);
           else this.emit('hyperlink', event.value);
         }
