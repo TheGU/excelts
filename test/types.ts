@@ -322,6 +322,19 @@ sheet.fillFormula(
 );
 const follower: import('excelts').CellSharedFormulaValue = { sharedFormula: 'B2', result: false };
 sheet.getCell('B3').value = follower;
+const inferredMaster: import('excelts').CellModel = {
+  address: 'C3',
+  type: ExcelTS.ValueType.Formula,
+  style: {},
+  formula: 'A3+1',
+  result: 0,
+  shareType: 'shared',
+  si: 0,
+  range: { model: { top: 3, left: 3, bottom: 4, right: 5 } },
+};
+sheet.getCell('C3').model = inferredMaster;
+// @ts-expect-error Bounds on a manual formula group must be local.
+inferredMaster.range = { model: { top: 3, left: 3, bottom: 4, right: 5, sheetName: 'Other' } };
 sheet.mergeCells('B2', 'C3', 'Users');
 sheet.unMergeCells(rectangle);
 sheet.mergeCellsWithoutStyle([2, 2, 3, 3] as const);

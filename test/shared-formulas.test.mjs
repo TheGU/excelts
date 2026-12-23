@@ -351,3 +351,116 @@ test('reversed XML formula groups still require a top-left master and contained 
   assert.equal(copied.getWorksheet().getCell('B2').value.ref, 'B2:C3');
   assert.equal(copied.getWorksheet().getCell('C3').result, 4);
 });
+
+function writtenGroup() {
+  const source = new Workbook();
+  const sheet = source.addWorksheet('Data');
+  sheet.getCell('C3').value = { formula: 'A3+1', result: 0 };
+  sheet.getCell('E4').value = { sharedFormula: 'C3', result: false };
+  const model = source.model;
+  const [masterRow, followerRow] = model.worksheets[0].rows;
+  Object.assign(masterRow.cells[0], {
+    shareType: 'shared',
+    si: 0,
+    range: { model: { top: 3, left: 3, bottom: 4, right: 5, sheetName: undefined } },
+  });
+  followerRow.cells[0].si = 0;
+  return model;
+}
+
+test('written ExcelJS shared formula models remain editable manual groups after import', async () => {
+  const input = writtenGroup();
+  const tab = input.worksheets[0];
+  const original = structuredClone(input);
+  for (const mode of ['cell', 'row', 'worksheet', 'workbook']) {
+    const book = new Workbook();
+    const sheet = book.addWorksheet('Data');
+    if (mode === 'workbook') book.model = input;
+    else if (mode === 'worksheet') sheet.model = tab;
+    else
+      for (const row of tab.rows) {
+        if (mode === 'row') sheet.getRow(row.number).model = row;
+        else for (const cell of row.cells) sheet.getCell(cell.address).model = cell;
+      }
+    const copy = book.getWorksheet();
+    assert.deepEqual(copy.getCell('C3').value, { formula: 'A3+1', result: 0 });
+    assert.equal(copy.getCell('E4').formula, 'C4+1');
+    assert.equal(copy.getCell('E4').result, false);
+    assert.equal(copy.findCell('D4'), undefined);
+    copy.getCell('C5').value = { sharedFormula: 'C3', result: 7 };
+    const second = new Workbook();
+    second.model = book.model;
+    const read = (await new Workbook().xlsx.load(await second.xlsx.writeBuffer())).getWorksheet();
+    assert.equal(read.getCell('C3').value.ref, 'C3:E5');
+    assert.equal(read.getCell('C3').result, 0);
+    assert.equal(read.getCell('E4').result, false);
+    assert.equal(read.getCell('C5').formula, 'A5+1');
+    assert.equal(read.getCell('C5').result, 7);
+    assert.deepEqual(input, original);
+  }
+});
+
+test('invalid inferred bounds reject atomically and explicit formula refs stay authoritative', () => {
+  const book = new Workbook(),
+    sheet = book.addWorksheet('Data');
+  const held = sheet.getCell('C3');
+  held.value = 'held';
+  for (const patch of [
+    { top: 0 },
+    { top: 2 },
+    { left: 2 },
+    { bottom: 2 },
+    { right: 2 },
+    { right: 16385 },
+    { bottom: 1048577 },
+    { top: 3.5 },
+    { right: '5' },
+    { sheetName: 'Elsewhere' },
+  ]) {
+    const model = writtenGroup();
+    const tab = model.worksheets[0],
+      master = tab.rows[0].cells[0];
+    Object.assign(master.range.model, patch);
+    assert.throws(() => {
+      book.model = model;
+    });
+    assert.throws(() => {
+      sheet.model = tab;
+    });
+    assert.throws(() => {
+      held.model = master;
+    });
+    assert.equal(book.getWorksheet(), sheet);
+    assert.equal(sheet.getCell('C3'), held);
+    assert.equal(held.value, 'held');
+  }
+  const master = writtenGroup().worksheets[0].rows[0].cells[0];
+  for (const range of [null, {}, { model: null }, undefined]) {
+    assert.throws(() => {
+      held.model = { ...master, range };
+    });
+  }
+  assert.throws(() => {
+    held.model = { ...master, shareType: 'array' };
+  });
+  assert.throws(() => {
+    held.value = { formula: 'A3+1', shareType: 'shared' };
+  });
+  for (const shareType of ['shared', 'array']) {
+    held.model = { ...master, shareType, ref: 'C3:D4' };
+    assert.equal(held.value.ref, 'C3:D4');
+    assert.equal(held.value.shareType, shareType);
+  }
+});
+
+test('inferred bounds never expand sparse worksheet models', () => {
+  const model = writtenGroup();
+  const tab = model.worksheets[0];
+  const master = tab.rows[0].cells[0];
+  Object.assign(master.range.model, { bottom: 1048576, right: 16384 });
+  const book = new Workbook();
+  book.model = model;
+  assert.equal(book.getWorksheet().rowCount, 4);
+  assert.equal(book.getWorksheet().findCell('XFD1048576'), undefined);
+  assert.equal(book.getWorksheet().getCell('C3').value.ref, undefined);
+});

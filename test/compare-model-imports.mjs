@@ -1,4 +1,4 @@
-// Fresh and XLSX-loaded ExcelJS model inputs exercise different representations.
+// ExcelJS models can change shape during writing and again on reload.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
@@ -123,17 +123,19 @@ let transfers = 0;
 for (const [key, setup] of Object.entries(scenarios)) {
   const original = new ExcelJS.Workbook();
   setup(original, original.addWorksheet('Data'));
-  for (const reload of [false, true]) {
-    const source = reload
-      ? await new ExcelJS.Workbook().xlsx.load(await original.xlsx.writeBuffer())
-      : original;
+  const fresh = structuredClone(original.model);
+  const bytes = await original.xlsx.writeBuffer();
+  const written = structuredClone(original.model);
+  const loaded = await new ExcelJS.Workbook().xlsx.load(bytes);
+  const reloaded = loaded.model;
+  for (const model of [fresh, written, reloaded]) {
     const target = new ExcelTS.Workbook();
-    target.model = structuredClone(source.model);
+    target.model = model;
     if (key === 'page') {
       // The ExcelJS reader drops breaks from loaded models.
       assert.deepEqual(
         target.getWorksheet('Data').rowBreaks,
-        reload ? [] : [{ id: 4, min: 0, max: 16383, man: 1 }],
+        model === reloaded ? [] : [{ id: 4, min: 0, max: 16383, man: 1 }],
       );
     }
     const out = await new ExcelJS.Workbook().xlsx.load(await target.xlsx.writeBuffer());
@@ -142,5 +144,5 @@ for (const [key, setup] of Object.entries(scenarios)) {
   }
 }
 console.log(
-  `Verified ${transfers} fresh and loaded ExcelJS models through ExcelTS export and ExcelJS readback`,
+  `Verified ${transfers} fresh, written and loaded ExcelJS models through ExcelTS export and ExcelJS readback`,
 );

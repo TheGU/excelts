@@ -1,5 +1,6 @@
 import { ValidationCopies } from './validation.js';
 import { parseAddress } from './address.js';
+import { Range, type Location } from './range.js';
 import type { Axis } from './axis.js';
 import type { Cell } from './cell.js';
 import { StyleEditor, styleFields, type EditableStyle } from './field-editor.js';
@@ -193,6 +194,10 @@ export interface CellModel {
   result?: Editable<FormulaResult>;
   shareType?: 'shared' | 'array';
   ref?: string;
+  /** ExcelJS writer metadata on a manually linked master without an explicit ref. */
+  range?: { model: Location & { sheetName?: undefined } };
+  /** Writer-local shared formula index. Reassigned when saving. */
+  si?: number;
   date1904?: boolean;
   comment?: { type: 'note'; note: Comment; author?: string };
 }
@@ -399,7 +404,11 @@ export function cellModel(cell: Cell, context: CaptureContext = new ModelContext
   return { ...base, type: type === ValueType.RichText ? ValueType.String : type, value };
 }
 
-function decodeValue(model: CellModel, context: RestoreContext): StoredCellValue {
+function decodeValue(
+  model: CellModel,
+  address: ReturnType<typeof parseAddress>,
+  context: RestoreContext,
+): StoredCellValue {
   const {
     type,
     formula,
@@ -432,6 +441,17 @@ function decodeValue(model: CellModel, context: RestoreContext): StoredCellValue
       return snapshotValue({ sharedFormula, ...extra }, context);
     if (formula === undefined || sharedFormula !== undefined)
       throw new TypeError('Invalid formula model');
+    if (shareType === 'shared' && ref === undefined) {
+      // ExcelJS attaches the last inferred bounds to a manual master during
+      // export. Validate them, then let the current links define the next save.
+      const bounds = model.range?.model;
+      if (!bounds || bounds.sheetName !== undefined)
+        throw new RangeError('Expected local shared formula bounds');
+      const range = new Range(bounds.top, bounds.left, bounds.bottom, bounds.right);
+      if (range.top !== address.row || range.left !== address.col)
+        throw new RangeError('Shared formula must start at the top left');
+      return snapshotValue({ formula, ...extra }, context);
+    }
     return snapshotValue(
       {
         formula,
@@ -501,9 +521,9 @@ export function restoreModelStyle(target: StyleOwner, source: ModelStyle, contex
 }
 
 export function decodeCell(model: CellModel, cell: Cell, context?: RestoreContext) {
-  parseAddress(model.address);
+  const address = parseAddress(model.address);
   context ??= new ModelContext();
-  const value = decodeValue(model, context);
+  const value = decodeValue(model, address, context);
   const source = model.style;
   const style = source
     ? restoreModelStyle(cell, source, context)

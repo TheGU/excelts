@@ -327,7 +327,7 @@ track(
 );
 track(
   'Shared Formula',
-  'compare-formula-examples.mjs compare-fill-callbacks.mjs compare-fill-matrices.mjs compare-formula-corners.mjs compare-formula-names.mjs compare-value-edits.mjs compare-splice-removed-formulas.mjs compare-duplicate-formulas.mjs compare-duplicate-shared-tail.mjs consumers/formulas.mts',
+  'compare-model-written-formulas.mjs compare-formula-examples.mjs compare-fill-callbacks.mjs compare-fill-matrices.mjs compare-formula-corners.mjs compare-formula-names.mjs compare-value-edits.mjs compare-splice-removed-formulas.mjs compare-duplicate-formulas.mjs compare-duplicate-shared-tail.mjs consumers/formulas.mts',
   'ExcelJS can shift names and header text and leave whole axes fixed.',
 );
 track(

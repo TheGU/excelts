@@ -22,13 +22,15 @@ For each area add reference examples and regression tests first. Record disabled
 
 The [loaded table comparison](../test/compare-model-loaded-tables.mjs) verifies direct imports of ExcelJS 4.4.0 models with table ranges, totals, styled columns and expression rules. The [regression tests](../test/conditional-formatting.test.mjs) cover null differential fields and number format records.
 
-The [model migration comparison](../test/compare-model-imports.mjs) checks 14 examples before and after an ExcelJS save and reload, followed by ExcelTS model import and ExcelJS readback. It covers formatting, merges, notes, links, rich text, tables, pictures, conditional rules, validation, names, frozen panes, filters, formulas and print settings. The [row break comparison](../test/compare-model-page-breaks.mjs) also checks the XML and second saves because ExcelJS drops breaks when reading a file. Check additional print options and combinations of features as migrations uncover them.
+The [model migration comparison](../test/compare-model-imports.mjs) checks 14 examples at three points in ExcelJS. Each fresh, just-written and reloaded workbook goes through ExcelTS model import, XLSX export and ExcelJS readback. It covers formatting, merges, notes, links, rich text, tables, pictures, conditional rules, validation, names, frozen panes, filters, formulas and print settings. The [row break comparison](../test/compare-model-page-breaks.mjs) also checks the XML and second saves because ExcelJS drops breaks when reading a file. Check additional print options and combinations of features as migrations uncover them.
 
 The [direct link comparison](../test/compare-model-direct-links.mjs) covers fresh ExcelJS models with direct links to earlier, later and blank cells, with shared or independent styles. XLSX export still differs for sparse and reversed groups. ExcelTS preserves intervening cells and emits only complete, top-left anchored rectangles.
 
 The [written style comparison](../test/compare-model-written-styles.mjs) checks table columns and conditional rules before an ExcelJS write, immediately afterward and after loading the bytes. ExcelTS keeps the explicit number format and shared style edits. ExcelJS can lose a column format or turn a loaded format into `[object Object]` on a later save.
 
-A live ExcelJS model can still fail after a write when it contains a manually linked formula. ExcelJS turns the ordinary master into a shared formula with inferred bounds in `range.model` and no `ref`. ExcelTS currently requires an explicit range on that model. Fresh manual links and groups reloaded from XLSX use other representations.
+The [written formula comparison](../test/compare-model-written-formulas.mjs) checks manual shared groups before and after ExcelJS XLSX output. Import keeps them editable and ExcelTS infers the range from the current links on each save. Explicit references on loaded groups remain fixed.
+
+A note object with no text runs, such as `cell.note = { texts: [] }`, is a known import gap. ExcelJS writes an empty `<text/>` comment element. ExcelTS currently rejects both the object and the resulting file. A plain empty string is a separate supported case.
 
 ## Runtime field coverage
 

@@ -104,6 +104,15 @@ sharedTail.duplicateRow(4, 2, false);
 const linkedExpression: string | undefined = sharedTail.getCell('I6').formula;
 void linkedExpression;
 
+const manualBook = new Excel.Workbook();
+const manualSheet = manualBook.addWorksheet('Manual');
+manualSheet.getCell('C3').value = { formula: 'A3+1', result: 0 };
+manualSheet.getCell('E4').value = { sharedFormula: 'C3', result: false };
+await manualBook.xlsx.writeBuffer();
+const afterWrite = new Excel.Workbook();
+afterWrite.model = structuredClone(manualBook.model);
+afterWrite.getWorksheet('Manual')!.getCell('C5').value = { sharedFormula: 'C3', result: 7 };
+
 // ExcelJS only declares three fillFormula arguments. The ExcelTS consumer
 // in test/types.ts checks the fourth argument for array fills.
 void [

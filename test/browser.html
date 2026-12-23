@@ -1444,9 +1444,25 @@
       (row, col) => (formulas.getCell(row - 1, col).result ?? 0) + 1,
     );
     formulas.fillFormula('K3:J2', 'A1', [[1], [1, 1]], 'array');
+    formulas.getCell('P2').model = {
+      address: 'P2',
+      type: ExcelTS.ValueType.Formula,
+      style: {},
+      formula: 'O2+1',
+      result: 0,
+      shareType: 'shared',
+      si: 1,
+      range: { model: { top: 2, left: 16, bottom: 3, right: 16 } },
+    };
+    formulas.getCell('P3').value = { sharedFormula: 'P2', result: false };
+    formulas.getCell('P4').value = { sharedFormula: 'P2', result: 7 };
     const reloaded = await new ExcelTS.Workbook().xlsx.load(await expressions.xlsx.writeBuffer());
     const savedFormulas = reloaded.getWorksheet('Report');
     if (
+      savedFormulas.getCell('P2').value.ref !== 'P2:P4' ||
+      savedFormulas.getCell('P2').result !== 0 ||
+      savedFormulas.getCell('P3').result !== false ||
+      savedFormulas.getCell('P4').formula !== 'O4+1' ||
       savedFormulas.getCell('A100').formula !== 'A99+1' ||
       savedFormulas.getCell('A100').result !== 100 ||
       savedFormulas.getCell('B5').result !== 4 ||

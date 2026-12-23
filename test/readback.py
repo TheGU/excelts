@@ -850,7 +850,13 @@ with TemporaryDirectory() as directory:
             direct.getCell('B4').value='Neighbour';
             direct.getCell('C4').value='Master';
             direct.getCell('A4').merge(direct.getCell('C4'));
+            const manualGroup=modelBook.addWorksheet('ManualGroup');
+            manualGroup.getCell('C3').value={formula:'A3+1',result:0};
+            manualGroup.getCell('E4').value={sharedFormula:'C3',result:false};
             const loadedBook=structuredClone(modelBook.model);
+            const manualInput=loadedBook.worksheets.find(s=>s.name==='ManualGroup');
+            Object.assign(manualInput.rows[0].cells[0],{shareType:'shared',si:0,
+              range:{model:{top:3,left:3,bottom:4,right:5}}});
             for(const row of loadedBook.worksheets.find(s=>s.name==='DirectImport').rows)
               for(const cell of row.cells)delete cell.directMerge;
             const writtenSheet=loadedBook.worksheets.find(s=>s.name==='SetupOne');
@@ -866,6 +872,7 @@ with TemporaryDirectory() as directory:
             recoveredModel.conditionalFormattings=[{ref:'B2:B3',rules:[{type:'expression',priority:1,formulae:['B2>0'],
               style:{font:{italic:true},alignment:null,border:null,fill:null,protection:null,numFmt:null}}]}];
             modelBook.model=loadedBook;
+            modelBook.getWorksheet('ManualGroup').getCell('C5').value={sharedFormula:'C3',result:7};
             const linkedTitle=modelBook.getWorksheet('DirectImport').getCell('C2');
             linkedTitle.value='Edited';
             linkedTitle.font={bold:true};
@@ -1587,6 +1594,9 @@ with TemporaryDirectory() as directory:
         assert first_run.font.color.rgb == "FF112233"
     assert labels[4].font.italic and labels[4].font.bold
     assert list(model_book["Visited"].values) == [("start", "old", "old", "old")]
+    manual = model_book["ManualGroup"]
+    assert [manual[address].value for address in ("C3", "E4", "C5")] == ["=A3+1", "=C4+1", "=A5+1"]
+    assert manual["D4"].value is None
     assert list(model_book["ModelWalk"].values) == [("new",)]
     assert not model_book["ModelWalk"].merged_cells.ranges
     assert list(model_book["InsertRead"].values) == [
@@ -1682,6 +1692,9 @@ with TemporaryDirectory() as directory:
     assert [cell.data_type for cell in error_links[1]] == ["e", "e", "f", "f", "e"]
     model_book.close()
     cached_book = load_workbook(str(csv_out) + ".model-walk.xlsx", data_only=True)
+    manual_cache = cached_book["ManualGroup"]
+    assert manual_cache["C3"].value == 0 and manual_cache["E4"].value is False
+    assert manual_cache["C5"].value == 7
     assert cached_book["DateLinks"]["B1"].value == datetime(2025, 1, 2)
     cached_errors = cached_book["ErrorLinks"][1]
     assert [cell.value for cell in cached_errors] == ["#DIV/0!"] * 4 + ["#N/A"]
