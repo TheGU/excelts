@@ -120,11 +120,20 @@ export class Row extends Axis {
   getCell(column: number | string): Cell {
     const col =
       typeof column === 'number' ? column : (this.#keys.get(column) ?? columnNumber(column));
+    return this.#cell(col, true);
+  }
+
+  /** @internal Start without inherited defaults so the reader can apply the file format. */
+  importCell(col: number): Cell {
+    return this.#cell(col, false);
+  }
+
+  #cell(col: number, inherit: boolean): Cell {
     checkColumn(col);
     let cell = this.#cells.get(col);
     if (!cell) {
       cell = new Cell(this.worksheet, this.number, col);
-      cell.inheritStyle(this, this.worksheet.existingColumn(col));
+      if (inherit) cell.inheritStyle(this, this.worksheet.existingColumn(col));
       if (this.#merges?.size) {
         for (const [range, anchor] of this.#merges) {
           if (range.contains(this.number, col)) {

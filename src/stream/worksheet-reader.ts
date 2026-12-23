@@ -102,6 +102,7 @@ export class WorksheetReader extends Worksheet {
       sharedMaster: (address, master) => this.#masters.set(address, master),
       strings: this.#context?.strings ?? [],
       ignoreStyles: options.styles !== 'cache',
+      inheritRowStyle: options.styles === 'cache',
       indexes: options.sharedStrings === 'ignore' || options.sharedStrings === 'emit',
       date1904: this.workbook.properties.date1904,
     });

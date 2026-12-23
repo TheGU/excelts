@@ -18,6 +18,120 @@ async function parts(book) {
   );
 }
 
+async function unstyledNumbers(date1904, axis, zero) {
+  const book = new Workbook();
+  book.properties.date1904 = date1904;
+  const sheet = book.addWorksheet('Data');
+  const defaults = axis === 'row' ? sheet.getRow(1) : sheet.getColumn(1);
+  defaults.font = { bold: true };
+  defaults.numFmt = 'mm-dd-yy';
+  const refs = axis === 'row' ? ['A1', 'B1', 'C1', 'D1'] : ['A1', 'A2', 'A3', 'A4'];
+  sheet.getCell(refs[0]).value = 45000;
+  sheet.getCell(refs[1]).value = { formula: 'A1', result: 45000 };
+  sheet.getCell(refs[2]).value = 45000;
+  const archive = unzipSync(await book.xlsx.writeBuffer());
+  const path = 'xl/worksheets/sheet1.xml';
+  let xml = strFromU8(archive[path]);
+  for (const address of refs.slice(0, 2)) {
+    const cell = new RegExp('(<c r="' + address + '") s="[0-9]+"');
+    assert.match(xml, cell);
+    xml = xml.replace(cell, zero ? '$1 s="0"' : '$1');
+  }
+  archive[path] = strToU8(xml);
+  return { bytes: zipSync(archive), refs };
+}
+
+test('stored numbers and formula caches ignore row and column defaults without a cell format', async () => {
+  for (const date1904 of [false, true])
+    for (const axis of ['row', 'column'])
+      for (const zero of [false, true]) {
+        const { bytes, refs } = await unstyledNumbers(date1904, axis, zero);
+        const copy = await new Workbook().xlsx.load(bytes);
+        for (const book of [copy, await new Workbook().xlsx.load(await copy.xlsx.writeBuffer())]) {
+          const sheet = book.getWorksheet();
+          const [number, formula, date, added] = refs.map((ref) => sheet.getCell(ref));
+          assert.equal(number.value, 45000);
+          assert.deepEqual(formula.value, { formula: 'A1', result: 45000 });
+          for (const cell of [number, formula]) {
+            assert.equal(cell.numFmt, undefined);
+            assert.equal(cell.font?.bold, undefined);
+          }
+          assert.deepEqual(date.value, new Date(date1904 ? '2027-03-16Z' : '2023-03-15Z'));
+          assert.equal(date.font.bold, true);
+          assert.equal(added.numFmt, 'mm-dd-yy');
+          assert.equal(added.font.bold, true);
+          added.font.bold = false;
+          assert.equal(number.font?.bold, undefined);
+        }
+      }
+});
+
+test('skipping column defaults still reads explicit cell styles and numeric values', async () => {
+  const { bytes } = await unstyledNumbers(false, 'column', false);
+  const sheet = (await new Workbook().xlsx.load(bytes, { ignoreNodes: ['cols'] })).getWorksheet();
+  assert.equal(sheet.getCell('A1').value, 45000);
+  assert.equal(sheet.getCell('A2').result, 45000);
+  assert.deepEqual(sheet.getCell('A3').value, new Date('2023-03-15Z'));
+  assert.equal(sheet.getCell('A4').numFmt, undefined);
+});
+
+test('cached stream styles apply row defaults to numbers and preserve unstyled formula caches', async () => {
+  for (const styles of ['cache', 'ignore'])
+    for (const zero of [false, true]) {
+      const { bytes } = await unstyledNumbers(false, 'row', zero);
+      const reader = new stream.xlsx.WorkbookReader(Readable.from([bytes]), { styles });
+      let count = 0;
+      for await (const sheet of reader)
+        for await (const row of sheet) {
+          assert.deepEqual(
+            row.getCell(1).value,
+            styles === 'cache' ? new Date('2023-03-15Z') : 45000,
+          );
+          assert.equal(row.getCell(2).result, 45000);
+          assert.equal(row.getCell(1).font?.bold, styles === 'cache' ? true : undefined);
+          assert.deepEqual(
+            row.getCell(3).value,
+            styles === 'cache' ? new Date('2023-03-15Z') : 45000,
+          );
+          count++;
+        }
+      assert.equal(count, 1);
+    }
+});
+
+test('an empty merge follower without a style retains the column default', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  sheet.getColumn(2).numFmt = '0.000';
+  sheet.mergeCells('A1:B1');
+  sheet.getCell('A1').value = 'Heading';
+  const files = unzipSync(await book.xlsx.writeBuffer());
+  const path = 'xl/worksheets/sheet1.xml';
+  const xml = strFromU8(files[path]);
+  for (const style of ['', ' s="0"']) {
+    files[path] = strToU8(xml.replace('</row>', '<c r="B1"' + style + '/></row>'));
+    const copy = (await new Workbook().xlsx.load(zipSync(files))).getWorksheet();
+    assert.equal(copy.getCell('B1').value, 'Heading');
+    assert.equal(copy.getCell('B1').numFmt, '0.000');
+    copy.unMergeCells('B1');
+    assert.equal(copy.getCell('B1').numFmt, '0.000');
+  }
+});
+
+test('an unstyled existing cell stays independent of a formatted column after a merge reload', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  sheet.getColumn(1).numFmt = 'mm-dd-yy';
+  sheet.getCell('A1').value = 45000;
+  sheet.getCell('A1').style = {};
+  sheet.mergeCells('A1:B1');
+  const copy = (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
+  assert.equal(copy.getCell('A1').value, 45000);
+  assert.equal(copy.getCell('B1').value, 45000);
+  assert.equal(copy.getCell('B1').master, copy.getCell('A1'));
+  assert.equal(copy.getCell('A2').numFmt, 'mm-dd-yy');
+});
+
 test('number formats serialize with deduplicated styles and escaped custom formats', async () => {
   const book = new Workbook();
   const sheet = book.addWorksheet('Formats');

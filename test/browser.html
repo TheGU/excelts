@@ -1384,6 +1384,20 @@
     const observed = measured.getWorksheet().getCell('A1');
     if (observed.value !== 45292.5 || observed.numFmt !== '##0.0E+0')
       throw new Error('Scientific number format');
+    const unstyledBook = new ExcelTS.Workbook();
+    const unstyledSheet = unstyledBook.addWorksheet();
+    unstyledSheet.getColumn(1).numFmt = 'mm-dd-yy';
+    unstyledSheet.getCell('A1').value = 45000;
+    unstyledSheet.getCell('A1').style = {};
+    const unstyledCopy = (
+      await new ExcelTS.Workbook().xlsx.load(await unstyledBook.xlsx.writeBuffer())
+    ).getWorksheet();
+    if (
+      unstyledCopy.getCell('A1').value !== 45000 ||
+      unstyledCopy.getCell('A1').numFmt !== undefined ||
+      unstyledCopy.getCell('A2').numFmt !== 'mm-dd-yy'
+    )
+      throw new Error('Inherited date format');
     const clockBook = new ExcelTS.Workbook();
     const noon = clockBook.addWorksheet().getCell('A1');
     noon.value = 0.5;

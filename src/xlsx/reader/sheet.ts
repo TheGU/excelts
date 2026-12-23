@@ -35,6 +35,7 @@ interface RowContext {
   budget: Budget;
   strings: readonly SharedString[];
   ignoreStyles?: boolean;
+  inheritRowStyle?: boolean;
   indexes?: boolean;
   sharedMaster?: (address: string, master: { formula: string; row: number; col: number }) => void;
 }
@@ -144,8 +145,12 @@ export function rowDecoder(sheet: Worksheet, context: RowContext) {
           col = ref.col;
         } else col++;
         const id = context.ignoreStyles ? 0 : index(c.attrs.s ?? '0');
-        const cell = row.getCell(col);
-        applyFormat(cell, context, id);
+        // Empty placeholders, including blank merge followers, inherit on document lookup.
+        const blank = !id && !c.children.length && !context.inheritRowStyle;
+        const cell = blank ? row.getCell(col) : row.importCell(col);
+        // ExcelJS streaming readers apply row defaults but never column defaults.
+        if (!id && context.inheritRowStyle) cell.inheritStyle(row, undefined);
+        else applyFormat(cell, context, id);
         if (context.indexes && c.attrs.t === 's') {
           const value = child(c, 'v');
           if (c.children.length !== 1 || !value || value.children.length || c.text.trim())
@@ -156,7 +161,8 @@ export function rowDecoder(sheet: Worksheet, context: RowContext) {
             c,
             strings,
             date1904,
-            isDateFormat(cell.numFmt),
+            // A row format alone does not turn a numeric formula cache into a date.
+            isDateFormat(cell.numFmt) && (id !== 0 || !child(c, 'f')),
             cell.address,
             shared,
           );

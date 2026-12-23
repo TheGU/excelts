@@ -48,7 +48,7 @@ The [null result comparison](../test/compare-null-formulas.mjs) covers ordinary 
 
 The [explicit formula comparison](../test/compare-shared-expressions.mjs) verifies `CellSharedFormulaValue.formula` on matching and differing expressions, ordinary followers and inferred groups. The [shared TypeScript fixture](../test/consumers/formulas.mts) exercises the optional field with both libraries.
 
-An unstyled XLSX number in a date-formatted column can become a date during import. With column A formatted as `mm-dd-yy`, ExcelJS 4.4.0 reads A1 as 45000 when its style index is absent or zero. ExcelTS document and styled streaming readers currently return March 15, 2023. Both libraries use the date when the cell itself has the date style.
+The [unstyled cell comparison](../test/compare-unstyled-cells.mjs) distinguishes stored cells with omitted, zero and explicit style indexes from new cells that inherit axis defaults. [Regression tests](../test/formats.test.mjs) check numbers, cached formulas, two calendars, streaming reads, selective reads and merges.
 
 Clearing a number format with an empty string is a known gap. On cells, rows and columns, ExcelJS 4.4.0 accepts `numFmt = ''` after `'0.00'` and retains the empty string on the live style. Both readers expose undefined after XLSX reload of ordinary numbers. ExcelTS currently throws on assignment and on import of the fresh and just-written ExcelJS cell models.
 

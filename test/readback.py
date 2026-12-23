@@ -942,6 +942,16 @@ with TemporaryDirectory() as directory:
             componentCell.fill.fgColor.argb='FFCCBB11';
             await modelBook.xlsx.writeFile(process.argv[7] + '.model-walk.xlsx');
             await walkBook.xlsx.writeFile(process.argv[7] + '.walk.xlsx');
+            const axisBook=new Workbook();
+            const axisSheet=axisBook.addWorksheet('Numbers');
+            axisSheet.getColumn(1).numFmt='mm-dd-yy';
+            axisSheet.getCell('A1').value=45000;
+            axisSheet.getCell('A1').style={};
+            axisSheet.getCell('A2').value={formula:'A1',result:45000};
+            axisSheet.getCell('A2').style={};
+            axisSheet.getCell('A3').value=45000;
+            const axisCopy=await new Workbook().xlsx.load(await axisBook.xlsx.writeBuffer());
+            await axisCopy.xlsx.writeFile(process.argv[7]+'.unstyled.xlsx');
             const dxfBook = new Workbook();
             const dxfSheet = dxfBook.addWorksheet('Table styles');
             dxfSheet.addTable({
@@ -1697,6 +1707,13 @@ with TemporaryDirectory() as directory:
     assert {str(r) for r in direct_import.merged_cells.ranges} == {"B2:C2"}
     assert direct_import["B2"].value == "Edited" and direct_import["B2"].font.bold
     assert direct_import["B4"].value == "Neighbour" and direct_import["C4"].value == "Master"
+    axis_book = load_workbook(str(csv_out) + ".unstyled.xlsx", data_only=True)
+    numbers = axis_book["Numbers"]
+    assert numbers["A1"].value == numbers["A2"].value == 45000
+    assert numbers["A1"].number_format == numbers["A2"].number_format == "General"
+    assert numbers["A3"].value == datetime(2023, 3, 15)
+    assert numbers.column_dimensions["A"].number_format == "mm-dd-yy"
+    axis_book.close()
     recovered = model_book["Recovered"]
     assert recovered.tables["RecoveredOrders"].ref == "A1:B5"
     assert recovered.page_setup.orientation == "landscape"

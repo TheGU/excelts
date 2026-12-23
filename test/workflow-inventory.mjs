@@ -185,7 +185,7 @@ track(
 );
 track(
   'Styles|Number Formats|Fonts|Alignment',
-  'compare-builtin-formats.mjs compare-accounting-formats.mjs compare-model-formats.mjs compare-format-escapes.mjs compare-locale-formats.mjs compare-style-examples.mjs compare-column-defaults.mjs compare-live-fonts.mjs compare-live-styles.mjs compare-shared-styles.mjs compare-model-sharing.mjs compare-model-axis-styles.mjs compare-model-subfields.mjs compare-model-gradients.mjs compare-model-components.mjs compare-style-components.mjs consumers/styles.mts',
+  'compare-builtin-formats.mjs compare-unstyled-cells.mjs compare-accounting-formats.mjs compare-model-formats.mjs compare-format-escapes.mjs compare-locale-formats.mjs compare-style-examples.mjs compare-column-defaults.mjs compare-live-fonts.mjs compare-live-styles.mjs compare-shared-styles.mjs compare-model-sharing.mjs compare-model-axis-styles.mjs compare-model-subfields.mjs compare-model-gradients.mjs compare-model-components.mjs compare-style-components.mjs consumers/styles.mts',
   'Style index sharing is local to a document load. Application rendering needs checks.',
 );
 const decoration = 'compare-decoration-examples.mjs consumers/decoration.mts';
