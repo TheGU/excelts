@@ -1354,6 +1354,24 @@
       mergeSheet.findCell('D2')?.value !== null
     )
       throw new Error('Unmerged blank positions');
+    const implicitBook = new ExcelTS.Workbook();
+    const implicitSheet = implicitBook.addWorksheet();
+    implicitSheet.getColumn(3).numFmt = '0.00';
+    implicitSheet.getRow(4).font = { bold: true };
+    implicitSheet.getCell('B2').font = { italic: true };
+    implicitSheet.mergeCells('B2:D4');
+    const styledRead = await new ExcelTS.Workbook().xlsx.load(
+      await implicitBook.xlsx.writeBuffer({ maxImplicitStyleCells: 8 }),
+    );
+    if (!styledRead.getWorksheet().findCell('C4').font?.italic)
+      throw new Error('Implicit merged style');
+    implicitSheet.unMergeCells('C4');
+    const defaultRead = await new ExcelTS.Workbook().xlsx.load(
+      await implicitBook.xlsx.writeBuffer(),
+    );
+    const defaultCell = defaultRead.getWorksheet().findCell('C4');
+    if (!defaultCell.font?.bold || defaultCell.numFmt !== '0.00')
+      throw new Error('Implicit unmerge defaults');
     const releasedBook = new ExcelTS.Workbook();
     const released = releasedBook.addWorksheet('Released');
     released.getCell('G1').value = 'title';

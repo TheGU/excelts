@@ -52,14 +52,7 @@ import {
   type RangeArguments,
   type Location,
 } from './range.js';
-import {
-  checkColumn,
-  checkRow,
-  columnNumber,
-  MAX_COLUMNS,
-  MAX_ROWS,
-  parseAddress,
-} from './address.js';
+import { checkColumn, checkRow, columnNumber, MAX_COLUMNS, parseAddress } from './address.js';
 import type { Cell } from './cell.js';
 import { Column, type ColumnDefinition } from './column.js';
 import { prepareColumnSplice } from './column-splice.js';
@@ -811,9 +804,18 @@ export class Worksheet {
     }
   }
 
-  /** @internal Distinct rows with released cells, in worksheet order. */
-  clearedRowNumbers(): Iterable<number> {
-    return this.#cleared.rows(1, MAX_ROWS + 1);
+  /** @internal Undefined style means the position inherits its axis defaults. */
+  *implicitStyleRanges() {
+    for (const [range, anchor] of this.#merges)
+      if (range.count > 1) yield { range, style: anchor.mergeStyleSnapshot };
+    if (!this.#cleared.empty)
+      for (const range of this.#cleared.outside(this.mergedRanges))
+        yield { range, style: undefined };
+  }
+
+  /** @internal Row markers for document export. Projections can overlap. */
+  clearedRowSpans() {
+    return this.#cleared.rowSpans();
   }
 
   /** @internal Preserve implicit positions without expanding them into model cells. */

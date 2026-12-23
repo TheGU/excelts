@@ -151,7 +151,7 @@ export function inheritedStyle(row: Axis, column: Axis | undefined): CellStyle |
     protection: row.protection ?? column?.protection,
   });
 }
-function combineDefaults(row: CellStyle, column: CellStyle = defaultStyle): CellStyle {
+export function combineDefaults(row: CellStyle, column: CellStyle = defaultStyle): CellStyle {
   // An explicit clear stays on its owner. Only nonempty codes are inherited.
   if (row === defaultStyle && column.numFmt !== '') return column;
   if (column === defaultStyle && row.numFmt !== '') return row;

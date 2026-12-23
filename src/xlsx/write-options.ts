@@ -6,8 +6,12 @@ export interface JSZipGeneratorOptions {
   compressionOptions: null | { level: number };
 }
 
+export const defaultImplicitStyleLimit = 250_000;
+
 export interface XlsxWriteOptions {
   useStyles?: boolean;
+  /** Workbook-wide limit on generated cells for implicit merge formatting. */
+  maxImplicitStyleCells?: number;
   useSharedStrings?: boolean;
   zip?: Partial<JSZipGeneratorOptions>;
   /** Buffered methods always use their explicit destination. */
@@ -17,9 +21,12 @@ export interface XlsxWriteOptions {
 
 export function writeSettings({
   useStyles = true,
+  maxImplicitStyleCells = defaultImplicitStyleLimit,
   useSharedStrings = true,
   zip = {},
 }: XlsxWriteOptions = {}) {
+  if (!Number.isSafeInteger(maxImplicitStyleCells) || maxImplicitStyleCells < 0)
+    throw new RangeError('Invalid implicit style cell limit');
   if (typeof useStyles !== 'boolean' || typeof useSharedStrings !== 'boolean')
     throw new TypeError('Expected boolean XLSX write options');
   if (typeof zip !== 'object' || !zip || Array.isArray(zip))
@@ -32,6 +39,7 @@ export function writeSettings({
     throw new RangeError('Invalid ZIP compression level');
   return {
     useStyles,
+    maxImplicitStyleCells,
     useSharedStrings,
     level: (compression === 'STORE' ? 0 : level) as NonNullable<ZipOptions['level']>,
   };

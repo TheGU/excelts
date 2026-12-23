@@ -230,6 +230,10 @@ export class Cell {
   get styleIdentity(): object | undefined {
     return this.#style instanceof StyleEditor ? this.#style.identity : undefined;
   }
+  /** @internal The original merge editor can outlive a replacement on the master. */
+  get mergeStyleSnapshot(): CellStyle | undefined {
+    return this.#mergeStyle?.snapshot;
+  }
   /** @internal Read the stored style without allocating an editable object. */
   get styleSnapshot(): CellStyle {
     return this.#style instanceof StyleEditor ? this.#style.snapshot : this.#style;

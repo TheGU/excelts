@@ -23,7 +23,7 @@ type Groups = Map<PartGroup, Part[]>;
 function snapshot(
   book: Workbook,
   model: WorkbookModel,
-  { useStyles, useSharedStrings }: ReturnType<typeof writeSettings>,
+  { useStyles, maxImplicitStyleCells, useSharedStrings }: ReturnType<typeof writeSettings>,
 ): Groups {
   book.model = model;
   const media: ImagePart[] = [];
@@ -41,7 +41,7 @@ function snapshot(
     },
     book,
     media,
-    new Styles(useStyles),
+    new Styles(useStyles, maxImplicitStyleCells),
     useSharedStrings ? new SharedStrings() : undefined,
     documentTheme(book),
   );

@@ -11,6 +11,19 @@ export class ClearedCells {
     return !this.#areas.length;
   }
 
+  // Active rectangles can cover previously released positions. The live
+  // merge takes precedence until the next unmerge, even if it has no style.
+  *outside(merges: readonly Range[]) {
+    for (const area of this.#areas) {
+      let remaining = [area];
+      for (const merge of merges) {
+        if (!remaining.length) break;
+        if (area.intersects(merge)) remaining = remaining.flatMap((part) => subtract(part, merge));
+      }
+      yield* remaining;
+    }
+  }
+
   get references(): string[] {
     return this.#areas.map((area) => area.range);
   }
@@ -38,9 +51,12 @@ export class ClearedCells {
         for (let col = area.left; col <= area.right; col++) yield col;
   }
 
+  rowSpans() {
+    return this.#areas.map(({ top, bottom }) => ({ start: top, end: bottom }));
+  }
+
   *rows(first: number, end: number) {
-    const spans = this.#areas.map(({ top, bottom }) => ({ start: top, end: bottom }));
-    for (const span of spanCoverage(spans).spans) {
+    for (const span of spanCoverage(this.rowSpans()).spans) {
       const last = Math.min(end - 1, span.end);
       for (let n = Math.max(first, span.start); n <= last; n++) yield n;
     }

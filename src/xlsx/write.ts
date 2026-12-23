@@ -290,12 +290,12 @@ export function documentTheme(book: Workbook) {
 export function writeXlsx(
   book: Workbook,
   media: readonly ImagePart[],
-  { useStyles, useSharedStrings, level }: ReturnType<typeof writeSettings>,
+  { useStyles, maxImplicitStyleCells, useSharedStrings, level }: ReturnType<typeof writeSettings>,
 ): Uint8Array {
   const files = packageParts(
     book,
     media,
-    new Styles(useStyles),
+    new Styles(useStyles, maxImplicitStyleCells),
     useSharedStrings ? new SharedStrings() : undefined,
     documentTheme(book),
   );

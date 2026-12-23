@@ -737,10 +737,13 @@ const zipSettings: import('excelts').JSZipGeneratorOptions = {
 };
 const writeOptions: import('excelts').XlsxWriteOptions = {
   zip: zipSettings,
+  maxImplicitStyleCells: 500_000,
   useSharedStrings: false,
   useStyles: false,
 };
 void book.xlsx.writeBuffer(writeOptions);
+// @ts-expect-error The generated style budget is a count.
+void book.xlsx.writeBuffer({ maxImplicitStyleCells: '500' });
 // @ts-expect-error Unsupported ZIP compression method.
 void book.xlsx.writeFile('out.xlsx', { zip: { compression: 'BZIP2' } });
 const selective: import('excelts').XlsxReadOptions = {

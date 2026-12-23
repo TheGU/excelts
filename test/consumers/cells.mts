@@ -98,7 +98,14 @@ function rangeOverloadCoverage(
 void rangeOverloadCoverage;
 
 const mergedByCells: Excel.Worksheet = workbook.addWorksheet('Merged by cells');
+mergedByCells.getColumn(12).numFmt = '0.00';
+mergedByCells.getRow(12).font = { bold: true };
+mergedByCells.getCell('K10').font = { italic: true };
 mergedByCells.mergeCells('K10', 'M12');
+void workbook.xlsx.writeBuffer({ useStyles: true });
+mergedByCells.unMergeCells('L11');
+const restoredFormat: string | undefined = mergedByCells.findCell(12, 12)?.numFmt;
+void restoredFormat;
 const mergedByIndexes: Excel.Worksheet = workbook.addWorksheet('Merged by indexes');
 mergedByIndexes.mergeCells(10, 11, 12, 13);
 

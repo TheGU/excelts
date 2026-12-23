@@ -500,6 +500,15 @@ with TemporaryDirectory() as directory:
             cells.mergeCells(10,11,12,13);
             cells.findCell('M12').value='Group';
             cells.findRows(10,3)[2].findCell(13).style.font={bold:true};
+            for(const name of ['Active styles','Cleared styles']){
+              const formatted=windows.addWorksheet(name);
+              formatted.getColumn(3).numFmt='0.00';
+              formatted.getRow(4).font={bold:true};
+              formatted.getCell('B2').value='label';
+              formatted.getCell('B2').font={italic:true};
+              formatted.mergeCells('B2:D4');
+              if(name==='Cleared styles') formatted.unMergeCells('C3');
+            }
             const standalone=windows.addWorksheet('Standalone row');
             standalone.getRow(10).model=cells.getRow(10).model;
             if(standalone.getRow(10).cellCount!==11) throw Error('Copied an active follower');
@@ -2044,6 +2053,13 @@ with TemporaryDirectory() as directory:
     assert cells["B5"].value == "Separate" and cells["B5"].font.italic
     assert str(cells.merged_cells) == "K10:M12"
     assert cells["K10"].value == "Group" and cells["K10"].font.bold
+    assert windows["Active styles"]["B2"].font.italic
+    assert str(windows["Active styles"].merged_cells) == "B2:D4"
+    defaults = windows["Cleared styles"]
+    assert defaults["B2"].font.italic and not defaults.merged_cells.ranges
+    assert defaults["C3"].number_format == "0.00" and defaults["C3"].value is None
+    assert defaults["C4"].font.bold and defaults["C4"].number_format == "0.00"
+    assert defaults["D4"].font.bold and not defaults["D4"].font.italic
     standalone = windows["Standalone row"]
     assert standalone["K10"].value == "Group" and standalone["K10"].font.bold
     assert standalone["J2"].value == "cleared"
@@ -2110,6 +2126,11 @@ with TemporaryDirectory() as directory:
         assert notes[address].comment.text == "" and notes[address].comment.author == "Author"
     note_id = windows.sheetnames.index("Notes") + 1
     with ZipFile(str(csv_out) + ".windows.xlsx") as archive:
+        active_id = windows.sheetnames.index("Active styles") + 1
+        active_xml = ET.fromstring(archive.read(f"xl/worksheets/sheet{active_id}.xml"))
+        active_cells = active_xml.findall("{*}sheetData/{*}row/{*}c")
+        assert [cell.get("r") for cell in active_cells] == [f"{col}{row}" for row in range(2, 5) for col in "BCD"]
+        assert all(cell.get("s") == active_cells[0].get("s") for cell in active_cells)
         released_id = windows.sheetnames.index("Released cells") + 1
         cleared_xml = ET.fromstring(archive.read(f"xl/worksheets/sheet{released_id}.xml"))
         released_rows = cleared_xml.findall("{*}sheetData/{*}row")

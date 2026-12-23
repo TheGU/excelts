@@ -1,3 +1,5 @@
+import { implicitStyles } from './implicit-styles.js';
+import { columnLabel } from '../core/address.js';
 import { Range } from '../core/range.js';
 import type { Row } from '../core/row.js';
 import { protectionXml } from './protection.js';
@@ -214,20 +216,38 @@ export function columnsXml(
   return columns.length ? `<cols>${columns.join('')}</cols>` : '';
 }
 
+function cellsXml(
+  number: number,
+  allocated: readonly Cell[],
+  implicit: ReadonlyMap<number, number> | undefined,
+  context: ExportContext,
+  groups: ReadonlyMap<string, FormulaGroup>,
+) {
+  function stored(cell: Cell) {
+    if (cell.master === cell) return cellXml(cell, context, groups);
+    const index = context.styles.indexOf(cell.styleSnapshot, false);
+    return index ? `<c r="${cell.address}" s="${index}"/>` : '';
+  }
+  if (!implicit) return allocated.map(stored).join('');
+  const cells: string[] = [];
+  let i = 0;
+  for (const col of [...implicit.keys()].sort((a, b) => a - b)) {
+    while (i < allocated.length && allocated[i]!.col < col) cells.push(stored(allocated[i++]!));
+    cells.push(`<c r="${columnLabel(col)}${number}" s="${implicit.get(col)}"/>`);
+  }
+  while (i < allocated.length) cells.push(stored(allocated[i++]!));
+  return cells.join('');
+}
+
 export function rowXml(
   row: Row,
   context: ExportContext,
   groups: ReadonlyMap<string, FormulaGroup>,
   preserveBlankCells = false,
+  implicit?: ReadonlyMap<number, number>,
 ): string {
   const allocated = row.allocatedCells();
-  const cells = allocated
-    .map((cell) => {
-      if (cell.master === cell) return cellXml(cell, context, groups);
-      const index = context.styles.indexOf(cell.styleSnapshot, false);
-      return index ? `<c r="${cell.address}" s="${index}"/>` : '';
-    })
-    .join('');
+  const cells = cellsXml(row.number, allocated, implicit, context, groups);
   const height = row.height === undefined ? '' : ` ht="${row.height}" customHeight="1"`;
   const style = context.styles.indexOf(row.styleSnapshot, false);
   const attrs = height + axisAttrs(row) + (style ? ` s="${style}" customFormat="1"` : '');
@@ -296,20 +316,34 @@ function* documentRows(
   context: ExportContext,
   groups: ReadonlyMap<string, FormulaGroup>,
 ) {
+  const projection = implicitStyles(sheet, context.styles);
   let index = 0;
+  function stored(row: Row) {
+    return rowXml(row, context, groups, true, projection.cells(row.number, row));
+  }
   const batch: string[] = [];
-  for (const number of sheet.clearedRowNumbers()) {
-    while (index < rows.length && rows[index]!.number < number)
-      batch.push(rowXml(rows[index++]!, context, groups, true));
-    const xml = rows[index]?.number === number ? rowXml(rows[index++]!, context, groups, true) : '';
-    batch.push(xml || `<row r="${number}"/>`);
-    if (batch.length >= 4096) {
-      yield batch.join('');
-      batch.length = 0;
+  for (const { start, end } of projection.spans) {
+    for (let number = start; number <= end; number++) {
+      while (index < rows.length && rows[index]!.number < number)
+        batch.push(stored(rows[index++]!));
+      if (rows[index]?.number === number)
+        batch.push(stored(rows[index++]!) || `<row r="${number}"/>`);
+      else {
+        const cells = projection.cells(number, undefined);
+        batch.push(
+          cells
+            ? `<row r="${number}">${cellsXml(number, [], cells, context, groups)}</row>`
+            : `<row r="${number}"/>`,
+        );
+      }
+      if (batch.length >= 4096) {
+        yield batch.join('');
+        batch.length = 0;
+      }
     }
   }
   if (batch.length) yield batch.join('');
-  while (index < rows.length) yield rowXml(rows[index++]!, context, groups, true);
+  while (index < rows.length) yield stored(rows[index++]!);
 }
 
 export function worksheetXml(sheet: Worksheet, context: ExportContext): string {

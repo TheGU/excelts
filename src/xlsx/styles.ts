@@ -1,3 +1,4 @@
+import { defaultImplicitStyleLimit } from './write-options.js';
 import { builtinFormatId } from './number-formats.js';
 import { differentialXml } from './differential.js';
 import { fontProperties } from './font.js';
@@ -40,7 +41,15 @@ class Records {
 const base = '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>';
 
 export class Styles {
-  constructor(readonly useStyles = true) {}
+  constructor(
+    readonly useStyles = true,
+    private remainingImplicitCells = defaultImplicitStyleLimit,
+  ) {}
+
+  countImplicitCell(): void {
+    if (this.remainingImplicitCells-- <= 0)
+      throw new RangeError('Implicit style cell limit exceeded');
+  }
   readonly #custom = new Map<string, number>();
   readonly #fonts = new Records(fontXml({ name: 'Calibri', size: 11 }));
   readonly #fillIds = new WeakMap<Fill, number>();
