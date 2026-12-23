@@ -394,7 +394,7 @@ export class Cell {
   }
 
   get result(): FormulaResult | undefined {
-    const value = this.value;
+    const value = liveCellValue(this.master.#value);
     return value && typeof value === 'object' && 'result' in value ? value.result : undefined;
   }
 
@@ -456,7 +456,13 @@ export class Cell {
     };
   }
   get value(): LiveCellValue {
-    return liveCellValue(this.master.#value);
+    const stored = this.master.#value;
+    // Only the public wrapper omits null. Preserve the stored result for model transfers.
+    if (stored && typeof stored === 'object' && 'result' in stored && stored.result === null) {
+      const { result: _result, ...formula } = stored;
+      return formula;
+    }
+    return liveCellValue(stored);
   }
 
   set value(value: CellValue) {

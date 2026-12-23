@@ -807,6 +807,9 @@ with TemporaryDirectory() as directory:
             labelsSheet.getCell('E1').font=modelRun.font;
             labelsSheet.addRow([{richText:[]},{richText:[{text:''}]}]);
             const modelError={error:'#N/A'};
+            const nulls=modelBook.addWorksheet('NullResults');
+            nulls.getCell('A1').value={formula:'X1',result:null};
+            nulls.fillFormula('B1:B4','X1',[null,null,0,false]);
             const timeLimits=modelBook.addWorksheet('TimeLimits');
             timeLimits.dataValidations.add('B1:B3',{type:'time',formulae:[0.25,0.75],allowBlank:true});
             timeLimits.getCell('B4').dataValidation={type:'time',operator:'greaterThan',formulae:['TIME(10,0,0)']};
@@ -1720,6 +1723,9 @@ with TemporaryDirectory() as directory:
     assert (limits.formula1, limits.formula2) == ("0.25", "0.75")
     assert (times["B4"].operator, times["B4"].formula1) == ("greaterThan", "TIME(10,0,0)")
     assert (times["B5"].operator, times["B5"].formula1) == ("lessThan", "$A$1")
+    nulls = model_book["NullResults"]
+    assert nulls["A1"].value == "=X1"
+    assert [cell.value for cell in nulls["B"]] == ["=X1", "=X2", "=X3", "=X4"]
     error_links = model_book["ErrorLinks"]
     assert [cell.value for cell in error_links[1]] == ["#DIV/0!", "#DIV/0!", "=NA()", "=1/0", "#N/A"]
     assert [cell.data_type for cell in error_links[1]] == ["e", "e", "f", "f", "e"]
@@ -1733,6 +1739,10 @@ with TemporaryDirectory() as directory:
         direct, cached = cached_book["ExtraErrors"][index]
         assert direct.data_type == cached.data_type == "e"
         assert direct.value == cached.value == code
+    uncached = cached_book["NullResults"]
+    assert uncached["A1"].value is None and uncached["B1"].value is None
+    assert uncached["B2"].value is None and uncached["B3"].value == 0
+    assert uncached["B4"].value is False
     cached_errors = cached_book["ErrorLinks"][1]
     assert [cell.value for cell in cached_errors] == ["#DIV/0!"] * 4 + ["#N/A"]
     assert all(cell.data_type == "e" for cell in cached_errors)

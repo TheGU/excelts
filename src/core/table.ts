@@ -716,7 +716,8 @@ export class Table {
       if (checked.customFilters) column.customFilters = copyCustomFilters(checked.customFilters);
       const cached = checked.totalsRowResult;
       if (cached instanceof Date) column.totalsRowResult = new Date(cached);
-      else if (typeof cached === 'object') column.totalsRowResult = { ...cached };
+      else if (cached !== null && typeof cached === 'object')
+        column.totalsRowResult = { ...cached };
     });
     // The editable draft must not mutate the last committed layout.
     this.rows = layout.rows.map((row) => row.map(readValue));

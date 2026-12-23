@@ -116,6 +116,11 @@ styled.font = editedFont;
 styled.font!.color!.argb = 'FF223344';
 // @ts-expect-error Font size remains numeric.
 styled.font!.size = '20';
+const nullResult: import('excelts').FormulaResult = null;
+sheet.getCell('C5').value = { formula: 'A1', result: nullResult };
+sheet.getCell('C6').value = { sharedFormula: 'C5', result: null };
+sheet.fillFormula('D5:D6', 'A1', [null, 0]);
+sheet.fillFormula('E5:E6', 'A1', () => null, 'array');
 // @ts-expect-error A formula result cannot contain another expression.
 sheet.getCell('C1').value = { formula: '1', result: { formula: '2' } };
 const readOptions: import('excelts').XlsxReadOptions = {

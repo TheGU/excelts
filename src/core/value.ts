@@ -37,7 +37,8 @@ const additionalErrors = [
   '#CONNECT!',
 ] as const;
 type ErrorRecord = { error: CellErrorValue['error'] | (typeof additionalErrors)[number] };
-export type FormulaResult = Scalar | ErrorRecord;
+// A null cache is observable on cell.result and in a detached cell model.
+export type FormulaResult = Scalar | ErrorRecord | null;
 const errorCodes = new Set<string>([...Object.values(ErrorValue), ...additionalErrors]);
 // Every stored error has an immutable code for type dispatch. Associate live
 // caller records separately so imports and model snapshots get independent
@@ -196,8 +197,7 @@ export type StoredCellValue =
   | CellFormulaValue
   | CellSharedFormulaValue
   | CellHyperlinkValue
-  | { readonly sharedString: number }
-  | null;
+  | { readonly sharedString: number };
 
 // The caller has verified that the entire group moves or is copied.
 // Only coordinates change. Preserve expression text and cached results.
@@ -253,6 +253,7 @@ export function storeFormulaResult(
   assigned = false,
   context?: ModelValues,
 ): FormulaResult {
+  if (result === null) return null;
   return isError(result)
     ? storeError(result, assigned, context)
     : scalar(result, assigned, context);
@@ -371,7 +372,9 @@ export function liveCellValue(stored: StoredCellValue): LiveCellValue {
 }
 
 function isError(value: FormulaResult | undefined): value is ErrorRecord {
-  return typeof value === 'object' && !(value instanceof Date) && 'error' in value;
+  return (
+    value !== null && typeof value === 'object' && !(value instanceof Date) && 'error' in value
+  );
 }
 
 function modelError(stored: ErrorRecord, context: ModelValues): ErrorRecord {

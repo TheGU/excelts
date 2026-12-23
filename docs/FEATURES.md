@@ -44,7 +44,9 @@ The [extended error comparison](../test/compare-extended-errors.mjs) covers eigh
 
 The [time validation comparison](../test/compare-validation-time.mjs) covers fractional days, cell references and TIME formulas through fresh and reloaded ExcelJS worksheet and workbook models, both writers and edited second saves. ExcelTS declares the runtime type `time` that ExcelJS 4.4.0 omits from its types.
 
-Null formula results are a known model import gap. ExcelJS 4.4.0 accepts `{ formula: 'X1', result: null }` and `fillFormula('B1:B2', 'X1', [null, null])`. Both keep the explicit null in `cell.result` and `cell.model.result` until XLSX reload. ExcelTS currently throws during assignment and while reading fresh and just-written ExcelJS models.
+The [null result comparison](../test/compare-null-formulas.mjs) covers ordinary formulas, shared masters and followers through both writers and both document readers. [Regression tests](../test/shared-formulas.test.mjs) cover array formulas, value copies, model transfers, row moves and table totals.
+
+The optional `CellSharedFormulaValue.formula` field is a known gap. With a shared B1:B3 group, ExcelJS accepts `{ sharedFormula: 'B1', formula: 'Z1+9', result: 4 }` on B3. The explicit expression wins, `formulaType` is Master, and both readers return the explicit expression without the link on reload. ExcelTS currently rejects this input and the fresh ExcelJS model.
 
 ## Runtime field coverage
 

@@ -1021,6 +1021,13 @@
     editable.getCell('J3').value = false;
     editable.getCell('J4').value = { error: '#SPILL!' };
     editable.getCell('J5').value = { formula: 'NA()', result: { error: '#CALC!' } };
+    editable.fillFormula('J6:J7', 'A6', [null, null]);
+    if (
+      editable.getCell('J6').result !== null ||
+      editable.getCell('J7').model.result !== null ||
+      'result' in editable.getCell('J7').value
+    )
+      throw new Error('Null formula caches');
     const grouped = cellsBook.addWorksheet('Groups');
     grouped.orderNo = 0;
     grouped.properties.outlineProperties = { summaryRight: false };
@@ -1067,6 +1074,9 @@
       cellsCopy.getWorksheet().getCell('J2').text !== '#N/A' ||
       cellsCopy.getWorksheet().getCell('J4').value.error !== '#SPILL!' ||
       cellsCopy.getWorksheet().getCell('J5').result.error !== '#CALC!' ||
+      cellsCopy.getWorksheet().getCell('J6').result !== undefined ||
+      cellsCopy.getWorksheet().getCell('J7').formula !== 'A7' ||
+      cellsCopy.getWorksheet().getCell('J7').result !== undefined ||
       cellsCopy.getWorksheet().getCell('J3').value !== false
     )
       throw new Error('Value examples');

@@ -3,6 +3,102 @@ import assert from 'node:assert/strict';
 import { Workbook, FormulaType, ValueType } from 'excelts';
 import { strFromU8, unzipSync, zipSync, strToU8 } from 'fflate';
 
+test('explicit null is a model result until a value copy or XLSX reload', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  const cell = sheet.getCell('A1');
+  cell.value = { formula: 'X1', result: null };
+  assert.equal(cell.type, ValueType.Formula);
+  assert.equal(cell.effectiveType, ValueType.Null);
+  assert.equal(cell.text, '');
+  assert.equal(cell.result, null);
+  assert.equal(cell.model.result, null);
+  assert.deepEqual(cell.value, { formula: 'X1' });
+  assert.equal(sheet.getCell('B1').value, null);
+  assert.equal(sheet.getCell('B1').result, undefined);
+  const copy = new Workbook();
+  copy.model = book.model;
+  const copied = copy.getWorksheet();
+  assert.equal(copied.getCell('A1').result, null);
+  copied.duplicateRow(1, 1, true);
+  assert.equal(copied.getCell('A1').result, null);
+  assert.equal(copied.getCell('A2').formula, 'X1');
+  assert.equal(copied.getCell('A2').result, undefined);
+  copied.spliceRows(1, 0, ['Heading']);
+  assert.equal(copied.getCell('A2').formula, 'X1');
+  assert.equal(copied.getCell('A2').result, undefined);
+  const bytes = await book.xlsx.writeBuffer();
+  const xml = strFromU8(unzipSync(bytes)['xl/worksheets/sheet1.xml']);
+  assert.match(xml, /<f>X1<\/f><\/c>/);
+  const reloaded = await new Workbook().xlsx.load(bytes);
+  assert.equal(reloaded.getWorksheet().getCell('A1').formula, 'X1');
+  assert.equal(reloaded.getWorksheet().getCell('A1').result, undefined);
+  assert.equal(cell.result, null);
+});
+
+test('shared and array fills distinguish null, absent and falsy results', async () => {
+  for (const mode of ['shared', 'array']) {
+    const book = new Workbook();
+    const sheet = book.addWorksheet();
+    sheet.fillFormula(
+      'A1:B2',
+      'X1',
+      [
+        [null, null],
+        [0, false],
+      ],
+      mode,
+    );
+    sheet.fillFormula('D1:D2', 'X1', () => null, mode);
+    for (const address of ['A1', 'D1', ...(mode === 'shared' ? ['B1', 'D2'] : [])]) {
+      const cell = sheet.getCell(address);
+      assert.equal(cell.result, null);
+      assert.equal(cell.model.result, null);
+      assert.equal(Object.hasOwn(cell.value, 'result'), false);
+    }
+    if (mode === 'array') assert.equal(sheet.getCell('B1').value, null);
+    for (const [address, result] of [
+      ['A2', 0],
+      ['B2', false],
+    ]) {
+      const cell = sheet.getCell(address);
+      assert.equal(mode === 'shared' ? cell.result : cell.value, result);
+    }
+    const fresh = sheet.getCell('A1').model;
+    for (const invalid of [NaN, {}, { formula: '1' }, { error: 'bad' }]) {
+      assert.throws(() => {
+        sheet.getCell('A1').value = { formula: 'Y1', result: invalid };
+      });
+      assert.deepEqual(sheet.getCell('A1').model, fresh);
+    }
+    const again = (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
+    assert.equal(again.getCell('A1').result, undefined);
+    assert.equal(again.getCell('B1').result, undefined);
+    assert.equal(again.getCell('A2')[mode === 'shared' ? 'result' : 'value'], 0);
+    assert.equal(again.getCell('B2')[mode === 'shared' ? 'result' : 'value'], false);
+  }
+});
+
+test('table totals retain null caches in the model and export an uncached formula', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  const table = sheet.addTable({
+    name: 'Totals',
+    ref: 'A1',
+    totalsRow: true,
+    columns: [{ name: 'Name' }, { name: 'Value', totalsRowFunction: 'sum', totalsRowResult: null }],
+    rows: [['One', 1]],
+  });
+  assert.equal(table.getColumn(1).totalsRowResult, null);
+  assert.equal(sheet.getCell('B3').result, null);
+  const copy = new Workbook();
+  copy.model = book.model;
+  assert.equal(copy.getWorksheet().getCell('B3').result, null);
+  const reloaded = (await new Workbook().xlsx.load(await copy.xlsx.writeBuffer())).getWorksheet();
+  assert.equal(reloaded.getCell('B3').formula, 'SUBTOTAL(109,Totals[Value])');
+  assert.equal(reloaded.getCell('B3').result, undefined);
+});
+
 test('shared formula followers shift relative references and retain individual cached results', async () => {
   const book = new Workbook(),
     sheet = book.addWorksheet();
