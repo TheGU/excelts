@@ -1462,6 +1462,12 @@ with TemporaryDirectory() as directory:
             incomingTab.mergeCells('B2:C2');
             retainedTab.model=incomingTab.model;
             await identityBook.xlsx.writeFile(process.argv[7]+'.identity.xlsx');
+            const settingsOnly=incomingTab.model;
+            for(const key of ['state','tables','rows','conditionalFormattings','dataValidations','sheetProtection'])
+              delete settingsOnly[key];
+            settingsOnly.autoFilter='A1:B7';
+            retainedTab.model=settingsOnly;
+            await identityBook.xlsx.writeFile(process.argv[7]+'.settings-only.xlsx');
             const filterBook=await new Workbook().xlsx.readFile(process.argv[7]+'.filters-input.xlsx');
             const filterSheet=filterBook.getWorksheet('Sales & Returns');
             if (filterSheet.autoFilter!=='A1:B5' || !filterSheet.getRow(3).hidden)
@@ -1803,6 +1809,12 @@ with TemporaryDirectory() as directory:
     assert identity["Source"]["B2"].value == 77
     assert "B2:C2" in identity["Source"].merged_cells
     identity.close()
+    settings_only = load_workbook(str(csv_out) + ".settings-only.xlsx")
+    assert settings_only["Source"]["B2"].value is None
+    assert "B2:C2" in settings_only["Source"].merged_cells
+    assert settings_only["Source"].auto_filter.ref == "A1:B7"
+    assert settings_only["Source"].sheet_state == "veryHidden"
+    settings_only.close()
     by_id = load_workbook(str(csv_out) + ".by-id.xlsx")
     assert by_id.sheetnames == ["West, O'Brien", "East"]
     assert by_id["West, O'Brien"]["B1"].value == "=Rate*2"

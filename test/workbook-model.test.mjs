@@ -333,3 +333,87 @@ test('invalid source identity, tab collisions and invalid bodies leave target co
     assert.deepEqual(target.model, before);
   }
 });
+
+function declaredSettings(tab) {
+  const {
+    id,
+    name,
+    properties,
+    pageSetup,
+    headerFooter,
+    rowBreaks,
+    views,
+    autoFilter,
+    media,
+    merges,
+  } = tab.model;
+  return {
+    id,
+    name,
+    properties,
+    pageSetup,
+    headerFooter,
+    rowBreaks,
+    views,
+    autoFilter,
+    media,
+    merges,
+  };
+}
+
+test('a settings-only worksheet model clears omitted sections and preserves settings', async () => {
+  const source = new Workbook().addWorksheet('Layout');
+  source.autoFilter = 'A1:C12';
+  source.mergeCells('D5:F5');
+  source.headerFooter = { oddHeader: '&CReport' };
+  source.getCell('A1').value = 'not part of settings';
+  const input = declaredSettings(source);
+  const book = new Workbook();
+  const tab = book.addWorksheet('Old');
+  tab.getCell('B2').dataValidation = { type: 'list', formulae: ['"one,two"'] };
+  tab.addTable({ name: 'ToRemove', ref: 'A2', columns: [{ name: 'Amount' }], rows: [[10]] });
+  tab.addConditionalFormatting({ ref: 'A3', rules: [{ type: 'expression', formulae: ['A3>0'] }] });
+  await tab.protect('');
+  tab.model = input;
+  const loaded = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  for (const owner of [book, loaded]) {
+    const copy = owner.getWorksheet('Layout');
+    assert.equal(copy.getCell('A1').value, null);
+    assert.equal(copy.getCell('A3').value, null);
+    assert.equal(copy.getCell('B2').dataValidation, undefined);
+    assert.equal(copy.getCell('F5').master.address, 'D5');
+    assert.equal(copy.headerFooter.oddHeader, '&CReport');
+    assert.equal(copy.autoFilter, 'A1:C12');
+    assert.deepEqual(copy.getTables(), []);
+    assert.deepEqual(copy.conditionalFormattings, []);
+    assert.equal(copy.sheetProtection, null);
+  }
+  assert.equal('rows' in input, false);
+  assert.equal(source.getCell('A1').value, 'not part of settings');
+});
+
+test('worksheet assignments require registered placements and leave the old graph intact on failure', () => {
+  const book = new Workbook();
+  const tab = book.addWorksheet('Old');
+  const old = tab.getCell('B2');
+  old.value = 42;
+  const buffer = Uint8Array.of(1, 2, 3);
+  const id = book.addImage({ extension: 'png', buffer });
+  tab.addBackgroundImage(id);
+  const before = tab.model;
+  const input = declaredSettings(new Workbook().addWorksheet('New'));
+  for (const type of ['image', 'background']) {
+    assert.throws(() => {
+      tab.model = { ...input, media: [{ type, name: 'image1', extension: 'png', buffer }] };
+    }, /registered image ID/);
+    assert.throws(() => {
+      tab.model = { ...input, media: [{ type, imageId: 8 }] };
+    }, /Unknown workbook image/);
+    assert.deepEqual(tab.model, before);
+    assert.equal(tab.getCell('B2'), old);
+    assert.equal(book.media.length, 1);
+  }
+  tab.model = { ...input, media: [{ type: 'background', imageId: id }] };
+  assert.equal(tab.getBackgroundImageId(), id);
+  assert.equal(tab.name, 'New');
+});

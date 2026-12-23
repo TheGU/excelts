@@ -7,9 +7,9 @@ import {
   applyWorksheetModel,
   checkTableNames,
   checkWorksheetId,
-  type WorksheetModelAssignment,
+  worksheetAssignment,
   type WorksheetModel,
-  type WorksheetModelInput,
+  type WorksheetModelAssignment,
 } from './worksheet-model.js';
 import { Range as Dimensions, mergeRange } from './dimensions.js';
 import { checkedSheetName, sheetNameOrDefault } from './sheet-name.js';
@@ -438,12 +438,11 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     const source = structuredClone(input);
     if (source.id !== undefined) checkWorksheetId(source.id);
     if (source.state !== undefined) checkState(source.state);
-    const model: WorksheetModelInput = {
-      ...source,
+    const model = worksheetAssignment(source, {
       id: this.id,
       name: this.#checkedName(source.name),
       state: this.state,
-    };
+    });
     const others = this.workbook.worksheets.filter((sheet) => sheet !== this);
     const draft = new Worksheet(this.workbook, this.id, model.name);
     const checkImage = (id: number) => this.workbook.checkImage(id);

@@ -141,18 +141,10 @@ export type {
   CellNote,
 } from './core/note.js';
 
-// ExcelJS exposes generic media metadata separately from image registrations.
-// The XLSX writer uses a narrower validated image part internally.
-export interface Media {
-  type: string;
-  name: string;
-  extension: string;
-  buffer: Buffer;
-}
-
 export { Anchor, type IAnchor } from './core/anchor.js';
 export type {
   Image,
+  Media,
   WorkbookImage,
   ImageRange,
   ImagePosition,

@@ -7,6 +7,7 @@ trap 'rm -rf "$work"' EXIT
 npm run build
 npm pack --offline --json --ignore-scripts --pack-destination "$work" >"$work/manifest.json"
 archive=$(node test/package-contents.mjs "$work/manifest.json")
+cp test/assignment-inputs.ts "$work/assignment-inputs.mts"
 cp test/types.ts "$work/consumer.mts"
 cp test/browser-modules.cts test/import-paths.mts test/import-paths.cts "$work/"
 for fixture in test/consumers/*.mts test/consumers/*.cts; do
@@ -764,6 +765,14 @@ assert.equal(identityBook.getWorksheet(2),retainedTab);
 const loadedIdentity=await new Workbook().xlsx.load(await identityBook.xlsx.writeBuffer());
 for(const tab of [retainedTab,loadedIdentity.getWorksheet(2)])
   assert.deepEqual([tab.name,tab.id,tab.state,tab.getCell('B2').value],['Source',2,'veryHidden',77]);
+const settingsOnly=incomingTab.model;
+for(const key of ['state','tables','rows','conditionalFormattings','dataValidations','sheetProtection'])
+  delete settingsOnly[key];
+settingsOnly.autoFilter='A1:B7';
+retainedTab.model=settingsOnly;
+assert.equal(retainedTab.getCell('B2').value,null);
+assert.equal(retainedTab.autoFilter,'A1:B7');
+assert.equal(retainedTab.state,'veryHidden');
 assert.equal(ioBook.creator,undefined);
 assert.equal(ioBook.title,'');
 assert.equal(ioBook.model.creator,'Unknown');

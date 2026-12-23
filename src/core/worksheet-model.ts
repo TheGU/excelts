@@ -70,7 +70,13 @@ import { checkColumn, checkRow, parseAddress } from './address.js';
 import { Range } from './range.js';
 import { ValueType } from './enums.js';
 import type { CellValue } from './value.js';
-import { type ImagePlacementModel, imageFields, placement, placementModel } from './image.js';
+import {
+  type Media,
+  type ImagePlacementModel,
+  imageFields,
+  placement,
+  placementModel,
+} from './image.js';
 
 type SheetMedia = { type: 'background'; imageId: number } | ImagePlacementModel;
 type ColumnModel = ColumnDefinition & { min: number; max: number; style?: ModelStyle };
@@ -118,12 +124,45 @@ export type WorksheetModelInput = Omit<
   conditionalFormattings: (Omit<Group, 'rules'> & { rules: WrittenStyle<Rule>[] })[];
 };
 
-// An existing tab owns its identity and visibility. Only the body and name transfer.
-export type WorksheetModelAssignment = Omit<WorksheetModelInput, 'id' | 'name' | 'state'> & {
-  id?: number | undefined;
-  name?: string | undefined;
-  state?: WorksheetState | undefined;
-};
+// ExcelJS declares only the settings portion of a worksheet snapshot and
+// calls its placements Media[]. Live snapshots carry these extra sections.
+type RuntimeSections =
+  'rows' | 'tables' | 'dataValidations' | 'conditionalFormattings' | 'sheetProtection';
+type TabIdentity = 'id' | 'name' | 'state';
+export type WorksheetModelAssignment = Omit<
+  WorksheetModelInput,
+  TabIdentity | RuntimeSections | 'media'
+> &
+  Partial<Pick<WorksheetModelInput, RuntimeSections>> & {
+    id?: number | undefined;
+    name?: string | undefined;
+    state?: WorksheetState | undefined;
+    media: SheetMedia[] | Media[];
+  };
+
+function checkPlacements(media: SheetMedia[] | Media[]): asserts media is SheetMedia[] {
+  for (const item of media) {
+    if (!('imageId' in item)) throw new TypeError('Worksheet media requires a registered image ID');
+  }
+}
+
+export function worksheetAssignment(
+  source: WorksheetModelAssignment,
+  tab: Pick<WorksheetModel, TabIdentity>,
+): WorksheetModelInput {
+  const media = source.media ?? [];
+  checkPlacements(media);
+  return {
+    ...source,
+    ...tab,
+    media,
+    rows: source.rows ?? [],
+    tables: source.tables ?? [],
+    dataValidations: source.dataValidations ?? {},
+    conditionalFormattings: source.conditionalFormattings ?? [],
+    sheetProtection: source.sheetProtection ?? null,
+  };
+}
 
 export function checkWorksheetId(id: number): void {
   if (!Number.isInteger(id) || id < 1 || id > 0xffffffff)

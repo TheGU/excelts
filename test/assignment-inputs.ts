@@ -26,3 +26,33 @@ const margin: number | undefined =
 void margin;
 // @ts-expect-error Strings cannot represent a numeric margin.
 cell.note = { margins: { inset: ['1'] } };
+
+// ExcelJS declares the worksheet settings and workbook media records. A live
+// worksheet snapshot also contains row data and registered image placements.
+declare const legacySheet: Pick<
+  import('excelts').WorksheetModel,
+  | 'id'
+  | 'name'
+  | 'properties'
+  | 'pageSetup'
+  | 'headerFooter'
+  | 'rowBreaks'
+  | 'views'
+  | 'autoFilter'
+  | 'merges'
+> & { media: import('excelts').Media[] };
+sheet.model = legacySheet;
+sheet.model = { ...legacySheet, rows: sheet.model.rows };
+const restoredRows: import('excelts').RowModel[] = sheet.model.rows;
+const registeredId: number = sheet.model.media[0]!.imageId;
+void [restoredRows, registeredId];
+// @ts-expect-error A partial worksheet assignment is not a complete snapshot.
+const snapshot: import('excelts').WorksheetModel = legacySheet;
+void snapshot;
+declare const destination: import('excelts').Workbook;
+// @ts-expect-error The workbook boundary needs complete models for its tabs.
+destination.model = { worksheets: [{ ...legacySheet, state: 'visible' }] };
+// @ts-expect-error Partial inputs cannot use arbitrary image records.
+sheet.model = { ...legacySheet, media: [{ type: 'image', filename: 'local.png' }] };
+// @ts-expect-error Rows still need addresses and cell records.
+sheet.model = { ...legacySheet, rows: [42] };

@@ -24,6 +24,8 @@ The [constructor inventory](RUNTIME-GAPS.md#constructor-properties) checks six n
 
 [Reader style inspection](../test/compare-reader-styles-xml.mjs) covers XML access, rendering and entry timing. The [nested reader inventory](RUNTIME-GAPS.md#reader-style-helpers) tracks nine unmatched methods in both view states plus internal fields. [Style registration](../test/compare-reader-style-registration.mjs) covers fresh, ignored and cached views. [Parser lifecycle probes](STREAMING.md#reader-style-transforms) explain the remaining differences on both views.
 
+[Worksheet model input checks](../test/compare-worksheet-model-inputs.mjs) cover registered pictures and settings without row records. The [object assignment inventory](API-GAPS.md#object-property-assignments) checks direct writes from the original declaration. The complete snapshot still differs on reads.
+
 [Worksheet model copies](../test/compare-worksheet-model-identity.mjs) preserve the destination ID, tab position and visibility across both readers. [Independent readback](../test/readback.py) checks the new name, merged range and very hidden state.
 
 [Cell and row model input checks](../test/compare-model-inputs.mjs) cover ExcelJS declaration records, live records, notes and styles across 20 XLSX transfers. [Validation tests](../test/model-inputs.test.mjs) cover conflicting coordinates, boxed margins, shared formula anchors and rejected replacements.

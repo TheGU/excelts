@@ -19,6 +19,16 @@ export interface WorkbookImage extends Image {
 }
 
 type ImageBytes = NonNullable<Image['buffer']>;
+
+// ExcelJS exposes generic media metadata separately from image registrations.
+// The XLSX writer uses a narrower validated image part internally.
+export interface Media {
+  type: string;
+  name: string;
+  extension: string;
+  buffer: ImageBytes;
+}
+
 type ByteCopies = WeakMap<ImageBytes, ImageBytes>;
 
 // A model transfer keeps repeated byte objects linked inside its own copy.
