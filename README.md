@@ -34,6 +34,8 @@ You can pass a named TypeScript interface directly to `addRow`, `insertRow`, `ad
 
 For keyed rows and `sheet.eachColumnKey`, array index keys such as `'2'` and `'10'` come first in ascending order. Other keys such as `'02'` follow in registration order. If two keys refer to the same column, the last supplied value in that order wins. The callback receives a string key. Guard the column against `undefined` if an earlier callback can remove it.
 
+Assigning `column.defn = { header: 'Amount', style }` keeps the supplied style object. Editing `style.font.italic` also changes cells that inherited that font. Changing `style.numFmt` affects new cells. Make these edits before committing the first row in a streaming worksheet.
+
 ExcelTS preserves key aliases, deletions and rebindings through worksheet and workbook models. When the active keys differ from the column definitions, `model.columnKeys` contains the complete ordered list of `[key, columnNumber]` pairs. Delete this optional field to rebuild the keys from edited `model.cols`. Replacing `sheet.columns` also rebuilds the keys. ExcelJS 4.4.0 can retain keys pointing to old columns after replacement. XLSX stores the cell values only. Register keys again after loading a file.
 
 ## Use a browser script

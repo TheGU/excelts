@@ -218,6 +218,12 @@ grid.getRow(3).hidden = true;
 grid.getRow(3).outlineLevel = 2;
 grid.getRow(3).font = { italic: true };
 grid.getRow(3).style.font = { name: 'Arial' };
+const definitionStyle = { font: { bold: true, italic: false }, numFmt: '0.0' };
+const amountColumn: ExcelTS.ColumnDefinition = { header: 'Amount', style: definitionStyle };
+grid.getColumn(2).defn = amountColumn;
+definitionStyle.font.italic = true;
+const definedStyle: ExcelTS.CellStyle | undefined = grid.getColumn(2).defn.style;
+void definedStyle;
 grid.getColumn(2).style.numFmt = '0.00';
 grid.getColumn(2).style.alignment = { horizontal: 'center' };
 grid.eachColumnKey((col, key) => {

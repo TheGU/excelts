@@ -6,6 +6,19 @@
 <script type="module">
   const status = document.getElementById('result');
   try {
+    const definitions = new ExcelTS.Workbook().addWorksheet('Definitions');
+    const amountStyle = { font: { bold: true }, numFmt: '0.0' };
+    definitions.getColumn(1).defn = { header: 'Amount', key: 'amount', style: amountStyle };
+    amountStyle.font.italic = true;
+    amountStyle.numFmt = '0.00';
+    definitions.addRow({ amount: 2 });
+    if (
+      definitions.getColumn(1).style !== amountStyle ||
+      !definitions.getCell('A1').font.italic ||
+      definitions.getCell('A1').numFmt !== '0.0' ||
+      definitions.getCell('A2').numFmt !== '0.00'
+    )
+      throw new Error('Column definition style');
     const sparseSheet = new ExcelTS.Workbook().addWorksheet('Sparse');
     sparseSheet.getCell('B2').value = 42;
     const sparseTable = sparseSheet.addTable({

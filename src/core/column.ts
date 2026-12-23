@@ -67,7 +67,8 @@ export class Column extends Axis {
     this.width = definition.width ?? 9;
     this.hidden = definition.hidden ?? false;
     this.outlineLevel = definition.outlineLevel ?? 0;
-    if (definition.style) this.style = definition.style;
+    const style = definition.style;
+    if (style) this.style = style;
     return lines;
   }
 
@@ -165,7 +166,9 @@ export class Column extends Axis {
     this.width = next.width;
     this.hidden = next.hidden;
     this.outlineLevel = next.outlineLevel;
-    this.style = next.styleSnapshot;
+    // Preparation already validated the style. Keep its shared fields alive
+    // when the header cells inherit them below.
+    this.attachStyle(next.styleEditor);
     this.applyHeader(lines);
     this.#header = next.#header;
   }

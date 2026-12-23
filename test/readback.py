@@ -444,6 +444,12 @@ with TemporaryDirectory() as directory:
               columns.spliceColumns(3,2);
               if (name === 'Insert') columns.spliceColumns(3,1,[1,2,3,4,5],['one','two','three','four','five']);
             }
+            const columnDefs = windows.addWorksheet('Column definitions');
+            const amountStyle = {font:{bold:true},numFmt:'0.0'};
+            columnDefs.getColumn(1).defn={header:'Amount',key:'amount',width:14,style:amountStyle};
+            amountStyle.font.italic=true;
+            amountStyle.numFmt='0.00';
+            columnDefs.addRow({amount:2});
             const rowsSheet = windows.addWorksheet('Rows');
             rowsSheet.columns = [{key:'id'},{key:'name',style:{numFmt:'0.00'}},{key:'dob'}];
             rowsSheet.setColumnKey('2',rowsSheet.getColumn(1));
@@ -1925,6 +1931,11 @@ with TemporaryDirectory() as directory:
     assert inserted["A1"].value == "Id" and inserted["B1"].value == "Name"
     assert [cell.value for cell in inserted[5]] == [None, None, 5, "five", 5, 5]
     assert all(cell.value is None for cell in inserted[6])
+    column_defs = windows["Column definitions"]
+    assert column_defs.column_dimensions["A"].number_format == "0.00"
+    assert column_defs["A1"].number_format == "0.0" and column_defs["A1"].value == "Amount"
+    assert column_defs["A2"].number_format == "0.00" and column_defs["A2"].value == 2
+    assert all(column_defs[cell].font.bold and column_defs[cell].font.italic for cell in ("A1", "A2"))
     inherited = windows["Rows"]
     assert inherited["A3"].value == 3
     assert inherited.max_row == 3

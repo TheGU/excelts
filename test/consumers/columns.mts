@@ -28,6 +28,11 @@ dobColumn.key = 'dob';
 dobColumn.width = 15;
 dobColumn.hidden = true;
 
+const amountStyle = { font: { bold: true, italic: false }, numFmt: '0.0' };
+worksheet.getColumn(4).defn = { key: 'amount', header: 'Amount', style: amountStyle };
+amountStyle.font.italic = true;
+amountStyle.numFmt = '0.00';
+worksheet.getCell('D2').value = 2;
 worksheet.getColumn(4).outlineLevel = 0;
 worksheet.getColumn(5).outlineLevel = 1;
 const fourthCollapsed: boolean = worksheet.getColumn(4).collapsed;

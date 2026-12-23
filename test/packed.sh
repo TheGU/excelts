@@ -229,6 +229,18 @@ assert.equal(inlineSheet.autoFilter,'A1:B2');
 const stalled = new PassThrough();
 await assert.rejects(book.xlsx.read(stalled, {limits:{timeoutMs:25}}), {code:'LIMIT',limit:'timeoutMs'});
 assert.equal(stalled.destroyed,true);
+const definitionBook=new Workbook();
+const definitionSheet=definitionBook.addWorksheet('Definitions');
+const amountStyle={font:{bold:true},numFmt:'0.0'};
+definitionSheet.getColumn(1).defn={header:'Amount',key:'amount',style:amountStyle};
+amountStyle.font.italic=true;
+amountStyle.numFmt='0.00';
+definitionSheet.addRow({amount:2});
+assert.equal(definitionSheet.getColumn(1).defn.style,amountStyle);
+const definitionCopy=(await new Workbook().xlsx.load(await definitionBook.xlsx.writeBuffer())).getWorksheet();
+assert.equal(definitionCopy.getCell('A1').font.italic,true);
+assert.equal(definitionCopy.getCell('A1').numFmt,'0.0');
+assert.equal(definitionCopy.getCell('A2').numFmt,'0.00');
 const sparseSheet=new Workbook().addWorksheet('Sparse');
 sparseSheet.getCell('B2').value=42;
 const sparseTable=sparseSheet.addTable({

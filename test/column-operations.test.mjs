@@ -381,6 +381,65 @@ test('document export retains rows containing blank cell handles for exactly one
   assert.equal(second.getWorksheet().rowCount, 0);
 });
 
+test('column definitions share the assigned style and cells inherit current fields', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Amounts');
+  const column = sheet.getColumn(1);
+  const style = { font: { bold: true }, numFmt: '0.0' };
+  column.defn = { header: 'Amount', key: 'amount', style };
+  assert.equal(column.style, style);
+  assert.equal(column.defn.style, style);
+  assert.equal(sheet.getCell('A1').font, style.font);
+  style.font.italic = true;
+  style.numFmt = '0.00';
+  sheet.addRow({ amount: 2 });
+  assert.equal(sheet.getCell('A2').font, style.font);
+  for (const current of [
+    sheet,
+    (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet(),
+  ]) {
+    assert.equal(current.getColumn(1).numFmt, '0.00');
+    assert.equal(current.getCell('A1').numFmt, '0.0');
+    assert.equal(current.getCell('A2').numFmt, '0.00');
+    assert.equal(current.getCell('A2').value, 2);
+    for (const address of ['A1', 'A2']) assert.equal(current.getCell(address).font.italic, true);
+  }
+
+  const replacement = { font: { underline: true } };
+  column.defn = { key: 'revised', style: replacement };
+  sheet.addRow({ revised: 3 });
+  style.font.italic = false;
+  assert.equal(sheet.getCell('A1').font.italic, false);
+  assert.equal(sheet.getCell('A3').font, replacement.font);
+  assert.equal(column.style, replacement);
+  assert.equal(sheet.getColumnKey('amount'), undefined);
+});
+
+test('column definitions capture style once and reject invalid replacements before changing keys', () => {
+  const sheet = new Workbook().addWorksheet();
+  const column = sheet.getColumn(1);
+  const style = { font: { bold: true } };
+  let reads = 0;
+  column.defn = {
+    key: 'original',
+    header: 'Initial',
+    get style() {
+      assert.equal(++reads, 1);
+      return style;
+    },
+  };
+  assert.equal(reads, 1);
+  for (const invalid of [{ font: { size: -1 } }, { numFmt: 42 }]) {
+    assert.throws(() => {
+      column.defn = { key: 'changed', header: 'Edited', style: invalid };
+    });
+    assert.equal(sheet.getColumnKey('changed'), undefined);
+    assert.equal(sheet.getColumnKey('original'), column);
+    assert.equal(column.style, style);
+    assert.equal(sheet.getCell('A1').value, 'Initial');
+  }
+});
+
 test('multi-line headers share metadata until reassigned, independently of cell edits', async () => {
   const book = new Workbook();
   const sheet = book.addWorksheet('Report');
