@@ -38,8 +38,18 @@ export function checkedError(error: string): CellErrorValue {
   return stored;
 }
 
-function storeError(input: CellErrorValue, assigned: boolean) {
+// A context belongs to one capture or one restore. Keep errors shared by
+// identity, including between a cell value and a formula result.
+export interface ModelValues {
+  readonly errors: WeakMap<CellErrorValue, CellErrorValue>;
+  readonly richText: ModelRichText;
+}
+
+function storeError(input: CellErrorValue, assigned: boolean, context?: ModelValues) {
+  const existing = context?.errors.get(input);
+  if (existing) return existing;
   const stored = checkedError(input.error);
+  context?.errors.set(input, stored);
   // Bulk assignments stage validated entries before installing them. Carry
   // the original handle through that second assignment, never the snapshot.
   if (assigned) errorEdits.set(stored, errorEdits.has(input) ? errorEdits.get(input) : input);
@@ -216,17 +226,21 @@ function scalar(value: Scalar): Scalar {
 }
 
 // Table columns can hold a cached result before a formula is selected.
-export function storeFormulaResult(result: FormulaResult, assigned = false): FormulaResult {
+export function storeFormulaResult(
+  result: FormulaResult,
+  assigned = false,
+  context?: ModelValues,
+): FormulaResult {
   return result && typeof result === 'object' && 'error' in result
-    ? storeError(result, assigned)
+    ? storeError(result, assigned, context)
     : scalar(result);
 }
 
-export function snapshotValue(value: CellValue, rich?: ModelRichText): StoredCellValue {
-  return storeValue(value, false, rich);
+export function snapshotValue(value: CellValue, context?: ModelValues): StoredCellValue {
+  return storeValue(value, false, context);
 }
 
-function storeValue(value: CellValue, assigned: boolean, rich?: ModelRichText): StoredCellValue {
+function storeValue(value: CellValue, assigned: boolean, context?: ModelValues): StoredCellValue {
   if (value === null || value === undefined) return null;
   if (typeof value !== 'object' || value instanceof Date) return scalar(value);
   if (
@@ -241,15 +255,15 @@ function storeValue(value: CellValue, assigned: boolean, rich?: ModelRichText): 
     return Object.freeze({ sharedString: value.sharedString });
   }
   if ('richText' in value) {
-    if (rich) return rich.restore(value);
+    if (context) return context.richText.restore(value);
     return snapshots.has(value) ? value : richValue(value.richText);
   }
-  if ('error' in value) return storeError(value, assigned);
+  if ('error' in value) return storeError(value, assigned, context);
   if ('sharedFormula' in value || 'formula' in value) {
     const { result, date1904 } = value;
     if (date1904 !== undefined && typeof date1904 !== 'boolean')
       throw new TypeError('Invalid formula date system');
-    const cached = result === undefined ? undefined : storeFormulaResult(result, assigned);
+    const cached = result === undefined ? undefined : storeFormulaResult(result, assigned, context);
     const metadata = {
       ...(cached !== undefined && { result: cached }),
       ...(date1904 !== undefined && { date1904 }),
@@ -328,6 +342,29 @@ export function liveCellValue(stored: StoredCellValue): LiveCellValue {
 
 function isError(value: FormulaResult | undefined): value is CellErrorValue {
   return typeof value === 'object' && 'error' in value;
+}
+
+function modelError(stored: CellErrorValue, context: ModelValues): CellErrorValue {
+  const source = errorEdits.get(stored) ?? stored;
+  const previous = context.errors.get(source);
+  if (previous) return previous;
+  const copy = { ...captureError(stored) };
+  context.errors.set(source, copy);
+  return copy;
+}
+
+// Model records are editable. Keep the detached error in the returned
+// object instead of cloning the result separately for every formula.
+export function captureModelValue(
+  stored: StoredCellValue,
+  context: ModelValues,
+): Editable<StoredCellValue> {
+  if (!stored || typeof stored !== 'object') return stored;
+  if (isRich(stored)) return context.richText.capture(stored);
+  if ('error' in stored) return modelError(stored, context);
+  if ('result' in stored && isError(stored.result))
+    return { ...stored, result: modelError(stored.result, context) };
+  return structuredClone(stored);
 }
 
 export function captureCellValue(stored: StoredCellValue): StoredCellValue {

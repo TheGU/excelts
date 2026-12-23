@@ -799,7 +799,12 @@ with TemporaryDirectory() as directory:
             labelsSheet.addRow([modelLabel,modelLabel,{richText:modelLabel.richText},
               {richText:[modelRun,{text:'?'}]},structuredClone(modelLabel)]);
             labelsSheet.getCell('E1').font=modelRun.font;
+            const modelError={error:'#N/A'};
+            const errorLinks=modelBook.addWorksheet('ErrorLinks');
+            errorLinks.addRow([modelError,modelError,{formula:'NA()',result:modelError},
+              {formula:'1/0',result:modelError},structuredClone(modelError)]);
             modelBook.model=structuredClone(modelBook.model);
+            modelBook.getWorksheet('ErrorLinks').getCell('C1').result.error='#DIV/0!';
             const copiedLabel=modelBook.getWorksheet('RichLinks').getCell('A1').value;
             copiedLabel.richText[0].text='Bye';
             copiedLabel.richText.push({text:'~'});
@@ -1527,7 +1532,15 @@ with TemporaryDirectory() as directory:
     assert not independent.font.italic and not independent.protection.hidden
     assert independent.alignment.horizontal == "center" and independent.border.top.style == "thin"
     assert independent.fill.fgColor.rgb == "FF112233"
+    error_links = model_book["ErrorLinks"]
+    assert [cell.value for cell in error_links[1]] == ["#DIV/0!", "#DIV/0!", "=NA()", "=1/0", "#N/A"]
+    assert [cell.data_type for cell in error_links[1]] == ["e", "e", "f", "f", "e"]
     model_book.close()
+    cached_book = load_workbook(str(csv_out) + ".model-walk.xlsx", data_only=True)
+    cached_errors = cached_book["ErrorLinks"][1]
+    assert [cell.value for cell in cached_errors] == ["#DIV/0!"] * 4 + ["#N/A"]
+    assert all(cell.data_type == "e" for cell in cached_errors)
+    cached_book.close()
     windows = load_workbook(str(csv_out) + ".windows.xlsx")
     assert [v.visibility for v in windows.views] == ["visible", "hidden", "veryHidden"]
     view = windows.views[0]

@@ -23,6 +23,8 @@ import {
 import {
   checkText,
   ModelRichText,
+  type ModelValues,
+  type CellErrorValue,
   snapshotValue,
   valueType,
   type Editable,
@@ -49,7 +51,12 @@ class EditableGradients {
   readonly centers = new WeakMap<Center, Editable<Center>>();
 }
 
-export class ModelStyles<T> extends WeakMap<object, T> {
+export class ModelContext<T> implements ModelValues {
+  readonly styles = new WeakMap<object, T>();
+  #errors?: WeakMap<CellErrorValue, CellErrorValue>;
+  get errors() {
+    return (this.#errors ??= new WeakMap());
+  }
   #rich?: ModelRichText;
   #gradients?: EditableGradients;
   readonly #fonts = new WeakMap<Font, Editable<Font>>();
@@ -150,9 +157,9 @@ export class ModelStyles<T> extends WeakMap<object, T> {
     return previous;
   }
 }
-export type CapturedStyles = ModelStyles<Editable<ModelStyle>>;
+export type CaptureContext = ModelContext<Editable<ModelStyle>>;
 type StyleOwner = Cell | Axis;
-export type RestoredStyles = ModelStyles<StyleOwner>;
+export type RestoreContext = ModelContext<StyleOwner>;
 
 export interface CellModel {
   address: string;
@@ -187,14 +194,14 @@ export interface RowModel {
 
 function styleModel(
   style: CellStyle,
-  styles?: CapturedStyles,
+  context?: CaptureContext,
   identities?: ComponentIdentities,
 ): Editable<ModelStyle> {
   const fields = Object.fromEntries(
     Object.entries(style).filter(([, entry]) => entry !== undefined),
   );
-  const model: Editable<ModelStyle> = styles
-    ? styles.editableCopy(fields, identities)
+  const model: Editable<ModelStyle> = context
+    ? context.editableCopy(fields, identities)
     : structuredClone(fields);
   const id = retainedFormatId(style);
   if (id !== undefined) model.numFmtId = id;
@@ -232,29 +239,27 @@ function commentModel(note: NoteInput, author: string): NonNullable<CellModel['c
 
 export function captureModelStyle(
   target: StyleOwner,
-  styles?: CapturedStyles,
+  context: CaptureContext,
 ): Editable<ModelStyle> {
   const key = target.styleIdentity;
   if (!key) return styleModel(target.styleSnapshot);
-  styles ??= new ModelStyles();
-  const existing = styles.get(key);
+  const existing = context.styles.get(key);
   if (existing) return existing;
-  const { snapshot, identities } = target.styleEditor.modelSource(styles.copies);
-  const style = styleModel(snapshot, styles, identities);
-  styles.set(key, style);
+  const { snapshot, identities } = target.styleEditor.modelSource(context.copies);
+  const style = styleModel(snapshot, context, identities);
+  context.styles.set(key, style);
   for (const field of components) {
     const source = identities[field];
     if (!source || !style[field]) continue;
-    const previous = styles.previous(field, source, style);
+    const previous = context.previous(field, source, style);
     if (previous) Reflect.set(style, field, previous[field]);
   }
   return style;
 }
 
-export function cellModel(cell: Cell, styles?: CapturedStyles): CellModel {
+export function cellModel(cell: Cell, context: CaptureContext = new ModelContext()): CellModel {
   const { address, type, noteSnapshot: note } = cell;
-  const rich = type === ValueType.RichText ? (styles ??= new ModelStyles()).richText : undefined;
-  const style = captureModelStyle(cell, styles);
+  const style = captureModelStyle(cell, context);
   const base = {
     address,
     type,
@@ -267,21 +272,17 @@ export function cellModel(cell: Cell, styles?: CapturedStyles): CellModel {
       master: cell.master.address,
       ...(cell.directMerge && { directMerge: cell.directMerge }),
     };
-  if (rich) return { ...base, type: ValueType.String, value: cell.captureRichText(rich) };
-  const value = cell.valueSnapshot;
+  const value = cell.captureValue(context);
   if (value === null) return base;
   if (
     typeof value === 'object' &&
     ('formula' in value || 'sharedFormula' in value || 'hyperlink' in value)
   )
-    return { ...base, ...structuredClone(value) };
-  return {
-    ...base,
-    value: structuredClone(value) as Editable<StoredCellValue>,
-  };
+    return { ...base, ...value };
+  return { ...base, type: type === ValueType.RichText ? ValueType.String : type, value };
 }
 
-function decodeValue(model: CellModel, styles: RestoredStyles): StoredCellValue {
+function decodeValue(model: CellModel, context: RestoreContext): StoredCellValue {
   const {
     type,
     formula,
@@ -311,21 +312,22 @@ function decodeValue(model: CellModel, styles: RestoredStyles): StoredCellValue 
       shareType === undefined &&
       ref === undefined
     )
-      return snapshotValue({ sharedFormula, ...extra });
+      return snapshotValue({ sharedFormula, ...extra }, context);
     if (formula === undefined || sharedFormula !== undefined)
       throw new TypeError('Invalid formula model');
-    return snapshotValue({
-      formula,
-      ...extra,
-      ...(shareType !== undefined && { shareType }),
-      ...(ref !== undefined && { ref }),
-    });
+    return snapshotValue(
+      {
+        formula,
+        ...extra,
+        ...(shareType !== undefined && { shareType }),
+        ...(ref !== undefined && { ref }),
+      },
+      context,
+    );
   }
   const input = model.value;
   if (input === undefined) throw new TypeError('Missing cell model value');
-  const rich =
-    input && typeof input === 'object' && 'richText' in input ? styles.richText : undefined;
-  const value = snapshotValue(input, rich);
+  const value = snapshotValue(input, context);
   const actual = valueType(value);
   if (actual !== type && !(actual === ValueType.RichText && type === ValueType.String))
     throw new TypeError('Cell model type mismatch');
@@ -351,16 +353,16 @@ function decodeNote(comment: NonNullable<CellModel['comment']>): CellNote {
   return structuredClone(note) as Comment;
 }
 
-export function restoreModelStyle(target: StyleOwner, source: ModelStyle, styles: RestoredStyles) {
-  const previous = styles.get(source);
+export function restoreModelStyle(target: StyleOwner, source: ModelStyle, context: RestoreContext) {
+  const previous = context.styles.get(source);
   if (previous) return previous.styleEditor;
   const fields = styleFields(source);
-  const snapshot = decodeStyleModel(source, fields, styles.copies);
+  const snapshot = decodeStyleModel(source, fields, context.copies);
   let live: EditableStyle | undefined;
   for (const key of components) {
     const input = fields[key];
     if (!input || !snapshot[key]) continue;
-    const owner = styles.previous(key, input, target);
+    const owner = context.previous(key, input, target);
     if (owner) Reflect.set((live ??= {}), key, owner[key]);
   }
   // Only open components that can contain nested references. Whole
@@ -370,24 +372,24 @@ export function restoreModelStyle(target: StyleOwner, source: ModelStyle, styles
   const fill = !live?.fill && snapshot.fill;
   const coloredFill = fill && (fill.type === 'gradient' || fill.fgColor || fill.bgColor);
   if (font || border || coloredFill) {
-    const parts = styles.editableCopy({
+    const parts = context.editableCopy({
       ...(font && { font }),
       ...(border && { border }),
       ...(coloredFill && { fill }),
     });
     Object.assign((live ??= {}), parts);
   }
-  styles.set(source, target);
+  context.styles.set(source, target);
   return live ? new StyleEditor(snapshot, live) : snapshot;
 }
 
-export function decodeCell(model: CellModel, cell: Cell, styles?: RestoredStyles) {
+export function decodeCell(model: CellModel, cell: Cell, context?: RestoreContext) {
   parseAddress(model.address);
-  styles ??= new ModelStyles();
-  const value = decodeValue(model, styles);
+  context ??= new ModelContext();
+  const value = decodeValue(model, context);
   const source = model.style;
   const style = source
-    ? restoreModelStyle(cell, source, styles)
+    ? restoreModelStyle(cell, source, context)
     : decodeStyleModel(source ?? defaultStyle);
   const note = model.comment === undefined ? undefined : decodeNote(model.comment);
   const author = model.comment?.author ?? 'Author';

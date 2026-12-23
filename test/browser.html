@@ -63,7 +63,20 @@
     modelLinks.getCell('I1').value = modelLinks.getCell('J1').value = modelLabel;
     modelLinks.getCell('K1').value = { richText: modelLabel.richText };
     modelLinks.getCell('L1').value = { richText: [modelRun, { text: '?' }] };
+    const modelError = { error: '#N/A' };
+    modelLinks.getCell('M1').value = modelError;
+    modelLinks.getCell('N1').value = { formula: 'NA()', result: modelError };
+    modelLinks.getCell('O1').value = { formula: '1/0', result: modelError };
+    modelLinks.getCell('P1').value = structuredClone(modelError);
     modelLinks.model = structuredClone(modelLinks.model);
+    modelLinks.getCell('N1').value.result.error = '#DIV/0!';
+    if (
+      modelLinks.getCell('M1').text !== '#DIV/0!' ||
+      modelLinks.getCell('O1').result !== modelLinks.getCell('M1').value ||
+      modelLinks.getCell('P1').text !== '#N/A' ||
+      modelError.error !== '#N/A'
+    )
+      throw new Error('Shared model errors');
     const copiedLabel = modelLinks.getCell('I1').value;
     copiedLabel.richText[0].text = 'Bye';
     copiedLabel.richText.push({ text: '~' });

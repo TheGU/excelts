@@ -54,6 +54,29 @@ const errorCells: Excel.Cell[] = errors.map((error, index) => {
   return cell;
 });
 
+const sharedError: Excel.CellErrorValue = { error: Excel.ErrorValue.NotApplicable };
+worksheet.getCell('C1').value = sharedError;
+worksheet.getCell('D1').value = { formula: 'NA()', result: sharedError };
+worksheet.getCell('E1').value = { formula: '1/0', result: sharedError };
+const copiedErrors = new Excel.Workbook();
+copiedErrors.model = structuredClone(workbook.model);
+const errorSheet = copiedErrors.getWorksheet('Value examples')!;
+const direct = errorSheet.getCell('C1').value;
+if (direct && typeof direct === 'object' && 'error' in direct)
+  direct.error = Excel.ErrorValue.DivZero;
+const cached = errorSheet.getCell('D1').result;
+if (cached && typeof cached === 'object' && 'error' in cached) cached.error = Excel.ErrorValue.Ref;
+const edited = errorSheet.getCell('E1').value;
+if (
+  edited &&
+  typeof edited === 'object' &&
+  'result' in edited &&
+  edited.result &&
+  typeof edited.result === 'object' &&
+  'error' in edited.result
+)
+  edited.result.error = Excel.ErrorValue.Num;
+
 const values: Excel.CellValue[] = [
   nullCell.value,
   numberCell.value,

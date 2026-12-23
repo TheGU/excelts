@@ -4,7 +4,7 @@ import {
   type EditableFont,
   type EditableStyle,
 } from './field-editor.js';
-import { cellModel, decodeCell, type CellModel, type RestoredStyles } from './cell-model.js';
+import { cellModel, decodeCell, type CellModel, type RestoreContext } from './cell-model.js';
 import { copyNote, type NoteInput, type CellNote } from './note.js';
 import { inheritedStyle, type Axis } from './axis.js';
 import { translateFormula } from './translate.js';
@@ -30,7 +30,8 @@ import {
   captureCellValue,
   liveCellValue,
   type LiveCellValue,
-  type ModelRichText,
+  captureModelValue,
+  type ModelValues,
   displayText,
   valueType,
   type CellValue,
@@ -408,20 +409,20 @@ export class Cell {
   set model(model: CellModel) {
     this.applyModel(model);
   }
-  /** @internal Share editors only within the enclosing model assignment. */
-  applyModel(model: CellModel, styles?: RestoredStyles): void {
+  /** @internal Keep value and style links local to the enclosing assignment. */
+  applyModel(model: CellModel, context?: RestoreContext): void {
     if (this.master !== this || model.type === ValueType.Merge)
       throw new Error('Use worksheet methods for merged cells');
-    const next = decodeCell(model, this, styles);
+    const next = decodeCell(model, this, context);
     this.#value = next.value;
     this.#style = next.style;
     this.#note = next.note;
     this.#author = next.author;
   }
 
-  /** @internal Preserve rich-text sharing without opening imported strings. */
-  captureRichText(copies: ModelRichText) {
-    return copies.capture(this.#value);
+  /** @internal Copy live values without opening imported strings or errors. */
+  captureValue(context: ModelValues) {
+    return captureModelValue(this.#value, context);
   }
 
   /** @internal Validate and capture live records before serializing a model or row. */

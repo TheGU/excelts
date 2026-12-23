@@ -2,9 +2,9 @@ import {
   cellModel,
   decodeStyleModel,
   captureModelStyle,
-  ModelStyles,
-  type CapturedStyles,
-  type RestoredStyles,
+  ModelContext,
+  type CaptureContext,
+  type RestoreContext,
   type RowModel,
 } from './cell-model.js';
 import { rowBreak } from './page-setup.js';
@@ -305,12 +305,12 @@ export class Row extends Axis {
   }
 
   get model(): RowModel | null {
-    return this.captureModel(new ModelStyles());
+    return this.captureModel(new ModelContext());
   }
   /** @internal A worksheet or workbook capture can span multiple rows. */
-  captureModel(styles: CapturedStyles): RowModel | null {
+  captureModel(context: CaptureContext): RowModel | null {
     const allocated = this.allocatedCells();
-    const style = captureModelStyle(this, styles);
+    const style = captureModelStyle(this, context);
     if (
       !allocated.length &&
       this.height === undefined &&
@@ -320,7 +320,7 @@ export class Row extends Axis {
     )
       return null;
     return {
-      cells: allocated.map((cell) => cellModel(cell, styles)),
+      cells: allocated.map((cell) => cellModel(cell, context)),
       number: this.number,
       min: allocated[0]?.col ?? 0,
       max: allocated.at(-1)?.col ?? 0,
@@ -333,10 +333,10 @@ export class Row extends Axis {
   }
 
   set model(input: Partial<RowModel> | null) {
-    this.applyModel(input, new ModelStyles());
+    this.applyModel(input, new ModelContext());
   }
-  /** @internal Reuse styles from earlier rows in this assignment. */
-  applyModel(input: Partial<RowModel> | null, styles: RestoredStyles): void {
+  /** @internal Preserve links to values and styles from earlier rows in this assignment. */
+  applyModel(input: Partial<RowModel> | null, context: RestoreContext): void {
     this.#checkReplacement();
     const model = input ?? {};
     const next = new Row(this.worksheet, this.number, this.#keys);
@@ -354,7 +354,7 @@ export class Row extends Axis {
       const { row, col } = parseAddress(item.address);
       if (row !== source || next.#cells.has(col))
         throw new RangeError('Inconsistent row model addresses');
-      next.getCell(col).applyModel(item, styles);
+      next.getCell(col).applyModel(item, context);
     }
     this.style = next.styleSnapshot;
     this.height = next.height;

@@ -6,7 +6,7 @@ import {
   type DefinedNameValues,
 } from './core/defined-names.js';
 import { Worksheet } from './core/worksheet.js';
-import { ModelStyles, type CapturedStyles, type RestoredStyles } from './core/cell-model.js';
+import { ModelContext, type CaptureContext, type RestoreContext } from './core/cell-model.js';
 import {
   applyWorksheetModel,
   checkTableNames,
@@ -74,8 +74,8 @@ export function workbookModel(
   details: ModelDetails,
 ): WorkbookModel {
   const tableNames = new Set<string>();
-  const styles: CapturedStyles = new ModelStyles();
-  const worksheets = book.worksheets.map((sheet) => worksheetModel(sheet, tableNames, styles));
+  const context: CaptureContext = new ModelContext();
+  const worksheets = book.worksheets.map((sheet) => worksheetModel(sheet, tableNames, context));
   return {
     ...metadata(book),
     ...documentAuthors(book),
@@ -126,9 +126,9 @@ export function restoreWorkbook(book: Workbook, input: WorkbookModel) {
     sheets.set(id, sheet);
   }
   // Resolve local names against the complete staged workbook, including later tabs.
-  const styles: RestoredStyles = new ModelStyles();
+  const context: RestoreContext = new ModelContext();
   for (const item of worksheets)
-    applyWorksheetModel(sheets.get(item.id)!, item, checkImage, sheets, styles);
+    applyWorksheetModel(sheets.get(item.id)!, item, checkImage, sheets, context);
   checkTableNames(sheets.values());
   const definedNames = new DefinedNames(sheets);
   definedNames.model = model.definedNames ?? [];

@@ -20,9 +20,9 @@ import { registerTableNames, type TableProperties } from './table.js';
 import type { ColumnDefinition } from './column.js';
 import {
   captureModelStyle,
-  ModelStyles,
-  type CapturedStyles,
-  type RestoredStyles,
+  ModelContext,
+  type CaptureContext,
+  type RestoreContext,
   type ModelStyle,
   type RowModel,
   restoreModelStyle,
@@ -93,7 +93,7 @@ function columnKeyModel(sheet: Worksheet, columns: Worksheet['columns']) {
 export function worksheetModel(
   sheet: Worksheet,
   usedNames = new Set<string>(),
-  styles: CapturedStyles = new ModelStyles(),
+  context: CaptureContext = new ModelContext(),
 ): WorksheetModel {
   const media: SheetMedia[] = Array.from(sheet.mediaEntries(), (entry) => {
     sheet.workbook.checkImage(entry.imageId);
@@ -133,11 +133,11 @@ export function worksheetModel(
     // The same detached style may occur in both a column and a cell.
     cols: columns.map((c) => ({
       ...c.metadataSnapshot,
-      style: captureModelStyle(c, styles),
+      style: captureModelStyle(c, context),
       min: c.number,
       max: c.number,
     })),
-    rows: sheet.allocatedRows().flatMap((row) => row.captureModel(styles) ?? []),
+    rows: sheet.allocatedRows().flatMap((row) => row.captureModel(context) ?? []),
   };
 }
 
@@ -170,7 +170,7 @@ function checkedProtection(value: SheetProtection): SheetProtection {
   return Object.freeze({ ...value, ...settings });
 }
 
-function restoreRows(sheet: Worksheet, model: WorksheetModel, styles: RestoredStyles) {
+function restoreRows(sheet: Worksheet, model: WorksheetModel, context: RestoreContext) {
   const seen = new Set<number>();
   const followers = new Map<string, string>();
   const direct: { address: string; master: string; independent: boolean }[] = [];
@@ -192,7 +192,7 @@ function restoreRows(sheet: Worksheet, model: WorksheetModel, styles: RestoredSt
       } else followers.set(cell.address, cell.master);
       return { address: cell.address, type: ValueType.Null, style: cell.style };
     });
-    sheet.getRow(row.number).applyModel({ ...row, cells }, styles);
+    sheet.getRow(row.number).applyModel({ ...row, cells }, context);
   }
   for (const ref of model.merges ?? model.mergeCells ?? [])
     sheet.mergeCellsWithoutStyle(Range.parse(ref));
@@ -215,7 +215,7 @@ export function applyWorksheetModel(
   model: WorksheetModel,
   checkImage: (id: number) => void,
   targets: ReadonlyMap<number, Worksheet>,
-  styles: RestoredStyles = new ModelStyles(),
+  context: RestoreContext = new ModelContext(),
 ): void {
   restoreLocalNames(sheet, model.localDefinedNames, model, targets);
   sheet.state = model.state ?? 'visible';
@@ -242,10 +242,10 @@ export function applyWorksheetModel(
     if (c.style === undefined) continue;
     for (let i = c.min; i <= c.max; i++) {
       const column = sheet.getColumn(i);
-      column.attachStyle(restoreModelStyle(column, c.style, styles));
+      column.attachStyle(restoreModelStyle(column, c.style, context));
     }
   }
-  restoreRows(sheet, model, styles);
+  restoreRows(sheet, model, context);
   for (const [ref, rule] of Object.entries(model.dataValidations ?? {}))
     sheet.dataValidations.importRange(ref, rule);
   for (const group of model.conditionalFormattings ?? []) sheet.addConditionalFormatting(group);

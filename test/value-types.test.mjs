@@ -548,3 +548,174 @@ test('caller-linked model objects are detached on each assignment even with an u
   assert.equal(sheet.getCell('B2').value.richText[0].font.bold, undefined);
   assert.equal(font.bold, undefined);
 });
+
+test('direct and cached errors keep links across row, worksheet and workbook copies', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Errors');
+  const error = { error: '#N/A' };
+  const row = sheet.addRow([
+    error,
+    error,
+    { formula: 'NA()', result: error },
+    { formula: '1/0', result: error },
+    structuredClone(error),
+  ]);
+  for (const scope of ['row', 'sheet', 'book']) {
+    const input = structuredClone({ row, sheet, book }[scope].model);
+    const tab = scope === 'book' ? input.worksheets[0] : input;
+    const [a, b, c, d, e] = (scope === 'row' ? input : tab.rows[0]).cells;
+    assert.equal(a.value, b.value);
+    assert.equal(a.value, c.result);
+    assert.equal(c.result, d.result);
+    assert.notEqual(a.value, e.value);
+    const copy = new Workbook();
+    if (scope === 'book') copy.model = input;
+    else if (scope === 'sheet') copy.addWorksheet('Errors').model = input;
+    else copy.addWorksheet('Errors').getRow(1).model = input;
+    const target = copy.getWorksheet().getRow(1);
+    const [x, y, z, w, v] = [1, 2, 3, 4, 5].map((n) => target.getCell(n));
+    assert.equal(x.value, y.value);
+    assert.equal(x.value, z.result);
+    assert.equal(w.value.result, z.result);
+    assert.notEqual(v.value, y.value);
+    x.value.error = '#DIV/0!';
+    assert.equal(z.result.error, '#DIV/0!');
+    z.result.error = '#VALUE!';
+    assert.equal(w.text, '#VALUE!');
+    w.value.result.error = '#NUM!';
+    assert.equal(y.text, '#NUM!');
+    assert.equal(v.text, '#N/A');
+    assert.equal(a.value.error, '#N/A');
+    assert.equal(error.error, '#N/A');
+    const captured = target.model.cells;
+    assert.equal(captured[0].value, captured[3].result);
+    assert.notEqual(captured[0].value, x.value);
+    const loaded = await new Workbook().xlsx.load(await copy.xlsx.writeBuffer());
+    const saved = loaded.getWorksheet().getRow(1);
+    assert.deepEqual(
+      [1, 2, 3, 4, 5].map((n) => saved.getCell(n).text),
+      ['#NUM!', '#NUM!', '#NUM!', '#NUM!', '#N/A'],
+    );
+    y.value = { error: '#NAME?' };
+    x.value.error = '#REF!';
+    assert.equal(y.text, '#NAME?');
+    assert.equal(z.text, '#REF!');
+  }
+});
+
+test('a formula result can own the first shared error across tabs, a shared formula group and a merged value', async () => {
+  const book = new Workbook();
+  const first = book.addWorksheet('Formulas'),
+    other = book.addWorksheet('Direct');
+  const error = { error: '#N/A' };
+  first.fillFormula('B1:B3', 'NA()', [error, error, error]);
+  other.getCell('A1').value = error;
+  other.mergeCells('A1:B1');
+  const model = book.model;
+  const [formulas, direct] = model.worksheets;
+  const records = formulas.rows.map((r) => r.cells[0]);
+  assert.equal(records[0].result, records[1].result);
+  assert.equal(records[2].result, direct.rows[0].cells[0].value);
+  const copy = new Workbook();
+  copy.model = model;
+  const anchor = copy.getWorksheet('Formulas').getCell('B1');
+  const follower = copy.getWorksheet('Formulas').getCell('B2');
+  assert.equal(follower.value.sharedFormula, 'B1');
+  assert.equal(follower.result, anchor.result);
+  copy.getWorksheet('Direct').getCell('B1').value.error = '#VALUE!';
+  assert.equal(follower.text, '#VALUE!');
+  assert.equal(anchor.text, '#VALUE!');
+  assert.equal(error.error, '#N/A');
+  assert.equal(records[1].result.error, '#N/A');
+  const reread = await new Workbook().xlsx.load(await copy.xlsx.writeBuffer());
+  assert.equal(reread.getWorksheet('Formulas').getCell('B3').text, '#VALUE!');
+});
+
+test('a caller can link errors while separate assignments and separate XLSX cells stay independent', async () => {
+  const book = new Workbook(),
+    sheet = book.addWorksheet();
+  sheet.addRow([
+    { formula: 'NA()', result: { error: '#N/A' } },
+    { error: '#N/A' },
+    { error: '#N/A' },
+  ]);
+  const loaded = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  const model = loaded.getWorksheet().getRow(1).model;
+  const [a, b, c] = model.cells;
+  assert.notEqual(a.result, b.value);
+  assert.notEqual(b.value, c.value);
+  loaded.model = loaded.model;
+  const imported = loaded.getWorksheet().getRow(1);
+  imported.getCell(2).value.error = '#REF!';
+  assert.equal(imported.getCell(1).text, '#N/A');
+  assert.equal(imported.getCell(3).text, '#N/A');
+  b.value = a.result;
+  sheet.getRow(1).model = model;
+  sheet.getRow(2).model = model;
+  sheet.getCell('A1').value.result.error = '#NUM!';
+  assert.equal(sheet.getCell('B1').text, '#NUM!');
+  assert.equal(sheet.getCell('C1').text, '#N/A');
+  assert.equal(sheet.getCell('B2').text, '#N/A');
+  assert.equal(a.result.error, '#N/A');
+});
+
+test('shared error getters run once per transfer and invalid later values leave the original row intact', () => {
+  const sheet = new Workbook().addWorksheet();
+  let reads = 0,
+    code = '#N/A';
+  const error = {
+    get error() {
+      reads++;
+      return code;
+    },
+  };
+  const row = sheet.addRow([error, { formula: 'NA()', result: error }, error, { error: '#REF!' }]);
+  reads = 0;
+  const model = row.model;
+  assert.equal(reads, 1);
+  code = 'bad';
+  assert.throws(() => row.model, /Unknown Excel error/);
+  code = '#DIV/0!';
+  const before = row.getCell(1);
+  model.cells[0].value = model.cells[1].result = model.cells[2].value = error;
+  model.cells[3].value.error = 'invalid';
+  assert.throws(() => {
+    row.model = model;
+  }, /Unknown Excel error/);
+  assert.equal(before, row.getCell(1));
+  assert.equal(before.value, error);
+  model.cells[3].value.error = '#REF!';
+  reads = 0;
+  row.model = model;
+  assert.equal(reads, 1);
+  assert.equal(row.getCell(1).value, row.getCell(2).result);
+  assert.notEqual(row.getCell(1).value, error);
+  row.getCell(1).value.error = 'invalid';
+  assert.throws(() => row.getCell(2).model, /Unknown Excel error/);
+  row.getCell(2).result.error = '#NAME?';
+  assert.equal(row.getCell(3).text, '#NAME?');
+  assert.equal(code, '#DIV/0!');
+});
+
+test('an invalid shared result cannot replace an earlier tab or bypass value shape validation', () => {
+  const book = new Workbook(),
+    sheet = book.addWorksheet('Original');
+  const error = { error: '#N/A' };
+  sheet.addRow([error, { formula: 'NA()', result: error }]);
+  book.addWorksheet('Other').getCell('A1').value = { formula: '1/0', result: error };
+  const model = book.model;
+  const linked = model.worksheets[0].rows[0].cells[0].value;
+  assert.equal(linked, model.worksheets[1].rows[0].cells[0].result);
+  model.worksheets[1].rows[0].cells[0].result = { error: 'invalid' };
+  assert.throws(() => {
+    book.model = model;
+  }, /Unknown Excel error/);
+  assert.equal(book.getWorksheet(), sheet);
+  assert.equal(sheet.getCell('A1').value, error);
+  const invalid = sheet.getRow(1).model;
+  invalid.cells[0].value.richText = [{ text: 'ambiguous' }];
+  assert.throws(() => {
+    sheet.getRow(1).model = invalid;
+  }, /single cell value/i);
+  assert.equal(sheet.getCell('A1').value, error);
+});
