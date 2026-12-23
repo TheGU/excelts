@@ -214,6 +214,8 @@ Worksheet dimensions return a fresh editable snapshot. Decoding or expanding tha
 
 ## Conditional formatting in models
 
+Give the keep predicate the live group, its zero-based index and the original list. The return type is `unknown` to match JavaScript filter truthiness. Native filtering snapshots the initial length and creates a replacement only after the callback succeeds. Edits the callback makes to the original list stay visible to its holders. Numeric removal splices the current list in place.
+
 Keep booleans in the conditional formula operand type alongside numbers and strings. Validate each value before serialization. The existing formula writer converts these scalars to text. Read the text verbatim because a file cannot distinguish the literal boolean `false` from a formula supplied as the string `false`.
 
 Clone the conditional formatting lists together when capturing a workbook. This reads shared inputs once and keeps the links among lists, groups, rules, formulas, visual thresholds and differential styles. A standalone worksheet captures its own list. Validate each group at its own anchor on capture and restore, without assigning export priorities. The worksheet installs the whole checked list to preserve links shared by multiple tabs.

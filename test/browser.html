@@ -1160,6 +1160,18 @@
       groupCopy.conditionalFormattings[0].rules[1].priority !== 1
     )
       throw new Error('Grouping or conditional priority');
+    const originalGroups = groupCopy.conditionalFormattings;
+    groupCopy.removeConditionalFormatting(
+      (group, i, groups) =>
+        groups === originalGroups && groups[i] === group && i === 0 && group.ref,
+    );
+    if (
+      groupCopy.conditionalFormattings.length !== 1 ||
+      groupCopy.conditionalFormattings[0] !== originalGroups[0]
+    )
+      throw new Error('Conditional keep predicate');
+    groupCopy.removeConditionalFormatting(null);
+    if (groupCopy.conditionalFormattings.length) throw new Error('Clear conditional groups');
     const noteCopy = cellsCopy.getWorksheet().getCell('B1').note;
     if (
       noteCopy.anchor !== '1, 34, 2, 9, 4, 51, 8, 4' ||

@@ -90,6 +90,7 @@ type ImportedRows<T extends readonly unknown[]> = unknown[] extends T
   ? T
   : { [K in keyof T]: ImportedRow<T[K]> };
 
+type ConditionalGroup = Editable<ConditionalFormattingOptions>;
 type RowVisitor = (row: Row, number: number) => void;
 type SheetImage = ImagePlacement | { readonly type: 'background'; readonly imageId: number };
 
@@ -267,14 +268,14 @@ export class Worksheet {
     this.#protection = value;
   }
 
-  #conditional: Editable<ConditionalFormattingOptions>[] = [];
-  get conditionalFormattings(): Editable<ConditionalFormattingOptions>[] {
+  #conditional: ConditionalGroup[] = [];
+  get conditionalFormattings(): ConditionalGroup[] {
     return this.#conditional;
   }
   set conditionalFormattings(groups: readonly ConditionalFormattingOptions[]) {
     if (!Array.isArray(groups)) throw new TypeError('Expected conditional formatting groups');
     for (const group of groups) conditionalGroup(group);
-    this.#conditional = groups as Editable<ConditionalFormattingOptions>[];
+    this.#conditional = groups as ConditionalGroup[];
   }
   /** @internal Capture the document footer or committed streaming sheet. */
   commitConditionalFormatting() {
@@ -282,10 +283,14 @@ export class Worksheet {
   }
   addConditionalFormatting(options: ConditionalFormattingOptions): void {
     conditionalGroup(options);
-    this.#conditional.push(options as Editable<ConditionalFormattingOptions>);
+    this.#conditional.push(options as ConditionalGroup);
   }
+  /** A predicate keeps matching groups. A null or omitted filter clears the list. */
   removeConditionalFormatting(
-    filter?: number | ((group: Editable<ConditionalFormattingOptions>, index: number) => boolean),
+    filter?:
+      | number
+      | null
+      | ((group: ConditionalGroup, index: number, groups: ConditionalGroup[]) => unknown),
   ): void {
     if (typeof filter === 'number') this.#conditional.splice(filter, 1);
     else this.#conditional = typeof filter === 'function' ? this.#conditional.filter(filter) : [];

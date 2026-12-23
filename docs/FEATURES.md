@@ -72,7 +72,9 @@ All [ten dynamic input probes](API-GAPS.md#dynamic-array-inputs) pass. The [runt
 
 All [12 keyed input probes](API-GAPS.md#keyed-row-inputs) pass. The [keyed row comparison](../test/compare-keyed-inputs.mjs) checks mixed array and object rows, missing keys, styles and appending again after XLSX reload. Supply column keys again after loading.
 
-`removeConditionalFormatting` has four TypeScript gaps. ExcelJS and ExcelTS pass the original group list as the third callback argument, keep truthy results and clear all groups for `null`. ExcelTS declarations currently reject the third parameter, numeric and string results and `null`.
+All [six conditional formatting filter calls](API-GAPS.md#conditional-formatting-filters) pass. The [filter comparison](../test/compare-conditional-filters.mjs) checks callbacks, numeric removal, clearing via `null`, live group identity and predicate errors.
+
+`CellMatrix.findRowCell` currently rejects `unknown[]` with `true`, `false` or a boolean flag, and rejects a `string[]` read. In caller-owned rows ExcelTS returns falsy entries on read where ExcelJS reports a missing value.
 
 ## Runtime field coverage
 

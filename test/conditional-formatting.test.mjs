@@ -164,6 +164,46 @@ test('conditional formatting removal accepts an index, keep predicate or no argu
   sheet.removeConditionalFormatting();
   assert.deepEqual(sheet.conditionalFormattings, []);
 });
+test('removal filters see the original live groups and keep truthy results', () => {
+  const sheet = new Workbook().addWorksheet();
+  const original = sheet.conditionalFormattings;
+  const group = (ref) => ({ ref, rules: [{ type: 'expression', formulae: ['TRUE'] }] });
+  const [a, b, c] = ['A1', 'B2', 'C3'].map(group);
+  for (const item of [a, b, c]) sheet.addConditionalFormatting(item);
+  const seen = [];
+  sheet.removeConditionalFormatting((item, index, groups) => {
+    assert.equal(groups, original);
+    assert.equal(item, groups[index]);
+    seen.push(item.ref);
+    if (index === 0) sheet.addConditionalFormatting(group('D4'));
+    return index === 1 ? 0 : item.ref;
+  });
+  assert.deepEqual(seen, ['A1', 'B2', 'C3']);
+  assert.equal(original.length, 4);
+  const kept = sheet.conditionalFormattings;
+  assert.notEqual(kept, original);
+  assert.equal(kept.length, 2);
+  assert.equal(kept[0], a);
+  assert.equal(kept[1], c);
+  const failure = new Error('predicate');
+  assert.throws(
+    () =>
+      sheet.removeConditionalFormatting((item) => {
+        if (item === c) throw failure;
+        return false;
+      }),
+    (e) => e === failure,
+  );
+  assert.equal(sheet.conditionalFormattings, kept);
+  assert.deepEqual(kept, [a, c]);
+  sheet.removeConditionalFormatting(-1);
+  assert.equal(sheet.conditionalFormattings, kept);
+  assert.deepEqual(kept, [a]);
+  sheet.removeConditionalFormatting(null);
+  assert.deepEqual(sheet.conditionalFormattings, []);
+  assert.deepEqual(kept, [a]);
+});
+
 test('text, blank, error and relative date conditions use the first cell of the range', async () => {
   const w = new Workbook(),
     s = w.addWorksheet();

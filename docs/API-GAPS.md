@@ -171,6 +171,12 @@ Compiled 12 append and insert calls with keyed rows against ExcelJS. ExcelTS rej
 
 The [keyed row comparison](../test/compare-keyed-inputs.mjs) checks column mappings and row order through both document readers and second saves.
 
+## Conditional formatting filters
+
+Compiled 6 calls to removeConditionalFormatting against ExcelJS. ExcelTS rejected 0. These calls check an index, null, undefined, a three-argument predicate and predicates returning numbers and strings.
+
+The [filter comparison](../test/compare-conditional-filters.mjs) checks retained groups and worksheet changes in both writing modes.
+
 ## Explicit callback assignments
 
 Compiled 12 calls with [explicit callback types](../test/primitive-calls.mjs) against ExcelJS. ExcelTS rejected 4. The probes cover worksheet and column keys, row and cell iteration with and without options, formula fills, matrix walks and defined names. Each API type resolves against the library being tested. These samples are separate from the primitive calls and do not cover every callback signature.

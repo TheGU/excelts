@@ -559,6 +559,15 @@ const conditional: import('excelts').ConditionalFormattingOptions = {
 };
 sheet.addConditionalFormatting(conditional);
 sheet.removeConditionalFormatting((group) => group.ref === 'A1');
+sheet.removeConditionalFormatting((group, index, groups) => {
+  const list: ExcelTS.ConditionalFormattingOptions[] = groups;
+  return list[index] === group && group.rules.length;
+});
+sheet.removeConditionalFormatting(null);
+// @ts-expect-error A string is not a group selector.
+sheet.removeConditionalFormatting('A1');
+// @ts-expect-error The group list is an array of formatting groups.
+sheet.removeConditionalFormatting((_group, _index, groups: string[]) => groups.length);
 const thresholds: import('excelts').Cvfo[] = [{ type: 'min' }, { type: 'max' }];
 sheet.addConditionalFormatting({
   ref: 'A1:A4',

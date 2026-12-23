@@ -542,6 +542,11 @@ assert.deepEqual(groupCopy.conditionalFormattings[0].rules[0].formulae,['false']
 assert.deepEqual(groupCopy.conditionalFormattings[1].rules.map(rule=>rule.formulae[0]),['NOT(ISERROR(SEARCH("ok ""now""",C7)))','FLOOR(C7,1)=TODAY()+1']);
 assert.equal(groupCopy.conditionalFormattings[2].rules[0].iconSet,'3TrafficLights1');
 assert.equal(groupCopy.conditionalFormattings[2].rules[1].cfvo[1].value,'MAX(D2:D10)');
+const originalGroups=groupCopy.conditionalFormattings;
+groupCopy.removeConditionalFormatting((group,i,groups)=>groups===originalGroups&&groups[i]===group&&i);
+assert.deepEqual(groupCopy.conditionalFormattings,originalGroups.slice(1));
+groupCopy.removeConditionalFormatting(null);
+assert.equal(groupCopy.conditionalFormattings.length,0);
 const inheritedBook=new Workbook();
 const inheritedMerge=inheritedBook.addWorksheet('Inherited');
 inheritedMerge.getRow(1).font={bold:true};

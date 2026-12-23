@@ -358,6 +358,25 @@ function keyedInputs() {
   return calls;
 }
 
+// The published declaration uses any. Check the values that select each
+// branch, including all three arguments exposed by Array.prototype.filter.
+function conditionalFilters() {
+  const owner = 'Worksheet';
+  const method = 'removeConditionalFormatting';
+  const group = 'API.ConditionalFormattingOptions';
+  const filters = [
+    'number',
+    'null',
+    'undefined',
+    `(group: ${group}, index: number, groups: ${group}[]) => boolean`,
+    `(group: ${group}) => number`,
+    `(group: ${group}) => string`,
+  ];
+  return new Map(
+    filters.map((filter) => [`${owner}.${method}(${filter})`, { owner, method, args: [filter] }]),
+  );
+}
+
 // Consumer callbacks with explicit ExcelJS parameter annotations. Resolve the
 // named types against each library separately, as a migrating project would.
 function callbackCalls() {
@@ -464,6 +483,7 @@ export function primitiveCalls(ts, program, properties, input, output, declared)
   const callbacks = callbackCalls();
   const arrays = arrayInputs();
   const keyed = keyedInputs();
+  const filters = conditionalFilters();
   const rest = restCalls(ts, program.getSourceFile(input));
   const extra = returnAssignments(ts, checker, properties, input, cases, returns);
   const all = new Map([
@@ -473,6 +493,7 @@ export function primitiveCalls(ts, program, properties, input, output, declared)
     ...callbacks,
     ...arrays,
     ...keyed,
+    ...filters,
     ...rest,
     ...returns,
     ...reads,
@@ -560,6 +581,10 @@ export function primitiveCalls(ts, program, properties, input, output, declared)
     [...cases.keys()].filter((key) => diagnostics.has(key)),
   );
   const failures = [...diagnostics.keys()];
+  const gapsFor = (samples) =>
+    failures
+      .filter((key) => samples.has(key))
+      .map((label) => ({ label, code: diagnostics.get(label) }));
   const signatureGaps = [];
   for (const [label, { owner }] of fixed.calls) {
     const code = diagnostics.get('signature ' + label);
@@ -577,28 +602,20 @@ export function primitiveCalls(ts, program, properties, input, output, declared)
     },
     readVariants,
     additionalResults,
+    filterCount: filters.size,
+    filterGaps: gapsFor(filters),
     keyedCount: keyed.size,
-    keyedGaps: failures
-      .filter((key) => keyed.has(key))
-      .map((label) => ({ label, code: diagnostics.get(label) })),
+    keyedGaps: gapsFor(keyed),
     arrayCount: arrays.size,
-    arrayGaps: failures
-      .filter((key) => arrays.has(key))
-      .map((label) => ({ label, code: diagnostics.get(label) })),
+    arrayGaps: gapsFor(arrays),
     restCount: rest.size,
-    restGaps: failures
-      .filter((key) => rest.has(key))
-      .map((label) => ({ label, code: diagnostics.get(label) })),
+    restGaps: gapsFor(rest),
     callbackCount: callbacks.size,
-    callbackGaps: failures
-      .filter((key) => callbacks.has(key))
-      .map((label) => ({ label, code: diagnostics.get(label) })),
+    callbackGaps: gapsFor(callbacks),
     writeCount: runtimeWrites.size,
     readonlyCount: reads.size - runtimeWrites.size,
     fields,
-    writeGaps: failures
-      .filter((key) => runtimeWrites.has(key))
-      .map((label) => ({ label, code: diagnostics.get(label) })),
+    writeGaps: gapsFor(runtimeWrites),
     count: cases.size,
     failed: failures.filter((key) => cases.has(key)),
     readCount: reads.size,

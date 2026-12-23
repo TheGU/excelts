@@ -685,6 +685,8 @@ with TemporaryDirectory() as directory:
               {type:'cellIs',operator:'equal',formulae:[true],priority:4},
               {type:'cellIs',operator:'between',formulae:[false,true],priority:5},
             ]});
+            priorities.addConditionalFormatting({ref:'E2',rules:[expressionRule(6)]});
+            priorities.removeConditionalFormatting((group,i,groups) => i < groups.length-1 && group.ref);
             priorities.getCell('D2').dataValidation={type:'custom',formulae:[false]};
             priorities.getCell('D3').dataValidation={type:'list',formulae:[true]};
             priorities.properties.outlineProperties={summaryRight:false};
@@ -2141,6 +2143,7 @@ with TemporaryDirectory() as directory:
     flags = {str(rule.sqref): (rule.type, rule.formula1)
              for rule in limits.data_validations.dataValidation}
     assert flags == {"D2": ("custom", "false"), "D3": ("list", "true")}
+    assert {str(group.sqref) for group in limits.conditional_formatting} == {"B2", "C2"}
     assert [r.priority for r in limits.conditional_formatting["B2"]] == [2147483647, 2, 1]
     assert [r.formula for r in limits.conditional_formatting["C2"]] == [
         ["false"], ["true"], ["false", "true"]

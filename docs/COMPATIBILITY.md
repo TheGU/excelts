@@ -391,6 +391,8 @@ With `useSharedStrings: true`, the ExcelJS 4.4.0 streaming writer gives the two 
 
 ## Conditional formatting
 
+The [filter comparison](../test/compare-conditional-filters.mjs) covers eight document reads and 16 edited second saves with both writers. `removeConditionalFormatting` passes each group, its zero-based index and the original list to the predicate. A truthy result retains that group. A successful filter replaces the array and keeps the original group objects. If the predicate throws, the filter does not replace the array. Numeric removal splices the existing array. Pass `null` or `undefined` to clear it. The [six signature checks](API-GAPS.md#conditional-formatting-filters) include callbacks returning strings and numbers.
+
 The [boolean rule comparison](../test/compare-boolean-rules.mjs) checks true and false expression and equality tests and both orders of the `between` bounds. Live rules and fresh and written model copies retain booleans. Document and streaming writers emit lowercase `true` and `false`. Both readers keep those operands as strings through reloaded model transfers and second saves.
 
 The [checkerboard and five Outline Levels examples](../test/compare-outline-examples.mjs) exercise both document and streaming writers with both readers in eight transfers. ExcelJS drops grouped blank rows. ExcelTS retains the blank grouping. Both streaming writers record worksheet settings at creation, so later edits to outline thresholds and summary positions have no effect on the file. [Independent readback](../test/readback.py) checks both thresholds, collapsed flags, defaults for omitted summary flags, the formula, fill and priorities at the XLSX limit.

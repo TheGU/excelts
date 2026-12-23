@@ -66,6 +66,18 @@ const flags: Excel.ConditionalFormattingOptions = {
   ],
 };
 worksheet.addConditionalFormatting(flags);
+worksheet.removeConditionalFormatting(
+  (
+    item: Excel.ConditionalFormattingOptions,
+    index: number,
+    groups: Excel.ConditionalFormattingOptions[],
+  ) => groups[index] === item,
+);
+worksheet.removeConditionalFormatting(
+  (item: Excel.ConditionalFormattingOptions) => item.rules.length,
+);
+worksheet.removeConditionalFormatting((item: Excel.ConditionalFormattingOptions) => item.ref);
+worksheet.removeConditionalFormatting(null);
 const group: Excel.ConditionalFormattingOptions = { ref: 'A1', rules: [expression] };
 worksheet.addConditionalFormatting(group);
 group.ref = 'A1:A10';
