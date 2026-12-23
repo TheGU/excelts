@@ -3,6 +3,8 @@ import {
   ValueType,
   stream,
   type CellValue,
+  type Cell,
+  type Location,
   type Worksheet,
   type RowValues,
   type WorksheetState,
@@ -108,8 +110,31 @@ cleared.value = clear;
 const csvText: string = cleared.toCsvString();
 void csvText;
 
+// Passing a value through Location hides its extra sheet and point fields.
 const qualified = { sheetName: sheet.name, top: 3, left: 1, bottom: 3, right: 1 };
-workbook.definedNames.addEx(qualified, 'TotalValue');
+const names = workbook.definedNames;
+function addRange(location: string | Location) {
+  names.addEx(location, 'TotalValue');
+  const matrix = names.getMatrix('TotalValue');
+  matrix.addCellEx(location);
+  matrix.findSheet(location, false);
+}
+function editPoint(location: string | Location, rows: Cell[][]) {
+  const matrix = names.getMatrix('Scratch');
+  matrix.getCellEx(location);
+  matrix.findCellEx(location, false);
+  matrix.findSheetRow(rows, location, true);
+  matrix.removeCellEx(location);
+  names.removeEx(location, 'Scratch');
+  names.removeAllNames(location);
+}
+function removeName(location: string | Location) {
+  names.remove(location, 'Scratch');
+}
+addRange(qualified);
+const separatePoint = { ...qualified, top: 4, bottom: 4, row: 4, col: 1, address: 'A4' };
+editPoint(separatePoint, []);
+removeName('Orders!A4');
 const namedAddress: string | undefined = workbook.definedNames
   .getMatrix('TotalValue')
   .findCell('Orders!A3')?.address;

@@ -2232,3 +2232,70 @@ test('matrix copyWithin matches sparse array slices for every interval on a smal
     }
   }
 });
+
+test('forwarded locations keep sheet and point fields on live grids and ordinary arrays', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Orders');
+  const names = book.definedNames;
+  const matrix = names.getMatrix('Area');
+  const bounds = { sheetName: sheet.name, top: 2, left: 2, bottom: 3, right: 3 };
+  const point = { ...bounds, bottom: 2, right: 2, row: 2, col: 2, address: 'B2', $col$row: '$B$2' };
+  names.addEx(bounds, 'Area');
+  const grid = matrix.findSheet(bounds);
+  const row = matrix.findSheetRow(grid, point);
+  assert.equal(row[2].address, 'B2');
+  assert.deepEqual(matrix.findCellEx(point), row[2]);
+  const external = [];
+  assert.equal(matrix.findSheetRow(external, point, true), external[2]);
+  assert.deepEqual(external[2], []);
+  matrix.removeCellEx(point);
+  assert.equal(row[2], undefined);
+  assert.equal(matrix.getCellEx(point).address, 'B2');
+  names.removeEx(point, 'Area');
+  assert.equal(row[2], undefined);
+  matrix.addCellEx(bounds);
+  names.addEx(point, 'One');
+  names.removeAllNames(point);
+  assert.equal(matrix.findCellEx(point), undefined);
+  assert.deepEqual(names.getNames('Orders!B2'), []);
+  assert.equal(sheet.rowCount, 0);
+  const loaded = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.deepEqual(
+    loaded.definedNames.getMatrix('Area').map((cell) => cell.address),
+    ['C2', 'B3', 'C3'],
+  );
+});
+
+test('unqualified or ambiguous location inputs fail before mutating named grids', () => {
+  const book = new Workbook();
+  book.addWorksheet('Data');
+  const names = book.definedNames,
+    matrix = names.getMatrix('Area');
+  const bare = { top: 2, left: 2, bottom: 3, right: 3 };
+  const bounds = { ...bare, sheetName: 'Data' };
+  matrix.addCellEx(bounds);
+  const grid = matrix.findSheet(bounds);
+  const before = names.model;
+  const external = [];
+  for (const input of [bare, { ...bare, sheetName: 'Missing' }]) {
+    for (const run of [
+      () => names.addEx(input, 'Area'),
+      () => names.remove(input, 'Area'),
+      () => names.removeEx(input, 'Area'),
+      () => names.removeAllNames(input),
+      () => matrix.addCellEx(input),
+      () => matrix.findSheet(input, true),
+    ])
+      assert.throws(run, RangeError);
+  }
+  for (const input of [bare, bounds]) {
+    assert.throws(() => matrix.findCellEx(input, true), RangeError);
+    assert.throws(() => matrix.getCellEx(input), RangeError);
+    assert.throws(() => matrix.removeCellEx(input), RangeError);
+    assert.throws(() => matrix.findSheetRow(grid, input, true), RangeError);
+    assert.throws(() => matrix.findSheetRow(external, input, true), RangeError);
+  }
+  assert.deepEqual(Object.keys(external), []);
+  assert.deepEqual(Object.keys(matrix.sheets), ['Data']);
+  assert.deepEqual(names.model, before);
+});

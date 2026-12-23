@@ -62,7 +62,9 @@ export interface NamedAddress {
 type Input =
   | Cell
   | string
-  | (Location & { sheetName: string; worksheet?: Worksheet })
+  // A wrapper typed as ExcelJS Location can hide either qualifier. Resolution
+  // still requires a registered sheet before reading or changing any names.
+  | (Location & { sheetName?: string; worksheet?: Worksheet })
   | (QualifiedPoint & { worksheet?: Worksheet });
 interface Entry {
   sheet: Worksheet;

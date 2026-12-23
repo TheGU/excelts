@@ -20,6 +20,8 @@ For each area add reference examples and regression tests first. Record disabled
 
 The [worksheet lookup comparison](../test/compare-cell-forwarding.mjs) covers optional column forwarding, fresh and saved worksheets and invalid numeric calls. The [cells fixture](../test/consumers/cells.mts) compiles both signatures. Fractional rows and column letters in coordinate pairs still differ.
 
+The [named location comparison](../test/compare-location-forwarding.mjs) checks named rectangles, point operations and sparse row lookup with extra fields hidden by the upstream `Location` declaration. The [named import fixture](../test/consumers/named.mts) covers all ten forwarding calls. Unqualified inputs and rectangle removal differ.
+
 ## ExcelJS model imports
 
 The [loaded table comparison](../test/compare-model-loaded-tables.mjs) verifies direct imports of ExcelJS 4.4.0 models with table ranges, totals, styled columns and expression rules. The [regression tests](../test/conditional-formatting.test.mjs) cover null differential fields and number format records.
@@ -35,6 +37,8 @@ The [written formula comparison](../test/compare-model-written-formulas.mjs) che
 The [empty note comparison](../test/compare-empty-notes.mjs) covers objects with missing or empty text runs, an empty string, a single empty run and later edits. The [regression tests](../test/notes.test.mjs) also check blank cells, author retention, streaming and malformed comment content.
 
 The [empty rich text comparison](../test/compare-empty-rich-text.mjs) covers edits, worksheet and workbook copies, document and streaming writers and second saves. The [regression tests](../test/value-types.test.mjs) check aliasing, limits, empty inline input and malformed XML rollback. A plain empty inline string still differs. ExcelJS also merges different rich labels in some streaming shared tables.
+
+A loaded page setup without `<pageMargins>` is a known model import gap. Assign `sheet.pageSetup = { orientation: 'landscape' }` in ExcelJS and reload its workbook. ExcelJS sets `pageSetup.margins` to null. ExcelTS reads the XLSX file but rejects the reloaded ExcelJS model with `Invalid page margins`.
 
 ## Runtime field coverage
 

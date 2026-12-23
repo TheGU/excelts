@@ -113,7 +113,7 @@ The [forwarding comparison](../test/compare-cell-forwarding.mjs) checks the opti
 
 ## Declared argument lists
 
-The [forwarding probes](../test/primitive-calls.mjs) found 191 call signatures declared in the ExcelJS entry on the same 17 owners, including inherited members and individual overloads. They compiled 228 distinct calls against ExcelJS, of which ExcelTS rejected 15. Each call forwards the full declared parameter types and omits optional trailing arguments one at a time. Named library types resolve separately for each library. These calls overlap other probes. They do not check the return type or guarantee that a value built with one library works with the other.
+The [forwarding probes](../test/primitive-calls.mjs) found 191 call signatures declared in the ExcelJS entry on the same 17 owners, including inherited members and individual overloads. They compiled 228 distinct calls against ExcelJS, of which ExcelTS rejected 5. Each call forwards the full declared parameter types and omits optional trailing arguments one at a time. Named library types resolve separately for each library. These calls overlap other probes. They do not check the return type or guarantee that a value built with one library works with the other.
 
 Of these calls, 13 contain an explicit any in the generated arguments. They give limited evidence about the accepted inputs. Each of Range.decode, Worksheet.mergeCells, Worksheet.mergeCellsWithoutStyle and Worksheet.unMergeCells contributes ten overloads and twelve calls. See the [range fixture](../test/consumers/cells.mts) and [runtime comparison](../test/compare-merge-corners.mjs).
 
@@ -125,8 +125,8 @@ Of these calls, 13 contain an explicit any in the generated arguments. They give
 | Column                      |          4 |      4 |     4 |        0 |
 | Cell                        |         12 |     12 |    13 |        0 |
 | Range                       |         17 |     17 |    19 |        0 |
-| DefinedNames                |         10 |     10 |    12 |        5 |
-| CellMatrix                  |         14 |     13 |    13 |        7 |
+| DefinedNames                |         10 |     10 |    12 |        1 |
+| CellMatrix                  |         14 |     13 |    13 |        1 |
 | Anchor                      |          0 |      0 |     0 |        0 |
 | IAnchor                     |          0 |      0 |     0 |        0 |
 | Table                       |          6 |      6 |     7 |        0 |
@@ -136,7 +136,7 @@ Of these calls, 13 contain an explicit any in the generated arguments. They give
 | stream.xlsx.WorkbookReader  |         10 |     10 |    13 |        0 |
 | stream.xlsx.WorkbookWriter  |         18 |     18 |    21 |        0 |
 | stream.xlsx.WorksheetReader |          5 |      5 |     5 |        2 |
-| Total                       |        191 |    187 |   228 |       15 |
+| Total                       |        191 |    187 |   228 |        5 |
 
 Generic and rest signatures are excluded from this count of tested signatures. Separate probes cover the rest parameters and a callback for CellMatrix.map.
 
@@ -148,17 +148,7 @@ Generic and rest signatures are excluded from this count of tested signatures. S
 The following calls failed against ExcelTS. The Node stream parameter in the declaration is printed as the module import by TypeScript.
 
 - `Worksheet.eachColumnKey((col: API.Column, index: number) => void)` (TS2345)
-- `CellMatrix.addCellEx(string | API.Location)` (TS2345)
-- `CellMatrix.getCellEx(string | API.Location)` (TS2345)
-- `CellMatrix.findCellEx(string | API.Location, boolean)` (TS2345)
-- `CellMatrix.removeCellEx(string | API.Location)` (TS2345)
 - `CellMatrix.forEach((cell: API.Cell) => void)` (TS2345)
-- `CellMatrix.findSheet(string | API.Location, boolean)` (TS2345)
-- `CellMatrix.findSheetRow(API.Cell[][], string | API.Location, boolean)` (TS2769)
-- `DefinedNames.addEx(string | API.Location, string)` (TS2345)
-- `DefinedNames.remove(string | API.Location, string)` (TS2345)
-- `DefinedNames.removeEx(string | API.Location, string)` (TS2345)
-- `DefinedNames.removeAllNames(string | API.Location)` (TS2345)
 - `DefinedNames.forEach((name: string, cell: API.Cell) => void)` (TS2345)
 - `stream.xlsx.WorksheetReader.dimensions()` (TS2349)
 - `stream.xlsx.WorksheetReader.columns()` (TS2349)

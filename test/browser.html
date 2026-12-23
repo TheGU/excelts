@@ -850,6 +850,12 @@
     const namedRow = area.findSheetRow(namedGrid, namedPoint, true);
     area.getCellAt(loaded.name, 2, 1);
     if (namedRow[1].address !== 'A2') throw new Error('Named address insertion');
+    const namedLocation = { ...namedPoint, top: 2, left: 1, bottom: 2, right: 1 };
+    if (
+      area.findSheetRow(namedGrid, namedLocation) !== namedRow ||
+      area.getCellEx(namedLocation).address !== 'A2'
+    )
+      throw new Error('Forwarded named location');
     if (area.findCellEx(namedDecimal).row !== 2) throw new Error('Decimal matrix address');
     area.removeCellEx(namedDecimal);
     if (1 in namedRow) throw new Error('Named address deletion');

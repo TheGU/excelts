@@ -17,9 +17,11 @@ import type { Range, Location } from './range.js';
 import type { Worksheet } from './worksheet.js';
 
 type Point = { sheetName: string; row: number; col: number };
-type Input = string | QualifiedPoint;
-type QualifiedRange = Location & { sheetName: string };
-type SheetLookup = Input | QualifiedRange | { sheetName: string };
+type PointInput = string | QualifiedPoint;
+type Bounds = Location & { sheetName?: string };
+type Input = PointInput | Bounds;
+type SheetLookup = Input | { sheetName: string };
+type RowInput = string | RowLookup | Bounds;
 type Visitor = (cell: MatrixAddress, row: number, col: number) => void;
 type Entry = { sheet: Worksheet; range: Range };
 type AddressRow = (Address | undefined)[];
@@ -142,7 +144,7 @@ export class CellMatrix {
   constructor(
     private readonly owner: NameRegistry,
     private readonly name: string,
-    private readonly resolve: (input: Input | QualifiedRange) => Entry,
+    private readonly resolve: (input: Input) => Entry,
     private readonly entries: () => readonly Entry[],
     private readonly members: () => ReadonlyMap<Worksheet, MatrixShape> | undefined,
     private readonly register: (sheet: Worksheet) => void,
@@ -201,7 +203,7 @@ export class CellMatrix {
   addCell(input: string): void {
     this.addCellEx(input);
   }
-  addCellEx(input: Input | QualifiedRange): void {
+  addCellEx(input: Input): void {
     this.owner.addEx(input, this.name, 'matrix');
   }
   removeCellEx(input: Input): void {
@@ -554,17 +556,17 @@ export class CellMatrix {
   }
   findSheetRow(
     grid: MatrixSheet | undefined,
-    input: string | RowLookup,
+    input: RowInput,
     create?: boolean,
   ): MatrixRow | undefined;
   findSheetRow(
     grid: AddressSheet | undefined,
-    input: string | RowLookup,
+    input: RowInput,
     create?: boolean,
   ): AddressRow | undefined;
   findSheetRow(
     grid: AddressSheet | undefined,
-    input: string | RowLookup,
+    input: RowInput,
     create = false,
   ): AddressRow | undefined {
     if (!grid) {
@@ -572,6 +574,9 @@ export class CellMatrix {
       return undefined;
     }
     const point = typeof input === 'string' ? this.#point(input) : input;
+    // Location omits the row field in the ExcelJS declaration. A forwarded
+    // record must actually supply it, including for caller-owned arrays.
+    if (!('row' in point)) throw new RangeError('Invalid matrix coordinate');
     const { row, col } = addressCoordinates(point, true);
     const parent = parents.get(grid);
     // Ordinary arrays have no worksheet owner, even when the caller
@@ -592,13 +597,13 @@ export class CellMatrix {
   }
   findRowCell(
     row: MatrixRow | undefined,
-    input: Input,
+    input: PointInput,
     create?: boolean,
   ): MatrixAddress | undefined;
   findRowCell(row: AddressRow | undefined, input: Address, create?: boolean): Address | undefined;
   findRowCell(
     row: AddressRow | undefined,
-    input: Input | Address,
+    input: PointInput | Address,
     create = false,
   ): Address | undefined {
     if (!row) {
