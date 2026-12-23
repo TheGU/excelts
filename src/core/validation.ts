@@ -2,7 +2,7 @@ import { Range } from './range.js';
 import { subtract } from './regions.js';
 import { checkText } from './value.js';
 
-const kinds = ['list', 'whole', 'decimal', 'date', 'textLength', 'custom'] as const;
+const kinds = ['list', 'whole', 'decimal', 'date', 'time', 'textLength', 'custom'] as const;
 const operators = [
   'between',
   'notBetween',
@@ -122,7 +122,7 @@ function prepareRule(
     if (type !== 'date' && values.some((value) => value instanceof Date))
       throw new TypeError('Invalid validation formula');
     result = { type, formulae: values };
-    if (!single) result.operator = operator ?? 'between';
+    if (!single && operator !== undefined) result.operator = operator;
   }
   for (const key of validationFlags) {
     const value = rule[key];

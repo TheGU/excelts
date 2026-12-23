@@ -478,6 +478,7 @@
     };
     sheet.getCell('B3').dataValidation.formulae[0] = 7;
     sheet.getCell('B3').dataValidation.prompt = 'Choose another value';
+    sheet.dataValidations.add('I7', { type: 'time', formulae: [0.25, 'TIME(18,0,0)'] });
     const validationMap = sheet.dataValidations.model;
     validationMap.G5 = {
       type: 'any',
@@ -653,6 +654,14 @@
       copy.lastModifiedBy !== 'Unknown'
     )
       throw new Error('Default workbook metadata');
+    const timeLimit = copy.getWorksheet().dataValidations.find('I7');
+    if (
+      timeLimit?.type !== 'time' ||
+      timeLimit.operator !== 'between' ||
+      timeLimit.formulae[0] !== '0.25' ||
+      timeLimit.formulae[1] !== 'TIME(18,0,0)'
+    )
+      throw Error('Time validation');
     const hint = copy.getWorksheet().getCell('G5').dataValidation;
     if (hint?.type !== 'any' || hint.prompt !== 'Optional' || 'formulae' in hint)
       throw new Error('Unrestricted validation');

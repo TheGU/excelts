@@ -42,7 +42,9 @@ The [page margin comparison](../test/compare-model-page-margins.mjs) checks work
 
 The [extended error comparison](../test/compare-extended-errors.mjs) covers eight additional Excel error codes in ordinary cells, cached formula results, workbook and worksheet models and streaming transfers. ExcelTS preserves these caches during streaming reads. ExcelJS drops them in its streaming reader. Both CSV readers keep the eight labels as text.
 
-Time-of-day data validation is a known gap. ExcelJS 4.4.0’s document and streaming writers support `type: 'time'` at runtime. The document reader returns time limits as strings, including `['0.25', '0.75']`, `TIME(10,0,0)` and `$A$1`. ExcelTS currently rejects the assigned rule and the saved XLSX file.
+The [time validation comparison](../test/compare-validation-time.mjs) covers fractional days, cell references and TIME formulas through fresh and reloaded ExcelJS worksheet and workbook models, both writers and edited second saves. ExcelTS declares the runtime type `time` that ExcelJS 4.4.0 omits from its types.
+
+Null formula results are a known model import gap. ExcelJS 4.4.0 accepts `{ formula: 'X1', result: null }` and `fillFormula('B1:B2', 'X1', [null, null])`. Both keep the explicit null in `cell.result` and `cell.model.result` until XLSX reload. ExcelTS currently throws during assignment and while reading fresh and just-written ExcelJS models.
 
 ## Runtime field coverage
 

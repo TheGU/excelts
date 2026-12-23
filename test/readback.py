@@ -807,6 +807,10 @@ with TemporaryDirectory() as directory:
             labelsSheet.getCell('E1').font=modelRun.font;
             labelsSheet.addRow([{richText:[]},{richText:[{text:''}]}]);
             const modelError={error:'#N/A'};
+            const timeLimits=modelBook.addWorksheet('TimeLimits');
+            timeLimits.dataValidations.add('B1:B3',{type:'time',formulae:[0.25,0.75],allowBlank:true});
+            timeLimits.getCell('B4').dataValidation={type:'time',operator:'greaterThan',formulae:['TIME(10,0,0)']};
+            timeLimits.getCell('B5').dataValidation={type:'time',operator:'lessThan',formulae:['$A$1']};
             const extraErrors=modelBook.addWorksheet('ExtraErrors');
             for(const error of ['#GETTING_DATA','#SPILL!','#CALC!','#FIELD!','#BLOCKED!','#UNKNOWN!','#BUSY!','#CONNECT!'])
               extraErrors.addRow([{error},{formula:'NA()',result:{error}}]);
@@ -1708,6 +1712,14 @@ with TemporaryDirectory() as directory:
         direct, formula = model_book["ExtraErrors"][index]
         assert direct.data_type == "e" and direct.value == code
         assert formula.data_type == "f" and formula.value == "=NA()"
+    times = {str(rule.sqref): rule for rule in model_book["TimeLimits"].data_validations.dataValidation}
+    assert set(times) == {"B1:B3", "B4", "B5"}
+    assert all(rule.type == "time" for rule in times.values())
+    limits = times["B1:B3"]
+    assert limits.allowBlank and limits.operator is None
+    assert (limits.formula1, limits.formula2) == ("0.25", "0.75")
+    assert (times["B4"].operator, times["B4"].formula1) == ("greaterThan", "TIME(10,0,0)")
+    assert (times["B5"].operator, times["B5"].formula1) == ("lessThan", "$A$1")
     error_links = model_book["ErrorLinks"]
     assert [cell.value for cell in error_links[1]] == ["#DIV/0!", "#DIV/0!", "=NA()", "=1/0", "#N/A"]
     assert [cell.data_type for cell in error_links[1]] == ["e", "e", "f", "f", "e"]

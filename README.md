@@ -328,6 +328,8 @@ sheet.dataValidations.add('A2:A100', {
 });
 ```
 
+For time limits, use `cell.dataValidation = { type: 'time', formulae: [0.25, 0.75] }` for 06:00 through 18:00. ExcelJS 4.4.0 supports this rule at runtime but omits it from its declarations. Both readers return the limits as strings after XLSX reload, including fractional days, references and expressions such as `TIME(10,0,0)`. A missing operator defaults to `between` on reload.
+
 To show a prompt without restricting input, assign `cell.dataValidation = { type: 'any', showInputMessage: true, prompt: 'Enter a name' }`. ExcelJS 4.4.0 also returns `{ type: 'any' }` for empty validation records it writes after removing a rule. Check `rule.type !== 'any'` before indexing `rule.formulae`. A prompt supplied without a type is copied into an unrestricted rule. Unrestricted rules accept an empty `formulae: []` array. Both readers omit the array after XLSX reload.
 
 Validation rules are editable. For example, changing the first formula to `10` on the rule returned by `sheet.getCell('A2').dataValidation` changes the lower bound for the entire range above. Assign a new rule to a cell to give just that cell a different bound. Cells assigned the same rule share its edits, including changes to dates. A worksheet or workbook model copy keeps shared rules, formula arrays and dates linked within the copy. Editing the copy leaves the source unchanged. Frozen inputs are copied. For TypeScript callers, `DataValidation` exposes an editable formula array and `DataValidationInput` accepts read-only arrays. Finish edits before committing a streaming worksheet.

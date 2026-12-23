@@ -19,7 +19,7 @@ Checked 44 constants in 7 enums. Found 0 missing or changed values. This include
 Checked 10 exported aliases and 63 properties whose non-null types consist entirely of string literals. Found 0 literals that cannot be assigned to the corresponding ExcelTS types. This includes read-only properties and inherited members. It does not prove the direction of assignments in consumer code or validate runtime inputs.
 
 - `CellIsOperators` also accepts greaterThanOrEqual, lessThanOrEqual, notBetween, notEqual.
-- `DataValidation.type` also accepts any.
+- `DataValidation.type` also accepts any, time.
 - `CellIsRuleType.operator` also accepts greaterThanOrEqual, lessThanOrEqual, notBetween, notEqual.
 - `IconSetRuleType.iconSet` also accepts 3TrafficLights.
 
@@ -373,7 +373,7 @@ The [runtime comparison](../test/compare-record-reads.mjs) covers the 17 fields 
 - `Cell.col` expects `string` in ExcelJS. ExcelTS exposes `number`.
 - `Cell.row` expects `string` in ExcelJS. ExcelTS exposes `number`.
 - `Row.dimensions` expects `number` in ExcelJS. ExcelTS exposes `{ min: number; max: number; } | null`.
-- `DataValidation.type` expects `"list" | "whole" | "decimal" | "date" | "textLength" | "custom"` in ExcelJS. ExcelTS exposes `"list" | "whole" | "decimal" | "date" | "textLength" | "custom" | "any"`.
+- `DataValidation.type` expects `"list" | "whole" | "decimal" | "date" | "textLength" | "custom"` in ExcelJS. ExcelTS exposes `"list" | "whole" | "decimal" | "date" | "textLength" | "custom" | "time" | "any"`.
 - `HeaderFooter.oddHeader` expects `string` in ExcelJS. ExcelTS exposes `string | null | undefined`. Allowing null resolves this assignment.
 - `HeaderFooter.oddFooter` expects `string` in ExcelJS. ExcelTS exposes `string | null | undefined`. Allowing null resolves this assignment.
 - `HeaderFooter.evenHeader` expects `string` in ExcelJS. ExcelTS exposes `string | null | undefined`. Allowing null resolves this assignment.

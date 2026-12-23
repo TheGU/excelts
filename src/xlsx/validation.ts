@@ -107,6 +107,8 @@ function formula(
   if (
     type === 'list' ||
     type === 'custom' ||
+    // ExcelJS preserves time limits as formula text, even for fractions of a day.
+    type === 'time' ||
     !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(text)
   )
     return decodeText(text);
@@ -141,6 +143,7 @@ export function readValidations(
       rule = { type, formulae };
       if (attrs.operator !== undefined)
         rule.operator = attrs.operator as NonNullable<DataValidation['operator']>;
+      else if (type !== 'list' && type !== 'custom') rule.operator = 'between';
     }
     for (const key of validationFlags) {
       const value = attrs[key];

@@ -249,6 +249,19 @@ const validation: import('excelts').DataValidation = {
   allowBlank: true,
 };
 grid.getCell('A2').dataValidation = validation;
+const timeRule: import('excelts').DataValidation = {
+  type: 'time',
+  operator: 'greaterThan',
+  formulae: ['TIME(10,0,0)'],
+};
+grid.getCell('D9').dataValidation = timeRule;
+grid.dataValidations.add('D10', {
+  type: 'time',
+  operator: 'between',
+  formulae: [0.25, 0.75] as const,
+});
+// @ts-expect-error Unknown validation types are rejected.
+grid.getCell('D11').dataValidation = { type: 'clock', formulae: [0, 1] };
 grid.dataValidations.add('B2:B100', validation);
 const readonlyRule: import('excelts').DataValidationInput = {
   type: 'whole',

@@ -1,7 +1,102 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Workbook, stream } from 'excelts';
-import { strFromU8, unzipSync } from 'fflate';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+
+test('a model transfer preserves omitted operators until the first XLSX reload', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  const types = ['whole', 'decimal', 'date', 'textLength', 'time'];
+  for (const [i, type] of types.entries()) {
+    const formulae = type === 'date' ? [new Date('2025-01-01Z'), new Date('2025-12-31Z')] : [0, 1];
+    sheet.getCell(i + 1, 1).dataValidation = { type, formulae };
+  }
+  const copy = new Workbook();
+  copy.model = book.model;
+  const reloaded = await new Workbook().xlsx.load(await copy.xlsx.writeBuffer());
+  for (const i of types.keys()) {
+    const rule = copy.getWorksheet().getCell(i + 1, 1).dataValidation;
+    assert.equal(Object.hasOwn(rule, 'operator'), false);
+    assert.equal(reloaded.getWorksheet().getCell(i + 1, 1).dataValidation.operator, 'between');
+  }
+});
+
+test('time limits keep fractional text and shared edits in either calendar', async () => {
+  for (const date1904 of [false, true]) {
+    const book = new Workbook();
+    book.properties.date1904 = date1904;
+    const sheet = book.addWorksheet();
+    const limits = [0, '0.7500'];
+    sheet.dataValidations.add('A1:A1048576', { type: 'time', formulae: limits });
+    const rule = {
+      type: 'time',
+      operator: 'notBetween',
+      formulae: ['$A$1', 'IF(B1<1,TIME(10,0,0),0)'],
+    };
+    sheet.getCell('B2').dataValidation = rule;
+    const bytes = await book.xlsx.writeBuffer();
+    assert.deepEqual(limits, [0, '0.7500']);
+    const xml = strFromU8(unzipSync(bytes)['xl/worksheets/sheet1.xml']);
+    assert.match(
+      xml,
+      /<dataValidation type="time" sqref="A1:A1048576"><formula1>0<\/formula1><formula2>0\.7500<\/formula2>/,
+    );
+    const copy = await new Workbook().xlsx.load(bytes, { limits: { maxCells: 1 } });
+    const result = copy.getWorksheet();
+    assert.equal(result.findRow(1000), undefined);
+    const shared = result.dataValidations.find('A1000');
+    assert.deepEqual(shared, { type: 'time', operator: 'between', formulae: ['0', '0.7500'] });
+    assert.deepEqual(result.getCell('B2').dataValidation, rule);
+    shared.formulae[1] = 'TIME(17,0,0)';
+    assert.equal(result.dataValidations.find('A1048576'), shared);
+    const again = await new Workbook().xlsx.load(await copy.xlsx.writeBuffer());
+    assert.deepEqual(again.getWorksheet().dataValidations.find('A1'), shared);
+  }
+});
+
+test('importing time validation preserves numeric text and rejects malformed rules atomically', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  sheet.getCell('A1').dataValidation = { type: 'decimal', formulae: [0.25, 0.75] };
+  const parts = unzipSync(await book.xlsx.writeBuffer());
+  const path = 'xl/worksheets/sheet1.xml';
+  const xml = strFromU8(parts[path]).replace('type="decimal"', 'type="time"');
+  const load = (text) => book.xlsx.load(zipSync({ ...parts, [path]: strToU8(text) }));
+  await load(xml);
+  const loaded = book.getWorksheet();
+  assert.deepEqual(loaded.getCell('A1').dataValidation.formulae, ['0.25', '0.75']);
+  for (const bad of [
+    xml.replace('<formula2>0.75</formula2>', ''),
+    xml.replace('type="time"', 'type="time" operator="equal"'),
+    xml.replace('type="time"', 'type="time" operator="unknown"'),
+  ]) {
+    await assert.rejects(load(bad), { code: 'DATA' });
+    assert.equal(book.getWorksheet(), loaded);
+  }
+});
+
+test('time validation checks formula counts and types on replacement and live edits', async () => {
+  const book = new Workbook();
+  const cell = book.addWorksheet().getCell('A1');
+  const rule = { type: 'time', operator: 'equal', formulae: [0.5] };
+  cell.dataValidation = rule;
+  for (const invalid of [
+    { type: 'time', formulae: [0.25] },
+    { ...rule, formulae: [0.25, 0.75] },
+    { ...rule, formulae: [new Date(0)] },
+    { ...rule, formulae: [NaN] },
+    { ...rule, formulae: [''] },
+  ]) {
+    assert.throws(() => {
+      cell.dataValidation = invalid;
+    });
+    assert.equal(cell.dataValidation, rule);
+  }
+  rule.formulae.push(0.75);
+  await assert.rejects(book.xlsx.writeBuffer(), /validation formula count/);
+  rule.formulae.pop();
+  await book.xlsx.writeBuffer();
+});
 
 const list = {
   type: 'list',
