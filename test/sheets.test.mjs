@@ -394,18 +394,18 @@ test('worksheet name reset and case-only collisions are atomic and recoverable',
   assert.equal(sheet.name, 'sheet1');
 });
 
-test('undefined stays invalid when importing worksheet and workbook models', () => {
+test('only direct worksheet replacement defaults an undefined name', () => {
   const book = new Workbook();
   const sheet = book.addWorksheet('Original');
   const model = book.model;
   model.worksheets[0].name = undefined;
-  assert.throws(() => {
-    sheet.model = model.worksheets[0];
-  }, RangeError);
+  sheet.model = model.worksheets[0];
+  assert.equal(sheet.name, 'sheet1');
+  assert.equal(model.worksheets[0].name, undefined);
   assert.throws(() => {
     book.model = model;
   }, RangeError);
-  assert.equal(sheet.name, 'Original');
+  assert.equal(sheet.name, 'sheet1');
   assert.equal(book.getWorksheet(), sheet);
 });
 

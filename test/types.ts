@@ -1065,6 +1065,17 @@ const writtenSheet: import('excelts').WorksheetModelInput = {
   ],
 };
 sheet.model = writtenSheet;
+const { id: incomingId, name: incomingName, state: incomingState, ...sheetBody } = writtenSheet;
+const assignment: ExcelTS.WorksheetModelAssignment = sheetBody;
+sheet.model = assignment;
+sheet.model = { ...sheetBody, name: incomingName, state: undefined, id: undefined };
+sheet.model = { ...sheetBody, state: incomingState, id: incomingId };
+// @ts-expect-error Restoring a whole workbook requires complete worksheet identities.
+book.model = { worksheets: [sheetBody] };
+// @ts-expect-error Direct assignment validates any supplied state.
+sheet.model = { ...sheetBody, state: 'deleted' };
+// @ts-expect-error A supplied ID must be numeric.
+sheet.model = { ...sheetBody, id: '2' };
 book.model = { ...workbookSnapshot, worksheets: [writtenSheet], sheets: [writtenSheet] };
 const minimalModel: ExcelTS.WorkbookModelInput = { worksheets: [writtenSheet] };
 book.model = minimalModel;

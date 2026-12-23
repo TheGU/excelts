@@ -12,6 +12,7 @@ import { ModelContext, type CaptureContext, type RestoreContext } from './core/c
 import {
   applyWorksheetModel,
   checkTableNames,
+  checkWorksheetId,
   captureSheetSettings,
   restoreSheetSettings,
   worksheetModel,
@@ -151,8 +152,8 @@ export function restoreWorkbook<Owner extends WorkbookBase>(
   const unmatched = model.sheets == null ? 0 : -1;
   for (const item of worksheets) {
     const { id, name } = item;
-    if (!Number.isInteger(id) || id < 1 || id > 0xffffffff || sheets.has(id))
-      throw new RangeError('Invalid worksheet ID');
+    checkWorksheetId(id);
+    if (sheets.has(id)) throw new RangeError('Invalid worksheet ID');
     const sheet = new Worksheet(book, id, name);
     sheet.orderNo = positions.get(id) ?? unmatched;
     const key = sheet.name.toLowerCase();

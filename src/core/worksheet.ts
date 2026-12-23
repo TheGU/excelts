@@ -6,6 +6,8 @@ import {
   worksheetModel,
   applyWorksheetModel,
   checkTableNames,
+  checkWorksheetId,
+  type WorksheetModelAssignment,
   type WorksheetModel,
   type WorksheetModelInput,
 } from './worksheet-model.js';
@@ -59,6 +61,11 @@ import { prepareColumnSplice } from './column-splice.js';
 import { Row, type RowValues, type RowInput } from './row.js';
 
 export type WorksheetState = 'visible' | 'hidden' | 'veryHidden';
+function checkState(state: WorksheetState): void {
+  if (!['visible', 'hidden', 'veryHidden'].includes(state))
+    throw new RangeError('Invalid worksheet state');
+}
+
 export interface RowIterationOptions {
   includeEmpty?: boolean;
   /** Maximum merged followers on all remaining rows. Defaults to 250,000. */
@@ -427,13 +434,18 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
   get model(): WorksheetModel {
     return worksheetModel(this);
   }
-  set model(input: WorksheetModelInput) {
-    const model = structuredClone(input);
-    if (model.id !== this.id) throw new RangeError('Cannot change worksheet identity');
+  set model(input: WorksheetModelAssignment) {
+    const source = structuredClone(input);
+    if (source.id !== undefined) checkWorksheetId(source.id);
+    if (source.state !== undefined) checkState(source.state);
+    const model: WorksheetModelInput = {
+      ...source,
+      id: this.id,
+      name: this.#checkedName(source.name),
+      state: this.state,
+    };
     const others = this.workbook.worksheets.filter((sheet) => sheet !== this);
     const draft = new Worksheet(this.workbook, this.id, model.name);
-    if (others.some((sheet) => sheet.name.toLowerCase() === draft.name.toLowerCase()))
-      throw new Error('Duplicate worksheet name');
     const checkImage = (id: number) => this.workbook.checkImage(id);
     const targets = new Map(others.map((peer) => [peer.id, peer]));
     applyWorksheetModel(draft, model, checkImage, targets.set(this.id, draft));
@@ -462,8 +474,11 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     return this.#name;
   }
   set name(name: string | undefined) {
+    this.#name = this.#checkedName(name);
+  }
+  #checkedName(name: string | undefined): string {
     const next = checkedSheetName(sheetNameOrDefault(name, this.id));
-    if (next === this.#name) return;
+    if (next === this.#name) return next;
     const key = next.toLowerCase();
     // Document sheets include their own name in the duplicate check.
     // A streaming sheet may change casing, but cannot shadow another tab.
@@ -471,14 +486,13 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
       if (sheet === this && this.#commitHandler) continue;
       if (sheet.name.toLowerCase() === key) throw new Error('Duplicate worksheet name');
     }
-    this.#name = next;
+    return next;
   }
   get state(): WorksheetState {
     return this.#state;
   }
   set state(state: WorksheetState) {
-    if (!['visible', 'hidden', 'veryHidden'].includes(state))
-      throw new RangeError('Invalid worksheet state');
+    checkState(state);
     this.#state = state;
   }
   destroy(): void {

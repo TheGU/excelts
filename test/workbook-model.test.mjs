@@ -241,3 +241,95 @@ test('workbook model uses the last definition for repeated names and preserves e
   assert.deepEqual(copy.model.definedNames, [{ name: 'Quantity', ranges: ['Data!$C$1'] }]);
   assert.equal(copy.getWorksheet().rowCount, 0);
 });
+
+test('copying a worksheet body keeps the receiving ID, visibility, tab position and name targets', async () => {
+  const source = new Workbook();
+  const original = source.addWorksheet('Source', { state: 'hidden' });
+  original.getCell('B2').value = 77;
+  original.mergeCells('B2:C2');
+  original.addTable({ name: 'Incoming', ref: 'E2', columns: [{ name: 'Units' }], rows: [[45]] });
+  const input = original.model;
+  input.localDefinedNames = [{ name: 'Local', ranges: ['Source!$B$2'] }];
+  const before = structuredClone(input);
+  const book = new Workbook();
+  const cover = book.addWorksheet('Cover');
+  const tab = book.addWorksheet('Target', { state: 'veryHidden' });
+  tab.orderNo = 4;
+  const old = tab.getRow(2);
+  old.getCell(2).value = 'original';
+  old.getCell(2).name = 'TargetCell';
+  cover.model = { ...cover.model, localDefinedNames: [{ name: 'Peer', ranges: ['Target!$B$2'] }] };
+  tab.model = input;
+  assert.equal(book.getWorksheet('Source'), tab);
+  assert.equal(book.getWorksheet(1), cover);
+  assert.equal(book.getWorksheet('Target'), undefined);
+  assert.equal(book.getWorksheet(2), tab);
+  assert.deepEqual([tab.id, tab.state, tab.orderNo], [2, 'veryHidden', 4]);
+  assert.deepEqual(input, before);
+  assert.notEqual(tab.getRow(2), old);
+  assert.equal(old.getCell(2).value, 'original');
+  const loaded = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  for (const target of [book, loaded]) {
+    const sheet = target.getWorksheet(2);
+    assert.equal(sheet.name, 'Source');
+    assert.equal(sheet.state, 'veryHidden');
+    assert.equal(sheet.getCell('C2').master, sheet.getCell('B2'));
+    assert.equal(sheet.getCell('C2').value, 77);
+    assert.equal(sheet.getCell('B2').name, 'TargetCell');
+    assert.equal(sheet.getTable('Incoming').name, 'Incoming');
+    assert.deepEqual(sheet.model.localDefinedNames[0].ranges, ['Source!$B$2']);
+    assert.deepEqual(target.getWorksheet('Cover').model.localDefinedNames[0].ranges, [
+      'Source!$B$2',
+    ]);
+  }
+  const full = new Workbook();
+  full.model = source.model;
+  assert.deepEqual([full.getWorksheet().id, full.getWorksheet().state], [1, 'hidden']);
+});
+
+test('omitted worksheet identity uses the target ID for default names and preserves hidden tabs', () => {
+  const book = new Workbook();
+  book.addWorksheet('Cover');
+  const sheet = book.addWorksheet('Target', { state: 'hidden' });
+  const { id, name, state, ...body } = sheet.model;
+  sheet.model = body;
+  assert.equal(sheet.name, 'sheet2');
+  assert.deepEqual([sheet.id, sheet.state], [id, state]);
+  sheet.model = { ...body, name, id: 5, state: 'visible' };
+  assert.deepEqual([sheet.name, sheet.id, sheet.state], [name, id, state]);
+  const source = new Workbook().addWorksheet('Source', { state: 'veryHidden' });
+  book.getWorksheet('Cover').model = source.model;
+  assert.equal(book.getWorksheet(1).state, 'visible');
+});
+
+test('invalid source identity, tab collisions and invalid bodies leave target content unchanged', () => {
+  const book = new Workbook();
+  const peer = book.addWorksheet('sheet2');
+  peer.addTable({ name: 'Existing', ref: 'A1', columns: [{ name: 'One' }], rows: [[1]] });
+  const target = book.addWorksheet('Target', { state: 'veryHidden' });
+  const cell = target.getCell('B2');
+  cell.value = 'Keep';
+  const before = target.model;
+  const replacement = new Workbook().addWorksheet('Next');
+  replacement.getCell('A1').value = 'Changed';
+  const input = replacement.model;
+  for (const patch of [
+    { id: 0 },
+    { id: 1.5 },
+    { id: '2' },
+    { id: 0x100000000 },
+    { name: undefined },
+    { name: 'target' },
+    { name: 'SHEET2' },
+    { name: null },
+    { state: 'invalid' },
+    { rows: [...input.rows, ...input.rows] },
+    { tables: peer.model.tables },
+  ]) {
+    assert.throws(() => {
+      target.model = { ...input, ...patch };
+    });
+    assert.equal(target.getCell('B2'), cell);
+    assert.deepEqual(target.model, before);
+  }
+});

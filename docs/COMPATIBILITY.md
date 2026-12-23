@@ -653,6 +653,8 @@ The [implicit address comparison](../test/compare-row-implicit-addresses.mjs) co
 
 ## Worksheet and workbook models
 
+The [worksheet copy comparison](../test/compare-worksheet-model-identity.mjs) covers 24 direct replacements, 48 XLSX transfers and eight whole-workbook transfers. On direct assignment the receiving worksheet keeps its handle, ID, tab position and visibility. Its name comes from the source or defaults to `sheet` followed by the receiving ID. ExcelTS validates supplied IDs and visibility values even when they have no effect. [Regression tests](../test/workbook-model.test.mjs) check local names, merges, tables and rollback on a duplicate name or malformed body. Assigning `book.model` imports the source IDs and visibility.
+
 The [document model comparison](../test/compare-model-document.mjs) covers two workbook copies, four XLSX transfers, two ExcelJS model imports and twelve second saves. A shared Date stays linked across created, modified, lastPrinted, a cell and a cached result in the copy. Repeated window records share edits, while separate records with the same settings stay independent. A Date used for revision also shares edits in the model and saves as UTC text in ExcelTS. XLSX stores values independently.
 
 Loading an ExcelTS file in ExcelJS 4.4.0 can leave the XML spelling `none` in the worksheet model’s `pageSetup.cellComments`. ExcelTS accepts that value on model transfer and exposes the declared spelling `None`. This comparison covers the document settings and cells in the fixture. Other ExcelJS model fields can have different representations.

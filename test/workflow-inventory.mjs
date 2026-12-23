@@ -72,7 +72,7 @@ track(
 );
 track(
   'Add a Worksheet|Remove a Worksheet|Access Worksheets|Worksheet State',
-  'sheets ownership compare-sheet-name-edits.mjs compare-sheet-order.mjs compare-model-descriptors.mjs compare-sheet-options.mjs compare-worksheet-selectors.mjs ' +
+  'sheets ownership compare-sheet-name-edits.mjs compare-sheet-order.mjs compare-worksheet-model-identity.mjs compare-model-descriptors.mjs compare-sheet-options.mjs compare-worksheet-selectors.mjs ' +
     workbookExamples,
   'Sheet name validation. Prefer properties.tabColor with eight-digit ARGB.',
 );

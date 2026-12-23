@@ -118,6 +118,18 @@ export type WorksheetModelInput = Omit<
   conditionalFormattings: (Omit<Group, 'rules'> & { rules: WrittenStyle<Rule>[] })[];
 };
 
+// An existing tab owns its identity and visibility. Only the body and name transfer.
+export type WorksheetModelAssignment = Omit<WorksheetModelInput, 'id' | 'name' | 'state'> & {
+  id?: number | undefined;
+  name?: string | undefined;
+  state?: WorksheetState | undefined;
+};
+
+export function checkWorksheetId(id: number): void {
+  if (!Number.isInteger(id) || id < 1 || id > 0xffffffff)
+    throw new RangeError('Invalid worksheet ID');
+}
+
 // A column's declared key and the worksheet's active bindings can differ.
 // Keep ordinary models editable through cols alone. An explicit empty list
 // means that all declared keys have been removed.

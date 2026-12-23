@@ -168,5 +168,9 @@ export type { CellMatrix, MatrixAddress } from './core/cell-matrix.js';
 export type { RowModelInput } from './core/row.js';
 export type { CellModel, CellModelInput, RowModel } from './core/cell-model.js';
 
-export type { WorksheetModel, WorksheetModelInput } from './core/worksheet-model.js';
+export type {
+  WorksheetModel,
+  WorksheetModelInput,
+  WorksheetModelAssignment,
+} from './core/worksheet-model.js';
 export type { WorkbookModel, WorkbookModelInput } from './workbook-model.js';

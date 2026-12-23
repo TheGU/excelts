@@ -754,6 +754,16 @@ reordered.model={worksheets:snapshot.worksheets};
 assert.deepEqual(reordered.worksheets.map(s=>[s.name,s.orderNo]),[['Example',0],['Cover',0]]);
 reordered.model={worksheets:snapshot.worksheets,sheets:[{id:2},{id:1}]};
 assert.deepEqual(reordered.worksheets.map(s=>s.name),['Cover','Example']);
+const identityBook=new Workbook();
+identityBook.addWorksheet('Cover');
+const retainedTab=identityBook.addWorksheet('Destination',{state:'veryHidden'});
+const incomingTab=new Workbook().addWorksheet('Source',{state:'hidden'});
+incomingTab.getCell('B2').value=77;
+retainedTab.model=incomingTab.model;
+assert.equal(identityBook.getWorksheet(2),retainedTab);
+const loadedIdentity=await new Workbook().xlsx.load(await identityBook.xlsx.writeBuffer());
+for(const tab of [retainedTab,loadedIdentity.getWorksheet(2)])
+  assert.deepEqual([tab.name,tab.id,tab.state,tab.getCell('B2').value],['Source',2,'veryHidden',77]);
 assert.equal(ioBook.creator,undefined);
 assert.equal(ioBook.title,'');
 assert.equal(ioBook.model.creator,'Unknown');
