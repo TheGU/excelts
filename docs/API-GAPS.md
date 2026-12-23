@@ -418,7 +418,7 @@ The [runtime comparison](../test/compare-record-reads.mjs) covers the 17 fields 
 
 Across the same 17 runtime owners, 83 declared non-callable properties have at least one object type in the union. These include arrays and Dates. Of 56 incompatible reads, 14 pass when the destination allows undefined. Allowing null as well resolves no further differences. The other 42 need additional changes.
 
-ExcelJS accepts 62 writes and marks 21 properties readonly. ExcelTS rejects 3 of those writes. Of these, 3 are readonly in ExcelTS. A diagnostic code in the table refers to the strict assignment.
+ExcelJS accepts 62 writes and marks 21 properties readonly. ExcelTS rejects 1 of those writes, including 1 to readonly properties. A diagnostic code in the table refers to the strict assignment.
 
 The probes import the original ExcelJS types and use indexed access for the expected read type and the input to each setter. For example, a consumer can pass a value of type `Reference.Worksheet["columns"]` to the replacement worksheet. A failed structural comparison can come from nested model members, recursive workbook references or private class fields. It does not establish that a runtime member is missing. See [migration guidance](COMPATIBILITY.md#typescript-migration-fixtures).
 
@@ -495,7 +495,7 @@ The probes import the original ExcelJS types and use indexed access for the expe
 | `stream.xlsx.WorkbookWriter.definedNames`   | TS2322    | readonly upstream |
 | `stream.xlsx.WorkbookWriter.model`          | TS2322    | pass              |
 | `stream.xlsx.WorkbookWriter.views`          | TS2322    | pass              |
-| `stream.xlsx.WorkbookWriter.worksheets`     | TS4104    | TS2540            |
+| `stream.xlsx.WorkbookWriter.worksheets`     | TS4104    | pass              |
 | `stream.xlsx.WorkbookReader.created`        | pass      | pass              |
 | `stream.xlsx.WorkbookReader.modified`       | pass      | pass              |
 | `stream.xlsx.WorkbookReader.lastPrinted`    | undefined | pass              |
@@ -506,7 +506,7 @@ The probes import the original ExcelJS types and use indexed access for the expe
 | `stream.xlsx.WorkbookReader.definedNames`   | TS2322    | readonly upstream |
 | `stream.xlsx.WorkbookReader.model`          | TS2322    | pass              |
 | `stream.xlsx.WorkbookReader.views`          | TS2322    | pass              |
-| `stream.xlsx.WorkbookReader.worksheets`     | TS4104    | TS2540            |
+| `stream.xlsx.WorkbookReader.worksheets`     | TS4104    | pass              |
 
 ## Reproduce
 

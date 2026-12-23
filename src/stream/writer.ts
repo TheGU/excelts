@@ -3,7 +3,7 @@ import { dateTime } from '../core/date.js';
 import { WorksheetWriter, type CommittedGroup, type SheetProgress } from './worksheet-stream.js';
 import { adapt } from '../promise.js';
 import { createOutput, createSpool } from '#file';
-import { Workbook, type AddWorksheetOptions } from '../workbook.js';
+import { StreamingWorkbook, Workbook, type AddWorksheetOptions } from '../workbook.js';
 import type { WorkbookModel, WorkbookModelInput } from '../workbook-model.js';
 import type { ByteSink } from '../platform/streams.js';
 import type { Image, ImagePart } from '../core/image.js';
@@ -241,7 +241,7 @@ class SheetRows implements StagedRows {
   }
 }
 
-export class WorkbookWriter extends Workbook {
+export class WorkbookWriter extends StreamingWorkbook {
   readonly #output: ReturnType<typeof createOutput>;
   readonly #styles: Styles;
   readonly #strings = new SharedStrings();
@@ -274,7 +274,7 @@ export class WorkbookWriter extends Workbook {
   #assignedModel: WorkbookModel | undefined;
 
   override get model(): WorkbookModel {
-    return this.#assignedModel ? structuredClone(this.#assignedModel) : super.model;
+    return this.#assignedModel ? structuredClone(this.#assignedModel) : this.documentModel;
   }
   override set model(input: WorkbookModelInput) {
     // ExcelJS stores writer.model separately from the live worksheets. A
@@ -289,7 +289,7 @@ export class WorkbookWriter extends Workbook {
       !snapshot.worksheets.length
     ) {
       // Preserve the ExcelTS setup path for themes and workbook-scoped names.
-      super.model = snapshot;
+      this.documentModel = snapshot;
       this.#assignedModel = undefined;
     } else {
       this.#assignedModel = snapshot;
@@ -476,13 +476,13 @@ export class WorkbookWriter extends Workbook {
     this.#cancel.signal.throwIfAborted();
     this.#started = true;
     try {
-      for (const sheet of this.worksheets) {
+      for (const sheet of this.registeredWorksheets) {
         const rows = this.#sheets.get(sheet.id);
         if (!rows || !Object.is(rows.sheet, sheet))
           throw new Error('Unexpected streaming worksheet');
         rows.sheet.stream.finishRows();
       }
-      for (const sheet of this.worksheets) sheet.commit();
+      for (const sheet of this.registeredWorksheets) sheet.commit();
       await this.#startup.ready;
       await this.#stageMedia();
       this.#cancel.signal.throwIfAborted();

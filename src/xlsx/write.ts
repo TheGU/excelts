@@ -63,7 +63,7 @@ function workbookParts(
   date1904: boolean,
   staged?: ReadonlyMap<number, StagedRows>,
 ): void {
-  const sheets = book.worksheets;
+  const sheets = book.registeredWorksheets;
   const types = [
     ...extras,
     '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>',
@@ -105,7 +105,7 @@ function workbookParts(
     );
   }
 
-  emit('app', 'docProps/app.xml', appXml(book));
+  emit('app', 'docProps/app.xml', appXml(book, sheets));
   emit(
     'contentTypes',
     '[Content_Types].xml',
@@ -183,7 +183,7 @@ export function renderPackage(
   staged?: ReadonlyMap<number, StagedRows>,
 ) {
   const {
-    worksheets: sheets,
+    registeredWorksheets: sheets,
     properties: { date1904 },
   } = book;
   if (!sheets.length) throw new Error('Add a worksheet before writing an XLSX file');

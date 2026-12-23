@@ -1992,3 +1992,52 @@ test('writer model assignment snapshots live worksheet inputs apart from pending
     writer.abort();
   }
 });
+
+test('assigned stream worksheet lists cannot redirect registry operations, titles or commits', async () => {
+  const writer = Writer();
+  const foreign = new Workbook();
+  const other = foreign.addWorksheet('Foreign');
+  const saved = writer.addWorksheet('Saved');
+  const list = [other];
+  try {
+    assert.deepEqual(writer.worksheets, [saved]);
+    writer.worksheets = list;
+    assert.equal(writer.worksheets, list);
+    assert.equal(writer.getWorksheet(1), saved);
+    const second = writer.addWorksheet('Foreign');
+    assert.throws(() => {
+      second.name = 'saved';
+    }, /Duplicate/);
+    const visits = [];
+    writer.eachSheet((tab) => visits.push(tab.name));
+    assert.deepEqual(visits, ['Saved', 'Foreign']);
+    assert.deepEqual(
+      writer.model.sheets.map((s) => s.name),
+      visits,
+    );
+    other.name = 'Changed';
+    list.push(foreign.addWorksheet('Injected'));
+    assert.equal(writer.worksheets[1].name, 'Injected');
+    other.addTable({ name: 'Rows', ref: 'A1', columns: [{ name: 'A' }], rows: [[3]] });
+    saved.addTable({ name: 'Rows', ref: 'A1', columns: [{ name: 'A' }], rows: [[17]] });
+    second.getCell('A1').value = 'Original';
+    await writer.commit();
+    assert.equal(writer.worksheets, list);
+    const bytes = writer.stream.read();
+    const parts = unzipSync(bytes);
+    const titles = strFromU8(parts['docProps/app.xml']);
+    assert.match(titles, />Saved</);
+    assert.match(titles, />Foreign</);
+    assert.doesNotMatch(titles, />Changed<|>Injected</);
+    const copy = await new Workbook().xlsx.load(bytes);
+    assert.deepEqual(
+      copy.worksheets.map((s) => s.name),
+      visits,
+    );
+    assert.equal(copy.getWorksheet(1).getCell('A2').value, 17);
+    assert.equal(copy.getWorksheet(2).getCell('A1').value, 'Original');
+    assert.equal(other.getCell('A2').value, 3);
+  } finally {
+    writer.abort();
+  }
+});

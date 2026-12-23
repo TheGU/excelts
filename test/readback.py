@@ -354,6 +354,8 @@ with TemporaryDirectory() as directory:
             const replacement = new Workbook();
             replacement.addWorksheet('Discarded').addRow(['Discarded']);
             streaming.model = replacement.model;
+            const foreignTabs=replacement.worksheets;
+            streaming.worksheets=foreignTabs;
             streaming.useSharedStrings=true;
             const labels=streaming.addWorksheet('Labels');
             labels.addRow(['Region','Region']).commit();
@@ -367,7 +369,10 @@ with TemporaryDirectory() as directory:
             if(styleParts.length!==1)throw new Error('Expected one style snapshot');
             await writeFile(process.argv[1]+'.styles.xml',styleParts[0]);
             const cachedReader=new stream.xlsx.WorkbookReader(process.argv[1]+'.stream.xlsx',{styles:'cache',worksheets:'ignore'});
+            cachedReader.worksheets=foreignTabs;
             await cachedReader.read();
+            if(streaming.worksheets!==foreignTabs || cachedReader.worksheets!==foreignTabs)
+              throw new Error('Streaming worksheet assignment lost');
             const descriptors=cachedReader.model.sheets;
             if(descriptors.length!==2 || descriptors[0].name!=='Large' || descriptors[1].name!=='Labels' ||
               descriptors[1].rId!==labels.rId)throw new Error('Streaming workbook metadata');

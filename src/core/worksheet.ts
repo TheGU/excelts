@@ -232,7 +232,7 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
       if (other !== current && other.range.intersects(range))
         throw new RangeError('Overlapping tables');
     const keys = [name.toLowerCase(), displayName.toLowerCase()];
-    for (const sheet of importing ? [this] : this.workbook.worksheets) {
+    for (const sheet of importing ? [this] : this.workbook.registeredWorksheets) {
       for (const other of sheet.getTables())
         if (
           other !== current &&
@@ -443,7 +443,7 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
       name: this.#checkedName(source.name),
       state: this.state,
     });
-    const others = this.workbook.worksheets.filter((sheet) => sheet !== this);
+    const others = this.workbook.registeredWorksheets.filter((sheet) => sheet !== this);
     const draft = new Worksheet(this.workbook, this.id, model.name);
     const checkImage = (id: number) => this.workbook.checkImage(id);
     const targets = new Map(others.map((peer) => [peer.id, peer]));
@@ -481,7 +481,7 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     const key = next.toLowerCase();
     // Document sheets include their own name in the duplicate check.
     // A streaming sheet may change casing, but cannot shadow another tab.
-    for (const sheet of this.workbook.worksheets) {
+    for (const sheet of this.workbook.registeredWorksheets) {
       if (sheet === this && this.#commitHandler) continue;
       if (sheet.name.toLowerCase() === key) throw new Error('Duplicate worksheet name');
     }

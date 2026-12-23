@@ -699,7 +699,21 @@ function objectReport(fields) {
   const errors = fields.filter((item) => item.read !== 'pass');
   const writes = fields.filter((item) => !item.readonly);
   const failures = writes.filter((item) => item.write);
-  for (const member of ['Cell.note', 'Cell.dataValidation', 'Worksheet.pageSetup']) {
+  const readonlyWrites = failures.filter((item) => item.write === 2540).length;
+  for (const member of [
+    'Cell.note',
+    'Cell.dataValidation',
+    'Worksheet.pageSetup',
+    'Cell.model',
+    'Row.model',
+    'Worksheet.model',
+    'Workbook.model',
+    'Anchor.worksheet',
+    'stream.xlsx.WorkbookReader.model',
+    'stream.xlsx.WorkbookWriter.model',
+    'stream.xlsx.WorkbookWriter.worksheets',
+    'stream.xlsx.WorkbookReader.worksheets',
+  ]) {
     const assignment = writes.find((item) => item.member === member);
     assert.ok(assignment && !assignment.write, member);
   }
@@ -711,7 +725,7 @@ function objectReport(fields) {
   return [
     `Across the same 17 runtime owners, ${fields.length} declared non-callable properties have at least one object type in the union. These include arrays and Dates. Of ${errors.length} incompatible reads, ${errors.filter((f) => f.read === 'undefined').length} pass when the destination allows undefined. ${nullable ? nullable + ' more pass when it also allows null.' : 'Allowing null as well resolves no further differences.'} The other ${errors.filter((f) => f.read.startsWith('TS')).length} need additional changes.`,
     '',
-    `ExcelJS accepts ${writes.length} writes and marks ${fields.length - writes.length} properties readonly. ExcelTS rejects ${failures.length} of those writes. Of these, ${failures.filter((item) => item.write === 2540).length} are readonly in ExcelTS. A diagnostic code in the table refers to the strict assignment.`,
+    `ExcelJS accepts ${writes.length} writes and marks ${fields.length - writes.length} properties readonly. ExcelTS rejects ${failures.length} of those writes, including ${readonlyWrites} to readonly properties. A diagnostic code in the table refers to the strict assignment.`,
     '',
     'The probes import the original ExcelJS types and use indexed access for the expected read type and the input to each setter. For example, a consumer can pass a value of type `Reference.Worksheet["columns"]` to the replacement worksheet. A failed structural comparison can come from nested model members, recursive workbook references or private class fields. It does not establish that a runtime member is missing. See [migration guidance](COMPATIBILITY.md#typescript-migration-fixtures).',
     '',

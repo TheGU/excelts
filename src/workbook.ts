@@ -5,6 +5,7 @@ import {
   restoreWorkbook,
   type WorkbookModel,
   type WorkbookModelInput,
+  type LiveWorksheet,
   type ModelDetails,
 } from './workbook-model.js';
 import {
@@ -115,7 +116,13 @@ export function xlsxAdapter<T>(
   });
 }
 
-// A streaming reader has workbook metadata without the document worksheet bodies.
+// A streaming compatibility list can hold worksheet handles from another library.
+type ListedCell = { readonly value: unknown };
+type ListedWorksheet = Omit<LiveWorksheet, 'getRow'> & {
+  getCell(address: string): ListedCell;
+  getRow(index: number): { getCell(index: number | string): ListedCell };
+};
+
 export abstract class WorkbookBase {
   abstract get model(): WorkbookModel | WorkbookPart | undefined;
   creator: string | undefined;
@@ -200,7 +207,10 @@ export abstract class WorkbookBase {
     return this.#names;
   }
 
-  get worksheets(): readonly Worksheet<this>[] {
+  abstract get worksheets(): readonly ListedWorksheet[];
+
+  /** @internal Only these registered tabs participate in workbook operations. */
+  get registeredWorksheets(): readonly Worksheet<this>[] {
     return [...this.#sheets.values()].sort((a, b) => a.orderNo - b.orderNo || a.id - b.id);
   }
 
@@ -271,7 +281,7 @@ export abstract class WorkbookBase {
   }
 
   eachSheet(visit: (sheet: Worksheet<this>, id: number) => void): void {
-    for (const sheet of this.worksheets) visit(sheet, sheet.id);
+    for (const sheet of this.registeredWorksheets) visit(sheet, sheet.id);
   }
 
   getWorksheet(idOrName?: number | string): Worksheet<this> | undefined {
@@ -357,7 +367,25 @@ export abstract class WorkbookBase {
   });
 }
 
+// ExcelJS streaming objects store an assigned worksheets array as an unrelated
+// field. Keep the registry available through getWorksheet and eachSheet.
+export abstract class StreamingWorkbook extends WorkbookBase {
+  #assignedSheets: readonly ListedWorksheet[] | undefined;
+  override get worksheets(): readonly ListedWorksheet[] {
+    return this.#assignedSheets ?? this.registeredWorksheets;
+  }
+  override set worksheets(value: readonly ListedWorksheet[] | undefined) {
+    if (value !== undefined && !Array.isArray(value))
+      throw new TypeError('Expected a worksheet list');
+    this.#assignedSheets = value;
+  }
+}
+
 export class Workbook extends WorkbookBase {
+  override get worksheets(): readonly Worksheet<this>[] {
+    return this.registeredWorksheets;
+  }
+
   override get model(): WorkbookModel {
     return this.documentModel;
   }

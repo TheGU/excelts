@@ -110,11 +110,10 @@ export function coreXml(
   return `${declaration}<cp:coreProperties xmlns:cp="${core}" xmlns:dc="${dc}" xmlns:dcterms="${dcterms}" xmlns:xsi="${xsi}">${entries.join('')}</cp:coreProperties>`;
 }
 export type AppProperties = DocumentProperties & { worksheets?: readonly { name: string }[] };
-export function appXml(props: AppProperties): string {
+export function appXml(props: AppProperties, sheets = props.worksheets ?? []): string {
   const entries = appFields.map(([key, tag]) =>
     field(tag, key === 'company' && props[key] === undefined ? '' : props[key]),
   );
-  const sheets = props.worksheets ?? [];
   const titles = sheets.map((sheet) => field('vt:lpstr', sheet.name)).join('');
   const groups =
     '<HeadingPairs><vt:vector size="2" baseType="variant">' +

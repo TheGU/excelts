@@ -47,7 +47,7 @@ export interface WorkbookModel extends DocumentProperties, ModelDetails, Defined
 }
 
 // ExcelJS declares live worksheets but normally supplies snapshots at runtime.
-type LiveWorksheet = Pick<WorksheetModel, 'id' | 'name' | 'state'> & {
+export type LiveWorksheet = Pick<WorksheetModel, 'id' | 'name' | 'state'> & {
   readonly model: WorksheetModelAssignment;
   getRow(index: number): unknown;
 };
@@ -146,7 +146,7 @@ export function workbookModel(
   details: ModelDetails,
 ): WorkbookModel {
   const context: CaptureContext = new ModelContext();
-  const worksheets = captureWorksheets(book.worksheets, context);
+  const worksheets = captureWorksheets(book.registeredWorksheets, context);
   return {
     ...metadata(book, context.dates),
     ...documentAuthors(book),

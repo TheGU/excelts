@@ -173,3 +173,28 @@ test('a document assigned between sheets cannot change later names or retain str
   assert.equal('worksheets' in reader.model, false);
   assert.equal(reader.model.sheets[1].name, 'Other');
 });
+
+test('assigned worksheet lists stay independent of registered and streamed worksheets', async () => {
+  const reader = readerFor(await sample());
+  const owner = new Workbook();
+  const list = [owner.addWorksheet('Manual')];
+  reader.worksheets = list;
+  const registered = reader.addWorksheet('Manual');
+  assert.equal(reader.getWorksheet(1), registered);
+  assert.equal(reader.worksheets, list);
+  const names = [];
+  for await (const sheet of reader) {
+    names.push(sheet.name);
+    list.length = 0;
+    await sheet.read();
+  }
+  assert.deepEqual(names, ['Hidden', 'Other']);
+  assert.equal(reader.worksheets, list);
+  assert.equal(reader.getWorksheet(1), registered);
+  assert.throws(() => {
+    reader.worksheets = {};
+  }, TypeError);
+  assert.equal(reader.worksheets, list);
+  reader.worksheets = undefined;
+  assert.deepEqual(reader.worksheets, [registered]);
+});

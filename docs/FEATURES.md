@@ -24,6 +24,8 @@ The [constructor inventory](RUNTIME-GAPS.md#constructor-properties) checks six n
 
 [Reader style inspection](../test/compare-reader-styles-xml.mjs) covers XML access, rendering and entry timing. The [nested reader inventory](RUNTIME-GAPS.md#reader-style-helpers) tracks nine unmatched methods in both view states plus internal fields. [Style registration](../test/compare-reader-style-registration.mjs) covers fresh, ignored and cached views. [Parser lifecycle probes](STREAMING.md#reader-style-transforms) explain the remaining differences on both views.
 
+[Streaming worksheet lists](../test/compare-workbook-collections.mjs) preserve caller-owned array identity across reads and writes. Registered tabs remain authoritative for workbook operations. Replacing the list on a document throws in both libraries.
+
 [Workbook model inputs](../test/compare-workbook-model-inputs.mjs) cover live worksheets, named cells, embedded pictures, tab visibility and theme list normalization. Document and streaming writer setters accept the ExcelJS type. The streaming reader exposes metadata for parsed files and document snapshots for [explicit assignments](../test/compare-reader-model-inputs.mjs).
 
 [Worksheet model input checks](../test/compare-worksheet-model-inputs.mjs) cover registered pictures and settings without row records. The [object assignment inventory](API-GAPS.md#object-property-assignments) checks direct writes from the original declaration. The complete snapshot still differs on reads.

@@ -4,7 +4,7 @@ import type { Tab } from '../xlsx/reader/catalog.js';
 import { stageInput } from '#file';
 import { streamLabels } from '../xlsx/metadata.js';
 import type { WorkbookPart } from '../xlsx/reader/parts.js';
-import { Workbook, WorkbookBase } from '../workbook.js';
+import { StreamingWorkbook, Workbook } from '../workbook.js';
 import type { WorkbookModel, WorkbookModelInput } from '../workbook-model.js';
 import { RelationshipType } from '../core/enums.js';
 import { Budget } from '../xlsx/reader/budget.js';
@@ -114,7 +114,7 @@ function settings(options: WorkbookStreamReaderOptions) {
 }
 
 export interface WorkbookReader extends StreamEvents<Events> {}
-export class WorkbookReader extends WorkbookBase {
+export class WorkbookReader extends StreamingWorkbook {
   #model: WorkbookPart | WorkbookModel | undefined;
   /** Assigned documents give way to metadata after the workbook entry in ZIP order. */
   override get model(): WorkbookPart | WorkbookModel | undefined {

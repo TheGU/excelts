@@ -134,10 +134,16 @@ styledOutput.getRow(2).commit();
 const alternateBook=new Workbook();
 alternateBook.addWorksheet('Replacement').addRow(['unused']);
 styledWriter.model=alternateBook.model;
+const externalTabs=alternateBook.worksheets;
+styledWriter.worksheets=externalTabs;
+assert.equal(styledWriter.worksheets,externalTabs);
+assert.throws(()=>{alternateBook.worksheets=[];},TypeError);
 assert.equal(styledWriter.getWorksheet(1),styledOutput);
 assert.equal(styledWriter.model.worksheets[0].name,'Replacement');
 await styledWriter.commit();
 const streamedStyles=(await new Workbook().xlsx.load(styledWriter.stream.read())).getWorksheet();
+assert.equal(streamedStyles.name,'Styled');
+assert.equal(styledWriter.worksheets,externalTabs);
 assert.equal(streamedStyles.getCell('C3').font.italic,true);
 assert.equal(streamedStyles.getCell('D4').master.address,'B2');
 const memoryWriter = new legacyStream.xlsx.WorkbookWriter({useSharedStrings:true});
@@ -1971,6 +1977,7 @@ assert.equal(lateReader.model,undefined);
 const manualReaderBook=new Workbook();
 manualReaderBook.addWorksheet('Manual').getCell('B2').value=12;
 lateReader.model=manualReaderBook.model;
+lateReader.worksheets=externalTabs;
 lateReader.on('entry',({type})=>{
   if(type==='workbook')assert.equal(lateReader.model.worksheets[0].name,'Manual');
   if(type==='styles')assert.equal(lateReader.workbookRels,undefined);
@@ -1981,6 +1988,7 @@ for await(const sheet of lateReader){
   await sheet.read();
 }
 assert.deepEqual(lateNames,['Report','Choices']);
+assert.equal(lateReader.worksheets,externalTabs);
 // Worksheet delivery is deferred independently of the tab order in workbook.xml.
 assert.deepEqual(lateReader.model.sheets.map(s=>s.name),['Choices','Report']);
 assert.ok(lateReader.model.sheets.every(s=>s.rId && !('rows' in s)));

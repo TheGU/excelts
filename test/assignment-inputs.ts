@@ -105,3 +105,15 @@ declare const workbookReader: import('excelts').stream.xlsx.WorkbookReader;
 workbookReader.model = legacyBook;
 workbookReader.model = destination.model;
 workbookReader.model = undefined;
+
+const independentTabs = destination.worksheets;
+writer.worksheets = independentTabs;
+workbookReader.worksheets = independentTabs;
+const foreignValue: unknown = writer.worksheets[0]?.getRow(1).getCell(1).value;
+void foreignValue;
+writer.worksheets = undefined;
+workbookReader.worksheets = undefined;
+// @ts-expect-error A document rejects assignment in both runtimes.
+destination.worksheets = independentTabs;
+// @ts-expect-error Only arrays can be used for the compatibility list.
+writer.worksheets = sheet;

@@ -21,6 +21,12 @@ Supply views when creating a sheet, for example `writer.addWorksheet('Report', {
 
 The Node writer buffers up to 64 KiB of row XML per worksheet before spilling. The [worksheet observation buffer](#worksheet-row-streams) uses up to another 64 KiB per active sheet, plus temporary storage for corked overflow. A single row is serialized as a unit. Use `abort()`, an AbortSignal or asynchronous disposal to abandon output. File destinations can retain partial files on failure. Keep synchronous row commits short enough for your workload. Cancellation cannot interrupt synchronous work. Finish edits before committing. Retained row handles no longer affect serialized data. Set the date system before creating sheets and declare shared formula ranges before committing their masters.
 
+### Streaming worksheet lists
+
+On a streaming owner, assigning `worksheets` stores an independent list. Use `writer.addWorksheet` and `writer.getWorksheet` to work with the actual output sheets. Consume uploaded sheets through reader iteration. Assigning undefined restores the default listing of registered tabs. The list can include foreign worksheets. Its type describes common methods. Retain the original handle for library-specific edits.
+
+Both streaming classes now share a base separate from the document Workbook. As in ExcelJS, a streaming writer no longer passes `instanceof Workbook`. Test against `stream.xlsx.WorkbookWriter` instead. For functions accepting both kinds of workbooks, declare the union or use the methods you need in a structural type.
+
 ### Writer model assignment
 
 The [comparison](../test/compare-writer-model.mjs) assigns a document workbook with a replacement tab before sheet creation, with a pending row, after row commit and after sheet commit. Both writers export the original sheet and values. In ExcelJS 4.4.0, `writer.model` starts undefined and retains the assigned object by identity. ExcelTS initially supplies a document snapshot. It validates assignments, stores a detached copy and returns fresh snapshots. The stored model can describe different worksheets from those that will be exported. Inspect live sheets with `writer.getWorksheet(id)`. An invalid model leaves the previous snapshot and streaming state intact.
