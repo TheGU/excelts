@@ -468,6 +468,8 @@ Worksheet creation copies the top-level properties and shares nested tab colors 
 
 New sheets start with `sheet.properties.dyDescent` set to 55. When an XLSX worksheet includes `sheetFormatPr` without a font descent, the reader uses 0. If that entire element is absent or skipped, ExcelTS keeps the creation defaults. ExcelJS leaves those fields unset.
 
+Filter and conditional formatting ranges accept either A1 corner first. ExcelTS writes `D6:B3` as `B3:D6`. Internal hyperlink targets preserve the supplied spelling, including `#Data!D6:B3`.
+
 An object assigned to `sheet.autoFilter` stays editable until document export or streaming sheet commit. ExcelTS checks the endpoints at model capture and again when writing the sheet. Loading the file returns a range string.
 
 ExcelTS preserves worksheet filter lists, blank selection, button settings and the active filter flag when loading and saving XLSX. `sheet.autoFilter` still returns the range. Reassigning it clears the imported criteria. Changing a cell or clearing the filter leaves existing hidden rows alone. ExcelTS does not recalculate which rows should be visible. ExcelTS preserves the ordered value sort keys in a worksheet filter under `sheet.model.autoFilterCriteria?.sortState`. Editing the workbook does not sort the rows. Table sorts, independent sort ranges and sorting by color or icon remain unsupported.

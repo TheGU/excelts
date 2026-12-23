@@ -43,6 +43,37 @@ async function fixture(content = list + order) {
 const read = async (book) =>
   (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
 
+test('reversed worksheet and database references resolve to the same filter with criteria', async () => {
+  const files = unzipSync(await fixture());
+  files[path] = strToU8(
+    strFromU8(files[path]).replace('<autoFilter ref="A1:B4"', '<autoFilter ref="B4:A1"'),
+  );
+  const original = strFromU8(files['xl/workbook.xml']);
+  const withDatabase = (ref) => {
+    const database =
+      '<definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">Stock!' +
+      ref +
+      '</definedName>';
+    files['xl/workbook.xml'] = strToU8(
+      original.replace(
+        '</workbook>',
+        () => '<definedNames>' + database + '</definedNames></workbook>',
+      ),
+    );
+    return zipSync(files);
+  };
+  const book = await new Workbook().xlsx.load(withDatabase('$A$4:$B$1'));
+  const sheet = book.getWorksheet();
+  for (const tab of [sheet, await read(book)]) {
+    assert.equal(tab.autoFilter, 'A1:B4');
+    assert.deepEqual(tab.model.autoFilterCriteria.sortState, sortState);
+    assert.deepEqual(tab.model.autoFilterCriteria.columns[0].filters.values, ['Pen', 'Pad']);
+    assert.equal(tab.getCell('A1').value, 'Name');
+  }
+  await assert.rejects(book.xlsx.load(withDatabase('B5:A1')), { code: 'DATA' });
+  assert.equal(book.getWorksheet(), sheet);
+});
+
 test('worksheet filter saves ordered sort keys independently of hidden rows and data edits', async () => {
   const bytes = await fixture();
   const book = await new Workbook().xlsx.load(bytes);

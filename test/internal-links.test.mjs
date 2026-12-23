@@ -15,6 +15,8 @@ test('internal hyperlink ranges survive document and streaming exports', async (
         link,
         { text: 'here', hyperlink: '#B3' },
         { text: 'other', hyperlink: '#Details!A1' },
+        { text: 'crossed', hyperlink: '#Details!A2:B1' },
+        { text: 'reversed', hyperlink: "#'O''Brien & Co'!$D$6:$B$3" },
       ])
       .commit();
     book.addWorksheet("O'Brien & Co").addRow([1]).commit();
@@ -31,6 +33,8 @@ test('internal hyperlink ranges survive document and streaming exports', async (
     assert.deepEqual(loaded.getWorksheet().getCell('A1').value, link);
     assert.equal(loaded.getWorksheet().getCell('B1').hyperlink, '#B3');
     assert.equal(loaded.getWorksheet().getCell('C1').hyperlink, '#Details!A1');
+    assert.equal(loaded.getWorksheet().getCell('D1').hyperlink, '#Details!A2:B1');
+    assert.equal(loaded.getWorksheet().getCell('E1').hyperlink, "#'O''Brien & Co'!$D$6:$B$3");
   }
 });
 test('location-only workbook links import without a relationship and reject conflicting destinations', async () => {
@@ -139,7 +143,9 @@ test('malformed internal destinations cannot introduce external references', () 
     '#Data!Item.Price:Else',
     '#Data!' + 'a'.repeat(251),
     '#' + 'a'.repeat(256),
-    '#Sheet!A2:B1',
+    '#Sheet!A2:Other!B1',
+    '#Sheet!A2:B0',
+    '#Sheet!XFE2:B1',
     '#Sheet!Z:A',
     '#Sheet!2:1',
     '#Sheet!A:XFE',

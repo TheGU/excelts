@@ -193,7 +193,7 @@ function checkedGroup(
   const ranges = ref
     .trim()
     .split(/\s+/)
-    .map((item) => Range.parse(item).shortRange);
+    .map((item) => Range.parseCorners(item).shortRange);
   if (!Array.isArray(rules) || !rules.length)
     throw new RangeError('Conditional formatting requires rules');
   // Shared rules can have different anchors in different groups. Check the

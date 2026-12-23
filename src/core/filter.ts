@@ -13,7 +13,7 @@ function address(point: Point): string {
 }
 export function filterRange(input: AutoFilter): string {
   const ref = typeof input === 'string' ? input : address(input.from) + ':' + address(input.to);
-  return Range.parse(ref).shortRange;
+  return Range.parseCorners(ref).shortRange;
 }
 
 const calendars = [

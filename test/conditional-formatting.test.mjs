@@ -9,6 +9,25 @@ const style = {
   border: { top: { style: 'thin' } },
   numFmt: '0.00%',
 };
+test('crossed conditional ranges generate text formulas from the first normalized corner', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Search');
+  const group = { ref: '$D$6:$B$3 H7:F9', rules: [{ type: 'containsText', text: 'ok' }] };
+  sheet.addConditionalFormatting(group);
+  const bytes = await book.xlsx.writeBuffer();
+  assert.equal(sheet.conditionalFormattings[0], group);
+  assert.equal(group.ref, '$D$6:$B$3 H7:F9');
+  const xml = strFromU8(unzipSync(bytes)['xl/worksheets/sheet1.xml']);
+  assert.match(xml, /sqref="B3:D6 F7:H9"/);
+  assert.ok(xml.includes('SEARCH("ok",B3)'));
+  const copy = await new Workbook().xlsx.load(bytes);
+  assert.equal(copy.getWorksheet().conditionalFormattings[0].ref, 'B3:D6 F7:H9');
+  for (const ref of ['B2:A1 D6:B0', 'D6:Other!B3', 'XFE4:C3']) {
+    assert.throws(() => sheet.addConditionalFormatting({ ...group, ref }), RangeError);
+    assert.equal(sheet.conditionalFormattings.length, 1);
+  }
+});
+
 test('boolean conditional operands survive live edits, detached models and two saves', async () => {
   const book = new Workbook();
   const sheet = book.addWorksheet('Flags');

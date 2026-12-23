@@ -24,6 +24,8 @@ The [constructor inventory](RUNTIME-GAPS.md#constructor-properties) checks six n
 
 [Reader style inspection](../test/compare-reader-styles-xml.mjs) covers XML access, rendering and entry timing. The [nested reader inventory](RUNTIME-GAPS.md#reader-style-helpers) tracks nine unmatched methods in both view states plus internal fields. [Style registration](../test/compare-reader-style-registration.mjs) covers fresh, ignored and cached views. [Parser lifecycle probes](STREAMING.md#reader-style-transforms) explain the remaining differences on both views.
 
+[Filter, conditional formatting and hyperlink corners](../test/compare-selection-corners.mjs) cover reversed strings, crossed numeric endpoints, an expression with a differential style and an internal destination. [Filter tests](../test/filter-sort.test.mjs) verify that imported criteria and sort keys survive.
+
 [Picture corners](../test/compare-image-corners.mjs) and [named ranges and print areas](../test/compare-name-corners.mjs) accept reversed or crossed A1 references. [Independent picture checks](../test/image-readback.py) cover the native offsets. [Independent workbook checks](../test/readback.py) cover a named rectangle after one cell is removed and both disjoint print areas.
 
 [Streaming worksheet lists](../test/compare-workbook-collections.mjs) preserve caller-owned array identity across reads and writes. Registered tabs remain authoritative for workbook operations. Replacing the list on a document throws in both libraries.

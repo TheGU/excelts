@@ -562,7 +562,7 @@ grouped.addConditionalFormatting({ref:'A1:E7',rules:[
 ]});
 const searchRule={type:'containsText',text:'ok "now"'};
 assert.throws(()=>grouped.addConditionalFormatting({ref:'C7',rules:[{...searchRule,text:'"'.repeat(4100)}]}),RangeError);
-grouped.addConditionalFormatting({ref:'C7:D8',rules:[searchRule,{type:'timePeriod',timePeriod:'tomorrow'}]});
+grouped.addConditionalFormatting({ref:'D8:C7',rules:[searchRule,{type:'timePeriod',timePeriod:'tomorrow'}]});
 grouped.addConditionalFormatting({ref:'D2:D10',rules:[
   {type:'iconSet',iconSet:'3TrafficLights'},
   {type:'colorScale',cfvo:[{type:'num',value:0},{type:'formula',value:'MAX(D2:D10)'}],color:[{theme:1},{theme:3}]}
@@ -741,7 +741,7 @@ ioSheet.views=[{state:'split',xSplit:2000,ySplit:3000,topLeftCell:'G10',activeCe
 ioSheet.views[0].tabSelected=true;
 ioSheet.views[0].zoomScale=123;
 ioSheet.views[0].activePane='topRight';
-ioSheet.autoFilter={from:'D3',to:{row:7,column:5}};
+ioSheet.autoFilter={from:'D7',to:{row:3,column:5}};
 ioSheet.autoFilter.to.column=8;
 ioSheet.getCell('A1').value='A';
 ioSheet.getCell('A1').sheetName='Temporary';
@@ -1902,8 +1902,10 @@ picture.tl.col=2.25;
 picture.tl.nativeRowOff=1000;
 written.getWorksheet().getCell('C1').value={text:'Jump',hyperlink:"#'Records'!B900"};
 written.getWorksheet().getCell('D1').value={text:'Price',hyperlink:"#'Records'!Item.Price"};
+written.getWorksheet().getCell('F1').value={text:'Selection',hyperlink:'#Records!A2:B1'};
 written.getWorksheet().getCell('E1').value={text:'Rows',hyperlink:"#'Records'!$1:$3"};
 const jump=await new Workbook().xlsx.load(await written.xlsx.writeBuffer());
+assert.equal(jump.getWorksheet().getCell('F1').hyperlink,'#Records!A2:B1');
 assert.equal(jump.getWorksheet().getCell('E1').hyperlink,"#'Records'!$1:$3");
 assert.equal(jump.getWorksheet().getImages()[0].range.tl.col,2.25);
 assert.equal(jump.getWorksheet().getImages()[0].range.tl.nativeRowOff,1000);

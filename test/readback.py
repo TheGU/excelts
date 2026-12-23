@@ -516,7 +516,8 @@ with TemporaryDirectory() as directory:
             split.views = [{state:'split', xSplit:2000, ySplit:3000, topLeftCell:'G10', activeCell:'A1'}];
             split.views[0].showGridLines = false;
             split.views[0].activePane = 'topRight';
-            split.autoFilter = {from:'D3',to:{row:7,column:5}};
+            split.autoFilter = {from:'D7',to:{row:3,column:5}};
+            split.getCell('A2').value={text:'Filter',hyperlink:'#Split!H7:D3'};
             split.autoFilter.to.column = 8;
             split.orderNo=1.5;
             split.pageSetup.printArea='C1:H8';
@@ -1680,7 +1681,7 @@ with TemporaryDirectory() as directory:
             header.protection.hidden=true;
             diagonal.color.indexed=3;
             header.fill.center.left=0.15;
-            grid.addConditionalFormatting({ref:'B2:C5',rules:[
+            grid.addConditionalFormatting({ref:'C5:B2',rules:[
               {type:'cellIs',operator:'between',formulae:[1,9],style:{font:{bold:true},fill:{type:'pattern',pattern:'solid',bgColor:{argb:'FFEEEEDD'}}}},
               {type:'timePeriod',timePeriod:'today'},
               {type:'top10',rank:3,bottom:true},
@@ -2207,6 +2208,8 @@ with TemporaryDirectory() as directory:
     reset_name = f"sheet{len(windows.sheetnames)}"
     assert windows.sheetnames[-1] == reset_name and windows[reset_name]["A1"].value == 42
     assert list(windows.defined_names["ResetValue"].destinations) == [(reset_name, "$A$1")]
+    jump = windows["Split"]["A2"].hyperlink
+    assert jump.target == jump.location == "#Split!H7:D3"
     assert str(windows["Split"].print_area) == "'Split'!$C$1:$H$8"
     assert not windows["Frozen"].print_area
     assert list(windows.defined_names["FilterStart"].destinations) == [("Split", "$D$3")]

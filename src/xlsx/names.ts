@@ -224,7 +224,10 @@ export function readNames(
       switch (name) {
         case '_xlnm._FilterDatabase':
           // openpyxl records the filter range a second time as a hidden local name.
-          if (!budget.ignores('autoFilter') && Range.parse(ref).shortRange !== sheet.autoFilter)
+          if (
+            !budget.ignores('autoFilter') &&
+            Range.parseCorners(ref).shortRange !== sheet.autoFilter
+          )
             invalid();
           break;
         case '_xlnm.Print_Area': {

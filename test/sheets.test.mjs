@@ -80,12 +80,34 @@ test('initial filters use the same validation and editable endpoints as workshee
   book.addWorksheet('Other', { autoFilter: 'A1:C2' });
   assert.deepEqual(sheet.autoFilter, autoFilter);
   sheet.autoFilter.to.row = 6;
-  assert.throws(() => book.addWorksheet('Bad', { autoFilter: 'Z5:A1' }), RangeError);
+  assert.throws(() => book.addWorksheet('Bad', { autoFilter: 'XFE5:A1' }), RangeError);
   assert.equal(book.nextId, 3);
   const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
   assert.equal(copy.getWorksheet('Filtered').autoFilter, 'B2:F6');
   assert.equal(copy.getWorksheet('Filtered').state, 'hidden');
   assert.equal(copy.getWorksheet('Other').autoFilter, 'A1:C2');
+});
+
+test('filter corners normalize on capture while caller-owned endpoints stay editable', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Filtered', { autoFilter: 'Z5:A1' });
+  assert.equal(sheet.autoFilter, 'A1:Z5');
+  const endpoints = { from: { row: 3, column: 4 }, to: '$B$6' };
+  sheet.autoFilter = endpoints;
+  endpoints.from.column = 8;
+  assert.equal(sheet.autoFilter, endpoints);
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.equal(copy.getWorksheet().autoFilter, 'B3:H6');
+  assert.equal(sheet.autoFilter, endpoints);
+  for (const ref of ['Data!A1:C4', 'B2:A0', 'A2:XFE1', 'C3:B2:A1', 'B:A']) {
+    assert.throws(() => {
+      sheet.autoFilter = ref;
+    }, RangeError);
+    assert.equal(sheet.autoFilter, endpoints);
+  }
+  endpoints.from.row = 0;
+  await assert.rejects(book.xlsx.writeBuffer(), RangeError);
+  assert.equal(book.getWorksheet(), sheet);
 });
 
 test('editable tab positions preserve ID lookup and use ID order to break ties', async () => {
