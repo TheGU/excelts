@@ -1,4 +1,5 @@
 import { parseAddress } from './address.js';
+import type { Axis } from './axis.js';
 import type { Cell } from './cell.js';
 import { StyleEditor, styleFields, type EditableStyle } from './field-editor.js';
 import { ValueType } from './enums.js';
@@ -24,7 +25,7 @@ export type ModelStyle = CellStyle & { numFmtId?: number };
 
 // Each capture or restore gets its own map. Immutable defaults may share
 // storage without sharing any public mutations. On restore use the first
-// cell to create an editor only when a second cell needs the same style.
+// owner to create an editor only when another owner needs the same style.
 const components = ['font', 'alignment', 'protection', 'border', 'fill'] as const;
 type Component = (typeof components)[number];
 
@@ -40,7 +41,8 @@ export class ModelStyles<T> extends WeakMap<object, T> {
   }
 }
 export type CapturedStyles = ModelStyles<Editable<ModelStyle>>;
-export type RestoredStyles = ModelStyles<Cell>;
+type StyleOwner = Cell | Axis;
+export type RestoredStyles = ModelStyles<StyleOwner>;
 
 export interface CellModel {
   address: string;
@@ -73,7 +75,7 @@ export interface RowModel {
   collapsed: boolean;
 }
 
-export function styleModel(style: CellStyle): Editable<ModelStyle> {
+function styleModel(style: CellStyle): Editable<ModelStyle> {
   const model: Editable<ModelStyle> = structuredClone(
     Object.fromEntries(Object.entries(style).filter(([, entry]) => entry !== undefined)),
   );
@@ -110,12 +112,15 @@ function commentModel(note: NoteInput, author: string): NonNullable<CellModel['c
   };
 }
 
-function captureCellStyle(cell: Cell, styles?: CapturedStyles): Editable<ModelStyle> {
-  const key = cell.styleIdentity;
-  if (!styles || !key) return styleModel(cell.styleSnapshot);
+export function captureModelStyle(
+  target: StyleOwner,
+  styles?: CapturedStyles,
+): Editable<ModelStyle> {
+  const key = target.styleIdentity;
+  if (!styles || !key) return styleModel(target.styleSnapshot);
   const existing = styles.get(key);
   if (existing) return existing;
-  const { snapshot, identities } = cell.styleEditor.modelSource();
+  const { snapshot, identities } = target.styleEditor.modelSource();
   const style = styleModel(snapshot);
   styles.set(key, style);
   for (const field of components) {
@@ -129,7 +134,7 @@ function captureCellStyle(cell: Cell, styles?: CapturedStyles): Editable<ModelSt
 
 export function cellModel(cell: Cell, styles?: CapturedStyles): CellModel {
   const { address, type, noteSnapshot: note } = cell;
-  const style = captureCellStyle(cell, styles);
+  const style = captureModelStyle(cell, styles);
   const base = {
     address,
     type,
@@ -223,7 +228,7 @@ function decodeNote(comment: NonNullable<CellModel['comment']>): CellNote {
   return structuredClone(note) as Comment;
 }
 
-function restoreCellStyle(cell: Cell, source: ModelStyle, styles: RestoredStyles) {
+export function restoreModelStyle(target: StyleOwner, source: ModelStyle, styles: RestoredStyles) {
   const previous = styles.get(source);
   if (previous) return previous.styleEditor;
   const fields = styleFields(source);
@@ -232,10 +237,10 @@ function restoreCellStyle(cell: Cell, source: ModelStyle, styles: RestoredStyles
   for (const key of components) {
     const input = fields[key];
     if (!input || !snapshot[key]) continue;
-    const owner = styles.previous(key, input, cell);
+    const owner = styles.previous(key, input, target);
     if (owner) Reflect.set((live ??= {}), key, owner[key]);
   }
-  styles.set(source, cell);
+  styles.set(source, target);
   return live ? new StyleEditor(snapshot, live) : snapshot;
 }
 
@@ -245,7 +250,7 @@ export function decodeCell(model: CellModel, cell: Cell, styles?: RestoredStyles
   const source = model.style;
   const style =
     source && styles
-      ? restoreCellStyle(cell, source, styles)
+      ? restoreModelStyle(cell, source, styles)
       : decodeStyleModel(source ?? defaultStyle);
   const note = model.comment === undefined ? undefined : decodeNote(model.comment);
   const author = model.comment?.author ?? 'Author';

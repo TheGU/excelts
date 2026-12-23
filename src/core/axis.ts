@@ -54,14 +54,18 @@ export abstract class Axis {
   set style(style: CellStyle) {
     this.#style = StyleEditor.assign(style);
   }
+  /** @internal Only live editors can share subsequent edits. */
+  get styleIdentity(): object | undefined {
+    return this.#style instanceof StyleEditor ? this.#style.identity : undefined;
+  }
   /** @internal Share the editable handle without allocating its public view. */
-  protected get styleEditor(): StyleEditor {
+  get styleEditor(): StyleEditor {
     if (!(this.#style instanceof StyleEditor)) this.#style = new StyleEditor(this.#style);
     return this.#style;
   }
   /** @internal Reuse a format from a document load or row duplication. */
-  attachStyle(editor: StyleEditor) {
-    this.#style = editor;
+  attachStyle(style: CellStyle | StyleEditor) {
+    this.#style = style;
   }
 
   /** @internal A moved axis retains its editable style, if one was allocated. */

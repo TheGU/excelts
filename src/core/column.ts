@@ -136,12 +136,11 @@ export class Column extends Axis {
     return { ...this.#properties(), style: this.style };
   }
   /** @internal */
-  get definitionSnapshot(): ColumnDefinition {
+  get metadataSnapshot(): Omit<ColumnDefinition, 'style'> {
     const header = this.#header;
     return {
       ...this.#properties(),
       header: Array.isArray(header) ? checkedHeader(header).lines : header,
-      style: this.styleSnapshot,
     };
   }
   /** @internal */

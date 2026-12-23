@@ -1424,3 +1424,119 @@ test('an invalid component cannot publish earlier staged links or alter the orig
   row.getCell(1).font.size = 20;
   assert.equal(shared.size, 11);
 });
+
+for (const whole of [true, false]) {
+  test(`detached models retain ${whole ? 'whole styles' : 'components'} across axes and copy the restored row`, () => {
+    const book = new Workbook();
+    const sheet = book.addWorksheet('Axis');
+    const row = sheet.addRow([1, 2]);
+    const column = sheet.getColumn(1);
+    column.width = 20;
+    const parts = modelParts();
+    const shared = { ...parts, numFmt: '0%' };
+    for (const owner of [row, column, row.getCell(1)]) owner.style = whole ? shared : { ...shared };
+    row.getCell(2).style = structuredClone(shared);
+
+    for (const scope of ['row', 'sheet', 'book']) {
+      const model = structuredClone({ row, sheet, book }[scope].model);
+      const tab = scope === 'book' ? model.worksheets[0] : model;
+      const record = scope === 'row' ? model : tab.rows[0];
+      const style = record.cells[0].style;
+      assert.equal(record.style === style, whole);
+      assert.equal(record.style.font, style.font);
+      assert.notEqual(record.cells[1].style.font, style.font);
+      if (scope !== 'row') {
+        assert.equal(tab.cols[0].style === style, whole);
+        assert.equal(tab.cols[0].style.font, style.font);
+      }
+      const copy = new Workbook();
+      if (scope === 'book') copy.model = model;
+      else if (scope === 'sheet') copy.addWorksheet('Axis').model = model;
+      else copy.addWorksheet('Axis').getRow(1).model = model;
+      const target = copy.getWorksheet();
+      const cell = target.getCell('A1');
+      cell.font.italic = true;
+      cell.numFmt = '0.000';
+      assert.equal(target.getRow(1).font.italic, undefined);
+      assert.equal(target.getRow(1).numFmt, '0%');
+      assert.equal(target.getCell('B1').font.italic, undefined);
+      assert.equal(style.font.italic, undefined);
+      assert.equal(shared.font.italic, undefined);
+      if (scope === 'row') continue;
+      const axis = target.getColumn(1);
+      for (const key of Object.keys(parts)) {
+        assert.equal(cell[key], axis[key]);
+        assert.notEqual(cell[key], target.getRow(1)[key]);
+      }
+      assert.equal(axis.numFmt, whole ? '0.000' : '0%');
+      assert.equal(target.getCell('A2').numFmt, axis.numFmt);
+      assert.equal(target.getCell('A2').font.italic, true);
+    }
+  });
+}
+
+test('grouped columns and allocated merge followers retain shared styles across worksheets without linking defaults', () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Source');
+  sheet.addRow([1]);
+  sheet.mergeCells('A1:B1');
+  assert.equal(sheet.getCell('B1').master.address, 'A1');
+  const other = book.addWorksheet('Other');
+  other.getColumn(3).width = 20;
+  other.getColumn(3).style = sheet.getCell('A1').style;
+  const model = book.model;
+  model.worksheets[1].cols[2].max = 4;
+  const copy = new Workbook();
+  copy.model = model;
+  const columns = copy.getWorksheet('Other').columns;
+  copy.getWorksheet('Source').getCell('B1').numFmt = '0%';
+  assert.equal(columns[2].numFmt, '0%');
+  assert.equal(columns[3].numFmt, '0%');
+  columns[0].style.numFmt = '0.00';
+  assert.equal(columns[1].numFmt, undefined);
+  assert.equal(other.getColumn(3).numFmt, undefined);
+});
+
+test('a shared column style getter runs once during capture and a header snapshot is detached', () => {
+  const sheet = new Workbook().addWorksheet();
+  const column = sheet.getColumn(1);
+  column.header = ['Original'];
+  let reads = 0;
+  const font = { bold: true };
+  const style = {
+    get font() {
+      reads++;
+      return font;
+    },
+  };
+  column.style = style;
+  sheet.getCell('A1').style = style;
+  reads = 0;
+  const model = sheet.model;
+  assert.equal(reads, 1);
+  model.cols[0].header[0] = 'Edited';
+  assert.equal(column.header[0], 'Original');
+  assert.equal(model.cols[0].style, model.rows[0].cells[0].style);
+});
+
+test('column links retain built-in IDs and a late invalid cell does not replace the original sheet', async () => {
+  const book = await accountingWorkbook();
+  const sheet = book.getWorksheet();
+  const column = sheet.getColumn(5);
+  const model = sheet.model;
+  const cells = model.rows[0].cells;
+  model.cols[4].style = cells[0].style;
+  const last = cells.at(-1).style;
+  last.numFmtId = -1;
+  assert.throws(() => {
+    sheet.model = model;
+  }, /format id/i);
+  assert.equal(sheet.getColumn(5), column);
+  assert.equal(sheet.model.cols[4].style.numFmtId, 7);
+  delete last.numFmtId;
+  sheet.model = model;
+  assert.equal(sheet.model.cols[4].style.numFmtId, 5);
+  sheet.getCell('A1').numFmt = '0%';
+  assert.equal(sheet.getColumn(5).numFmt, '0%');
+  assert.equal(model.cols[4].style.numFmtId, 5);
+});

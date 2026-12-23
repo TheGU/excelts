@@ -1,7 +1,7 @@
 import {
   cellModel,
   decodeStyleModel,
-  styleModel,
+  captureModelStyle,
   ModelStyles,
   type CapturedStyles,
   type RestoredStyles,
@@ -310,7 +310,7 @@ export class Row extends Axis {
   /** @internal A worksheet or workbook capture can span multiple rows. */
   captureModel(styles: CapturedStyles): RowModel | null {
     const allocated = this.allocatedCells();
-    const style = styleModel(this.styleSnapshot);
+    const style = captureModelStyle(this, styles);
     if (
       !allocated.length &&
       this.height === undefined &&
@@ -343,6 +343,7 @@ export class Row extends Axis {
     next.height = model.height;
     next.hidden = model.hidden ?? false;
     next.outlineLevel = model.outlineLevel ?? 0;
+    // ExcelJS copies the row's own style on assignment, even when a cell shares it.
     next.style = decodeStyleModel(model.style ?? defaultStyle);
     const source = model.number ?? this.number;
     checkRow(source);

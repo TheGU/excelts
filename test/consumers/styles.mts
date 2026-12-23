@@ -77,6 +77,8 @@ sharedStyle.font!.size = 20;
 worksheet.getCell('A11').style.alignment = { horizontal: 'right' };
 
 worksheet.getCell('C11').style = { ...sharedStyle, numFmt: '0.00' };
+worksheet.getColumn(1).style = sharedStyle;
+styledRow.style = { ...sharedStyle };
 const sharedCopy = new Excel.Workbook();
 sharedCopy.model = structuredClone(workbook.model);
 const linkedSheet: Excel.Worksheet = sharedCopy.getWorksheet('Styles')!;
@@ -84,6 +86,10 @@ linkedSheet.getCell('A11').numFmt = '0.00';
 linkedSheet.getCell('A11').font!.italic = true;
 const sharedItalic: boolean | undefined = linkedSheet.getCell('C11').font?.italic;
 void sharedItalic;
+const columnItalic: boolean | undefined = linkedSheet.getColumn(1).style.font?.italic;
+const rowItalic: boolean | undefined = linkedSheet.getRow(3).font?.italic;
+void columnItalic;
+void rowItalic;
 const sharedNumberFormat: string | undefined = linkedSheet.getCell('B11').numFmt;
 void sharedNumberFormat;
 

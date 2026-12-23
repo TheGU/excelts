@@ -780,7 +780,16 @@ with TemporaryDirectory() as directory:
             linkedSheet.getCell('C1').style=structuredClone(linkedFormat);
             linkedOther.getCell('B1').value=5;
             linkedOther.getCell('B1').style={...linkedFormat,numFmt:'0.00'};
+            const axisLinks=modelBook.addWorksheet('AxisLinks');
+            axisLinks.addRow([1]);
+            axisLinks.getColumn(1).width=20;
+            const axisStyle={font:{bold:true},numFmt:'0%'};
+            axisLinks.getCell('A1').style=axisLinks.getRow(1).style=axisLinks.getColumn(1).style=axisStyle;
             modelBook.model=structuredClone(modelBook.model);
+            const copiedAxis=modelBook.getWorksheet('AxisLinks');
+            copiedAxis.getCell('A1').numFmt='0.000';
+            copiedAxis.getCell('A1').font.italic=true;
+            copiedAxis.getCell('A2').value=2;
             modelBook.getWorksheet('StyleLinks').getCell('A1').numFmt='0.000';
             const componentCell=modelBook.getWorksheet('StyleLinks').getCell('A1');
             componentCell.font.italic=true;
@@ -1474,6 +1483,11 @@ with TemporaryDirectory() as directory:
     assert linked_parts.number_format == "0.00" and linked_parts.font.italic
     assert linked_parts.alignment.horizontal == "right" and linked_parts.protection.hidden
     assert linked_parts.border.top.style == "thick" and linked_parts.fill.fgColor.rgb == "FFCCBB11"
+    axis = model_book["AxisLinks"]
+    for owner in [axis["A1"], axis["A2"], axis.column_dimensions["A"]]:
+        assert owner.number_format == "0.000" and owner.font.bold and owner.font.italic
+    assert axis.row_dimensions[1].number_format == "0%"
+    assert axis.row_dimensions[1].font.bold and not axis.row_dimensions[1].font.italic
     independent = model_book["StyleLinks"]["C1"]
     assert not independent.font.italic and not independent.protection.hidden
     assert independent.alignment.horizontal == "center" and independent.border.top.style == "thin"

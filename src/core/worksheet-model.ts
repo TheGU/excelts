@@ -19,13 +19,13 @@ import { normalizeViews, type WorksheetView } from './views.js';
 import { registerTableNames, type TableProperties } from './table.js';
 import type { ColumnDefinition } from './column.js';
 import {
-  decodeStyleModel,
+  captureModelStyle,
   ModelStyles,
   type CapturedStyles,
   type RestoredStyles,
   type ModelStyle,
   type RowModel,
-  styleModel,
+  restoreModelStyle,
 } from './cell-model.js';
 import type { DataValidation } from './validation.js';
 import { conditionalGroup } from './conditional-formatting.js';
@@ -119,12 +119,6 @@ export function worksheetModel(
     media,
     merges: sheet.mergedRanges.map((r) => r.range),
     ...columnKeyModel(sheet, columns),
-    cols: columns.map((c) => ({
-      ...c.definitionSnapshot,
-      style: styleModel(c.styleSnapshot),
-      min: c.number,
-      max: c.number,
-    })),
     tables: sheet.getTables().map((table) => table.captureModel(usedNames)),
     dataValidations: sheet.dataValidations.snapshot(),
     conditionalFormattings: [...sheet.conditionalFormattings],
@@ -136,6 +130,13 @@ export function worksheetModel(
   return {
     ...snapshot,
     mergeCells: snapshot.merges,
+    // The same detached style may occur in both a column and a cell.
+    cols: columns.map((c) => ({
+      ...c.metadataSnapshot,
+      style: captureModelStyle(c, styles),
+      min: c.number,
+      max: c.number,
+    })),
     rows: sheet.allocatedRows().flatMap((row) => row.captureModel(styles) ?? []),
   };
 }
@@ -232,14 +233,18 @@ export function applyWorksheetModel(
     checkColumn(c.min);
     checkColumn(c.max);
     if (c.min <= last || c.max < c.min) throw new RangeError('Invalid worksheet column range');
-    const definition =
-      c.style && Object.hasOwn(c.style, 'numFmtId')
-        ? { ...c, style: decodeStyleModel(c.style) }
-        : c;
+    const { style: _style, ...definition } = c;
     for (let i = c.min; i <= c.max; i++) columns[i - 1] = definition;
     last = c.max;
   }
   sheet.loadColumns(columns, model.columnKeys);
+  for (const c of model.cols ?? []) {
+    if (c.style === undefined) continue;
+    for (let i = c.min; i <= c.max; i++) {
+      const column = sheet.getColumn(i);
+      column.attachStyle(restoreModelStyle(column, c.style, styles));
+    }
+  }
   restoreRows(sheet, model, styles);
   for (const [ref, rule] of Object.entries(model.dataValidations ?? {}))
     sheet.dataValidations.importRange(ref, rule);
