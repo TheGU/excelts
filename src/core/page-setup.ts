@@ -90,19 +90,18 @@ const settings = [
 ] as const;
 const printNames = ['printArea', 'printTitlesColumn', 'printTitlesRow'] as const;
 
-function copyField<K extends keyof PageSetup>(
-  result: Partial<PageSetup>,
-  input: Partial<PageSetup>,
-  key: K,
-) {
+type PageFields = Omit<Partial<PageSetup>, 'margins'>;
+export type PageSetupModelInput = PageFields & { margins?: Margins | null };
+
+function copyField<K extends keyof PageFields>(result: PageFields, input: PageFields, key: K) {
   const value = input[key];
   if (value !== undefined) result[key] = value;
 }
 
 // Print names belong to the workbook. Capturing worksheet XML must not read them.
 function copySettings(
-  input: Partial<PageSetup>,
-  includeNames: boolean,
+  input: PageSetupModelInput,
+  mode: 'initial' | 'export' | 'capture' | 'restore',
   initialFit?: boolean,
   copies?: WeakMap<Margins, Margins>,
 ) {
@@ -111,10 +110,13 @@ function copySettings(
     if (key === 'fitToPage' && initialFit !== undefined) copy.fitToPage = initialFit;
     else copyField(copy, input, key);
   }
-  if (includeNames) for (const key of printNames) copyField(copy, input, key);
-  const source = input.margins;
+  if (mode !== 'export') for (const key of printNames) copyField(copy, input, key);
+  // ExcelJS reloads worksheets without a pageMargins element with margins: null.
+  const supplied = input.margins;
+  const source = mode === 'restore' && supplied === null ? undefined : supplied;
   if (source !== undefined) {
-    if (!source || typeof source !== 'object') throw new TypeError('Invalid page margins');
+    if (!source || typeof source !== 'object' || Array.isArray(source))
+      throw new TypeError('Invalid page margins');
     let values = copies?.get(source);
     if (!values) {
       values = { ...margins };
@@ -158,7 +160,7 @@ function checked(copy: Partial<PageSetup>): PageSetup {
 // Creation derives fit mode from the supplied dimensions. A later assignment
 // replaces the entire record and can omit fitToPage even with a width set.
 export function initialPageSetup(input: Partial<PageSetup> = {}): PageSetup {
-  const { copy, source } = copySettings(input, true);
+  const { copy, source } = copySettings(input, 'initial');
   const result = checked(copy);
   result.fitToPage =
     copy.fitToPage ?? (copy.scale === undefined && !!(copy.fitToWidth || copy.fitToHeight));
@@ -167,14 +169,15 @@ export function initialPageSetup(input: Partial<PageSetup> = {}): PageSetup {
 }
 
 export function pageSetup(input: Partial<PageSetup> = {}, initialFit?: boolean): PageSetup {
-  return checked(copySettings(input, false, initialFit).copy);
+  return checked(copySettings(input, 'export', initialFit).copy);
 }
 
 export function pageSetupModel(
-  input: Partial<PageSetup>,
-  copies?: WeakMap<Margins, Margins>,
+  input: PageSetupModelInput,
+  mode: 'capture' | 'restore',
+  copies: WeakMap<Margins, Margins>,
 ): Partial<PageSetup> {
-  const { copy } = copySettings(input, true, undefined, copies);
+  const { copy } = copySettings(input, mode, undefined, copies);
   // ExcelJS can retain the XML token in a loaded model despite its public union.
   const comments: string | undefined = copy.cellComments;
   if (comments === 'none') copy.cellComments = 'None';

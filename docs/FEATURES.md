@@ -38,7 +38,9 @@ The [empty note comparison](../test/compare-empty-notes.mjs) covers objects with
 
 The [empty rich text comparison](../test/compare-empty-rich-text.mjs) covers edits, worksheet and workbook copies, document and streaming writers and second saves. The [regression tests](../test/value-types.test.mjs) check aliasing, limits, empty inline input and malformed XML rollback. A plain empty inline string still differs. ExcelJS also merges different rich labels in some streaming shared tables.
 
-A loaded page setup without `<pageMargins>` is a known model import gap. Assign `sheet.pageSetup = { orientation: 'landscape' }` in ExcelJS and reload its workbook. ExcelJS sets `pageSetup.margins` to null. ExcelTS reads the XLSX file but rejects the reloaded ExcelJS model with `Invalid page margins`.
+The [page margin comparison](../test/compare-model-page-margins.mjs) checks worksheet and workbook models before writing, after writing and after loading. ExcelTS accepts null margins from an ExcelJS model and preserves the remaining print settings. [Regression tests](../test/page-setup.test.mjs) cover shared settings, input isolation and invalid replacements.
+
+ExcelJS 4.4.0’s document and streaming writers can preserve `#SPILL!`, `#CALC!`, `#GETTING_DATA`, `#FIELD!`, `#BLOCKED!`, `#UNKNOWN!`, `#BUSY!` and `#CONNECT!` in ordinary cells and formula caches. ExcelTS currently rejects these workbooks and their models. The upstream `ErrorValue` enum and `CellErrorValue` type name only the original seven errors.
 
 ## Runtime field coverage
 

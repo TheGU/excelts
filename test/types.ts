@@ -789,6 +789,7 @@ const loadedSheet = {
 sheet.model = loadedSheet;
 const writtenSheet: import('excelts').WorksheetModelInput = {
   ...loadedSheet,
+  pageSetup: { orientation: 'landscape', margins: null },
   tables: [
     {
       ...loadedSheet.tables[0]!,
@@ -806,6 +807,12 @@ const writtenSheet: import('excelts').WorksheetModelInput = {
 };
 sheet.model = writtenSheet;
 book.model = { ...workbookSnapshot, worksheets: [writtenSheet], sheets: [writtenSheet] };
+const loadedMargins: ExcelTS.Margins | undefined = sheet.model.pageSetup.margins;
+void loadedMargins;
+// @ts-expect-error Null is an ExcelJS model input only.
+sheet.pageSetup.margins = null;
+// @ts-expect-error Margin records must have numeric dimensions.
+writtenSheet.pageSetup.margins = { left: 'wide' };
 const writtenRule = writtenSheet.conditionalFormattings[0]!.rules[0]!;
 // @ts-expect-error Workbook-local format IDs are numeric.
 writtenRule.style = { numFmt: '0.00', numFmtId: '2' };

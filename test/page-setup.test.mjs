@@ -228,3 +228,78 @@ test('the legacy row break exception is limited to imports and keeps model repla
   sheet.rowBreaks[0].max = 16838;
   await assert.rejects(book.xlsx.writeBuffer(), RangeError);
 });
+
+test('ExcelJS null margins mean omitted margins only when restoring workbook or worksheet models', async () => {
+  for (const scope of ['workbook', 'worksheet']) {
+    const book = new Workbook();
+    book.addWorksheet('Print').getCell('A1').value = 'Title';
+    const model = book.model;
+    const tab = model.worksheets[0];
+    let reads = 0;
+    tab.pageSetup = {
+      orientation: 'landscape',
+      paperSize: 9,
+      fitToPage: true,
+      fitToWidth: 0,
+      fitToHeight: 0,
+      firstPageNumber: 4,
+      get margins() {
+        reads++;
+        return null;
+      },
+    };
+    const copy = new Workbook();
+    if (scope === 'workbook') copy.model = model;
+    else copy.addWorksheet('Print').model = tab;
+    assert.equal(reads, 1);
+    const sheet = copy.getWorksheet();
+    assert.equal(Object.hasOwn(sheet.pageSetup, 'margins'), false);
+    assert.equal(sheet.pageSetup.orientation, 'landscape');
+    assert.equal(sheet.getCell('A1').value, 'Title');
+    const loaded = await new Workbook().xlsx.load(await copy.xlsx.writeBuffer());
+    const page = loaded.getWorksheet().pageSetup;
+    assert.equal(page.margins.left, 0.7);
+    assert.equal(page.fitToWidth, 0);
+    assert.equal(page.fitToHeight, 0);
+    assert.equal(page.firstPageNumber, 4);
+    assert.equal(page.paperSize, 9);
+    assert.equal(page.orientation, 'landscape');
+    page.margins.left = 1.25;
+    const second = await new Workbook().xlsx.load(await loaded.xlsx.writeBuffer());
+    assert.equal(second.getWorksheet().pageSetup.margins.left, 1.25);
+  }
+});
+
+test('margin-free model restores preserve shared settings and reject malformed replacements', async () => {
+  const source = new Workbook();
+  source.addWorksheet('One');
+  source.addWorksheet('Two');
+  const input = source.model;
+  const setup = { orientation: 'landscape', margins: null };
+  for (const tab of input.worksheets) tab.pageSetup = setup;
+  const copy = new Workbook();
+  copy.model = input;
+  const [first, second] = copy.worksheets;
+  assert.equal(first.pageSetup, second.pageSetup);
+  assert.notEqual(first.pageSetup, setup);
+  second.pageSetup.orientation = 'portrait';
+  assert.equal(first.pageSetup.orientation, 'portrait');
+  assert.equal(setup.orientation, 'landscape');
+  assert.equal(setup.margins, null);
+  for (const margins of [false, '', [], { left: -1 }, { top: NaN }]) {
+    setup.margins = margins;
+    assert.throws(() => {
+      copy.model = input;
+    });
+    assert.throws(() => {
+      first.model = input.worksheets[0];
+    });
+    assert.equal(copy.getWorksheet(), first);
+    assert.equal(first.pageSetup, second.pageSetup);
+    assert.equal(first.pageSetup.orientation, 'portrait');
+  }
+  first.pageSetup.margins = null;
+  assert.throws(() => copy.model, TypeError);
+  await assert.rejects(copy.xlsx.writeBuffer(), TypeError);
+  assert.throws(() => source.addWorksheet('Invalid', { pageSetup: { margins: null } }), TypeError);
+});

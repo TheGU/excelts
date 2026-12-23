@@ -92,7 +92,11 @@
     importedItems.tableRef = 'A8:A9';
     Object.assign(importedItems.columns[0].style, { numFmt: '0.00', numFmtId: 2 });
     windowModel.worksheets[0].rowBreaks = [{ id: 4, max: 16838, man: 1 }];
+    windowModel.worksheets[0].pageSetup = { orientation: 'landscape', margins: null };
     viewBook.model = windowModel;
+    const importedPage = viewBook.getWorksheet().pageSetup;
+    if (importedPage.orientation !== 'landscape' || 'margins' in importedPage)
+      throw new Error('Omitted worksheet margins');
     const pageBreak = viewBook.getWorksheet().rowBreaks[0];
     if (pageBreak.min !== 0 || pageBreak.max !== 16383) throw new Error('Imported row break');
     const [copyOne, copyTwo] = viewBook.worksheets;

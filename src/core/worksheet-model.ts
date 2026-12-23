@@ -18,6 +18,7 @@ import {
   rowBreak,
   type Margins,
   type PageSetup,
+  type PageSetupModelInput,
   type RowBreak,
 } from './page-setup.js';
 import {
@@ -102,8 +103,9 @@ type TableInput = (Omit<TableProperties, 'columns'> | Omit<GridTable, 'columns'>
 };
 export type WorksheetModelInput = Omit<
   WorksheetModel,
-  'tables' | 'rowBreaks' | 'conditionalFormattings'
+  'tables' | 'rowBreaks' | 'conditionalFormattings' | 'pageSetup'
 > & {
+  pageSetup: PageSetupModelInput;
   rowBreaks: (Omit<RowBreak, 'min'> & { min?: number })[];
   tables: TableInput[];
   conditionalFormattings: (Omit<Group, 'rules'> & { rules: WrittenStyle<Rule>[] })[];
@@ -147,9 +149,14 @@ type RuleLinks = {
 
 // Select the supported print fields once per object. Different page setups
 // can share just their margins, including when passed as creation options.
-function sheetSettings(sheets: readonly (Worksheet | WorksheetModelInput)[]) {
+function sheetSettings(
+  sheets: readonly (Worksheet | WorksheetModelInput)[],
+  mode: 'capture' | 'restore',
+) {
   const margins = new WeakMap<Margins, Margins>();
-  const setup = mapOnce<Partial<PageSetup>>((value) => pageSetupModel(value, margins));
+  const setup = mapOnce<PageSetupModelInput, Partial<PageSetup>>((value) =>
+    pageSetupModel(value, mode, margins),
+  );
   const header = mapOnce<HeaderFooter>(captureHeaderFooter);
   return sheets.map((sheet) => ({
     pageSetup: setup(sheet.pageSetup ?? {}),
@@ -235,7 +242,7 @@ export function captureSheetSettings(sheets: readonly Worksheet[], context: Capt
     column: mapOnce((style) => captureTableStyle(style, context)),
   };
   const pictures = { extent: mapOnce(imageFields.extent), link: mapOnce(imageFields.link) };
-  const records = structuredClone(sheetSettings(sheets));
+  const records = structuredClone(sheetSettings(sheets, 'capture'));
   const properties = propertyModels(context);
   return records.map((settings, i) => ({
     ...settings,
@@ -300,7 +307,7 @@ export function restoreSheetSettings(
     return { grid: { ...table, columns: tableColumns(table) }, range };
   }
   const properties = propertyModels(context);
-  return sheetSettings(sheets).map((settings, i) => ({
+  return sheetSettings(sheets, 'restore').map((settings, i) => ({
     ...settings,
     tables: (sheets[i]!.tables ?? []).map(stageTable),
     properties: properties(sheets[i]!.properties),

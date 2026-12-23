@@ -870,6 +870,8 @@ with TemporaryDirectory() as directory:
               formulae:['A9<>""'],style:writtenStyle}]}];
             const recoveredModel=loadedBook.worksheets.find(s=>s.name==='Recovered');
             recoveredModel.rowBreaks=[{id:2,max:16838,man:1},{id:3,min:1,max:7,man:0}];
+            recoveredModel.pageSetup={margins:null,orientation:'landscape',paperSize:9,firstPageNumber:4,
+              fitToPage:true,fitToWidth:0,fitToHeight:0};
             recoveredModel.tables=[{name:'RecoveredOrders',tableRef:'A1:B4',headerRow:true,totalsRow:true,
               columns:[{name:'Item',totalsRowLabel:'Total'},{name:'Qty',totalsRowFunction:'custom',
               style:{font:{bold:true},fill:null,border:null,alignment:null,protection:null,numFmt:{id:2,formatCode:'0.00'}}}]}];
@@ -1681,6 +1683,11 @@ with TemporaryDirectory() as directory:
     assert direct_import["B4"].value == "Neighbour" and direct_import["C4"].value == "Master"
     recovered = model_book["Recovered"]
     assert recovered.tables["RecoveredOrders"].ref == "A1:B5"
+    assert recovered.page_setup.orientation == "landscape"
+    assert int(recovered.page_setup.paperSize) == 9 and recovered.page_setup.firstPageNumber == 4
+    assert recovered.page_setup.fitToWidth == recovered.page_setup.fitToHeight == 0
+    assert recovered.page_margins.left == recovered.page_margins.right == 0.7
+    assert recovered.page_margins.top == recovered.page_margins.bottom == 0.75
     assert [(b.id, b.min, b.max, b.man) for b in recovered.row_breaks.brk] == [
         (2, 0, 16383, True), (3, 1, 7, False)
     ]
