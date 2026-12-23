@@ -89,7 +89,7 @@ track(
 );
 track(
   'Page Setup',
-  'page-setup compare-paper-sizes.mjs compare-print-axes.mjs compare-page-examples.mjs compare-page-edits.mjs compare-model-page-margins.mjs compare-model-page-breaks.mjs compare-model-document.mjs compare-model-settings.mjs compare-commit-settings.mjs',
+  'page-setup assignment-inputs.ts compare-paper-sizes.mjs compare-print-axes.mjs compare-page-examples.mjs compare-page-edits.mjs compare-model-page-margins.mjs compare-model-page-breaks.mjs compare-model-document.mjs compare-model-settings.mjs compare-commit-settings.mjs',
   'ExcelJS reads just the first area in a union. Check actual printers.',
 );
 track(
@@ -160,12 +160,12 @@ track(
 );
 track(
   'Data Validations',
-  'compare-validation-examples.mjs compare-validation-booleans.mjs compare-validation-time.mjs compare-validation-edits.mjs compare-validation-any.mjs compare-validation-model.mjs compare-validation-links.mjs compare-validation-ranges.mjs compare-validation-areas.mjs compare-commit-settings.mjs consumers/validation.mts',
+  'compare-validation-examples.mjs assignment-inputs.ts compare-validation-booleans.mjs compare-validation-time.mjs compare-validation-edits.mjs compare-validation-any.mjs compare-validation-model.mjs compare-validation-links.mjs compare-validation-ranges.mjs compare-validation-areas.mjs compare-commit-settings.mjs consumers/validation.mts',
   'Writes error as stop. Groups adjacent equal rules and preserves distinct date limits. Validation map replacement checks ranges and copies membership.',
 );
 track(
   'Cell Comments|Cell Comments Properties|Cell Comments Margins|Supported Margins Properties|Cell Comments Protection|Supported Protection Properties|Cell Comments EditAs',
-  'compare-note-examples.mjs note-defaults compare-note-defaults.mjs compare-empty-notes.mjs compare-note-edits.mjs compare-note-positions.mjs consumers/notes.mts',
+  'compare-note-examples.mjs note-defaults compare-note-defaults.mjs compare-empty-notes.mjs compare-note-edits.mjs compare-note-positions.mjs compare-note-margins.mjs assignment-inputs assignment-inputs.ts consumers/notes.mts',
   'Blank-cell reloads, generated anchors and custom VML shapes differ.',
 );
 track(

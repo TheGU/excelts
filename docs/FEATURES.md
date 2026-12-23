@@ -24,7 +24,7 @@ The [constructor inventory](RUNTIME-GAPS.md#constructor-properties) checks six n
 
 [Reader style inspection](../test/compare-reader-styles-xml.mjs) covers XML access, rendering and entry timing. The [nested reader inventory](RUNTIME-GAPS.md#reader-style-helpers) tracks nine unmatched methods in both view states plus internal fields. [Style registration](../test/compare-reader-style-registration.mjs) covers fresh, ignored and cached views. [Parser lifecycle probes](STREAMING.md#reader-style-transforms) explain the remaining differences on both views.
 
-[Workbook property replacement](../test/compare-workbook-properties.mjs) covers both calendars, assigned object identity and both read paths. The [object assignment scan](API-GAPS.md#object-property-assignments) tracks read and write compatibility separately.
+[Workbook property replacement](../test/compare-workbook-properties.mjs) covers both calendars, assigned object identity and both read paths. [Note margins](../test/compare-note-margins.mjs) cover numeric and boxed inputs. The [object assignment scan](API-GAPS.md#object-property-assignments) tracks read and write compatibility separately.
 
 [Reader ordering](../test/compare-reader-order.mjs) covers entries, worksheets, rows and relationship visibility with early or late metadata. [Regressions](../test/reader-order.test.mjs) cover cancellation, reuse, invalid metadata and option validation.
 

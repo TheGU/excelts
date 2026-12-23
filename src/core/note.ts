@@ -2,9 +2,9 @@ import { MAX_COLUMNS, MAX_ROWS } from './address.js';
 import { checkText, richValue, type RichText, type Editable } from './value.js';
 
 export type CommentEditAs = 'absolute' | 'oneCells' | 'twoCells';
-interface MarginInput {
+interface MarginInput<N = number> {
   readonly insetmode: 'auto' | 'custom';
-  readonly inset: readonly number[];
+  readonly inset: readonly N[];
 }
 export type CommentMargins = Editable<MarginInput>;
 export interface CommentProtection {
@@ -14,9 +14,9 @@ export interface CommentProtection {
 
 // A caller can supply readonly arrays. Imported notes and the public getter
 // expose editable runs, colors, margins and protection flags.
-interface CommentInput {
+interface CommentInput<N = number> {
   texts?: readonly RichText[];
-  margins?: Partial<MarginInput>;
+  margins?: Partial<MarginInput<N>>;
   protection?: Partial<CommentProtection>;
   editAs?: CommentEditAs;
   /** Explicit note rectangle, given as two column, offset, row, offset groups. */
@@ -25,6 +25,9 @@ interface CommentInput {
 export type Comment = Editable<CommentInput>;
 export type CellNote = string | Comment;
 export type NoteInput = string | CommentInput;
+// ExcelJS declares Number[] on CommentMargins. Only the assignment boundary
+// accepts wrappers. All model and file snapshots contain primitive numbers.
+export type NoteAssignment = string | CommentInput<Number>;
 
 // Keep the public comma-separated form, but serialize only validated numbers.
 // Offsets are local to their cells. Allow wide cells and tall rows without
@@ -52,7 +55,18 @@ function checkedAnchor(value: string): string {
   return numbers.join(', ');
 }
 
-export function copyNote(note: NoteInput): NoteInput {
+function marginNumber(input: unknown): number {
+  if (typeof input === 'number') return input;
+  try {
+    // Accept branded Number objects from other realms without running
+    // caller-supplied conversion hooks.
+    return Number.prototype.valueOf.call(input);
+  } catch {
+    throw new RangeError('Invalid note margins');
+  }
+}
+
+export function copyNote(note: NoteAssignment, mode: 'snapshot' | 'live' = 'snapshot'): NoteInput {
   if (typeof note === 'string') {
     checkText(note);
     return note;
@@ -75,9 +89,12 @@ export function copyNote(note: NoteInput): NoteInput {
   if (insetmode !== undefined && insetmode !== 'auto' && insetmode !== 'custom')
     throw new RangeError('Invalid note margin mode');
   let values: readonly number[] | undefined;
+  let boxed = false;
   if (inset !== undefined) {
     if (!Array.isArray(inset) || inset.length !== 4) throw new RangeError('Invalid note margins');
-    values = Object.freeze([inset[0], inset[1], inset[2], inset[3]]);
+    const captured = [inset[0], inset[1], inset[2], inset[3]];
+    boxed = captured.some((value) => typeof value !== 'number');
+    values = Object.freeze(boxed ? captured.map(marginNumber) : captured);
     if (values.some((n) => !Number.isFinite(n) || n < 0 || n > 1e4))
       throw new RangeError('Invalid note margins');
   }
@@ -85,7 +102,7 @@ export function copyNote(note: NoteInput): NoteInput {
   for (const flag of [locked, lockText])
     if (flag !== undefined && flag !== 'True' && flag !== 'False')
       throw new RangeError('Invalid note protection');
-  return Object.freeze({
+  const snapshot = Object.freeze({
     // A note with no runs is distinct from a single empty string run.
     texts: richValue(texts === undefined ? [] : texts).richText,
     ...(margins && {
@@ -97,4 +114,8 @@ export function copyNote(note: NoteInput): NoteInput {
     ...(editAs && { editAs }),
     ...(anchor !== undefined && { anchor: checkedAnchor(anchor) }),
   });
+  if (mode === 'snapshot') return snapshot;
+  // Ordinary assignments stay live. Detach a boxed input to keep the
+  // editable getter numeric without modifying caller-owned arrays.
+  return boxed ? structuredClone(snapshot) : (note as NoteInput);
 }

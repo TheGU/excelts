@@ -14,6 +14,10 @@ export enum PaperSize {
   Double_Japan_Postcard_Rotated = 82,
   K16_197x273_mm = 119,
 }
+// ExcelJS declares a separate const enum. Derive literal codes from our
+// runtime enum so a caller can forward either declaration without a cast.
+type PaperCode = `${PaperSize}` extends `${infer Code extends number}` ? Code : never;
+
 export interface RowBreak {
   id: number;
   min: number;
@@ -42,7 +46,7 @@ export interface PageSetup {
   draft: boolean;
   cellComments: 'atEnd' | 'asDisplayed' | 'None';
   errors: 'dash' | 'blank' | 'NA' | 'displayed';
-  paperSize?: PaperSize;
+  paperSize?: PaperSize | PaperCode;
   showRowColHeaders: boolean;
   showGridLines: boolean;
   firstPageNumber?: number;

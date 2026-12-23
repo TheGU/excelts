@@ -718,6 +718,9 @@ with TemporaryDirectory() as directory:
             const insetCell = insetBook.addWorksheet('Auto').getCell('A1');
             insetCell.value=42;
             insetCell.note={texts:[{text:'Review'}],margins:{inset:[0.21,0.32,0.43,0.54]}};
+            const boxedNote=insetBook.getWorksheet(1).getCell('B1');
+            boxedNote.value=43;
+            boxedNote.note={texts:[{text:'One'},{text:'Two'}],margins:{insetmode:'custom',inset:[0.1,0.2,0.3,0.4].map(n=>new Number(n))}};
             const reopenedInset = await new Workbook().xlsx.load(await insetBook.xlsx.writeBuffer());
             await reopenedInset.xlsx.writeFile(process.argv[4]+'.inset.xlsx');
             const sharedNote = {
@@ -2298,12 +2301,18 @@ with TemporaryDirectory() as directory:
     assert float(rules["A6"].formula1) == (datetime(2016, 1, 1) - windows.epoch).days
     assert load_workbook(str(incoming) + ".selected.xlsx")["Original"]["A1"].value == 17
     inset_file = str(incoming) + ".inset.xlsx"
-    assert load_workbook(inset_file).active["A1"].comment.text == "Review"
+    inset_book = load_workbook(inset_file)
+    assert inset_book.active["A1"].comment.text == "Review"
+    assert inset_book.active["B1"].comment.text == "OneTwo"
+    inset_book.close()
     with ZipFile(inset_file) as drawing_file:
         drawing = ET.fromstring(drawing_file.read("xl/drawings/vmlDrawing1.vml"))
         shape = drawing.find("{*}shape")
         assert shape.get("{urn:schemas-microsoft-com:office:office}insetmode") == "auto"
         assert shape.find("{*}textbox").get("inset") == "2.1mm,3.2mm,4.3mm,5.4mm"
+        boxed_shape = drawing.findall("{*}shape")[1]
+        assert boxed_shape.get("{urn:schemas-microsoft-com:office:office}insetmode") == "custom"
+        assert boxed_shape.find("{*}textbox").get("inset") == "1mm,2mm,3mm,4mm"
     notes = windows["Notes"]
     assert notes["A1"].comment.text == "Hello, ExcelJS!"
     assert notes["B1"].value is None

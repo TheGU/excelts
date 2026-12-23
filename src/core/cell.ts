@@ -6,7 +6,7 @@ import {
   type EditableStyle,
 } from './field-editor.js';
 import { cellModel, decodeCell, type CellModel, type RestoreContext } from './cell-model.js';
-import { copyNote, type NoteInput, type CellNote } from './note.js';
+import { copyNote, type NoteAssignment, type NoteInput, type CellNote } from './note.js';
 import { inheritedStyle, type Axis } from './axis.js';
 import { translateFormula } from './translate.js';
 import type { DataValidation, DataValidationInput } from './validation.js';
@@ -64,15 +64,13 @@ export class Cell {
   get note(): CellNote | undefined {
     return this.#note;
   }
-  set note(value: NoteInput | null | undefined) {
+  set note(value: NoteAssignment | null | undefined) {
     if (value == null) {
       this.#note = undefined;
       this.#author = 'Author';
       return;
     }
-    // As with direct style assignments, the caller owns the live input.
-    copyNote(value);
-    this.#note = value as CellNote;
+    this.#note = copyNote(value, 'live') as CellNote;
   }
   /** @internal */
   get noteAuthor(): string {

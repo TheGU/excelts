@@ -699,6 +699,10 @@ function objectReport(fields) {
   const errors = fields.filter((item) => item.read !== 'pass');
   const writes = fields.filter((item) => !item.readonly);
   const failures = writes.filter((item) => item.write);
+  for (const member of ['Cell.note', 'Cell.dataValidation', 'Worksheet.pageSetup']) {
+    const assignment = writes.find((item) => item.member === member);
+    assert.ok(assignment && !assignment.write, member);
+  }
   const nullable = errors.filter((item) => item.read === 'null').length;
   for (const owner of ['Workbook', 'stream.xlsx.WorkbookReader', 'stream.xlsx.WorkbookWriter']) {
     const calendar = fields.find((item) => item.member === owner + '.properties');

@@ -45,7 +45,9 @@ export type DataValidation =
   | UnrestrictedValidation;
 export type DataValidationInput =
   | FormulaValidation<SingleKind, readonly ValidationFormula[]>
-  | FormulaValidation<BoundKind, readonly BoundFormula[]>
+  // Any rule kind accepts ordinary bounds. Keep booleans specific to
+  // single-formula rules even when a caller forwards a union of kinds.
+  | FormulaValidation<BoundKind | SingleKind, readonly BoundFormula[]>
   | (ValidationOptions & { type?: 'any'; formulae?: readonly []; operator?: never });
 
 export const validationFlags = ['allowBlank', 'showErrorMessage', 'showInputMessage'] as const;
