@@ -48,8 +48,18 @@
       viewTwo = viewBook.addWorksheet('Two');
     viewOne.views = viewTwo.views = [{ state: 'frozen', xSplit: 1 }];
     viewOne.headerFooter = viewTwo.headerFooter = { oddHeader: '&CShared' };
+    const tabPaint = { argb: 'FF102030' };
+    viewOne.properties = viewTwo.properties = { ...viewOne.properties, tabColor: tabPaint };
+    viewOne.getCell('A1').font = { color: tabPaint };
     viewBook.model = structuredClone(viewBook.model);
     const [copyOne, copyTwo] = viewBook.worksheets;
+    copyTwo.properties.tabColor.argb = 'FF778899';
+    if (
+      copyOne.properties !== copyTwo.properties ||
+      copyOne.getCell('A1').font.color.argb !== 'FF778899' ||
+      tabPaint.argb !== 'FF102030'
+    )
+      throw new Error('Linked worksheet properties');
     copyOne.views[0].xSplit = 2;
     copyTwo.headerFooter.oddHeader = '&CChanged';
     if (

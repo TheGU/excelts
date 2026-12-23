@@ -13,9 +13,26 @@ export interface WorksheetProperties {
   showGridLines?: boolean;
 }
 
+type OutlineSettings = NonNullable<WorksheetProperties['outlineProperties']>;
+
+export function copyOutlineSettings(input: OutlineSettings): OutlineSettings {
+  if (!input || typeof input !== 'object' || Array.isArray(input))
+    throw new TypeError('Invalid outline settings');
+  const { summaryBelow = true, summaryRight = true } = input;
+  if (typeof summaryBelow !== 'boolean' || typeof summaryRight !== 'boolean')
+    throw new TypeError('Invalid outline summary flag');
+  return { summaryBelow, summaryRight };
+}
+
 // Read caller-owned values once. The live record shares nested settings,
 // while the opening XML and model snapshots use the validated copy.
-export function prepareSheetProperties(input: Partial<WorksheetProperties> = {}) {
+export function prepareSheetProperties(
+  input: Partial<WorksheetProperties> = {},
+  copies?: {
+    outline(input: OutlineSettings): OutlineSettings;
+    color(input: Color): Editable<Color>;
+  },
+) {
   const {
     defaultRowHeight = 15,
     defaultColWidth,
@@ -49,21 +66,14 @@ export function prepareSheetProperties(input: Partial<WorksheetProperties> = {})
   if (!Number.isFinite(dyDescent) || dyDescent < 0) throw new RangeError('Invalid font descent');
   const captured = { ...live };
   if (outlineProperties !== undefined) {
-    if (
-      !outlineProperties ||
-      typeof outlineProperties !== 'object' ||
-      Array.isArray(outlineProperties)
-    )
-      throw new TypeError('Invalid outline settings');
-    const { summaryBelow = true, summaryRight = true } = outlineProperties;
-    if (typeof summaryBelow !== 'boolean' || typeof summaryRight !== 'boolean')
-      throw new TypeError('Invalid outline summary flag');
     live.outlineProperties = outlineProperties;
-    captured.outlineProperties = Object.freeze({ summaryBelow, summaryRight });
+    captured.outlineProperties = copies
+      ? copies.outline(outlineProperties)
+      : Object.freeze(copyOutlineSettings(outlineProperties));
   }
   if (tabColor !== undefined) {
     live.tabColor = tabColor;
-    captured.tabColor = copyColor(tabColor);
+    captured.tabColor = copies ? copies.color(tabColor) : copyColor(tabColor);
   }
   return { live, captured: Object.freeze(captured) };
 }

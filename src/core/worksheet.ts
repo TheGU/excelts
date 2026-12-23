@@ -386,16 +386,15 @@ export class Worksheet {
     const model = structuredClone(input);
     if (model.id !== this.id) throw new RangeError('Cannot change worksheet identity');
     const others = this.workbook.worksheets.filter((sheet) => sheet !== this);
-    const draft = new Worksheet(this.workbook, this.id, model.name, model.properties);
+    const draft = new Worksheet(this.workbook, this.id, model.name);
     if (others.some((sheet) => sheet.name.toLowerCase() === draft.name.toLowerCase()))
       throw new Error('Duplicate worksheet name');
     const checkImage = (id: number) => this.workbook.checkImage(id);
     const targets = new Map(others.map((peer) => [peer.id, peer]));
     applyWorksheetModel(draft, model, checkImage, targets.set(this.id, draft));
     checkTableNames([...others, draft]);
-    // Replay the validated plain data to bind child handles to this worksheet.
+    // Replay the validated plain data to bind child handles and shared tab colors to this worksheet.
     this.#name = draft.name;
-    this.#properties = draft.properties;
     this.#validations = new DataValidations();
     this.#breaks = [];
     this.#media.length = 0;

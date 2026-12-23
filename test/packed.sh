@@ -808,13 +808,19 @@ linksOne.addConditionalFormatting({ref:'A1',rules:[linkedExpression]});
 linksTwo.getCell('N2').value=1;
 linksTwo.getCell('N2').style=linkedExpression.style;
 linksTwo.addConditionalFormatting({ref:'B2',rules:[linkedExpression]});
+linksOne.properties=linksTwo.properties={...linksOne.properties,tabColor:detailColor,
+  outlineProperties:{summaryBelow:false,summaryRight:true}};
 linksOne.views=linksTwo.views=[{state:'frozen',xSplit:1}];
 linksOne.autoFilter=linksTwo.autoFilter={from:'A1',to:{row:3,column:2}};
 linksOne.pageSetup=linksTwo.pageSetup={orientation:'landscape'};
 linksOne.headerFooter=linksTwo.headerFooter={oddHeader:'&CShared'};
 linkTarget.model=structuredClone(linkSource.model);
 const [settingsOne,settingsTwo]=linkTarget.worksheets;
-for(const key of ['views','autoFilter','pageSetup','headerFooter']){
+assert.equal(settingsOne.properties.tabColor,settingsTwo.getCell('D1').font.color);
+settingsTwo.properties.outlineProperties.summaryRight=false;
+assert.equal(settingsOne.properties.outlineProperties.summaryRight,false);
+assert.equal(linksOne.properties.outlineProperties.summaryRight,true);
+for(const key of ['properties','views','autoFilter','pageSetup','headerFooter']){
   assert.equal(settingsOne[key],settingsTwo[key]);
   assert.notEqual(settingsOne[key],linksOne[key]);
 }

@@ -55,6 +55,14 @@ const propertySheet: Excel.Worksheet = workbook.addWorksheet('Property Sheet', {
 });
 const assignedProperties: Excel.WorksheetProperties = { ...propertySheet.properties };
 propertySheet.properties = assignedProperties;
+const propertyPeer = workbook.addWorksheet('Property Peer');
+propertyPeer.properties = assignedProperties;
+assignedProperties.outlineProperties = { summaryBelow: false, summaryRight: true };
+if (assignedProperties.tabColor)
+  propertyPeer.getCell('A1').font = { color: assignedProperties.tabColor };
+const propertyCopy = new Excel.Workbook();
+propertyCopy.model = structuredClone(workbook.model);
+propertyCopy.getWorksheet('Property Peer')!.properties.defaultRowHeight = 28;
 if (assignedProperties.tabColor) assignedProperties.tabColor.argb = 'FF336699';
 propertySheet.properties.outlineLevelCol = 2;
 propertySheet.properties.defaultRowHeight = 15;

@@ -827,12 +827,20 @@ with TemporaryDirectory() as directory:
             cfTwo.addConditionalFormatting({ref:'D1',rules:[{...linkedExpression}]});
             cfTwo.addConditionalFormatting({ref:'E1',rules:[structuredClone(linkedExpression)]});
             const firstSettings=modelBook.addWorksheet('SetupOne'),secondSettings=modelBook.addWorksheet('SetupTwo');
+            const tabPaint={argb:'FF102030'};
+            firstSettings.properties=secondSettings.properties={...firstSettings.properties,tabColor:tabPaint,
+              outlineProperties:{summaryBelow:false,summaryRight:true}};
+            firstSettings.getCell('A1').value='Title';
+            firstSettings.getCell('A1').font={color:tabPaint};
             firstSettings.views=secondSettings.views=[{state:'frozen',xSplit:1}];
             firstSettings.autoFilter=secondSettings.autoFilter={from:'A1',to:{row:3,column:2}};
             firstSettings.pageSetup=secondSettings.pageSetup={orientation:'landscape',margins:{left:.2,right:.2,top:.3,bottom:.3,header:.1,footer:.1}};
             firstSettings.headerFooter=secondSettings.headerFooter={oddHeader:'&CShared'};
             modelBook.model=structuredClone(modelBook.model);
             const leftSettings=modelBook.getWorksheet('SetupOne'),rightSettings=modelBook.getWorksheet('SetupTwo');
+            leftSettings.properties.defaultRowHeight=28;
+            rightSettings.properties.outlineProperties.summaryRight=false;
+            rightSettings.properties.tabColor.argb='FF778899';
             leftSettings.views[0].xSplit=3;
             rightSettings.autoFilter.to.row=6;
             leftSettings.pageSetup.margins.left=.8;
@@ -1591,10 +1599,14 @@ with TemporaryDirectory() as directory:
         assert (rule.allowBlank, rule.formula2) == expected
     for tab in ["SetupOne", "SetupTwo"]:
         settings = model_book[tab]
+        assert settings.sheet_format.defaultRowHeight == 28
+        assert settings.sheet_properties.tabColor.rgb == "FF778899"
+        assert settings.sheet_properties.outlinePr.summaryRight is False
         assert settings.freeze_panes == "D1"
         assert settings.auto_filter.ref == "A1:B6"
         assert settings.page_setup.orientation == "landscape" and settings.page_margins.left == .8
         assert settings.oddHeader.center.text == "Changed"
+    assert model_book["SetupOne"]["A1"].font.color.rgb == "FF778899"
     date_links = model_book["DateLinks"]
     assert [cell.value for cell in date_links[1][:3]] == [datetime(2025, 1, 2), "=A1", datetime(2020, 1, 2)]
     bound, = date_links.data_validations.dataValidation

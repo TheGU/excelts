@@ -77,7 +77,7 @@ track(
 );
 track(
   'Worksheet Properties',
-  'metadata compare-property-edits.mjs compare-worksheet-properties.mjs worksheet-properties ' +
+  'metadata compare-property-edits.mjs compare-worksheet-properties.mjs compare-model-properties.mjs worksheet-properties ' +
     workbookExamples,
   'Extra worksheet properties and nonstandard formatting attributes.',
 );

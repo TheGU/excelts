@@ -121,10 +121,10 @@ export function restoreWorkbook(book: Workbook, input: WorkbookModel) {
     if (!positions.has(tab.id)) positions.set(tab.id, index);
   }
   for (const item of worksheets) {
-    const { id, name, properties } = item;
+    const { id, name } = item;
     if (!Number.isInteger(id) || id < 1 || id > 0xffffffff || sheets.has(id))
       throw new RangeError('Invalid worksheet ID');
-    const sheet = new Worksheet(book, id, name, properties);
+    const sheet = new Worksheet(book, id, name);
     sheet.orderNo = positions.get(id) ?? -1;
     const key = sheet.name.toLowerCase();
     if (names.has(key)) throw new RangeError('Duplicate worksheet name');

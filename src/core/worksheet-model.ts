@@ -6,7 +6,11 @@ import {
   type LocalDefinedName,
 } from './defined-names.js';
 import type { Worksheet, WorksheetState } from './worksheet.js';
-import { sheetProperties, type WorksheetProperties } from './properties.js';
+import {
+  copyOutlineSettings,
+  prepareSheetProperties,
+  type WorksheetProperties,
+} from './properties.js';
 import {
   pageSetupModel,
   rowBreak,
@@ -110,9 +114,9 @@ type RuleLinks = {
   color?: Color | Color[];
 } & Partial<Record<(typeof barColorKeys)[number], Color>>;
 
-function mapOnce<T extends object>(project: (value: T) => T) {
-  const copies = new WeakMap<T, T>();
-  return (value: T): T => {
+function mapOnce<T extends object, U extends object = T>(project: (value: T) => U) {
+  const copies = new WeakMap<T, U>();
+  return (value: T): U => {
     const previous = copies.get(value);
     if (previous) return previous;
     const copy = project(value);
@@ -142,7 +146,7 @@ function conditionalModels<T extends CaptureContext | RestoreContext>(
   context: T,
   mapStyle: (style: ModelStyle, context: T) => EditableStyle,
 ) {
-  const colors = mapOnce<Color[]>((items) => items.map((color) => context.visualColor(color)));
+  const colors = mapOnce<Color[]>((items) => items.map((color) => context.modelColor(color)));
   const links = new Map<Rule, RuleLinks>();
   const rule = mapOnce<Rule>((source) => {
     const copy = { ...source };
@@ -159,7 +163,7 @@ function conditionalModels<T extends CaptureContext | RestoreContext>(
       for (const key of ['color', ...barColorKeys] as const) {
         const value = copy[key];
         if (value !== undefined) {
-          shared[key] = context.visualColor(value);
+          shared[key] = context.modelColor(value);
           delete copy[key];
         }
       }
@@ -183,6 +187,19 @@ function conditionalModels<T extends CaptureContext | RestoreContext>(
   return detached.groups;
 }
 
+// A tab color can also appear in a font, fill, border or rule. Attach
+// properties after cloning the plain settings to retain that color link.
+function propertyModels(context: CaptureContext | RestoreContext) {
+  const copies = {
+    outline: mapOnce(copyOutlineSettings),
+    color: (input: Color) => context.modelColor(input),
+  };
+  const copy = mapOnce<Partial<WorksheetProperties>, WorksheetProperties>((input) => ({
+    ...prepareSheetProperties(input, copies).captured,
+  }));
+  return (input: Partial<WorksheetProperties> = {}) => copy(input);
+}
+
 // Prepare each group across the whole workbook before walking individual
 // sheets. Views and filters share plain records. Rule styles can also be
 // shared with cells and columns, so they use the transfer's style context.
@@ -193,7 +210,12 @@ export function captureSheetSettings(sheets: readonly Worksheet[], context: Capt
     captureRuleStyle,
   );
   const records = structuredClone(sheetSettings(sheets));
-  return records.map((settings, i) => ({ ...settings, conditionalFormattings: rules[i]! }));
+  const properties = propertyModels(context);
+  return records.map((settings, i) => ({
+    ...settings,
+    properties: properties(sheets[i]!.properties),
+    conditionalFormattings: rules[i]!,
+  }));
 }
 
 export function restoreSheetSettings(sheets: readonly WorksheetModel[], context: RestoreContext) {
@@ -203,8 +225,10 @@ export function restoreSheetSettings(sheets: readonly WorksheetModel[], context:
     restoreRuleStyle,
   );
   // The input clone already detached views and filter endpoints.
+  const properties = propertyModels(context);
   return sheetSettings(sheets).map((settings, i) => ({
     ...settings,
+    properties: properties(sheets[i]!.properties),
     conditionalFormattings: rules[i]!,
   }));
 }
@@ -227,7 +251,6 @@ export function worksheetModel(
     id: sheet.id,
     name: sheet.name,
     state: sheet.state,
-    properties: sheetProperties(sheet.properties),
     rowBreaks: sheet.rowBreaks,
     ...(criteria && { autoFilterCriteria: criteria }),
     ...(localNames && { localDefinedNames: localNames }),
@@ -338,6 +361,7 @@ export function applyWorksheetModel(
 ): void {
   restoreLocalNames(sheet, model.localDefinedNames, model, targets);
   sheet.state = model.state ?? 'visible';
+  sheet.properties = settings.properties;
   sheet.pageSetup = settings.pageSetup;
   sheet.headerFooter = settings.headerFooter;
   sheet.replaceViews(settings.views);

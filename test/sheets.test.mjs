@@ -170,6 +170,135 @@ test('invalid worksheet order writes leave tab order unchanged', () => {
   }
 });
 
+test('worksheet property copies retain whole records, nested settings and styled colors', () => {
+  for (const reverse of [false, true]) {
+    const source = new Workbook();
+    const color = { argb: '102030' };
+    const outlineProperties = { summaryBelow: false, summaryRight: true };
+    const options = { properties: { tabColor: color, outlineProperties } };
+    const one = source.addWorksheet('One');
+    const two = source.addWorksheet('Two');
+    const three = source.addWorksheet('Three', options);
+    const equal = source.addWorksheet('Equal', structuredClone(options));
+    one.properties = two.properties = { ...one.properties, ...options.properties };
+    const styled = source.addWorksheet('Styled');
+    styled.orderNo = reverse ? -1 : 10;
+    styled.getCell('A1').value = 1;
+    styled.getCell('A1').font = { bold: true, color };
+    const snapshot = source.model;
+    const tab = (name) => snapshot.worksheets.find((s) => s.name === name);
+    const props = tab('One').properties;
+    assert.equal(props, tab('Two').properties);
+    assert.notEqual(props, tab('Three').properties);
+    assert.equal(props.tabColor, tab('Three').properties.tabColor);
+    assert.equal(props.outlineProperties, tab('Three').properties.outlineProperties);
+    assert.equal(props.tabColor, tab('Styled').rows[0].cells[0].style.font.color);
+    assert.notEqual(props.tabColor, tab('Equal').properties.tabColor);
+    assert.notEqual(props.outlineProperties, tab('Equal').properties.outlineProperties);
+    assert.equal(props.tabColor.argb, 'FF102030');
+    const copy = new Workbook();
+    copy.model = snapshot;
+    const a = copy.getWorksheet('One'),
+      b = copy.getWorksheet('Two'),
+      c = copy.getWorksheet('Three');
+    assert.equal(a.properties, b.properties);
+    assert.notEqual(a.properties, c.properties);
+    a.properties.defaultRowHeight = 28;
+    b.properties.outlineProperties.summaryRight = false;
+    c.properties.tabColor.argb = 'FF778899';
+    assert.equal(b.properties.defaultRowHeight, 28);
+    assert.equal(c.properties.outlineProperties.summaryRight, false);
+    assert.equal(copy.getWorksheet('Styled').getCell('A1').font.color.argb, 'FF778899');
+    assert.equal(copy.getWorksheet('Equal').properties.tabColor.argb, 'FF102030');
+    assert.equal(copy.getWorksheet('Equal').properties.outlineProperties.summaryRight, true);
+    assert.equal(props.defaultRowHeight, 15);
+    assert.equal(props.outlineProperties.summaryRight, true);
+    assert.equal(props.tabColor.argb, 'FF102030');
+    assert.equal(one.properties.defaultRowHeight, 15);
+    assert.equal(three.properties.outlineProperties.summaryRight, true);
+    assert.equal(color.argb, '102030');
+    assert.equal(equal.properties.tabColor.argb, '102030');
+  }
+});
+
+test('a standalone sheet can share a tab color with a font, a fill and a conditional style', async () => {
+  const sheet = new Workbook().addWorksheet();
+  const color = { argb: 'FF123456' };
+  sheet.properties.tabColor = color;
+  const cell = sheet.getCell('A1');
+  cell.value = 1;
+  cell.font = { color };
+  cell.fill = { type: 'pattern', pattern: 'solid', fgColor: color };
+  sheet.addConditionalFormatting({
+    ref: 'B1',
+    rules: [{ type: 'expression', formulae: ['A1>0'], style: { font: { color } } }],
+  });
+  const model = sheet.model;
+  sheet.model = model;
+  const result = sheet.getCell('A1');
+  assert.equal(result.font.color, sheet.properties.tabColor);
+  assert.equal(result.fill.fgColor, sheet.properties.tabColor);
+  assert.equal(
+    sheet.conditionalFormattings[0].rules[0].style.font.color,
+    sheet.properties.tabColor,
+  );
+  result.font.color.argb = 'FF998877';
+  assert.equal(sheet.properties.tabColor.argb, 'FF998877');
+  assert.equal(color.argb, 'FF123456');
+  assert.equal(model.properties.tabColor.argb, 'FF123456');
+  const loaded = await new Workbook().xlsx.load(await sheet.workbook.xlsx.writeBuffer());
+  const saved = loaded.getWorksheet();
+  assert.equal(saved.properties.tabColor.argb, 'FF998877');
+  assert.equal(saved.getCell('A1').font.color.argb, 'FF998877');
+  assert.notEqual(saved.properties.tabColor, saved.getCell('A1').font.color);
+});
+
+test('a workbook transfer validates each shared property getter once and rejects later edits', () => {
+  const book = new Workbook();
+  const one = book.addWorksheet('One'),
+    two = book.addWorksheet('Two'),
+    three = book.addWorksheet('Three');
+  const reads = [];
+  const color = {
+    get argb() {
+      reads.push('color');
+      return 'abcdef';
+    },
+  };
+  const outlineProperties = {
+    get summaryBelow() {
+      reads.push('outline');
+      return false;
+    },
+  };
+  one.properties = two.properties = {
+    ...one.properties,
+    tabColor: color,
+    outlineProperties,
+    get defaultRowHeight() {
+      reads.push('height');
+      return 18;
+    },
+  };
+  three.properties.tabColor = color;
+  three.properties.outlineProperties = outlineProperties;
+  three.getCell('A1').font = { color };
+  for (let pass = 0; pass < 2; pass++) {
+    reads.length = 0;
+    const model = book.model;
+    assert.deepEqual(reads.sort(), ['color', 'height', 'outline']);
+    const props = model.worksheets[1].properties;
+    assert.equal(props.tabColor.argb, 'FFABCDEF');
+    assert.equal(props.outlineProperties.summaryRight, true);
+    if (pass) props.tabColor.argb = 'bad';
+    else props.outlineProperties.summaryBelow = 10;
+    assert.throws(() => (book.model = model));
+    assert.equal(book.getWorksheet('One'), one);
+    assert.equal(one.properties, two.properties);
+    assert.equal(three.getCell('A1').font.color, color);
+  }
+});
+
 test('properties shallow-copy options, keep live nested edits and detach model snapshots', async () => {
   const book = new Workbook();
   const input = {

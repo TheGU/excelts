@@ -82,7 +82,7 @@ export class ModelContext<T> implements ModelValues {
     return copy;
   }
 
-  visualColor(input: Color): Editable<Color> {
+  modelColor(input: Color): Editable<Color> {
     const source = checkedColor(input, this.copies);
     return this.#color(source, { ...source });
   }
