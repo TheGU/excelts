@@ -766,11 +766,16 @@ const linksOne=linkSource.addWorksheet('LinksOne'),linksTwo=linkSource.addWorksh
 const modelLinkStyle={font:{bold:true},numFmt:'0%'};
 linksOne.getCell('A1').style=linksTwo.getCell('B2').style=modelLinkStyle;
 linksOne.getCell('C1').style=structuredClone(modelLinkStyle);
+linksTwo.getCell('C2').style={...modelLinkStyle,numFmt:'0.00'};
 const linkTarget=new Workbook();
 linkTarget.model=structuredClone(linkSource.model);
 linkTarget.getWorksheet('LinksOne').getCell('A1').numFmt='0.000';
 assert.equal(linkTarget.getWorksheet('LinksTwo').getCell('B2').numFmt,'0.000');
 assert.equal(linkTarget.getWorksheet('LinksOne').getCell('C1').numFmt,'0%');
+linkTarget.getWorksheet('LinksOne').getCell('A1').font.italic=true;
+assert.equal(linkTarget.getWorksheet('LinksTwo').getCell('C2').font.italic,true);
+assert.equal(linkTarget.getWorksheet('LinksTwo').getCell('C2').numFmt,'0.00');
+assert.equal(modelLinkStyle.font.italic,undefined);
 assert.equal(linksTwo.getCell('B2').numFmt,'0%');
 const insertRead=new Workbook().addWorksheet('InsertRead');
 insertRead.columns=[{key:'label'}];

@@ -1,5 +1,6 @@
 import { parseAddress } from './address.js';
 import type { Cell } from './cell.js';
+import { StyleEditor, styleFields, type EditableStyle } from './field-editor.js';
 import { ValueType } from './enums.js';
 import { copyNote, type Comment, type CellNote, type NoteInput } from './note.js';
 import {
@@ -24,8 +25,22 @@ export type ModelStyle = CellStyle & { numFmtId?: number };
 // Each capture or restore gets its own map. Immutable defaults may share
 // storage without sharing any public mutations. On restore use the first
 // cell to create an editor only when a second cell needs the same style.
-export type CapturedStyles = WeakMap<object, Editable<ModelStyle>>;
-export type RestoredStyles = WeakMap<ModelStyle, Cell>;
+const components = ['font', 'alignment', 'protection', 'border', 'fill'] as const;
+type Component = (typeof components)[number];
+
+export class ModelStyles<T> extends WeakMap<object, T> {
+  // Keep the fields separate: an empty object can serve as both a font and
+  // an alignment, but the two records are validated and edited differently.
+  readonly #owners: Partial<Record<Component, WeakMap<object, T>>> = {};
+  previous(key: Component, source: object, owner: T): T | undefined {
+    const entries = (this.#owners[key] ??= new WeakMap<object, T>());
+    const previous = entries.get(source);
+    if (!previous) entries.set(source, owner);
+    return previous;
+  }
+}
+export type CapturedStyles = ModelStyles<Editable<ModelStyle>>;
+export type RestoredStyles = ModelStyles<Cell>;
 
 export interface CellModel {
   address: string;
@@ -67,13 +82,16 @@ export function styleModel(style: CellStyle): Editable<ModelStyle> {
   return model;
 }
 
-export function decodeStyleModel(style: ModelStyle = defaultStyle): CellStyle {
+export function decodeStyleModel(
+  style: ModelStyle = defaultStyle,
+  fields: CellStyle = style,
+): CellStyle {
   if (!style || typeof style !== 'object' || Array.isArray(style))
     throw new TypeError('Expected a model style object');
   const id = Object.hasOwn(style, 'numFmtId') ? style.numFmtId : undefined;
   if (id !== undefined && !isLocaleFormat(id)) throw new RangeError('Invalid model format ID');
   // A caller-supplied format, including an explicit clear, supersedes the ID.
-  return copyStyle(style, Object.hasOwn(style, 'numFmt') ? undefined : id);
+  return copyStyle(fields, Object.hasOwn(style, 'numFmt') ? undefined : id);
 }
 
 const defaultInset = [0.13, 0.13, 0.25, 0.25];
@@ -92,14 +110,26 @@ function commentModel(note: NoteInput, author: string): NonNullable<CellModel['c
   };
 }
 
+function captureCellStyle(cell: Cell, styles?: CapturedStyles): Editable<ModelStyle> {
+  const key = cell.styleIdentity;
+  if (!styles || !key) return styleModel(cell.styleSnapshot);
+  const existing = styles.get(key);
+  if (existing) return existing;
+  const { snapshot, identities } = cell.styleEditor.modelSource();
+  const style = styleModel(snapshot);
+  styles.set(key, style);
+  for (const field of components) {
+    const source = identities[field];
+    if (!source || !style[field]) continue;
+    const previous = styles.previous(field, source, style);
+    if (previous) Reflect.set(style, field, previous[field]);
+  }
+  return style;
+}
+
 export function cellModel(cell: Cell, styles?: CapturedStyles): CellModel {
   const { address, type, noteSnapshot: note } = cell;
-  const key = styles && cell.styleIdentity;
-  let style = key && styles?.get(key);
-  if (!style) {
-    style = styleModel(cell.styleSnapshot);
-    if (key) styles?.set(key, style);
-  }
+  const style = captureCellStyle(cell, styles);
   const base = {
     address,
     type,
@@ -193,14 +223,32 @@ function decodeNote(comment: NonNullable<CellModel['comment']>): CellNote {
   return structuredClone(note) as Comment;
 }
 
-export function decodeCell(model: CellModel, styles?: RestoredStyles) {
+function restoreCellStyle(cell: Cell, source: ModelStyle, styles: RestoredStyles) {
+  const previous = styles.get(source);
+  if (previous) return previous.styleEditor;
+  const fields = styleFields(source);
+  const snapshot = decodeStyleModel(source, fields);
+  let live: EditableStyle | undefined;
+  for (const key of components) {
+    const input = fields[key];
+    if (!input || !snapshot[key]) continue;
+    const owner = styles.previous(key, input, cell);
+    if (owner) Reflect.set((live ??= {}), key, owner[key]);
+  }
+  styles.set(source, cell);
+  return live ? new StyleEditor(snapshot, live) : snapshot;
+}
+
+export function decodeCell(model: CellModel, cell: Cell, styles?: RestoredStyles) {
   parseAddress(model.address);
   const value = decodeValue(model);
   const source = model.style;
-  const previous = source && styles?.get(source);
-  const style = previous ? previous.styleEditor : decodeStyleModel(source ?? defaultStyle);
+  const style =
+    source && styles
+      ? restoreCellStyle(cell, source, styles)
+      : decodeStyleModel(source ?? defaultStyle);
   const note = model.comment === undefined ? undefined : decodeNote(model.comment);
   const author = model.comment?.author ?? 'Author';
   checkText(author);
-  return { value, style, note, author, source };
+  return { value, style, note, author };
 }

@@ -2,6 +2,7 @@ import {
   cellModel,
   decodeStyleModel,
   styleModel,
+  ModelStyles,
   type CapturedStyles,
   type RestoredStyles,
   type RowModel,
@@ -304,7 +305,7 @@ export class Row extends Axis {
   }
 
   get model(): RowModel | null {
-    return this.captureModel(new WeakMap());
+    return this.captureModel(new ModelStyles());
   }
   /** @internal A worksheet or workbook capture can span multiple rows. */
   captureModel(styles: CapturedStyles): RowModel | null {
@@ -332,7 +333,7 @@ export class Row extends Axis {
   }
 
   set model(input: Partial<RowModel> | null) {
-    this.applyModel(input, new WeakMap());
+    this.applyModel(input, new ModelStyles());
   }
   /** @internal Reuse styles from earlier rows in this assignment. */
   applyModel(input: Partial<RowModel> | null, styles: RestoredStyles): void {

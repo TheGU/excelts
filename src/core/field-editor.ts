@@ -66,6 +66,12 @@ export class FieldEditor<T extends object> {
   }
 }
 
+// Read only supported fields, once, including non-enumerable accessors.
+export function styleFields(input: CellStyle): CellStyle {
+  const { numFmt, font, alignment, protection, border, fill } = input;
+  return { numFmt, font, alignment, protection, border, fill };
+}
+
 // Two different formats can point to the same workbook component. These
 // slots hold only the editable copy, allocated on its first public read.
 type ComponentLinks = { -readonly [K in keyof CellStyle]?: { value?: CellStyle[K] } };
@@ -90,6 +96,23 @@ export class StyleEditor extends FieldEditor<CellStyle> {
   // view. An unopened editor needs no public accessors merely for capture.
   get identity(): object {
     return this.#assigned ?? this.viewIdentity;
+  }
+  /** @internal Capture live identities before validation copies the components. */
+  modelSource() {
+    if (this.#assigned) {
+      const fields = styleFields(this.#assigned);
+      return { snapshot: copyStyle(fields), identities: fields };
+    }
+    // An unopened indexed component has no editable value yet. Its shared
+    // slot identifies it without forcing allocation of a public copy.
+    const identities: Partial<Record<keyof CellStyle, object>> = {};
+    for (const key of styleKeys) {
+      if (key === 'numFmt') continue;
+      const slot = this.links?.[key];
+      const identity = slot?.value ?? slot ?? this.#live?.[key];
+      if (identity) identities[key] = identity;
+    }
+    return { snapshot: this.snapshot, identities };
   }
   override get view(): EditableStyle {
     return (this.#assigned ?? super.view) as EditableStyle;

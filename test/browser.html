@@ -27,7 +27,15 @@
     modelLinks.getCell('A1').style = modelLinkStyle;
     modelLinks.getCell('B2').style = modelLinkStyle;
     modelLinks.getCell('C1').style = structuredClone(modelLinkStyle);
+    modelLinks.getCell('D1').style = { ...modelLinkStyle, numFmt: '0.00' };
     modelLinks.model = structuredClone(modelLinks.model);
+    modelLinks.getCell('A1').font.italic = true;
+    if (
+      !modelLinks.getCell('D1').font.italic ||
+      modelLinks.getCell('D1').numFmt !== '0.00' ||
+      modelLinkStyle.font.italic
+    )
+      throw new Error('Model component sharing');
     modelLinks.getCell('A1').numFmt = '0.000';
     if (
       modelLinks.getCell('B2').numFmt !== '0.000' ||

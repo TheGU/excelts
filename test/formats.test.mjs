@@ -1210,3 +1210,217 @@ test('explicitly shared empty styles stay connected without coupling untouched c
   assert.equal(sheet.getCell('B1').numFmt, '0%');
   assert.equal(sheet.getCell('D1').numFmt, undefined);
 });
+
+function modelParts() {
+  return {
+    font: { bold: true },
+    alignment: { horizontal: 'center' },
+    protection: { hidden: true },
+    border: { top: { style: 'thin' } },
+    fill: { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF112233' } },
+  };
+}
+
+test('distinct styles preserve component identity within each snapshot and restored model', () => {
+  for (const scope of ['row', 'sheet', 'book']) {
+    const original = new Workbook();
+    const sheet = original.addWorksheet('Data');
+    sheet.addRow([1, 2, 3]);
+    const parts = modelParts();
+    const a = sheet.getCell('A1'),
+      b = sheet.getCell('B1'),
+      c = sheet.getCell('C1');
+    a.style = { ...parts, numFmt: '0%' };
+    b.style = { ...parts, numFmt: '0.00' };
+    c.style = { ...structuredClone(parts), numFmt: '0%' };
+    const owner = scope === 'row' ? sheet.getRow(1) : scope === 'sheet' ? sheet : original;
+    const model = structuredClone(owner.model);
+    const cells =
+      scope === 'row'
+        ? model.cells
+        : scope === 'sheet'
+          ? model.rows[0].cells
+          : model.worksheets[0].rows[0].cells;
+    for (const key of Object.keys(parts)) {
+      assert.equal(cells[0].style[key], cells[1].style[key]);
+      assert.notEqual(cells[0].style[key], cells[2].style[key]);
+    }
+    owner.model = model;
+    const tab = original.getWorksheet();
+    const [x, y, z] = ['A1', 'B1', 'C1'].map((addr) => tab.getCell(addr));
+    assert.notEqual(x.style, y.style);
+    assert.equal(y.numFmt, '0.00');
+    for (const key of Object.keys(parts)) {
+      assert.equal(x[key], y[key]);
+      assert.notEqual(x[key], z[key]);
+      assert.notEqual(x[key], parts[key]);
+      assert.notEqual(x[key], cells[0].style[key]);
+    }
+    x.font.bold = false;
+    x.alignment.horizontal = 'left';
+    x.protection.hidden = false;
+    x.border.top.style = 'thick';
+    x.fill.fgColor.argb = 'FFCCBB11';
+    assert.deepEqual(
+      [
+        y.font.bold,
+        y.alignment.horizontal,
+        y.protection.hidden,
+        y.border.top.style,
+        y.fill.fgColor.argb,
+      ],
+      [false, 'left', false, 'thick', 'FFCCBB11'],
+    );
+    assert.deepEqual(z.style, { ...modelParts(), numFmt: '0%' });
+    assert.deepEqual(parts, modelParts());
+    assert.equal(cells[0].style.font.bold, true);
+    assert.throws(() => {
+      y.font = { size: -3 };
+    }, RangeError);
+    assert.equal(x.font, y.font);
+    y.font = { italic: true };
+    assert.notEqual(x.font, y.font);
+    assert.equal(x.border, y.border);
+    assert.equal(x.fill, y.fill);
+    assert.equal(x.protection, y.protection);
+    assert.equal(x.alignment, y.alignment);
+  }
+});
+
+test('a model keeps components assigned directly across tabs, including when an entire style is also shared', () => {
+  const book = new Workbook();
+  const first = book.addWorksheet('First'),
+    other = book.addWorksheet('Other');
+  const parts = modelParts();
+  const a = first.getCell('A1');
+  const b = other.getCell('A1');
+  for (const [key, value] of Object.entries(parts)) {
+    a[key] = value;
+    b[key] = value;
+  }
+  first.getCell('A2').style = a.style;
+  const copy = new Workbook();
+  copy.model = book.model;
+  const left = copy.getWorksheet('First').getCell('A1'),
+    right = copy.getWorksheet('Other').getCell('A1');
+  assert.equal(left.style, copy.getWorksheet('First').getCell('A2').style);
+  assert.notEqual(left.style, right.style);
+  for (const key of Object.keys(parts)) assert.equal(left[key], right[key]);
+  left.border.top.style = 'medium';
+  assert.equal(right.border.top.style, 'medium');
+  assert.equal(parts.border.top.style, 'thin');
+});
+
+test('model transfer preserves unopened imported component links and separate local fields on re-export', async () => {
+  const source = await new Workbook().xlsx.load(await componentWorkbook());
+  const copy = new Workbook();
+  copy.model = structuredClone(source.model);
+  const a = copy.getWorksheet().getCell('A1');
+  a.font.size = 21;
+  a.border.left.color.indexed = 7;
+  a.fill.fgColor.argb = 'FF987654';
+  a.protection.hidden = false;
+  a.alignment.horizontal = 'right';
+  const reread = await new Workbook().xlsx.load(await copy.xlsx.writeBuffer());
+  const b = reread.getWorksheet().getCell('B1');
+  assert.equal(b.font.size, 21);
+  assert.equal(b.border.left.color.indexed, 7);
+  assert.equal(b.fill.fgColor.argb, 'FF987654');
+  assert.equal(b.protection.hidden, true);
+  assert.equal(b.alignment.horizontal, 'left');
+  assert.equal(source.getWorksheet().getCell('B1').font.size, 12);
+});
+
+test('caller-supplied component links survive restore, repeated capture and clearing one field', async () => {
+  const book = await accountingWorkbook();
+  const sheet = book.getWorksheet();
+  const model = sheet.getRow(1).model;
+  const parts = modelParts();
+  for (const cell of model.cells) Object.assign(cell.style, parts);
+  const row = sheet.getRow(1);
+  row.model = model;
+  const [a, b, c] = [1, 2, 3].map((n) => row.getCell(n));
+  a.protection.hidden = false;
+  a.alignment.horizontal = 'right';
+  assert.equal(parts.protection.hidden, true);
+  const after = row.model.cells;
+  assert.equal(after[1].style.protection.hidden, false);
+  assert.equal(after[2].style.alignment.horizontal, 'right');
+  assert.equal(after[0].style.font, after[1].style.font);
+  assert.equal(after[0].style.numFmtId, 5);
+  b.fill = undefined;
+  a.fill.fgColor.argb = 'FFAABBCC';
+  assert.equal(b.fill, undefined);
+  assert.equal(c.fill.fgColor.argb, 'FFAABBCC');
+  a.font.size = -1;
+  assert.throws(() => c.model, RangeError);
+  a.font.size = 12;
+  assert.equal(exportedNumberFormats(await book.xlsx.writeBuffer()).cells.get('A1'), 5);
+});
+
+test('capturing model links evaluates a style field getter once and never aliases two different fields', () => {
+  const sheet = new Workbook().addWorksheet();
+  const shared = {};
+  let reads = 0;
+  sheet.getCell('A1').style = {
+    get font() {
+      reads++;
+      return shared;
+    },
+    alignment: shared,
+  };
+  sheet.getCell('B1').font = shared;
+  reads = 0;
+  const cells = sheet.model.rows[0].cells;
+  assert.equal(reads, 1);
+  assert.equal(cells[0].style.font, cells[1].style.font);
+  assert.notEqual(cells[0].style.font, cells[0].style.alignment);
+});
+
+test('an allocated merge follower keeps component links to another style after a workbook copy', () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  const parts = modelParts();
+  sheet.getCell('A1').style = { ...parts, numFmt: '0%' };
+  sheet.getCell('C1').style = { ...parts, numFmt: '0.00' };
+  sheet.mergeCells('A1:B1');
+  assert.equal(sheet.getCell('B1').master.address, 'A1');
+  const copy = new Workbook();
+  copy.model = book.model;
+  const tab = copy.getWorksheet();
+  tab.getCell('B1').font.italic = true;
+  assert.equal(tab.getCell('A1').font.italic, true);
+  assert.equal(tab.getCell('C1').font.italic, true);
+  assert.equal(tab.getCell('C1').numFmt, '0.00');
+  assert.equal(parts.font.italic, undefined);
+});
+
+test('an invalid component cannot publish earlier staged links or alter the original row', () => {
+  const sheet = new Workbook().addWorksheet();
+  const row = sheet.addRow([1, 2, 3]);
+  const original = row.getCell(1);
+  const model = row.model;
+  const shared = { size: 11 };
+  let reads = 0;
+  for (const { style } of model.cells)
+    Object.defineProperty(style, 'font', {
+      enumerable: true,
+      get() {
+        reads++;
+        return shared;
+      },
+    });
+  model.cells[2].style.alignment = { indent: 999 };
+  assert.throws(() => {
+    row.model = model;
+  }, RangeError);
+  assert.equal(row.getCell(1), original);
+  assert.equal(original.font, undefined);
+  reads = 0;
+  delete model.cells[2].style.alignment;
+  row.model = model;
+  assert.equal(reads, 3);
+  assert.equal(row.getCell(1).font, row.getCell(3).font);
+  row.getCell(1).font.size = 20;
+  assert.equal(shared.size, 11);
+});

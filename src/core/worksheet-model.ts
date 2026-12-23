@@ -20,6 +20,7 @@ import { registerTableNames, type TableProperties } from './table.js';
 import type { ColumnDefinition } from './column.js';
 import {
   decodeStyleModel,
+  ModelStyles,
   type CapturedStyles,
   type RestoredStyles,
   type ModelStyle,
@@ -92,7 +93,7 @@ function columnKeyModel(sheet: Worksheet, columns: Worksheet['columns']) {
 export function worksheetModel(
   sheet: Worksheet,
   usedNames = new Set<string>(),
-  styles: CapturedStyles = new WeakMap(),
+  styles: CapturedStyles = new ModelStyles(),
 ): WorksheetModel {
   const media: SheetMedia[] = Array.from(sheet.mediaEntries(), (entry) => {
     sheet.workbook.checkImage(entry.imageId);
@@ -213,7 +214,7 @@ export function applyWorksheetModel(
   model: WorksheetModel,
   checkImage: (id: number) => void,
   targets: ReadonlyMap<number, Worksheet>,
-  styles: RestoredStyles = new WeakMap(),
+  styles: RestoredStyles = new ModelStyles(),
 ): void {
   restoreLocalNames(sheet, model.localDefinedNames, model, targets);
   sheet.state = model.state ?? 'visible';

@@ -411,8 +411,7 @@ export class Cell {
   applyModel(model: CellModel, styles?: RestoredStyles): void {
     if (this.master !== this || model.type === ValueType.Merge)
       throw new Error('Use worksheet methods for merged cells');
-    const next = decodeCell(model, styles);
-    if (next.source && !(next.style instanceof StyleEditor)) styles?.set(next.source, this);
+    const next = decodeCell(model, this, styles);
     this.#value = next.value;
     this.#style = next.style;
     this.#note = next.note;

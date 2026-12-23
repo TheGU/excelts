@@ -768,14 +768,26 @@ with TemporaryDirectory() as directory:
             keyCopy.addRow({first:'ignored',later:'left',alias:'right'});
             const linkedSheet = modelBook.addWorksheet('StyleLinks');
             const linkedOther = modelBook.addWorksheet('OtherLinks');
-            const linkedFormat = {font:{bold:true},numFmt:'0%'};
+            const linkedFormat = {
+              font:{bold:true},numFmt:'0%',alignment:{horizontal:'center'},
+              border:{top:{style:'thin'}}, protection:{locked:true,hidden:false},
+              fill:{type:'pattern',pattern:'solid',fgColor:{argb:'FF112233'}}
+            };
             linkedSheet.addRow([1,2,3]);
             linkedOther.addRow([4]);
             linkedSheet.getCell('A1').style=linkedSheet.getCell('B1').style=linkedFormat;
             linkedOther.getCell('A1').style=linkedFormat;
             linkedSheet.getCell('C1').style=structuredClone(linkedFormat);
+            linkedOther.getCell('B1').value=5;
+            linkedOther.getCell('B1').style={...linkedFormat,numFmt:'0.00'};
             modelBook.model=structuredClone(modelBook.model);
             modelBook.getWorksheet('StyleLinks').getCell('A1').numFmt='0.000';
+            const componentCell=modelBook.getWorksheet('StyleLinks').getCell('A1');
+            componentCell.font.italic=true;
+            componentCell.alignment.horizontal='right';
+            componentCell.border.top.style='thick';
+            componentCell.protection.hidden=true;
+            componentCell.fill.fgColor.argb='FFCCBB11';
             await modelBook.xlsx.writeFile(process.argv[7] + '.model-walk.xlsx');
             await walkBook.xlsx.writeFile(process.argv[7] + '.walk.xlsx');
             const dxfBook = new Workbook();
@@ -1458,6 +1470,14 @@ with TemporaryDirectory() as directory:
     assert [cell.number_format for cell in model_book["StyleLinks"][1]] == ["0.000", "0.000", "0%"]
     assert model_book["OtherLinks"]["A1"].number_format == "0.000"
     assert model_book["OtherLinks"]["A1"].font.bold
+    linked_parts = model_book["OtherLinks"]["B1"]
+    assert linked_parts.number_format == "0.00" and linked_parts.font.italic
+    assert linked_parts.alignment.horizontal == "right" and linked_parts.protection.hidden
+    assert linked_parts.border.top.style == "thick" and linked_parts.fill.fgColor.rgb == "FFCCBB11"
+    independent = model_book["StyleLinks"]["C1"]
+    assert not independent.font.italic and not independent.protection.hidden
+    assert independent.alignment.horizontal == "center" and independent.border.top.style == "thin"
+    assert independent.fill.fgColor.rgb == "FF112233"
     model_book.close()
     windows = load_workbook(str(csv_out) + ".windows.xlsx")
     assert [v.visibility for v in windows.views] == ["visible", "hidden", "veryHidden"]
