@@ -118,7 +118,7 @@ track(
 );
 track(
   'Rows|Add Rows',
-  'rows compare-row-examples.mjs consumers/rows.mts',
+  'rows compare-row-examples.mjs nested-appends compare-nested-appends.mjs consumers/rows.mts readback.py',
   'ExcelJS drops page breaks on reload. Check application-specific styles.',
 );
 track(

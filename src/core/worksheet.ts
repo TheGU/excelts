@@ -327,6 +327,7 @@ export class Worksheet {
   readonly #keys = new ColumnKeys();
   #columns: Column[] = [];
   #lastRow = 0;
+  #appendThrough = 0;
   #views: WorksheetView[] = [];
 
   get views(): WorksheetView[] {
@@ -400,6 +401,7 @@ export class Worksheet {
     this.#merges = new MergeMap();
     this.#rows = new GridMap<Row>();
     this.#lastRow = 0;
+    this.#appendThrough = 0;
     applyWorksheetModel(this, model, checkImage, targets.set(this.id, this));
   }
   get workbook(): Workbook {
@@ -1245,24 +1247,57 @@ export class Worksheet {
     if (!values.length) return [];
     this.#checkOpen(this.#lastRow + 1);
     const rows: Row[] = [];
-    // Skip holes in the outer array. An explicit undefined still appends a row.
-    values.forEach((value) => {
-      const number = this.#lastRow + rows.length + 1;
-      checkRow(number);
-      rows.push(new Row(this, number, this.#keys, value, this.#merges));
-    });
-    // Visiting blank cells can allocate source handles, so validate the batch first.
-    if (rows.length && style.startsWith('i')) {
-      let previous = this.#formatSource(this.#lastRow);
-      const mode = style.endsWith('+') ? 'all' : 'populated';
-      for (const row of rows) {
-        if (previous) row.copyFormatting(previous, mode);
-        previous = row;
+    let grid = this.#rows;
+    let parentReservation = this.#appendThrough;
+    let firstLive = 0;
+    try {
+      // Reserve before evaluating cell getters. A nested append may publish
+      // its own rows, but never occupies a position held by this batch.
+      values.forEach((value) => {
+        if (grid !== this.#rows) {
+          // A model assignment detached every row staged so far.
+          grid = this.#rows;
+          parentReservation = 0;
+          firstLive = rows.length;
+        }
+        const number = Math.max(this.#lastRow, this.#appendThrough) + 1;
+        checkRow(number);
+        this.#appendThrough = number;
+        // A getter could merge this row into an existing master. Keep staged
+        // values independent of live anchors until the destination is checked.
+        rows.push(new Row(this, number, this.#keys, value));
+      });
+      if (grid !== this.#rows || firstLive === rows.length) return rows;
+      this.#checkOpen(rows[firstLive]!.number);
+      if (this.#lastRow >= rows[firstLive]!.number) {
+        const followers = followerCoverage(this.#merges.keys(), 'row');
+        for (let i = firstLive; i < rows.length; i++) {
+          const n = rows[i]!.number;
+          if (grid.has(n) || followers.contains(n))
+            throw new Error('Pending append row is occupied');
+        }
       }
+      // Wait until every input has passed validation before visiting blanks.
+      if (style.startsWith('i')) {
+        const mode = style.endsWith('+') ? 'all' : 'populated';
+        let previous: Row | undefined;
+        for (let i = firstLive; i < rows.length; i++) {
+          const row = rows[i]!;
+          if (previous?.number !== row.number - 1) previous = this.#formatSource(row.number - 1);
+          if (previous) row.copyFormatting(previous, mode);
+          previous = row;
+        }
+      }
+      for (let i = firstLive; i < rows.length; i++) {
+        const row = rows[i]!;
+        row.useMerges(this.#merges);
+        grid.set(row.number, row);
+      }
+      this.#lastRow = Math.max(this.#lastRow, rows.at(-1)!.number);
+      return rows;
+    } finally {
+      if (grid === this.#rows) this.#appendThrough = parentReservation;
     }
-    for (const row of rows) this.#rows.set(row.number, row);
-    this.#lastRow += rows.length;
-    return rows;
   }
 
   addRow(values: RowInput, style = 'n'): Row {

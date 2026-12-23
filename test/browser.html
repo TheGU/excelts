@@ -22,6 +22,16 @@
       if (n === 1) mergeWalk.mergeCells('B2:B4');
     });
     if (mergedRows.join() !== 'B1,B2,B2,B5') throw new Error('Merge during column iteration');
+    const appendSheet = new ExcelTS.Workbook().addWorksheet('Append');
+    appendSheet.columns = [{ key: 'label' }];
+    appendSheet.addRow({
+      get label() {
+        appendSheet.addRow(['inner']);
+        return 'outer';
+      },
+    });
+    if (appendSheet.getCell('A1').value !== 'outer' || appendSheet.getCell('A2').value !== 'inner')
+      throw new Error('Nested append');
     const decimalSheet = new ExcelTS.Workbook().addWorksheet('Decimals');
     decimalSheet.getColumn(4).key = '3';
     decimalSheet.addRow({ 3: 'keyed' });

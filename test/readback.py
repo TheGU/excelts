@@ -734,6 +734,12 @@ with TemporaryDirectory() as directory:
               if (n === 1) modelWalk.model = newModel.model;
             });
             modelBook.addWorksheet('Visited').addRow(originalValues);
+            const appendSheet = modelBook.addWorksheet('Append');
+            appendSheet.columns = [{key:'label'}];
+            appendSheet.addRows([['before'], {get label(){
+              appendSheet.addRow(['inner']);
+              return 'outer';
+            }}, ['after']]);
             const decimalSheet = modelBook.addWorksheet('Decimals');
             decimalSheet.getColumn(4).key = '3';
             decimalSheet.addRow({3:'keyed'});
@@ -1413,6 +1419,7 @@ with TemporaryDirectory() as directory:
     assert list(model_book["Visited"].values) == [("start", "old", "old", "old")]
     assert list(model_book["ModelWalk"].values) == [("new",)]
     assert not model_book["ModelWalk"].merged_cells.ranges
+    assert list(model_book["Append"].values) == [("before",), ("outer",), ("inner",), ("after",)]
     assert list(model_book["Decimals"].values) == [(None, None, "coordinate", "keyed")]
     assert list(model_book["KeyCopy"].values) == [("left", "right")]
     assert model_book["KeyCopy"].column_dimensions["B"].width == 22

@@ -100,3 +100,20 @@ void [
   addedRows,
   styledRows,
 ];
+
+const appendSheet = new Excel.Workbook().addWorksheet('Append');
+appendSheet.columns = [{ key: 'label' }];
+let written = false;
+const outerRows: Excel.Row[] = appendSheet.addRows([
+  {
+    get label() {
+      if (!written) {
+        written = true;
+        appendSheet.addRow(['inner']);
+      }
+      return 'outer';
+    },
+  },
+  ['after'],
+]);
+void outerRows;
