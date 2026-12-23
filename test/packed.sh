@@ -761,6 +761,17 @@ mergeWalk.eachRow((row,n)=>{
 assert.deepEqual(visitedRows,[[1,'start'],[2,'title'],[3,'title'],[4,'title']]);
 assert.equal(mergeWalk.rowCount,4);
 assert.equal(mergeWalk.getCell('B4').master.address,'B2');
+const linkSource=new Workbook();
+const linksOne=linkSource.addWorksheet('LinksOne'),linksTwo=linkSource.addWorksheet('LinksTwo');
+const modelLinkStyle={font:{bold:true},numFmt:'0%'};
+linksOne.getCell('A1').style=linksTwo.getCell('B2').style=modelLinkStyle;
+linksOne.getCell('C1').style=structuredClone(modelLinkStyle);
+const linkTarget=new Workbook();
+linkTarget.model=structuredClone(linkSource.model);
+linkTarget.getWorksheet('LinksOne').getCell('A1').numFmt='0.000';
+assert.equal(linkTarget.getWorksheet('LinksTwo').getCell('B2').numFmt,'0.000');
+assert.equal(linkTarget.getWorksheet('LinksOne').getCell('C1').numFmt,'0%');
+assert.equal(linksTwo.getCell('B2').numFmt,'0%');
 const insertRead=new Workbook().addWorksheet('InsertRead');
 insertRead.columns=[{key:'label'}];
 insertRead.addRows([['top'],['bottom']]);

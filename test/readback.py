@@ -766,6 +766,16 @@ with TemporaryDirectory() as directory:
             keyCopy.setColumnKey('later', keyCopy.getColumn(1));
             keyCopy.model = keyCopy.model;
             keyCopy.addRow({first:'ignored',later:'left',alias:'right'});
+            const linkedSheet = modelBook.addWorksheet('StyleLinks');
+            const linkedOther = modelBook.addWorksheet('OtherLinks');
+            const linkedFormat = {font:{bold:true},numFmt:'0%'};
+            linkedSheet.addRow([1,2,3]);
+            linkedOther.addRow([4]);
+            linkedSheet.getCell('A1').style=linkedSheet.getCell('B1').style=linkedFormat;
+            linkedOther.getCell('A1').style=linkedFormat;
+            linkedSheet.getCell('C1').style=structuredClone(linkedFormat);
+            modelBook.model=structuredClone(modelBook.model);
+            modelBook.getWorksheet('StyleLinks').getCell('A1').numFmt='0.000';
             await modelBook.xlsx.writeFile(process.argv[7] + '.model-walk.xlsx');
             await walkBook.xlsx.writeFile(process.argv[7] + '.walk.xlsx');
             const dxfBook = new Workbook();
@@ -1445,6 +1455,9 @@ with TemporaryDirectory() as directory:
     assert list(model_book["Decimals"].values) == [(None, None, "coordinate", "keyed")]
     assert list(model_book["KeyCopy"].values) == [("left", "right")]
     assert model_book["KeyCopy"].column_dimensions["B"].width == 22
+    assert [cell.number_format for cell in model_book["StyleLinks"][1]] == ["0.000", "0.000", "0%"]
+    assert model_book["OtherLinks"]["A1"].number_format == "0.000"
+    assert model_book["OtherLinks"]["A1"].font.bold
     model_book.close()
     windows = load_workbook(str(csv_out) + ".windows.xlsx")
     assert [v.visibility for v in windows.views] == ["visible", "hidden", "veryHidden"]

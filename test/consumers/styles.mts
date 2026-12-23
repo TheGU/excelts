@@ -76,6 +76,13 @@ sharedStyle.numFmt = '0.000';
 sharedStyle.font!.size = 20;
 worksheet.getCell('A11').style.alignment = { horizontal: 'right' };
 
+const sharedCopy = new Excel.Workbook();
+sharedCopy.model = structuredClone(workbook.model);
+const linkedSheet: Excel.Worksheet = sharedCopy.getWorksheet('Styles')!;
+linkedSheet.getCell('A11').numFmt = '0.00';
+const sharedNumberFormat: string | undefined = linkedSheet.getCell('B11').numFmt;
+void sharedNumberFormat;
+
 const titled = worksheet.addRow(['Section']);
 titled.font = { bold: true };
 const amounts = worksheet.getColumn(3);

@@ -6,6 +6,7 @@ import {
   type DefinedNameValues,
 } from './core/defined-names.js';
 import { Worksheet } from './core/worksheet.js';
+import type { CapturedStyles, RestoredStyles } from './core/cell-model.js';
 import {
   applyWorksheetModel,
   checkTableNames,
@@ -73,7 +74,8 @@ export function workbookModel(
   details: ModelDetails,
 ): WorkbookModel {
   const tableNames = new Set<string>();
-  const worksheets = book.worksheets.map((sheet) => worksheetModel(sheet, tableNames));
+  const styles: CapturedStyles = new WeakMap();
+  const worksheets = book.worksheets.map((sheet) => worksheetModel(sheet, tableNames, styles));
   return {
     ...metadata(book),
     ...documentAuthors(book),
@@ -124,8 +126,9 @@ export function restoreWorkbook(book: Workbook, input: WorkbookModel) {
     sheets.set(id, sheet);
   }
   // Resolve local names against the complete staged workbook, including later tabs.
+  const styles: RestoredStyles = new WeakMap();
   for (const item of worksheets)
-    applyWorksheetModel(sheets.get(item.id)!, item, checkImage, sheets);
+    applyWorksheetModel(sheets.get(item.id)!, item, checkImage, sheets, styles);
   checkTableNames(sheets.values());
   const definedNames = new DefinedNames(sheets);
   definedNames.model = model.definedNames ?? [];

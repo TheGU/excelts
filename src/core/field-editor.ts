@@ -47,6 +47,9 @@ export class FieldEditor<T extends object> {
     if (this.#view && !Object.prototype.propertyIsEnumerable.call(this.#view, key))
       Object.defineProperty(this.#view, key, { enumerable: true, configurable: false });
   }
+  protected get viewIdentity(): object {
+    return this.#view ?? this;
+  }
   get view(): Mutable<T> {
     if (this.#view) return this.#view;
     const view = {} as Mutable<T>;
@@ -82,6 +85,11 @@ export class StyleEditor extends FieldEditor<CellStyle> {
     const editor = new StyleEditor(defaultStyle);
     editor.#assigned = input;
     return editor;
+  }
+  // The caller can assign the same plain object or another editor's live
+  // view. An unopened editor needs no public accessors merely for capture.
+  get identity(): object {
+    return this.#assigned ?? this.viewIdentity;
   }
   override get view(): EditableStyle {
     return (this.#assigned ?? super.view) as EditableStyle;

@@ -4,7 +4,7 @@ import {
   type EditableFont,
   type EditableStyle,
 } from './field-editor.js';
-import { cellModel, decodeCell, type CellModel } from './cell-model.js';
+import { cellModel, decodeCell, type CellModel, type RestoredStyles } from './cell-model.js';
 import { copyNote, type NoteInput, type CellNote } from './note.js';
 import { inheritedStyle, type Axis } from './axis.js';
 import { translateFormula } from './translate.js';
@@ -122,7 +122,9 @@ export class Cell {
   }
   /** @internal */
   get directMerge(): 'shared' | 'independent' | undefined {
-    return this.#direct ? (this.style === this.master.style ? 'shared' : 'independent') : undefined;
+    if (!this.#direct) return undefined;
+    const identity = this.styleIdentity;
+    return identity && identity === this.master.styleIdentity ? 'shared' : 'independent';
   }
 
   addMergeRef(): void {
@@ -220,6 +222,10 @@ export class Cell {
   #editor(): StyleEditor {
     if (!(this.#style instanceof StyleEditor)) this.#style = new StyleEditor(this.#style);
     return this.#style;
+  }
+  /** @internal Only live editors can share subsequent edits. */
+  get styleIdentity(): object | undefined {
+    return this.#style instanceof StyleEditor ? this.#style.identity : undefined;
   }
   /** @internal Read the stored style without allocating an editable object. */
   get styleSnapshot(): CellStyle {
@@ -399,9 +405,14 @@ export class Cell {
     return cellModel(this);
   }
   set model(model: CellModel) {
+    this.applyModel(model);
+  }
+  /** @internal Share editors only within the enclosing model assignment. */
+  applyModel(model: CellModel, styles?: RestoredStyles): void {
     if (this.master !== this || model.type === ValueType.Merge)
       throw new Error('Use worksheet methods for merged cells');
-    const next = decodeCell(model);
+    const next = decodeCell(model, styles);
+    if (next.source && !(next.style instanceof StyleEditor)) styles?.set(next.source, this);
     this.#value = next.value;
     this.#style = next.style;
     this.#note = next.note;

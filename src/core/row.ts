@@ -1,4 +1,11 @@
-import { decodeStyleModel, styleModel, type RowModel } from './cell-model.js';
+import {
+  cellModel,
+  decodeStyleModel,
+  styleModel,
+  type CapturedStyles,
+  type RestoredStyles,
+  type RowModel,
+} from './cell-model.js';
 import { rowBreak } from './page-setup.js';
 import { Axis } from './axis.js';
 import { defaultStyle } from './style.js';
@@ -297,6 +304,10 @@ export class Row extends Axis {
   }
 
   get model(): RowModel | null {
+    return this.captureModel(new WeakMap());
+  }
+  /** @internal A worksheet or workbook capture can span multiple rows. */
+  captureModel(styles: CapturedStyles): RowModel | null {
     const allocated = this.allocatedCells();
     const style = styleModel(this.styleSnapshot);
     if (
@@ -308,7 +319,7 @@ export class Row extends Axis {
     )
       return null;
     return {
-      cells: allocated.map((cell) => cell.model),
+      cells: allocated.map((cell) => cellModel(cell, styles)),
       number: this.number,
       min: allocated[0]?.col ?? 0,
       max: allocated.at(-1)?.col ?? 0,
@@ -321,6 +332,10 @@ export class Row extends Axis {
   }
 
   set model(input: Partial<RowModel> | null) {
+    this.applyModel(input, new WeakMap());
+  }
+  /** @internal Reuse styles from earlier rows in this assignment. */
+  applyModel(input: Partial<RowModel> | null, styles: RestoredStyles): void {
     this.#checkReplacement();
     const model = input ?? {};
     const next = new Row(this.worksheet, this.number, this.#keys);
@@ -337,7 +352,7 @@ export class Row extends Axis {
       const { row, col } = parseAddress(item.address);
       if (row !== source || next.#cells.has(col))
         throw new RangeError('Inconsistent row model addresses');
-      next.getCell(col).model = item;
+      next.getCell(col).applyModel(item, styles);
     }
     this.style = next.styleSnapshot;
     this.height = next.height;

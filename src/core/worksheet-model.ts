@@ -18,7 +18,14 @@ import { captureHeaderFooter, type HeaderFooter } from './header-footer.js';
 import { normalizeViews, type WorksheetView } from './views.js';
 import { registerTableNames, type TableProperties } from './table.js';
 import type { ColumnDefinition } from './column.js';
-import { decodeStyleModel, type ModelStyle, type RowModel, styleModel } from './cell-model.js';
+import {
+  decodeStyleModel,
+  type CapturedStyles,
+  type RestoredStyles,
+  type ModelStyle,
+  type RowModel,
+  styleModel,
+} from './cell-model.js';
 import type { DataValidation } from './validation.js';
 import { conditionalGroup } from './conditional-formatting.js';
 import { protectionSettings, type SheetProtection } from './protection.js';
@@ -82,7 +89,11 @@ function columnKeyModel(sheet: Worksheet, columns: Worksheet['columns']) {
   return { columnKeys: entries };
 }
 
-export function worksheetModel(sheet: Worksheet, usedNames = new Set<string>()): WorksheetModel {
+export function worksheetModel(
+  sheet: Worksheet,
+  usedNames = new Set<string>(),
+  styles: CapturedStyles = new WeakMap(),
+): WorksheetModel {
   const media: SheetMedia[] = Array.from(sheet.mediaEntries(), (entry) => {
     sheet.workbook.checkImage(entry.imageId);
     if (entry.type === 'background') return { type: entry.type, imageId: entry.imageId };
@@ -124,7 +135,7 @@ export function worksheetModel(sheet: Worksheet, usedNames = new Set<string>()):
   return {
     ...snapshot,
     mergeCells: snapshot.merges,
-    rows: sheet.allocatedRows().flatMap((row) => row.model ?? []),
+    rows: sheet.allocatedRows().flatMap((row) => row.captureModel(styles) ?? []),
   };
 }
 
@@ -157,7 +168,7 @@ function checkedProtection(value: SheetProtection): SheetProtection {
   return Object.freeze({ ...value, ...settings });
 }
 
-function restoreRows(sheet: Worksheet, model: WorksheetModel) {
+function restoreRows(sheet: Worksheet, model: WorksheetModel, styles: RestoredStyles) {
   const seen = new Set<number>();
   const followers = new Map<string, string>();
   const direct: { address: string; master: string; independent: boolean }[] = [];
@@ -179,7 +190,7 @@ function restoreRows(sheet: Worksheet, model: WorksheetModel) {
       } else followers.set(cell.address, cell.master);
       return { address: cell.address, type: ValueType.Null, style: cell.style };
     });
-    sheet.getRow(row.number).model = { ...row, cells };
+    sheet.getRow(row.number).applyModel({ ...row, cells }, styles);
   }
   for (const ref of model.merges ?? model.mergeCells ?? [])
     sheet.mergeCellsWithoutStyle(Range.parse(ref));
@@ -202,6 +213,7 @@ export function applyWorksheetModel(
   model: WorksheetModel,
   checkImage: (id: number) => void,
   targets: ReadonlyMap<number, Worksheet>,
+  styles: RestoredStyles = new WeakMap(),
 ): void {
   restoreLocalNames(sheet, model.localDefinedNames, model, targets);
   sheet.state = model.state ?? 'visible';
@@ -227,7 +239,7 @@ export function applyWorksheetModel(
     last = c.max;
   }
   sheet.loadColumns(columns, model.columnKeys);
-  restoreRows(sheet, model);
+  restoreRows(sheet, model, styles);
   for (const [ref, rule] of Object.entries(model.dataValidations ?? {}))
     sheet.dataValidations.importRange(ref, rule);
   for (const group of model.conditionalFormattings ?? []) sheet.addConditionalFormatting(group);

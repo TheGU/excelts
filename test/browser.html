@@ -22,6 +22,19 @@
       if (n === 1) mergeWalk.mergeCells('B2:B4');
     });
     if (mergedRows.join() !== 'B1,B2,B2,B5') throw new Error('Merge during column iteration');
+    const modelLinks = new ExcelTS.Workbook().addWorksheet('Links');
+    const modelLinkStyle = { font: { bold: true }, numFmt: '0%' };
+    modelLinks.getCell('A1').style = modelLinkStyle;
+    modelLinks.getCell('B2').style = modelLinkStyle;
+    modelLinks.getCell('C1').style = structuredClone(modelLinkStyle);
+    modelLinks.model = structuredClone(modelLinks.model);
+    modelLinks.getCell('A1').numFmt = '0.000';
+    if (
+      modelLinks.getCell('B2').numFmt !== '0.000' ||
+      modelLinks.getCell('C1').numFmt !== '0%' ||
+      modelLinkStyle.numFmt !== '0%'
+    )
+      throw new Error('Worksheet model style sharing');
     const insertRead = new ExcelTS.Workbook().addWorksheet('InsertRead');
     insertRead.columns = [{ key: 'label' }];
     insertRead.addRows([['top'], ['bottom']]);

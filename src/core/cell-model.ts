@@ -21,6 +21,12 @@ import {
 /** A built-in format with no fixed spelling is carried only on detached models. */
 export type ModelStyle = CellStyle & { numFmtId?: number };
 
+// Each capture or restore gets its own map. Immutable defaults may share
+// storage without sharing any public mutations. On restore use the first
+// cell to create an editor only when a second cell needs the same style.
+export type CapturedStyles = WeakMap<object, Editable<ModelStyle>>;
+export type RestoredStyles = WeakMap<ModelStyle, Cell>;
+
 export interface CellModel {
   address: string;
   style: Editable<ModelStyle>;
@@ -86,12 +92,18 @@ function commentModel(note: NoteInput, author: string): NonNullable<CellModel['c
   };
 }
 
-export function cellModel(cell: Cell): CellModel {
-  const { address, type, styleSnapshot: style, noteSnapshot: note } = cell;
+export function cellModel(cell: Cell, styles?: CapturedStyles): CellModel {
+  const { address, type, noteSnapshot: note } = cell;
+  const key = styles && cell.styleIdentity;
+  let style = key && styles?.get(key);
+  if (!style) {
+    style = styleModel(cell.styleSnapshot);
+    if (key) styles?.set(key, style);
+  }
   const base = {
     address,
     type,
-    style: styleModel(style),
+    style,
     ...(note !== undefined && { comment: commentModel(note, cell.noteAuthor) }),
   };
   if (type === ValueType.Merge)
@@ -181,12 +193,14 @@ function decodeNote(comment: NonNullable<CellModel['comment']>): CellNote {
   return structuredClone(note) as Comment;
 }
 
-export function decodeCell(model: CellModel) {
+export function decodeCell(model: CellModel, styles?: RestoredStyles) {
   parseAddress(model.address);
   const value = decodeValue(model);
-  const style = decodeStyleModel(model.style ?? defaultStyle);
+  const source = model.style;
+  const previous = source && styles?.get(source);
+  const style = previous ? previous.styleEditor : decodeStyleModel(source ?? defaultStyle);
   const note = model.comment === undefined ? undefined : decodeNote(model.comment);
   const author = model.comment?.author ?? 'Author';
   checkText(author);
-  return { value, style, note, author };
+  return { value, style, note, author, source };
 }

@@ -1034,3 +1034,179 @@ test('model assignments reject unsupported format IDs before updating cells, row
   assert.equal(sheet.getCell('A1'), original);
   assert.equal(exportedNumberFormats(await book.xlsx.writeBuffer()).cells.get('A1'), 5);
 });
+
+function sharedModelSource() {
+  const book = new Workbook();
+  const first = book.addWorksheet('First');
+  const second = book.addWorksheet('Second');
+  const shared = { font: { bold: true }, numFmt: '0%' };
+  for (const cell of [
+    first.getCell('A1'),
+    first.getCell('B1'),
+    first.getCell('A2'),
+    second.getCell('A1'),
+  ]) {
+    cell.value = 1;
+    cell.style = shared;
+  }
+  first.getCell('C1').value = 1;
+  first.getCell('C1').style = structuredClone(shared);
+  return book;
+}
+
+test('model captures preserve shared whole styles inside each snapshot without leaking live edits', () => {
+  const book = sharedModelSource();
+  const sheet = book.getWorksheet('First');
+  const a = sheet.getCell('A1');
+  for (const rows of [
+    sheet.getRow(1).model.cells,
+    sheet.model.rows[0].cells,
+    book.model.worksheets[0].rows[0].cells,
+  ]) {
+    assert.equal(rows[0].style, rows[1].style);
+    assert.notEqual(rows[0].style, rows[2].style);
+    assert.notEqual(rows[0].style, a.style);
+    rows[0].style.font.bold = false;
+    assert.equal(rows[1].style.font.bold, false);
+    assert.equal(rows[2].style.font.bold, true);
+    assert.equal(a.font.bold, true);
+  }
+  const model = book.model;
+  const copy = structuredClone(model);
+  const shared = copy.worksheets[0].rows[0].cells[0].style;
+  assert.equal(copy.worksheets[0].rows[1].cells[0].style, shared);
+  assert.equal(copy.worksheets[1].rows[0].cells[0].style, shared);
+  assert.notEqual(
+    book.model.worksheets[0].rows[0].cells[0].style,
+    model.worksheets[0].rows[0].cells[0].style,
+  );
+});
+
+test('restoring a shared model style links only cells using that object within one transfer', () => {
+  for (const scope of ['row', 'worksheet', 'workbook']) {
+    const source = sharedModelSource();
+    const sheet = source.getWorksheet('First');
+    const target = new Workbook();
+    let tab = target.addWorksheet('First');
+    const model = structuredClone(
+      scope === 'row' ? sheet.getRow(1).model : scope === 'worksheet' ? sheet.model : source.model,
+    );
+    const first = scope === 'workbook' ? model.worksheets[0] : model;
+    const cells = scope === 'row' ? model.cells : first.rows[0].cells;
+    cells[1].style = cells[0].style;
+    if (scope === 'row') tab.getRow(1).model = model;
+    if (scope === 'worksheet') tab.model = model;
+    if (scope === 'workbook') {
+      target.model = model;
+      tab = target.getWorksheet('First');
+    }
+    const a = tab.getCell('A1'),
+      b = tab.getCell('B1'),
+      c = tab.getCell('C1');
+    assert.equal(a.style, b.style);
+    assert.notEqual(a.style, c.style);
+    assert.notEqual(a.style, cells[0].style);
+    cells[0].style.font.bold = false;
+    assert.equal(a.font.bold, true);
+    a.numFmt = '0.000';
+    assert.equal(b.numFmt, '0.000');
+    assert.equal(c.numFmt, '0%');
+    assert.equal(cells[0].style.numFmt, '0%');
+    assert.equal(sheet.getCell('A1').numFmt, '0%');
+    if (scope !== 'row') assert.equal(tab.getCell('A2').style, a.style);
+    if (scope === 'workbook')
+      assert.equal(target.getWorksheet('Second').getCell('A1').style, a.style);
+    a.style = { numFmt: '@' };
+    assert.equal(b.numFmt, '0.000');
+  }
+});
+
+test('a style taken from a live view remains shared, while unrelated default cells stay independent', () => {
+  const sheet = new Workbook().addWorksheet('Styles');
+  sheet.addRow([1, 2, 3, 4]);
+  sheet.getCell('A1').font = { bold: true };
+  sheet.getCell('B1').style = sheet.getCell('A1').style;
+  sheet.model = sheet.model;
+  sheet.getCell('A1').font.italic = true;
+  assert.equal(sheet.getCell('B1').font.italic, true);
+  sheet.getCell('C1').numFmt = '0%';
+  assert.equal(sheet.getCell('D1').numFmt, undefined);
+  assert.notEqual(sheet.getCell('C1').style, sheet.getCell('D1').style);
+});
+
+test('an imported shared style preserves its retained format and detaches on replacement', async () => {
+  const book = await accountingWorkbook();
+  const sheet = book.getWorksheet();
+  const a = sheet.getCell('A1');
+  const b = sheet.getCell('B9');
+  assert.equal(a.style, b.style);
+  const next = new Workbook();
+  next.model = structuredClone(book.model);
+  const first = next.getWorksheet().getCell('A1'),
+    blank = next.getWorksheet().getCell('B9');
+  assert.equal(first.style, blank.style);
+  first.font = { bold: true };
+  assert.equal(blank.font.bold, true);
+  assert.equal(a.font, undefined);
+  assert.equal(exportedNumberFormats(await next.xlsx.writeBuffer()).cells.get('B9'), 5);
+  blank.style = { numFmt: '0%' };
+  assert.equal(first.model.style.numFmtId, 5);
+  assert.equal(blank.model.style.numFmtId, undefined);
+});
+
+test('a failed row restore leaves existing shared cells and subsequent restores independent', () => {
+  const sheet = sharedModelSource().getWorksheet();
+  const row = sheet.getRow(1),
+    prior = row.getCell(1);
+  const model = row.model;
+  model.cells[1].style = model.cells[0].style;
+  model.cells[2].style.font.size = -1;
+  assert.throws(() => {
+    row.model = model;
+  }, RangeError);
+  assert.equal(row.getCell(1), prior);
+  assert.equal(row.getCell(2).style, prior.style);
+  model.cells[2].style.font.size = 12;
+  row.model = model;
+  const next = sheet.getRow(2);
+  next.model = model;
+  assert.equal(row.getCell(1).style, row.getCell(2).style);
+  assert.notEqual(next.getCell(1).style, row.getCell(1).style);
+  assert.notEqual(prior.style, row.getCell(1).style);
+});
+
+test('allocated merge followers and other cells retain the same editable style after model transfer', () => {
+  for (const direct of [false, true]) {
+    const book = new Workbook();
+    const sheet = book.addWorksheet('Linked');
+    const master = sheet.getCell('A1');
+    master.value = 1;
+    master.font = { bold: true };
+    const follower = sheet.getCell('B1');
+    if (direct) follower.merge(master);
+    else sheet.mergeCells('A1:B1');
+    sheet.getCell('C1').style = master.style;
+    const target = new Workbook();
+    target.model = structuredClone(book.model);
+    const copy = target.getWorksheet();
+    const linked = copy.getCell('B1');
+    assert.equal(linked.master, copy.getCell('A1'));
+    linked.numFmt = '0.00';
+    assert.equal(copy.getCell('A1').numFmt, '0.00');
+    assert.equal(copy.getCell('C1').numFmt, '0.00');
+    assert.equal(master.numFmt, undefined);
+  }
+});
+
+test('explicitly shared empty styles stay connected without coupling untouched cells', () => {
+  const sheet = new Workbook().addWorksheet('Empty');
+  sheet.addRow([1, 2, 3, 4]);
+  const empty = {};
+  sheet.getCell('A1').style = empty;
+  sheet.getCell('B1').style = empty;
+  sheet.model = sheet.model;
+  sheet.getCell('A1').numFmt = '0%';
+  sheet.getCell('C1').numFmt = '0.000';
+  assert.equal(sheet.getCell('B1').numFmt, '0%');
+  assert.equal(sheet.getCell('D1').numFmt, undefined);
+});
