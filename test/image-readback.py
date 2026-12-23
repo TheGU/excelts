@@ -72,6 +72,7 @@ with TemporaryDirectory() as directory:
     streamed = Path(directory, "streamed.xlsx")
     assembled = Path(directory, "parts.xlsx")
     linked = Path(directory, "linked.xlsx")
+    shared_media = Path(directory, "shared-media.xlsx")
     book = Workbook()
     book.active.add_image(Image(BytesIO(png)), "C2")
     book.save(original)
@@ -163,9 +164,31 @@ with TemporaryDirectory() as directory:
         left.hyperlinks.hyperlink='https://example.test/edited';
         left.tl.col=2;
         await copy.xlsx.writeFile(process.argv[9]);
+        const registrations = new Workbook();
+        const bytes = Uint8Array.from(Buffer.from(process.argv[5], 'base64'));
+        const ids = [bytes, bytes, bytes.slice()].map(buffer=>registrations.addImage({extension:'gif',buffer}));
+        registrations.addWorksheet('One').addImage(ids[0],'A1:B2');
+        const two = registrations.addWorksheet('Two');
+        two.addImage(ids[1],'A1:B2');
+        two.addImage(ids[2],'D1:E2');
+        const restored = new Workbook();
+        restored.model=structuredClone(registrations.model);
+        restored.getImage(ids[0]).buffer[13]=77;
+        await restored.xlsx.writeFile(process.argv[10]);
         """, str(original), str(edited), str(streamed), str(assembled), gif_source,
-        str(background), str(examples), str(streaming_examples), str(linked)
+        str(background), str(examples), str(streaming_examples), str(linked), str(shared_media)
     ], check=True)
+    book = load_workbook(shared_media)
+    for name, expected in (("One", [77]), ("Two", [77, 0])):
+        pictures = sorted(book[name]._images, key=lambda picture: picture.anchor._from.col)
+        assert len(pictures) == len(expected)
+        for picture, red in zip(pictures, expected):
+            data = picture._data()
+            assert data == gif[:13] + bytes([red]) + gif[14:]
+            with PillowImage.open(BytesIO(data)) as image:
+                assert image.format == "GIF" and image.getpalette()[0] == red
+                image.load()
+    book.close()
     book = load_workbook(linked)
     with ZipFile(linked) as archive:
         for number, name in enumerate(("One", "Two"), start=1):

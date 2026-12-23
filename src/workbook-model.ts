@@ -15,7 +15,7 @@ import {
   worksheetModel,
   type WorksheetModel,
 } from './core/worksheet-model.js';
-import { captureImage, type WorkbookImage } from './core/image.js';
+import { imageCapture, type WorkbookImage } from './core/image.js';
 import { checkText } from './core/value.js';
 import {
   captureWorkbookView,
@@ -104,7 +104,7 @@ export function restoreWorkbook(book: Workbook, input: WorkbookModel) {
   if (typeof date1904 !== 'boolean' || typeof fullCalcOnLoad !== 'boolean')
     throw new TypeError('Invalid workbook properties');
   const views = (model.views ?? []).map(captureWorkbookView);
-  const images = Array.from(model.media ?? [], (image, id) => captureImage(image, id));
+  const images = Array.from(model.media ?? [], imageCapture('model'));
   const checkImage = (id: number) => {
     if (!Number.isInteger(id) || !images[id]) throw new RangeError('Unknown workbook image');
   };

@@ -76,12 +76,19 @@ dimensions.ext.width = 120;
 dimensions.ext.height = 60;
 
 const pictureBook = new Excel.Workbook();
-const sharedImage = pictureBook.addImage({ extension: 'png', base64: myBase64Image });
+const sharedBytes: Excel.Buffer = fs.readFileSync('path/to/image.png');
 for (const name of ['One', 'Two']) {
+  const sharedImage = pictureBook.addImage({ extension: 'png', buffer: sharedBytes });
   pictureBook.addWorksheet(name).addImage(sharedImage, { ...dimensions, hyperlinks: editableLink });
 }
 const pictureCopy = new Excel.Workbook();
 pictureCopy.model = structuredClone(pictureBook.model);
+const copiedBytes = pictureCopy.getImage(0)?.buffer;
+if (copiedBytes) {
+  const data = copiedBytes instanceof ArrayBuffer ? new Uint8Array(copiedBytes) : copiedBytes;
+  const firstByte: number | undefined = data[0];
+  void firstByte;
+}
 const copiedRange = pictureCopy.getWorksheet('One')?.getImages()[0]?.range;
 if (copiedRange && 'ext' in copiedRange) {
   const extent = copiedRange.ext;

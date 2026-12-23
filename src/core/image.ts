@@ -17,36 +17,38 @@ export interface WorkbookImage extends Image {
   index?: number;
 }
 
-// Only addImage can register a filesystem source. An image loaded from an
-// archive or supplied in a model cannot opt into file access by editing fields.
-export function captureImage(
-  image: WorkbookImage,
-  id: number,
-  mode: 'model' | 'export' = 'model',
-  allowFile = false,
-): WorkbookImage {
-  const { type, name, index } = image;
-  if (type !== 'image') throw new TypeError('Expected an image registration');
-  const source = imageSource(image, mode);
-  if (source.filename !== undefined && !allowFile)
-    throw new TypeError('Workbook models require embedded image data');
-  const result: WorkbookImage = { ...source, type };
-  if (name !== undefined) {
-    if (
-      typeof name !== 'string' ||
-      !name ||
-      /[\\/\p{Cc}]/u.test(name) ||
-      name === '.' ||
-      name === '..'
-    )
-      throw new TypeError('Invalid image name');
-    result.name = name;
-  }
-  if (index !== undefined) {
-    if (index !== id) throw new RangeError('Invalid image index');
-    result.index = id;
-  }
-  return result;
+type ImageBytes = NonNullable<Image['buffer']>;
+type ByteCopies = WeakMap<ImageBytes, ImageBytes>;
+
+// A model transfer keeps repeated byte objects linked inside its own copy.
+// Each registration still has its own identity, metadata and file permission.
+export function imageCapture(mode: 'model' | 'export', fileImages?: WeakSet<WorkbookImage>) {
+  const copies: ByteCopies | undefined = mode === 'model' ? new WeakMap() : undefined;
+  return (image: WorkbookImage, id: number): WorkbookImage => {
+    const { type, name, index } = image;
+    if (type !== 'image') throw new TypeError('Expected an image registration');
+    const source = imageSource(image, mode, copies);
+    // Only addImage can register a filesystem source.
+    if (source.filename !== undefined && !fileImages?.has(image))
+      throw new TypeError('Workbook models require embedded image data');
+    const result: WorkbookImage = { ...source, type };
+    if (name !== undefined) {
+      if (
+        typeof name !== 'string' ||
+        !name ||
+        /[\\/\p{Cc}]/u.test(name) ||
+        name === '.' ||
+        name === '..'
+      )
+        throw new TypeError('Invalid image name');
+      result.name = name;
+    }
+    if (index !== undefined) {
+      if (index !== id) throw new RangeError('Invalid image index');
+      result.index = id;
+    }
+    return result;
+  };
 }
 
 export interface ImagePart {
@@ -125,6 +127,7 @@ export function imageMedia(
 export function imageSource(
   { extension, filename, base64, buffer }: Image,
   mode: 'register' | 'model' | 'export',
+  copies?: ByteCopies,
 ): Image {
   if (!['jpeg', 'png', 'gif'].includes(extension)) throw new RangeError('Unsupported image format');
   if ([buffer, filename, base64].filter((v) => v !== undefined).length !== 1)
@@ -143,7 +146,12 @@ export function imageSource(
   if (!(buffer instanceof ArrayBuffer || buffer instanceof Uint8Array) || !buffer.byteLength)
     throw new TypeError('Expected image bytes');
   if (mode === 'register') return { extension, buffer };
-  const copy = buffer instanceof ArrayBuffer ? buffer.slice(0) : new Uint8Array(buffer);
+  let copy = copies?.get(buffer);
+  if (!copy) {
+    // A view may cover only part of a pooled Node buffer. Copy its visible bytes.
+    copy = buffer instanceof ArrayBuffer ? buffer.slice(0) : new Uint8Array(buffer);
+    copies?.set(buffer, copy);
+  }
   return { extension, buffer: copy };
 }
 

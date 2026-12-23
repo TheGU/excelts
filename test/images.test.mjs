@@ -285,6 +285,90 @@ test('media lookup retains a live registration and exposes document export names
   assert.equal(source.name, undefined);
 });
 
+test('model transfers retain shared media bytes but keep registration records and separate bytes independent', async () => {
+  const gif = Uint8Array.from(
+    Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', 'base64'),
+  );
+  const bytes = (value) => (value instanceof ArrayBuffer ? new Uint8Array(value) : value);
+  for (const source of [gif, Buffer.from(gif), gif.slice().buffer]) {
+    const book = new Workbook();
+    const first = book.addWorksheet('One'),
+      second = book.addWorksheet('Two');
+    const other = source instanceof ArrayBuffer ? source.slice(0) : new Uint8Array(source);
+    const [left, right, independent] = [source, source, other].map((buffer) =>
+      book.addImage({ extension: 'gif', buffer }),
+    );
+    first.addImage(left, 'A1:B2');
+    second.addImage(right, 'A1:B2');
+    second.addImage(independent, 'D1:E2');
+    const model = book.model;
+    const [a, b, c] = model.media;
+    assert.notEqual(a, b);
+    assert.equal(a.buffer, b.buffer);
+    assert.notEqual(a.buffer, source);
+    assert.notEqual(a.buffer, c.buffer);
+    assert.notEqual(a.buffer, book.model.media[0].buffer);
+    assert.equal(a.buffer instanceof ArrayBuffer, source instanceof ArrayBuffer);
+    const target = new Workbook();
+    target.model = model;
+    const shared = target.getImage(left).buffer;
+    assert.equal(shared, target.getImage(right).buffer);
+    assert.notEqual(shared, a.buffer);
+    bytes(shared)[13] = 77;
+    assert.deepEqual(
+      target.media.map((entry) => bytes(entry.buffer)[13]),
+      [77, 77, 0],
+    );
+    assert.equal(bytes(a.buffer)[13], 0);
+    assert.equal(bytes(source)[13], 0);
+    const loaded = await new Workbook().xlsx.load(await target.xlsx.writeBuffer());
+    assert.deepEqual(
+      loaded.worksheets.flatMap((sheet) =>
+        sheet.getImages().map((p) => loaded.getImage(p.imageId).buffer[13]),
+      ),
+      [77, 77, 0],
+    );
+    target.getImage(left).buffer = gif.slice();
+    const after = target.model;
+    assert.notEqual(after.media[0].buffer, after.media[1].buffer);
+    assert.deepEqual(
+      after.media.map((entry) => bytes(entry.buffer)[13]),
+      [0, 77, 0],
+    );
+  }
+});
+
+test('media snapshots retain only the visible byte range and validate each registration before publishing', () => {
+  const storage = new Uint8Array(png().length + 16).fill(9);
+  const view = storage.subarray(8, -8);
+  view.set(png());
+  const book = new Workbook();
+  book.addWorksheet();
+  for (const buffer of [view, view, storage.subarray(8, -8)])
+    book.addImage({ extension: 'png', buffer });
+  const model = book.model;
+  assert.equal(model.media[0].buffer, model.media[1].buffer);
+  assert.notEqual(model.media[0].buffer, model.media[2].buffer);
+  for (const { buffer } of model.media) {
+    assert.equal(buffer.byteOffset, 0);
+    assert.equal(buffer.buffer.byteLength, png().length);
+    assert.deepEqual(buffer, png());
+  }
+  const held = book.getWorksheet();
+  model.media[1].index = 9;
+  assert.throws(() => {
+    book.model = model;
+  }, /index/);
+  assert.equal(book.getWorksheet(), held);
+  assert.equal(book.getImage(1).buffer, view);
+  delete model.media[1].index;
+  model.media[1].filename = 'unregistered.png';
+  assert.throws(() => {
+    book.model = model;
+  }, /source/);
+  assert.equal(book.getWorksheet(), held);
+});
+
 test('loaded media keeps the original part stem and ID through a detached model transfer', async () => {
   const book = new Workbook();
   const sheet = book.addWorksheet();

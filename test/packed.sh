@@ -817,12 +817,19 @@ linksOne.headerFooter=linksTwo.headerFooter={oddHeader:'&CShared'};
 const tableLook={showRowStripes:true},tablePatch={font:{bold:true}};
 for(const tab of [linksOne,linksTwo])tab.addTable({name:'Items'+tab.name,ref:'A8',style:tableLook,
   columns:[{name:'Item',style:tablePatch}],rows:[['Pen']]});
-const linkedPicture=linkSource.addImage({extension:'gif',base64:'R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='});
+const sharedGif=Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==','base64');
 const commonSize={width:20,height:30}, commonLink={hyperlink:'https://example.test/',tooltip:'Start'};
-for(const tab of [linksOne,linksTwo]) tab.addImage(linkedPicture,{tl:{col:0,row:1},ext:commonSize,hyperlinks:commonLink});
+for(const tab of [linksOne,linksTwo]) {
+  const linkedPicture=linkSource.addImage({extension:'gif',buffer:sharedGif});
+  tab.addImage(linkedPicture,{tl:{col:0,row:1},ext:commonSize,hyperlinks:commonLink});
+}
 linkTarget.model=structuredClone(linkSource.model);
 const [settingsOne,settingsTwo]=linkTarget.worksheets;
 const [leftPicture,rightPicture]=linkTarget.worksheets.map(tab=>tab.getImages()[0].range);
+linkTarget.getImage(0).buffer[13]=77;
+assert.equal(linkTarget.getImage(1).buffer[13],77);
+assert.equal(sharedGif[13],0);
+assert.equal(linkTarget.getImage(0).buffer.buffer.byteLength,sharedGif.length);
 leftPicture.ext.width=77;
 rightPicture.hyperlinks.tooltip='Edited';
 assert.equal(rightPicture.ext.width,77);

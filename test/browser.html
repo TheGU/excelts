@@ -61,16 +61,21 @@
         columns: [{ name: 'Item', style: tablePatch }],
         rows: [['Pen']],
       });
-    const sharedId = viewBook.addImage({
-      extension: 'gif',
-      base64: 'R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==',
-    });
+    const sharedGif = Uint8Array.from(
+      atob('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='),
+      (c) => c.charCodeAt(0),
+    );
     const sharedSize = { width: 20, height: 30 },
       sharedLink = { hyperlink: 'https://example.test/', tooltip: 'Start' };
-    for (const tab of [viewOne, viewTwo])
+    for (const tab of [viewOne, viewTwo]) {
+      const sharedId = viewBook.addImage({ extension: 'gif', buffer: sharedGif });
       tab.addImage(sharedId, { tl: { col: 0, row: 1 }, ext: sharedSize, hyperlinks: sharedLink });
+    }
     viewBook.model = structuredClone(viewBook.model);
     const [copyOne, copyTwo] = viewBook.worksheets;
+    viewBook.getImage(0).buffer[13] = 77;
+    if (viewBook.getImage(1).buffer[13] !== 77 || sharedGif[13] !== 0)
+      throw new Error('Linked image bytes');
     const firstPicture = copyOne.getImages()[0].range,
       nextPicture = copyTwo.getImages()[0].range;
     firstPicture.ext.width = 77;

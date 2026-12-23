@@ -5,7 +5,7 @@ import {
   type ModelDetails,
 } from './workbook-model.js';
 import {
-  captureImage,
+  imageCapture,
   imageSource,
   imageMedia,
   imageStem,
@@ -143,11 +143,12 @@ export class Workbook {
   // Capture all selected sources before asynchronous file reads begin.
   #captureImages(mode: 'model' | 'export', start = 0): WorkbookImage[] {
     const images: WorkbookImage[] = [];
+    const capture = imageCapture(mode, this.#fileImages);
     const count = this.#images.length;
     for (let id = start; id < count; id++) {
       const entry = this.getImage(id);
       if (!entry) throw new RangeError('Missing workbook image');
-      images.push(captureImage(entry, id, mode, this.#fileImages.has(entry)));
+      images.push(capture(entry, id));
     }
     return images;
   }
