@@ -1,6 +1,11 @@
 import { Range } from '../core/range.js';
 import type { Cell } from '../core/cell.js';
-import type { CellFormulaValue, CellSharedFormulaValue } from '../core/value.js';
+import {
+  isFormulaFollower,
+  isFormulaMaster,
+  type CellFormulaValue,
+  type CellSharedFormulaValue,
+} from '../core/value.js';
 import { escapeText } from './xml.js';
 
 export interface FormulaGroup {
@@ -13,7 +18,7 @@ export interface FormulaGroup {
 export function recordFormulaGroup(cell: Cell, groups: Map<string, FormulaGroup>): void {
   const value = cell.value;
   if (!value || typeof value !== 'object') return;
-  if ('sharedFormula' in value) {
+  if (isFormulaFollower(value)) {
     const { origin } = cell.worksheet.checkedFormulaMaster(cell, value.sharedFormula);
     const group = groups.get(origin.address);
     if (!group) {
@@ -27,7 +32,7 @@ export function recordFormulaGroup(cell: Cell, groups: Map<string, FormulaGroup>
       const { top, left, bottom, right } = group.range;
       group.range = new Range(top, left, Math.max(bottom, cell.row), Math.max(right, cell.col));
     }
-  } else if ('formula' in value && value.shareType) {
+  } else if (isFormulaMaster(value) && value.shareType) {
     const range = Range.parse(value.ref!);
     if (range.tl !== cell.address)
       throw new Error('Shared or array formula must start at the top left');
@@ -41,8 +46,9 @@ export function formulaXml(
   value: CellFormulaValue | CellSharedFormulaValue,
   groups: ReadonlyMap<string, FormulaGroup>,
 ): string {
-  if ('sharedFormula' in value)
+  if (isFormulaFollower(value))
     return `<f t="shared" si="${groups.get(value.sharedFormula)!.index}"/>`;
+  if (!isFormulaMaster(value)) throw new TypeError('Missing formula expression');
   const text = escapeText(value.formula);
   const group = groups.get(address);
   if (group) return `<f t="shared" ref="${group.range.range}" si="${group.index}">${text}</f>`;

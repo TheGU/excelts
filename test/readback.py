@@ -807,6 +807,12 @@ with TemporaryDirectory() as directory:
             labelsSheet.getCell('E1').font=modelRun.font;
             labelsSheet.addRow([{richText:[]},{richText:[{text:''}]}]);
             const modelError={error:'#N/A'};
+            const explicit=modelBook.addWorksheet('ExplicitExpressions');
+            explicit.getCell('B1').value={formula:'A1+1',shareType:'shared',ref:'B1:B3',result:3};
+            explicit.getCell('B2').value={sharedFormula:'B1',formula:'Z1+9',result:4};
+            explicit.getCell('B3').value={sharedFormula:'B1',result:5};
+            explicit.getCell('C2').value={sharedFormula:'C1',formula:'Z2+9',result:11};
+            explicit.getCell('C3').value={sharedFormula:'C2',result:12};
             const nulls=modelBook.addWorksheet('NullResults');
             nulls.getCell('A1').value={formula:'X1',result:null};
             nulls.fillFormula('B1:B4','X1',[null,null,0,false]);
@@ -1723,6 +1729,9 @@ with TemporaryDirectory() as directory:
     assert (limits.formula1, limits.formula2) == ("0.25", "0.75")
     assert (times["B4"].operator, times["B4"].formula1) == ("greaterThan", "TIME(10,0,0)")
     assert (times["B5"].operator, times["B5"].formula1) == ("lessThan", "$A$1")
+    explicit = model_book["ExplicitExpressions"]
+    assert [cell.value for cell in explicit["B"]] == ["=A1+1", "=Z1+9", "=A3+1"]
+    assert [cell.value for cell in explicit["C"]] == [None, "=Z2+9", "=Z3+9"]
     nulls = model_book["NullResults"]
     assert nulls["A1"].value == "=X1"
     assert [cell.value for cell in nulls["B"]] == ["=X1", "=X2", "=X3", "=X4"]
@@ -1739,6 +1748,9 @@ with TemporaryDirectory() as directory:
         direct, cached = cached_book["ExtraErrors"][index]
         assert direct.data_type == cached.data_type == "e"
         assert direct.value == cached.value == code
+    explicit = cached_book["ExplicitExpressions"]
+    assert [cell.value for cell in explicit["B"]] == [3, 4, 5]
+    assert [cell.value for cell in explicit["C"]] == [None, 11, 12]
     uncached = cached_book["NullResults"]
     assert uncached["A1"].value is None and uncached["B1"].value is None
     assert uncached["B2"].value is None and uncached["B3"].value == 0

@@ -25,6 +25,14 @@ const sharedMaster: {
 sharedWorksheet.getCell('A2').value = sharedMaster;
 const sharedFollower: Excel.CellSharedFormulaValue = { sharedFormula: 'A2', result: 10 };
 sharedWorksheet.getCell('B2').value = sharedFollower;
+const explicitExpression: Excel.CellSharedFormulaValue = {
+  sharedFormula: 'A2',
+  formula: 'Z1+9',
+  result: 4,
+};
+sharedWorksheet.getCell('B3').value = explicitExpression;
+const ownExpression: string | undefined = explicitExpression.formula;
+void ownExpression;
 const translatedFormula: string | undefined = sharedWorksheet.getCell('B2').formula;
 
 // A defined name can contain characters outside the BMP or a combining mark.

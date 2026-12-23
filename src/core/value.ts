@@ -178,7 +178,8 @@ export interface CellFormulaValue {
 
 export interface CellSharedFormulaValue {
   sharedFormula: string;
-  readonly formula?: never;
+  /** An explicit expression takes precedence over the shared link. */
+  readonly formula?: string;
   result?: FormulaResult;
   date1904?: boolean;
 }
@@ -199,13 +200,23 @@ export type StoredCellValue =
   | CellHyperlinkValue
   | { readonly sharedString: number };
 
+// Classify stored formulas by their expression. A shared address alone requires translation.
+export function isFormulaFollower(
+  value: object,
+): value is CellSharedFormulaValue & { formula?: never } {
+  return 'sharedFormula' in value && !('formula' in value);
+}
+export function isFormulaMaster(value: object): value is CellFormulaValue {
+  return 'formula' in value && typeof value.formula === 'string';
+}
+
 // The caller has verified that the entire group moves or is copied.
 // Only coordinates change. Preserve expression text and cached results.
 export function offsetFormulaGroup(value: CellValue, rows: number, columns: number): CellValue {
   if (value && typeof value === 'object') {
-    if ('sharedFormula' in value)
+    if (isFormulaFollower(value))
       return { ...value, sharedFormula: Range.parse(value.sharedFormula).offset(rows, columns).tl };
-    if ('formula' in value && value.ref)
+    if (isFormulaMaster(value) && value.ref)
       return { ...value, ref: Range.parse(value.ref).offset(rows, columns).range };
   }
   return value;
@@ -263,14 +274,20 @@ export function snapshotValue(value: CellValue, context?: ModelValues): StoredCe
   return storeValue(value, false, context);
 }
 
+function checkFormula(formula: string): void {
+  checkText(formula);
+  if (!formula.trim() || formula.trimStart().startsWith('=') || formula.length > 8192)
+    throw new RangeError('Provide a formula without a leading equals sign, up to 8192 characters');
+}
+
 function storeValue(value: CellValue, assigned: boolean, context?: ModelValues): StoredCellValue {
   if (value === null || value === undefined) return null;
   if (typeof value !== 'object' || value instanceof Date) return scalar(value, assigned, context);
-  if (
-    ['sharedString', 'richText', 'error', 'formula', 'sharedFormula', 'hyperlink'].filter((key) =>
-      Object.hasOwn(value, key),
-    ).length !== 1
-  )
+  const hasFormula = Object.hasOwn(value, 'formula') || Object.hasOwn(value, 'sharedFormula');
+  const otherKinds = ['sharedString', 'richText', 'error', 'hyperlink'].filter((key) =>
+    Object.hasOwn(value, key),
+  );
+  if (otherKinds.length + Number(hasFormula) !== 1)
     throw new TypeError('Expected a single cell value');
   if ('sharedString' in value) {
     if (!Number.isSafeInteger(value.sharedString) || value.sharedString < 0)
@@ -295,14 +312,18 @@ function storeValue(value: CellValue, assigned: boolean, context?: ModelValues):
       if (!Object.hasOwn(value, 'sharedFormula')) throw new TypeError('Invalid shared formula');
       const range = Range.parse(value.sharedFormula);
       if (range.count !== 1) throw new RangeError('Expected a shared formula master address');
-      return Object.freeze({ sharedFormula: range.tl, ...metadata });
+      if ('shareType' in value || 'ref' in value)
+        throw new TypeError('Unexpected group metadata on a shared formula link');
+      const formula = Object.hasOwn(value, 'formula') ? value.formula : undefined;
+      if (formula !== undefined) checkFormula(formula);
+      return Object.freeze({
+        sharedFormula: range.tl,
+        ...(formula !== undefined && { formula }),
+        ...metadata,
+      });
     }
     const { formula, shareType, ref } = value;
-    checkText(formula);
-    if (!formula.trim() || formula.trimStart().startsWith('=') || formula.length > 8192)
-      throw new RangeError(
-        'Provide a formula without a leading equals sign, up to 8192 characters',
-      );
+    checkFormula(formula);
     if (shareType === undefined && ref === undefined)
       return Object.freeze({ formula, ...metadata });
     if ((shareType !== 'shared' && shareType !== 'array') || !ref)

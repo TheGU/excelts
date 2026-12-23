@@ -3,6 +3,82 @@ import assert from 'node:assert/strict';
 import { Workbook, FormulaType, ValueType } from 'excelts';
 import { strFromU8, unzipSync, zipSync, strToU8 } from 'fflate';
 
+test('explicit expressions on shared records take priority over the link', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  const expression = { sharedFormula: 'B1', formula: 'Z2+9', result: 11 };
+  const cell = sheet.getCell('B2');
+  cell.value = expression;
+  assert.deepEqual(cell.value, expression);
+  assert.equal(cell.formula, 'Z2+9');
+  assert.equal(cell.formulaType, FormulaType.Master);
+  assert.equal(cell.model.sharedFormula, 'B1');
+  assert.equal(cell.model.formula, 'Z2+9');
+  const clone = new Workbook();
+  clone.model = book.model;
+  const restored = clone.getWorksheet().getCell('B2');
+  assert.deepEqual(restored.value, expression);
+  const again = await new Workbook().xlsx.load(await clone.xlsx.writeBuffer());
+  assert.deepEqual(again.getWorksheet().getCell('B2').value, { formula: 'Z2+9', result: 11 });
+  // The link is metadata. Moving the expression alone needs no previous master.
+  sheet.spliceRows(2, 0, []);
+  assert.equal(sheet.getCell('B3').formula, 'Z2+9');
+  assert.equal(sheet.getCell('B3').value.sharedFormula, 'B1');
+});
+
+test('an explicit expression can start an inferred group of its own', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  sheet.getCell('B2').value = { sharedFormula: 'B1', formula: 'Z2+9', result: 11 };
+  sheet.getCell('B3').value = { sharedFormula: 'B2', result: 12 };
+  assert.equal(sheet.getCell('B3').formula, 'Z3+9');
+  const again = (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
+  assert.deepEqual(again.getCell('B2').value, {
+    formula: 'Z2+9',
+    shareType: 'shared',
+    ref: 'B2:B3',
+    result: 11,
+  });
+  assert.deepEqual(again.getCell('B3').value, { sharedFormula: 'B2', result: 12 });
+  assert.equal(again.getCell('B3').formula, 'Z3+9');
+});
+
+test('explicit shared expressions retain assignment and model guards', () => {
+  const sheet = new Workbook().addWorksheet();
+  const cell = sheet.getCell('B2');
+  cell.value = { sharedFormula: 'B1', formula: 'Z2+9', result: 11 };
+  const original = cell.model;
+  for (const patch of [
+    { formula: '' },
+    { formula: '=SUM(A1)' },
+    { formula: 'x'.repeat(8193) },
+    { formula: 42 },
+    { sharedFormula: 'A1:B2' },
+    { sharedFormula: 'A0' },
+    { result: NaN },
+    { shareType: 'array', ref: 'B2:B3' },
+  ]) {
+    assert.throws(() => {
+      cell.value = { ...cell.value, ...patch };
+    });
+    assert.throws(() => {
+      cell.model = { ...original, ...patch };
+    });
+    assert.deepEqual(cell.model, original);
+  }
+  for (const extra of [
+    { error: '#N/A' },
+    { hyperlink: '#Sheet!A1', text: 'Hi' },
+    { sharedString: 1 },
+    { richText: [] },
+  ]) {
+    assert.throws(() => {
+      cell.value = { ...cell.value, ...extra };
+    });
+    assert.deepEqual(cell.model, original);
+  }
+});
+
 test('explicit null is a model result until a value copy or XLSX reload', async () => {
   const book = new Workbook();
   const sheet = book.addWorksheet();

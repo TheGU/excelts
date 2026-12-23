@@ -29,6 +29,7 @@ import {
   offsetFormulaGroup,
   captureCellValue,
   liveCellValue,
+  isFormulaFollower,
   type LiveCellValue,
   captureModelValue,
   type ModelValues,
@@ -346,7 +347,7 @@ export class Cell {
   get formulaType(): FormulaType | undefined {
     if (this.type !== ValueType.Formula) return undefined;
     const value = this.#value;
-    return value && typeof value === 'object' && 'sharedFormula' in value
+    return value && typeof value === 'object' && isFormulaFollower(value)
       ? FormulaType.Shared
       : FormulaType.Master;
   }
@@ -381,7 +382,7 @@ export class Cell {
   get formula(): string | undefined {
     const value = this.master.#value;
     if (!value || typeof value !== 'object') return undefined;
-    if ('sharedFormula' in value) {
+    if (isFormulaFollower(value)) {
       const origin = this.worksheet.formulaSource(value.sharedFormula);
       if (!origin) return undefined;
       return translateFormula(

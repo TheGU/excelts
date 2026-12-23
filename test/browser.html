@@ -1022,6 +1022,12 @@
     editable.getCell('J4').value = { error: '#SPILL!' };
     editable.getCell('J5').value = { formula: 'NA()', result: { error: '#CALC!' } };
     editable.fillFormula('J6:J7', 'A6', [null, null]);
+    editable.getCell('J8').value = { sharedFormula: 'J6', formula: 'Z1+9', result: 4 };
+    if (
+      editable.getCell('J8').formula !== 'Z1+9' ||
+      editable.getCell('J8').value.sharedFormula !== 'J6'
+    )
+      throw new Error('Explicit expression');
     if (
       editable.getCell('J6').result !== null ||
       editable.getCell('J7').model.result !== null ||
@@ -1077,6 +1083,8 @@
       cellsCopy.getWorksheet().getCell('J6').result !== undefined ||
       cellsCopy.getWorksheet().getCell('J7').formula !== 'A7' ||
       cellsCopy.getWorksheet().getCell('J7').result !== undefined ||
+      cellsCopy.getWorksheet().getCell('J8').formula !== 'Z1+9' ||
+      cellsCopy.getWorksheet().getCell('J8').value.sharedFormula !== undefined ||
       cellsCopy.getWorksheet().getCell('J3').value !== false
     )
       throw new Error('Value examples');

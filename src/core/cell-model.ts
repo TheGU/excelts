@@ -431,15 +431,12 @@ function decodeValue(
       ...(result !== undefined && { result }),
       ...(date1904 !== undefined && { date1904 }),
     };
-    if (
-      sharedFormula !== undefined &&
-      formula === undefined &&
-      shareType === undefined &&
-      ref === undefined
-    )
-      return snapshotValue({ sharedFormula, ...extra }, context);
-    if (formula === undefined || sharedFormula !== undefined)
-      throw new TypeError('Invalid formula model');
+    if (sharedFormula !== undefined && shareType === undefined && ref === undefined)
+      return snapshotValue(
+        { sharedFormula, ...(formula !== undefined && { formula }), ...extra },
+        context,
+      );
+    if (formula === undefined) throw new TypeError('Invalid formula model');
     if (shareType === 'shared' && ref === undefined) {
       // ExcelJS attaches the last inferred bounds to a manual master during
       // export. Validate them, then let the current links define the next save.
@@ -449,8 +446,12 @@ function decodeValue(
       const range = new Range(bounds.top, bounds.left, bounds.bottom, bounds.right);
       if (range.top !== address.row || range.left !== address.col)
         throw new RangeError('Shared formula must start at the top left');
-      return snapshotValue({ formula, ...extra }, context);
+      return snapshotValue(
+        { formula, ...(sharedFormula !== undefined && { sharedFormula }), ...extra },
+        context,
+      );
     }
+    if (sharedFormula !== undefined) throw new TypeError('Invalid formula model');
     return snapshotValue(
       {
         formula,

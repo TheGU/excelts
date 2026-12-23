@@ -5,6 +5,7 @@ import { createOutput, createSpool } from '#file';
 import { Workbook, type AddWorksheetOptions } from '../workbook.js';
 import type { ByteSink } from '../platform/streams.js';
 import type { Image, ImagePart } from '../core/image.js';
+import { isFormulaFollower, isFormulaMaster } from '../core/value.js';
 import type { Row } from '../core/row.js';
 import type { Color } from '../core/style.js';
 import type { Worksheet } from '../core/worksheet.js';
@@ -160,11 +161,11 @@ class SheetRows implements StagedRows {
         if (!value || typeof value !== 'object') continue;
         if (fragment && 'sharedString' in value && value.sharedString >= fragment.stringCount)
           invalid();
-        if ('sharedFormula' in value) {
+        if (isFormulaFollower(value)) {
           const group = this.#groups.get(value.sharedFormula);
           if (!group?.range.containsEx(cell))
             throw new Error('Declare the shared formula range before committing its followers');
-        } else if ('formula' in value && value.shareType) {
+        } else if (isFormulaMaster(value) && value.shareType) {
           const range = Range.parse(value.ref!);
           if (range.tl !== cell.address) throw new Error('Invalid formula master');
           if (value.shareType === 'shared')

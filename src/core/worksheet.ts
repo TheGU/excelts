@@ -34,6 +34,8 @@ import type { Workbook } from '../workbook.js';
 import { normalizeViews, type WorksheetView } from './views.js';
 import {
   assignCellValue,
+  isFormulaFollower,
+  isFormulaMaster,
   offsetFormulaGroup,
   type CellValue,
   type FormulaResult,
@@ -806,8 +808,7 @@ export class Worksheet {
       origin.master !== origin ||
       !source ||
       typeof source !== 'object' ||
-      !('formula' in source) ||
-      'sharedFormula' in source ||
+      !isFormulaMaster(source) ||
       source.shareType === 'array' ||
       cell.row < origin.row ||
       cell.col < origin.col
@@ -825,8 +826,7 @@ export class Worksheet {
       !origin ||
       !value ||
       typeof value !== 'object' ||
-      !('formula' in value) ||
-      'sharedFormula' in value ||
+      !isFormulaMaster(value) ||
       value.shareType === 'array'
     )
       return undefined;
@@ -989,7 +989,7 @@ export class Worksheet {
         if (cell.type !== ValueType.Formula) continue;
         const value = cell.value;
         if (!value || typeof value !== 'object') continue;
-        if ('sharedFormula' in value) {
+        if (isFormulaFollower(value)) {
           const point = parseAddress(value.sharedFormula);
           // An ordinary master has no declared range. Its links must each
           // travel by the same delta, including across sparse gaps.
@@ -997,7 +997,7 @@ export class Worksheet {
           const { ref } = this.checkedFormulaMaster(cell, value.sharedFormula);
           if (ref && !Range.parse(ref).containsEx(cell))
             throw new Error('Shared formula outside its declared range');
-        } else if ('formula' in value && value.ref) {
+        } else if (isFormulaMaster(value) && value.ref) {
           const range = Range.parse(value.ref);
           const affected = checkGroup(range);
           if (range.tl !== cell.address && (affected || touched(Range.parse(cell.address))))
@@ -1037,7 +1037,7 @@ export class Worksheet {
     const extensions = new Map<Cell, () => void>();
     values.forEach((value, col) => {
       if (!value || typeof value !== 'object') return;
-      if ('sharedFormula' in value) {
+      if (isFormulaFollower(value)) {
         const cell = source.findCell(col);
         if (!cell || cell.master !== cell) throw new Error('Invalid shared formula follower');
         const { origin, ref } = this.checkedFormulaMaster(cell, value.sharedFormula);
@@ -1053,7 +1053,7 @@ export class Worksheet {
         // Followers of an earlier row stay linked to that master. The document
         // writer already infers the bounds of undeclared groups from their links.
         if (origin.row < rowNum) return;
-      } else if ('formula' in value && value.ref) {
+      } else if (isFormulaMaster(value) && value.ref) {
         const range = Range.parse(value.ref);
         if (range.top !== rowNum || range.left !== col || range.bottom !== rowNum)
           throw new Error('Cannot duplicate a row containing partially grouped cells');

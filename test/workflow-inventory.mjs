@@ -323,12 +323,12 @@ track(
 );
 track(
   'Formula Value|Formula Type|Array Formula',
-  'compare-formula-examples.mjs compare-null-formulas.mjs compare-fill-callbacks.mjs compare-fill-matrices.mjs compare-formula-corners.mjs compare-formula-names.mjs compare-value-edits.mjs compare-splice-removed-formulas.mjs compare-duplicate-formulas.mjs compare-duplicate-shared-tail.mjs consumers/formulas.mts',
+  'compare-formula-examples.mjs compare-shared-expressions.mjs compare-null-formulas.mjs compare-fill-callbacks.mjs compare-fill-matrices.mjs compare-formula-corners.mjs compare-formula-names.mjs compare-value-edits.mjs compare-splice-removed-formulas.mjs compare-duplicate-formulas.mjs compare-duplicate-shared-tail.mjs consumers/formulas.mts',
   'External link parts. No calculation engine.',
 );
 track(
   'Shared Formula',
-  'compare-model-written-formulas.mjs compare-null-formulas.mjs compare-formula-examples.mjs compare-fill-callbacks.mjs compare-fill-matrices.mjs compare-formula-corners.mjs compare-formula-names.mjs compare-value-edits.mjs compare-splice-removed-formulas.mjs compare-duplicate-formulas.mjs compare-duplicate-shared-tail.mjs consumers/formulas.mts',
+  'compare-model-written-formulas.mjs compare-shared-expressions.mjs compare-null-formulas.mjs compare-formula-examples.mjs compare-fill-callbacks.mjs compare-fill-matrices.mjs compare-formula-corners.mjs compare-formula-names.mjs compare-value-edits.mjs compare-splice-removed-formulas.mjs compare-duplicate-formulas.mjs compare-duplicate-shared-tail.mjs consumers/formulas.mts',
   'ExcelJS can shift names and header text and leave whole axes fixed.',
 );
 track(
