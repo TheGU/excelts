@@ -3,6 +3,16 @@ import * as Excel from 'exceljs';
 const workbook: Excel.Workbook = new Excel.Workbook();
 const worksheet: Excel.Worksheet = workbook.addWorksheet('Tables');
 
+const sparse: Excel.CellValue[] = ['left', , 'right'];
+const sparseTable = workbook.addWorksheet('Sparse').addTable({
+  name: 'SparseItems',
+  ref: 'A1',
+  columns: [{ name: 'First' }, { name: 'Qty' }, { name: 'Last' }],
+  rows: [sparse],
+});
+sparseTable.addRow(['more', , 8]);
+sparseTable.commit();
+
 const totalsFunctions = [
   'none',
   'average',

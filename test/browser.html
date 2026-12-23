@@ -6,6 +6,19 @@
 <script type="module">
   const status = document.getElementById('result');
   try {
+    const sparseSheet = new ExcelTS.Workbook().addWorksheet('Sparse');
+    sparseSheet.getCell('B2').value = 42;
+    const sparseTable = sparseSheet.addTable({
+      name: 'SparseItems',
+      ref: 'A1',
+      columns: [{ name: 'First' }, { name: 'Qty' }, { name: 'Last' }],
+      rows: [['left', , 'right']],
+    });
+    if (sparseSheet.getCell('B2').value !== 42 || Object.hasOwn(sparseTable.rows[0], 1))
+      throw new Error('Sparse table row');
+    sparseTable.rows[0][1] = null;
+    sparseTable.commit();
+    if (sparseSheet.getCell('B2').value !== null) throw new Error('Fill sparse table slot');
     const imported = new ExcelTS.Workbook().addWorksheet('Imported');
     const dataRows = JSON.parse('[[7,null],[false,"tail"]]');
     imported.spliceRows(1, 0, ...dataRows);

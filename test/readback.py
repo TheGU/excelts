@@ -973,6 +973,18 @@ with TemporaryDirectory() as directory:
             await axisCopy.xlsx.writeFile(process.argv[7]+'.unstyled.xlsx');
             const dxfBook = new Workbook();
             const dxfSheet = dxfBook.addWorksheet('Table styles');
+            const sparseSheet = dxfBook.addWorksheet('Sparse');
+            for (const ref of ['B2','B3','B4','B5']) {
+              sparseSheet.getCell(ref).value = 42;
+              sparseSheet.getCell(ref).font = {italic:true};
+            }
+            const sparseTable=sparseSheet.addTable({
+              name:'SparseItems',ref:'A1',
+              columns:[{name:'First'},{name:'Qty',style:{font:{bold:true}}},{name:'Last'}],
+              rows:[['L',,'R'],['L',undefined,'R'],['L',null,'R']],
+            });
+            sparseTable.addRow(['L',,'R']);
+            sparseTable.commit();
             dxfSheet.addTable({
               name: 'Sales', ref: 'B2',
               columns: [{name:'Name'}, {name:'Qty', style:{font:{bold:true},numFmt:'0.00'}}],
@@ -2173,6 +2185,14 @@ with TemporaryDirectory() as directory:
     observed.close()
     for suffix in (".table-dxf.xlsx", ".table-dxf-edit.xlsx"):
         dxf_book = load_workbook(str(csv_out) + suffix)
+        sparse_sheet = dxf_book["Sparse"]
+        assert sparse_sheet.tables["SparseItems"].ref == "A1:C5"
+        for ref in ("B2", "B5"):
+            assert sparse_sheet[ref].value == 42 and sparse_sheet[ref].font.italic
+            assert not sparse_sheet[ref].font.bold
+        for ref in ("B3", "B4"):
+            assert sparse_sheet[ref].value is None and sparse_sheet[ref].font.bold
+            assert not sparse_sheet[ref].font.italic
         grid = dxf_book["Table styles"]
         field = grid.tables["Sales"].tableColumns[1]
         assert field.name == "Qty" and field.dataDxfId == 0

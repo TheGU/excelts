@@ -18,6 +18,94 @@ const sales = () => ({
     ['y', 8, 3],
   ],
 });
+test('full-width table holes skip both the value and the column style on every commit', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Data');
+  const held = sheet.getCell('B2');
+  held.value = 42;
+  held.font = { italic: true };
+  for (const ref of ['B3', 'B4', 'B5']) sheet.getCell(ref).value = 12;
+  const first = ['A', , 'Z'];
+  const table = sheet.addTable({
+    name: 'Sparse',
+    ref: 'A1',
+    columns: [
+      { name: 'Left' },
+      { name: 'Qty', style: { font: { bold: true } } },
+      { name: 'Right' },
+    ],
+    rows: [first, ['B', undefined, 'X'], ['C', null, 'Y']],
+  });
+  assert.equal(held.value, 42);
+  assert.deepEqual(held.font, { italic: true });
+  first[1] = 91;
+  assert.equal(Object.hasOwn(table.rows[0], 1), false);
+  table.addRow(['E', , 'F']);
+  table.commit();
+  assert.equal(held.value, 42);
+  assert.equal(sheet.getCell('B5').value, 12);
+  for (const ref of ['B3', 'B4']) {
+    assert.equal(sheet.getCell(ref).value, null);
+    assert.deepEqual(sheet.getCell(ref).font, { bold: true });
+  }
+  const copy = new Workbook();
+  copy.model = book.model;
+  const restored = copy.getWorksheet();
+  const draft = restored.getTable('Sparse');
+  for (const index of [0, 3]) assert.equal(Object.hasOwn(draft.rows[index], 1), false);
+  draft.addRow(['G', , 'H']);
+  draft.commit();
+  assert.equal(restored.getCell('B2').value, 42);
+  assert.equal(restored.getCell('B5').value, 12);
+  assert.equal(restored.findCell('B6'), undefined);
+  const reloaded = (await new Workbook().xlsx.load(await copy.xlsx.writeBuffer())).getWorksheet();
+  assert.equal(reloaded.getCell('B2').value, 42);
+  assert.equal(reloaded.getCell('B2').font.italic, true);
+  assert.equal(reloaded.getTable('Sparse').rows[0][1], 42);
+});
+
+test('filling and deleting a sparse table slot count as edits even if the width stays fixed', () => {
+  const sheet = new Workbook().addWorksheet('Data');
+  const table = sheet.addTable({
+    name: 'Sparse',
+    ref: 'A1',
+    columns: [{ name: 'Key' }, { name: 'Qty' }],
+    rows: [['A', ,]],
+  });
+  const cell = sheet.getCell('B2');
+  cell.value = 42;
+  table.rows[0][1] = null;
+  table.commit();
+  assert.equal(cell.value, null);
+  cell.value = 53;
+  delete table.rows[0][1];
+  table.commit();
+  assert.equal(cell.value, 53);
+  assert.equal(Object.hasOwn(sheet.model.tables[0].rows[0], 1), false);
+  table.rows[0][1] = 7;
+  assert.throws(() => sheet.spliceRows(1, 2), /pending table changes/);
+  table.commit();
+  assert.equal(cell.value, 7);
+  assert.throws(() => table.addRow(['short']), RangeError);
+  assert.throws(() => table.addRow(['long', 1, 2]), RangeError);
+});
+
+test('a missing value in addColumn inserts an explicit blank into each affected row', () => {
+  const sheet = new Workbook().addWorksheet('Data');
+  const table = sheet.addTable({
+    name: 'Sparse',
+    ref: 'A1',
+    columns: [{ name: 'Key' }],
+    rows: [['A'], ['B']],
+  });
+  sheet.getCell('B2').value = 42;
+  table.addColumn({ name: 'Qty' }, [, 5]);
+  table.commit();
+  assert.equal(sheet.getCell('B2').value, null);
+  assert.equal(sheet.getCell('B3').value, 5);
+  assert.equal(Object.hasOwn(table.rows[0], 1), true);
+});
+
 test('tables write headers, rows, filters, subtotal and custom formula cells on creation', () => {
   const sheet = new Workbook().addWorksheet(),
     data = sales(),

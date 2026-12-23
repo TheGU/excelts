@@ -208,7 +208,9 @@ function position(index: number, count: number, limit: number): void {
 function checkedRow(row: readonly CellValue[], width: number): StoredCellValue[] {
   if (!Array.isArray(row) || row.length !== width)
     throw new RangeError('Table row does not match the column count');
-  return Array.from(row, (v) => snapshotValue(v ?? null));
+  // A hole skips the destination cell and its style. An explicit undefined
+  // still visits the cell and clears it, just like null.
+  return row.map((v) => snapshotValue(v ?? null));
 }
 function checkedFilterButton(value: boolean | undefined): boolean | undefined {
   if (value !== undefined && typeof value !== 'boolean')
@@ -314,7 +316,7 @@ function draft(options: TableProperties): TableModel {
     totalsRow: options.totalsRow ?? false,
     style: editableStyle(options.style ?? {}),
     columns: options.columns.map((column) => new TableField(column)),
-    rows: options.rows.map((row) => Array.from(row)),
+    rows: options.rows.map((row) => row.slice()),
     tl: { row, col, address: label + row, $col$row: '$' + label + '$' + row },
     autoFilterRef: options.ref,
     tableRef: options.ref,
@@ -346,13 +348,14 @@ function sameData(a: unknown, b: unknown): boolean {
   if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
   if (a instanceof Date || b instanceof Date)
     return a instanceof Date && b instanceof Date && a.getTime() === b.getTime();
-  if (Array.isArray(a) || Array.isArray(b))
-    return (
-      Array.isArray(a) &&
-      Array.isArray(b) &&
-      a.length === b.length &&
-      a.every((item, i) => sameData(item, b[i]))
-    );
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+    // Array.every would miss a newly filled slot in the old layout.
+    for (let i = 0; i < a.length; i++) {
+      if (Object.hasOwn(a, i) !== Object.hasOwn(b, i) || !sameData(a[i], b[i])) return false;
+    }
+    return true;
+  }
   const keys = Object.keys(a);
   return (
     keys.length === Object.keys(b).length &&
@@ -559,7 +562,8 @@ export class Table {
     position(index, 0, this.columns.length);
     const data = checkedRow(values, this.rows.length);
     this.columns.splice(index, 0, new TableField(column));
-    this.rows.forEach((row, i) => row.splice(index, 0, data[i]!));
+    // Inserting a column supplies a position for every row, even for a hole.
+    this.rows.forEach((row, i) => row.splice(index, 0, data[i] ?? null));
   }
   removeColumns(index: number, count = 1): void {
     position(index, count, this.columns.length);

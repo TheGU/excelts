@@ -229,6 +229,17 @@ assert.equal(inlineSheet.autoFilter,'A1:B2');
 const stalled = new PassThrough();
 await assert.rejects(book.xlsx.read(stalled, {limits:{timeoutMs:25}}), {code:'LIMIT',limit:'timeoutMs'});
 assert.equal(stalled.destroyed,true);
+const sparseSheet=new Workbook().addWorksheet('Sparse');
+sparseSheet.getCell('B2').value=42;
+const sparseTable=sparseSheet.addTable({
+  name:'SparseItems',ref:'A1',columns:[{name:'First'},{name:'Qty'},{name:'Last'}],
+  rows:[['left',,'right']],
+});
+assert.equal(sparseSheet.getCell('B2').value,42);
+assert.equal(Object.hasOwn(sparseTable.rows[0],1),false);
+sparseTable.rows[0][1]=null;
+sparseTable.commit();
+assert.equal(sparseSheet.getCell('B2').value,null);
 const importedSheet=new Workbook().addWorksheet('Imported');
 const dataRows=JSON.parse('[[7,null],[false,"tail"]]');
 importedSheet.spliceRows(1,0,...dataRows);

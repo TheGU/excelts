@@ -60,7 +60,9 @@ The [whole-row and whole-column print area comparison](../test/compare-print-axe
 
 The [whole-row and whole-column hyperlink comparison](../test/compare-axis-links.mjs) covers qualified and unqualified targets, absolute references, tooltip differences, model transfers, both writers and both document readers. [Link tests](../test/internal-links.test.mjs) cover location-only input and the streaming hyperlink cache.
 
-Full-width sparse table rows remain a data loss risk. When the middle slot is missing from a three-column array, ExcelJS skips that cell. ExcelTS currently clears the existing value and overwrites the style with the column defaults.
+The [sparse table row comparison](../test/compare-sparse-table-rows.mjs) checks full-width holes during table creation and `addRow`, including existing styles, explicit clears, model transfers, both document readers and second saves.
+
+Boolean conditional operands are a known gap. ExcelJS 4.4.0 accepts `formulae: [false]` and `formulae: [true]` for `expression` and `cellIs` and writes lowercase formula text. ExcelTS rejects both boolean operands at assignment and during fresh model import.
 
 ## Runtime field coverage
 
