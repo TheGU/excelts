@@ -312,7 +312,7 @@ export class WorkbookWriter extends Workbook {
     this.created = created ?? this.created;
     this.modified = modified ?? this.created;
     this.lastPrinted = lastPrinted;
-    const { stream, filename, useStyles = false, useSharedStrings = false, signal } = options;
+    const { useStyles = false, useSharedStrings = false, signal } = options;
     if (typeof useStyles !== 'boolean' || typeof useSharedStrings !== 'boolean')
       throw new TypeError('Invalid streaming writer options');
     this.#zip = zipOptions(options.zip);
@@ -320,6 +320,16 @@ export class WorkbookWriter extends Workbook {
     signal?.throwIfAborted();
     const { maxImplicitStyleCells = defaultImplicitStyleLimit } = options;
     checkImplicitStyleLimit(maxImplicitStyleCells);
+    // A lazy fallback path can throw or have side effects. Read it only
+    // when the caller did not supply a writable destination.
+    const stream = options.stream;
+    signal?.throwIfAborted();
+    let filename: string | undefined;
+    if (stream == null) {
+      filename = options.filename;
+      signal?.throwIfAborted();
+      if (filename === '') filename = undefined;
+    }
     this.#styles = new Styles(useStyles, maxImplicitStyleCells);
     this.#styleView = this.#styles.view(this.#beforeRegistration);
     this.#useSharedStrings = useSharedStrings;

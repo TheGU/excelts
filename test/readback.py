@@ -402,7 +402,13 @@ with TemporaryDirectory() as directory:
             import { finished } from 'node:stream/promises';
             import { Stream } from 'node:stream';
             import { writeRows } from './test/writer-examples.mjs';
-            const buffered = new stream.xlsx.WorkbookWriter({useStyles:true,useSharedStrings:true});
+            const selectedFileStream=createWriteStream(process.argv[4]+'.selected.xlsx');
+            const selectedWriter=new stream.xlsx.WorkbookWriter({
+              stream:selectedFileStream,get filename(){throw new Error('Unexpected filename lookup');}
+            });
+            selectedWriter.addWorksheet('Original').addRow([17]).commit();
+            await Promise.all([selectedWriter.commit(),finished(selectedFileStream)]);
+            const buffered = new stream.xlsx.WorkbookWriter({useStyles:true,useSharedStrings:true,filename:''});
             writeRows(buffered);
             const implicitStream = buffered.addWorksheet('Implicit styles');
             implicitStream.getCell('B2').value='label';
@@ -2252,6 +2258,7 @@ with TemporaryDirectory() as directory:
     assert rules["A5"].type == "textLength" and rules["A5"].formula1 == "15"
     assert rules["A6"].type == "date" and rules["A6"].operator == "lessThan"
     assert float(rules["A6"].formula1) == (datetime(2016, 1, 1) - windows.epoch).days
+    assert load_workbook(str(incoming) + ".selected.xlsx")["Original"]["A1"].value == 17
     inset_file = str(incoming) + ".inset.xlsx"
     assert load_workbook(inset_file).active["A1"].comment.text == "Review"
     with ZipFile(inset_file) as drawing_file:

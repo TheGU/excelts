@@ -372,9 +372,9 @@ export const tableEvidence = new Map([
   [
     2372,
     [
-      'compare-writer-examples.mjs',
+      'compare-writer-destinations.mjs',
       'consumers/writer.mts',
-      'Five writer examples and early and late pipes checked. Review conflicting output options and ZIP limitations',
+      'Six output selections checked, including a supplied stream and a fallback path. ZIP limits still apply',
     ],
   ],
   [

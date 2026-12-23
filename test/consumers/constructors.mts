@@ -7,6 +7,7 @@ const objectAnchor: Excel.Anchor = new Excel.Anchor({ col: 1, row: 2 });
 
 const writer: Excel.stream.xlsx.WorkbookWriter = new Excel.stream.xlsx.WorkbookWriter({
   stream: new PassThrough(),
+  filename: 'unused.xlsx',
 });
 
 const input = Readable.from([]);

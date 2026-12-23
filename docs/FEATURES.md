@@ -22,6 +22,8 @@ The goal is behavioral and TypeScript compatibility with the [public README](htt
 
 [Streaming worksheet lifecycle](../test/compare-stream-sheet-destroy.mjs) and [rectangular hyperlink sources](../test/compare-worksheet-link-ranges.mjs) cover failed destruction without data loss and range references without cell expansion. [Openpyxl readback](../test/readback.py) checks the retained rows and supplies a range link.
 
+[Writer destinations](../test/compare-writer-destinations.mjs) include stream priority over a path, files and memory. [Failure tests](../test/writer-destinations.test.mjs) cover synchronous cancellation during option access, invalid sinks and write errors.
+
 [Note defaults](../test/compare-note-defaults.mjs) cover both writer modes, two readers and a second save. [Table evidence](WORKFLOWS.md#table-evidence) identifies the tested subset for each README options table. In particular, the [formula](../test/compare-formula-examples.mjs) and [value](../test/compare-value-examples.mjs) examples check all three formula type codes and seven named errors, including serialized error values.
 
 For each area add reference examples and regression tests first. Record disabled or deliberately stricter behavior as a gap while it differs from upstream. Keep the release guard until the owner authorizes publication.

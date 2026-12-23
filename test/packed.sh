@@ -114,7 +114,17 @@ assert.equal(streamedStyles.getCell('D4').master.address,'B2');
 const memoryWriter = new legacyStream.xlsx.WorkbookWriter({useSharedStrings:true});
 assert.equal(memoryWriter.zipOptions,undefined);
 assert.deepEqual(await memoryWriter.promise,[undefined,undefined]);
-const configuredWriter = new ExcelTS.stream.xlsx.WorkbookWriter({zip:{zlib:{level:0}}});
+const selectedSink=new PassThrough();
+const selectedChunks=[];
+selectedSink.on('data',chunk=>selectedChunks.push(chunk));
+const selectedWriter=new ExcelTS.stream.xlsx.WorkbookWriter({
+  stream:selectedSink,get filename(){throw new Error('unused path');}
+});
+assert.equal(selectedWriter.stream,selectedSink);
+selectedWriter.addWorksheet('Original').addRow([17]).commit();
+await selectedWriter.commit();
+assert.equal((await new Workbook().xlsx.load(Buffer.concat(selectedChunks))).getWorksheet('Original').getCell('A1').value,17);
+const configuredWriter = new ExcelTS.stream.xlsx.WorkbookWriter({filename:'',zip:{zlib:{level:0}}});
 assert.equal(configuredWriter.zipOptions.store,true);
 assert.equal(configuredWriter.zipOptions.zlib.level,0);
 const zipped=configuredWriter.addWorksheet('Zip',{views:[{state:'split',activeCell:'C5'}],pageSetup:{paperSize:ExcelTS.PaperSize.A3}});

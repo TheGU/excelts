@@ -1,5 +1,9 @@
 import * as Excel from 'exceljs';
 
+const memory = new Excel.stream.xlsx.WorkbookWriter({ filename: '' });
+memory.addWorksheet('Original').addRow([17]).commit();
+await memory.commit();
+
 const workbook: Excel.stream.xlsx.WorkbookWriter = new Excel.stream.xlsx.WorkbookWriter({
   filename: './streamed-workbook.xlsx',
   zip: {

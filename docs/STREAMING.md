@@ -13,6 +13,8 @@ ExcelJS 4.4.0 exposes the streaming classes on Node. In a local writer probe, co
 
 Supply views when creating a sheet, for example `writer.addWorksheet('Report', { views: [{ state: 'frozen', ySplit: 1 }] })`. Both ExcelJS and ExcelTS [capture those settings](../test/compare-view-edits.mjs) at creation. The view array remains accessible. Replacing it throws, and later edits to entries leave output unchanged.
 
+[Writer destination selection](../test/compare-writer-destinations.mjs) covers an explicit stream, a stream with a path, a stream with a throwing path getter, a file, implicit memory and an empty filename. A supplied stream takes priority, preserving any file at the fallback path. When no stream is supplied, use a nonempty filename to write a file. Empty and omitted filenames both select in-memory output. The [selection tests](../test/writer-destinations.test.mjs) check failures and cancellation before listeners are attached.
+
 [Merged style output](../test/compare-stream-merge-styles.mjs) follows the commit boundary. With `useStyles: true`, committing row 3 of B2:D4 writes the formatted cells through D3. Closing the sheet or workbook flushes row 4 even when it was never accessed. The Node writer accepts `maxImplicitStyleCells` (250,000 by default) for all generated style records across the workbook. Stored cells do not consume this budget. Exceeding it aborts the writer. As with other commit failures, an external destination may retain partial output.
 
 ### Current writer limits

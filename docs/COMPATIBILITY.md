@@ -777,6 +777,8 @@ The [direct style comparison](../test/compare-worksheet-styles.mjs) covers 12 Ex
 
 [Streaming sheet lifecycle checks](../test/compare-stream-sheet-destroy.mjs) cover three writer stages and all four writer and reader pairings. Both libraries throw `Invalid Operation: destroy` and preserve both worksheets. The same call throws before and after reading a standalone sheet. This is separate from the [worksheet XML stream](../test/compare-worksheet-destroy.mjs), where `sheet.stream.destroy()` emits a close event.
 
+The [writer destination comparison](../test/compare-writer-destinations.mjs) verifies six selections in 24 transfers across ExcelJS and ExcelTS. Both libraries skip the fallback filename getter when given a writable stream. ExcelTS reads each selected option once. An empty filename with no stream places the archive in memory. The [openpyxl check](../test/readback.py) reads the stream output and a piped copy of the memory output.
+
 The [streaming range comparison](../test/compare-worksheet-link-ranges.mjs) checks 12 ExcelJS and 24 ExcelTS cases across iteration, event batches and row callbacks. A rectangle keeps its original spelling in one cache key or event. [Archive and direct tests](../test/worksheet-link-ranges.test.mjs) cover full-grid references with a one-cell budget, internal destinations, relationship limits and invalid coordinates. Openpyxl independently supplied a link covering A1:B2.
 
 ## Standalone XML parts
