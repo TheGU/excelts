@@ -10,13 +10,16 @@ export function colorXml(tag: string, color: Color): string {
         ? `theme="${theme}"`
         : indexed !== undefined
           ? `indexed="${indexed}"`
-          : `auto="${Number(auto)}"`;
+          : `auto="${Number(auto ?? true)}"`;
   return `<${tag} ${attr}${tint === undefined ? '' : ` tint="${tint}"`}/>`;
 }
 export function readColor(node: XmlNode | undefined): Color | undefined {
   if (!node) return undefined;
   const { rgb, theme, indexed, auto, tint } = node.attrs;
-  if ([rgb, theme, indexed, auto].every((v) => v === undefined)) return undefined;
+  // OOXML has one source per element even when an editable color has two fields.
+  const sources = [rgb, theme, indexed, auto].filter((v) => v !== undefined);
+  if (!sources.length) return undefined;
+  if (sources.length !== 1) throw new RangeError('Conflicting color sources');
   return copyColor({
     ...(rgb !== undefined && { argb: rgb }),
     ...(theme !== undefined && { theme: Number(theme) }),

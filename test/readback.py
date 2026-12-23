@@ -956,6 +956,13 @@ with TemporaryDirectory() as directory:
             axisSheet.getCell('B1').style.numFmt='';
             axisSheet.getCell('B2').value={formula:'B1',result:new Date('2025-01-02Z')};
             axisSheet.getCell('B2').numFmt='';
+            for(const [row,color] of [[1,{}],[2,{argb:'FF112233',theme:3}]]){
+              const cell=axisSheet.getCell(row,3);
+              cell.value='Color';
+              cell.font={bold:true,color};
+              cell.fill={type:'pattern',pattern:'solid',fgColor:color};
+              cell.border={left:{style:'thin',color}};
+            }
             const axisCopy=await new Workbook().xlsx.load(await axisBook.xlsx.writeBuffer());
             await axisCopy.xlsx.writeFile(process.argv[7]+'.unstyled.xlsx');
             const dxfBook = new Workbook();
@@ -1722,6 +1729,10 @@ with TemporaryDirectory() as directory:
     assert numbers["A4"].value == 45000 and numbers["A4"].number_format == "General"
     assert numbers["B1"].value == numbers["B2"].value == datetime(2025, 1, 2)
     assert numbers["B1"].number_format == numbers["B2"].number_format == "mm-dd-yy"
+    for ref, kind, expected in [("C1", "auto", True), ("C2", "rgb", "FF112233")]:
+        cell = numbers[ref]
+        for color in (cell.font.color, cell.fill.fgColor, cell.border.left.color):
+            assert color.type == kind and color.value == expected
     axis_book.close()
     recovered = model_book["Recovered"]
     assert recovered.tables["RecoveredOrders"].ref == "A1:B5"

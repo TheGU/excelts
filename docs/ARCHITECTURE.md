@@ -100,6 +100,8 @@ A multi-line column header keeps the caller’s array as live metadata. Validati
 
 Column value assignment validates present array entries first. Sparse iteration leaves holes untouched and normalizes an explicit undefined to a stored blank. The document writer emits a row element for an allocated blank cell without emitting a cell element. An empty row alone has no effect on subsequent export. Streaming output can omit the blank row at commit. This keeps gaps sparse and preserves the observed first-read row count.
 
+A [partial color](../src/core/style.ts) can be empty or carry both an RGB value and a theme. Preserve both fields in models so edits can reveal a fallback theme. The [XLSX codec](../src/xlsx/color.ts) writes one source, choosing RGB first or automatic color for an empty object. Keep conflicting XML sources invalid.
+
 An empty `numFmt` is an explicit clear. Preserve it in [style snapshots](../src/core/style.ts) and invalidate any retained format ID. Row setters apply the clear to allocated cells. Column setters visit populated rows. When creating a new cell, skip empty codes while looking for a row or column default. The [style writer](../src/xlsx/styles.ts) selects the date fallback before registering the format so cells and style lookups agree. A differential model with an exported format ID still requires a nonempty code.
 
 The [number format registry](../src/xlsx/number-formats.ts) derives both lookup directions from one list of fixed IDs and exact ExcelJS spellings. Padding and quotes can affect rendering. A different spelling gets its own custom ID starting at 164. The reader still rejects unknown IDs and distinguishes implicit style zero from an explicitly applied General format.

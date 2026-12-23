@@ -52,7 +52,9 @@ The [unstyled cell comparison](../test/compare-unstyled-cells.mjs) distinguishes
 
 The [empty number format comparison](../test/compare-empty-formats.mjs) covers clearing an assigned code, inherited defaults, dates, model copies, both XLSX writers and second saves. [Number format tests](../test/formats.test.mjs) also check shared style edits, retained regional IDs and invalid replacements.
 
-Empty and combined style colors are a known gap. ExcelJS 4.4.0 accepts `{}` and `{ argb: 'FF112233', theme: 3 }` in the partial colors of a font, pattern fill or border. It writes automatic color for the first and the RGB value for the second. ExcelTS currently rejects both on assignment and on fresh model transfer.
+The [partial color comparison](../test/compare-partial-colors.mjs) checks empty colors and RGB with a fallback theme in live styles, models, both XLSX writers and both readers. ExcelTS preserves automatic color on reload where ExcelJS drops it.
+
+The [splice argument probes](API-GAPS.md#rest-parameter-calls) still reject `unknown[]` spreads into `row.splice` and `unknown[][]` into `worksheet.spliceRows` and `worksheet.spliceColumns`. Mixed, typed and sparse cell arrays already work.
 
 ## Runtime field coverage
 

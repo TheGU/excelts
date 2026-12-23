@@ -151,9 +151,21 @@ function checkString(value: string, limit: number): void {
     throw new RangeError(`Expected a style string of 1 to ${limit} characters`);
 }
 
-export function copyColor({ argb, theme, indexed, auto, tint }: Color): Color {
-  if ([argb, theme, indexed, auto].filter((v) => v !== undefined).length !== 1)
-    throw new RangeError('Expected one color source');
+export function copyColor(input: Color): Color {
+  let { argb } = input;
+  const { theme, indexed, auto, tint } = input;
+  // ExcelJS accepts a partial RGB/theme pair. Keep both fields so a later
+  // deletion of the RGB value can reveal the theme again.
+  const direct = argb !== undefined || theme !== undefined;
+  const sources = Number(direct) + Number(indexed !== undefined) + Number(auto !== undefined);
+  if (
+    sources === 0 &&
+    tint === undefined &&
+    Object.prototype.toString.call(input) === '[object Object]' &&
+    !Object.keys(input).length
+  )
+    return Object.freeze({});
+  if (sources !== 1) throw new RangeError('Expected one color source');
   if (argb !== undefined) {
     if (typeof argb !== 'string' || !/^(?:[\da-f]{6}|[\da-f]{8})$/i.test(argb))
       throw new RangeError('Expected six hexadecimal RGB or eight hexadecimal ARGB digits');

@@ -325,6 +325,8 @@ The [duplicate style comparison](../test/compare-duplicate-styles.mjs) checks bo
 
 ## Extended styles
 
+The [partial color comparison](../test/compare-partial-colors.mjs) covers fonts, pattern fills and border edges with `{}` and `{ argb: 'FF112233', theme: 3 }`. Both writers select automatic color or RGB respectively. ExcelJS drops the automatic color on reload and its next save. ExcelTS retains `{ auto: true }` until a reader discards it. Both readers see only RGB after export of a combined color. The [style tests](../test/extended-styles.test.mjs) also cover tab colors, rich text, notes, shared edits and invalid replacements.
+
 The [empty format comparison](../test/compare-empty-formats.mjs) checks `numFmt = ''` in assigned styles, fresh and written models, document and streaming XLSX output and second saves. An edited cell retains the empty string until reload. An ordinary number returns without a format and a date uses `mm-dd-yy`. New cells skip an empty row format when inheriting a nonempty column format. The [shared style consumer](../test/consumers/styles.mts) type-checks empty formats on all three owners.
 
 The [unstyled cell comparison](../test/compare-unstyled-cells.mjs) checks 12 document reads, 12 streaming reads and 24 second saves with row and column date formats. Both document readers keep 45000 numeric for a missing or zero cell style index. New cells inherit the axis settings. Both streaming readers with cached styles apply row defaults to unstyled numbers but ignore column defaults. A numeric formula result without a cell format remains numeric in either reader. In a 1900 workbook the explicit date format converts 45000 to March 15, 2023.

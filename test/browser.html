@@ -1395,6 +1395,13 @@
     unstyledSheet.getCell('B2').value = new Date('2025-01-02Z');
     unstyledSheet.getCell('B2').style.numFmt = '';
     if (unstyledSheet.getCell('B1').model.style.numFmt !== '') throw new Error('Empty format');
+    unstyledSheet.getCell('C1').value = 'Color';
+    unstyledSheet.getCell('C1').font = { color: {} };
+    unstyledSheet.getCell('C1').fill = {
+      type: 'pattern',
+      pattern: 'solid',
+      fgColor: { argb: 'FF112233', theme: 3 },
+    };
     const unstyledCopy = (
       await new ExcelTS.Workbook().xlsx.load(await unstyledBook.xlsx.writeBuffer())
     ).getWorksheet();
@@ -1408,6 +1415,12 @@
       unstyledCopy.getCell('A2').numFmt !== 'mm-dd-yy'
     )
       throw new Error('Inherited date format');
+    if (
+      unstyledCopy.getCell('C1').font.color.auto !== true ||
+      unstyledCopy.getCell('C1').fill.fgColor.argb !== 'FF112233' ||
+      unstyledCopy.getCell('C1').fill.fgColor.theme !== undefined
+    )
+      throw new Error('Partial colors');
     const clockBook = new ExcelTS.Workbook();
     const noon = clockBook.addWorksheet().getCell('A1');
     noon.value = 0.5;

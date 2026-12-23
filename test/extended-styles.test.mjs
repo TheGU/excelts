@@ -229,6 +229,118 @@ test('six-digit RGB input matches XLSX import and shares the opaque ARGB style',
   assert.deepEqual(loaded.getCell('C1').fill, solid('00F08080'));
 });
 
+test('empty partial colors stay linked in models and use automatic color in XLSX', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Colors');
+  const color = {};
+  const a = sheet.getCell('A1');
+  a.value = 1;
+  a.font = { bold: true, color };
+  a.fill = { type: 'pattern', pattern: 'solid', fgColor: color };
+  a.border = { left: { style: 'thin', color } };
+  const b = sheet.getCell('B1');
+  b.value = 2;
+  b.font = { italic: true, color };
+  const copy = new Workbook();
+  copy.model = book.model;
+  const copied = copy.getWorksheet().getCell('A1');
+  assert.deepEqual(copied.font.color, {});
+  assert.equal(copied.font.color, copied.fill.fgColor);
+  assert.equal(copied.font.color, copied.border.left.color);
+  assert.equal(copied.font.color, copy.getWorksheet().getCell('B1').font.color);
+  copied.font.color.theme = 2;
+  assert.equal(copied.fill.fgColor.theme, 2);
+  assert.deepEqual(color, {});
+  const bytes = await book.xlsx.writeBuffer();
+  const styles = strFromU8(unzipSync(bytes)['xl/styles.xml']);
+  assert.match(styles, /<fgColor auto="1"\/>/);
+  assert.doesNotMatch(styles, /NaN|undefined/);
+  const restored = (await new Workbook().xlsx.load(bytes)).getWorksheet().getCell('A1');
+  for (const field of [restored.font.color, restored.fill.fgColor, restored.border.left.color])
+    assert.deepEqual(field, { auto: true });
+  color.argb = 'abcdef';
+  assert.equal(b.font.color.argb, 'abcdef');
+  const edited = (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
+  assert.deepEqual(edited.getCell('B1').font.color, { argb: 'FFABCDEF' });
+});
+
+test('tab colors, rich text and notes apply the same partial color rules', async () => {
+  const book = new Workbook();
+  for (const color of [{}, { argb: 'FF112233', theme: 3 }]) {
+    const sheet = book.addWorksheet();
+    sheet.properties.tabColor = color;
+    const cell = sheet.getCell('A1');
+    cell.value = { richText: [{ font: { bold: true, color }, text: 'Test' }] };
+    cell.note = { texts: [{ font: { bold: true, color }, text: 'Note' }] };
+  }
+  const loaded = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  for (const [i, expected] of [{ auto: true }, { argb: 'FF112233' }].entries()) {
+    const sheet = loaded.worksheets[i];
+    const cell = sheet.getCell('A1');
+    assert.deepEqual(sheet.properties.tabColor, expected);
+    assert.deepEqual(cell.value.richText[0].font.color, expected);
+    assert.deepEqual(cell.note.texts[0].font.color, expected);
+  }
+});
+
+test('ARGB overrides a theme on export without deleting the editable theme', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  const color = { argb: 'FF112233', theme: 3 };
+  const cell = sheet.getCell('A1');
+  cell.value = 1;
+  cell.font = { color };
+  assert.deepEqual(cell.model.style.font.color, color);
+  const read = async () =>
+    (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet().getCell('A1')
+      .font.color;
+  assert.deepEqual(await read(), { argb: 'FF112233' });
+  assert.deepEqual(cell.font.color, { argb: 'FF112233', theme: 3 });
+  delete color.argb;
+  assert.deepEqual(await read(), { theme: 3 });
+  color.argb = 'FF112233';
+  color.theme = 12;
+  await assert.rejects(book.xlsx.writeBuffer(), RangeError);
+  color.theme = 3;
+  assert.deepEqual(await read(), { argb: 'FF112233' });
+});
+
+test('partial color inputs keep invalid assignments and conflicting XLSX sources atomic', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  const cell = sheet.getCell('A1');
+  cell.value = 1;
+  cell.font = { color: { argb: 'FF112233' } };
+  const original = cell.font;
+  for (const color of [
+    { argb: 'bad', theme: 0 },
+    { argb: 'FF112233', theme: 14 },
+    { argb: 'FF112233', auto: true },
+    { theme: 2, indexed: 1 },
+    { theme: 1, auto: false },
+    { tint: 0.25 },
+    { rgb: 'FF112233' },
+    [],
+    new Date(0),
+    'red',
+    1,
+  ]) {
+    assert.throws(() => {
+      cell.font = { color };
+    });
+    assert.equal(cell.font, original);
+  }
+  const parts = unzipSync(await book.xlsx.writeBuffer());
+  const path = 'xl/styles.xml';
+  const xml = strFromU8(parts[path]);
+  assert.match(xml, /rgb="FF112233"/);
+  for (const extra of ['theme="3"', 'auto="1"', 'indexed="1"']) {
+    parts[path] = strToU8(xml.replace('rgb="FF112233"', 'rgb="FF112233" ' + extra));
+    await assert.rejects(book.xlsx.load(zipSync(parts)));
+    assert.equal(book.getWorksheet(), sheet);
+  }
+});
+
 test('color validation accepts six or eight digits without relaxing source and tint checks', () => {
   const sheet = new Workbook().addWorksheet('Colors', {
     properties: { tabColor: { argb: '00ff00' } },
