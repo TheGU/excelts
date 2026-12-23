@@ -145,6 +145,11 @@ export function followerCoverage(merges: Iterable<Range>, axis: 'row' | 'column'
         end: axis === 'row' ? range.bottom : range.right,
       });
   }
+  return spanCoverage(spans);
+}
+
+// Sort and coalesce a fresh projection without changing the source ranges.
+export function spanCoverage(spans: { start: number; end: number }[]) {
   spans.sort((a, b) => a.start - b.start);
   const union: typeof spans = [];
   let count = 0;

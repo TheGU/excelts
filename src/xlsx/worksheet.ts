@@ -288,13 +288,37 @@ export function worksheetEnd(
   return xml.join('');
 }
 
+// Merge the sorted streams without allocating row handles for released cells.
+// Batch short markers so a full-height range does not retain a million strings.
+function* documentRows(
+  sheet: Worksheet,
+  rows: readonly Row[],
+  context: ExportContext,
+  groups: ReadonlyMap<string, FormulaGroup>,
+) {
+  let index = 0;
+  const batch: string[] = [];
+  for (const number of sheet.clearedRowNumbers()) {
+    while (index < rows.length && rows[index]!.number < number)
+      batch.push(rowXml(rows[index++]!, context, groups, true));
+    const xml = rows[index]?.number === number ? rowXml(rows[index++]!, context, groups, true) : '';
+    batch.push(xml || `<row r="${number}"/>`);
+    if (batch.length >= 4096) {
+      yield batch.join('');
+      batch.length = 0;
+    }
+  }
+  if (batch.length) yield batch.join('');
+  while (index < rows.length) yield rowXml(rows[index++]!, context, groups, true);
+}
+
 export function worksheetXml(sheet: Worksheet, context: ExportContext): string {
   const rows = sheet.allocatedRows();
   const { groups, merges } = documentGroups(sheet, rows);
   const captured = captureSheetSettings(sheet, context);
   return [
     worksheetStart(sheet, context, captured, { dimension: storedDimension(sheet, merges) }),
-    ...rows.map((row) => rowXml(row, context, groups, true)),
+    ...documentRows(sheet, rows, context, groups),
     // Only the streaming writer emits a merge tag for a one-cell merge.
     worksheetEnd(
       sheet,

@@ -1,5 +1,5 @@
 import { MAX_COLUMNS } from './address.js';
-import { Range } from './range.js';
+import { Range, spanCoverage } from './range.js';
 import { subtract } from './regions.js';
 
 // Unmerging leaves addressable blank cells. Keep their positions, never
@@ -39,9 +39,10 @@ export class ClearedCells {
   }
 
   *rows(first: number, end: number) {
-    for (const area of this.#areas) {
-      const last = Math.min(end - 1, area.bottom);
-      for (let n = Math.max(first, area.top); n <= last; n++) yield n;
+    const spans = this.#areas.map(({ top, bottom }) => ({ start: top, end: bottom }));
+    for (const span of spanCoverage(spans).spans) {
+      const last = Math.min(end - 1, span.end);
+      for (let n = Math.max(first, span.start); n <= last; n++) yield n;
     }
   }
 

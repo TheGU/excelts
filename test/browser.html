@@ -1354,10 +1354,19 @@
       mergeSheet.findCell('D2')?.value !== null
     )
       throw new Error('Unmerged blank positions');
-    const released = new ExcelTS.Workbook().addWorksheet('Released');
+    const releasedBook = new ExcelTS.Workbook();
+    const released = releasedBook.addWorksheet('Released');
     released.getCell('G1').value = 'title';
     released.mergeCells('G1:J2');
     released.unMergeCells('I2');
+    const releasedRead = await new ExcelTS.Workbook().xlsx.load(
+      await releasedBook.xlsx.writeBuffer(),
+    );
+    if (
+      releasedRead.getWorksheet().rowCount !== 2 ||
+      releasedRead.getWorksheet().findRow(2).cellCount !== 0
+    )
+      throw new Error('Released row readback');
     if (
       released.columnCount !== 10 ||
       released.actualColumnCount !== 1 ||

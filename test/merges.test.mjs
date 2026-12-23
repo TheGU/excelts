@@ -188,9 +188,13 @@ test('unmerge keeps full-sheet positions lazy through sparse lookups, models and
   assert.equal(sheet.allocatedRows().length, 2);
   assert.equal(sheet.findRows(500000, 3).filter(Boolean).length, 3);
   assert.equal(sheet.allocatedRows().length, 5);
-  const xml = strFromU8(unzipSync(await book.xlsx.writeBuffer())['xl/worksheets/sheet1.xml']);
+  const bytes = await book.xlsx.writeBuffer();
+  await assert.rejects(new Workbook().xlsx.load(bytes), { code: 'LIMIT', limit: 'maxEntryBytes' });
+  const xml = strFromU8(unzipSync(bytes)['xl/worksheets/sheet1.xml']);
   assert.equal(xml.match(/<c /g).length, 1);
   assert.doesNotMatch(xml, /mergeCells/);
+  assert.match(xml, /<row r="500001"\/>/);
+  assert.match(xml, /<row r="1048576"\/><\/sheetData>/);
   assert.equal(sheet.allocatedRows().length, 5);
 });
 

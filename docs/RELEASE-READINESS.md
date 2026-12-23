@@ -25,6 +25,8 @@ The [declared argument checks](API-GAPS.md#declared-argument-lists) found five f
 
 The [rest parameter checks](API-GAPS.md#rest-parameter-calls) cover all three public splice methods. All 18 calls passed, including three spreads of unknown values. The [column splice comparison](../test/compare-splice-arguments.mjs) records a data preservation difference for false, zero, empty strings and new rows.
 
+The full comparison run at `ccf10ba` passed all 262 scripts with the configured time zone repeats on Node 22, 24 and 26. The subsequent document row marker change passed 17 focused comparisons across the same runtimes, including the new cleared row XML comparison.
+
 The full run at `de4d17c` for [caller-owned matrix rows](../test/compare-matrix-arrays.mjs) passed all 252 comparison scripts on Node 22, 24 and 26, including the [short table row comparison](../test/compare-short-table-rows.mjs). All ten [dynamic array assignments](API-GAPS.md#dynamic-array-inputs) and 12 [keyed row inputs](API-GAPS.md#keyed-row-inputs) pass. The [worksheet and table comparison](../test/compare-array-inputs.mjs) checks imported values through both libraries. Passing comparison scripts can include documented differences between libraries.
 
 The subsequent [column definition comparison](../test/compare-column-definitions.mjs) passed on all three runtimes in a 52-script focused run. Both writers retain changes to a shared font while each cell keeps the number format inherited at creation.
@@ -39,7 +41,7 @@ The [column extent comparison](../test/compare-column-extents.mjs) distinguishes
 
 [Active merge lookups](../test/compare-active-merge-lookups.mjs) cover document and streaming transfers, both model directions and second reads. [Sparse regressions](../test/active-merge-lookups.test.mjs) cover edge coordinates, edits and committed writer rows.
 
-The [unmerge comparison](../test/compare-unmerge-positions.mjs) checks both merge modes, released positions, counts, edits and workbook transfers. Full-sheet tests keep the implicit positions compact. The XLSX writer can omit a trailing empty row after unmerge.
+The [unmerge comparison](../test/compare-unmerge-positions.mjs) checks both merge modes, released positions, counts, edits and workbook transfers. Full-sheet tests keep the implicit positions compact. The [document writer](../test/compare-cleared-row-xml.mjs) preserves cleared row markers for one transfer. A full-height unmerge produces XML beyond the default read budget. Verify file sizes before migrating large reports. Untouched merge followers can lose formatting on export, including styles inherited from a column or row after unmerge.
 
 The [direct column comparison](../test/compare-direct-columns.mjs) checks live handles after reading blank cells, extending rows and reassigning definitions. The [sparse regressions](../test/grid.test.mjs) check model size, export and failed edits through XFD.
 
@@ -51,7 +53,7 @@ The [six conditional formatting filter checks](API-GAPS.md#conditional-formattin
 
 The [callback probes](API-GAPS.md#explicit-callback-assignments) found four differences in twelve typed calls. ExcelJS declares a numeric index for `Worksheet.eachColumnKey` and a `Cell` for callbacks on `CellMatrix.forEach`, `CellMatrix.map` and `DefinedNames.forEach`. Both runtimes pass string keys and address records. The paired checks now cover key order and changes made during iteration. More callback and overload coverage is still needed.
 
-The 1364-test pilot was rebuilt in an isolated checkout. A fresh copy of the staged sources, built with Node 24.22.3, npm 11.19.1 and TypeScript 7.0.2, produced the same 639-file archive as the packed runtime checks. Reproduce from a clean checkout with `npm ci --offline --ignore-scripts`, `npm run build` and `npm pack --offline --ignore-scripts` using a populated npm cache. Compare the resulting archive with the saved pilot from the same revision and toolchain. The private guard remains in place.
+The 1366-test pilot was rebuilt in an isolated checkout. A fresh copy of the staged sources, built with Node 24.22.3, npm 11.19.1 and TypeScript 7.0.2, produced the same 639-file archive as the packed runtime checks. Reproduce from a clean checkout with `npm ci --offline --ignore-scripts`, `npm run build` and `npm pack --offline --ignore-scripts` using a populated npm cache. Compare the resulting archive with the saved pilot from the same revision and toolchain. The private guard remains in place.
 
 ## Before a public prerelease
 

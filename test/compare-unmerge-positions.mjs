@@ -191,17 +191,18 @@ function checkSaved(book) {
 
 let transfers = 0;
 let secondReads = 0;
-for (const [writerName, Writer] of libraries) {
+for (const [, Writer] of libraries) {
   const bytes = await write(Writer);
   for (const [, Reader] of libraries) {
     const loaded = await new Reader.Workbook().xlsx.load(bytes);
     checkSaved(loaded);
-    // The ExcelJS writer emits an empty row for unvisited followers.
-    // ExcelTS keeps the row implicit so a tall unmerge stays sparse.
-    assert.equal(loaded.getWorksheet().rowCount, writerName === 'ExcelJS' ? 2 : 1);
+    assert.equal(loaded.getWorksheet().rowCount, 2);
+    assert.equal(loaded.getWorksheet().findRow(2).cellCount, 0);
     const second = await loaded.xlsx.writeBuffer();
     for (const [, Next] of libraries) {
-      checkSaved(await new Next.Workbook().xlsx.load(second));
+      const reloaded = await new Next.Workbook().xlsx.load(second);
+      checkSaved(reloaded);
+      assert.equal(reloaded.getWorksheet().rowCount, 1);
       secondReads++;
     }
     transfers++;

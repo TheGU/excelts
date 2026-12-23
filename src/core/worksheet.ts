@@ -52,7 +52,14 @@ import {
   type RangeArguments,
   type Location,
 } from './range.js';
-import { checkColumn, checkRow, columnNumber, MAX_COLUMNS, parseAddress } from './address.js';
+import {
+  checkColumn,
+  checkRow,
+  columnNumber,
+  MAX_COLUMNS,
+  MAX_ROWS,
+  parseAddress,
+} from './address.js';
 import type { Cell } from './cell.js';
 import { Column, type ColumnDefinition } from './column.js';
 import { prepareColumnSplice } from './column-splice.js';
@@ -802,6 +809,11 @@ export class Worksheet {
       this.#merges.delete(range);
       this.#cleared.add(range);
     }
+  }
+
+  /** @internal Distinct rows with released cells, in worksheet order. */
+  clearedRowNumbers(): Iterable<number> {
+    return this.#cleared.rows(1, MAX_ROWS + 1);
   }
 
   /** @internal Preserve implicit positions without expanding them into model cells. */

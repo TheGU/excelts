@@ -2110,6 +2110,11 @@ with TemporaryDirectory() as directory:
         assert notes[address].comment.text == "" and notes[address].comment.author == "Author"
     note_id = windows.sheetnames.index("Notes") + 1
     with ZipFile(str(csv_out) + ".windows.xlsx") as archive:
+        released_id = windows.sheetnames.index("Released cells") + 1
+        cleared_xml = ET.fromstring(archive.read(f"xl/worksheets/sheet{released_id}.xml"))
+        released_rows = cleared_xml.findall("{*}sheetData/{*}row")
+        assert [row.get("r") for row in released_rows] == ["1", "2"]
+        assert released_rows[1].find("{*}c") is None
         comments = ET.fromstring(archive.read(f"xl/comments{note_id}.xml"))
         for address in ("C1", "D1"):
             empty = comments.find(f".//{{*}}comment[@ref='{address}']/{{*}}text")
