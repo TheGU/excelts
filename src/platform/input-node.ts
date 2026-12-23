@@ -1,3 +1,4 @@
+import { byteChunk } from '../core/bytes.js';
 import { createReadStream } from 'node:fs';
 import { Readable } from 'node:stream';
 import { mkdtemp, open, rm } from 'node:fs/promises';
@@ -41,9 +42,9 @@ export async function stageInput(
         budget.checkpoint();
         const step = await budget.next(iterator);
         if (step.done) break;
-        const chunk = step.value;
         budget.checkpoint();
-        if (!(chunk instanceof Uint8Array)) throw new TypeError('Input chunks must be Uint8Array');
+        const chunk = byteChunk(step.value);
+        if (!chunk) throw new TypeError('Input chunks must be Uint8Array');
         size += chunk.byteLength;
         budget.check('maxInputBytes', size);
         let offset = 0;

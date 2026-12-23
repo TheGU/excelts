@@ -1359,6 +1359,11 @@
     const dateFrame = document.createElement('iframe');
     document.body.append(dateFrame);
     const foreignStamp = new dateFrame.contentWindow.Date('2024-02-03T00:00:00Z');
+    const FrameBytes = dateFrame.contentWindow.Uint8Array;
+    const frameImage = FrameBytes.from(
+      atob('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='),
+      (c) => c.charCodeAt(0),
+    );
     dateFrame.remove();
     if (foreignStamp instanceof Date) throw new Error('Missing separate date context');
     dateTab.getCell('A1').value = foreignStamp;
@@ -1374,6 +1379,7 @@
       columns: [{ name: 'When' }],
       rows: [[foreignStamp]],
     });
+    dateTab.addImage(mergeDates.addImage({ extension: 'gif', buffer: frameImage }), 'H2:I3');
     const realmBook = new ExcelTS.Workbook();
     realmBook.model = mergeDates.model;
     const realmSheet = realmBook.getWorksheet();
@@ -1384,9 +1390,25 @@
     )
       throw new Error('Dates from another window');
     dateTab.mergeCells('B2:D4');
-    const mergedDateCopy = await new ExcelTS.Workbook().xlsx.load(
-      await mergeDates.xlsx.writeBuffer(),
+    const frameArchive = new FrameBytes(await mergeDates.xlsx.writeBuffer());
+    if (frameArchive instanceof Uint8Array) throw new Error('Missing separate byte context');
+    const mergedDateCopy = await new ExcelTS.Workbook().xlsx.load(frameArchive.buffer);
+    const frameCopy = await new ExcelTS.Workbook().xlsx.read(
+      (async function* () {
+        yield frameArchive;
+      })(),
     );
+    const frameCsv = await new ExcelTS.Workbook().csv.read(
+      (async function* () {
+        yield new FrameBytes([65, 44, 66]);
+      })(),
+    );
+    if (
+      frameCopy.getImage(0).buffer[0] !== 71 ||
+      realmBook.getImage(0).buffer[0] !== 71 ||
+      frameCsv.getCell('B1').value !== 'B'
+    )
+      throw new Error('Binary inputs from another window');
     if (
       mergedDateCopy.getWorksheet().getCell('D4').numFmt !== 'mm-dd-yy' ||
       mergedDateCopy.getWorksheet().getCell('B2').result.toISOString() !==

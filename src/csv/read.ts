@@ -1,3 +1,4 @@
+import { byteChunk } from '../core/bytes.js';
 import { MAX_COLUMNS, MAX_ROWS } from '../core/address.js';
 import { ErrorValue } from '../core/enums.js';
 import { checkedError, type CellValue } from '../core/value.js';
@@ -209,10 +210,10 @@ export async function readCsv(
   const chunks = sourceChunks(open(), (iterator) =>
     signal ? nextChunk(iterator, signal) : iterator.next(),
   );
-  for await (const chunk of chunks) {
+  for await (const input of chunks) {
     signal?.throwIfAborted();
-    if (typeof chunk !== 'string' && !(chunk instanceof Uint8Array))
-      throw new TypeError('Expected CSV bytes or text');
+    const chunk = typeof input === 'string' ? input : byteChunk(input);
+    if (chunk === undefined) throw new TypeError('Expected CSV bytes or text');
     if (chunk.length > limit - bytes) throw new RangeError('CSV byte limit exceeded');
     bytes += typeof chunk === 'string' ? encoder.encode(chunk).length : chunk.byteLength;
     if (bytes > limit) throw new RangeError('CSV byte limit exceeded');

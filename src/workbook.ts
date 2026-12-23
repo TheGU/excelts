@@ -1,3 +1,4 @@
+import { byteView } from './core/bytes.js';
 import {
   workbookModel,
   restoreWorkbook,
@@ -307,12 +308,10 @@ export class Workbook {
     load: async (input, options) => {
       const budget = new Budget(options);
       budget.checkpoint();
-      if (!(input instanceof Uint8Array || input instanceof ArrayBuffer))
-        throw new TypeError('Expected XLSX bytes');
-      budget.check('maxInputBytes', input.byteLength);
-      const bytes =
-        input instanceof Uint8Array ? new Uint8Array(input) : new Uint8Array(input.slice(0));
-      return this.#load(bytes, budget);
+      const bytes = byteView(input);
+      if (!bytes) throw new TypeError('Expected XLSX bytes');
+      budget.check('maxInputBytes', bytes.byteLength);
+      return this.#load(bytes.slice(), budget);
     },
     read: async (source, options) => {
       const budget = new Budget(options);

@@ -289,7 +289,10 @@ with TemporaryDirectory() as directory:
             const splitEntity = splitRow.indexOf('&amp;') + 2;
             const splitChar = splitRow.indexOf('李') + 1;
             streamed.stream.uncork();
-            await streamed.stream.write(splitRow.subarray(0,splitEntity));
+            const ForeignBytes=(await import('node:vm')).runInNewContext('Uint8Array');
+            const stagedFragment=new ForeignBytes(splitRow.length+8).fill(255);
+            stagedFragment.set(splitRow,4);
+            await streamed.stream.write(stagedFragment.subarray(4,4+splitEntity));
             await streamed.stream.write(splitRow.subarray(splitEntity,splitChar).toString('base64'),'base64');
             const closed = new Promise(resolve=>streamed.stream.once('close', resolve));
             streamed.stream.destroy();

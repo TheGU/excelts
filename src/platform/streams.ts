@@ -1,3 +1,4 @@
+import { byteChunk } from '../core/bytes.js';
 import { stopInput } from '#file';
 import type { Budget } from '../xlsx/reader/budget.js';
 
@@ -92,9 +93,10 @@ export async function* sourceChunks<T>(
 
 export async function* inputChunks(source: AsyncIterable<Uint8Array>, budget: Budget) {
   budget.checkpoint();
-  for await (const chunk of sourceChunks(source, (iterator) => budget.next(iterator))) {
+  for await (const input of sourceChunks(source, (iterator) => budget.next(iterator))) {
     budget.checkpoint();
-    if (!(chunk instanceof Uint8Array)) throw new TypeError('Expected byte stream');
+    const chunk = byteChunk(input);
+    if (!chunk) throw new TypeError('Expected byte stream');
     budget.take('maxInputBytes', chunk.byteLength);
     yield chunk;
   }

@@ -1386,6 +1386,20 @@ const spaced=await new Workbook().csv.read((async function*(){yield ' "skip\nlin
 assert.deepEqual(spaced.getRow(1).values,[,1,'a,b']);
 const mergeBook=new Workbook();
 const mergeSheet=mergeBook.addWorksheet();
+const hostArchive=new Uint8Array(await mergeBook.xlsx.writeBuffer());
+const hostPadded=new Uint8Array(hostArchive.length+8).fill(123);
+hostPadded.set(hostArchive,4);
+const hostView=hostPadded.subarray(4,-4);
+for(const bytes of [hostView,hostArchive.buffer]){
+  const hostCopy=await new mergeBook.constructor().xlsx.load(bytes);
+  assert.equal(hostCopy.worksheets.length,1);
+}
+const hostMedia=new mergeBook.constructor();
+const hostPicture=hostMedia.addImage({extension:'gif',buffer:new Uint8Array(Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==','base64'))});
+hostMedia.addWorksheet().addImage(hostPicture,'A1:B2');
+const hostMediaCopy=new mergeBook.constructor();
+hostMediaCopy.model=hostMedia.model;
+assert.equal(hostMediaCopy.getImage(0).buffer[0],71);
 const mergeDates=new mergeBook.constructor();
 const dateTab=mergeDates.addWorksheet();
 const hostStamp=new Date('2024-02-03T04:05:06Z');
@@ -1977,6 +1991,20 @@ assert.equal(sparse.getCell(5).value,11);
 assert.equal(sparse.findCell(7).value,null);
 const mergeBook=new browser.ExcelTS.Workbook();
 const mergeSheet=mergeBook.addWorksheet();
+const hostArchive=new Uint8Array(await mergeBook.xlsx.writeBuffer());
+const hostPadded=new Uint8Array(hostArchive.length+8).fill(123);
+hostPadded.set(hostArchive,4);
+const hostView=hostPadded.subarray(4,-4);
+for(const bytes of [hostView,hostArchive.buffer]){
+  const hostCopy=await new mergeBook.constructor().xlsx.load(bytes);
+  assert.equal(hostCopy.worksheets.length,1);
+}
+const hostMedia=new mergeBook.constructor();
+const hostPicture=hostMedia.addImage({extension:'gif',buffer:new Uint8Array(Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==','base64'))});
+hostMedia.addWorksheet().addImage(hostPicture,'A1:B2');
+const hostMediaCopy=new mergeBook.constructor();
+hostMediaCopy.model=hostMedia.model;
+assert.equal(hostMediaCopy.getImage(0).buffer[0],71);
 const mergeDates=new mergeBook.constructor();
 const dateTab=mergeDates.addWorksheet();
 const hostStamp=new Date('2024-02-03T04:05:06Z');

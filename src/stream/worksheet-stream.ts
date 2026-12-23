@@ -1,3 +1,4 @@
+import { byteView } from '../core/bytes.js';
 import { createWorksheetBuffer, encodeStreamText, scheduleStreamEvent } from '#file';
 import type { ByteSink } from '../platform/streams.js';
 import { WorksheetPipes } from './worksheet-pipes.js';
@@ -52,9 +53,9 @@ function chunkBytes(chunk: Chunk, budget: Budget, encoding: RowEncoding = 'utf8'
       invalid('XML');
     return encodeStreamText(chunk, encoding, (size) => budget.check('maxInputBytes', size));
   }
-  if (chunk instanceof ArrayBuffer) return new Uint8Array(chunk);
-  if (!(chunk instanceof Uint8Array)) throw new TypeError('Expected UTF-8 worksheet rows');
-  return chunk;
+  const bytes = byteView(chunk);
+  if (!bytes) throw new TypeError('Expected UTF-8 worksheet rows');
+  return bytes;
 }
 
 // Only keep a parser across writes while a fragment is unfinished. SAX and

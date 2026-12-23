@@ -132,6 +132,14 @@ const readOptions: import('excelts').XlsxReadOptions = {
   signal: new AbortController().signal,
 };
 const restored: Promise<Workbook> = book.xlsx.load(new Uint8Array(), readOptions);
+function loadBrowserBytes(Bytes: Uint8ArrayConstructor, archive: ArrayBuffer) {
+  const view = new Bytes(archive).subarray(2);
+  void book.xlsx.load(view, readOptions);
+  void book.xlsx.load(archive, readOptions);
+  void book.addImage({ extension: 'gif', buffer: view });
+  void book.addImage({ extension: 'gif', buffer: archive });
+}
+void loadBrowserBytes;
 void restored;
 // @ts-expect-error XLSX input must be binary.
 book.xlsx.load('data');

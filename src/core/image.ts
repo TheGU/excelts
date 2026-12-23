@@ -1,3 +1,4 @@
+import { byteView } from './bytes.js';
 import { Anchor, type IAnchor } from './anchor.js';
 import { Range } from './range.js';
 import type { Worksheet } from './worksheet.js';
@@ -118,8 +119,7 @@ export function imageMedia(
 ): ImagePart {
   const { extension, buffer, base64 } = image;
   const bytes =
-    (buffer instanceof ArrayBuffer ? new Uint8Array(buffer) : buffer) ??
-    (base64 !== undefined ? decodeImage(base64, extension) : fileBytes);
+    byteView(buffer) ?? (base64 !== undefined ? decodeImage(base64, extension) : fileBytes);
   if (!bytes?.length) throw new RangeError('Empty image source');
   return { type: 'image', name: imageStem(index, streaming), extension, buffer: bytes };
 }
@@ -143,13 +143,13 @@ export function imageSource(
     if (!bytes.length) throw new RangeError('Empty image');
     return mode === 'export' ? { extension, buffer: bytes } : { extension, base64 };
   }
-  if (!(buffer instanceof ArrayBuffer || buffer instanceof Uint8Array) || !buffer.byteLength)
-    throw new TypeError('Expected image bytes');
+  const view = byteView(buffer);
+  if (!buffer || !view?.byteLength) throw new TypeError('Expected image bytes');
   if (mode === 'register') return { extension, buffer };
   let copy = copies?.get(buffer);
   if (!copy) {
     // A view may cover only part of a pooled Node buffer. Copy its visible bytes.
-    copy = buffer instanceof ArrayBuffer ? buffer.slice(0) : new Uint8Array(buffer);
+    copy = ArrayBuffer.isView(buffer) ? view.slice() : view.slice().buffer;
     copies?.set(buffer, copy);
   }
   return { extension, buffer: copy };
