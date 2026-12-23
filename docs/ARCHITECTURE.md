@@ -114,6 +114,8 @@ Some built-in formats have no fixed spelling. The reader recognizes currency and
 
 Use UTC milliseconds for dates. ExcelJS 4.4.0 encodes February 28, 1900 as serial 60. Excel reserves that number for a fictitious leap day. The writer maps real dates to serial 59 or 61 at the boundary and lets callers supply 60 explicitly as a number.
 
+Splice methods accept arrays whose element types are still unknown at the import boundary. Each additional overload checks whether the inferred rest type can hold an arbitrary array of the required shape. Concrete tuples and arrays with known element types still use the typed overload. Keep the typed overload last so utilities such as `Parameters` continue to see the cell types. The existing staged edits validate dynamic values before publication.
+
 Grid splices move frozen style records or existing editors directly with their allocated cells and axes. This keeps edits through retained style references visible and avoids creating editors for unobserved cells. A validation set belongs to one staged operation and checks each distinct live editor once. Later edits start a fresh set because callers can mutate a nested field between splices. Inheriting formatting for a newly inserted row still takes an independent snapshot.
 
 A formula group's range and its shared master addresses are grid coordinates. Move them by the same offset as the cells while preserving the source expression and cached values. Check the full declared range even if its last cell is blank. For manual links without a declared range, check the rectangle from the master to each follower. Splices, row duplication and the XLSX writer share the same master validation.

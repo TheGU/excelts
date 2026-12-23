@@ -6,6 +6,18 @@
 <script type="module">
   const status = document.getElementById('result');
   try {
+    const imported = new ExcelTS.Workbook().addWorksheet('Imported');
+    const dataRows = JSON.parse('[[7,null],[false,"tail"]]');
+    imported.spliceRows(1, 0, ...dataRows);
+    imported.spliceColumns(2, 0, ...dataRows);
+    imported.getRow(1).splice(2, 0, ...dataRows[1]);
+    if (
+      imported.getCell('B1').value !== false ||
+      imported.getCell('C1').value !== 'tail' ||
+      imported.getCell('D1').value !== 7 ||
+      imported.getCell('C2').value !== 'tail'
+    )
+      throw new Error('Imported splice arguments');
     const walkSheet = new ExcelTS.Workbook().addWorksheet('Walk');
     const visitedCells = [];
     walkSheet.addRow(['a', , 'c', , 'e']).eachCell((cell, n) => {

@@ -23,6 +23,39 @@ const formula = { formula: '7+1', result: 8 };
 
 const cases = [
   [
+    'JSON import across all three methods',
+    (sheet) => {
+      const data = JSON.parse(
+        '{"cells":[7,null,{"formula":"1+1","result":2}],"rows":[[3,null,{"formula":"2+2","result":4}],[false,"tail"]],"columns":[[9,null,{"formula":"3+3","result":6}],["x",true]]}',
+      );
+      const row = sheet.addRow(['left', 'right']);
+      assert.equal(row.splice(2, 0, ...data.cells), undefined);
+      assert.equal(sheet.spliceRows(2, 0, ...data.rows), undefined);
+      assert.equal(sheet.spliceColumns(5, 0, ...data.columns), undefined);
+      assert.equal(sheet.getCell('G1').value, 'right');
+      assert.equal(sheet.getCell('F2').value, true);
+      assert.equal(sheet.getCell('E3').result, 6);
+    },
+  ],
+  [
+    'Column splice with falsy values and a new row',
+    (sheet) => {
+      sheet.addRows([['r1'], ['r2'], ['r3']]);
+      sheet.spliceColumns(2, 0, [false, 0, '', 'tail']);
+    },
+    // ExcelJS blanks all three values and skips the new row. Check this
+    // explicitly before expecting ExcelTS to retain the supplied data.
+    (grid) => {
+      assert.deepEqual(
+        grid.slice(0, 4).map((row) => row[1]),
+        [null, null, null, null],
+      );
+      [false, 0, '', 'tail'].forEach((value, i) => {
+        grid[i][1] = value;
+      });
+    },
+  ],
+  [
     'Row.splice mixed tail',
     (sheet) => {
       const row = sheet.getRow(1);
@@ -135,7 +168,11 @@ for (const testCase of cases) {
   const referenceSheet = reference.addWorksheet('Arguments');
   testCase[1](referenceSheet);
   const expected = snapshot(referenceSheet);
-  for (const writer of writers) await run(writer, testCase, expected);
+  for (const writer of writers) {
+    const grid = structuredClone(expected);
+    if (writer[1] === ExcelTS) testCase[2]?.(grid);
+    await run(writer, testCase, grid);
+  }
 }
 
 console.log(

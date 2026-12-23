@@ -23,11 +23,11 @@ The [additional return checks](API-GAPS.md#additional-return-assignments) found 
 
 The [declared argument checks](API-GAPS.md#declared-argument-lists) found five failures in 228 calls. Three involve callback parameters and two involve streaming worksheet getters. All ten calls forwarding a named location now compile. All eight calls forwarding a base Node stream now compile. These counts overlap other checks. The [migration guidance](COMPATIBILITY.md#typescript-migration-fixtures) covers stream direction checks, qualified addresses and callbacks.
 
-The [rest parameter checks](API-GAPS.md#rest-parameter-calls) cover all three public splice methods. All 15 typed calls passed. ExcelTS rejected the three spreads of unknown values allowed by ExcelJS. Validate untyped input before passing it to these methods.
+The [rest parameter checks](API-GAPS.md#rest-parameter-calls) cover all three public splice methods. All 18 calls passed, including three spreads of unknown values. The [column splice comparison](../test/compare-splice-arguments.mjs) records a data preservation difference for false, zero, empty strings and new rows.
 
 The [callback probes](API-GAPS.md#explicit-callback-assignments) found four differences in twelve typed calls. ExcelJS declares a numeric index for `Worksheet.eachColumnKey` and a `Cell` for callbacks on `CellMatrix.forEach`, `CellMatrix.map` and `DefinedNames.forEach`. Both runtimes pass string keys and address records. The paired checks now cover key order and changes made during iteration. More callback and overload coverage is still needed.
 
-The 1301-test pilot was rebuilt in an isolated checkout. A fresh copy of the staged sources, built with Node 24.22.3, npm 11.19.1 and TypeScript 7.0.2, produced the same 629-file archive as the packed runtime checks. Reproduce from a clean checkout with `npm ci --offline --ignore-scripts`, `npm run build` and `npm pack --offline --ignore-scripts` using a populated npm cache. Compare the resulting archive with the saved pilot from the same revision and toolchain. The private guard remains in place.
+The 1303-test pilot was rebuilt in an isolated checkout. A fresh copy of the staged sources, built with Node 24.22.3, npm 11.19.1 and TypeScript 7.0.2, produced the same 629-file archive as the packed runtime checks. Reproduce from a clean checkout with `npm ci --offline --ignore-scripts`, `npm run build` and `npm pack --offline --ignore-scripts` using a populated npm cache. Compare the resulting archive with the saved pilot from the same revision and toolchain. The private guard remains in place.
 
 ## Before a public prerelease
 

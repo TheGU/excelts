@@ -155,13 +155,9 @@ The following calls failed against ExcelTS. The Node stream parameter in the dec
 
 ## Rest parameter calls
 
-The upstream declaration contains three rest parameters. Compiled 18 calls assigning the result to void across Row.splice, Worksheet.spliceRows and Worksheet.spliceColumns. ExcelTS rejected 3. Each method is tested with no insertion, a typed insertion, a mixed tuple, a CellValue spread, a spread with undefined entries and a spread of unknown values.
+The upstream declaration contains three rest parameters. Compiled 18 calls assigning the result to void across Row.splice, Worksheet.spliceRows and Worksheet.spliceColumns. ExcelTS rejected 0. Each method is tested with no insertion, a typed insertion, a mixed tuple, a CellValue spread, a spread with undefined entries and a spread of unknown values.
 
-- `Row.splice(number, number, ...unknown[])` (TS2345)
-- `Worksheet.spliceColumns(number, number, ...unknown[][])` (TS2345)
-- `Worksheet.spliceRows(number, number, ...unknown[][])` (TS2345)
-
-The [runtime comparison](../test/compare-splice-arguments.mjs) checks mixed values and deletions. The [shared fixture](../test/consumers/inserts.mts) demonstrates typed spreads.
+The [runtime comparison](../test/compare-splice-arguments.mjs) checks mixed values and deletions. The [shared fixture](../test/consumers/inserts.mts) demonstrates typed and dynamic spreads.
 
 ## Explicit callback assignments
 

@@ -125,6 +125,14 @@ const spliceRows: void = spreadSheet.spliceRows(2, 0, ...block);
 const spliceColumns: void = spreadSheet.spliceColumns(2, 0, ...block);
 void [spliceRow, spliceRows, spliceColumns];
 
+// Imported arrays may have a known shape before their cell types are known.
+function spliceImported(values: unknown[], records: unknown[][]): void {
+  spreadSheet.getRow(1).splice(1, 0, ...values);
+  spreadSheet.spliceRows(2, 0, ...records);
+  spreadSheet.spliceColumns(2, 0, ...records);
+}
+spliceImported(cells, block);
+
 const linked = workbook.addWorksheet('Linked cells');
 const master = linked.getCell('C2');
 master.value = 'title';

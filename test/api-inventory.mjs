@@ -523,7 +523,7 @@ const lines = [
   '',
   ...probes.restGaps.map(({ label: call, code }) => '- ' + label(call) + ' (TS' + code + ')'),
   ...(probes.restGaps.length ? [''] : []),
-  'The [runtime comparison](../test/compare-splice-arguments.mjs) checks mixed values and deletions. The [shared fixture](../test/consumers/inserts.mts) demonstrates typed spreads.',
+  'The [runtime comparison](../test/compare-splice-arguments.mjs) checks mixed values and deletions. The [shared fixture](../test/consumers/inserts.mts) demonstrates typed and dynamic spreads.',
   '',
   '## Explicit callback assignments',
   '',

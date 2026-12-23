@@ -69,6 +69,9 @@ interface MergeEdit {
   removed: ReadonlySet<Range>;
 }
 
+// Support dynamic spreads without accepting statically invalid row or column tuples.
+type DynamicBlock<T extends (readonly unknown[])[]> = unknown[][] extends T ? T : never;
+
 type RowVisitor = (row: Row, number: number) => void;
 type SheetImage = ImagePlacement | { readonly type: 'background'; readonly imageId: number };
 
@@ -1015,6 +1018,12 @@ export class Worksheet {
     return this.#editRows(pos, 0, values, style);
   }
 
+  spliceRows<T extends (readonly unknown[])[]>(
+    start: number,
+    count: number,
+    ...insert: DynamicBlock<T>
+  ): void;
+  spliceRows(start: number, count: number, ...insert: RowInput[]): void;
   spliceRows(start: number, count: number, ...insert: RowInput[]): void {
     this.#editRows(start, count, insert, 'n');
   }
@@ -1257,6 +1266,16 @@ export class Worksheet {
     return added;
   }
 
+  spliceColumns<T extends (readonly unknown[])[]>(
+    start: number,
+    count: number,
+    ...insert: DynamicBlock<T>
+  ): void;
+  spliceColumns(
+    start: number,
+    count: number,
+    ...insert: (readonly (CellValue | undefined)[])[]
+  ): void;
   spliceColumns(
     start: number,
     count: number,

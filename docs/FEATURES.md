@@ -54,7 +54,9 @@ The [empty number format comparison](../test/compare-empty-formats.mjs) covers c
 
 The [partial color comparison](../test/compare-partial-colors.mjs) checks empty colors and RGB with a fallback theme in live styles, models, both XLSX writers and both readers. ExcelTS preserves automatic color on reload where ExcelJS drops it.
 
-The [splice argument probes](API-GAPS.md#rest-parameter-calls) still reject `unknown[]` spreads into `row.splice` and `unknown[][]` into `worksheet.spliceRows` and `worksheet.spliceColumns`. Mixed, typed and sparse cell arrays already work.
+All [18 splice argument probes](API-GAPS.md#rest-parameter-calls) pass. The [runtime comparison](../test/compare-splice-arguments.mjs) records an open difference. ExcelTS preserves false, zero, empty strings and new rows during column insertions. ExcelJS 4.4.0 drops those values.
+
+Whole-row and whole-column print areas remain a gap. ExcelJS 4.4.0 writes `C:E` and `1:3` as compact print names. ExcelTS rejects these names on read and write. ExcelJS reloads malformed coordinates and openpyxl 3.1.5 drops the names.
 
 ## Runtime field coverage
 

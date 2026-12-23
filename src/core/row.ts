@@ -154,6 +154,13 @@ export class Row extends Axis {
     return this.getCell(col);
   }
 
+  // Only widen dynamic spreads. Concrete tuples still require valid cell values.
+  splice<T extends unknown[]>(
+    start: number,
+    count: number,
+    ...insert: unknown[] extends T ? T : never
+  ): void;
+  splice(start: number, count: number, ...insert: (CellValue | undefined)[]): void;
   splice(start: number, count: number, ...insert: (CellValue | undefined)[]): void {
     checkSplice('column', start, count, insert.length);
     if (!count && !insert.length) return;

@@ -388,6 +388,27 @@ sheet.unMergeCells(['B2', 'C3', 'Users']);
 const address: import('excelts').Address = { row: '1', col: '1', address: 'A1', $col$row: '$A$1' };
 row.getCellEx(address);
 row.splice(1, 0, 'text', false);
+declare const importedCells: readonly unknown[];
+declare const importedLines: readonly (readonly unknown[])[];
+row.splice(2, 1, ...importedCells);
+sheet.spliceRows(2, 1, ...importedLines);
+sheet.spliceColumns(2, 1, ...importedLines);
+// @ts-expect-error A known object without a cell value shape is invalid.
+row.splice(2, 1, { unexpected: true });
+// @ts-expect-error Known invalid row elements still fail.
+sheet.spliceRows(2, 1, [new Map()]);
+// @ts-expect-error Known invalid column elements still fail.
+sheet.spliceColumns(2, 1, [false, 5n]);
+const badCells = [42n];
+const badLines = [badCells];
+// @ts-expect-error Even in a spread, a known bigint is not a cell.
+row.splice(2, 1, ...badCells);
+// @ts-expect-error A known array of bigint arrays is not a valid row block.
+sheet.spliceRows(2, 1, ...badLines);
+// @ts-expect-error A known array of bigint arrays is not a valid column block.
+sheet.spliceColumns(2, 1, ...badLines);
+// @ts-expect-error A block requires an array per column.
+sheet.spliceColumns(2, 1, ...importedCells);
 sheet.insertRow(1, { id: 5 }, 'o+');
 sheet.insertRows(2, [[3], [4]], 'i+');
 sheet.duplicateRow(3, 1, true);
