@@ -74,7 +74,9 @@ All [12 keyed input probes](API-GAPS.md#keyed-row-inputs) pass. The [keyed row c
 
 All [six conditional formatting filter calls](API-GAPS.md#conditional-formatting-filters) pass. The [filter comparison](../test/compare-conditional-filters.mjs) checks callbacks, numeric removal, clearing via `null`, live group identity and predicate errors.
 
-`CellMatrix.findRowCell` currently rejects `unknown[]` with `true`, `false` or a boolean flag, and rejects a `string[]` read. In caller-owned rows ExcelTS returns falsy entries on read where ExcelJS reports a missing value.
+All [four caller-owned matrix row calls](API-GAPS.md#caller-owned-matrix-rows) pass. The [array comparison](../test/compare-matrix-arrays.mjs) covers falsy and occupied slots, object identity, numeric and decimal string columns and independence from registered names.
+
+`Column.defn` currently copies the supplied style. In ExcelJS, editing the original font changes existing header cells and editing the number format affects new cells. ExcelTS loses those edits in both document and streaming output. Resetting `defn` with null or undefined also differs in hidden state and key lookup.
 
 ## Runtime field coverage
 

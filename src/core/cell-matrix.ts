@@ -14,6 +14,7 @@ import { matrixView, registryView } from './matrix-view.js';
 import type { MatrixShape } from './matrix-shape.js';
 import type { NameRegistry, NamedAddress } from './defined-names.js';
 import type { Range, Location } from './range.js';
+import type { DynamicArray } from './value.js';
 import type { Worksheet } from './worksheet.js';
 
 type Point = { sheetName: string; row: number; col: number };
@@ -29,10 +30,7 @@ type AddressSheet = (AddressRow | undefined)[];
 type MatrixRow = (MatrixAddress | undefined)[];
 type MatrixSheet = (MatrixRow | undefined)[];
 // Distinguish library views from caller-supplied arrays even across workbooks.
-const parents = new WeakMap<
-  AddressSheet | AddressRow,
-  { matrix: CellMatrix; sheet: Worksheet; row?: number }
->();
+const parents = new WeakMap<unknown[], { matrix: CellMatrix; sheet: Worksheet; row?: number }>();
 
 export interface MatrixAddress extends NamedAddress {
   [field: string]: unknown;
@@ -600,12 +598,16 @@ export class CellMatrix {
     input: PointInput,
     create?: boolean,
   ): MatrixAddress | undefined;
+  // Any caller-owned row can be read. Creation needs a slot that can hold
+  // an address, and a pre-existing value keeps its original type.
+  findRowCell<T>(row: T[], input: Address, create?: false): T | undefined;
+  findRowCell<T extends unknown[]>(
+    row: DynamicArray<T, Address>,
+    input: Address,
+    create?: boolean,
+  ): T[number] | undefined;
   findRowCell(row: AddressRow | undefined, input: Address, create?: boolean): Address | undefined;
-  findRowCell(
-    row: AddressRow | undefined,
-    input: PointInput | Address,
-    create = false,
-  ): Address | undefined {
+  findRowCell(row: unknown[] | undefined, input: PointInput | Address, create = false): unknown {
     if (!row) {
       if (create) throw new TypeError('A matrix row is required');
       return undefined;
@@ -627,7 +629,8 @@ export class CellMatrix {
     // A caller-owned array has no relationship to workbook names. Reuse a
     // complete address or fill in missing text for a numeric point.
     const found = row[col];
-    if (found || !create) return found;
+    if (found) return found;
+    if (!create) return undefined;
     const value = completeAddress(point)
       ? point
       : { ...point, address: expected + r, $col$row: '$' + expected + '$' + r };

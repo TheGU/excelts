@@ -23,6 +23,13 @@ const decimalAddress: Excel.Address = {
   $col$row: '$D$2',
 };
 selection.findRowCell(plainRow, decimalAddress, true);
+function inspectImport(row: unknown[], create: boolean) {
+  selection.findRowCell(row, decimalAddress, false);
+  selection.findRowCell(row, decimalAddress, create);
+  selection.findRowCell(row, decimalAddress, true);
+}
+inspectImport([undefined, 0, false], true);
+selection.findRowCell(['', 'item'], decimalAddress, false);
 const position = {
   sheetName: worksheet.name,
   row: 2,

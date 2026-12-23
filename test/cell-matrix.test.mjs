@@ -960,6 +960,32 @@ test('sparse lengths and addresses agree with arrays through mixed rectangle and
   }
 });
 
+test('caller-owned rows skip falsy slots on read and replace them only on creation', () => {
+  const book = new Workbook();
+  const matrix = book.definedNames.getMatrix('Points');
+  const point = { row: '2', col: '3', address: 'C2', $col$row: '$C$2' };
+  for (const value of [0, false, '', null, NaN, undefined, 0n]) {
+    const row = [];
+    row[3] = value;
+    assert.equal(matrix.findRowCell(row, point, false), undefined);
+    assert.equal(row[3], value);
+    assert.ok(3 in row);
+    assert.equal(matrix.findRowCell(row, point, true), point);
+    assert.equal(row[3], point);
+  }
+  const row = [];
+  const marker = {};
+  row[3] = marker;
+  matrix.template = { invalid: 1n };
+  assert.equal(matrix.findRowCell(row, point, true), marker);
+  row[3] = false;
+  assert.throws(() => matrix.findRowCell(row, point, true), TypeError);
+  assert.equal(row[3], false);
+  Object.defineProperty(row, 3, { get: () => assert.fail('read before validating') });
+  assert.throws(() => matrix.findRowCell(row, { ...point, address: 'D2' }, false), RangeError);
+  assert.deepEqual(book.definedNames.model, []);
+});
+
 test('caller-owned rows keep address identity and never create workbook names', async () => {
   const book = new Workbook();
   const sheet = book.addWorksheet('Data');

@@ -331,6 +331,24 @@ function arrayInputs() {
   return calls;
 }
 
+// ExcelJS declares any[] for caller-owned rows. Check untyped imports and
+// a typed read separately from the live matrix views.
+function matrixRows() {
+  const owner = 'CellMatrix';
+  const method = 'findRowCell';
+  const calls = new Map();
+  for (const [row, flag] of [
+    ['unknown[]', 'true'],
+    ['unknown[]', 'false'],
+    ['unknown[]', 'boolean'],
+    ['string[]', 'false'],
+  ]) {
+    const args = [row, 'API.Address', flag];
+    calls.set(`${owner}.${method}(${args.join(', ')})`, { owner, method, args });
+  }
+  return calls;
+}
+
 // An interface does not acquire a string index signature like an object literal.
 // Use its name in the generated calls so this migration case remains visible.
 function keyedInputs() {
@@ -482,6 +500,7 @@ export function primitiveCalls(ts, program, properties, input, output, declared)
   const fixed = declaredCalls(ts, checker, properties, input, declared);
   const callbacks = callbackCalls();
   const arrays = arrayInputs();
+  const matrix = matrixRows();
   const keyed = keyedInputs();
   const filters = conditionalFilters();
   const rest = restCalls(ts, program.getSourceFile(input));
@@ -492,6 +511,7 @@ export function primitiveCalls(ts, program, properties, input, output, declared)
     ...extra.assignments,
     ...callbacks,
     ...arrays,
+    ...matrix,
     ...keyed,
     ...filters,
     ...rest,
@@ -606,6 +626,8 @@ export function primitiveCalls(ts, program, properties, input, output, declared)
     filterGaps: gapsFor(filters),
     keyedCount: keyed.size,
     keyedGaps: gapsFor(keyed),
+    matrixCount: matrix.size,
+    matrixGaps: gapsFor(matrix),
     arrayCount: arrays.size,
     arrayGaps: gapsFor(arrays),
     restCount: rest.size,

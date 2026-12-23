@@ -165,6 +165,12 @@ Compiled 10 assignments and calls with unknown array elements against ExcelJS. E
 
 The [array comparison](../test/compare-array-inputs.mjs) checks worksheet and table imports through both document readers and second saves.
 
+## Caller-owned matrix rows
+
+Compiled 4 calls to CellMatrix.findRowCell against ExcelJS. ExcelTS rejected 0. The probes cover unknown arrays with either literal flag or a boolean variable and a string array with creation disabled.
+
+The [matrix array comparison](../test/compare-matrix-arrays.mjs) checks local entries alongside registered names through both readers and second saves.
+
 ## Keyed row inputs
 
 Compiled 12 append and insert calls with keyed rows against ExcelJS. ExcelTS rejected 0. The probes use an Item interface with no index signature, a record of unknown values and batches mixing these objects with arrays. They include readonly and optional fields.

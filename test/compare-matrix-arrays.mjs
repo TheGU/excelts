@@ -72,6 +72,37 @@ async function exercise(Lib) {
   assert.equal(names.getMatrix('Plain').findRowCell(plain, plainPoint, false), created);
 
   const scratch = names.getMatrix('Plain');
+  for (const col of [3, '3']) {
+    const address = { ...plainPoint, col };
+    for (const [label, missing] of [
+      ['zero', 0],
+      ['false', false],
+      ['empty string', ''],
+      ['null', null],
+      ['undefined', undefined],
+      ['NaN', NaN],
+    ]) {
+      const row = [];
+      row[3] = missing;
+      row[4] = 'keep';
+      assert.equal(scratch.findRowCell(row, address, false), undefined, `${label} is a read miss`);
+      assert.equal(row[3], missing, `${label} remains untouched on a read`);
+      assert.ok(3 in row);
+      assert.equal(scratch.findRowCell(row, address, true), address);
+      assert.equal(row[3], address, `${label} is replaced on creation`);
+      assert.equal(row[4], 'keep', 'creation leaves neighboring slots alone');
+      assert.equal(names.getRanges('Plain').ranges.length, 0);
+    }
+
+    for (const existing of [1, true, 'present', { marker: col }]) {
+      const row = [];
+      row[3] = existing;
+      assert.equal(scratch.findRowCell(row, address, false), existing);
+      assert.equal(scratch.findRowCell(row, address, true), existing);
+      assert.equal(row[3], existing, 'truthy caller values retain identity');
+    }
+  }
+
   scratch.template = { extra: { values: [1] } };
   const second = scratch.findRowCell(plain, point('Data', 2, 4, 'D2'), true);
   second.extra.values.push(2);

@@ -881,6 +881,26 @@ const livePoint: ExcelTS.MatrixAddress | undefined = matrix.findSheetRow(
   scratchAddress,
 )?.[3];
 void [scratchPoint, livePoint];
+declare const importedSlots: unknown[];
+declare const createSlot: boolean;
+const importedSlot = matrix.findRowCell(importedSlots, scratchAddress, createSlot);
+// @ts-expect-error The caller may have supplied a non-address value.
+const assumedAddress: ExcelTS.Address | undefined = importedSlot;
+const textSlots: string[] = [];
+const textSlot: string | undefined = matrix.findRowCell(textSlots, scratchAddress, false);
+// @ts-expect-error Creation would put an address into a string array.
+matrix.findRowCell(textSlots, scratchAddress, true);
+// @ts-expect-error A dynamic flag could enable creation.
+matrix.findRowCell(textSlots, scratchAddress, createSlot);
+const mixedSlots: (string | ExcelTS.Address)[] = [];
+const mixedSlot: string | ExcelTS.Address | undefined = matrix.findRowCell(
+  mixedSlots,
+  scratchAddress,
+  true,
+);
+declare const reflected: ReturnType<ExcelTS.CellMatrix['findRowCell']>;
+const reflectedSlot: ExcelTS.Address | undefined = reflected;
+void [assumedAddress, textSlot, mixedSlot, reflectedSlot];
 // @ts-expect-error A row lookup needs a row number or its decimal representation.
 matrix.findSheetRow(scratchRows, { row: false }, true);
 // @ts-expect-error A column alone does not select a row.
