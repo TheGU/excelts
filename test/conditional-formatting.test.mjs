@@ -268,6 +268,12 @@ test('each loaded differential format has one editable style per workbook', asyn
   const copy = await new Workbook().xlsx.load(bytes);
   const styles = (book) =>
     book.worksheets.flatMap((s) => s.conditionalFormattings.map((g) => g.rules[0].style));
+  const transferred = new Workbook();
+  transferred.model = copy.model;
+  const [left, , different, right] = styles(transferred);
+  assert.equal(left, right);
+  assert.notEqual(left, different);
+  assert.notEqual(left, styles(copy)[0]);
   const [a, b, c, d] = styles(copy);
   assert.equal(a, b);
   assert.equal(a, d);
@@ -344,4 +350,116 @@ test('loaded criteria keep their formulae until cleared for regeneration', async
   assert.deepEqual(await formulas(), ['NOT(ISERROR(SEARCH("Open",B2)))', 'FLOOR(B2,1)=TODAY()']);
   for (const rule of group.rules) delete rule.formulae;
   assert.deepEqual(await formulas(), ['NOT(ISERROR(SEARCH("Paid",C3)))', 'FLOOR(C3,1)=TODAY()+1']);
+});
+
+test('workbook model copies keep shared conditional rules and their nested edits across tabs', () => {
+  const book = new Workbook();
+  const one = book.addWorksheet('One');
+  const two = book.addWorksheet('Two');
+  const rule = { type: 'expression', formulae: ['A1>0'], style: { font: { bold: true } } };
+  one.addConditionalFormatting({ ref: 'A1', rules: [rule] });
+  two.addConditionalFormatting({ ref: 'C1', rules: [rule] });
+  two.addConditionalFormatting({ ref: 'D1', rules: [{ ...rule }] });
+  two.addConditionalFormatting({ ref: 'E1', rules: [structuredClone(rule)] });
+  const model = book.model;
+  const captured = model.worksheets[0].conditionalFormattings[0].rules[0];
+  assert.equal(captured, model.worksheets[1].conditionalFormattings[0].rules[0]);
+  assert.notEqual(captured, rule);
+  assert.notEqual(captured, one.model.conditionalFormattings[0].rules[0]);
+  assert.notEqual(
+    one.model.conditionalFormattings[0].rules[0],
+    two.model.conditionalFormattings[0].rules[0],
+  );
+  const copy = new Workbook();
+  copy.model = model;
+  const edited = copy.worksheets[0].conditionalFormattings[0].rules[0];
+  const [same, shallow, other] = copy.worksheets[1].conditionalFormattings.map((g) => g.rules[0]);
+  assert.equal(edited, same);
+  assert.notEqual(edited, shallow);
+  edited.formulae[0] = 'A1>10';
+  edited.style.font.italic = true;
+  assert.equal(shallow.formulae[0], 'A1>10');
+  assert.equal(shallow.style.font.italic, true);
+  assert.equal(other.formulae[0], 'A1>0');
+  assert.equal(other.style.font.italic, undefined);
+  assert.deepEqual(rule, captured);
+  assert.equal(captured.formulae[0], 'A1>0');
+  assert.equal(captured.priority, undefined);
+});
+
+test('shared conditional lists, groups and thresholds survive a workbook model transfer', async () => {
+  const book = new Workbook();
+  const cfvo = [0, 33, 67].map((value) => ({ type: 'percent', value }));
+  const icons = { type: 'iconSet', iconSet: '3Arrows', cfvo };
+  const group = { ref: 'B2:B6', rules: [icons] };
+  const groups = [group];
+  book.addWorksheet('One').conditionalFormattings = groups;
+  book.addWorksheet('Two').conditionalFormattings = groups;
+  const three = book.addWorksheet('Three');
+  three.addConditionalFormatting(group);
+  three.addConditionalFormatting({
+    ref: 'C2:C6',
+    rules: [{ type: 'colorScale', cfvo, color: [{ theme: 1 }, { theme: 2 }, { theme: 3 }] }],
+  });
+  const model = book.model;
+  assert.equal(
+    model.worksheets[0].conditionalFormattings,
+    model.worksheets[1].conditionalFormattings,
+  );
+  const copy = new Workbook();
+  copy.model = structuredClone(model);
+  const [a, b, c] = copy.worksheets.map((s) => s.conditionalFormattings);
+  assert.equal(a, b);
+  assert.notEqual(b, c);
+  assert.equal(a[0], c[0]);
+  a[0].rules[0].cfvo[1].value = 45;
+  assert.equal(c[1].rules[0].cfvo[1].value, 45);
+  assert.equal(cfvo[1].value, 33);
+  assert.equal(model.worksheets[0].conditionalFormattings[0].rules[0].cfvo[1].value, 33);
+  const loaded = await new Workbook().xlsx.load(await copy.xlsx.writeBuffer());
+  for (const sheet of loaded.worksheets)
+    for (const entry of sheet.conditionalFormattings)
+      assert.equal(entry.rules[0].cfvo[1].value, 45);
+});
+
+test('one workbook capture reads shared conditional options once without assigning priorities', () => {
+  const book = new Workbook();
+  let reads = 0;
+  const rule = {
+    type: 'expression',
+    get formulae() {
+      reads++;
+      return ['TRUE'];
+    },
+  };
+  for (const name of ['One', 'Two'])
+    book.addWorksheet(name).conditionalFormattings.push({ ref: 'A1', rules: [rule] });
+  const model = book.model;
+  assert.equal(reads, 1);
+  assert.equal(rule.priority, undefined);
+  assert.equal(model.worksheets[1].conditionalFormattings[0].rules[0].priority, undefined);
+  const second = book.model;
+  assert.equal(reads, 2);
+  assert.notEqual(
+    second.worksheets[0].conditionalFormattings[0].rules[0],
+    model.worksheets[0].conditionalFormattings[0].rules[0],
+  );
+});
+
+test('every conditional group is validated before publishing a workbook with shared rules', () => {
+  const book = new Workbook();
+  const first = book.addWorksheet('One');
+  const second = book.addWorksheet('Two');
+  const rule = { type: 'expression', formulae: ['TRUE'] };
+  for (const sheet of book.worksheets) sheet.addConditionalFormatting({ ref: 'A1', rules: [rule] });
+  const model = book.model;
+  model.worksheets[1].conditionalFormattings[0].ref = 'XFE1';
+  assert.throws(() => {
+    book.model = model;
+  }, RangeError);
+  assert.equal(book.worksheets[0], first);
+  assert.equal(book.worksheets[1], second);
+  second.conditionalFormattings[0].ref = 'XFE1';
+  assert.throws(() => book.model, RangeError);
+  assert.equal(rule.priority, undefined);
 });

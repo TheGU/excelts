@@ -180,6 +180,10 @@ Worksheet dimensions count the blank followers of a merge even when the correspo
 
 Worksheet dimensions return a fresh editable snapshot. Decoding or expanding that object replaces its immutable rectangle. The same bounds checks serve both the public API and the internal model. Merge keys, validations, tables and name registries retain immutable rectangles, so callers cannot change their coverage through a dimensions handle.
 
+## Conditional formatting in models
+
+Clone the conditional formatting lists together when capturing a workbook. This reads shared inputs once and keeps the links among lists, groups, rules, formulas, visual thresholds and differential styles. A standalone worksheet captures its own list. Validate each group at its own anchor on capture and restore, without assigning export priorities. Both model setters already clone the input before staging, so the worksheet can install the checked list intact. Appending groups individually would split lists shared by multiple tabs.
+
 ## Streaming output
 
 Document export and streaming sheet commit validate live conditional formatting before assigning missing priorities. Each capture takes one immutable copy per rule and per shared style so a repeated rule consumes one priority. Discard the lookup after capture so the next export sees new edits. A generated search formula depends on the group's first cell. Validate that expansion for each use of a shared rule with the same quoting helper as the writer. A loaded or explicit formula takes precedence. On import the XLSX reader creates one editable style per referenced differential format ID across the workbook. Separate loads have independent lookups.

@@ -813,7 +813,16 @@ with TemporaryDirectory() as directory:
             for (const [n,year] of [2020,2021,2022,2022].entries())
               validationLinks.dataValidations.add('E'+(n+1),{type:'date',operator:'equal',formulae:[new Date(Date.UTC(year,0,1))]});
             errorLinks.getCell('A1').dataValidation=modelRule;
+            const linkedExpression={type:'expression',formulae:['A1>0'],style:{font:{bold:true}}};
+            const cfOne=modelBook.addWorksheet('RuleOne'),cfTwo=modelBook.addWorksheet('RuleTwo');
+            cfOne.addConditionalFormatting({ref:'A1',rules:[linkedExpression]});
+            cfTwo.addConditionalFormatting({ref:'C1',rules:[linkedExpression]});
+            cfTwo.addConditionalFormatting({ref:'D1',rules:[{...linkedExpression}]});
+            cfTwo.addConditionalFormatting({ref:'E1',rules:[structuredClone(linkedExpression)]});
             modelBook.model=structuredClone(modelBook.model);
+            const copiedExpression=modelBook.getWorksheet('RuleOne').conditionalFormattings[0].rules[0];
+            copiedExpression.formulae[0]='A1>10';
+            copiedExpression.style.font.italic=true;
             const copiedRule=modelBook.getWorksheet('ErrorLinks').getCell('A1').dataValidation;
             copiedRule.allowBlank=false;
             copiedRule.formulae[1]=20;
@@ -1545,6 +1554,10 @@ with TemporaryDirectory() as directory:
     assert not independent.font.italic and not independent.protection.hidden
     assert independent.alignment.horizontal == "center" and independent.border.top.style == "thin"
     assert independent.fill.fgColor.rgb == "FF112233"
+    for tab, address in (("RuleOne", "A1"), ("RuleTwo", "C1"), ("RuleTwo", "D1"), ("RuleTwo", "E1")):
+        expression, = model_book[tab].conditional_formatting[address]
+        assert expression.formula == (["A1>0"] if address == "E1" else ["A1>10"])
+        assert expression.dxf.font.bold and bool(expression.dxf.font.italic) == (address != "E1")
     linked_rules = model_book["ValidationLinks"].data_validations.dataValidation
     by_address = {str(rule.sqref): rule for rule in linked_rules}
     assert set(by_address) == {"A1:B2", "C1", "D1", "E1", "E2", "E3:E4"}

@@ -75,7 +75,13 @@ export function workbookModel(
 ): WorkbookModel {
   const tableNames = new Set<string>();
   const context: CaptureContext = new ModelContext();
-  const worksheets = book.worksheets.map((sheet) => worksheetModel(sheet, tableNames, context));
+  const sheets = book.worksheets;
+  // Clone the lists together so a rule, style or threshold used on several
+  // tabs has one editable counterpart in this workbook model.
+  const formatting = structuredClone(sheets.map((sheet) => sheet.conditionalFormattings));
+  const worksheets = sheets.map((sheet, i) =>
+    worksheetModel(sheet, tableNames, context, formatting[i]),
+  );
   return {
     ...metadata(book),
     ...documentAuthors(book),

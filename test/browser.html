@@ -22,6 +22,23 @@
       if (n === 1) mergeWalk.mergeCells('B2:B4');
     });
     if (mergedRows.join() !== 'B1,B2,B2,B5') throw new Error('Merge during column iteration');
+    const formattingBook = new ExcelTS.Workbook();
+    const linkedExpression = {
+      type: 'expression',
+      formulae: ['A1>0'],
+      style: { font: { bold: true } },
+    };
+    for (const name of ['One', 'Two'])
+      formattingBook
+        .addWorksheet(name)
+        .addConditionalFormatting({ ref: 'A1', rules: [linkedExpression] });
+    formattingBook.model = structuredClone(formattingBook.model);
+    const [firstExpression, secondExpression] = formattingBook.worksheets.map(
+      (s) => s.conditionalFormattings[0].rules[0],
+    );
+    firstExpression.style.font.italic = true;
+    if (!secondExpression.style.font.italic || linkedExpression.style.font.italic)
+      throw new Error('Shared conditional rules');
     const modelLinks = new ExcelTS.Workbook().addWorksheet('Links');
     const detailColor = { argb: 'FF112233' },
       detailEdge = { color: detailColor, style: 'thin' };

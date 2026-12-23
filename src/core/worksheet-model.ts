@@ -94,6 +94,7 @@ export function worksheetModel(
   sheet: Worksheet,
   usedNames = new Set<string>(),
   context: CaptureContext = new ModelContext(),
+  conditionalFormattings = structuredClone(sheet.conditionalFormattings),
 ): WorksheetModel {
   const media: SheetMedia[] = Array.from(sheet.mediaEntries(), (entry) => {
     sheet.workbook.checkImage(entry.imageId);
@@ -120,14 +121,14 @@ export function worksheetModel(
     merges: sheet.mergedRanges.map((r) => r.range),
     ...columnKeyModel(sheet, columns),
     tables: sheet.getTables().map((table) => table.captureModel(usedNames)),
-    conditionalFormattings: [...sheet.conditionalFormattings],
     sheetProtection: sheet.sheetProtection,
   });
   // Keep implicit pane origins implicit across an in-memory model transfer.
   normalizeViews(snapshot.views);
-  for (const group of snapshot.conditionalFormattings) conditionalGroup(group);
+  for (const group of conditionalFormattings) conditionalGroup(group);
   return {
     ...snapshot,
+    conditionalFormattings,
     // Rules are already detached and can be shared with other worksheets.
     dataValidations: sheet.dataValidations.snapshot(context.validations),
     mergeCells: snapshot.merges,
@@ -249,7 +250,8 @@ export function applyWorksheetModel(
   restoreRows(sheet, model, context);
   for (const [ref, rule] of Object.entries(model.dataValidations ?? {}))
     sheet.dataValidations.importRange(ref, rule, context.validations);
-  for (const group of model.conditionalFormattings ?? []) sheet.addConditionalFormatting(group);
+  // The caller already detached the input. Keep a shared list intact.
+  sheet.conditionalFormattings = model.conditionalFormattings ?? [];
   for (const table of model.tables ?? []) {
     parseAddress(table.ref);
     sheet.importTable(table);

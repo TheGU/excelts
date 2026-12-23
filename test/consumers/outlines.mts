@@ -131,3 +131,11 @@ worksheet.addConditionalFormatting({ ref: 'C2:C9', rules: [lights, colors] });
 lights.showValue = false;
 lights.reverse = true;
 stops[1]!.value = 45;
+
+const peer = workbook.addWorksheet('Peer');
+peer.addConditionalFormatting({ ref: 'A1', rules: [expression] });
+peer.addConditionalFormatting({ ref: 'D1', rules: [{ ...expression }] });
+const formattingCopy = new Excel.Workbook();
+formattingCopy.model = structuredClone(workbook.model);
+const formattedBytes: Excel.Buffer = await formattingCopy.xlsx.writeBuffer();
+void formattedBytes;
