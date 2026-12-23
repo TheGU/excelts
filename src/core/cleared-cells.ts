@@ -32,6 +32,12 @@ export class ClearedCells {
     return this.#areas.some((area) => area.contains(row, column));
   }
 
+  *columns(row: number) {
+    for (const area of this.#areas)
+      if (area.top <= row && row <= area.bottom)
+        for (let col = area.left; col <= area.right; col++) yield col;
+  }
+
   *rows(first: number, end: number) {
     for (const area of this.#areas) {
       const last = Math.min(end - 1, area.bottom);

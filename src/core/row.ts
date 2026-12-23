@@ -141,10 +141,15 @@ export class Row extends Axis {
     return undefined;
   }
 
-  #createCell(col: number, inherit: boolean, anchor: Cell | undefined): Cell {
+  #newCell(col: number, inherit: boolean, anchor?: Cell): Cell {
     const cell = new Cell(this.worksheet, this.number, col);
     if (inherit) cell.inheritStyle(this, this.worksheet.existingColumn(col));
     if (anchor) cell.setAnchor(anchor);
+    return cell;
+  }
+
+  #createCell(col: number, inherit: boolean, anchor: Cell | undefined): Cell {
+    const cell = this.#newCell(col, inherit, anchor);
     this.#cells.set(col, cell);
     this.worksheet.observeCells(this, col);
     return cell;
@@ -322,11 +327,34 @@ export class Row extends Axis {
   }
 
   get model(): RowModel | null {
-    return this.captureModel(new ModelContext());
+    const context: CaptureContext = new ModelContext();
+    const cleared = this.worksheet.clearedPositions(this);
+    if (!this.#merges?.size && !cleared) return this.captureModel(context);
+
+    // A standalone row has no sheet-level ranges to carry these positions.
+    // Project only this row, without publishing transient cells to the grid.
+    const cells = new Map(this.#cells);
+    if (this.#merges)
+      for (const [range, anchor] of this.#merges) {
+        if (this.number < range.top || this.number > range.bottom) continue;
+        for (let col = range.left; col <= range.right; col++)
+          if (!cells.has(col)) cells.set(col, this.#newCell(col, true, anchor));
+      }
+    if (cleared)
+      for (const col of cleared.columns(this.number))
+        if (!cells.has(col)) cells.set(col, this.#newCell(col, true));
+    return this.#model(
+      context,
+      [...cells.values()].sort((a, b) => a.col - b.col),
+    );
   }
-  /** @internal A worksheet or workbook capture can span multiple rows. */
+
+  /** @internal Sheet and workbook snapshots store ranges separately. */
   captureModel(context: CaptureContext): RowModel | null {
-    const allocated = this.allocatedCells();
+    return this.#model(context, this.allocatedCells());
+  }
+
+  #model(context: CaptureContext, allocated: Cell[]): RowModel | null {
     const style = captureModelStyle(this, context);
     if (
       !allocated.length &&
@@ -367,10 +395,20 @@ export class Row extends Axis {
     const cells = model.cells ?? [];
     if (!Array.isArray(cells) || cells.length > MAX_COLUMNS)
       throw new RangeError('Invalid row model cells');
+    let skipped: Set<number> | undefined;
     for (const item of cells) {
       const { row, col } = parseAddress(item.address);
-      if (row !== source || next.#cells.has(col))
+      if (row !== source || next.#cells.has(col) || skipped?.has(col))
         throw new RangeError('Inconsistent row model addresses');
+      // Only the worksheet can rebuild links. Standalone assignment skips
+      // followers while validating their addresses along with ordinary cells.
+      if (item.type === ValueType.Merge) {
+        if (!item.master) throw new RangeError('Missing merge master');
+        const master = parseAddress(item.master);
+        if (master.row === row && master.col === col) throw new RangeError('Invalid merge master');
+        (skipped ??= new Set()).add(col);
+        continue;
+      }
       next.getCell(col).applyModel(item, context);
     }
     this.style = next.styleSnapshot;

@@ -1327,6 +1327,11 @@
     const mergeBook = new ExcelTS.Workbook();
     const mergeSheet = mergeBook.addWorksheet();
     mergeSheet.mergeCells('C2:D2');
+    const rowCopy = new ExcelTS.Workbook().addWorksheet().getRow(2);
+    const activeModel = mergeSheet.getRow(2).model;
+    rowCopy.model = activeModel;
+    if (activeModel.cells[1].master !== 'C2' || rowCopy.findCell(4))
+      throw new Error('Standalone merge copy');
     if (
       mergeSheet.dimensions.range !== 'D2:D2' ||
       mergeSheet.findCell('D2')?.master.address !== 'C2'
@@ -1340,6 +1345,9 @@
     )
       throw new Error('Merged worksheet counts');
     mergeSheet.unMergeCells('C2');
+    rowCopy.model = mergeSheet.getRow(2).model;
+    if (rowCopy.findCell(4)?.value !== null || rowCopy.cellCount !== 4)
+      throw new Error('Standalone cleared copy');
     if (
       mergeSheet.columnCount !== 0 ||
       mergeSheet.findRow(2).cellCount !== 4 ||

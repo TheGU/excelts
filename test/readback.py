@@ -500,6 +500,11 @@ with TemporaryDirectory() as directory:
             cells.mergeCells(10,11,12,13);
             cells.findCell('M12').value='Group';
             cells.findRows(10,3)[2].findCell(13).style.font={bold:true};
+            const standalone=windows.addWorksheet('Standalone row');
+            standalone.getRow(10).model=cells.getRow(10).model;
+            if(standalone.getRow(10).cellCount!==11) throw Error('Copied an active follower');
+            standalone.getRow(2).model=released.getRow(2).model;
+            standalone.findCell('J2').value='cleared';
             for(const [name,mode] of [['Previous','i+'],['Original','o+']]) {
               const sheet=windows.addWorksheet(name);
               sheet.getColumn(2).numFmt='0.00';
@@ -2039,6 +2044,10 @@ with TemporaryDirectory() as directory:
     assert cells["B5"].value == "Separate" and cells["B5"].font.italic
     assert str(cells.merged_cells) == "K10:M12"
     assert cells["K10"].value == "Group" and cells["K10"].font.bold
+    standalone = windows["Standalone row"]
+    assert standalone["K10"].value == "Group" and standalone["K10"].font.bold
+    assert standalone["J2"].value == "cleared"
+    assert not standalone.merged_cells.ranges and standalone.max_column == 11
     for name in ("Previous", "Original"):
         sheet = windows[name]
         for row in (2, 3):
