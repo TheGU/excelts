@@ -75,13 +75,10 @@ export function workbookModel(
   images: WorkbookImage[],
   details: ModelDetails,
 ): WorkbookModel {
-  const tableNames = new Set<string>();
   const context: CaptureContext = new ModelContext();
   const sheets = book.worksheets;
   const settings = captureSheetSettings(sheets, context);
-  const worksheets = sheets.map((sheet, i) =>
-    worksheetModel(sheet, tableNames, context, settings[i]),
-  );
+  const worksheets = sheets.map((sheet, i) => worksheetModel(sheet, context, settings[i]));
   return {
     ...metadata(book),
     ...documentAuthors(book),

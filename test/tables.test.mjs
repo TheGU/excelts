@@ -510,6 +510,189 @@ test('registry keys cannot alter the prototype or bypass table validation', () =
   assert.equal(sheet.tables.constructor, sheet.getTable('constructor'));
 });
 
+function linkedTable(sheet, name, style, patch, ref = 'A1') {
+  return sheet.addTable({
+    name,
+    ref,
+    style,
+    columns: [
+      { name: 'Item', style: patch },
+      { name: 'Qty', style: patch },
+    ],
+    rows: [
+      ['Pen', 1],
+      ['Box', 2],
+    ],
+  });
+}
+
+test('table models link appearance and column patches to cells and other tables inside a copy', async () => {
+  for (const standalone of [false, true]) {
+    const book = new Workbook();
+    const first = book.addWorksheet('First');
+    const second = standalone ? first : book.addWorksheet('Second');
+    const style = { theme: 'TableStyleMedium2', showRowStripes: true };
+    const patch = {
+      font: { bold: true, color: { argb: 'FF102030' } },
+      alignment: { horizontal: 'left' },
+    };
+    first.getCell('D1').font = patch.font;
+    first.getCell('D1').value = 'Outside';
+    linkedTable(first, 'ItemsOne', style, patch);
+    linkedTable(second, 'ItemsTwo', style, patch, 'F1');
+    linkedTable(second, 'Independent', { ...style }, structuredClone(patch), 'I1');
+    const model = standalone ? first.model : book.model;
+    const sheets = standalone ? [model] : model.worksheets;
+    const [left, right, independent] = sheets.flatMap((s) => s.tables);
+    assert.equal(left.style, right.style);
+    assert.notEqual(left.style, style);
+    assert.notEqual(left.style, independent.style);
+    assert.equal(left.columns[0].style, right.columns[1].style);
+    assert.notEqual(left.columns[0].style, independent.columns[0].style);
+    assert.equal(left.columns[0].style.font, sheets[0].rows[0].cells[0].style.font);
+    const copy = new Workbook();
+    if (standalone) copy.addWorksheet('First').model = model;
+    else copy.model = model;
+    const a = copy.getWorksheet('First'),
+      b = standalone ? a : copy.getWorksheet('Second');
+    const one = a.getTable('ItemsOne'),
+      two = b.getTable('ItemsTwo');
+    const field = one.getColumn(0).style;
+    assert.equal(field, two.getColumn(1).style);
+    assert.equal(one.model.style, two.model.style);
+    one.showRowStripes = false;
+    field.font.color.argb = 'FF778899';
+    b.getCell('F2').alignment.indent = 2;
+    assert.equal(field.alignment.indent, 2);
+    assert.equal(two.showRowStripes, false);
+    assert.equal(b.getTable('Independent').showRowStripes, true);
+    assert.equal(b.getCell('I2').font.color.argb, 'FF102030');
+    assert.equal(a.getCell('D1').font, field.font);
+    assert.equal(a.getCell('B3').font, field.font);
+    assert.equal(b.getCell('G1').font, field.font);
+    assert.equal(left.style.showRowStripes, true);
+    assert.equal(left.columns[0].style.font.color.argb, 'FF102030');
+    assert.equal(style.showRowStripes, true);
+    assert.equal(patch.font.color.argb, 'FF102030');
+    two.addRow(['Ink', 3]);
+    two.commit();
+    assert.equal(b.getCell('F4').font, field.font);
+    const saved = await new Workbook().xlsx.load(await copy.xlsx.writeBuffer());
+    const loaded = saved.getWorksheet(b.name);
+    assert.equal(loaded.getCell('G4').font.color.argb, 'FF778899');
+    assert.equal(loaded.getTable('ItemsTwo').showRowStripes, false);
+  }
+});
+
+test('model capture keeps the committed layout while copying live patch replacements and explicit clears', () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  const patch = { font: { bold: true }, numFmt: '0.00' };
+  const table = linkedTable(sheet, 'Items', {}, patch);
+  const replacement = { font: { italic: true }, alignment: undefined };
+  Object.defineProperty(replacement, 'numFmt', {
+    get() {
+      throw new Error('non-enumerable format');
+    },
+  });
+  table.getColumn(0).style = replacement;
+  sheet.getCell('D1').font = replacement.font;
+  sheet.getCell('D1').value = 1;
+  table.addRow(['Ink', 3]);
+  table.addColumn({ name: 'Extra' }, [1, 2, 3]);
+  table.ref = 'K10';
+  const copy = new Workbook();
+  copy.model = book.model;
+  const tab = copy.getWorksheet(),
+    restored = tab.getTable('Items');
+  assert.equal(restored.ref, 'A1');
+  assert.equal(restored.width, 2);
+  assert.equal(restored.height, 2);
+  assert.equal(tab.getCell('A2').font.bold, true);
+  const field = restored.getColumn(0);
+  assert.equal(field.style.font, tab.getCell('D1').font);
+  assert.equal(Object.hasOwn(field.style, 'alignment'), true);
+  assert.equal(Object.hasOwn(field.style, 'numFmt'), false);
+  tab.getCell('A4').alignment = { horizontal: 'right' };
+  tab.getCell('A4').numFmt = '0%';
+  restored.addRow(['More', 4]);
+  restored.commit();
+  assert.equal(tab.getCell('A4').alignment, undefined);
+  assert.equal(tab.getCell('A4').numFmt, '0%');
+  assert.equal(tab.getCell('A4').font, field.style.font);
+});
+
+test('table patches and full cell styles share only the fields they both read', () => {
+  const sheet = new Workbook().addWorksheet();
+  const common = { font: { bold: true } };
+  const partial = Object.defineProperty({ ...common }, 'numFmt', { value: '0%' });
+  linkedTable(sheet, 'Items', {}, partial);
+  sheet.getCell('D1').style = partial;
+  sheet.getCell('D1').value = 1;
+  sheet.getCell('E1').style = common;
+  sheet.getCell('E1').value = 2;
+  sheet.getTable('Items').getColumn(1).style = common;
+  const copy = new Workbook().addWorksheet();
+  copy.model = sheet.model;
+  const items = copy.getTable('Items');
+  assert.equal(copy.getCell('D1').numFmt, '0%');
+  assert.equal(items.getColumn(0).style.numFmt, undefined);
+  assert.equal(items.getColumn(0).style.font, copy.getCell('D1').font);
+  assert.equal(items.getColumn(1).style, copy.getCell('E1').style);
+});
+
+test('a cell style used as a table patch keeps its live view after model transfer', () => {
+  const source = new Workbook().addWorksheet();
+  const outside = source.getCell('F5');
+  outside.value = 'Outside';
+  outside.font = { bold: true };
+  linkedTable(source, 'Items', {}, outside.style);
+  const copy = new Workbook().addWorksheet();
+  copy.model = source.model;
+  const field = copy.getTable('Items').getColumn(0);
+  assert.equal(field.style, copy.getCell('F5').style);
+  field.style.numFmt = '0%';
+  assert.equal(copy.getCell('F5').numFmt, '0%');
+  assert.equal(outside.numFmt, undefined);
+});
+
+test('shared table settings read getters once per model and an invalid later table rolls back', () => {
+  const book = new Workbook();
+  const reads = [];
+  const style = {
+    get showRowStripes() {
+      reads.push('stripes');
+      return true;
+    },
+  };
+  const font = {
+    get bold() {
+      reads.push('bold');
+      return true;
+    },
+  };
+  const patch = {
+    get font() {
+      reads.push('font');
+      return font;
+    },
+  };
+  for (const name of ['One', 'Two'])
+    linkedTable(book.addWorksheet(name), 'Items' + name, style, patch);
+  const target = new Workbook(),
+    held = target.addWorksheet('Held');
+  for (const key of ['appearance', 'font']) {
+    reads.length = 0;
+    const snapshot = book.model;
+    assert.deepEqual(reads.sort(), ['bold', 'font', 'stripes']);
+    const last = snapshot.worksheets[1].tables[0];
+    if (key === 'appearance') last.style = { theme: 'Unknown' };
+    else last.columns[1].style = { font: { size: -1 } };
+    assert.throws(() => (target.model = snapshot));
+    assert.equal(target.getWorksheet(), held);
+  }
+});
+
 test('table column styles share nested edits across existing cells and newly committed rows', async () => {
   const book = new Workbook();
   const sheet = book.addWorksheet();

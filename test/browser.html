@@ -51,9 +51,27 @@
     const tabPaint = { argb: 'FF102030' };
     viewOne.properties = viewTwo.properties = { ...viewOne.properties, tabColor: tabPaint };
     viewOne.getCell('A1').font = { color: tabPaint };
+    const tableLook = { showRowStripes: true },
+      tablePatch = { font: { color: tabPaint } };
+    for (const tab of [viewOne, viewTwo])
+      tab.addTable({
+        name: 'Items' + tab.name,
+        ref: 'A8',
+        style: tableLook,
+        columns: [{ name: 'Item', style: tablePatch }],
+        rows: [['Pen']],
+      });
     viewBook.model = structuredClone(viewBook.model);
     const [copyOne, copyTwo] = viewBook.worksheets;
     copyTwo.properties.tabColor.argb = 'FF778899';
+    copyOne.getTable('ItemsOne').showRowStripes = false;
+    if (
+      copyTwo.getTable('ItemsTwo').showRowStripes ||
+      !tableLook.showRowStripes ||
+      copyOne.getTable('ItemsOne').getColumn(0).style.font !== copyTwo.getCell('A9').font ||
+      copyTwo.getCell('A9').font.color.argb !== 'FF778899'
+    )
+      throw new Error('Linked table appearance and column formats');
     if (
       copyOne.properties !== copyTwo.properties ||
       copyOne.getCell('A1').font.color.argb !== 'FF778899' ||

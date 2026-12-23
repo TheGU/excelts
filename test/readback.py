@@ -836,8 +836,13 @@ with TemporaryDirectory() as directory:
             firstSettings.autoFilter=secondSettings.autoFilter={from:'A1',to:{row:3,column:2}};
             firstSettings.pageSetup=secondSettings.pageSetup={orientation:'landscape',margins:{left:.2,right:.2,top:.3,bottom:.3,header:.1,footer:.1}};
             firstSettings.headerFooter=secondSettings.headerFooter={oddHeader:'&CShared'};
+            const tableLook={theme:'TableStyleMedium2',showRowStripes:true},tablePatch={font:{color:{argb:'FF102030'}}};
+            for(const tab of [firstSettings,secondSettings])tab.addTable({name:'Items'+tab.name,ref:'A8',style:tableLook,
+              columns:[{name:'Item',style:tablePatch}],rows:[['Pen']]});
             modelBook.model=structuredClone(modelBook.model);
             const leftSettings=modelBook.getWorksheet('SetupOne'),rightSettings=modelBook.getWorksheet('SetupTwo');
+            leftSettings.getTable('ItemsSetupOne').getColumn(0).style.font.color.argb='FF778899';
+            rightSettings.getTable('ItemsSetupTwo').showRowStripes=false;
             leftSettings.properties.defaultRowHeight=28;
             rightSettings.properties.outlineProperties.summaryRight=false;
             rightSettings.properties.tabColor.argb='FF778899';
@@ -1599,6 +1604,11 @@ with TemporaryDirectory() as directory:
         assert (rule.allowBlank, rule.formula2) == expected
     for tab in ["SetupOne", "SetupTwo"]:
         settings = model_book[tab]
+        items = settings.tables["Items" + tab]
+        assert items.ref == "A8:A9" and not items.tableStyleInfo.showRowStripes
+        format_id = items.tableColumns[0].dataDxfId
+        assert model_book._differential_styles[format_id].font.color.rgb == "FF778899"
+        assert settings["A8"].font.color.rgb == settings["A9"].font.color.rgb == "FF778899"
         assert settings.sheet_format.defaultRowHeight == 28
         assert settings.sheet_properties.tabColor.rgb == "FF778899"
         assert settings.sheet_properties.outlinePr.summaryRight is False

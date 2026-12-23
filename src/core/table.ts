@@ -105,6 +105,11 @@ export interface TableProperties {
   columns: readonly ColumnInput[];
   rows: readonly (readonly CellValue[])[];
 }
+export interface TableStyleCopies {
+  appearance(style: TableStyleProperties): TableStyleProperties;
+  column(style: StyleInput): EditableStyle;
+}
+
 export interface TableMetadata {
   name: string;
   displayName: string;
@@ -152,10 +157,13 @@ export function tableName(value: string): string {
   throw new RangeError('A cell address cannot be a table name');
 }
 function editableStyle(style: TableStyleProperties): TableStyleProperties {
-  return Object.isExtensible(style) ? style : checkedStyle(style);
+  return Object.isExtensible(style) ? style : checkedTableStyle(style);
 }
 
-function checkedStyle(style: TableStyleProperties, fillDefaults = false): TableStyleProperties {
+export function checkedTableStyle(
+  style: TableStyleProperties,
+  fillDefaults = false,
+): TableStyleProperties {
   const input = {
     theme: style.theme,
     showFirstColumn: style.showFirstColumn,
@@ -559,7 +567,7 @@ export class Table {
     return this.#layout!.metadata;
   }
   /** @internal Appearance is live even while layout changes await commit. */
-  captureMetadata(usedNames: Set<string>): TableMetadata {
+  captureMetadata(usedNames: Set<string>, copies?: TableStyleCopies): TableMetadata {
     const { fields, metadata, patches } = this.#layout!;
     // Renames can update both names together. Keep that pair with the
     // committed formulas until the structural change reaches the grid.
@@ -578,16 +586,27 @@ export class Table {
         : committed.filterButton;
       const { style: _style, filterButton: _button, ...rest } = committed;
       return {
-        ...rest,
-        ...(style && { style: new StylePatch(style).snapshot }),
+        // Model consumers can edit filter lists and totals caches. Keep
+        // them separate from the committed layout and its live styles.
+        ...(copies ? structuredClone(rest) : rest),
+        ...(style && { style: copies ? copies.column(style) : new StylePatch(style).snapshot }),
         ...(filterButton !== undefined && { filterButton }),
       };
     });
-    return { ...metadata, displayName, columns, style: checkedStyle(this.style) };
+    return {
+      ...metadata,
+      displayName,
+      columns,
+      style: copies ? copies.appearance(this.style) : checkedTableStyle(this.style),
+    };
   }
-  /** @internal The worksheet clones the committed rows with the rest of its model. */
-  captureModel(usedNames: Set<string>): TableProperties {
-    return { ...this.captureMetadata(usedNames), ref: this.range.tl, rows: this.#layout!.rows };
+  /** @internal Copy only the committed rows, even during a pending resize. */
+  captureModel(usedNames: Set<string>, copies: TableStyleCopies): TableProperties {
+    return {
+      ...this.captureMetadata(usedNames, copies),
+      ref: this.range.tl,
+      rows: structuredClone(this.#layout!.rows),
+    };
   }
   /** @internal */
   get range(): Range {
@@ -663,7 +682,7 @@ export class Table {
         headerRow,
         totalsRow,
         columns,
-        style: checkedStyle(this.style, true),
+        style: checkedTableStyle(this.style, true),
       },
     };
   }

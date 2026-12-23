@@ -350,7 +350,7 @@ sales.commit();
 
 Set `style.theme` to `TableStyleLight1` through `TableStyleLight21`, `TableStyleMedium1` through `TableStyleMedium28`, or `TableStyleDark1` through `TableStyleDark11`. Use `null` for no theme. When storing options in a separate TypeScript object, use `satisfies TableProperties` to retain literal theme names.
 
-Tables created with the same mutable `style` object share its theme and display flags. ExcelTS fills in missing defaults on that object. Saving picks up edits to those settings even before `table.commit()`. Use a separate object per table to keep their appearance independent. ExcelTS makes an editable copy of frozen, sealed or otherwise non-extensible styles.
+Tables created with the same mutable `style` object share its theme and display flags. ExcelTS fills in missing defaults on that object. Saving picks up edits to those settings even before `table.commit()`. Copying a worksheet or workbook through its model preserves shared table styles and column formats inside the copy. For example, editing a shared column font in the copy updates the cells that use it while leaving the original workbook alone. Use a separate object per table to keep their appearance independent. ExcelTS makes an editable copy of frozen, sealed or otherwise non-extensible styles.
 
 You can supply a column's `totalsRowResult` before enabling the totals row or choosing its function. ExcelTS retains that value across commits. Only an active formula writes its cached result to the worksheet. Update or clear the cache yourself after changing the data or calculation.
 

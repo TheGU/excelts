@@ -12,6 +12,8 @@ import {
   type Font,
   copyStyle,
   StyleCopies,
+  StylePatch,
+  styleKeys,
   type Color,
   type BorderDiagonal,
   type GradientStop,
@@ -55,6 +57,7 @@ class EditableGradients {
 
 export class ModelContext<T> implements ModelValues {
   readonly styles = new WeakMap<object, T>();
+  partialPatches?: WeakMap<object, EditableStyle>;
   #validations?: ValidationCopies;
   get validations() {
     return (this.#validations ??= new ValidationCopies());
@@ -264,13 +267,24 @@ export function captureModelStyle(
 }
 
 function captureStyleRecord(
-  key: object,
+  key: object | undefined,
   snapshot: CellStyle,
   identities: ComponentIdentities,
   context: CaptureContext,
 ) {
+  // A cell's editable view has hidden accessors for absent fields. Once
+  // we know the full style, reuse its patch if no extra values are present.
+  const patch = key && context.partialPatches?.get(key);
+  if (
+    patch &&
+    retainedFormatId(snapshot) === undefined &&
+    styleKeys.every((field) => snapshot[field] === undefined || Object.hasOwn(patch, field))
+  ) {
+    context.styles.set(key, patch);
+    return patch;
+  }
   const style = styleModel(snapshot, context, identities);
-  context.styles.set(key, style);
+  if (key) context.styles.set(key, style);
   for (const field of components) {
     const source = identities[field];
     if (!source || !style[field]) continue;
@@ -280,8 +294,50 @@ function captureStyleRecord(
   return style;
 }
 
-// A conditional style can be the first owner of a cell or column style.
-// Register it before walking the grid, including its nested component links.
+// A table patch only writes enumerable fields. Keep explicit clears in
+// the editable model even though ordinary cell styles omit undefined.
+function retainClears(source: CellStyle, style: EditableStyle) {
+  for (const key of styleKeys) {
+    if (!Object.hasOwn(style, key) && Object.prototype.propertyIsEnumerable.call(source, key))
+      Reflect.set(style, key, undefined);
+  }
+  return style;
+}
+
+export function captureTableStyle(source: CellStyle, context: CaptureContext): EditableStyle {
+  // A full cell style can also read inherited and hidden fields. In that
+  // case share only the patch's components with the full style.
+  const partial = styleKeys.some(
+    (key) => key in source && !Object.prototype.propertyIsEnumerable.call(source, key),
+  );
+  const existing = context.styles.get(source);
+  if (
+    existing &&
+    (!partial ||
+      styleKeys.every(
+        (field) =>
+          existing[field] === undefined ||
+          Object.prototype.propertyIsEnumerable.call(source, field),
+      ))
+  )
+    return retainClears(source, existing);
+  const patch = new StylePatch(source, context.copies);
+  const style = captureStyleRecord(
+    partial ? undefined : source,
+    patch.snapshot,
+    patch.live,
+    context,
+  );
+  if (partial) (context.partialPatches ??= new WeakMap()).set(source, style);
+  return retainClears(source, style);
+}
+
+export function restoreTableStyle(source: CellStyle, context: RestoreContext): EditableStyle {
+  // The model input has already been cloned, so only enumerable fields remain.
+  return retainClears(source, restoreLinkedStyle(source, context));
+}
+
+// Register linked styles before walking the grid, including their nested components.
 export function captureRuleStyle(source: CellStyle, context: CaptureContext): EditableStyle {
   const existing = context.styles.get(source);
   if (existing) return existing;
@@ -289,7 +345,7 @@ export function captureRuleStyle(source: CellStyle, context: CaptureContext): Ed
   return captureStyleRecord(source, copyStyle(fields, undefined, context.copies), fields, context);
 }
 
-export function restoreRuleStyle(source: ModelStyle, context: RestoreContext): EditableStyle {
+export function restoreLinkedStyle(source: ModelStyle, context: RestoreContext): EditableStyle {
   const existing = context.styles.get(source);
   if (existing) return existing.styleEditor.view;
   const fields = styleFields(source);

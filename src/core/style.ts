@@ -406,10 +406,10 @@ export class StylePatch {
   readonly keys: readonly (keyof CellStyle)[];
   readonly live: CellStyle;
   readonly snapshot: CellStyle;
-  constructor(input: CellStyle) {
+  constructor(input: CellStyle, copies?: StyleCopies) {
     this.keys = styleKeys.filter((key) => Object.prototype.propertyIsEnumerable.call(input, key));
     this.live = Object.freeze(Object.fromEntries(this.keys.map((key) => [key, input[key]])));
-    const checked = copyStyle(this.live);
+    const checked = copyStyle(this.live, undefined, copies);
     this.snapshot = Object.freeze(Object.fromEntries(this.keys.map((key) => [key, checked[key]])));
   }
 

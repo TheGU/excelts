@@ -125,6 +125,23 @@ pendingTotal.totalsRowFunction = 'sum';
 table.commit();
 
 const styledQuantity = { name: 'Qty', style: { font: { bold: true }, numFmt: '0.00' } };
+const sharedBook = new Excel.Workbook();
+for (const name of ['One', 'Two']) {
+  sharedBook.addWorksheet(name).addTable({
+    name: 'Items' + name,
+    ref: 'A1',
+    style: appearance,
+    columns: [styledQuantity],
+    rows: [[1]],
+  });
+}
+const sharedCopy = new Excel.Workbook();
+sharedCopy.model = structuredClone(sharedBook.model);
+const copiedItems = sharedCopy.getWorksheet('One')?.getTable('ItemsOne');
+if (!copiedItems) throw new Error('Missing copied table');
+const copiedQuantity: EditableColumn = copiedItems.getColumn(0);
+if (copiedQuantity.style?.font) copiedQuantity.style.font.bold = false;
+
 const labelTable = workbook.addWorksheet('Leading column').addTable({
   name: 'Labels',
   ref: 'A1',

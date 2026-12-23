@@ -169,12 +169,12 @@ track(
 );
 track(
   'Tables|Table Properties|Table Column Properties|Modifying Tables',
-  'compare-table-examples.mjs compare-splice-removed-tables.mjs removed-tables compare-calculated-columns.mjs compare-table-commit.mjs compare-table-handles.mjs compare-table-filter-lists.mjs compare-custom-filters.mjs compare-filter-dates.mjs compare-table-filter-edits.mjs compare-table-display-name.mjs compare-return-records.mjs compare-table-styles.mjs table-column-dxf compare-table-column-dxf.mjs compare-table-live-dxf.mjs consumers/tables.mts',
+  'compare-table-examples.mjs compare-splice-removed-tables.mjs removed-tables compare-calculated-columns.mjs compare-table-commit.mjs compare-table-handles.mjs compare-table-filter-lists.mjs compare-custom-filters.mjs compare-filter-dates.mjs compare-table-filter-edits.mjs compare-table-display-name.mjs compare-return-records.mjs compare-table-styles.mjs compare-model-table-styles.mjs table-column-dxf compare-table-column-dxf.mjs compare-table-live-dxf.mjs consumers/tables.mts',
   'Strict edit bounds. No calculated column fill-down or sorting.',
 );
 track(
   'Table Style Properties|Table Style Themes',
-  'tables table-xml compare.mjs compare-table-appearance.mjs compare-table-style-input.mjs consumers/tables.mts readback.py',
+  'tables table-xml compare.mjs compare-table-appearance.mjs compare-table-style-input.mjs compare-model-table-styles.mjs consumers/tables.mts readback.py',
   'ExcelJS rejects sparse frozen styles and its theme getter reads a different field.',
 );
 track(

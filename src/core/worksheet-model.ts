@@ -27,12 +27,20 @@ import {
 } from './filter.js';
 import { captureHeaderFooter, type HeaderFooter } from './header-footer.js';
 import { normalizeViews, type WorksheetView } from './views.js';
-import { registerTableNames, type TableProperties } from './table.js';
+import {
+  checkedTableStyle,
+  registerTableNames,
+  type TableProperties,
+  type TableStyleCopies,
+  type TableStyleProperties,
+} from './table.js';
 import type { ColumnDefinition } from './column.js';
 import {
   captureModelStyle,
   captureRuleStyle,
-  restoreRuleStyle,
+  captureTableStyle,
+  restoreLinkedStyle,
+  restoreTableStyle,
   ModelContext,
   type CaptureContext,
   type RestoreContext,
@@ -209,10 +217,16 @@ export function captureSheetSettings(sheets: readonly Worksheet[], context: Capt
     context,
     captureRuleStyle,
   );
+  const tableNames = new Set<string>();
+  const tableStyles: TableStyleCopies = {
+    appearance: mapOnce<TableStyleProperties>(checkedTableStyle),
+    column: mapOnce((style) => captureTableStyle(style, context)),
+  };
   const records = structuredClone(sheetSettings(sheets));
   const properties = propertyModels(context);
   return records.map((settings, i) => ({
     ...settings,
+    tables: sheets[i]!.getTables().map((table) => table.captureModel(tableNames, tableStyles)),
     properties: properties(sheets[i]!.properties),
     conditionalFormattings: rules[i]!,
   }));
@@ -222,12 +236,20 @@ export function restoreSheetSettings(sheets: readonly WorksheetModel[], context:
   const rules = conditionalModels(
     sheets.map((sheet) => sheet.conditionalFormattings ?? []),
     context,
-    restoreRuleStyle,
+    restoreLinkedStyle,
   );
-  // The input clone already detached views and filter endpoints.
+  // Stage table styles before cells. The input clone already detached
+  // appearance records and preserved links across the workbook.
+  const columnStyle = mapOnce((style: ModelStyle) => restoreTableStyle(style, context));
   const properties = propertyModels(context);
   return sheetSettings(sheets).map((settings, i) => ({
     ...settings,
+    tables: (sheets[i]!.tables ?? []).map((table) => ({
+      ...table,
+      columns: table.columns.map((column) =>
+        column.style ? { ...column, style: columnStyle(column.style) } : column,
+      ),
+    })),
     properties: properties(sheets[i]!.properties),
     conditionalFormattings: rules[i]!,
   }));
@@ -235,7 +257,6 @@ export function restoreSheetSettings(sheets: readonly WorksheetModel[], context:
 
 export function worksheetModel(
   sheet: Worksheet,
-  usedNames = new Set<string>(),
   context: CaptureContext = new ModelContext(),
   settings = captureSheetSettings([sheet], context)[0]!,
 ): WorksheetModel {
@@ -258,7 +279,6 @@ export function worksheetModel(
     media,
     merges: sheet.mergedRanges.map((r) => r.range),
     ...columnKeyModel(sheet, columns),
-    tables: sheet.getTables().map((table) => table.captureModel(usedNames)),
     sheetProtection: sheet.sheetProtection,
   });
   // Keep implicit pane origins implicit across an in-memory model transfer.
@@ -392,7 +412,7 @@ export function applyWorksheetModel(
   for (const [ref, rule] of Object.entries(model.dataValidations ?? {}))
     sheet.dataValidations.importRange(ref, rule, context.validations);
   sheet.conditionalFormattings = settings.conditionalFormattings;
-  for (const table of model.tables ?? []) {
+  for (const table of settings.tables) {
     parseAddress(table.ref);
     sheet.importTable(table);
   }
