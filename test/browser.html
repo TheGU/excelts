@@ -330,6 +330,8 @@
       prompt: 'Optional',
       formulae: [],
     };
+    for (const address of ['H5', 'G6', 'H6'])
+      validationMap[address] = structuredClone(validationMap.G5);
     validationMap.I5 = { type: 'any' };
     delete validationMap.I5;
     if (sheet.dataValidations.model !== validationMap || sheet.dataValidations.find('I5'))
@@ -498,6 +500,12 @@
     const hint = copy.getWorksheet().getCell('G5').dataValidation;
     if (hint?.type !== 'any' || hint.prompt !== 'Optional' || 'formulae' in hint)
       throw new Error('Unrestricted validation');
+    hint.prompt = 'Updated';
+    if (
+      copy.getWorksheet().getCell('H6').dataValidation?.prompt !== 'Updated' ||
+      validationMap.G5.prompt !== 'Optional'
+    )
+      throw new Error('Validation rectangle');
     const validated = copy.getWorksheet().getCell('B3');
     if (
       validated.dataValidation?.errorStyle !== 'stop' ||

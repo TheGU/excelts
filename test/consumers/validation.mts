@@ -132,3 +132,8 @@ if (copiedValidation?.formulae) {
   copiedValidation.allowBlank = false;
   copiedValidation.formulae[1] = 20;
 }
+
+const validationBytes: Excel.Buffer = await validationCopy.xlsx.writeBuffer();
+const reloaded = await new Excel.Workbook().xlsx.load(validationBytes);
+const grouped = reloaded.getWorksheet('Validation')!.getCell('C10').dataValidation;
+if (grouped?.formulae) grouped.formulae[1] = 30;

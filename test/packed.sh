@@ -109,6 +109,7 @@ const liveValidation=zipped.dataValidations.add('B2',{type:'whole',operator:'gre
 assert.equal(zipped.dataValidations.find('B2'),liveValidation);
 liveValidation.formulae[0]=3;
 const zipValidationMap=zipped.dataValidations.model;
+for(const key of ['B3','C2','C3']) zipValidationMap[key]=structuredClone(liveValidation);
 zipValidationMap.D4={type:'any',formulae:[],showInputMessage:true,prompt:'Try <anything>'};
 zipValidationMap.E5=liveValidation;
 zipped.dataValidations.remove('E5');
@@ -146,6 +147,9 @@ assert.equal(zipSheet.views[0].activeCell,'C5');
 assert.equal(zipSheet.views[0].activePane,'topLeft');
 assert.equal(zipSheet.rowBreaks[0].max,2);
 assert.deepEqual(zipSheet.getCell('B2').dataValidation.formulae,[3]);
+assert.equal(zipSheet.dataValidations.model['B2:C3'],zipSheet.getCell('B2').dataValidation);
+zipSheet.getCell('B2').dataValidation.formulae[0]=4;
+assert.deepEqual(zipSheet.getCell('C3').dataValidation.formulae,[4]);
 assert.deepEqual(zipSheet.getCell('D4').dataValidation,{type:'any',showInputMessage:true,prompt:'Try <anything>'});
 assert.deepEqual(zipSheet.dataValidations.model.E5,{type:'any'});
 assert.equal(zipSheet.sheetProtection.sheet,true);

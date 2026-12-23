@@ -1,3 +1,4 @@
+import { columnLabel, MAX_COLUMNS, MAX_ROWS, parseAddress } from '../core/address.js';
 import {
   type DataValidation,
   type DataValidations,
@@ -9,8 +10,68 @@ import { escapeAttribute, escapeText, decodeText } from './xml.js';
 import { child, children, type XmlNode } from './reader/node.js';
 import { type Budget, invalid } from './reader/budget.js';
 
+function sameRule(a: DataValidation, b: DataValidation | undefined): boolean {
+  if (!b || a.type !== b.type || a.operator !== b.operator) return false;
+  for (const key of validationFlags) if (a[key] !== b[key]) return false;
+  for (const key of validationText) if (a[key] !== b[key]) return false;
+  if (!a.formulae || !b.formulae) return a.formulae === b.formulae;
+  if (a.formulae.length !== b.formulae.length) return false;
+  for (const [i, value] of a.formulae.entries()) {
+    const other = b.formulae[i];
+    if (value === other) continue;
+    // Comparing enumerable fields alone would treat all dates as equal.
+    if (!(value instanceof Date && other instanceof Date && value.getTime() === other.getTime()))
+      return false;
+  }
+  return true;
+}
+
+type ValidationEntry = [string, DataValidation | undefined];
+
+// Only group single-cell assignments. A region can already cover an entire
+// sheet, and a removed entry must keep its own empty record.
+function validationRanges(rules: DataValidations): ValidationEntry[] {
+  const pending = new Map<string, DataValidation>();
+  const ranges: ValidationEntry[] = [];
+  const cells = [];
+  for (const [ref, rule] of Object.entries(rules.snapshot())) {
+    if (ref.includes(':') || rule === undefined) ranges.push([ref, rule]);
+    else {
+      pending.set(ref, rule);
+      cells.push({ ref, ...parseAddress(ref) });
+    }
+  }
+
+  // Numeric column order keeps Z before AA and row 9 before 10. Consume
+  // matches as we go so a later rectangle cannot overlap a previous one.
+  cells.sort((a, b) => a.col - b.col || a.row - b.row);
+  for (const { ref, row, col } of cells) {
+    const rule = pending.get(ref);
+    if (!rule) continue;
+    const left = columnLabel(col);
+    let bottom = row;
+    while (bottom < MAX_ROWS && sameRule(rule, pending.get(left + (bottom + 1)))) bottom++;
+    let right = col;
+    columns: while (right < MAX_COLUMNS) {
+      const next = columnLabel(right + 1);
+      for (let r = row; r <= bottom; r++) if (!sameRule(rule, pending.get(next + r))) break columns;
+      right++;
+    }
+    if (right === col && bottom === row) {
+      ranges.push([ref, rule]);
+      continue;
+    }
+    for (let c = col; c <= right; c++) {
+      const label = columnLabel(c);
+      for (let r = row; r <= bottom; r++) pending.delete(label + r);
+    }
+    ranges.push([`${ref}:${columnLabel(right)}${bottom}`, rule]);
+  }
+  return ranges;
+}
+
 export function validationsXml(rules: DataValidations, date1904: boolean): string {
-  const entries = Object.entries(rules.snapshot());
+  const entries = validationRanges(rules);
   if (!entries.length) return '';
   const parts = entries.map(([sqref, rule]) => {
     // ExcelJS serializes a removed address as an unrestricted validation.

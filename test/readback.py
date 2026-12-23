@@ -17,6 +17,7 @@ from openpyxl.styles.numbers import BUILTIN_FORMATS
 from openpyxl.writer.theme import theme_xml
 from openpyxl.workbook.defined_name import DefinedName
 from openpyxl.utils import quote_sheetname
+from openpyxl.utils.datetime import to_excel
 from openpyxl.worksheet.datavalidation import DataValidation
 from openpyxl.worksheet.filters import AutoFilter, CustomFilter, CustomFilters, DateGroupItem, FilterColumn, Filters, SortCondition
 from openpyxl.worksheet.hyperlink import Hyperlink
@@ -806,6 +807,9 @@ with TemporaryDirectory() as directory:
             const validationLinks=modelBook.addWorksheet('ValidationLinks');
             const modelRule={type:'whole',operator:'between',formulae:[1,10],allowBlank:true};
             validationLinks.dataValidations.model={A1:modelRule,B1:modelRule,C1:{...modelRule},D1:structuredClone(modelRule)};
+            for(const key of ['A2','B2']) validationLinks.dataValidations.add(key, modelRule);
+            for (const [n,year] of [2020,2021,2022,2022].entries())
+              validationLinks.dataValidations.add('E'+(n+1),{type:'date',operator:'equal',formulae:[new Date(Date.UTC(year,0,1))]});
             errorLinks.getCell('A1').dataValidation=modelRule;
             modelBook.model=structuredClone(modelBook.model);
             const copiedRule=modelBook.getWorksheet('ErrorLinks').getCell('A1').dataValidation;
@@ -1540,6 +1544,10 @@ with TemporaryDirectory() as directory:
     assert independent.alignment.horizontal == "center" and independent.border.top.style == "thin"
     assert independent.fill.fgColor.rgb == "FF112233"
     linked_rules = model_book["ValidationLinks"].data_validations.dataValidation
+    by_address = {str(rule.sqref): rule for rule in linked_rules}
+    assert set(by_address) == {"A1:B2", "C1", "D1", "E1", "E2", "E3:E4"}
+    for ref, year in (("E1", 2020), ("E2", 2021), ("E3:E4", 2022)):
+        assert float(by_address[ref].formula1) == to_excel(datetime(year, 1, 1), model_book.epoch)
     for address, expected in zip(("A1", "B1", "C1", "D1"), ((False, "20"), (False, "20"), (True, "20"), (True, "10"))):
         rule, = [item for item in linked_rules if address in item.sqref]
         assert (rule.type, rule.formula1) == ("whole", "1")

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Workbook, stream } from 'excelts';
+import { strFromU8, unzipSync } from 'fflate';
 
 const list = {
   type: 'list',
@@ -200,4 +201,135 @@ test('streaming commit validates live edits and captures dates once', async () =
   assert.throws(() => badSheet.commit(), /formula count/);
   assert.equal(badSheet.committed, false);
   await assert.rejects(invalid.commit(), /formula count/);
+});
+
+function exportedRanges(bytes) {
+  const xml = strFromU8(unzipSync(bytes)['xl/worksheets/sheet1.xml']);
+  const refs = Array.from(
+    xml.matchAll(/<dataValidation [^>]*sqref="([^"]+)"/g),
+    (match) => match[1],
+  );
+  assert.ok(xml.includes(`<dataValidations count="${refs.length}">`));
+  return refs.sort();
+}
+
+test('validation rectangles grow down then right and stay linked across saves in both writers', async () => {
+  for (const streaming of [false, true]) {
+    const book = streaming ? new stream.xlsx.WorkbookWriter() : new Workbook();
+    const sheet = book.addWorksheet('Rules');
+    const rule = { type: 'whole', operator: 'between', formulae: [1, 10], allowBlank: true };
+    const keys = ['B2', 'C1', 'B1', 'A2', 'C4', 'A1'];
+    for (const address of keys) sheet.dataValidations.add(address, structuredClone(rule));
+    let bytes;
+    if (streaming) {
+      sheet.commit();
+      await book.commit();
+      bytes = book.stream.read();
+    } else bytes = await book.xlsx.writeBuffer();
+    assert.deepEqual(exportedRanges(bytes), ['A1:B2', 'C1', 'C4']);
+    assert.deepEqual(Object.keys(sheet.dataValidations.model), keys);
+    assert.notEqual(sheet.dataValidations.find('A1'), sheet.dataValidations.find('B2'));
+    const copy = await new Workbook().xlsx.load(bytes, { limits: { maxValidationRanges: 3 } });
+    copy.getWorksheet().getCell('A1').dataValidation.formulae[1] = 20;
+    const saved = await copy.xlsx.writeBuffer();
+    assert.deepEqual(exportedRanges(saved), ['A1:B2', 'C1', 'C4']);
+    const final = await new Workbook().xlsx.load(saved);
+    assert.deepEqual(
+      keys.map((key) => final.getWorksheet().getCell(key).dataValidation.formulae[1]),
+      [20, 10, 20, 20, 10, 20],
+    );
+  }
+});
+
+test('validation grouping compares dates by instant and keeps distinct thresholds in both calendars', async () => {
+  for (const date1904 of [false, true]) {
+    const book = new Workbook();
+    book.properties.date1904 = date1904;
+    const sheet = book.addWorksheet();
+    const years = [2020, 2021, 2022, 2022];
+    years.forEach((year, index) =>
+      sheet.dataValidations.add('A' + (index + 1), {
+        type: 'date',
+        operator: 'equal',
+        formulae: [new Date(Date.UTC(year, 0, 1))],
+      }),
+    );
+    const bytes = await book.xlsx.writeBuffer();
+    assert.deepEqual(exportedRanges(bytes), ['A1', 'A2', 'A3:A4']);
+    const copy = (await new Workbook().xlsx.load(bytes)).getWorksheet();
+    assert.deepEqual(
+      years.map((_, index) =>
+        copy.getCell(index + 1, 1).dataValidation.formulae[0].getUTCFullYear(),
+      ),
+      years,
+    );
+  }
+});
+
+test('validation grouping respects gaps, individual options, removed records and existing ranges', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  const map = sheet.dataValidations.model;
+  map.A1 = list;
+  map.A2 = { ...list, prompt: 'Different' };
+  map.A3 = { ...list, showErrorMessage: false };
+  map.A4 = { ...list, errorTitle: 'Different' };
+  map.A5 = { ...list, formulae: ['"No,Yes"'] };
+  map.A6 = undefined;
+  map.A7 = undefined;
+  map.A8 = { type: 'any', prompt: 'Optional' };
+  map.A9 = { type: 'any', prompt: 'Optional' };
+  map['C1:C1048576'] = list;
+  map.D1 = list;
+  map.D3 = list;
+  map.E1 = list;
+  const bytes = await book.xlsx.writeBuffer();
+  assert.deepEqual(exportedRanges(bytes), [
+    'A1',
+    'A2',
+    'A3',
+    'A4',
+    'A5',
+    'A6',
+    'A7',
+    'A8:A9',
+    'C1:C1048576',
+    'D1:E1',
+    'D3',
+  ]);
+  const copy = (await new Workbook().xlsx.load(bytes)).getWorksheet();
+  assert.equal(copy.dataValidations.find('D2'), undefined);
+  assert.equal(copy.findRow(1048576), undefined);
+  assert.equal(copy.dataValidations.find('C1048576').prompt, list.prompt);
+});
+
+test('validation grouping crosses numeric address boundaries without wrapping or overlapping', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  for (const address of [
+    'AA10',
+    'Z9',
+    'Z10',
+    'AA9',
+    'AB10',
+    'XFD1048576',
+    'XFC1048576',
+    'XFD1048575',
+    'XFC1048575',
+    'B1',
+    'A1048576',
+  ])
+    sheet.dataValidations.add(address, list);
+  const bytes = await book.xlsx.writeBuffer();
+  assert.deepEqual(exportedRanges(bytes), [
+    'A1048576',
+    'AB10',
+    'B1',
+    'XFC1048575:XFD1048576',
+    'Z9:AA10',
+  ]);
+  const copy = (await new Workbook().xlsx.load(bytes)).getWorksheet();
+  assert.equal(copy.dataValidations.find('Z9'), copy.dataValidations.find('AA10'));
+  assert.notEqual(copy.dataValidations.find('AB10'), copy.dataValidations.find('AA10'));
+  assert.equal(copy.rowCount, 0);
 });
