@@ -4,7 +4,7 @@ import { columnLabel, MAX_ROWS } from './address.js';
 import { checkText, assignCellValue, type CellValue } from './value.js';
 import { fillFollowers, hasOwnValue } from './value-rows.js';
 import type { Cell } from './cell.js';
-import { hasStyle, retainedFormatId, type CellStyle } from './style.js';
+import { defaultStyle, hasStyle, retainedFormatId, type CellStyle } from './style.js';
 import { Axis } from './axis.js';
 
 type Header = string | readonly string[];
@@ -144,11 +144,24 @@ export class Column extends Axis {
       header: Array.isArray(header) ? checkedHeader(header).lines : header,
     };
   }
-  /** @internal */
-  relocated(number: number, styles: StyleValidation): Column {
-    const column = new Column(this.worksheet, number, this.#properties());
-    column.relocateStyle(this, styles);
-    return column;
+  /** @internal Stage metadata without replaying header cells over edited values. */
+  prepareShift(source: Column | undefined, styles: StyleValidation): () => void {
+    const key = source?.key;
+    const header = source?.header;
+    if (header !== undefined) checkedHeader(header);
+    const width =
+      source?.width ?? (this.worksheet.properties.defaultColWidth === undefined ? 9 : undefined);
+    const hidden = source?.hidden ?? false;
+    const level = source?.outlineLevel ?? 0;
+    const style = source?.styleForMove(styles) ?? defaultStyle;
+    return () => {
+      this.#key = key;
+      this.#header = header;
+      this.#width = width;
+      this.hidden = hidden;
+      this.outlineLevel = level;
+      this.attachStyle(style);
+    };
   }
   #properties() {
     return {

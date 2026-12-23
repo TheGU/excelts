@@ -476,6 +476,24 @@ test('equal-size changes before a full-height merge remain sparse and keep edge 
   assert.throws(() => sheet.getRow(500000).splice(3, 1, 'bad'), /merge/i);
 });
 
+test('column shifts check the final coordinate before editing handles or active aliases', () => {
+  const sheet = new Workbook().addWorksheet();
+  const edge = sheet.getColumn(16384);
+  edge.key = 'edge';
+  edge.hidden = true;
+  sheet.setColumnKey('alias', edge);
+  assert.throws(() => sheet.spliceColumns(16384, 0, ['outside']), RangeError);
+  assert.equal(sheet.getColumn('edge'), edge);
+  assert.equal(sheet.getColumn('alias'), edge);
+  assert.equal(edge.hidden, true);
+  assert.equal(sheet.rowCount, 0);
+  sheet.spliceColumns(16383, 1);
+  assert.equal(sheet.getColumn('edge').number, 16383);
+  assert.equal(sheet.getColumn('alias'), edge);
+  assert.equal(edge.key, undefined);
+  assert.equal(edge.hidden, false);
+});
+
 test('overlapping column replacements retain handles, hidden flags and key bindings', async () => {
   for (const [remove, insert] of [
     [1, 1],

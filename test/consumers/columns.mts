@@ -91,6 +91,9 @@ priority.spliceColumns(1, 1, ['new']);
 priority.addRow({ code: 'retained' });
 const retained: Excel.Column | undefined = priority.getColumnKey('alias');
 void retained;
+priority.getColumn(1).key = 'moved';
+priority.spliceColumns(1, 0, ['new']);
+priority.addRow({ moved: 1, alias: 2 });
 
 const decimals: Excel.Worksheet = workbook.addWorksheet('Decimals');
 decimals.getColumn(4).key = '3';

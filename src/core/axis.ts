@@ -70,8 +70,13 @@ export abstract class Axis {
 
   /** @internal A moved axis retains its editable style, if one was allocated. */
   protected relocateStyle(source: Axis, styles: StyleValidation): void {
-    styles.check(source.#style);
-    this.#style = source.#style;
+    this.#style = source.styleForMove(styles);
+  }
+
+  /** @internal Capture the handle before an overlapping move changes its owner. */
+  protected styleForMove(styles: StyleValidation): CellStyle | StyleEditor {
+    styles.check(this.#style);
+    return this.#style;
   }
 
   protected abstract visitExisting(visit: (cell: Cell) => void): void;

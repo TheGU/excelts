@@ -812,6 +812,12 @@ with TemporaryDirectory() as directory:
             replacementKeys.spliceColumns(2,1,['Changed']);
             replacementKeys.addRow({item:'a',price:7});
             replacementKeys.addRow({item:'b',cost:9});
+            const shiftedKeys = modelBook.addWorksheet('Shifted keys');
+            shiftedKeys.columns=[{key:'item'},{key:'price',hidden:true,width:18}];
+            shiftedKeys.setColumnKey('cost',shiftedKeys.getColumn(2));
+            shiftedKeys.addRow(['old',1]);
+            shiftedKeys.spliceColumns(2,0,['new']);
+            shiftedKeys.addRow({item:'a',price:7,cost:9});
             const linkedSheet = modelBook.addWorksheet('StyleLinks');
             const linkedOther = modelBook.addWorksheet('OtherLinks');
             const linkedFormat = {
@@ -1728,6 +1734,10 @@ with TemporaryDirectory() as directory:
     replaced_keys = model_book["Replacement keys"]
     assert list(replaced_keys.values) == [("Item", "Changed"), ("a", 7), ("b", 9)]
     assert replaced_keys.column_dimensions["B"].hidden
+    shifted_keys = model_book["Shifted keys"]
+    assert list(shifted_keys.values) == [("old", "new", 1), ("a", 9, 7)]
+    assert shifted_keys.column_dimensions["B"].hidden and shifted_keys.column_dimensions["C"].hidden
+    assert shifted_keys.column_dimensions["C"].width == 18
     assert model_book["KeyCopy"].column_dimensions["B"].width == 22
     assert list(model_book["Priority"].values) == [("alias",), ("original",), ("original",)]
     assert [cell.number_format for cell in model_book["StyleLinks"][1]] == ["0.000", "0.000", "0%"]

@@ -260,9 +260,76 @@ test('key walks snapshot names, resolve live aliases, and isolate nested walks',
   sheet.spliceColumns(1, 1);
   const after = [];
   sheet.eachColumnKey((c, k) => after.push([k, c.number]));
-  assert.deepEqual(after, [['new', 2]]);
+  // Moved declarations restore their bindings. The independent alias stays on C.
+  assert.deepEqual(after, [
+    ['second', 1],
+    ['new', 3],
+    ['third', 2],
+  ]);
   sheet.columns = [{ key: 'only' }];
   sheet.eachColumnKey((c, k) => assert.equal(k, 'only'));
+});
+
+test('shifting columns moves declarations and styles while handles and aliases keep their coordinates', async () => {
+  for (const [remove, insert] of [
+    [0, 1],
+    [1, 0],
+    [1, 2],
+    [2, 1],
+  ]) {
+    const book = new Workbook();
+    const sheet = book.addWorksheet('Keys');
+    const style = { numFmt: '0.00', font: { bold: true } };
+    sheet.columns = [
+      { key: 'first' },
+      { key: 'second', hidden: true, width: 13 },
+      { key: 'third', header: 'Initial', width: 14, outlineLevel: 2, style },
+    ];
+    sheet.getCell('C1').value = 'Edited';
+    const handles = sheet.columns;
+    sheet.setColumnKey('alias', handles[1]);
+    sheet.setColumnKey('tailAlias', handles[2]);
+    sheet.spliceColumns(2, remove, ...Array.from({ length: insert }, () => ['new']));
+    handles.forEach((column, index) => assert.equal(sheet.getColumn(index + 1), column));
+    assert.equal(sheet.getColumnKey('alias'), handles[1]);
+    assert.equal(sheet.getColumnKey('tailAlias'), handles[2]);
+    if (insert) assert.equal(handles[1].hidden, true);
+    if (remove < 2) {
+      const destination = 3 + insert - remove;
+      const third = sheet.getColumn(destination);
+      assert.equal(sheet.getColumn('third'), third);
+      assert.equal(third.header, 'Initial');
+      assert.equal(sheet.getCell(1, destination).value, 'Edited');
+      assert.equal(third.width, 14);
+      assert.equal(third.outlineLevel, 2);
+      assert.equal(third.style, style);
+      style.font.italic = true;
+      assert.equal(third.font.italic, true);
+    } else assert.equal(sheet.getColumnKey('third'), undefined);
+    const input = { first: 'a', second: 'b', third: 'c', alias: 'at B', tailAlias: 'at C' };
+    const expected = insert > remove ? ['a', 'at B', 'at C', 'c'] : ['a', 'at B', 'at C'];
+    assert.deepEqual(sheet.addRow(input).values.slice(1), expected);
+    sheet.model = sheet.model;
+    assert.deepEqual(sheet.addRow(input).values.slice(1), expected);
+    const copy = (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
+    assert.deepEqual(copy.getRow(3).values.slice(1), expected);
+  }
+});
+
+test('a failed shift preserves the current handles, definitions and key order', () => {
+  const sheet = new Workbook().addWorksheet('Keys');
+  sheet.columns = [{ key: 'first' }, { key: 'next', width: 19, hidden: true }];
+  const held = sheet.getColumn(2);
+  sheet.setColumnKey('alias', held);
+  const order = bindings(sheet);
+  const style = held.style;
+  assert.throws(() => sheet.spliceColumns(1, 0, ['ok', NaN]), TypeError);
+  assert.equal(sheet.getColumn(2), held);
+  assert.equal(held.key, 'next');
+  assert.equal(held.style, style);
+  assert.equal(held.width, 19);
+  assert.equal(held.hidden, true);
+  assert.deepEqual(bindings(sheet), order);
 });
 
 test('keyed row assignments honor alias order and additions apply on the next row', () => {

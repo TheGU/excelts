@@ -54,6 +54,7 @@ import {
 import { checkColumn, checkRow, columnNumber, MAX_COLUMNS, parseAddress } from './address.js';
 import type { Cell } from './cell.js';
 import { Column, type ColumnDefinition } from './column.js';
+import { prepareColumnSplice } from './column-splice.js';
 import { Row, type RowValues, type RowInput } from './row.js';
 
 export type WorksheetState = 'visible' | 'hidden' | 'veryHidden';
@@ -1324,33 +1325,15 @@ export class Worksheet {
     const { mergeEdit, tableEdits } = this.#checkGridEdit('column', start, count, insert.length);
     const delta = insert.length - count;
     const styles = new StyleValidation();
-    // The overlap replaces values in existing slots. Preserve their handles
-    // and bindings, and reset their declarations only after staging succeeds.
-    const afterReplacement = start + Math.min(count, insert.length);
-    const columns = this.#columns.slice(0, afterReplacement - 1);
-    const retained = columns.length;
-    const ensure = (number: number) => {
-      checkColumn(number);
-      while (columns.length < number) columns.push(new Column(this, columns.length + 1));
-    };
-    if (insert.length) ensure(start + insert.length - 1);
-    for (const source of this.#columns.slice(start - 1 + count)) {
-      if (!delta) {
-        columns.push(source);
-        continue;
-      }
-      const number = source.number + delta;
-      ensure(number);
-      const column = source.relocated(number, styles);
-      // A moved definition takes the normal column width unless the sheet supplies one.
-      if (this.properties.defaultColWidth !== undefined) column.width = source.width;
-      columns[number - 1] = column;
-    }
-    const keys = new Map<string, number>();
-    for (const [key, n] of this.#keys) {
-      if (n < afterReplacement) keys.set(key, n);
-      else if (n >= start + count) keys.set(key, n + delta);
-    }
+    const layout = prepareColumnSplice(
+      this,
+      this.#columns,
+      this.#keys,
+      start,
+      count,
+      insert.length,
+      styles,
+    );
     const rows = new Map(this.#rows);
     for (const values of insert) {
       if (values.length) checkRow(values.length);
@@ -1379,10 +1362,8 @@ export class Worksheet {
       );
     this.workbook.definedNames.splice(this, 'column', start, count, insert.length);
     if (merges) this.#publishMerges(merges);
-    this.#columns = columns;
-    for (let i = start - 1; i < retained; i++) columns[i]!.defn = null;
-    this.#keys.clear();
-    for (const [key, n] of keys) this.#keys.set(key, n);
+    this.#columns = layout.columns;
+    layout.publish();
     for (const edit of pending.values()) edit.publish();
     for (const apply of tableEdits) apply();
     for (const [n, row] of rows) {

@@ -80,7 +80,9 @@ The [column definition comparison](../test/compare-column-definitions.mjs) check
 
 The [column key comparison](../test/compare-column-keys.mjs) verifies same-key reassignment, definition replacement and direct alias updates. The [regressions](../test/column-operations.test.mjs) include nested iteration, integer ordering, duplicate rejection and model copies.
 
-The [column replacement comparison](../test/compare-splice-replacements.mjs) verifies key lookups, existing handles and visibility where insertions overlap removals. Aliases on displaced columns can still select different positions after shifts.
+The [column replacement comparison](../test/compare-splice-replacements.mjs) verifies key lookups, existing handles and visibility where insertions overlap removals. The [shift comparison](../test/compare-column-shifts.mjs) covers declared keys, alias collisions and positional handles. Extra blank handles beyond the edited grid can still differ.
+
+Column `equivalentTo` currently depends on the insertion order of nested style fields and treats some explicitly undefined fields as omitted. With an empty header array `toString` also includes an extra `headers` property.
 
 ## Runtime field coverage
 

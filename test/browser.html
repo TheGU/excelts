@@ -445,6 +445,15 @@
       keyedCopy.addRow({ label: 'kept' }).getCell(2).value !== 'kept'
     )
       throw new Error('Column replacement');
+    labelColumn.key = 'shifted';
+    keyedCopy.spliceColumns(2, 0, ['extra']);
+    const shiftedRow = keyedCopy.addRow({ alternative: 'B', shifted: 'C' });
+    if (
+      keyedCopy.getColumn('alternative') !== labelColumn ||
+      shiftedRow.getCell(2).value !== 'B' ||
+      shiftedRow.getCell(3).value !== 'C'
+    )
+      throw new Error('Shifted column alias');
     const modelWalk = new ExcelTS.Workbook().addWorksheet('ModelWalk');
     modelWalk.getCell('A1').value = 'first';
     modelWalk.getCell('A3').value = 'last';
