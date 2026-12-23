@@ -107,6 +107,11 @@ const richTextContent: string = richTextCell.text;
 const richTextType: Excel.ValueType = richTextCell.type;
 void [richText, richTextContent, richTextType];
 
+const emptyLabel: Excel.CellRichTextValue = { richText: [] };
+worksheet.getCell('H4').value = emptyLabel;
+emptyLabel.richText.push({ text: 'Later' });
+emptyLabel.richText.length = 0;
+
 // Compact Rich Text Value example.
 worksheet.getCell('B1').value = {
   richText: [{ text: 'This is ' }, { font: { italic: true }, text: 'italic' }],

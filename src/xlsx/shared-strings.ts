@@ -73,7 +73,9 @@ export class SharedStrings {
   }
 
   toXml(): string {
-    const entries = this.#values.map((value) => `<si>${stringXml(value)}</si>`);
+    // A zero-run label has no inline content. In the shared table ExcelJS
+    // emits a plain empty string for the same label.
+    const entries = this.#values.map((value) => `<si>${stringXml(value) || '<t/>'}</si>`);
     return `${declaration}<sst xmlns="${spreadsheet}" count="${this.#totalRefs}" uniqueCount="${entries.length}">${entries.join('')}</sst>`;
   }
 }

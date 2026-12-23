@@ -311,7 +311,7 @@ test('empty comment text counts against limits and malformed content rolls back'
     await assert.rejects(target.xlsx.load(replace(text)), { code: 'DATA' });
   assert.equal(target.getWorksheet(), before);
   assert.throws(() => {
-    before.getCell('C1').value = { richText: [] };
+    before.getCell('C1').value = { richText: { length: 0 } };
   }, RangeError);
 });
 

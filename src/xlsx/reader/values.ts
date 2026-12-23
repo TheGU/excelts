@@ -106,6 +106,9 @@ function rawValue(
   }
   if (type === 'inlineStr') {
     const inline = child(node, 'is');
+    // ExcelJS streams a rich label with zero runs as <is/>. Its document
+    // reader treats the cell as blank. A lone empty run still has a child.
+    if (inline && !inline.children.length && !inline.text.trim()) return null;
     return inline ? readString(inline) : '';
   }
   if (type === 's') {

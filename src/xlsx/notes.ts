@@ -128,8 +128,7 @@ function shapes(root: XmlNode): Map<string, Comment> {
 }
 
 function noteRuns(node: XmlNode) {
-  // ExcelJS emits <text/> for a note with no runs. Shared and inline cell
-  // strings still require a text child or rich text runs.
+  // An empty comment keeps its settings and an editable list of runs.
   if (!node.children.length && !node.text.trim()) return [];
   const content = readString(node);
   return typeof content === 'string' ? [{ text: content }] : content.richText;

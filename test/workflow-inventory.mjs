@@ -202,7 +202,8 @@ track(
 );
 track(
   'Rich Text|Rich Text Value',
-  decoration + ' compare-rich-edits.mjs compare-model-rich-text.mjs compare-phonetic-strings.mjs',
+  decoration +
+    ' compare-rich-edits.mjs compare-model-rich-text.mjs compare-empty-rich-text.mjs compare-phonetic-strings.mjs',
   'Guides are discarded. ExcelJS can reuse one rich string index in streams.',
 );
 track(

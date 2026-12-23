@@ -805,6 +805,7 @@ with TemporaryDirectory() as directory:
             labelsSheet.addRow([modelLabel,modelLabel,{richText:modelLabel.richText},
               {richText:[modelRun,{text:'?'}]},structuredClone(modelLabel)]);
             labelsSheet.getCell('E1').font=modelRun.font;
+            labelsSheet.addRow([{richText:[]},{richText:[{text:''}]}]);
             const modelError={error:'#N/A'};
             const errorLinks=modelBook.addWorksheet('ErrorLinks');
             errorLinks.addRow([modelError,modelError,{formula:'NA()',result:modelError},
@@ -1589,6 +1590,8 @@ with TemporaryDirectory() as directory:
     assert str(moved_title.merged_cells) == "B2:B4"
     walk_book.close()
     model_book = load_workbook(str(csv_out) + ".model-walk.xlsx", rich_text=True)
+    assert model_book["RichLinks"]["A2"].value == ""
+    assert str(model_book["RichLinks"]["B2"].value) == ""
     labels = model_book["RichLinks"][1]
     assert [str(cell.value) for cell in labels] == ["Bye!~", "Bye!~", "Bye!~", "Bye?", "Hello!"]
     for index, cell in enumerate(labels):

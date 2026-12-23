@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import ExcelTS, { Workbook, ValueType, FormulaType, ErrorValue } from 'excelts';
-import { unzipSync, strFromU8 } from 'fflate';
+import { Readable } from 'node:stream';
+import { unzipSync, strFromU8, strToU8, zipSync } from 'fflate';
 test('runtime type constants and cell accessors cover primitives, formulas and merged cells', () => {
   assert.equal(ExcelTS.ValueType, ValueType);
   const sheet = new Workbook().addWorksheet();
@@ -718,4 +719,109 @@ test('an invalid shared result cannot replace an earlier tab or bypass value sha
     sheet.getRow(1).model = invalid;
   }, /single cell value/i);
   assert.equal(sheet.getCell('A1').value, error);
+});
+
+test('zero-run rich labels retain aliases, separate snapshots and editable arrays', async () => {
+  const book = new Workbook(),
+    sheet = book.addWorksheet();
+  const label = { richText: [] };
+  const row = sheet.addRow([
+    label,
+    label,
+    { richText: label.richText },
+    { richText: [{ text: 'clear' }] },
+  ]);
+  const first = row.getCell(1);
+  assert.equal(first.type, ValueType.RichText);
+  assert.equal(first.value, label);
+  assert.equal(first.text, '');
+  assert.equal(first.toCsvString(), '""');
+  assert.equal(first.model.type, ValueType.String);
+  row.getCell(4).value.richText.length = 0;
+  const target = new Workbook();
+  target.model = book.model;
+  label.richText.push({ text: 'later' });
+  assert.equal(row.getCell(3).text, 'later');
+  const copy = target.getWorksheet().getRow(1);
+  assert.deepEqual(copy.getCell(1).value, { richText: [] });
+  assert.equal(copy.getCell(1).value, copy.getCell(2).value);
+  assert.notEqual(copy.getCell(1).value, copy.getCell(3).value);
+  assert.equal(copy.getCell(1).value.richText, copy.getCell(3).value.richText);
+  copy.getCell(1).value.richText.push({ text: 'edited' });
+  assert.equal(copy.getCell(3).text, 'edited');
+  assert.deepEqual(copy.getCell(4).value, { richText: [] });
+  for (const richText of [null, {}, { length: 0 }, new Array(32768), [{}]]) {
+    assert.throws(() => {
+      first.value = { richText };
+    });
+    assert.equal(first.value, label);
+  }
+  const saved = await new Workbook().xlsx.load(await target.xlsx.writeBuffer());
+  assert.equal(saved.getWorksheet().getCell('D1').value, '');
+});
+
+test('zero runs and a single empty run stay distinct in shared and inline cells', async () => {
+  for (const useSharedStrings of [true, false]) {
+    for (const streaming of [true, false]) {
+      const book = streaming
+        ? new ExcelTS.stream.xlsx.WorkbookWriter({ useSharedStrings })
+        : new Workbook();
+      const sheet = book.addWorksheet();
+      const label = { richText: [] },
+        run = { richText: [{ text: '' }] };
+      const row = sheet.addRow([label, '', run, { richText: [] }]);
+      if (streaming) {
+        row.commit();
+        label.richText.push({ text: 'late' });
+        await book.commit();
+      }
+      const bytes = streaming
+        ? book.stream.read()
+        : await book.xlsx.writeBuffer({ useSharedStrings });
+      const parts = unzipSync(bytes);
+      if (useSharedStrings) {
+        const strings = strFromU8(parts['xl/sharedStrings.xml']);
+        assert.match(strings, /count="4" uniqueCount="3"/);
+        assert.doesNotMatch(strings, /<si\s*\/>|<si><\/si>/);
+      } else assert.match(strFromU8(parts['xl/worksheets/sheet1.xml']), /<is(?:\s*\/>|><\/is>)/);
+      const loaded = await new Workbook().xlsx.load(bytes);
+      const expected = useSharedStrings ? '' : null;
+      for (const copy of [
+        loaded,
+        await new Workbook().xlsx.load(await loaded.xlsx.writeBuffer()),
+      ]) {
+        const tab = copy.getWorksheet();
+        assert.equal(tab.getCell('A1').value, expected);
+        assert.equal(tab.getCell('B1').value, '');
+        assert.deepEqual(tab.getCell('C1').value, run);
+        assert.equal(tab.getCell('D1').value, expected);
+      }
+    }
+  }
+});
+
+test('an empty inline string container reads as null while malformed strings roll back', async () => {
+  const original = new Workbook();
+  original.addWorksheet().addRow(['item', 42]);
+  const parts = unzipSync(await original.xlsx.writeBuffer({ useSharedStrings: false }));
+  const path = 'xl/worksheets/sheet1.xml';
+  const replace = (xml) =>
+    zipSync({ ...parts, [path]: strToU8(strFromU8(parts[path]).replace(/<is>.*?<\/is>/, xml)) });
+  const bytes = replace('<is/>');
+  const target = await new Workbook().xlsx.load(bytes);
+  const before = target.getWorksheet();
+  assert.equal(before.getCell('A1').value, null);
+  assert.equal(before.getCell('B1').value, 42);
+  const reader = new ExcelTS.stream.xlsx.WorkbookReader(Readable.from([bytes]));
+  const values = [];
+  for await (const sheet of reader)
+    for await (const row of sheet) values.push(row.getCell(1).value, row.getCell(2).value);
+  assert.deepEqual(values, [null, 42]);
+  for (const xml of ['<is>raw</is>', '<is><r/></is>', '<is><bad/></is>', '<is/><v>0</v>'])
+    await assert.rejects(target.xlsx.load(replace(xml)), { code: 'DATA' });
+  const shared = unzipSync(await original.xlsx.writeBuffer());
+  const sst = 'xl/sharedStrings.xml';
+  shared[sst] = strToU8(strFromU8(shared[sst]).replace(/<si>.*?<\/si>/, '<si/>'));
+  await assert.rejects(target.xlsx.load(zipSync(shared)), { code: 'DATA' });
+  assert.equal(target.getWorksheet(), before);
 });

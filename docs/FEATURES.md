@@ -32,7 +32,7 @@ The [written formula comparison](../test/compare-model-written-formulas.mjs) che
 
 The [empty note comparison](../test/compare-empty-notes.mjs) covers objects with missing or empty text runs, an empty string, a single empty run and later edits. The [regression tests](../test/notes.test.mjs) also check blank cells, author retention, streaming and malformed comment content.
 
-An empty rich text value such as `cell.value = { richText: [] }` is a known gap. ExcelJS keeps the editable array and writes a plain empty string in shared strings. Its inline streaming writer emits `<is/>`, which ExcelJS reads as null. ExcelTS currently rejects both the assigned value and that inline file. A single run containing empty text is a separate supported case.
+The [empty rich text comparison](../test/compare-empty-rich-text.mjs) covers edits, worksheet and workbook copies, document and streaming writers and second saves. The [regression tests](../test/value-types.test.mjs) check aliasing, limits, empty inline input and malformed XML rollback. A plain empty inline string still differs. ExcelJS also merges different rich labels in some streaming shared tables.
 
 ## Runtime field coverage
 

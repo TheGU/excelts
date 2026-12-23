@@ -121,6 +121,14 @@ const runs: import('excelts').RichText[] = [
   { text: ' world' },
 ];
 const rich: import('excelts').CellRichTextValue = { richText: runs };
+const emptyRichCell = sheet.getCell('H4');
+emptyRichCell.value = { richText: [] };
+if (
+  emptyRichCell.value &&
+  typeof emptyRichCell.value === 'object' &&
+  'richText' in emptyRichCell.value
+)
+  emptyRichCell.value.richText.push({ text: 'Later' });
 const error: import('excelts').CellErrorValue = { error: ExcelTS.ErrorValue.Ref };
 sheet.addRows([[rich, error, { formula: 'NA()', result: error }]]);
 const dataType: import('excelts').ValueType = sheet.getCell('A1').type;

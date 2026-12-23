@@ -80,7 +80,9 @@ A model transfer tracks rich-text labels, arrays and runs independently. A share
 
 A rich note retains the caller's object. Sharing it between cells also shares text runs, fonts, margins and protection. Assignment validates the initial content. Model capture, grid movement and serialization validate the current state. Capture each setting once and use the same validated snapshot for the comment and VML drawing. This keeps late mutations out of committed streaming rows. XLSX import and model restoration create independent editable objects because files and models do not preserve the original sharing relationships.
 
-A note with no text runs still has an author and a drawing. Capture an omitted run list as an empty array, including a note with only placement or protection settings. The comment reader accepts an empty text element at this boundary. Keep the rich cell value validator and the shared and inline string readers strict. One empty run still follows the normal plain text rules.
+A note with no text runs still has an author and a drawing. Capture an omitted run list as an empty array, including a note with only placement or protection settings. The comment reader accepts an empty text element at this boundary. One empty run still follows the normal plain text rules.
+
+A rich cell label can have an empty run array throughout editing and model transfers. Keep it distinct from a plain string in the shared table so the index and reference counts remain stable. Only the shared table serializer supplies an empty text child when no runs are present. An empty inline container reads as null in the cell decoder. Shared entries still require a text child or valid runs.
 
 The [note codec](../src/xlsx/notes.ts) recognizes automatic rectangles from both writers, including the ExcelJS default beyond the worksheet edge. Keeping those coordinates implicit lets the next export place the note beside its current cell. An explicit rectangle belongs to the note snapshot. The model validates both corners and renders a canonical string from numbers. The reader rejects duplicate or nested anchor elements. This avoids copying arbitrary VML into an export.
 

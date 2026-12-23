@@ -74,7 +74,7 @@ function checkedRuns<T extends RichText>(
   runs: readonly RichText[],
   copy: (run: RichText) => T,
 ): T[] {
-  if (!Array.isArray(runs) || runs.length === 0 || runs.length > 32767)
+  if (!Array.isArray(runs) || runs.length > 32767)
     throw new RangeError('Invalid rich text run count');
   let length = 0;
   return Array.from(runs, (source: RichText) => {

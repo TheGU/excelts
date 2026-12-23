@@ -985,6 +985,8 @@
     };
     editable.getCell('H2').value.richText.push({ text: ' now' });
     editable.getCell('H3').value = editable.getCell('H2').value;
+    editable.getCell('H4').value = { richText: [] };
+    editable.getCell('H5').value = { richText: [{ text: '' }] };
     const linkTip = 'Name\tPrice\nItem 1';
     editable.getCell('J1').value = {
       text: 'Report',
@@ -1023,6 +1025,11 @@
       combined.alignment.textRotation !== -45
     )
       throw new Error('Inherited styles');
+    if (
+      cellsCopy.getWorksheet().getCell('H4').value !== '' ||
+      cellsCopy.getWorksheet().getCell('H5').value.richText[0].text !== ''
+    )
+      throw new Error('Empty rich text cells');
     const coral = cellsCopy.getWorksheet().getCell('H1');
     if (
       coral.fill.fgColor.argb !== 'FFF08080' ||
