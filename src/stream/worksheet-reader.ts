@@ -4,7 +4,7 @@ import { adapt } from '../promise.js';
 import type { Workbook } from '../workbook.js';
 import { Worksheet, type WorksheetState } from '../core/worksheet.js';
 import { Range } from '../core/dimensions.js';
-import { parseAddress } from '../core/address.js';
+import { Range as Rectangle } from '../core/range.js';
 import type { CellStyle } from '../core/style.js';
 import type { Row } from '../core/row.js';
 import { spreadsheet, decodeText } from '../xlsx/xml.js';
@@ -109,6 +109,9 @@ export class WorksheetReader<Source extends WorksheetInput = WorksheetInput> ext
       this.#input = { chunks, defaultRows: !runtimeInput };
     }
   }
+  override destroy(): never {
+    throw new Error('Invalid Operation: destroy');
+  }
   get iterator() {
     return this.#source;
   }
@@ -211,7 +214,10 @@ export class WorksheetReader<Source extends WorksheetInput = WorksheetInput> ext
           budget.take('maxRelationships');
           const ref = node.attrs.ref ?? invalid(),
             rId = node.attrs['r:id'];
-          parseAddress(ref);
+          // Validate at most two $XFD$1048576 endpoints. Keep the original
+          // ref as a single link, even when it covers the entire grid.
+          if (ref.length > 25) invalid();
+          Rectangle.parse(ref);
           const value: SheetLink = { ref };
           if (rId) value.rId = rId;
           if (node.attrs.location !== undefined) {

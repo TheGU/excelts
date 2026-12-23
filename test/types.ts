@@ -1385,6 +1385,10 @@ const linkReader = new stream.xlsx.WorksheetReader({
   iterator: sheetChunks,
   options: { worksheets: 'ignore', hyperlinks: 'cache' },
 });
+const cachedRangeId: string | undefined = linkReader.hyperlinks?.['A1:B2']?.rId;
+const rejectReaderDestroy: () => never = () => linkReader.destroy();
+const rejectWriterDestroy: () => never = () => streamSheet.destroy();
+void [cachedRangeId, rejectReaderDestroy, rejectWriterDestroy];
 const cachedLinkId: string | undefined = linkReader.hyperlinks?.A3?.rId;
 // @ts-expect-error The cache may be absent before parsing or outside cache mode.
 void linkReader.hyperlinks.A3;

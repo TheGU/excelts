@@ -237,6 +237,13 @@ with TemporaryDirectory() as directory:
     ).encode("utf-8")
     source.active.sheet_format.defaultRowHeight = 16.5
     source.active.sheet_format.defaultColWidth = 12.25
+    range_links = Workbook()
+    range_links.active["A1"] = "Read"
+    range_links.active["A1"].hyperlink = "https://example.org/report"
+    range_links.active["A1"].hyperlink.ref = "A1:B2"
+    link_file = str(incoming) + ".links.xlsx"
+    range_links.save(link_file)
+    assert load_workbook(link_file).active["B2"].hyperlink.target == "https://example.org/report"
     source.save(incoming)
     source.close()
     with ZipFile(incoming) as archive_xml:
@@ -322,6 +329,12 @@ with TemporaryDirectory() as directory:
             if(!Buffer.concat([observedPrefix,observedMiddle,observedTail]).equals(splitRow))throw new Error('Worksheet read lost bytes');
             if(streamed.stream.toBuffer()!==null)throw new Error('Retained consumed bytes');
             streamed.commit();
+            let deniedDestroy = false;
+            try { streamed.destroy(); } catch(error) {
+              if(error.message!=='Invalid Operation: destroy') throw error;
+              deniedDestroy = true;
+            }
+            if(!deniedDestroy || streaming.getWorksheet(streamed.id)!==streamed)throw new Error('Lost streaming worksheet');
             if(streamed.stream.toBuffer()!==null)throw new Error('Retained worksheet snapshot');
             streamed.unprotect();
             streamed.autoFilter='A1:C10';
@@ -365,6 +378,14 @@ with TemporaryDirectory() as directory:
             await styledSheet.read();
             if(sheetDates.length!==1||sheetDates[0].toISOString()!=='2024-02-29T12:34:56.000Z')
               throw new Error('Incorrect standalone worksheet date');
+            const linkedBook = new stream.xlsx.WorkbookReader(process.argv[4]+'.links.xlsx',{hyperlinks:'emit'});
+            const ranges = [], destinations = [];
+            linkedBook.on('worksheet', sheet=>sheet.on('hyperlink',link=>ranges.push(link)));
+            linkedBook.on('hyperlinks', links=>links.each(link=>destinations.push(link)));
+            await linkedBook.read();
+            if(ranges.length!==1 || ranges[0].ref!=='A1:B2' || destinations.length!==1 ||
+                ranges[0].rId!==destinations[0].rId || destinations[0].target!=='https://example.org/report')
+              throw new Error('Lost hyperlink range');
             const selectedLinks = new stream.xlsx.WorksheetReader({
               workbook: new Workbook(), id:1, options:{worksheets:'ignore',hyperlinks:'cache'},
               iterator:createReadStream(process.argv[4]+'.xml',{encoding:'utf8',highWaterMark:41})

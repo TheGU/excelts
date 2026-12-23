@@ -1,0 +1,115 @@
+import assert from 'node:assert/strict';
+import { Readable } from 'node:stream';
+import test from 'node:test';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { Workbook, stream } from 'excelts';
+
+function direct(links, options = {}) {
+  const xml =
+    '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetData><row r="2"><c r="A2"><v>42</v></c></row></sheetData><hyperlinks>' +
+    links +
+    '</hyperlinks></worksheet>';
+  return new stream.xlsx.WorksheetReader({
+    workbook: new Workbook(),
+    id: 1,
+    iterator: Readable.from([xml]),
+    options: { hyperlinks: 'cache', ...options },
+  });
+}
+function link(ref) {
+  return '<hyperlink ref="' + ref + '" r:id="rId1"/>';
+}
+
+test('a full-grid hyperlink takes one relationship and never expands the worksheet', async () => {
+  const ref = '$a$1:$XFD$1048576';
+  const reader = direct(link(ref), {
+    worksheets: 'emit',
+    limits: { maxCells: 1, maxRows: 1, maxRelationships: 1 },
+  });
+  const rows = [];
+  for await (const row of reader) rows.push(row.number);
+  assert.deepEqual(rows, [2]);
+  assert.equal(reader.dimensions.bottom, 2);
+  assert.equal(reader.dimensions.right, 1);
+  assert.deepEqual(Object.keys(reader.hyperlinks), [ref]);
+  assert.deepEqual(reader.hyperlinks[ref], { ref, rId: 'rId1' });
+  await assert.rejects(
+    direct(link(ref) + link('B1:C2'), { limits: { maxRelationships: 1 } }).read(),
+    { code: 'LIMIT', limit: 'maxRelationships' },
+  );
+});
+
+test('link-only events keep the original reference and validate internal destinations', async () => {
+  const location = "'Other'!C4";
+  const reader = direct(
+    link('$XFD$1048576:$XFD$1048576') + '<hyperlink ref="b2:D5" location="' + location + '"/>',
+    { hyperlinks: 'emit' },
+  );
+  const events = [];
+  reader.on('row', () => assert.fail('unexpected row'));
+  reader.on('hyperlink', (value) => events.push(value));
+  await reader.read();
+  assert.deepEqual(events, [
+    { ref: '$XFD$1048576:$XFD$1048576', rId: 'rId1' },
+    { ref: 'b2:D5', location },
+  ]);
+  assert.equal(reader.hyperlinks, undefined);
+  await assert.rejects(direct('<hyperlink ref="A1:B2" location="Bad!A0"/>').read());
+  await assert.rejects(direct('<hyperlink ref="A1:B2"/>').read(), { code: 'DATA' });
+});
+
+test('malformed or non-local link references stay invalid', async () => {
+  for (const ref of [
+    'A1:',
+    ':B2',
+    'A1:B2:C3',
+    'A1:XFE2',
+    'A1:B1048577',
+    'A0:B2',
+    '1:4',
+    'B:D',
+    'B2:A1',
+    'A1:Other!C3',
+    'A1 B2',
+    'A1:B2 C2:D3',
+    ':'.repeat(4096),
+  ]) {
+    const reader = direct(link(ref));
+    await assert.rejects(reader.read(), { name: 'XlsxReadError' }, ref);
+    assert.deepEqual(Object.keys(reader.hyperlinks), []);
+  }
+});
+
+test('archive sheets expose range references without changing single-cell document imports', async () => {
+  const book = new Workbook();
+  book.addWorksheet('Links').getCell('A1').value = {
+    text: 'Read',
+    hyperlink: 'https://example.org/report',
+  };
+  const files = unzipSync(await book.xlsx.writeBuffer());
+  const path = 'xl/worksheets/sheet1.xml';
+  const xml = strFromU8(files[path]).replace(/(<hyperlink\b[^>]*\bref=")A1"/, '$1A1:B2"');
+  assert.match(xml, /hyperlink\b[^>]*ref="A1:B2"/);
+  files[path] = strToU8(xml);
+  const bytes = zipSync(files);
+  const links = [{ ref: 'A1:B2', rId: 'rId1' }];
+  for (const hyperlinks of ['cache', 'emit']) {
+    const reader = new stream.xlsx.WorkbookReader(Readable.from([bytes]), { hyperlinks });
+    const emitted = [];
+    const rows = [];
+    let worksheet;
+    reader.on('worksheet', (sheet) => {
+      worksheet = sheet;
+      sheet.on('row', (row) => rows.push(row.getCell(1).value));
+      sheet.on('hyperlink', (value) => emitted.push(value));
+    });
+    await reader.read();
+    assert.deepEqual(rows, ['Read']);
+    assert.deepEqual(emitted, hyperlinks === 'emit' ? links : []);
+    assert.deepEqual(
+      Object.values(worksheet.hyperlinks ?? {}),
+      hyperlinks === 'cache' ? links : [],
+    );
+  }
+  await assert.rejects(book.xlsx.load(bytes), { code: 'DATA' });
+});

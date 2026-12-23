@@ -1725,6 +1725,8 @@ for (let n=1;n<900;n++){
   if(n===1) row.getCell(1).fill=pathFill;
   row.commit();
 }
+assert.throws(()=>log.destroy(),{message:'Invalid Operation: destroy'});
+assert.equal(writer.getWorksheet(log.id),log);
 const existingLabel=writer.sharedStrings.add('Registered');
 const lastRecord=Buffer.from('<row r="900"><c r="A900" t="inlineStr"><is><t>李 &amp; Ada</t></is></c><c r="B900" s="'+logStyleId+'"><v>900</v></c><c r="C900" t="s"><v>'+existingLabel+'</v></c></row>');
 const splitRecord=lastRecord.indexOf('李')+1;
@@ -1839,13 +1841,16 @@ for(const key of ['iterator','entry']){
 const linkOnly=new ExcelTS.stream.xlsx.WorksheetReader({
   workbook:new Workbook(),id:1,options:{worksheets:'ignore',hyperlinks:'cache'},
   iterator:(async function*(){
-    yield '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetData><row r="3"><c r="A3"><v>42</v></c></row></sheetData><hyperlinks><hyperlink ref="A3" r:id="rId3"/></hyperlinks></worksheet>';
+    yield '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetData><row r="3"><c r="A3"><v>42</v></c></row></sheetData><hyperlinks><hyperlink ref="A3" r:id="rId3"/><hyperlink ref="B3:XFD1048576" r:id="rId4"/></hyperlinks></worksheet>';
   })()
 });
 linkOnly.on('row',()=>assert.fail('Received an ignored row'));
+assert.throws(()=>linkOnly.destroy(),{message:'Invalid Operation: destroy'});
 assert.equal(linkOnly.hyperlinks,undefined);
 await linkOnly.read();
 assert.equal(linkOnly.hyperlinks.A3.rId,'rId3');
+assert.deepEqual(Object.keys(linkOnly.hyperlinks),['A3','B3:XFD1048576']);
+assert.equal(linkOnly.hyperlinks['B3:XFD1048576'].rId,'rId4');
 assert.equal(linkOnly.dimensions.bottom,1);
 assert.deepEqual(reader.styles.getStyleModel(logStyleId).fill,pathFill);
 assert.equal(reader.styles.getDxfStyle(0).font.bold,true);

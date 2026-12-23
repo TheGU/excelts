@@ -20,6 +20,8 @@ The goal is behavioral and TypeScript compatibility with the [public README](htt
 
 [Direct worksheet styles](../test/compare-worksheet-styles.mjs) resolve against the same cache as the workbook reader. [Openpyxl](../test/readback.py) and [XlsxWriter](../test/reader-input.py) supply standalone date cells using the 1900 and 1904 calendars respectively.
 
+[Streaming worksheet lifecycle](../test/compare-stream-sheet-destroy.mjs) and [rectangular hyperlink sources](../test/compare-worksheet-link-ranges.mjs) cover failed destruction without data loss and range references without cell expansion. [Openpyxl readback](../test/readback.py) checks the retained rows and supplies a range link.
+
 For each area add reference examples and regression tests first. Record disabled or deliberately stricter behavior as a gap while it differs from upstream. Keep the release guard until the owner authorizes publication.
 
 The [worksheet lookup comparison](../test/compare-cell-forwarding.mjs) covers optional column forwarding, fresh and saved worksheets and invalid numeric calls. The [cells fixture](../test/consumers/cells.mts) compiles both signatures. Fractional rows and column letters in coordinate pairs still differ.

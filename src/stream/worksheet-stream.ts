@@ -391,6 +391,9 @@ export class WorksheetWriter extends Worksheet {
     this.#openingProperties = captured;
     this.#stream = new WorksheetStream(this, owner.stream, (error) => owner.abort(error));
   }
+  override destroy(): never {
+    throw new Error('Invalid Operation: destroy');
+  }
   override getBackgroundImageId(): number | undefined {
     return this.backgroundForExport();
   }
