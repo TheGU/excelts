@@ -66,7 +66,9 @@ The [boolean conditional rule comparison](../test/compare-boolean-rules.mjs) che
 
 [Boolean operands](../test/compare-validation-booleans.mjs) in custom and list validation survive model copies and become lowercase formula text on XLSX reload. ExcelTS rejects boolean numeric bounds that can reload as `NaN` in ExcelJS. [Shared arrays](../test/validation.test.mjs) are checked for every rule.
 
-Short and empty table rows remain a gap. ExcelJS 4.4.0 keeps the original row lengths, skips missing trailing entries and inserts a blank when `addColumn` receives fewer values than there are body rows. ExcelTS still requires exact lengths.
+The [short table row comparison](../test/compare-short-table-rows.mjs) covers trailing cells, empty rows and short inputs to `addColumn`. Fresh models retain row lengths. XLSX readers recover the final grid. ExcelTS rejects surplus column values that ExcelJS silently ignores.
+
+Dynamic array inputs remain a migration gap. A strict TypeScript 5.9.3 check reproduced ten failures for `unknown[]` and `unknown[][]` in worksheet appends and inserts, table row and column edits, and table creation options. The [splice probes](API-GAPS.md#rest-parameter-calls) cover only spread arguments.
 
 ## Runtime field coverage
 

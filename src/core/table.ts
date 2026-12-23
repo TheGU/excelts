@@ -205,12 +205,12 @@ function position(index: number, count: number, limit: number): void {
   )
     throw new RangeError('Invalid table index');
 }
-function checkedRow(row: readonly CellValue[], width: number): StoredCellValue[] {
-  if (!Array.isArray(row) || row.length !== width)
-    throw new RangeError('Table row does not match the column count');
-  // A hole skips the destination cell and its style. An explicit undefined
-  // still visits the cell and clears it, just like null.
-  return row.map((v) => snapshotValue(v ?? null));
+function checkedValues(values: readonly CellValue[], limit: number): StoredCellValue[] {
+  if (!Array.isArray(values) || values.length > limit)
+    throw new RangeError('Table values exceed the available positions');
+  // A row keeps its original length and holes. Only supplied entries
+  // visit the destination, including explicit undefined, which clears it.
+  return values.map((v) => snapshotValue(v ?? null));
 }
 function checkedFilterButton(value: boolean | undefined): boolean | undefined {
   if (value !== undefined && typeof value !== 'boolean')
@@ -552,7 +552,7 @@ export class Table {
   }
   addRow(values: readonly CellValue[], index = this.rows.length): void {
     position(index, 0, this.rows.length);
-    this.rows.splice(index, 0, checkedRow(values, this.columns.length));
+    this.rows.splice(index, 0, checkedValues(values, this.columns.length));
   }
   removeRows(index: number, count = 1): void {
     position(index, count, this.rows.length);
@@ -560,9 +560,10 @@ export class Table {
   }
   addColumn(column: ColumnInput, values: readonly CellValue[], index = this.columns.length): void {
     position(index, 0, this.columns.length);
-    const data = checkedRow(values, this.rows.length);
+    const data = checkedValues(values, this.rows.length);
     this.columns.splice(index, 0, new TableField(column));
-    // Inserting a column supplies a position for every row, even for a hole.
+    // Splice clamps the index to each row's end. A missing column value
+    // still inserts a blank, even when the input stops before the last row.
     this.rows.forEach((row, i) => row.splice(index, 0, data[i] ?? null));
   }
   removeColumns(index: number, count = 1): void {
@@ -678,7 +679,7 @@ export class Table {
       keys.add(key);
       return column;
     });
-    const rows = Array.from(this.rows, (r) => checkedRow(r, columns.length));
+    const rows = Array.from(this.rows, (r) => checkedValues(r, columns.length));
     return {
       range,
       rows,
@@ -730,13 +731,21 @@ export class Table {
     const { columns, headerRow, totalsRow } = metadata;
     const previous = target === this.#sheet ? (this.#cached ?? this.#layout?.range) : undefined;
     if (previous) {
-      for (let row = previous.top; row <= previous.bottom; row++)
-        for (let col = previous.left; col <= previous.right; col++) {
-          if (!range.contains(row, col)) {
-            const cell = this.#sheet.findCell(row, col);
-            if (cell) cell.value = null;
-          }
+      // A wide table can contain many empty rows. Clear only stored cells
+      // in the old rectangle and leave the overlapping region intact.
+      for (let row = previous.top; row <= previous.bottom; row++) {
+        if (range.contains(row, previous.left) && range.contains(row, previous.right)) continue;
+        const stored = this.#sheet.findRow(row);
+        if (!stored) continue;
+        for (const cell of stored.allocatedCells()) {
+          if (
+            cell.col >= previous.left &&
+            cell.col <= previous.right &&
+            !range.contains(row, cell.col)
+          )
+            cell.value = null;
         }
+      }
     }
     const write = (row: number, i: number, value: CellValue) => {
       const cell = target.getCell(row, range.left + i);

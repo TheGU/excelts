@@ -981,7 +981,7 @@ with TemporaryDirectory() as directory:
             const dxfBook = new Workbook();
             const dxfSheet = dxfBook.addWorksheet('Table styles');
             const sparseSheet = dxfBook.addWorksheet('Sparse');
-            for (const ref of ['B2','B3','B4','B5']) {
+            for (const ref of ['B2','B3','B4','B5','B6','B7']) {
               sparseSheet.getCell(ref).value = 42;
               sparseSheet.getCell(ref).font = {italic:true};
             }
@@ -991,6 +991,8 @@ with TemporaryDirectory() as directory:
               rows:[['L',,'R'],['L',undefined,'R'],['L',null,'R']],
             });
             sparseTable.addRow(['L',,'R']);
+            sparseTable.addRow(['short']);
+            sparseTable.addRow([]);
             sparseTable.commit();
             dxfSheet.addTable({
               name: 'Sales', ref: 'B2',
@@ -2199,8 +2201,9 @@ with TemporaryDirectory() as directory:
     for suffix in (".table-dxf.xlsx", ".table-dxf-edit.xlsx"):
         dxf_book = load_workbook(str(csv_out) + suffix)
         sparse_sheet = dxf_book["Sparse"]
-        assert sparse_sheet.tables["SparseItems"].ref == "A1:C5"
-        for ref in ("B2", "B5"):
+        assert sparse_sheet.tables["SparseItems"].ref == "A1:C7"
+        assert sparse_sheet["A6"].value == "short" and sparse_sheet["A7"].value is None
+        for ref in ("B2", "B5", "B6", "B7"):
             assert sparse_sheet[ref].value == 42 and sparse_sheet[ref].font.italic
             assert not sparse_sheet[ref].font.bold
         for ref in ("B3", "B4"):

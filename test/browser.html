@@ -19,6 +19,12 @@
     sparseTable.rows[0][1] = null;
     sparseTable.commit();
     if (sparseSheet.getCell('B2').value !== null) throw new Error('Fill sparse table slot');
+    sparseSheet.getCell('B3').value = 17;
+    sparseTable.addRow(['short']);
+    sparseTable.addRow([]);
+    sparseTable.commit();
+    if (sparseSheet.getCell('B3').value !== 17 || sparseTable.rows[2].length !== 0)
+      throw new Error('Short table rows');
     const imported = new ExcelTS.Workbook().addWorksheet('Imported');
     const dataRows = JSON.parse('[[7,null],[false,"tail"]]');
     imported.spliceRows(1, 0, ...dataRows);

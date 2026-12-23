@@ -86,8 +86,101 @@ test('filling and deleting a sparse table slot count as edits even if the width 
   assert.throws(() => sheet.spliceRows(1, 2), /pending table changes/);
   table.commit();
   assert.equal(cell.value, 7);
-  assert.throws(() => table.addRow(['short']), RangeError);
   assert.throws(() => table.addRow(['long', 1, 2]), RangeError);
+});
+
+test('short and empty rows preserve trailing cells, styles and draft lengths', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Items');
+  for (const ref of ['B2', 'B3', 'B4']) {
+    sheet.getCell(ref).value = 42;
+    sheet.getCell(ref).font = { italic: true };
+  }
+  const table = sheet.addTable({
+    name: 'Items',
+    ref: 'A1',
+    columns: [{ name: 'Key' }, { name: 'Qty', style: { font: { bold: true } } }],
+    rows: [['first'], []],
+  });
+  table.addRow(['third']);
+  table.commit();
+  assert.equal(table.model.tableRef, 'A1:B4');
+  const restored = new Workbook();
+  restored.model = book.model;
+  for (const tab of [sheet, restored.getWorksheet()]) {
+    assert.deepEqual(tab.getTable('Items').rows, [['first'], [], ['third']]);
+    for (const ref of ['B2', 'B3', 'B4']) {
+      assert.equal(tab.getCell(ref).value, 42);
+      assert.equal(tab.getCell(ref).font.italic, true);
+      assert.equal(tab.getCell(ref).font.bold, undefined);
+    }
+  }
+  const loaded = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.deepEqual(loaded.getWorksheet().getTable('Items').rows, [
+    ['first', 42],
+    [null, 42],
+    ['third', 42],
+  ]);
+  table.rows[0].push(null);
+  table.commit();
+  assert.equal(sheet.getCell('B2').value, null);
+  assert.equal(sheet.getCell('B2').font.bold, true);
+  table.rows[1].push('changed', 1, 2);
+  assert.throws(() => table.commit(), RangeError);
+  assert.equal(sheet.findCell('A3')?.value ?? null, null);
+  assert.equal(sheet.getCell('B3').value, 42);
+});
+
+test('inserting a column respects short row lengths and clears missing column entries', () => {
+  const sheet = new Workbook().addWorksheet();
+  const table = sheet.addTable({
+    name: 'Items',
+    ref: 'A1',
+    columns: [{ name: 'Key' }, { name: 'Qty' }],
+    rows: [
+      ['one', 1],
+      ['two', 2],
+    ],
+  });
+  sheet.getCell('C3').value = 42;
+  assert.throws(() => table.addColumn({ name: 'TooMany' }, [1, 2, 3]), RangeError);
+  assert.equal(table.width, 2);
+  table.addColumn({ name: 'Price' }, [4]);
+  table.commit();
+  assert.equal(sheet.getCell('C2').value, 4);
+  assert.equal(sheet.getCell('C3').value, null);
+  assert.equal(Object.hasOwn(table.rows[1], 2), true);
+  table.addRow(['three']);
+  table.addRow([]);
+  table.addColumn({ name: 'Units' }, [7, 8, 9, 10], 2);
+  table.commit();
+  assert.deepEqual(table.rows, [['one', 1, 7, 4], ['two', 2, 8, null], ['three', 9], [10]]);
+  assert.equal(sheet.getCell('B4').value, 9);
+  assert.equal(sheet.getCell('A5').value, 10);
+});
+
+test('moving a sparse table clears stored cells without walking the full rectangle', (t) => {
+  const sheet = new Workbook().addWorksheet();
+  const table = sheet.addTable({
+    name: 'Items',
+    ref: 'A1',
+    headerRow: false,
+    columns: Array.from({ length: 256 }, (_, i) => ({ name: 'Field' + i })),
+    rows: Array.from({ length: 128 }, () => []),
+  });
+  sheet.getCell('C1').value = 'old';
+  sheet.getCell('C1').font = { italic: true };
+  sheet.getCell('D2').value = 'overlap';
+  sheet.getCell('A129').value = 'outside';
+  const lookup = t.mock.method(Object.getPrototypeOf(sheet), 'findCell');
+  table.ref = 'D2';
+  table.commit();
+  assert.ok(lookup.mock.callCount() < 128, 'Scanned the old rectangle');
+  assert.equal(sheet.getCell('C1').value, null);
+  assert.equal(sheet.getCell('C1').font.italic, true);
+  assert.equal(sheet.getCell('D2').value, 'overlap');
+  assert.equal(sheet.getCell('A129').value, 'outside');
+  assert.equal(sheet.allocatedRows().length, 3);
 });
 
 test('a missing value in addColumn inserts an explicit blank into each affected row', () => {
@@ -208,7 +301,7 @@ test('table dimensions, column styling and edits stay separate from the last com
   table.commit();
   assert.equal(s.getCell('C4').font.bold, true);
   assert.equal(s.getCell('C5').formula, 'SUBTOTAL(109,Sales[Shares])');
-  assert.throws(() => table.addRow(['incomplete']));
+  assert.throws(() => table.addRow(['excess', 2, 3, 4]), RangeError);
   assert.throws(() => table.removeColumns(0, 3));
   assert.throws(() => table.removeRows(-1, 1));
   assert.equal(table.height, 2);

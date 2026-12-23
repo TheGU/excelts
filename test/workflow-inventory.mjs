@@ -175,7 +175,7 @@ track(
 );
 track(
   'Table Style Properties|Table Style Themes',
-  'tables table-xml compare.mjs compare-sparse-table-rows.mjs compare-table-appearance.mjs compare-table-style-input.mjs compare-model-table-styles.mjs compare-model-loaded-tables.mjs compare-model-written-styles.mjs consumers/tables.mts readback.py',
+  'tables table-xml compare.mjs compare-sparse-table-rows.mjs compare-short-table-rows.mjs compare-table-appearance.mjs compare-table-style-input.mjs compare-model-table-styles.mjs compare-model-loaded-tables.mjs compare-model-written-styles.mjs consumers/tables.mts readback.py',
   'ExcelJS rejects sparse frozen styles and its theme getter reads a different field.',
 );
 track(

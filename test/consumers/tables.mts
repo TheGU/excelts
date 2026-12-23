@@ -11,6 +11,9 @@ const sparseTable = workbook.addWorksheet('Sparse').addTable({
   rows: [sparse],
 });
 sparseTable.addRow(['more', , 8]);
+sparseTable.addRow(['short']);
+sparseTable.addRow([]);
+sparseTable.addColumn({ name: 'Extra' }, [1], 0);
 sparseTable.commit();
 
 const totalsFunctions = [
