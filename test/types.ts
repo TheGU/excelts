@@ -83,6 +83,17 @@ styled.style = {
   fill: { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF004455' } },
 };
 styled.style.font = { name: 'Arial', size: 12 };
+const detachedFormat: ExcelTS.CellModel = styled.model;
+const importedFormatId: number | undefined = detachedFormat.style.numFmtId;
+const importedRowFormatId: number | undefined = row.model?.style.numFmtId;
+const importedColumnFormatId: number | undefined = sheet.model.cols?.[0]?.style?.numFmtId;
+void [importedFormatId, importedRowFormatId, importedColumnFormatId];
+detachedFormat.style.numFmtId = 44;
+delete detachedFormat.style.numFmtId;
+// @ts-expect-error Format IDs are numbers in detached models.
+detachedFormat.style.numFmtId = '44';
+// @ts-expect-error Format IDs are absent on live styles.
+void styled.style.numFmtId;
 styled.style.numFmt = '0.00';
 styled.style.alignment = { horizontal: 'center' };
 styled.style.fill = { type: 'pattern', pattern: 'solid' };

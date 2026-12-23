@@ -7,7 +7,7 @@ import {
   localeBytes,
   localeIds,
 } from './accounting-fixture.mjs';
-import { Workbook, stream } from 'excelts';
+import { ModelContainer, Workbook, stream } from 'excelts';
 import { Readable } from 'node:stream';
 import { strFromU8, strToU8, zipSync, unzipSync } from 'fflate';
 
@@ -903,4 +903,134 @@ test('ordinary and conditional formats decode the same escaped characters', asyn
   const copy = (await new Workbook().xlsx.load(bytes)).getWorksheet();
   assert.equal(copy.conditionalFormattings[0].rules[0].style.numFmt, format);
   assert.equal(copy.getCell('A1').numFmt, format);
+});
+
+test('plain model containers retain imported formats across load, model edits and export', async () => {
+  const container = await new ModelContainer().xlsx.load(await accountingBytes({ Workbook }));
+  const first = container.model.worksheets[0].rows[0].cells[0];
+  assert.equal(first.style.numFmtId, 5);
+  first.style.font = { bold: true };
+  const copy = new ModelContainer(structuredClone(container.model));
+  const bytes = await copy.xlsx.writeBuffer();
+  const { cells } = exportedNumberFormats(bytes);
+  assert.deepEqual(
+    accountingIds.map((_, i) => cells.get('A' + (i + 1))),
+    accountingIds,
+  );
+  const loaded = await new Workbook().xlsx.load(bytes);
+  assert.equal(loaded.getWorksheet().getCell('A1').font.bold, true);
+});
+
+test('workbook and worksheet copies preserve regional numbers and formula caches across both calendars', async () => {
+  for (const calendar of [false, true]) {
+    const source = await new Workbook().xlsx.load(await localeBytes({ Workbook }, calendar));
+    const book = new Workbook();
+    book.model = structuredClone(source.model);
+    for (const transfer of ['workbook', 'worksheet']) {
+      const sheet = book.getWorksheet();
+      if (transfer === 'worksheet') sheet.model = structuredClone(sheet.model);
+      assert.equal(book.properties.date1904 ?? false, calendar);
+      const { cells } = exportedNumberFormats(await book.xlsx.writeBuffer());
+      for (const [i, id] of localeIds.entries()) {
+        const row = sheet.getRow(i + 1);
+        assert.equal(row.getCell(1).value, 45292.5);
+        assert.equal(row.getCell(2).result, 0.5);
+        assert.equal(row.getCell(2).formula, 'A' + (i + 1));
+        assert.equal(row.getCell(1).numFmt, undefined);
+        assert.equal(cells.get('A' + (i + 1)), id, transfer);
+        assert.equal(cells.get('B' + (i + 1)), id, transfer);
+        assert.equal(cells.get('C' + (i + 1)), 0);
+      }
+    }
+  }
+});
+
+test('model copies keep accounting IDs on blank cells and row and column defaults', async () => {
+  const book = await accountingWorkbook();
+  const sheet = book.getWorksheet();
+  const model = JSON.parse(JSON.stringify(sheet.model));
+  sheet.model = model;
+  for (const address of ['E10', 'E11', 'F10', 'F11']) sheet.getCell(address).value = 1;
+  const { cells, xml, ids } = exportedNumberFormats(await book.xlsx.writeBuffer());
+  assert.deepEqual(
+    accountingIds.map((_, i) => cells.get('A' + (i + 1))),
+    accountingIds,
+  );
+  assert.equal(cells.get('B9'), 5);
+  assert.deepEqual(
+    ['E10', 'E11', 'F10', 'F11'].map((key) => cells.get(key)),
+    [6, 7, 6, 9],
+  );
+  assert.equal(ids[Number(xml.match(/<col min="5"[^>]* style="(\d+)"/)[1])], 7);
+  assert.equal(sheet.getRow(10).model.style.numFmtId, 6);
+  assert.equal(sheet.getColumn(5).numFmt, undefined);
+});
+
+test('individual row and cell model copies retain accounting unless a format is supplied or cleared', async () => {
+  const book = await accountingWorkbook();
+  const sheet = book.getWorksheet();
+  const row = sheet.getRow(1);
+  row.model = structuredClone(row.model);
+  const cell = sheet.getCell('A2');
+  const model = structuredClone(cell.model);
+  model.style.font = { italic: true };
+  cell.model = model;
+  model.style.font.italic = false;
+  assert.equal(cell.font.italic, true);
+  assert.deepEqual(Object.keys(cell.style), ['font']);
+  assert.equal(cell.numFmt, undefined);
+  const changed = sheet.getCell('A3').model;
+  changed.style.numFmt = '0.00%';
+  sheet.getCell('A3').model = changed;
+  const cleared = sheet.getCell('A4').model;
+  cleared.style.numFmt = undefined;
+  sheet.getCell('A4').model = cleared;
+  const deleted = sheet.getCell('A5').model;
+  delete deleted.style.numFmtId;
+  sheet.getCell('A5').model = deleted;
+  const { cells } = exportedNumberFormats(await book.xlsx.writeBuffer());
+  assert.deepEqual(
+    accountingIds.map((_, i) => cells.get('A' + (i + 1))),
+    [5, 6, 10, 0, 0, 42, 43, 44],
+  );
+  assert.equal(cell.model.style.numFmtId, 6);
+  assert.equal(Object.hasOwn(sheet.getCell('A3').model.style, 'numFmtId'), false);
+  cell.numFmt = undefined;
+  assert.deepEqual(cell.model.style, { font: { italic: true } });
+});
+
+test('model assignments reject unsupported format IDs before updating cells, rows, columns or sheets', async () => {
+  const book = await accountingWorkbook();
+  const sheet = book.getWorksheet();
+  const original = sheet.getCell('A1');
+  for (const bad of [0, 4, 5.5, 14, 82, 164, NaN, Infinity, '5', null]) {
+    const model = original.model;
+    model.value = 99;
+    model.style.numFmtId = bad;
+    assert.throws(() => {
+      original.model = model;
+    }, /format id/i);
+    assert.equal(original.value, -1234.56);
+  }
+  const row = sheet.getRow(1);
+  const next = row.model;
+  next.style.numFmtId = 164;
+  next.height = 50;
+  assert.throws(() => {
+    row.model = next;
+  }, /format id/i);
+  assert.equal(row.height, undefined);
+  const tab = sheet.model;
+  tab.cols[4].style.numFmtId = -1;
+  assert.throws(() => {
+    sheet.model = tab;
+  }, /format id/i);
+  const snapshot = book.model;
+  snapshot.worksheets[0].rows[1].cells[0].style.numFmtId = 4;
+  assert.throws(() => {
+    book.model = snapshot;
+  }, /format id/i);
+  assert.equal(book.getWorksheet(), sheet);
+  assert.equal(sheet.getCell('A1'), original);
+  assert.equal(exportedNumberFormats(await book.xlsx.writeBuffer()).cells.get('A1'), 5);
 });

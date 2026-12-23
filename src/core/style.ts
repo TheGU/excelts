@@ -238,6 +238,20 @@ function copyBorders(border: Borders): Borders {
   }
   return Object.freeze(result);
 }
+// These currency, accounting, regional date and Thai formats have no
+// single spelling. Retain the ID and let the spreadsheet choose the locale.
+export function isLocaleFormat(id: number): boolean {
+  return (
+    Number.isInteger(id) &&
+    ((id >= 5 && id <= 8) ||
+      (id >= 27 && id <= 36) ||
+      (id >= 41 && id <= 44) ||
+      (id >= 50 && id <= 62) ||
+      (id >= 67 && id <= 70) ||
+      id === 81)
+  );
+}
+
 // A validated snapshot may have a built-in number format with no fixed
 // spelling. Keep its ID off public style objects and tied to the snapshot.
 const snapshots = new WeakMap<CellStyle, number | undefined>([[defaultStyle, undefined]]);

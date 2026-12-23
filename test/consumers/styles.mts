@@ -4,6 +4,11 @@ const workbook: Excel.Workbook = new Excel.Workbook();
 const worksheet: Excel.Worksheet = workbook.addWorksheet('Styles');
 
 // Styles, Number Formats, Fonts and Alignment examples from the ExcelJS 4.4.0 README.
+const importedStyles = new Excel.Workbook();
+importedStyles.model = structuredClone(workbook.model);
+const detachedStyleCell: Excel.CellModel = worksheet.getCell('A1').model;
+detachedStyleCell.style.numFmt = '0.00%';
+worksheet.getCell('A1').model = detachedStyleCell;
 worksheet.getCell('A1').numFmt = '0.00%';
 worksheet.columns = [
   { header: 'Id', key: 'id', width: 10 },

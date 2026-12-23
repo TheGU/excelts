@@ -1120,11 +1120,16 @@ const accounting = await new Workbook().xlsx.load(readFileSync('accounting.xlsx'
 accounting.getWorksheet().getCell('A1').font = { bold: true };
 const accounts = exportedNumberFormats(await accounting.xlsx.writeBuffer());
 assert.deepEqual(accountingIds.map((_,i)=>accounts.cells.get('A'+(i+1))),accountingIds);
+const clonedAccounts=new Workbook();
+clonedAccounts.model=structuredClone(accounting.model);
+const clonedFormats=exportedNumberFormats(await clonedAccounts.xlsx.writeBuffer());
+assert.deepEqual(accountingIds.map((_,i)=>clonedFormats.cells.get('A'+(i+1))),accountingIds);
 const regional = await new Workbook().xlsx.load(readFileSync('locale.xlsx'));
 assert.equal(regional.getWorksheet().getCell('B1').result,0.5);
 regional.getWorksheet().getCell('D1').numFmt='0"_x0041_"';
 const regionalCopy=await new Workbook().xlsx.load(await regional.xlsx.writeBuffer());
 assert.equal(regionalCopy.getWorksheet().getCell('D1').numFmt,'0"_x0041_"');
+regional.getWorksheet().model=structuredClone(regional.getWorksheet().model);
 const regionalFormats = exportedNumberFormats(await regional.xlsx.writeBuffer());
 assert.deepEqual(localeIds.map((_,i)=>regionalFormats.cells.get('B'+(i+1))),localeIds);
 const scientificBook=new Workbook();

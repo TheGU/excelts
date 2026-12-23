@@ -1,8 +1,8 @@
 import { decodeText } from '../xml.js';
-import { builtinFormatCode, isLocaleFormat } from '../number-formats.js';
+import { builtinFormatCode } from '../number-formats.js';
 import { StyleEditor } from '../../core/field-editor.js';
 import { readDifferential } from '../differential.js';
-import { copyStyle, defaultStyle, type CellStyle } from '../../core/style.js';
+import { copyStyle, defaultStyle, isLocaleFormat, type CellStyle } from '../../core/style.js';
 import { readFont } from '../font.js';
 import { readFill } from '../fill.js';
 import { readBorder } from '../border.js';

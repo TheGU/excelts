@@ -1012,13 +1012,16 @@ with TemporaryDirectory() as directory:
             const regional = await new Workbook().xlsx.load(await localeBytes({Workbook}));
             regional.getWorksheet().getCell('D1').value = 42;
             regional.getWorksheet().getCell('D1').numFmt = '0"_x0041_ & <"';
+            regional.getWorksheet().model=structuredClone(regional.getWorksheet().model);
             const refreshed = await new Workbook().xlsx.load(await regional.xlsx.writeBuffer());
             if (refreshed.getWorksheet().getCell('D1').numFmt !== '0"_x0041_ & <"')
               throw new Error('Unexpected custom number format');
             await refreshed.xlsx.writeFile(process.argv[7]+'.regional.xlsx');
             const budget = await new Workbook().xlsx.readFile(process.argv[7]+'.accounting-input.xlsx');
             budget.getWorksheet().getCell('A2').font = { bold:true };
-            await budget.xlsx.writeFile(process.argv[7]+'.accounting-output.xlsx');
+            const copiedBudget = new Workbook();
+            copiedBudget.model = structuredClone(budget.model);
+            await copiedBudget.xlsx.writeFile(process.argv[7]+'.accounting-output.xlsx');
             const scientific = await new Workbook().xlsx.readFile(process.argv[7]+'.scientific-input.xlsx');
             const measurement = scientific.getWorksheet().getCell('A1');
             if (measurement.numFmt !== '##0.0E+0' || measurement.value !== 45292.5)

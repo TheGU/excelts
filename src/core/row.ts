@@ -1,4 +1,4 @@
-import { styleModel, type RowModel } from './cell-model.js';
+import { decodeStyleModel, styleModel, type RowModel } from './cell-model.js';
 import { rowBreak } from './page-setup.js';
 import { Axis } from './axis.js';
 import { defaultStyle } from './style.js';
@@ -327,7 +327,7 @@ export class Row extends Axis {
     next.height = model.height;
     next.hidden = model.hidden ?? false;
     next.outlineLevel = model.outlineLevel ?? 0;
-    next.style = model.style ?? defaultStyle;
+    next.style = decodeStyleModel(model.style ?? defaultStyle);
     const source = model.number ?? this.number;
     checkRow(source);
     const cells = model.cells ?? [];

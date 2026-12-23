@@ -1017,11 +1017,14 @@
     const accounting = await new ExcelTS.Workbook().xlsx.load(
       await (await fetch('accounting.xlsx')).arrayBuffer(),
     );
+    accounting.model = structuredClone(accounting.model);
     const amount = accounting.getWorksheet().getCell('A8');
     if (amount.value !== -1234.56 || amount.numFmt !== undefined)
       throw new Error('Accounting format');
     amount.font = { bold: true };
     const accounts = await new ExcelTS.Workbook().xlsx.load(await accounting.xlsx.writeBuffer());
+    if (accounts.getWorksheet().getCell('A8').model.style.numFmtId !== 44)
+      throw new Error('Accounting ID after model copy');
     if (!accounts.getWorksheet().getCell('A8').font.bold) throw new Error('Accounting edit');
     const regional = await new ExcelTS.Workbook().xlsx.load(
       await (await fetch('locale.xlsx')).arrayBuffer(),
@@ -1032,7 +1035,10 @@
     )
       throw new Error('Regional number formats');
     regional.getWorksheet().getCell('D1').numFmt = '0"_x0041_"';
+    regional.getWorksheet().model = structuredClone(regional.getWorksheet().model);
     const regionalCopy = await new ExcelTS.Workbook().xlsx.load(await regional.xlsx.writeBuffer());
+    if (regionalCopy.getWorksheet().getCell('B28').model.style.numFmtId !== 81)
+      throw new Error('Regional formula format after model copy');
     if (regionalCopy.getWorksheet().getCell('D1').numFmt !== '0"_x0041_"')
       throw new Error('Literal format escape');
     const measurements = new ExcelTS.Workbook();

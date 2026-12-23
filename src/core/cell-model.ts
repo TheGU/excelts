@@ -2,7 +2,13 @@ import { parseAddress } from './address.js';
 import type { Cell } from './cell.js';
 import { ValueType } from './enums.js';
 import { copyNote, type Comment, type CellNote, type NoteInput } from './note.js';
-import { copyStyle, defaultStyle, type CellStyle } from './style.js';
+import {
+  copyStyle,
+  defaultStyle,
+  isLocaleFormat,
+  retainedFormatId,
+  type CellStyle,
+} from './style.js';
 import {
   checkText,
   snapshotValue,
@@ -12,9 +18,12 @@ import {
   type FormulaResult,
 } from './value.js';
 
+/** A built-in format with no fixed spelling is carried only on detached models. */
+export type ModelStyle = CellStyle & { numFmtId?: number };
+
 export interface CellModel {
   address: string;
-  style: Editable<CellStyle>;
+  style: Editable<ModelStyle>;
   type: ValueType;
   value?: Editable<StoredCellValue>;
   text?: string;
@@ -37,16 +46,28 @@ export interface RowModel {
   min: number;
   max: number;
   height?: number | undefined;
-  style: Editable<CellStyle>;
+  style: Editable<ModelStyle>;
   hidden: boolean;
   outlineLevel: number;
   collapsed: boolean;
 }
 
-export function styleModel(style: CellStyle): Editable<CellStyle> {
-  return structuredClone(
+export function styleModel(style: CellStyle): Editable<ModelStyle> {
+  const model: Editable<ModelStyle> = structuredClone(
     Object.fromEntries(Object.entries(style).filter(([, entry]) => entry !== undefined)),
   );
+  const id = retainedFormatId(style);
+  if (id !== undefined) model.numFmtId = id;
+  return model;
+}
+
+export function decodeStyleModel(style: ModelStyle = defaultStyle): CellStyle {
+  if (!style || typeof style !== 'object' || Array.isArray(style))
+    throw new TypeError('Expected a model style object');
+  const id = Object.hasOwn(style, 'numFmtId') ? style.numFmtId : undefined;
+  if (id !== undefined && !isLocaleFormat(id)) throw new RangeError('Invalid model format ID');
+  // A caller-supplied format, including an explicit clear, supersedes the ID.
+  return copyStyle(style, Object.hasOwn(style, 'numFmt') ? undefined : id);
 }
 
 const defaultInset = [0.13, 0.13, 0.25, 0.25];
@@ -163,7 +184,7 @@ function decodeNote(comment: NonNullable<CellModel['comment']>): CellNote {
 export function decodeCell(model: CellModel) {
   parseAddress(model.address);
   const value = decodeValue(model);
-  const style = copyStyle(model.style ?? defaultStyle);
+  const style = decodeStyleModel(model.style ?? defaultStyle);
   const note = model.comment === undefined ? undefined : decodeNote(model.comment);
   const author = model.comment?.author ?? 'Author';
   checkText(author);

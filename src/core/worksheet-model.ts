@@ -18,7 +18,7 @@ import { captureHeaderFooter, type HeaderFooter } from './header-footer.js';
 import { normalizeViews, type WorksheetView } from './views.js';
 import { registerTableNames, type TableProperties } from './table.js';
 import type { ColumnDefinition } from './column.js';
-import { type RowModel, styleModel } from './cell-model.js';
+import { decodeStyleModel, type ModelStyle, type RowModel, styleModel } from './cell-model.js';
 import type { DataValidation } from './validation.js';
 import { conditionalGroup } from './conditional-formatting.js';
 import { protectionSettings, type SheetProtection } from './protection.js';
@@ -28,7 +28,7 @@ import { ValueType } from './enums.js';
 import { type ImagePlacementModel, placement } from './image.js';
 
 type SheetMedia = { type: 'background'; imageId: number } | ImagePlacementModel;
-type ColumnModel = ColumnDefinition & { min: number; max: number };
+type ColumnModel = ColumnDefinition & { min: number; max: number; style?: ModelStyle };
 export interface WorksheetModel extends DefinedNameValues {
   id: number;
   name: string;
@@ -219,7 +219,11 @@ export function applyWorksheetModel(
     checkColumn(c.min);
     checkColumn(c.max);
     if (c.min <= last || c.max < c.min) throw new RangeError('Invalid worksheet column range');
-    for (let i = c.min; i <= c.max; i++) columns[i - 1] = c;
+    const definition =
+      c.style && Object.hasOwn(c.style, 'numFmtId')
+        ? { ...c, style: decodeStyleModel(c.style) }
+        : c;
+    for (let i = c.min; i <= c.max; i++) columns[i - 1] = definition;
     last = c.max;
   }
   sheet.loadColumns(columns, model.columnKeys);
