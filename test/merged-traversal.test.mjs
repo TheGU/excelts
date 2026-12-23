@@ -144,7 +144,12 @@ test('nested walks detect replacement merges with the same count even after an e
     }
   });
   assert.deepEqual(seen, [1, 5, 6, 7]);
-  assert.equal(row.findCell(3), undefined);
+  assert.equal(
+    row.allocatedCells().some((cell) => cell.col === 3),
+    false,
+  );
+  assert.equal(row.findCell(3).value, null);
+  assert.equal(row.findCell(3).isMerged, false);
 });
 
 test('a merge in a replacement row does not attach its followers to a detached walk', () => {

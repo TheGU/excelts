@@ -36,6 +36,11 @@ const masterStyle = masterCell.style;
 mergedCell.style.font = { name: 'Arial', size: 12 };
 const sharedFont: Partial<Excel.Font> | undefined = masterCell.style.font;
 worksheet.unMergeCells('A4');
+const releasedRow: Excel.Row | undefined = worksheet.findRow(5);
+const releasedCell: Excel.Cell | undefined = worksheet.findCell(5, 2);
+const clearedWidth: number | undefined = releasedRow?.cellCount;
+const occupiedAfterUnmerge: number = worksheet.actualColumnCount;
+void [releasedCell, clearedWidth, occupiedAfterUnmerge];
 const unmergedStyle = mergedCell.style;
 const unmergedFont: Partial<Excel.Font> = mergedCell.style.font;
 void [

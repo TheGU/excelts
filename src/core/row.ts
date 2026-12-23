@@ -304,7 +304,9 @@ export class Row extends Axis {
 
   /** @internal */
   dropCell(cell: Cell): void {
-    if (this.#cells.get(cell.col) === cell) this.#cells.delete(cell.col);
+    if (this.#cells.get(cell.col) !== cell) return;
+    this.worksheet.clearedPositions(this)?.forget(this.number, cell.col);
+    this.#cells.delete(cell.col);
   }
 
   #checkReplacement(): void {
@@ -374,6 +376,7 @@ export class Row extends Axis {
     this.height = next.height;
     this.hidden = next.hidden;
     this.outlineLevel = next.outlineLevel;
+    this.worksheet.clearedPositions(this)?.forget(this.number);
     this.#cells = next.#cells;
     this.worksheet.observeCells(this, this.allocatedWidth);
   }
@@ -383,13 +386,14 @@ export class Row extends Axis {
     const replacement = new Row(this.worksheet, this.number, this.#keys);
     if (this.styleSnapshot !== defaultStyle) replacement.style = this.styleSnapshot;
     replacement.#initialize(values);
+    this.worksheet.clearedPositions(this)?.forget(this.number);
     this.#cells = replacement.#cells;
     this.worksheet.observeCells(this, this.allocatedWidth);
   }
 
-  /** @internal Last allocated column, including blank handles. */
+  /** @internal Last column position, including implicit blanks left by unmerge. */
   get allocatedWidth(): number {
-    let last = 0;
+    let last = this.worksheet.clearedPositions(this)?.width(this.number) ?? 0;
     for (const col of this.#cells.keys()) last = Math.max(last, col);
     return last;
   }
@@ -405,7 +409,10 @@ export class Row extends Axis {
 
   findCell(column: number): Cell | undefined {
     checkColumn(column);
-    return this.#cells.get(column);
+    const current = this.#cells.get(column);
+    if (current || !this.worksheet.clearedPositions(this)?.contains(this.number, column))
+      return current;
+    return this.#cell(column, true);
   }
 
   /** @internal Includes blank entries with formatting, without filling gaps. */

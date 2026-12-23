@@ -240,7 +240,10 @@ test('inherited formats on distant allocated followers keep huge merges sparse',
   assert.equal(sheet.findRow(500000), undefined);
   sheet.unMergeCells('A1');
   assert.equal(last.numFmt, '0.00');
-  assert.equal(sheet.findRow(500000), undefined);
+  assert.equal(sheet.allocatedRows().length, 2);
+  assert.equal(sheet.findRow(500000).cellCount, 16384);
+  assert.equal(sheet.findRow(500000).allocatedCells().length, 0);
+  assert.equal(sheet.allocatedRows().length, 3);
 });
 
 test('a font-only row does not override the column number format after a reload', async () => {

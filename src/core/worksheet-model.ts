@@ -87,6 +87,8 @@ export interface WorksheetModel extends DefinedNameValues {
   media: SheetMedia[];
   merges: string[];
   mergeCells?: string[];
+  /** Positions left by unmerge, excluding any effect on occupied counts. */
+  clearedRanges?: string[];
   rows: RowModel[];
   cols?: ColumnModel[];
   /** Complete ordered bindings when definitions alone would change keyed row writes. */
@@ -324,6 +326,7 @@ export function worksheetModel(
   const criteria = filterCriteria(sheet);
   const localNames = localDefinedNames(sheet);
   const columns = sheet.storedColumns();
+  const clearedRanges = sheet.clearedRanges;
   const snapshot = structuredClone({
     id: sheet.id,
     name: sheet.name,
@@ -333,6 +336,7 @@ export function worksheetModel(
     ...(localNames && { localDefinedNames: localNames }),
     ...localNameValues(sheet),
     merges: sheet.mergedRanges.map((r) => r.range),
+    ...(clearedRanges.length && { clearedRanges }),
     ...columnKeyModel(sheet, columns),
     sheetProtection: sheet.sheetProtection,
   });
@@ -463,6 +467,7 @@ export function applyWorksheetModel(
     }
   }
   restoreRows(sheet, model, context);
+  if (model.clearedRanges !== undefined) sheet.loadClearedRanges(model.clearedRanges);
   for (const [ref, rule] of Object.entries(model.dataValidations ?? {}))
     sheet.dataValidations.importRange(ref, rule, context.validations);
   sheet.conditionalFormattings = settings.conditionalFormattings;

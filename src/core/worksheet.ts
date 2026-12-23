@@ -25,6 +25,7 @@ import {
   type ConditionalFormattingOptions,
 } from './conditional-formatting.js';
 import { checkSplice } from './splice.js';
+import { ClearedCells } from './cleared-cells.js';
 import { DataValidations } from './validation.js';
 import { pageSetup, type PageSetup, type RowBreak } from './page-setup.js';
 import type { HeaderFooter } from './header-footer.js';
@@ -142,11 +143,12 @@ export class Worksheet {
   /** @internal */
   dropRow(row: Row): void {
     if (this.#rows.get(row.number) !== row) return;
+    this.#cleared.forget(row.number);
     this.#rows.delete(row.number);
     if (row.number === this.#lastRow) this.#recountRows();
   }
   #recountRows(): void {
-    this.#lastRow = this.#committedThrough;
+    this.#lastRow = Math.max(this.#committedThrough, this.#cleared.lastRow);
     for (const n of this.#rows.keys()) this.#lastRow = Math.max(this.#lastRow, n);
     for (const range of this.#merges.keys()) this.#lastRow = Math.max(this.#lastRow, range.bottom);
   }
@@ -362,6 +364,7 @@ export class Worksheet {
   }
 
   #merges = new MergeMap();
+  #cleared = new ClearedCells();
   #rows = new GridMap<Row>();
   readonly #keys = new ColumnKeys();
   #columns: Column[] = [];
@@ -441,6 +444,7 @@ export class Worksheet {
     for (const name of Object.keys(this.#tables)) this.removeTable(name);
     // Existing sparse walks keep the old rows and their lazy merge anchors.
     this.#merges = new MergeMap();
+    this.#cleared = new ClearedCells();
     this.#rows = new GridMap<Row>();
     this.#lastRow = 0;
     this.#appendThrough = 0;
@@ -796,7 +800,34 @@ export class Worksheet {
       if (!range.intersects(target)) continue;
       for (const cell of this.#existingCells(range)) cell.setAnchor(undefined);
       this.#merges.delete(range);
+      this.#cleared.add(range);
     }
+  }
+
+  /** @internal Preserve implicit positions without expanding them into model cells. */
+  get clearedRanges(): string[] {
+    return this.#cleared.references;
+  }
+
+  /** @internal Model rows have already been restored and validated. */
+  loadClearedRanges(references: readonly string[]): void {
+    if (!Array.isArray(references)) throw new TypeError('Invalid cleared ranges');
+    const positions = new ClearedCells();
+    let width = 0;
+    for (const reference of references) {
+      const area = Range.parse(reference);
+      positions.add(area);
+      width = Math.max(width, area.right);
+    }
+    this.#cleared = positions;
+    this.#lastRow = Math.max(this.#lastRow, positions.lastRow);
+    this.#observeColumn(width);
+  }
+
+  /** @internal Detached and staged rows do not own the live sheet's cleared cells. */
+  clearedPositions(row: Row): ClearedCells | undefined {
+    if (this.#cleared.empty || this.#rows.get(row.number) !== row) return undefined;
+    return this.#cleared;
   }
 
   get dimensions(): Dimensions {
@@ -834,7 +865,7 @@ export class Worksheet {
   }
   get lastRow(): Row | undefined {
     this.#prepareRowView?.();
-    return this.#rows.get(this.#lastRow);
+    return this.findRow(this.#lastRow);
   }
   get lastColumn(): Column | undefined {
     const count = this.columnCount;
@@ -846,6 +877,10 @@ export class Worksheet {
     const followers = followerCoverage(this.#merges.keys(), 'row');
     for (const range of this.#merges.keys())
       if (range.count > 1) last = Math.max(last, range.right);
+    // A lazily merged row can contain a farther blank left by an earlier merge.
+    if (!this.#cleared.empty)
+      for (const span of followers.spans)
+        last = Math.max(last, this.#cleared.width(span.start, span.end));
     for (const row of this.#rows.values())
       if (row.hasAllocatedValues || followers.contains(row.number))
         last = Math.max(last, row.allocatedWidth);
@@ -876,6 +911,8 @@ export class Worksheet {
     if (!Number.isSafeInteger(length)) throw new RangeError('Row count must be an integer');
     const count = Math.max(0, Math.min(length, this.rowCount - start + 1));
     const result = new Array<Row>(count);
+    for (const n of this.#cleared.rows(Math.max(start, this.#committedThrough + 1), start + count))
+      if (!this.#rows.has(n)) this.#createRow(n);
     for (const [n, row] of this.#rows) if (n >= start && n < start + count) result[n - start] = row;
     return result;
   }
@@ -977,7 +1014,15 @@ export class Worksheet {
 
   findRow(row: number): Row | undefined {
     this.#prepareRowView?.();
-    return this.#rows.get(row);
+    const current = this.#rows.get(row);
+    if (
+      current ||
+      row <= this.#committedThrough ||
+      !Number.isInteger(row) ||
+      !this.#cleared.width(row)
+    )
+      return current;
+    return this.#createRow(row);
   }
 
   getRow(row: number): Row {
@@ -996,6 +1041,12 @@ export class Worksheet {
     const { mergeEdit } = this.#checkGridEdit('column', start, count, insert.length, row.number);
     if (mergeEdit && this.findRow(row.number) !== row) throw new Error('Detached row');
     const pending = row.prepareSplice(start, count, insert, true);
+    const cleared = this.clearedPositions(row)?.spliceColumns(
+      start,
+      count,
+      insert.length,
+      row.number,
+    );
     if (mergeEdit) {
       const merges = new Map<Range, Cell>();
       this.#stageMerges(mergeEdit, merges, (cell) =>
@@ -1004,6 +1055,7 @@ export class Worksheet {
       this.#publishMerges(merges);
     }
     pending.publish();
+    if (cleared) this.#cleared = cleared;
     this.observeCells(row, row.allocatedWidth);
   }
 
@@ -1232,12 +1284,14 @@ export class Worksheet {
     delta: number,
     pending: Map<number, Row>,
     merges: MergeMap,
+    cleared: ClearedCells,
   ): Row[] {
     const added: Row[] = [];
     const size = values.length;
     if (!size) return added;
     const grid = this.#rows;
     const originalMerges = this.#merges;
+    const originalCleared = this.#cleared;
     const last = this.#lastRow;
     const discardLast = delta < 0 && start === last;
     const parent = this.#prepareRowView;
@@ -1263,6 +1317,8 @@ export class Worksheet {
       for (const row of added) projected.set(row.number, row);
       this.#rows = projected;
       this.#merges = merges;
+      this.#cleared = cleared;
+      visible = Math.max(visible, cleared.lastRow);
       shiftedEnd = Math.max(end, visible);
       this.#lastRow = visible;
       this.#appendThrough = Math.max(reservation, end);
@@ -1284,6 +1340,7 @@ export class Worksheet {
       if (projected && this.#rows === projected) {
         this.#rows = grid;
         this.#merges = originalMerges;
+        this.#cleared = originalCleared;
         this.#lastRow = last;
         this.#appendThrough = reservation;
         for (const [n, row] of projected) {
@@ -1330,7 +1387,8 @@ export class Worksheet {
         pending.get(cell.row + delta)!.getCell(cell.col),
       );
     const grid = this.#rows;
-    const added = this.#readInsertedRows(start, values, delta, pending, merges);
+    const cleared = this.#cleared.spliceRows(start, count, values.length);
+    const added = this.#readInsertedRows(start, values, delta, pending, merges, cleared);
     // A getter assigned a new model. All staged rows belong to the old one.
     if (grid !== this.#rows) return added;
     if (duplicate) added.forEach(duplicate);
@@ -1349,6 +1407,7 @@ export class Worksheet {
       for (const row of added) row.useMerges(this.#merges);
       for (const row of pending.values()) row.useMerges(this.#merges);
     }
+    this.#cleared = cleared;
     for (const n of this.#rows.keys()) if (n >= start) this.#rows.delete(n);
     for (const row of added) {
       this.#rows.set(row.number, row);
@@ -1417,7 +1476,9 @@ export class Worksheet {
       this.#stageMerges(mergeEdit, merges, (cell) =>
         pending.get(cell.row)!.cells.get(cell.col + delta)!,
       );
+    const cleared = this.#cleared.spliceColumns(start, count, insert.length);
     this.workbook.definedNames.splice(this, 'column', start, count, insert.length);
+    this.#cleared = cleared;
     // The published handles stay at their positions. Extend the same array
     // so an existing read-only view sees the newly reached columns.
     for (let i = this.#columns.length; i < layout.columns.length; i++)

@@ -125,7 +125,184 @@ test('full-sheet merge queries are sparse and last-column vertical merges skip t
   assert.equal(sheet.actualColumnCount, 1);
   assert.equal(sheet.columnCount, 16384);
   assert.equal(sheet.getRow(1).hasValues, false);
-  assert.equal(sheet.findRow(1048576), undefined);
+  assert.equal(sheet.allocatedRows().length, 1);
+  assert.equal(sheet.findRow(1048576).cellCount, 16384);
+  assert.equal(sheet.findRow(1048576).allocatedCells().length, 0);
+});
+
+test('cleared positions affect the width of newly merged rows even before first access', () => {
+  const sheet = new Workbook().addWorksheet();
+  sheet.mergeCells('G1:J4');
+  sheet.unMergeCells('J4');
+  sheet.mergeCells('B1:B3');
+  assert.equal(sheet.columnCount, 10);
+  assert.equal(sheet.actualColumnCount, 1);
+  assert.equal(sheet.allocatedRows().length, 1);
+  assert.equal(sheet.getRow(2).cellCount, 10);
+  assert.equal(sheet.columnCount, 10);
+});
+
+test('unmerge exposes blank handles and keeps occupied counts separate', () => {
+  for (const method of ['mergeCells', 'mergeCellsWithoutStyle']) {
+    for (const value of [null, 'master']) {
+      const sheet = new Workbook().addWorksheet();
+      sheet.getCell('G1').value = value;
+      const visited = sheet.getCell('H2');
+      sheet[method]('G1:J2');
+      sheet.unMergeCells('I1');
+      assert.equal(sheet.columnCount, value ? 10 : 0);
+      assert.equal(sheet.actualColumnCount, value ? 1 : 0);
+      assert.equal(sheet.rowCount, 2);
+      assert.equal(sheet.actualRowCount, value ? 1 : 0);
+      assert.equal(sheet.getRow(1).cellCount, 10);
+      assert.equal(sheet.lastRow.cellCount, 10);
+      assert.equal(sheet.findCell('H2'), visited);
+      assert.equal(visited.master, visited);
+      assert.equal(sheet.findCell('F2'), undefined);
+      assert.equal(sheet.findCell('J2').value, null);
+      assert.equal(sheet.getCell('J2').isMerged, false);
+      assert.equal(sheet.findRow(2).actualCellCount, 0);
+      assert.deepEqual(sheet.getRow(1).dimensions, value ? { min: 7, max: 7 } : null);
+    }
+  }
+});
+
+test('unmerge keeps full-sheet positions lazy through sparse lookups, models and export', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Sparse');
+  sheet.getCell('A1').value = 'top';
+  sheet.mergeCells('A1:XFD1048576');
+  sheet.unMergeCells('B2');
+  assert.equal(sheet.columnCount, 16384);
+  assert.equal(sheet.actualColumnCount, 1);
+  assert.equal(sheet.allocatedRows().length, 1);
+  assert.equal(sheet.getRow(1).allocatedCells().length, 1);
+  assert.equal(sheet.model.rows.length, 1);
+  assert.equal(sheet.model.rows[0].cells.length, 1);
+  const tail = sheet.findRow(1048576);
+  assert.equal(tail.cellCount, 16384);
+  assert.equal(tail.allocatedCells().length, 0);
+  assert.equal(sheet.findCell('XFD1048576'), tail.getCell(16384));
+  assert.equal(tail.allocatedCells().length, 1);
+  assert.equal(sheet.allocatedRows().length, 2);
+  assert.equal(sheet.findRows(500000, 3).filter(Boolean).length, 3);
+  assert.equal(sheet.allocatedRows().length, 5);
+  const xml = strFromU8(unzipSync(await book.xlsx.writeBuffer())['xl/worksheets/sheet1.xml']);
+  assert.equal(xml.match(/<c /g).length, 1);
+  assert.doesNotMatch(xml, /mergeCells/);
+  assert.equal(sheet.allocatedRows().length, 5);
+});
+
+test('cleared positions survive sparse workbook and worksheet models and validate before replacement', () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Grid');
+  sheet.getCell('G1').value = 'total';
+  sheet.mergeCells('G1:XFD1048576');
+  sheet.unMergeCells('J2');
+  const model = sheet.model;
+  assert.deepEqual(model.clearedRanges, ['G1:XFD1048576']);
+  assert.equal(model.rows.length, 1);
+  const copy = new Workbook();
+  copy.model = book.model;
+  sheet.model = model;
+  model.clearedRanges.length = 0;
+  for (const current of [sheet, copy.getWorksheet()]) {
+    assert.equal(current.columnCount, 16384);
+    assert.equal(current.rowCount, 1048576);
+    assert.equal(current.allocatedRows().length, 1);
+    assert.equal(current.lastRow.cellCount, 16384);
+    assert.equal(current.findCell('J2').value, null);
+    const held = current.getCell('G1');
+    for (const bad of [null, 'B1:E1', [null], ['A0:XFD3'], ['J1:G4'], ['A1:XFE3']]) {
+      assert.throws(() => {
+        current.model = { ...current.model, clearedRanges: bad };
+      });
+      assert.equal(current.getCell('G1'), held);
+      assert.equal(current.columnCount, 16384);
+    }
+  }
+});
+
+test('unmerge positions survive only committed edits and follow row and column changes', () => {
+  const sheet = new Workbook().addWorksheet();
+  sheet.getCell('C2').value = 'title';
+  sheet.mergeCells('C2:F5');
+  sheet.unMergeCells('E3');
+  assert.throws(() => sheet.insertRow(1, [NaN]));
+  assert.throws(() => sheet.spliceColumns(2, 0, [NaN]));
+  assert.equal(sheet.rowCount, 5);
+  assert.equal(sheet.columnCount, 6);
+  sheet.insertRow(1, ['new']);
+  assert.equal(sheet.rowCount, 6);
+  assert.equal(sheet.findRow(2), undefined);
+  assert.equal(sheet.findRow(6).cellCount, 6);
+  sheet.spliceColumns(2, 0, ['field']);
+  assert.equal(sheet.getRow(3).cellCount, 7);
+  assert.equal(sheet.findCell('G6').value, null);
+  assert.equal(sheet.findCell('D3').value, 'title');
+  sheet.getRow(6).splice(3, 0, 'local');
+  assert.equal(sheet.findRow(6).cellCount, 8);
+  assert.equal(sheet.findRow(5).cellCount, 7);
+  sheet.spliceColumns(2, 1);
+  assert.equal(sheet.findRow(5).cellCount, 7);
+  assert.equal(sheet.findRow(6).cellCount, 8);
+  const row = sheet.getRow(5);
+  assert.throws(() => {
+    row.values = [NaN];
+  });
+  assert.equal(row.cellCount, 7);
+  row.values = ['only'];
+  assert.equal(row.cellCount, 1);
+  assert.equal(row.findCell(6), undefined);
+  sheet.getRow(4).model = null;
+  assert.equal(sheet.getRow(4).cellCount, 0);
+  sheet.getRow(6).destroy();
+  assert.equal(sheet.findRow(6), undefined);
+  assert.equal(sheet.rowCount, 5);
+});
+
+test('insert callbacks see shifted cleared rows and a rejected insert keeps the original positions', () => {
+  const sheet = new Workbook().addWorksheet();
+  sheet.mergeCells('C2:E5');
+  sheet.unMergeCells('E5');
+  const before = sheet.model.clearedRanges;
+  const incoming = [];
+  Object.defineProperty(incoming, 0, {
+    get() {
+      assert.equal(sheet.rowCount, 6);
+      assert.equal(sheet.findRow(6).cellCount, 5);
+      assert.equal(sheet.findCell('E6').value, null);
+      assert.equal(sheet.findRow(2), undefined);
+      return NaN;
+    },
+  });
+  assert.throws(() => sheet.insertRow(1, incoming), TypeError);
+  assert.equal(sheet.rowCount, 5);
+  assert.equal(sheet.findRow(6), undefined);
+  assert.equal(sheet.findRow(5).cellCount, 5);
+  assert.deepEqual(sheet.model.clearedRanges, before);
+});
+
+test('overlapping unmerge selections remember separate areas and restore inherited styles', () => {
+  const sheet = new Workbook().addWorksheet();
+  sheet.getColumn(5).font = { bold: true };
+  sheet.getRow(4).numFmt = '0.0';
+  sheet.mergeCells('B2:C4');
+  sheet.mergeCellsWithoutStyle('E3:F5');
+  sheet.unMergeCells('C3:E3');
+  assert.equal(sheet.hasMerges, false);
+  assert.equal(sheet.findCell('D4'), undefined);
+  const blank = sheet.findCell('E4');
+  assert.equal(blank.font.bold, true);
+  assert.equal(blank.numFmt, '0.0');
+  blank.destroy();
+  assert.equal(sheet.findCell('E4'), undefined);
+  assert.equal(sheet.findCell('F4').value, null);
+  sheet.mergeCells('C2:E3');
+  sheet.unMergeCells('D2');
+  assert.equal(sheet.findCell('D2').value, null);
+  assert.equal(sheet.findCell('D4'), undefined);
+  assert.equal(sheet.findRow(5).cellCount, 6);
 });
 
 test('direct links contribute once even with a null master', () => {

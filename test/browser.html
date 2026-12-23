@@ -1337,6 +1337,23 @@
     )
       throw new Error('Merged worksheet counts');
     mergeSheet.unMergeCells('C2');
+    if (
+      mergeSheet.columnCount !== 0 ||
+      mergeSheet.findRow(2).cellCount !== 4 ||
+      mergeSheet.findCell('D2')?.value !== null
+    )
+      throw new Error('Unmerged blank positions');
+    const released = new ExcelTS.Workbook().addWorksheet('Released');
+    released.getCell('G1').value = 'title';
+    released.mergeCells('G1:J2');
+    released.unMergeCells('I2');
+    if (
+      released.columnCount !== 10 ||
+      released.actualColumnCount !== 1 ||
+      released.findRow(2).cellCount !== 10 ||
+      released.findCell('J2')?.isMerged !== false
+    )
+      throw new Error('Unmerged row width');
     mergeSheet.getCell('A1').value = 'x';
     mergeSheet.mergeCells('A1:B2');
     if (

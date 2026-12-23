@@ -476,6 +476,12 @@ with TemporaryDirectory() as directory:
             const rangeLookup = windows.addWorksheet('Range lookup');
             rangeLookup.getCell('A1:XFD1048576').value='start';
             rangeLookup.getCell('$D$4:B2').value='reversed';
+            const released = windows.addWorksheet('Released cells');
+            released.getCell('G1').value='unmerged';
+            released.mergeCells('G1:J2');
+            released.unMergeCells('H2');
+            if (released.columnCount !== 10 || released.findRow(2).cellCount !== 10)
+              throw Error('Unmerge positions');
             const cells = windows.addWorksheet('Cell styles');
             cells.getCell('C3').value=new Date('1968-06-01T00:00:00Z');
             cells.mergeCells('A4:B5');
@@ -2020,6 +2026,10 @@ with TemporaryDirectory() as directory:
     assert windows["Titles"]["C3"].value == 3
     assert windows["Titles"]["C3"].font.italic
     assert str(windows["Titles"].merged_cells) == "B1:D2"
+    released = windows["Released cells"]
+    assert released["G1"].value == "unmerged"
+    assert not released.merged_cells.ranges
+    assert released.max_row == 1 and released.max_column == 7
     cells = windows["Cell styles"]
     assert cells["F2"].style_id == cells["G2"].style_id
     assert cells["G2"].font.sz == 20 and cells["G2"].number_format == "0.000"
