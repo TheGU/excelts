@@ -837,11 +837,16 @@ export class Worksheet {
       throw new RangeError('Invalid column coordinate');
     const row = typeof address === 'number' ? address : Number(address);
     checkRow(row);
-    const col =
-      typeof column === 'number'
-        ? column
-        : (this.#keys.get(column) ??
-          (/^\d{1,5}$/.test(column) ? Number(column) : columnNumber(column)));
+    if (typeof column === 'number') {
+      checkColumn(column);
+      return { row, col: column };
+    }
+    // ExcelJS treats a canonical column number as a coordinate here, even
+    // when row.getCell and getColumn resolve the same string as a key.
+    const decimal = /^\d{1,5}$/.test(column) ? Number(column) : undefined;
+    if (decimal !== undefined && column[0] !== '0' && decimal <= MAX_COLUMNS)
+      return { row, col: decimal };
+    const col = this.#keys.get(column) ?? decimal ?? columnNumber(column);
     checkColumn(col);
     return { row, col };
   }

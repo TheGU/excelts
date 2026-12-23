@@ -761,6 +761,12 @@ mergeWalk.eachRow((row,n)=>{
 assert.deepEqual(visitedRows,[[1,'start'],[2,'title'],[3,'title'],[4,'title']]);
 assert.equal(mergeWalk.rowCount,4);
 assert.equal(mergeWalk.getCell('B4').master.address,'B2');
+const decimalSheet=new Workbook().addWorksheet('Decimals');
+decimalSheet.getColumn(4).key='3';
+decimalSheet.addRow({3:'keyed'});
+decimalSheet.getCell(1,'3').value='coordinate';
+assert.equal(decimalSheet.findCell('1','3').address,'C1');
+assert.equal(decimalSheet.getRow(1).getCell('3').value,'keyed');
 const keyCopy=new Workbook().addWorksheet('Keys');
 keyCopy.columns=[{key:'first'},{key:'later'}];
 const oldTarget=keyCopy.getColumn(2);

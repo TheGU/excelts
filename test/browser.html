@@ -22,6 +22,15 @@
       if (n === 1) mergeWalk.mergeCells('B2:B4');
     });
     if (mergedRows.join() !== 'B1,B2,B2,B5') throw new Error('Merge during column iteration');
+    const decimalSheet = new ExcelTS.Workbook().addWorksheet('Decimals');
+    decimalSheet.getColumn(4).key = '3';
+    decimalSheet.addRow({ 3: 'keyed' });
+    decimalSheet.getCell(1, '3').value = 'coordinate';
+    if (
+      decimalSheet.findCell('1', '3').address !== 'C1' ||
+      decimalSheet.getRow(1).getCell('3').value !== 'keyed'
+    )
+      throw new Error('Decimal column lookup');
     const aliasBook = new ExcelTS.Workbook();
     const aliasSheet = aliasBook.addWorksheet('Keys');
     aliasSheet.columns = [{ key: 'old' }, { key: 'label' }];

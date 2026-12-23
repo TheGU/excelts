@@ -42,7 +42,7 @@ test('addRows validates an entire batch before attaching rows', () => {
   assert.equal(sheet.findRow(4), undefined);
 });
 
-test('two-coordinate cell access normalizes decimal strings and shares keyed lookup', async () => {
+test('two-coordinate cell access prioritizes decimal coordinates and accepts letter keys', async () => {
   const book = new Workbook();
   const sheet = book.addWorksheet('Grid');
   assert.equal(sheet.findCell('2', '3'), undefined);
@@ -65,7 +65,7 @@ test('two-coordinate cell access normalizes decimal strings and shares keyed loo
   sheet.getColumn(4).key = '3';
   for (const [key, address] of [
     ['C', 'A2'],
-    ['3', 'D2'],
+    ['3', 'C2'],
   ]) {
     const keyed = sheet.getCell('2', key);
     assert.equal(keyed, sheet.getCell(address));
@@ -73,6 +73,50 @@ test('two-coordinate cell access normalizes decimal strings and shares keyed loo
   }
   const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
   assert.equal(copy.getWorksheet().findCell('2', '3').value, 'stored');
+});
+
+test('decimal worksheet coordinates stay positional when row keys are rebound or restored', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Keyed');
+  sheet.columns = [{ key: 'item' }, { key: '03' }, { key: 'qty' }, { key: '3' }];
+  sheet.addRow({ item: 'order', qty: 2, 3: 'keyed' });
+  sheet.getCell(1, '3').value = 4;
+  assert.deepEqual(sheet.getRow(1).values.slice(1), ['order', , 4, 'keyed']);
+  for (const target of [4, 1]) {
+    sheet.setColumnKey('3', sheet.getColumn(target));
+    sheet.model = sheet.model;
+    const row = sheet.getRow(1);
+    assert.equal(sheet.getColumn('3'), sheet.getColumn(target));
+    assert.equal(row.getCell('3'), row.getCell(target));
+    for (const n of [1, '1']) {
+      assert.equal(sheet.findCell(n, '3'), row.getCell(3));
+      assert.equal(sheet.getCell(n, '3'), row.getCell(3));
+      assert.equal(sheet.getCell(n, '03'), row.getCell(2));
+    }
+  }
+  const copy = (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
+  assert.equal(copy.getCell('C1').value, 4);
+  assert.equal(copy.getCell('D1').value, 'keyed');
+});
+
+test('canonical column coordinates take priority at both grid edges without allocating gaps', () => {
+  const sheet = new Workbook().addWorksheet();
+  const alias = sheet.getColumn(2);
+  for (const key of ['1', '16384', '0', '01', '16385', 'A']) sheet.setColumnKey(key, alias);
+  sheet.getCell('B9').value = 'keyed';
+  for (const [key, address] of [
+    ['1', 'A9'],
+    ['16384', 'XFD9'],
+  ]) {
+    assert.equal(sheet.findCell(9, key), undefined);
+    assert.equal(sheet.getCell(9, key).address, address);
+    assert.equal(sheet.findCell('9', key), sheet.getCell(address));
+    assert.equal(sheet.getRow(9).getCell(key).value, 'keyed');
+  }
+  for (const key of ['0', '01', '16385', 'A']) assert.equal(sheet.getCell(9, key).value, 'keyed');
+  assert.equal(sheet.getRow(9).findCell(3), undefined);
+  assert.equal(sheet.findRow(8), undefined);
+  assert.equal(sheet.columns.length, 2);
 });
 
 test('invalid coordinate pairs never allocate sparse rows', () => {

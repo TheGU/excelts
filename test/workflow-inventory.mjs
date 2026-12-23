@@ -108,7 +108,7 @@ track(
 );
 track(
   'Columns',
-  'compare-column-examples.mjs compare-column-headers.mjs compare-column-values.mjs compare-column-defaults.mjs compare-column-capture.mjs compare-column-keys.mjs compare-replaced-column-keys.mjs column-operations compare-splice-styles.mjs consumers/columns.mts',
+  'compare-column-examples.mjs compare-column-headers.mjs compare-column-values.mjs compare-column-defaults.mjs compare-column-capture.mjs compare-column-keys.mjs compare-replaced-column-keys.mjs compare-decimal-column-keys.mjs column-operations compare-splice-styles.mjs consumers/columns.mts',
   'Splices keep row gaps sparse. Replacement keys bind to the new layout. XLSX drops key metadata.',
 );
 track(
@@ -133,7 +133,7 @@ track(
 );
 track(
   'Handling Individual Cells|Merged Cells',
-  'formats compare-cell-examples.mjs compare-cell-range-lookup.mjs cell-range-lookup compare-merge-corners.mjs consumers/cells.mts',
+  'formats compare-cell-examples.mjs compare-decimal-column-keys.mjs compare-cell-range-lookup.mjs cell-range-lookup compare-merge-corners.mjs consumers/cells.mts',
   'Whole styles share references. Replacing a merged cell style detaches that cell.',
 );
 track('cell.model', 'cell-model lifecycle runtime', 'Address overloads and mutable handles.');

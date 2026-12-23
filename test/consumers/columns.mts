@@ -67,3 +67,12 @@ const target: Excel.Column | undefined = keys.getColumnKey('alias');
 const imported: Excel.Row = keys.addRow({ first: 'ignored', later: 'left', alias: 'right' });
 const aliasCell: Excel.Cell = imported.getCell('alias');
 void [target, aliasCell];
+
+const decimals: Excel.Worksheet = workbook.addWorksheet('Decimals');
+decimals.getColumn(4).key = '3';
+decimals.addRow({ 3: 'keyed' });
+const positioned: Excel.Cell = decimals.getCell(1, '3');
+positioned.value = 'coordinate';
+const byName: Excel.Cell = decimals.getRow(1).getCell('3');
+const byNumber: Excel.Cell = decimals.getCell('1', '3');
+void [byName, byNumber];
