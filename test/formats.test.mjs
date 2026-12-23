@@ -1728,3 +1728,190 @@ test('opening two independent inherited style views does not link their frozen c
   sheet.getCell('A2').font.color.argb = 'FF445566';
   assert.equal(sheet.getCell('A3').font.color.argb, 'FF112233');
 });
+
+function linkedGradients() {
+  const center = { left: 0.25, top: 0.5 };
+  const stops = [
+    { position: 0, color: { argb: 'FF112233' } },
+    { position: 1, color: { argb: 'FF445566' } },
+  ];
+  const path = { type: 'gradient', gradient: 'path', center, stops };
+  const angle = { type: 'gradient', gradient: 'angle', degree: 40, stops };
+  const other = { ...path, stops: [stops[0], structuredClone(stops[1])] };
+  return [path, angle, other, structuredClone(path)];
+}
+
+test('model transfers keep gradient arrays, individual stops and path centers linked independently', () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Gradients');
+  const row = sheet.addRow([1, 2, 3, 4]);
+  const fills = linkedGradients();
+  fills.forEach((fill, i) => {
+    row.getCell(i + 1).fill = fill;
+  });
+  for (const scope of ['row', 'sheet', 'book']) {
+    const input = structuredClone({ row, sheet, book }[scope].model);
+    const tab = scope === 'book' ? input.worksheets[0] : input;
+    const cells = (scope === 'row' ? input : tab.rows[0]).cells;
+    const [a, b, c, d] = cells.map((cell) => cell.style.fill);
+    assert.equal(a.stops, b.stops);
+    assert.equal(a.center, c.center);
+    assert.notEqual(a.stops, c.stops);
+    assert.equal(a.stops[0], c.stops[0]);
+    assert.notEqual(a.stops[1], c.stops[1]);
+    assert.notEqual(a.center, d.center);
+    const copy = new Workbook();
+    if (scope === 'book') copy.model = input;
+    else if (scope === 'sheet') copy.addWorksheet('Gradients').model = input;
+    else copy.addWorksheet('Gradients').getRow(1).model = input;
+    const target = copy.getWorksheet().getRow(1);
+    const [x, y, z, w] = [1, 2, 3, 4].map((n) => target.getCell(n).fill);
+    x.center.left = 0.75;
+    x.stops[0].position = 0.1;
+    x.stops.splice(1, 0, { position: 0.5, color: { argb: 'FFAABBCC' } });
+    assert.equal(y.stops, x.stops);
+    assert.equal(y.stops.length, 3);
+    assert.equal(z.center.left, 0.75);
+    assert.deepEqual(
+      z.stops.map((s) => s.position),
+      [0.1, 1],
+    );
+    assert.deepEqual(w, fills[3]);
+    assert.deepEqual(a, fills[3]);
+    assert.deepEqual(fills[0], fills[3]);
+    const next = target.model.cells.map((cell) => cell.style.fill);
+    assert.equal(next[0].stops, next[1].stops);
+    assert.equal(next[0].stops[0], next[2].stops[0]);
+    assert.equal(next[0].center, next[2].center);
+    y.stops = y.stops.slice();
+    y.stops.pop();
+    assert.equal(x.stops.length, 3);
+    assert.equal(y.stops[0], z.stops[0]);
+  }
+});
+
+test('column and cell gradients share across tabs, preserve asymmetric bounds and leave restored row styles independent', () => {
+  const book = new Workbook();
+  const first = book.addWorksheet('First');
+  const other = book.addWorksheet('Other');
+  const [path, angle, partial] = linkedGradients();
+  Object.assign(path.center, { right: 0.25, bottom: 0.8 });
+  first.getColumn(1).fill = path;
+  first.getRow(1).fill = partial;
+  other.getCell('B1').style = { fill: angle, font: { color: path.stops[0].color } };
+  other.getCell('C1').fill = partial;
+  const input = book.model;
+  const source = input.worksheets[0].cols[0].style.fill;
+  assert.deepEqual(source.center, { left: 0.25, top: 0.5, bottom: 0.8 });
+  assert.equal(source.center, input.worksheets[0].rows[0].style.fill.center);
+  book.model = input;
+  const column = book.getWorksheet('First').getColumn(1);
+  const row = book.getWorksheet('First').getRow(1);
+  const b = book.getWorksheet('Other').getCell('B1');
+  const c = book.getWorksheet('Other').getCell('C1');
+  column.fill.center.bottom = 0.9;
+  column.fill.stops[0].position = 0.3;
+  b.font.color.argb = 'FF010203';
+  assert.equal(column.fill.stops, b.fill.stops);
+  assert.equal(c.fill.center.bottom, 0.9);
+  assert.equal(c.fill.stops[0].position, 0.3);
+  assert.equal(c.fill.stops[0].color.argb, 'FF010203');
+  assert.equal(row.fill.center.bottom, 0.8);
+  assert.equal(row.fill.stops[0].position, 0);
+  assert.equal(source.center.bottom, 0.8);
+});
+
+test('gradient capture reads shared stop, array and center getters once and revalidates later edits', () => {
+  const row = new Workbook().addWorksheet().addRow([1, 2, 3]);
+  const [path, angle, partial] = linkedGradients();
+  const stop = path.stops[0];
+  let arrayReads = 0,
+    stopReads = 0,
+    centerReads = 0,
+    position = 0;
+  Object.defineProperty(path.stops, 0, {
+    enumerable: true,
+    get() {
+      arrayReads++;
+      return stop;
+    },
+  });
+  Object.defineProperty(stop, 'position', {
+    enumerable: true,
+    get() {
+      stopReads++;
+      return position;
+    },
+  });
+  Object.defineProperty(path.center, 'left', {
+    enumerable: true,
+    get() {
+      centerReads++;
+      return 0.5;
+    },
+  });
+  row.getCell(1).fill = path;
+  row.getCell(2).fill = angle;
+  row.getCell(3).fill = partial;
+  arrayReads = stopReads = centerReads = 0;
+  const model = row.model;
+  assert.deepEqual([arrayReads, stopReads, centerReads], [1, 1, 1]);
+  assert.equal(model.cells[0].style.fill.stops[0], model.cells[2].style.fill.stops[0]);
+  position = 1.2;
+  assert.throws(() => row.model, RangeError);
+});
+
+test('restoring caller-supplied gradient links validates the last fill before changing a row', async () => {
+  const book = await accountingWorkbook();
+  const row = book.getWorksheet().getRow(1);
+  const first = row.getCell(1);
+  const model = row.model;
+  const [path, angle, partial] = linkedGradients();
+  model.cells[0].style.fill = path;
+  model.cells[1].style.fill = angle;
+  model.cells[2].style.fill = partial;
+  partial.stops[1].position = -1;
+  assert.throws(() => {
+    row.model = model;
+  }, RangeError);
+  assert.equal(row.getCell(1), first);
+  partial.stops[1].position = 1;
+  row.model = model;
+  assert.equal(row.getCell(1).fill.stops, row.getCell(2).fill.stops);
+  row.getCell(2).fill.stops[0].position = 0.2;
+  assert.equal(row.getCell(3).fill.stops[0].position, 0.2);
+  assert.equal(path.stops[0].position, 0);
+  assert.equal(row.getCell(1).model.style.numFmtId, 5);
+  assert.equal(exportedNumberFormats(await book.xlsx.writeBuffer()).cells.get('A1'), 5);
+});
+
+test('a cell model preserves repeated stops and distinct stops sharing only a color', () => {
+  const cell = new Workbook().addWorksheet().getCell('A1');
+  const [path] = linkedGradients();
+  const stop = path.stops[0];
+  path.stops.splice(1, 0, stop, { ...stop });
+  cell.fill = path;
+  const model = cell.model;
+  assert.equal(model.style.fill.stops[0], model.style.fill.stops[1]);
+  cell.model = model;
+  const [a, b, c] = cell.fill.stops;
+  assert.equal(a, b);
+  assert.notEqual(b, c);
+  assert.equal(b.color, c.color);
+  a.position = 0.1;
+  assert.equal(b.position, 0.1);
+  assert.equal(c.position, 0);
+  assert.equal(stop.position, 0);
+});
+
+test('independent inherited gradients remain separate after opening their style views', () => {
+  const sheet = new Workbook().addWorksheet();
+  sheet.addRow([1]);
+  sheet.getCell('A1').fill = linkedGradients()[0];
+  sheet.addRows([[2], [3]], 'i');
+  assert.notEqual(sheet.getCell('A2').style, sheet.getCell('A3').style);
+  const [, a, b] = sheet.model.rows.map((row) => row.cells[0].style.fill);
+  assert.notEqual(a.stops, b.stops);
+  assert.notEqual(a.stops[0], b.stops[0]);
+  assert.notEqual(a.center, b.center);
+});

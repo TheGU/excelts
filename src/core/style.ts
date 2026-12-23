@@ -190,7 +190,17 @@ export function pathCenter({
 
 // A model operation may encounter the same live record through several
 // components. Validate its getters once and reuse the checked identity.
+class GradientCopies {
+  readonly arrays = new WeakMap<readonly GradientStop[], readonly GradientStop[]>();
+  readonly stops = new WeakMap<GradientStop, GradientStop>();
+  readonly centers = new WeakMap<FillGradientPath['center'], FillGradientPath['center']>();
+}
+
 export class StyleCopies {
+  #gradients?: GradientCopies;
+  get gradients() {
+    return (this.#gradients ??= new GradientCopies());
+  }
   readonly colors = new WeakMap<Color, Color>();
   readonly edges = new WeakMap<BorderDiagonal, BorderDiagonal>();
 }
@@ -211,6 +221,30 @@ function copyFill(fill: Fill, copies?: StyleCopies): Fill {
   savedFills.add(result);
   return result;
 }
+function checkedStops(
+  input: readonly GradientStop[],
+  copies?: StyleCopies,
+): readonly GradientStop[] {
+  const gradients = copies?.gradients;
+  const previous = gradients?.arrays.get(input);
+  if (previous) return previous;
+  if (!Array.isArray(input) || input.length < 2) throw new RangeError('Invalid gradient fill');
+  const stops = Object.freeze(
+    Array.from(input, (source: GradientStop) => {
+      const existing = gradients?.stops.get(source);
+      if (existing) return existing;
+      const stop = Object.freeze({
+        position: numeric(source.position, 0, 1),
+        color: checkedColor(source.color, copies),
+      });
+      gradients?.stops.set(source, stop);
+      return stop;
+    }),
+  );
+  gradients?.arrays.set(input, stops);
+  return stops;
+}
+
 function validatedFill(fill: Fill, copies?: StyleCopies): Fill {
   if (fill.type === 'pattern') {
     if (!patterns.includes(fill.pattern)) throw new RangeError('Invalid fill pattern');
@@ -221,13 +255,8 @@ function validatedFill(fill: Fill, copies?: StyleCopies): Fill {
       ...(fill.bgColor && { bgColor: checkedColor(fill.bgColor, copies) }),
     });
   }
-  if (fill.type !== 'gradient' || !Array.isArray(fill.stops) || fill.stops.length < 2)
-    throw new RangeError('Invalid gradient fill');
-  const stops = Object.freeze(
-    Array.from(fill.stops, ({ position, color }: GradientStop) =>
-      Object.freeze({ position: numeric(position, 0, 1), color: checkedColor(color, copies) }),
-    ),
-  );
+  if (fill.type !== 'gradient') throw new RangeError('Invalid gradient fill');
+  const stops = checkedStops(fill.stops, copies);
   if (fill.gradient === 'angle')
     return Object.freeze({
       type: fill.type,
@@ -236,7 +265,12 @@ function validatedFill(fill: Fill, copies?: StyleCopies): Fill {
       stops,
     });
   if (fill.gradient !== 'path') throw new RangeError('Invalid gradient type');
-  const center = pathCenter(fill.center);
+  const centers = copies?.gradients.centers;
+  let center = centers?.get(fill.center);
+  if (!center) {
+    center = pathCenter(fill.center);
+    centers?.set(fill.center, center);
+  }
   return Object.freeze({ type: fill.type, gradient: fill.gradient, center, stops });
 }
 

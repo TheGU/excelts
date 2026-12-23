@@ -10,6 +10,9 @@ import {
   StyleCopies,
   type Color,
   type BorderDiagonal,
+  type GradientStop,
+  type FillGradientPath,
+  type FillGradientAngle,
   defaultStyle,
   isLocaleFormat,
   retainedFormatId,
@@ -33,7 +36,18 @@ export type ModelStyle = CellStyle & { numFmtId?: number };
 const components = ['font', 'alignment', 'protection', 'border', 'fill'] as const;
 type Component = (typeof components)[number];
 
+type ComponentIdentities = Partial<Record<Component, object | undefined>>;
+type Gradient = FillGradientPath | FillGradientAngle;
+type Center = FillGradientPath['center'];
+
+class EditableGradients {
+  readonly arrays = new WeakMap<readonly GradientStop[], Editable<GradientStop>[]>();
+  readonly stops = new WeakMap<GradientStop, Editable<GradientStop>>();
+  readonly centers = new WeakMap<Center, Editable<Center>>();
+}
+
 export class ModelStyles<T> extends WeakMap<object, T> {
+  #gradients?: EditableGradients;
   readonly copies = new StyleCopies();
   readonly #colors = new WeakMap<Color, Editable<Color>>();
   readonly #edges = new WeakMap<BorderDiagonal, Editable<BorderDiagonal>>();
@@ -47,11 +61,40 @@ export class ModelStyles<T> extends WeakMap<object, T> {
     return copy;
   }
 
-  linkDetails(
-    source: CellStyle,
-    target: EditableStyle,
-    identities: Partial<Record<Component, object | undefined>> = target,
-  ): void {
+  // Copy a shared array only once. Distinct arrays can still have a
+  // common stop, and path gradients can share a center independently.
+  #gradient(fill: Gradient): Editable<Gradient> {
+    const copies = (this.#gradients ??= new EditableGradients());
+    let stops = copies.arrays.get(fill.stops);
+    if (!stops) {
+      stops = fill.stops.map((source) => {
+        const previous = copies.stops.get(source);
+        if (previous) return previous;
+        const stop = {
+          position: source.position,
+          color: this.#color(source.color, { ...source.color }),
+        };
+        copies.stops.set(source, stop);
+        return stop;
+      });
+      copies.arrays.set(fill.stops, stops);
+    }
+    if (fill.gradient === 'angle') return { ...fill, stops };
+    let center = copies.centers.get(fill.center);
+    if (!center) {
+      center = { ...fill.center };
+      copies.centers.set(fill.center, center);
+    }
+    return { ...fill, stops, center };
+  }
+
+  editableCopy(source: CellStyle, identities: ComponentIdentities = source): EditableStyle {
+    let target: EditableStyle;
+    if (identities.fill && source.fill?.type === 'gradient') {
+      const { fill, ...rest } = source;
+      target = structuredClone(rest);
+      target.fill = this.#gradient(fill);
+    } else target = structuredClone(source) as EditableStyle;
     // A frozen snapshot can back several independent inherited styles.
     // Only follow links from components with an editable identity.
     if (identities.font && source.font?.color && target.font?.color)
@@ -61,12 +104,8 @@ export class ModelStyles<T> extends WeakMap<object, T> {
     if (fill?.type === 'pattern' && copy?.type === 'pattern') {
       if (fill.fgColor && copy.fgColor) copy.fgColor = this.#color(fill.fgColor, copy.fgColor);
       if (fill.bgColor && copy.bgColor) copy.bgColor = this.#color(fill.bgColor, copy.bgColor);
-    } else if (fill?.type === 'gradient' && copy?.type === 'gradient') {
-      copy.stops.forEach((stop, index) => {
-        stop.color = this.#color(fill.stops[index]!.color, stop.color);
-      });
     }
-    if (!identities.border || !source.border || !target.border) return;
+    if (!identities.border || !source.border || !target.border) return target;
     for (const side of borderSides) {
       const edge = source.border[side],
         line = target.border[side];
@@ -78,6 +117,7 @@ export class ModelStyles<T> extends WeakMap<object, T> {
         this.#edges.set(edge, line);
       }
     }
+    return target;
   }
 
   // Keep the fields separate: an empty object can serve as both a font and
@@ -125,10 +165,17 @@ export interface RowModel {
   collapsed: boolean;
 }
 
-function styleModel(style: CellStyle): Editable<ModelStyle> {
-  const model: Editable<ModelStyle> = structuredClone(
-    Object.fromEntries(Object.entries(style).filter(([, entry]) => entry !== undefined)),
+function styleModel(
+  style: CellStyle,
+  styles?: CapturedStyles,
+  identities?: ComponentIdentities,
+): Editable<ModelStyle> {
+  const fields = Object.fromEntries(
+    Object.entries(style).filter(([, entry]) => entry !== undefined),
   );
+  const model: Editable<ModelStyle> = styles
+    ? styles.editableCopy(fields, identities)
+    : structuredClone(fields);
   const id = retainedFormatId(style);
   if (id !== undefined) model.numFmtId = id;
   return model;
@@ -173,8 +220,7 @@ export function captureModelStyle(
   const existing = styles.get(key);
   if (existing) return existing;
   const { snapshot, identities } = target.styleEditor.modelSource(styles.copies);
-  const style = styleModel(snapshot);
-  styles.linkDetails(snapshot, style, identities);
+  const style = styleModel(snapshot, styles, identities);
   styles.set(key, style);
   for (const field of components) {
     const source = identities[field];
@@ -300,12 +346,11 @@ export function restoreModelStyle(target: StyleOwner, source: ModelStyle, styles
   const fill = !live?.fill && snapshot.fill;
   const coloredFill = fill && (fill.type === 'gradient' || fill.fgColor || fill.bgColor);
   if (font || border || coloredFill) {
-    const parts = structuredClone({
+    const parts = styles.editableCopy({
       ...(font && { font }),
       ...(border && { border }),
       ...(coloredFill && { fill }),
-    }) as EditableStyle;
-    styles.linkDetails(snapshot, parts);
+    });
     Object.assign((live ??= {}), parts);
   }
   styles.set(source, target);

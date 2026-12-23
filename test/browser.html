@@ -40,7 +40,38 @@
     modelLinks.getCell('D1').style = { ...modelLinkStyle, numFmt: '0.00' };
     modelLinks.getColumn(1).style = modelLinks.getRow(1).style = modelLinkStyle;
     modelLinks.getColumn(2).style = { ...modelLinkStyle };
+    const linkedStops = [
+      { position: 0, color: detailColor },
+      { position: 1, color: { argb: 'FF445566' } },
+    ];
+    const linkedPath = {
+      type: 'gradient',
+      gradient: 'path',
+      center: { left: 0.25, top: 0.5 },
+      stops: linkedStops,
+    };
+    modelLinks.getCell('F1').fill = linkedPath;
+    modelLinks.getCell('G1').fill = {
+      type: 'gradient',
+      gradient: 'angle',
+      degree: 40,
+      stops: linkedStops,
+    };
+    modelLinks.getCell('H1').fill = { ...linkedPath, stops: linkedStops.slice() };
     modelLinks.model = structuredClone(modelLinks.model);
+    const copiedPath = modelLinks.getCell('F1').fill;
+    const otherPath = modelLinks.getCell('H1').fill;
+    copiedPath.center.left = 0.75;
+    copiedPath.stops[0].position = 0.1;
+    copiedPath.stops.splice(1, 0, { position: 0.5, color: { argb: 'FF778899' } });
+    if (
+      modelLinks.getCell('G1').fill.stops.length !== 3 ||
+      otherPath.center.left !== 0.75 ||
+      otherPath.stops[0].position !== 0.1 ||
+      otherPath.stops.length !== 2 ||
+      linkedStops.length !== 2
+    )
+      throw new Error('Gradient sharing in models');
     modelLinks.getCell('A1').font.color.argb = 'FF445566';
     modelLinks.getCell('A1').border.top.style = 'medium';
     const detailTarget = modelLinks.getCell('E1');

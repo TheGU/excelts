@@ -89,6 +89,24 @@ worksheet.getCell('E11').style = {
   font: { italic: true, color: detailColor },
   border: { right: detailEdge },
 };
+const linkedStops: Excel.GradientStop[] = [
+  { position: 0, color: detailColor },
+  { position: 1, color: { argb: 'FF445566' } },
+];
+const linkedPath: Excel.FillGradientPath = {
+  type: 'gradient',
+  gradient: 'path',
+  center: { left: 0.25, top: 0.5 },
+  stops: linkedStops,
+};
+worksheet.getCell('F11').fill = linkedPath;
+worksheet.getCell('G11').fill = {
+  type: 'gradient',
+  gradient: 'angle',
+  degree: 40,
+  stops: linkedStops,
+};
+worksheet.getCell('H11').fill = { ...linkedPath, stops: linkedStops.slice() };
 const sharedCopy = new Excel.Workbook();
 sharedCopy.model = structuredClone(workbook.model);
 const linkedSheet: Excel.Worksheet = sharedCopy.getWorksheet('Styles')!;
@@ -96,6 +114,12 @@ linkedSheet.getCell('D11').font!.color!.argb = 'FF445566';
 linkedSheet.getCell('D11').border!.left!.style = 'medium';
 const sharedEdgeColor: string | undefined = linkedSheet.getCell('E11').border?.right?.color?.argb;
 void sharedEdgeColor;
+const copiedPath = linkedSheet.getCell('F11').fill;
+if (copiedPath?.type === 'gradient' && copiedPath.gradient === 'path') {
+  copiedPath.center.left = 0.75;
+  copiedPath.stops[0]!.position = 0.1;
+  copiedPath.stops.splice(1, 0, { position: 0.5, color: { argb: 'FF778899' } });
+}
 linkedSheet.getCell('A11').numFmt = '0.00';
 linkedSheet.getCell('A11').font!.italic = true;
 const sharedItalic: boolean | undefined = linkedSheet.getCell('C11').font?.italic;
