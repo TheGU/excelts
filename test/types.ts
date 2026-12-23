@@ -224,6 +224,13 @@ grid.getColumn(2).defn = amountColumn;
 definitionStyle.font.italic = true;
 const definedStyle: ExcelTS.CellStyle | undefined = grid.getColumn(2).defn.style;
 void definedStyle;
+for (const reset of [undefined, null, false, 0, ''] as const) first.defn = reset;
+const afterReset: ExcelTS.ColumnDefinition = first.defn;
+void afterReset;
+// @ts-expect-error Truthy booleans are not column definitions.
+first.defn = true;
+// @ts-expect-error A style still needs a valid number format.
+first.defn = { style: { numFmt: 1 } };
 grid.getColumn(2).style.numFmt = '0.00';
 grid.getColumn(2).style.alignment = { horizontal: 'center' };
 grid.eachColumnKey((col, key) => {

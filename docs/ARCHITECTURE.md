@@ -98,6 +98,8 @@ The [note codec](../src/xlsx/notes.ts) recognizes automatic rectangles from both
 
 `Column.prepare` reads the style reference once and validates it before updating the worksheet. The `defn` setter transfers the prepared editor to the column before creating header cells. Copying its snapshot there would break later edits shared by the caller and the column. Cells inherit component references and take scalar formats at creation.
 
+Treat a falsy `defn` assignment as a metadata reset. Clear the private key field directly, preserving the worksheet's binding map exactly. Calling the public key setter would accidentally drop keyed values from later object rows. Re-registering the old key would undo a deliberate deletion or rebinding. Check column ownership before changing the declaration. An empty object follows normal definition replacement.
+
 A multi-line column header keeps the caller’s array as live metadata. Validating a definition also captures the text for each cell. Only after all definitions pass validation and the destination is writable does the worksheet publish keys and apply that captured text. Subsequent metadata edits leave the cells alone. Model snapshots validate and copy the edited array. Moving a column preserves any cell edits independently of its header metadata.
 
 Column value assignment validates present array entries first. Sparse iteration leaves holes untouched and normalizes an explicit undefined to a stored blank. The document writer emits a row element for an allocated blank cell without emitting a cell element. An empty row alone has no effect on subsequent export. Streaming output can omit the blank row at commit. This keeps gaps sparse and preserves the observed first-read row count.

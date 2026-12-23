@@ -449,7 +449,10 @@ with TemporaryDirectory() as directory:
             columnDefs.getColumn(1).defn={header:'Amount',key:'amount',width:14,style:amountStyle};
             amountStyle.font.italic=true;
             amountStyle.numFmt='0.00';
-            columnDefs.addRow({amount:2});
+            const resetColumn=columnDefs.getColumn(2);
+            resetColumn.defn={key:'retained',header:'Retained',hidden:true,style:{numFmt:'0.0'}};
+            resetColumn.defn=null;
+            columnDefs.addRow({amount:2,retained:3});
             const rowsSheet = windows.addWorksheet('Rows');
             rowsSheet.columns = [{key:'id'},{key:'name',style:{numFmt:'0.00'}},{key:'dob'}];
             rowsSheet.setColumnKey('2',rowsSheet.getColumn(1));
@@ -1933,6 +1936,9 @@ with TemporaryDirectory() as directory:
     assert all(cell.value is None for cell in inserted[6])
     column_defs = windows["Column definitions"]
     assert column_defs.column_dimensions["A"].number_format == "0.00"
+    assert column_defs.column_dimensions["B"].hidden
+    assert column_defs["B1"].number_format == "0.0" and column_defs["B1"].value == "Retained"
+    assert column_defs["B2"].number_format == "General" and column_defs["B2"].value == 3
     assert column_defs["A1"].number_format == "0.0" and column_defs["A1"].value == "Amount"
     assert column_defs["A2"].number_format == "0.00" and column_defs["A2"].value == 2
     assert all(column_defs[cell].font.bold and column_defs[cell].font.italic for cell in ("A1", "A2"))

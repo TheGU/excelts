@@ -62,6 +62,13 @@ worksheet.spliceColumns(3, 1, newCol3Values, newCol4Values);
 
 void [idColumn, nameColumn, fourthCollapsed, fifthCollapsed];
 
+const resetSheet = workbook.addWorksheet('Reset');
+const resetColumn = resetSheet.getColumn(1);
+resetColumn.defn = { key: 'item', header: 'Item', hidden: true };
+for (const empty of [null, undefined, false, 0, ''] as const) resetColumn.defn = empty;
+resetSheet.addRow({ item: 'kept' });
+resetColumn.defn = {};
+
 const keys: Excel.Worksheet = workbook.addWorksheet('Keys');
 keys.columns = [{ key: 'first' }, { key: 'later' }];
 keys.setColumnKey('alias', keys.getColumn(2));

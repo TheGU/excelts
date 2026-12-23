@@ -76,7 +76,9 @@ All [six conditional formatting filter calls](API-GAPS.md#conditional-formatting
 
 All [four caller-owned matrix row calls](API-GAPS.md#caller-owned-matrix-rows) pass. The [array comparison](../test/compare-matrix-arrays.mjs) covers falsy and occupied slots, object identity, numeric and decimal string columns and independence from registered names.
 
-The [column definition comparison](../test/compare-column-definitions.mjs) checks style and component identity, scalar format inheritance and replacement through document and streaming writers. Resetting `defn` with null or undefined still differs in hidden state and key lookup.
+The [column definition comparison](../test/compare-column-definitions.mjs) checks style and component identity, scalar format inheritance and replacement through document and streaming writers. All [six reset assignments](API-GAPS.md#column-definition-resets) pass. The [reset comparison](../test/compare-column-resets.mjs) covers object rows, visibility, existing cells and hidden columns through XLSX.
+
+Reassigning an active `column.key` to itself can change the winning field in a keyed row. ExcelJS reorders that key after its aliases. ExcelTS leaves it in place, so a later alias can overwrite the value. Reassigning `column.defn` with the same key has the same difference in both writers.
 
 ## Runtime field coverage
 

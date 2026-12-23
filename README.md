@@ -36,6 +36,8 @@ For keyed rows and `sheet.eachColumnKey`, array index keys such as `'2'` and `'1
 
 Assigning `column.defn = { header: 'Amount', style }` keeps the supplied style object. Editing `style.font.italic` also changes cells that inherited that font. Changing `style.numFmt` affects new cells. Make these edits before committing the first row in a streaming worksheet.
 
+Clearing `column.defn` with `null` or `undefined` keeps existing cells, column visibility and key lookups. It clears the declared key and column defaults. Object rows can still use the original key. To remove the lookup, call `sheet.deleteColumnKey(key)`.
+
 ExcelTS preserves key aliases, deletions and rebindings through worksheet and workbook models. When the active keys differ from the column definitions, `model.columnKeys` contains the complete ordered list of `[key, columnNumber]` pairs. Delete this optional field to rebuild the keys from edited `model.cols`. Replacing `sheet.columns` also rebuilds the keys. ExcelJS 4.4.0 can retain keys pointing to old columns after replacement. XLSX stores the cell values only. Register keys again after loading a file.
 
 ## Use a browser script

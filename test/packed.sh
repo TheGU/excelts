@@ -241,6 +241,16 @@ const definitionCopy=(await new Workbook().xlsx.load(await definitionBook.xlsx.w
 assert.equal(definitionCopy.getCell('A1').font.italic,true);
 assert.equal(definitionCopy.getCell('A1').numFmt,'0.0');
 assert.equal(definitionCopy.getCell('A2').numFmt,'0.00');
+const clearedColumn=definitionSheet.getColumn(1);
+clearedColumn.hidden=true;
+clearedColumn.defn=undefined;
+assert.equal(definitionSheet.getColumnKey('amount'),clearedColumn);
+assert.equal(clearedColumn.key,undefined);
+definitionSheet.addRow({amount:3});
+const clearedCopy=(await new Workbook().xlsx.load(await definitionBook.xlsx.writeBuffer())).getWorksheet();
+assert.equal(clearedCopy.getColumn(1).hidden,true);
+assert.equal(clearedCopy.getCell('A3').value,3);
+assert.equal(clearedCopy.getCell('A3').numFmt,undefined);
 const sparseSheet=new Workbook().addWorksheet('Sparse');
 sparseSheet.getCell('B2').value=42;
 const sparseTable=sparseSheet.addTable({

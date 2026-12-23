@@ -381,6 +381,76 @@ test('document export retains rows containing blank cell handles for exactly one
   assert.equal(second.getWorksheet().rowCount, 0);
 });
 
+test('resetting a column keeps worksheet bindings and existing cells through model copies', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Reset');
+  const column = sheet.getColumn(1);
+  column.defn = {
+    header: 'Code',
+    key: 'code',
+    hidden: true,
+    width: 18,
+    outlineLevel: 2,
+    style: { numFmt: '0.0' },
+  };
+  sheet.setColumnKey('alias', column);
+  const header = sheet.getCell('A1');
+  for (const reset of [null, undefined, false, 0, '']) {
+    column.defn = reset;
+    assert.equal(column.header, undefined);
+    assert.equal(column.key, undefined);
+    assert.equal(column.width, undefined);
+    assert.equal(column.hidden, true);
+    assert.equal(column.outlineLevel, 0);
+    assert.equal(column.numFmt, undefined);
+    assert.equal(sheet.getColumnKey('code'), column);
+    assert.equal(sheet.getColumnKey('alias'), column);
+    assert.equal(sheet.getCell('A1'), header);
+    assert.equal(header.value, 'Code');
+    assert.equal(header.numFmt, '0.0');
+  }
+  const row = sheet.addRow({ code: 7 });
+  assert.equal(row.getCell('alias').value, 7);
+  assert.equal(row.getCell(1).numFmt, undefined);
+  const clone = new Workbook();
+  clone.model = book.model;
+  const copied = clone.getWorksheet();
+  assert.equal(copied.getColumn('code').key, undefined);
+  assert.equal(copied.getColumn('code').hidden, true);
+  assert.equal(copied.addRow({ alias: 8 }).getCell(1).value, 8);
+  const saved = (await new Workbook().xlsx.load(await clone.xlsx.writeBuffer())).getWorksheet();
+  assert.equal(saved.getColumn(1).hidden, true);
+  assert.equal(saved.getCell('A2').value, 7);
+  assert.equal(saved.getCell('A3').value, 8);
+  assert.equal(saved.getColumnKey('code'), undefined);
+});
+
+test('a reset never restores a deleted key or steals a changed binding', () => {
+  const sheet = new Workbook().addWorksheet();
+  const source = sheet.getColumn(1);
+  const target = sheet.getColumn(2);
+  source.defn = { key: 'deleted' };
+  sheet.deleteColumnKey('deleted');
+  source.defn = undefined;
+  assert.equal(sheet.getColumnKey('deleted'), undefined);
+  source.defn = { key: 'rebound' };
+  sheet.setColumnKey('rebound', target);
+  source.defn = null;
+  assert.equal(sheet.getColumnKey('rebound'), target);
+  assert.equal(sheet.addRow({ rebound: 'B' }).getCell(2).value, 'B');
+
+  source.defn = { key: 'regular', hidden: true };
+  source.defn = {};
+  assert.equal(source.width, 9);
+  assert.equal(source.hidden, false);
+  assert.equal(sheet.getColumnKey('regular'), undefined);
+  sheet.columns = [{ key: 'new' }];
+  assert.throws(() => {
+    source.defn = null;
+  }, /Detached column/);
+  assert.equal(sheet.getColumn('new').number, 1);
+});
+
 test('column definitions share the assigned style and cells inherit current fields', async () => {
   const book = new Workbook();
   const sheet = book.addWorksheet('Amounts');

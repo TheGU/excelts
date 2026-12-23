@@ -19,6 +19,17 @@
       definitions.getCell('A2').numFmt !== '0.00'
     )
       throw new Error('Column definition style');
+    const amountColumn = definitions.getColumn(1);
+    amountColumn.hidden = true;
+    amountColumn.defn = null;
+    const keyedAfterReset = definitions.addRow({ amount: 3 });
+    if (
+      !amountColumn.hidden ||
+      amountColumn.key !== undefined ||
+      keyedAfterReset.getCell(1).value !== 3 ||
+      keyedAfterReset.getCell(1).numFmt !== undefined
+    )
+      throw new Error('Column reset lost a binding');
     const sparseSheet = new ExcelTS.Workbook().addWorksheet('Sparse');
     sparseSheet.getCell('B2').value = 42;
     const sparseTable = sparseSheet.addTable({

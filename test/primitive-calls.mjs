@@ -501,6 +501,14 @@ export function primitiveCalls(ts, program, properties, input, output, declared)
   const callbacks = callbackCalls();
   const arrays = arrayInputs();
   const matrix = matrixRows();
+  // ExcelJS declares defn as any. Check the reset values independently
+  // from normal definitions because they retain worksheet key bindings.
+  const resets = new Map(
+    ['null', 'undefined', 'false', '0', "''", '{}'].map((write) => [
+      'Column.defn ← ' + write,
+      { owner: 'Column', method: 'defn', write },
+    ]),
+  );
   const keyed = keyedInputs();
   const filters = conditionalFilters();
   const rest = restCalls(ts, program.getSourceFile(input));
@@ -512,6 +520,7 @@ export function primitiveCalls(ts, program, properties, input, output, declared)
     ...callbacks,
     ...arrays,
     ...matrix,
+    ...resets,
     ...keyed,
     ...filters,
     ...rest,
@@ -626,6 +635,8 @@ export function primitiveCalls(ts, program, properties, input, output, declared)
     filterGaps: gapsFor(filters),
     keyedCount: keyed.size,
     keyedGaps: gapsFor(keyed),
+    resetCount: resets.size,
+    resetGaps: gapsFor(resets),
     matrixCount: matrix.size,
     matrixGaps: gapsFor(matrix),
     arrayCount: arrays.size,

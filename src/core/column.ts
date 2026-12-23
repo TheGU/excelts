@@ -159,7 +159,19 @@ export class Column extends Axis {
       outlineLevel: this.outlineLevel,
     };
   }
-  set defn(value: ColumnDefinition) {
+  set defn(value: ColumnDefinition | null | undefined | false | 0 | '') {
+    if (!value) {
+      if (this.worksheet.existingColumn(this.number) !== this)
+        throw new RangeError('Detached column');
+      // Reset only the declaration. Worksheet bindings may have been moved
+      // or deleted independently, and keyed rows still use the current map.
+      this.#key = undefined;
+      this.#header = undefined;
+      this.#width = undefined;
+      this.outlineLevel = 0;
+      this.style = {};
+      return;
+    }
     const { column: next, lines } = Column.prepare(this.worksheet, this.number, value);
     if (lines.length) this.worksheet.checkHeaderWrite();
     this.key = next.key;

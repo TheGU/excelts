@@ -165,6 +165,12 @@ Compiled 10 assignments and calls with unknown array elements against ExcelJS. E
 
 The [array comparison](../test/compare-array-inputs.mjs) checks worksheet and table imports through both document readers and second saves.
 
+## Column definition resets
+
+Compiled 6 assignments to Column.defn against ExcelJS. ExcelTS rejected 0. The probes cover null, undefined, false, zero, an empty string and an empty definition object.
+
+The [reset comparison](../test/compare-column-resets.mjs) checks key bindings, visibility and data from object rows through both writers and readers.
+
 ## Caller-owned matrix rows
 
 Compiled 4 calls to CellMatrix.findRowCell against ExcelJS. ExcelTS rejected 0. The probes cover unknown arrays with either literal flag or a boolean variable and a string array with creation disabled.
