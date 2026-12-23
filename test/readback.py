@@ -807,6 +807,9 @@ with TemporaryDirectory() as directory:
             labelsSheet.getCell('E1').font=modelRun.font;
             labelsSheet.addRow([{richText:[]},{richText:[{text:''}]}]);
             const modelError={error:'#N/A'};
+            const extraErrors=modelBook.addWorksheet('ExtraErrors');
+            for(const error of ['#GETTING_DATA','#SPILL!','#CALC!','#FIELD!','#BLOCKED!','#UNKNOWN!','#BUSY!','#CONNECT!'])
+              extraErrors.addRow([{error},{formula:'NA()',result:{error}}]);
             const errorLinks=modelBook.addWorksheet('ErrorLinks');
             errorLinks.addRow([modelError,modelError,{formula:'NA()',result:modelError},
               {formula:'1/0',result:modelError},structuredClone(modelError)]);
@@ -1700,6 +1703,11 @@ with TemporaryDirectory() as directory:
     bound, = date_links.data_validations.dataValidation
     assert str(bound.sqref) == "D1" and bound.type == "date"
     assert float(bound.formula1) == (datetime(2025, 1, 2) - model_book.epoch).days
+    extra_codes = ["#GETTING_DATA", "#SPILL!", "#CALC!", "#FIELD!", "#BLOCKED!", "#UNKNOWN!", "#BUSY!", "#CONNECT!"]
+    for index, code in enumerate(extra_codes, 1):
+        direct, formula = model_book["ExtraErrors"][index]
+        assert direct.data_type == "e" and direct.value == code
+        assert formula.data_type == "f" and formula.value == "=NA()"
     error_links = model_book["ErrorLinks"]
     assert [cell.value for cell in error_links[1]] == ["#DIV/0!", "#DIV/0!", "=NA()", "=1/0", "#N/A"]
     assert [cell.data_type for cell in error_links[1]] == ["e", "e", "f", "f", "e"]
@@ -1709,6 +1717,10 @@ with TemporaryDirectory() as directory:
     assert manual_cache["C3"].value == 0 and manual_cache["E4"].value is False
     assert manual_cache["C5"].value == 7
     assert cached_book["DateLinks"]["B1"].value == datetime(2025, 1, 2)
+    for index, code in enumerate(extra_codes, 1):
+        direct, cached = cached_book["ExtraErrors"][index]
+        assert direct.data_type == cached.data_type == "e"
+        assert direct.value == cached.value == code
     cached_errors = cached_book["ErrorLinks"][1]
     assert [cell.value for cell in cached_errors] == ["#DIV/0!"] * 4 + ["#N/A"]
     assert all(cell.data_type == "e" for cell in cached_errors)

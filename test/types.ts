@@ -140,6 +140,15 @@ if (
 )
   emptyRichCell.value.richText.push({ text: 'Later' });
 const error: import('excelts').CellErrorValue = { error: ExcelTS.ErrorValue.Ref };
+const standardCode: `${ExcelTS.ErrorValue}` = error.error;
+const spill: CellValue = { error: '#SPILL!' };
+const calculatedError: CellValue = { formula: 'NA()', result: { error: '#CALC!' } };
+sheet.addRow([spill, calculatedError, { error: '#GETTING_DATA' }]);
+void standardCode;
+// @ts-expect-error The ExcelJS record type remains limited to the seven public enum members.
+error.error = '#SPILL!';
+// @ts-expect-error Unknown cached error codes are invalid.
+sheet.getCell('Q3').value = { formula: 'NA()', result: { error: '#BAD!' } };
 sheet.addRows([[rich, error, { formula: 'NA()', result: error }]]);
 const dataType: import('excelts').ValueType = sheet.getCell('A1').type;
 void dataType;

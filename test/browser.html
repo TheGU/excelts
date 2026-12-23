@@ -1010,6 +1010,8 @@
     if (editable.getCell('J1').text !== 'Report') throw new Error('Detached link');
     editable.getCell('J1').value = editedLink;
     editable.getCell('J3').value = false;
+    editable.getCell('J4').value = { error: '#SPILL!' };
+    editable.getCell('J5').value = { formula: 'NA()', result: { error: '#CALC!' } };
     const grouped = cellsBook.addWorksheet('Groups');
     grouped.orderNo = 0;
     grouped.properties.outlineProperties = { summaryRight: false };
@@ -1054,6 +1056,8 @@
       cellsCopy.getWorksheet().getCell('J1').value.tooltip !== linkTip ||
       cellsCopy.getWorksheet().getCell('J1').text !== 'Revised report' ||
       cellsCopy.getWorksheet().getCell('J2').text !== '#N/A' ||
+      cellsCopy.getWorksheet().getCell('J4').value.error !== '#SPILL!' ||
+      cellsCopy.getWorksheet().getCell('J5').result.error !== '#CALC!' ||
       cellsCopy.getWorksheet().getCell('J3').value !== false
     )
       throw new Error('Value examples');

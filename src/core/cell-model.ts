@@ -29,7 +29,6 @@ import {
   checkText,
   ModelRichText,
   type ModelValues,
-  type CellErrorValue,
   snapshotValue,
   valueType,
   type Editable,
@@ -66,7 +65,7 @@ export class ModelContext<T> implements ModelValues {
   get dates() {
     return this.validations.dates;
   }
-  #errors?: WeakMap<CellErrorValue, CellErrorValue>;
+  #errors?: ModelValues['errors'];
   get errors() {
     return (this.#errors ??= new WeakMap());
   }

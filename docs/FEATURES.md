@@ -40,7 +40,9 @@ The [empty rich text comparison](../test/compare-empty-rich-text.mjs) covers edi
 
 The [page margin comparison](../test/compare-model-page-margins.mjs) checks worksheet and workbook models before writing, after writing and after loading. ExcelTS accepts null margins from an ExcelJS model and preserves the remaining print settings. [Regression tests](../test/page-setup.test.mjs) cover shared settings, input isolation and invalid replacements.
 
-ExcelJS 4.4.0’s document and streaming writers can preserve `#SPILL!`, `#CALC!`, `#GETTING_DATA`, `#FIELD!`, `#BLOCKED!`, `#UNKNOWN!`, `#BUSY!` and `#CONNECT!` in ordinary cells and formula caches. ExcelTS currently rejects these workbooks and their models. The upstream `ErrorValue` enum and `CellErrorValue` type name only the original seven errors.
+The [extended error comparison](../test/compare-extended-errors.mjs) covers eight additional Excel error codes in ordinary cells, cached formula results, workbook and worksheet models and streaming transfers. ExcelTS preserves these caches during streaming reads. ExcelJS drops them in its streaming reader. Both CSV readers keep the eight labels as text.
+
+Time-of-day data validation is a known gap. ExcelJS 4.4.0’s document and streaming writers support `type: 'time'` at runtime. The document reader returns time limits as strings, including `['0.25', '0.75']`, `TIME(10,0,0)` and `$A$1`. ExcelTS currently rejects the assigned rule and the saved XLSX file.
 
 ## Runtime field coverage
 

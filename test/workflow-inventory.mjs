@@ -303,7 +303,7 @@ track(
 );
 track(
   'Value Types|Null Value|Number Value|String Value|Boolean Value|Error Value',
-  'compare-value-examples.mjs compare-value-edits.mjs compare-model-errors.mjs consumers/values.mts',
+  'compare-value-examples.mjs compare-value-edits.mjs compare-model-errors.mjs compare-extended-errors.mjs consumers/values.mts',
   'Boolean CSV helper return type and cached result differences.',
 );
 track(

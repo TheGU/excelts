@@ -825,3 +825,82 @@ test('an empty inline string container reads as null while malformed strings rol
   await assert.rejects(target.xlsx.load(zipSync(shared)), { code: 'DATA' });
   assert.equal(target.getWorksheet(), before);
 });
+
+const extendedErrors = [
+  '#GETTING_DATA',
+  '#SPILL!',
+  '#CALC!',
+  '#FIELD!',
+  '#BLOCKED!',
+  '#UNKNOWN!',
+  '#BUSY!',
+  '#CONNECT!',
+];
+
+test('additional Excel errors share edits across direct cells, caches and isolated model copies', async () => {
+  const source = new Workbook(),
+    sheet = source.addWorksheet('Errors');
+  for (const error of extendedErrors) {
+    const record = { error };
+    const row = sheet.addRow([record, { formula: 'NA()', result: record }]);
+    assert.equal(row.getCell(1).type, ValueType.Error);
+    assert.equal(row.getCell(1).text, error);
+    assert.equal(row.getCell(2).result, record);
+  }
+  const model = source.model;
+  const target = new Workbook();
+  target.model = model;
+  const tab = target.getWorksheet();
+  const error = tab.getCell('A1').value;
+  assert.equal(error, tab.getCell('B1').result);
+  assert.notEqual(error, sheet.getCell('A1').value);
+  error.error = '#SPILL!';
+  assert.equal(tab.getCell('B1').result.error, '#SPILL!');
+  assert.equal(sheet.getCell('A1').text, '#GETTING_DATA');
+  error.error = '#GETTING_DATA';
+  const bytes = await target.xlsx.writeBuffer();
+  const reader = new ExcelTS.stream.xlsx.WorkbookReader(Readable.from([bytes]));
+  const rows = [];
+  for await (const page of reader)
+    for await (const row of page)
+      rows.push([row.getCell(1).value.error, row.getCell(2).result.error]);
+  assert.deepEqual(
+    rows,
+    extendedErrors.map((e) => [e, e]),
+  );
+  error.error = '#MADE_UP!';
+  await assert.rejects(target.xlsx.writeBuffer(), /Unknown Excel error/);
+  assert.throws(() => target.model, /Unknown Excel error/);
+  assert.equal(Object.keys(ErrorValue).length, 7);
+});
+
+test('XLSX error records accept known Excel tokens and reject unknown replacements atomically', async () => {
+  const original = new Workbook();
+  original
+    .addWorksheet('Report')
+    .addRow([{ error: '#N/A' }, { formula: 'NA()', result: { error: '#N/A' } }]);
+  const parts = unzipSync(await original.xlsx.writeBuffer());
+  const path = 'xl/worksheets/sheet1.xml',
+    xml = strFromU8(parts[path]);
+  const file = (first, second) =>
+    zipSync({ ...parts, [path]: strToU8(xml.replace('#N/A', first).replace('#N/A', second)) });
+  const target = await new Workbook().xlsx.load(file('#SPILL!', '#CALC!'));
+  const before = target.getWorksheet();
+  assert.equal(before.getCell('A1').value.error, '#SPILL!');
+  assert.equal(before.getCell('B1').result.error, '#CALC!');
+  for (const bad of ['#SPILL', '#spill!', '#CALC! ', '#OTHER!']) {
+    for (const bytes of [file(bad, '#CALC!'), file('#SPILL!', bad)])
+      await assert.rejects(target.xlsx.load(bytes));
+    assert.equal(target.getWorksheet(), before);
+    assert.equal(before.getCell('B1').result.error, '#CALC!');
+  }
+});
+
+test('CSV imports keep additional Excel error labels as text and recognize enum errors', async () => {
+  const book = new Workbook();
+  const raw = [...extendedErrors, '#N/A'].join(',');
+  const sheet = await book.csv.read(Readable.from([raw]));
+  assert.deepEqual(sheet.getRow(1).values.slice(1), [...extendedErrors, { error: '#N/A' }]);
+  for (const [i, error] of extendedErrors.entries()) sheet.getCell(1, i + 1).value = { error };
+  assert.equal(strFromU8(await book.csv.writeBuffer()), raw);
+});

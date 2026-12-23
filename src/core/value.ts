@@ -24,16 +24,29 @@ export type EditableRichText = Editable<RichText>;
 export type EditableRichTextValue = Editable<CellRichTextValue>;
 export type LiveCellValue = Exclude<StoredCellValue, CellRichTextValue> | EditableRichTextValue;
 
-export type FormulaResult = Scalar | CellErrorValue;
-const errorCodes = new Set<string>(Object.values(ErrorValue));
+// ExcelJS preserves these Excel error records even though its public enum
+// and CSV inference only recognize the original seven codes.
+const additionalErrors = [
+  '#GETTING_DATA',
+  '#SPILL!',
+  '#CALC!',
+  '#FIELD!',
+  '#BLOCKED!',
+  '#UNKNOWN!',
+  '#BUSY!',
+  '#CONNECT!',
+] as const;
+type ErrorRecord = { error: CellErrorValue['error'] | (typeof additionalErrors)[number] };
+export type FormulaResult = Scalar | ErrorRecord;
+const errorCodes = new Set<string>([...Object.values(ErrorValue), ...additionalErrors]);
 // Every stored error has an immutable code for type dispatch. Associate live
 // caller records separately so imports and model snapshots get independent
 // editable errors, even when the caller assigns a frozen object.
-const errorEdits = new WeakMap<CellErrorValue, CellErrorValue | undefined>();
+const errorEdits = new WeakMap<ErrorRecord, ErrorRecord | undefined>();
 
-export function checkedError(error: string): CellErrorValue {
+export function checkedError(error: string): ErrorRecord {
   if (!errorCodes.has(error)) throw new RangeError('Unknown Excel error');
-  const stored = Object.freeze({ error: error as CellErrorValue['error'] });
+  const stored = Object.freeze({ error: error as ErrorRecord['error'] });
   errorEdits.set(stored, undefined);
   return stored;
 }
@@ -41,11 +54,11 @@ export function checkedError(error: string): CellErrorValue {
 // One capture or restore preserves shared values across cells and results.
 export interface ModelValues {
   readonly dates: WeakMap<Date, Date>;
-  readonly errors: WeakMap<CellErrorValue, CellErrorValue>;
+  readonly errors: WeakMap<ErrorRecord, ErrorRecord>;
   readonly richText: ModelRichText;
 }
 
-function storeError(input: CellErrorValue, assigned: boolean, context?: ModelValues) {
+function storeError(input: ErrorRecord, assigned: boolean, context?: ModelValues) {
   const existing = context?.errors.get(input);
   if (existing) return existing;
   const stored = checkedError(input.error);
@@ -56,7 +69,7 @@ function storeError(input: CellErrorValue, assigned: boolean, context?: ModelVal
   return stored;
 }
 
-function liveError(stored: CellErrorValue) {
+function liveError(stored: ErrorRecord) {
   const previous = errorEdits.get(stored);
   if (previous) return previous;
   const live = { ...stored };
@@ -64,7 +77,7 @@ function liveError(stored: CellErrorValue) {
   return live;
 }
 
-function captureError(stored: CellErrorValue) {
+function captureError(stored: ErrorRecord) {
   const live = errorEdits.get(stored);
   return live ? checkedError(live.error) : stored;
 }
@@ -357,11 +370,11 @@ export function liveCellValue(stored: StoredCellValue): LiveCellValue {
   return live;
 }
 
-function isError(value: FormulaResult | undefined): value is CellErrorValue {
+function isError(value: FormulaResult | undefined): value is ErrorRecord {
   return typeof value === 'object' && !(value instanceof Date) && 'error' in value;
 }
 
-function modelError(stored: CellErrorValue, context: ModelValues): CellErrorValue {
+function modelError(stored: ErrorRecord, context: ModelValues): ErrorRecord {
   const source = errorEdits.get(stored) ?? stored;
   const previous = context.errors.get(source);
   if (previous) return previous;
