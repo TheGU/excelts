@@ -89,10 +89,13 @@ with TemporaryDirectory() as directory:
         assert.equal(picture.range.tl.col,2);
         assert.equal(picture.range.tl.row,1);
         assert.equal(picture.range.ext.width,1);
-        picture.range.tl.row=1.5;
-        const scaleSheet = new Workbook().addWorksheet('Other');
+        const {default: browser}=await import('excelts/dist/excelts.js');
+        const scaleSheet = new browser.Workbook().addWorksheet('Other');
         scaleSheet.getColumn(3).width=15;
+        scaleSheet.getRow(2).height=32;
         picture.range.tl.worksheet=scaleSheet;
+        picture.range.tl.row=1.5;
+        assert.equal(picture.range.tl.nativeRowOff,160000);
         picture.range.tl.col=2.5;
         assert.equal(picture.range.tl.nativeColOff,75000);
         assert.equal(picture.worksheet,sheet);
@@ -229,7 +232,7 @@ with TemporaryDirectory() as directory:
     assert all(image._data() == png for image in images)
     anchors = {image.anchor._from.col: image.anchor for image in images}
     assert anchors[2]._from.row == 1
-    assert anchors[2]._from.colOff == 75000 and anchors[2]._from.rowOff == 90000
+    assert anchors[2]._from.colOff == 75000 and anchors[2]._from.rowOff == 160000
     assert anchors[4].to.rowOff == 80000
     assert anchors[4].to.col == 7 and anchors[4].to.row == 6
     assert anchors[1]._from.colOff == 320000

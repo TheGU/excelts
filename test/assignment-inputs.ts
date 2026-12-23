@@ -56,3 +56,22 @@ destination.model = { worksheets: [{ ...legacySheet, state: 'visible' }] };
 sheet.model = { ...legacySheet, media: [{ type: 'image', filename: 'local.png' }] };
 // @ts-expect-error Rows still need addresses and cell records.
 sheet.model = { ...legacySheet, rows: [42] };
+
+// The dimensions may come from an independently loaded workbook library.
+declare const scaleSheet: {
+  id: number;
+  name: string;
+  columns: Array<Partial<{ width: number; isCustomWidth: boolean }>>;
+  getColumn(key: string | number): { width?: number; isCustomWidth: boolean };
+  getRow(row: number): { height: number };
+  findRow(row: number): { height: number } | undefined;
+};
+declare const point: import('excelts').Anchor;
+point.worksheet = scaleSheet;
+const currentScale: import('excelts').AnchorWorksheet | undefined = point.worksheet;
+void currentScale;
+// @ts-expect-error Scaling requires a sparse row lookup.
+point.worksheet = { ...scaleSheet, findRow: false };
+// @ts-expect-error Other library implementations need not expose the full ExcelTS API.
+const concreteSheet: Worksheet | undefined = point.worksheet;
+void concreteSheet;

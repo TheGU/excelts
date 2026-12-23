@@ -12,6 +12,14 @@ const ExcelJS = ref('exceljs');
 const libraries = [['ExcelJS', ExcelJS]];
 if (!referenceOnly) libraries.push(['ExcelTS', (await import('excelts')).default]);
 
+function makeScale(Library) {
+  const book = new Library.Workbook();
+  const worksheet = book.addWorksheet('Scale');
+  worksheet.getColumn(2).width = 20;
+  worksheet.getRow(3).height = 32;
+  return worksheet;
+}
+
 function addPicture(book) {
   const original = book.addWorksheet('Original');
   const assigned = book.addWorksheet('Assigned');
@@ -39,6 +47,7 @@ const afterEdit = { native: [1, 2, 100000, 160000], displayed: [1.5, 2.5] };
 const afterClear = { native: [1, 2, 100000, 160000], displayed: [1.15625, 2.888888888888889] };
 
 let xlsxTransfers = 0;
+let mixedTransfers = 0;
 for (const [writerName, Writer] of libraries) {
   const book = new Writer.Workbook();
   const { original, assigned, image } = addPicture(book);
@@ -81,7 +90,72 @@ for (const [writerName, Writer] of libraries) {
       xlsxTransfers++;
     }
   }
+
+  for (const [scaleName, ScaleLibrary] of libraries) {
+    if (Writer !== ExcelJS) {
+      const blank = new ScaleLibrary.Workbook().addWorksheet('Blank');
+      const count = blank.columns?.length;
+      const point = new Writer.Anchor(blank, { col: 1.125, row: 2.25 });
+      assert.deepEqual([point.col, point.row], before.displayed);
+      assert.equal(blank.columns?.length, count);
+      assert.equal(blank.rowCount, 0);
+    }
+    const externalScale = makeScale(ScaleLibrary);
+    const mixedBook = new Writer.Workbook();
+    const { original: mixedOriginal, image: mixedImage } = addPicture(mixedBook);
+    mixedImage.range.tl.worksheet = externalScale;
+    assert.equal(
+      mixedImage.range.tl.worksheet,
+      externalScale,
+      `${writerName} assigned ${scaleName} worksheet identity`,
+    );
+    assert.ok(
+      Object.keys(mixedImage.range.tl).includes('worksheet'),
+      `${writerName} assigned worksheet remains enumerable`,
+    );
+    assert.deepEqual(state(mixedImage), afterAssign);
+    assert.equal(mixedOriginal.getImages()[0], mixedImage);
+    mixedImage.range.tl.col = 1.5;
+    mixedImage.range.tl.row = 2.5;
+    assert.deepEqual(state(mixedImage), afterEdit);
+    assert.equal(mixedImage.range.tl.worksheet, externalScale);
+    externalScale.getColumn(2).width = 40;
+    externalScale.getRow(3).height = 64;
+    assert.deepEqual(
+      state(mixedImage),
+      { native: [1, 2, 100000, 160000], displayed: [1.25, 2.25] },
+      `${writerName} live dimension edits from ${scaleName}`,
+    );
+    externalScale.getColumn(2).width = 20;
+    externalScale.getRow(3).height = 32;
+    assert.deepEqual(state(mixedImage), afterEdit);
+
+    for (const retained of [true, false]) {
+      if (!retained) {
+        mixedImage.range.tl.worksheet = undefined;
+        assert.equal(mixedImage.range.tl.worksheet, undefined);
+        assert.deepEqual(state(mixedImage), afterClear);
+      }
+      const mixedBytes = await mixedBook.xlsx.writeBuffer();
+      for (const [readerName, Reader] of libraries) {
+        const loaded = await new Reader.Workbook().xlsx.load(mixedBytes);
+        const loadedOriginal = loaded.getWorksheet('Original');
+        const loadedImage = loadedOriginal.getImages()[0];
+        assert.ok(
+          loadedImage,
+          `${writerName} scaled by ${scaleName} (${retained ? 'retained' : 'cleared'}) -> ${readerName} image`,
+        );
+        assert.deepEqual(
+          state(loadedImage),
+          afterClear,
+          `${writerName} scaled by ${scaleName} (${retained ? 'retained' : 'cleared'}) -> ${readerName} offsets`,
+        );
+        assert.equal(loadedImage.range.tl.worksheet, loadedOriginal);
+        mixedTransfers++;
+      }
+    }
+  }
 }
 console.log(
-  `Verified ${libraries.length ** 2} XLSX writer and reader pairs (${xlsxTransfers} transfers)`,
+  `Verified ${libraries.length ** 2} XLSX writer and reader pairs (${xlsxTransfers} same-workbook transfers and ${mixedTransfers} external-scale transfers across ${libraries.length ** 3} writer, scale, and reader combinations)`,
 );

@@ -32,7 +32,7 @@ The [constructor inventory](RUNTIME-GAPS.md#constructor-properties) checks six n
 
 [Row model address inference](../test/compare-row-implicit-addresses.mjs) covers sparse runs, gaps and canonical addresses on re-export.
 
-[Anchor worksheet reassignment](../test/compare-anchor-worksheet.mjs) checks fractional coordinates, native offsets, clearing and reload on the original sheet.
+[Anchor worksheet reassignment](../test/compare-anchor-worksheet.mjs) checks fractional coordinates, alternate dimensions from either library, native offsets, clearing and reload on the original sheet.
 
 [Workbook property replacement](../test/compare-workbook-properties.mjs) covers both calendars, assigned object identity and both read paths. [Note margins](../test/compare-note-margins.mjs) cover numeric and boxed inputs. The [object assignment scan](API-GAPS.md#object-property-assignments) tracks read and write compatibility separately.
 

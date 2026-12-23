@@ -10,13 +10,49 @@ export interface IAnchor {
   nativeRowOff: number;
 }
 
-function colWidth(sheet: Worksheet | undefined, col: number): number {
-  const column = sheet?.existingColumn(col + 1);
-  return column?.isCustomWidth ? Math.max(1, Math.floor(column.width! * 10000)) : 640000;
+type ScaleColumn = { readonly isCustomWidth: boolean; width?: number | undefined };
+type ScaleRow = { height?: number | undefined };
+
+/** Common worksheet dimensions used for fractional edits across library copies. */
+export interface AnchorWorksheet {
+  readonly id: number;
+  readonly name: string;
+  readonly columns: readonly Partial<ScaleColumn>[] | null;
+  getColumn(index: number | string): ScaleColumn;
+  getRow(index: number): ScaleRow;
+  findRow(index: number): ScaleRow | undefined;
 }
-function rowHeight(sheet: Worksheet | undefined, row: number): number {
+
+function checkScale(sheet: AnchorWorksheet): void {
+  if (sheet instanceof Worksheet) return;
+  if (!sheet || typeof sheet !== 'object') throw new TypeError('Expected an anchor worksheet');
+  const { id, columns } = sheet;
+  if (
+    !Number.isInteger(id) ||
+    id < 1 ||
+    typeof sheet.name !== 'string' ||
+    typeof sheet.getColumn !== 'function' ||
+    typeof sheet.getRow !== 'function' ||
+    typeof sheet.findRow !== 'function' ||
+    (columns !== null && !Array.isArray(columns))
+  )
+    throw new TypeError('Expected an anchor worksheet');
+}
+
+function scaledSize(size: number | undefined, max: number): number {
+  if (size === undefined || !Number.isFinite(size) || size <= 0 || size > max)
+    throw new RangeError('Invalid anchor worksheet dimension');
+  return Math.max(1, Math.floor(size * 10000));
+}
+
+function colWidth(sheet: AnchorWorksheet | undefined, col: number): number {
+  // Access existing columns only. ExcelJS returns null before the first column.
+  const column = sheet instanceof Worksheet ? sheet.existingColumn(col + 1) : sheet?.columns?.[col];
+  return column?.isCustomWidth ? scaledSize(column.width, 255) : 640000;
+}
+function rowHeight(sheet: AnchorWorksheet | undefined, row: number): number {
   const height = sheet?.findRow(row + 1)?.height;
-  return height ? Math.max(1, Math.floor(height * 10000)) : 180000;
+  return height === undefined ? 180000 : scaledSize(height, 409);
 }
 
 type FractionalPosition = Pick<IAnchor, 'col' | 'row'>;
@@ -48,14 +84,14 @@ function checkedPosition(position: NativePosition): NativePosition {
   return { nativeCol, nativeRow, nativeColOff, nativeRowOff };
 }
 
-function columnPosition(sheet: Worksheet | undefined, value: number) {
+function columnPosition(sheet: AnchorWorksheet | undefined, value: number) {
   if (!Number.isFinite(value) || value < 0 || value > MAX_COLUMNS)
     throw new RangeError('Anchor position is outside the worksheet grid');
   const nativeCol = Math.floor(value);
   return { nativeCol, nativeColOff: Math.floor((value - nativeCol) * colWidth(sheet, nativeCol)) };
 }
 
-function rowPosition(sheet: Worksheet | undefined, value: number) {
+function rowPosition(sheet: AnchorWorksheet | undefined, value: number) {
   if (!Number.isFinite(value) || value < 0 || value > MAX_ROWS)
     throw new RangeError('Anchor position is outside the worksheet grid');
   const nativeRow = Math.floor(value);
@@ -75,16 +111,15 @@ export class Anchor implements IAnchor {
   }
 
   // The scaling worksheet can change independently of the drawing owner.
-  declare worksheet: Worksheet | undefined;
-  #worksheet: Worksheet | undefined;
+  declare worksheet: AnchorWorksheet | undefined;
+  #worksheet: AnchorWorksheet | undefined;
   static readonly #scale = {
     enumerable: true,
     get(this: Anchor) {
       return this.#worksheet;
     },
-    set(this: Anchor, value: Worksheet | undefined) {
-      if (value !== undefined && !(value instanceof Worksheet))
-        throw new TypeError('Expected an anchor worksheet');
+    set(this: Anchor, value: AnchorWorksheet | undefined) {
+      if (value !== undefined) checkScale(value);
       this.#worksheet = value;
     },
   };
@@ -112,11 +147,11 @@ export class Anchor implements IAnchor {
   );
 
   constructor(model?: IAnchor | object);
-  constructor(worksheet: Worksheet, model: FractionalPosition | NativePosition);
+  constructor(worksheet: AnchorWorksheet, model: FractionalPosition | NativePosition);
   constructor(
     ...args:
       | [model?: object | undefined]
-      | [worksheet: Worksheet, model: FractionalPosition | NativePosition]
+      | [worksheet: AnchorWorksheet, model: FractionalPosition | NativePosition]
   ) {
     const worksheet = args.length === 2 ? args[0] : undefined;
     const model = args.length === 2 ? args[1] : standalonePosition(args[0]);

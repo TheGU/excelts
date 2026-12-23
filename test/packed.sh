@@ -90,6 +90,16 @@ for(const suffix of ['.js','.min.js','.bare.js','.bare.min.js']){
   report.addWorksheet('Browser').addRow([asset]);
   const imported=await new Workbook().xlsx.load(await report.xlsx.writeBuffer());
   assert.equal(imported.getWorksheet('Browser').getCell('A1').value,asset);
+  const scaleSheet=report.getWorksheet('Browser');
+  const scalePoint=new ExcelTS.Anchor({col:1.125,row:2.25});
+  scalePoint.worksheet=scaleSheet;
+  assert.equal(scalePoint.worksheet,scaleSheet);
+  scaleSheet.getColumn(2).width=20;
+  scaleSheet.getRow(3).height=32;
+  assert.deepEqual([scalePoint.col,scalePoint.row],[1.4,2.140625]);
+  scalePoint.col=1.5;
+  scalePoint.row=2.5;
+  assert.deepEqual([scalePoint.nativeColOff,scalePoint.nativeRowOff],[100000,160000]);
   await assert.rejects(report.xlsx.readFile('unavailable.xlsx'),/requires Node/);
 }
 for(const internal of ['excelts/dist/core/cell.js','excelts/lib/core/cell.js','excelts/dist/package.json'])

@@ -141,7 +141,7 @@ export type {
   CellNote,
 } from './core/note.js';
 
-export { Anchor, type IAnchor } from './core/anchor.js';
+export { Anchor, type IAnchor, type AnchorWorksheet } from './core/anchor.js';
 export type {
   Image,
   Media,

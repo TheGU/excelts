@@ -275,3 +275,76 @@ test('drawing and model bounds use the containing sheet even with another worksh
   br.nativeColOff = 480000;
   await source.xlsx.writeBuffer();
 });
+
+function externalScale() {
+  const rows = new Map();
+  return {
+    id: 1,
+    name: 'Scale',
+    state: 'visible',
+    columns: null,
+    findRow(n) {
+      return rows.get(n);
+    },
+    getColumn() {
+      throw new Error('must not allocate a column');
+    },
+    getRow() {
+      throw new Error('must not allocate a row');
+    },
+    rows,
+  };
+}
+
+test('external anchor scales use sparse dimensions and observe later edits', () => {
+  const scale = externalScale();
+  const a = new Anchor({ col: 1.125, row: 2.25 });
+  const point = a.model;
+  a.worksheet = scale;
+  assert.equal(a.worksheet, scale);
+  assert.deepEqual({ ...a }, { ...point, worksheet: scale });
+  assert.deepEqual([a.col, a.row], [1.125, 2.25]);
+  assert.equal(scale.columns, null);
+  assert.equal(scale.rows.size, 0);
+  scale.columns = [{}, { isCustomWidth: true, width: 20 }];
+  scale.rows.set(3, { height: 32 });
+  assert.deepEqual([a.col, a.row], [1.4, 2.140625]);
+  a.col = 1.5;
+  a.row = 2.5;
+  assert.deepEqual([a.nativeColOff, a.nativeRowOff], [100000, 160000]);
+  scale.columns[1].width = 40;
+  scale.rows.get(3).height = 64;
+  assert.deepEqual([a.col, a.row], [1.25, 2.25]);
+  a.worksheet = undefined;
+  assert.deepEqual([a.colWidth, a.rowHeight], [640000, 180000]);
+});
+
+test('invalid external dimensions cannot publish non-finite anchor offsets', () => {
+  const scale = externalScale();
+  const a = new Anchor({ col: 1.25, row: 2.5 });
+  a.worksheet = scale;
+  const point = a.model;
+  for (const value of [0, -1, NaN, Infinity, '2', 500]) {
+    scale.columns = [{}, { isCustomWidth: true, width: value }];
+    scale.rows.set(3, { height: value });
+    assert.throws(() => {
+      a.col = 1.5;
+    }, RangeError);
+    assert.throws(() => {
+      a.row = 2.75;
+    }, RangeError);
+    assert.deepEqual(a.model, point);
+  }
+  for (const bad of [
+    null,
+    {},
+    { ...scale, findRow: 3 },
+    { ...scale, columns: {} },
+    { ...scale, getColumn: undefined },
+  ]) {
+    assert.throws(() => {
+      a.worksheet = bad;
+    }, TypeError);
+    assert.equal(a.worksheet, scale);
+  }
+});
