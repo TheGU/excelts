@@ -364,7 +364,7 @@ test('runtime worksheet iterator and declared entry use the same parser and inpu
     workbook,
     id: 3,
     iterator: Readable.from([xml]),
-    options: { limits: { maxInputBytes: 1 } },
+    options: { worksheets: 'emit', limits: { maxInputBytes: 1 } },
   });
   await assert.rejects(
     limited.read(),

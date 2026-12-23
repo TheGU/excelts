@@ -3,8 +3,8 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
-import { Readable, Stream } from 'node:stream';
-import { metadataFirst } from './reader-fixture.mjs';
+import { Stream } from 'node:stream';
+import { realWorksheetReader } from './reader-fixture.mjs';
 
 const referenceOnly = process.argv.includes('--reference');
 const prefix = process.argv.find((arg, index) => index > 1 && arg !== '--reference');
@@ -28,22 +28,6 @@ function legacyStream(parts) {
     stream.emit('end');
   });
   return stream;
-}
-
-async function realWorksheetReader(Reader) {
-  const book = new Reader.Workbook();
-  book.addWorksheet('First').addRow(['one']);
-  const archive = await book.xlsx.writeBuffer();
-  const reader = new Reader.stream.xlsx.WorkbookReader(Readable.from([metadataFirst(archive)]), {
-    worksheets: 'emit',
-  });
-  let ctor;
-  for await (const sheet of reader) {
-    ctor = sheet.constructor;
-    for await (const row of sheet) assert.equal(row.getCell(1).value, 'one');
-  }
-  if (ctor) return ctor;
-  throw new Error('Expected a worksheet from the streaming workbook reader');
 }
 
 async function collect(Reader, WorksheetReader, source, asEvents, key) {

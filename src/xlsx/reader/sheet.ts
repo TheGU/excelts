@@ -101,7 +101,7 @@ function readProperties(root: XmlNode, sheet: Worksheet): void {
   sheetProperties(properties);
 }
 
-function readColumns(node: XmlNode, sheet: Worksheet, context: RowContext): void {
+function readColumns(node: XmlNode, sheet: Worksheet | undefined, context: RowContext): void {
   let last = 0;
   for (const { attrs } of children(node, 'col')) {
     const min = index(attrs.min),
@@ -110,6 +110,7 @@ function readColumns(node: XmlNode, sheet: Worksheet, context: RowContext): void
     if (min <= last || max < min) invalid();
     context.budget.take('maxColumns', max - last);
     last = max;
+    if (!sheet) continue;
     for (let i = min; i <= max; i++) {
       const column = sheet.getColumn(i);
       if (attrs.width !== undefined) column.width = Number(attrs.width);
@@ -124,10 +125,10 @@ export function rowDecoder(sheet: Worksheet, context: RowContext) {
   let previous = 0;
   let hasColumns = false;
   return {
-    columns(node: XmlNode) {
+    columns(node: XmlNode, apply = true) {
       if (previous || hasColumns) invalid();
       hasColumns = true;
-      readColumns(node, sheet, context);
+      readColumns(node, apply ? sheet : undefined, context);
     },
     row(node: XmlNode) {
       const n = node.attrs.r === undefined ? previous + 1 : index(node.attrs.r);

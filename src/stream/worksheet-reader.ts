@@ -59,9 +59,9 @@ export class WorksheetReader<Source extends WorksheetInput = WorksheetInput> ext
   readonly #source: Source;
   readonly #input:
     | { context: Context; chunks: ArchiveEntry }
-    | { context?: undefined; chunks: AsyncIterable<string | Uint8Array> };
+    | { context?: undefined; chunks: AsyncIterable<string | Uint8Array>; defaultRows: boolean };
   #budget?: Budget;
-  readonly #links: Record<string, SheetLink> = Object.create(null);
+  #links?: Record<string, SheetLink>;
   readonly #masters = new Map<string, { formula: string; row: number; col: number }>();
   /** @internal */
   override formulaSource(address: string) {
@@ -80,7 +80,8 @@ export class WorksheetReader<Source extends WorksheetInput = WorksheetInput> ext
   ) {
     const [input, context] = args;
     const { workbook, id, options = {} } = input;
-    const entry = 'iterator' in input ? input.iterator : input.entry;
+    const runtimeInput = 'iterator' in input;
+    const entry = runtimeInput ? input.iterator : input.entry;
     super(workbook, id, context?.name ?? 'Sheet' + id);
     initializeEvents(this);
     this.state = context?.state ?? 'visible';
@@ -93,7 +94,9 @@ export class WorksheetReader<Source extends WorksheetInput = WorksheetInput> ext
       const chunks = readableInput<string | Uint8Array>(entry);
       if (typeof chunks[Symbol.asyncIterator] !== 'function')
         throw new TypeError('Expected a readable stream of worksheet XML');
-      this.#input = { chunks };
+      // Only the declared entry alias defaults to rows. For the runtime
+      // iterator spelling ExcelJS requires worksheets: 'emit'.
+      this.#input = { chunks, defaultRows: !runtimeInput };
     }
   }
   get iterator() {
@@ -119,6 +122,18 @@ export class WorksheetReader<Source extends WorksheetInput = WorksheetInput> ext
     const { context, chunks } = this.#input;
     const budget = context?.budget ?? new Budget(options);
     this.#budget = budget;
+    budget.checkpoint();
+    const { worksheets, hyperlinks } = options;
+    const rows =
+      worksheets === 'emit' || (worksheets === undefined && !context && this.#input.defaultRows);
+    const cache: Record<string, SheetLink> | undefined =
+      hyperlinks === 'cache' ? Object.create(null) : undefined;
+    if (cache) this.#links = cache;
+    const links = hyperlinks === 'emit' || cache !== undefined;
+    if (!rows && !links) {
+      this.closeRows();
+      return;
+    }
     const source = context ? chunks : partBytes(chunks, budget);
     const decoder = rowDecoder(this, {
       budget,
@@ -140,7 +155,7 @@ export class WorksheetReader<Source extends WorksheetInput = WorksheetInput> ext
         if (section.uri !== spreadsheet) return true;
         if (section.name === 'cols') {
           if (node === section) {
-            decoder.columns(node);
+            decoder.columns(node, rows);
             return true;
           }
           return false;
@@ -156,20 +171,22 @@ export class WorksheetReader<Source extends WorksheetInput = WorksheetInput> ext
           if (parent === section) {
             if (node.name !== 'row' || data) invalid();
             budget.take('maxRows');
+            if (!rows) return true;
             const row = decoder.row(node);
             this.#extent.expandRow(row);
             this.releaseThrough(row.number);
             emit({ eventType: 'row', value: row });
             return true;
           }
-          return false;
+          // In a link-only scan, release discarded cells and descendants
+          // immediately rather than retaining their XML until the row ends.
+          return !rows;
         }
         if (
           section.name === 'hyperlinks' &&
           parent === section &&
           node.name === 'hyperlink' &&
-          options.hyperlinks &&
-          options.hyperlinks !== 'ignore'
+          links
         ) {
           budget.take('maxRelationships');
           const ref = node.attrs.ref ?? invalid(),
@@ -182,8 +199,8 @@ export class WorksheetReader<Source extends WorksheetInput = WorksheetInput> ext
             internalLink(value.location);
           }
           if (!rId && !value.location) invalid();
-          if (options.hyperlinks === 'emit') emit({ eventType: 'hyperlink', value });
-          else this.#links[ref] = value;
+          if (hyperlinks === 'emit') emit({ eventType: 'hyperlink', value });
+          else if (cache) cache[ref] = value;
         }
         return true;
       },

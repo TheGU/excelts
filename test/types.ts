@@ -1379,6 +1379,20 @@ const wrongSource: AsyncIterable<Uint8Array> = textReader.iterator;
 // @ts-expect-error A worksheet XML source must be a stream.
 new stream.xlsx.WorksheetReader({ workbook: book, id: 6, iterator: 'sheet1.xml' });
 void [originalText, mixedSource, generalReader, wrongSource];
+const linkReader = new stream.xlsx.WorksheetReader({
+  workbook: book,
+  id: 9,
+  iterator: sheetChunks,
+  options: { worksheets: 'ignore', hyperlinks: 'cache' },
+});
+const cachedLinkId: string | undefined = linkReader.hyperlinks?.A3?.rId;
+// @ts-expect-error The cache may be absent before parsing or outside cache mode.
+void linkReader.hyperlinks.A3;
+linkReader.on('hyperlink', (link) => {
+  const address: string = link.ref;
+  void address;
+});
+void cachedLinkId;
 // @ts-expect-error A relationship snapshot cannot redirect a worksheet.
 streamReader.workbookRels![0]!.Target = 'another.xml';
 // @ts-expect-error A worksheet source is required.

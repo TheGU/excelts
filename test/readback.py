@@ -239,6 +239,8 @@ with TemporaryDirectory() as directory:
     source.active.sheet_format.defaultColWidth = 12.25
     source.save(incoming)
     source.close()
+    with ZipFile(incoming) as archive_xml:
+        Path(str(incoming) + ".xml").write_bytes(archive_xml.read("xl/worksheets/sheet1.xml"))
     run(
         [
             "node",
@@ -351,7 +353,19 @@ with TemporaryDirectory() as directory:
             if(refs.length!==1||refs[0].commentName!=='comments1'||refs[0].vmlDrawing!=='vmlDrawing1')throw new Error('Unexpected comment parts');
             if(streamed.rId!=='rId4'||labels.rId!=='rId5')throw new Error('Wrong relationship IDs');
             mock.timers.reset();
-            import { createWriteStream } from 'node:fs';
+            import { createWriteStream, createReadStream } from 'node:fs';
+            const selectedLinks = new stream.xlsx.WorksheetReader({
+              workbook: new Workbook(), id:1, options:{worksheets:'ignore',hyperlinks:'cache'},
+              iterator:createReadStream(process.argv[4]+'.xml',{encoding:'utf8',highWaterMark:41})
+            });
+            selectedLinks.on('row', () => {throw new Error('Unexpected row in hyperlink scan');});
+            await selectedLinks.read();
+            const directLinks = selectedLinks.hyperlinks;
+            if (Object.keys(directLinks).length !== 6 || directLinks.A2.rId !== 'rId1' ||
+                directLinks.C2.location !== "'Archive'!A1" || directLinks.D2.location !== 'Items' ||
+                directLinks.E2.location !== "'Archive'!Item.Price" || directLinks.F2.location !== "'Archive'!$C:$E" ||
+                directLinks.G2.location !== '1:3') throw new Error('Wrong standalone worksheet links');
+
             import { writeFile } from 'node:fs/promises';
             import { finished } from 'node:stream/promises';
             import { Stream } from 'node:stream';

@@ -1836,6 +1836,17 @@ for(const key of ['iterator','entry']){
   await readingSheet;
   assert.deepEqual(seenRows,[42]);
 }
+const linkOnly=new ExcelTS.stream.xlsx.WorksheetReader({
+  workbook:new Workbook(),id:1,options:{worksheets:'ignore',hyperlinks:'cache'},
+  iterator:(async function*(){
+    yield '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetData><row r="3"><c r="A3"><v>42</v></c></row></sheetData><hyperlinks><hyperlink ref="A3" r:id="rId3"/></hyperlinks></worksheet>';
+  })()
+});
+linkOnly.on('row',()=>assert.fail('Received an ignored row'));
+assert.equal(linkOnly.hyperlinks,undefined);
+await linkOnly.read();
+assert.equal(linkOnly.hyperlinks.A3.rId,'rId3');
+assert.equal(linkOnly.dimensions.bottom,1);
 assert.deepEqual(reader.styles.getStyleModel(logStyleId).fill,pathFill);
 assert.equal(reader.styles.getDxfStyle(0).font.bold,true);
 const sharedBook=new Workbook();
