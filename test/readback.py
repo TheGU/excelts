@@ -1462,6 +1462,13 @@ with TemporaryDirectory() as directory:
             incomingTab.mergeCells('B2:C2');
             retainedTab.model=incomingTab.model;
             await identityBook.xlsx.writeFile(process.argv[7]+'.identity.xlsx');
+            const liveTabs=await new Workbook().xlsx.readFile(process.argv[7]+'.identity.xlsx');
+            const liveCopy=new Workbook();
+            liveCopy.model={
+              ...liveTabs.model, worksheets:liveTabs.worksheets,
+              themes:[liveTabs.model.themes.theme1.replace('4F81BD','EA0234')]
+            };
+            await liveCopy.xlsx.writeFile(process.argv[7]+'.live-tabs.xlsx');
             const settingsOnly=incomingTab.model;
             for(const key of ['state','tables','rows','conditionalFormattings','dataValidations','sheetProtection'])
               delete settingsOnly[key];
@@ -1809,6 +1816,13 @@ with TemporaryDirectory() as directory:
     assert identity["Source"]["B2"].value == 77
     assert "B2:C2" in identity["Source"].merged_cells
     identity.close()
+    live_copy = load_workbook(str(csv_out) + ".live-tabs.xlsx")
+    assert live_copy.sheetnames == ["Cover", "Source"]
+    assert live_copy["Source"]["B2"].value == 77
+    assert live_copy["Source"].sheet_state == "veryHidden"
+    assert "B2:C2" in live_copy["Source"].merged_cells
+    assert b"EA0234" in live_copy.loaded_theme
+    live_copy.close()
     settings_only = load_workbook(str(csv_out) + ".settings-only.xlsx")
     assert settings_only["Source"]["B2"].value is None
     assert "B2:C2" in settings_only["Source"].merged_cells

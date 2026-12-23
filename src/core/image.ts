@@ -31,11 +31,14 @@ export interface Media {
 
 type ByteCopies = WeakMap<ImageBytes, ImageBytes>;
 
+type ImageInput = Omit<Image, 'extension'> & { extension: string };
+type Registration = WorkbookImage | (Media & { index?: number });
+
 // A model transfer keeps repeated byte objects linked inside its own copy.
 // Each registration still has its own identity, metadata and file permission.
-export function imageCapture(mode: 'model' | 'export', fileImages?: WeakSet<WorkbookImage>) {
+export function imageCapture(mode: 'model' | 'export', fileImages?: WeakSet<Registration>) {
   const copies: ByteCopies | undefined = mode === 'model' ? new WeakMap() : undefined;
-  return (image: WorkbookImage, id: number): WorkbookImage => {
+  return (image: Registration, id: number): WorkbookImage => {
     const { type, name, index } = image;
     if (type !== 'image') throw new TypeError('Expected an image registration');
     const source = imageSource(image, mode, copies);
@@ -135,11 +138,12 @@ export function imageMedia(
 }
 
 export function imageSource(
-  { extension, filename, base64, buffer }: Image,
+  { extension, filename, base64, buffer }: ImageInput,
   mode: 'register' | 'model' | 'export',
   copies?: ByteCopies,
 ): Image {
-  if (!['jpeg', 'png', 'gif'].includes(extension)) throw new RangeError('Unsupported image format');
+  if (extension !== 'jpeg' && extension !== 'png' && extension !== 'gif')
+    throw new RangeError('Unsupported image format');
   if ([buffer, filename, base64].filter((v) => v !== undefined).length !== 1)
     throw new TypeError('Expected one image source');
   if (filename !== undefined) {

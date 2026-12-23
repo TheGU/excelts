@@ -417,3 +417,71 @@ test('worksheet assignments require registered placements and leave the old grap
   assert.equal(tab.getBackgroundImageId(), id);
   assert.equal(tab.name, 'New');
 });
+
+test('live worksheet inputs preserve shared workbook edits, names, registrations and tab order', async () => {
+  const source = new Workbook();
+  const first = source.addWorksheet('First', { state: 'veryHidden' });
+  const second = source.addWorksheet('Second');
+  const shared = { bold: true };
+  first.getCell('B2').value = 42;
+  first.getCell('B2').name = 'Cost';
+  first.getCell('B2').font = second.getCell('A1').font = shared;
+  second.getCell('A1').value = 1;
+  first.addImage(source.addImage({ extension: 'png', buffer: Uint8Array.of(1, 2) }), 'D2:E4');
+  const book = new Workbook();
+  book.model = { ...source.model, worksheets: source.worksheets, sheets: [second, first] };
+  const copy = book.getWorksheet(1);
+  copy.getCell('B2').font.bold = false;
+  assert.equal(book.getWorksheet(2).getCell('A1').font.bold, false);
+  assert.equal(first.getCell('B2').font.bold, true);
+  for (const target of [book, await new Workbook().xlsx.load(await book.xlsx.writeBuffer())]) {
+    assert.deepEqual(
+      target.worksheets.map((s) => s.name),
+      ['Second', 'First'],
+    );
+    const tab = target.getWorksheet('First');
+    assert.equal(tab.state, 'veryHidden');
+    assert.equal(tab.getCell('B2').value, 42);
+    assert.equal(tab.getCell('B2').name, 'Cost');
+    assert.equal(tab.getImages()[0].imageId, 0);
+  }
+});
+
+test('live sheet inputs read each model once and reject invalid media before publication', () => {
+  const original = new Workbook().addWorksheet('Data');
+  original.getCell('A1').value = 17;
+  let reads = 0;
+  const live = {
+    id: original.id,
+    name: original.name,
+    state: original.state,
+    getRow() {
+      throw new Error('Do not read rows');
+    },
+    get model() {
+      reads++;
+      return original.model;
+    },
+  };
+  const book = new Workbook();
+  book.model = { worksheets: [live] };
+  assert.equal(reads, 1);
+  const target = book.getWorksheet();
+  assert.equal(target.getCell('A1').value, 17);
+  for (const patch of [
+    { type: 'background' },
+    { extension: 'other' },
+    { filename: 'untrusted.png' },
+    { index: 4 },
+  ]) {
+    assert.throws(() => {
+      book.model = {
+        worksheets: [live],
+        media: [
+          { type: 'image', extension: 'png', name: 'image1', buffer: Uint8Array.of(1), ...patch },
+        ],
+      };
+    });
+    assert.equal(book.getWorksheet(), target);
+  }
+});

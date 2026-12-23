@@ -16,10 +16,12 @@ import {
   captureSheetSettings,
   restoreSheetSettings,
   worksheetModel,
+  worksheetAssignment,
+  type WorksheetModelAssignment,
   type WorksheetModel,
   type WorksheetModelInput,
 } from './core/worksheet-model.js';
-import { imageCapture, type WorkbookImage } from './core/image.js';
+import { imageCapture, type Media, type WorkbookImage } from './core/image.js';
 import { checkText } from './core/value.js';
 import {
   captureWorkbookView,
@@ -44,12 +46,23 @@ export interface WorkbookModel extends DocumentProperties, ModelDetails, Defined
   media: WorkbookImage[];
 }
 
+// ExcelJS declares live worksheets but normally supplies snapshots at runtime.
+type LiveWorksheet = Pick<WorksheetModel, 'id' | 'name' | 'state'> & {
+  readonly model: WorksheetModelAssignment;
+  getRow(index: number): unknown;
+};
+
 // Restoring a workbook only needs the worksheet bodies. Snapshots still
 // expose complete sheets and settings for editing and package preparation.
 export type WorkbookModelInput = Partial<
-  Omit<WorkbookModel, 'worksheets' | 'sheets' | 'properties' | 'calcProperties'>
+  Omit<
+    WorkbookModel,
+    'worksheets' | 'sheets' | 'properties' | 'calcProperties' | 'themes' | 'media'
+  >
 > & {
-  worksheets: readonly WorksheetModelInput[];
+  worksheets: readonly (WorksheetModelInput | LiveWorksheet)[];
+  themes?: Record<string, string> | readonly string[];
+  media?: readonly (WorkbookImage | Media)[];
   sheets?: readonly (WorksheetModelInput | { id: number })[];
   properties?: Partial<WorkbookProperties>;
   calcProperties?: Partial<CalculationProperties>;
@@ -94,15 +107,46 @@ function metadata(source: DocumentProperties, dates: WeakMap<Date, Date>): Docum
   return result;
 }
 
+function captureWorksheets(sheets: readonly Worksheet[], context: CaptureContext) {
+  const settings = captureSheetSettings(sheets, context);
+  return sheets.map((sheet, i) => worksheetModel(sheet, context, settings[i]));
+}
+
+function worksheetBodies(input: WorkbookModelInput['worksheets']): WorksheetModelInput[] {
+  const items = Array.from(input);
+  // Capture native sheets together so their shared styles and values stay linked.
+  const local = items.filter((item): item is Worksheet => item instanceof Worksheet);
+  const snapshots = local.length ? captureWorksheets(local, new ModelContext()) : [];
+  if (local.length === items.length) return snapshots;
+  let index = 0;
+  return items.map((item) => {
+    if (item instanceof Worksheet) return snapshots[index++]!;
+    if (!('getRow' in item)) return item;
+    if (typeof item.getRow !== 'function') throw new TypeError('Expected a worksheet');
+    const { id, name, state, model } = item;
+    return worksheetAssignment(model, { id, name, state });
+  });
+}
+
+function detachedModel({ worksheets, sheets, ...rest }: WorkbookModelInput) {
+  const bodies = worksheets ?? sheets;
+  if (!Array.isArray(bodies) || (sheets != null && !Array.isArray(sheets)))
+    throw new TypeError('Invalid workbook sheet list');
+  // Only IDs participate in ordering. Never clone a live worksheet's owner graph.
+  return structuredClone({
+    ...rest,
+    worksheets: worksheetBodies(bodies),
+    sheets: sheets?.map(({ id }) => ({ id })),
+  });
+}
+
 export function workbookModel(
   book: WorkbookBase,
   images: WorkbookImage[],
   details: ModelDetails,
 ): WorkbookModel {
   const context: CaptureContext = new ModelContext();
-  const sheets = book.worksheets;
-  const settings = captureSheetSettings(sheets, context);
-  const worksheets = sheets.map((sheet, i) => worksheetModel(sheet, context, settings[i]));
+  const worksheets = captureWorksheets(book.worksheets, context);
   return {
     ...metadata(book, context.dates),
     ...documentAuthors(book),
@@ -122,11 +166,14 @@ export function restoreWorkbook<Owner extends WorkbookBase>(
   book: Owner,
   input: WorkbookModelInput,
 ) {
-  const model = structuredClone(input);
+  const model = detachedModel(input);
   const context: RestoreContext = new ModelContext();
   const fields = metadata(model, context.dates);
   const details: ModelDetails = {};
-  if (model.themes !== undefined) details.themes = modelTheme(model.themes);
+  if (model.themes !== undefined) {
+    const themes = modelTheme(model.themes);
+    if (themes) details.themes = themes;
+  }
   const date1904 = model.properties?.date1904 ?? false;
   const fullCalcOnLoad = model.calcProperties?.fullCalcOnLoad ?? true;
   if (typeof date1904 !== 'boolean' || typeof fullCalcOnLoad !== 'boolean')
@@ -140,9 +187,7 @@ export function restoreWorkbook<Owner extends WorkbookBase>(
   const names = new Set<string>();
   // Workbook tab descriptors and worksheet bodies can arrive in different
   // orders. Match IDs once, preserving the first index for repeated entries.
-  const worksheets = model.worksheets ?? model.sheets;
-  if (!Array.isArray(worksheets) || (model.sheets != null && !Array.isArray(model.sheets)))
-    throw new TypeError('Invalid workbook sheet list');
+  const { worksheets } = model;
   const positions = new Map<number, number>();
   for (const [index, tab] of (model.sheets ?? []).entries()) {
     if (!positions.has(tab.id)) positions.set(tab.id, index);

@@ -75,3 +75,29 @@ point.worksheet = { ...scaleSheet, findRow: false };
 // @ts-expect-error Other library implementations need not expose the full ExcelTS API.
 const concreteSheet: Worksheet | undefined = point.worksheet;
 void concreteSheet;
+
+// ExcelJS declares live worksheet objects and theme lists in its workbook model.
+declare const sheetFromLegacy: {
+  id: number;
+  name: string;
+  state: import('excelts').WorksheetState;
+  getRow(index: number): { height: number };
+  model: typeof legacySheet;
+};
+declare const legacyBook: {
+  worksheets: (typeof sheetFromLegacy)[];
+  sheets: (typeof legacySheet)[];
+  themes: string[];
+  media: import('excelts').Media[];
+};
+declare const writer: import('excelts').stream.xlsx.WorkbookWriter;
+destination.model = legacyBook;
+writer.model = legacyBook;
+writer.model = { worksheets: [sheet], themes: [] };
+const firstBody: import('excelts').WorksheetModel = destination.model.worksheets[0]!;
+const themePart: string | undefined = writer.model.themes?.theme1;
+void [firstBody, themePart];
+// @ts-expect-error A list of filenames cannot supply workbook image bytes.
+writer.model = { ...legacyBook, media: ['image1.png'] };
+// @ts-expect-error Theme entries are XML strings.
+destination.model = { ...legacyBook, themes: [{}] };

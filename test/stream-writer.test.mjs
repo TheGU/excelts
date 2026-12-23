@@ -1967,3 +1967,28 @@ test('empty or invalid model writes cannot detach live rows or erase an earlier 
   assert.equal(writer.getWorksheet(1), sheet);
   assert.notEqual(writer.title, 'Late');
 });
+
+test('writer model assignment snapshots live worksheet inputs apart from pending rows', async () => {
+  const writer = Writer();
+  const source = new Workbook();
+  const tab = source.addWorksheet('Template');
+  tab.getCell('B2').value = 12;
+  const pending = writer.addWorksheet('Output');
+  pending.addRow(['keep']);
+  try {
+    writer.model = { worksheets: source.worksheets, themes: [] };
+    tab.getCell('B2').value = 54;
+    assert.equal(writer.model.worksheets[0].rows[0].cells[0].value, 12);
+    assert.throws(() => {
+      writer.model = { worksheets: source.worksheets, themes: ['invalid'] };
+    });
+    assert.equal(writer.model.worksheets[0].rows[0].cells[0].value, 12);
+    assert.equal(writer.getWorksheet(1), pending);
+    await writer.commit();
+    const output = await new Workbook().xlsx.load(writer.stream.read());
+    assert.equal(output.getWorksheet('Output').getCell('A1').value, 'keep');
+    assert.equal(output.getWorksheet('Template'), undefined);
+  } finally {
+    writer.abort();
+  }
+});

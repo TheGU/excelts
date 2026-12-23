@@ -775,6 +775,13 @@ assert.equal(identityBook.getWorksheet(2),retainedTab);
 const loadedIdentity=await new Workbook().xlsx.load(await identityBook.xlsx.writeBuffer());
 for(const tab of [retainedTab,loadedIdentity.getWorksheet(2)])
   assert.deepEqual([tab.name,tab.id,tab.state,tab.getCell('B2').value],['Source',2,'veryHidden',77]);
+const liveCopy=new Workbook();
+liveCopy.model={...loadedIdentity.model,worksheets:loadedIdentity.worksheets,
+  themes:[loadedIdentity.model.themes.theme1.replace('4F81BD','EA0234')]};
+const copiedTabs=await new Workbook().xlsx.load(await liveCopy.xlsx.writeBuffer());
+assert.equal(copiedTabs.getWorksheet('Source').getCell('B2').value,77);
+assert.equal(copiedTabs.getWorksheet('Source').state,'veryHidden');
+assert.match(copiedTabs.model.themes.theme1,/EA0234/);
 const settingsOnly=incomingTab.model;
 for(const key of ['state','tables','rows','conditionalFormattings','dataValidations','sheetProtection'])
   delete settingsOnly[key];

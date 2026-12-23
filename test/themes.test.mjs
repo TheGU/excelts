@@ -166,3 +166,30 @@ test('normalization of a recognized theme extension respects the output size lim
   assert.equal(target.getWorksheet(), sheet);
   assert.doesNotMatch(target.model.themes.theme1, /themeFamily/);
 });
+
+test('workbook theme arrays normalize to a single linked part or the default theme', async () => {
+  const book = themed();
+  book.model = { ...book.model, themes: [] };
+  assert.equal(book.model.themes, undefined);
+  checkOfficeTheme(unzipSync(await book.xlsx.writeBuffer()));
+  book.model = { ...book.model, themes: [xml] };
+  assert.match(book.model.themes.theme1, /1248AC/);
+  const parts = unzipSync(await book.xlsx.writeBuffer());
+  assert.match(strFromU8(parts['xl/theme/theme1.xml']), /1248AC/);
+  assert.match(strFromU8(parts['xl/_rels/workbook.xml.rels']), /Target="theme\/theme1.xml"/);
+  assert.equal(parts['xl/theme/0.xml'], undefined);
+  const original = book.getWorksheet();
+  for (const themes of [
+    [xml, xml],
+    ['<bad/>'],
+    [null],
+    new Array(1),
+    Object.assign([], { theme1: xml }),
+  ]) {
+    assert.throws(() => {
+      book.model = { ...book.model, themes };
+    });
+    assert.equal(book.getWorksheet(), original);
+    assert.match(book.model.themes.theme1, /1248AC/);
+  }
+});

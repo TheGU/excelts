@@ -70,19 +70,30 @@ export function themeXml(root: XmlNode, budget: Budget): string {
   return xml;
 }
 
-export function modelTheme(themes: Record<string, string>): { theme1: string } {
-  if (
-    !themes ||
-    typeof themes !== 'object' ||
-    Object.keys(themes).length !== 1 ||
-    !Object.hasOwn(themes, 'theme1') ||
-    typeof themes.theme1 !== 'string'
-  )
-    throw new TypeError('Expected a single theme1 document');
+export function modelTheme(
+  themes: Record<string, string> | readonly string[],
+): { theme1: string } | undefined {
+  let xml: unknown;
+  if (Array.isArray(themes)) {
+    if (themes.length > 1 || Object.keys(themes).length !== themes.length)
+      throw new TypeError('Expected at most one theme document');
+    if (!themes.length) return undefined;
+    // The workbook relationship always targets theme1.xml, even for list input.
+    xml = themes[0];
+  } else if (
+    themes &&
+    typeof themes === 'object' &&
+    'theme1' in themes &&
+    Object.hasOwn(themes, 'theme1') &&
+    Object.keys(themes).length === 1
+  ) {
+    xml = themes.theme1;
+  }
+  if (typeof xml !== 'string') throw new TypeError('Expected a single theme1 document');
   const budget = new Budget();
-  budget.check('maxThemeBytes', themes.theme1.length);
-  if (!themes.theme1.isWellFormed()) invalid('XML');
-  const bytes = new TextEncoder().encode(themes.theme1);
+  budget.check('maxThemeBytes', xml.length);
+  if (!xml.isWellFormed()) invalid('XML');
+  const bytes = new TextEncoder().encode(xml);
   budget.check('maxThemeBytes', bytes.length);
   return { theme1: themeXml(parseXml(bytes, budget), budget) };
 }
