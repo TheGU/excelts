@@ -90,7 +90,12 @@ with TemporaryDirectory() as directory:
         assert.equal(picture.range.tl.row,1);
         assert.equal(picture.range.ext.width,1);
         picture.range.tl.row=1.5;
-        picture.range.tl.nativeColOff=75000;
+        const scaleSheet = new Workbook().addWorksheet('Other');
+        scaleSheet.getColumn(3).width=15;
+        picture.range.tl.worksheet=scaleSheet;
+        picture.range.tl.col=2.5;
+        assert.equal(picture.range.tl.nativeColOff,75000);
+        assert.equal(picture.worksheet,sheet);
         sheet.addImage(picture.imageId,'E3:G6');
         const [original, added]=sheet.getImages();
         assert.equal(original.worksheet,sheet);

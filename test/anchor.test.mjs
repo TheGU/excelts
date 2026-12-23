@@ -218,3 +218,60 @@ test('anchor scales track live worksheet dimensions without allocating cells or 
   const outside = new Anchor({ col: 16384, row: 1048576 });
   assert.deepEqual([outside.colWidth, outside.rowHeight], [640000, 180000]);
 });
+
+test('worksheet replacement preserves the native anchor while changing its live scale', () => {
+  const anchor = new Anchor({ col: 1.125, row: 2.25 });
+  const native = anchor.model;
+  const sheet = new Workbook().addWorksheet('Scale');
+  anchor.worksheet = sheet;
+  assert.equal(anchor.worksheet, sheet);
+  assert.deepEqual({ ...anchor }, { worksheet: sheet, ...native });
+  assert.ok(Object.isFrozen(anchor));
+  assert.deepEqual([anchor.col, anchor.row], [1.125, 2.25]);
+  assert.equal(sheet.rowCount, 0);
+  assert.equal(sheet.columnCount, 0);
+  sheet.getColumn(2).width = 20;
+  sheet.getRow(3).height = 32;
+  assert.deepEqual(anchor.model, native);
+  assert.deepEqual([anchor.col, anchor.row], [1.4, 2.140625]);
+  assert.throws(() => {
+    anchor.worksheet = {};
+  }, TypeError);
+  assert.equal(anchor.worksheet, sheet);
+  anchor.worksheet = undefined;
+  assert.deepEqual([anchor.col, anchor.row], [1.125, 2.25]);
+});
+
+test('drawing and model bounds use the containing sheet even with another worksheet scale', async () => {
+  const source = new Workbook(),
+    sheet = source.addWorksheet('Picture');
+  const target = new Workbook().addWorksheet('Scale');
+  target.getColumn(2).width = 10;
+  const imageId = source.addImage({ extension: 'png', buffer: Uint8Array.of(1) });
+  sheet.addImage(imageId, { tl: { col: 1.25, row: 1 }, br: { col: 1.75, row: 3 } });
+  const image = sheet.getImages()[0];
+  const { tl, br } = image.range;
+  tl.worksheet = target;
+  assert.ok(tl.col > br.col);
+  assert.equal(image.worksheet, sheet);
+  assert.equal(image.model.range.tl.nativeColOff, 160000);
+  const restored = new Workbook();
+  restored.model = source.model;
+  for (const copy of [restored, await new Workbook().xlsx.load(await source.xlsx.writeBuffer())]) {
+    const owner = copy.getWorksheet(1);
+    const bounds = owner.getImages()[0].range;
+    assert.equal(bounds.tl.worksheet, owner);
+    assert.equal(bounds.tl.col, 1.25);
+    assert.equal(bounds.br.col, 1.75);
+  }
+  assert.equal(tl.worksheet, target);
+  tl.worksheet = sheet;
+  br.worksheet = target;
+  br.col = 1.5;
+  assert.ok(br.col > tl.col);
+  assert.throws(() => image.model, /Invalid image rectangle/);
+  assert.throws(() => source.model, /Invalid image rectangle/);
+  await assert.rejects(source.xlsx.writeBuffer(), /Invalid image rectangle/);
+  br.nativeColOff = 480000;
+  await source.xlsx.writeBuffer();
+});

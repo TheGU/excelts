@@ -780,6 +780,10 @@ editablePicture.hyperlinks!.tooltip = 'Report';
 sheet.addBackgroundImage(pictureId);
 const backgroundId: number | undefined = sheet.getBackgroundImageId();
 if (backgroundId !== undefined) void book.getImage(backgroundId);
+detachedAnchor.worksheet = sheet;
+detachedAnchor.worksheet = undefined;
+// @ts-expect-error The anchor needs a worksheet for scaling.
+detachedAnchor.worksheet = {};
 const origin: import('excelts').IAnchor | undefined = sheet.getImages()[0]?.range.tl;
 void origin;
 

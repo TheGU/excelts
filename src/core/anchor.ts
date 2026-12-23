@@ -1,4 +1,4 @@
-import type { Worksheet } from './worksheet.js';
+import { Worksheet } from './worksheet.js';
 import { MAX_COLUMNS, MAX_ROWS } from './address.js';
 
 export interface IAnchor {
@@ -74,7 +74,20 @@ export class Anchor implements IAnchor {
     return model == null || model instanceof Anchor ? model : new Anchor(model);
   }
 
-  readonly worksheet: Worksheet | undefined;
+  // The scaling worksheet can change independently of the drawing owner.
+  declare worksheet: Worksheet | undefined;
+  #worksheet: Worksheet | undefined;
+  static readonly #scale = {
+    enumerable: true,
+    get(this: Anchor) {
+      return this.#worksheet;
+    },
+    set(this: Anchor, value: Worksheet | undefined) {
+      if (value !== undefined && !(value instanceof Worksheet))
+        throw new TypeError('Expected an anchor worksheet');
+      this.#worksheet = value;
+    },
+  };
   #position: NativePosition;
   declare nativeCol: number;
   declare nativeRow: number;
@@ -107,6 +120,7 @@ export class Anchor implements IAnchor {
   ) {
     const worksheet = args.length === 2 ? args[0] : undefined;
     const model = args.length === 2 ? args[1] : standalonePosition(args[0]);
+    Object.defineProperty(this, 'worksheet', Anchor.#scale);
     this.worksheet = worksheet;
     this.#position = checkedPosition(
       'nativeCol' in model

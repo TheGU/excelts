@@ -185,7 +185,7 @@ export function placement(
       return current.range;
     },
     get model(): ImagePlacementModel {
-      return placementModel(current);
+      return placementModel(handle);
     },
     set model(value: PlacementInput) {
       const { type, imageId, range, hyperlinks } = value;
@@ -249,10 +249,10 @@ function imageExtent({ width, height }: ImagePosition['ext']) {
 export const imageFields = Object.freeze({ extent: imageExtent, link: imageLink });
 
 export function placementModel(
-  { imageId, range }: Pick<ImagePlacement, 'imageId' | 'range'>,
+  { imageId, range, worksheet }: Pick<ImagePlacement, 'imageId' | 'range' | 'worksheet'>,
   fields = imageFields,
 ): ImagePlacementModel {
-  const { tl, br, ext, hyperlinks, editAs } = captureImageRange(range, fields);
+  const { tl, br, ext, hyperlinks, editAs } = captureImageRange(range, worksheet, fields);
   const start = { tl: tl.model, editAs };
   return {
     type: 'image',
@@ -264,10 +264,18 @@ export function placementModel(
 
 // Check and copy only the fields we will serialize. Link and dimension
 // objects may be shared, have class getters or carry unrelated properties.
-export function captureImageRange(range: ImagePlacement['range'], fields = imageFields) {
+export function captureImageRange(
+  range: ImagePlacement['range'],
+  worksheet: Worksheet,
+  fields = imageFields,
+) {
   const { tl, br, editAs, ext, hyperlinks } = range;
   const link = hyperlinks && fields.link(hyperlinks);
   const size = ext && fields.extent(ext);
-  checkImageBounds(tl, br);
+  // Native offsets are serialized onto the picture's own sheet. Validate
+  // both corners at that scale, even when the caller edits at another one.
+  const atOwner = (anchor: Anchor) =>
+    anchor.worksheet === worksheet ? anchor : new Anchor(worksheet, anchor.model);
+  checkImageBounds(atOwner(tl), br && atOwner(br));
   return { tl, br, editAs, ext: size, hyperlinks: link };
 }

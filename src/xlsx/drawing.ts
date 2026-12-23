@@ -26,7 +26,7 @@ export function drawingXml(
   relationships: string[],
 ): string {
   const refs = new Map<number, string>();
-  const anchors = images.map(({ imageId, range }, index) => {
+  const anchors = images.map(({ imageId, range, worksheet }, index) => {
     let ref = refs.get(imageId);
     if (!ref) {
       const image = media[imageId] ?? invalid();
@@ -36,7 +36,7 @@ export function drawingXml(
         `<Relationship Id="${ref}" Type="${officeRels}/image" Target="../media/${image.name}.${image.extension}"/>`,
       );
     }
-    const { tl, br, ext, editAs, hyperlinks } = captureImageRange(range);
+    const { tl, br, ext, editAs, hyperlinks } = captureImageRange(range, worksheet);
     const kind = br ? 'twoCellAnchor' : 'oneCellAnchor';
     const size = br
       ? anchorXml('to', br)

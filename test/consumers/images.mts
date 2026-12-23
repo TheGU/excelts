@@ -55,6 +55,9 @@ worksheet.addImage(imageId3, {
 void [imageId1, imageId2, imageId3];
 
 const placed = worksheet.getImages()[0]!.range.tl;
+const scale = workbook.addWorksheet('Scale');
+placed.worksheet = scale;
+placed.worksheet = worksheet;
 placed.col = 1.5;
 placed.row = 2.25;
 placed.nativeCol = 1;

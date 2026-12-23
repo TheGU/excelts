@@ -1,0 +1,87 @@
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { resolve } from 'node:path';
+import { png } from './image-examples.mjs';
+
+const referenceOnly = process.argv.includes('--reference');
+const prefix = process.argv.find((arg, index) => index > 1 && arg !== '--reference');
+if (!prefix) throw new Error('Pass the isolated ExcelJS prefix');
+const ref = createRequire(resolve(prefix, 'package.json'));
+assert.equal(ref('exceljs/package.json').version, '4.4.0');
+const ExcelJS = ref('exceljs');
+const libraries = [['ExcelJS', ExcelJS]];
+if (!referenceOnly) libraries.push(['ExcelTS', (await import('excelts')).default]);
+
+function addPicture(book) {
+  const original = book.addWorksheet('Original');
+  const assigned = book.addWorksheet('Assigned');
+  assigned.getColumn(2).width = 20;
+  assigned.getRow(3).height = 32;
+  const imageId = book.addImage({ buffer: png, extension: 'png' });
+  original.addImage(imageId, {
+    tl: { col: 1.125, row: 2.25 },
+    br: { col: 5, row: 8 },
+  });
+  return { original, assigned, image: original.getImages()[0] };
+}
+
+function state(image) {
+  const anchor = image.range.tl;
+  return {
+    native: [anchor.nativeCol, anchor.nativeRow, anchor.nativeColOff, anchor.nativeRowOff],
+    displayed: [anchor.col, anchor.row],
+  };
+}
+
+const before = { native: [1, 2, 80000, 45000], displayed: [1.125, 2.25] };
+const afterAssign = { native: [1, 2, 80000, 45000], displayed: [1.4, 2.140625] };
+const afterEdit = { native: [1, 2, 100000, 160000], displayed: [1.5, 2.5] };
+const afterClear = { native: [1, 2, 100000, 160000], displayed: [1.15625, 2.888888888888889] };
+
+let xlsxTransfers = 0;
+for (const [writerName, Writer] of libraries) {
+  const book = new Writer.Workbook();
+  const { original, assigned, image } = addPicture(book);
+  assert.deepEqual(state(image), before, `${writerName} before assignment`);
+  image.range.tl.worksheet = assigned;
+  assert.deepEqual(state(image), afterAssign, `${writerName} after assignment`);
+  assert.equal(original.getImages()[0], image, `${writerName} placement stays on original`);
+  image.range.tl.col = 1.5;
+  image.range.tl.row = 2.5;
+  assert.deepEqual(state(image), afterEdit, `${writerName} edited with assigned scale`);
+  image.range.tl.worksheet = undefined;
+  assert.deepEqual(state(image), afterClear, `${writerName} after clearing worksheet`);
+  assert.equal(
+    original.getImages()[0],
+    image,
+    `${writerName} placement stays on original after clear`,
+  );
+
+  for (const scale of [undefined, assigned]) {
+    image.range.tl.worksheet = scale;
+    assert.deepEqual(state(image), scale ? afterEdit : afterClear);
+    const bytes = await book.xlsx.writeBuffer();
+    for (const [readerName, Reader] of libraries) {
+      const loaded = await new Reader.Workbook().xlsx.load(bytes);
+      const loadedOriginal = loaded.getWorksheet('Original');
+      const loadedAssigned = loaded.getWorksheet('Assigned');
+      const loadedImage = loadedOriginal.getImages()[0];
+      assert.ok(loadedImage, `${writerName} -> ${readerName} image on original sheet`);
+      assert.equal(
+        loadedAssigned.getImages().length,
+        0,
+        `${writerName} -> ${readerName} no image moved`,
+      );
+      assert.deepEqual(
+        state(loadedImage),
+        afterClear,
+        `${writerName} -> ${readerName} roundtrip anchor`,
+      );
+      assert.equal(loadedImage.range.tl.worksheet, loadedOriginal);
+      xlsxTransfers++;
+    }
+  }
+}
+console.log(
+  `Verified ${libraries.length ** 2} XLSX writer and reader pairs (${xlsxTransfers} transfers)`,
+);
