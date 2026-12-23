@@ -53,7 +53,14 @@ worksheet.autoFilter = {
 };
 worksheet.autoFilter = { from: 'D3', to: { row: 7, column: 5 } };
 
-void workbook;
+const second = workbook.addWorksheet('Second');
+second.views = worksheet.views;
+second.autoFilter = worksheet.autoFilter;
+second.headerFooter = worksheet.headerFooter = { oddHeader: '&CShared' };
+second.pageSetup = worksheet.pageSetup = { orientation: 'landscape' };
+const copied = new Excel.Workbook();
+copied.model = structuredClone(workbook.model);
+copied.getWorksheet('Second')!.headerFooter.oddHeader = '&CChanged';
 
 const split = worksheet.views[0];
 if (split.state === 'split') {

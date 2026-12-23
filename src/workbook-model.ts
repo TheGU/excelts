@@ -6,17 +6,12 @@ import {
   type DefinedNameValues,
 } from './core/defined-names.js';
 import { Worksheet } from './core/worksheet.js';
-import {
-  ModelContext,
-  captureRuleStyle,
-  restoreRuleStyle,
-  type CaptureContext,
-  type RestoreContext,
-} from './core/cell-model.js';
+import { ModelContext, type CaptureContext, type RestoreContext } from './core/cell-model.js';
 import {
   applyWorksheetModel,
   checkTableNames,
-  conditionalModels,
+  captureSheetSettings,
+  restoreSheetSettings,
   worksheetModel,
   type WorksheetModel,
 } from './core/worksheet-model.js';
@@ -83,15 +78,9 @@ export function workbookModel(
   const tableNames = new Set<string>();
   const context: CaptureContext = new ModelContext();
   const sheets = book.worksheets;
-  // Clone the lists together so a rule, style or threshold used on several
-  // tabs has one editable counterpart in this workbook model.
-  const formatting = conditionalModels(
-    sheets.map((sheet) => sheet.conditionalFormattings),
-    context,
-    captureRuleStyle,
-  );
+  const settings = captureSheetSettings(sheets, context);
   const worksheets = sheets.map((sheet, i) =>
-    worksheetModel(sheet, tableNames, context, formatting[i]),
+    worksheetModel(sheet, tableNames, context, settings[i]),
   );
   return {
     ...metadata(book),
@@ -144,13 +133,9 @@ export function restoreWorkbook(book: Workbook, input: WorkbookModel) {
   }
   // Resolve local names against the complete staged workbook, including later tabs.
   const context: RestoreContext = new ModelContext();
-  const formatting = conditionalModels(
-    worksheets.map((sheet) => sheet.conditionalFormattings ?? []),
-    context,
-    restoreRuleStyle,
-  );
+  const settings = restoreSheetSettings(worksheets, context);
   for (const [i, item] of worksheets.entries())
-    applyWorksheetModel(sheets.get(item.id)!, item, checkImage, sheets, context, formatting[i]);
+    applyWorksheetModel(sheets.get(item.id)!, item, checkImage, sheets, context, settings[i]);
   checkTableNames(sheets.values());
   const definedNames = new DefinedNames(sheets);
   definedNames.model = model.definedNames ?? [];

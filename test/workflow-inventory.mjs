@@ -88,22 +88,22 @@ track(
 );
 track(
   'Page Setup',
-  'page-setup compare-paper-sizes.mjs compare-page-examples.mjs compare-page-edits.mjs compare-commit-settings.mjs',
+  'page-setup compare-paper-sizes.mjs compare-page-examples.mjs compare-page-edits.mjs compare-model-settings.mjs compare-commit-settings.mjs',
   'ExcelJS reads just the first area in a union. Check actual printers.',
 );
 track(
   'Headers and Footers',
-  'compare-page-examples.mjs compare-header-edits.mjs consumers/printing.mts',
+  'compare-page-examples.mjs compare-header-edits.mjs compare-model-settings.mjs consumers/printing.mts',
   'Rendering and vendor-specific tokens.',
 );
 track(
   'Worksheet Views|Frozen Views|Split Views',
-  'views compare-view-examples.mjs compare-zero-panes.mjs compare-view-edits.mjs compare-selected-tabs.mjs consumers/views.mts',
+  'views compare-view-examples.mjs compare-zero-panes.mjs compare-view-edits.mjs compare-model-settings.mjs compare-selected-tabs.mjs consumers/views.mts',
   'Validate panes in desktop Excel.',
 );
 track(
   'Auto filters',
-  'views compare-filter-sort.mjs compare-custom-filters.mjs compare-filter-dates.mjs compare-filter-lists.mjs compare-view-examples.mjs compare-sheet-options.mjs compare-commit-settings.mjs consumers/views.mts',
+  'views compare-filter-sort.mjs compare-model-settings.mjs compare-custom-filters.mjs compare-filter-dates.mjs compare-filter-lists.mjs compare-view-examples.mjs compare-sheet-options.mjs compare-commit-settings.mjs consumers/views.mts',
   'Independent, color and icon sorts and other filter types.',
 );
 track(

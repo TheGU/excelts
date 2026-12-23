@@ -808,7 +808,19 @@ linksOne.addConditionalFormatting({ref:'A1',rules:[linkedExpression]});
 linksTwo.getCell('N2').value=1;
 linksTwo.getCell('N2').style=linkedExpression.style;
 linksTwo.addConditionalFormatting({ref:'B2',rules:[linkedExpression]});
+linksOne.views=linksTwo.views=[{state:'frozen',xSplit:1}];
+linksOne.autoFilter=linksTwo.autoFilter={from:'A1',to:{row:3,column:2}};
+linksOne.pageSetup=linksTwo.pageSetup={orientation:'landscape'};
+linksOne.headerFooter=linksTwo.headerFooter={oddHeader:'&CShared'};
 linkTarget.model=structuredClone(linkSource.model);
+const [settingsOne,settingsTwo]=linkTarget.worksheets;
+for(const key of ['views','autoFilter','pageSetup','headerFooter']){
+  assert.equal(settingsOne[key],settingsTwo[key]);
+  assert.notEqual(settingsOne[key],linksOne[key]);
+}
+settingsTwo.autoFilter.to.row=6;
+assert.equal(settingsOne.autoFilter.to.row,6);
+assert.equal(linksOne.autoFilter.to.row,3);
 const copiedDate=linkTarget.getWorksheet('LinksTwo').getCell('O1').result;
 copiedDate.setUTCFullYear(2025);
 assert.equal(copiedDate,linkTarget.getWorksheet('LinksOne').getCell('O1').value);

@@ -100,7 +100,12 @@ function copyField<K extends keyof PageSetup>(
 }
 
 // Print names belong to the workbook. Capturing worksheet XML must not read them.
-function copySettings(input: Partial<PageSetup>, includeNames: boolean, initialFit?: boolean) {
+function copySettings(
+  input: Partial<PageSetup>,
+  includeNames: boolean,
+  initialFit?: boolean,
+  copies?: WeakMap<Margins, Margins>,
+) {
   const copy: Partial<PageSetup> = {};
   for (const key of settings) {
     if (key === 'fitToPage' && initialFit !== undefined) copy.fitToPage = initialFit;
@@ -110,10 +115,14 @@ function copySettings(input: Partial<PageSetup>, includeNames: boolean, initialF
   const source = input.margins;
   if (source !== undefined) {
     if (!source || typeof source !== 'object') throw new TypeError('Invalid page margins');
-    const values = { ...margins };
-    for (const key of Object.keys(margins) as (keyof Margins)[]) {
-      const value = source[key];
-      if (value !== undefined) values[key] = value;
+    let values = copies?.get(source);
+    if (!values) {
+      values = { ...margins };
+      for (const key of Object.keys(margins) as (keyof Margins)[]) {
+        const value = source[key];
+        if (value !== undefined) values[key] = value;
+      }
+      copies?.set(source, values);
     }
     copy.margins = values;
   }
@@ -161,8 +170,11 @@ export function pageSetup(input: Partial<PageSetup> = {}, initialFit?: boolean):
   return checked(copySettings(input, false, initialFit).copy);
 }
 
-export function pageSetupModel(input: Partial<PageSetup>): Partial<PageSetup> {
-  const { copy } = copySettings(input, true);
+export function pageSetupModel(
+  input: Partial<PageSetup>,
+  copies?: WeakMap<Margins, Margins>,
+): Partial<PageSetup> {
+  const { copy } = copySettings(input, true, undefined, copies);
   checked(copy);
   return copy;
 }

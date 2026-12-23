@@ -7,9 +7,16 @@ import {
 } from './defined-names.js';
 import type { Worksheet, WorksheetState } from './worksheet.js';
 import { sheetProperties, type WorksheetProperties } from './properties.js';
-import { pageSetupModel, rowBreak, type PageSetup, type RowBreak } from './page-setup.js';
+import {
+  pageSetupModel,
+  rowBreak,
+  type Margins,
+  type PageSetup,
+  type RowBreak,
+} from './page-setup.js';
 import {
   filterCriteria,
+  filterRange,
   restoreFilterCriteria,
   type AutoFilter,
   type AutoFilterCriteria,
@@ -114,9 +121,23 @@ function mapOnce<T extends object>(project: (value: T) => T) {
   };
 }
 
+// Select the supported print fields once per object. Different page setups
+// can share just their margins, including when passed as creation options.
+function sheetSettings(sheets: readonly (Worksheet | WorksheetModel)[]) {
+  const margins = new WeakMap<Margins, Margins>();
+  const setup = mapOnce<Partial<PageSetup>>((value) => pageSetupModel(value, margins));
+  const header = mapOnce<HeaderFooter>(captureHeaderFooter);
+  return sheets.map((sheet) => ({
+    pageSetup: setup(sheet.pageSetup ?? {}),
+    headerFooter: header(sheet.headerFooter ?? {}),
+    views: sheet.views ?? [],
+    autoFilter: sheet.autoFilter ?? null,
+  }));
+}
+
 // Clone the non-style data together so thresholds and formula arrays stay
 // shared. Styles go through the same identity maps as cells and columns.
-export function conditionalModels<T extends CaptureContext | RestoreContext>(
+function conditionalModels<T extends CaptureContext | RestoreContext>(
   lists: RuleList[],
   context: T,
   mapStyle: (style: ModelStyle, context: T) => EditableStyle,
@@ -162,15 +183,37 @@ export function conditionalModels<T extends CaptureContext | RestoreContext>(
   return detached.groups;
 }
 
+// Prepare each group across the whole workbook before walking individual
+// sheets. Views and filters share plain records. Rule styles can also be
+// shared with cells and columns, so they use the transfer's style context.
+export function captureSheetSettings(sheets: readonly Worksheet[], context: CaptureContext) {
+  const rules = conditionalModels(
+    sheets.map((sheet) => sheet.conditionalFormattings),
+    context,
+    captureRuleStyle,
+  );
+  const records = structuredClone(sheetSettings(sheets));
+  return records.map((settings, i) => ({ ...settings, conditionalFormattings: rules[i]! }));
+}
+
+export function restoreSheetSettings(sheets: readonly WorksheetModel[], context: RestoreContext) {
+  const rules = conditionalModels(
+    sheets.map((sheet) => sheet.conditionalFormattings ?? []),
+    context,
+    restoreRuleStyle,
+  );
+  // The input clone already detached views and filter endpoints.
+  return sheetSettings(sheets).map((settings, i) => ({
+    ...settings,
+    conditionalFormattings: rules[i]!,
+  }));
+}
+
 export function worksheetModel(
   sheet: Worksheet,
   usedNames = new Set<string>(),
   context: CaptureContext = new ModelContext(),
-  conditionalFormattings = conditionalModels(
-    [sheet.conditionalFormattings],
-    context,
-    captureRuleStyle,
-  )[0]!,
+  settings = captureSheetSettings([sheet], context)[0]!,
 ): WorksheetModel {
   const media: SheetMedia[] = Array.from(sheet.mediaEntries(), (entry) => {
     sheet.workbook.checkImage(entry.imageId);
@@ -185,11 +228,7 @@ export function worksheetModel(
     name: sheet.name,
     state: sheet.state,
     properties: sheetProperties(sheet.properties),
-    pageSetup: pageSetupModel(sheet.pageSetup),
-    headerFooter: captureHeaderFooter(sheet.headerFooter),
     rowBreaks: sheet.rowBreaks,
-    views: sheet.views,
-    autoFilter: sheet.autoFilter ?? null,
     ...(criteria && { autoFilterCriteria: criteria }),
     ...(localNames && { localDefinedNames: localNames }),
     ...localNameValues(sheet),
@@ -200,11 +239,12 @@ export function worksheetModel(
     sheetProtection: sheet.sheetProtection,
   });
   // Keep implicit pane origins implicit across an in-memory model transfer.
-  normalizeViews(snapshot.views);
-  for (const group of conditionalFormattings) conditionalGroup(group);
+  normalizeViews(settings.views);
+  if (settings.autoFilter !== null) filterRange(settings.autoFilter);
+  for (const group of settings.conditionalFormattings) conditionalGroup(group);
   return {
     ...snapshot,
-    conditionalFormattings,
+    ...settings,
     // Rules are already detached and can be shared with other worksheets.
     dataValidations: sheet.dataValidations.snapshot(context.validations),
     mergeCells: snapshot.merges,
@@ -294,18 +334,14 @@ export function applyWorksheetModel(
   checkImage: (id: number) => void,
   targets: ReadonlyMap<number, Worksheet>,
   context: RestoreContext = new ModelContext(),
-  conditionalFormattings = conditionalModels(
-    [model.conditionalFormattings ?? []],
-    context,
-    restoreRuleStyle,
-  )[0]!,
+  settings = restoreSheetSettings([model], context)[0]!,
 ): void {
   restoreLocalNames(sheet, model.localDefinedNames, model, targets);
   sheet.state = model.state ?? 'visible';
-  sheet.pageSetup = pageSetupModel(model.pageSetup ?? {});
-  sheet.headerFooter = captureHeaderFooter(model.headerFooter ?? {});
-  sheet.replaceViews(model.views ?? []);
-  sheet.autoFilter = model.autoFilter ?? undefined;
+  sheet.pageSetup = settings.pageSetup;
+  sheet.headerFooter = settings.headerFooter;
+  sheet.replaceViews(settings.views);
+  sheet.autoFilter = settings.autoFilter ?? undefined;
   if (model.autoFilterCriteria !== undefined)
     restoreFilterCriteria(sheet, model.autoFilterCriteria);
   for (const b of model.rowBreaks ?? []) sheet.rowBreaks.push(rowBreak(b.id, b.min, b.max, b.man));
@@ -331,7 +367,7 @@ export function applyWorksheetModel(
   restoreRows(sheet, model, context);
   for (const [ref, rule] of Object.entries(model.dataValidations ?? {}))
     sheet.dataValidations.importRange(ref, rule, context.validations);
-  sheet.conditionalFormattings = conditionalFormattings;
+  sheet.conditionalFormattings = settings.conditionalFormattings;
   for (const table of model.tables ?? []) {
     parseAddress(table.ref);
     sheet.importTable(table);

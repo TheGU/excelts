@@ -342,6 +342,8 @@ A document worksheet keeps the supplied array so changes to display settings and
 
 [Worksheet property preparation](../src/core/properties.ts) reads supported fields once and separates the live settings from an immutable, validated copy. A streaming sheet saves that copy for its opening XML. This avoids reading getter-backed colors and outlines a second time. Document saves and model snapshots capture current values, and the reader gives the sheet its own editable tab color.
 
+2026-12-23. Prepare the worksheets’ settings together during a workbook model transfer. The page setup and header helpers select supported fields once per input object, with a separate lookup for margins shared between different setups. Clone the group once so distinct view arrays and filters can share individual views and endpoints. Check filter coordinates and normalize views on the detached records, keeping the original implicit pane origins in the model. On restore the workbook input has already been cloned. Validate the supported print fields using a fresh lookup before publishing any worksheet.
+
 The [streaming worksheet](../src/stream/worksheet-stream.ts) keeps the validated opening snapshot separately. The spool assembles its header later, but ExcelJS fixes view settings when the worksheet is created. The streaming getter exposes the original array and shadows the document setter. This keeps later edits out of the file even before the first row commit.
 
 ## Named style declarations · 2026-12-22

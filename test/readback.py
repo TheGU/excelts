@@ -826,7 +826,17 @@ with TemporaryDirectory() as directory:
             cfTwo.addConditionalFormatting({ref:'C1',rules:[linkedExpression]});
             cfTwo.addConditionalFormatting({ref:'D1',rules:[{...linkedExpression}]});
             cfTwo.addConditionalFormatting({ref:'E1',rules:[structuredClone(linkedExpression)]});
+            const firstSettings=modelBook.addWorksheet('SetupOne'),secondSettings=modelBook.addWorksheet('SetupTwo');
+            firstSettings.views=secondSettings.views=[{state:'frozen',xSplit:1}];
+            firstSettings.autoFilter=secondSettings.autoFilter={from:'A1',to:{row:3,column:2}};
+            firstSettings.pageSetup=secondSettings.pageSetup={orientation:'landscape',margins:{left:.2,right:.2,top:.3,bottom:.3,header:.1,footer:.1}};
+            firstSettings.headerFooter=secondSettings.headerFooter={oddHeader:'&CShared'};
             modelBook.model=structuredClone(modelBook.model);
+            const leftSettings=modelBook.getWorksheet('SetupOne'),rightSettings=modelBook.getWorksheet('SetupTwo');
+            leftSettings.views[0].xSplit=3;
+            rightSettings.autoFilter.to.row=6;
+            leftSettings.pageSetup.margins.left=.8;
+            rightSettings.headerFooter.oddHeader='&CChanged';
             modelBook.getWorksheet('DateLinks').getCell('B1').result.setUTCFullYear(2025);
             const copiedExpression=modelBook.getWorksheet('RuleOne').conditionalFormattings[0].rules[0];
             copiedExpression.formulae[0]='A1>10';
@@ -1579,6 +1589,12 @@ with TemporaryDirectory() as directory:
         rule, = [item for item in linked_rules if address in item.sqref]
         assert (rule.type, rule.formula1) == ("whole", "1")
         assert (rule.allowBlank, rule.formula2) == expected
+    for tab in ["SetupOne", "SetupTwo"]:
+        settings = model_book[tab]
+        assert settings.freeze_panes == "D1"
+        assert settings.auto_filter.ref == "A1:B6"
+        assert settings.page_setup.orientation == "landscape" and settings.page_margins.left == .8
+        assert settings.oddHeader.center.text == "Changed"
     date_links = model_book["DateLinks"]
     assert [cell.value for cell in date_links[1][:3]] == [datetime(2025, 1, 2), "=A1", datetime(2020, 1, 2)]
     bound, = date_links.data_validations.dataValidation

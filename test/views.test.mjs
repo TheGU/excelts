@@ -184,6 +184,116 @@ test('object filter endpoints remain editable and are revalidated before export'
   assert.equal(sheet.autoFilter, undefined);
 });
 
+function settingsBook() {
+  const book = new Workbook();
+  const settings = {
+    views: [{ state: 'frozen', xSplit: 1 }],
+    autoFilter: { from: { row: 1, column: 1 }, to: { row: 3, column: 2 } },
+    pageSetup: {
+      orientation: 'landscape',
+      margins: { left: 0.2, right: 0.2, top: 0.3, bottom: 0.3, header: 0.1, footer: 0.1 },
+    },
+    headerFooter: { oddHeader: '&CShared' },
+  };
+  for (const name of ['One', 'Two']) Object.assign(book.addWorksheet(name), settings);
+  Object.assign(book.addWorksheet('Nested'), {
+    views: settings.views.slice(),
+    autoFilter: { ...settings.autoFilter },
+    pageSetup: { ...settings.pageSetup },
+    headerFooter: { ...settings.headerFooter },
+  });
+  Object.assign(book.addWorksheet('Independent'), structuredClone(settings));
+  return book;
+}
+
+test('shared display and print settings keep links only within the workbook copy', async () => {
+  const book = settingsBook();
+  const model = book.model;
+  const copy = new Workbook();
+  copy.model = model;
+  for (const sheets of [model.worksheets, copy.worksheets]) {
+    const [one, two, nested, independent] = sheets;
+    for (const key of ['views', 'autoFilter', 'pageSetup', 'headerFooter']) {
+      assert.equal(one[key], two[key], key);
+      assert.notEqual(one[key], nested[key], key);
+      assert.notEqual(one[key], book.getWorksheet('One')[key], key);
+      assert.deepEqual(one[key], independent[key], key);
+      assert.notEqual(one[key], independent[key], key);
+    }
+    assert.equal(one.views[0], nested.views[0]);
+    assert.equal(one.autoFilter.from, nested.autoFilter.from);
+    assert.equal(one.autoFilter.to, nested.autoFilter.to);
+    assert.equal(one.pageSetup.margins, nested.pageSetup.margins);
+    assert.equal(one.views[0].topLeftCell, undefined);
+    assert.equal(Object.hasOwn(one.pageSetup, 'fitToPage'), false);
+  }
+  const [one, two, nested, independent] = copy.worksheets;
+  nested.views[0].xSplit = 3;
+  two.pageSetup.margins.left = 0.8;
+  one.autoFilter.to.row = 6;
+  two.headerFooter.oddHeader = '&CEdited';
+  assert.equal(model.worksheets[0].views[0].xSplit, 1);
+  for (const original of [book.getWorksheet('One'), model.worksheets[0], independent]) {
+    assert.equal(original.autoFilter.to.row, 3);
+    assert.equal(original.pageSetup.margins.left, 0.2);
+    assert.equal(original.headerFooter.oddHeader, '&CShared');
+  }
+  const loaded = await new Workbook().xlsx.load(await copy.xlsx.writeBuffer());
+  for (const sheet of loaded.worksheets.slice(0, 3)) {
+    assert.equal(sheet.views[0].topLeftCell, 'D1');
+    assert.equal(sheet.autoFilter, 'A1:B6');
+    assert.equal(sheet.pageSetup.margins.left, 0.8);
+    assert.equal(sheet.headerFooter.oddHeader, sheet.name === 'Nested' ? '&CShared' : '&CEdited');
+  }
+  assert.equal(loaded.getWorksheet('Independent').views[0].topLeftCell, 'B1');
+});
+
+test('one workbook capture reads each shared view, filter, header and margin field once', () => {
+  const book = settingsBook();
+  const sheet = book.getWorksheet('One');
+  const reads = [];
+  for (const [target, key] of [
+    [sheet.views[0], 'xSplit'],
+    [sheet.autoFilter.to, 'row'],
+    [sheet.pageSetup, 'orientation'],
+    [sheet.pageSetup.margins, 'top'],
+    [sheet.headerFooter, 'oddHeader'],
+  ]) {
+    const value = target[key];
+    Object.defineProperty(target, key, {
+      enumerable: true,
+      get() {
+        reads.push(key);
+        return value;
+      },
+    });
+  }
+  for (let pass = 0; pass < 2; pass++) {
+    reads.length = 0;
+    assert.equal(book.model.worksheets[1].views[0].xSplit, 1);
+    assert.deepEqual(reads.sort(), ['oddHeader', 'orientation', 'row', 'top', 'xSplit']);
+  }
+});
+
+test('invalid shared settings fail capture and restore without replacing existing worksheets', () => {
+  const target = new Workbook();
+  const held = target.addWorksheet('Held');
+  for (const invalidate of [
+    (sheet) => (sheet.views[0].xSplit = -1),
+    (sheet) => (sheet.autoFilter.to.row = 0),
+    (sheet) => (sheet.pageSetup.margins.left = -1),
+    (sheet) => (sheet.headerFooter.oddHeader = 42),
+  ]) {
+    const source = settingsBook();
+    const model = source.model;
+    invalidate(model.worksheets[1]);
+    assert.throws(() => (target.model = model));
+    assert.equal(target.getWorksheet('Held'), held);
+    invalidate(source.getWorksheet('Two'));
+    assert.throws(() => source.model);
+  }
+});
+
 test('document views keep assigned handles and recompute implicit frozen origins on capture', async () => {
   const book = new Workbook();
   const views = [{ state: 'frozen', ySplit: 1 }];

@@ -43,6 +43,22 @@
       throw new Error('Conditional rule and cell style link');
     if (!secondExpression.style.font.italic || linkedExpression.style.font.italic)
       throw new Error('Shared conditional rules');
+    const viewBook = new ExcelTS.Workbook();
+    const viewOne = viewBook.addWorksheet('One'),
+      viewTwo = viewBook.addWorksheet('Two');
+    viewOne.views = viewTwo.views = [{ state: 'frozen', xSplit: 1 }];
+    viewOne.headerFooter = viewTwo.headerFooter = { oddHeader: '&CShared' };
+    viewBook.model = structuredClone(viewBook.model);
+    const [copyOne, copyTwo] = viewBook.worksheets;
+    copyOne.views[0].xSplit = 2;
+    copyTwo.headerFooter.oddHeader = '&CChanged';
+    if (
+      copyTwo.views[0].xSplit !== 2 ||
+      copyOne.headerFooter.oddHeader !== '&CChanged' ||
+      viewOne.views[0].xSplit !== 1 ||
+      viewTwo.headerFooter.oddHeader !== '&CShared'
+    )
+      throw new Error('Linked worksheet settings');
     const modelLinks = new ExcelTS.Workbook().addWorksheet('Links');
     const detailColor = { argb: 'FF112233' },
       detailEdge = { color: detailColor, style: 'thin' };
