@@ -50,10 +50,23 @@ const ordinaryLink: ExcelTS.CellHyperlinkValue = { text: 'Help', hyperlink: '#A1
 const labelText: string = ordinaryLink.text;
 const numericLink: ExcelTS.CellHyperlinkValue<number> = { text: 0, hyperlink: '#A1' };
 const flagLink: ExcelTS.CellHyperlinkValue<boolean> = { text: false, hyperlink: '#A1' };
-sheet.addRow([numericLink, flagLink]);
+const dateLink: ExcelTS.CellHyperlinkValue<Date> = { text: new Date(), hyperlink: '#A1' };
+const richLink: ExcelTS.CellHyperlinkValue<ExcelTS.CellRichTextValue> = {
+  text: { richText: [{ text: 'Report' }] },
+  hyperlink: '#A1',
+};
+const errorLink: ExcelTS.CellHyperlinkValue<ExcelTS.CellErrorValue> = {
+  text: { error: '#DIV/0!' },
+  hyperlink: '#A1',
+};
+sheet.addRow([numericLink, flagLink, dateLink, richLink, errorLink]);
+// @ts-expect-error Nested links cannot be used as labels.
+sheet.getCell('C6').value = { text: flagLink, hyperlink: '#A1' };
 const linkedValue = sheet.getCell('C5').value;
 if (linkedValue && typeof linkedValue === 'object' && 'hyperlink' in linkedValue) {
-  const label: string | number | boolean = linkedValue.text;
+  const label = linkedValue.text;
+  if (typeof label === 'object' && 'richText' in label) label.richText.push({ text: 'updated' });
+  if (label instanceof Date) label.setUTCFullYear(2024);
   sheet.getCell('C6').value = { text: label, hyperlink: linkedValue.hyperlink };
 }
 const linkDisplay: string = sheet.getCell('C6').text;

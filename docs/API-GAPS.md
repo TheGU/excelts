@@ -400,7 +400,7 @@ The [runtime comparison](../test/compare-record-reads.mjs) covers the 18 fields 
 - `Cell.row` expects `string` in ExcelJS. ExcelTS exposes `number`.
 - `Row.dimensions` expects `number` in ExcelJS. ExcelTS exposes `{ min: number; max: number; } | null`.
 - `DataValidation.type` expects `"list" | "whole" | "decimal" | "date" | "textLength" | "custom"` in ExcelJS. ExcelTS exposes `"list" | "whole" | "decimal" | "date" | "textLength" | "custom" | "time" | "any"`.
-- `CellModel.text` expects `undefined | string` in ExcelJS. ExcelTS exposes `HyperlinkLabel | undefined`.
+- `CellModel.text` expects `undefined | string` in ExcelJS. ExcelTS exposes `Editable<HyperlinkLabel> | undefined`.
 - `HeaderFooter.oddHeader` expects `string` in ExcelJS. ExcelTS exposes `string | null | undefined`. Allowing null resolves this assignment.
 - `HeaderFooter.oddFooter` expects `string` in ExcelJS. ExcelTS exposes `string | null | undefined`. Allowing null resolves this assignment.
 - `HeaderFooter.evenHeader` expects `string` in ExcelJS. ExcelTS exposes `string | null | undefined`. Allowing null resolves this assignment.

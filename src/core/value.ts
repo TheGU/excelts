@@ -22,7 +22,10 @@ export interface CellRichTextValue {
 }
 export type EditableRichText = Editable<RichText>;
 export type EditableRichTextValue = Editable<CellRichTextValue>;
-export type LiveCellValue = Exclude<StoredCellValue, CellRichTextValue> | EditableRichTextValue;
+export type LiveCellValue =
+  | Exclude<StoredCellValue, CellRichTextValue | CellHyperlinkValue<HyperlinkLabel>>
+  | EditableRichTextValue
+  | CellHyperlinkValue<Editable<HyperlinkLabel>>;
 
 // ExcelJS preserves these Excel error records even though its public enum
 // and CSV inference only recognize the original seven codes.
@@ -184,11 +187,26 @@ export interface CellSharedFormulaValue {
   date1904?: boolean;
 }
 
-export type HyperlinkLabel = string | number | boolean;
+export type HyperlinkLabel = Scalar | ErrorRecord | CellRichTextValue;
 
-// An XLSX hyperlink belongs to a cell independently of its stored scalar type.
+// Identify a supported underlying cell kind before validating its contents.
+// Do not recursively accept another link, a formula or an unresolved index.
 export function isHyperlinkLabel(value: unknown): value is HyperlinkLabel {
-  return typeof value === 'string' || typeof value === 'boolean' || Number.isFinite(value);
+  if (!value || typeof value !== 'object')
+    return typeof value === 'string' || typeof value === 'boolean' || Number.isFinite(value);
+  if (Array.isArray(value)) return false;
+  if (
+    'hyperlink' in value ||
+    'formula' in value ||
+    'sharedFormula' in value ||
+    'sharedString' in value
+  )
+    return false;
+  if (isDate(value)) return !('richText' in value || 'error' in value);
+  return (
+    (Object.hasOwn(value, 'richText') && !('error' in value)) ||
+    (Object.hasOwn(value, 'error') && !('richText' in value))
+  );
 }
 
 export interface CellHyperlinkValue<T extends HyperlinkLabel = string> {
@@ -294,6 +312,24 @@ function checkFormula(formula: string): void {
     throw new RangeError('Provide a formula without a leading equals sign, up to 8192 characters');
 }
 
+function storeRich(input: CellRichTextValue, assigned: boolean, context?: ModelValues) {
+  if (context) return context.richText.restore(input);
+  if (snapshots.has(input)) return input;
+  const stored = richValue(input.richText);
+  if (assigned) liveStrings.set(stored, input as EditableRichTextValue);
+  return stored;
+}
+
+function storeLabel(
+  input: HyperlinkLabel,
+  assigned: boolean,
+  context?: ModelValues,
+): HyperlinkLabel {
+  if (isRich(input)) return storeRich(input, assigned, context);
+  if (isError(input)) return storeError(input, assigned, context);
+  return scalar(input, assigned, context);
+}
+
 function storeValue(value: CellValue, assigned: boolean, context?: ModelValues): StoredCellValue {
   if (value === null || value === undefined) return null;
   if (typeof value !== 'object' || isDate(value)) return scalar(value, assigned, context);
@@ -308,10 +344,7 @@ function storeValue(value: CellValue, assigned: boolean, context?: ModelValues):
       throw new RangeError('Invalid shared string index');
     return Object.freeze({ sharedString: value.sharedString });
   }
-  if ('richText' in value) {
-    if (context) return context.richText.restore(value);
-    return snapshots.has(value) ? value : richValue(value.richText);
-  }
+  if ('richText' in value) return storeRich(value, assigned, context);
   if ('error' in value) return storeError(value, assigned, context);
   if ('sharedFormula' in value || 'formula' in value) {
     const { result, date1904 } = value;
@@ -345,10 +378,9 @@ function storeValue(value: CellValue, assigned: boolean, context?: ModelValues):
     return Object.freeze({ formula, shareType, ref: Range.parseCorners(ref).range, ...metadata });
   }
   if ('hyperlink' in value && Object.hasOwn(value, 'hyperlink') && !('formula' in value)) {
-    const { text, hyperlink, tooltip } = value;
-    if (!isHyperlinkLabel(text))
-      throw new TypeError('Expected text, a finite number or a boolean for a hyperlink label');
-    if (typeof text === 'string') checkText(text);
+    const { text: label, hyperlink, tooltip } = value;
+    if (!isHyperlinkLabel(label)) throw new TypeError('Unsupported hyperlink label');
+    const text = storeLabel(label, assigned, context);
     checkHyperlink(hyperlink, tooltip);
     return Object.freeze(
       tooltip === undefined ? { text, hyperlink } : { text, hyperlink, tooltip },
@@ -374,6 +406,8 @@ export function readValue(value: StoredCellValue): StoredCellValue {
   if (isDate(value)) return new Date(value);
   if (value && typeof value === 'object' && 'result' in value && isDate(value.result))
     return { ...value, result: new Date(value.result) };
+  if (value && typeof value === 'object' && 'hyperlink' in value && isDate(value.text))
+    return { ...value, text: new Date(value.text) };
   return readLiveValue(value);
 }
 
@@ -387,19 +421,28 @@ function isRich(value: StoredCellValue): value is CellRichTextValue {
 }
 
 export function assignCellValue(input: CellValue): StoredCellValue {
-  const stored = storeValue(input, true);
-  if (isRich(stored) && stored !== input) liveStrings.set(stored, input as EditableRichTextValue);
-  return stored;
+  return storeValue(input, true);
 }
 
 export function liveCellValue(stored: StoredCellValue): LiveCellValue {
   if (isDate(stored)) return stored;
   if (stored && typeof stored === 'object') {
+    if ('hyperlink' in stored) {
+      const { text } = stored;
+      return {
+        ...stored,
+        text: isRich(text) ? liveRich(text) : isError(text) ? liveError(text) : text,
+      };
+    }
     if ('error' in stored) return liveError(stored);
     if ('result' in stored && isError(stored.result))
       return { ...stored, result: liveError(stored.result) };
   }
   if (!isRich(stored)) return readLiveValue(stored) as LiveCellValue;
+  return liveRich(stored);
+}
+
+function liveRich(stored: CellRichTextValue) {
   let live = liveStrings.get(stored);
   if (!live) {
     live = structuredClone(stored) as EditableRichTextValue;
@@ -428,6 +471,12 @@ export function captureModelValue(
 ): Editable<StoredCellValue> {
   if (!stored || typeof stored !== 'object') return stored;
   if (isDate(stored)) return checkedDate(stored, context);
+  if ('hyperlink' in stored) {
+    const { text } = stored;
+    if (isRich(text)) return { ...stored, text: context.richText.capture(text) };
+    if (isError(text)) return { ...stored, text: modelError(text, context) };
+    return { ...stored, text: isDate(text) ? checkedDate(text, context) : text };
+  }
   if ('result' in stored && isDate(stored.result))
     return { ...stored, result: checkedDate(stored.result, context) };
   if (isRich(stored)) return context.richText.capture(stored);
@@ -440,6 +489,15 @@ export function captureModelValue(
 export function captureCellValue(stored: StoredCellValue): StoredCellValue {
   if (!stored || typeof stored !== 'object') return stored;
   if (isDate(stored)) return checkedDate(stored);
+  if ('hyperlink' in stored && typeof stored.text === 'object') {
+    const { text } = stored;
+    const captured = isRich(text)
+      ? captureRich(text)
+      : isError(text)
+        ? captureError(text)
+        : checkedDate(text);
+    return Object.freeze({ ...stored, text: captured });
+  }
   if ('error' in stored) return captureError(stored);
   if ('result' in stored) {
     if (isError(stored.result))
@@ -448,6 +506,10 @@ export function captureCellValue(stored: StoredCellValue): StoredCellValue {
       return Object.freeze({ ...stored, result: checkedDate(stored.result) });
   }
   if (!isRich(stored)) return stored;
+  return captureRich(stored);
+}
+
+function captureRich(stored: CellRichTextValue) {
   const live = liveStrings.get(stored);
   return live ? richValue(live.richText) : stored;
 }
@@ -472,5 +534,5 @@ export function displayText(value: StoredCellValue): string {
   if ('error' in value) return value.error;
   if ('richText' in value) return value.richText.map((run) => run.text).join('');
   if ('sharedFormula' in value || 'formula' in value) return displayText(value.result ?? null);
-  return String(value.text);
+  return displayText(value.text);
 }

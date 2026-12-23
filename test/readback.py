@@ -12,6 +12,8 @@ from zipfile import ZipFile
 
 from openpyxl import Workbook, load_workbook
 from openpyxl.comments import Comment
+from openpyxl.cell.rich_text import CellRichText, TextBlock
+from openpyxl.cell.text import InlineFont
 from openpyxl.formatting.rule import DataBarRule
 from openpyxl.styles.numbers import BUILTIN_FORMATS
 from openpyxl.writer.theme import theme_xml
@@ -196,7 +198,10 @@ with TemporaryDirectory() as directory:
     source.active.sheet_view.zoomScale = 130
     source.active["A2"] = "Example"
     source.active["A2"].hyperlink = "https://example.org"
-    for address, value in (("P2", 0), ("Q2", False), ("R2", 12.5), ("S2", True)):
+    linked_values = (("P2", 0), ("Q2", False), ("R2", 12.5), ("S2", True),
+                     ("W2", datetime(2024, 4, 18, 12)), ("U2", "#REF!"),
+                     ("V2", CellRichText(TextBlock(InlineFont(b=True), "See & "), "read")))
+    for address, value in linked_values:
         source.active[address] = value
         source.active[address].hyperlink = Hyperlink(ref=address, target="https://example.org/" + address,
                                                    tooltip="Label " + address)
@@ -427,7 +432,7 @@ with TemporaryDirectory() as directory:
             selectedLinks.on('row', () => {throw new Error('Unexpected row in hyperlink scan');});
             await selectedLinks.read();
             const directLinks = selectedLinks.hyperlinks;
-            if (Object.keys(directLinks).length !== 10 || directLinks.A2.rId !== 'rId1' ||
+            if (Object.keys(directLinks).length !== 13 || directLinks.A2.rId !== 'rId1' ||
                 directLinks.C2.location !== "'Archive'!A1" || directLinks.D2.location !== 'Items' ||
                 directLinks.E2.location !== "'Archive'!Item.Price" || directLinks.F2.location !== "'Archive'!$C:$E" ||
                 directLinks.G2.location !== '1:3') throw new Error('Wrong standalone worksheet links');
@@ -1597,6 +1602,9 @@ with TemporaryDirectory() as directory:
               if (value.text!==text || value.tooltip!=='Label '+address || value.hyperlink!=='https://example.org/'+address)
                 throw new Error('Lost scalar label in '+address);
             }
+            const linkedLabel = address => incoming.getWorksheet().getCell(address).value.text;
+            if(linkedLabel('W2').getTime()!==Date.UTC(2024,3,18,12) || linkedLabel('U2').error!=='#REF!' ||
+               linkedLabel('V2').richText[0].font.bold!==true) throw new Error('Wrong object hyperlink labels');
             const externalCell = incoming.getWorksheet().getCell('A2');
             if (externalCell.constructor.Types.Hyperlink !== externalCell.type ||
                 !linkXml.toString().includes(incoming.xlsx.constructor.RelType.Hyperlink))
@@ -2920,9 +2928,12 @@ with TemporaryDirectory() as directory:
     assert roundtrip.active["E5"].value is None and roundtrip.active["E5"].comment.text == "Blank cell note"
     assert roundtrip.active["E6"].comment.text == "Bold normal"
     assert roundtrip.active["A2"].hyperlink.target == "https://example.org"
-    for address, label in (("P2", 0), ("Q2", False), ("R2", 12.5), ("S2", True)):
+    for address, label in linked_values:
         linked = roundtrip.active[address]
-        assert linked.value == label and type(linked.value) is type(label)
+        if address == "V2":
+            assert linked.value == "See & read"
+        else:
+            assert linked.value == label and type(linked.value) is type(label), (address, label, linked.value, linked.data_type)
         assert linked.hyperlink.target == "https://example.org/" + address
         assert linked.hyperlink.tooltip == "Label " + address
     assert roundtrip.active["C2"].hyperlink.location == "#'Archive'!A1"
@@ -2962,6 +2973,8 @@ with TemporaryDirectory() as directory:
     assert roundtrip.active["B3"].data_type == "e" and roundtrip.active["B3"].value == "#N/A"
     roundtrip.close()
     formatted = load_workbook(outgoing, rich_text=True, data_only=True)
+    assert formatted.active["V2"].value[0].font.b is True
+    assert formatted.active["U2"].data_type == "e"
     assert formatted.active["J3"].value == 4
     assert formatted.active["L3"].value == 8
     assert formatted.active["A3"].value[0].font.b

@@ -8,7 +8,7 @@ The [document input adapter](../src/xlsx/reader/input.ts) accepts Base64 text on
 
 Streaming worksheets can return [hyperlink references](STREAMING.md#reader) covering a rectangle without expanding the referenced cells. Buffered document imports currently require each hyperlink source to name one cell. Internal destinations can refer to ranges in either reader.
 
-Buffered imports retain string, numeric and boolean [hyperlink labels](COMPATIBILITY.md) and their tooltips. A link on a formula, error, rich text, date or blank cell is unsupported. To read the underlying cells and discard all worksheet links, use `ignoreNodes: ['hyperlinks']`.
+Buffered imports retain string, numeric, boolean, date, error and rich-text [hyperlink labels](COMPATIBILITY.md) and their tooltips. A link on a formula or blank cell is unsupported. To read the underlying cells and discard all worksheet links, use `ignoreNodes: ['hyperlinks']`.
 
 ## Preservation and errors
 

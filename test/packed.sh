@@ -1505,7 +1505,12 @@ for(const bytes of [hostView,hostArchive.buffer]){
 }
 const scalarBook=new mergeBook.constructor();
 scalarBook.addWorksheet('Links').addRow([0,false,12.5,true].map(text=>({text,hyperlink:'#Links!A1'})));
+const labelDate=new Date(Date.UTC(2024,3,18,12));
+scalarBook.getWorksheet().addRow([labelDate,{error:'#REF!'},{richText:[{text:'Info',font:{bold:true}}]}].map(text=>({text,hyperlink:'#Links!A1'})));
 const linkedCopy=await new mergeBook.constructor().xlsx.load(await scalarBook.xlsx.writeBuffer());
+assert.equal(linkedCopy.getWorksheet().getCell('A2').value.text.getTime(),labelDate.getTime());
+assert.equal(linkedCopy.getWorksheet().getCell('B2').value.text.error,'#REF!');
+assert.equal(linkedCopy.getWorksheet().getCell('C2').value.text.richText[0].font.bold,true);
 for (const [index, label] of [0,false,12.5,true].entries()){
   const linkedCell=linkedCopy.getWorksheet().getCell(1,index+1);
   assert.equal(linkedCell.value.text,label);
@@ -2241,7 +2246,12 @@ for(const bytes of [hostView,hostArchive.buffer]){
 }
 const scalarBook=new mergeBook.constructor();
 scalarBook.addWorksheet('Links').addRow([0,false,12.5,true].map(text=>({text,hyperlink:'#Links!A1'})));
+const labelDate=new Date(Date.UTC(2024,3,18,12));
+scalarBook.getWorksheet().addRow([labelDate,{error:'#REF!'},{richText:[{text:'Info',font:{bold:true}}]}].map(text=>({text,hyperlink:'#Links!A1'})));
 const linkedCopy=await new mergeBook.constructor().xlsx.load(await scalarBook.xlsx.writeBuffer());
+assert.equal(linkedCopy.getWorksheet().getCell('A2').value.text.getTime(),labelDate.getTime());
+assert.equal(linkedCopy.getWorksheet().getCell('B2').value.text.error,'#REF!');
+assert.equal(linkedCopy.getWorksheet().getCell('C2').value.text.richText[0].font.bold,true);
 for (const [index, label] of [0,false,12.5,true].entries()){
   const linkedCell=linkedCopy.getWorksheet().getCell(1,index+1);
   assert.equal(linkedCell.value.text,label);

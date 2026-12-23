@@ -191,7 +191,7 @@ export interface CellModel {
   style: Editable<ModelStyle>;
   type: ValueType;
   value?: Editable<StoredCellValue>;
-  text?: HyperlinkLabel;
+  text?: Editable<HyperlinkLabel>;
   hyperlink?: string;
   tooltip?: string;
   master?: string;
@@ -458,7 +458,7 @@ function decodeValue(
   if (type === ValueType.Hyperlink) {
     if (text === undefined || hyperlink === undefined)
       throw new TypeError('Incomplete hyperlink model');
-    return snapshotValue({ text, hyperlink, ...(tooltip !== undefined && { tooltip }) });
+    return snapshotValue({ text, hyperlink, ...(tooltip !== undefined && { tooltip }) }, context);
   }
   if (type === ValueType.Formula) {
     const extra = {

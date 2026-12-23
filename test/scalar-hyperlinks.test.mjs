@@ -50,7 +50,7 @@ test('linked numbers and booleans stay typed across models, XLSX string modes an
   }
 });
 
-test('hyperlink labels reject nonfinite numbers and objects before replacing a live value', () => {
+test('hyperlink labels reject nonfinite numbers and unsupported objects before replacing a live value', () => {
   const cell = new Workbook().addWorksheet().getCell('A1');
   const original = { ...link, text: false };
   cell.value = original;
@@ -61,7 +61,7 @@ test('hyperlink labels reject nonfinite numbers and objects before replacing a l
     Infinity,
     -Infinity,
     NaN,
-    new Date(),
+    new Date(NaN),
     null,
     undefined,
     {},
@@ -105,7 +105,7 @@ test('a numeric hyperlink imported from XML respects ignored sections and unsupp
   assert.equal(plain.getWorksheet().getCell('A1').value, 0);
   for (const raw of [
     '<c r="A1"><f>1+2</f><v>3</v></c>',
-    '<c r="A1" t="e"><v>#N/A</v></c>',
+    '<c r="A1" t="e"><v>#INVALID!</v></c>',
     '<c r="A1"><v>Infinity</v></c>',
   ]) {
     await assert.rejects(book.xlsx.load(edit(raw)), { name: 'XlsxReadError' });
