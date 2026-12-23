@@ -846,6 +846,7 @@ with TemporaryDirectory() as directory:
             recoveredSheet.addRows([['Item','Qty'],['Pen',5],['Box',3],['Total',{formula:'SUM(B2:B3)',result:8}]]);
             const loadedBook=structuredClone(modelBook.model);
             const recoveredModel=loadedBook.worksheets.find(s=>s.name==='Recovered');
+            recoveredModel.rowBreaks=[{id:2,max:16838,man:1},{id:3,min:1,max:7,man:0}];
             recoveredModel.tables=[{name:'RecoveredOrders',tableRef:'A1:B4',headerRow:true,totalsRow:true,
               columns:[{name:'Item',totalsRowLabel:'Total'},{name:'Qty',totalsRowFunction:'custom',
               style:{font:{bold:true},fill:null,border:null,alignment:null,protection:null,numFmt:{id:2,formatCode:'0.00'}}}]}];
@@ -1638,6 +1639,9 @@ with TemporaryDirectory() as directory:
     assert metadata.created == metadata.modified == metadata.lastPrinted == datetime(2025, 1, 2)
     recovered = model_book["Recovered"]
     assert recovered.tables["RecoveredOrders"].ref == "A1:B5"
+    assert [(b.id, b.min, b.max, b.man) for b in recovered.row_breaks.brk] == [
+        (2, 0, 16383, True), (3, 1, 7, False)
+    ]
     assert list(recovered.values) == [("Item", "Qty"), ("Pen", 5), ("Box", 3), ("Cup", 7), ("Total", "=SUM(B2:B3)")]
     assert recovered["B4"].font.bold and recovered["B4"].number_format == "0.00"
     rule, = recovered.conditional_formatting["B2:B3"]

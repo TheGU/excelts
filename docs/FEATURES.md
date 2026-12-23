@@ -18,11 +18,13 @@ The goal is behavioral and TypeScript compatibility with the [public README](htt
 
 For each area add reference examples and regression tests first. Record disabled or deliberately stricter behavior as a gap while it differs from upstream. Keep the release guard until the owner authorizes publication.
 
-## ExcelJS model import gaps
+## ExcelJS model imports
 
 The [loaded table comparison](../test/compare-model-loaded-tables.mjs) verifies direct imports of ExcelJS 4.4.0 models with table ranges, totals, styled columns and expression rules. The [regression tests](../test/conditional-formatting.test.mjs) cover null differential fields and number format records.
 
-One known failure remains from this set of probes. On a new ExcelJS worksheet call `getRow(4).addPageBreak()` before copying the model. ExcelJS supplies a default last column of 16838. ExcelTS already handles this value when reading XLSX but rejects it on model import.
+The [model migration comparison](../test/compare-model-imports.mjs) checks 14 examples before and after an ExcelJS save and reload, followed by ExcelTS model import and ExcelJS readback. It covers formatting, merges, notes, links, rich text, tables, pictures, conditional rules, validation, names, frozen panes, filters, formulas and print settings. The [row break comparison](../test/compare-model-page-breaks.mjs) also checks the XML and second saves because ExcelJS drops breaks when reading a file. Check additional print options and combinations of features as migrations uncover them.
+
+A fresh ExcelJS model with `sheet.getCell('B2').merge(sheet.getCell('C3'))` fails with `Invalid merge master`. ExcelJS omits the `directMerge` flag and supplies no worksheet rectangle. A forward link from C3 to A1 fails too. ExcelTS models with explicit link flags already round trip.
 
 ## Runtime field coverage
 

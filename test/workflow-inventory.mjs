@@ -61,7 +61,7 @@ track(
 );
 track(
   'Set Workbook Properties',
-  'metadata themes compare-theme-family.mjs compare-model-document.mjs consumers/workbook.mts ' +
+  'metadata themes compare-theme-family.mjs compare-model-imports.mjs compare-model-document.mjs consumers/workbook.mts ' +
     workbookExamples,
   'Custom metadata and timestamp precision.',
 );
@@ -89,7 +89,7 @@ track(
 );
 track(
   'Page Setup',
-  'page-setup compare-paper-sizes.mjs compare-page-examples.mjs compare-page-edits.mjs compare-model-document.mjs compare-model-settings.mjs compare-commit-settings.mjs',
+  'page-setup compare-paper-sizes.mjs compare-page-examples.mjs compare-page-edits.mjs compare-model-page-breaks.mjs compare-model-document.mjs compare-model-settings.mjs compare-commit-settings.mjs',
   'ExcelJS reads just the first area in a union. Check actual printers.',
 );
 track(
@@ -119,7 +119,7 @@ track(
 );
 track(
   'Rows|Add Rows',
-  'rows compare-row-examples.mjs nested-appends compare-nested-appends.mjs consumers/rows.mts readback.py',
+  'rows compare-row-examples.mjs compare-model-page-breaks.mjs nested-appends compare-nested-appends.mjs consumers/rows.mts readback.py',
   'ExcelJS drops page breaks on reload. Check application-specific styles.',
 );
 track(

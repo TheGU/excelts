@@ -13,6 +13,7 @@ import {
   type WorksheetProperties,
 } from './properties.js';
 import {
+  excelJsDefaultBreakMax,
   pageSetupModel,
   rowBreak,
   type Margins,
@@ -93,7 +94,8 @@ export interface WorksheetModel extends DefinedNameValues {
   sheetProtection: SheetProtection | null;
 }
 
-export type WorksheetModelInput = Omit<WorksheetModel, 'tables'> & {
+export type WorksheetModelInput = Omit<WorksheetModel, 'tables' | 'rowBreaks'> & {
+  rowBreaks: (Omit<RowBreak, 'min'> & { min?: number })[];
   tables: (TableProperties | GridTable)[];
 };
 
@@ -423,7 +425,8 @@ export function applyWorksheetModel(
   sheet.autoFilter = settings.autoFilter ?? undefined;
   if (model.autoFilterCriteria !== undefined)
     restoreFilterCriteria(sheet, model.autoFilterCriteria);
-  for (const b of model.rowBreaks ?? []) sheet.rowBreaks.push(rowBreak(b.id, b.min, b.max, b.man));
+  for (const { id, min, max, man } of model.rowBreaks ?? [])
+    sheet.rowBreaks.push(rowBreak(id, min, max === excelJsDefaultBreakMax ? undefined : max, man));
   if (model.sheetProtection) sheet.loadProtection(checkedProtection(model.sheetProtection));
   let last = 0;
   const columns: ColumnDefinition[] = [];

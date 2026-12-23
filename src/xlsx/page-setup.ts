@@ -1,4 +1,10 @@
-import { pageSetup, rowBreak, type PageSetup, type RowBreak } from '../core/page-setup.js';
+import {
+  excelJsDefaultBreakMax,
+  pageSetup,
+  rowBreak,
+  type PageSetup,
+  type RowBreak,
+} from '../core/page-setup.js';
 import { child, children, type XmlNode } from './reader/node.js';
 import { invalid } from './reader/budget.js';
 import { escapeAttribute } from './xml.js';
@@ -82,9 +88,10 @@ export function breaksXml(breaks: readonly RowBreak[]): string {
 }
 export function readBreaks(node: XmlNode): RowBreak[] {
   return children(node, 'brk').map(({ attrs }) => {
-    // ExcelJS 4.4.0 writes 16838 as the default last column. Clamp to XFD.
     const max =
-      attrs.max === '16838' ? 16383 : attrs.max === undefined ? undefined : Number(attrs.max);
+      attrs.max === undefined || attrs.max === String(excelJsDefaultBreakMax)
+        ? undefined
+        : Number(attrs.max);
     return rowBreak(Number(attrs.id), Number(attrs.min ?? 0), max, Number(flag(attrs.man ?? '0')));
   });
 }

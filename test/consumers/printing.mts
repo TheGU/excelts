@@ -71,4 +71,10 @@ worksheet.headerFooter.firstFooter = 'Hello World';
 worksheet.headerFooter.evenHeader = '&L&G&C&A&R&P of &N';
 worksheet.headerFooter.evenFooter = '&D &T &B &I &U &"Arial" &12 &KCCCCCC';
 
+worksheet.getRow(4).addPageBreak();
+worksheet.getRow(6).addPageBreak(2);
+worksheet.getRow(8).addPageBreak(2, 9);
+const breaks: Excel.RowBreak[] = worksheet.model.rowBreaks;
+worksheet.model = { ...worksheet.model, rowBreaks: breaks };
+
 void [worksheetWriter];

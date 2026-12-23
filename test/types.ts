@@ -726,6 +726,7 @@ const workbookSnapshot: import('excelts').WorkbookModel = book.model;
 const worksheetSnapshot: import('excelts').WorksheetModel = sheet.model;
 const loadedSheet = {
   ...worksheetSnapshot,
+  rowBreaks: [{ id: 4, max: 16838, man: 1 }],
   tables: [
     {
       name: 'Orders',
@@ -740,7 +741,10 @@ sheet.model = loadedSheet;
 book.model = { ...workbookSnapshot, worksheets: [loadedSheet], sheets: [loadedSheet] };
 const restoredTableRows: readonly (readonly import('excelts').CellValue[])[] =
   sheet.model.tables[0]!.rows;
-void restoredTableRows;
+const breakStart: number = sheet.model.rowBreaks[0]!.min;
+void [restoredTableRows, breakStart];
+// @ts-expect-error Imported page break bounds are numeric.
+sheet.model = { ...loadedSheet, rowBreaks: [{ id: 4, max: '16838', man: 1 }] };
 // @ts-expect-error A draft with an explicit top-left ref must supply its rows.
 sheet.model = { ...loadedSheet, tables: [{ ...loadedSheet.tables[0]!, ref: 'A1' }] };
 const namedAmount: import('excelts').DefinedNameConstant = {

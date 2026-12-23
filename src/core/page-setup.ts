@@ -182,6 +182,10 @@ export function pageSetupModel(
   return copy;
 }
 
+// ExcelJS 4.4.0 uses this out-of-grid maximum for a break ending at XFD.
+// Only importers translate it to the default. New edits use strict bounds.
+export const excelJsDefaultBreakMax = 16838;
+
 export function rowBreak(id: number, min = 0, max = MAX_COLUMNS - 1, man = 1): RowBreak {
   checkRow(id);
   integer(min, 0, MAX_COLUMNS - 1);

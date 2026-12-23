@@ -160,3 +160,71 @@ test('the documented A3 paper size has a named code and survives export', async 
   const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
   assert.equal(copy.getWorksheet().pageSetup.paperSize, 8);
 });
+
+test('ExcelJS default and bounded row breaks import through both models without changing the input', async () => {
+  const source = new Workbook();
+  const sheet = source.addWorksheet('Data');
+  const model = source.model;
+  const input = model.worksheets[0];
+  input.rowBreaks = [
+    { id: 4, max: 16838, man: 1 },
+    { id: 7, min: 2, max: 16838, man: 1 },
+    { id: 9, min: 1, max: 7, man: 0 },
+    { id: 11, max: 0, man: 1 },
+  ];
+  const original = structuredClone(input.rowBreaks);
+  const expected = [
+    { id: 4, min: 0, max: 16383, man: 1 },
+    { id: 7, min: 2, max: 16383, man: 1 },
+    { id: 9, min: 1, max: 7, man: 0 },
+    { id: 11, min: 0, max: 0, man: 1 },
+  ];
+  const target = new Workbook();
+  target.model = model;
+  sheet.model = input;
+  assert.deepEqual(input.rowBreaks, original);
+  input.rowBreaks[1].min = 8;
+  for (const book of [source, target]) {
+    assert.deepEqual(book.getWorksheet().rowBreaks, expected);
+    const loaded = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+    assert.deepEqual(loaded.getWorksheet().model.rowBreaks, expected);
+    assert.equal(loaded.getWorksheet().rowCount, 0);
+  }
+});
+
+test('the legacy row break exception is limited to imports and keeps model replacement atomic', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Data');
+  sheet.getRow(3).addPageBreak(1, 1);
+  const cell = sheet.getCell('B2');
+  cell.value = 'held';
+  const model = book.model;
+  const input = model.worksheets[0];
+  for (const invalid of [
+    { max: 16384 },
+    { max: 16837 },
+    { max: 16839 },
+    { max: '16838' },
+    { min: 16384 },
+    { min: 5, max: 4 },
+    { id: 0 },
+    { man: 2 },
+  ]) {
+    input.rowBreaks = [
+      { id: 4, max: 16838, man: 1 },
+      { id: 5, max: 16838, man: 1, ...invalid },
+    ];
+    assert.throws(() => {
+      book.model = model;
+    }, RangeError);
+    assert.throws(() => {
+      sheet.model = input;
+    }, RangeError);
+    assert.equal(book.getWorksheet(), sheet);
+    assert.equal(sheet.getCell('B2'), cell);
+    assert.deepEqual(sheet.rowBreaks, [{ id: 3, min: 0, max: 0, man: 1 }]);
+  }
+  assert.throws(() => sheet.getRow(4).addPageBreak(1, 16839), RangeError);
+  sheet.rowBreaks[0].max = 16838;
+  await assert.rejects(book.xlsx.writeBuffer(), RangeError);
+});

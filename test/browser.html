@@ -81,7 +81,10 @@
     delete importedItems.ref;
     delete importedItems.rows;
     importedItems.tableRef = 'A8:A9';
+    windowModel.worksheets[0].rowBreaks = [{ id: 4, max: 16838, man: 1 }];
     viewBook.model = windowModel;
+    const pageBreak = viewBook.getWorksheet().rowBreaks[0];
+    if (pageBreak.min !== 0 || pageBreak.max !== 16383) throw new Error('Imported row break');
     const [copyOne, copyTwo] = viewBook.worksheets;
     viewBook.views[0].activeTab = 1;
     viewBook.created.setUTCFullYear(2025);
