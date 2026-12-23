@@ -711,7 +711,8 @@ export class Table {
     }
     const write = (row: number, i: number, value: CellValue) => {
       const cell = target.getCell(row, range.left + i);
-      cell.value = value;
+      // Editing a cell date must not mutate the committed layout.
+      cell.value = readValue(value ?? null);
       const patch = patches[i];
       if (patch) cell.styleEditor.patch(patch);
     };

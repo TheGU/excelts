@@ -311,8 +311,8 @@ track(
 );
 track(
   'Date Value',
-  'compare-value-examples.mjs compare-clock-serials.mjs dates consumers/values.mts',
-  'Calendar boundaries and date formatting.',
+  'compare-value-examples.mjs compare-clock-serials.mjs compare-model-dates.mjs dates consumers/values.mts',
+  'Calendar boundaries, 1904 validation offsets and date formatting.',
 );
 track(
   'Hyperlink Value',

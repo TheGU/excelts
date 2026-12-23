@@ -67,14 +67,17 @@ test('bad formulas, caches and link schemes cannot replace an existing cell', ()
   }
 });
 
-test('expression getters reflect assignment, cached Dates cannot mutate the stored result', () => {
+test('expression getters retain the assigned Date inside a fresh formula record', () => {
   const cell = new Workbook().addWorksheet().getCell('A1');
   const original = new Date('2024-01-01T12:00:00Z');
   cell.value = { formula: 'DATE(2024,1,1)+0.5', result: original };
   original.setUTCFullYear(2026);
+  assert.equal(cell.value.result, original);
+  assert.equal(cell.result.getUTCFullYear(), 2026);
   cell.result.setUTCFullYear(2027);
   assert.equal(cell.formula, 'DATE(2024,1,1)+0.5');
-  assert.equal(cell.result.getUTCFullYear(), 2024);
+  assert.equal(cell.result.getUTCFullYear(), 2027);
+  assert.equal(original.getUTCFullYear(), 2027);
   cell.value = { text: 'Support', hyperlink: 'mailto:hello@example.org' };
   assert.equal(cell.formula, undefined);
   assert.equal(cell.result, undefined);

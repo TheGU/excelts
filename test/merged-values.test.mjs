@@ -49,7 +49,7 @@ test('sheet values keep sparse rows, expand merge followers and return null for 
   assert.equal(sheet.findRow(7), undefined);
 });
 
-test('direct merge links expand values and each date follower receives an independent copy', () => {
+test('direct merge followers expose the same editable date as their master', () => {
   const sheet = new Workbook().addWorksheet();
   const date = new Date('2025-01-02T03:04:05.000Z');
   const master = sheet.getCell('B2');
@@ -62,15 +62,15 @@ test('direct merge links expand values and each date follower receives an indepe
   assert.ok(values[2] instanceof Date);
   assert.ok(values[3] instanceof Date);
   assert.ok(values[4] instanceof Date);
-  assert.notEqual(values[2], values[3]);
-  assert.notEqual(values[3], values[4]);
+  assert.equal(values[2], values[3]);
+  assert.equal(values[3], values[4]);
   values[3].setUTCFullYear(2030);
-  assert.equal(values[2].getUTCFullYear(), 2025);
-  assert.equal(values[4].getUTCFullYear(), 2025);
-  assert.equal(master.value.getUTCFullYear(), 2025);
+  assert.equal(values[2].getUTCFullYear(), 2030);
+  assert.equal(values[4].getUTCFullYear(), 2030);
+  assert.equal(master.value.getUTCFullYear(), 2030);
 });
 
-test('rectangle snapshots detach cached formula dates across each projection', () => {
+test('merged row, column and sheet values copy formula records and share cached dates', () => {
   const sheet = new Workbook().addWorksheet();
   sheet.getCell('A1').value = {
     formula: 'DATE(2025,1,2)',
@@ -81,11 +81,14 @@ test('rectangle snapshots detach cached formula dates across each projection', (
   const row = sheet.getRow(2).values;
   const col = sheet.getColumn(3).values;
   for (const values of [row, col, all[3]]) {
-    values[2].result.setUTCFullYear(1999);
-    assert.equal(values[1].result.getUTCFullYear(), 2025);
-    assert.equal(values[3].result.getUTCFullYear(), 2025);
+    assert.notEqual(values[1], values[2]);
+    assert.equal(values[1].result, values[2].result);
+    assert.equal(values[3].result, sheet.getCell('A1').result);
   }
-  assert.equal(sheet.getCell('A1').result.getUTCFullYear(), 2025);
+  row[2].result.setUTCFullYear(1999);
+  assert.equal(sheet.getCell('A1').result.getUTCFullYear(), 1999);
+  assert.equal(col[3].result.getUTCFullYear(), 1999);
+  assert.equal(all[3][1].result.getUTCFullYear(), 1999);
   assert.equal(sheet.findCell('B2'), undefined);
   assert.equal(sheet.findRow(3), undefined);
 });

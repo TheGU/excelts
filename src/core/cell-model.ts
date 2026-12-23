@@ -59,6 +59,9 @@ export class ModelContext<T> implements ModelValues {
   get validations() {
     return (this.#validations ??= new ValidationCopies());
   }
+  get dates() {
+    return this.validations.dates;
+  }
   #errors?: WeakMap<CellErrorValue, CellErrorValue>;
   get errors() {
     return (this.#errors ??= new WeakMap());

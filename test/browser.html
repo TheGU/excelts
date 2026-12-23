@@ -89,10 +89,26 @@
     modelLinks.getCell('N1').value = { formula: 'NA()', result: modelError };
     modelLinks.getCell('O1').value = { formula: '1/0', result: modelError };
     modelLinks.getCell('P1').value = structuredClone(modelError);
+    const modelDate = new Date(Date.UTC(2020, 0, 2));
+    modelLinks.getCell('Q1').value = modelDate;
+    modelLinks.getCell('R1').value = { formula: 'Q1', result: modelDate };
+    modelLinks.getCell('S1').dataValidation = {
+      type: 'date',
+      operator: 'greaterThan',
+      formulae: [modelDate],
+    };
     const modelRule = { type: 'whole', operator: 'between', formulae: [1, 10], allowBlank: true };
     modelLinks.getCell('M1').dataValidation = modelLinks.getCell('N1').dataValidation = modelRule;
     modelLinks.getCell('O1').dataValidation = { ...modelRule };
     modelLinks.model = structuredClone(modelLinks.model);
+    const copiedDate = modelLinks.getCell('Q1').value;
+    copiedDate.setUTCFullYear(2025);
+    if (
+      modelLinks.getCell('R1').result !== copiedDate ||
+      modelLinks.getCell('S1').dataValidation.formulae[0] !== copiedDate ||
+      modelDate.getUTCFullYear() !== 2020
+    )
+      throw new Error('Shared dates in worksheet models');
     const copiedRule = modelLinks.getCell('M1').dataValidation;
     copiedRule.allowBlank = false;
     copiedRule.formulae[1] = 20;

@@ -715,6 +715,24 @@ test('inactive table caches validate before the new table or draft changes reach
   assert.equal(sheet.getCell('F6').result, false);
 });
 
+test('editing worksheet dates leaves the table draft and committed comparison independent', () => {
+  const sheet = new Workbook().addWorksheet();
+  const date = new Date(Date.UTC(2020, 0, 2));
+  const table = sheet.addTable({
+    name: 'Dates',
+    ref: 'A1',
+    columns: [{ name: 'Start' }, { name: 'End' }],
+    rows: [[date, { formula: 'A2', result: date }]],
+  });
+  sheet.getCell('A2').value.setUTCFullYear(2025);
+  sheet.getCell('B2').result.setUTCFullYear(2026);
+  assert.equal(table.rows[0][0].getUTCFullYear(), 2020);
+  assert.equal(table.rows[0][1].result.getUTCFullYear(), 2020);
+  table.commit();
+  assert.equal(sheet.getCell('A2').value.getUTCFullYear(), 2025);
+  assert.equal(sheet.getCell('B2').result.getUTCFullYear(), 2026);
+});
+
 test('table cache dates and errors detach from inputs and update cells only on commit', () => {
   const when = new Date('2026-02-03T00:00:00Z'),
     error = { error: '#N/A' };

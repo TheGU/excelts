@@ -25,7 +25,16 @@ numberCell.value = 5;
 const stringCell: Excel.Cell = worksheet.getCell('A3');
 stringCell.value = 'Hello, World!';
 const dateCell: Excel.Cell = worksheet.getCell('A4');
-dateCell.value = new Date(2017, 2, 15);
+const sharedDate = new Date(2017, 2, 15);
+dateCell.value = sharedDate;
+const datedFormula = worksheet.getCell('C4');
+datedFormula.value = { formula: 'A4', result: sharedDate };
+worksheet.getCell('D4').dataValidation = {
+  type: 'date',
+  operator: 'greaterThan',
+  formulae: [sharedDate],
+};
+if (datedFormula.result instanceof Date) datedFormula.result.setUTCFullYear(2025);
 const hyperlinkCell: Excel.Cell = worksheet.getCell('A5');
 hyperlinkCell.value = {
   text: 'www.mylink.com',

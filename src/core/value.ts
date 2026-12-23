@@ -38,9 +38,9 @@ export function checkedError(error: string): CellErrorValue {
   return stored;
 }
 
-// A context belongs to one capture or one restore. Keep errors shared by
-// identity, including between a cell value and a formula result.
+// One capture or restore preserves shared values across cells and results.
 export interface ModelValues {
+  readonly dates: WeakMap<Date, Date>;
   readonly errors: WeakMap<CellErrorValue, CellErrorValue>;
   readonly richText: ModelRichText;
 }
@@ -212,12 +212,21 @@ export function checkHyperlink(hyperlink: string, tooltip?: string): void {
     throw new TypeError('Expected an HTTP, HTTPS or mailto link');
 }
 
-function scalar(value: Scalar): Scalar {
+// A validation bound may have been copied before the cell. Validate the
+// cell's narrower calendar limits even when it shares that existing copy.
+function checkedDate(input: Date, context?: ModelValues): Date {
+  const previous = context?.dates.get(input);
+  const date = previous ?? new Date(input);
+  if (!isExcelDate(date) && !isClockTime(date.getTime()))
+    throw new RangeError('Invalid date for Excel');
+  if (!previous) context?.dates.set(input, date);
+  return date;
+}
+
+function scalar(value: Scalar, assigned: boolean, context?: ModelValues): Scalar {
   if (value instanceof Date) {
-    const date = new Date(value);
-    if (!isExcelDate(date) && !isClockTime(date.getTime()))
-      throw new RangeError('Invalid date for Excel');
-    return date;
+    const copy = checkedDate(value, context);
+    return assigned ? value : copy;
   }
   if (typeof value === 'string') checkText(value);
   else if (typeof value !== 'boolean' && !Number.isFinite(value))
@@ -231,9 +240,9 @@ export function storeFormulaResult(
   assigned = false,
   context?: ModelValues,
 ): FormulaResult {
-  return result && typeof result === 'object' && 'error' in result
+  return isError(result)
     ? storeError(result, assigned, context)
-    : scalar(result);
+    : scalar(result, assigned, context);
 }
 
 export function snapshotValue(value: CellValue, context?: ModelValues): StoredCellValue {
@@ -242,7 +251,7 @@ export function snapshotValue(value: CellValue, context?: ModelValues): StoredCe
 
 function storeValue(value: CellValue, assigned: boolean, context?: ModelValues): StoredCellValue {
   if (value === null || value === undefined) return null;
-  if (typeof value !== 'object' || value instanceof Date) return scalar(value);
+  if (typeof value !== 'object' || value instanceof Date) return scalar(value, assigned, context);
   if (
     ['sharedString', 'richText', 'error', 'formula', 'sharedFormula', 'hyperlink'].filter((key) =>
       Object.hasOwn(value, key),
@@ -297,17 +306,24 @@ function storeValue(value: CellValue, assigned: boolean, context?: ModelValues):
   throw new TypeError('Expected a formula or hyperlink object');
 }
 
-// A frozen Date is still mutable through setTime and related methods.
+// Getters copy the formula wrapper, keeping the editable result inside.
+export function readLiveValue(value: StoredCellValue): StoredCellValue {
+  if (value instanceof Date) return value;
+  if (
+    value &&
+    typeof value === 'object' &&
+    ('hyperlink' in value || 'formula' in value || 'sharedFormula' in value)
+  )
+    return { ...value };
+  return value;
+}
+
+// Table drafts and CSV callbacks must not mutate an existing snapshot.
 export function readValue(value: StoredCellValue): StoredCellValue {
   if (value instanceof Date) return new Date(value);
-  if (value && typeof value === 'object') {
-    if ('hyperlink' in value) return { ...value };
-    if ('formula' in value || 'sharedFormula' in value)
-      return value.result instanceof Date
-        ? { ...value, result: new Date(value.result) }
-        : { ...value };
-  }
-  return value;
+  if (value && typeof value === 'object' && 'result' in value && value.result instanceof Date)
+    return { ...value, result: new Date(value.result) };
+  return readLiveValue(value);
 }
 
 // Imported cells that reference one shared-string record share one editable
@@ -326,12 +342,13 @@ export function assignCellValue(input: CellValue): StoredCellValue {
 }
 
 export function liveCellValue(stored: StoredCellValue): LiveCellValue {
+  if (stored instanceof Date) return stored;
   if (stored && typeof stored === 'object') {
     if ('error' in stored) return liveError(stored);
     if ('result' in stored && isError(stored.result))
       return { ...stored, result: liveError(stored.result) };
   }
-  if (!isRich(stored)) return readValue(stored) as LiveCellValue;
+  if (!isRich(stored)) return readLiveValue(stored) as LiveCellValue;
   let live = liveStrings.get(stored);
   if (!live) {
     live = structuredClone(stored) as EditableRichTextValue;
@@ -341,7 +358,7 @@ export function liveCellValue(stored: StoredCellValue): LiveCellValue {
 }
 
 function isError(value: FormulaResult | undefined): value is CellErrorValue {
-  return typeof value === 'object' && 'error' in value;
+  return typeof value === 'object' && !(value instanceof Date) && 'error' in value;
 }
 
 function modelError(stored: CellErrorValue, context: ModelValues): CellErrorValue {
@@ -353,13 +370,15 @@ function modelError(stored: CellErrorValue, context: ModelValues): CellErrorValu
   return copy;
 }
 
-// Model records are editable. Keep the detached error in the returned
-// object instead of cloning the result separately for every formula.
+// Capture direct values and cached results with the same identity maps.
 export function captureModelValue(
   stored: StoredCellValue,
   context: ModelValues,
 ): Editable<StoredCellValue> {
   if (!stored || typeof stored !== 'object') return stored;
+  if (stored instanceof Date) return checkedDate(stored, context);
+  if ('result' in stored && stored.result instanceof Date)
+    return { ...stored, result: checkedDate(stored.result, context) };
   if (isRich(stored)) return context.richText.capture(stored);
   if ('error' in stored) return modelError(stored, context);
   if ('result' in stored && isError(stored.result))
@@ -369,13 +388,13 @@ export function captureModelValue(
 
 export function captureCellValue(stored: StoredCellValue): StoredCellValue {
   if (!stored || typeof stored !== 'object') return stored;
-  if (stored instanceof Date) return new Date(stored);
+  if (stored instanceof Date) return checkedDate(stored);
   if ('error' in stored) return captureError(stored);
   if ('result' in stored) {
     if (isError(stored.result))
       return Object.freeze({ ...stored, result: captureError(stored.result) });
     if (stored.result instanceof Date)
-      return Object.freeze({ ...stored, result: new Date(stored.result) });
+      return Object.freeze({ ...stored, result: checkedDate(stored.result) });
   }
   if (!isRich(stored)) return stored;
   const live = liveStrings.get(stored);

@@ -806,6 +806,11 @@ with TemporaryDirectory() as directory:
             const errorLinks=modelBook.addWorksheet('ErrorLinks');
             errorLinks.addRow([modelError,modelError,{formula:'NA()',result:modelError},
               {formula:'1/0',result:modelError},structuredClone(modelError)]);
+            const dateLinks=modelBook.addWorksheet('DateLinks');
+            const modelDate=new Date(Date.UTC(2020,0,2));
+            dateLinks.addRow([modelDate,{formula:'A1',result:modelDate},new Date(modelDate)]);
+            dateLinks.getCell('B1').numFmt='yyyy-mm-dd';
+            dateLinks.getCell('D1').dataValidation={type:'date',operator:'greaterThan',formulae:[modelDate]};
             const validationLinks=modelBook.addWorksheet('ValidationLinks');
             const modelRule={type:'whole',operator:'between',formulae:[1,10],allowBlank:true};
             validationLinks.dataValidations.model={A1:modelRule,B1:modelRule,C1:{...modelRule},D1:structuredClone(modelRule)};
@@ -822,6 +827,7 @@ with TemporaryDirectory() as directory:
             cfTwo.addConditionalFormatting({ref:'D1',rules:[{...linkedExpression}]});
             cfTwo.addConditionalFormatting({ref:'E1',rules:[structuredClone(linkedExpression)]});
             modelBook.model=structuredClone(modelBook.model);
+            modelBook.getWorksheet('DateLinks').getCell('B1').result.setUTCFullYear(2025);
             const copiedExpression=modelBook.getWorksheet('RuleOne').conditionalFormattings[0].rules[0];
             copiedExpression.formulae[0]='A1>10';
             modelBook.getWorksheet('RuleTwo').getCell('B2').font.italic=true;
@@ -1573,11 +1579,17 @@ with TemporaryDirectory() as directory:
         rule, = [item for item in linked_rules if address in item.sqref]
         assert (rule.type, rule.formula1) == ("whole", "1")
         assert (rule.allowBlank, rule.formula2) == expected
+    date_links = model_book["DateLinks"]
+    assert [cell.value for cell in date_links[1][:3]] == [datetime(2025, 1, 2), "=A1", datetime(2020, 1, 2)]
+    bound, = date_links.data_validations.dataValidation
+    assert str(bound.sqref) == "D1" and bound.type == "date"
+    assert float(bound.formula1) == (datetime(2025, 1, 2) - model_book.epoch).days
     error_links = model_book["ErrorLinks"]
     assert [cell.value for cell in error_links[1]] == ["#DIV/0!", "#DIV/0!", "=NA()", "=1/0", "#N/A"]
     assert [cell.data_type for cell in error_links[1]] == ["e", "e", "f", "f", "e"]
     model_book.close()
     cached_book = load_workbook(str(csv_out) + ".model-walk.xlsx", data_only=True)
+    assert cached_book["DateLinks"]["B1"].value == datetime(2025, 1, 2)
     cached_errors = cached_book["ErrorLinks"][1]
     assert [cell.value for cell in cached_errors] == ["#DIV/0!"] * 4 + ["#N/A"]
     assert all(cell.data_type == "e" for cell in cached_errors)

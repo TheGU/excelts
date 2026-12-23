@@ -1,6 +1,6 @@
 import type { Cell } from './cell.js';
 import { ValueType } from './enums.js';
-import { readValue, type CellValue, type StoredCellValue } from './value.js';
+import { readLiveValue, readValue, type CellValue, type StoredCellValue } from './value.js';
 import type { Worksheet } from './worksheet.js';
 
 // Explicit links belong to individual cells. Rectangle followers are added in
@@ -14,8 +14,9 @@ export function fillFollowers(
   first: number,
   last: number,
   value: StoredCellValue,
+  read = readLiveValue,
 ) {
-  for (let n = first; n <= last; n++) values[n] = readValue(value);
+  for (let n = first; n <= last; n++) values[n] = read(value);
 }
 
 // Walk the union of allocated rows and merge spans in order. Include empty
@@ -62,7 +63,13 @@ export function* valueRows(
       if (first <= range.right) {
         width = Math.max(width, range.right);
         if (width > positions) throw new RangeError('Merged cell limit exceeded');
-        fillFollowers(values, first, range.right, value);
+        fillFollowers(
+          values,
+          first,
+          range.right,
+          value,
+          mode === 'snapshot' ? readValue : readLiveValue,
+        );
       }
       if (range.bottom === number) active.delete(span);
     }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Workbook } from 'excelts';
+import ExcelTS, { Workbook } from 'excelts';
 import { strFromU8, unzipSync } from 'fflate';
 
 async function parts(book) {
@@ -28,7 +28,116 @@ test('date serials and date1904 setting are serialized', async () => {
   }
 });
 
-test('invalid dates are rejected and assigned dates are cloned', () => {
+test('live dates share edits across rows, formula fills, columns and merged followers', () => {
+  const sheet = new Workbook().addWorksheet();
+  const stamp = new Date(Date.UTC(2020, 0, 2));
+  sheet.addRow([stamp, stamp, { formula: 'A1', result: stamp }, new Date(stamp)]);
+  sheet.getColumn(5).values = [stamp, stamp];
+  sheet.fillFormula('F1:F2', 'A1', [stamp, stamp]);
+  sheet.mergeCells('A1:A2');
+  sheet.getCell('F2').value.result.setUTCFullYear(2025);
+  for (const value of [
+    sheet.getCell('A1').value,
+    sheet.getRow(1).values[2],
+    sheet.getRow(2).values[1],
+    sheet.getSheetValues()[2][1],
+    sheet.getColumn(5).values[2],
+    sheet.getCell('C1').result,
+    sheet.getCell('F1').result,
+    sheet.getCell('F2').result,
+  ])
+    assert.equal(value, stamp);
+  assert.equal(sheet.getCell('A1').toCsvString(), '2025-01-02T00:00:00.000Z');
+  assert.equal(sheet.getCell('D1').value.getUTCFullYear(), 2020);
+});
+
+test('model dates stay linked across values, results and validation bounds inside each copy', () => {
+  for (const reverse of [false, true]) {
+    const book = new Workbook();
+    const first = book.addWorksheet('One'),
+      second = book.addWorksheet('Two');
+    const [cells, rules] = reverse ? [second, first] : [first, second];
+    const stamp = new Date(Date.UTC(2020, 0, 2));
+    cells.addRow([stamp, { formula: 'A1', result: stamp }, new Date(stamp)]);
+    rules.getCell('A1').dataValidation = { type: 'date', operator: 'equal', formulae: [stamp] };
+    const model = book.model;
+    const row = model.worksheets[Number(reverse)].rows[0];
+    const bound = model.worksheets[Number(!reverse)].dataValidations.A1.formulae[0];
+    assert.equal(row.cells[0].value, bound);
+    assert.equal(row.cells[1].result, bound);
+    assert.notEqual(stamp, bound);
+    const copy = new Workbook();
+    copy.model = model;
+    const edited = copy.getWorksheet(rules.name).getCell('A1').dataValidation.formulae[0];
+    edited.setUTCFullYear(2025);
+    const sheet = copy.getWorksheet(cells.name);
+    assert.equal(sheet.getCell('A1').value, edited);
+    assert.equal(sheet.getCell('B1').result, edited);
+    for (const value of [stamp, bound, sheet.getCell('C1').value])
+      assert.equal(value.getUTCFullYear(), 2020);
+  }
+});
+
+test('a previously copied validation bound cannot bypass cell date limits', () => {
+  const book = new Workbook();
+  const rule = book.addWorksheet('Bound').getCell('A1');
+  const cell = book.addWorksheet('Date').getCell('A1');
+  const date = new Date(Date.UTC(2020, 0, 2));
+  rule.dataValidation = { type: 'date', operator: 'equal', formulae: [date] };
+  cell.value = date;
+  const model = book.model;
+  model.worksheets[0].dataValidations.A1.formulae[0].setUTCFullYear(1700);
+  assert.throws(() => (book.model = model), /Invalid date/);
+  assert.equal(book.getWorksheet('Date').getCell('A1'), cell);
+  date.setUTCFullYear(1700);
+  assert.throws(() => book.model, /Invalid date/);
+});
+
+test('invalid direct and cached date edits block capture and export until repaired', async () => {
+  for (const cached of [false, true]) {
+    const book = new Workbook();
+    const cell = book.addWorksheet().getCell('A1');
+    const date = new Date(Date.UTC(2020, 0, 2));
+    cell.value = cached ? { formula: 'TODAY()', result: date } : date;
+    cell.numFmt = 'yyyy-mm-dd';
+    date.setTime(NaN);
+    assert.throws(() => cell.model, /Invalid date/);
+    await assert.rejects(book.xlsx.writeBuffer(), /Invalid date/);
+    await assert.rejects(book.csv.writeBuffer(), /Invalid date/);
+    date.setTime(Date.UTC(2026, 0, 2));
+    const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+    const imported = copy.getWorksheet().getCell('A1');
+    const edited = cached ? imported.result : imported.value;
+    assert.deepEqual(edited, date);
+    edited.setUTCFullYear(2030);
+    const second = await new Workbook().xlsx.load(await copy.xlsx.writeBuffer());
+    const saved = second.getWorksheet().getCell('A1');
+    assert.equal((cached ? saved.result : saved.value).getUTCFullYear(), 2030);
+  }
+});
+
+test('stream rows validate dates at commit and freeze both values and results', async () => {
+  const stamp = new Date(Date.UTC(2020, 0, 2));
+  const failed = new ExcelTS.stream.xlsx.WorkbookWriter();
+  const row = failed.addWorksheet().addRow([{ formula: 'TODAY()', result: stamp }]);
+  stamp.setTime(NaN);
+  assert.throws(() => row.commit(), /Invalid date/);
+  await assert.rejects(failed.commit(), /Invalid date/);
+  assert.equal(failed.stream.read().length, 0);
+  stamp.setTime(Date.UTC(2020, 0, 2));
+  const writer = new ExcelTS.stream.xlsx.WorkbookWriter({ useStyles: true });
+  const valid = writer.addWorksheet().addRow([stamp, { formula: 'A1', result: stamp }]);
+  valid.getCell(1).numFmt = valid.getCell(2).numFmt = 'yyyy-mm-dd';
+  stamp.setUTCFullYear(2025);
+  valid.commit();
+  stamp.setUTCFullYear(2030);
+  await writer.commit();
+  const copy = await new Workbook().xlsx.load(writer.stream.read());
+  assert.equal(copy.getWorksheet().getCell('A1').value.getUTCFullYear(), 2025);
+  assert.equal(copy.getWorksheet().getCell('B1').result.getUTCFullYear(), 2025);
+});
+
+test('invalid dates are rejected and assigned dates stay editable', () => {
   const book = new Workbook();
   const cell = book.addWorksheet().getCell('A1');
   const invalid = new Date(NaN);
@@ -36,8 +145,10 @@ test('invalid dates are rejected and assigned dates are cloned', () => {
   const date = new Date(Date.UTC(2024, 0, 2));
   cell.value = date;
   date.setUTCFullYear(2025);
+  assert.equal(cell.value, date);
+  assert.equal(cell.value.getUTCFullYear(), 2025);
   cell.value.setUTCFullYear(2026);
-  assert.equal(cell.value.toISOString(), '2024-01-02T00:00:00.000Z');
+  assert.equal(date.toISOString(), '2026-01-02T00:00:00.000Z');
 });
 
 test('time-only serials, formula caches and number formats survive two saves in both calendars', async () => {
@@ -70,21 +181,21 @@ test('time-only serials, formula caches and number formats survive two saves in 
   }
 });
 
-test('clock values are copied and serialize as fractions without admitting arbitrary 1899 dates', async () => {
+test('live clock values serialize as fractions without admitting arbitrary 1899 dates', async () => {
   const book = new Workbook();
   const cell = book.addWorksheet().getCell('A1');
   const noon = new Date('1899-12-30T12:00:00Z');
   cell.numFmt = 'hh:mm:ss';
   cell.value = noon;
-  noon.setUTCHours(13);
-  assert.equal(cell.value.toISOString(), '1899-12-30T12:00:00.000Z');
+  noon.setUTCHours(18);
+  assert.equal(cell.value.toISOString(), '1899-12-30T18:00:00.000Z');
   for (const invalid of ['1899-12-29T23:59:59.999Z', '1899-12-31T00:00:00Z']) {
     assert.throws(() => {
       cell.value = new Date(invalid);
     }, RangeError);
   }
   const files = await parts(book);
-  assert.match(files['xl/worksheets/sheet1.xml'], /<v>0\.5<\/v>/);
+  assert.match(files['xl/worksheets/sheet1.xml'], /<v>0\.75<\/v>/);
 });
 
 test('numeric serials that would alias a clock or round into another day stay numeric', async () => {
