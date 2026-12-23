@@ -621,6 +621,9 @@ assert.equal(inheritedMergeCopy.getCell('B1').numFmt,'0.000');
 assert.equal(inheritedMergeCopy.getCell('B2').numFmt,'General');
 const rowsBook=new Workbook();
 const inheritedSheet=rowsBook.addWorksheet('Batch');
+const implicitRow=rowsBook.addWorksheet('Implicit').getRow(3);
+implicitRow.model={cells:[{address:'B3',type:2,value:1,style:{}},{type:2,value:2,style:{}}]};
+assert.equal(implicitRow.model.cells[1].address,'C3');
 const keyedImport=rowsBook.addWorksheet('Records');
 keyedImport.columns=[{key:'qty'},{key:'sku'},{key:'active'}];
 keyedImport.addRows([{sku:'first',qty:0,active:false},[2,'middle']]);
@@ -661,6 +664,7 @@ assert.deepEqual(activeName.map(cell=>{
 activeName.addCell('Keyed!A2');
 const inheritedCopy=await new Workbook().xlsx.load(await rowsBook.xlsx.writeBuffer());
 assert.equal(inheritedCopy.getWorksheet().getCell('B3').font.bold,true);
+assert.equal(inheritedCopy.getWorksheet('Implicit').getCell('C3').value,2);
 assert.deepEqual(inheritedCopy.definedNames.getNames('Keyed!B1'),['Selected']);
 assert.deepEqual(inheritedCopy.definedNames.getRanges('Selected').ranges,['Keyed!$A$1:$A$2','Keyed!$B$1:$C$1']);
 assert.equal(inheritedCopy.getWorksheet('Keyed').findCell(1,3).font.italic,true);

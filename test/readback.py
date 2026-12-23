@@ -1700,6 +1700,13 @@ with TemporaryDirectory() as directory:
             simpleSheet.addRow(['  text Ω ', {richText:[{font:{bold:true},text:'Bold'},{text:' text'}]},new Date('2024-06-01T00:00:00Z')]);
             simpleSheet.getCell('A1').font={italic:true};
             simpleSheet.getRow(3).model=simpleSheet.getRow(1).model;
+            simpleSheet.getRow(5).model={cells:[
+              {type:2,style:{},address:'B5',value:10},
+              {type:2,style:{},value:20},
+              {type:6,style:{},formula:'B5+C5',result:30},
+              {type:2,style:{},address:'G5',value:40},
+              {type:2,style:{},value:50}
+            ]};
             const simpleCopy = new Workbook();
             simpleCopy.model=simple.model;
             simpleCopy.getWorksheet().getCell('B3').value.richText[0].text='Edited';
@@ -3003,6 +3010,7 @@ with TemporaryDirectory() as directory:
     assert simple.active["C1"].value == datetime(2024, 6, 1)
     assert simple.active["A3"].value == "  text Ω "
     assert simple.active["C3"].value == datetime(2024, 6, 1)
+    assert [simple.active[addr].value for addr in ("B5","C5","D5","E5","F5","G5","H5")] == [10,20,"=B5+C5",None,None,40,50]
     simple.close()
 
 print("openpyxl XLSX and Python CSV readback passed")

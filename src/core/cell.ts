@@ -21,7 +21,7 @@ import {
   type Borders,
   type Protection,
 } from './style.js';
-import { columnLabel } from './address.js';
+import { columnLabel, parseAddress } from './address.js';
 import type { Range } from './range.js';
 
 import { ValueType, FormulaType } from './enums.js';
@@ -419,13 +419,17 @@ export class Cell {
     return cellModel(this);
   }
   set model(model: CellModel) {
-    this.applyModel(model);
+    this.applyModel(model, parseAddress(model.address));
   }
   /** @internal Keep value and style links local to the enclosing assignment. */
-  applyModel(model: CellModel, context?: RestoreContext): void {
+  applyModel(
+    model: Omit<CellModel, 'address'>,
+    address: ReturnType<typeof parseAddress>,
+    context?: RestoreContext,
+  ): void {
     if (this.master !== this || model.type === ValueType.Merge)
       throw new Error('Use worksheet methods for merged cells');
-    const next = decodeCell(model, this, context);
+    const next = decodeCell(model, this, address, context);
     this.#value = next.value;
     this.#style = next.style;
     this.#note = next.note;

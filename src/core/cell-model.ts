@@ -1,5 +1,5 @@
 import { ValidationCopies } from './validation.js';
-import { parseAddress } from './address.js';
+import type { parseAddress } from './address.js';
 import { Range, type Location } from './range.js';
 import type { Axis } from './axis.js';
 import type { Cell } from './cell.js';
@@ -410,7 +410,7 @@ export function cellModel(cell: Cell, context: CaptureContext = new ModelContext
 }
 
 function decodeValue(
-  model: CellModel,
+  model: Omit<CellModel, 'address'>,
   address: ReturnType<typeof parseAddress>,
   context: RestoreContext,
 ): StoredCellValue {
@@ -540,8 +540,12 @@ export function restoreModelStyle(
   return live ? new StyleEditor(snapshot, live) : snapshot;
 }
 
-export function decodeCell(model: CellModel, cell: Cell, context?: RestoreContext) {
-  const address = parseAddress(model.address);
+export function decodeCell(
+  model: Omit<CellModel, 'address'>,
+  cell: Cell,
+  address: ReturnType<typeof parseAddress>,
+  context?: RestoreContext,
+) {
   context ??= new ModelContext();
   const value = decodeValue(model, address, context);
   const source = model.style;

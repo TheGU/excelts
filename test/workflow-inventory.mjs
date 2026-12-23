@@ -119,7 +119,7 @@ track(
 );
 track(
   'Rows|Add Rows',
-  'rows compare-row-examples.mjs compare-keyed-inputs.mjs compare-array-inputs.mjs array-inputs consumers/inserts.mts compare-model-page-breaks.mjs nested-appends compare-nested-appends.mjs consumers/rows.mts readback.py',
+  'rows compare-row-examples.mjs row-implicit-addresses compare-row-implicit-addresses.mjs compare-keyed-inputs.mjs compare-array-inputs.mjs array-inputs consumers/inserts.mts compare-model-page-breaks.mjs nested-appends compare-nested-appends.mjs consumers/rows.mts readback.py',
   'ExcelJS drops page breaks on reload. Check application-specific styles.',
 );
 track(

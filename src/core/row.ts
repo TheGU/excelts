@@ -6,6 +6,7 @@ import {
   type CaptureContext,
   type RestoreContext,
   type RowModel,
+  type CellModel,
 } from './cell-model.js';
 import { rowBreak } from './page-setup.js';
 import { Axis } from './axis.js';
@@ -27,6 +28,12 @@ import { fillFollowers, hasOwnValue } from './value-rows.js';
 import { ValueType } from './enums.js';
 import { Cell, type CellValue } from './cell.js';
 import type { DynamicArray } from './value.js';
+
+// ExcelJS can supply sparse XML records with an omitted address after
+// the first cell. Snapshots and standalone cell assignments remain explicit.
+type RowModelInput = Omit<Partial<RowModel>, 'cells'> & {
+  cells?: readonly (Omit<CellModel, 'address'> & { address?: string | null | undefined })[];
+};
 
 export type RowValues =
   (CellValue | undefined)[] | Record<string, CellValue | undefined> | null | undefined;
@@ -388,11 +395,11 @@ export class Row extends Axis {
     };
   }
 
-  set model(input: Partial<RowModel> | null) {
+  set model(input: RowModelInput | null) {
     this.applyModel(input, new ModelContext());
   }
   /** @internal Preserve links to values and styles from earlier rows in this assignment. */
-  applyModel(input: Partial<RowModel> | null, context: RestoreContext): void {
+  applyModel(input: RowModelInput | null, context: RestoreContext): void {
     this.#checkReplacement();
     const model = input ?? {};
     const next = new Row(this.worksheet, this.number, this.#keys);
@@ -407,8 +414,15 @@ export class Row extends Axis {
     if (!Array.isArray(cells) || cells.length > MAX_COLUMNS)
       throw new RangeError('Invalid row model cells');
     let skipped: Set<number> | undefined;
+    let previous = 0;
     for (const item of cells) {
-      const { row, col } = parseAddress(item.address);
+      const raw = item.address;
+      const implicit = raw == null || raw === '';
+      if (implicit && (!previous || item.type === ValueType.Merge))
+        throw new RangeError('Missing row model cell address');
+      const address = implicit ? { row: source, col: previous + 1 } : parseAddress(raw);
+      const { row, col } = address;
+      if (implicit) checkColumn(col);
       if (row !== source || next.#cells.has(col) || skipped?.has(col))
         throw new RangeError('Inconsistent row model addresses');
       // Only the worksheet can rebuild links. Standalone assignment skips
@@ -420,7 +434,8 @@ export class Row extends Axis {
         (skipped ??= new Set()).add(col);
         continue;
       }
-      next.getCell(col).applyModel(item, context);
+      previous = col;
+      next.getCell(col).applyModel(item, address, context);
     }
     this.style = next.styleSnapshot;
     this.height = next.height;

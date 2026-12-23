@@ -992,6 +992,16 @@ row.getCell(1).model = cellState;
 const rowState: import('excelts').RowModel | null = row.model;
 row.model = rowState;
 row.model = { height: 18, hidden: false };
+const sparseModel = [
+  { ...cellState, address: 'A3' },
+  { type: ExcelTS.ValueType.Number, value: 42, style: {} },
+  { ...cellState, address: null },
+] as const;
+row.model = { number: 3, cells: sparseModel };
+// @ts-expect-error Only row assignment can infer a missing address.
+row.getCell(1).model = sparseModel[1];
+// @ts-expect-error An explicit row model address must be a string or null.
+row.model = { cells: [{ ...cellState, address: 3 }] };
 // @ts-expect-error Cell models use A1 address strings.
 row.getCell(1).model = { ...cellState, address: 1 };
 const unmarkedLink: import('excelts').CellModel = {
