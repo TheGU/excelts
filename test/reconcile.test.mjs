@@ -75,6 +75,8 @@ test('reconciliation retains typed hyperlink labels without stringifying unsuppo
     assert.equal(cell.hyperlink, 'https://example.org');
   }
   for (const [source, expected] of [
+    [{ type: T.Null }, ''],
+    [{ type: T.Null, value: null }, ''],
     [{ type: T.Number, value: 1, styleId: 1 }, new Date(Date.UTC(1904, 0, 2))],
     [{ type: T.Error, value: { error: '#REF!' } }, { error: '#REF!' }],
     [
@@ -90,7 +92,7 @@ test('reconciliation retains typed hyperlink labels without stringifying unsuppo
   const uncoercible = { toString: null };
   for (const record of [
     { type: T.Number, value: NaN },
-    { type: T.Null, value: null },
+    { type: T.Number, value: null },
     { type: T.RichText, value: uncoercible },
     { type: T.Formula, formula: '1+2', result: 3 },
   ]) {

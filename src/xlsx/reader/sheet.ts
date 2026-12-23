@@ -306,8 +306,10 @@ export function readSheet(pkg: Package, path: string, sheet: Worksheet, context:
       if (location && rel && location !== rel.target) invalid('UNSUPPORTED');
       const hyperlink = rel?.target ?? location ?? invalid('PACKAGE');
       const { row, col } = parseAddress(ref);
-      const cell = sheet.getCell(row, col);
-      const text = cell.value;
+      // Only a cell already counted by the row decoder can carry a link.
+      // A relationship alone must never materialize another row or cell.
+      const cell = sheet.findCell(row, col) ?? invalid('UNSUPPORTED');
+      const text = cell.value ?? '';
       if (!isHyperlinkLabel(text)) invalid('UNSUPPORTED');
       cell.value = {
         text,

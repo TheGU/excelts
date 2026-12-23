@@ -205,6 +205,10 @@ with TemporaryDirectory() as directory:
         source.active[address] = value
         source.active[address].hyperlink = Hyperlink(ref=address, target="https://example.org/" + address,
                                                    tooltip="Label " + address)
+    blank_source = source.active["X2"]
+    blank_source.hyperlink = Hyperlink(ref="X2", target="https://example.org/blank", tooltip="Blank")
+    blank_source.value = None
+    blank_source.number_format = "0.00"
     source.active["C2"] = "Archive"
     source.active["C2"].hyperlink = Hyperlink(ref="C2", location="'Archive'!A1")
     source.active["D2"] = "Items"
@@ -432,7 +436,7 @@ with TemporaryDirectory() as directory:
             selectedLinks.on('row', () => {throw new Error('Unexpected row in hyperlink scan');});
             await selectedLinks.read();
             const directLinks = selectedLinks.hyperlinks;
-            if (Object.keys(directLinks).length !== 13 || directLinks.A2.rId !== 'rId1' ||
+            if (Object.keys(directLinks).length !== 14 || directLinks.A2.rId !== 'rId1' ||
                 directLinks.C2.location !== "'Archive'!A1" || directLinks.D2.location !== 'Items' ||
                 directLinks.E2.location !== "'Archive'!Item.Price" || directLinks.F2.location !== "'Archive'!$C:$E" ||
                 directLinks.G2.location !== '1:3') throw new Error('Wrong standalone worksheet links');
@@ -1602,6 +1606,9 @@ with TemporaryDirectory() as directory:
               if (value.text!==text || value.tooltip!=='Label '+address || value.hyperlink!=='https://example.org/'+address)
                 throw new Error('Lost scalar label in '+address);
             }
+            const blankLink = incoming.getWorksheet().getCell('X2');
+            if (blankLink.text!=='' || blankLink.value.text!=='' || blankLink.hyperlink!=='https://example.org/blank' ||
+              blankLink.value.tooltip!=='Blank' || blankLink.numFmt!=='0.00') throw new Error('Wrong blank link');
             const linkedLabel = address => incoming.getWorksheet().getCell(address).value.text;
             if(linkedLabel('W2').getTime()!==Date.UTC(2024,3,18,12) || linkedLabel('U2').error!=='#REF!' ||
                linkedLabel('V2').richText[0].font.bold!==true) throw new Error('Wrong object hyperlink labels');
@@ -2927,6 +2934,10 @@ with TemporaryDirectory() as directory:
     assert roundtrip.active["B2"].comment.author == "Sample Author"
     assert roundtrip.active["E5"].value is None and roundtrip.active["E5"].comment.text == "Blank cell note"
     assert roundtrip.active["E6"].comment.text == "Bold normal"
+    assert roundtrip.active["X2"].value == ""
+    assert roundtrip.active["X2"].number_format == "0.00"
+    assert roundtrip.active["X2"].hyperlink.target == "https://example.org/blank"
+    assert roundtrip.active["X2"].hyperlink.tooltip == "Blank"
     assert roundtrip.active["A2"].hyperlink.target == "https://example.org"
     for address, label in linked_values:
         linked = roundtrip.active[address]

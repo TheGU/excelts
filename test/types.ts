@@ -46,6 +46,16 @@ sheet.getCell(false, 1);
 // @ts-expect-error The optional column must be a string or a number.
 sheet.getCell(1, null);
 sheet.getCell('B1').value = { formula: 'SUM(A1:A3)', result: 10 };
+sheet.getCell('D6').model = {
+  address: 'D6',
+  type: ExcelTS.ValueType.Hyperlink,
+  style: {},
+  text: undefined,
+  value: undefined,
+  hyperlink: '#A1',
+};
+// @ts-expect-error Direct link values require a label.
+sheet.getCell('D6').value = { text: undefined, hyperlink: '#A1' };
 const ordinaryLink: ExcelTS.CellHyperlinkValue = { text: 'Help', hyperlink: '#A1' };
 const labelText: string = ordinaryLink.text;
 const numericLink: ExcelTS.CellHyperlinkValue<number> = { text: 0, hyperlink: '#A1' };

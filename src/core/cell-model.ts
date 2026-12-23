@@ -211,7 +211,9 @@ export interface CellModel {
 
 // The upstream declarations use an Address record and a direct comment.
 // Live models use an A1 string and a note wrapper. Keep snapshots unambiguous.
-export type CellModelInput = Omit<CellModel, 'address' | 'comment'> & {
+export type CellModelInput = Omit<CellModel, 'address' | 'comment' | 'text' | 'value'> & {
+  text?: CellModel['text'];
+  value?: CellModel['value'];
   address: string | Address;
   comment?: NonNullable<CellModel['comment']> | Exclude<NoteAssignment, string>;
 };
@@ -456,9 +458,21 @@ function decodeValue(
   } = model;
   if (type === ValueType.Null) return null;
   if (type === ValueType.Hyperlink) {
-    if (text === undefined || hyperlink === undefined)
+    // ExcelJS imports an explicit blank as a record with both slots present.
+    // Keep rejecting an incomplete model and never discard a supplied value.
+    const label =
+      text === undefined &&
+      Object.hasOwn(model, 'text') &&
+      Object.hasOwn(model, 'value') &&
+      model.value === undefined
+        ? ''
+        : text;
+    if (label === undefined || hyperlink === undefined)
       throw new TypeError('Incomplete hyperlink model');
-    return snapshotValue({ text, hyperlink, ...(tooltip !== undefined && { tooltip }) }, context);
+    return snapshotValue(
+      { text: label, hyperlink, ...(tooltip !== undefined && { tooltip }) },
+      context,
+    );
   }
   if (type === ValueType.Formula) {
     const extra = {

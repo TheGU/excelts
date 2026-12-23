@@ -1505,9 +1505,12 @@ for(const bytes of [hostView,hostArchive.buffer]){
 }
 const scalarBook=new mergeBook.constructor();
 scalarBook.addWorksheet('Links').addRow([0,false,12.5,true].map(text=>({text,hyperlink:'#Links!A1'})));
+scalarBook.getWorksheet().getCell('E1').value={text:'',hyperlink:'#Links!B1'};
 const labelDate=new Date(Date.UTC(2024,3,18,12));
 scalarBook.getWorksheet().addRow([labelDate,{error:'#REF!'},{richText:[{text:'Info',font:{bold:true}}]}].map(text=>({text,hyperlink:'#Links!A1'})));
 const linkedCopy=await new mergeBook.constructor().xlsx.load(await scalarBook.xlsx.writeBuffer());
+assert.equal(linkedCopy.getWorksheet().getCell('E1').value.text,'');
+assert.equal(linkedCopy.getWorksheet().getCell('E1').hyperlink,'#Links!B1');
 assert.equal(linkedCopy.getWorksheet().getCell('A2').value.text.getTime(),labelDate.getTime());
 assert.equal(linkedCopy.getWorksheet().getCell('B2').value.text.error,'#REF!');
 assert.equal(linkedCopy.getWorksheet().getCell('C2').value.text.richText[0].font.bold,true);
@@ -2246,9 +2249,12 @@ for(const bytes of [hostView,hostArchive.buffer]){
 }
 const scalarBook=new mergeBook.constructor();
 scalarBook.addWorksheet('Links').addRow([0,false,12.5,true].map(text=>({text,hyperlink:'#Links!A1'})));
+scalarBook.getWorksheet().getCell('E1').value={text:'',hyperlink:'#Links!B1'};
 const labelDate=new Date(Date.UTC(2024,3,18,12));
 scalarBook.getWorksheet().addRow([labelDate,{error:'#REF!'},{richText:[{text:'Info',font:{bold:true}}]}].map(text=>({text,hyperlink:'#Links!A1'})));
 const linkedCopy=await new mergeBook.constructor().xlsx.load(await scalarBook.xlsx.writeBuffer());
+assert.equal(linkedCopy.getWorksheet().getCell('E1').value.text,'');
+assert.equal(linkedCopy.getWorksheet().getCell('E1').hyperlink,'#Links!B1');
 assert.equal(linkedCopy.getWorksheet().getCell('A2').value.text.getTime(),labelDate.getTime());
 assert.equal(linkedCopy.getWorksheet().getCell('B2').value.text.error,'#REF!');
 assert.equal(linkedCopy.getWorksheet().getCell('C2').value.text.richText[0].font.bold,true);
