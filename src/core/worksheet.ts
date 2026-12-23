@@ -70,6 +70,26 @@ interface MergeEdit {
   removed: ReadonlySet<Range>;
 }
 
+// A named interface needs no index signature. Defer only an index of
+// unknown values to runtime. Explicit properties still need cell types.
+type KeyedFields<T> = {
+  [K in keyof T]: [string, unknown] extends [K, T[K]] ? unknown : CellValue;
+};
+type KeyedRow<T> = keyof T extends never ? never : T extends KeyedFields<T> ? T : never;
+
+type ImportedRow<T> = T extends RowInput
+  ? T
+  : T extends readonly unknown[]
+    ? DynamicArray<T>
+    : T extends object
+      ? KeyedRow<T>
+      : never;
+
+// Map each member separately so a mixed batch retains the known cell types.
+type ImportedRows<T extends readonly unknown[]> = unknown[] extends T
+  ? T
+  : { [K in keyof T]: ImportedRow<T[K]> };
+
 type RowVisitor = (row: Row, number: number) => void;
 type SheetImage = ImagePlacement | { readonly type: 'background'; readonly imageId: number };
 
@@ -1012,7 +1032,7 @@ export class Worksheet {
     return { mergeEdit, tableEdits };
   }
 
-  insertRow<T extends readonly unknown[]>(pos: number, value: DynamicArray<T>, style?: string): Row;
+  insertRow<T>(pos: number, value: ImportedRow<T>, style?: string): Row;
   insertRow(pos: number, value: RowInput, style?: string): Row;
   insertRow(pos: number, value: RowInput, style = 'n'): Row {
     return this.insertRows(pos, [value], style)[0]!;
@@ -1020,7 +1040,7 @@ export class Worksheet {
 
   insertRows<T extends readonly unknown[]>(
     pos: number,
-    values: DynamicArray<T, unknown[]>,
+    values: ImportedRows<T>,
     style?: string,
   ): Row[];
   insertRows(pos: number, values: readonly RowInput[], style?: string): Row[];
@@ -1360,7 +1380,7 @@ export class Worksheet {
     if (mergeEdit?.removed.size) this.#recountRows();
   }
 
-  addRows<T extends readonly unknown[]>(values: DynamicArray<T, unknown[]>, style?: string): Row[];
+  addRows<T extends readonly unknown[]>(values: ImportedRows<T>, style?: string): Row[];
   addRows(values: readonly RowInput[], style?: string): Row[];
   addRows(values: readonly RowInput[], style = 'n'): Row[] {
     if (!values.length) return [];
@@ -1420,7 +1440,7 @@ export class Worksheet {
     }
   }
 
-  addRow<T extends readonly unknown[]>(values: DynamicArray<T>, style?: string): Row;
+  addRow<T>(values: ImportedRow<T>, style?: string): Row;
   addRow(values: RowInput, style?: string): Row;
   addRow(values: RowInput, style = 'n'): Row {
     return this.addRows([values], style)[0]!;

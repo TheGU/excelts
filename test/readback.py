@@ -980,6 +980,10 @@ with TemporaryDirectory() as directory:
             await axisCopy.xlsx.writeFile(process.argv[7]+'.unstyled.xlsx');
             const dxfBook = new Workbook();
             const dxfSheet = dxfBook.addWorksheet('Table styles');
+            const records = dxfBook.addWorksheet('Records');
+            records.columns = [{key:'qty'}, {key:'sku'}, {key:'active'}];
+            records.addRow({sku:'tail',qty:1});
+            records.insertRows(1,[{sku:'first',qty:0,active:false},[2,'middle']]);
             const arrays = dxfBook.addWorksheet('Arrays');
             const inputRows = JSON.parse('[[7,null],[false,"tail"]]');
             arrays.addRows(inputRows);
@@ -2210,6 +2214,9 @@ with TemporaryDirectory() as directory:
     observed.close()
     for suffix in (".table-dxf.xlsx", ".table-dxf-edit.xlsx"):
         dxf_book = load_workbook(str(csv_out) + suffix)
+        assert list(dxf_book["Records"].values) == [
+            (0, "first", False), (2, "middle", None), (1, "tail", None)
+        ]
         arrays = dxf_book["Arrays"]
         assert arrays.tables["FromFile"].ref == "D1:F4"
         assert arrays["A2"].value == 7 and arrays["A3"].value is False

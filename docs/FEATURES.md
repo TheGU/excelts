@@ -70,7 +70,9 @@ The [short table row comparison](../test/compare-short-table-rows.mjs) covers tr
 
 All [ten dynamic input probes](API-GAPS.md#dynamic-array-inputs) pass. The [runtime comparison](../test/compare-array-inputs.mjs) covers worksheet appends and inserts, table creation and row and column edits. [Rollback tests](../test/array-inputs.test.mjs) cover invalid values in imported arrays. Use `TableProperties<CellValue>` for a statically checked options object.
 
-Keyed row input remains a TypeScript gap. A strict TypeScript 5.9.3 probe compiled 12 append and insert calls against ExcelJS. ExcelTS rejected ten calls using a named interface without an index signature, `Record<string, unknown>` or a batch mixing the interface with cell arrays. Both calls with mixed untyped records and untyped arrays already pass.
+All [12 keyed input probes](API-GAPS.md#keyed-row-inputs) pass. The [keyed row comparison](../test/compare-keyed-inputs.mjs) checks mixed array and object rows, missing keys, styles and appending again after XLSX reload. Supply column keys again after loading.
+
+`removeConditionalFormatting` has four TypeScript gaps. ExcelJS and ExcelTS pass the original group list as the third callback argument, keep truthy results and clear all groups for `null`. ExcelTS declarations currently reject the third parameter, numeric and string results and `null`.
 
 ## Runtime field coverage
 

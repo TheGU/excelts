@@ -331,6 +331,33 @@ function arrayInputs() {
   return calls;
 }
 
+// An interface does not acquire a string index signature like an object literal.
+// Use its name in the generated calls so this migration case remains visible.
+function keyedInputs() {
+  const calls = new Map();
+  function add(method, ...args) {
+    calls.set('Worksheet.' + method + '(' + args.join(', ') + ')', {
+      owner: 'Worksheet',
+      method,
+      args,
+    });
+  }
+  const rows = ['Item', 'Record<string, unknown>'];
+  for (const row of rows) {
+    add('addRow', row);
+    add('insertRow', 'number', row);
+  }
+  for (const batch of [
+    ...rows.map((row) => row + '[]'),
+    '(Item | API.CellValue[])[]',
+    '(Record<string, unknown> | unknown[])[]',
+  ]) {
+    add('addRows', batch);
+    add('insertRows', 'number', batch);
+  }
+  return calls;
+}
+
 // Consumer callbacks with explicit ExcelJS parameter annotations. Resolve the
 // named types against each library separately, as a migrating project would.
 function callbackCalls() {
@@ -375,7 +402,11 @@ function check(ts, entry, cases) {
     types: ['node'],
     paths: { exceljs: [entry] },
   };
-  const lines = ["import type * as API from 'exceljs';"];
+  const lines = [
+    "import type * as API from 'exceljs';",
+    'interface Item { readonly sku: string; qty: number; active?: boolean; at: Date }',
+  ];
+  const firstProbe = lines.length;
   for (const [i, { owner, method, args, expected, write, input }] of [
     ...cases.values(),
   ].entries()) {
@@ -406,7 +437,7 @@ function check(ts, entry, cases) {
   const labels = [...cases.keys()];
   const failed = new Map();
   for (const diagnostic of program.getSemanticDiagnostics(source)) {
-    const index = source.getLineAndCharacterOfPosition(diagnostic.start).line - 1;
+    const index = source.getLineAndCharacterOfPosition(diagnostic.start).line - firstProbe;
     assert.ok(labels[index], ts.flattenDiagnosticMessageText(diagnostic.messageText, ' '));
     if (failed.get(labels[index]) === 2540 || !failed.has(labels[index]))
       failed.set(labels[index], diagnostic.code);
@@ -432,6 +463,7 @@ export function primitiveCalls(ts, program, properties, input, output, declared)
   const fixed = declaredCalls(ts, checker, properties, input, declared);
   const callbacks = callbackCalls();
   const arrays = arrayInputs();
+  const keyed = keyedInputs();
   const rest = restCalls(ts, program.getSourceFile(input));
   const extra = returnAssignments(ts, checker, properties, input, cases, returns);
   const all = new Map([
@@ -440,6 +472,7 @@ export function primitiveCalls(ts, program, properties, input, output, declared)
     ...extra.assignments,
     ...callbacks,
     ...arrays,
+    ...keyed,
     ...rest,
     ...returns,
     ...reads,
@@ -544,6 +577,10 @@ export function primitiveCalls(ts, program, properties, input, output, declared)
     },
     readVariants,
     additionalResults,
+    keyedCount: keyed.size,
+    keyedGaps: failures
+      .filter((key) => keyed.has(key))
+      .map((label) => ({ label, code: diagnostics.get(label) })),
     arrayCount: arrays.size,
     arrayGaps: failures
       .filter((key) => arrays.has(key))

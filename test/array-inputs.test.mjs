@@ -31,6 +31,41 @@ test('invalid array cells cannot publish a partial worksheet append or insert', 
   assert.equal(next.getCell('qty').value, 0);
 });
 
+test('mixed batches read matching keys once and roll back a late invalid record', () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Input');
+  sheet.columns = [{ key: 'qty' }, { key: 'sku' }, { key: 'active' }];
+  const original = sheet.addRow(['tail']);
+  let reads = 0;
+  const data = {
+    sku: 'mapped',
+    get qty() {
+      reads++;
+      return 0;
+    },
+    active: false,
+    get ignored() {
+      throw new Error('Read an unconfigured key');
+    },
+  };
+  const invalid = JSON.parse('{"sku":"bad","qty":{"invalid":true}}');
+  const mixed = [data, [2, 'positional'], invalid];
+  for (const apply of [() => sheet.addRows(mixed), () => sheet.insertRows(1, mixed)]) {
+    reads = 0;
+    assert.throws(apply, TypeError);
+    assert.equal(reads, 1);
+    assert.equal(sheet.rowCount, 1);
+    assert.equal(sheet.getRow(1), original);
+    assert.equal(sheet.getCell('A1').value, 'tail');
+  }
+  reads = 0;
+  const rows = sheet.insertRows(1, [data, [2, 'positional']]);
+  assert.equal(reads, 1);
+  assert.deepEqual(rows[0].values.slice(1), [0, 'mapped', false]);
+  assert.deepEqual(rows[1].values.slice(1), [2, 'positional']);
+  assert.equal(sheet.getCell('A3').value, 'tail');
+});
+
 test('table input validates row shapes and all values before publishing edits', () => {
   const book = new Workbook();
   const sheet = book.addWorksheet('Input');

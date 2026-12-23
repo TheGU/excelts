@@ -165,6 +165,12 @@ Compiled 10 assignments and calls with unknown array elements against ExcelJS. E
 
 The [array comparison](../test/compare-array-inputs.mjs) checks worksheet and table imports through both document readers and second saves.
 
+## Keyed row inputs
+
+Compiled 12 append and insert calls with keyed rows against ExcelJS. ExcelTS rejected 0. The probes use an Item interface with no index signature, a record of unknown values and batches mixing these objects with arrays. They include readonly and optional fields.
+
+The [keyed row comparison](../test/compare-keyed-inputs.mjs) checks column mappings and row order through both document readers and second saves.
+
 ## Explicit callback assignments
 
 Compiled 12 calls with [explicit callback types](../test/primitive-calls.mjs) against ExcelJS. ExcelTS rejected 4. The probes cover worksheet and column keys, row and cell iteration with and without options, formula fills, matrix walks and defined names. Each API type resolves against the library being tested. These samples are separate from the primitive calls and do not cover every callback signature.

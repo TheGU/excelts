@@ -48,6 +48,17 @@
     fromFile.commit();
     if (imported.getCell('H2').value !== false || imported.getCell('I3').value !== 'tail')
       throw new Error('Imported table rows');
+    const keyedImport = new ExcelTS.Workbook().addWorksheet('Records');
+    keyedImport.columns = [{ key: 'qty' }, { key: 'sku' }, { key: 'active' }];
+    keyedImport.addRow({ sku: 'tail', qty: 1 });
+    keyedImport.insertRows(1, [{ sku: 'first', qty: 0, active: false }, [2, 'middle']]);
+    if (
+      keyedImport.getCell('A1').value !== 0 ||
+      keyedImport.getCell('C1').value !== false ||
+      keyedImport.getCell('B2').value !== 'middle' ||
+      keyedImport.getCell('B3').value !== 'tail'
+    )
+      throw new Error('Mixed keyed rows');
     const walkSheet = new ExcelTS.Workbook().addWorksheet('Walk');
     const visitedCells = [];
     walkSheet.addRow(['a', , 'c', , 'e']).eachCell((cell, n) => {

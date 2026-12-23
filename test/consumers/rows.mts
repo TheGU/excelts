@@ -8,6 +8,34 @@ worksheet.columns = [
   { header: 'D.O.B.', key: 'dob', width: 10 },
 ];
 
+interface Item {
+  readonly sku: string;
+  qty: number;
+  active?: boolean;
+  at: Date;
+}
+declare const item: Item;
+declare const importedRecord: Record<string, unknown>;
+declare const items: Item[];
+declare const importedRecords: Record<string, unknown>[];
+declare const itemBatch: (Item | Excel.CellValue[])[];
+declare const recordBatch: (Record<string, unknown> | unknown[])[];
+const keyed = workbook.addWorksheet('Keyed');
+keyed.columns = [{ key: 'sku' }, { key: 'qty' }, { key: 'active' }, { key: 'at' }];
+const firstItem: Excel.Row = keyed.addRow(item);
+const otherItem: Excel.Row = keyed.insertRow(1, item, 'i');
+keyed.addRow(importedRecord);
+keyed.insertRow(2, importedRecord);
+keyed.addRows(items);
+keyed.insertRows(1, items);
+keyed.addRows(importedRecords);
+keyed.insertRows(2, importedRecords);
+const itemRows: Excel.Row[] = keyed.addRows(itemBatch);
+const batchRows: Excel.Row[] = keyed.insertRows(2, itemBatch, 'o');
+keyed.addRows(recordBatch);
+keyed.insertRows(2, recordBatch);
+void [firstItem, otherItem, itemRows, batchRows];
+
 const requestedRow: Excel.Row = worksheet.getRow(5);
 const requestedRows: Excel.Row[] | undefined = worksheet.getRows(5, 2);
 const invalidLengthRows: Excel.Row[] | undefined = worksheet.getRows(5, 0);

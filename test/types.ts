@@ -403,6 +403,38 @@ row.splice(2, 1, { unexpected: true });
 sheet.spliceRows(2, 1, [new Map()]);
 // @ts-expect-error Known invalid column elements still fail.
 sheet.spliceColumns(2, 1, [false, 5n]);
+interface ItemRecord {
+  readonly sku: string;
+  qty?: number;
+  when: Date;
+}
+interface InvalidRecord {
+  readonly sku: string;
+  qty?: bigint;
+}
+declare const itemRecord: ItemRecord;
+declare const invalidRecord: InvalidRecord;
+declare const dynamicRecord: Readonly<Record<string, unknown>>;
+declare const mixedRecords: readonly (ItemRecord | readonly CellValue[])[];
+sheet.addRow(itemRecord);
+sheet.insertRow(1, dynamicRecord);
+sheet.addRows(mixedRecords);
+sheet.insertRows(2, [itemRecord, dynamicRecord, importedCells] as const);
+// @ts-expect-error A named interface with a known invalid value must fail.
+sheet.addRow(invalidRecord);
+// @ts-expect-error A typed index signature cannot supply bigint values.
+sheet.insertRow(1, {} as Record<string, bigint>);
+// @ts-expect-error A batch with known invalid fields cannot be appended.
+sheet.addRows([itemRecord, invalidRecord] as const);
+// @ts-expect-error Mixing a dynamic array with a typed invalid record still fails.
+sheet.insertRows(1, [importedCells, invalidRecord] as const);
+declare const invalidIndexed: { [key: string]: unknown; qty: bigint };
+// @ts-expect-error A dynamic index signature cannot hide an invalid known field.
+sheet.addRow(invalidIndexed);
+// @ts-expect-error Methods are not cell values.
+sheet.addRow(new Map<string, number>());
+// @ts-expect-error A single scalar is not a keyed record.
+sheet.addRow(10);
 const badCells = [42n];
 const badLines = [badCells];
 // @ts-expect-error Even in a spread, a known bigint is not a cell.

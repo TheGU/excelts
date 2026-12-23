@@ -119,7 +119,7 @@ track(
 );
 track(
   'Rows|Add Rows',
-  'rows compare-row-examples.mjs compare-array-inputs.mjs array-inputs consumers/inserts.mts compare-model-page-breaks.mjs nested-appends compare-nested-appends.mjs consumers/rows.mts readback.py',
+  'rows compare-row-examples.mjs compare-keyed-inputs.mjs compare-array-inputs.mjs array-inputs consumers/inserts.mts compare-model-page-breaks.mjs nested-appends compare-nested-appends.mjs consumers/rows.mts readback.py',
   'ExcelJS drops page breaks on reload. Check application-specific styles.',
 );
 track(
@@ -145,7 +145,7 @@ track(
 );
 track(
   'Insert Rows|Splice',
-  'insert-appends compare-array-inputs.mjs array-inputs compare-insert-reads.mjs compare-insert-appends.mjs compare-insert-examples.mjs compare-insert-merges.mjs compare-splice-merges.mjs compare-splice-columns-merged.mjs compare-row-splice-merges.mjs compare-splice-removed-merges.mjs removed-merges compare-splice-styles.mjs compare-splice-walks.mjs compare-splice-arguments.mjs splice-inputs compare-grid-replacements.mjs compare-splice-tables.mjs compare-splice-removed-tables.mjs removed-tables compare-splice-formulas.mjs compare-splice-removed-formulas.mjs removed-formulas consumers/inserts.mts',
+  'insert-appends compare-keyed-inputs.mjs consumers/rows.mts compare-array-inputs.mjs array-inputs compare-insert-reads.mjs compare-insert-appends.mjs compare-insert-examples.mjs compare-insert-merges.mjs compare-splice-merges.mjs compare-splice-columns-merged.mjs compare-row-splice-merges.mjs compare-splice-removed-merges.mjs removed-merges compare-splice-styles.mjs compare-splice-walks.mjs compare-splice-arguments.mjs splice-inputs compare-grid-replacements.mjs compare-splice-tables.mjs compare-splice-removed-tables.mjs removed-tables compare-splice-formulas.mjs compare-splice-removed-formulas.mjs removed-formulas consumers/inserts.mts',
   'Empty batch return and reference shifts differ.',
 );
 track(
