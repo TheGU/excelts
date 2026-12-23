@@ -397,6 +397,8 @@ sheet.pageSetup.printTitlesRow = '1:1';
 sheet.headerFooter.oddFooter = '&RPage &P of &N';
 ```
 
+Use `sheet.pageSetup.printArea = 'C:E'` for whole columns or `'1:3'` for whole rows. Both XLSX writers save full rectangles so readers can recover them. After reload the examples become `C1:E1048576` and `A1:XFD3`. Join multiple areas with `&&`.
+
 You can pass `autoFilter` when creating a worksheet in either writer. Use `book.addWorksheet('Sales', { autoFilter: 'A1:C20', properties: { tabColor: { argb: 'FF336699' } } })`. ExcelTS also accepts a legacy tab color string or color object as the second argument. The streaming writer accepts the older top-level `tabColor` option.
 
 For A3 paper, use `sheet.pageSetup.paperSize = 8` or import `PaperSize` from `excelts` and use `PaperSize.A3`. The ExcelJS 4.4.0 README lists A3, but its TypeScript enum omits it. Leave the size unset for the documented Letter default. Header and footer strings preserve formatting commands including `&G`. Embedding a picture in a header or footer is unsupported.

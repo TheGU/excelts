@@ -11,7 +11,7 @@ import {
 import { isNameFormula } from '../core/name-formula.js';
 import { checkText } from '../core/value.js';
 import type { Budget } from './reader/budget.js';
-import { checkRow, columnLabel, columnNumber } from '../core/address.js';
+import { checkRow, columnLabel, columnNumber, MAX_COLUMNS, MAX_ROWS } from '../core/address.js';
 import { Range } from '../core/range.js';
 import type { Worksheet } from '../core/worksheet.js';
 import { readFlag, type XmlNode } from './reader/node.js';
@@ -36,19 +36,38 @@ function* locations(sheet: Worksheet, text: string): Generator<string> {
   } while (offset <= text.length);
 }
 
-export function titles(text: string, rows: boolean): string {
+function axisBounds(text: string, rows: boolean): [number, number] {
   const match = (
     rows ? /^\$?([1-9]\d{0,6}):\$?([1-9]\d{0,6})$/ : /^\$?([a-z]{1,3}):\$?([a-z]{1,3})$/i
   ).exec(text);
-  if (!match) throw new RangeError('Invalid print title range');
+  if (!match) throw new RangeError('Invalid print row or column range');
   const start = rows ? Number(match[1]) : columnNumber(match[1]!);
   const end = rows ? Number(match[2]) : columnNumber(match[2]!);
   if (rows) {
     checkRow(start);
     checkRow(end);
   }
-  if (start > end) throw new RangeError('Reversed print title range');
+  if (start > end) throw new RangeError('Reversed print row or column range');
+  return [start, end];
+}
+
+export function titles(text: string, rows: boolean): string {
+  const [start, end] = axisBounds(text, rows);
   return rows ? start + ':' + end : columnLabel(start) + ':' + columnLabel(end);
+}
+
+// ExcelJS writes whole axes in compact form, but its own reader expects
+// endpoints with both coordinates. Resolve only the bounds, never the cells.
+export function printRange(text: string): Range {
+  if (/^\$?\d/.test(text)) {
+    const [top, bottom] = axisBounds(text, true);
+    return new Range(top, 1, bottom, MAX_COLUMNS);
+  }
+  if (/^\$?[a-z]{1,3}:/i.test(text)) {
+    const [left, right] = axisBounds(text, false);
+    return new Range(1, left, MAX_ROWS, right);
+  }
+  return Range.parse(text);
 }
 
 function nameXml(
@@ -87,7 +106,7 @@ export function namesXml(sheets: readonly Worksheet[], defined: DefinedNames): s
     if (printArea)
       write(
         'Print_Area',
-        printArea.split('&&').map((area) => Range.parse(area).$range),
+        printArea.split('&&').map((area) => printRange(area).$range),
       );
     const repeat: string[] = [];
     if (printTitlesColumn) repeat.push('$' + titles(printTitlesColumn, false).replace(':', ':$'));
@@ -228,7 +247,7 @@ export function readNames(
           break;
         case '_xlnm.Print_Area': {
           const list = areas.get(sheet) ?? [];
-          list.push(Range.parse(ref).range);
+          list.push(printRange(ref).range);
           areas.set(sheet, list);
           break;
         }

@@ -4,7 +4,7 @@ import { checkedSheetName } from '../../core/sheet-name.js';
 import { Range } from '../../core/range.js';
 import { snapshotValue } from '../../core/value.js';
 import { fromSerial } from '../date.js';
-import { titles } from '../names.js';
+import { printRange, titles } from '../names.js';
 import { officeRels } from '../xml.js';
 import { Budget, invalid, type XlsxReadOptions } from './budget.js';
 import { resolveTarget } from './paths.js';
@@ -219,7 +219,7 @@ function bindNames(names: PartName[], sheets: Sheet[], budget: Budget) {
     for (const range of ranges) {
       const ref = range.slice(range.lastIndexOf('!') + 1);
       if (name === '_xlnm.Print_Area') {
-        const area = Range.parse(ref).range;
+        const area = printRange(ref).range;
         setup.printArea = setup.printArea ? setup.printArea + '&&' + area : area;
       } else if (/^\$?\d/.test(ref)) setup.printTitlesRow = titles(ref, true);
       else setup.printTitlesColumn = titles(ref, false);

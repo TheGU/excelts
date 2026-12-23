@@ -944,6 +944,8 @@ with TemporaryDirectory() as directory:
             await walkBook.xlsx.writeFile(process.argv[7] + '.walk.xlsx');
             const axisBook=new Workbook();
             const axisSheet=axisBook.addWorksheet('Numbers');
+            axisSheet.pageSetup.printArea='C:E';
+            axisBook.addWorksheet('Print rows', {pageSetup:{printArea:'1:3'}}).getCell('B2').value=7;
             axisSheet.getColumn(1).numFmt='mm-dd-yy';
             axisSheet.getCell('A1').value=45000;
             axisSheet.getCell('A1').style={};
@@ -1722,6 +1724,10 @@ with TemporaryDirectory() as directory:
     assert direct_import["B4"].value == "Neighbour" and direct_import["C4"].value == "Master"
     axis_book = load_workbook(str(csv_out) + ".unstyled.xlsx", data_only=True)
     numbers = axis_book["Numbers"]
+    assert numbers.print_area == "'Numbers'!$C$1:$E$1048576"
+    assert axis_book["Print rows"].print_area == "'Print rows'!$A$1:$XFD$3"
+    assert axis_book["Print rows"]["B2"].value == 7
+    assert numbers.max_row == 4 and axis_book["Print rows"].max_column == 2
     assert numbers["A1"].value == numbers["A2"].value == 45000
     assert numbers["A1"].number_format == numbers["A2"].number_format == "General"
     assert numbers["A3"].value == datetime(2023, 3, 15)

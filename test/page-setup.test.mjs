@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { Workbook, PaperSize } from 'excelts';
 
 test('page setup derives fit mode and validates numeric input on assignment and export', async () => {
@@ -67,9 +68,64 @@ test('print areas and titles bind by tab position even with apostrophes, commas 
   assert.equal(sheet.findRow(5), undefined);
 });
 
+test('whole rows and columns in print areas become bounded rectangles without allocating cells', async () => {
+  const book = new Workbook();
+  const raw = '$b:$D&&2:$4&&G2:H3&&XFD:XFD&&1048576:1048576';
+  const sheet = book.addWorksheet("O'Brien, Q1", { pageSetup: { printArea: raw } });
+  sheet.getCell('C2').value = 7;
+  const bytes = await book.xlsx.writeBuffer();
+  assert.equal(sheet.pageSetup.printArea, raw);
+  const names = strFromU8(unzipSync(bytes)['xl/workbook.xml']);
+  assert.ok(names.includes("'O''Brien, Q1'!$B$1:$D$1048576"));
+  assert.ok(names.includes("'O''Brien, Q1'!$A$2:$XFD$4"));
+  const restored = await new Workbook().xlsx.load(bytes, {
+    limits: { maxCells: 1, maxDefinedRanges: 5 },
+  });
+  const copy = restored.getWorksheet();
+  assert.equal(
+    copy.pageSetup.printArea,
+    'B1:D1048576&&A2:XFD4&&G2:H3&&XFD1:XFD1048576&&A1048576:XFD1048576',
+  );
+  assert.equal(copy.actualRowCount, 1);
+  assert.equal(copy.actualColumnCount, 1);
+  assert.equal(copy.getCell('C2').value, 7);
+  assert.equal(copy.findRow(1048576), undefined);
+  await assert.rejects(restored.xlsx.load(bytes, { limits: { maxDefinedRanges: 4 } }), {
+    code: 'LIMIT',
+    limit: 'maxDefinedRanges',
+  });
+  assert.equal(restored.getWorksheet(), copy);
+});
+
+test('compact print names from other writers normalize on read and reject invalid coordinates atomically', async () => {
+  const book = new Workbook();
+  book.addWorksheet('Print').pageSetup.printArea = 'A1:B2';
+  const parts = unzipSync(await book.xlsx.writeBuffer());
+  const path = 'xl/workbook.xml';
+  const xml = strFromU8(parts[path]);
+  const ref = "'Print'!$A$1:$B$2";
+  assert.ok(xml.includes(ref));
+  function printFile(area) {
+    parts[path] = strToU8(xml.replace(ref, () => area));
+    return zipSync(parts);
+  }
+  await book.xlsx.load(printFile("'Print'!$C:$E,'Print'!$1:$3"));
+  const current = book.getWorksheet();
+  assert.equal(current.pageSetup.printArea, 'C1:E1048576&&A1:XFD3');
+  for (const bad of ['C:A', '0:1', '1048577:1048577', 'XFE:XFE', 'C:2', 'A1:B']) {
+    await assert.rejects(book.xlsx.load(printFile("'Print'!" + bad)), { code: 'DATA' });
+    assert.equal(book.getWorksheet(), current);
+  }
+});
+
 test('only bounded row, column and cell ranges are allowed for print names', async () => {
   for (const [key, value] of [
     ['printArea', 'XFE1:XFE2'],
+    ['printArea', 'XFE:XFE'],
+    ['printArea', '1048576:1048577'],
+    ['printArea', 'Z:A'],
+    ['printArea', '3:2'],
+    ['printArea', 'A:1'],
     ['printArea', 'A1:Z2,other!A1'],
     ['printTitlesRow', '1:1048577'],
     ['printTitlesColumn', 'XFD:A'],

@@ -62,6 +62,13 @@ function fixture() {
     media: [],
   };
 }
+test('reconciliation converts compact print names to full-grid rectangles', () => {
+  const model = fixture();
+  model.definedNames[0].ranges = ["'Report'!$B:$D", "'Report'!$2:$4"];
+  new Workbook().xlsx.reconcile(model);
+  assert.equal(model.worksheets[0].pageSetup.printArea, 'B1:D1048576&&A2:XFD4');
+});
+
 test('reconciliation binds sheet order and print settings and resolves cell records', () => {
   for (const { xlsx } of [new Workbook(), new ModelContainer()]) {
     const model = fixture();

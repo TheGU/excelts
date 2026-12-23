@@ -37,6 +37,8 @@ worksheet.pageSetup.margins = {
   header: 0.3,
   footer: 0.3,
 };
+worksheet.pageSetup.printArea = 'C:E';
+worksheetWriter.pageSetup.printArea = '1:3';
 worksheet.pageSetup.printArea = 'A1:G20';
 worksheet.pageSetup.printArea = 'A1:G10&&A11:G20';
 worksheet.pageSetup.printTitlesRow = '1:3';

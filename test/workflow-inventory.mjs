@@ -89,7 +89,7 @@ track(
 );
 track(
   'Page Setup',
-  'page-setup compare-paper-sizes.mjs compare-page-examples.mjs compare-page-edits.mjs compare-model-page-margins.mjs compare-model-page-breaks.mjs compare-model-document.mjs compare-model-settings.mjs compare-commit-settings.mjs',
+  'page-setup compare-paper-sizes.mjs compare-print-axes.mjs compare-page-examples.mjs compare-page-edits.mjs compare-model-page-margins.mjs compare-model-page-breaks.mjs compare-model-document.mjs compare-model-settings.mjs compare-commit-settings.mjs',
   'ExcelJS reads just the first area in a union. Check actual printers.',
 );
 track(

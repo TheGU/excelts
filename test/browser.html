@@ -1403,6 +1403,7 @@
     unstyledSheet.getCell('A1').style = {};
     unstyledSheet.getCell('B1').value = 45000;
     unstyledSheet.getCell('B1').numFmt = 'mm-dd-yy';
+    unstyledSheet.pageSetup.printArea = 'C:E&&1:3';
     unstyledSheet.getCell('B1').numFmt = '';
     unstyledSheet.getCell('B2').value = new Date('2025-01-02Z');
     unstyledSheet.getCell('B2').style.numFmt = '';
@@ -1417,6 +1418,8 @@
     const unstyledCopy = (
       await new ExcelTS.Workbook().xlsx.load(await unstyledBook.xlsx.writeBuffer())
     ).getWorksheet();
+    if (unstyledCopy.pageSetup.printArea !== 'C1:E1048576&&A1:XFD3')
+      throw new Error('Whole-row and whole-column print areas');
     if (
       unstyledCopy.getCell('A1').value !== 45000 ||
       unstyledCopy.getCell('A1').numFmt !== undefined ||
