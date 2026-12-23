@@ -390,7 +390,11 @@ for (const [reason, members] of [
 function describeRead({ member, expected, reason }) {
   const type = candidate.properties.get(member);
   assert.ok(type, member);
-  const actual = checker.typeToString(type, undefined, ts.TypeFormatFlags.NoTruncation);
+  // Show the literal choices even when a rule union is built from private aliases.
+  const actual =
+    type.isUnion() && type.types.every((part) => part.isStringLiteral())
+      ? type.types.map((part) => checker.typeToString(part)).join(' | ')
+      : checker.typeToString(type, undefined, ts.TypeFormatFlags.NoTruncation);
   return (
     '- ' +
     label(member) +

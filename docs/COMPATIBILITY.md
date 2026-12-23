@@ -117,6 +117,8 @@ LibreOfficeDev 26.8.0.0.alpha0 rendered a synthetic A4 landscape worksheet as tw
 
 ## Data validation
 
+The [boolean validation comparison](../test/compare-validation-booleans.mjs) checks true and false in list and custom rules across 12 model transfers, eight document reads and 16 second saves. Both writers store lowercase text. Both libraries retain the original booleans when saving and return strings on reload. For a general `DataValidation` read, include `boolean` in the possible operands or narrow the rule by `type`. ExcelTS rejects boolean numeric bounds because ExcelJS can return `NaN` after reloading them.
+
 The [time validation comparison](../test/compare-validation-time.mjs) checks eight worksheet and workbook transfers, 16 document reads and 32 edited second saves. Fresh rules retain numeric limits and an omitted operator. XLSX reload supplies `between` and preserves time formulas as text, including `0.25`, `TIME(10,0,0)` and `$A$1`. Both document writers and the ExcelTS streaming writer cover both calendars. The ExcelJS streaming writer always emits the 1900 calendar.
 
 The [Data Validations comparison](../test/compare-validation-examples.mjs) checks all six examples in separate cells, a custom formula and the eight documented operators in three time zones. Both libraries write document and streaming workbooks and read each other's output. ExcelJS writes its example's `errorStyle: 'error'` verbatim. Openpyxl rejects the entire workbook because the supported styles are `stop`, `warning` and `information`. ExcelTS accepts `error` in a rule or imported file, keeps that value in memory and writes `stop` on export. [Independent readback](../test/readback.py) checks the alert, list sources, decimal prompt, length and 1904 date serial.

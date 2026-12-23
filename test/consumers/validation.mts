@@ -107,9 +107,16 @@ worksheet.getCell('A7').dataValidation = {
 };
 
 const wholeRule: Excel.DataValidation | undefined = worksheet.getCell('A4').dataValidation;
-const wholeFormula: number | string | Date | undefined = wholeRule?.formulae?.[0];
+const wholeFormula: number | string | Date | undefined =
+  wholeRule?.type === 'whole' ? wholeRule.formulae[0] : undefined;
 const dateRule: Excel.DataValidation | undefined = worksheet.getCell('A7').dataValidation;
-const dateFormula: number | string | Date | undefined = dateRule?.formulae?.[0];
+const dateFormula: number | string | Date | undefined =
+  dateRule?.type === 'date' ? dateRule.formulae[0] : undefined;
+
+const customFlag: Excel.DataValidation = { type: 'custom', formulae: [false] };
+worksheet.getCell('D12').dataValidation = customFlag;
+worksheet.getCell('D13').dataValidation = { type: 'list', formulae: [true] };
+customFlag.formulae[0] = true;
 void [primaryName, assignedNames, remainingNames, wholeFormula, dateFormula];
 
 const editable: Excel.DataValidation = {

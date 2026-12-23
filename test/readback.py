@@ -685,6 +685,8 @@ with TemporaryDirectory() as directory:
               {type:'cellIs',operator:'equal',formulae:[true],priority:4},
               {type:'cellIs',operator:'between',formulae:[false,true],priority:5},
             ]});
+            priorities.getCell('D2').dataValidation={type:'custom',formulae:[false]};
+            priorities.getCell('D3').dataValidation={type:'list',formulae:[true]};
             priorities.properties.outlineProperties={summaryRight:false};
             import { addProtectionExamples } from './test/protection-examples.mjs';
             await addProtectionExamples(windows);
@@ -2120,6 +2122,9 @@ with TemporaryDirectory() as directory:
     assert rule.priority == 1 and rule.formula == ["MOD(ROW()+COLUMN(),2)=0"]
     assert rule.dxf.fill.bgColor.rgb == "FF00FF00"
     limits = windows["Priorities"]
+    flags = {str(rule.sqref): (rule.type, rule.formula1)
+             for rule in limits.data_validations.dataValidation}
+    assert flags == {"D2": ("custom", "false"), "D3": ("list", "true")}
     assert [r.priority for r in limits.conditional_formatting["B2"]] == [2147483647, 2, 1]
     assert [r.formula for r in limits.conditional_formatting["C2"]] == [
         ["false"], ["true"], ["false", "true"]

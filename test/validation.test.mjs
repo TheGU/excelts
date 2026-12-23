@@ -3,6 +3,65 @@ import assert from 'node:assert/strict';
 import { Workbook, stream } from 'excelts';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 
+test('custom and list validations retain shared boolean arrays until XLSX reload', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  const formulae = [false];
+  const custom = { type: 'custom', formulae };
+  sheet.getCell('A1').dataValidation = custom;
+  sheet.getCell('A2').dataValidation = custom;
+  sheet.getCell('B1').dataValidation = { type: 'list', formulae };
+  const copy = new Workbook();
+  copy.model = book.model;
+  const tab = copy.getWorksheet();
+  const copied = tab.getCell('A1').dataValidation;
+  assert.notEqual(copied.formulae, formulae);
+  assert.equal(copied, tab.getCell('A2').dataValidation);
+  assert.equal(copied.formulae, tab.getCell('B1').dataValidation.formulae);
+  formulae[0] = true;
+  assert.deepEqual(copied.formulae, [false]);
+  for (const [source, expected] of [
+    [copy, 'false'],
+    [book, 'true'],
+  ]) {
+    const bytes = await source.xlsx.writeBuffer();
+    const xml = strFromU8(unzipSync(bytes)['xl/worksheets/sheet1.xml']);
+    assert.ok(xml.includes('sqref="A1:A2"'));
+    assert.equal(xml.split('<formula1>' + expected + '</formula1>').length - 1, 2);
+    const loaded = (await new Workbook().xlsx.load(bytes)).getWorksheet();
+    for (const address of ['A1', 'A2', 'B1'])
+      assert.deepEqual(loaded.getCell(address).dataValidation.formulae, [expected]);
+  }
+});
+
+test('a cached custom formula cannot make a boolean into a numeric validation bound', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  const cell = sheet.getCell('A1');
+  const formulae = [true];
+  const rule = { type: 'custom', formulae };
+  cell.dataValidation = rule;
+  for (const type of ['whole', 'decimal', 'textLength', 'date', 'time']) {
+    assert.throws(() => {
+      cell.dataValidation = { type, operator: 'equal', formulae };
+    }, TypeError);
+    assert.equal(cell.dataValidation, rule);
+  }
+  formulae[0] = 1;
+  sheet.getCell('B1').dataValidation = { type: 'whole', operator: 'equal', formulae };
+  formulae[0] = false;
+  assert.throws(() => book.model, TypeError);
+  await assert.rejects(book.xlsx.writeBuffer(), TypeError);
+  formulae[0] = 1;
+  const invalid = book.model;
+  invalid.worksheets[0].dataValidations.A1.formulae[0] = false;
+  assert.throws(() => {
+    book.model = invalid;
+  }, TypeError);
+  assert.equal(book.getWorksheet(), sheet);
+  await book.xlsx.writeBuffer();
+});
+
 test('a model transfer preserves omitted operators until the first XLSX reload', async () => {
   const book = new Workbook();
   const sheet = book.addWorksheet();

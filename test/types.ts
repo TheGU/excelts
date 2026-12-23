@@ -286,8 +286,12 @@ grid.getCell('D8').dataValidation = { formulae: [1], prompt: 'Address' };
 grid.getCell('D4').dataValidation = { type: 'any', formulae: [1] };
 // @ts-expect-error Whole-number validation still requires formulae.
 grid.getCell('D5').dataValidation = { type: 'whole' };
-// @ts-expect-error Formula entries must be numbers, strings or dates.
-if (addedRule.type !== 'any') addedRule.formulae[0] = false;
+// @ts-expect-error Numeric bounds cannot be boolean.
+if (addedRule.type === 'whole') addedRule.formulae[0] = false;
+// @ts-expect-error A date bound cannot be a boolean either.
+grid.getCell('D12').dataValidation = { type: 'date', operator: 'equal', formulae: [true] };
+grid.getCell('E2').dataValidation = { type: 'list', formulae: [false] as const };
+grid.getCell('E3').dataValidation = { type: 'custom', formulae: [true] };
 grid.getCell('B4').dataValidation = undefined;
 const addresses = grid.dataValidations.model;
 addresses.A1 = { type: 'any', prompt: 'Hint' };

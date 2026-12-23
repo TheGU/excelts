@@ -1068,6 +1068,8 @@
     grouped.properties.outlineLevelCol = 2;
     grouped.getRow(3).outlineLevel = 1;
     grouped.properties.outlineLevelRow = 1;
+    grouped.getCell('H1').dataValidation = { type: 'custom', formulae: [false] };
+    grouped.getCell('H2').dataValidation = { type: 'list', formulae: [true] };
     grouped.addConditionalFormatting({
       ref: 'A1:E7',
       rules: [
@@ -1116,6 +1118,11 @@
     )
       throw new Error('Value examples');
     const groupCopy = cellsCopy.getWorksheet('Groups');
+    if (
+      groupCopy.getCell('H1').dataValidation.formulae[0] !== 'false' ||
+      groupCopy.getCell('H2').dataValidation.formulae[0] !== 'true'
+    )
+      throw new Error('Boolean validation formulas');
     if (
       !groupCopy.properties.outlineProperties.summaryBelow ||
       groupCopy.properties.outlineProperties.summaryRight ||

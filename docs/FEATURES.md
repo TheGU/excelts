@@ -64,7 +64,9 @@ The [sparse table row comparison](../test/compare-sparse-table-rows.mjs) checks 
 
 The [boolean conditional rule comparison](../test/compare-boolean-rules.mjs) checks live booleans and lowercase formula text across six rules, worksheet and workbook models, document and streaming writers and second saves.
 
-Boolean formulas for custom and list validation remain a gap. ExcelJS 4.4.0 accepts both values, stores lowercase formula text in XLSX and returns strings on reload. ExcelTS currently rejects them. Boolean numeric bounds can reload as `NaN` in ExcelJS and should remain invalid.
+[Boolean operands](../test/compare-validation-booleans.mjs) in custom and list validation survive model copies and become lowercase formula text on XLSX reload. ExcelTS rejects boolean numeric bounds that can reload as `NaN` in ExcelJS. [Shared arrays](../test/validation.test.mjs) are checked for every rule.
+
+Short and empty table rows remain a gap. ExcelJS 4.4.0 keeps the original row lengths, skips missing trailing entries and inserts a blank when `addColumn` receives fewer values than there are body rows. ExcelTS still requires exact lengths.
 
 ## Runtime field coverage
 

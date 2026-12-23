@@ -14,7 +14,10 @@ const operators = [
   'lessThanOrEqual',
 ] as const;
 export type DataValidationOperator = (typeof operators)[number];
-type ValidationFormula = string | number | Date;
+type BoundFormula = string | number | Date;
+type ValidationFormula = BoundFormula | boolean;
+type SingleKind = 'list' | 'custom';
+type BoundKind = Exclude<(typeof kinds)[number], SingleKind>;
 interface ValidationOptions {
   allowBlank?: boolean;
   showErrorMessage?: boolean;
@@ -25,9 +28,9 @@ interface ValidationOptions {
   prompt?: string;
   promptTitle?: string;
 }
-interface FormulaValidation extends ValidationOptions {
-  type: (typeof kinds)[number];
-  formulae: ValidationFormula[];
+interface FormulaValidation<Kind, Values> extends ValidationOptions {
+  type: Kind;
+  formulae: Values;
   operator?: DataValidationOperator;
 }
 interface UnrestrictedValidation extends ValidationOptions {
@@ -35,9 +38,13 @@ interface UnrestrictedValidation extends ValidationOptions {
   formulae?: [];
   operator?: never;
 }
-export type DataValidation = FormulaValidation | UnrestrictedValidation;
+export type DataValidation =
+  | FormulaValidation<SingleKind, ValidationFormula[]>
+  | FormulaValidation<BoundKind, BoundFormula[]>
+  | UnrestrictedValidation;
 export type DataValidationInput =
-  | (Omit<FormulaValidation, 'formulae'> & { formulae: readonly ValidationFormula[] })
+  | FormulaValidation<SingleKind, readonly ValidationFormula[]>
+  | FormulaValidation<BoundKind, readonly BoundFormula[]>
   | (ValidationOptions & { type?: 'any'; formulae?: readonly []; operator?: never });
 
 export const validationFlags = ['allowBlank', 'showErrorMessage', 'showInputMessage'] as const;
@@ -63,6 +70,7 @@ function copyFormula(value: ValidationFormula, copies?: ValidationCopies): Valid
     if (!value) throw new RangeError('Empty validation formula');
     return value;
   }
+  if (typeof value === 'boolean') return value;
   if (typeof value === 'number' && Number.isFinite(value)) return value;
   if (value instanceof Date) {
     const existing = copies?.dates.get(value);
@@ -121,8 +129,14 @@ function prepareRule(
     const values = copyFormulae(formulae, needsPair ? 2 : 1, copies);
     if (type !== 'date' && values.some((value) => value instanceof Date))
       throw new TypeError('Invalid validation formula');
-    result = { type, formulae: values };
-    if (!single && operator !== undefined) result.operator = operator;
+    if (single) result = { type, formulae: values };
+    else {
+      // A list or custom rule may have captured the same array already.
+      if (!values.every((value) => typeof value !== 'boolean'))
+        throw new TypeError('Invalid validation formula');
+      result = { type, formulae: values };
+      if (operator !== undefined) result.operator = operator;
+    }
   }
   for (const key of validationFlags) {
     const value = rule[key];

@@ -347,6 +347,8 @@ When exchanging 1904 workbooks with ExcelJS 4.4.0, check date validation limits.
 
 The address map at `sheet.dataValidations.model` stays live. Assign a rule to `map.A1` or `map['B2:B10']`. Use uppercase local addresses without dollar signs. For an exact entry, `sheet.dataValidations.remove('A1')` leaves an empty record that reloads as `{ type: 'any' }`. Use `delete map.A1` to omit it from the file. To replace every rule, assign a plain object with nonoverlapping ranges to `sheet.dataValidations.model`. ExcelTS checks the object and builds a new map. Read the property again to edit that map.
 
+Custom and list rules can use `formulae: [true]` or `formulae: [false]`. Both libraries read these back from XLSX as the strings `'true'` and `'false'`. When reading a formula in TypeScript, allow `boolean` or check `rule.type` first. Numeric and date bounds reject booleans.
+
 Validation rules are written for the spreadsheet application. ExcelTS does not evaluate them during assignment. Use `errorStyle: 'stop'`, `'warning'` or `'information'`. The ExcelJS example uses `'error'`. ExcelTS accepts it in memory and writes `'stop'` to XLSX so readers such as openpyxl can open the file.
 
 ## Tables

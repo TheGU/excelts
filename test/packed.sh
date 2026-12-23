@@ -454,6 +454,8 @@ grouped.getColumn(3).outlineLevel=1;
 grouped.properties.outlineLevelCol=2;
 grouped.getRow(3).outlineLevel=1;
 grouped.properties.outlineLevelRow=1;
+grouped.getCell('H1').dataValidation={type:'custom',formulae:[false]};
+grouped.getCell('H2').dataValidation={type:'list',formulae:[true]};
 grouped.addConditionalFormatting({ref:'A1:E7',rules:[
   {type:'expression',formulae:[false],priority:2147483647},
   {type:'expression',formulae:['MOD(ROW()+COLUMN(),2)=0']}
@@ -510,6 +512,8 @@ assert.equal(cellsCopy.getWorksheet().getCell('J7').formula,'A7');
 assert.equal(cellsCopy.getWorksheet().getCell('J7').result,undefined);
 assert.deepEqual(cellsCopy.getWorksheet().getCell('J8').value,{formula:'Z1+9',result:4});
 const groupCopy=cellsCopy.getWorksheet('Groups');
+assert.deepEqual(groupCopy.getCell('H1').dataValidation.formulae,['false']);
+assert.deepEqual(groupCopy.getCell('H2').dataValidation.formulae,['true']);
 assert.deepEqual(groupCopy.properties.outlineProperties,{summaryBelow:true,summaryRight:false});
 assert.equal(groupCopy.getColumn(3).collapsed,false);
 assert.equal(groupCopy.getRow(3).collapsed,true);
