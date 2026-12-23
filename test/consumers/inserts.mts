@@ -163,6 +163,18 @@ mergeWalk.eachRow({ includeEmpty: true }, (row, index) => {
   void current;
 });
 
+const insertAppend = new Excel.Workbook().addWorksheet('InsertAppend');
+insertAppend.columns = [{ key: 'label' }];
+insertAppend.addRows([['top'], ['bottom']]);
+let nestedRow: Excel.Row | undefined;
+const outerRow: Excel.Row = insertAppend.insertRow(2, {
+  get label() {
+    nestedRow ??= insertAppend.addRow(['inner']);
+    return 'outer';
+  },
+});
+void outerRow;
+
 const modelWalk = new Excel.Workbook().addWorksheet('ModelWalk');
 const nextSheet = new Excel.Workbook().addWorksheet('ModelWalk');
 modelWalk.getCell('A1').value = 'first';

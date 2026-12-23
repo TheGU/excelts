@@ -76,6 +76,7 @@ function shiftedRange(range: Range, axis: 'row' | 'column', delta: number) {
 export class Worksheet {
   #committedThrough = 0;
   #activeFills = 0;
+  #prepareRowTail: (() => void) | undefined;
   #closed = false;
   /** @internal */
   releaseThrough(number: number): void {
@@ -99,11 +100,15 @@ export class Worksheet {
   commitRow(row: Row): void {
     if (this.#commitHandler && row.number <= this.#committedThrough) return;
     if (this.findRow(row.number) !== row) throw new Error('Detached row');
+    if (this.#commitHandler && this.#prepareRowTail)
+      throw new Error('Cannot commit while reading inserted rows');
     if (this.#commitHandler && this.#activeFills)
       throw new Error('Cannot commit during a formula fill');
     this.#commitHandler?.(row);
   }
   commit(): void {
+    if (this.#commitHandler && this.#prepareRowTail)
+      throw new Error('Cannot commit while reading inserted rows');
     if (this.#commitHandler && this.#activeFills)
       throw new Error('Cannot commit during a formula fill');
     this.#commitHandler?.();
@@ -402,6 +407,7 @@ export class Worksheet {
     this.#rows = new GridMap<Row>();
     this.#lastRow = 0;
     this.#appendThrough = 0;
+    this.#prepareRowTail = undefined;
     applyWorksheetModel(this, model, checkImage, targets.set(this.id, this));
   }
   get workbook(): Workbook {
@@ -886,6 +892,7 @@ export class Worksheet {
   getRow(row: number): Row {
     checkRow(row);
     this.#checkOpen(row);
+    if (row > this.#lastRow) this.#prepareRowTail?.();
     return this.#rows.get(row) ?? this.#createRow(row);
   }
 
@@ -1111,6 +1118,69 @@ export class Worksheet {
     for (const [range, anchor] of merges) this.#merges.set(range, anchor);
   }
 
+  #readInsertedRows(
+    start: number,
+    values: readonly RowInput[],
+    delta: number,
+    pending: Map<number, Row>,
+    merges: MergeMap,
+  ): Row[] {
+    const added: Row[] = [];
+    const size = values.length;
+    if (!size) return added;
+    const grid = this.#rows;
+    const originalMerges = this.#merges;
+    const last = this.#lastRow;
+    const discardLast = delta < 0 && start === last;
+    const parent = this.#prepareRowTail;
+    let projected: GridMap<Row> | undefined;
+    let end = start + size - 1;
+
+    // A nested append must follow the shifted tail, even if a shrinking
+    // splice frees its old position. Only build the view for a tail write.
+    this.#prepareRowTail = () => {
+      if (projected || this.#rows !== grid) return;
+      projected = new GridMap<Row>();
+      for (const [n, row] of grid) if (n < start) projected.set(n, row);
+      for (const [n, row] of pending) {
+        projected.set(n, row);
+        end = Math.max(end, n);
+      }
+      for (const range of merges.keys()) end = Math.max(end, range.bottom);
+      for (const row of added) projected.set(row.number, row);
+      this.#rows = projected;
+      this.#merges = merges;
+      this.#lastRow = end;
+    };
+    try {
+      for (let i = 0; i < size; i++) {
+        const row = new Row(this, start + i, this.#keys, values[i], merges);
+        if (!discardLast) row.height = grid.get(row.number)?.height;
+        added.push(row);
+        projected?.set(row.number, row);
+      }
+      return added;
+    } finally {
+      this.#prepareRowTail = parent;
+      if (projected && this.#rows === projected) {
+        this.#rows = grid;
+        this.#merges = originalMerges;
+        this.#lastRow = last;
+        for (const [n, row] of projected) {
+          if (n <= end) continue;
+          pending.set(n, row);
+          // Independent writes survive a failed edit. Positions freed by
+          // shrinkage are available only if the splice succeeds.
+          if (n > last) {
+            row.useMerges(originalMerges);
+            grid.set(n, row);
+            this.#lastRow = Math.max(this.#lastRow, n);
+          }
+        }
+      }
+    }
+  }
+
   #editRows(
     start: number,
     count: number,
@@ -1122,7 +1192,7 @@ export class Worksheet {
     if (!count && !values.length) return [];
     const { mergeEdit, tableEdits } = this.#checkGridEdit('row', start, count, values.length);
     const delta = values.length - count;
-    const merges = mergeEdit ? new Map<Range, Cell>() : this.#merges;
+    const merges = mergeEdit ? new MergeMap() : this.#merges;
     const styles = new StyleValidation();
     const pending = new Map<number, Row>();
     for (const [number, row] of this.#rows) {
@@ -1132,25 +1202,20 @@ export class Worksheet {
         pending.set(number + delta, delta ? row.relocated(number + delta, merges, styles) : row);
       }
     }
-    // Plain insertions reuse the height at each destination. An explicit
-    // style source or duplication can override it below. A shrinking splice
-    // starting on the last row discards that row before writing replacements.
-    const discardLast = delta < 0 && start === this.#lastRow;
-    const added = Array.from(values, (value, i) => {
-      const row = new Row(this, start + i, this.#keys, value, merges);
-      if (!discardLast) row.height = this.findRow(row.number)?.height;
-      return row;
-    });
     if (mergeEdit)
       this.#stageMerges(mergeEdit, merges, (cell) =>
         pending.get(cell.row + delta)!.getCell(cell.col),
       );
+    const grid = this.#rows;
+    const added = this.#readInsertedRows(start, values, delta, pending, merges);
+    // A getter assigned a new model. All staged rows belong to the old one.
+    if (grid !== this.#rows) return added;
     if (duplicate) added.forEach(duplicate);
     const previous = style.startsWith('i') ? this.#formatSource(start - 1) : undefined;
     const original = style.startsWith('o');
     const mode = style.endsWith('+') ? 'all' : 'populated';
     // Validate the range movement before i+ can allocate source cells.
-    this.workbook.definedNames.splice(this, 'row', start, count, values.length);
+    this.workbook.definedNames.splice(this, 'row', start, count, added.length);
     if (previous || original)
       for (const row of added) {
         const source = original ? pending.get(row.number + delta) : previous;
@@ -1245,6 +1310,7 @@ export class Worksheet {
 
   addRows(values: readonly RowInput[], style = 'n'): Row[] {
     if (!values.length) return [];
+    this.#prepareRowTail?.();
     this.#checkOpen(this.#lastRow + 1);
     const rows: Row[] = [];
     let grid = this.#rows;

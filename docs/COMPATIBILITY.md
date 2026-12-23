@@ -237,6 +237,8 @@ Direct assignments to `cell.font` and `cell.style.font` share the caller's font,
 
 ## Grid editing
 
+[Appends during row insertion](../test/compare-insert-appends.mjs) cover 11 cases and 44 XLSX transfers. In ten cases the returned row handles, positions and values agree with ExcelJS. One shrinking splice differs. Replacing the last two rows of a three-row sheet with one input leaves the old bottom value at row 3 in ExcelJS and appends at 4. ExcelTS removes both deleted values and appends at 3. If a getter throws, only completed tail writes beyond the original end survive. ExcelTS rejects streaming row and worksheet commits during input evaluation.
+
 [Nested appends](../test/compare-nested-appends.mjs) match ExcelJS in eight document cases and 32 XLSX transfers. A value getter can append another row, allocate a later row or replace the worksheet model. The outer row reserves its number before the getter runs. A nested append starts after that number. In a batch, later inputs follow completed nested writes. A getter that creates row 5 leaves the last row at 5. A model assignment detaches earlier staged rows. [Independent readback](../test/readback.py) checks the four saved rows in order.
 
 [Failure tests](../test/nested-appends.test.mjs) cover explicit writes to the pending position, new merges, streaming commits, nested overflow and invalid outer inputs. ExcelTS stages the outer batch and preserves completed nested edits. A pending row remains absent from worksheet lookups until publication. ExcelJS can expose it earlier and can read the same object getter twice. A conflict with an allocated row or a merge in ExcelTS rejects the outer batch. Keep input getters free of side effects when portability matters.
