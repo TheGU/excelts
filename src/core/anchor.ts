@@ -65,6 +65,15 @@ function rowPosition(sheet: Worksheet | undefined, value: number) {
 const nativeFields = ['nativeCol', 'nativeRow', 'nativeColOff', 'nativeRowOff'] as const;
 
 export class Anchor implements IAnchor {
+  declare readonly ['constructor']: typeof Anchor;
+  static asInstance(): undefined;
+  static asInstance<T extends object | null | undefined>(
+    model: T,
+  ): T extends null | undefined ? T : Anchor;
+  static asInstance(model?: object | null) {
+    return model == null || model instanceof Anchor ? model : new Anchor(model);
+  }
+
   readonly worksheet: Worksheet | undefined;
   #position: NativePosition;
   declare nativeCol: number;

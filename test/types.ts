@@ -10,6 +10,15 @@ book.csv.workbook = book;
 const sheet: Worksheet = book.addWorksheet('Users');
 sheet.columns = [{ header: 'ID', key: 'id', width: 12 }];
 const row: Row = sheet.addRow({ id: 1 });
+const cellKinds: typeof ExcelTS.ValueType = row.getCell(1).constructor.Types;
+const hyperlinkType: string = book.xlsx.constructor.RelType.Hyperlink;
+const detachedAnchor: ExcelTS.Anchor = ExcelTS.Anchor.asInstance({ col: 1.5, row: 2.25 });
+const existingAnchor: ExcelTS.Anchor = detachedAnchor.constructor.asInstance(detachedAnchor);
+const noAnchor: null = ExcelTS.Anchor.asInstance(null);
+const absentAnchor: undefined = ExcelTS.Anchor.asInstance();
+void [cellKinds, hyperlinkType, existingAnchor, noAnchor, absentAnchor];
+// @ts-expect-error Relationship constants are shared and read-only.
+book.xlsx.constructor.RelType.Image = 'changed';
 const value: CellValue = row.getCell('id').value;
 const normalized: Exclude<CellValue, undefined> = sheet.getCell('Z1').value;
 const existingRangeCell: ExcelTS.Cell | undefined = sheet.findCell('C3:D4');

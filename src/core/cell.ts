@@ -43,6 +43,9 @@ import {
 export type { CellValue } from './value.js';
 
 export class Cell {
+  static readonly Types = ValueType;
+  declare readonly ['constructor']: typeof Cell;
+
   #value: StoredCellValue = null;
   #style: CellStyle | StyleEditor = defaultStyle;
   // Single-cell areas reserve the address but do not link it to another cell.

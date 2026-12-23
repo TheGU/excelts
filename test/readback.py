@@ -1529,6 +1529,10 @@ with TemporaryDirectory() as directory:
             const barInput = await new Workbook().xlsx.readFile(process.argv[4]+'.bar.xlsx');
             await barInput.xlsx.writeFile(process.argv[5]+'.bar.xlsx');
             const incoming = await new Workbook().xlsx.readFile(process.argv[4]);
+            const externalCell = incoming.getWorksheet().getCell('A2');
+            if (externalCell.constructor.Types.Hyperlink !== externalCell.type ||
+                !linkXml.toString().includes(incoming.xlsx.constructor.RelType.Hyperlink))
+              throw new Error('Cell and relationship constants disagree with openpyxl input');
             const importedFormat = incoming.getWorksheet().properties;
             if (importedFormat.defaultRowHeight !== 16.5 || importedFormat.defaultColWidth !== 12.25 ||
                 importedFormat.dyDescent !== 0) throw new Error('Unexpected imported worksheet format');

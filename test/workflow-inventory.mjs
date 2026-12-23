@@ -238,7 +238,7 @@ track(
 );
 track(
   'Images|Add Image to Workbook|Add image background to worksheet|Add image over a range|Add image to a cell|Add image with hyperlinks',
-  'compare-image-examples.mjs compare-return-records.mjs compare-anchor-edits.mjs compare-image-model.mjs compare-placement-edits.mjs compare-model-placements.mjs compare-media.mjs compare-media-edits.mjs compare-model-media.mjs realm-bytes compare-realm-bytes.mjs consumers/images.mts',
+  'compare-image-examples.mjs compare-return-records.mjs compare-anchor-edits.mjs constructor-fields compare-constructor-fields.mjs compare-image-model.mjs compare-placement-edits.mjs compare-model-placements.mjs compare-media.mjs compare-media-edits.mjs compare-model-media.mjs realm-bytes compare-realm-bytes.mjs consumers/images.mts',
   'Standalone absolute anchors, effects, cropping and linked images.',
 );
 track(

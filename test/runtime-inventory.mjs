@@ -54,11 +54,16 @@ function prototypeNames(obj) {
   return [...found];
 }
 
-function reportMembers(collect, referenceObjects = upstream, currentObjects = current) {
+function reportMembers(
+  collect,
+  referenceObjects = upstream,
+  currentObjects = current,
+  target = 'instance',
+) {
   const sampleCount = Object.keys(referenceObjects).length;
   let scanned = 0;
   let gaps = 0;
-  lines.push('| Object | Scanned | Absent on ExcelTS instance |', '| --- | ---: | --- |');
+  lines.push('| Object | Scanned | Absent on ExcelTS ' + target + ' |', '| --- | ---: | --- |');
   for (const [key, obj] of Object.entries(referenceObjects)) {
     const names = collect(obj).sort();
     const missing = names.filter((name) => !(name in currentObjects[key]));
@@ -98,6 +103,30 @@ lines.push(
 );
 const ownFields = (obj) => Object.getOwnPropertyNames(obj).filter((name) => !name.startsWith('_'));
 reportMembers(ownFields);
+lines.push(
+  '## Constructor properties',
+  '',
+  'These properties are reachable through `sample.constructor`. The scan covers `Anchor.asInstance`, `Cell.Types`, `Column.toModel`, `Column.fromModel`, `Xlsx.RelType` and `WorkbookReader.Options`. Skip plain Object constructors, underscore names and standard function properties. This is a separate scan from root exports. See the [constructor checks](../test/compare-constructor-fields.mjs) and [reader option checks](../test/compare-reader-order.mjs).',
+  '',
+);
+const staticNames = (ctor) =>
+  Object.getOwnPropertyNames(ctor).filter(
+    (name) =>
+      !name.startsWith('_') &&
+      !['length', 'name', 'prototype', 'caller', 'arguments'].includes(name),
+  );
+const constructors = Object.keys(upstream).filter(
+  (key) =>
+    upstream[key].constructor !== Object && staticNames(upstream[key].constructor).length > 0,
+);
+const sampledConstructors = (samples) =>
+  Object.fromEntries(constructors.map((key) => [key, samples[key].constructor]));
+reportMembers(
+  staticNames,
+  sampledConstructors(upstream),
+  sampledConstructors(current),
+  'constructor',
+);
 lines.push(
   '## Nested writer helpers',
   '',

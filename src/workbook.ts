@@ -1,3 +1,4 @@
+import { relationshipTypes } from './xlsx/xml.js';
 import { WorkbookInput } from './xlsx/reader/input.js';
 import {
   workbookModel,
@@ -61,6 +62,7 @@ export interface WorkbookProperties {
   date1904: boolean;
 }
 export interface Xlsx<Owner = Workbook> extends PartReaders, PartWriters {
+  readonly constructor: { readonly RelType: typeof relationshipTypes };
   readonly workbook: Owner;
   /** @deprecated Use read instead. */
   createInputStream(options?: XlsxReadOptions): never;
@@ -76,15 +78,29 @@ export interface Xlsx<Owner = Workbook> extends PartReaders, PartWriters {
   writeFile(path: string, options?: XlsxWriteOptions): Promise<void>;
 }
 
+class XlsxAdapter<Owner> {
+  static readonly RelType = relationshipTypes;
+  declare readonly ['constructor']: typeof XlsxAdapter;
+
+  constructor(readonly workbook: Owner) {
+    // Keep the owner link out of JSON serialization and prevent rebinding.
+    Object.defineProperty(this, 'workbook', {
+      enumerable: false,
+      writable: false,
+      configurable: false,
+    });
+  }
+}
+
 /** @internal */
 export function xlsxAdapter<T>(
   owner: T,
-  methods: Omit<Xlsx<T>, 'workbook' | 'createInputStream' | keyof PartReaders | keyof PartWriters>,
+  methods: Omit<
+    Xlsx<T>,
+    'constructor' | 'workbook' | 'createInputStream' | keyof PartReaders | keyof PartWriters
+  >,
 ): Xlsx<T> {
-  const adapter: Xlsx<T> = {
-    get workbook() {
-      return owner;
-    },
+  return Object.assign(new XlsxAdapter(owner), {
     ...partReaders,
     ...createPartWriters(() => new Workbook()),
     createInputStream() {
@@ -96,9 +112,7 @@ export function xlsxAdapter<T>(
     write: promised(methods.write),
     writeFile: promised(methods.writeFile),
     writeBuffer: promised(methods.writeBuffer),
-  };
-  // Owner links must not turn JSON serialization into a circular traversal.
-  return Object.defineProperty(adapter, 'workbook', { enumerable: false, configurable: false });
+  });
 }
 
 export class Workbook {

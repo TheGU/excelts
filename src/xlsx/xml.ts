@@ -2,6 +2,24 @@ export const declaration = '<?xml version="1.0" encoding="UTF-8" standalone="yes
 export const spreadsheet = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
 export const officeRels = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 
+// Names on the ExcelJS XLSX constructor, including its spelling of ExtenderProperties.
+export const relationshipTypes = Object.freeze({
+  OfficeDocument: officeRels + '/officeDocument',
+  Worksheet: officeRels + '/worksheet',
+  CalcChain: officeRels + '/calcChain',
+  SharedStrings: officeRels + '/sharedStrings',
+  Styles: officeRels + '/styles',
+  Theme: officeRels + '/theme',
+  Hyperlink: officeRels + '/hyperlink',
+  Image: officeRels + '/image',
+  CoreProperties:
+    'http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties',
+  ExtenderProperties: officeRels + '/extended-properties',
+  Comments: officeRels + '/comments',
+  VmlDrawing: officeRels + '/vmlDrawing',
+  Table: officeRels + '/table',
+});
+
 export function escapeText(value: string): string {
   return (
     value

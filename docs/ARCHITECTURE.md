@@ -342,7 +342,9 @@ The workbook and worksheet readers retain their document base classes. Worksheet
 
 ## Compatibility adapters
 
-XLSX and CSV adapters expose their original owner through read-only, non-enumerable accessors. This avoids cycles when serializing a workbook. ModelContainer stays the owner across imports and exports even though each operation uses a temporary workbook.
+XLSX and CSV adapters expose their original owner through read-only, non-enumerable properties. This avoids cycles when serializing a workbook. ModelContainer stays the owner across imports and exports even though each operation uses a temporary workbook.
+
+Use a dedicated XLSX adapter class to expose the [relationship constants](../src/xlsx/xml.ts) on its constructor. Workbook and ModelContainer share that class. Keep the adapter methods bound to their existing closures and leave the global Object constructor untouched. Cell.Types points to the public ValueType enum. Anchor.asInstance uses the same coordinate checks as the standalone Anchor constructor.
 
 Keep binary input portable and use conditional platform modules to return exact-length Node Buffer views or browser bytes. Adapt the public promise at API boundaries so internal async functions and global Promise remain unchanged. ModelContainer translates between a model reference and short-lived workbook instances, keeping document validation and serialization in one place. Compare actual Node exports separately from the static declaration surface.
 

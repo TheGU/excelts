@@ -498,6 +498,12 @@
     const book = new ExcelTS.Workbook();
     if (book.xlsx.workbook !== book || book.csv.workbook !== book || book.csv.worksheet !== null)
       throw new Error('Adapter owner');
+    if (
+      modelWalk.getCell('A1').constructor.Types !== ExcelTS.ValueType ||
+      !book.xlsx.constructor.RelType.Hyperlink.endsWith('/hyperlink') ||
+      ExcelTS.Anchor.asInstance({ col: 1.5, row: 2.25 }).nativeRowOff !== 45000
+    )
+      throw new Error('Constructor fields');
     book.views = [{ activeTab: 0 }, { visibility: 'hidden' }];
     const xml =
       '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><t>李</t></si></sst>';

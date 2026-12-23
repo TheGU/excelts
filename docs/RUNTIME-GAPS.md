@@ -66,6 +66,20 @@ These fields were present on the sampled objects themselves. The writer sample h
 
 Scanned 104 names across 22 samples. Found 0 unmatched names, counting each object separately.
 
+## Constructor properties
+
+These properties are reachable through `sample.constructor`. The scan covers `Anchor.asInstance`, `Cell.Types`, `Column.toModel`, `Column.fromModel`, `Xlsx.RelType` and `WorkbookReader.Options`. Skip plain Object constructors, underscore names and standard function properties. This is a separate scan from root exports. See the [constructor checks](../test/compare-constructor-fields.mjs) and [reader option checks](../test/compare-reader-order.mjs).
+
+| Object         | Scanned | Absent on ExcelTS constructor |
+| -------------- | ------: | ----------------------------- |
+| Anchor         |       1 | None                          |
+| Cell           |       1 | None                          |
+| Column         |       2 | `fromModel`, `toModel`        |
+| Xlsx           |       1 | None                          |
+| WorkbookReader |       1 | None                          |
+
+Scanned 6 names across 5 samples. Found 2 unmatched names, counting each object separately.
+
 ## Nested writer helpers
 
 These four handles come from the same completed writer. Shared string and style registration have their own [behavioral checks](STREAMING.md#worksheet-row-streams). Review the remaining style codec methods separately from registration. The streams include inherited Node methods and internal buffers as well as operations such as read and pipe. A missing name here requires classification before it counts as a public feature gap.
