@@ -37,6 +37,17 @@
       imported.getCell('C2').value !== 'tail'
     )
       throw new Error('Imported splice arguments');
+    const fromFile = imported.addTable({
+      name: 'FromFile',
+      ref: 'G1',
+      columns: [{ name: 'Id' }, { name: 'Value' }],
+      rows: dataRows,
+    });
+    fromFile.addRow(dataRows[0]);
+    fromFile.addColumn({ name: 'Flag' }, dataRows[1], 1);
+    fromFile.commit();
+    if (imported.getCell('H2').value !== false || imported.getCell('I3').value !== 'tail')
+      throw new Error('Imported table rows');
     const walkSheet = new ExcelTS.Workbook().addWorksheet('Walk');
     const visitedCells = [];
     walkSheet.addRow(['a', , 'c', , 'e']).eachCell((cell, n) => {

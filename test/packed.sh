@@ -259,6 +259,16 @@ assert.equal(importedSheet.getCell('B1').value,false);
 assert.equal(importedSheet.getCell('C1').value,'tail');
 assert.equal(importedSheet.getCell('D1').value,7);
 assert.equal(importedSheet.getCell('C2').value,'tail');
+const inputTable=importedSheet.addTable({
+  name:'FromFile',ref:'G1',columns:[{name:'Id'},{name:'Value'}],rows:dataRows,
+});
+inputTable.addRow(dataRows[0]);
+inputTable.addColumn({name:'Flag'},dataRows[1],1);
+inputTable.commit();
+assert.equal(importedSheet.getCell('H2').value,false);
+assert.equal(importedSheet.getCell('I3').value,'tail');
+assert.throws(()=>inputTable.addRow([0,{}]),TypeError);
+assert.equal(inputTable.height,3);
 const insertBook=new Workbook();
 const insertSheet=insertBook.addWorksheet('Insert','FF003366');
 assert.equal(insertSheet.properties.tabColor.argb,'FF003366');

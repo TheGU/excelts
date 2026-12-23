@@ -192,6 +192,13 @@ export interface CellHyperlinkValue {
 
 // A direct undefined assignment clears the cell. Stored blanks always read as null.
 export type CellValue = StoredCellValue | undefined;
+
+// A dynamic input must accept arbitrary elements of the expected shape.
+// Inferred arrays with known element types use the ordinary overload instead.
+export type DynamicArray<T extends readonly unknown[], Element = unknown> = Element[] extends T
+  ? T
+  : never;
+
 export type StoredCellValue =
   | FormulaResult
   | CellRichTextValue

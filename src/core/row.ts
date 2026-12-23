@@ -26,6 +26,7 @@ import {
 import { fillFollowers, hasOwnValue } from './value-rows.js';
 import { ValueType } from './enums.js';
 import { Cell, type CellValue } from './cell.js';
+import type { DynamicArray } from './value.js';
 
 export type RowValues =
   (CellValue | undefined)[] | Record<string, CellValue | undefined> | null | undefined;
@@ -155,11 +156,7 @@ export class Row extends Axis {
   }
 
   // Only widen dynamic spreads. Concrete tuples still require valid cell values.
-  splice<T extends unknown[]>(
-    start: number,
-    count: number,
-    ...insert: unknown[] extends T ? T : never
-  ): void;
+  splice<T extends unknown[]>(start: number, count: number, ...insert: DynamicArray<T>): void;
   splice(start: number, count: number, ...insert: (CellValue | undefined)[]): void;
   splice(start: number, count: number, ...insert: (CellValue | undefined)[]): void {
     checkSplice('column', start, count, insert.length);

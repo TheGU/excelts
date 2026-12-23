@@ -38,6 +38,7 @@ import {
   isFormulaMaster,
   offsetFormulaGroup,
   type CellValue,
+  type DynamicArray,
   type FormulaResult,
 } from './value.js';
 import { ColumnKeys, GridMap, MergeMap } from './grid-map.js';
@@ -68,9 +69,6 @@ interface MergeEdit {
   delta: number;
   removed: ReadonlySet<Range>;
 }
-
-// Support dynamic spreads without accepting statically invalid row or column tuples.
-type DynamicBlock<T extends (readonly unknown[])[]> = unknown[][] extends T ? T : never;
 
 type RowVisitor = (row: Row, number: number) => void;
 type SheetImage = ImagePlacement | { readonly type: 'background'; readonly imageId: number };
@@ -167,6 +165,10 @@ export class Worksheet {
   get tables(): Readonly<Record<string, Table>> {
     return (this.#registry ??= readOnlyView(this.#tables));
   }
+  addTable<T extends readonly (readonly unknown[])[]>(
+    options: TableProperties & { rows: DynamicArray<T, unknown[]> },
+  ): Table;
+  addTable(options: TableProperties<CellValue>): Table;
   addTable(options: TableProperties): Table {
     const table = new Table(this, options);
     table.initialize(false);
@@ -1010,10 +1012,18 @@ export class Worksheet {
     return { mergeEdit, tableEdits };
   }
 
+  insertRow<T extends readonly unknown[]>(pos: number, value: DynamicArray<T>, style?: string): Row;
+  insertRow(pos: number, value: RowInput, style?: string): Row;
   insertRow(pos: number, value: RowInput, style = 'n'): Row {
     return this.insertRows(pos, [value], style)[0]!;
   }
 
+  insertRows<T extends readonly unknown[]>(
+    pos: number,
+    values: DynamicArray<T, unknown[]>,
+    style?: string,
+  ): Row[];
+  insertRows(pos: number, values: readonly RowInput[], style?: string): Row[];
   insertRows(pos: number, values: readonly RowInput[], style = 'n'): Row[] {
     return this.#editRows(pos, 0, values, style);
   }
@@ -1021,7 +1031,7 @@ export class Worksheet {
   spliceRows<T extends (readonly unknown[])[]>(
     start: number,
     count: number,
-    ...insert: DynamicBlock<T>
+    ...insert: DynamicArray<T, unknown[]>
   ): void;
   spliceRows(start: number, count: number, ...insert: RowInput[]): void;
   spliceRows(start: number, count: number, ...insert: RowInput[]): void {
@@ -1269,7 +1279,7 @@ export class Worksheet {
   spliceColumns<T extends (readonly unknown[])[]>(
     start: number,
     count: number,
-    ...insert: DynamicBlock<T>
+    ...insert: DynamicArray<T, unknown[]>
   ): void;
   spliceColumns(
     start: number,
@@ -1350,6 +1360,8 @@ export class Worksheet {
     if (mergeEdit?.removed.size) this.#recountRows();
   }
 
+  addRows<T extends readonly unknown[]>(values: DynamicArray<T, unknown[]>, style?: string): Row[];
+  addRows(values: readonly RowInput[], style?: string): Row[];
   addRows(values: readonly RowInput[], style = 'n'): Row[] {
     if (!values.length) return [];
     this.#prepareRowView?.();
@@ -1408,6 +1420,8 @@ export class Worksheet {
     }
   }
 
+  addRow<T extends readonly unknown[]>(values: DynamicArray<T>, style?: string): Row;
+  addRow(values: RowInput, style?: string): Row;
   addRow(values: RowInput, style = 'n'): Row {
     return this.addRows([values], style)[0]!;
   }

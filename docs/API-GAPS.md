@@ -159,6 +159,12 @@ The upstream declaration contains three rest parameters. Compiled 18 calls assig
 
 The [runtime comparison](../test/compare-splice-arguments.mjs) checks mixed values and deletions. The [shared fixture](../test/consumers/inserts.mts) demonstrates typed and dynamic spreads.
 
+## Dynamic array inputs
+
+Compiled 10 assignments and calls with unknown array elements against ExcelJS. ExcelTS rejected 0. The probes cover worksheet appends and inserts, table creation and table row and column edits. The worksheet batch methods each receive both `unknown[]` and `unknown[][]`.
+
+The [array comparison](../test/compare-array-inputs.mjs) checks worksheet and table imports through both document readers and second saves.
+
 ## Explicit callback assignments
 
 Compiled 12 calls with [explicit callback types](../test/primitive-calls.mjs) against ExcelJS. ExcelTS rejected 4. The probes cover worksheet and column keys, row and cell iteration with and without options, formula fills, matrix walks and defined names. Each API type resolves against the library being tested. These samples are separate from the primitive calls and do not cover every callback signature.

@@ -10,7 +10,7 @@ import { StylePatch } from './style.js';
 import type { Worksheet } from './worksheet.js';
 import { columnLabel, parseAddress } from './address.js';
 
-import type { CellValue, FormulaResult, StoredCellValue } from './value.js';
+import type { CellValue, DynamicArray, FormulaResult, StoredCellValue } from './value.js';
 import type { EditableStyle, StyleInput } from './field-editor.js';
 
 type DarkNumber = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
@@ -95,7 +95,8 @@ function columnHandle(table: Table, column: TableColumnProperties, index: number
   return Object.freeze(handle);
 }
 
-export interface TableProperties {
+/** Use TableProperties<CellValue> for statically checked rows before import. */
+export interface TableProperties<Value = unknown> {
   name: string;
   displayName?: string;
   ref: string;
@@ -103,7 +104,7 @@ export interface TableProperties {
   totalsRow?: boolean;
   style?: TableStyleProperties;
   columns: readonly ColumnInput[];
-  rows: readonly (readonly CellValue[])[];
+  rows: readonly (readonly Value[])[];
 }
 export interface TableStyleCopies {
   appearance(style: TableStyleProperties): TableStyleProperties;
@@ -316,7 +317,12 @@ function draft(options: TableProperties): TableModel {
     totalsRow: options.totalsRow ?? false,
     style: editableStyle(options.style ?? {}),
     columns: options.columns.map((column) => new TableField(column)),
-    rows: options.rows.map((row) => row.slice()),
+    // Copy the input slots, including holes. Preparation validates each cell
+    // before the draft is published, without rereading caller-owned rows.
+    rows: options.rows.map((row) => {
+      if (!Array.isArray(row)) throw new TypeError('Expected a table row array');
+      return row.slice();
+    }),
     tl: { row, col, address: label + row, $col$row: '$' + label + '$' + row },
     autoFilterRef: options.ref,
     tableRef: options.ref,
@@ -550,6 +556,8 @@ export class Table {
     position(index, 1, this.columns.length);
     return columnHandle(this, this.columns[index]!, index);
   }
+  addRow<T extends readonly unknown[]>(values: DynamicArray<T>, index?: number): void;
+  addRow(values: readonly CellValue[], index?: number): void;
   addRow(values: readonly CellValue[], index = this.rows.length): void {
     position(index, 0, this.rows.length);
     this.rows.splice(index, 0, checkedValues(values, this.columns.length));
@@ -558,6 +566,12 @@ export class Table {
     position(index, count, this.rows.length);
     this.rows.splice(index, count);
   }
+  addColumn<T extends readonly unknown[]>(
+    column: ColumnInput,
+    values: DynamicArray<T>,
+    index?: number,
+  ): void;
+  addColumn(column: ColumnInput, values: readonly CellValue[], index?: number): void;
   addColumn(column: ColumnInput, values: readonly CellValue[], index = this.columns.length): void {
     position(index, 0, this.columns.length);
     const data = checkedValues(values, this.rows.length);
@@ -611,7 +625,7 @@ export class Table {
     };
   }
   /** @internal Copy only the committed rows, even during a pending resize. */
-  captureModel(usedNames: Set<string>, copies: TableStyleCopies): TableProperties {
+  captureModel(usedNames: Set<string>, copies: TableStyleCopies): TableProperties<CellValue> {
     return {
       ...this.captureMetadata(usedNames, copies),
       ref: this.range.tl,

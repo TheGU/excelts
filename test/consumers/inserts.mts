@@ -8,6 +8,17 @@ worksheet.columns = [
   { header: 'D.O.B.', key: 'dob', width: 10 },
 ];
 
+declare const input: unknown[];
+declare const batch: unknown[][];
+const dynamicSheet = workbook.addWorksheet('Imported');
+const appended: Excel.Row = dynamicSheet.addRow(input);
+const inserted: Excel.Row = dynamicSheet.insertRow(1, input, 'i');
+const appendedRows: Excel.Row[] = dynamicSheet.addRows(batch);
+const importedBatch: Excel.Row[] = dynamicSheet.insertRows(2, batch, 'o');
+dynamicSheet.addRows(input);
+dynamicSheet.insertRows(2, input);
+void [appended, inserted, appendedRows, importedBatch];
+
 const fixedDate: Date = new Date(2000, 0, 1);
 const sparseValues: (Excel.CellValue | undefined)[] = [];
 sparseValues[1] = 4;

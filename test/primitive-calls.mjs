@@ -309,6 +309,28 @@ function restCalls(ts, file) {
   return calls;
 }
 
+// Exercise untyped imports separately from ExcelJS's own any[] parameters.
+// Row batches may arrive either as unknown arrays or as arrays of unknown rows.
+function arrayInputs() {
+  const calls = new Map();
+  function add(owner, method, ...args) {
+    calls.set(owner + '.' + method + '(' + args.join(', ') + ')', { owner, method, args });
+  }
+  add('Worksheet', 'addRow', 'unknown[]');
+  add('Worksheet', 'insertRow', 'number', 'unknown[]');
+  for (const rows of ['unknown[]', 'unknown[][]']) {
+    add('Worksheet', 'addRows', rows);
+    add('Worksheet', 'insertRows', 'number', rows);
+  }
+  add('Table', 'addRow', 'unknown[]');
+  add('Table', 'addColumn', 'API.TableColumnProperties', 'unknown[]', 'number');
+  const options =
+    '{ name: string; ref: string; columns: API.TableColumnProperties[]; rows: unknown[][] }';
+  add('Worksheet', 'addTable', options);
+  calls.set('TableProperties ← ' + options, { expected: 'API.TableProperties', input: options });
+  return calls;
+}
+
 // Consumer callbacks with explicit ExcelJS parameter annotations. Resolve the
 // named types against each library separately, as a migrating project would.
 function callbackCalls() {
@@ -354,7 +376,13 @@ function check(ts, entry, cases) {
     paths: { exceljs: [entry] },
   };
   const lines = ["import type * as API from 'exceljs';"];
-  for (const [i, { owner, method, args, expected, write }] of [...cases.values()].entries()) {
+  for (const [i, { owner, method, args, expected, write, input }] of [
+    ...cases.values(),
+  ].entries()) {
+    if (input) {
+      lines.push(`declare const a${i}: ${input}; const result${i}: ${expected} = a${i};`);
+      continue;
+    }
     if (write) {
       lines.push(
         `declare const o${i}: API.${owner}; declare const value${i}: ${write}; o${i}.${method} = value${i};`,
@@ -403,6 +431,7 @@ export function primitiveCalls(ts, program, properties, input, output, declared)
   assert.ok(reads.has('Worksheet.rowCount → number'));
   const fixed = declaredCalls(ts, checker, properties, input, declared);
   const callbacks = callbackCalls();
+  const arrays = arrayInputs();
   const rest = restCalls(ts, program.getSourceFile(input));
   const extra = returnAssignments(ts, checker, properties, input, cases, returns);
   const all = new Map([
@@ -410,6 +439,7 @@ export function primitiveCalls(ts, program, properties, input, output, declared)
     ...extra.calls,
     ...extra.assignments,
     ...callbacks,
+    ...arrays,
     ...rest,
     ...returns,
     ...reads,
@@ -514,6 +544,10 @@ export function primitiveCalls(ts, program, properties, input, output, declared)
     },
     readVariants,
     additionalResults,
+    arrayCount: arrays.size,
+    arrayGaps: failures
+      .filter((key) => arrays.has(key))
+      .map((label) => ({ label, code: diagnostics.get(label) })),
     restCount: rest.size,
     restGaps: failures
       .filter((key) => rest.has(key))

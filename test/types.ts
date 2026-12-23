@@ -413,6 +413,22 @@ sheet.spliceRows(2, 1, ...badLines);
 sheet.spliceColumns(2, 1, ...badLines);
 // @ts-expect-error A block requires an array per column.
 sheet.spliceColumns(2, 1, ...importedCells);
+sheet.addRow(importedCells);
+sheet.insertRow(1, importedCells, 'i');
+sheet.addRows(importedLines);
+sheet.insertRows(2, importedLines);
+sheet.addRows(importedCells);
+sheet.insertRows(2, importedCells, 'o');
+// @ts-expect-error A known invalid value cannot bypass the typed append.
+sheet.addRow(badCells);
+// @ts-expect-error A concrete invalid tuple is still checked.
+sheet.insertRow(1, ['input', new Map()]);
+// @ts-expect-error Known invalid nested arrays cannot be appended.
+sheet.addRows(badLines);
+// @ts-expect-error A typed scalar array is not a row batch.
+sheet.insertRows(2, [1, 2]);
+// @ts-expect-error Keyed row values must be cells.
+sheet.addRows([{ id: 1n }]);
 sheet.insertRow(1, { id: 5 }, 'o+');
 sheet.insertRows(2, [[3], [4]], 'i+');
 sheet.duplicateRow(3, 1, true);
@@ -556,6 +572,36 @@ const orders: import('excelts').Table = sheet.addTable({
   rows: [[1, 2]],
 });
 orders.addRow([2, 5]);
+orders.addRow(importedCells);
+orders.addColumn({ name: 'Values' }, importedCells, 1);
+const rawOptions: ExcelTS.TableProperties = {
+  name: 'Raw',
+  ref: 'A1',
+  columns: [{ name: 'Values' }],
+  rows: importedLines,
+};
+sheet.addTable(rawOptions);
+sheet.addTable({ ...rawOptions, rows: importedLines });
+const typedOptions: ExcelTS.TableProperties<ExcelTS.CellValue> = { ...rawOptions, rows: [[1]] };
+const typedValue: ExcelTS.CellValue = sheet.addTable(typedOptions).rows[0]?.[0];
+const capturedValue: ExcelTS.CellValue = sheet.model.tables[0]?.rows[0]?.[0];
+void [typedValue, capturedValue];
+// @ts-expect-error Table row elements cannot be known bigints.
+orders.addRow(badCells);
+// @ts-expect-error Table column elements must be valid cell values.
+orders.addColumn({ name: 'Bad' }, [new Map()], 1);
+// @ts-expect-error Known invalid cells are rejected in direct table options.
+sheet.addTable({ ...rawOptions, rows: badLines });
+// @ts-expect-error Concrete invalid table literals are still checked.
+sheet.addTable({ name: 'Bad', ref: 'A1', columns: [{ name: 'Bad' }], rows: [[1n]] });
+const invalidOptions: ExcelTS.TableProperties<ExcelTS.CellValue> = {
+  ...typedOptions,
+  // @ts-expect-error Explicitly typed options retain cell validation.
+  rows: badLines,
+};
+void invalidOptions;
+// @ts-expect-error A table needs an array for each row.
+sheet.addTable({ ...rawOptions, rows: importedCells });
 const orderColumn: ExcelTS.TableColumn = orders.getColumn(1);
 const registeredOrder: ExcelTS.Table | undefined = sheet.tables.Orders;
 const orderModel: ExcelTS.TableModel = orders.table;

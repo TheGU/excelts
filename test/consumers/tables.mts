@@ -3,6 +3,21 @@ import * as Excel from 'exceljs';
 const workbook: Excel.Workbook = new Excel.Workbook();
 const worksheet: Excel.Worksheet = workbook.addWorksheet('Tables');
 
+declare const importedRow: unknown[];
+declare const importedCells: unknown[][];
+const importedSheet = workbook.addWorksheet('Imported');
+const optionsFromFile: Excel.TableProperties = {
+  name: 'FromFile',
+  ref: 'A1',
+  columns: [{ name: 'Item' }],
+  rows: importedCells,
+};
+const fromFile: Excel.Table = importedSheet.addTable(optionsFromFile);
+fromFile.addRow(importedRow);
+fromFile.addColumn({ name: 'Qty' }, importedRow, 1);
+fromFile.commit();
+importedSheet.addTable({ ...optionsFromFile, name: 'More', ref: 'E1', rows: importedCells });
+
 const sparse: Excel.CellValue[] = ['left', , 'right'];
 const sparseTable = workbook.addWorksheet('Sparse').addTable({
   name: 'SparseItems',

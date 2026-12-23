@@ -67,6 +67,7 @@ import { protectionSettings, type SheetProtection } from './protection.js';
 import { checkColumn, checkRow, parseAddress } from './address.js';
 import { Range } from './range.js';
 import { ValueType } from './enums.js';
+import type { CellValue } from './value.js';
 import { type ImagePlacementModel, imageFields, placement, placementModel } from './image.js';
 
 type SheetMedia = { type: 'background'; imageId: number } | ImagePlacementModel;
@@ -90,7 +91,7 @@ export interface WorksheetModel extends DefinedNameValues {
   cols?: ColumnModel[];
   /** Complete ordered bindings when definitions alone would change keyed row writes. */
   columnKeys?: [key: string, column: number][];
-  tables: TableProperties[];
+  tables: TableProperties<CellValue>[];
   dataValidations: Record<string, DataValidation | undefined>;
   conditionalFormattings: Worksheet['conditionalFormattings'];
   sheetProtection: SheetProtection | null;

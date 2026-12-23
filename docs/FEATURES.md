@@ -68,7 +68,9 @@ The [boolean conditional rule comparison](../test/compare-boolean-rules.mjs) che
 
 The [short table row comparison](../test/compare-short-table-rows.mjs) covers trailing cells, empty rows and short inputs to `addColumn`. Fresh models retain row lengths. XLSX readers recover the final grid. ExcelTS rejects surplus column values that ExcelJS silently ignores.
 
-Dynamic array inputs remain a migration gap. A strict TypeScript 5.9.3 check reproduced ten failures for `unknown[]` and `unknown[][]` in worksheet appends and inserts, table row and column edits, and table creation options. The [splice probes](API-GAPS.md#rest-parameter-calls) cover only spread arguments.
+All [ten dynamic input probes](API-GAPS.md#dynamic-array-inputs) pass. The [runtime comparison](../test/compare-array-inputs.mjs) covers worksheet appends and inserts, table creation and row and column edits. [Rollback tests](../test/array-inputs.test.mjs) cover invalid values in imported arrays. Use `TableProperties<CellValue>` for a statically checked options object.
+
+Keyed row input remains a TypeScript gap. A strict TypeScript 5.9.3 probe compiled 12 append and insert calls against ExcelJS. ExcelTS rejected ten calls using a named interface without an index signature, `Record<string, unknown>` or a batch mixing the interface with cell arrays. Both calls with mixed untyped records and untyped arrays already pass.
 
 ## Runtime field coverage
 

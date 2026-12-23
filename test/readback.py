@@ -980,6 +980,16 @@ with TemporaryDirectory() as directory:
             await axisCopy.xlsx.writeFile(process.argv[7]+'.unstyled.xlsx');
             const dxfBook = new Workbook();
             const dxfSheet = dxfBook.addWorksheet('Table styles');
+            const arrays = dxfBook.addWorksheet('Arrays');
+            const inputRows = JSON.parse('[[7,null],[false,"tail"]]');
+            arrays.addRows(inputRows);
+            arrays.insertRows(2, inputRows);
+            const fromFile = arrays.addTable({
+              name:'FromFile',ref:'D1',columns:[{name:'Id'},{name:'Value'}],rows:inputRows,
+            });
+            fromFile.addRow(inputRows[0]);
+            fromFile.addColumn({name:'Flag'},inputRows[1],1);
+            fromFile.commit();
             const sparseSheet = dxfBook.addWorksheet('Sparse');
             for (const ref of ['B2','B3','B4','B5','B6','B7']) {
               sparseSheet.getCell(ref).value = 42;
@@ -2200,6 +2210,11 @@ with TemporaryDirectory() as directory:
     observed.close()
     for suffix in (".table-dxf.xlsx", ".table-dxf-edit.xlsx"):
         dxf_book = load_workbook(str(csv_out) + suffix)
+        arrays = dxf_book["Arrays"]
+        assert arrays.tables["FromFile"].ref == "D1:F4"
+        assert arrays["A2"].value == 7 and arrays["A3"].value is False
+        assert arrays["B4"].value == "tail" and arrays["E2"].value is False
+        assert arrays["F3"].value == "tail" and arrays["D4"].value == 7
         sparse_sheet = dxf_book["Sparse"]
         assert sparse_sheet.tables["SparseItems"].ref == "A1:C7"
         assert sparse_sheet["A6"].value == "short" and sparse_sheet["A7"].value is None
