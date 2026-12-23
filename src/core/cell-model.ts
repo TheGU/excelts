@@ -6,6 +6,8 @@ import { ValueType } from './enums.js';
 import { copyNote, type Comment, type CellNote, type NoteInput } from './note.js';
 import {
   borderSides,
+  checkedFont,
+  type Font,
   copyStyle,
   StyleCopies,
   type Color,
@@ -20,6 +22,7 @@ import {
 } from './style.js';
 import {
   checkText,
+  ModelRichText,
   snapshotValue,
   valueType,
   type Editable,
@@ -47,7 +50,9 @@ class EditableGradients {
 }
 
 export class ModelStyles<T> extends WeakMap<object, T> {
+  #rich?: ModelRichText;
   #gradients?: EditableGradients;
+  readonly #fonts = new WeakMap<Font, Editable<Font>>();
   readonly copies = new StyleCopies();
   readonly #colors = new WeakMap<Color, Editable<Color>>();
   readonly #edges = new WeakMap<BorderDiagonal, Editable<BorderDiagonal>>();
@@ -59,6 +64,21 @@ export class ModelStyles<T> extends WeakMap<object, T> {
     if (previous) return previous;
     this.#colors.set(source, copy);
     return copy;
+  }
+
+  // A text run can use the same font as a cell or column. Use checked
+  // records as keys so either kind of owner can appear first.
+  #font(source: Font, copy?: Editable<Font>): Editable<Font> {
+    const previous = this.#fonts.get(source);
+    if (previous) return previous;
+    const font: Editable<Font> = copy ?? structuredClone(source);
+    if (source.color && font.color) font.color = this.#color(source.color, font.color);
+    this.#fonts.set(source, font);
+    return font;
+  }
+
+  get richText(): ModelRichText {
+    return (this.#rich ??= new ModelRichText((font) => this.#font(checkedFont(font, this.copies))));
   }
 
   // Copy a shared array only once. Distinct arrays can still have a
@@ -97,8 +117,8 @@ export class ModelStyles<T> extends WeakMap<object, T> {
     } else target = structuredClone(source) as EditableStyle;
     // A frozen snapshot can back several independent inherited styles.
     // Only follow links from components with an editable identity.
-    if (identities.font && source.font?.color && target.font?.color)
-      target.font.color = this.#color(source.font.color, target.font.color);
+    if (identities.font && source.font && target.font)
+      target.font = this.#font(source.font, target.font);
     const fill = identities.fill && source.fill,
       copy = target.fill;
     if (fill?.type === 'pattern' && copy?.type === 'pattern') {
@@ -233,6 +253,7 @@ export function captureModelStyle(
 
 export function cellModel(cell: Cell, styles?: CapturedStyles): CellModel {
   const { address, type, noteSnapshot: note } = cell;
+  const rich = type === ValueType.RichText ? (styles ??= new ModelStyles()).richText : undefined;
   const style = captureModelStyle(cell, styles);
   const base = {
     address,
@@ -246,6 +267,7 @@ export function cellModel(cell: Cell, styles?: CapturedStyles): CellModel {
       master: cell.master.address,
       ...(cell.directMerge && { directMerge: cell.directMerge }),
     };
+  if (rich) return { ...base, type: ValueType.String, value: cell.captureRichText(rich) };
   const value = cell.valueSnapshot;
   if (value === null) return base;
   if (
@@ -255,12 +277,11 @@ export function cellModel(cell: Cell, styles?: CapturedStyles): CellModel {
     return { ...base, ...structuredClone(value) };
   return {
     ...base,
-    type: type === ValueType.RichText ? ValueType.String : type,
     value: structuredClone(value) as Editable<StoredCellValue>,
   };
 }
 
-function decodeValue(model: CellModel): StoredCellValue {
+function decodeValue(model: CellModel, styles: RestoredStyles): StoredCellValue {
   const {
     type,
     formula,
@@ -300,8 +321,11 @@ function decodeValue(model: CellModel): StoredCellValue {
       ...(ref !== undefined && { ref }),
     });
   }
-  if (model.value === undefined) throw new TypeError('Missing cell model value');
-  const value = snapshotValue(model.value);
+  const input = model.value;
+  if (input === undefined) throw new TypeError('Missing cell model value');
+  const rich =
+    input && typeof input === 'object' && 'richText' in input ? styles.richText : undefined;
+  const value = snapshotValue(input, rich);
   const actual = valueType(value);
   if (actual !== type && !(actual === ValueType.RichText && type === ValueType.String))
     throw new TypeError('Cell model type mismatch');
@@ -341,7 +365,7 @@ export function restoreModelStyle(target: StyleOwner, source: ModelStyle, styles
   }
   // Only open components that can contain nested references. Whole
   // component links already point at the first owner's editable record.
-  const font = !live?.font && snapshot.font?.color && snapshot.font;
+  const font = !live?.font && snapshot.font;
   const border = !live?.border && snapshot.border;
   const fill = !live?.fill && snapshot.fill;
   const coloredFill = fill && (fill.type === 'gradient' || fill.fgColor || fill.bgColor);
@@ -359,10 +383,11 @@ export function restoreModelStyle(target: StyleOwner, source: ModelStyle, styles
 
 export function decodeCell(model: CellModel, cell: Cell, styles?: RestoredStyles) {
   parseAddress(model.address);
-  const value = decodeValue(model);
+  styles ??= new ModelStyles();
+  const value = decodeValue(model, styles);
   const source = model.style;
   const style = source
-    ? restoreModelStyle(cell, source, styles ?? new ModelStyles())
+    ? restoreModelStyle(cell, source, styles)
     : decodeStyleModel(source ?? defaultStyle);
   const note = model.comment === undefined ? undefined : decodeNote(model.comment);
   const author = model.comment?.author ?? 'Author';

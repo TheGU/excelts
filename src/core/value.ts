@@ -2,7 +2,7 @@ import { isClockTime, isExcelDate } from './date.js';
 import { internalLink } from './hyperlink.js';
 import { Range } from './range.js';
 import { ErrorValue, ValueType } from './enums.js';
-import { copyStyle, type Font } from './style.js';
+import { checkedFont, type Font } from './style.js';
 
 export type Editable<T> = T extends Date
   ? Date
@@ -60,19 +60,86 @@ function captureError(stored: CellErrorValue) {
 }
 
 const snapshots = new WeakSet<CellRichTextValue>();
-export function richValue(runs: readonly RichText[]): CellRichTextValue {
+function checkedRuns<T extends RichText>(
+  runs: readonly RichText[],
+  copy: (run: RichText) => T,
+): T[] {
   if (!Array.isArray(runs) || runs.length === 0 || runs.length > 32767)
     throw new RangeError('Invalid rich text run count');
   let length = 0;
-  const richText = Array.from(runs, ({ text, font }: RichText) => {
-    checkText(text);
-    length += text.length;
+  return Array.from(runs, (source: RichText) => {
+    const run = copy(source);
+    checkText(run.text);
+    // Count repeated occurrences even when they reuse the same run.
+    length += run.text.length;
     if (length > 32767) throw new RangeError('Rich text exceeds the cell limit');
-    return Object.freeze(font ? { text, font: copyStyle({ font }).font! } : { text });
+    return run;
   });
-  const result = Object.freeze({ richText: Object.freeze(richText) });
+}
+
+export function richValue(runs: readonly RichText[]): CellRichTextValue {
+  const richText = checkedRuns(runs, ({ text, font }) =>
+    Object.freeze(font ? { text, font: checkedFont(font) } : { text }),
+  );
+  return richRecord(Object.freeze(richText));
+}
+
+function richRecord(richText: readonly RichText[]): CellRichTextValue {
+  const result = Object.freeze({ richText });
   snapshots.add(result);
   return result;
+}
+
+// One model operation can span several sheets. Labels, run arrays and
+// individual runs can each be shared independently of their contents.
+export class ModelRichText {
+  readonly #labels = new WeakMap<CellRichTextValue, EditableRichTextValue>();
+  readonly #arrays = new WeakMap<readonly RichText[], EditableRichText[]>();
+  readonly #runs = new WeakMap<RichText, EditableRichText>();
+  readonly #restored = new WeakMap<CellRichTextValue, CellRichTextValue>();
+  readonly #storedRuns = new WeakMap<readonly RichText[], readonly RichText[]>();
+  constructor(private readonly copyFont: (source: Font) => Editable<Font>) {}
+
+  #copy(input: CellRichTextValue): EditableRichTextValue {
+    const previous = this.#labels.get(input);
+    if (previous) return previous;
+    const runs = input.richText;
+    let richText = this.#arrays.get(runs);
+    if (!richText) {
+      richText = checkedRuns(runs, (source) => {
+        const existing = this.#runs.get(source);
+        if (existing) return existing;
+        const { text, font } = source;
+        const run = font ? { text, font: this.copyFont(font) } : { text };
+        this.#runs.set(source, run);
+        return run;
+      });
+      this.#arrays.set(runs, richText);
+    }
+    const label = { richText };
+    this.#labels.set(input, label);
+    return label;
+  }
+
+  capture(stored: StoredCellValue): EditableRichTextValue {
+    if (!isRich(stored)) throw new TypeError('Expected rich text');
+    // An unopened shared string already has a stable record identity.
+    return this.#copy(liveStrings.get(stored) ?? stored);
+  }
+
+  restore(input: CellRichTextValue): CellRichTextValue {
+    const previous = this.#restored.get(input);
+    if (previous) return previous;
+    const live = this.#copy(input);
+    // Distinct wrappers can replace their arrays independently. Reuse the
+    // frozen runs without turning those wrappers into one shared label.
+    const existing = this.#storedRuns.get(live.richText);
+    const stored = existing ? richRecord(existing) : richValue(live.richText);
+    if (!existing) this.#storedRuns.set(live.richText, stored.richText);
+    liveStrings.set(stored, live);
+    this.#restored.set(input, stored);
+    return stored;
+  }
 }
 
 export type Scalar = string | number | boolean | Date;
@@ -155,11 +222,11 @@ export function storeFormulaResult(result: FormulaResult, assigned = false): For
     : scalar(result);
 }
 
-export function snapshotValue(value: CellValue): StoredCellValue {
-  return storeValue(value, false);
+export function snapshotValue(value: CellValue, rich?: ModelRichText): StoredCellValue {
+  return storeValue(value, false, rich);
 }
 
-function storeValue(value: CellValue, assigned: boolean): StoredCellValue {
+function storeValue(value: CellValue, assigned: boolean, rich?: ModelRichText): StoredCellValue {
   if (value === null || value === undefined) return null;
   if (typeof value !== 'object' || value instanceof Date) return scalar(value);
   if (
@@ -173,7 +240,10 @@ function storeValue(value: CellValue, assigned: boolean): StoredCellValue {
       throw new RangeError('Invalid shared string index');
     return Object.freeze({ sharedString: value.sharedString });
   }
-  if ('richText' in value) return snapshots.has(value) ? value : richValue(value.richText);
+  if ('richText' in value) {
+    if (rich) return rich.restore(value);
+    return snapshots.has(value) ? value : richValue(value.richText);
+  }
   if ('error' in value) return storeError(value, assigned);
   if ('sharedFormula' in value || 'formula' in value) {
     const { result, date1904 } = value;

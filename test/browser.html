@@ -58,7 +58,23 @@
       stops: linkedStops,
     };
     modelLinks.getCell('H1').fill = { ...linkedPath, stops: linkedStops.slice() };
+    const modelRun = { text: 'Hello', font: modelLinkStyle.font };
+    const modelLabel = { richText: [modelRun, { text: '!' }] };
+    modelLinks.getCell('I1').value = modelLinks.getCell('J1').value = modelLabel;
+    modelLinks.getCell('K1').value = { richText: modelLabel.richText };
+    modelLinks.getCell('L1').value = { richText: [modelRun, { text: '?' }] };
     modelLinks.model = structuredClone(modelLinks.model);
+    const copiedLabel = modelLinks.getCell('I1').value;
+    copiedLabel.richText[0].text = 'Bye';
+    copiedLabel.richText.push({ text: '~' });
+    if (
+      copiedLabel !== modelLinks.getCell('J1').value ||
+      modelLinks.getCell('K1').text !== 'Bye!~' ||
+      modelLinks.getCell('L1').text !== 'Bye?' ||
+      modelLinks.getCell('L1').value.richText[0].font !== modelLinks.getCell('A1').font ||
+      modelRun.text !== 'Hello'
+    )
+      throw new Error('Rich text links in models');
     const copiedPath = modelLinks.getCell('F1').fill;
     const otherPath = modelLinks.getCell('H1').fill;
     copiedPath.center.left = 0.75;

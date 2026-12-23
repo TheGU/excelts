@@ -325,3 +325,226 @@ test('invalid cached errors prevent stream row commit and committed rows keep th
   assert.equal(copy.getWorksheet().getCell('A1').text, '#REF!');
   assert.equal(copy.getWorksheet().getCell('B1').result.error, '#REF!');
 });
+
+function linkedLabels() {
+  const font = { bold: true, color: { argb: 'FF112233' } };
+  const run = { text: 'Hello', font };
+  const label = { richText: [run, { text: '!' }] };
+  return [
+    label,
+    label,
+    { richText: label.richText },
+    { richText: [run, { text: '?' }] },
+    structuredClone(label),
+  ];
+}
+
+test('row, worksheet and workbook copies keep rich labels, arrays, runs and fonts independently linked', async () => {
+  const book = new Workbook(),
+    sheet = book.addWorksheet('Labels');
+  const labels = linkedLabels();
+  const row = sheet.addRow(labels);
+  row.getCell(5).font = labels[0].richText[0].font;
+  for (const scope of ['row', 'sheet', 'book']) {
+    const model = structuredClone({ row, sheet, book }[scope].model);
+    const tab = scope === 'book' ? model.worksheets[0] : model;
+    const cells = (scope === 'row' ? model : tab.rows[0]).cells;
+    const [a, b, c, d, e] = cells.map((cell) => cell.value);
+    assert.equal(a, b);
+    assert.notEqual(a, c);
+    assert.equal(a.richText, c.richText);
+    assert.notEqual(a.richText, d.richText);
+    assert.equal(a.richText[0], d.richText[0]);
+    assert.equal(a.richText[0].font, cells[4].style.font);
+    assert.notEqual(a.richText[0].font, e.richText[0].font);
+    const copy = new Workbook();
+    if (scope === 'book') copy.model = model;
+    else if (scope === 'sheet') copy.addWorksheet('Labels').model = model;
+    else copy.addWorksheet('Labels').getRow(1).model = model;
+    const target = copy.getWorksheet().getRow(1);
+    const [x, y, z, w, v] = [1, 2, 3, 4, 5].map((n) => target.getCell(n));
+    assert.equal(x.type, ValueType.RichText);
+    assert.equal(x.value, y.value);
+    assert.notEqual(x.value, z.value);
+    assert.equal(x.value.richText, z.value.richText);
+    assert.equal(x.value.richText[0], w.value.richText[0]);
+    x.value.richText[0].text = 'Bye';
+    x.value.richText.push({ text: '~' });
+    x.value.richText[0].font.italic = true;
+    assert.deepEqual(
+      [x, y, z, w, v].map((cell) => cell.text),
+      ['Bye!~', 'Bye!~', 'Bye!~', 'Bye?', 'Hello!'],
+    );
+    assert.equal(v.font.italic, true);
+    assert.equal(v.value.richText[0].font.italic, undefined);
+    assert.deepEqual(a, labels[4]);
+    assert.deepEqual(labels[0], labels[4]);
+    const next = target.model.cells;
+    assert.equal(next[0].value, next[1].value);
+    assert.equal(next[0].value.richText[0].font, next[4].style.font);
+    const read = await new Workbook().xlsx.load(await copy.xlsx.writeBuffer());
+    assert.equal(read.getWorksheet().getCell('D1').text, 'Bye?');
+    assert.equal(read.getWorksheet().getCell('E1').font.italic, true);
+    y.value = structuredClone(y.value);
+    x.value.richText[0].text = 'New';
+    assert.equal(y.text, 'Bye!~');
+    assert.equal(w.text, 'New?');
+    z.value.richText = [{ text: 'Replaced' }];
+    assert.equal(x.text, 'New!~');
+    assert.equal(z.text, 'Replaced');
+  }
+});
+
+test('shared string links survive a model copy without opening the source and inline labels stay independent', async () => {
+  const book = new Workbook();
+  const [label] = linkedLabels();
+  book.addWorksheet('First').addRow([label]);
+  book.addWorksheet('Other').addRow([structuredClone(label)]);
+  for (const useSharedStrings of [true, false]) {
+    const bytes = await book.xlsx.writeBuffer({ useSharedStrings });
+    const source = await new Workbook().xlsx.load(bytes);
+    const copy = new Workbook();
+    copy.model = source.model;
+    const first = copy.getWorksheet('First').getCell('A1');
+    const second = copy.getWorksheet('Other').getCell('A1');
+    assert.equal(first.value === second.value, useSharedStrings);
+    first.value.richText[0].text = 'Changed';
+    assert.equal(second.text, useSharedStrings ? 'Changed!' : 'Hello!');
+    assert.equal(source.getWorksheet('First').getCell('A1').text, 'Hello!');
+    assert.equal(source.getWorksheet('Other').getCell('A1').text, 'Hello!');
+  }
+});
+
+test('a rich text font can link to earlier column styles, a later cell and another run across tabs', () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Styles'),
+    other = book.addWorksheet('Labels');
+  const color = { argb: 'abcdef' },
+    font = { color, bold: true };
+  sheet.getColumn(1).font = font;
+  sheet.getRow(1).font = font;
+  sheet.getCell('B1').value = { richText: [{ text: 'Hello', font }] };
+  other.getCell('A1').value = {
+    richText: [
+      { text: 'One', font },
+      { text: 'Two', font: { color } },
+    ],
+  };
+  other.getCell('A2').font = font;
+  other.getCell('B2').fill = { type: 'pattern', pattern: 'solid', fgColor: color };
+  const input = book.model;
+  const first = input.worksheets[0],
+    second = input.worksheets[1];
+  assert.equal(first.cols[0].style.font, second.rows[0].cells[0].value.richText[0].font);
+  assert.equal(first.rows[0].style.font, first.cols[0].style.font);
+  assert.equal(first.cols[0].style.font.color.argb, 'FFABCDEF');
+  book.model = input;
+  const column = book.getWorksheet('Styles').getColumn(1);
+  const tab = book.getWorksheet('Labels');
+  const runs = tab.getCell('A1').value.richText;
+  assert.equal(runs[0].font, column.font);
+  assert.equal(runs[0].font, tab.getCell('A2').font);
+  assert.notEqual(runs[0].font, runs[1].font);
+  assert.equal(runs[0].font.color, runs[1].font.color);
+  runs[0].font.color.argb = 'FF778899';
+  assert.equal(tab.getCell('B2').fill.fgColor.argb, 'FF778899');
+  assert.equal(book.getWorksheet('Styles').getRow(1).font.color.argb, 'FFABCDEF');
+  assert.equal(first.cols[0].style.font.color.argb, 'FFABCDEF');
+  assert.equal(color.argb, 'abcdef');
+});
+
+test('standalone model transfers preserve repeated runs and a font also used as the cell style', () => {
+  const cell = new Workbook().addWorksheet().getCell('A1');
+  const font = { italic: true },
+    run = { font, text: 'A' };
+  cell.font = font;
+  cell.value = { richText: [run, run, { text: 'B', font }] };
+  const model = cell.model;
+  assert.equal(model.value.richText[0], model.value.richText[1]);
+  assert.equal(model.value.richText[2].font, model.style.font);
+  cell.model = model;
+  cell.value.richText[0].text = 'X';
+  assert.equal(cell.text, 'XXB');
+  assert.equal(cell.font, cell.value.richText[0].font);
+  assert.equal(cell.font, cell.value.richText[2].font);
+  assert.equal(model.value.richText[0].text, 'A');
+  assert.equal(run.text, 'A');
+});
+
+test('rich text getters are read once per copy, with validation of every occurrence and rollback on error', () => {
+  const row = new Workbook().addWorksheet().addRow([1, 2, 3]);
+  let labels = 0,
+    arrays = 0,
+    texts = 0,
+    fonts = 0;
+  const font = {
+    get size() {
+      fonts++;
+      return 11;
+    },
+  };
+  const run = {
+    get text() {
+      texts++;
+      return 'Shared';
+    },
+    font,
+  };
+  const runs = [run, run];
+  Object.defineProperty(runs, 0, {
+    get() {
+      arrays++;
+      return run;
+    },
+    enumerable: true,
+  });
+  const label = {
+    get richText() {
+      labels++;
+      return runs;
+    },
+  };
+  row.getCell(1).value = label;
+  row.getCell(2).value = label;
+  row.getCell(3).value = { richText: runs };
+  row.getCell(3).font = font;
+  labels = arrays = texts = fonts = 0;
+  const model = row.model;
+  assert.deepEqual([labels, arrays, texts, fonts], [1, 1, 1, 1]);
+  const first = row.getCell(1);
+  model.cells[0].value.richText[0].text = 'x'.repeat(16384);
+  assert.throws(() => {
+    row.model = model;
+  }, RangeError);
+  assert.equal(row.getCell(1), first);
+  assert.equal(first.text, 'SharedShared');
+  model.cells[0].value.richText[0].text = 'Safe';
+  model.cells[2].value = { richText: [{ text: 'Last', font: { size: -1 } }] };
+  assert.throws(() => {
+    row.model = model;
+  }, RangeError);
+  assert.equal(row.getCell(1), first);
+  model.cells[2].value = { richText: [{ text: 'Last' }], error: '#REF!' };
+  assert.throws(() => {
+    row.model = model;
+  }, TypeError);
+  assert.equal(row.getCell(1), first);
+});
+
+test('caller-linked model objects are detached on each assignment even with an uncolored font', () => {
+  const sheet = new Workbook().addWorksheet();
+  const row = sheet.addRow(['a', 'b', 'c']);
+  const model = row.model;
+  const font = { italic: true };
+  const label = { richText: [{ text: 'Hello', font }] };
+  model.cells[0].style.font = font;
+  model.cells[1].value = model.cells[2].value = label;
+  row.model = model;
+  sheet.getRow(2).model = model;
+  row.getCell(1).font.bold = true;
+  assert.equal(row.getCell(2).value.richText[0].font.bold, true);
+  assert.equal(row.getCell(2).value, row.getCell(3).value);
+  assert.notEqual(row.getCell(2).value, sheet.getCell('B2').value);
+  assert.equal(sheet.getCell('B2').value.richText[0].font.bold, undefined);
+  assert.equal(font.bold, undefined);
+});

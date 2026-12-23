@@ -107,6 +107,12 @@ worksheet.getCell('G11').fill = {
   stops: linkedStops,
 };
 worksheet.getCell('H11').fill = { ...linkedPath, stops: linkedStops.slice() };
+const modelRun: Excel.RichText = { text: 'Hello', font: { bold: true, color: detailColor } };
+const modelLabel: Excel.CellRichTextValue = { richText: [modelRun, { text: '!' }] };
+worksheet.getCell('I11').value = worksheet.getCell('J11').value = modelLabel;
+worksheet.getCell('K11').value = { richText: modelLabel.richText };
+worksheet.getCell('L11').value = { richText: [modelRun, { text: '?' }] };
+worksheet.getCell('M11').font = modelRun.font!;
 const sharedCopy = new Excel.Workbook();
 sharedCopy.model = structuredClone(workbook.model);
 const linkedSheet: Excel.Worksheet = sharedCopy.getWorksheet('Styles')!;
@@ -114,6 +120,12 @@ linkedSheet.getCell('D11').font!.color!.argb = 'FF445566';
 linkedSheet.getCell('D11').border!.left!.style = 'medium';
 const sharedEdgeColor: string | undefined = linkedSheet.getCell('E11').border?.right?.color?.argb;
 void sharedEdgeColor;
+const copiedLabel = linkedSheet.getCell('I11').value;
+if (copiedLabel && typeof copiedLabel === 'object' && 'richText' in copiedLabel) {
+  copiedLabel.richText[0]!.text = 'Bye';
+  copiedLabel.richText.push({ text: '~' });
+  copiedLabel.richText[0]!.font!.italic = true;
+}
 const copiedPath = linkedSheet.getCell('F11').fill;
 if (copiedPath?.type === 'gradient' && copiedPath.gradient === 'path') {
   copiedPath.center.left = 0.75;

@@ -793,7 +793,17 @@ with TemporaryDirectory() as directory:
             axisLinks.getColumn(1).width=20;
             const axisStyle={font:{bold:true},numFmt:'0%'};
             axisLinks.getCell('A1').style=axisLinks.getRow(1).style=axisLinks.getColumn(1).style=axisStyle;
+            const labelsSheet=modelBook.addWorksheet('RichLinks');
+            const modelRun={text:'Hello',font:{bold:true,color:{argb:'FF112233'}}};
+            const modelLabel={richText:[modelRun,{text:'!'}]};
+            labelsSheet.addRow([modelLabel,modelLabel,{richText:modelLabel.richText},
+              {richText:[modelRun,{text:'?'}]},structuredClone(modelLabel)]);
+            labelsSheet.getCell('E1').font=modelRun.font;
             modelBook.model=structuredClone(modelBook.model);
+            const copiedLabel=modelBook.getWorksheet('RichLinks').getCell('A1').value;
+            copiedLabel.richText[0].text='Bye';
+            copiedLabel.richText.push({text:'~'});
+            copiedLabel.richText[0].font.italic=true;
             const detailSource=modelBook.getWorksheet('DetailLinks').getCell('A1');
             detailSource.font.color.argb='FF445566';
             detailSource.border.left.style='medium';
@@ -1475,7 +1485,14 @@ with TemporaryDirectory() as directory:
     assert moved_title["B2"].value == "title"
     assert str(moved_title.merged_cells) == "B2:B4"
     walk_book.close()
-    model_book = load_workbook(str(csv_out) + ".model-walk.xlsx")
+    model_book = load_workbook(str(csv_out) + ".model-walk.xlsx", rich_text=True)
+    labels = model_book["RichLinks"][1]
+    assert [str(cell.value) for cell in labels] == ["Bye!~", "Bye!~", "Bye!~", "Bye?", "Hello!"]
+    for index, cell in enumerate(labels):
+        first_run = cell.value[0]
+        assert first_run.font.b and bool(first_run.font.i) == (index < 4)
+        assert first_run.font.color.rgb == "FF112233"
+    assert labels[4].font.italic and labels[4].font.bold
     assert list(model_book["Visited"].values) == [("start", "old", "old", "old")]
     assert list(model_book["ModelWalk"].values) == [("new",)]
     assert not model_book["ModelWalk"].merged_cells.ranges

@@ -30,6 +30,7 @@ import {
   captureCellValue,
   liveCellValue,
   type LiveCellValue,
+  type ModelRichText,
   displayText,
   valueType,
   type CellValue,
@@ -416,6 +417,11 @@ export class Cell {
     this.#style = next.style;
     this.#note = next.note;
     this.#author = next.author;
+  }
+
+  /** @internal Preserve rich-text sharing without opening imported strings. */
+  captureRichText(copies: ModelRichText) {
+    return copies.capture(this.#value);
   }
 
   /** @internal Validate and capture live records before serializing a model or row. */

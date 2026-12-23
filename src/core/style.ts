@@ -201,6 +201,7 @@ export class StyleCopies {
   get gradients() {
     return (this.#gradients ??= new GradientCopies());
   }
+  readonly fonts = new WeakMap<Font, Font>();
   readonly colors = new WeakMap<Color, Color>();
   readonly edges = new WeakMap<BorderDiagonal, BorderDiagonal>();
 }
@@ -324,32 +325,38 @@ export function hasStyle(style: CellStyle): boolean {
   );
 }
 
+export function checkedFont(source: Font, copies?: StyleCopies): Font {
+  const previous = copies?.fonts.get(source);
+  if (previous) return previous;
+  // Validate and freeze the same values even when a live font has getters.
+  let font = { ...source };
+  if (font.name !== undefined) checkString(font.name, 31);
+  if (font.size !== undefined) numeric(font.size, 1, 409);
+  if (font.charset !== undefined) numeric(font.charset, 0, 255, true);
+  if (font.family !== undefined) numeric(font.family, 0, 14, true);
+  option(font.scheme, ['minor', 'major', 'none']);
+  option(font.vertAlign, ['superscript', 'subscript']);
+  option(font.underline, [
+    true,
+    false,
+    'none',
+    'single',
+    'double',
+    'singleAccounting',
+    'doubleAccounting',
+  ]);
+  flags(font.strike, font.bold, font.italic, font.outline);
+  if (font.color) font = { ...font, color: checkedColor(font.color, copies) };
+  const checked = Object.freeze(font);
+  copies?.fonts.set(source, checked);
+  return checked;
+}
+
 export function copyStyle(input: CellStyle, formatId?: number, copies?: StyleCopies): CellStyle {
   if (snapshots.has(input)) return input;
   let { numFmt, font, fill, alignment, border, protection } = input;
   if (numFmt !== undefined) checkString(numFmt, 255);
-  if (font) {
-    // Validate and freeze the same values even when a live font has getters.
-    font = { ...font };
-    if (font.name !== undefined) checkString(font.name, 31);
-    if (font.size !== undefined) numeric(font.size, 1, 409);
-    if (font.charset !== undefined) numeric(font.charset, 0, 255, true);
-    if (font.family !== undefined) numeric(font.family, 0, 14, true);
-    option(font.scheme, ['minor', 'major', 'none']);
-    option(font.vertAlign, ['superscript', 'subscript']);
-    option(font.underline, [
-      true,
-      false,
-      'none',
-      'single',
-      'double',
-      'singleAccounting',
-      'doubleAccounting',
-    ]);
-    flags(font.strike, font.bold, font.italic, font.outline);
-    if (font.color) font = { ...font, color: checkedColor(font.color, copies) };
-    font = Object.freeze(font);
-  }
+  if (font) font = checkedFont(font, copies);
   if (fill) fill = copyFill(fill, copies);
   if (border) border = copyBorders(border, copies);
   if (protection) {
