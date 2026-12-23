@@ -5,7 +5,14 @@ import {
   type EditableFont,
   type EditableStyle,
 } from './field-editor.js';
-import { cellModel, decodeCell, type CellModel, type RestoreContext } from './cell-model.js';
+import {
+  cellModel,
+  decodeCell,
+  modelAddress,
+  type CellModel,
+  type CellModelInput,
+  type RestoreContext,
+} from './cell-model.js';
 import { copyNote, type NoteAssignment, type NoteInput, type CellNote } from './note.js';
 import { inheritedStyle, type Axis } from './axis.js';
 import { translateFormula } from './translate.js';
@@ -22,7 +29,7 @@ import {
   type Borders,
   type Protection,
 } from './style.js';
-import { columnLabel, parseAddress } from './address.js';
+import { columnLabel } from './address.js';
 import type { Range } from './range.js';
 
 import { ValueType, FormulaType } from './enums.js';
@@ -419,13 +426,13 @@ export class Cell<Owner extends WorkbookBase = WorkbookBase> {
   get model(): CellModel {
     return cellModel(this);
   }
-  set model(model: CellModel) {
-    this.applyModel(model, parseAddress(model.address));
+  set model(model: CellModelInput) {
+    this.applyModel(model, modelAddress(model.address));
   }
   /** @internal Keep value and style links local to the enclosing assignment. */
   applyModel(
-    model: Omit<CellModel, 'address'>,
-    address: ReturnType<typeof parseAddress>,
+    model: Omit<CellModelInput, 'address'>,
+    address: ReturnType<typeof modelAddress>,
     context?: RestoreContext,
   ): void {
     if (this.master !== this || model.type === ValueType.Merge)

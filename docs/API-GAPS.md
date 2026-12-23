@@ -418,7 +418,7 @@ The [runtime comparison](../test/compare-record-reads.mjs) covers the 17 fields 
 
 Across the same 17 runtime owners, 83 declared non-callable properties have at least one object type in the union. These include arrays and Dates. Of 56 incompatible reads, 14 pass when the destination allows undefined. Allowing null as well resolves no further differences. The other 42 need additional changes.
 
-ExcelJS accepts 62 writes and marks 21 properties readonly. ExcelTS rejects 10 of those writes. Of these, 3 are readonly in ExcelTS. A diagnostic code in the table refers to the strict assignment.
+ExcelJS accepts 62 writes and marks 21 properties readonly. ExcelTS rejects 8 of those writes. Of these, 3 are readonly in ExcelTS. A diagnostic code in the table refers to the strict assignment.
 
 The probes import the original ExcelJS types and use indexed access for the expected read type and the input to each setter. For example, a consumer can pass a value of type `Reference.Worksheet["columns"]` to the replacement worksheet. A failed structural comparison can come from nested model members, recursive workbook references or private class fields. It does not establish that a runtime member is missing. See [migration guidance](COMPATIBILITY.md#typescript-migration-fixtures).
 
@@ -428,7 +428,7 @@ The probes import the original ExcelJS types and use indexed access for the expe
 | `Cell.workbook`                             | TS2322    | readonly upstream |
 | `Cell.master`                               | TS2322    | readonly upstream |
 | `Cell.fullAddress`                          | pass      | readonly upstream |
-| `Cell.model`                                | TS2322    | TS2322            |
+| `Cell.model`                                | TS2322    | pass              |
 | `Cell.names`                                | pass      | pass              |
 | `Cell.dataValidation`                       | TS2322    | pass              |
 | `Cell.value`                                | TS2322    | pass              |
@@ -441,7 +441,7 @@ The probes import the original ExcelJS types and use indexed access for the expe
 | `Cell.border`                               | undefined | pass              |
 | `Cell.fill`                                 | undefined | pass              |
 | `Row.worksheet`                             | TS2322    | readonly upstream |
-| `Row.model`                                 | TS2322    | TS2322            |
+| `Row.model`                                 | TS2322    | pass              |
 | `Row.values`                                | TS2322    | pass              |
 | `Row.font`                                  | undefined | pass              |
 | `Row.alignment`                             | undefined | pass              |

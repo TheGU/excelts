@@ -989,6 +989,24 @@ book.definedNames.getRanges('Alias', matrix);
 const cellState: import('excelts').CellModel = row.getCell(1).model;
 if (cellState.style.font) cellState.style.font.bold = true;
 row.getCell(1).model = cellState;
+const declaredModel: ExcelTS.CellModelInput = {
+  address: { address: 'B2', $col$row: '$B$2', row: '2', col: '2' },
+  style: {},
+  type: ExcelTS.ValueType.Number,
+  value: 23,
+  comment: { texts: [{ text: 'Declared' }], margins: { inset: [new Number(0.1), 0.2, 0.3, 0.4] } },
+};
+const declaredRow: ExcelTS.RowModelInput = { number: 2, cells: [declaredModel] };
+row.model = declaredRow;
+row.getCell(2).model = declaredModel;
+const emittedAddress: string = row.getCell(2).model.address;
+const emittedComment: 'note' | undefined = row.getCell(2).model.comment?.type;
+void [emittedAddress, emittedComment];
+// @ts-expect-error The raw input cannot be mistaken for a normalized snapshot.
+const wrongSnapshot: ExcelTS.CellModel = declaredModel;
+void wrongSnapshot;
+// @ts-expect-error Address records include both A1 spellings and both coordinates.
+row.getCell(2).model = { ...declaredModel, address: { row: 2, col: 2 } };
 const rowState: import('excelts').RowModel | null = row.model;
 row.model = rowState;
 row.model = { height: 18, hidden: false };

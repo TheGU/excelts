@@ -1,11 +1,17 @@
 import { ValidationCopies } from './validation.js';
-import type { parseAddress } from './address.js';
+import { addressCoordinates, parseAddress, type Address } from './address.js';
 import { Range, type Location } from './range.js';
 import type { Axis } from './axis.js';
 import type { Cell } from './cell.js';
 import { StyleEditor, styleFields, type EditableStyle } from './field-editor.js';
 import { ValueType } from './enums.js';
-import { copyNote, type Comment, type CellNote, type NoteInput } from './note.js';
+import {
+  copyNote,
+  type Comment,
+  type CellNote,
+  type NoteInput,
+  type NoteAssignment,
+} from './note.js';
 import {
   borderSides,
   checkedFont,
@@ -200,6 +206,27 @@ export interface CellModel {
   si?: number;
   date1904?: boolean;
   comment?: { type: 'note'; note: Comment; author?: string };
+}
+
+// The upstream declarations use an Address record and a direct comment.
+// Live models use an A1 string and a note wrapper. Keep snapshots unambiguous.
+export type CellModelInput = Omit<CellModel, 'address' | 'comment'> & {
+  address: string | Address;
+  comment?: NonNullable<CellModel['comment']> | Exclude<NoteAssignment, string>;
+};
+
+export function modelAddress(value: CellModelInput['address']): ReturnType<typeof parseAddress> {
+  if (typeof value === 'string') return parseAddress(value);
+  if (
+    !value ||
+    typeof value !== 'object' ||
+    Array.isArray(value) ||
+    !('address' in value) ||
+    !('$col$row' in value)
+  )
+    throw new RangeError('Invalid cell model address');
+  const { row, col } = addressCoordinates(value);
+  return { row, col };
 }
 
 export interface RowModel {
@@ -410,7 +437,7 @@ export function cellModel(cell: Cell, context: CaptureContext = new ModelContext
 }
 
 function decodeValue(
-  model: Omit<CellModel, 'address'>,
+  model: Omit<CellModelInput, 'address'>,
   address: ReturnType<typeof parseAddress>,
   context: RestoreContext,
 ): StoredCellValue {
@@ -477,9 +504,8 @@ function decodeValue(
   return value;
 }
 
-function decodeNote(comment: NonNullable<CellModel['comment']>): CellNote {
-  if (comment.type !== 'note') throw new TypeError('Invalid cell comment type');
-  const note = copyNote(comment.note);
+function decodeNote(input: NoteAssignment): CellNote {
+  const note = copyNote(input);
   if (typeof note === 'string') return note;
   const { texts, margins, protection, editAs } = note;
   if (
@@ -541,7 +567,7 @@ export function restoreModelStyle(
 }
 
 export function decodeCell(
-  model: Omit<CellModel, 'address'>,
+  model: Omit<CellModelInput, 'address'>,
   cell: Cell,
   address: ReturnType<typeof parseAddress>,
   context?: RestoreContext,
@@ -552,8 +578,22 @@ export function decodeCell(
   const style = source
     ? restoreModelStyle(cell, source, context)
     : decodeStyleModel(source ?? defaultStyle);
-  const note = model.comment === undefined ? undefined : decodeNote(model.comment);
-  const author = model.comment?.author ?? 'Author';
-  checkText(author);
+  const comment = model.comment;
+  let note: CellNote | undefined;
+  let author = 'Author';
+  if (comment !== undefined) {
+    if (!comment || typeof comment !== 'object' || Array.isArray(comment))
+      throw new TypeError('Invalid cell comment');
+    if ('type' in comment) {
+      if (comment.type !== 'note') throw new TypeError('Invalid cell comment type');
+      note = decodeNote(comment.note);
+      author = comment.author ?? author;
+      checkText(author);
+    } else {
+      if ('note' in comment || 'author' in comment)
+        throw new TypeError('Missing cell comment type');
+      note = decodeNote(comment);
+    }
+  }
   return { value, style, note, author };
 }

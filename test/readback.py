@@ -1717,6 +1717,9 @@ with TemporaryDirectory() as directory:
               {type:2,style:{},address:'G5',value:40},
               {type:2,style:{},value:50}
             ]};
+            const typedInput={address:{row:'2',col:'2',address:'B2',$col$row:'$B$2'},type:2,style:{},value:23,comment:{texts:[{text:'Declared'}]}};
+            simpleSheet.getCell('B2').model=typedInput;
+            simpleSheet.getRow(4).model={number:2,cells:[typedInput]};
             const simpleCopy = new Workbook();
             simpleCopy.model=simple.model;
             simpleCopy.getWorksheet().getCell('B3').value.richText[0].text='Edited';
@@ -3026,6 +3029,9 @@ with TemporaryDirectory() as directory:
     assert str(simple.active["B3"].value) == "Edited text"
     assert simple.active["B1"].value[0].font.bold
     assert simple.active["C1"].value == datetime(2024, 6, 1)
+    for ref in ['B2', 'B4']:
+        assert simple.active[ref].value == 23
+        assert simple.active[ref].comment.text == 'Declared'
     assert simple.active["A3"].value == "  text Ω "
     assert simple.active["C3"].value == datetime(2024, 6, 1)
     assert [simple.active[addr].value for addr in ("B5","C5","D5","E5","F5","G5","H5")] == [10,20,"=B5+C5",None,None,40,50]

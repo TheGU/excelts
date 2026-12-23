@@ -6,7 +6,8 @@ import {
   type CaptureContext,
   type RestoreContext,
   type RowModel,
-  type CellModel,
+  modelAddress,
+  type CellModelInput,
 } from './cell-model.js';
 import { rowBreak } from './page-setup.js';
 import { Axis } from './axis.js';
@@ -31,8 +32,10 @@ import type { DynamicArray } from './value.js';
 
 // ExcelJS can supply sparse XML records with an omitted address after
 // the first cell. Snapshots and standalone cell assignments remain explicit.
-type RowModelInput = Omit<Partial<RowModel>, 'cells'> & {
-  cells?: readonly (Omit<CellModel, 'address'> & { address?: string | null | undefined })[];
+export type RowModelInput = Omit<Partial<RowModel>, 'cells'> & {
+  cells?: readonly (Omit<CellModelInput, 'address'> & {
+    address?: CellModelInput['address'] | null | undefined;
+  })[];
 };
 
 export type RowValues =
@@ -420,7 +423,7 @@ export class Row extends Axis {
       const implicit = raw == null || raw === '';
       if (implicit && (!previous || item.type === ValueType.Merge))
         throw new RangeError('Missing row model cell address');
-      const address = implicit ? { row: source, col: previous + 1 } : parseAddress(raw);
+      const address = implicit ? { row: source, col: previous + 1 } : modelAddress(raw);
       const { row, col } = address;
       if (implicit) checkColumn(col);
       if (row !== source || next.#cells.has(col) || skipped?.has(col))
