@@ -30,7 +30,9 @@ The [written style comparison](../test/compare-model-written-styles.mjs) checks 
 
 The [written formula comparison](../test/compare-model-written-formulas.mjs) checks manual shared groups before and after ExcelJS XLSX output. Import keeps them editable and ExcelTS infers the range from the current links on each save. Explicit references on loaded groups remain fixed.
 
-A note object with no text runs, such as `cell.note = { texts: [] }`, is a known import gap. ExcelJS writes an empty `<text/>` comment element. ExcelTS currently rejects both the object and the resulting file. A plain empty string is a separate supported case.
+The [empty note comparison](../test/compare-empty-notes.mjs) covers objects with missing or empty text runs, an empty string, a single empty run and later edits. The [regression tests](../test/notes.test.mjs) also check blank cells, author retention, streaming and malformed comment content.
+
+An empty rich text value such as `cell.value = { richText: [] }` is a known gap. ExcelJS keeps the editable array and writes a plain empty string in shared strings. Its inline streaming writer emits `<is/>`, which ExcelJS reads as null. ExcelTS currently rejects both the assigned value and that inline file. A single run containing empty text is a separate supported case.
 
 ## Runtime field coverage
 

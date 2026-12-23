@@ -126,6 +126,15 @@ function shapes(root: XmlNode): Map<string, Comment> {
   }
   return result;
 }
+
+function noteRuns(node: XmlNode) {
+  // ExcelJS emits <text/> for a note with no runs. Shared and inline cell
+  // strings still require a text child or rich text runs.
+  if (!node.children.length && !node.text.trim()) return [];
+  const content = readString(node);
+  return typeof content === 'string' ? [{ text: content }] : content.richText;
+}
+
 export function readNotes(sheet: Worksheet, comments: XmlNode, drawing?: XmlNode): void {
   const positions = drawing ? shapes(drawing) : new Map<string, Comment>();
   const authors = children(child(comments, 'authors') ?? invalid(), 'author').map((node) =>
@@ -139,8 +148,7 @@ export function readNotes(sheet: Worksheet, comments: XmlNode, drawing?: XmlNode
     const cell = sheet.getCell(row, col);
     if (cell.noteSnapshot !== undefined) invalid();
     const author = authors[point(item.attrs.authorId) - 1] ?? invalid();
-    const content = readString(child(item, 'text') ?? invalid());
-    const texts = typeof content === 'string' ? [{ text: content }] : content.richText;
+    const texts = noteRuns(child(item, 'text') ?? invalid());
     const settings = positions.get(cell.address);
     positions.delete(cell.address);
     const plain =

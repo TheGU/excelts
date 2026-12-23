@@ -65,7 +65,9 @@ test('invalid note values, oversized imports and conflicting references roll bac
     c = sheet.getCell('A1');
   c.note = 'Original';
   for (const bad of [
-    { texts: [] },
+    { texts: null },
+    { texts: {} },
+    { texts: [{ text: 123 }] },
     { texts: [{ text: 'x' }], editAs: 'invalid' },
     { texts: [{ text: 'x' }], margins: { inset: [1, 2] } },
     { texts: [{ text: 'x' }], protection: { locked: 'bad' } },
@@ -126,7 +128,8 @@ test('invalid live edits reject capture and can be repaired without replacing th
   const view = cell.note;
   const original = { ...view };
   for (const [key, value] of [
-    ['texts', []],
+    ['texts', ''],
+    ['texts', { length: 0 }],
     ['texts', [{ text: 'x'.repeat(32768) }]],
     ['margins', { inset: [0, 0, -1, 1] }],
     ['margins', 'custom'],
@@ -247,4 +250,81 @@ test('streaming commit aborts on an invalid live note without publishing the row
   assert.throws(() => row.commit(), /Invalid note margins/);
   await assert.rejects(writer.commit(), /Invalid note margins/);
   assert.equal(writer.stream.read().length, 0);
+});
+
+test('empty note objects retain settings, allow later runs and differ from text and removal', async () => {
+  const book = new Workbook(),
+    sheet = book.addWorksheet('Notes');
+  const original = rich();
+  const cell = sheet.getCell('B2');
+  cell.value = 'item';
+  cell.note = original;
+  original.texts.length = 0;
+  sheet.getCell('A1').note = {};
+  sheet.getCell('C3').note = '';
+  sheet.getCell('D4').note = { texts: [{ text: '' }] };
+  sheet.getCell('E5').note = { editAs: 'twoCells' };
+  assert.equal(cell.note, original);
+  const model = book.model;
+  const record = model.worksheets[0].rows.find((row) => row.number === 2).cells[0];
+  record.comment.author = 'Editor';
+  const target = new Workbook();
+  target.model = model;
+  original.texts.push({ text: 'later' });
+  const tab = target.getWorksheet();
+  assert.deepEqual(tab.getCell('B2').note.texts, []);
+  assert.equal(tab.getCell('B2').model.comment.author, 'Editor');
+  const bytes = await target.xlsx.writeBuffer();
+  const loaded = await new Workbook().xlsx.load(bytes);
+  const copy = loaded.getWorksheet();
+  assert.deepEqual(copy.getCell('A1').note.texts, []);
+  assert.deepEqual(copy.getCell('B2').note, { ...rich(), texts: [] });
+  assert.equal(copy.getCell('B2').model.comment.author, 'Editor');
+  assert.equal(copy.getCell('C3').note, '');
+  assert.equal(copy.getCell('D4').note, '');
+  assert.equal(copy.getCell('E5').note.editAs, 'twoCells');
+  copy.getCell('A1').note.texts.push({ text: 'Added' });
+  copy.getCell('B2').note = null;
+  const second = (await new Workbook().xlsx.load(await loaded.xlsx.writeBuffer())).getWorksheet();
+  assert.equal(second.getCell('A1').note, 'Added');
+  assert.equal(second.getCell('B2').note, undefined);
+  assert.equal(second.getCell('B2').value, 'item');
+  assert.deepEqual(second.getCell('E5').note.texts, []);
+});
+
+test('empty comment text counts against limits and malformed content rolls back', async () => {
+  const source = new Workbook(),
+    sheet = source.addWorksheet('Notes');
+  sheet.getCell('A1').note = 'first';
+  sheet.getCell('B1').note = 'second';
+  const parts = unzipSync(await source.xlsx.writeBuffer()),
+    path = 'xl/comments1.xml';
+  const xml = strFromU8(parts[path]);
+  const replace = (text) =>
+    zipSync({ ...parts, [path]: strToU8(xml.replaceAll(/<text>.*?<\/text>/g, text)) });
+  const empty = replace('<text/>');
+  const target = await new Workbook().xlsx.load(empty);
+  const before = target.getWorksheet();
+  assert.deepEqual(before.getCell('A1').note.texts, []);
+  await assert.rejects(target.xlsx.load(empty, { limits: { maxNotes: 1 } }), { code: 'LIMIT' });
+  for (const text of ['', '<text>unwrapped</text>', '<text><bad/></text>', '<text><r/></text>'])
+    await assert.rejects(target.xlsx.load(replace(text)), { code: 'DATA' });
+  assert.equal(target.getWorksheet(), before);
+  assert.throws(() => {
+    before.getCell('C1').value = { richText: [] };
+  }, RangeError);
+});
+
+test('streaming commits capture empty runs before later edits', async () => {
+  const writer = new stream.xlsx.WorkbookWriter();
+  const row = writer.addWorksheet().addRow(['value']);
+  const input = { texts: [], editAs: 'oneCells' };
+  row.getCell(1).note = input;
+  row.commit();
+  input.texts.push({ text: 'late' });
+  await writer.commit();
+  const copy = await new Workbook().xlsx.load(writer.stream.read());
+  const note = copy.getWorksheet().getCell('A1').note;
+  assert.deepEqual(note.texts, []);
+  assert.equal(note.editAs, 'oneCells');
 });

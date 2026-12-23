@@ -86,7 +86,11 @@ export function copyNote(note: NoteInput): NoteInput {
     if (flag !== undefined && flag !== 'True' && flag !== 'False')
       throw new RangeError('Invalid note protection');
   return Object.freeze({
-    texts: richValue(texts ?? []).richText,
+    // A note with no runs is distinct from a single empty string run.
+    texts:
+      texts === undefined || (Array.isArray(texts) && !texts.length)
+        ? Object.freeze([])
+        : richValue(texts).richText,
     ...(margins && {
       margins: Object.freeze({ ...(insetmode && { insetmode }), ...(values && { inset: values }) }),
     }),

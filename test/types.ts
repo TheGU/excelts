@@ -523,6 +523,10 @@ const readonlyNote = {
 } as const;
 sheet.getCell('C1').note = readonlyNote;
 sheet.getCell('B1').note = 'Plain note';
+sheet.getCell('D1').note = { texts: [] as const, editAs: 'twoCells' };
+sheet.getCell('E1').note = {};
+// @ts-expect-error Empty note objects accept an omitted list or an array of runs.
+sheet.getCell('F1').note = { texts: '' };
 const pixel: import('excelts').Image = { extension: 'png', buffer: new Uint8Array([1, 2]) };
 const pictureId = book.addImage(pixel);
 const mediaEntry: Readonly<import('excelts').WorkbookImage> | undefined = book.media[pictureId];

@@ -2,6 +2,11 @@ import * as Excel from 'exceljs';
 
 const workbook: Excel.Workbook = new Excel.Workbook();
 const worksheet: Excel.Worksheet = workbook.addWorksheet('Notes');
+worksheet.getCell('C1').note = {};
+worksheet.getCell('D1').note = { editAs: 'oneCells' };
+const emptyNote: Excel.Comment = { texts: [] };
+worksheet.getCell('E1').note = emptyNote;
+emptyNote.texts?.push({ text: 'Added later' });
 
 // Plain text and rich text notes from the Cell Comments example.
 worksheet.getCell('A1').note = 'Hello, ExcelJS!';

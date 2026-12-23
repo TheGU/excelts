@@ -589,6 +589,9 @@ with TemporaryDirectory() as directory:
             import { addExampleNotes } from './test/note-examples.mjs';
             const notes = windows.addWorksheet('Notes');
             addExampleNotes(notes);
+            notes.getCell('C1').value='Keep';
+            notes.getCell('C1').note={editAs:'oneCells'};
+            notes.getCell('D1').note={texts:[]};
             const sharedNote = {
               texts:[{text:'Before',font:{color:{argb:'FF112233'}}}],
               margins:{insetmode:'custom',inset:[0.1,0.2,0.3,0.4]},
@@ -1863,9 +1866,15 @@ with TemporaryDirectory() as directory:
     assert notes["B1"].value is None
     assert notes["B1"].comment.text == "This is a colorful text with in-cell format"
     assert notes["A2"].comment.text == notes["B2"].comment.text == "After edits"
+    assert notes["C1"].value == "Keep" and notes["D1"].value is None
+    for address in ("C1", "D1"):
+        assert notes[address].comment.text == "" and notes[address].comment.author == "Author"
     note_id = windows.sheetnames.index("Notes") + 1
     with ZipFile(str(csv_out) + ".windows.xlsx") as archive:
         comments = ET.fromstring(archive.read(f"xl/comments{note_id}.xml"))
+        for address in ("C1", "D1"):
+            empty = comments.find(f".//{{*}}comment[@ref='{address}']/{{*}}text")
+            assert empty is not None and len(empty) == 0
         rich = comments.find(".//{*}comment[@ref='B1']")
         assert len(rich.findall(".//{*}r")) == 8
         assert rich.find(".//{*}color[@rgb='FFFF6600']") is not None

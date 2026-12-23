@@ -513,6 +513,7 @@
       ],
     };
     sheet.getCell('B2').note = 'Amount';
+    sheet.getCell('B3').note = { texts: [], editAs: 'twoCells' };
     sheet.getCell('B2').name = 'Sale.Amount';
     sheet.getCell('D3').value = { text: 'Sale on sheet', hyperlink: '#Browser!Sale.Amount' };
     sheet.getCell('D2').value = { text: 'Sale', hyperlink: '#Sale.Amount' };
@@ -725,6 +726,9 @@
     )
       throw new Error('Defined name link');
     if (loaded.getCell('B2').note !== 'Amount') throw new Error('Note');
+    const emptyNote = loaded.getCell('B3').note;
+    if (emptyNote.texts.length || emptyNote.editAs !== 'twoCells') throw new Error('Empty note');
+    emptyNote.texts.push({ text: 'Added later' });
     if (loaded.getCell('E3').value !== 'Total') throw new Error('Table total label');
     if (
       loaded.getTable('Items').rows[0][0] !== 'Pencil' ||
