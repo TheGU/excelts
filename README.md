@@ -32,7 +32,7 @@ The [runtime inventory](https://github.com/TheGU/excelts/blob/main/docs/RUNTIME-
 
 You can pass a named TypeScript interface directly to `addRow`, `insertRow`, `addRows` and `insertRows`. It needs no string index signature. For example, `interface Item { readonly sku: string; qty?: number }` works with columns keyed by `sku` and `qty`. A batch can mix objects and positional arrays. Imported `Record<string, unknown>` values are checked as cells when their keys match configured columns.
 
-For keyed rows and `sheet.eachColumnKey`, array index keys such as `'2'` and `'10'` come first in ascending order. Other keys such as `'02'` follow in registration order. If two keys refer to the same column, the last supplied value in that order wins. The callback receives a string key. Guard the column against `undefined` if an earlier callback can remove it.
+For keyed rows and `sheet.eachColumnKey`, array index keys such as `'2'` and `'10'` come first in ascending order. Other keys such as `'02'` follow in registration order. If two keys refer to the same column, the last supplied value in that order wins. Reassigning a column's own key with `column.key = column.key` or `column.defn = column.defn` registers it again after other nonnumeric keys. Updating an alias with `setColumnKey` keeps its position. The callback receives a string key. Guard the column against `undefined` if an earlier callback can remove it.
 
 Assigning `column.defn = { header: 'Amount', style }` keeps the supplied style object. Editing `style.font.italic` also changes cells that inherited that font. Changing `style.numFmt` affects new cells. Make these edits before committing the first row in a streaming worksheet.
 

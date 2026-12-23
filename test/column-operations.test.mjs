@@ -282,6 +282,72 @@ test('keyed row assignments honor alias order and additions apply on the next ro
   assert.equal(sheet.addRow(input).getCell(2).value, 'three');
 });
 
+test('reassigning the declared key moves it after aliases and survives model copies', () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Keys');
+  const code = sheet.getColumn(1);
+  code.key = 'code';
+  sheet.setColumnKey('alias', code);
+  sheet.getColumn(2).key = 'other';
+  const input = { code: 'original', alias: 'alias', other: 2 };
+  assert.equal(sheet.addRow(input).getCell(1).value, 'alias');
+  sheet.setColumnKey('code', code);
+  assert.equal(sheet.addRow(input).getCell(1).value, 'alias');
+
+  const visited = [];
+  sheet.eachColumnKey((column, key) => {
+    visited.push(key);
+    if (key === 'code') {
+      column.key = key;
+      assert.deepEqual(bindings(sheet), [
+        ['alias', 1],
+        ['other', 2],
+        ['code', 1],
+      ]);
+    }
+  });
+  assert.deepEqual(visited, ['code', 'alias', 'other']);
+  assert.equal(sheet.addRow(input).getCell(1).value, 'original');
+  sheet.deleteColumnKey('alias');
+  sheet.setColumnKey('alias', code);
+  code.defn = code.defn;
+  const expected = [
+    ['other', 2],
+    ['alias', 1],
+    ['code', 1],
+  ];
+  assert.deepEqual(bindings(sheet), expected);
+  assert.deepEqual(sheet.model.columnKeys, expected);
+  book.model = book.model;
+  const copy = book.getWorksheet('Keys');
+  assert.deepEqual(bindings(copy), expected);
+  assert.equal(copy.addRow(input).getCell(1).value, 'original');
+});
+
+test('key reassignment preserves numeric ordering and cannot displace an active owner', () => {
+  const sheet = new Workbook().addWorksheet();
+  sheet.columns = [{ key: '2' }, { key: 'other' }];
+  const first = sheet.getColumn(1);
+  const other = sheet.getColumn(2);
+  sheet.setColumnKey('10', first);
+  sheet.setColumnKey('last', first);
+  const before = bindings(sheet);
+  first.key = '2';
+  assert.deepEqual(bindings(sheet), before);
+  assert.equal(sheet.addRow({ 2: 'two', 10: 'ten', last: 'last' }).getCell(1).value, 'last');
+  assert.throws(() => {
+    first.key = 'other';
+  }, /Duplicate/);
+  assert.deepEqual(bindings(sheet), before);
+  sheet.setColumnKey('2', other);
+  assert.throws(() => {
+    first.key = '2';
+  }, /Duplicate/);
+  first.key = 'renamed';
+  assert.equal(sheet.getColumnKey('2'), other);
+  assert.equal(sheet.getColumnKey('renamed'), first);
+});
+
 test('explicit aliases can be rebound without moving the key or allowing foreign columns', () => {
   const book = new Workbook();
   const sheet = book.addWorksheet('Aliases');

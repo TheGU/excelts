@@ -794,6 +794,18 @@ with TemporaryDirectory() as directory:
             keyCopy.setColumnKey('later', keyCopy.getColumn(1));
             keyCopy.model = keyCopy.model;
             keyCopy.addRow({first:'ignored',later:'left',alias:'right'});
+            const priority = modelBook.addWorksheet('Priority');
+            const codeColumn = priority.getColumn(1);
+            codeColumn.key = 'code';
+            priority.setColumnKey('alias', codeColumn);
+            const alternatives = {code:'original',alias:'alias'};
+            priority.addRow(alternatives);
+            codeColumn.key = codeColumn.key;
+            priority.addRow(alternatives);
+            priority.deleteColumnKey('alias');
+            priority.setColumnKey('alias',codeColumn);
+            codeColumn.defn = codeColumn.defn;
+            priority.addRow(alternatives);
             const linkedSheet = modelBook.addWorksheet('StyleLinks');
             const linkedOther = modelBook.addWorksheet('OtherLinks');
             const linkedFormat = {
@@ -1708,6 +1720,7 @@ with TemporaryDirectory() as directory:
     assert list(model_book["Decimals"].values) == [(None, None, "coordinate", "keyed")]
     assert list(model_book["KeyCopy"].values) == [("left", "right")]
     assert model_book["KeyCopy"].column_dimensions["B"].width == 22
+    assert list(model_book["Priority"].values) == [("alias",), ("original",), ("original",)]
     assert [cell.number_format for cell in model_book["StyleLinks"][1]] == ["0.000", "0.000", "0%"]
     assert model_book["OtherLinks"]["A1"].number_format == "0.000"
     assert model_book["OtherLinks"]["A1"].font.bold

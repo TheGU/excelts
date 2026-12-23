@@ -429,6 +429,14 @@
       keyedCopy.addRow({ title: 'new' }).getCell(1).value !== 'new'
     )
       throw new Error('Restoring key aliases');
+    const labelColumn = keyedCopy.getColumn(2);
+    keyedCopy.setColumnKey('alternative', labelColumn);
+    const alternatives = { label: 'main', alternative: 'other' };
+    if (keyedCopy.addRow(alternatives).getCell(2).value !== 'other')
+      throw new Error('Column alias order');
+    labelColumn.key = labelColumn.key;
+    if (keyedCopy.addRow(alternatives).getCell(2).value !== 'main')
+      throw new Error('Column key reassignment');
     const modelWalk = new ExcelTS.Workbook().addWorksheet('ModelWalk');
     modelWalk.getCell('A1').value = 'first';
     modelWalk.getCell('A3').value = 'last';

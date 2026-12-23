@@ -145,4 +145,87 @@ for (const Writer of libraries) {
     if (streaming) await book.commit();
   }
 }
-console.log(`Verified ${passes} column key iteration cases`);
+
+const reassignmentCases = [
+  {
+    id: 'column.key reassignment',
+    winner: 'original',
+    reassign(column) {
+      column.key = column.key;
+    },
+  },
+  {
+    id: 'column.defn reassignment',
+    winner: 'original',
+    reassign(column) {
+      column.defn = column.defn;
+    },
+  },
+  {
+    id: 'setColumnKey order control',
+    winner: 'alias',
+    reassign(column, sheet) {
+      sheet.setColumnKey('code', column);
+    },
+  },
+];
+
+function makeReassignmentBook(Writer, streaming, scenario) {
+  const book = streaming
+    ? new Writer.stream.xlsx.WorkbookWriter({ useStyles: true })
+    : new Writer.Workbook();
+  const sheet = book.addWorksheet('Keys');
+  sheet.columns = [{ key: 'code' }, { key: 'other' }];
+  const column = sheet.getColumn(1);
+  sheet.setColumnKey('alias', column);
+  const keys = () => collect(sheet).map(({ key }) => key);
+  assert.deepEqual(keys(), ['code', 'other', 'alias']);
+  scenario.reassign(column, sheet);
+  assert.deepEqual(
+    keys(),
+    scenario.winner === 'alias' ? ['code', 'other', 'alias'] : ['other', 'alias', 'code'],
+    scenario.id,
+  );
+  sheet.addRow({ code: 'original', alias: 'alias', other: 2 });
+  return { book, sheet };
+}
+
+function rowValues(sheet) {
+  return sheet.getRow(1).values.slice(1, 3);
+}
+
+let reassignmentReads = 0;
+let reassignmentSecondSaves = 0;
+for (const scenario of reassignmentCases) {
+  const expected = [scenario.winner, 2];
+  for (const streaming of [false, true]) {
+    for (const Writer of libraries) {
+      const { book, sheet } = makeReassignmentBook(Writer, streaming, scenario);
+      assert.deepEqual(rowValues(sheet), expected, `${scenario.id}: live`);
+      if (streaming) await book.commit();
+      const bytes = streaming ? book.stream.read() : await book.xlsx.writeBuffer();
+      for (const Reader of libraries) {
+        const loaded = await new Reader.Workbook().xlsx.load(bytes);
+        assert.deepEqual(
+          rowValues(loaded.getWorksheet('Keys')),
+          expected,
+          `${scenario.id}: ${streaming ? 'streaming' : 'document'} ${Writer === ExcelJS ? 'ExcelJS' : 'ExcelTS'} -> ${Reader === ExcelJS ? 'ExcelJS' : 'ExcelTS'}`,
+        );
+        reassignmentReads++;
+        const second = await loaded.xlsx.writeBuffer();
+        for (const Final of libraries) {
+          const reloaded = await new Final.Workbook().xlsx.load(second);
+          assert.deepEqual(
+            rowValues(reloaded.getWorksheet('Keys')),
+            expected,
+            `${scenario.id}: second save ${Reader === ExcelJS ? 'ExcelJS' : 'ExcelTS'} -> ${Final === ExcelJS ? 'ExcelJS' : 'ExcelTS'}`,
+          );
+          reassignmentSecondSaves++;
+        }
+      }
+    }
+  }
+}
+console.log(
+  `Verified ${passes} column key iteration cases, ${reassignmentCases.length} reassignment cases, ${reassignmentReads} reads and ${reassignmentSecondSaves} second saves`,
+);

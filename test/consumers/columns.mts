@@ -80,6 +80,14 @@ const imported: Excel.Row = keys.addRow({ first: 'ignored', later: 'left', alias
 const aliasCell: Excel.Cell = imported.getCell('alias');
 void [target, aliasCell];
 
+const priority = workbook.addWorksheet('Priority');
+const code = priority.getColumn(1);
+code.key = 'code';
+priority.setColumnKey('alias', code);
+code.key = code.key;
+code.defn = code.defn;
+priority.addRow({ code: 'original', alias: 'alias' });
+
 const decimals: Excel.Worksheet = workbook.addWorksheet('Decimals');
 decimals.getColumn(4).key = '3';
 decimals.addRow({ 3: 'keyed' });

@@ -572,10 +572,13 @@ export class Worksheet {
     if (key !== undefined) {
       const existing = this.getColumnKey(key);
       if (existing && existing !== column) throw new RangeError('Duplicate column key');
-      this.setColumnKey(key, column);
     }
-    if (column.key !== undefined && column.key !== key && this.getColumnKey(column.key) === column)
-      this.deleteColumnKey(column.key);
+    // A declaration is registered anew even when its spelling is unchanged.
+    // Only remove a binding still owned by this column. An alias may have moved it.
+    const previous = column.key;
+    if (previous !== undefined && this.getColumnKey(previous) === column)
+      this.deleteColumnKey(previous);
+    if (key !== undefined) this.setColumnKey(key, column);
   }
 
   fillFormula(

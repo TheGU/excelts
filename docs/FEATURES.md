@@ -78,7 +78,9 @@ All [four caller-owned matrix row calls](API-GAPS.md#caller-owned-matrix-rows) p
 
 The [column definition comparison](../test/compare-column-definitions.mjs) checks style and component identity, scalar format inheritance and replacement through document and streaming writers. All [six reset assignments](API-GAPS.md#column-definition-resets) pass. The [reset comparison](../test/compare-column-resets.mjs) covers object rows, visibility, existing cells and hidden columns through XLSX.
 
-Reassigning an active `column.key` to itself can change the winning field in a keyed row. ExcelJS reorders that key after its aliases. ExcelTS leaves it in place, so a later alias can overwrite the value. Reassigning `column.defn` with the same key has the same difference in both writers.
+The [column key comparison](../test/compare-column-keys.mjs) verifies same-key reassignment, definition replacement and direct alias updates. The [regressions](../test/column-operations.test.mjs) include nested iteration, integer ordering, duplicate rejection and model copies.
+
+`spliceColumns` currently drops visibility and worksheet keys from positions where an inserted column replaces a removed one. ExcelJS retains these bindings for subsequent object rows and keeps each replaced column handle alive.
 
 ## Runtime field coverage
 
