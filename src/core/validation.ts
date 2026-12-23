@@ -49,9 +49,58 @@ export const validationText = [
   'promptTitle',
 ] as const;
 
-function prepareRule(rule: DataValidationInput, mode: 'live' | 'snapshot'): DataValidation {
+// Shared only for the duration of one detached model capture or restore.
+// Array checks that depend on the rule must still run for every owner.
+export class ValidationCopies {
+  readonly rules = new WeakMap<DataValidationInput, DataValidation>();
+  readonly arrays = new WeakMap<readonly ValidationFormula[], ValidationFormula[]>();
+  readonly dates = new WeakMap<Date, Date>();
+}
+
+function copyFormula(value: ValidationFormula, copies?: ValidationCopies): ValidationFormula {
+  if (typeof value === 'string') {
+    checkText(value);
+    if (!value) throw new RangeError('Empty validation formula');
+    return value;
+  }
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (value instanceof Date) {
+    const existing = copies?.dates.get(value);
+    if (existing) return existing;
+    const date = new Date(value);
+    if (Number.isFinite(date.getTime())) {
+      copies?.dates.set(value, date);
+      return date;
+    }
+  }
+  throw new TypeError('Invalid validation formula');
+}
+
+function copyFormulae(
+  input: readonly ValidationFormula[] | undefined,
+  count: number,
+  copies?: ValidationCopies,
+): ValidationFormula[] {
+  if (!Array.isArray(input)) throw new RangeError('Invalid validation formula count');
+  let result = copies?.arrays.get(input);
+  if ((result ?? input).length !== count) throw new RangeError('Invalid validation formula count');
+  if (!result) {
+    result = [];
+    for (let i = 0; i < count; i++) result.push(copyFormula(input[i]!, copies));
+    copies?.arrays.set(input, result);
+  }
+  return result;
+}
+
+function prepareRule(
+  rule: DataValidationInput,
+  mode: 'live' | 'snapshot',
+  copies?: ValidationCopies,
+): DataValidation {
   if (!rule || typeof rule !== 'object' || Array.isArray(rule))
     throw new TypeError('Expected a validation rule');
+  const existing = copies?.rules.get(rule);
+  if (existing) return existing;
   const { type, operator, formulae } = rule;
   let result: DataValidation;
   if (type === 'any' || type === undefined) {
@@ -60,28 +109,19 @@ function prepareRule(rule: DataValidationInput, mode: 'live' | 'snapshot'): Data
       (formulae !== undefined && (!Array.isArray(formulae) || formulae.length !== 0))
     )
       throw new RangeError('Unrestricted validation cannot have a formula or operator');
-    result = formulae === undefined ? { type: 'any' } : { type: 'any', formulae: [] };
+    result =
+      formulae === undefined
+        ? { type: 'any' }
+        : { type: 'any', formulae: copyFormulae(formulae, 0, copies) as [] };
   } else {
     if (!kinds.includes(type) || (operator !== undefined && !operators.includes(operator)))
       throw new RangeError('Invalid validation type or operator');
     const single = type === 'list' || type === 'custom';
     const needsPair = !single && (!operator || operator === 'between' || operator === 'notBetween');
-    if (!Array.isArray(formulae) || formulae.length !== (needsPair ? 2 : 1))
-      throw new RangeError('Invalid validation formula count');
-    result = {
-      type,
-      formulae: Array.from(formulae, (value: string | number | Date) => {
-        if (typeof value === 'string') {
-          checkText(value);
-          if (!value) throw new RangeError('Empty validation formula');
-          return value;
-        }
-        if (typeof value === 'number' && Number.isFinite(value)) return value;
-        if (type === 'date' && value instanceof Date && Number.isFinite(value.getTime()))
-          return new Date(value);
-        throw new TypeError('Invalid validation formula');
-      }),
-    };
+    const values = copyFormulae(formulae, needsPair ? 2 : 1, copies);
+    if (type !== 'date' && values.some((value) => value instanceof Date))
+      throw new TypeError('Invalid validation formula');
+    result = { type, formulae: values };
     if (!single) result.operator = operator ?? 'between';
   }
   for (const key of validationFlags) {
@@ -96,6 +136,7 @@ function prepareRule(rule: DataValidationInput, mode: 'live' | 'snapshot'): Data
     checkText(value);
     result[key] = value;
   }
+  copies?.rules.set(rule, result);
   // Retain ordinary caller records after validation. Frozen inputs need an editable copy.
   if (
     mode === 'live' &&
@@ -193,11 +234,15 @@ export class DataValidations {
   }
   /** @internal Imported rectangles must be disjoint. Overlap could multiply
    * the number of stored regions well beyond the input size. */
-  importRange(address: string, validation: DataValidation | undefined): void {
+  importRange(
+    address: string,
+    validation: DataValidation | undefined,
+    copies?: ValidationCopies,
+  ): void {
     insertDisjoint(
       this.#regions,
       Range.parse(address),
-      validation === undefined ? undefined : prepareRule(validation, 'snapshot'),
+      validation === undefined ? undefined : prepareRule(validation, 'snapshot', copies),
     );
   }
   remove(address: string): void {
@@ -233,10 +278,10 @@ export class DataValidations {
     this.#model = undefined;
   }
   /** @internal Revalidate live edits and detach arrays and dates before publication. */
-  snapshot(): ValidationMap {
+  snapshot(copies?: ValidationCopies): ValidationMap {
     const result: ValidationMap = {};
     for (const [key, { rule }] of this.#regions)
-      result[key] = rule === undefined ? undefined : prepareRule(rule, 'snapshot');
+      result[key] = rule === undefined ? undefined : prepareRule(rule, 'snapshot', copies);
     return result;
   }
 }

@@ -803,7 +803,14 @@ with TemporaryDirectory() as directory:
             const errorLinks=modelBook.addWorksheet('ErrorLinks');
             errorLinks.addRow([modelError,modelError,{formula:'NA()',result:modelError},
               {formula:'1/0',result:modelError},structuredClone(modelError)]);
+            const validationLinks=modelBook.addWorksheet('ValidationLinks');
+            const modelRule={type:'whole',operator:'between',formulae:[1,10],allowBlank:true};
+            validationLinks.dataValidations.model={A1:modelRule,B1:modelRule,C1:{...modelRule},D1:structuredClone(modelRule)};
+            errorLinks.getCell('A1').dataValidation=modelRule;
             modelBook.model=structuredClone(modelBook.model);
+            const copiedRule=modelBook.getWorksheet('ErrorLinks').getCell('A1').dataValidation;
+            copiedRule.allowBlank=false;
+            copiedRule.formulae[1]=20;
             modelBook.getWorksheet('ErrorLinks').getCell('C1').result.error='#DIV/0!';
             const copiedLabel=modelBook.getWorksheet('RichLinks').getCell('A1').value;
             copiedLabel.richText[0].text='Bye';
@@ -1532,6 +1539,11 @@ with TemporaryDirectory() as directory:
     assert not independent.font.italic and not independent.protection.hidden
     assert independent.alignment.horizontal == "center" and independent.border.top.style == "thin"
     assert independent.fill.fgColor.rgb == "FF112233"
+    linked_rules = model_book["ValidationLinks"].data_validations.dataValidation
+    for address, expected in zip(("A1", "B1", "C1", "D1"), ((False, "20"), (False, "20"), (True, "20"), (True, "10"))):
+        rule, = [item for item in linked_rules if address in item.sqref]
+        assert (rule.type, rule.formula1) == ("whole", "1")
+        assert (rule.allowBlank, rule.formula2) == expected
     error_links = model_book["ErrorLinks"]
     assert [cell.value for cell in error_links[1]] == ["#DIV/0!", "#DIV/0!", "=NA()", "=1/0", "#N/A"]
     assert [cell.data_type for cell in error_links[1]] == ["e", "e", "f", "f", "e"]

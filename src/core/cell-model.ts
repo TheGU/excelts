@@ -1,3 +1,4 @@
+import { ValidationCopies } from './validation.js';
 import { parseAddress } from './address.js';
 import type { Axis } from './axis.js';
 import type { Cell } from './cell.js';
@@ -53,6 +54,10 @@ class EditableGradients {
 
 export class ModelContext<T> implements ModelValues {
   readonly styles = new WeakMap<object, T>();
+  #validations?: ValidationCopies;
+  get validations() {
+    return (this.#validations ??= new ValidationCopies());
+  }
   #errors?: WeakMap<CellErrorValue, CellErrorValue>;
   get errors() {
     return (this.#errors ??= new WeakMap());

@@ -124,3 +124,11 @@ editable.prompt = 'Choose a value';
 editable.formulae[1] = 9;
 const current = worksheet.getCell('C10').dataValidation;
 if (current?.formulae) current.formulae[0] = 2;
+
+const validationCopy = new Excel.Workbook();
+validationCopy.model = structuredClone(workbook.model);
+const copiedValidation = validationCopy.getWorksheet('Validation')!.getCell('B10').dataValidation;
+if (copiedValidation?.formulae) {
+  copiedValidation.allowBlank = false;
+  copiedValidation.formulae[1] = 20;
+}

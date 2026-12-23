@@ -120,7 +120,6 @@ export function worksheetModel(
     merges: sheet.mergedRanges.map((r) => r.range),
     ...columnKeyModel(sheet, columns),
     tables: sheet.getTables().map((table) => table.captureModel(usedNames)),
-    dataValidations: sheet.dataValidations.snapshot(),
     conditionalFormattings: [...sheet.conditionalFormattings],
     sheetProtection: sheet.sheetProtection,
   });
@@ -129,6 +128,8 @@ export function worksheetModel(
   for (const group of snapshot.conditionalFormattings) conditionalGroup(group);
   return {
     ...snapshot,
+    // Rules are already detached and can be shared with other worksheets.
+    dataValidations: sheet.dataValidations.snapshot(context.validations),
     mergeCells: snapshot.merges,
     // The same detached style may occur in both a column and a cell.
     cols: columns.map((c) => ({
@@ -247,7 +248,7 @@ export function applyWorksheetModel(
   }
   restoreRows(sheet, model, context);
   for (const [ref, rule] of Object.entries(model.dataValidations ?? {}))
-    sheet.dataValidations.importRange(ref, rule);
+    sheet.dataValidations.importRange(ref, rule, context.validations);
   for (const group of model.conditionalFormattings ?? []) sheet.addConditionalFormatting(group);
   for (const table of model.tables ?? []) {
     parseAddress(table.ref);

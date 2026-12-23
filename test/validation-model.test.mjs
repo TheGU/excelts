@@ -113,3 +113,135 @@ test('map replacement rejects inherited addresses and symbols without clearing l
   rules.model = clean;
   assert.deepEqual(rules.model, { C2: hint() });
 });
+
+function whole() {
+  return { type: 'whole', operator: 'between', formulae: [1, 10], allowBlank: true };
+}
+
+test('worksheet copies retain whole rules and arrays independently across sparse regions', () => {
+  const source = new Workbook().addWorksheet('Rules');
+  const rule = whole();
+  source.dataValidations.add('A1:A1048576', rule);
+  source.getCell('A5').dataValidation = list();
+  source.getCell('B1').dataValidation = rule;
+  source.getCell('C1').dataValidation = { ...rule };
+  source.getCell('D1').dataValidation = whole();
+  const model = structuredClone(source.model);
+  const map = model.dataValidations;
+  assert.equal(map['A1:A4'], map.B1);
+  assert.equal(map['A6:A1048576'], map.B1);
+  assert.notEqual(map.C1, map.B1);
+  assert.equal(map.C1.formulae, map.B1.formulae);
+  assert.notEqual(map.D1.formulae, map.B1.formulae);
+  const copy = new Workbook().addWorksheet('Rules');
+  copy.model = model;
+  const first = copy.getCell('A1').dataValidation;
+  first.allowBlank = false;
+  first.formulae[1] = 20;
+  assert.equal(copy.dataValidations.find('A1048576'), first);
+  assert.equal(copy.findRow(1048576), undefined);
+  assert.equal(copy.getCell('B1').dataValidation, first);
+  assert.deepEqual(copy.getCell('C1').dataValidation, { ...whole(), formulae: [1, 20] });
+  assert.deepEqual(copy.getCell('D1').dataValidation, whole());
+  assert.deepEqual(copy.getCell('A5').dataValidation, list());
+  assert.deepEqual(map.B1, whole());
+  assert.deepEqual(rule, whole());
+});
+
+test('workbook models keep shared validation dates across different arrays and sheets', () => {
+  const source = new Workbook();
+  const date = new Date(Date.UTC(2020, 0, 1));
+  const rule = { type: 'date', operator: 'lessThan', formulae: [date] };
+  source.addWorksheet('One').dataValidations.add('A1', rule);
+  const other = source.addWorksheet('Two').dataValidations;
+  other.add('B2', rule);
+  other.add('C2', { ...rule, formulae: [date] });
+  other.add('D2', structuredClone(rule));
+  const model = source.model;
+  const entries = model.worksheets[1].dataValidations;
+  assert.equal(model.worksheets[0].dataValidations.A1, entries.B2);
+  assert.notEqual(entries.B2, rule);
+  assert.notEqual(entries.B2.formulae, entries.C2.formulae);
+  assert.equal(entries.B2.formulae[0], entries.C2.formulae[0]);
+  assert.notEqual(entries.C2.formulae[0], date);
+  Object.freeze(entries.B2.formulae);
+  Object.freeze(entries.B2);
+  const copy = new Workbook();
+  copy.model = model;
+  const first = copy.getWorksheet('One').getCell('A1').dataValidation;
+  const second = copy.getWorksheet('Two').dataValidations.model;
+  first.formulae[0].setUTCFullYear(2025);
+  first.prompt = 'Later';
+  assert.equal(first, second.B2);
+  assert.equal(second.C2.formulae[0].getUTCFullYear(), 2025);
+  assert.equal(second.C2.prompt, undefined);
+  assert.equal(second.D2.formulae[0].getUTCFullYear(), 2020);
+  assert.equal(entries.B2.formulae[0].getUTCFullYear(), 2020);
+  assert.equal(date.getUTCFullYear(), 2020);
+  assert.notEqual(source.model.worksheets[1].dataValidations.B2, entries.B2);
+});
+
+test('a transfer reads shared validation fields and array elements only once', () => {
+  const sheet = new Workbook().addWorksheet('Rules');
+  let flags = 0;
+  let bounds = 0;
+  const rule = whole();
+  Object.defineProperty(rule, 'allowBlank', { get: () => (++flags, true) });
+  Object.defineProperty(rule.formulae, '1', { get: () => (++bounds, 10) });
+  const rules = { A1: rule, B2: rule, C3: { ...whole(), formulae: rule.formulae } };
+  sheet.dataValidations.model = rules;
+  flags = bounds = 0;
+  const model = sheet.model;
+  assert.deepEqual([flags, bounds], [1, 1]);
+  flags = bounds = 0;
+  model.dataValidations = rules;
+  const copy = new Workbook().addWorksheet('Rules');
+  copy.model = model;
+  assert.deepEqual([flags, bounds], [1, 1]);
+  assert.equal(copy.dataValidations.find('A1'), copy.dataValidations.find('B2'));
+  assert.equal(copy.dataValidations.find('A1').formulae, copy.dataValidations.find('C3').formulae);
+});
+
+test('reused validation arrays cannot bypass type or count checks or replace live state on failure', () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Rules');
+  sheet.dataValidations.add('A1', list());
+  const model = book.model;
+  const date = { type: 'date', operator: 'equal', formulae: [new Date(0)] };
+  for (const [first, second] of [
+    [date, { ...date, type: 'whole' }],
+    [whole(), { ...whole(), operator: 'equal' }],
+    [whole(), { type: 'any' }],
+    [whole(), { ...whole(), prompt: 123 }],
+  ]) {
+    model.worksheets[0].dataValidations = {
+      A1: first,
+      B1: { ...second, formulae: first.formulae },
+    };
+    assert.throws(() => {
+      book.model = model;
+    }, /validation|Expected a string/i);
+    assert.equal(book.getWorksheet(), sheet);
+    assert.deepEqual(sheet.dataValidations.find('A1'), list());
+  }
+});
+
+test('empty formula arrays stay shared without creating formulae on unrestricted rules', () => {
+  const source = new Workbook().addWorksheet('Rules');
+  const formulae = [];
+  source.dataValidations.model = {
+    A1: { type: 'any', formulae },
+    B1: { type: 'any', formulae },
+    C1: { type: 'any' },
+    D1: undefined,
+  };
+  const copy = new Workbook().addWorksheet('Rules');
+  copy.model = source.model;
+  const map = copy.dataValidations.model;
+  assert.notEqual(map.A1, map.B1);
+  assert.equal(map.A1.formulae, map.B1.formulae);
+  assert.notEqual(map.A1.formulae, formulae);
+  assert.equal(Object.hasOwn(map.C1, 'formulae'), false);
+  assert.equal(Object.hasOwn(map, 'D1'), true);
+  assert.equal(map.D1, undefined);
+});
