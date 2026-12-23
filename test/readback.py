@@ -1444,6 +1444,10 @@ with TemporaryDirectory() as directory:
             west.orderNo=2;
             scoped.getWorksheet('East').spliceRows(1,0,[0]);
             await scoped.xlsx.writeFile(process.argv[7]+'.names-output.xlsx');
+            const byId = new Workbook();
+            const {sheets, ...withoutTabs} = scoped.model;
+            byId.model = withoutTabs;
+            await byId.xlsx.writeFile(process.argv[7]+'.by-id.xlsx');
             const filterBook=await new Workbook().xlsx.readFile(process.argv[7]+'.filters-input.xlsx');
             const filterSheet=filterBook.getWorksheet('Sales & Returns');
             if (filterSheet.autoFilter!=='A1:B5' || !filterSheet.getRow(3).hidden)
@@ -1776,6 +1780,12 @@ with TemporaryDirectory() as directory:
                 assert int(xfs[int(cell.get("s"))].get("numFmtId")) == format_id
             assert [float(cell.findtext("{*}v")) for cell in (a, b, c)] == [45292.5, 0.5, 45292.5]
             assert b.findtext("{*}f") == a.get("r")
+    by_id = load_workbook(str(csv_out) + ".by-id.xlsx")
+    assert by_id.sheetnames == ["West, O'Brien", "East"]
+    assert by_id["West, O'Brien"]["B1"].value == "=Rate*2"
+    assert list(by_id["East"].defined_names["Rate"].destinations) == [("East", "$A$2")]
+    assert list(by_id["West, O'Brien"].defined_names["Peer"].destinations) == [("East", "$A$2")]
+    by_id.close()
     scoped = load_workbook(str(csv_out) + ".names-output.xlsx")
     assert scoped.sheetnames == ["East", "West, O'Brien"]
     global_rate = scoped.defined_names["Rate"]

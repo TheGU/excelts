@@ -147,7 +147,7 @@ test('model sheets order tabs independently of worksheet data order and lookup',
   assert.equal(copy.addWorksheet('Next').orderNo, 6);
 });
 
-test('partial order descriptors take the first match and missing lists fall back to the source order', () => {
+test('partial order descriptors take the first match and missing lists use worksheet IDs', () => {
   const book = new Workbook();
   for (const name of ['North', 'South', 'West']) book.addWorksheet(name);
   const model = book.model;
@@ -167,11 +167,62 @@ test('partial order descriptors take the first match and missing lists fall back
   assert.deepEqual(
     book.worksheets.map((s) => [s.id, s.orderNo]),
     [
+      [1, 0],
+      [2, 0],
       [3, 0],
-      [2, 1],
-      [1, 2],
     ],
   );
+  assert.equal(book.getWorksheet().name, 'North');
+  assert.equal(book.addWorksheet('Next').orderNo, 1);
+});
+
+test('minimal workbook model defaults are independent of the replaced settings', async () => {
+  const original = new Workbook();
+  for (const name of ['North', 'South']) original.addWorksheet(name).addRow([name]);
+  const worksheets = original.model.worksheets.reverse();
+  const replacement = new Workbook();
+  replacement.properties.date1904 = true;
+  replacement.calcProperties.fullCalcOnLoad = false;
+  replacement.views = [{ activeTab: 1 }];
+  replacement.addWorksheet('Old').getCell('B1').name = 'OldValue';
+  replacement.model = { worksheets, properties: {}, calcProperties: {} };
+  assert.deepEqual(replacement.properties, { date1904: false });
+  assert.deepEqual(replacement.calcProperties, { fullCalcOnLoad: true });
+  assert.deepEqual(replacement.views, []);
+  assert.deepEqual(replacement.definedNames.model, []);
+  assert.deepEqual(
+    replacement.model.sheets.map((s) => s.name),
+    ['North', 'South'],
+  );
+  assert.deepEqual(
+    worksheets.map((s) => s.name),
+    ['South', 'North'],
+  );
+  const copy = await new Workbook().xlsx.load(await replacement.xlsx.writeBuffer());
+  assert.deepEqual(
+    copy.worksheets.map((s) => s.getCell('A1').value),
+    ['North', 'South'],
+  );
+});
+
+test('malformed workbook replacements cannot discard existing sheets or settings', () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Original');
+  const worksheets = book.model.worksheets;
+  for (const input of [
+    {},
+    { sheets: [{ id: 1 }] },
+    { worksheets, sheets: {} },
+    { worksheets, sheets: [null] },
+    { worksheets, calcProperties: { fullCalcOnLoad: 1 } },
+    { worksheets, properties: { date1904: 'false' } },
+  ]) {
+    assert.throws(() => {
+      book.model = input;
+    });
+    assert.equal(book.getWorksheet(), sheet);
+    assert.equal(book.properties.date1904, false);
+  }
 });
 
 test('workbook model uses the last definition for repeated names and preserves empty registration', () => {

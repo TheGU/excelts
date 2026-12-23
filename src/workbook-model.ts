@@ -43,9 +43,15 @@ export interface WorkbookModel extends DocumentProperties, ModelDetails, Defined
   media: WorkbookImage[];
 }
 
-export type WorkbookModelInput = Omit<WorkbookModel, 'worksheets' | 'sheets'> & {
-  worksheets: WorksheetModelInput[];
-  sheets: WorksheetModelInput[];
+// Restoring a workbook only needs the worksheet bodies. Snapshots still
+// expose complete sheets and settings for editing and package preparation.
+export type WorkbookModelInput = Partial<
+  Omit<WorkbookModel, 'worksheets' | 'sheets' | 'properties' | 'calcProperties'>
+> & {
+  worksheets: readonly WorksheetModelInput[];
+  sheets?: readonly (WorksheetModelInput | { id: number })[];
+  properties?: Partial<WorkbookProperties>;
+  calcProperties?: Partial<CalculationProperties>;
 };
 
 const labels = [
@@ -131,16 +137,21 @@ export function restoreWorkbook(book: Workbook, input: WorkbookModelInput) {
   // Workbook tab descriptors and worksheet bodies can arrive in different
   // orders. Match IDs once, preserving the first index for repeated entries.
   const worksheets = model.worksheets ?? model.sheets;
+  if (!Array.isArray(worksheets) || (model.sheets != null && !Array.isArray(model.sheets)))
+    throw new TypeError('Invalid workbook sheet list');
   const positions = new Map<number, number>();
-  for (const [index, tab] of (model.sheets ?? worksheets).entries()) {
+  for (const [index, tab] of (model.sheets ?? []).entries()) {
     if (!positions.has(tab.id)) positions.set(tab.id, index);
   }
+  // Without descriptors ExcelJS traverses tabs in ID order. A shared zero
+  // sort key keeps that order and lets the next appended sheet start at one.
+  const unmatched = model.sheets == null ? 0 : -1;
   for (const item of worksheets) {
     const { id, name } = item;
     if (!Number.isInteger(id) || id < 1 || id > 0xffffffff || sheets.has(id))
       throw new RangeError('Invalid worksheet ID');
     const sheet = new Worksheet(book, id, name);
-    sheet.orderNo = positions.get(id) ?? -1;
+    sheet.orderNo = positions.get(id) ?? unmatched;
     const key = sheet.name.toLowerCase();
     if (names.has(key)) throw new RangeError('Duplicate worksheet name');
     names.add(key);

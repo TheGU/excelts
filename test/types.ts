@@ -1048,6 +1048,20 @@ const writtenSheet: import('excelts').WorksheetModelInput = {
 };
 sheet.model = writtenSheet;
 book.model = { ...workbookSnapshot, worksheets: [writtenSheet], sheets: [writtenSheet] };
+const minimalModel: ExcelTS.WorkbookModelInput = { worksheets: [writtenSheet] };
+book.model = minimalModel;
+book.model = { ...minimalModel, sheets: [{ id: 1 }] as const, properties: {}, calcProperties: {} };
+const restoredWorksheet: ExcelTS.WorksheetModel = book.model.sheets[0]!;
+void restoredWorksheet;
+// @ts-expect-error Descriptors cannot replace the worksheet bodies.
+book.model = { sheets: [{ id: 1 }] };
+// @ts-expect-error The worksheet body needs more than a tab identifier.
+book.model = { worksheets: [{ id: 1 }] };
+// @ts-expect-error Tab IDs must be numeric.
+book.model = { ...minimalModel, sheets: [{ id: '1' }] };
+// @ts-expect-error A complete snapshot still requires settings and worksheet models.
+const incompleteSnapshot: ExcelTS.WorkbookModel = minimalModel;
+void incompleteSnapshot;
 const loadedMargins: ExcelTS.Margins | undefined = sheet.model.pageSetup.margins;
 void loadedMargins;
 // @ts-expect-error Null is an ExcelJS model input only.
