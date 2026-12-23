@@ -258,7 +258,7 @@ export class Column extends Axis {
   get values(): (CellValue | undefined)[] {
     const result: (CellValue | undefined)[] = [];
     for (const row of this.worksheet.allocatedRows()) {
-      const cell = row.findCell(this.number);
+      const cell = row.storedCell(this.number);
       if (cell && hasOwnValue(cell)) result[cell.row] = cell.value;
     }
     for (const range of this.worksheet.mergedRanges) {

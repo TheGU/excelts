@@ -1,3 +1,4 @@
+import { storedRow } from './sparse-handles.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Workbook } from 'excelts';
@@ -484,7 +485,7 @@ test('one-based column clears use the merged master and validate later values be
     col.values = sparse;
   }, TypeError);
   assert.equal(sheet.getCell('B2').value, 'Title');
-  assert.equal(sheet.findRow(3), undefined);
+  assert.equal(storedRow(sheet, 3), undefined);
   sparse[8] = 'last';
   col.values = sparse;
   assert.equal(sheet.getCell('B2').value, null);

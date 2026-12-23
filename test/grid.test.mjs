@@ -1,3 +1,4 @@
+import { storedCell, storedRow } from './sparse-handles.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Workbook } from 'excelts';
@@ -285,19 +286,19 @@ test('worksheet array budgets count through the last merged follower per row', (
   assert.deepEqual(values[3], [, , null, null]);
   assert.throws(() => sheet.getSheetValues({ maxMergedCells: 8 }), /merged cell/i);
   assert.throws(() => sheet.getSheetValues({ maxMergedCells: -1 }), RangeError);
-  assert.equal(sheet.findRow(3), undefined);
+  assert.equal(storedRow(sheet, 3), undefined);
 });
 
 test('worksheet snapshots reject full-grid expansion while individual rows stay accessible', () => {
   const sheet = new Workbook().addWorksheet();
   sheet.mergeCells('A1:XFD1048576');
   assert.throws(() => sheet.getSheetValues(), /merged cell/i);
-  assert.equal(sheet.findRow(1048576), undefined);
+  assert.equal(storedRow(sheet, 1048576), undefined);
   const top = sheet.getRow(1).values;
   assert.equal(top.length, 16385);
   assert.equal(1 in top, false);
   assert.equal(top[16384], null);
-  assert.equal(sheet.findCell('XFD1'), undefined);
+  assert.equal(storedCell(sheet, 'XFD1'), undefined);
 });
 
 test('merged traversal checks the follower budget before invoking callbacks', () => {
@@ -315,8 +316,8 @@ test('merged traversal checks the follower budget before invoking callbacks', ()
   assert.throws(() => sheet.eachRow({ maxMergedCells: 2 ** 34 }, stop), /stop/);
   assert.throws(() => sheet.getRow(1).eachCell(stop), /stop/);
   assert.equal(visits, 2);
-  assert.equal(sheet.findRow(2), undefined);
-  assert.equal(sheet.findCell('C1'), undefined);
+  assert.equal(storedRow(sheet, 2), undefined);
+  assert.equal(storedCell(sheet, 'C1'), undefined);
 });
 
 test('merged traversal counts only followers and accepts the exact configured bound', () => {

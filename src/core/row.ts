@@ -131,21 +131,22 @@ export class Row extends Axis {
 
   #cell(col: number, inherit: boolean): Cell {
     checkColumn(col);
-    let cell = this.#cells.get(col);
-    if (!cell) {
-      cell = new Cell(this.worksheet, this.number, col);
-      if (inherit) cell.inheritStyle(this, this.worksheet.existingColumn(col));
-      if (this.#merges?.size) {
-        for (const [range, anchor] of this.#merges) {
-          if (range.contains(this.number, col)) {
-            cell.setAnchor(anchor);
-            break;
-          }
-        }
-      }
-      this.#cells.set(col, cell);
-      this.worksheet.observeCells(this, col);
-    }
+    return this.#cells.get(col) ?? this.#createCell(col, inherit, this.#mergeAnchor(col));
+  }
+
+  #mergeAnchor(col: number): Cell | undefined {
+    if (this.#merges?.size)
+      for (const [range, anchor] of this.#merges)
+        if (range.contains(this.number, col)) return anchor;
+    return undefined;
+  }
+
+  #createCell(col: number, inherit: boolean, anchor: Cell | undefined): Cell {
+    const cell = new Cell(this.worksheet, this.number, col);
+    if (inherit) cell.inheritStyle(this, this.worksheet.existingColumn(col));
+    if (anchor) cell.setAnchor(anchor);
+    this.#cells.set(col, cell);
+    this.worksheet.observeCells(this, col);
     return cell;
   }
 
@@ -410,9 +411,16 @@ export class Row extends Axis {
   findCell(column: number): Cell | undefined {
     checkColumn(column);
     const current = this.#cells.get(column);
-    if (current || !this.worksheet.clearedPositions(this)?.contains(this.number, column))
-      return current;
-    return this.#cell(column, true);
+    if (current) return current;
+    const anchor = this.#mergeAnchor(column);
+    if (!anchor && !this.worksheet.clearedPositions(this)?.contains(this.number, column))
+      return undefined;
+    return this.#createCell(column, true, anchor);
+  }
+
+  /** @internal Bulk value reads already account for implicit followers by range. */
+  storedCell(column: number): Cell | undefined {
+    return this.#cells.get(column);
   }
 
   /** @internal Includes blank entries with formatting, without filling gaps. */

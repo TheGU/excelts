@@ -1,3 +1,4 @@
+import { storedCell, storedRow } from './sparse-handles.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Workbook } from 'excelts';
@@ -25,9 +26,9 @@ test('CSV expands horizontal and vertical merges in row order without allocating
     'end',
   ];
   assert.equal(await text(book), expected.join('\n'));
-  assert.equal(s.findRow(3), undefined);
-  assert.equal(s.findRow(5), undefined);
-  assert.equal(s.findCell('B1'), undefined);
+  assert.equal(storedRow(s, 3), undefined);
+  assert.equal(storedRow(s, 5), undefined);
+  assert.equal(storedCell(s, 'B1'), undefined);
   assert.equal(s.getCell('F3').value, 0);
   assert.equal(await text(book, { includeEmptyRows: false }), expected.filter(Boolean).join('\n'));
   const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
@@ -101,7 +102,7 @@ test('merge expansion budgets reject amplification before any output is sent', a
   });
   await assert.rejects(book.csv.write(target), RangeError);
   assert.equal(writes, 0);
-  assert.equal(sheet.findRow(1048576), undefined);
+  assert.equal(storedRow(sheet, 1048576), undefined);
 });
 
 test('merge limits count leading fields once per affected row and exclude ordinary rows', async () => {
@@ -115,7 +116,7 @@ test('merge limits count leading fields once per affected row and exclude ordina
   await assert.rejects(text(book, { maxMergedCells: 5 }), /merged cell/i);
   sheet.mergeCells('XFD3:XFD22');
   await assert.rejects(text(book), /merged cell/i);
-  assert.equal(sheet.findRow(22), undefined);
+  assert.equal(storedRow(sheet, 22), undefined);
 });
 
 test('merged byte limits and all date fields use the same CSV format snapshot', async () => {

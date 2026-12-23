@@ -1,3 +1,4 @@
+import { storedCell, storedRow } from './sparse-handles.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Workbook } from 'excelts';
@@ -35,7 +36,7 @@ test('merge validation preserves populated cells and avoids allocating the entir
   assert.throws(() => sheet.mergeCells('A1:B2'));
   assert.equal(sheet.getCell('B2').value, 0);
   sheet.mergeCells(3, 1, 1048576, 16384);
-  assert.equal(sheet.findRow(500000), undefined);
+  assert.equal(storedRow(sheet, 500000), undefined);
   assert.equal(sheet.getCell('XFD1048576').master, sheet.getCell('A3'));
 });
 
@@ -68,7 +69,7 @@ test('sparse vertical merges and formatted or annotated blank masters remain bou
   const sheet = new Workbook().addWorksheet();
   sheet.mergeCells('B2:B1048576');
   assert.equal(sheet.dimensions.range, 'B3:B1048576');
-  assert.equal(sheet.findRow(500000), undefined);
+  assert.equal(storedRow(sheet, 500000), undefined);
   const master = sheet.getCell('B2');
   master.note = 'Keep this note';
   assert.equal(sheet.dimensions.range, 'B2:B1048576');
@@ -92,8 +93,8 @@ test('merge metrics count overlapping row and column projections once without cr
     sheet.columnCount,
   ];
   assert.deepEqual(counts(), [6, 7, 8, 11]);
-  assert.equal(sheet.findRow(5), undefined);
-  assert.equal(sheet.findCell('D2'), undefined);
+  assert.equal(storedRow(sheet, 5), undefined);
+  assert.equal(storedCell(sheet, 'D2'), undefined);
   const detail = (row) => [row.hasValues, row.cellCount, row.actualCellCount, row.dimensions];
   assert.deepEqual(detail(sheet.getRow(2)), [true, 11, 2, { min: 3, max: 4 }]);
   assert.deepEqual(detail(sheet.getRow(4)), [true, 8, 6, { min: 2, max: 8 }]);
@@ -117,8 +118,8 @@ test('full-sheet merge queries are sparse and last-column vertical merges skip t
   assert.equal(sheet.columnCount, 16384);
   assert.equal(sheet.getRow(1).actualCellCount, 16383);
   assert.deepEqual(sheet.getRow(1).dimensions, { min: 2, max: 16384 });
-  assert.equal(sheet.findCell('B1'), undefined);
-  assert.equal(sheet.findRow(1048576), undefined);
+  assert.equal(storedCell(sheet, 'B1'), undefined);
+  assert.equal(storedRow(sheet, 1048576), undefined);
   sheet.unMergeCells('A1');
   sheet.mergeCells('XFD1:XFD1048576');
   assert.equal(sheet.actualRowCount, 1048575);

@@ -1,3 +1,4 @@
+import { storedRow } from './sparse-handles.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Workbook, XlsxReadError } from 'excelts';
@@ -57,7 +58,7 @@ test('unMergeCells handles sparse ranges without discarding populated followers'
   assert.equal(sheet.getCell('A1').isMerged, false);
   sheet.getCell('C3').value = null;
   sheet.mergeCellsWithoutStyle(['A1', 'XFD1048576']);
-  assert.equal(sheet.findRow(999999), undefined);
+  assert.equal(storedRow(sheet, 999999), undefined);
   assert.equal(sheet.getCell('XFD1048576').value, 'anchor');
   sheet.unMergeCells({ top: 3, bottom: 4, left: 1, right: 2 });
   assert.equal(sheet.getCell('C3').master, sheet.getCell('C3'));
@@ -125,7 +126,7 @@ test('reversed merges enforce overlap, content and bounds checks without expandi
   assert.equal(sheet.getCell('C5').value, 'keep');
   assert.equal(sheet.findRow(3), undefined);
   sheet.mergeCells('XFD1048576:A6');
-  assert.equal(sheet.findRow(500000), undefined);
+  assert.equal(storedRow(sheet, 500000), undefined);
   assert.throws(() => sheet.mergeCells('B7:A5'), /overlap/i);
   for (const args of [
     ['XFE7:A5'],
@@ -237,7 +238,7 @@ test('inherited formats on distant allocated followers keep huge merges sparse',
   sheet.mergeCells('A1:XFD1048576');
   last.value = 42;
   assert.equal(sheet.getCell('A1').value, 42);
-  assert.equal(sheet.findRow(500000), undefined);
+  assert.equal(storedRow(sheet, 500000), undefined);
   sheet.unMergeCells('A1');
   assert.equal(last.numFmt, '0.00');
   assert.equal(sheet.allocatedRows().length, 2);

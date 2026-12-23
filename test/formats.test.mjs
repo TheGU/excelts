@@ -1,3 +1,4 @@
+import { storedRow } from './sparse-handles.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
@@ -854,7 +855,7 @@ test('column setters visit stored rows without expanding merged spans or interve
   column.font = { bold: true };
   assert.equal(sheet.findCell(1, 3)?.font.bold, true);
   assert.equal(sheet.findCell(1048576, 3)?.font.bold, true);
-  assert.equal(sheet.findRow(900000), undefined);
+  assert.equal(storedRow(sheet, 900000), undefined);
   assert.equal(sheet.allocatedRows().length, 2);
 });
 

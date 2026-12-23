@@ -1327,7 +1327,10 @@
     const mergeBook = new ExcelTS.Workbook();
     const mergeSheet = mergeBook.addWorksheet();
     mergeSheet.mergeCells('C2:D2');
-    if (mergeSheet.dimensions.range !== 'D2:D2' || mergeSheet.findCell('D2'))
+    if (
+      mergeSheet.dimensions.range !== 'D2:D2' ||
+      mergeSheet.findCell('D2')?.master.address !== 'C2'
+    )
       throw new Error('Blank merge extent');
     if (
       mergeSheet.columnCount !== 4 ||
@@ -1360,8 +1363,8 @@
       mergeSheet.getSheetValues()[2][2] !== 'x' ||
       mergeSheet.getColumn(2).values[2] !== 'x' ||
       mergeSheet.getRow(1).values[2] !== 'x' ||
-      mergeSheet.findCell('B2') ||
-      mergeSheet.findCell('B1')
+      mergeSheet.findCell('B2')?.master.address !== 'A1' ||
+      mergeSheet.findCell('B1')?.master.address !== 'A1'
     )
       throw new Error('Sparse merged snapshots');
     if (new TextDecoder().decode(await mergeBook.csv.writeBuffer()) !== 'x,x\nx,x')
@@ -1379,7 +1382,7 @@
       mergeSheet.getCell('B3').value !== 'x' ||
       mergeSheet.getCell('B3').isMerged ||
       !mergeSheet.getCell('B3').font.bold ||
-      mergeSheet.findCell('B2')
+      mergeSheet.findCell('B2')?.master.address !== 'A1'
     )
       throw new Error('Merged row duplication');
     const visited = [];

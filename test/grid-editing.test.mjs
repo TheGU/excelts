@@ -1,3 +1,4 @@
+import { storedRow } from './sparse-handles.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Workbook } from 'excelts';
@@ -242,7 +243,7 @@ test('inserted rows below a merge inherit follower formatting without linking va
     const row = sheet.insertRow(3, ['new', 2, 3, 4], style);
     assert.equal(row.getCell(3).font.bold, true);
     assert.equal(row.getCell(3).isMerged, false);
-    assert.equal(sheet.findRow(2), undefined);
+    assert.equal(storedRow(sheet, 2), undefined);
     assert.equal(sheet.getCell('B1').value, null);
     const copy = (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
     assert.equal(copy.getCell('C3').font.bold, true);
@@ -321,9 +322,9 @@ test('repeated insertion keeps tall merges sparse and validates the unallocated 
   sheet.insertRow(1, [1]);
   sheet.spliceRows(2, 0, [2]);
   assert.equal(sheet.rowCount, 1048576);
-  assert.equal(sheet.findRow(500000), undefined);
+  assert.equal(storedRow(sheet, 500000), undefined);
   assert.throws(() => sheet.insertRow(1, ['overflow']), RangeError);
-  assert.equal(sheet.findRow(1048576), undefined);
+  assert.equal(storedRow(sheet, 1048576), undefined);
   assert.equal(sheet.getCell('XFD1048576').master.address, 'A4');
   assert.equal(sheet.getCell('XFD1048576').value, 'heading');
   assert.equal(sheet.getCell('A1').value, 1);
@@ -470,7 +471,7 @@ test('equal-size changes before a full-height merge remain sparse and keep edge 
   sheet.getCell('C1').value = 'edge';
   sheet.mergeCells('C1:XFD1048576');
   sheet.spliceColumns(1, 2, ['one'], ['two']);
-  assert.equal(sheet.findRow(500000), undefined);
+  assert.equal(storedRow(sheet, 500000), undefined);
   assert.equal(sheet.getCell('XFD1048576').master.address, 'C1');
   assert.equal(sheet.getCell('B1').value, 'two');
   assert.throws(() => sheet.getRow(500000).splice(3, 1, 'bad'), /merge/i);
@@ -741,7 +742,7 @@ test('moving intact merges up leaves gaps unallocated and failed replacements le
   assert.equal(sheet.findRow(1), undefined);
   sheet.spliceRows(1, 3);
   assert.equal(sheet.rowCount, 1048573);
-  assert.equal(sheet.findRow(500000), undefined);
+  assert.equal(storedRow(sheet, 500000), undefined);
   assert.equal(sheet.getCell('XFD1048573').master.address, 'C1');
   assert.equal(sheet.getCell('D2').value, 'Title');
   assert.deepEqual(sheet.getCell('C1').names, ['Heading']);
@@ -806,9 +807,9 @@ test('column splice does not clear a lazy follower at the old master position', 
   sheet.getCell('C1').value = 'wide';
   sheet.mergeCells('C1:XFD1048576');
   const before = sheet.getCell('C1');
-  assert.equal(sheet.findRow(1048576), undefined);
+  assert.equal(storedRow(sheet, 1048576), undefined);
   assert.throws(() => sheet.spliceColumns(1, 0, ['new']), RangeError);
-  assert.equal(sheet.findRow(1048576), undefined);
+  assert.equal(storedRow(sheet, 1048576), undefined);
   assert.equal(sheet.getCell('XFD1048576').master, before);
   assert.throws(() => sheet.spliceColumns(1, 0, ['new']), RangeError);
   assert.throws(() => sheet.spliceColumns(1, 3), /merge/i);
@@ -817,13 +818,13 @@ test('column splice does not clear a lazy follower at the old master position', 
   sheet.spliceColumns(1, 1);
   assert.equal(sheet.getCell('C1').master.address, 'B1');
   assert.equal(sheet.getCell('C1').value, 'wide');
-  assert.equal(sheet.findRow(500000), undefined);
+  assert.equal(storedRow(sheet, 500000), undefined);
   assert.equal(sheet.getCell('XFC1048576').master.address, 'B1');
   assert.equal(sheet.getCell('XFD1048576').isMerged, false);
   sheet.spliceColumns(1, 0, ['new']);
   assert.equal(sheet.getCell('XFD1048576').master.address, 'C1');
   assert.equal(sheet.getCell('XFD1048576').value, 'wide');
-  assert.equal(sheet.findRow(500000), undefined);
+  assert.equal(storedRow(sheet, 500000), undefined);
 });
 
 test('late column splice failures keep original merge, cells, keys and ranges', () => {
@@ -969,9 +970,9 @@ test('row splice validates the full sparse rectangle and preserves handles on fa
   assert.throws(() => row.splice(2, 2, NaN), TypeError);
   assert.throws(() => row.splice(2, 3), /merge/i);
   assert.equal(row.getCell(4), title);
-  assert.equal(row.findCell(16384), undefined);
+  assert.equal(row.storedCell(16384), undefined);
   row.splice(1, 1);
-  assert.equal(row.findCell(4), undefined);
+  assert.equal(row.storedCell(4), undefined);
   assert.equal(row.getCell(4).master.address, 'C4');
   assert.equal(row.getCell(16383).value, 'wide');
   assert.equal(row.getCell(16384).isMerged, false);

@@ -911,8 +911,15 @@ export class Worksheet {
     if (!Number.isSafeInteger(length)) throw new RangeError('Row count must be an integer');
     const count = Math.max(0, Math.min(length, this.rowCount - start + 1));
     const result = new Array<Row>(count);
-    for (const n of this.#cleared.rows(Math.max(start, this.#committedThrough + 1), start + count))
-      if (!this.#rows.has(n)) this.#createRow(n);
+    const first = Math.max(start, this.#committedThrough + 1);
+    const end = start + count;
+    for (const n of this.#cleared.rows(first, end)) if (!this.#rows.has(n)) this.#createRow(n);
+    // Adjacent merges can span the same million rows. Visit the union once.
+    for (const span of followerCoverage(this.#merges.keys(), 'row').spans) {
+      const last = Math.min(end - 1, span.end);
+      for (let n = Math.max(first, span.start); n <= last; n++)
+        if (!this.#rows.has(n)) this.#createRow(n);
+    }
     for (const [n, row] of this.#rows) if (n >= start && n < start + count) result[n - start] = row;
     return result;
   }
@@ -987,7 +994,7 @@ export class Worksheet {
   findCell(row: number | string, column: number | string): Cell | undefined;
   findCell(address: string | number, column?: number | string): Cell | undefined {
     const { row, col } = this.#coordinates(address, column);
-    return this.findRow(row)?.findCell(col);
+    return this.#lookupRow(row, col)?.findCell(col);
   }
 
   get rowCount(): number {
@@ -1013,22 +1020,30 @@ export class Worksheet {
   }
 
   findRow(row: number): Row | undefined {
+    return this.#lookupRow(row);
+  }
+
+  // A missed cell lookup must not materialize a row just because another
+  // column on that row belongs to a merge.
+  #lookupRow(row: number, column?: number): Row | undefined {
     this.#prepareRowView?.();
     const current = this.#rows.get(row);
-    if (
-      current ||
-      row <= this.#committedThrough ||
-      !Number.isInteger(row) ||
-      !this.#cleared.width(row)
-    )
-      return current;
-    return this.#createRow(row);
+    if (current || row <= this.#committedThrough || !Number.isInteger(row)) return current;
+    if (column === undefined ? this.#cleared.width(row) : this.#cleared.contains(row, column))
+      return this.#createRow(row);
+    for (const range of this.#merges.keys()) {
+      if (row < range.top || row > range.bottom) continue;
+      if (column === undefined || (range.left <= column && column <= range.right))
+        return this.#createRow(row);
+    }
+    return undefined;
   }
 
   getRow(row: number): Row {
     checkRow(row);
     this.#checkOpen(row);
-    return this.findRow(row) ?? this.#createRow(row);
+    this.#prepareRowView?.();
+    return this.#rows.get(row) ?? this.#createRow(row);
   }
 
   /** @internal Only the worksheet can publish a changed merge registry. */
@@ -1174,7 +1189,7 @@ export class Worksheet {
     if (!count) return;
     checkRow(rowNum + count);
     const source =
-      this.findRow(rowNum) ?? new Row(this, rowNum, this.#keys, undefined, this.#merges);
+      this.#rows.get(rowNum) ?? new Row(this, rowNum, this.#keys, undefined, this.#merges);
     // Row snapshots expand direct links into ordinary values. The splice
     // preflight still protects both endpoints against movement or removal.
     if (source.allocatedCells().some((cell) => cell.hasManualMergeRefs))
@@ -1228,7 +1243,7 @@ export class Worksheet {
   }
 
   #formatSource(number: number): Row | undefined {
-    const row = this.findRow(number);
+    const row = this.#rows.get(number);
     if (row || number <= this.#committedThrough) return row;
     // The bottom of a merge can be the preceding row without a stored handle.
     for (const range of this.#merges.keys()) {

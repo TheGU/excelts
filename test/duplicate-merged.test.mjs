@@ -1,3 +1,4 @@
+import { storedRow } from './sparse-handles.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Workbook } from 'excelts';
@@ -17,7 +18,7 @@ test('duplicateRow copies a vertically merged source without moving its merge', 
     assert.equal(sheet.getCell('B3').value, 'master');
     assert.equal(sheet.getCell('B3').font.italic, true);
     assert.equal(sheet.getCell('B3').isMerged, false);
-    assert.equal(!!sheet.findRow(2), touchFollower);
+    assert.equal(!!storedRow(sheet, 2), touchFollower);
     sheet.getCell('B3').value = 'edited';
     assert.equal(sheet.getCell('A1').value, 'master');
     assert.equal(sheet.getCell('A3').value, 'master');
@@ -136,7 +137,7 @@ test('duplicateRow shares the original merge style with copies of implicit follo
   sheet.mergeCells('B1:D2');
   sheet.getCell('B1').font = { size: 12 };
   sheet.duplicateRow(2, 2, true);
-  assert.equal(sheet.findRow(2), undefined);
+  assert.equal(storedRow(sheet, 2), undefined);
   assert.equal(sheet.getCell('B3').style, sheet.getCell('B1').style);
   assert.equal(sheet.getCell('D4').style, sheet.getCell('B1').style);
   sheet.getCell('D4').font.size = 14;

@@ -131,9 +131,10 @@ function editedPositions(Writer, edit) {
       const cell = row.findCell(i);
       // These are new active followers outside the earlier cleared range.
       if (sheet.hasMerges && i === 2 && (n === 2 || n === 3)) {
-        assert.equal(cell !== undefined, Writer === ExcelJS);
-        assert.equal(row.getCell(i).master.address, 'B1');
-      } else if (cell) cells.push([cell.address, cell.value]);
+        assert.equal(cell.master.address, 'B1');
+        assert.equal(row.getCell(i), cell);
+      }
+      if (cell) cells.push([cell.address, cell.value]);
     }
     rows.push([n, row.cellCount, row.actualCellCount, cells]);
   }

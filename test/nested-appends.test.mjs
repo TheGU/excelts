@@ -1,3 +1,4 @@
+import { storedRow } from './sparse-handles.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import ExcelTS, { Workbook } from 'excelts';
@@ -219,7 +220,7 @@ test('a merge created over a pending row cannot redirect staged values to its ma
     /occupied|conflict/i,
   );
   assert.equal(sheet.getCell('B1').value, 'original');
-  assert.equal(sheet.findRow(2), undefined);
+  assert.equal(storedRow(sheet, 2), undefined);
   assert.equal(sheet.getCell('B2').master.address, 'B1');
   assert.equal(sheet.addRow(['next']).number, 3);
 });

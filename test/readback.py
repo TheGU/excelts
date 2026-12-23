@@ -498,8 +498,8 @@ with TemporaryDirectory() as directory:
             common.font.size=20;
             cells.getCell('F2').numFmt='0.000';
             cells.mergeCells(10,11,12,13);
-            cells.getCell('M12').value='Group';
-            cells.getCell('M12').style.font={bold:true};
+            cells.findCell('M12').value='Group';
+            cells.findRows(10,3)[2].findCell(13).style.font={bold:true};
             for(const [name,mode] of [['Previous','i+'],['Original','o+']]) {
               const sheet=windows.addWorksheet(name);
               sheet.getColumn(2).numFmt='0.00';

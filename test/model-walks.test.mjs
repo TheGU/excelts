@@ -1,3 +1,4 @@
+import { storedRow } from './sparse-handles.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Workbook } from 'excelts';
@@ -100,8 +101,8 @@ test('nested walks share old lazy rows without inserting them in a replacement w
   assert.equal(inner.length, outer.length);
   outer.forEach((row, i) => assert.equal(row, inner[i]));
   for (const row of outer.slice(1)) assert.equal(row.getCell(1).master, outer[1].getCell(1));
-  assert.equal(sheet.findRow(4), undefined);
-  assert.equal(sheet.findRow(5), undefined);
+  assert.equal(storedRow(sheet, 4), undefined);
+  assert.equal(storedRow(sheet, 5), undefined);
   assert.equal(sheet.getCell('B5').master.address, 'B1');
   assert.equal(sheet.getCell('A5').value, null);
 });
@@ -159,7 +160,7 @@ test('includeEmpty checks replacement merge limits even with the same number of 
     /merged cell limit/i,
   );
   assert.deepEqual(seen, [1]);
-  assert.equal(sheet.findRow(2), undefined);
+  assert.equal(storedRow(sheet, 2), undefined);
 });
 
 test('an old merged tail cannot extend a shorter replacement sheet', () => {

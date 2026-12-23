@@ -1,3 +1,4 @@
+import { storedCell, storedRow } from './sparse-handles.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Workbook } from 'excelts';
@@ -6,11 +7,11 @@ test('row values snapshot horizontal followers with one-based sparse slots', () 
   const sheet = new Workbook().addWorksheet();
   sheet.mergeCells('B2:D2');
   sheet.getCell('B2').value = 'joined';
-  const untouched = sheet.findCell('C2');
+  const untouched = storedCell(sheet, 'C2');
   assert.equal(untouched, undefined);
 
   assert.deepEqual(sheet.getRow(2).values, [, , 'joined', 'joined', 'joined']);
-  assert.equal(sheet.findCell('C2'), undefined);
+  assert.equal(storedCell(sheet, 'C2'), undefined);
   sheet.getCell('D2');
   assert.deepEqual(sheet.getRow(2).values, [, , 'joined', 'joined', 'joined']);
 });
@@ -23,8 +24,8 @@ test('column values preserve vertical spans and represent blank masters sparsely
 
   assert.deepEqual(sheet.getColumn(3).values, [, , 'vertical', 'vertical', 'vertical']);
   assert.deepEqual(sheet.getColumn(5).values, [, , , null, null]);
-  assert.equal(sheet.findCell('C3'), undefined);
-  assert.equal(sheet.findCell('E4'), undefined);
+  assert.equal(storedCell(sheet, 'C3'), undefined);
+  assert.equal(storedCell(sheet, 'E4'), undefined);
   sheet.getCell('C4');
   sheet.getCell('E3');
   assert.deepEqual(sheet.getColumn(3).values, [, , 'vertical', 'vertical', 'vertical']);
@@ -40,9 +41,9 @@ test('sheet values keep sparse rows, expand merge followers and return null for 
 
   const expected = [, , [, , 7, 7, 7], , [], [, , , null], [, , , null], , []];
   assert.deepEqual(sheet.getSheetValues(), expected);
-  assert.equal(sheet.findCell('D2'), undefined);
-  assert.equal(sheet.findCell('C5'), undefined);
-  assert.equal(sheet.findRow(5), undefined);
+  assert.equal(storedCell(sheet, 'D2'), undefined);
+  assert.equal(storedCell(sheet, 'C5'), undefined);
+  assert.equal(storedRow(sheet, 5), undefined);
   sheet.getCell('D2');
   sheet.getCell('C5');
   assert.deepEqual(sheet.getSheetValues(), expected);
@@ -89,6 +90,6 @@ test('merged row, column and sheet values copy formula records and share cached 
   assert.equal(sheet.getCell('A1').result.getUTCFullYear(), 1999);
   assert.equal(col[3].result.getUTCFullYear(), 1999);
   assert.equal(all[3][1].result.getUTCFullYear(), 1999);
-  assert.equal(sheet.findCell('B2'), undefined);
-  assert.equal(sheet.findRow(3), undefined);
+  assert.equal(storedCell(sheet, 'B2'), undefined);
+  assert.equal(storedRow(sheet, 3), undefined);
 });

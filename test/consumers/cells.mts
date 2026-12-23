@@ -25,6 +25,12 @@ const html = '<div>' + cellHtml + '</div>';
 void [cellType, cellText, html];
 
 worksheet.mergeCells('A4:B5');
+const activeRow: Excel.Row | undefined = worksheet.findRow(5);
+const activeRows: Excel.Row[] | undefined = worksheet.findRows(4, 2);
+const activeLast: Excel.Row | undefined = worksheet.lastRow;
+const activeFollower: Excel.Cell | undefined = worksheet.findCell(5, 2);
+const rowFollower: Excel.Cell | undefined = activeRow?.findCell(2);
+void [activeRows, activeLast, activeFollower, rowFollower];
 const mergedCell: Excel.Cell = worksheet.getCell('B5');
 mergedCell.value = 'Hello, World!';
 const masterCell: Excel.Cell = worksheet.getCell('A4');

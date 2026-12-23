@@ -1,3 +1,4 @@
+import { storedRow } from './sparse-handles.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import ExcelTS, { Workbook } from 'excelts';
@@ -105,7 +106,7 @@ test('nested batches follow a shifted lazy merge and keep names and original sty
   );
   assert.equal(sheet.getRow(13), nested[0]);
   assert.equal(sheet.getCell('A15').value, 'three');
-  assert.equal(sheet.findRow(11), undefined);
+  assert.equal(storedRow(sheet, 11), undefined);
   assert.equal(sheet.getCell('B12').master.address, 'A4');
   assert.deepEqual(sheet.workbook.definedNames.getRanges('Heading').ranges, ['Data!$A$4']);
   const copy = await new Workbook().xlsx.load(await sheet.workbook.xlsx.writeBuffer());
@@ -386,8 +387,8 @@ test('a getter retains handles allocated in gaps and in a shifted lazy merge', (
     }),
   ]);
   assert.equal(sheet.findCell('B90000'), follower);
-  assert.equal(sheet.findRow(89999), undefined);
-  assert.equal(sheet.findRow(90001), undefined);
+  assert.equal(storedRow(sheet, 89999), undefined);
+  assert.equal(storedRow(sheet, 90001), undefined);
   const sparse = data();
   sparse.getCell('A20').value = 'end';
   let blank;

@@ -1,3 +1,4 @@
+import { storedRow } from './sparse-handles.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Workbook } from 'excelts';
@@ -92,8 +93,8 @@ test('merging during a cell walk adds only followers inside the original width',
     [4, 'B1'],
     [5, 'E1'],
   ]);
-  assert.equal(row.findCell(7), undefined);
-  assert.equal(row.findCell(16384), undefined);
+  assert.equal(row.storedCell(7), undefined);
+  assert.equal(row.storedCell(16384), undefined);
 });
 
 test('worksheet and column walks pick up new vertical merges and drop stale rows after a splice', () => {
@@ -164,7 +165,8 @@ test('a merge in a replacement row does not attach its followers to a detached w
     }
   });
   assert.deepEqual(seen, ['A1', 'E1']);
-  assert.equal(row.findCell(3), undefined);
+  assert.equal(row.storedCell(3), undefined);
+  assert.equal(row.findCell(3).master.address, 'B1');
 });
 
 test('new merges recheck the follower limit before another callback or gap allocation', () => {
@@ -184,8 +186,8 @@ test('new merges recheck the follower limit before another callback or gap alloc
         else sheet.eachRow(options, visit);
       }, /merged cell limit/i);
       assert.deepEqual(seen, [1]);
-      assert.equal(sheet.findRow(2), undefined);
-      assert.equal(sheet.findRow(1048576), undefined);
+      assert.equal(storedRow(sheet, 2), undefined);
+      assert.equal(storedRow(sheet, 1048576), undefined);
     }
   }
 });
@@ -200,5 +202,5 @@ test('a merge reaching the exact limit may extend past the initial last row', ()
     if (n === 1) sheet.mergeCells('B1:B6');
   });
   assert.deepEqual(seen, [1, 2, 3, 4]);
-  assert.equal(sheet.findRow(5), undefined);
+  assert.equal(storedRow(sheet, 5), undefined);
 });
