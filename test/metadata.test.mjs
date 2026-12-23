@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { runInNewContext } from 'node:vm';
 import assert from 'node:assert/strict';
 import { Workbook, XlsxReadError, ModelContainer, stream } from 'excelts';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
@@ -266,4 +267,27 @@ test('streaming and prepared core properties retain language, revision and statu
   assert.match(xml, /<dc:language>th-TH<\/dc:language>/);
   assert.match(xml, /<cp:revision>42<\/cp:revision>/);
   assert.match(xml, /QA &amp; &lt;Draft&gt;/);
+});
+
+test('workbook models accept genuine dates from a separate JavaScript context', () => {
+  const foreign = runInNewContext('new Date("2024-05-03T00:00:00Z")');
+  assert.equal(foreign instanceof Date, false);
+  const book = sample();
+  book.created = book.modified = book.lastPrinted = book.revision = foreign;
+  const model = book.model;
+  assert.ok(model.created instanceof Date);
+  assert.equal(model.created.getTime(), foreign.getTime());
+  for (const date of [model.modified, model.lastPrinted, model.revision])
+    assert.equal(date, model.created);
+  foreign.setUTCFullYear(2026);
+  assert.equal(model.created.getUTCFullYear(), 2024);
+  for (const value of [
+    runInNewContext('new Date(NaN)'),
+    { getTime: () => 0, [Symbol.toStringTag]: 'Date' },
+    '2024-05-03',
+    0,
+  ]) {
+    book.created = value;
+    assert.throws(() => book.model, /workbook date/i);
+  }
 });

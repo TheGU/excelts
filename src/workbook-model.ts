@@ -61,17 +61,24 @@ const labels = [
   'manager',
 ] as const;
 function documentDate(input: Date) {
-  if (!(input instanceof Date)) throw new TypeError('Invalid workbook date');
-  const copy = new Date(input);
-  if (!Number.isFinite(copy.getTime())) throw new TypeError('Invalid workbook date');
-  return copy;
+  // structuredClone can return a Date with a different realm's prototype.
+  // Check the native date slot without trusting public methods or coercion.
+  let time: number;
+  try {
+    time = Date.prototype.getTime.call(input);
+  } catch {
+    throw new TypeError('Invalid workbook date');
+  }
+  if (!Number.isFinite(time)) throw new TypeError('Invalid workbook date');
+  return new Date(time);
 }
 
 function metadata(source: DocumentProperties, dates: WeakMap<Date, Date>): DocumentProperties {
   const date = mapOnce(documentDate, dates);
   const revision = source.revision;
   const result: DocumentProperties = {
-    revision: revision instanceof Date ? date(revision) : copyRevision(revision),
+    revision:
+      typeof revision === 'object' && revision !== null ? date(revision) : copyRevision(revision),
   };
   if (typeof result.revision === 'string') checkText(result.revision);
   for (const key of labels) {

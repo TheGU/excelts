@@ -808,6 +808,14 @@ export class Worksheet {
     }
   }
 
+  /** @internal Capture shared editors even if the master has since replaced its own style. */
+  *sharedMergeStyles() {
+    for (const [range, anchor] of this.#merges) {
+      const editor = anchor.mergeStyleEditor;
+      if (editor) yield { ref: range.range, editor };
+    }
+  }
+
   /** @internal Most row commits can skip range projection altogether. */
   get hasImplicitCells(): boolean {
     return this.#merges.size > 0 || !this.#cleared.empty;
@@ -817,7 +825,7 @@ export class Worksheet {
   *implicitStyleRanges(first: number, last: number) {
     for (const [range, anchor] of this.#merges)
       if (range.count > 1 && range.bottom >= first && range.top <= last)
-        yield { range, style: anchor.mergeStyleSnapshot };
+        yield { range, style: anchor.mergeStyleEditor?.snapshot };
     if (!this.#cleared.empty)
       for (const range of this.#cleared.outside(this.mergedRanges))
         yield { range, style: undefined };

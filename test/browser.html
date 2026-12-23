@@ -1360,6 +1360,14 @@
     implicitSheet.getRow(4).font = { bold: true };
     implicitSheet.getCell('B2').font = { italic: true };
     implicitSheet.mergeCells('B2:D4');
+    const implicitCopy = new ExcelTS.Workbook();
+    implicitCopy.model = implicitBook.model;
+    const compactSheet = implicitCopy.getWorksheet();
+    if (
+      !compactSheet.getCell('C3').font?.italic ||
+      compactSheet.getCell('C3').style !== compactSheet.getCell('B2').style
+    )
+      throw new Error('Compact merge copy');
     const styledRead = await new ExcelTS.Workbook().xlsx.load(
       await implicitBook.xlsx.writeBuffer({ maxImplicitStyleCells: 8 }),
     );

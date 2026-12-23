@@ -176,7 +176,8 @@ export class ModelContext<T> implements ModelValues {
 }
 export type CaptureContext = ModelContext<Editable<ModelStyle>>;
 type StyleOwner = Cell | Axis;
-export type RestoreContext = ModelContext<{ readonly styleEditor: StyleEditor }>;
+type StyleHandle = { readonly styleEditor: StyleEditor };
+export type RestoreContext = ModelContext<StyleHandle>;
 
 export interface CellModel {
   address: string;
@@ -275,11 +276,15 @@ export function captureModelStyle(
   target: StyleOwner,
   context: CaptureContext,
 ): Editable<ModelStyle> {
-  const key = target.styleIdentity;
-  if (!key) return styleModel(target.styleSnapshot);
+  if (!target.styleIdentity) return styleModel(target.styleSnapshot);
+  return captureEditorStyle(target.styleEditor, context);
+}
+
+export function captureEditorStyle(editor: StyleEditor, context: CaptureContext) {
+  const key = editor.identity;
   const existing = context.styles.get(key);
   if (existing) return existing;
-  const { snapshot, identities } = target.styleEditor.modelSource(context.copies);
+  const { snapshot, identities } = editor.modelSource(context.copies);
   return captureStyleRecord(key, snapshot, identities, context);
 }
 
@@ -491,7 +496,21 @@ function decodeNote(comment: NonNullable<CellModel['comment']>): CellNote {
   return structuredClone(note) as Comment;
 }
 
-export function restoreModelStyle(target: StyleOwner, source: ModelStyle, context: RestoreContext) {
+// A detached merge editor has no cell owner until its first follower is read.
+export function restoreEditorStyle(source: ModelStyle, context: RestoreContext): StyleEditor {
+  const existing = context.styles.get(source);
+  if (existing) return existing.styleEditor;
+  const owner = { styleEditor: new StyleEditor(defaultStyle) };
+  const restored = restoreModelStyle(owner, source, context);
+  owner.styleEditor = restored instanceof StyleEditor ? restored : new StyleEditor(restored);
+  return owner.styleEditor;
+}
+
+export function restoreModelStyle(
+  target: StyleHandle,
+  source: ModelStyle,
+  context: RestoreContext,
+) {
   const previous = context.styles.get(source);
   if (previous) return previous.styleEditor;
   const fields = styleFields(source);

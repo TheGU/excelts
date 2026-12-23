@@ -140,7 +140,7 @@ track(
 track('cell.model', 'cell-model lifecycle runtime', 'Address overloads and mutable handles.');
 track(
   'Splice vs Merge',
-  'merges merge-options stream-merge-styles compare-stream-merge-styles.mjs implicit-merge-styles compare-implicit-merge-styles.mjs cleared-row-xml compare-cleared-row-xml.mjs row-merge-models compare-row-merge-models.mjs active-merge-lookups compare-active-merge-lookups.mjs compare-unmerge-positions.mjs compare-direct-rectangles.mjs compare-merge-grid.mjs compare-merge-walks.mjs compare-insert-merges.mjs compare-splice-merges.mjs compare-splice-columns-merged.mjs compare-row-splice-merges.mjs compare-splice-removed-merges.mjs removed-merges compare-grid-replacements.mjs',
+  'merges merge-options model-merge-styles compare-model-merge-styles.mjs stream-merge-styles compare-stream-merge-styles.mjs implicit-merge-styles compare-implicit-merge-styles.mjs cleared-row-xml compare-cleared-row-xml.mjs row-merge-models compare-row-merge-models.mjs active-merge-lookups compare-active-merge-lookups.mjs compare-unmerge-positions.mjs compare-direct-rectangles.mjs compare-merge-grid.mjs compare-merge-walks.mjs compare-insert-merges.mjs compare-splice-merges.mjs compare-splice-columns-merged.mjs compare-row-splice-merges.mjs compare-splice-removed-merges.mjs removed-merges compare-grid-replacements.mjs',
   'Whole merges can move or be removed. Partial cuts remain restricted.',
 );
 track(

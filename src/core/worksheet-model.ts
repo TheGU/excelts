@@ -39,9 +39,11 @@ import {
 } from './table.js';
 import type { ColumnDefinition } from './column.js';
 import {
+  captureEditorStyle,
   captureModelStyle,
   captureRuleStyle,
   captureTableStyle,
+  restoreEditorStyle,
   restoreLinkedStyle,
   restoreTableStyle,
   ModelContext,
@@ -87,6 +89,8 @@ export interface WorksheetModel extends DefinedNameValues {
   media: SheetMedia[];
   merges: string[];
   mergeCells?: string[];
+  /** Original shared styles for merge followers without individual cell records. */
+  sharedMergeStyles?: { ref: string; style: CellModel['style'] }[];
   /** Positions left by unmerge, excluding any effect on occupied counts. */
   clearedRanges?: string[];
   rows: RowModel[];
@@ -340,6 +344,11 @@ export function worksheetModel(
     ...columnKeyModel(sheet, columns),
     sheetProtection: sheet.sheetProtection,
   });
+  // Keep the detached editors in the same graph as the row and column styles.
+  const sharedMergeStyles = Array.from(sheet.sharedMergeStyles(), ({ ref, editor }) => ({
+    ref,
+    style: captureEditorStyle(editor, context),
+  }));
   // Keep implicit pane origins implicit across an in-memory model transfer.
   normalizeViews(settings.views);
   if (settings.autoFilter !== null) filterRange(settings.autoFilter);
@@ -350,6 +359,7 @@ export function worksheetModel(
     // Rules are already detached and can be shared with other worksheets.
     dataValidations: sheet.dataValidations.snapshot(context.validations),
     mergeCells: snapshot.merges,
+    ...(sharedMergeStyles.length && { sharedMergeStyles }),
     // The same detached style may occur in both a column and a cell.
     cols: columns.map((c) => ({
       ...c.metadataSnapshot,
@@ -406,6 +416,21 @@ function restoreRows(sheet: Worksheet, model: WorksheetModelInput, context: Rest
   }
   for (const ref of model.merges ?? model.mergeCells ?? [])
     sheet.mergeCellsWithoutStyle(Range.parse(ref));
+  if (model.sharedMergeStyles !== undefined) {
+    if (!Array.isArray(model.sharedMergeStyles)) throw new TypeError('Invalid merge styles');
+    const remaining = new Map(
+      sheet.mergedRanges.filter((r) => r.count > 1).map((r) => [r.range, r]),
+    );
+    for (const entry of model.sharedMergeStyles) {
+      const range = remaining.get(entry?.ref);
+      if (!range) throw new RangeError('Invalid or duplicate merge style range');
+      remaining.delete(entry.ref);
+      const style = entry.style;
+      if (!style || typeof style !== 'object' || Array.isArray(style))
+        throw new TypeError('Invalid merge style');
+      sheet.getCell(range.top, range.left).attachMergeStyle(restoreEditorStyle(style, context));
+    }
+  }
   // ExcelJS uses the same merge record for rectangle followers and
   // direct links, even if the master appears in a later row.
   for (const { address, master, directMerge } of links) {

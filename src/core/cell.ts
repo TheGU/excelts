@@ -231,8 +231,13 @@ export class Cell {
     return this.#style instanceof StyleEditor ? this.#style.identity : undefined;
   }
   /** @internal The original merge editor can outlive a replacement on the master. */
-  get mergeStyleSnapshot(): CellStyle | undefined {
-    return this.#mergeStyle?.snapshot;
+  get mergeStyleEditor(): StyleEditor | undefined {
+    return this.#mergeStyle;
+  }
+  /** @internal Restore only future followers. Existing cells carry their own model styles. */
+  attachMergeStyle(editor: StyleEditor): void {
+    if (this.#anchor !== this) throw new RangeError('Missing shared merge master');
+    this.#mergeStyle = editor;
   }
   /** @internal Read the stored style without allocating an editable object. */
   get styleSnapshot(): CellStyle {

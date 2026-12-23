@@ -513,6 +513,7 @@ with TemporaryDirectory() as directory:
               formatted.getCell('B2').font={italic:true};
               formatted.mergeCells('B2:D4');
               if(name==='Cleared styles') formatted.unMergeCells('C3');
+              else formatted.model=formatted.model;
             }
             const standalone=windows.addWorksheet('Standalone row');
             standalone.getRow(10).model=cells.getRow(10).model;
