@@ -106,7 +106,7 @@ reportMembers(ownFields);
 lines.push(
   '## Constructor properties',
   '',
-  'These properties are reachable through `sample.constructor`. The scan covers `Anchor.asInstance`, `Cell.Types`, `Column.toModel`, `Column.fromModel`, `Xlsx.RelType` and `WorkbookReader.Options`. Skip plain Object constructors, underscore names and standard function properties. This is a separate scan from root exports. See the [constructor checks](../test/compare-constructor-fields.mjs) and [reader option checks](../test/compare-reader-order.mjs).',
+  'These properties are reachable through `sample.constructor`. The scan covers `Anchor.asInstance`, `Cell.Types`, `Column.toModel`, `Column.fromModel`, `Xlsx.RelType` and `WorkbookReader.Options`. Skip plain Object constructors, underscore names and standard function properties. This is a separate scan from root exports. See the [column conversions](../test/compare-column-conversions.mjs), [constructor checks](../test/compare-constructor-fields.mjs) and [reader option checks](../test/compare-reader-order.mjs).',
   '',
 );
 const staticNames = (ctor) =>

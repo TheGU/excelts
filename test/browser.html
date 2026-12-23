@@ -504,6 +504,11 @@
       ExcelTS.Anchor.asInstance({ col: 1.5, row: 2.25 }).nativeRowOff !== 45000
     )
       throw new Error('Constructor fields');
+    const browserColumns = modelWalk.getColumn(1).constructor;
+    const expanded = browserColumns.fromModel(modelWalk, [{ min: 2, max: 3, width: 14 }]);
+    const compressed = browserColumns.toModel(expanded);
+    if (compressed.length !== 1 || compressed[0].min !== 2 || compressed[0].max !== 3)
+      throw new Error('Column conversion');
     book.views = [{ activeTab: 0 }, { visibility: 'hidden' }];
     const xml =
       '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><t>李</t></si></sst>';

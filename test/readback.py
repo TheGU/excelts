@@ -981,6 +981,16 @@ with TemporaryDirectory() as directory:
             directColumns[1].width = 18;
             directSheet.getCell('F1');
             if (directColumns.length !== 6) throw Error('Column growth');
+            const convertedSheet=modelBook.addWorksheet('Column ranges');
+            const columnCodec=directSheet.getColumn(1).constructor;
+            const converted=columnCodec.fromModel(convertedSheet,[
+              {min:5,max:5,width:18,hidden:true},
+              {min:2,max:3,width:15,style:{font:{bold:true}}}
+            ]);
+            const compact=columnCodec.toModel(converted);
+            if(compact.length!==2 || compact[0].max!==3)throw Error('Column range conversion');
+            convertedSheet.columns=converted.map(column=>column.defn);
+            convertedSheet.addRow([1,2,3,4,5]);
             const spareHandles = modelBook.addWorksheet('Spare handles');
             spareHandles.columns = [{width:12},{width:13},{width:14}];
             spareHandles.addRow(['A','B','C']);
@@ -1917,6 +1927,11 @@ with TemporaryDirectory() as directory:
     assert direct_columns.column_dimensions["B"].width == 18
     assert direct_columns.column_dimensions["C"].hidden
     assert "F" not in direct_columns.column_dimensions
+    converted_sheet = model_book["Column ranges"]
+    assert converted_sheet.column_dimensions["B"].width == 15
+    assert converted_sheet.column_dimensions["E"].hidden
+    assert converted_sheet.column_dimensions["E"].width == 18
+    assert [bool(cell.font.bold) for cell in converted_sheet[1]] == [False, True, True, False, False]
     spare_handles = model_book["Spare handles"]
     assert list(spare_handles.values) == [("A", "new", "B", "C")]
     assert spare_handles.max_column == 4 and "E" not in spare_handles.column_dimensions

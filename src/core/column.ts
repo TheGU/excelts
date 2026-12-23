@@ -1,6 +1,6 @@
-import type { StyleEditor, StyleValidation } from './field-editor.js';
+import type { EditableStyle, StyleEditor, StyleValidation } from './field-editor.js';
 import type { RowIterationOptions, Worksheet } from './worksheet.js';
-import { columnLabel, MAX_ROWS } from './address.js';
+import { checkColumn, columnLabel, MAX_COLUMNS, MAX_ROWS } from './address.js';
 import { checkText, assignCellValue, type CellValue } from './value.js';
 import { fillFollowers, hasOwnValue } from './value-rows.js';
 import type { Cell } from './cell.js';
@@ -66,7 +66,89 @@ function sameColumnStyle(left: CellStyle, right: CellStyle): boolean {
   return true;
 }
 
+interface ColumnRange {
+  min: number;
+  max: number;
+  width: number;
+  style: EditableStyle;
+  isCustomWidth: boolean;
+  hidden: boolean;
+  outlineLevel: number;
+  collapsed: boolean;
+}
+
+type ColumnRangeInput = Pick<ColumnRange, 'min' | 'max'> &
+  Pick<ColumnDefinition, 'width' | 'style' | 'hidden' | 'outlineLevel'> &
+  Partial<Pick<ColumnRange, 'isCustomWidth' | 'collapsed'>>;
+
 export class Column extends Axis {
+  declare readonly ['constructor']: typeof Column;
+
+  // Only formatting participates in this compact representation. The full
+  // worksheet model also records key and header metadata per column.
+  static toModel(columns?: readonly Column[] | null): ColumnRange[] | undefined {
+    if (!columns?.length) return undefined;
+    const length = columns.length;
+    checkColumn(length);
+    const ranges: ColumnRange[] = [];
+    let first: Column | undefined;
+    for (let i = 0; i < length; i++) {
+      const column = columns[i];
+      if (!column || column.isDefault) {
+        first = undefined;
+        continue;
+      }
+      const range = ranges.at(-1);
+      if (first && range && column.width === range.width && column.#sameFormatting(first)) {
+        range.max = i + 1;
+        continue;
+      }
+      first = column;
+      ranges.push({
+        min: i + 1,
+        max: i + 1,
+        width: column.width ?? 9,
+        style: column.style,
+        isCustomWidth: column.isCustomWidth,
+        hidden: column.hidden,
+        outlineLevel: column.outlineLevel,
+        collapsed: column.collapsed,
+      });
+    }
+    return ranges.length ? ranges : undefined;
+  }
+
+  static fromModel(sheet: Worksheet, ranges?: readonly ColumnRangeInput[] | null): Column[] | null {
+    if (!ranges?.length) return null;
+    if (ranges.length > MAX_COLUMNS) throw new RangeError('Too many column ranges');
+    const ordered = ranges
+      .map(({ min, max, width, hidden = false, outlineLevel = 0, style }) => {
+        checkColumn(min);
+        checkColumn(max);
+        return { min, max, width, hidden, outlineLevel, style };
+      })
+      .sort((a, b) => a.min - b.min);
+    let last = 0;
+    for (const { min, max } of ordered) {
+      if (min <= last || max < min) throw new RangeError('Invalid worksheet column range');
+      last = max;
+    }
+    const columns: Column[] = [];
+    for (const { min, max, style, ...definition } of ordered) {
+      while (columns.length < min - 1) columns.push(new Column(sheet, columns.length + 1));
+      // Validate a shared style once even for a range spanning the grid.
+      const first = new Column(sheet, min, definition);
+      if (style !== undefined) first.style = style;
+      columns.push(first);
+      while (columns.length < max) {
+        const column = new Column(sheet, columns.length + 1, definition);
+        if (style !== undefined) column.attachStyle(first.styleEditor);
+        columns.push(column);
+      }
+    }
+    return columns;
+  }
+
   #key: string | undefined;
   #header: string | string[] | undefined;
   #width: number | undefined;
@@ -223,12 +305,10 @@ export class Column extends Axis {
     this.#header = next.#header;
   }
   equivalentTo(other: Column): boolean {
-    if (
-      this.width !== other.width ||
-      this.hidden !== other.hidden ||
-      this.outlineLevel !== other.outlineLevel
-    )
-      return false;
+    return this.width === other.width && this.#sameFormatting(other);
+  }
+  #sameFormatting(other: Column): boolean {
+    if (this.hidden !== other.hidden || this.outlineLevel !== other.outlineLevel) return false;
     const left = this.styleEditor;
     const right = other.styleEditor;
     return left.formatId === right.formatId && sameColumnStyle(left.view, right.view);

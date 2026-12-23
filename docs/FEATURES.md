@@ -20,7 +20,7 @@ The goal is behavioral and TypeScript compatibility with the [public README](htt
 
 [Direct worksheet styles](../test/compare-worksheet-styles.mjs) resolve against the same cache as the workbook reader. [Openpyxl](../test/readback.py) and [XlsxWriter](../test/reader-input.py) supply standalone date cells using the 1900 and 1904 calendars respectively.
 
-The [constructor inventory](RUNTIME-GAPS.md#constructor-properties) checks six names across five handles. [Constructor checks](../test/compare-constructor-fields.mjs) cover the cell value codes, XLSX relationship URLs and anchor conversion. Column.toModel and Column.fromModel remain open.
+The [constructor inventory](RUNTIME-GAPS.md#constructor-properties) checks six names across five handles. [Constructor checks](../test/compare-constructor-fields.mjs) cover the cell value codes, XLSX relationship URLs and anchor conversion. [Column conversion checks](../test/compare-column-conversions.mjs) cover both remaining names, `Column.toModel` and `Column.fromModel`.
 
 [Reader ordering](../test/compare-reader-order.mjs) covers entries, worksheets, rows and relationship visibility with early or late metadata. [Regressions](../test/reader-order.test.mjs) cover cancellation, reuse, invalid metadata and option validation.
 

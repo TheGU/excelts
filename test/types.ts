@@ -57,6 +57,17 @@ book.removeWorksheet(null);
 book.getWorksheet(false);
 
 const column: import('excelts').Column = sheet.getColumn('id');
+const compressedColumns = column.constructor.toModel(sheet.columns);
+const expandedColumns: ExcelTS.Column[] | null = column.constructor.fromModel(
+  sheet,
+  compressedColumns,
+);
+const inputRanges = [{ min: 1, max: 3, width: 16, style: { font: { bold: true } } }] as const;
+column.constructor.fromModel(sheet, inputRanges);
+const rangeHidden: boolean | undefined = compressedColumns?.[0]?.hidden;
+void [expandedColumns, rangeHidden];
+// @ts-expect-error Both bounds are required for a range.
+column.constructor.fromModel(sheet, [{ min: 1 }]);
 const iteration: ExcelTS.RowIterationOptions = { maxMergedCells: 25 };
 sheet.eachRow(iteration, (r) => void r.cellCount);
 column.eachCell(iteration, (c) => void c.address);

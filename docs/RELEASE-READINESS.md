@@ -25,7 +25,7 @@ The [declared argument checks](API-GAPS.md#declared-argument-lists) found five f
 
 The [rest parameter checks](API-GAPS.md#rest-parameter-calls) cover all three public splice methods. All 18 calls passed, including three spreads of unknown values. The [column splice comparison](../test/compare-splice-arguments.mjs) records a data preservation difference for false, zero, empty strings and new rows.
 
-The [full comparison run](../test/compare-all.sh) for the streaming worksheet lifecycle and hyperlink checkpoint passed all 279 scripts on Node 22.13.0, 24.22.3 and 26.15.0. This includes the configured repetitions in UTC, America/New_York and Asia/Kathmandu, followed by the runtime and workflow inventory checks. Some comparisons assert known differences, including behavior that would lose data if reproduced. Passing this suite does not establish full compatibility.
+The [full comparison run](../test/compare-all.sh) for the column conversion checkpoint passed all 285 scripts on Node 22.13.0, 24.22.3 and 26.15.0. This includes the configured repetitions in UTC, America/New_York and Asia/Kathmandu, followed by the runtime and workflow inventory checks. Some comparisons assert known differences, including behavior that would lose data if reproduced. Passing this suite does not establish full compatibility.
 
 The full run at `de4d17c` for [caller-owned matrix rows](../test/compare-matrix-arrays.mjs) passed all 252 comparison scripts on Node 22, 24 and 26, including the [short table row comparison](../test/compare-short-table-rows.mjs). All ten [dynamic array assignments](API-GAPS.md#dynamic-array-inputs) and 12 [keyed row inputs](API-GAPS.md#keyed-row-inputs) pass. The [worksheet and table comparison](../test/compare-array-inputs.mjs) checks imported values through both libraries. Passing comparison scripts can include documented differences between libraries.
 
@@ -53,7 +53,7 @@ The [six conditional formatting filter checks](API-GAPS.md#conditional-formattin
 
 The [callback probes](API-GAPS.md#explicit-callback-assignments) found four differences in twelve typed calls. ExcelJS declares a numeric index for `Worksheet.eachColumnKey` and a `Cell` for callbacks on `CellMatrix.forEach`, `CellMatrix.map` and `DefinedNames.forEach`. Both runtimes pass string keys and address records. The paired checks now cover key order and changes made during iteration. More callback and overload coverage is still needed.
 
-The 1493-test pilot was rebuilt in an isolated checkout. A fresh copy of the staged sources, built with Node 24.22.3, npm 11.19.1 and TypeScript 7.0.2, produced the same 654-file archive as the packed runtime checks. Reproduce from a clean checkout with `npm ci --offline --ignore-scripts`, `npm run build` and `npm pack --offline --ignore-scripts` using a populated npm cache. Compare the resulting archive with the saved pilot from the same revision and toolchain. The private guard remains in place.
+The 1498-test pilot was rebuilt in an isolated checkout. A fresh copy of the staged sources, built with Node 24.22.3, npm 11.19.1 and TypeScript 7.0.2, produced the same 654-file archive as the packed runtime checks. Reproduce from a clean checkout with `npm ci --offline --ignore-scripts`, `npm run build` and `npm pack --offline --ignore-scripts` using a populated npm cache. Compare the resulting archive with the saved pilot from the same revision and toolchain. The private guard remains in place.
 
 [Standalone string resolution](../test/compare-worksheet-strings.mjs) now returns shared-string indices without an owner cache. Use the same WorkbookReader that read the file when text is required. Out-of-range references in a supplied table fail the read.
 
@@ -63,7 +63,7 @@ The 1493-test pilot was rebuilt in an isolated checkout. A fresh copy of the sta
 
 [Note defaults](../test/compare-note-defaults.mjs) preserve automatic margins with custom inset values. A single plain run can now reload as an object when the saved dimensions differ from the defaults. Narrow `cell.note` before treating it as a string.
 
-The [constructor scan](RUNTIME-GAPS.md#constructor-properties) found six names. The cell value codes, XLSX relationship URLs, anchor conversion and reader options have local evidence. The two column conversion methods are still absent.
+The [constructor scan](RUNTIME-GAPS.md#constructor-properties) found six names. The cell value codes, XLSX relationship URLs, anchor conversion and reader options have local evidence. [Column conversion](../test/compare-column-conversions.mjs) covers both remaining names. ExcelTS sorts a copy of the supplied ranges and rejects overlaps.
 
 [Reader event order](../test/compare-reader-order.mjs) matches ExcelJS when the workbook relationship part follows a worksheet. The comparison covers 28 shared cases. Another 20 run only on ExcelTS due to an upstream temporary file error. XlsxWriter independently supplied the two-sheet input.
 
