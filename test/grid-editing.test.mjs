@@ -476,6 +476,81 @@ test('equal-size changes before a full-height merge remain sparse and keep edge 
   assert.throws(() => sheet.getRow(500000).splice(3, 1, 'bad'), /merge/i);
 });
 
+test('overlapping column replacements retain handles, hidden flags and key bindings', async () => {
+  for (const [remove, insert] of [
+    [1, 1],
+    [2, 2],
+    [1, 2],
+    [2, 1],
+  ]) {
+    const book = new Workbook();
+    const sheet = book.addWorksheet('Report');
+    sheet.columns = ['first', 'code', 'price', 'last'].map((key) => ({
+      key,
+      hidden: key === 'code' || key === 'price',
+      width: 18,
+      header: key,
+      outlineLevel: 2,
+      style: { numFmt: '0.00' },
+    }));
+    const replaced = sheet.columns.slice(1, 1 + Math.min(remove, insert));
+    sheet.setColumnKey('alias', replaced[0]);
+    sheet.spliceColumns(2, remove, ...Array.from({ length: insert }, (_, i) => ['new' + i]));
+    for (const [i, column] of replaced.entries()) {
+      const key = i === 0 ? 'code' : 'price';
+      assert.equal(sheet.getColumn(i + 2), column);
+      assert.equal(sheet.getColumnKey(key), column);
+      assert.equal(column.key, undefined);
+      assert.equal(column.header, undefined);
+      assert.equal(column.hidden, true);
+      assert.equal(column.width, undefined);
+      assert.equal(column.outlineLevel, 0);
+      assert.equal(column.numFmt, undefined);
+      assert.equal(sheet.getCell(1, i + 2).value, 'new' + i);
+    }
+    assert.equal(sheet.getColumnKey('alias'), replaced[0]);
+    assert.equal(sheet.addRow({ code: 7, alias: 8 }).getCell(2).value, 8);
+    if (remove > insert) assert.equal(sheet.getColumnKey('price'), undefined);
+    assert.equal(sheet.getColumnKey('last').number, 4 + insert - remove);
+
+    const clone = new Workbook();
+    clone.model = book.model;
+    const restored = clone.getWorksheet();
+    assert.equal(restored.getColumn('alias'), restored.getColumn('code'));
+    assert.equal(restored.addRow({ code: 9 }).getCell(2).value, 9);
+    const copy = (await new Workbook().xlsx.load(await clone.xlsx.writeBuffer())).getWorksheet();
+    assert.equal(copy.getColumn(2).hidden, true);
+    assert.equal(copy.getCell('B2').value, 8);
+    assert.equal(copy.getCell('B3').value, 9);
+    assert.equal(copy.getColumnKey('code'), undefined);
+  }
+});
+
+test('column replacement respects changed bindings and defers resets until validation succeeds', () => {
+  const sheet = new Workbook().addWorksheet('Keys');
+  sheet.columns = [
+    { key: 'old', header: 'Original', width: 21, hidden: true, style: { numFmt: '0%' } },
+    { key: 'deleted', header: 'Second' },
+    { key: 'target' },
+  ];
+  const [first, second, target] = sheet.columns;
+  sheet.setColumnKey('old', target);
+  sheet.setColumnKey('kept', first);
+  sheet.deleteColumnKey('deleted');
+  assert.throws(() => sheet.spliceColumns(1, 2, ['ok'], ['valid', NaN]), TypeError);
+  assert.equal(sheet.getColumn(1), first);
+  assert.equal(first.key, 'old');
+  assert.equal(first.width, 21);
+  assert.equal(first.numFmt, '0%');
+  assert.equal(sheet.getCell('A1').value, 'Original');
+  assert.equal(second.key, 'deleted');
+  sheet.spliceColumns(1, 2, ['new'], ['second']);
+  assert.equal(sheet.getColumnKey('deleted'), undefined);
+  assert.equal(sheet.getColumnKey('old'), target);
+  assert.equal(sheet.getColumnKey('kept'), first);
+  assert.equal(sheet.addRow({ old: 1, kept: 2 }).getCell(1).value, 2);
+});
+
 test('equal column replacement preserves the later column handles and their keys', () => {
   const sheet = groupedSheet();
   const later = sheet.getColumn(6);

@@ -80,7 +80,7 @@ The [column definition comparison](../test/compare-column-definitions.mjs) check
 
 The [column key comparison](../test/compare-column-keys.mjs) verifies same-key reassignment, definition replacement and direct alias updates. The [regressions](../test/column-operations.test.mjs) include nested iteration, integer ordering, duplicate rejection and model copies.
 
-`spliceColumns` currently drops visibility and worksheet keys from positions where an inserted column replaces a removed one. ExcelJS retains these bindings for subsequent object rows and keeps each replaced column handle alive.
+The [column replacement comparison](../test/compare-splice-replacements.mjs) verifies key lookups, existing handles and visibility where insertions overlap removals. Aliases on displaced columns can still select different positions after shifts.
 
 ## Runtime field coverage
 

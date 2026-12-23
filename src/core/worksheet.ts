@@ -1324,7 +1324,11 @@ export class Worksheet {
     const { mergeEdit, tableEdits } = this.#checkGridEdit('column', start, count, insert.length);
     const delta = insert.length - count;
     const styles = new StyleValidation();
-    const columns = this.#columns.slice(0, start - 1);
+    // The overlap replaces values in existing slots. Preserve their handles
+    // and bindings, and reset their declarations only after staging succeeds.
+    const afterReplacement = start + Math.min(count, insert.length);
+    const columns = this.#columns.slice(0, afterReplacement - 1);
+    const retained = columns.length;
     const ensure = (number: number) => {
       checkColumn(number);
       while (columns.length < number) columns.push(new Column(this, columns.length + 1));
@@ -1344,7 +1348,7 @@ export class Worksheet {
     }
     const keys = new Map<string, number>();
     for (const [key, n] of this.#keys) {
-      if (n < start) keys.set(key, n);
+      if (n < afterReplacement) keys.set(key, n);
       else if (n >= start + count) keys.set(key, n + delta);
     }
     const rows = new Map(this.#rows);
@@ -1376,6 +1380,7 @@ export class Worksheet {
     this.workbook.definedNames.splice(this, 'column', start, count, insert.length);
     if (merges) this.#publishMerges(merges);
     this.#columns = columns;
+    for (let i = start - 1; i < retained; i++) columns[i]!.defn = null;
     this.#keys.clear();
     for (const [key, n] of keys) this.#keys.set(key, n);
     for (const edit of pending.values()) edit.publish();

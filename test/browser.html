@@ -437,6 +437,14 @@
     labelColumn.key = labelColumn.key;
     if (keyedCopy.addRow(alternatives).getCell(2).value !== 'main')
       throw new Error('Column key reassignment');
+    labelColumn.hidden = true;
+    keyedCopy.spliceColumns(2, 1, ['new']);
+    if (
+      keyedCopy.getColumnKey('alternative') !== labelColumn ||
+      !keyedCopy.getColumn(2).hidden ||
+      keyedCopy.addRow({ label: 'kept' }).getCell(2).value !== 'kept'
+    )
+      throw new Error('Column replacement');
     const modelWalk = new ExcelTS.Workbook().addWorksheet('ModelWalk');
     modelWalk.getCell('A1').value = 'first';
     modelWalk.getCell('A3').value = 'last';

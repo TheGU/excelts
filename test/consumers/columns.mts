@@ -87,6 +87,10 @@ priority.setColumnKey('alias', code);
 code.key = code.key;
 code.defn = code.defn;
 priority.addRow({ code: 'original', alias: 'alias' });
+priority.spliceColumns(1, 1, ['new']);
+priority.addRow({ code: 'retained' });
+const retained: Excel.Column | undefined = priority.getColumnKey('alias');
+void retained;
 
 const decimals: Excel.Worksheet = workbook.addWorksheet('Decimals');
 decimals.getColumn(4).key = '3';
