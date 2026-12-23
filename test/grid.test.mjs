@@ -128,6 +128,7 @@ test('invalid coordinate pairs never allocate sparse rows', () => {
   for (const pair of [
     [true, 1],
     [1, ['2']],
+    [2.5, 3],
     ['2.5', 3],
     ['-2', 1],
     [' 2', 1],

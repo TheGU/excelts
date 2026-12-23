@@ -1401,7 +1401,9 @@ export class Worksheet {
   }
 
   getCell(addressOrRow: string, column?: number | string): Cell;
-  getCell(row: number | string, column: number | string): Cell;
+  /** A numeric row without a column always throws before a cell is allocated. */
+  getCell(row: number, column?: undefined): never;
+  getCell(addressOrRow: number | string, column?: number | string): Cell;
   getCell(address: string | number, column?: number | string): Cell {
     const { row, col } = this.#coordinates(address, column);
     return this.getRow(row).getCell(col);

@@ -18,6 +18,8 @@ The goal is behavioral and TypeScript compatibility with the [public README](htt
 
 For each area add reference examples and regression tests first. Record disabled or deliberately stricter behavior as a gap while it differs from upstream. Keep the release guard until the owner authorizes publication.
 
+The [worksheet lookup comparison](../test/compare-cell-forwarding.mjs) covers optional column forwarding, fresh and saved worksheets and invalid numeric calls. The [cells fixture](../test/consumers/cells.mts) compiles both signatures. Fractional rows and column letters in coordinate pairs still differ.
+
 ## ExcelJS model imports
 
 The [loaded table comparison](../test/compare-model-loaded-tables.mjs) verifies direct imports of ExcelJS 4.4.0 models with table ranges, totals, styled columns and expression rules. The [regression tests](../test/conditional-formatting.test.mjs) cover null differential fields and number format records.

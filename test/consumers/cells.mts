@@ -2,7 +2,16 @@ import * as Excel from 'exceljs';
 
 const workbook: Excel.Workbook = new Excel.Workbook();
 const worksheet: Excel.Worksheet = workbook.addWorksheet('Cells');
-const cell: Excel.Cell = worksheet.getCell('C3');
+function lookup(rowOrAddress: number | string, column?: number | string): Excel.Cell {
+  return worksheet.getCell(rowOrAddress, column);
+}
+function lookupAddress(address: number | string): Excel.Cell {
+  return worksheet.getCell(address);
+}
+const cell: Excel.Cell = lookup('C3');
+const sameCell: Excel.Cell = lookup(3, '3');
+const sameAddress: Excel.Cell = lookupAddress('C3');
+void [sameCell, sameAddress];
 const anchor: Excel.Cell = worksheet.getCell('$C$3:A1');
 const existing: Excel.Cell | undefined = worksheet.findCell(3, 3);
 void [anchor, existing];

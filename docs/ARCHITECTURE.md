@@ -44,6 +44,8 @@ Replacing `row.values` validates a detached row first, then swaps its cell map. 
 
 ## Formatting and expressions · 2026-12-14
 
+Keep the optional column on the public `Worksheet.getCell` signature so wrappers can forward the same inputs as ExcelJS. A numeric row with no column always throws. Its narrower overload returns `never` so a caller cannot read a cell property from that result. Keep the check in the worksheet before allocating the row.
+
 Worksheet point lookup validates each local A1 endpoint separately and uses the first one, preserving reversed order. Range geometry would normalize the corners and select a different cell. Keep the shared single-address parser strict for imported links, model coordinates and formula masters.
 
 An individual row, worksheet or workbook model operation owns a map of styles shared by cells, rows and columns. Capture keys come from an assigned style object, a materialized view or an unopened editor. Frozen defaults are independent, even when the same snapshot backs many cells. Copy column headers separately so column metadata stays detached without cloning shared styles a second time. On restore, record the first column or cell for each detached style object. Restore column styles before creating cells so new cells can inherit them. ExcelJS copies a row’s own style on assignment, so decode that style independently. A second reference to that object opens and reuses its editor. A workbook passes the map across worksheets. Standalone assignments and the two phases of worksheet replacement each get a fresh map to keep pending changes isolated.

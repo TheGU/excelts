@@ -107,27 +107,20 @@ Checked 8 additional call signatures by argument count. Found 0 with uncovered c
 
 ## Primitive call probes
 
-The [strict call probes](../test/primitive-calls.mjs) compiled 154 calls against ExcelJS. ExcelTS rejected 6 of those calls. The probes inspect Workbook, Worksheet, Row, Column, Cell, Range, DefinedNames, CellMatrix, Anchor, IAnchor, Table, TableColumn, Xlsx, Csv, the two streaming readers and the streaming workbook writer. ModelContainer has no upstream declaration. They use fixed argument lists of strings, numbers, booleans, optional undefined and unions, including calls that omit optional parameters. They exclude zero-argument, generic and rest signatures and do not check return types.
+The [strict call probes](../test/primitive-calls.mjs) compiled 154 calls against ExcelJS. ExcelTS rejected 0 of those calls. The probes inspect Workbook, Worksheet, Row, Column, Cell, Range, DefinedNames, CellMatrix, Anchor, IAnchor, Table, TableColumn, Xlsx, Csv, the two streaming readers and the streaming workbook writer. ModelContainer has no upstream declaration. They use fixed argument lists of strings, numbers, booleans, optional undefined and unions, including calls that omit optional parameters. They exclude zero-argument, generic and rest signatures and do not check return types.
 
-The [coordinate comparison](../test/compare.mjs) confirms that a numeric row without a column throws in both runtimes. ExcelTS requires a column when the row can be numeric. Narrow the row to a string for a standalone A1 address.
-
-- `Worksheet.getCell(number)`
-- `Worksheet.getCell(number | string)`
-- `Worksheet.getCell(number, undefined)`
-- `Worksheet.getCell(number, number | string | undefined)`
-- `Worksheet.getCell(number | string, undefined)`
-- `Worksheet.getCell(number | string, number | string | undefined)`
+The [forwarding comparison](../test/compare-cell-forwarding.mjs) checks the optional column in document and streaming worksheets. Both runtimes throw for a numeric row without a column. ExcelTS types that specific call as never. A union of an address and a row number can be forwarded with an optional column.
 
 ## Declared argument lists
 
-The [forwarding probes](../test/primitive-calls.mjs) found 191 call signatures declared in the ExcelJS entry on the same 17 owners, including inherited members and individual overloads. They compiled 228 distinct calls against ExcelJS, of which ExcelTS rejected 17. Each call forwards the full declared parameter types and omits optional trailing arguments one at a time. Named library types resolve separately for each library. These calls overlap other probes. They do not check the return type or guarantee that a value built with one library works with the other.
+The [forwarding probes](../test/primitive-calls.mjs) found 191 call signatures declared in the ExcelJS entry on the same 17 owners, including inherited members and individual overloads. They compiled 228 distinct calls against ExcelJS, of which ExcelTS rejected 15. Each call forwards the full declared parameter types and omits optional trailing arguments one at a time. Named library types resolve separately for each library. These calls overlap other probes. They do not check the return type or guarantee that a value built with one library works with the other.
 
 Of these calls, 13 contain an explicit any in the generated arguments. They give limited evidence about the accepted inputs. Each of Range.decode, Worksheet.mergeCells, Worksheet.mergeCellsWithoutStyle and Worksheet.unMergeCells contributes ten overloads and twelve calls. See the [range fixture](../test/consumers/cells.mts) and [runtime comparison](../test/compare-merge-corners.mjs).
 
 | Owner                       | Signatures | Tested | Calls | Rejected |
 | --------------------------- | ---------: | -----: | ----: | -------: |
 | Workbook                    |          8 |      8 |    11 |        0 |
-| Worksheet                   |         66 |     64 |    76 |        3 |
+| Worksheet                   |         66 |     64 |    76 |        1 |
 | Row                         |          9 |      8 |    10 |        0 |
 | Column                      |          4 |      4 |     4 |        0 |
 | Cell                        |         12 |     12 |    13 |        0 |
@@ -143,7 +136,7 @@ Of these calls, 13 contain an explicit any in the generated arguments. They give
 | stream.xlsx.WorkbookReader  |         10 |     10 |    13 |        0 |
 | stream.xlsx.WorkbookWriter  |         18 |     18 |    21 |        0 |
 | stream.xlsx.WorksheetReader |          5 |      5 |     5 |        2 |
-| Total                       |        191 |    187 |   228 |       17 |
+| Total                       |        191 |    187 |   228 |       15 |
 
 Generic and rest signatures are excluded from this count of tested signatures. Separate probes cover the rest parameters and a callback for CellMatrix.map.
 
@@ -155,8 +148,6 @@ Generic and rest signatures are excluded from this count of tested signatures. S
 The following calls failed against ExcelTS. The Node stream parameter in the declaration is printed as the module import by TypeScript.
 
 - `Worksheet.eachColumnKey((col: API.Column, index: number) => void)` (TS2345)
-- `Worksheet.getCell(string | number)` (TS2345)
-- `Worksheet.getCell(string | number, string | number | undefined)` (TS2769)
 - `CellMatrix.addCellEx(string | API.Location)` (TS2345)
 - `CellMatrix.getCellEx(string | API.Location)` (TS2345)
 - `CellMatrix.findCellEx(string | API.Location, boolean)` (TS2345)
@@ -205,7 +196,7 @@ See the paired [background tests](COMPATIBILITY.md#images) and [reader getter no
 
 ## Additional return assignments
 
-Compiled 108 additional return assignments on the same 17 owners with zero arguments, sampled primitive arguments or a sheet-qualified location for DefinedNames.addEx. 6 calls fail before the result is assigned, all listed under [primitive calls](#primitive-call-probes). Of the 102 accepted calls, 13 fail when assigned to the destination type shown below. API names resolve against each package separately.
+Compiled 108 additional return assignments on the same 17 owners with zero arguments, sampled primitive arguments or a sheet-qualified location for DefinedNames.addEx. Of the 108 calls accepted by ExcelTS, 13 fail when assigned to the destination type shown below. API names resolve against each package separately.
 
 The following counts describe exclusions within the sampled calls. Calls requiring other arguments remain untested. Overloads are included only when all their signatures share a return type.
 

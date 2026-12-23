@@ -22,10 +22,20 @@ sheet.getCell('B4').numFmt = 'hh:mm:ss';
 const output: Promise<Uint8Array> = book.xlsx.writeBuffer();
 void output;
 
-// @ts-expect-error A numeric row requires a column.
-sheet.getCell(1);
-// @ts-expect-error Explicit undefined still leaves a numeric row without a column.
-sheet.getCell(1, undefined);
+// A numeric row alone always throws, even through an optional parameter.
+const omittedColumn = (r: number): never => sheet.getCell(r);
+const undefinedColumn = (r: number): never => sheet.getCell(r, undefined);
+const forwardCell = (r: number | string, c?: number | string): ExcelTS.Cell => sheet.getCell(r, c);
+const forwardNumeric = (r: number, c?: number | string): ExcelTS.Cell => sheet.getCell(r, c);
+void [omittedColumn, undefinedColumn, forwardCell, forwardNumeric];
+// @ts-expect-error A numeric row alone never returns a cell.
+sheet.getCell(1).value = 'invalid';
+// @ts-expect-error A row or address is required.
+sheet.getCell();
+// @ts-expect-error Invalid coordinate type.
+sheet.getCell(false, 1);
+// @ts-expect-error The optional column must be a string or a number.
+sheet.getCell(1, null);
 sheet.getCell('B1').value = { formula: 'SUM(A1:A3)', result: 10 };
 sheet.getCell('B2').value = { text: 'Help', hyperlink: 'https://example.org/' };
 sheet.getCell('A1').value = { formula: '1+1' };
