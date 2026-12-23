@@ -818,6 +818,11 @@ with TemporaryDirectory() as directory:
             shiftedKeys.addRow(['old',1]);
             shiftedKeys.spliceColumns(2,0,['new']);
             shiftedKeys.addRow({item:'a',price:7,cost:9});
+            const spareHandles = modelBook.addWorksheet('Spare handles');
+            spareHandles.columns = [{width:12},{width:13},{width:14}];
+            spareHandles.addRow(['A','B','C']);
+            spareHandles.spliceColumns(2,0,['new']);
+            if (spareHandles.columns.length !== 5) throw Error('Spare handles');
             const sameStyle = modelBook.addWorksheet('Equivalent styles');
             sameStyle.getColumn(1).font = { bold:true, italic:true };
             sameStyle.getColumn(2).font = { italic:true, bold:true };
@@ -1739,6 +1744,10 @@ with TemporaryDirectory() as directory:
     replaced_keys = model_book["Replacement keys"]
     assert list(replaced_keys.values) == [("Item", "Changed"), ("a", 7), ("b", 9)]
     assert replaced_keys.column_dimensions["B"].hidden
+    spare_handles = model_book["Spare handles"]
+    assert list(spare_handles.values) == [("A", "new", "B", "C")]
+    assert spare_handles.max_column == 4 and "E" not in spare_handles.column_dimensions
+    assert spare_handles.column_dimensions["D"].width == 14
     equivalent = model_book["Equivalent styles"]
     assert list(equivalent.values) == [(1, 2)]
     assert all(cell.font.bold and cell.font.italic for cell in equivalent[1])

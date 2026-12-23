@@ -1328,6 +1328,7 @@ export class Worksheet {
     const layout = prepareColumnSplice(
       this,
       this.#columns,
+      this.#rows.values(),
       this.#keys,
       start,
       count,

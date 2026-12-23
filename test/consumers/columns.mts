@@ -98,6 +98,11 @@ priority.getColumn(1).key = 'moved';
 priority.spliceColumns(1, 0, ['new']);
 priority.addRow({ moved: 1, alias: 2 });
 
+const handles: number = priority.columns.length;
+const occupied: number = priority.actualColumnCount;
+const lastDataColumn: Excel.Column | undefined = priority.lastColumn;
+void [handles, occupied, lastDataColumn];
+
 const decimals: Excel.Worksheet = workbook.addWorksheet('Decimals');
 decimals.getColumn(4).key = '3';
 decimals.addRow({ 3: 'keyed' });

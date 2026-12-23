@@ -476,6 +476,95 @@ test('equal-size changes before a full-height merge remain sparse and keep edge 
   assert.throws(() => sheet.getRow(500000).splice(3, 1, 'bad'), /merge/i);
 });
 
+test('column splices expose spare handles independently of data and lastColumn', () => {
+  for (const [row, start, remove, insert, widths, dataWidth, occupied] of [
+    [['a', 'b', 'c'], 2, 0, [['n']], [12, undefined, 13, 14, 9], 4, 4],
+    [['a', 'b', 'c'], 2, 1, [], [12, 14, 9, undefined], 3, 2],
+    [['a'], 2, 0, [['n']], [12, undefined, 13, 14], 2, 2],
+    [['a'], 5, 0, [['n']], [12, 13, 14, undefined, undefined, 9], 5, 2],
+    [undefined, 2, 0, [[]], [12, undefined, 13, 14], 0, 0],
+    [undefined, 2, 3, [], [12, 9, 9, undefined, undefined, undefined], 0, 0],
+    [undefined, 5, 1, [], [12, 13, 14], 0, 0],
+  ]) {
+    const sheet = new Workbook().addWorksheet();
+    sheet.columns = [12, 13, 14].map((width) => ({ width }));
+    if (row) sheet.addRow(row);
+    const before = sheet.columns;
+    sheet.spliceColumns(start, remove, ...insert);
+    assert.deepEqual(
+      sheet.columns.map((column) => column.width),
+      widths,
+    );
+    before.forEach((column, index) => assert.equal(column, sheet.columns[index]));
+    assert.equal(sheet.columnCount, dataWidth);
+    assert.equal(sheet.actualColumnCount, occupied);
+    assert.equal(sheet.lastColumn?.number, dataWidth || undefined);
+    assert.equal(sheet.columns.length, widths.length);
+  }
+});
+
+test('column handles created by a sparse splice survive model edits without extra cell values', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Spare');
+  sheet.getCell('E1').value = 'last';
+  sheet.spliceColumns(2, 0, ['new']);
+  assert.deepEqual(
+    sheet.columns.map((column) => column.width),
+    [undefined, undefined, 9, 9, 9, 9, 9],
+  );
+  assert.deepEqual(
+    sheet
+      .getRow(1)
+      .allocatedCells()
+      .map((cell) => cell.col),
+    [2, 6],
+  );
+  assert.equal(sheet.lastColumn.number, 6);
+  const copy = new Workbook();
+  copy.model = book.model;
+  const spare = copy.getWorksheet().columns[6];
+  assert.equal(spare.number, 7);
+  assert.equal(spare.width, 9);
+  spare.key = 'extra';
+  copy.getWorksheet().addRow({ extra: 'written' });
+  const reopened = (await new Workbook().xlsx.load(await copy.xlsx.writeBuffer())).getWorksheet();
+  assert.equal(reopened.getCell('G2').value, 'written');
+  assert.equal(reopened.findCell('G1'), undefined);
+  assert.equal(reopened.getCell('F1').value, 'last');
+});
+
+test('spare blank columns stop at XFD and allow the reverse edit', () => {
+  const sheet = new Workbook().addWorksheet();
+  const original = sheet.getColumn(16383);
+  original.key = 'edge';
+  original.width = 24;
+  sheet.getCell('XFC1').value = 'end';
+  sheet.spliceColumns(16383, 0, ['before']);
+  assert.equal(sheet.columns.length, 16384);
+  const last = sheet.getColumn('edge');
+  assert.equal(last.number, 16384);
+  assert.equal(last.width, 24);
+  assert.equal(sheet.getCell('XFD1').value, 'end');
+  sheet.spliceColumns(16383, 1);
+  assert.equal(sheet.columns.length, 16384);
+  assert.equal(sheet.getColumn('edge'), original);
+  sheet.spliceColumns(16383, 0, ['again']);
+  assert.equal(sheet.columns.length, 16384);
+  assert.equal(sheet.getColumn('edge'), last);
+  assert.equal(sheet.getCell('XFD1').value, 'end');
+  assert.equal(sheet.getCell('XFC1').value, 'again');
+});
+
+test('a width overriding the sheet default at XFD cannot be dropped as a spare handle', () => {
+  const sheet = new Workbook().addWorksheet('Custom', { properties: { defaultColWidth: 14 } });
+  const edge = sheet.getColumn(16384);
+  edge.width = 9;
+  assert.throws(() => sheet.spliceColumns(16384, 0, ['outside']), RangeError);
+  assert.equal(sheet.getColumn(16384), edge);
+  assert.equal(edge.width, 9);
+  assert.equal(sheet.rowCount, 0);
+});
+
 test('column shifts check the final coordinate before editing handles or active aliases', () => {
   const sheet = new Workbook().addWorksheet();
   const edge = sheet.getColumn(16384);

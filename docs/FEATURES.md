@@ -80,7 +80,7 @@ The [column definition comparison](../test/compare-column-definitions.mjs) check
 
 The [column key comparison](../test/compare-column-keys.mjs) verifies same-key reassignment, definition replacement and direct alias updates. The [regressions](../test/column-operations.test.mjs) include nested iteration, integer ordering, duplicate rejection and model copies.
 
-The [column replacement comparison](../test/compare-splice-replacements.mjs) verifies key lookups, existing handles and visibility where insertions overlap removals. The [shift comparison](../test/compare-column-shifts.mjs) covers declared keys, alias collisions and positional handles. Extra blank handles beyond the edited grid can still differ.
+The [column replacement comparison](../test/compare-splice-replacements.mjs) verifies key lookups, existing handles and visibility where insertions overlap removals. The [shift comparison](../test/compare-column-shifts.mjs) covers declared keys, alias collisions and positional handles. The [extent comparison](../test/compare-column-extents.mjs) covers spare handles and occupied column counts across 300 layouts. ExcelTS bounds spare handles at XFD. Direct sparse cell access can still leave fewer column handles before a splice.
 
 The [column comparison](../test/compare-column-equivalence.mjs) checks `equivalentTo` with reordered style fields, explicit clears, live changes, gradient order and loaded styles. It also checks `toString` on unset and empty headers.
 

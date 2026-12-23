@@ -454,6 +454,15 @@
       shiftedRow.getCell(3).value !== 'C'
     )
       throw new Error('Shifted column alias');
+    const extents = new ExcelTS.Workbook().addWorksheet('Extents');
+    extents.columns = [{ width: 12 }, { width: 13 }, { width: 14 }];
+    extents.addRow(['first', 'second', 'third']);
+    extents.spliceColumns(2, 0, ['new']);
+    if (extents.columns.length !== 5 || extents.lastColumn.number !== 4)
+      throw new Error('Spare column handles');
+    extents.spliceColumns(2, 1);
+    if (extents.columns.length !== 6 || extents.actualColumnCount !== 3)
+      throw new Error('Column counts after deletion');
     const compareSheet = new ExcelTS.Workbook().addWorksheet('Compare');
     const firstStyle = compareSheet.getColumn(1);
     const secondStyle = compareSheet.getColumn(2);
