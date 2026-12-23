@@ -171,6 +171,8 @@ During iteration, `reader.stream` identifies the input and `reader.workbookRels`
 
 For uncompressed worksheet XML, construct `new stream.xlsx.WorksheetReader({ workbook, id: 1, entry: source, options: { worksheets: 'emit' } })`. Use an async stream of text, UTF-8 bytes or both, or a legacy readable Node stream. The runtime alias `iterator` also works in place of `entry`. The reader exposes the original source as `sheet.iterator`. ExcelJS 4.4.0 declares this constructor but omits it from its root export.
 
+Streaming sheets may arrive out of workbook order. A sheet encountered before workbook relationships or cached shared strings is deferred. Use the sheet name or ID to select it. See [reader behavior](docs/STREAMING.md#reader).
+
 With `hyperlinks: 'emit'`, a workbook emits a [relationship reader](docs/STREAMING.md#reader) for each worksheet relationship part. Call its `read()` to emit link targets or consume its `iterator` to inspect the original XML. They share one pass. ExcelTS also supports `count` and `each()` after consumption.
 
 Set `worksheets: 'emit'` explicitly for rows. Direct readers using `iterator` skip rows when the option is omitted. The `entry` alias and WorkbookReader default to emitting them. On a direct reader, use `{ worksheets: 'ignore', hyperlinks: 'cache' }` to collect links by address without constructing rows. Read `sheet.hyperlinks?.A1` after parsing. The cache is absent in other modes. Use `hyperlinks: 'emit'` to receive events instead.

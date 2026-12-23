@@ -53,7 +53,7 @@ The [six conditional formatting filter checks](API-GAPS.md#conditional-formattin
 
 The [callback probes](API-GAPS.md#explicit-callback-assignments) found four differences in twelve typed calls. ExcelJS declares a numeric index for `Worksheet.eachColumnKey` and a `Cell` for callbacks on `CellMatrix.forEach`, `CellMatrix.map` and `DefinedNames.forEach`. Both runtimes pass string keys and address records. The paired checks now cover key order and changes made during iteration. More callback and overload coverage is still needed.
 
-The 1484-test pilot was rebuilt in an isolated checkout. A fresh copy of the staged sources, built with Node 24.22.3, npm 11.19.1 and TypeScript 7.0.2, produced the same 654-file archive as the packed runtime checks. Reproduce from a clean checkout with `npm ci --offline --ignore-scripts`, `npm run build` and `npm pack --offline --ignore-scripts` using a populated npm cache. Compare the resulting archive with the saved pilot from the same revision and toolchain. The private guard remains in place.
+The 1489-test pilot was rebuilt in an isolated checkout. A fresh copy of the staged sources, built with Node 24.22.3, npm 11.19.1 and TypeScript 7.0.2, produced the same 654-file archive as the packed runtime checks. Reproduce from a clean checkout with `npm ci --offline --ignore-scripts`, `npm run build` and `npm pack --offline --ignore-scripts` using a populated npm cache. Compare the resulting archive with the saved pilot from the same revision and toolchain. The private guard remains in place.
 
 [Standalone string resolution](../test/compare-worksheet-strings.mjs) now returns shared-string indices without an owner cache. Use the same WorkbookReader that read the file when text is required. Out-of-range references in a supplied table fail the read.
 
@@ -62,6 +62,8 @@ The 1484-test pilot was rebuilt in an isolated checkout. A fresh copy of the sta
 [Streaming sheet destruction](../test/compare-stream-sheet-destroy.mjs) now throws for both streaming classes. Replace any reliance on the former silent removal with explicit `writer.removeWorksheet(sheet.id)`. Streaming hyperlink consumers should handle a [rectangular reference](../test/compare-worksheet-link-ranges.mjs) in a single record.
 
 [Note defaults](../test/compare-note-defaults.mjs) preserve automatic margins with custom inset values. A single plain run can now reload as an object when the saved dimensions differ from the defaults. Narrow `cell.note` before treating it as a string.
+
+[Reader event order](../test/compare-reader-order.mjs) matches ExcelJS when the workbook relationship part follows a worksheet. The comparison covers 28 shared cases. Another 20 run only on ExcelTS due to an upstream temporary file error. XlsxWriter independently supplied the two-sheet input.
 
 [Hyperlink relationship readers](../test/compare-hyperlink-reader.mjs) now expose their owner, options and one-use XML iterator. Openpyxl supplied an independent relationship part for byte comparison. ExcelTS keeps saved handles readable after archive cleanup and exposes validated targets through `each()`.
 

@@ -87,16 +87,20 @@ type Parsed =
 const modes = {
   worksheets: ['emit', 'ignore'],
   sharedStrings: ['cache', 'emit', 'ignore'],
-  hyperlinks: ['ignore', 'cache', 'emit'],
-  styles: ['ignore', 'cache'],
-  entries: ['ignore', 'emit'],
+  hyperlinks: ['cache', 'emit', 'ignore'],
+  styles: ['cache', 'ignore'],
+  entries: ['emit', 'ignore'],
 } as const;
+// These public choices also drive validation.
+for (const values of Object.values(modes)) Object.freeze(values);
+Object.freeze(modes);
+
 function settings(options: WorkbookStreamReaderOptions) {
   const result = {
     worksheets: 'emit',
     sharedStrings: 'cache',
-    styles: 'ignore',
     hyperlinks: 'ignore',
+    styles: 'ignore',
     entries: 'ignore',
     ...options,
   } satisfies WorkbookStreamReaderOptions;
@@ -157,7 +161,6 @@ export class WorkbookReader extends Workbook {
         try {
           const model = await readPackage(archive, budget, config.styles === 'cache');
           this.properties.date1904 = model.date1904;
-          this.#workbookRels = model.workbookRels;
           this.#styles = model.styleView ?? this.#emptyStyles;
           const entry = (info: Entry) => {
             if (config.entries === 'emit') this.emit('entry', info);
@@ -189,7 +192,10 @@ export class WorkbookReader extends Workbook {
             budget.checkpoint();
             const tab = model.tabs.get(path),
               links = model.relationships.get(path);
-            if (path === model.workbook) entry({ type: 'workbook' });
+            // Preflight validates the catalog before any callbacks, but the public
+            // relationship list becomes visible in ZIP order.
+            if (path === model.workbookRelsPath) this.#workbookRels = model.workbookRels;
+            else if (path === model.workbook) entry({ type: 'workbook' });
             else if (path === model.stylesPath) entry({ type: 'styles' });
             else if (path === model.stringsPath) {
               entry({ type: 'shared-strings' });
@@ -208,7 +214,7 @@ export class WorkbookReader extends Workbook {
                   value: new HyperlinkReader(this, links.number, config, part),
                 };
             } else if (tab) {
-              if (this.sharedStrings) yield* worksheet(tab);
+              if (this.sharedStrings && this.#workbookRels) yield* worksheet(tab);
               else deferred.push(tab);
             }
           }

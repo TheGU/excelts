@@ -54,6 +54,8 @@ const filters=unzipSync(await filtered.xlsx.writeBuffer());
 const choicesPath='xl/worksheets/sheet1.xml';
 filters[choicesPath]=strToU8(strFromU8(filters[choicesPath]).replace('sqref="J1"','sqref="J1:J3 L2:M4 O1"'));
 writeFileSync('filters.xlsx',zipSync(filters));
+const lateParts=['xl/workbook.xml','xl/sharedStrings.xml',choicesPath,'xl/styles.xml','xl/_rels/workbook.xml.rels','xl/worksheets/sheet2.xml'];
+writeFileSync('late.xlsx',zipSync({...Object.fromEntries(lateParts.map(key=>[key,filters[key]])),...filters}));
 writeFileSync('phonetic.xlsx',await phoneticBytes(true));
 writeFileSync('locale.xlsx',await localeBytes(ExcelTS));
 writeFileSync('accounting.xlsx',await accountingBytes(ExcelTS));
@@ -1874,6 +1876,18 @@ const styledValues=[];
 styledDirect.on('row',row=>styledValues.push([row.getCell(1).value,row.getCell(1).fill]));
 await styledDirect.read();
 assert.deepEqual(styledValues,[[42,pathFill]]);
+const lateReader=new ExcelTS.stream.xlsx.WorkbookReader('late.xlsx',{entries:'emit'});
+const lateNames=[];
+lateReader.on('entry',({type})=>{
+  if(type==='styles')assert.equal(lateReader.workbookRels,undefined);
+});
+for await(const sheet of lateReader){
+  assert.ok(lateReader.workbookRels.length);
+  lateNames.push(sheet.name);
+  await sheet.read();
+}
+assert.deepEqual(lateNames,['Report','Choices']);
+assert.deepEqual(ExcelTS.stream.xlsx.WorkbookReader.Options.entries,['emit','ignore']);
 const relSource=new Workbook();
 relSource.addWorksheet('Links').getCell('A1').value={text:'Report',hyperlink:'https://example.org/report'};
 const relOwner=new ExcelTS.stream.xlsx.WorkbookReader((async function*(){yield await relSource.xlsx.writeBuffer();})(),{hyperlinks:'emit'});

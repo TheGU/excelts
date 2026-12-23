@@ -31,7 +31,8 @@ export async function readPackage({ entries }: Archive, budget: Budget, cacheSty
   const root = pkg.relationships('', ['officeDocument', 'core-properties', 'extended-properties']);
   const workbook = single(root, 'officeDocument') ?? invalid('PACKAGE');
   await load(workbook);
-  await load(relsPath(workbook));
+  const workbookRelsPath = relsPath(workbook);
+  await load(workbookRelsPath);
   const book = pkg.read(workbook, 'workbook');
   const date1904 = uses1904(book);
   const records: Readonly<Relationship>[] = [];
@@ -84,6 +85,7 @@ export async function readPackage({ entries }: Archive, budget: Budget, cacheSty
   }
   return {
     workbook,
+    workbookRelsPath,
     workbookRels: Object.freeze(records),
     stylesPath,
     stringsPath,

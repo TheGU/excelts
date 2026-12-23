@@ -21,6 +21,15 @@ with TemporaryDirectory() as directory:
     with ZipFile(path) as archive:
         Path(str(path) + ".xml").write_bytes(archive.read("xl/worksheets/sheet1.xml"))
 
+        # Preserve the XlsxWriter payloads, changing only ZIP member order.
+        prefix = [
+            "xl/workbook.xml", "xl/sharedStrings.xml", "xl/worksheets/sheet1.xml",
+            "xl/styles.xml", "xl/_rels/workbook.xml.rels", "xl/worksheets/sheet2.xml",
+        ]
+        with ZipFile(str(path) + ".late.xlsx", "w") as late:
+            for name in dict.fromkeys(prefix + archive.namelist()):
+                late.writestr(name, archive.read(name))
+
     styled = Path(directory, "styled.xlsx")
     with xlsxwriter.Workbook(styled, {"date_1904": True}) as book:
         sheet = book.add_worksheet("Styles")
@@ -34,6 +43,17 @@ with TemporaryDirectory() as directory:
         import { createReadStream } from 'node:fs';
         import { stream } from 'excelts';
         const file = process.argv[1];
+        const late = new stream.xlsx.WorkbookReader(file+'.late.xlsx', {entries:'emit'});
+        const timeline = [];
+        late.on('entry', ({type,id}) => timeline.push([type,id,!!late.workbookRels]));
+        const lateRows=[];
+        for await(const sheet of late)
+          for await(const row of sheet)lateRows.push([sheet.name,row.getCell(1).value]);
+        assert.deepEqual(timeline,[
+          ['workbook',undefined,false],['shared-strings',undefined,false],['styles',undefined,false],
+          ['worksheet','2',true],['hyperlinks','1',true],['worksheet','1',true]
+        ]);
+        assert.deepEqual(lateRows,[['Other','Repeated 李'],['Rows','Repeated 李'],['Rows','Visit']]);
         const options = { sharedStrings: 'emit', hyperlinks: 'emit', worksheets: 'emit' };
         const rows = [], refs = [], callbacks = [], order = [];
         const reader = new stream.xlsx.WorkbookReader(file, options);

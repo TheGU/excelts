@@ -1303,6 +1303,14 @@ void streamWriter.commit();
 // @ts-expect-error Streaming compression level must be numeric.
 new stream.xlsx.WorkbookWriter({ zip: { zlib: { level: 'fast' } } });
 
+const readerModes: {
+  readonly worksheets: readonly ['emit', 'ignore'];
+  readonly sharedStrings: readonly ['cache', 'emit', 'ignore'];
+  readonly hyperlinks: readonly ['cache', 'emit', 'ignore'];
+  readonly styles: readonly ['cache', 'ignore'];
+  readonly entries: readonly ['emit', 'ignore'];
+} = ExcelTS.stream.xlsx.WorkbookReader.Options;
+void readerModes;
 const streamReadOptions: stream.xlsx.WorkbookStreamReaderOptions = {
   styles: 'cache',
   entries: 'emit',
