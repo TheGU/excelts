@@ -51,7 +51,13 @@ import {
 } from './cell-model.js';
 import type { DataValidation } from './validation.js';
 import { barColorKeys } from './visual-rules.js';
-import type { Color } from './style.js';
+import { styleKeys, type Color } from './style.js';
+import {
+  defaultTableCellLimit,
+  tableBounds,
+  tableFromGrid,
+  type GridTable,
+} from './table-import.js';
 import type { EditableStyle } from './field-editor.js';
 import { conditionalGroup } from './conditional-formatting.js';
 import { protectionSettings, type SheetProtection } from './protection.js';
@@ -86,6 +92,10 @@ export interface WorksheetModel extends DefinedNameValues {
   conditionalFormattings: Worksheet['conditionalFormattings'];
   sheetProtection: SheetProtection | null;
 }
+
+export type WorksheetModelInput = Omit<WorksheetModel, 'tables'> & {
+  tables: (TableProperties | GridTable)[];
+};
 
 // A column's declared key and the worksheet's active bindings can differ.
 // Keep ordinary models editable through cols alone. An explicit empty list
@@ -125,7 +135,7 @@ type RuleLinks = {
 
 // Select the supported print fields once per object. Different page setups
 // can share just their margins, including when passed as creation options.
-function sheetSettings(sheets: readonly (Worksheet | WorksheetModel)[]) {
+function sheetSettings(sheets: readonly (Worksheet | WorksheetModelInput)[]) {
   const margins = new WeakMap<Margins, Margins>();
   const setup = mapOnce<Partial<PageSetup>>((value) => pageSetupModel(value, margins));
   const header = mapOnce<HeaderFooter>(captureHeaderFooter);
@@ -228,24 +238,59 @@ export function captureSheetSettings(sheets: readonly Worksheet[], context: Capt
   }));
 }
 
-export function restoreSheetSettings(sheets: readonly WorksheetModel[], context: RestoreContext) {
+// ExcelJS-loaded differential styles use null for omitted fields and an
+// {id, formatCode} record for number formats. Leave native style objects
+// intact so their links to other style owners survive the transfer.
+function differentialStyle(input: ModelStyle): ModelStyle {
+  const format: unknown = input.numFmt;
+  if (typeof format !== 'object' && !styleKeys.some((key) => input[key] === null)) return input;
+  const style = { ...input };
+  for (const key of styleKeys) if (style[key] === null) delete style[key];
+  if (format !== null && typeof format === 'object') {
+    if (!('formatCode' in format) || typeof format.formatCode !== 'string')
+      throw new TypeError('Invalid differential number format');
+    style.numFmt = format.formatCode;
+  }
+  return style;
+}
+
+export function restoreSheetSettings(
+  sheets: readonly WorksheetModelInput[],
+  context: RestoreContext,
+) {
+  const differential = mapOnce(differentialStyle);
   const rules = conditionalModels(
     sheets.map((sheet) => sheet.conditionalFormattings ?? []),
     context,
-    restoreLinkedStyle,
+    (style, owner) => restoreLinkedStyle(differential(style), owner),
   );
   // Stage table styles before cells. The input clone already detached
   // appearance records and preserved links across the workbook.
-  const columnStyle = mapOnce((style: ModelStyle) => restoreTableStyle(style, context));
+  const columnStyle = mapOnce((style: ModelStyle) =>
+    restoreTableStyle(differential(style), context),
+  );
+  function tableColumns(table: TableProperties | GridTable) {
+    return table.columns.map((column) =>
+      column.style ? { ...column, style: columnStyle(column.style) } : column,
+    );
+  }
+  // Charge each missing grid before walking any rows, including across sheets.
+  let remaining = defaultTableCellLimit;
+  function stageTable(table: TableProperties | GridTable) {
+    if (table.ref !== undefined || table.rows !== undefined) {
+      parseAddress(table.ref);
+      if (!Array.isArray(table.rows)) throw new TypeError('Expected table rows');
+      return { draft: { ...table, columns: tableColumns(table) } };
+    }
+    const range = tableBounds(table);
+    remaining -= range.count;
+    if (remaining < 0) throw new RangeError('Model table cell limit exceeded');
+    return { grid: { ...table, columns: tableColumns(table) }, range };
+  }
   const properties = propertyModels(context);
   return sheetSettings(sheets).map((settings, i) => ({
     ...settings,
-    tables: (sheets[i]!.tables ?? []).map((table) => ({
-      ...table,
-      columns: table.columns.map((column) =>
-        column.style ? { ...column, style: columnStyle(column.style) } : column,
-      ),
-    })),
+    tables: (sheets[i]!.tables ?? []).map(stageTable),
     properties: properties(sheets[i]!.properties),
     conditionalFormattings: rules[i]!,
   }));
@@ -321,7 +366,7 @@ function checkedProtection(value: SheetProtection): SheetProtection {
   return Object.freeze({ ...value, ...settings });
 }
 
-function restoreRows(sheet: Worksheet, model: WorksheetModel, context: RestoreContext) {
+function restoreRows(sheet: Worksheet, model: WorksheetModelInput, context: RestoreContext) {
   const seen = new Set<number>();
   const followers = new Map<string, string>();
   const direct: { address: string; master: string; independent: boolean }[] = [];
@@ -363,7 +408,7 @@ function restoreRows(sheet: Worksheet, model: WorksheetModel, context: RestoreCo
 
 export function applyWorksheetModel(
   sheet: Worksheet,
-  model: WorksheetModel,
+  model: WorksheetModelInput,
   checkImage: (id: number) => void,
   targets: ReadonlyMap<number, Worksheet>,
   context: RestoreContext = new ModelContext(),
@@ -402,10 +447,8 @@ export function applyWorksheetModel(
   for (const [ref, rule] of Object.entries(model.dataValidations ?? {}))
     sheet.dataValidations.importRange(ref, rule, context.validations);
   sheet.conditionalFormattings = settings.conditionalFormattings;
-  for (const table of settings.tables) {
-    parseAddress(table.ref);
-    sheet.importTable(table);
-  }
+  for (const table of settings.tables)
+    sheet.importTable(table.draft ?? tableFromGrid(sheet, table.grid, table.range));
   const images = [];
   for (const item of model.media ?? []) {
     checkImage(item.imageId);

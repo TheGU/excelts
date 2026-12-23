@@ -724,6 +724,25 @@ row.model = { height: 18, hidden: false };
 row.getCell(1).model = { ...cellState, address: 1 };
 const workbookSnapshot: import('excelts').WorkbookModel = book.model;
 const worksheetSnapshot: import('excelts').WorksheetModel = sheet.model;
+const loadedSheet = {
+  ...worksheetSnapshot,
+  tables: [
+    {
+      name: 'Orders',
+      tableRef: 'A1:B3',
+      headerRow: true,
+      totalsRow: false,
+      columns: [{ name: 'Item' }, { name: 'Qty' }],
+    },
+  ],
+};
+sheet.model = loadedSheet;
+book.model = { ...workbookSnapshot, worksheets: [loadedSheet], sheets: [loadedSheet] };
+const restoredTableRows: readonly (readonly import('excelts').CellValue[])[] =
+  sheet.model.tables[0]!.rows;
+void restoredTableRows;
+// @ts-expect-error A draft with an explicit top-left ref must supply its rows.
+sheet.model = { ...loadedSheet, tables: [{ ...loadedSheet.tables[0]!, ref: 'A1' }] };
 const namedAmount: import('excelts').DefinedNameConstant = {
   name: 'Amount',
   value: -125,

@@ -142,6 +142,31 @@ if (!copiedItems) throw new Error('Missing copied table');
 const copiedQuantity: EditableColumn = copiedItems.getColumn(0);
 if (copiedQuantity.style?.font) copiedQuantity.style.font.bold = false;
 
+const modelSource = workbook.addWorksheet('Loaded table');
+modelSource.addRows([
+  ['Item', 'Qty'],
+  ['Pen', 5],
+  ['Box', 3],
+]);
+const loadedSheet = {
+  ...modelSource.model,
+  tables: [
+    {
+      name: 'LoadedOrders',
+      tableRef: 'A1:B3',
+      headerRow: true,
+      totalsRow: false,
+      columns: [{ name: 'Item' }, { name: 'Qty' }],
+    },
+  ],
+};
+modelSource.model = loadedSheet;
+const recovered = modelSource.getTable('LoadedOrders');
+if (recovered) {
+  recovered.addRow(['Cup', 7]);
+  recovered.commit();
+}
+
 const labelTable = workbook.addWorksheet('Leading column').addTable({
   name: 'Labels',
   ref: 'A1',

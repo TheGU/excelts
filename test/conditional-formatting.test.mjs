@@ -9,6 +9,41 @@ const style = {
   border: { top: { style: 'thin' } },
   numFmt: '0.00%',
 };
+test('ExcelJS model differential styles omit null fields and decode number format records', async () => {
+  const book = new Workbook(),
+    sheet = book.addWorksheet();
+  const model = sheet.model;
+  const style = {
+    alignment: null,
+    fill: null,
+    border: null,
+    font: { bold: true },
+    numFmt: null,
+    protection: null,
+  };
+  const rule = { type: 'expression', formulae: ['A1>0'], style, priority: 1 };
+  model.conditionalFormattings = [
+    {
+      ref: 'A1',
+      rules: [
+        rule,
+        { ...rule, priority: 2, style: { ...style, numFmt: { id: 2, formatCode: '0.00' } } },
+      ],
+    },
+  ];
+  sheet.model = model;
+  const rules = sheet.conditionalFormattings[0].rules;
+  assert.deepEqual(rules[0].style, { font: { bold: true } });
+  assert.equal(rules[1].style.numFmt, '0.00');
+  const saved = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.equal(saved.getWorksheet().conditionalFormattings[0].rules[1].style.numFmt, '0.00');
+  rule.style.numFmt = { id: 2, formatCode: 17 };
+  assert.throws(() => {
+    sheet.model = model;
+  });
+  assert.equal(sheet.conditionalFormattings[0].rules, rules);
+});
+
 test('rules retain range lists, explicit priorities, formula text and differential styles', async () => {
   const book = new Workbook(),
     sheet = book.addWorksheet();

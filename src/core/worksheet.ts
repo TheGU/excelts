@@ -7,6 +7,7 @@ import {
   applyWorksheetModel,
   checkTableNames,
   type WorksheetModel,
+  type WorksheetModelInput,
 } from './worksheet-model.js';
 import { Range as Dimensions, mergeRange } from './dimensions.js';
 import { checkedSheetName, sheetNameOrDefault } from './sheet-name.js';
@@ -382,7 +383,7 @@ export class Worksheet {
   get model(): WorksheetModel {
     return worksheetModel(this);
   }
-  set model(input: WorksheetModel) {
+  set model(input: WorksheetModelInput) {
     const model = structuredClone(input);
     if (model.id !== this.id) throw new RangeError('Cannot change worksheet identity');
     const others = this.workbook.worksheets.filter((sheet) => sheet !== this);

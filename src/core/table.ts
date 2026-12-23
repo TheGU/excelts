@@ -240,6 +240,7 @@ function checkedColumn(
   column: TableColumnProperties,
   index: number,
   name: string,
+  totalsRow = true,
 ): TableColumnProperties {
   const { totalsRowFunction: operation } = column;
   const totalsRowLabel = hasAutomaticLabel(column) ? undefined : column.totalsRowLabel;
@@ -270,8 +271,12 @@ function checkedColumn(
   } else if (!index && (operation === undefined || operation === 'none'))
     Object.defineProperty(result, 'totalsRowLabel', automaticLabel);
   if (operation === 'custom') {
-    if (!column.totalsRowFormula) throw new RangeError('Custom total requires a formula');
-    result.totalsRowFormula = column.totalsRowFormula;
+    // ExcelJS can retain the custom flag but drop the formula for a
+    // hidden totals row. Require it before writing a visible total.
+    if (column.totalsRowFormula !== undefined || totalsRow) {
+      if (!column.totalsRowFormula) throw new RangeError('Custom total requires a formula');
+      result.totalsRowFormula = column.totalsRowFormula;
+    }
   } else if (operation !== undefined && operation !== 'none') {
     if (!Object.hasOwn(functions, operation)) throw new RangeError('Unknown table total');
     const field = column.name.replace(/[\[\]'#@]/g, "'$&");
@@ -659,7 +664,7 @@ export class Table {
     const patches: Layout['patches'] = [];
     const fields = Array.from(this.columns);
     const columns = fields.map((c, i) => {
-      const column: ColumnInput = checkedColumn(c, i, name);
+      const column: ColumnInput = checkedColumn(c, i, name, totalsRow);
       const style = c.style;
       const patch = style && new StylePatch(style);
       patches.push(patch);

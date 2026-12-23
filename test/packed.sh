@@ -826,7 +826,12 @@ for(const tab of [linksOne,linksTwo]) {
   const linkedPicture=linkSource.addImage({extension:'gif',buffer:sharedGif});
   tab.addImage(linkedPicture,{tl:{col:0,row:1},ext:commonSize,hyperlinks:commonLink});
 }
-linkTarget.model=structuredClone(linkSource.model);
+const linkModel=structuredClone(linkSource.model);
+const importedItems=linkModel.worksheets[0].tables[0];
+delete importedItems.ref;
+delete importedItems.rows;
+importedItems.tableRef='A8:A9';
+linkTarget.model=linkModel;
 const [settingsOne,settingsTwo]=linkTarget.worksheets;
 const [leftPicture,rightPicture]=linkTarget.worksheets.map(tab=>tab.getImages()[0].range);
 linkTarget.getImage(0).buffer[13]=77;
@@ -840,6 +845,10 @@ assert.equal(leftPicture.hyperlinks.tooltip,'Edited');
 assert.equal(commonSize.width,20);
 assert.equal(commonLink.tooltip,'Start');
 const itemOne=settingsOne.getTable('ItemsLinksOne'),itemTwo=settingsTwo.getTable('ItemsLinksTwo');
+assert.deepEqual(itemOne.rows,[['Pen']]);
+itemOne.addRow(['Cup']);
+itemOne.commit();
+assert.equal(settingsOne.getCell('A10').value,'Cup');
 itemOne.showRowStripes=false;
 itemTwo.getColumn(0).style.font.italic=true;
 assert.equal(itemTwo.showRowStripes,false);

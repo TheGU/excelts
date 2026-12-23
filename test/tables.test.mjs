@@ -510,6 +510,169 @@ test('registry keys cannot alter the prototype or bypass table validation', () =
   assert.equal(sheet.tables.constructor, sheet.getTable('constructor'));
 });
 
+function loadedOrders(tableRef = 'B2:D5') {
+  return {
+    name: 'Orders',
+    displayName: 'Orders',
+    tableRef,
+    headerRow: true,
+    totalsRow: true,
+    columns: [
+      { name: 'Item', totalsRowLabel: 'Total' },
+      { name: 'Qty', totalsRowFunction: 'sum', filterButton: true },
+      { name: 'Tax', totalsRowFunction: 'custom' },
+    ],
+    style: { theme: 'TableStyleDark3', showRowStripes: true },
+  };
+}
+
+test('loaded table records recover grid rows, formulas and cached totals before edits', async () => {
+  for (const standalone of [true, false]) {
+    const source = new Workbook();
+    const sheet = source.addWorksheet('Data');
+    sheet.addTable(sales());
+    sheet.getCell('C3').value = 19;
+    sheet.getCell('C3').font = { italic: true };
+    sheet.getCell('D5').value = { formula: 'SUM(D3:D4)', result: 0 };
+    const model = source.model;
+    const input = loadedOrders();
+    model.worksheets[0].tables = [input];
+    const copy = new Workbook();
+    if (standalone) copy.addWorksheet('Data').model = model.worksheets[0];
+    else copy.model = model;
+    const tab = copy.getWorksheet('Data'),
+      table = tab.getTable('Orders');
+    assert.equal(table.ref, 'B2');
+    assert.deepEqual(table.rows, [
+      ['x', 19, 2],
+      ['y', 8, 3],
+    ]);
+    assert.equal(table.getColumn(1).totalsRowResult, 12);
+    assert.equal(table.getColumn(2).totalsRowResult, 0);
+    assert.equal(table.getColumn(2).totalsRowFormula, 'SUM(D3:D4)');
+    assert.equal(input.columns[2].totalsRowFormula, undefined);
+    assert.equal(table.getColumn(1).filterButton, true);
+    assert.equal(table.showRowStripes, true);
+    assert.equal(tab.getCell('C3').font.italic, true);
+    table.addRow(['Ink', 4, 5]);
+    table.commit();
+    const saved = await new Workbook().xlsx.load(await copy.xlsx.writeBuffer());
+    const result = saved.getWorksheet('Data');
+    assert.equal(result.getTable('Orders').model.tableRef, 'B2:D6');
+    assert.equal(result.getCell('D6').formula, 'SUM(D3:D4)');
+    assert.equal(result.getCell('C5').value, 4);
+    assert.equal(result.getCell('C3').value, 19);
+    assert.equal(sheet.getCell('C5').result, 12);
+  }
+});
+
+test('headerless loaded tables recover sparse rows and ExcelJS differential formats', () => {
+  const book = new Workbook(),
+    sheet = book.addWorksheet();
+  sheet.getCell('C3').value = 'Pen';
+  sheet.getCell('D5').value = 8;
+  const model = sheet.model;
+  const style = {
+    alignment: null,
+    border: null,
+    fill: null,
+    font: { bold: true },
+    numFmt: { id: 2, formatCode: '0.00' },
+    protection: null,
+  };
+  model.tables = [
+    {
+      name: 'Orders',
+      tableRef: 'C3:D5',
+      headerRow: false,
+      totalsRow: false,
+      columns: [{ name: 'Item' }, { name: 'Qty', style }],
+    },
+  ];
+  sheet.model = model;
+  const table = sheet.getTable('Orders');
+  assert.deepEqual(table.rows, [
+    ['Pen', null],
+    [null, null],
+    [null, 8],
+  ]);
+  assert.deepEqual(table.getColumn(1).style, { font: { bold: true }, numFmt: '0.00' });
+  assert.equal(sheet.getCell('D5').numFmt, undefined);
+  sheet.getCell('D6').alignment = { horizontal: 'right' };
+  table.addRow(['New', 9]);
+  table.commit();
+  assert.equal(sheet.getCell('D6').numFmt, '0.00');
+  assert.equal(sheet.getCell('D6').alignment.horizontal, 'right');
+  assert.equal(sheet.getCell('D6').font.bold, true);
+});
+
+test('a disabled custom total with no saved formula stays dormant until the formula is supplied', async () => {
+  const book = new Workbook(),
+    sheet = book.addWorksheet();
+  sheet.addRow(['Item', 'Qty']);
+  sheet.addRow(['Pen', 5]);
+  const model = sheet.model;
+  model.tables = [
+    {
+      name: 'Orders',
+      tableRef: 'A1:B2',
+      headerRow: true,
+      totalsRow: false,
+      columns: [{ name: 'Item' }, { name: 'Qty', totalsRowFunction: 'custom' }],
+    },
+  ];
+  sheet.model = model;
+  const table = sheet.getTable('Orders');
+  table.addRow(['Cup', 7]);
+  table.commit();
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  const restored = copy.getWorksheet().getTable('Orders');
+  assert.equal(restored.getColumn(1).totalsRowFunction, 'custom');
+  restored.totalsRow = true;
+  assert.throws(() => restored.commit(), /formula/);
+  assert.equal(copy.getWorksheet().getCell('B4').value, null);
+  restored.getColumn(1).totalsRowFormula = 'SUM(B2:B3)';
+  restored.commit();
+  assert.equal(copy.getWorksheet().getCell('B4').formula, 'SUM(B2:B3)');
+});
+
+test('invalid or over-budget loaded tables cannot replace an existing workbook', () => {
+  const book = new Workbook(),
+    held = book.addWorksheet('Held');
+  const source = new Workbook();
+  source.addWorksheet('First');
+  source.addWorksheet('Last');
+  for (const ref of ['B2:D2', 'B2:C5', 'D5:B2', 'One!B2:D5', 'A1:C1048576']) {
+    const model = source.model;
+    model.worksheets[1].tables = [loadedOrders(ref)];
+    assert.throws(() => {
+      book.model = model;
+    });
+    assert.equal(book.getWorksheet(), held);
+  }
+  const model = source.model;
+  for (const [i, tab] of model.worksheets.entries())
+    tab.tables = [
+      {
+        name: 'Orders' + i,
+        tableRef: 'A1:B65000',
+        headerRow: true,
+        totalsRow: false,
+        columns: [{ name: 'Item' }, { name: 'Qty' }],
+      },
+    ];
+  assert.throws(() => {
+    book.model = model;
+  }, /table cell limit/i);
+  assert.equal(book.getWorksheet(), held);
+  const partial = source.model;
+  partial.worksheets[0].tables = [{ ...loadedOrders(), ref: 'B2' }];
+  assert.throws(() => {
+    book.model = partial;
+  });
+  assert.equal(book.getWorksheet(), held);
+});
+
 function linkedTable(sheet, name, style, patch, ref = 'A1') {
   return sheet.addTable({
     name,

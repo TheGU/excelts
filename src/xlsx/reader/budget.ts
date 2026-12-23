@@ -1,3 +1,5 @@
+import { defaultTableCellLimit } from '../../core/table-import.js';
+
 const defaults = {
   maxInputBytes: 16 * 1024 * 1024,
   maxEntries: 1024,
@@ -26,7 +28,7 @@ const defaults = {
   maxNotes: 10000,
   maxNoteShapes: 10000,
   maxTables: 1024,
-  maxTableCells: 250000,
+  maxTableCells: defaultTableCellLimit,
   maxMerges: 10_000,
   timeoutMs: 10000,
 };

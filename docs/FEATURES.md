@@ -20,11 +20,9 @@ For each area add reference examples and regression tests first. Record disabled
 
 ## ExcelJS model import gaps
 
-A direct assignment of `structuredClone(excelJsBook.model)` to an ExcelTS workbook can still fail on these inputs. These checks use ExcelJS 4.4.0 and a worksheet named Data.
+The [loaded table comparison](../test/compare-model-loaded-tables.mjs) verifies direct imports of ExcelJS 4.4.0 models with table ranges, totals, styled columns and expression rules. The [regression tests](../test/conditional-formatting.test.mjs) cover null differential fields and number format records.
 
-- Save and reload a table with ExcelJS before copying the model. The loaded table can contain `tableRef` without a top-left `ref` or `rows`. ExcelTS rejects the missing address. Reproduce with Orders at A1, columns Item and Qty and two rows.
-- Save and reload an expression rule with ExcelJS before copying the model. For `A1>0` with only a bold font, ExcelJS supplies null values for the unused differential style fields. ExcelTS rejects the null number format.
-- On a new ExcelJS worksheet call `getRow(4).addPageBreak()` before copying the model. ExcelJS supplies a default last column of 16838. ExcelTS already handles this value when reading XLSX but rejects it on model import.
+One known failure remains from this set of probes. On a new ExcelJS worksheet call `getRow(4).addPageBreak()` before copying the model. ExcelJS supplies a default last column of 16838. ExcelTS already handles this value when reading XLSX but rejects it on model import.
 
 ## Runtime field coverage
 

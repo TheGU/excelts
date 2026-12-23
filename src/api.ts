@@ -166,5 +166,5 @@ export type { CellMatrix, MatrixAddress } from './core/cell-matrix.js';
 
 export type { CellModel, RowModel } from './core/cell-model.js';
 
-export type { WorksheetModel } from './core/worksheet-model.js';
-export type { WorkbookModel } from './workbook-model.js';
+export type { WorksheetModel, WorksheetModelInput } from './core/worksheet-model.js';
+export type { WorkbookModel, WorkbookModelInput } from './workbook-model.js';

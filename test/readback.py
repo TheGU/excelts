@@ -842,7 +842,19 @@ with TemporaryDirectory() as directory:
             const tableLook={theme:'TableStyleMedium2',showRowStripes:true},tablePatch={font:{color:{argb:'FF102030'}}};
             for(const tab of [firstSettings,secondSettings])tab.addTable({name:'Items'+tab.name,ref:'A8',style:tableLook,
               columns:[{name:'Item',style:tablePatch}],rows:[['Pen']]});
-            modelBook.model=structuredClone(modelBook.model);
+            const recoveredSheet=modelBook.addWorksheet('Recovered');
+            recoveredSheet.addRows([['Item','Qty'],['Pen',5],['Box',3],['Total',{formula:'SUM(B2:B3)',result:8}]]);
+            const loadedBook=structuredClone(modelBook.model);
+            const recoveredModel=loadedBook.worksheets.find(s=>s.name==='Recovered');
+            recoveredModel.tables=[{name:'RecoveredOrders',tableRef:'A1:B4',headerRow:true,totalsRow:true,
+              columns:[{name:'Item',totalsRowLabel:'Total'},{name:'Qty',totalsRowFunction:'custom',
+              style:{font:{bold:true},fill:null,border:null,alignment:null,protection:null,numFmt:{id:2,formatCode:'0.00'}}}]}];
+            recoveredModel.conditionalFormattings=[{ref:'B2:B3',rules:[{type:'expression',priority:1,formulae:['B2>0'],
+              style:{font:{italic:true},alignment:null,border:null,fill:null,protection:null,numFmt:null}}]}];
+            modelBook.model=loadedBook;
+            const recoveredOrders=modelBook.getWorksheet('Recovered').getTable('RecoveredOrders');
+            recoveredOrders.addRow(['Cup',7]);
+            recoveredOrders.commit();
             const leftSettings=modelBook.getWorksheet('SetupOne'),rightSettings=modelBook.getWorksheet('SetupTwo');
             leftSettings.getTable('ItemsSetupOne').getColumn(0).style.font.color.argb='FF778899';
             rightSettings.getTable('ItemsSetupTwo').showRowStripes=false;
@@ -1624,6 +1636,12 @@ with TemporaryDirectory() as directory:
     assert [view.activeTab for view in model_book.views] == [1, 1, 0]
     metadata = model_book.properties
     assert metadata.created == metadata.modified == metadata.lastPrinted == datetime(2025, 1, 2)
+    recovered = model_book["Recovered"]
+    assert recovered.tables["RecoveredOrders"].ref == "A1:B5"
+    assert list(recovered.values) == [("Item", "Qty"), ("Pen", 5), ("Box", 3), ("Cup", 7), ("Total", "=SUM(B2:B3)")]
+    assert recovered["B4"].font.bold and recovered["B4"].number_format == "0.00"
+    rule, = recovered.conditional_formatting["B2:B3"]
+    assert rule.formula == ["B2>0"] and rule.dxf.font.italic
     date_links = model_book["DateLinks"]
     assert [cell.value for cell in date_links[1][:3]] == [datetime(2025, 1, 2), "=A1", datetime(2020, 1, 2)]
     bound, = date_links.data_validations.dataValidation

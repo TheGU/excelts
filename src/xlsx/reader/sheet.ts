@@ -1,3 +1,4 @@
+import { tableBounds, tableFromGrid } from '../../core/table-import.js';
 import { readSortState } from '../sort.js';
 import { StyleEditor } from '../../core/field-editor.js';
 import type { Cell } from '../../core/cell.js';
@@ -371,8 +372,7 @@ export function readSheet(pkg: Package, path: string, sheet: Worksheet, context:
       if (!id || context.tableIds.has(id)) invalid();
       context.tableIds.add(id);
       const metadata = readTable(part, budget, context.differentials);
-      const { headerRow, totalsRow, columns } = metadata;
-      const range = Range.parse(metadata.tableRef);
+      const range = tableBounds(metadata);
       for (const key of new Set([
         metadata.name.toLowerCase(),
         metadata.displayName.toLowerCase(),
@@ -380,20 +380,7 @@ export function readSheet(pkg: Package, path: string, sheet: Worksheet, context:
         if (context.tableNames.has(key)) invalid();
         context.tableNames.add(key);
       }
-      const rows = [];
-      if (range.bottom - range.top + 1 < Number(headerRow) + Number(totalsRow)) invalid();
-      for (let r = range.top + Number(headerRow); r <= range.bottom - Number(totalsRow); r++) {
-        if (r % 256 === 0) budget.checkpoint();
-        rows.push(columns.map((_, i) => sheet.findCell(r, range.left + i)?.value ?? null));
-      }
-      if (totalsRow)
-        columns.forEach((column, i) => {
-          const cell = sheet.findCell(range.bottom, range.left + i);
-          if (column.totalsRowFunction === 'custom' && !column.totalsRowFormula && cell?.formula)
-            column.totalsRowFormula = cell.formula;
-          if (cell?.result !== undefined) column.totalsRowResult = cell.result;
-        });
-      sheet.importTable({ ...metadata, ref: range.tl, rows });
+      sheet.importTable(tableFromGrid(sheet, metadata, range, () => budget.checkpoint()));
     }
   }
 }

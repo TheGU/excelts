@@ -2,6 +2,7 @@ import {
   workbookModel,
   restoreWorkbook,
   type WorkbookModel,
+  type WorkbookModelInput,
   type ModelDetails,
 } from './workbook-model.js';
 import {
@@ -281,7 +282,7 @@ export class Workbook {
   get model(): WorkbookModel {
     return workbookModel(this, this.#captureImages('model'), this.#details);
   }
-  set model(input: WorkbookModel) {
+  set model(input: WorkbookModelInput) {
     this.#publish(restoreWorkbook(this, input));
   }
   #publish(

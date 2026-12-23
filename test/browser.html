@@ -76,7 +76,12 @@
       const sharedId = viewBook.addImage({ extension: 'gif', buffer: sharedGif });
       tab.addImage(sharedId, { tl: { col: 0, row: 1 }, ext: sharedSize, hyperlinks: sharedLink });
     }
-    viewBook.model = structuredClone(viewBook.model);
+    const windowModel = structuredClone(viewBook.model);
+    const importedItems = windowModel.worksheets[0].tables[0];
+    delete importedItems.ref;
+    delete importedItems.rows;
+    importedItems.tableRef = 'A8:A9';
+    viewBook.model = windowModel;
     const [copyOne, copyTwo] = viewBook.worksheets;
     viewBook.views[0].activeTab = 1;
     viewBook.created.setUTCFullYear(2025);
@@ -104,7 +109,12 @@
     )
       throw new Error('Linked picture size and hyperlink');
     copyTwo.properties.tabColor.argb = 'FF778899';
-    copyOne.getTable('ItemsOne').showRowStripes = false;
+    const copiedItems = copyOne.getTable('ItemsOne');
+    copiedItems.addRow(['Cup']);
+    copiedItems.commit();
+    if (copiedItems.rows[0][0] !== 'Pen' || copyOne.getCell('A10').value !== 'Cup')
+      throw new Error('Restored table rows');
+    copiedItems.showRowStripes = false;
     if (
       copyTwo.getTable('ItemsTwo').showRowStripes ||
       !tableLook.showRowStripes ||

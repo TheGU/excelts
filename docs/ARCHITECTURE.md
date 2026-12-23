@@ -300,6 +300,12 @@ A splice inside one named row splits intersecting rectangles above and below tha
 
 [Template metadata](../src/core/matrix-template.ts) is separate from named rectangles. A weak map associates templates with matrices, then stores point records by worksheet identity and numeric coordinate. The registry subtracts existing coverage before storing a template for newly named rectangles. Their disjoint fragments share one validated JSON snapshot per addition. Direct matrix rectangle operations bypass templates. Accessing a named point copies its snapshot into the point cache with protected coordinate getters. A cache miss scans the template fragments for that worksheet. Memory depends on fragments and accessed points. Walking all cells in a templated range will cache each visited record. Name replacement prepares all copies before changing membership. Removal cuts the fragments and drops cached points. Splices move both fragments and cached metadata after all affected rectangles pass bounds checks. The range model and file writers see only the coordinates.
 
+## Tables in loaded models · 2026-12-23
+
+ExcelJS returns different table data before and after an XLSX read. An explicit draft supplies its own rows. A loaded table can omit both the top-left address and the rows. Validate its rectangle and column count, then charge the full area against a single allowance shared by the incoming sheets. This bounds the cost of expanding a sparse grid. Worksheet and workbook getters continue to produce complete drafts.
+
+The [table import helper](../src/core/table-import.ts) serves both model restoration and XLSX reading. Read cells from the staged worksheet, excluding header and totals rows. Recover visible custom formulas and cached results from the last row. Attaching the draft leaves cell overrides intact. The XLSX reader keeps its own limits and cancellation checkpoints. The model importer converts ExcelJS differential records once per style object. Omitting null components prevents a later commit from clearing unrelated cell styles.
+
 ## Unchanged table commits · 2026-12-22
 
 Validate table result caches separately from the selected totals operation. A draft can hold a result before the formula exists. Share the scalar and error checks with cell formula caches and give the editable draft its own dates and error records. Only an active formula transfers a result to the worksheet.

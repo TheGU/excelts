@@ -15,6 +15,7 @@ import {
   restoreSheetSettings,
   worksheetModel,
   type WorksheetModel,
+  type WorksheetModelInput,
 } from './core/worksheet-model.js';
 import { imageCapture, type WorkbookImage } from './core/image.js';
 import { checkText } from './core/value.js';
@@ -40,6 +41,11 @@ export interface WorkbookModel extends DocumentProperties, ModelDetails, Defined
   calcProperties: CalculationProperties;
   media: WorkbookImage[];
 }
+
+export type WorkbookModelInput = Omit<WorkbookModel, 'worksheets' | 'sheets'> & {
+  worksheets: WorksheetModelInput[];
+  sheets: WorksheetModelInput[];
+};
 
 const labels = [
   'creator',
@@ -104,7 +110,7 @@ export function workbookModel(
   };
 }
 
-export function restoreWorkbook(book: Workbook, input: WorkbookModel) {
+export function restoreWorkbook(book: Workbook, input: WorkbookModelInput) {
   const model = structuredClone(input);
   const context: RestoreContext = new ModelContext();
   const fields = metadata(model, context.dates);
