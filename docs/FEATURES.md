@@ -22,6 +22,8 @@ The goal is behavioral and TypeScript compatibility with the [public README](htt
 
 The [constructor inventory](RUNTIME-GAPS.md#constructor-properties) checks six names across five handles. [Constructor checks](../test/compare-constructor-fields.mjs) cover the cell value codes, XLSX relationship URLs and anchor conversion. [Column conversion checks](../test/compare-column-conversions.mjs) cover both remaining names, `Column.toModel` and `Column.fromModel`.
 
+[Reader style inspection](../test/compare-reader-styles-xml.mjs) covers XML access, rendering and entry timing. The [nested reader inventory](RUNTIME-GAPS.md#reader-style-helpers) tracks 11 unmatched methods in both view states plus internal fields. Registration, model replacement and parser lifecycle calls need further review.
+
 [Reader ordering](../test/compare-reader-order.mjs) covers entries, worksheets, rows and relationship visibility with early or late metadata. [Regressions](../test/reader-order.test.mjs) cover cancellation, reuse, invalid metadata and option validation.
 
 [Hyperlink reader checks](../test/compare-hyperlink-reader.mjs) cover both workbook APIs, the owner and options, exact relationship XML and one-time target events. [Cleanup tests](../test/hyperlink-reader.test.mjs) cover early exit, reuse and archive limits.

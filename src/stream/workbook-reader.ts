@@ -161,7 +161,6 @@ export class WorkbookReader extends Workbook {
         try {
           const model = await readPackage(archive, budget, config.styles === 'cache');
           this.properties.date1904 = model.date1904;
-          this.#styles = model.styleView ?? this.#emptyStyles;
           const entry = (info: Entry) => {
             if (config.entries === 'emit') this.emit('entry', info);
           };
@@ -196,8 +195,10 @@ export class WorkbookReader extends Workbook {
             // relationship list becomes visible in ZIP order.
             if (path === model.workbookRelsPath) this.#workbookRels = model.workbookRels;
             else if (path === model.workbook) entry({ type: 'workbook' });
-            else if (path === model.stylesPath) entry({ type: 'styles' });
-            else if (path === model.stringsPath) {
+            else if (path === model.stylesPath) {
+              entry({ type: 'styles' });
+              this.#styles = model.styleView ?? this.#emptyStyles;
+            } else if (path === model.stringsPath) {
               entry({ type: 'shared-strings' });
               if (config.sharedStrings === 'ignore') continue;
               if (config.sharedStrings === 'cache') this.sharedStrings = [];

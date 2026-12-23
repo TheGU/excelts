@@ -1,3 +1,4 @@
+import { Styles, styleXmlMethods } from '../styles.js';
 import { decodeText } from '../xml.js';
 import { builtinFormatCode } from '../number-formats.js';
 import { StyleEditor } from '../../core/field-editor.js';
@@ -137,7 +138,20 @@ export function streamStyleTable(view: unknown) {
 
 // Cells inherit their defaults through the worksheet. Explicit lookups instead
 // resolve component zero against the source file's own style table.
-export function streamStyles(root?: XmlNode) {
+function styleSnapshot(bytes?: Uint8Array) {
+  let xml: string | undefined;
+  return () => {
+    if (xml === undefined) {
+      xml = bytes ? new TextDecoder('utf-8', { fatal: true }).decode(bytes) : new Styles().toXml();
+      bytes = undefined;
+    }
+    return xml;
+  };
+}
+
+export function streamStyles(source?: { root: XmlNode; bytes: Uint8Array }) {
+  const root = source?.root;
+  const snapshot = styleSnapshot(source?.bytes);
   const table = root && readTable(root, (style) => style);
   const styles = table?.styles ?? [];
   const defaults = table ? copyStyle(table.defaults) : defaultStyle;
@@ -158,7 +172,11 @@ export function streamStyles(root?: XmlNode) {
       protection: style.protection ?? null,
     });
   });
-  const view = Object.freeze({
+  const view = {
+    get xml() {
+      return snapshot();
+    },
+    ...styleXmlMethods(snapshot),
     getStyleModel(id: number): CellStyle | null {
       if (!Number.isInteger(id)) return null;
       const style = styles[id];
@@ -182,7 +200,9 @@ export function streamStyles(root?: XmlNode) {
     getDxfStyle(id: number) {
       return Number.isInteger(id) ? differentials[id] : undefined;
     },
-  });
+  };
+  // Inspecting the reader as JSON should neither decode nor include the input.
+  Object.defineProperty(view, 'xml', { enumerable: false });
   streamTables.set(view, styles);
-  return { styles, view };
+  return { styles, view: Object.freeze(view) };
 }

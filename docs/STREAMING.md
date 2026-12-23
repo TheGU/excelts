@@ -59,6 +59,8 @@ The default ZIP ends with a classic directory record. To match ExcelJS on ordina
 
 On a writer with styles enabled, `writer.styles.addStyleModel(style, cellType)` registers the same cell format used by committed rows. The optional cell type supplies the date format when a date has no explicit number format. Repeated formats share one ID. Explicit `addDxfStyle(style)` calls append separate conditional formatting records. Register formats before finalization. When styles are disabled, ordinary styles resolve to ID zero and dates use `dateStyleId`. The disabled writer returns an empty object for style lookups and rejects explicit differential styles.
 
+The [reader XML comparison](../test/compare-reader-styles-xml.mjs) covers `reader.styles.xml`, `toXml()`, `toXml(null)` and `render(sink)`. The sink receives one `writeXml(text)` call. The `prepare` and `reconcile` hooks do nothing. Initial and ignored views return default style XML. In cache mode the styles entry callback sees the initial view. After that entry, the reader exposes the validated stylesheet as UTF-8 text, including custom number formats. ExcelJS 4.4.0 can return `[object Object]` in place of format records. ExcelTS preserves the source text, which may include workbook-specific extensions. Treat it as untrusted data. Holding a view also retains its stylesheet bytes or decoded text. The reader resets to the initial view at the start of each parse.
+
 The [writer XML comparison](../test/compare-writer-styles-xml.mjs) checks both style modes. `writer.styles.xml`, `writer.styles.toXml()` and `writer.styles.toXml(null)` serialize the current registry. These calls leave the writer open and earlier strings unchanged. Explicit registrations appear immediately. Row formats appear when the row commits. Conditional rules can register additional formats during package assembly. Read after workbook commit for the final `xl/styles.xml`. Each call builds a new XML string, so avoid repeated reads in a large row loop.
 
 Use `writer.styles.render(sink)` or `writer.styles.render(sink, null)` to write the same snapshot. ExcelTS calls `sink.writeXml(xml)` once with the entire document and returns undefined. ExcelJS uses multiple XML builder operations. The comparison uses the ExcelJS builder with both writers. A synchronous error propagates to the caller and leaves the writer usable. Returning a promise from the sink does not delay completion. A style registered during the callback appears in subsequent snapshots. The inherited ExcelJS hooks `prepare` and `reconcile` return undefined without inspecting their arguments in both modes. ExcelTS follows that behavior.
@@ -233,6 +235,21 @@ The reader inherits the Node capture-rejection setting in effect when constructe
 With `worksheets: 'ignore'` and deferred sheets, ExcelJS 4.4.0 on Node 24.22.3 produced an unhandled `ENOENT` for a temporary file after the reader completed. Its reader opens a temporary stream for a sheet that the caller cannot consume, then initiates file cleanup. The [ordering comparison](../test/compare-reader-order.mjs) tests ignored sheets with all dependencies ready on both libraries. The 20 ignored, deferred cases run only in ExcelTS. ExcelTS keeps no per-sheet temporary files.
 
 ### Intermittent ExcelJS reader failure
+
+On Node 22.13.0 one [ordering comparison](../test/compare-reader-order.mjs) stopped after the first worksheet with no styles entry or second sheet visible. The input placed workbook relationships late and cached shared strings. A separate 200-run reference-only test lost the styles entry and second sheet once at iteration 137 with early relationships and shared strings ignored. The exact trigger is unknown. Keep the complete event assertions enabled. To repeat the reference-only test from the repository root, set `prefix` to the isolated ExcelJS installation and run the following on Node 22.
+
+```sh
+node --input-type=module - "$prefix" --reference <<'JS'
+for (let n = 1; n <= 200; n++) {
+  try {
+    await import('./test/compare-reader-order.mjs?trial=' + n);
+  } catch (error) {
+    console.error('Trial', n, error);
+    process.exitCode = 1;
+  }
+}
+JS
+```
 
 On Node 24.22.3, the [dimension model comparison](../test/compare-range-model.mjs) intermittently stopped in the ExcelJS 4.4.0 streaming reader at `workbook-reader.js:303` with `this.model` undefined. The complete comparison passed on a fresh run. A separate stress run reproduced the exception on iteration 25 of the paired check and iteration 59 using only the ExcelJS writer and reader. The exact iteration varies and a clean run is possible. The same stack appeared in a Node 26 reader-fields comparison and during the [reader examples](../test/compare-reader-examples.mjs) on Node 22.13.0. This does not explain a separate intermittent style-cache assertion. Keep both checks enabled.
 

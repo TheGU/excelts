@@ -245,6 +245,7 @@ with TemporaryDirectory() as directory:
     range_links.save(link_file)
     with ZipFile(link_file) as archive:
         Path(link_file + ".rels").write_bytes(archive.read("xl/worksheets/_rels/sheet1.xml.rels"))
+        Path(link_file + ".styles").write_bytes(archive.read("xl/styles.xml"))
     assert load_workbook(link_file).active["B2"].hyperlink.target == "https://example.org/report"
     source.save(incoming)
     source.close()
@@ -380,7 +381,7 @@ with TemporaryDirectory() as directory:
             await styledSheet.read();
             if(sheetDates.length!==1||sheetDates[0].toISOString()!=='2024-02-29T12:34:56.000Z')
               throw new Error('Incorrect standalone worksheet date');
-            const linkedBook = new stream.xlsx.WorkbookReader(process.argv[4]+'.links.xlsx',{hyperlinks:'emit'});
+            const linkedBook = new stream.xlsx.WorkbookReader(process.argv[4]+'.links.xlsx',{hyperlinks:'emit',styles:'cache'});
             const ranges = [], destinations = [];
             linkedBook.on('worksheet', sheet=>sheet.on('hyperlink',link=>ranges.push(link)));
             let linkHandle;
@@ -389,6 +390,8 @@ with TemporaryDirectory() as directory:
               links.each(link=>destinations.push(link));
             });
             await linkedBook.read();
+            const linkStyles=await (await import('node:fs/promises')).readFile(process.argv[4]+'.links.xlsx.styles','utf8');
+            if(linkedBook.styles.toXml()!==linkStyles)throw new Error('Lost original style XML');
             const linkChunks=[];
             for await(const chunk of linkHandle.iterator)linkChunks.push(chunk);
             const linkXml=await (await import('node:fs/promises')).readFile(process.argv[4]+'.links.xlsx.rels');

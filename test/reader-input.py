@@ -37,6 +37,7 @@ with TemporaryDirectory() as directory:
         sheet.write_datetime("B1", datetime(2025, 1, 9), book.add_format({"num_format": "yyyy-mm-dd"}))
     with ZipFile(styled) as archive:
         Path(str(styled) + ".xml").write_bytes(archive.read("xl/worksheets/sheet1.xml"))
+        Path(str(styled) + ".styles.xml").write_bytes(archive.read("xl/styles.xml"))
 
     run(["node", "--input-type=module", "-e", """
         import assert from 'node:assert/strict';
@@ -107,6 +108,9 @@ with TemporaryDirectory() as directory:
         assert.deepEqual(parsed, callbacks);
         const styled = process.argv[2];
         await owner.read(styled, {styles:'cache', worksheets:'ignore'});
+        const originalStyles = await (await import('node:fs/promises')).readFile(styled+'.styles.xml','utf8');
+        assert.equal(owner.styles.xml,originalStyles);
+        assert.equal(owner.styles.toXml(null),originalStyles);
         const directStyles = new stream.xlsx.WorksheetReader({
           workbook:owner, id:1, options:{worksheets:'emit'},
           entry:createReadStream(styled+'.xml')

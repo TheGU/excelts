@@ -24,7 +24,7 @@ export async function samples(lib) {
   Worksheet.getCell('D1').value = { text: 'Visit', hyperlink: 'https://example.org/' };
   const WorkbookReader = new lib.stream.xlsx.WorkbookReader(
     Readable.from([metadataFirst(await Xlsx.writeBuffer())]),
-    { hyperlinks: 'emit' },
+    { hyperlinks: 'emit', styles: 'cache' },
   );
   let WorksheetReader, HyperlinkReader;
   for await (const { eventType, value } of WorkbookReader.parse()) {

@@ -1879,6 +1879,12 @@ assert.equal(linkOnly.hyperlinks['B3:XFD1048576'].rId,'rId4');
 assert.equal(linkOnly.dimensions.bottom,1);
 assert.deepEqual(reader.styles.getStyleModel(logStyleId).fill,pathFill);
 assert.equal(reader.styles.getDxfStyle(0).font.bold,true);
+const cachedStyleFragments=[];
+reader.styles.render({writeXml(xml){cachedStyleFragments.push(xml);}},null);
+assert.deepEqual(cachedStyleFragments,[reader.styles.xml]);
+assert.equal(reader.styles.toXml(),reader.styles.xml);
+assert.match(reader.styles.xml,/<cellXfs /);
+assert.doesNotMatch(reader.styles.xml,/\[object Object\]/);
 const styledDirect=new ExcelTS.stream.xlsx.WorksheetReader({
   workbook:reader,id:1,options:{worksheets:'emit',styles:'ignore'},
   iterator:(async function*(){yield '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" s="'+logStyleId+'"><v>42</v></c></row></sheetData></worksheet>';})()

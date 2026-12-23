@@ -43,9 +43,12 @@ export async function readPackage({ entries }: Archive, budget: Budget, cacheSty
   );
   const stylesPath = single(rels, 'styles'),
     stringsPath = single(rels, 'sharedStrings');
-  if (stylesPath && cacheStyles) await load(stylesPath);
-  const styleTable =
-    stylesPath && cacheStyles ? streamStyles(styleSheet(pkg, stylesPath, budget)) : undefined;
+  let styleTable: ReturnType<typeof streamStyles> | undefined;
+  if (stylesPath && cacheStyles) {
+    const bytes = await load(stylesPath);
+    styleTable = streamStyles({ root: styleSheet(pkg, stylesPath, budget), bytes });
+    parts.set(stylesPath, empty);
+  }
   if (stringsPath) pkg.checkType(stringsPath, 'sst');
   const { tabs, relationships } = catalog(pkg, book, rels, budget);
   async function links(tab: Tab) {

@@ -1377,7 +1377,20 @@ const sheetReader = new stream.xlsx.WorksheetReader(sheetReaderOptions);
 void sheetReader.parse();
 const cachedFormat: ExcelTS.CellStyle | null = streamReader.styles.getStyleModel(1);
 const differentialCode: string | undefined = streamReader.styles.getDxfStyle(0)?.numFmt?.formatCode;
-void [cachedFormat, differentialCode];
+const readerXml: string = streamReader.styles.xml;
+const readerXmlPreview: string = streamReader.styles.toXml(null);
+streamReader.styles.render({
+  writeXml(xml) {
+    parts.push(xml);
+  },
+});
+streamReader.styles.prepare({});
+streamReader.styles.reconcile({});
+void [cachedFormat, differentialCode, readerXml, readerXmlPreview];
+// @ts-expect-error External style models are unsupported.
+streamReader.styles.toXml({ fonts: [] });
+// @ts-expect-error The reader style view is read-only.
+streamReader.styles.xml = '';
 // @ts-expect-error Readers cannot add formats to a file.
 streamReader.styles.addStyleModel({});
 const inputBytes: AsyncIterable<Uint8Array> | undefined = streamReader.stream;

@@ -80,6 +80,28 @@ These properties are reachable through `sample.constructor`. The scan covers `An
 
 Scanned 6 names across 5 samples. Found 0 unmatched names, counting each object separately.
 
+## Reader style helpers
+
+The initial view precedes input. The cached view comes from a completed read with styles enabled. The [XML comparison](../test/compare-reader-styles-xml.mjs) covers inspection and the [style comparison](../test/compare-stream-styles.mjs) covers lookups. Count each state separately. Unmatched names include codec operations and mutable storage, which still need classification.
+
+### Prototype names
+
+| Object  | Scanned | Absent on ExcelTS instance                                                                                                                 |
+| ------- | ------: | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| initial |      18 | `addDxfStyle`, `addStyleModel`, `init`, `initIndex`, `mergeModel`, `parse`, `parseClose`, `parseOpen`, `parseStream`, `parseText`, `reset` |
+| cached  |      18 | `addDxfStyle`, `addStyleModel`, `init`, `initIndex`, `mergeModel`, `parse`, `parseClose`, `parseOpen`, `parseStream`, `parseText`, `reset` |
+
+Scanned 36 names across 2 samples. Found 22 unmatched names, counting each object separately.
+
+### Instance fields
+
+| Object  | Scanned | Absent on ExcelTS instance         |
+| ------- | ------: | ---------------------------------- |
+| initial |       4 | `index`, `map`, `model`, `weakMap` |
+| cached  |       4 | `index`, `map`, `model`, `parser`  |
+
+Scanned 8 names across 2 samples. Found 8 unmatched names, counting each object separately.
+
 ## Nested writer helpers
 
 These four handles come from the same completed writer. Shared string and style registration have their own [behavioral checks](STREAMING.md#worksheet-row-streams). Review the remaining style codec methods separately from registration. The streams include inherited Node methods and internal buffers as well as operations such as read and pipe. A missing name here requires classification before it counts as a public feature gap.

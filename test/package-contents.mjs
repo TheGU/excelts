@@ -56,6 +56,13 @@ if (unexpected.length || expected.size) {
       '\nMove old lib and dist output aside and rebuild from source.',
   );
 }
+// The installed README can only resolve relative links to packaged files.
+const packagedFiles = new Set(pkg.files.map((file) => file.path));
+for (const [, target] of readFileSync('README.md', 'utf8').matchAll(/\]\(([^)\s]+)\)/g)) {
+  if (target.startsWith('#') || /^[a-z][a-z0-9+.-]*:/i.test(target)) continue;
+  const path = target.split('#')[0].replace(/^\.\//, '');
+  assert.ok(packagedFiles.has(path), 'README link outside package: ' + target);
+}
 for (const [i, path] of aliases.entries()) {
   assert.ok(
     readFileSync(path).equals(readFileSync(bundles[i])),
