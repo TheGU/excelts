@@ -13,6 +13,8 @@ ExcelJS 4.4.0 exposes the streaming classes on Node. In a local writer probe, co
 
 Supply views when creating a sheet, for example `writer.addWorksheet('Report', { views: [{ state: 'frozen', ySplit: 1 }] })`. Both ExcelJS and ExcelTS [capture those settings](../test/compare-view-edits.mjs) at creation. The view array remains accessible. Replacing it throws, and later edits to entries leave output unchanged.
 
+[Merged style output](../test/compare-stream-merge-styles.mjs) follows the commit boundary. With `useStyles: true`, committing row 3 of B2:D4 writes the formatted cells through D3. Closing the sheet or workbook flushes row 4 even when it was never accessed. The Node writer accepts `maxImplicitStyleCells` (250,000 by default) for all generated style records across the workbook. Stored cells do not consume this budget. Exceeding it aborts the writer. As with other commit failures, an external destination may retain partial output.
+
 ### Current writer limits
 
 The Node writer buffers up to 64 KiB of row XML per worksheet before spilling. The [worksheet observation buffer](#worksheet-row-streams) uses up to another 64 KiB per active sheet, plus temporary storage for corked overflow. A single row is serialized as a unit. Use `abort()`, an AbortSignal or asynchronous disposal to abandon output. File destinations can retain partial files on failure. Keep synchronous row commits short enough for your workload. Cancellation cannot interrupt synchronous work. Finish edits before committing. Retained row handles no longer affect serialized data. Set the date system before creating sheets and declare shared formula ranges before committing their masters.

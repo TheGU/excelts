@@ -354,6 +354,11 @@ with TemporaryDirectory() as directory:
             import { writeRows } from './test/writer-examples.mjs';
             const buffered = new stream.xlsx.WorkbookWriter({useStyles:true,useSharedStrings:true});
             writeRows(buffered);
+            const implicitStream = buffered.addWorksheet('Implicit styles');
+            implicitStream.getCell('B2').value='label';
+            implicitStream.getCell('B2').font={italic:true};
+            implicitStream.mergeCells('B2:D4');
+            implicitStream.getRow(2).commit();
             const destination = createWriteStream(process.argv[7]+'.piped.xlsx');
             buffered.stream.pipe(destination);
             await Promise.all([buffered.commit(),finished(destination)]);
@@ -2334,6 +2339,14 @@ with TemporaryDirectory() as directory:
     assert piped["Merged"]["A1"].value == "I am merged"
     assert piped["Merged"]["C2"].value == "Neither am I"
     assert piped["Pending"]["A1"].value == "Last"
+    assert piped["Implicit styles"]["B2"].font.italic
+    assert str(piped["Implicit styles"].merged_cells) == "B2:D4"
+    implicit_id = piped.sheetnames.index("Implicit styles") + 1
+    with ZipFile(str(csv_out) + ".piped.xlsx") as archive:
+        xml = ET.fromstring(archive.read(f"xl/worksheets/sheet{implicit_id}.xml"))
+        cells = xml.findall("{*}sheetData/{*}row/{*}c")
+        assert [cell.get("r") for cell in cells] == [f"{col}{row}" for row in range(2, 5) for col in "BCD"]
+        assert all(cell.get("s") == cells[0].get("s") for cell in cells)
     piped.close()
     observed = load_workbook(str(csv_out) + ".observed.xlsx")
     assert list(observed["Observed"].values) == [("Report", 7)]

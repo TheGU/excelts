@@ -105,6 +105,10 @@ export class Worksheet {
   #activeFills = 0;
   #prepareRowView: (() => void) | undefined;
   #closed = false;
+  /** @internal The next write must exclude all previously released positions. */
+  get firstPendingRow(): number {
+    return this.#committedThrough + 1;
+  }
   /** @internal */
   releaseThrough(number: number): void {
     this.#rows.delete(number);
@@ -804,10 +808,16 @@ export class Worksheet {
     }
   }
 
+  /** @internal Most row commits can skip range projection altogether. */
+  get hasImplicitCells(): boolean {
+    return this.#merges.size > 0 || !this.#cleared.empty;
+  }
+
   /** @internal Undefined style means the position inherits its axis defaults. */
-  *implicitStyleRanges() {
+  *implicitStyleRanges(first: number, last: number) {
     for (const [range, anchor] of this.#merges)
-      if (range.count > 1) yield { range, style: anchor.mergeStyleSnapshot };
+      if (range.count > 1 && range.bottom >= first && range.top <= last)
+        yield { range, style: anchor.mergeStyleSnapshot };
     if (!this.#cleared.empty)
       for (const range of this.#cleared.outside(this.mergedRanges))
         yield { range, style: undefined };

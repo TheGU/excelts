@@ -33,14 +33,20 @@ function lowerBound(numbers: readonly number[], left: number) {
 
 // A shared style covers the whole rectangle. Independent positions inherit
 // formatted columns and any defaults on stored rows. Explicit cells always win.
-export function implicitStyles(sheet: Worksheet, styles: Styles) {
-  const spans = sheet.clearedRowSpans();
+export function implicitStyles(
+  sheet: Worksheet,
+  styles: Styles,
+  first: number,
+  last: number,
+  preserveBlanks: boolean,
+) {
+  const spans = preserveBlanks ? sheet.clearedRowSpans() : [];
   const bands: Band[] = [],
     rowOnly: Band[] = [];
   const columns = new Map<number, { style: CellStyle; index: number }>();
   let numbers: number[] | undefined;
   if (styles.useStyles) {
-    for (const { range, style } of sheet.implicitStyleRanges()) {
+    for (const { range, style } of sheet.implicitStyleRanges(first, last)) {
       if (style !== undefined) {
         const shared = styles.indexOf(style, false);
         if (!shared) continue;

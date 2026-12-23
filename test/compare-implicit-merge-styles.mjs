@@ -116,31 +116,8 @@ for (const options of configurations) {
   }
 }
 
-// Streaming writer is observed independently: it commits rows before the complete
-// rectangle is available, so record its output without weakening document assertions.
-async function streamObservation(Writer, method) {
-  const book = new Writer.stream.xlsx.WorkbookWriter({ useStyles: true });
-  const sheet = book.addWorksheet('Styles');
-  sheet.getColumn(3).numFmt = '0.00';
-  sheet.getRow(4).font = { bold: true };
-  sheet.getCell('B2').value = 'label';
-  sheet.getCell('B2').font = { italic: true };
-  if (typeof sheet[method] !== 'function') {
-    await book.commit();
-    return 'method unavailable';
-  }
-  sheet[method]('B2:D4');
-  for (let n = 1; n <= 4; n++) sheet.getRow(n).commit();
-  await book.commit();
-  return xmlStyled(book.stream.read());
-}
-const stream = [];
-for (const Writer of libraries)
-  for (const method of ['mergeCells', 'mergeCellsWithoutStyle'])
-    stream.push(
-      `${name(Writer)}/${method}: ${JSON.stringify(await streamObservation(Writer, method))}`,
-    );
+// The streaming probe also checks commit boundaries and style-disabled output.
+// See compare-stream-merge-styles.mjs.
 console.log(
   `Verified ${configurations.length} document configurations, ${transfers} transfers and ${secondReads} second reads.`,
 );
-console.log(`Streaming observations (separate): ${stream.join('; ')}`);

@@ -13,9 +13,16 @@ import { Range as Dimensions } from '../core/dimensions.js';
 import { Range } from '../core/range.js';
 import { streamLabels } from '../xlsx/metadata.js';
 import { Styles } from '../xlsx/styles.js';
+import { checkImplicitStyleLimit, defaultImplicitStyleLimit } from '../xlsx/write-options.js';
 import { invalid } from '../xlsx/reader/budget.js';
 import { SharedStrings } from '../xlsx/shared-strings.js';
-import { captureSheetSettings, columnsXml, rowXml, worksheetPreamble } from '../xlsx/worksheet.js';
+import {
+  captureSheetSettings,
+  columnsXml,
+  projectedRows,
+  rowXml,
+  worksheetPreamble,
+} from '../xlsx/worksheet.js';
 import { readOnlyView } from '../core/collection-view.js';
 import { officeTheme } from '../xlsx/office-theme.js';
 import { commentReference, startPackage, packageParts, type StagedRows } from '../xlsx/write.js';
@@ -26,6 +33,8 @@ export interface WorkbookWriterOptions {
   stream?: ByteSink;
   filename?: string;
   useStyles?: boolean;
+  /** Workbook-wide budget for generated cell styles, across all commits. */
+  maxImplicitStyleCells?: number;
   useSharedStrings?: boolean;
 }
 export interface WorkbookStreamWriterOptions extends WorkbookWriterOptions {
@@ -140,8 +149,14 @@ class SheetRows implements StagedRows {
     sheet.stream.finishRows();
     // A commit also flushes earlier pending rows under the current setting.
     this.context.strings = sheet.useSharedStrings ? this.strings : undefined;
-    for (const row of sheet.allocatedRows()) {
-      if (through && row.number > through.number) break;
+    for (const item of projectedRows(
+      sheet,
+      sheet.allocatedRows(),
+      this.context.styles,
+      false,
+      through?.number,
+    )) {
+      const { row, number } = item;
       if (!this.#progress.startedData)
         this.columnsXml = columnsXml(
           sheet,
@@ -149,8 +164,8 @@ class SheetRows implements StagedRows {
           sheet.propertiesForExport.defaultColWidth,
         );
       const fragment = this.#fragment?.row === row ? this.#fragment : undefined;
-      for (const cell of row.allocatedCells()) {
-        if (cell.used) this.#extent.expand(row.number, cell.col, row.number, cell.col);
+      for (const cell of row?.allocatedCells() ?? []) {
+        if (cell.used) this.#extent.expand(number, cell.col, number, cell.col);
         const noteSnapshot = cell.noteSnapshot;
         if (noteSnapshot !== undefined) {
           const { row, col, address, noteAuthor } = cell;
@@ -182,7 +197,7 @@ class SheetRows implements StagedRows {
       const context = fragment
         ? { ...this.context, registeredStringCount: fragment.stringCount }
         : this.context;
-      const xml = rowXml(row, context, this.#groups);
+      const xml = rowXml(item, context, this.#groups);
       this.spool.append(xml);
       // Fragment writes expose their original bytes, including partial tokens.
       // Only generated rows need mirroring here.
@@ -195,7 +210,7 @@ class SheetRows implements StagedRows {
         this.#progress.hasComments = true;
         this.registerComments();
       }
-      sheet.releaseThrough(row.number);
+      sheet.releaseThrough(number);
     }
     if (!through) {
       for (const region of sheet.mergedRanges)
@@ -302,7 +317,9 @@ export class WorkbookWriter extends Workbook {
     this.#zip = zipOptions(options.zip);
     this.#signal = signal;
     signal?.throwIfAborted();
-    this.#styles = new Styles(useStyles);
+    const { maxImplicitStyleCells = defaultImplicitStyleLimit } = options;
+    checkImplicitStyleLimit(maxImplicitStyleCells);
+    this.#styles = new Styles(useStyles, maxImplicitStyleCells);
     this.#styleView = this.#styles.view(this.#beforeRegistration);
     this.#useSharedStrings = useSharedStrings;
     this.#startup = startPackage(officeTheme);

@@ -33,6 +33,7 @@ secondRow.commit();
 rowsByKey.commit();
 
 const mergedRows = workbook.addWorksheet('Merged rows');
+mergedRows.getCell('A1').font = { italic: true };
 mergedRows.mergeCells('A1:B2');
 mergedRows.getCell('A1').value = 'I am merged';
 mergedRows.getCell('C1').value = 'I am not';

@@ -8,6 +8,11 @@ export interface JSZipGeneratorOptions {
 
 export const defaultImplicitStyleLimit = 250_000;
 
+export function checkImplicitStyleLimit(value: number): void {
+  if (!Number.isSafeInteger(value) || value < 0)
+    throw new RangeError('Invalid implicit style cell limit');
+}
+
 export interface XlsxWriteOptions {
   useStyles?: boolean;
   /** Workbook-wide limit on generated cells for implicit merge formatting. */
@@ -25,8 +30,7 @@ export function writeSettings({
   useSharedStrings = true,
   zip = {},
 }: XlsxWriteOptions = {}) {
-  if (!Number.isSafeInteger(maxImplicitStyleCells) || maxImplicitStyleCells < 0)
-    throw new RangeError('Invalid implicit style cell limit');
+  checkImplicitStyleLimit(maxImplicitStyleCells);
   if (typeof useStyles !== 'boolean' || typeof useSharedStrings !== 'boolean')
     throw new TypeError('Expected boolean XLSX write options');
   if (typeof zip !== 'object' || !zip || Array.isArray(zip))

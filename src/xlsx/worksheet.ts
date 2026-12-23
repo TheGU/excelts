@@ -239,22 +239,30 @@ function cellsXml(
   return cells.join('');
 }
 
+interface ProjectedRow {
+  number: number;
+  row: Row | undefined;
+  implicit: ReadonlyMap<number, number> | undefined;
+  preserveBlank: 'marker' | 'stored' | false;
+}
+
 export function rowXml(
-  row: Row,
+  { number, row, implicit, preserveBlank }: ProjectedRow,
   context: ExportContext,
   groups: ReadonlyMap<string, FormulaGroup>,
-  preserveBlankCells = false,
-  implicit?: ReadonlyMap<number, number>,
 ): string {
-  const allocated = row.allocatedCells();
-  const cells = cellsXml(row.number, allocated, implicit, context, groups);
+  const allocated = row?.allocatedCells() ?? [];
+  const cells = cellsXml(number, allocated, implicit, context, groups);
+  if (!row) return cells ? `<row r="${number}">${cells}</row>` : `<row r="${number}"/>`;
   const height = row.height === undefined ? '' : ` ht="${row.height}" customHeight="1"`;
   const style = context.styles.indexOf(row.styleSnapshot, false);
   const attrs = height + axisAttrs(row) + (style ? ` s="${style}" customFormat="1"` : '');
   if (cells || attrs) return `<row r="${row.number}"${attrs}>${cells}</row>`;
   // Document output retains the row of a blank handle without writing
   // a cell. A bare row handle alone does not survive a second export.
-  return preserveBlankCells && allocated.length ? `<row r="${row.number}"/>` : '';
+  return preserveBlank === 'marker' || (preserveBlank === 'stored' && allocated.length)
+    ? `<row r="${row.number}"/>`
+    : '';
 }
 
 export function captureSheetSettings(
@@ -308,7 +316,45 @@ export function worksheetEnd(
   return xml.join('');
 }
 
-// Merge the sorted streams without allocating row handles for released cells.
+// Visit the union of stored rows and style projections in order. Committing
+// a writer prefix must neither read later styles nor reopen earlier rows.
+export function* projectedRows(
+  sheet: Worksheet,
+  rows: readonly Row[],
+  styles: Styles,
+  document: boolean,
+  through = sheet.rowCount,
+): Generator<ProjectedRow> {
+  const first = sheet.firstPendingRow;
+  const projection =
+    sheet.hasImplicitCells && (styles.useStyles || document)
+      ? implicitStyles(sheet, styles, first, through, document)
+      : undefined;
+  let index = 0;
+  function stored(row: Row, marker = false): ProjectedRow {
+    return {
+      number: row.number,
+      row,
+      implicit: projection?.cells(row.number, row),
+      preserveBlank: document && (marker ? 'marker' : 'stored'),
+    };
+  }
+  if (projection)
+    for (const { start, end } of projection.spans) {
+      const last = Math.min(end, through);
+      for (let number = Math.max(start, first); number <= last; number++) {
+        while (index < rows.length && rows[index]!.number < number) yield stored(rows[index++]!);
+        if (rows[index]?.number === number) yield stored(rows[index++]!, true);
+        else {
+          const implicit = projection.cells(number, undefined);
+          if (document || implicit)
+            yield { number, row: undefined, implicit, preserveBlank: document && 'marker' };
+        }
+      }
+    }
+  while (index < rows.length && rows[index]!.number <= through) yield stored(rows[index++]!);
+}
+
 // Batch short markers so a full-height range does not retain a million strings.
 function* documentRows(
   sheet: Worksheet,
@@ -316,34 +362,15 @@ function* documentRows(
   context: ExportContext,
   groups: ReadonlyMap<string, FormulaGroup>,
 ) {
-  const projection = implicitStyles(sheet, context.styles);
-  let index = 0;
-  function stored(row: Row) {
-    return rowXml(row, context, groups, true, projection.cells(row.number, row));
-  }
   const batch: string[] = [];
-  for (const { start, end } of projection.spans) {
-    for (let number = start; number <= end; number++) {
-      while (index < rows.length && rows[index]!.number < number)
-        batch.push(stored(rows[index++]!));
-      if (rows[index]?.number === number)
-        batch.push(stored(rows[index++]!) || `<row r="${number}"/>`);
-      else {
-        const cells = projection.cells(number, undefined);
-        batch.push(
-          cells
-            ? `<row r="${number}">${cellsXml(number, [], cells, context, groups)}</row>`
-            : `<row r="${number}"/>`,
-        );
-      }
-      if (batch.length >= 4096) {
-        yield batch.join('');
-        batch.length = 0;
-      }
+  for (const item of projectedRows(sheet, rows, context.styles, true)) {
+    batch.push(rowXml(item, context, groups));
+    if (batch.length >= 4096) {
+      yield batch.join('');
+      batch.length = 0;
     }
   }
   if (batch.length) yield batch.join('');
-  while (index < rows.length) yield stored(rows[index++]!);
 }
 
 export function worksheetXml(sheet: Worksheet, context: ExportContext): string {

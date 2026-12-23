@@ -1074,6 +1074,7 @@ const writerOptions: stream.xlsx.WorkbookStreamWriterOptions = {
   useSharedStrings: true,
   useStyles: true,
   zip: streamZip,
+  maxImplicitStyleCells: 12_000,
 };
 const streamWriter: stream.xlsx.WorkbookWriter = new ExcelTS.stream.xlsx.WorkbookWriter(
   writerOptions,
