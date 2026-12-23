@@ -489,7 +489,7 @@ test('column splices expose spare handles independently of data and lastColumn',
     const sheet = new Workbook().addWorksheet();
     sheet.columns = [12, 13, 14].map((width) => ({ width }));
     if (row) sheet.addRow(row);
-    const before = sheet.columns;
+    const before = sheet.columns.slice();
     sheet.spliceColumns(start, remove, ...insert);
     assert.deepEqual(
       sheet.columns.map((column) => column.width),

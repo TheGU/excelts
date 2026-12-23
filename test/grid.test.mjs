@@ -99,6 +99,126 @@ test('decimal worksheet coordinates stay positional when row keys are rebound or
   assert.equal(copy.getCell('D1').value, 'keyed');
 });
 
+test('new cells extend the public column list until definitions are replaced', () => {
+  const sheet = new Workbook().addWorksheet();
+  sheet.findCell('F1');
+  assert.equal(sheet.columns.length, 0);
+  const blank = sheet.getCell('D2');
+  assert.equal(sheet.columnCount, 0);
+  const first = sheet.columns;
+  assert.equal(first.length, 4);
+  assert.equal(first[3], sheet.getColumn(4));
+  const row = sheet.addRow([1, , 3, , , 6]);
+  assert.equal(sheet.columns.length, 6);
+  assert.equal(first.length, 6);
+  assert.equal(sheet.columns, first);
+  assert.equal(sheet.columns[0], first[0]);
+  assert.throws(() => first.pop(), TypeError);
+  row.values = [1];
+  assert.equal(sheet.columns.length, 6);
+  sheet.columns = [{ width: 15 }];
+  assert.equal(sheet.getCell('D2'), blank);
+  assert.notEqual(sheet.columns, first);
+  assert.equal(first.length, 6);
+  assert.equal(sheet.columns.length, 1);
+  assert.equal(sheet.columns[0].width, 15);
+  row.getCell(5).value = 'fresh';
+  assert.equal(sheet.columns.length, 5);
+  assert.throws(() => (first[3].key = 'old'), /Detached/);
+});
+
+test('column handles record published cells, row replacements, merges and row edits', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Data');
+  const row = sheet.getRow(3);
+  row.values = [1, , , 4];
+  assert.equal(sheet.columns.length, 4);
+  row.splice(1, 0, 'x');
+  assert.equal(sheet.columns.length, 5);
+  sheet.insertRow(2, [1, , , , , 6]);
+  assert.equal(sheet.columns.length, 6);
+  sheet.mergeCells('G1:J2');
+  assert.equal(sheet.columns.length, 10);
+  sheet.unMergeCells('G1:J2');
+  assert.equal(sheet.columns.length, 10);
+  const tail = sheet.columns[9];
+  sheet.setColumnKey('price', tail);
+  tail.width = 18;
+  sheet.addRow({ price: 10 });
+  const copy = new Workbook();
+  copy.model = book.model;
+  assert.equal(copy.getWorksheet().getColumnKey('price').number, 10);
+  const loaded = (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
+  assert.equal(loaded.columns.length, 10);
+  assert.equal(loaded.columns[9].width, 18);
+  assert.equal(loaded.lastRow.getCell(10).value, 10);
+});
+
+test('failed row edits and detached rows cannot extend the public column list', () => {
+  const sheet = new Workbook().addWorksheet();
+  const original = sheet.addRow([1]);
+  assert.throws(() => sheet.addRows([[1, 2, 3], [NaN]]));
+  assert.throws(() => sheet.insertRows(1, [[1, 2, 3], [NaN]]));
+  assert.throws(() => {
+    original.values = [1, 2, 3, NaN];
+  });
+  assert.equal(sheet.columns.length, 1);
+  sheet.spliceRows(1, 1);
+  original.getCell(12);
+  assert.equal(sheet.columns.length, 1);
+});
+
+test('a retained column list grows after splices and observes new definition edits', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Live');
+  sheet.getCell('C1').value = 'old';
+  const columns = sheet.columns;
+  columns[2].font = { bold: true };
+  sheet.spliceColumns(2, 0, ['new']);
+  assert.equal(sheet.columns, columns);
+  assert.equal(columns.length, 5);
+  assert.equal(columns[3].font.bold, true);
+  const copy = (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
+  assert.equal(copy.getCell('D1').value, 'old');
+  assert.equal(copy.columns[3].font.bold, true);
+});
+
+test('implicit column edits remain visible to models and readers without an explicit lookup', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Wide');
+  sheet.getCell('D1').value = 'last';
+  sheet.columns[2].hidden = true;
+  sheet.columns[1].width = 18;
+  sheet.columns[0].font = { bold: true };
+  assert.equal(sheet.model.cols.length, 3);
+  const copy = new Workbook();
+  copy.model = book.model;
+  for (const current of [copy, await new Workbook().xlsx.load(await book.xlsx.writeBuffer())]) {
+    const columns = current.getWorksheet().columns;
+    assert.equal(columns.length, 4);
+    assert.equal(columns[0].font.bold, true);
+    assert.equal(columns[1].width, 18);
+    assert.equal(columns[2].hidden, true);
+  }
+});
+
+test('sparse implicit columns stay out of models and exports until configured', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Edge');
+  sheet.getCell('XFD1').value = 'last';
+  assert.equal(sheet.existingColumn(16384), undefined);
+  assert.equal(sheet.model.cols.length, 0);
+  const firstSave = await book.xlsx.writeBuffer();
+  assert.equal(sheet.existingColumn(16384), undefined);
+  assert.equal(sheet.columns.length, 16384);
+  assert.equal(sheet.getRow(1).allocatedCells().length, 1);
+  assert.equal(sheet.model.cols.length, 0);
+  const copy = (await new Workbook().xlsx.load(firstSave)).getWorksheet();
+  assert.equal(copy.columns.length, 16384);
+  assert.equal(copy.findCell('XFC1'), undefined);
+  assert.equal(copy.columns[16383].number, 16384);
+});
+
 test('canonical column coordinates take priority at both grid edges without allocating gaps', () => {
   const sheet = new Workbook().addWorksheet();
   const alias = sheet.getColumn(2);
@@ -116,7 +236,8 @@ test('canonical column coordinates take priority at both grid edges without allo
   for (const key of ['0', '01', '16385', 'A']) assert.equal(sheet.getCell(9, key).value, 'keyed');
   assert.equal(sheet.getRow(9).findCell(3), undefined);
   assert.equal(sheet.findRow(8), undefined);
-  assert.equal(sheet.columns.length, 2);
+  assert.equal(sheet.existingColumn(16384), undefined);
+  assert.equal(sheet.columns.length, 16384);
 });
 
 test('invalid coordinate pairs never allocate sparse rows', () => {

@@ -818,6 +818,13 @@ with TemporaryDirectory() as directory:
             shiftedKeys.addRow(['old',1]);
             shiftedKeys.spliceColumns(2,0,['new']);
             shiftedKeys.addRow({item:'a',price:7,cost:9});
+            const directSheet = modelBook.addWorksheet('Direct columns');
+            directSheet.getCell('D2').value = 'last';
+            const directColumns = directSheet.columns;
+            directColumns[2].hidden = true;
+            directColumns[1].width = 18;
+            directSheet.getCell('F1');
+            if (directColumns.length !== 6) throw Error('Column growth');
             const spareHandles = modelBook.addWorksheet('Spare handles');
             spareHandles.columns = [{width:12},{width:13},{width:14}];
             spareHandles.addRow(['A','B','C']);
@@ -1744,6 +1751,11 @@ with TemporaryDirectory() as directory:
     replaced_keys = model_book["Replacement keys"]
     assert list(replaced_keys.values) == [("Item", "Changed"), ("a", 7), ("b", 9)]
     assert replaced_keys.column_dimensions["B"].hidden
+    direct_columns = model_book["Direct columns"]
+    assert direct_columns["D2"].value == "last" and direct_columns.max_column == 4
+    assert direct_columns.column_dimensions["B"].width == 18
+    assert direct_columns.column_dimensions["C"].hidden
+    assert "F" not in direct_columns.column_dimensions
     spare_handles = model_book["Spare handles"]
     assert list(spare_handles.values) == [("A", "new", "B", "C")]
     assert spare_handles.max_column == 4 and "E" not in spare_handles.column_dimensions

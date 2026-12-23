@@ -9,6 +9,7 @@ import type { Worksheet } from './worksheet.js';
 export function prepareColumnSplice(
   sheet: Worksheet,
   current: readonly Column[],
+  seenThrough: number,
   rows: Iterable<Row>,
   bindings: Map<string, number>,
   start: number,
@@ -21,7 +22,7 @@ export function prepareColumnSplice(
   const first = start + insert;
   // Row edits can reach beyond the declared columns. Measure those positions
   // without allocating blank cells or publishing any part of the edit.
-  let end = current.length;
+  let end = Math.max(current.length, seenThrough);
   for (const row of rows) {
     const width = row.allocatedWidth;
     end = Math.max(end, width, insert ? first - 1 : 0);

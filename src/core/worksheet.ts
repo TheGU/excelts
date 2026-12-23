@@ -365,6 +365,10 @@ export class Worksheet {
   #rows = new GridMap<Row>();
   readonly #keys = new ColumnKeys();
   #columns: Column[] = [];
+  // A cell can expose the column list without creating all preceding columns.
+  #seenThrough = 0;
+  #definedThrough = 0;
+  #columnView: readonly Column[] | undefined;
   #lastRow = 0;
   #appendThrough = 0;
   #views: WorksheetView[] = [];
@@ -472,16 +476,56 @@ export class Worksheet {
   destroy(): void {
     this.workbook.removeWorksheetEx(this);
   }
+  /** @internal A detached or still staged row cannot publish column handles. */
+  observeCells(row: Row, through: number): void {
+    if (
+      through > this.#seenThrough &&
+      this.#rows.get(row.number) === row &&
+      !this.#prepareRowView
+    ) {
+      checkColumn(through);
+      this.#observeColumn(through);
+    }
+  }
+
+  #observeColumn(through: number): void {
+    this.#seenThrough = Math.max(this.#seenThrough, through);
+    if (this.#columnView) this.#extendColumns(through);
+  }
+
+  #extendColumns(through: number): void {
+    while (this.#columns.length < through)
+      this.#columns.push(new Column(this, this.#columns.length + 1));
+  }
+
   get columns(): readonly Column[] {
-    return this.#columns.slice();
+    this.#extendColumns(this.#seenThrough);
+    return (this.#columnView ??= readOnlyView(this.#columns));
+  }
+
+  /** @internal A read of columns alone should never add model or XML definitions. */
+  storedColumns(): readonly Column[] {
+    let count = this.#columns.length;
+    while (count > this.#definedThrough) {
+      const column = this.#columns[count - 1]!;
+      if (
+        column.header !== undefined ||
+        column.width !== undefined ||
+        column.styleIdentity ||
+        !column.isDefault
+      )
+        break;
+      count--;
+    }
+    return this.#columns.slice(0, count);
   }
 
   getColumn(column: number | string): Column {
     const number =
       typeof column === 'number' ? column : (this.#keys.get(column) ?? columnNumber(column));
     checkColumn(number);
-    while (this.#columns.length < number)
-      this.#columns.push(new Column(this, this.#columns.length + 1));
+    this.#extendColumns(number);
+    this.#definedThrough = Math.max(this.#definedThrough, number);
     return this.#columns[number - 1]!;
   }
 
@@ -542,6 +586,8 @@ export class Worksheet {
     if (applyHeaders && headers.some((lines) => lines.length)) this.checkHeaderWrite();
     // Existing rows resolve keys through this same map, even after reconfiguration.
     this.#columns = columns;
+    this.#columnView = undefined;
+    this.#definedThrough = this.#seenThrough = columns.length;
     this.#keys.clear();
     for (const [key, col] of keys) this.#keys.set(key, col);
     if (applyHeaders) columns.forEach((column, index) => column.applyHeader(headers[index]!));
@@ -559,6 +605,7 @@ export class Worksheet {
     if (!key || typeof key !== 'string' || this.existingColumn(column.number) !== column)
       throw new RangeError('Invalid column key or owner');
     this.#keys.set(key, column.number);
+    this.#definedThrough = Math.max(this.#definedThrough, column.number);
   }
   deleteColumnKey(key: string): void {
     this.#keys.delete(key);
@@ -737,6 +784,7 @@ export class Worksheet {
     }
     const anchor = this.getCell(range.top, range.left);
     this.#merges.set(range, anchor);
+    this.#observeColumn(range.right);
     anchor.setAnchor(range.count === 1 ? 'single' : anchor, shareStyle);
     for (const cell of cells) if (cell !== anchor) cell.setAnchor(anchor);
     this.#lastRow = Math.max(this.#lastRow, range.bottom);
@@ -956,6 +1004,7 @@ export class Worksheet {
       this.#publishMerges(merges);
     }
     pending.publish();
+    this.observeCells(row, row.allocatedWidth);
   }
 
   // Stage table edits and check grouped references before editing cells.
@@ -1171,7 +1220,10 @@ export class Worksheet {
 
   #publishMerges(merges: Map<Range, Cell>) {
     this.#merges.clear();
-    for (const [range, anchor] of merges) this.#merges.set(range, anchor);
+    for (const [range, anchor] of merges) {
+      this.#merges.set(range, anchor);
+      this.#observeColumn(range.right);
+    }
   }
 
   #readInsertedRows(
@@ -1298,7 +1350,10 @@ export class Worksheet {
       for (const row of pending.values()) row.useMerges(this.#merges);
     }
     for (const n of this.#rows.keys()) if (n >= start) this.#rows.delete(n);
-    for (const row of added) this.#rows.set(row.number, row);
+    for (const row of added) {
+      this.#rows.set(row.number, row);
+      this.observeCells(row, row.allocatedWidth);
+    }
     for (const [n, row] of pending) this.#rows.set(n, row);
     for (const apply of tableEdits) apply();
     this.#recountRows();
@@ -1328,6 +1383,7 @@ export class Worksheet {
     const layout = prepareColumnSplice(
       this,
       this.#columns,
+      this.#seenThrough,
       this.#rows.values(),
       this.#keys,
       start,
@@ -1362,9 +1418,14 @@ export class Worksheet {
         pending.get(cell.row)!.cells.get(cell.col + delta)!,
       );
     this.workbook.definedNames.splice(this, 'column', start, count, insert.length);
-    if (merges) this.#publishMerges(merges);
-    this.#columns = layout.columns;
+    // The published handles stay at their positions. Extend the same array
+    // so an existing read-only view sees the newly reached columns.
+    for (let i = this.#columns.length; i < layout.columns.length; i++)
+      this.#columns.push(layout.columns[i]!);
+    this.#definedThrough = this.#columns.length;
+    this.#seenThrough = this.#definedThrough;
     layout.publish();
+    if (merges) this.#publishMerges(merges);
     for (const edit of pending.values()) edit.publish();
     for (const apply of tableEdits) apply();
     for (const [n, row] of rows) {
@@ -1427,6 +1488,7 @@ export class Worksheet {
         const row = rows[i]!;
         row.useMerges(this.#merges);
         grid.set(row.number, row);
+        this.observeCells(row, row.allocatedWidth);
       }
       this.#lastRow = Math.max(this.#lastRow, rows.at(-1)!.number);
       return rows;

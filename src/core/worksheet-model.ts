@@ -323,7 +323,7 @@ export function worksheetModel(
 ): WorksheetModel {
   const criteria = filterCriteria(sheet);
   const localNames = localDefinedNames(sheet);
-  const columns = sheet.columns;
+  const columns = sheet.storedColumns();
   const snapshot = structuredClone({
     id: sheet.id,
     name: sheet.name,

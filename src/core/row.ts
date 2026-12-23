@@ -144,6 +144,7 @@ export class Row extends Axis {
         }
       }
       this.#cells.set(col, cell);
+      this.worksheet.observeCells(this, col);
     }
     return cell;
   }
@@ -374,6 +375,7 @@ export class Row extends Axis {
     this.hidden = next.hidden;
     this.outlineLevel = next.outlineLevel;
     this.#cells = next.#cells;
+    this.worksheet.observeCells(this, this.allocatedWidth);
   }
 
   set values(values: RowInput) {
@@ -382,6 +384,7 @@ export class Row extends Axis {
     if (this.styleSnapshot !== defaultStyle) replacement.style = this.styleSnapshot;
     replacement.#initialize(values);
     this.#cells = replacement.#cells;
+    this.worksheet.observeCells(this, this.allocatedWidth);
   }
 
   /** @internal Last allocated column, including blank handles. */

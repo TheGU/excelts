@@ -200,7 +200,7 @@ export function columnsXml(
   defaultColWidth: number | undefined,
 ): string {
   const columns: string[] = [];
-  for (const column of sheet.columns) {
+  for (const column of sheet.storedColumns()) {
     if (column.isDefault && defaultColWidth === undefined) continue;
     const number = column.number;
     const width = column.width ?? (defaultColWidth === undefined ? 9 : undefined);

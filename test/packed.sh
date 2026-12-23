@@ -1125,6 +1125,18 @@ prioritySheet.spliceColumns(1,0,['insert']);
 assert.equal(prioritySheet.getColumnKey('alias'),codeColumn);
 assert.equal(prioritySheet.getColumnKey('moved').number,2);
 assert.deepEqual(prioritySheet.addRow({alias:1,moved:2}).values.slice(1),[1,2]);
+{
+  const directSheet=new Workbook().addWorksheet('Direct');
+  const directBlank=directSheet.getCell('D2');
+  const directHandles=directSheet.columns;
+  assert.equal(directHandles.length,4);
+  directSheet.addRow([1,2,3,4,5,6]);
+  assert.equal(directHandles.length,6);
+  assert.equal(directSheet.columns,directHandles);
+  directSheet.columns=[{width:18}];
+  assert.equal(directSheet.getCell('D2'),directBlank);
+  assert.equal(directSheet.columns.length,1);
+}
 const extents=new Workbook().addWorksheet('Extents');
 extents.columns=[{width:12},{width:13},{width:14}];
 extents.addRow(['first','second','third']);

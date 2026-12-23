@@ -454,6 +454,16 @@
       shiftedRow.getCell(3).value !== 'C'
     )
       throw new Error('Shifted column alias');
+    const directSheet = new ExcelTS.Workbook().addWorksheet('Direct');
+    const directBlank = directSheet.getCell('D2');
+    const directHandles = directSheet.columns;
+    if (directHandles.length !== 4) throw new Error('Implicit column handles');
+    directSheet.addRow([1, 2, 3, 4, 5, 6]);
+    if (directHandles.length !== 6 || directSheet.columns !== directHandles)
+      throw new Error('Live column handles');
+    directSheet.columns = [{ width: 18 }];
+    if (directSheet.getCell('D2') !== directBlank || directSheet.columns.length !== 1)
+      throw new Error('Column definition reset after a blank cell read');
     const extents = new ExcelTS.Workbook().addWorksheet('Extents');
     extents.columns = [{ width: 12 }, { width: 13 }, { width: 14 }];
     extents.addRow(['first', 'second', 'third']);

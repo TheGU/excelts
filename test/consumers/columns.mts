@@ -98,6 +98,14 @@ priority.getColumn(1).key = 'moved';
 priority.spliceColumns(1, 0, ['new']);
 priority.addRow({ moved: 1, alias: 2 });
 
+const direct = workbook.addWorksheet('Direct');
+direct.getCell('D2').value = 'last';
+const directHandles = direct.columns;
+const fourthHandle = directHandles[3];
+if (fourthHandle) fourthHandle.width = 18;
+direct.addRow([1, 2, 3, 4, 5, 6]);
+const directLength: number = directHandles.length;
+void directLength;
 const handles: number = priority.columns.length;
 const occupied: number = priority.actualColumnCount;
 const lastDataColumn: Excel.Column | undefined = priority.lastColumn;
