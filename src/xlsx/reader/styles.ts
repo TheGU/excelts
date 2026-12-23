@@ -128,6 +128,13 @@ export function documentStyles(root: XmlNode) {
   ).styles;
 }
 
+// Resolve only views created by this codec. The public lookup adds font,
+// fill and border defaults that should not overwrite inherited row styles.
+const streamTables = new WeakMap<object, readonly CellStyle[]>();
+export function streamStyleTable(view: unknown) {
+  return view !== null && typeof view === 'object' ? streamTables.get(view) : undefined;
+}
+
 // Cells inherit their defaults through the worksheet. Explicit lookups instead
 // resolve component zero against the source file's own style table.
 export function streamStyles(root?: XmlNode) {
@@ -176,5 +183,6 @@ export function streamStyles(root?: XmlNode) {
       return Number.isInteger(id) ? differentials[id] : undefined;
     },
   });
+  streamTables.set(view, styles);
   return { styles, view };
 }

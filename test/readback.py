@@ -354,6 +354,17 @@ with TemporaryDirectory() as directory:
             if(streamed.rId!=='rId4'||labels.rId!=='rId5')throw new Error('Wrong relationship IDs');
             mock.timers.reset();
             import { createWriteStream, createReadStream } from 'node:fs';
+            const styleOwner = new stream.xlsx.WorkbookReader(process.argv[4],{styles:'cache',worksheets:'ignore'});
+            await styleOwner.read();
+            const styledSheet = new stream.xlsx.WorksheetReader({
+              workbook:styleOwner,id:1,options:{worksheets:'emit',styles:'ignore'},
+              iterator:createReadStream(process.argv[4]+'.xml')
+            });
+            const sheetDates=[];
+            styledSheet.on('row',row=>{if(row.number===1) sheetDates.push(row.getCell(3).value);});
+            await styledSheet.read();
+            if(sheetDates.length!==1||sheetDates[0].toISOString()!=='2024-02-29T12:34:56.000Z')
+              throw new Error('Incorrect standalone worksheet date');
             const selectedLinks = new stream.xlsx.WorksheetReader({
               workbook: new Workbook(), id:1, options:{worksheets:'ignore',hyperlinks:'cache'},
               iterator:createReadStream(process.argv[4]+'.xml',{encoding:'utf8',highWaterMark:41})

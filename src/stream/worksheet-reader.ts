@@ -10,6 +10,7 @@ import type { Row } from '../core/row.js';
 import { spreadsheet, decodeText } from '../xlsx/xml.js';
 import { Budget, invalid, type XlsxReadLimits } from '../xlsx/reader/budget.js';
 import type { SharedString } from '../xlsx/reader/values.js';
+import { streamStyleTable } from '../xlsx/reader/styles.js';
 import { rowDecoder } from '../xlsx/reader/sheet.js';
 import { partBytes, xmlEvents } from '../xlsx/reader/xml.js';
 import { StreamEvents, initializeEvents, installEvents } from './reader-events.js';
@@ -145,13 +146,20 @@ export class WorksheetReader<Source extends WorksheetInput = WorksheetInput> ext
     }
     const source = context ? chunks : partBytes(chunks, budget);
     const strings = context ? context.strings : rows ? directStrings(this.workbook) : undefined;
+    // A WorkbookReader has already selected a style policy. Its empty view
+    // means it did not cache styles, even if this sheet asks for them.
+    const cached =
+      !context && rows && 'styles' in this.workbook
+        ? streamStyleTable(this.workbook.styles)
+        : undefined;
+    const useStyles = cached === undefined ? options.styles === 'cache' : cached.length > 0;
     const decoder = rowDecoder(this, {
       budget,
-      styles: context?.styles ?? [],
+      styles: context?.styles ?? cached ?? [],
       sharedMaster: (address, master) => this.#masters.set(address, master),
       strings: strings ?? [],
-      ignoreStyles: options.styles !== 'cache',
-      inheritRowStyle: options.styles === 'cache',
+      ignoreStyles: !useStyles,
+      inheritRowStyle: useStyles,
       indexes: context
         ? options.sharedStrings === 'ignore' || options.sharedStrings === 'emit'
         : strings === undefined,

@@ -1849,6 +1849,14 @@ assert.equal(linkOnly.hyperlinks.A3.rId,'rId3');
 assert.equal(linkOnly.dimensions.bottom,1);
 assert.deepEqual(reader.styles.getStyleModel(logStyleId).fill,pathFill);
 assert.equal(reader.styles.getDxfStyle(0).font.bold,true);
+const styledDirect=new ExcelTS.stream.xlsx.WorksheetReader({
+  workbook:reader,id:1,options:{worksheets:'emit',styles:'ignore'},
+  iterator:(async function*(){yield '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" s="'+logStyleId+'"><v>42</v></c></row></sheetData></worksheet>';})()
+});
+const styledValues=[];
+styledDirect.on('row',row=>styledValues.push([row.getCell(1).value,row.getCell(1).fill]));
+await styledDirect.read();
+assert.deepEqual(styledValues,[[42,pathFill]]);
 const sharedBook=new Workbook();
 sharedBook.addWorksheet().addRow(['Name','Name','李']);
 const sharedInput=await sharedBook.xlsx.writeBuffer();

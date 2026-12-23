@@ -1,5 +1,6 @@
-"""Independent shared-string input for the Node streaming reader, after npm run build."""
+"""Independent shared-string and style input for the Node streaming reader, after npm run build."""
 
+from datetime import datetime
 from pathlib import Path
 from subprocess import run
 from tempfile import TemporaryDirectory
@@ -19,6 +20,14 @@ with TemporaryDirectory() as directory:
 
     with ZipFile(path) as archive:
         Path(str(path) + ".xml").write_bytes(archive.read("xl/worksheets/sheet1.xml"))
+
+    styled = Path(directory, "styled.xlsx")
+    with xlsxwriter.Workbook(styled, {"date_1904": True}) as book:
+        sheet = book.add_worksheet("Styles")
+        sheet.write_number("A1", 42, book.add_format({"bold": True, "num_format": "0.00"}))
+        sheet.write_datetime("B1", datetime(2025, 1, 9), book.add_format({"num_format": "yyyy-mm-dd"}))
+    with ZipFile(styled) as archive:
+        Path(str(styled) + ".xml").write_bytes(archive.read("xl/worksheets/sheet1.xml"))
 
     run(["node", "--input-type=module", "-e", """
         import assert from 'node:assert/strict';
@@ -76,5 +85,17 @@ with TemporaryDirectory() as directory:
         for await (const {eventType, value} of new stream.xlsx.WorkbookReader(input, options).parse())
           if (eventType === 'shared-strings') parsed.push(value);
         assert.deepEqual(parsed, callbacks);
-    """, str(path)], check=True)
-print("XlsxWriter shared strings, rich text, hyperlinks and row events passed")
+        const styled = process.argv[2];
+        await owner.read(styled, {styles:'cache', worksheets:'ignore'});
+        const directStyles = new stream.xlsx.WorksheetReader({
+          workbook:owner, id:1, options:{worksheets:'emit'},
+          entry:createReadStream(styled+'.xml')
+        });
+        const styledRows=[];
+        for await(const row of directStyles) styledRows.push(row);
+        assert.equal(styledRows.length,1);
+        assert.equal(styledRows[0].getCell(1).font.bold,true);
+        assert.equal(styledRows[0].getCell(1).numFmt,'0.00');
+        assert.deepEqual(styledRows[0].getCell(2).value,new Date('2025-01-09T00:00:00Z'));
+    """, str(path), str(styled)], check=True)
+print("XlsxWriter shared strings, rich text, hyperlinks, row events and 1904 dates passed")

@@ -1399,6 +1399,12 @@ const directLabels = new stream.xlsx.WorksheetReader({
   iterator: sheetChunks,
   options: { worksheets: 'emit' },
 });
+directLabels.on('row', (row) => {
+  const format: string | undefined = row.getCell(1).numFmt;
+  const value = row.getCell(2).value;
+  if (value instanceof Date) void value.getUTCFullYear();
+  void format;
+});
 for await (const row of directLabels) {
   const value = row.getCell(1).value;
   if (value && typeof value === 'object' && 'sharedString' in value) {
