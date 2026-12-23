@@ -68,8 +68,19 @@ export class Row extends Axis {
     const { min, max } = this.#metrics();
     return max ? { min, max } : null;
   }
-  protected visitExisting(visit: (cell: Cell) => void): void {
+  protected visitExisting(visit: (cell: Cell | StyleEditor) => void): void {
     for (const cell of this.#cells.values()) visit(cell);
+    if (!this.#merges?.size || this.number < this.worksheet.firstPendingRow) return;
+    for (const [range, anchor] of this.#merges) {
+      if (this.number < range.top || this.number > range.bottom) continue;
+      const editor = anchor.mergeStyleEditor;
+      if (!editor) continue;
+      // Only a missing follower still needs an implicit write. Every stored
+      // cell above may have replaced its style independently.
+      let col = range.left + Number(this.number === range.top);
+      while (col <= range.right && this.#cells.has(col)) col++;
+      if (col <= range.right) visit(editor);
+    }
   }
   #height: number | undefined;
   get height(): number | undefined {

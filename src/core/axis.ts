@@ -79,7 +79,7 @@ export abstract class Axis {
     return this.#style;
   }
 
-  protected abstract visitExisting(visit: (cell: Cell) => void): void;
+  protected abstract visitExisting(visit: (cell: Cell | StyleEditor) => void): void;
   #apply<K extends keyof CellStyle>(key: K, value: CellStyle[K]): void {
     // Expose a cleared field even when nobody has read the style yet.
     if (value === undefined) void this.styleEditor.view;
@@ -88,6 +88,10 @@ export abstract class Axis {
     if (this.#style instanceof StyleEditor) this.#style.set(key, value);
     else this.#style = withStyleField(this.#style, key, value);
     this.visitExisting((cell) => {
+      if (cell instanceof StyleEditor) {
+        cell.set(key, value);
+        return;
+      }
       // Assign through the cell setters, which accept read-only input arrays.
       const fields: StyleInput = cell;
       fields[key] = value;

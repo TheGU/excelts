@@ -1368,6 +1368,11 @@
       compactSheet.getCell('C3').style !== compactSheet.getCell('B2').style
     )
       throw new Error('Compact merge copy');
+    compactSheet.getRow(4).font = { bold: true };
+    compactSheet.getCell('B2').style = {};
+    compactSheet.getColumn(2).numFmt = '0.00';
+    if (!compactSheet.getCell('C3').font?.bold || compactSheet.getCell('D4').numFmt !== '0.00')
+      throw new Error('Row and column merge formatting');
     const styledRead = await new ExcelTS.Workbook().xlsx.load(
       await implicitBook.xlsx.writeBuffer({ maxImplicitStyleCells: 8 }),
     );

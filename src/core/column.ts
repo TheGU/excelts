@@ -1,4 +1,4 @@
-import type { StyleValidation } from './field-editor.js';
+import type { StyleEditor, StyleValidation } from './field-editor.js';
 import type { RowIterationOptions, Worksheet } from './worksheet.js';
 import { columnLabel, MAX_ROWS } from './address.js';
 import { checkText, assignCellValue, type CellValue } from './value.js';
@@ -241,11 +241,12 @@ export class Column extends Axis {
       headers: headers.length ? headers : undefined,
     });
   }
-  protected visitExisting(visit: (cell: Cell) => void): void {
+  protected visitExisting(visit: (cell: Cell | StyleEditor) => void): void {
     // A later column setter overrides the row default even at a blank
     // intersection. Visit stored rows only, keeping merge-only spans sparse.
     for (const row of this.worksheet.allocatedRows())
       if (row.hasValues) visit(row.getCell(this.number));
+    for (const editor of this.worksheet.implicitColumnEditors(this.number)) visit(editor);
   }
   eachCell(visit: Visitor): void;
   eachCell(options: RowIterationOptions, visit: Visitor): void;

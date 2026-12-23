@@ -513,7 +513,11 @@ with TemporaryDirectory() as directory:
               formatted.getCell('B2').font={italic:true};
               formatted.mergeCells('B2:D4');
               if(name==='Cleared styles') formatted.unMergeCells('C3');
-              else formatted.model=formatted.model;
+              else {
+                formatted.model=formatted.model;
+                formatted.getRow(3).font={italic:true,bold:true};
+                formatted.getColumn(2).numFmt='0.000';
+              }
             }
             const standalone=windows.addWorksheet('Standalone row');
             standalone.getRow(10).model=cells.getRow(10).model;
@@ -2060,6 +2064,8 @@ with TemporaryDirectory() as directory:
     assert str(cells.merged_cells) == "K10:M12"
     assert cells["K10"].value == "Group" and cells["K10"].font.bold
     assert windows["Active styles"]["B2"].font.italic
+    assert windows["Active styles"]["B2"].font.bold
+    assert windows["Active styles"]["B2"].number_format == "0.000"
     assert str(windows["Active styles"].merged_cells) == "B2:D4"
     defaults = windows["Cleared styles"]
     assert defaults["B2"].font.italic and not defaults.merged_cells.ranges

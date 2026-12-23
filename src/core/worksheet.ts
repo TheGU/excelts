@@ -816,6 +816,18 @@ export class Worksheet {
     }
   }
 
+  /** @internal Find a pending follower without walking unallocated row spans. */
+  *implicitColumnEditors(column: number) {
+    for (const [range, anchor] of this.#merges) {
+      if (column < range.left || column > range.right) continue;
+      const editor = anchor.mergeStyleEditor;
+      if (!editor) continue;
+      let row = Math.max(this.firstPendingRow, range.top + Number(column === range.left));
+      while (row <= range.bottom && this.#rows.get(row)?.storedCell(column)) row++;
+      if (row <= range.bottom) yield editor;
+    }
+  }
+
   /** @internal Most row commits can skip range projection altogether. */
   get hasImplicitCells(): boolean {
     return this.#merges.size > 0 || !this.#cleared.empty;
