@@ -2,6 +2,7 @@ import { columnLabel, MAX_COLUMNS, MAX_ROWS, parseAddress } from '../core/addres
 import {
   type DataValidation,
   type DataValidations,
+  ValidationCopies,
   validationFlags,
   validationText,
 } from '../core/validation.js';
@@ -119,6 +120,9 @@ export function readValidations(
   date1904: boolean,
   budget: Budget,
 ): void {
+  // All areas of one element share its rule. A new element always starts
+  // with a fresh record, even if its text and formulas are identical.
+  const copies = new ValidationCopies();
   for (const entry of node.children) {
     if (entry.name !== 'dataValidation' || entry.uri !== node.uri) invalid('UNSUPPORTED');
     const { attrs } = entry;
@@ -151,7 +155,7 @@ export function readValidations(
     for (const [ref] of refs.matchAll(/\S+/g)) {
       budget.checkpoint();
       budget.take('maxValidationRanges');
-      rules.importRange(ref, rule);
+      rules.importRange(ref, rule, copies);
     }
   }
 }

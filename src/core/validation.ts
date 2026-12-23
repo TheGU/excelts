@@ -49,7 +49,7 @@ export const validationText = [
   'promptTitle',
 ] as const;
 
-// Shared only for the duration of one detached model capture or restore.
+// Scoped to one detached model transfer or one worksheet import.
 // Array checks that depend on the rule must still run for every owner.
 export class ValidationCopies {
   readonly rules = new WeakMap<DataValidationInput, DataValidation>();

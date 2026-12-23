@@ -1078,6 +1078,10 @@
     const filteredBook = await new ExcelTS.Workbook().xlsx.load(
       await (await fetch('filters.xlsx')).arrayBuffer(),
     );
+    const areas = filteredBook.getWorksheet('Choices').dataValidations;
+    areas.find('J1').formulae[1] = 20;
+    if (areas.find('M4').formulae[1] !== 20 || areas.find('O1') !== areas.find('J1'))
+      throw new Error('Shared validation areas');
     filteredBook.getWorksheet('Report').fillFormula('D3:E4', 'A1+$B$2', [1, 2, 3, 4]);
     filteredBook.getWorksheet('Report').fillFormula('G3:H4', 'A1:B2*2', [2, 4, 6, 8], 'array');
     filteredBook.getWorksheet('Report').insertRow(1, ['Title']);

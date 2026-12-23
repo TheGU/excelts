@@ -42,14 +42,19 @@ test('prompt-only validation supports disjoint sparse ranges, model copies and e
   assert.equal(sheet.findRow(1048576), undefined);
   const model = book.model;
   sheet.getCell('C3').dataValidation.prompt = 'Try <this>';
+  assert.equal(sheet.dataValidations.find('A1048576').prompt, 'Try <this>');
   const restored = new Workbook();
   restored.model = model;
   assert.deepEqual(restored.getWorksheet().dataValidations.find('D6'), expected);
+  const detached = restored.getWorksheet().dataValidations;
+  assert.equal(detached.find('D6'), detached.find('A1048576'));
   const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
   assert.deepEqual(copy.getWorksheet().dataValidations.find('D6'), {
     ...expected,
     prompt: 'Try <this>',
   });
+  assert.equal(copy.getWorksheet().dataValidations.find('A1048576').prompt, 'Try <this>');
+  assert.equal(copy.getWorksheet().findRow(1048576), undefined);
   await assert.rejects(book.xlsx.load(bytes, { limits: { maxValidationRanges: 1 } }), {
     code: 'LIMIT',
   });
@@ -123,4 +128,57 @@ test('empty formula arrays preserve live prompts and snapshots but disappear aft
     type: 'any',
     prompt: 'Implicit',
   });
+});
+
+test('one validation record links areas until rewritten as separate records', async () => {
+  const record = (refs) =>
+    `<dataValidation type="whole" sqref="${refs}" prompt="Original"><formula1>1</formula1><formula2>10</formula2></dataValidation>`;
+  const bytes = await fixture(record('A1:A3  C2:D4 F1') + record('H1'));
+  const book = await new Workbook().xlsx.load(bytes);
+  const sheet = book.getWorksheet();
+  const rules = sheet.dataValidations;
+  const shared = rules.find('A1');
+  assert.equal(shared, rules.find('D4'));
+  assert.equal(shared, rules.find('F1'));
+  assert.notEqual(shared, rules.find('H1'));
+  sheet.getCell('C3').dataValidation = { type: 'any' };
+  shared.formulae[1] = 20;
+  shared.prompt = 'Changed';
+  for (const key of ['A3', 'C2', 'D3', 'D4', 'F1']) assert.equal(rules.find(key), shared);
+  assert.equal(rules.find('C3').type, 'any');
+  assert.equal(rules.find('H1').formulae[1], 10);
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  const saved = copy.getWorksheet().dataValidations;
+  assert.deepEqual(saved.find('A3'), shared);
+  assert.deepEqual(saved.find('F1'), shared);
+  saved.find('A1').formulae[1] = 30;
+  assert.equal(saved.find('A3').formulae[1], 30);
+  assert.equal(saved.find('F1').formulae[1], 20);
+  assert.equal(saved.find('D4').formulae[1], 20);
+  assert.equal(saved.find('H1').prompt, 'Original');
+});
+
+test('one date rule shares its editable cutoff only within its XML record', async () => {
+  const record = (refs) =>
+    `<dataValidation type="date" operator="equal" sqref="${refs}"><formula1>43831</formula1></dataValidation>`;
+  const book = await new Workbook().xlsx.load(await fixture(record('A1 C2:C5') + record('E1')));
+  const rules = book.getWorksheet().dataValidations;
+  rules.find('C3').formulae[0].setUTCFullYear(2025);
+  assert.equal(rules.find('A1').formulae[0].getUTCFullYear(), 2025);
+  assert.equal(rules.find('E1').formulae[0].getUTCFullYear(), 2020);
+});
+
+test('overlaps and excess areas in one validation record fail before replacing live state', async () => {
+  const book = new Workbook();
+  const original = book.addWorksheet('Keep');
+  await assert.rejects(book.xlsx.load(await fixture('<dataValidation sqref="A1:B2 B2:C3"/>')), {
+    name: 'XlsxReadError',
+  });
+  assert.equal(book.getWorksheet(), original);
+  const bytes = await fixture('<dataValidation sqref="A1:A1048576 C1:C1048576 E1"/>');
+  await assert.rejects(book.xlsx.load(bytes, { limits: { maxValidationRanges: 2 } }), {
+    code: 'LIMIT',
+    limit: 'maxValidationRanges',
+  });
+  assert.equal(book.getWorksheet(), original);
 });

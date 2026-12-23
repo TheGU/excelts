@@ -37,6 +37,7 @@ cp "$root/test/phonetic-fixture.mjs" .
 cp "$root/test/accounting-fixture.mjs" .
 node --input-type=module <<'JS'
 import {writeFileSync} from 'node:fs';
+import {strFromU8,strToU8,unzipSync,zipSync} from 'fflate';
 import * as ExcelTS from 'excelts';
 import {accountingBytes, localeBytes} from './accounting-fixture.mjs';
 import {phoneticBytes} from './phonetic-fixture.mjs';
@@ -48,7 +49,11 @@ filtered.definedNames.model=[{name:'Rate',ranges:['Choices!$B$3'],hidden:false,c
 data.model={...data.model,definedNameFormulas:[{name:'Selection',formula:'IF(Enabled,"a,b","c")',hidden:true}],definedNameConstants:[{name:'Caption',value:'Jan, "sales"!',hidden:true}],localDefinedNames:[{name:'Rate',ranges:['Choices!$B$2'],hidden:true}],autoFilterCriteria:{ref:'A1:B3',sortState:{ref:'A1:B3',conditions:[{ref:'B2:B3',descending:true}]},columns:[{colId:0,filters:{blank:true,values:['R&D']}}]}};
 filtered.addWorksheet('Report').addTable({name:'Sales',ref:'A1',columns:[{name:'Team'},{name:'Net, USD'}],rows:[['A',2],['B',4]]});
 filtered.model={...filtered.model,definedNameFormulas:[{name:'Revenue',formula:'SUM(Choices!$B$2:$B$3)',comment:'Net & fees'},{name:'Rollup',formula:'SUM(Sales[[#Data],[Net, USD]])'}],definedNameConstants:[{name:'Amount',value:-125,comment:'Tax & fee'},{name:'Enabled',value:false}]};
-writeFileSync('filters.xlsx',await filtered.xlsx.writeBuffer());
+filtered.getWorksheet('Choices').dataValidations.add('J1',{type:'whole',operator:'between',formulae:[1,10]});
+const filters=unzipSync(await filtered.xlsx.writeBuffer());
+const choicesPath='xl/worksheets/sheet1.xml';
+filters[choicesPath]=strToU8(strFromU8(filters[choicesPath]).replace('sqref="J1"','sqref="J1:J3 L2:M4 O1"'));
+writeFileSync('filters.xlsx',zipSync(filters));
 writeFileSync('phonetic.xlsx',await phoneticBytes(true));
 writeFileSync('locale.xlsx',await localeBytes(ExcelTS));
 writeFileSync('accounting.xlsx',await accountingBytes(ExcelTS));
@@ -1165,6 +1170,10 @@ assert.equal(blankLines.getCell('A3').value,7);
 import { readFileSync } from 'node:fs';
 import { accountingIds, localeIds, exportedNumberFormats } from './accounting-fixture.mjs';
 const filteredBook = await new Workbook().xlsx.load(readFileSync('filters.xlsx'));
+const areas=filteredBook.getWorksheet('Choices').dataValidations;
+areas.find('J1').formulae[1]=20;
+assert.equal(areas.find('M4').formulae[1],20);
+assert.equal(areas.find('O1'),areas.find('J1'));
 const movedReport=filteredBook.getWorksheet('Report');
 movedReport.fillFormula('D3:E4','A1+$B$2',[1,2,3,4]);
 movedReport.fillFormula('G3:H4','A1:B2*2',[2,4,6,8],'array');

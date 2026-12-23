@@ -159,7 +159,7 @@ track(
 );
 track(
   'Data Validations',
-  'compare-validation-examples.mjs compare-validation-edits.mjs compare-validation-any.mjs compare-validation-model.mjs compare-validation-links.mjs compare-validation-ranges.mjs compare-commit-settings.mjs consumers/validation.mts',
+  'compare-validation-examples.mjs compare-validation-edits.mjs compare-validation-any.mjs compare-validation-model.mjs compare-validation-links.mjs compare-validation-ranges.mjs compare-validation-areas.mjs compare-commit-settings.mjs consumers/validation.mts',
   'Writes error as stop. Groups adjacent equal rules and preserves distinct date limits. Validation map replacement checks ranges and copies membership.',
 );
 track(

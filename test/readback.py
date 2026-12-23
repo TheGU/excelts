@@ -204,6 +204,8 @@ with TemporaryDirectory() as directory:
     source.active["E2"].hyperlink = Hyperlink(ref="E2", location="'Archive'!Item.Price")
     rule = DataValidation(type="list", formula1='"Yes,No"', allow_blank=True)
     rule.add("D5:D10")
+    rule.add("K5:M6")
+    rule.add("O7")
     hint = DataValidation(showInputMessage=True, promptTitle="Hint", prompt="A & B")
     hint.add("F5:F10")
     source.active.add_data_validation(hint)
@@ -2199,10 +2201,11 @@ with TemporaryDirectory() as directory:
     assert roundtrip.active.row_breaks.brk[0].id == 4
     assert roundtrip.active.row_breaks.brk[0].max == 11
     rules = roundtrip.active.data_validations.dataValidation
-    assert len(rules) == 5
+    assert len(rules) == 7
     validations = {str(rule.sqref): rule for rule in rules}
-    assert validations["D5:D10"].formula1 == '"Yes,No"'
-    assert validations["D5:D10"].prompt == "Select one"
+    for ref in ("D5:D10", "K5:M6", "O7"):
+        assert validations[ref].formula1 == '"Yes,No"'
+        assert validations[ref].prompt == "Select one"
     assert validations["E4"].formula2 == "9" and validations["E4"].prompt == "Up to nine"
     assert validations["G4"].prompt == "Optional"
     assert "I4" not in validations
