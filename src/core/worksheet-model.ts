@@ -45,6 +45,7 @@ import {
   restoreTableStyle,
   ModelContext,
   type CaptureContext,
+  type CellModel,
   type RestoreContext,
   type ModelStyle,
   type RowModel,
@@ -370,41 +371,39 @@ function checkedProtection(value: SheetProtection): SheetProtection {
 
 function restoreRows(sheet: Worksheet, model: WorksheetModelInput, context: RestoreContext) {
   const seen = new Set<number>();
-  const followers = new Map<string, string>();
-  const direct: { address: string; master: string; independent: boolean }[] = [];
+  const links: CellModel[] = [];
   for (const row of model.rows ?? []) {
     checkRow(row.number);
     if (seen.has(row.number)) throw new RangeError('Duplicate row in worksheet model');
     seen.add(row.number);
     const cells = row.cells.map((cell) => {
       if (cell.type !== ValueType.Merge) return cell;
-      if (!cell.master) throw new RangeError('Missing merge master');
-      if (cell.directMerge !== undefined) {
-        if (!['shared', 'independent'].includes(cell.directMerge))
-          throw new RangeError('Invalid direct merge style');
-        direct.push({
-          address: cell.address,
-          master: cell.master,
-          independent: cell.directMerge === 'independent',
-        });
-      } else followers.set(cell.address, cell.master);
+      links.push(cell);
       return { address: cell.address, type: ValueType.Null, style: cell.style };
     });
     sheet.getRow(row.number).applyModel({ ...row, cells }, context);
   }
   for (const ref of model.merges ?? model.mergeCells ?? [])
     sheet.mergeCellsWithoutStyle(Range.parse(ref));
-  for (const { address, master, independent } of direct) {
-    const { row, col } = parseAddress(master);
-    const cell = sheet.findCell(address),
-      anchor = sheet.findCell(row, col);
-    if (!cell || !anchor) throw new RangeError('Missing direct merge cell');
-    cell.merge(anchor, independent);
-  }
-  for (const [address, master] of followers) {
+  // ExcelJS uses the same merge record for rectangle followers and
+  // direct links, even if the master appears in a later row.
+  for (const { address, master, directMerge } of links) {
+    if (!master) throw new RangeError('Missing merge master');
+    if (directMerge !== undefined && directMerge !== 'shared' && directMerge !== 'independent')
+      throw new RangeError('Invalid direct merge style');
     const cell = sheet.findCell(address);
-    if (!cell || cell.master === cell || cell.master.address !== master)
-      throw new RangeError('Invalid merge master');
+    if (!cell) throw new RangeError('Missing merge cell');
+    if (cell.master !== cell) {
+      if (directMerge !== undefined || cell.master.address !== master)
+        throw new RangeError('Invalid merge master');
+      continue;
+    }
+    const { row, col } = parseAddress(master);
+    const anchor = sheet.findCell(row, col);
+    if (!anchor) throw new RangeError('Missing direct merge cell');
+    // For unmarked links keep the styles already restored by the model
+    // context. They share an editor precisely when the input styles alias.
+    cell.merge(anchor, directMerge !== 'shared');
   }
 }
 

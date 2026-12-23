@@ -844,7 +844,15 @@ with TemporaryDirectory() as directory:
               columns:[{name:'Item',style:tablePatch}],rows:[['Pen']]});
             const recoveredSheet=modelBook.addWorksheet('Recovered');
             recoveredSheet.addRows([['Item','Qty'],['Pen',5],['Box',3],['Total',{formula:'SUM(B2:B3)',result:8}]]);
+            const direct=modelBook.addWorksheet('DirectImport');
+            direct.getCell('B2').value='Title';
+            direct.getCell('C2').merge(direct.getCell('B2'));
+            direct.getCell('B4').value='Neighbour';
+            direct.getCell('C4').value='Master';
+            direct.getCell('A4').merge(direct.getCell('C4'));
             const loadedBook=structuredClone(modelBook.model);
+            for(const row of loadedBook.worksheets.find(s=>s.name==='DirectImport').rows)
+              for(const cell of row.cells)delete cell.directMerge;
             const recoveredModel=loadedBook.worksheets.find(s=>s.name==='Recovered');
             recoveredModel.rowBreaks=[{id:2,max:16838,man:1},{id:3,min:1,max:7,man:0}];
             recoveredModel.tables=[{name:'RecoveredOrders',tableRef:'A1:B4',headerRow:true,totalsRow:true,
@@ -853,6 +861,9 @@ with TemporaryDirectory() as directory:
             recoveredModel.conditionalFormattings=[{ref:'B2:B3',rules:[{type:'expression',priority:1,formulae:['B2>0'],
               style:{font:{italic:true},alignment:null,border:null,fill:null,protection:null,numFmt:null}}]}];
             modelBook.model=loadedBook;
+            const linkedTitle=modelBook.getWorksheet('DirectImport').getCell('C2');
+            linkedTitle.value='Edited';
+            linkedTitle.font={bold:true};
             const recoveredOrders=modelBook.getWorksheet('Recovered').getTable('RecoveredOrders');
             recoveredOrders.addRow(['Cup',7]);
             recoveredOrders.commit();
@@ -1637,6 +1648,10 @@ with TemporaryDirectory() as directory:
     assert [view.activeTab for view in model_book.views] == [1, 1, 0]
     metadata = model_book.properties
     assert metadata.created == metadata.modified == metadata.lastPrinted == datetime(2025, 1, 2)
+    direct_import = model_book["DirectImport"]
+    assert {str(r) for r in direct_import.merged_cells.ranges} == {"B2:C2"}
+    assert direct_import["B2"].value == "Edited" and direct_import["B2"].font.bold
+    assert direct_import["B4"].value == "Neighbour" and direct_import["C4"].value == "Master"
     recovered = model_book["Recovered"]
     assert recovered.tables["RecoveredOrders"].ref == "A1:B5"
     assert [(b.id, b.min, b.max, b.man) for b in recovered.row_breaks.brk] == [

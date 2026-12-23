@@ -722,6 +722,14 @@ row.model = rowState;
 row.model = { height: 18, hidden: false };
 // @ts-expect-error Cell models use A1 address strings.
 row.getCell(1).model = { ...cellState, address: 1 };
+const unmarkedLink: import('excelts').CellModel = {
+  address: 'B2',
+  type: ExcelTS.ValueType.Merge,
+  style: {},
+  master: 'C3',
+};
+const linkStyle: 'shared' | 'independent' | undefined = unmarkedLink.directMerge;
+void linkStyle;
 const workbookSnapshot: import('excelts').WorkbookModel = book.model;
 const worksheetSnapshot: import('excelts').WorksheetModel = sheet.model;
 const loadedSheet = {

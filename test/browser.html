@@ -76,7 +76,9 @@
       const sharedId = viewBook.addImage({ extension: 'gif', buffer: sharedGif });
       tab.addImage(sharedId, { tl: { col: 0, row: 1 }, ext: sharedSize, hyperlinks: sharedLink });
     }
+    viewOne.getCell('B12').merge(viewOne.getCell('C13'));
     const windowModel = structuredClone(viewBook.model);
+    delete windowModel.worksheets[0].rows.find((row) => row.number === 12).cells[0].directMerge;
     const importedItems = windowModel.worksheets[0].tables[0];
     delete importedItems.ref;
     delete importedItems.rows;
@@ -86,6 +88,12 @@
     const pageBreak = viewBook.getWorksheet().rowBreaks[0];
     if (pageBreak.min !== 0 || pageBreak.max !== 16383) throw new Error('Imported row break');
     const [copyOne, copyTwo] = viewBook.worksheets;
+    copyOne.getCell('B12').value = 'Linked';
+    if (
+      copyOne.getCell('C13').value !== 'Linked' ||
+      copyOne.getCell('B12').style !== copyOne.getCell('C13').style
+    )
+      throw new Error('Direct cell link');
     viewBook.views[0].activeTab = 1;
     viewBook.created.setUTCFullYear(2025);
     if (

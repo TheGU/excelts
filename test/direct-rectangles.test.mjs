@@ -108,3 +108,114 @@ test('direct links inside a table do not generate a conflicting merge', async ()
   assert.doesNotMatch(xml, /<mergeCells/);
   assert.equal(loaded.getTable('Sales').name, 'Sales');
 });
+
+function withoutLinkFlags(book) {
+  const model = book.model;
+  for (const row of model.worksheets[0].rows) for (const cell of row.cells) delete cell.directMerge;
+  return model;
+}
+
+test('unmarked ExcelJS links resolve later masters and keep shared and equal styles distinct', () => {
+  const source = new Workbook();
+  const sheet = source.addWorksheet('Links');
+  const master = sheet.getCell('C3');
+  master.value = 'Title';
+  master.font = { bold: true };
+  sheet.getCell('B2').merge(master);
+  sheet.getCell('E3').font = { bold: true };
+  sheet.getCell('E3').merge(master, true);
+  sheet.mergeCells('G1:H2');
+  sheet.getCell('H2');
+  const model = withoutLinkFlags(source);
+  const book = new Workbook();
+  book.model = model;
+  const tab = book.getWorksheet();
+  const shared = tab.getCell('B2'),
+    independent = tab.getCell('E3');
+  const anchor = tab.getCell('C3');
+  assert.equal(shared.master, anchor);
+  assert.equal(independent.master, anchor);
+  assert.equal(shared.style, anchor.style);
+  assert.notEqual(independent.style, anchor.style);
+  assert.equal(shared.model.directMerge, 'shared');
+  assert.equal(independent.model.directMerge, 'independent');
+  assert.deepEqual(tab.model.merges, ['G1:H2']);
+  assert.equal(tab.getCell('H2').master.address, 'G1');
+  shared.font.italic = true;
+  independent.value = 'Changed';
+  assert.equal(anchor.font.italic, true);
+  assert.equal(independent.font.italic, undefined);
+  assert.equal(shared.value, 'Changed');
+  assert.equal(master.value, 'Title');
+  assert.equal(master.font.italic, undefined);
+  const copy = new Workbook();
+  copy.model = book.model;
+  assert.equal(copy.getWorksheet().getCell('B2').master.value, 'Changed');
+  shared.unmerge();
+  assert.equal(anchor.isMerged, true);
+  independent.unmerge();
+  assert.equal(anchor.isMerged, false);
+});
+
+test('unmarked links to an allocated blank master survive worksheet import and export', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Links');
+  sheet.getCell('B1').merge(sheet.getCell('A1'));
+  sheet.getCell('C1').merge(sheet.getCell('A1'));
+  const model = withoutLinkFlags(book).worksheets[0];
+  sheet.model = model;
+  const follower = sheet.getCell('C1');
+  assert.equal(follower.master, sheet.getCell('A1'));
+  assert.equal(follower.value, null);
+  follower.font = { italic: true };
+  follower.value = 'updated';
+  assert.equal(sheet.getCell('B1').font.italic, true);
+  const { loaded } = await save(book);
+  assert.deepEqual(loaded.model.merges, ['A1:C1']);
+  assert.equal(loaded.getCell('C1').value, 'updated');
+  assert.equal(loaded.getCell('A1').font.italic, true);
+});
+
+test('unmarked links reject dangling, ranged, cyclic and conflicting masters before replacement', () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Links');
+  const master = sheet.getCell('A1');
+  master.value = 2;
+  sheet.getCell('B1').merge(master);
+  sheet.getCell('C1').merge(master);
+  sheet.mergeCells('D1:E1');
+  sheet.getCell('E1');
+  for (const [address, target, reverse] of [
+    ['B1', 'Z9'],
+    ['B1', 'A1:A2'],
+    ['B1', 'Other!A1'],
+    ['B1', 'B1'],
+    ['B1', 'C1'],
+    ['B1', 'C1', true],
+    ['C1', 'B1'],
+    ['B1', 'D1'],
+    ['B1', 'E1'],
+    ['E1', 'A1'],
+  ]) {
+    const model = withoutLinkFlags(book);
+    const input = model.worksheets[0];
+    input.rows[0].cells.find((cell) => cell.address === address).master = target;
+    if (reverse) input.rows[0].cells.find((cell) => cell.address === target).master = address;
+    assert.throws(
+      () => {
+        book.model = model;
+      },
+      address + ' -> ' + target,
+    );
+    assert.throws(
+      () => {
+        sheet.model = input;
+      },
+      address + ' -> ' + target,
+    );
+    assert.equal(book.getWorksheet(), sheet);
+    assert.equal(sheet.getCell('A1'), master);
+    assert.equal(sheet.getCell('B1').master, master);
+    assert.equal(sheet.getCell('E1').master.address, 'D1');
+  }
+});

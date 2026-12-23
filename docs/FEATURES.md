@@ -24,7 +24,9 @@ The [loaded table comparison](../test/compare-model-loaded-tables.mjs) verifies 
 
 The [model migration comparison](../test/compare-model-imports.mjs) checks 14 examples before and after an ExcelJS save and reload, followed by ExcelTS model import and ExcelJS readback. It covers formatting, merges, notes, links, rich text, tables, pictures, conditional rules, validation, names, frozen panes, filters, formulas and print settings. The [row break comparison](../test/compare-model-page-breaks.mjs) also checks the XML and second saves because ExcelJS drops breaks when reading a file. Check additional print options and combinations of features as migrations uncover them.
 
-A fresh ExcelJS model with `sheet.getCell('B2').merge(sheet.getCell('C3'))` fails with `Invalid merge master`. ExcelJS omits the `directMerge` flag and supplies no worksheet rectangle. A forward link from C3 to A1 fails too. ExcelTS models with explicit link flags already round trip.
+The [direct link comparison](../test/compare-model-direct-links.mjs) covers fresh ExcelJS models with direct links to earlier, later and blank cells, with shared or independent styles. XLSX export still differs for sparse and reversed groups. ExcelTS preserves intervening cells and emits only complete, top-left anchored rectangles.
+
+ExcelJS 4.4.0 adds `numFmtId` beside the number format string on table column and conditional styles when writing XLSX. Importing the live workbook model immediately after `await book.xlsx.writeBuffer()` fails with `Invalid model format ID` for General, 0.00 and custom formats. This differs from importing a model loaded from the saved file.
 
 ## Runtime field coverage
 

@@ -826,7 +826,9 @@ for(const tab of [linksOne,linksTwo]) {
   const linkedPicture=linkSource.addImage({extension:'gif',buffer:sharedGif});
   tab.addImage(linkedPicture,{tl:{col:0,row:1},ext:commonSize,hyperlinks:commonLink});
 }
+linksOne.getCell('B12').merge(linksOne.getCell('C13'));
 const linkModel=structuredClone(linkSource.model);
+delete linkModel.worksheets[0].rows.find(row=>row.number===12).cells[0].directMerge;
 const importedItems=linkModel.worksheets[0].tables[0];
 delete importedItems.ref;
 delete importedItems.rows;
@@ -835,6 +837,9 @@ linkModel.worksheets[0].rowBreaks=[{id:4,max:16838,man:1}];
 linkTarget.model=linkModel;
 assert.deepEqual(linkTarget.getWorksheet().rowBreaks,[{id:4,min:0,max:16383,man:1}]);
 const [settingsOne,settingsTwo]=linkTarget.worksheets;
+settingsOne.getCell('B12').value='Linked';
+assert.equal(settingsOne.getCell('C13').value,'Linked');
+assert.equal(settingsOne.getCell('B12').style,settingsOne.getCell('C13').style);
 const [leftPicture,rightPicture]=linkTarget.worksheets.map(tab=>tab.getImages()[0].range);
 linkTarget.getImage(0).buffer[13]=77;
 assert.equal(linkTarget.getImage(1).buffer[13],77);

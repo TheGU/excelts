@@ -138,7 +138,11 @@ const topLeft: Excel.Cell = adjacent.getCell('B2');
 topLeft.value = 'title';
 for (const address of ['C2', 'B3', 'C3']) adjacent.getCell(address).merge(topLeft);
 const linkedMaster: Excel.Cell = adjacent.getCell('C3').master;
-void linkedMaster;
+const linkedModel: Excel.WorksheetModel = adjacent.model;
+const transferSheet = new Excel.Workbook().addWorksheet('Direct rectangle');
+transferSheet.model = linkedModel;
+const transferMaster: Excel.Cell = transferSheet.getCell('C3').master;
+void [linkedMaster, transferMaster];
 
 const walkSheet: Excel.Worksheet = workbook.addWorksheet('Walk');
 const walkRow: Excel.Row = walkSheet.addRow(['a', null, 'c', null, 'e']);

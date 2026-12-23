@@ -134,7 +134,7 @@ track(
 );
 track(
   'Handling Individual Cells|Merged Cells',
-  'formats compare-cell-examples.mjs compare-decimal-column-keys.mjs compare-cell-range-lookup.mjs cell-range-lookup compare-merge-corners.mjs consumers/cells.mts',
+  'formats compare-cell-examples.mjs compare-decimal-column-keys.mjs compare-cell-range-lookup.mjs cell-range-lookup compare-merge-corners.mjs compare-model-direct-links.mjs consumers/cells.mts',
   'Whole styles share references. Replacing a merged cell style detaches that cell.',
 );
 track('cell.model', 'cell-model lifecycle runtime', 'Address overloads and mutable handles.');
@@ -307,7 +307,7 @@ track(
 );
 track(
   'Merge Cell',
-  'merges lifecycle merge-options direct-rectangles compare-direct-rectangles.mjs compare-duplicate-links.mjs compare-inherited-merges.mjs compare-cell-display.mjs readback.py',
+  'merges lifecycle merge-options direct-rectangles compare-direct-rectangles.mjs compare-model-direct-links.mjs compare-duplicate-links.mjs compare-inherited-merges.mjs compare-cell-display.mjs readback.py',
   'Buffered output preserves complete direct rectangles. Streaming omits direct links.',
 );
 track(
