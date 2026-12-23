@@ -93,7 +93,7 @@ reportMembers(prototypeNames);
 lines.push(
   '## Instance fields',
   '',
-  'These fields were present on the sampled objects themselves. The writer sample has committed a row and finished the archive. The reader sample has iterated one sheet. New, populated and completed objects can expose different fields. A missing field is a review item. It may be an implementation detail, a public option or state with a different representation.',
+  'These fields were present on the sampled objects themselves. The writer sample has committed a row and finished the archive. The reader sample has iterated one sheet and consumed its [hyperlink relationships](../test/compare-hyperlink-reader.mjs). New, populated and completed objects can expose different fields. A missing field is a review item. It may be an implementation detail, a public option or state with a different representation.',
   '',
 );
 const ownFields = (obj) => Object.getOwnPropertyNames(obj).filter((name) => !name.startsWith('_'));

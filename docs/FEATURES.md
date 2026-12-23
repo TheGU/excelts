@@ -20,6 +20,8 @@ The goal is behavioral and TypeScript compatibility with the [public README](htt
 
 [Direct worksheet styles](../test/compare-worksheet-styles.mjs) resolve against the same cache as the workbook reader. [Openpyxl](../test/readback.py) and [XlsxWriter](../test/reader-input.py) supply standalone date cells using the 1900 and 1904 calendars respectively.
 
+[Hyperlink reader checks](../test/compare-hyperlink-reader.mjs) cover both workbook APIs, the owner and options, exact relationship XML and one-time target events. [Cleanup tests](../test/hyperlink-reader.test.mjs) cover early exit, reuse and archive limits.
+
 [Streaming worksheet lifecycle](../test/compare-stream-sheet-destroy.mjs) and [rectangular hyperlink sources](../test/compare-worksheet-link-ranges.mjs) cover failed destruction without data loss and range references without cell expansion. [Openpyxl readback](../test/readback.py) checks the retained rows and supplies a range link.
 
 [Writer destinations](../test/compare-writer-destinations.mjs) include stream priority over a path, files and memory. [Failure tests](../test/writer-destinations.test.mjs) cover synchronous cancellation during option access, invalid sinks and write errors.
@@ -96,4 +98,4 @@ The [column comparison](../test/compare-column-equivalence.mjs) checks `equivale
 
 ## Runtime field coverage
 
-The [generated instance inventory](RUNTIME-GAPS.md#instance-fields) finds all 100 sampled fields across 21 objects, including an image registration, placement, anchor and model container. The [archive comparison](../test/compare-writer-archive.mjs) covers writer ZIP bytes, progress, lifecycle and media handles. Review [archive limitations](STREAMING.md#archive-observers) for differences in timing, descriptors and third-party operations. A matching field name alone cannot establish behavioral parity.
+The [generated instance inventory](RUNTIME-GAPS.md#instance-fields) finds all 104 sampled fields across 22 objects, including an image registration, placement, anchor and model container. The [archive comparison](../test/compare-writer-archive.mjs) covers writer ZIP bytes, progress, lifecycle and media handles. Review [archive limitations](STREAMING.md#archive-observers) for differences in timing, descriptors and third-party operations. A matching field name alone cannot establish behavioral parity.

@@ -21,14 +21,22 @@ export async function samples(lib) {
   const WorksheetWriter = WorkbookWriter.addWorksheet('Writer');
   WorksheetWriter.addRow([1]).commit();
   await WorkbookWriter.commit();
+  Worksheet.getCell('D1').value = { text: 'Visit', hyperlink: 'https://example.org/' };
   const WorkbookReader = new lib.stream.xlsx.WorkbookReader(
     Readable.from([metadataFirst(await Xlsx.writeBuffer())]),
+    { hyperlinks: 'emit' },
   );
-  let WorksheetReader;
-  for await (const sheet of WorkbookReader) {
-    WorksheetReader = sheet;
-    for await (const row of sheet) assert.ok(row.number > 0);
+  let WorksheetReader, HyperlinkReader;
+  for await (const { eventType, value } of WorkbookReader.parse()) {
+    if (eventType === 'worksheet') {
+      WorksheetReader = value;
+      for await (const row of value) assert.ok(row.number > 0);
+    } else if (eventType === 'hyperlinks') {
+      HyperlinkReader = value;
+      await value.read();
+    }
   }
+  assert.ok(HyperlinkReader);
   assert.equal(WorksheetReader?.name, 'Sample');
   const pictureId = Workbook.addImage({ extension: 'png', buffer: png });
   Worksheet.addImage(pictureId, 'B2:D4');
@@ -55,5 +63,6 @@ export async function samples(lib) {
     WorksheetWriter,
     WorkbookReader,
     WorksheetReader,
+    HyperlinkReader,
   };
 }

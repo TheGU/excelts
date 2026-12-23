@@ -31,12 +31,13 @@ No missing Node export keys detected.
 | WorksheetWriter |      26 | None                       |
 | WorkbookReader  |      17 | None                       |
 | WorksheetReader |      25 | None                       |
+| HyperlinkReader |      18 | None                       |
 
-Scanned 368 names across 21 samples. Found 0 unmatched names, counting each object separately.
+Scanned 386 names across 22 samples. Found 0 unmatched names, counting each object separately.
 
 ## Instance fields
 
-These fields were present on the sampled objects themselves. The writer sample has committed a row and finished the archive. The reader sample has iterated one sheet. New, populated and completed objects can expose different fields. A missing field is a review item. It may be an implementation detail, a public option or state with a different representation.
+These fields were present on the sampled objects themselves. The writer sample has committed a row and finished the archive. The reader sample has iterated one sheet and consumed its [hyperlink relationships](../test/compare-hyperlink-reader.mjs). New, populated and completed objects can expose different fields. A missing field is a review item. It may be an implementation detail, a public option or state with a different representation.
 
 | Object          | Scanned | Absent on ExcelTS instance |
 | --------------- | ------: | -------------------------- |
@@ -61,8 +62,9 @@ These fields were present on the sampled objects themselves. The writer sample h
 | WorksheetWriter |      16 | None                       |
 | WorkbookReader  |       8 | None                       |
 | WorksheetReader |       6 | None                       |
+| HyperlinkReader |       4 | None                       |
 
-Scanned 100 names across 21 samples. Found 0 unmatched names, counting each object separately.
+Scanned 104 names across 22 samples. Found 0 unmatched names, counting each object separately.
 
 ## Nested writer helpers
 

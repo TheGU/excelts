@@ -1874,6 +1874,22 @@ const styledValues=[];
 styledDirect.on('row',row=>styledValues.push([row.getCell(1).value,row.getCell(1).fill]));
 await styledDirect.read();
 assert.deepEqual(styledValues,[[42,pathFill]]);
+const relSource=new Workbook();
+relSource.addWorksheet('Links').getCell('A1').value={text:'Report',hyperlink:'https://example.org/report'};
+const relOwner=new ExcelTS.stream.xlsx.WorkbookReader((async function*(){yield await relSource.xlsx.writeBuffer();})(),{hyperlinks:'emit'});
+const relTargets=[];
+for await(const item of relOwner.parse()){
+  if(item.eventType==='worksheet')await item.value.read();
+  if(item.eventType!=='hyperlinks')continue;
+  const links=item.value;
+  assert.equal(links.workbook,relOwner);
+  assert.equal(links.options,relOwner.options);
+  links.on('hyperlink',link=>relTargets.push(link.target));
+  await links.read();
+  await links.read();
+  assert.equal((await links.iterator.next()).done,true);
+}
+assert.deepEqual(relTargets,['https://example.org/report']);
 const sharedBook=new Workbook();
 sharedBook.addWorksheet().addRow(['Name','Name','李']);
 const sharedInput=await sharedBook.xlsx.writeBuffer();

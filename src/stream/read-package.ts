@@ -21,7 +21,9 @@ export async function readPackage({ entries }: Archive, budget: Budget, cacheSty
   for (const name of entries.keys()) parts.set(name, empty);
   const entry = (name: string) => entries.get(name) ?? invalid('PACKAGE');
   async function load(name: string) {
-    parts.set(name, await partBytes(entry(name), budget));
+    const bytes = await partBytes(entry(name), budget);
+    parts.set(name, bytes);
+    return bytes;
   }
   await load('[Content_Types].xml');
   const pkg = new Package(parts, budget);
@@ -46,8 +48,9 @@ export async function readPackage({ entries }: Archive, budget: Budget, cacheSty
   if (stringsPath) pkg.checkType(stringsPath, 'sst');
   const { tabs, relationships } = catalog(pkg, book, rels, budget);
   async function links(tab: Tab) {
-    await load(relsPath(tab.path));
-    return pkg.relationships(tab.path, [
+    const path = relsPath(tab.path);
+    const bytes = await load(path);
+    const rels = pkg.relationships(tab.path, [
       'hyperlink',
       'table',
       'comments',
@@ -55,6 +58,9 @@ export async function readPackage({ entries }: Archive, budget: Budget, cacheSty
       'drawing',
       'image',
     ]);
+    // Keep the part discoverable without retaining every sheet's XML in the package.
+    parts.set(path, empty);
+    return { bytes, rels };
   }
   async function* strings() {
     if (!stringsPath) return;

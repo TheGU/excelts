@@ -243,6 +243,8 @@ with TemporaryDirectory() as directory:
     range_links.active["A1"].hyperlink.ref = "A1:B2"
     link_file = str(incoming) + ".links.xlsx"
     range_links.save(link_file)
+    with ZipFile(link_file) as archive:
+        Path(link_file + ".rels").write_bytes(archive.read("xl/worksheets/_rels/sheet1.xml.rels"))
     assert load_workbook(link_file).active["B2"].hyperlink.target == "https://example.org/report"
     source.save(incoming)
     source.close()
@@ -381,8 +383,17 @@ with TemporaryDirectory() as directory:
             const linkedBook = new stream.xlsx.WorkbookReader(process.argv[4]+'.links.xlsx',{hyperlinks:'emit'});
             const ranges = [], destinations = [];
             linkedBook.on('worksheet', sheet=>sheet.on('hyperlink',link=>ranges.push(link)));
-            linkedBook.on('hyperlinks', links=>links.each(link=>destinations.push(link)));
+            let linkHandle;
+            linkedBook.on('hyperlinks', links=>{
+              linkHandle=links;
+              links.each(link=>destinations.push(link));
+            });
             await linkedBook.read();
+            const linkChunks=[];
+            for await(const chunk of linkHandle.iterator)linkChunks.push(chunk);
+            const linkXml=await (await import('node:fs/promises')).readFile(process.argv[4]+'.links.xlsx.rels');
+            if(linkHandle.workbook!==linkedBook || linkHandle.options!==linkedBook.options ||
+                !Buffer.concat(linkChunks).equals(linkXml))throw new Error('Incorrect relationship handle');
             if(ranges.length!==1 || ranges[0].ref!=='A1:B2' || destinations.length!==1 ||
                 ranges[0].rId!==destinations[0].rId || destinations[0].target!=='https://example.org/report')
               throw new Error('Lost hyperlink range');

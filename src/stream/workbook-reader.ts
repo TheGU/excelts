@@ -17,13 +17,22 @@ type ArchiveSheet = WorksheetReader<AsyncIterable<Uint8Array>>;
 type Input = string | AsyncIterable<Uint8Array>;
 type Link = { type: RelationshipType; rId: string; target: string; targetMode: 'External' };
 type LinkEvents = { hyperlink: Link; finished: void; error: unknown };
+// A detached, single-use view of the already validated relationship part.
+async function* relationshipXml(bytes: Uint8Array) {
+  yield bytes;
+}
+
 class HyperlinkReader extends StreamEvents<LinkEvents> {
   readonly #links: Link[] = [];
+  readonly iterator: AsyncGenerator<Uint8Array>;
   constructor(
+    readonly workbook: WorkbookReader,
     readonly id: string,
-    rels: Relationships,
+    readonly options: ReturnType<typeof settings>,
+    { bytes, rels }: { bytes: Uint8Array; rels: Relationships },
   ) {
     super();
+    this.iterator = relationshipXml(bytes);
     for (const [rId, rel] of rels)
       if (rel.kind === 'hyperlink')
         this.#links.push({
@@ -41,7 +50,7 @@ class HyperlinkReader extends StreamEvents<LinkEvents> {
   }
   async read() {
     try {
-      this.each((link) => this.emit('hyperlink', link));
+      for await (const _ of this.iterator) this.each((link) => this.emit('hyperlink', link));
       this.emit('finished');
     } catch (error) {
       this.emit('error', error);
@@ -102,6 +111,7 @@ export interface WorkbookReader extends StreamEvents<Events> {}
 export class WorkbookReader extends Workbook {
   static readonly Options = modes;
   readonly options: ReturnType<typeof settings>;
+  readonly #defaults: ReturnType<typeof settings>;
   sharedStrings: SharedString[] | undefined;
   #active = false;
   readonly #emptyStyles = streamStyles().view;
@@ -124,14 +134,14 @@ export class WorkbookReader extends Workbook {
     super();
     Object.assign(this, streamLabels);
     initializeEvents(this);
-    this.options = settings(options);
+    this.options = this.#defaults = settings(options);
   }
   async *parse(
     input = this.input,
     options: WorkbookStreamReaderOptions = this.options,
   ): AsyncGenerator<Parsed> {
     if (this.#active) throw new Error('Workbook reader already active');
-    const config = settings(options);
+    const config = options === this.#defaults ? this.#defaults : settings(options);
     const budget = new Budget(config);
     this.#active = true;
     this.sharedStrings = undefined;
@@ -191,9 +201,12 @@ export class WorkbookReader extends Workbook {
               }
             } else if (links) {
               entry({ type: 'hyperlinks', id: links.number });
-              const rels = await model.links(links);
+              const part = await model.links(links);
               if (config.hyperlinks === 'emit')
-                yield { eventType: 'hyperlinks', value: new HyperlinkReader(links.number, rels) };
+                yield {
+                  eventType: 'hyperlinks',
+                  value: new HyperlinkReader(this, links.number, config, part),
+                };
             } else if (tab) {
               if (this.sharedStrings) yield* worksheet(tab);
               else deferred.push(tab);

@@ -1318,6 +1318,12 @@ streamReader.on('shared-strings', ({ index, text }) => {
   void offset;
 });
 for await (const item of streamReader.parse()) {
+  if (item.eventType === 'hyperlinks') {
+    const owner: stream.xlsx.WorkbookReader = item.value.workbook;
+    const source: AsyncIterable<Uint8Array> = item.value.iterator;
+    const options: stream.xlsx.WorkbookStreamReaderOptions = item.value.options;
+    void [owner, source, options];
+  }
   if (item.eventType === 'shared-strings') {
     const offset: number = item.value.index;
     const direct: typeof item.value.text = item.text;

@@ -322,6 +322,8 @@ The streaming reader records the source opened by the input adapter, including t
 
 ### Reader events
 
+A workbook validates each worksheet relationship part once, even when hyperlink events are disabled. Hand the extracted bytes to a detached async generator and release the package’s reference. A [relationship reader](../test/hyperlink-reader.test.mjs) can then outlive the archive without holding a file open. Its `read()` consumes the same iterator as a raw XML caller and emits only validated records. Each handle retains the owning workbook and the frozen options for that parse.
+
 A [worksheet reader](../src/stream/worksheet-reader.ts) keeps the caller's source separate from its parsing input. Its generic parameter preserves the public iterator type. WorkbookReader yields readers of binary ZIP entries, already counted against the archive budget. Direct readers normalize text and bridge legacy streams through the standalone XML adapter. Both paths check the active budget between individual row events, even when one XML block contains multiple rows.
 
 Direct worksheet selection has two independent switches for row decoding and hyperlink processing. Capture both before opening the stream. Skip the input entirely when both switches are off. A hyperlink scan can release XML descendants immediately, avoiding row and cell allocation. Reuse column range validation and charging even when the scan discards the column formatting. This keeps the XML and structural record limits independent of row output.
