@@ -53,7 +53,9 @@ The [six conditional formatting filter checks](API-GAPS.md#conditional-formattin
 
 The [callback probes](API-GAPS.md#explicit-callback-assignments) found four differences in twelve typed calls. ExcelJS declares a numeric index for `Worksheet.eachColumnKey` and a `Cell` for callbacks on `CellMatrix.forEach`, `CellMatrix.map` and `DefinedNames.forEach`. Both runtimes pass string keys and address records. The paired checks now cover key order and changes made during iteration. More callback and overload coverage is still needed.
 
-The 1426-test pilot was rebuilt in an isolated checkout. A fresh copy of the staged sources, built with Node 24.22.3, npm 11.19.1 and TypeScript 7.0.2, produced the same 654-file archive as the packed runtime checks. Reproduce from a clean checkout with `npm ci --offline --ignore-scripts`, `npm run build` and `npm pack --offline --ignore-scripts` using a populated npm cache. Compare the resulting archive with the saved pilot from the same revision and toolchain. The private guard remains in place.
+The 1433-test pilot was rebuilt in an isolated checkout. A fresh copy of the staged sources, built with Node 24.22.3, npm 11.19.1 and TypeScript 7.0.2, produced the same 654-file archive as the packed runtime checks. Reproduce from a clean checkout with `npm ci --offline --ignore-scripts`, `npm run build` and `npm pack --offline --ignore-scripts` using a populated npm cache. Compare the resulting archive with the saved pilot from the same revision and toolchain. The private guard remains in place.
+
+[Legacy Node inputs](../test/compare-legacy-input.mjs) support readable Stream instances with `pipe()` and no async iterator. Use pausable sources to bound queued chunks. The packed Node consumer checks XLSX and CSV. Independent readback verifies a CSV to XLSX transfer through both legacy adapters.
 
 [Base64 document reads](../test/compare-base64-input.mjs) cover encoded text, buffers, split streams and files. ExcelTS exposes the runtime option in TypeScript. Account for the encoded size when setting input limits. The pilot rejects malformed alphabet characters.
 

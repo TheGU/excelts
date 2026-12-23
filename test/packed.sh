@@ -99,7 +99,7 @@ assert.equal(book.csv.workbook,book);
 assert.equal(book.csv.worksheet,null);
 const holder = new ExcelTS.ModelContainer();
 assert.equal(holder.xlsx.workbook,holder);
-const {PassThrough} = await import('node:stream');
+const {PassThrough, Stream} = await import('node:stream');
 const {stream: legacyStream} = require('excelts/dist/es5');
 const styledWriter=new legacyStream.xlsx.WorkbookWriter({useStyles:true,maxImplicitStyleCells:8});
 const styledOutput=styledWriter.addWorksheet('Styled');
@@ -1387,6 +1387,17 @@ assert.deepEqual(spaced.getRow(1).values,[,1,'a,b']);
 const mergeBook=new Workbook();
 const mergeSheet=mergeBook.addWorksheet();
 const hostArchive=new Uint8Array(await mergeBook.xlsx.writeBuffer());
+for(const [format,data] of [['xlsx',hostArchive],['csv',Buffer.from('Name,6')]]){
+  const source=Object.assign(new Stream(),{readable:true});
+  const receiver=new Workbook();
+  const pending=receiver[format].read(source);
+  source.emit('data',data.subarray(0,3));
+  source.emit('data',data.subarray(3));
+  source.emit('end');
+  await pending;
+  assert.equal(receiver.worksheets.length,1);
+  if(format==='csv')assert.equal(receiver.getWorksheet().getCell('B1').value,6);
+}
 const base64Copy=await new mergeBook.constructor().xlsx.load(Buffer.from(hostArchive).toString('base64url'),{base64:true});
 assert.equal(base64Copy.worksheets.length,1);
 const hostPadded=new Uint8Array(hostArchive.length+8).fill(123);

@@ -1,4 +1,4 @@
-import { Readable } from 'node:stream';
+import { PassThrough, Readable, Stream } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { createDeflateRaw, crc32, type ZlibOptions } from 'node:zlib';
 import { writeFile } from 'node:fs/promises';
@@ -96,6 +96,74 @@ export function outputBytes(data: Uint8Array): Uint8Array {
   if (data.byteOffset !== 0 || data.byteLength !== data.buffer.byteLength)
     data = Uint8Array.from(data);
   return Buffer.from(data.buffer, data.byteOffset, data.byteLength);
+}
+
+// Pre-iterator Node streams expose a readable flag and pipe(). Start piping
+// only when the format opens the iterator. Object mode keeps CSV text and
+// byte chunks distinct and leaves validation to the existing format parser.
+export function legacyInput<T>(source: unknown): AsyncIterable<T> | undefined {
+  if (
+    !(source instanceof Stream) ||
+    !('readable' in source) ||
+    source.readable !== true ||
+    typeof source.pipe !== 'function'
+  )
+    return undefined;
+  return {
+    [Symbol.asyncIterator]() {
+      const bridge = new PassThrough({ objectMode: true });
+      const iterator = bridge[Symbol.asyncIterator]();
+      const fail = (error: Error) => bridge.destroy(error);
+      let closed = false;
+      const close = () => {
+        closed = true;
+      };
+      source.on('error', fail);
+      source.once('close', close);
+      bridge.once('close', () => {
+        if (
+          !closed &&
+          !bridge.writableEnded &&
+          'destroy' in source &&
+          typeof source.destroy === 'function'
+        ) {
+          try {
+            source.destroy();
+          } catch {
+            /* Preserve the original read failure. */
+          }
+        }
+        source.removeListener('error', fail);
+        source.removeListener('close', close);
+      });
+      let started = false;
+      return {
+        next() {
+          // Attach the consumer and its cancellation handling before a pipe
+          // can synchronously publish data, abort or throw.
+          const pending = iterator.next();
+          if (!started) {
+            started = true;
+            try {
+              source.pipe(bridge);
+            } catch (error) {
+              bridge.destroy(
+                error instanceof Error
+                  ? error
+                  : new Error('Could not pipe input', { cause: error }),
+              );
+            }
+          }
+          return pending;
+        },
+        async return() {
+          // Release a pending next() as well as a paused source.
+          bridge.destroy();
+          return { done: true, value: undefined };
+        },
+      };
+    },
+  };
 }
 
 // An async iterator's return() alone can wait forever behind a pending read.

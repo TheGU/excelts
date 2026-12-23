@@ -253,7 +253,7 @@ track(
 );
 track(
   'Reading XLSX',
-  'compare-ignore-nodes.mjs compare-xlsx-examples.mjs compare-base-streams.mjs',
+  'compare-ignore-nodes.mjs compare-xlsx-examples.mjs legacy-input compare-legacy-input.mjs compare-base-streams.mjs',
   'Manual row breaks and extension fallbacks.',
 );
 track(
@@ -268,7 +268,7 @@ track(
 );
 track(
   'Reading CSV',
-  'compare-csv-examples.mjs consumers/csv.mts csv csv-cancellation compare-csv-blank-records.mjs compare-csv-mappers.mjs compare-csv-parser-options.mjs compare-csv-parser.mjs compare-csv-input-encoding.mjs compare-base-streams.mjs',
+  'compare-csv-examples.mjs consumers/csv.mts csv csv-cancellation compare-csv-blank-records.mjs compare-csv-mappers.mjs compare-csv-parser-options.mjs compare-csv-parser.mjs compare-csv-input-encoding.mjs legacy-input compare-legacy-input.mjs compare-base-streams.mjs',
   'Header object behavior and strict column handling.',
 );
 track(

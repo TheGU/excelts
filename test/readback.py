@@ -354,6 +354,7 @@ with TemporaryDirectory() as directory:
             import { createWriteStream } from 'node:fs';
             import { writeFile } from 'node:fs/promises';
             import { finished } from 'node:stream/promises';
+            import { Stream } from 'node:stream';
             import { writeRows } from './test/writer-examples.mjs';
             const buffered = new stream.xlsx.WorkbookWriter({useStyles:true,useSharedStrings:true});
             writeRows(buffered);
@@ -772,6 +773,18 @@ with TemporaryDirectory() as directory:
             const encodedCopy = await new Workbook().xlsx.load(
               Buffer.from(await encodedSource.xlsx.writeBuffer()).toString('base64'),{base64:true});
             await encodedCopy.xlsx.writeFile(process.argv[7]+'.encoded.xlsx');
+            const oldCsv = Object.assign(new Stream(), {readable:true});
+            const legacyBook = new Workbook();
+            const readingCsv = legacyBook.csv.read(oldCsv, {sheetName:'Old input'});
+            oldCsv.emit('data',Buffer.from('梅,'));
+            oldCsv.emit('data',Buffer.from('42'));
+            oldCsv.emit('end');
+            await readingCsv;
+            const oldXlsx = Object.assign(new Stream(), {readable:true});
+            const readingXlsx = new Workbook().xlsx.read(oldXlsx);
+            oldXlsx.emit('data',await legacyBook.xlsx.writeBuffer());
+            oldXlsx.emit('end');
+            await (await readingXlsx).xlsx.writeFile(process.argv[7]+'.legacy.xlsx');
             const walkBook = new Workbook();
             const liveWalk = walkBook.addWorksheet('SpliceWalk');
             const callbackRow = liveWalk.addRow(['a', , 'c', , 'e']);
@@ -1958,6 +1971,9 @@ with TemporaryDirectory() as directory:
     assert [cell.value for cell in cached_errors] == ["#DIV/0!"] * 4 + ["#N/A"]
     assert all(cell.data_type == "e" for cell in cached_errors)
     cached_book.close()
+    legacy_input = load_workbook(str(csv_out) + ".legacy.xlsx")
+    assert legacy_input["Old input"]["A1"].value == "梅"
+    assert legacy_input["Old input"]["B1"].value == 42
     for data_only, expected in ((False, "=6*7"), (True, 42)):
         encoded = load_workbook(str(csv_out) + ".encoded.xlsx", data_only=data_only)
         assert encoded["Encoded"]["A1"].value == "梅"

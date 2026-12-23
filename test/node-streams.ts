@@ -4,6 +4,11 @@ import type { Readable, Writable } from 'node:stream';
 import type { Workbook } from 'excelts';
 
 declare const book: Workbook;
+declare const legacySource: import('node:stream').Stream & { readable: boolean };
+void book.xlsx.read(legacySource);
+void book.csv.read(legacySource);
+// @ts-expect-error A legacy source alone is not writable.
+void book.xlsx.write(legacySource);
 declare const input: Readable;
 declare const output: Writable;
 // @ts-expect-error A Writable alone cannot provide workbook bytes.

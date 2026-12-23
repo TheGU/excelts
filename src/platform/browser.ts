@@ -43,3 +43,8 @@ export function outputBytes(data: Uint8Array): Uint8Array {
 
 // Web stream cancellation is handled by the reader that owns the lock.
 export function stopInput(_source: AsyncIterable<unknown>): void {}
+
+// Legacy Stream.pipe belongs to the Node adapter.
+export function legacyInput<T>(_source: unknown): AsyncIterable<T> | undefined {
+  return undefined;
+}

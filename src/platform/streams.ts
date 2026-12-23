@@ -1,5 +1,5 @@
 import { byteChunk } from '../core/bytes.js';
-import { stopInput } from '#file';
+import { legacyInput, stopInput } from '#file';
 import type { Budget } from '../xlsx/reader/budget.js';
 
 // A structural subset of Node Writable keeps the published API usable without Node types.
@@ -12,19 +12,25 @@ export interface ByteSink {
 
 // Legacy Node callers may know only Stream at the call site. Exclude
 // concrete one-way streams here so they still require the correct direction.
-interface BaseStream extends Pick<ByteSink, 'once' | 'removeListener'> {
+interface PipeSource extends Pick<ByteSink, 'once' | 'removeListener'> {
   pipe(destination: never): unknown;
+}
+
+interface BaseStream extends PipeSource {
   readonly readable?: never;
   readonly writable?: never;
 }
 
-export type DocumentInput<T> = AsyncIterable<T> | BaseStream;
+export type DocumentInput<T> =
+  AsyncIterable<T> | BaseStream | (PipeSource & { readonly readable: boolean });
 export type DocumentOutput = ByteSink | BaseStream;
 
 export function readableInput<T>(source: DocumentInput<T>): AsyncIterable<T> {
   if (source && Symbol.asyncIterator in source) return source;
   // Older web streams expose a reader but no async iterator.
   if (typeof ReadableStream !== 'undefined' && source instanceof ReadableStream) return source;
+  const legacy = legacyInput<T>(source);
+  if (legacy) return legacy;
   throw new TypeError('Expected a readable stream or async iterable');
 }
 
