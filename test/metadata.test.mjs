@@ -42,6 +42,70 @@ test('core and app properties, windows and calculation preferences survive XLSX 
   assert.match(strFromU8(parts['xl/workbook.xml']), /xWindow="-15".*windowWidth="14000"/);
   assert.match(strFromU8(parts['docProps/core.xml']), /xsi:type="dcterms:W3CDTF"/);
 });
+test('a detached workbook keeps dates shared by properties, cells, formula results and validation bounds', async () => {
+  const book = sample();
+  const date = new Date('2022-01-01T08:30:00Z');
+  book.created = book.modified = book.lastPrinted = book.revision = date;
+  const [first, second] = book.worksheets;
+  first.getCell('A1').value = date;
+  second.getCell('D4').value = { formula: 'One!A1', result: date };
+  second.getCell('E4').value = new Date(date);
+  second.getCell('F4').dataValidation = { type: 'date', operator: 'greaterThan', formulae: [date] };
+  const model = book.model;
+  assert.notEqual(model.created, date);
+  assert.equal(model.created, model.modified);
+  assert.equal(model.created, model.lastPrinted);
+  assert.equal(model.created, model.revision);
+  assert.equal(model.created, model.worksheets[0].rows[0].cells[0].value);
+  const copy = new Workbook();
+  copy.model = model;
+  const [one, two] = copy.worksheets;
+  const bound = two.getCell('F4').dataValidation.formulae[0];
+  bound.setUTCFullYear(2025);
+  for (const owner of [
+    copy.created,
+    copy.modified,
+    copy.lastPrinted,
+    copy.revision,
+    one.getCell('A1').value,
+    two.getCell('D4').result,
+  ])
+    assert.equal(owner, bound);
+  assert.equal(two.getCell('E4').value.getUTCFullYear(), 2022);
+  assert.equal(model.created.getUTCFullYear(), 2022);
+  assert.equal(date.getUTCFullYear(), 2022);
+  const saved = await new Workbook().xlsx.load(await copy.xlsx.writeBuffer());
+  assert.equal(saved.revision, bound.toISOString());
+  for (const owner of [
+    saved.created,
+    saved.modified,
+    saved.lastPrinted,
+    saved.getWorksheet('One').getCell('A1').value,
+    saved.getWorksheet('Two').getCell('D4').result,
+  ])
+    assert.deepEqual(owner, bound);
+});
+
+test('a valid early document date cannot bypass the cell calendar or replace the target on failure', () => {
+  const book = sample();
+  const held = book.getWorksheet('One');
+  held.getCell('A1').value = new Date('2022-01-01T00:00:00Z');
+  book.created = new Date('1850-01-01T00:00:00Z');
+  const model = book.model;
+  model.worksheets[0].rows[0].cells[0].value = model.created;
+  assert.throws(() => {
+    book.model = model;
+  }, /date/i);
+  assert.equal(book.getWorksheet('One'), held);
+  assert.equal(book.created.getUTCFullYear(), 1850);
+  const invalid = book.model;
+  invalid.lastPrinted = invalid.modified = new Date(NaN);
+  assert.throws(() => {
+    book.model = invalid;
+  }, /date/i);
+  assert.equal(book.getWorksheet('One'), held);
+});
+
 test('bad metadata never leaks source values or changes the target', async () => {
   const parts = unzipSync(await sample().xlsx.writeBuffer());
   const name = 'docProps/core.xml';

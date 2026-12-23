@@ -175,6 +175,9 @@ export function pageSetupModel(
   copies?: WeakMap<Margins, Margins>,
 ): Partial<PageSetup> {
   const { copy } = copySettings(input, true, undefined, copies);
+  // ExcelJS can retain the XML token in a loaded model despite its public union.
+  const comments: string | undefined = copy.cellComments;
+  if (comments === 'none') copy.cellComments = 'None';
   checked(copy);
   return copy;
 }

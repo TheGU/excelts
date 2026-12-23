@@ -17,6 +17,28 @@ test('page setup derives fit mode and validates numeric input on assignment and 
   await assert.rejects(book.xlsx.writeBuffer(), RangeError);
 });
 
+test('model import accepts the XLSX none spelling retained by the ExcelJS reader', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Print');
+  const model = book.model;
+  const page = model.worksheets[0].pageSetup;
+  page.cellComments = 'none';
+  const target = new Workbook();
+  target.model = model;
+  sheet.model = model.worksheets[0];
+  assert.equal(page.cellComments, 'none');
+  assert.equal(sheet.pageSetup.cellComments, 'None');
+  assert.equal(target.getWorksheet().pageSetup.cellComments, 'None');
+  const loaded = await new Workbook().xlsx.load(await target.xlsx.writeBuffer());
+  assert.equal(loaded.getWorksheet().pageSetup.cellComments, 'None');
+  const held = target.getWorksheet();
+  page.cellComments = 'unknown';
+  assert.throws(() => {
+    target.model = model;
+  }, /page setup/);
+  assert.equal(target.getWorksheet(), held);
+});
+
 test('print areas and titles bind by tab position even with apostrophes, commas and reused IDs', async () => {
   const book = new Workbook();
   const first = book.addWorksheet('First');

@@ -61,12 +61,13 @@ track(
 );
 track(
   'Set Workbook Properties',
-  'metadata themes compare-theme-family.mjs consumers/workbook.mts ' + workbookExamples,
+  'metadata themes compare-theme-family.mjs compare-model-document.mjs consumers/workbook.mts ' +
+    workbookExamples,
   'Custom metadata and timestamp precision.',
 );
 track(
   'Set Calculation Properties|Workbook Views',
-  'workbook-views ' + workbookExamples,
+  'workbook-views compare-model-document.mjs ' + workbookExamples,
   'Additional calculation flags and window behavior.',
 );
 track(
@@ -88,7 +89,7 @@ track(
 );
 track(
   'Page Setup',
-  'page-setup compare-paper-sizes.mjs compare-page-examples.mjs compare-page-edits.mjs compare-model-settings.mjs compare-commit-settings.mjs',
+  'page-setup compare-paper-sizes.mjs compare-page-examples.mjs compare-page-edits.mjs compare-model-document.mjs compare-model-settings.mjs compare-commit-settings.mjs',
   'ExcelJS reads just the first area in a union. Check actual printers.',
 );
 track(
@@ -311,7 +312,7 @@ track(
 );
 track(
   'Date Value',
-  'compare-value-examples.mjs compare-clock-serials.mjs compare-model-dates.mjs dates consumers/values.mts',
+  'compare-value-examples.mjs compare-clock-serials.mjs compare-model-dates.mjs compare-model-document.mjs dates consumers/values.mts',
   'Calendar boundaries, 1904 validation offsets and date formatting.',
 );
 track(

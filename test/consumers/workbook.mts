@@ -60,8 +60,15 @@ propertyPeer.properties = assignedProperties;
 assignedProperties.outlineProperties = { summaryBelow: false, summaryRight: true };
 if (assignedProperties.tabColor)
   propertyPeer.getCell('A1').font = { color: assignedProperties.tabColor };
+const sharedDate = new Date('2022-01-01T08:30:00Z');
+workbook.created = workbook.modified = workbook.lastPrinted = sharedDate;
+propertySheet.getCell('A1').value = sharedDate;
+const sharedWindow: Excel.WorkbookView = workbook.views[0]!;
+workbook.views = [sharedWindow, sharedWindow, { ...sharedWindow }];
 const propertyCopy = new Excel.Workbook();
 propertyCopy.model = structuredClone(workbook.model);
+propertyCopy.created.setUTCFullYear(2025);
+propertyCopy.views[0]!.activeTab = 0;
 propertyCopy.getWorksheet('Property Peer')!.properties.defaultRowHeight = 28;
 if (assignedProperties.tabColor) assignedProperties.tabColor.argb = 'FF336699';
 propertySheet.properties.outlineLevelCol = 2;

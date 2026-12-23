@@ -553,6 +553,10 @@ Model assignment validates a replacement before changing the target. Copying to 
 
 ## Worksheet and workbook models
 
+The [document model comparison](../test/compare-model-document.mjs) covers two workbook copies, four XLSX transfers, two ExcelJS model imports and twelve second saves. A shared Date stays linked across created, modified, lastPrinted, a cell and a cached result in the copy. Repeated window records share edits, while separate records with the same settings stay independent. A Date used for revision also shares edits in the model and saves as UTC text in ExcelTS. XLSX stores values independently.
+
+Loading an ExcelTS file in ExcelJS 4.4.0 can leave the XML spelling `none` in the worksheet model’s `pageSetup.cellComments`. ExcelTS accepts that value on model transfer and exposes the declared spelling `None`. This comparison covers the document settings and cells in the fixture. Other ExcelJS model fields can have different representations.
+
 [Model transfers](../test/workbook-model.test.mjs) reconstruct worksheets, sparse rows, names, tables, images, filters, rules and print settings. Worksheet replacement validates a draft before rebuilding children on the original sheet handle. Workbook replacement builds an entirely new graph, so reacquire sheet and cell handles afterwards. The worksheets array is authoritative. The sheets array is an ExcelJS compatibility view. Worksheet output includes both merges and mergeCells to accommodate the ExcelJS getter and setter. Model imports preserve independently styled followers. They do not recreate live style sharing.
 
 Models are in-memory records for trusted application code. They include Date objects and typed arrays and are not a JSON interchange format. Assigning a model cannot start file reads. Replace explicit filename media with embedded bytes or base64 before transferring a workbook. The cross-library fixture covers a report with columns, names, merges, validation, notes, formulas and a frozen view. ExcelJS-specific model details outside those fixtures remain unverified.

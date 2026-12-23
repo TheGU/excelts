@@ -1,3 +1,4 @@
+import { mapOnce } from './core/model-copy.js';
 import { modelTheme } from './xlsx/theme.js';
 import type { Workbook, WorkbookProperties } from './workbook.js';
 import {
@@ -53,8 +54,19 @@ const labels = [
   'company',
   'manager',
 ] as const;
-function metadata(source: DocumentProperties): DocumentProperties {
-  const result: DocumentProperties = { revision: copyRevision(source.revision) };
+function documentDate(input: Date) {
+  if (!(input instanceof Date)) throw new TypeError('Invalid workbook date');
+  const copy = new Date(input);
+  if (!Number.isFinite(copy.getTime())) throw new TypeError('Invalid workbook date');
+  return copy;
+}
+
+function metadata(source: DocumentProperties, dates: WeakMap<Date, Date>): DocumentProperties {
+  const date = mapOnce(documentDate, dates);
+  const revision = source.revision;
+  const result: DocumentProperties = {
+    revision: revision instanceof Date ? date(revision) : copyRevision(revision),
+  };
   if (typeof result.revision === 'string') checkText(result.revision);
   for (const key of labels) {
     const value = source[key];
@@ -63,9 +75,7 @@ function metadata(source: DocumentProperties): DocumentProperties {
   }
   for (const key of ['created', 'modified', 'lastPrinted'] as const) {
     const value = source[key];
-    if (value !== undefined && (!(value instanceof Date) || !Number.isFinite(value.getTime())))
-      throw new TypeError('Invalid workbook date');
-    result[key] = value && new Date(value);
+    result[key] = value === undefined ? undefined : date(value);
   }
   return result;
 }
@@ -80,7 +90,7 @@ export function workbookModel(
   const settings = captureSheetSettings(sheets, context);
   const worksheets = sheets.map((sheet, i) => worksheetModel(sheet, context, settings[i]));
   return {
-    ...metadata(book),
+    ...metadata(book, context.dates),
     ...documentAuthors(book),
     ...structuredClone(details),
     properties: { ...book.properties },
@@ -88,7 +98,7 @@ export function workbookModel(
     sheets: worksheets.slice(),
     definedNames: book.definedNames.model,
     ...book.definedNames.values,
-    views: book.views.map(captureWorkbookView),
+    views: book.views.map(mapOnce(captureWorkbookView)),
     calcProperties: { ...book.calcProperties },
     media: images,
   };
@@ -96,14 +106,15 @@ export function workbookModel(
 
 export function restoreWorkbook(book: Workbook, input: WorkbookModel) {
   const model = structuredClone(input);
-  const fields = metadata(model);
+  const context: RestoreContext = new ModelContext();
+  const fields = metadata(model, context.dates);
   const details: ModelDetails = {};
   if (model.themes !== undefined) details.themes = modelTheme(model.themes);
   const date1904 = model.properties?.date1904 ?? false;
   const fullCalcOnLoad = model.calcProperties?.fullCalcOnLoad ?? true;
   if (typeof date1904 !== 'boolean' || typeof fullCalcOnLoad !== 'boolean')
     throw new TypeError('Invalid workbook properties');
-  const views = (model.views ?? []).map(captureWorkbookView);
+  const views = (model.views ?? []).map(mapOnce(captureWorkbookView));
   const images = Array.from(model.media ?? [], imageCapture('model'));
   const checkImage = (id: number) => {
     if (!Number.isInteger(id) || !images[id]) throw new RangeError('Unknown workbook image');
@@ -129,7 +140,6 @@ export function restoreWorkbook(book: Workbook, input: WorkbookModel) {
     sheets.set(id, sheet);
   }
   // Resolve local names against the complete staged workbook, including later tabs.
-  const context: RestoreContext = new ModelContext();
   const settings = restoreSheetSettings(worksheets, context);
   for (const [i, item] of worksheets.entries())
     applyWorksheetModel(sheets.get(item.id)!, item, checkImage, sheets, context, settings[i]);

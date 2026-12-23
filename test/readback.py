@@ -808,6 +808,9 @@ with TemporaryDirectory() as directory:
               {formula:'1/0',result:modelError},structuredClone(modelError)]);
             const dateLinks=modelBook.addWorksheet('DateLinks');
             const modelDate=new Date(Date.UTC(2020,0,2));
+            const modelWindow={x:10,y:-20,width:12000,height:24000,activeTab:0,firstSheet:0};
+            modelBook.views=[modelWindow,modelWindow,{...modelWindow}];
+            modelBook.created=modelBook.modified=modelBook.lastPrinted=modelDate;
             dateLinks.addRow([modelDate,{formula:'A1',result:modelDate},new Date(modelDate)]);
             dateLinks.getCell('B1').numFmt='yyyy-mm-dd';
             dateLinks.getCell('D1').dataValidation={type:'date',operator:'greaterThan',formulae:[modelDate]};
@@ -851,6 +854,7 @@ with TemporaryDirectory() as directory:
             leftSettings.pageSetup.margins.left=.8;
             rightSettings.headerFooter.oddHeader='&CChanged';
             modelBook.getWorksheet('DateLinks').getCell('B1').result.setUTCFullYear(2025);
+            modelBook.views[0].activeTab=1;
             const copiedExpression=modelBook.getWorksheet('RuleOne').conditionalFormattings[0].rules[0];
             copiedExpression.formulae[0]='A1>10';
             modelBook.getWorksheet('RuleTwo').getCell('B2').font.italic=true;
@@ -1617,6 +1621,9 @@ with TemporaryDirectory() as directory:
         assert settings.page_setup.orientation == "landscape" and settings.page_margins.left == .8
         assert settings.oddHeader.center.text == "Changed"
     assert model_book["SetupOne"]["A1"].font.color.rgb == "FF778899"
+    assert [view.activeTab for view in model_book.views] == [1, 1, 0]
+    metadata = model_book.properties
+    assert metadata.created == metadata.modified == metadata.lastPrinted == datetime(2025, 1, 2)
     date_links = model_book["DateLinks"]
     assert [cell.value for cell in date_links[1][:3]] == [datetime(2025, 1, 2), "=A1", datetime(2020, 1, 2)]
     bound, = date_links.data_validations.dataValidation

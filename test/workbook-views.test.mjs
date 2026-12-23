@@ -86,6 +86,47 @@ test('document and streaming window settings are captured once from the supporte
   }
 });
 
+test('repeated window records stay linked inside a workbook copy and read getters once', async () => {
+  const book = new Workbook();
+  book.addWorksheet('One');
+  book.addWorksheet('Two');
+  let reads = 0;
+  const view = {
+    x: 10,
+    get activeTab() {
+      reads++;
+      return 0;
+    },
+  };
+  book.views = [view, view, { x: 10, activeTab: 0 }];
+  const snapshot = book.model;
+  assert.equal(reads, 1);
+  assert.equal(snapshot.views[0], snapshot.views[1]);
+  assert.notEqual(snapshot.views[0], snapshot.views[2]);
+  assert.notEqual(snapshot.views[0], view);
+  const copy = new Workbook();
+  copy.model = snapshot;
+  copy.views[0].activeTab = 1;
+  assert.equal(copy.views[0], copy.views[1]);
+  assert.deepEqual(
+    copy.views.map((v) => v.activeTab),
+    [1, 1, 0],
+  );
+  assert.equal(snapshot.views[1].activeTab, 0);
+  assert.equal(book.views[1].activeTab, 0);
+  const saved = await new Workbook().xlsx.load(await copy.xlsx.writeBuffer());
+  assert.deepEqual(
+    saved.views.map((v) => v.activeTab),
+    [1, 1, 0],
+  );
+  const old = copy.views;
+  snapshot.views[2].width = -1;
+  assert.throws(() => {
+    copy.model = snapshot;
+  }, /window/);
+  assert.equal(copy.views, old);
+});
+
 test('workbook models copy inherited window settings and validate edits before capture', async () => {
   const book = new Workbook();
   book.addWorksheet('Sheet');

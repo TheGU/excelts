@@ -1,3 +1,4 @@
+import { mapOnce } from './model-copy.js';
 import {
   localNameValues,
   type DefinedNameValues,
@@ -121,17 +122,6 @@ type RuleLinks = {
   style?: EditableStyle;
   color?: Color | Color[];
 } & Partial<Record<(typeof barColorKeys)[number], Color>>;
-
-function mapOnce<T extends object, U extends object = T>(project: (value: T) => U) {
-  const copies = new WeakMap<T, U>();
-  return (value: T): U => {
-    const previous = copies.get(value);
-    if (previous) return previous;
-    const copy = project(value);
-    copies.set(value, copy);
-    return copy;
-  };
-}
 
 // Select the supported print fields once per object. Different page setups
 // can share just their margins, including when passed as creation options.

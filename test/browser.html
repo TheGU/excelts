@@ -46,6 +46,11 @@
     const viewBook = new ExcelTS.Workbook();
     const viewOne = viewBook.addWorksheet('One'),
       viewTwo = viewBook.addWorksheet('Two');
+    const sharedWindow = { activeTab: 0 },
+      documentDate = new Date('2022-01-01T08:30:00Z');
+    viewBook.created = viewBook.modified = viewBook.lastPrinted = documentDate;
+    viewOne.getCell('A1').value = documentDate;
+    viewBook.views = [sharedWindow, sharedWindow, { ...sharedWindow }];
     viewOne.views = viewTwo.views = [{ state: 'frozen', xSplit: 1 }];
     viewOne.headerFooter = viewTwo.headerFooter = { oddHeader: '&CShared' };
     const tabPaint = { argb: 'FF102030' };
@@ -73,6 +78,17 @@
     }
     viewBook.model = structuredClone(viewBook.model);
     const [copyOne, copyTwo] = viewBook.worksheets;
+    viewBook.views[0].activeTab = 1;
+    viewBook.created.setUTCFullYear(2025);
+    if (
+      viewBook.views[1].activeTab !== 1 ||
+      viewBook.views[2].activeTab !== 0 ||
+      sharedWindow.activeTab !== 0 ||
+      viewBook.lastPrinted !== copyOne.getCell('A1').value ||
+      viewBook.modified.getUTCFullYear() !== 2025 ||
+      documentDate.getUTCFullYear() !== 2022
+    )
+      throw new Error('Shared workbook dates and windows');
     viewBook.getImage(0).buffer[13] = 77;
     if (viewBook.getImage(1).buffer[13] !== 77 || sharedGif[13] !== 0)
       throw new Error('Linked image bytes');
