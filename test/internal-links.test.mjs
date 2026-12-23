@@ -54,6 +54,63 @@ test('location-only workbook links import without a relationship and reject conf
     if (sheet.id === 1) assert.equal(sheet.hyperlinks.A1.location, 'Data!A1');
   }
 });
+test('internal links to whole axes preserve spelling and never allocate the target', async () => {
+  const targets = ['#A:XFD', '#1:1048576', '#Data!$3:5', "#'O''Brien & Co'!$a:$XFD"];
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Index');
+  sheet.addRow(targets.map((hyperlink) => ({ text: 'Jump', hyperlink })));
+  book.addWorksheet('Data');
+  book.addWorksheet("O'Brien & Co");
+  const bytes = await book.xlsx.writeBuffer();
+  const loaded = await new Workbook().xlsx.load(bytes, { limits: { maxCells: 4 } });
+  assert.equal(loaded.getWorksheet('Data').rowCount, 0);
+  assert.equal(loaded.getWorksheet("O'Brien & Co").columnCount, 0);
+  for (const [i, target] of targets.entries())
+    assert.equal(loaded.getWorksheet('Index').getCell(1, i + 1).hyperlink, target);
+  const reader = new stream.xlsx.WorkbookReader(Readable.from([bytes]), { hyperlinks: 'cache' });
+  let checked = 0;
+  for await (const page of reader) {
+    await page.read();
+    if (page.id === 1) {
+      for (const [i, target] of targets.entries()) {
+        const ref = sheet.getCell(1, i + 1).address;
+        assert.equal(page.hyperlinks[ref].location, target);
+        checked++;
+      }
+    }
+  }
+  assert.equal(checked, targets.length);
+});
+
+test('location-only axis links respect bounds and reject conflicting relationships', async () => {
+  const book = new Workbook();
+  book.addWorksheet('Index').addRow([{ text: 'Rows', hyperlink: '#Data!A1' }]);
+  book.addWorksheet('Data');
+  const parts = unzipSync(await book.xlsx.writeBuffer());
+  const original = strFromU8(parts[sheetPath]);
+  const xml = original.replace('location="#Data!A1"', 'location="Data!$1:$3"');
+  assert.notEqual(xml, original);
+  parts[sheetPath] = strToU8(xml);
+  await assert.rejects(book.xlsx.load(zipSync(parts)));
+  delete parts[rels];
+  const locationOnly = xml.replace(' r:id="rId1"', '');
+  parts[sheetPath] = strToU8(locationOnly);
+  await book.xlsx.load(zipSync(parts));
+  const held = book.getWorksheet('Index');
+  assert.equal(held.getCell('A1').hyperlink, '#Data!$1:$3');
+  for (const target of [
+    'Data!$3:$1',
+    'Data!$A:$XFE',
+    'Data!0:1',
+    'Data!A:1',
+    '[Other.xlsx]Data!1:3',
+  ]) {
+    parts[sheetPath] = strToU8(locationOnly.replace('Data!$1:$3', () => target));
+    await assert.rejects(book.xlsx.load(zipSync(parts)), { code: 'DATA' });
+    assert.equal(book.getWorksheet('Index'), held);
+  }
+});
+
 test('malformed internal destinations cannot introduce external references', () => {
   const cell = new Workbook().addWorksheet().getCell('B2');
   cell.value = 'original';
@@ -83,6 +140,14 @@ test('malformed internal destinations cannot introduce external references', () 
     '#Data!' + 'a'.repeat(251),
     '#' + 'a'.repeat(256),
     '#Sheet!A2:B1',
+    '#Sheet!Z:A',
+    '#Sheet!2:1',
+    '#Sheet!A:XFE',
+    '#Sheet!1:1048577',
+    '#Sheet!1:A',
+    '#Sheet!A1:B',
+    '#Sheet!A:B:C',
+    '#[Other.xlsx]Data!1:3',
     "#'bad'name'!A1",
     '#[other.xlsx]Data!A1',
     '#file:///x!A1',

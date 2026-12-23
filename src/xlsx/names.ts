@@ -11,7 +11,7 @@ import {
 import { isNameFormula } from '../core/name-formula.js';
 import { checkText } from '../core/value.js';
 import type { Budget } from './reader/budget.js';
-import { checkRow, columnLabel, columnNumber, MAX_COLUMNS, MAX_ROWS } from '../core/address.js';
+import { axisBounds, columnLabel, MAX_COLUMNS, MAX_ROWS } from '../core/address.js';
 import { Range } from '../core/range.js';
 import type { Worksheet } from '../core/worksheet.js';
 import { readFlag, type XmlNode } from './reader/node.js';
@@ -36,38 +36,20 @@ function* locations(sheet: Worksheet, text: string): Generator<string> {
   } while (offset <= text.length);
 }
 
-function axisBounds(text: string, rows: boolean): [number, number] {
-  const match = (
-    rows ? /^\$?([1-9]\d{0,6}):\$?([1-9]\d{0,6})$/ : /^\$?([a-z]{1,3}):\$?([a-z]{1,3})$/i
-  ).exec(text);
-  if (!match) throw new RangeError('Invalid print row or column range');
-  const start = rows ? Number(match[1]) : columnNumber(match[1]!);
-  const end = rows ? Number(match[2]) : columnNumber(match[2]!);
-  if (rows) {
-    checkRow(start);
-    checkRow(end);
-  }
-  if (start > end) throw new RangeError('Reversed print row or column range');
-  return [start, end];
-}
-
 export function titles(text: string, rows: boolean): string {
-  const [start, end] = axisBounds(text, rows);
+  const bounds = axisBounds(text);
+  if (!bounds || bounds.rows !== rows) throw new RangeError('Invalid print title range');
+  const { start, end } = bounds;
   return rows ? start + ':' + end : columnLabel(start) + ':' + columnLabel(end);
 }
 
 // ExcelJS writes whole axes in compact form, but its own reader expects
 // endpoints with both coordinates. Resolve only the bounds, never the cells.
 export function printRange(text: string): Range {
-  if (/^\$?\d/.test(text)) {
-    const [top, bottom] = axisBounds(text, true);
-    return new Range(top, 1, bottom, MAX_COLUMNS);
-  }
-  if (/^\$?[a-z]{1,3}:/i.test(text)) {
-    const [left, right] = axisBounds(text, false);
-    return new Range(1, left, MAX_ROWS, right);
-  }
-  return Range.parse(text);
+  const bounds = axisBounds(text);
+  if (!bounds) return Range.parse(text);
+  const { start, end, rows } = bounds;
+  return rows ? new Range(start, 1, end, MAX_COLUMNS) : new Range(1, start, MAX_ROWS, end);
 }
 
 function nameXml(

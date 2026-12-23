@@ -202,6 +202,10 @@ with TemporaryDirectory() as directory:
     source.active["D2"].hyperlink = Hyperlink(ref="D2", location="Items")
     source.active["E2"] = "Archived price"
     source.active["E2"].hyperlink = Hyperlink(ref="E2", location="'Archive'!Item.Price")
+    source.active["F2"] = "Columns"
+    source.active["F2"].hyperlink = Hyperlink(ref="F2", location="'Archive'!$C:$E")
+    source.active["G2"] = "Rows"
+    source.active["G2"].hyperlink = Hyperlink(ref="G2", location="1:3")
     rule = DataValidation(type="list", formula1='"Yes,No"', allow_blank=True)
     rule.add("D5:D10")
     rule.add("K5:M6")
@@ -1286,6 +1290,8 @@ with TemporaryDirectory() as directory:
                 importedFormat.dyDescent !== 0) throw new Error('Unexpected imported worksheet format');
             if(incoming.getWorksheet().getCell('C2').hyperlink!=="#'Archive'!A1")throw new Error('Location-only link');
             if(incoming.getWorksheet().getCell('D2').hyperlink!=="#Items")throw new Error('Named hyperlink');
+            if(incoming.getWorksheet().getCell('F2').hyperlink!=="#'Archive'!$C:$E")throw new Error('Whole column link');
+            if(incoming.getWorksheet().getCell('G2').hyperlink!=="#1:3")throw new Error('Whole row link');
             if(incoming.getWorksheet().getCell('E2').hyperlink!=="#'Archive'!Item.Price")throw new Error('Sheet-qualified hyperlink');
             incoming.getWorksheet().getCell('B2').value = 'edited';
             if(incoming.getWorksheet().getCell('B2').note!=='From Python')throw new Error('Imported note');
@@ -2435,6 +2441,8 @@ with TemporaryDirectory() as directory:
     assert roundtrip.active["D2"].hyperlink.location == "#Items"
     assert roundtrip.active["D2"].hyperlink.target == "#Items"
     assert roundtrip.active["E2"].hyperlink.target == roundtrip.active["E2"].hyperlink.location == "#'Archive'!Item.Price"
+    assert roundtrip.active["F2"].hyperlink.target == roundtrip.active["F2"].hyperlink.location == "#'Archive'!$C:$E"
+    assert roundtrip.active["G2"].hyperlink.target == roundtrip.active["G2"].hyperlink.location == "#1:3"
     assert roundtrip.active["C2"].hyperlink.target == "#'Archive'!A1"
     assert roundtrip.active.freeze_panes == "B2"
     assert roundtrip.active.auto_filter.ref == "A1:D2"

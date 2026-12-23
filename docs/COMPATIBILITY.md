@@ -671,6 +671,8 @@ The [historical Node imports](../test/compare-import-paths.mjs) cover both `dist
 
 ## Internal workbook links
 
+The [whole-row and whole-column link comparison](../test/compare-axis-links.mjs) checks six destinations including `#Two!1:3`, `#One!C:E` and absolute references. Both readers preserve the original spelling. ExcelJS omits the tooltip during streaming export and drops it during document import. ExcelTS retains supplied tooltips on both paths. The link does not allocate any target cells.
+
 [Tests](../test/internal-links.test.mjs) cover relative and absolute A1 cells, ranges, quoted worksheet names, workbook-scoped names, rejected file and malformed destinations, streaming and location-only OOXML. ExcelTS writes the location and fragment relationship used by ExcelJS 4.4.0. The paired comparison verifies text and destination in both directions. ExcelJS writes the tooltip but drops it on read. ExcelTS preserves it. Openpyxl independently verifies both attributes and supplies a location-only file. Link targets are inert text. Names may be assigned after a link is created. The destination is never looked up or rewritten on rename. The [value examples](../test/compare-value-examples.mjs) check workbook names and sheet-qualified destinations such as `#Sheet2!Item.Price` in both directions. A sheet qualifier does not create a local name. See [worksheet-scoped names](#defined-names) for defining a local target. Both forms reject names resembling invalid A1 cells or R1C1 addresses, backslashes and reserved names. The fragment after # may contain at most 255 UTF-16 code units. Openpyxl supplies location-only links with and without a sheet qualifier and verifies both exported attributes.
 
 ## TypeScript migration fixtures

@@ -1,3 +1,4 @@
+import { axisBounds } from './address.js';
 import { checkName } from './defined-name.js';
 import { Range } from './range.js';
 import { checkedSheetName } from './sheet-name.js';
@@ -22,7 +23,7 @@ export function internalLink(location: string): string {
   // so a sheet qualifier cannot turn an invalid address into a valid name.
   const destination = target.slice(separator + 1);
   if (/^[a-z]{1,3}[0-9]+$/i.test(destination) || /[:$]/.test(destination)) {
-    Range.parse(destination);
+    if (!axisBounds(destination)) Range.parse(destination);
   } else {
     if (destination.includes('\\') || /^(?:[rc]|r\d+c\d+)$/i.test(destination))
       throw new RangeError('Invalid internal hyperlink');

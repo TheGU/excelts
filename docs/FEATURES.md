@@ -58,7 +58,9 @@ All [18 splice argument probes](API-GAPS.md#rest-parameter-calls) pass. The [run
 
 The [whole-row and whole-column print area comparison](../test/compare-print-axes.mjs) verifies ExcelJS compact names and ExcelTS full rectangles in models and files. ExcelTS normalizes the bounds on reload without allocating rows or cells.
 
-Internal hyperlinks to whole rows and columns remain a gap. ExcelJS 4.4.0 accepts `#Two!1:3`, `#One!C:E` and their absolute and unqualified forms. ExcelTS rejects the assignment and cannot load the resulting XLSX file.
+The [whole-row and whole-column hyperlink comparison](../test/compare-axis-links.mjs) covers qualified and unqualified targets, absolute references, tooltip differences, model transfers, both writers and both document readers. [Link tests](../test/internal-links.test.mjs) cover location-only input and the streaming hyperlink cache.
+
+Full-width sparse table rows remain a data loss risk. When the middle slot is missing from a three-column array, ExcelJS skips that cell. ExcelTS currently clears the existing value and overwrites the style with the column defaults.
 
 ## Runtime field coverage
 

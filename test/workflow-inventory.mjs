@@ -318,7 +318,7 @@ track(
 );
 track(
   'Hyperlink Value',
-  'compare-value-examples.mjs compare-value-edits.mjs consumers/values.mts internal-links',
+  'compare-value-examples.mjs compare-value-edits.mjs compare-axis-links.mjs consumers/values.mts internal-links',
   'ExcelJS drops tooltips on read and omits them in streaming output.',
 );
 track(

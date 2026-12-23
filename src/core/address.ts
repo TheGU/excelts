@@ -42,6 +42,23 @@ export function parseAddress(address: string): { row: number; col: number } {
   return { row, col: columnNumber(match[1]!) };
 }
 
+// Only callers that support entire rows or columns should opt into this
+// grammar. Ordinary cell addresses still need a letter and a row number.
+export function axisBounds(text: string) {
+  const rowMatch = /^\$?([1-9]\d{0,6}):\$?([1-9]\d{0,6})$/.exec(text);
+  const match = rowMatch ?? /^\$?([a-z]{1,3}):\$?([a-z]{1,3})$/i.exec(text);
+  if (!match) return undefined;
+  const rows = rowMatch !== null;
+  const start = rows ? Number(match[1]) : columnNumber(match[1]!);
+  const end = rows ? Number(match[2]) : columnNumber(match[2]!);
+  if (rows) {
+    checkRow(start);
+    checkRow(end);
+  }
+  if (start > end) throw new RangeError('Reversed row or column range');
+  return { rows, start, end };
+}
+
 export interface Address {
   sheetName?: string | undefined;
   address: string;
