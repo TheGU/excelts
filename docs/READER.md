@@ -2,7 +2,9 @@
 
 **Buffered document reader.** Input is copied into memory. File methods use Node streams. ZIP extraction needs native Web Streams and raw deflate support. The packed consumer runs on supported Node versions and in a browser-like VM and in an optional headless Chromium test. Broader browser coverage remains open.
 
-The [document input adapter](../src/xlsx/reader/input.ts) accepts Base64 text only with an explicit `base64: true`. It also handles ASCII bytes from a buffer, stream or file. The encoded size counts against `maxInputBytes` before decoding. All valid characters occupy one byte. Decoding adds temporary storage proportional to that size. ZIP parsing, expansion limits, worksheet selection and cancellation share the original read budget. Standalone XML readers and the streaming workbook reader continue to consume their usual inputs.
+The [document input adapter](../src/xlsx/reader/input.ts) accepts Base64 text only with an explicit `base64: true`. It also handles ASCII bytes from a buffer, stream or file. The encoded size counts against `maxInputBytes` before decoding. All valid characters occupy one byte. Decoding adds temporary storage proportional to that size. ZIP parsing, expansion limits, worksheet selection and cancellation share the original read budget. The streaming workbook reader still requires a binary workbook or a path.
+
+[Standalone XML readers](COMPATIBILITY.md#standalone-xml-parts) accept uncompressed XML as text or UTF-8 byte chunks. A stream may alternate between these forms at character boundaries. Split UTF-16 pairs are valid across text chunks. A dangling surrogate or incomplete UTF-8 sequence fails with `XML`. The three byte limits apply to the encoded XML.
 
 ## Preservation and errors
 

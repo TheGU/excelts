@@ -748,6 +748,13 @@ const xmlPart = async function* () {
   yield Buffer.from('<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><workbookPr date1904="1"/></workbook>');
 };
 assert.equal((await book.xlsx.parseWorkbook(xmlPart())).properties.date1904, true);
+const legacyXml=Object.assign(new Stream(),{readable:true});
+const loadingPart=holder.xlsx.parseSharedStrings(legacyXml);
+legacyXml.emit('data','<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><t>');
+legacyXml.emit('data',Buffer.from('東京'));
+legacyXml.emit('data','</t></si></sst>');
+legacyXml.emit('end');
+assert.equal((await loadingPart).values[0],'東京');
 book.language='th-TH';
 book.revision=42;
 book.contentStatus='Reviewed';

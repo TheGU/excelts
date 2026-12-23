@@ -503,6 +503,14 @@
       '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><t>李</t></si></sst>';
     const strings = await book.xlsx.parseSharedStrings(new Blob([xml]).stream());
     if (strings.count !== 1 || strings.values[0] !== '李') throw new Error('Shared string XML');
+    const textPart = await book.xlsx.parseSharedStrings(
+      (async function* () {
+        yield xml.slice(0, xml.indexOf('李')) + String.fromCharCode(0xd83d);
+        yield String.fromCharCode(0xde80);
+        yield new TextEncoder().encode(xml.slice(xml.indexOf('李') + 1));
+      })(),
+    );
+    if (textPart.values[0] !== '🚀') throw new Error('Split XML text');
     const records = {
       sheets: [{ id: 1, name: 'First', rId: 'a' }],
       workbookRels: [

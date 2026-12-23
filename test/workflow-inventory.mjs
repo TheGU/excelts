@@ -248,7 +248,7 @@ track(
 );
 track(
   'File I/O|XLSX',
-  'load base64-input compare-base64-input.mjs ignore-nodes compare-xlsx-examples.mjs compare-adapter-owners.mjs',
+  'load base64-input compare-base64-input.mjs part-input compare-part-input.mjs ignore-nodes compare-xlsx-examples.mjs compare-adapter-owners.mjs',
   'Unknown OOXML part preservation and resource limits.',
 );
 track(

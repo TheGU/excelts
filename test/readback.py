@@ -785,6 +785,14 @@ with TemporaryDirectory() as directory:
             oldXlsx.emit('data',await legacyBook.xlsx.writeBuffer());
             oldXlsx.emit('end');
             await (await readingXlsx).xlsx.writeFile(process.argv[7]+'.legacy.xlsx');
+            const partsBook = new Workbook();
+            const partValues = await partsBook.xlsx.parseSharedStrings((async function*(){
+              yield '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><t>';
+              yield Buffer.from('東京 &amp; 梅');
+              yield '</t></si></sst>';
+            })());
+            partsBook.addWorksheet('Text parts').addRow(partValues.values);
+            await partsBook.xlsx.writeFile(process.argv[7]+'.part-text.xlsx');
             const walkBook = new Workbook();
             const liveWalk = walkBook.addWorksheet('SpliceWalk');
             const callbackRow = liveWalk.addRow(['a', , 'c', , 'e']);
@@ -1971,6 +1979,8 @@ with TemporaryDirectory() as directory:
     assert [cell.value for cell in cached_errors] == ["#DIV/0!"] * 4 + ["#N/A"]
     assert all(cell.data_type == "e" for cell in cached_errors)
     cached_book.close()
+    text_parts = load_workbook(str(csv_out) + ".part-text.xlsx")
+    assert text_parts["Text parts"]["A1"].value == "東京 & 梅"
     legacy_input = load_workbook(str(csv_out) + ".legacy.xlsx")
     assert legacy_input["Old input"]["A1"].value == "梅"
     assert legacy_input["Old input"]["B1"].value == 42

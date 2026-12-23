@@ -105,7 +105,7 @@ Buffered XLSX edits preserve the Office theme family name and its family and var
 
 ExcelTS reads ExcelJS data bars with an empty extension ID when the standard bar contains both thresholds and a color. A nonempty ID with no matching extension is a broken link and fails with `DATA`. This can occur after a second save in ExcelJS.
 
-For a single uncompressed XML part, `xlsx.parseWorkbook`, `xlsx.parseRels` and `xlsx.parseSharedStrings` accept async byte streams and optional read limits. They require standard OOXML namespaces and return [detached records](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#standalone-xml-parts). Relationship targets are untrusted strings. These helpers do not open links or validate the surrounding package.
+For a single uncompressed XML part, `xlsx.parseWorkbook`, `xlsx.parseRels` and `xlsx.parseSharedStrings` accept async streams of text, UTF-8 bytes or both. Legacy readable Node streams also work. Pass a stream even for a single XML string. Optional read limits count the UTF-8 bytes. They require standard OOXML namespaces and return [detached records](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#standalone-xml-parts). Relationship targets are untrusted strings. These helpers do not open links or validate the surrounding package.
 
 Use [`xlsx.reconcile(records)`](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#intermediate-records) only for trusted, detached ExcelJS parser records. It connects sheets, shared values and related parts in place. Use `xlsx.load` or `xlsx.read` for workbook files.
 

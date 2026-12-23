@@ -1,4 +1,5 @@
-import { inputChunks } from '../../platform/streams.js';
+import { byteChunk } from '../../core/bytes.js';
+import { readableInput, sourceChunks, type DocumentInput } from '../../platform/streams.js';
 import sax from 'sax';
 import { type Budget, invalid, XlsxReadError } from './budget.js';
 import type { XmlNode } from './node.js';
@@ -145,11 +146,41 @@ export async function* xmlEvents<T>(
   if (events.length) yield events;
 }
 
-// For uncompressed XML supplied directly by a caller, outside the package reader.
-export async function* partBytes(source: AsyncIterable<Uint8Array>, budget: Budget) {
-  for await (const bytes of inputChunks(source, budget)) {
+// Uncompressed XML supplied outside the package reader. Charge each block
+// once in all three byte budgets before it reaches the XML decoder.
+export async function* partBytes(source: DocumentInput<Uint8Array | string>, budget: Budget) {
+  budget.checkpoint();
+  const encoder = new TextEncoder();
+  let high = '';
+  function charge(bytes: Uint8Array) {
+    budget.take('maxInputBytes', bytes.length);
     budget.take('maxEntryBytes', bytes.length);
     budget.take('maxExpandedBytes', bytes.length);
-    yield bytes;
+    return bytes;
   }
+  for await (const chunk of sourceChunks(readableInput(source), (iterator) =>
+    budget.next(iterator),
+  )) {
+    budget.checkpoint();
+    if (typeof chunk !== 'string') {
+      const bytes = byteChunk(chunk);
+      if (!bytes) throw new TypeError('Expected XML bytes or text');
+      if (high && bytes.length) invalid('XML');
+      yield charge(bytes);
+      continue;
+    }
+    // TextEncoder replaces unpaired surrogates. Carry a trailing high
+    // surrogate across both internal blocks and adjacent text chunks.
+    for (let i = 0; i < chunk.length; i += 4096) {
+      budget.checkpoint();
+      let text = high + chunk.slice(i, i + 4096);
+      const last = text.charCodeAt(text.length - 1);
+      high = last >= 0xd800 && last <= 0xdbff ? text.slice(-1) : '';
+      if (high) text = text.slice(0, -1);
+      if (!text.isWellFormed()) invalid('XML');
+      if (text) yield charge(encoder.encode(text));
+    }
+  }
+  budget.checkpoint();
+  if (high) invalid('XML');
 }

@@ -1398,7 +1398,12 @@ const sharedCount: number = (
   await book.xlsx.parseSharedStrings(xmlPart, { limits: { maxSharedStrings: 100 } })
 ).count;
 void [tabId, target, sharedCount];
-// @ts-expect-error Standalone XML part readers take a byte stream.
+declare const xmlText: AsyncIterable<string>;
+declare const xmlMixed: AsyncIterable<string | Uint8Array>;
+void book.xlsx.parseWorkbook(xmlText);
+void modelBox.xlsx.parseSharedStrings(xmlMixed);
+void book.xlsx.parseRels(xmlMixed);
+// @ts-expect-error Standalone XML part readers require a stream, not a filename.
 void book.xlsx.parseRels('workbook.xml.rels');
 config.setValue('promise', Promise);
 class CustomPromise<T> extends Promise<T> {}

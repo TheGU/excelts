@@ -1,3 +1,4 @@
+import type { DocumentInput } from '../../platform/streams.js';
 import { isNameFormula } from '../../core/name-formula.js';
 import { reconcile } from './reconcile.js';
 import { promised } from '../../promise.js';
@@ -13,7 +14,7 @@ import { index } from './sheet.js';
 import { readString, type SharedString } from './values.js';
 import { partBytes, xmlDecoder } from './xml.js';
 
-type Source = AsyncIterable<Uint8Array>;
+type Source = DocumentInput<Uint8Array | string>;
 export interface Relationship {
   Id: string;
   Type: string;

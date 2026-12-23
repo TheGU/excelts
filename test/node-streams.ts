@@ -7,12 +7,17 @@ declare const book: Workbook;
 declare const legacySource: import('node:stream').Stream & { readable: boolean };
 void book.xlsx.read(legacySource);
 void book.csv.read(legacySource);
+void book.xlsx.parseWorkbook(legacySource);
+void book.xlsx.parseRels(legacySource);
+void book.xlsx.parseSharedStrings(legacySource);
 // @ts-expect-error A legacy source alone is not writable.
 void book.xlsx.write(legacySource);
 declare const input: Readable;
 declare const output: Writable;
 // @ts-expect-error A Writable alone cannot provide workbook bytes.
 void book.xlsx.read(output);
+// @ts-expect-error A writable stream alone cannot provide XML.
+void book.xlsx.parseRels(output);
 // @ts-expect-error A Readable alone cannot accept an XLSX archive.
 void book.xlsx.write(input);
 // @ts-expect-error A Writable alone cannot provide CSV text.
