@@ -98,6 +98,9 @@ See the [compatibility matrix](https://github.com/TheGU/excelts/blob/main/docs/C
 - Options passed to the streaming reader's `read()` add to the [documented defaults](https://github.com/TheGU/excelts/blob/main/docs/STREAMING.md#reader). ExcelJS replaces them.
 - Picture corners given as addresses, such as `{ tl: 'B2', br: 'D5' }`, cover the same cells as `'B2:D5'`. ExcelJS starts the picture at C3.
 - A two-cell picture anchor without `editAs` reads as `twoCell`, the file format default. ExcelJS reports `oneCell`.
+- Fractional picture positions follow the real size of the cell, so `{ col: 0.5 }` is half a column. ExcelJS uses a scale that is too small for columns and rows with their own size.
+- A picture with `ext` and an `editAs` of `absolute` or `twoCell` is saved between two corners, where Excel honors the setting. It loads with `br` instead of `ext`.
+- Note shapes have distinct ids on every sheet. ExcelJS repeats them.
 - January and February 1900 dates follow Excel's calendar. ExcelJS is [one day off](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#exceljs-compatibility) for those serials.
 - Conditional rules that ExcelJS reads but cannot write, such as `beginsWith` and `duplicateValues`, are [left out on import](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#conditional-formatting).
 - Comments on cells that have no cell record are kept. ExcelJS drops them.
