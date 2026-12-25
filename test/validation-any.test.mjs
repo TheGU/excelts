@@ -61,19 +61,22 @@ test('prompt-only validation supports disjoint sparse ranges, model copies and e
   assert.equal(book.getWorksheet(), sheet);
 });
 
-test('imports skip rules without usable formulas and assignment rejects them', async () => {
+test('imports keep rules with missing formulas like ExcelJS and skip rules without cells', async () => {
   const book = new Workbook();
   const original = book.addWorksheet('Keep');
   const valid =
     '<dataValidation type="custom" sqref="C3"><formula1>TRUE</formula1></dataValidation>';
   const rule = { type: 'custom', formulae: ['TRUE'] };
   for (const [xml, expected] of [
-    ['<dataValidation sqref="A1"><formula1>5</formula1></dataValidation>', { type: 'any' }],
+    [
+      '<dataValidation sqref="A1"><formula1>5</formula1></dataValidation>',
+      { type: 'any', formulae: ['5'] },
+    ],
     ['<dataValidation type="any" sqref="A1"><extra/></dataValidation>', { type: 'any' }],
     ['<dataValidation type="any" sqref="A1" operator="between"/>', { type: 'any' }],
     ['<dataValidation sqref="A1">unexpected</dataValidation>', { type: 'any' }],
-    ['<dataValidation type="whole" sqref="A1"/>'],
-    ['<dataValidation type="custom" sqref="A1"/>'],
+    ['<dataValidation type="whole" sqref="A1"/>', { type: 'whole' }],
+    ['<dataValidation type="custom" sqref="A1"/>', { type: 'custom' }],
     ['<dataValidation type="any"/>'],
   ]) {
     const { dataValidations } = (
@@ -89,12 +92,11 @@ test('imports skip rules without usable formulas and assignment rejects them', a
     false,
     [],
     'bad',
-    { type: 'any', formulae: [5] },
     { type: 'any', formulae: { length: 0 } },
-    { type: 'any', formulae: [], operator: 'between' },
-    { type: 'whole', formulae: [] },
-    { type: 'any', operator: 'equal' },
-    { type: 'list' },
+    { type: 'any', formulae: [1, 2, 3] },
+    { type: 'any', operator: 'bogus' },
+    { type: 'whole', formulae: [true] },
+    { type: 'bogus' },
   ]) {
     assert.throws(() => {
       cell.dataValidation = invalid;
@@ -115,9 +117,9 @@ test('empty formula arrays preserve live prompts and snapshots but disappear aft
   assert.notEqual(added.formulae, frozen.formulae);
   const model = book.model;
   input.prompt = 'After';
-  input.formulae.push('invalid');
-  assert.throws(() => book.model, /Unrestricted validation/);
-  await assert.rejects(book.xlsx.writeBuffer(), /Unrestricted validation/);
+  input.formulae.push(NaN);
+  assert.throws(() => book.model, /Invalid validation formula/);
+  await assert.rejects(book.xlsx.writeBuffer(), /Invalid validation formula/);
   input.formulae.pop();
   const restored = new Workbook();
   restored.model = model;
@@ -186,4 +188,30 @@ test('overlapping areas in one validation record are skipped and excess areas fa
     limit: 'maxValidationRanges',
   });
   assert.equal(book.getWorksheet(), original);
+});
+
+test('ExcelJS rules with missing or extra formulae write and reload', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  const rules = [
+    { type: 'decimal', allowBlank: true, prompt: 'Value' },
+    { type: 'list', formulae: [] },
+    { type: 'whole', operator: 'between', formulae: [1] },
+    { type: 'whole', operator: 'equal', formulae: [1, 2] },
+    { type: 'any', formulae: ['5'] },
+  ];
+  rules.forEach((rule, i) => {
+    sheet.getCell(i + 1, 1).dataValidation = rule;
+  });
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.deepEqual(
+    rules.map((_, i) => copy.getWorksheet().getCell(i + 1, 1).dataValidation),
+    [
+      { type: 'decimal', allowBlank: true, prompt: 'Value' },
+      { type: 'list' },
+      rules[2],
+      rules[3],
+      rules[4],
+    ],
+  );
 });

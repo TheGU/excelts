@@ -324,7 +324,7 @@ test('invalid external dimensions cannot publish non-finite anchor offsets', () 
   const a = new Anchor({ col: 1.25, row: 2.5 });
   a.worksheet = scale;
   const point = a.model;
-  for (const value of [0, -1, NaN, Infinity, '2', 500]) {
+  for (const value of [0, -1, NaN, Infinity, '2']) {
     scale.columns = [{}, { isCustomWidth: true, width: value }];
     scale.rows.set(3, { height: value });
     assert.throws(() => {

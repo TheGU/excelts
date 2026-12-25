@@ -22,6 +22,7 @@ export class WorkbookInput {
       return this.#decode(input);
     }
     const bytes = byteView(input);
+    // The message ExcelJS surfaces from JSZip for the same input.
     if (!bytes)
       throw new TypeError(
         "Can't read the data of 'the loaded zip file'. Is it in a supported JavaScript type (String, Blob, ArrayBuffer, etc) ?",

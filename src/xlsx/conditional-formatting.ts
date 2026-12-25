@@ -18,6 +18,7 @@ import { decodeText, escapeText, escapeAttribute } from './xml.js';
 import { invalid, optional, type Budget } from './reader/budget.js';
 import { child, children, type XmlNode } from './reader/node.js';
 import type { Styles } from './styles.js';
+import { differentialFormatIds } from './differential.js';
 
 function textFormula(operator: ContainsTextOperators, text: string, anchor: string): string {
   switch (operator) {
@@ -171,6 +172,12 @@ export function conditionalReader(styles: readonly CellStyle[]) {
       let live = edits.get(style);
       if (!live) {
         live = structuredClone(style) as EditableStyle;
+        // ExcelJS reloads a conditional number format as a record with its ID.
+        if (live.numFmt)
+          Reflect.set(live, 'numFmt', {
+            id: differentialFormatIds.get(style) ?? 0,
+            formatCode: live.numFmt,
+          });
         edits.set(style, live);
       }
       rule.style = live;

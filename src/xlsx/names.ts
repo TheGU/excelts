@@ -43,6 +43,20 @@ export function titles(text: string, rows: boolean): string {
   return rows ? start + ':' + end : columnLabel(start) + ':' + columnLabel(end);
 }
 
+// ExcelJS accepts either axis in either field and reads each back by its axis.
+// Excel repeats one range per axis; keep the first, which is what ExcelJS reads.
+function titleRanges(...fields: (string | undefined)[]): string[] {
+  const ranges = new Map<boolean, string>();
+  for (const text of fields) {
+    if (!text) continue;
+    const rows = axisBounds(text)?.rows ?? false;
+    const range = '$' + titles(text, rows).replace(':', ':$');
+    if (!ranges.has(rows)) ranges.set(rows, range);
+  }
+  // Columns precede rows, as in files saved by Excel.
+  return [...ranges].sort(([a], [b]) => Number(a) - Number(b)).map(([, range]) => range);
+}
+
 // ExcelJS writes whole axes in compact form, but its own reader expects
 // endpoints with both coordinates. Resolve only the bounds, never the cells.
 export function printRange(text: string): Range {
@@ -90,9 +104,7 @@ export function namesXml(sheets: readonly Worksheet[], defined: DefinedNames): s
         'Print_Area',
         printArea.split('&&').map((area) => printRange(area).$range),
       );
-    const repeat: string[] = [];
-    if (printTitlesColumn) repeat.push('$' + titles(printTitlesColumn, false).replace(':', ':$'));
-    if (printTitlesRow) repeat.push('$' + titles(printTitlesRow, true).replace(':', ':$'));
+    const repeat = titleRanges(printTitlesColumn, printTitlesRow);
     if (repeat.length) write('Print_Titles', repeat);
   });
   // ExcelJS conflates scopes and keeps the last same-named record.

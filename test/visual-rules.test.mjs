@@ -425,3 +425,25 @@ test('default traffic lights use three thresholds and reject lookalikes and cust
   assert.equal(explicit.cfvo.length, 3);
   assert.deepEqual(explicit.cfvo, omitted.cfvo);
 });
+
+test('percent thresholds keep a cell reference through XLSX', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  sheet.addConditionalFormatting({
+    ref: 'A1:A5',
+    rules: [
+      {
+        type: 'iconSet',
+        iconSet: '3Arrows',
+        cfvo: [
+          { type: 'percent', value: 0 },
+          { type: 'percent', value: 33 },
+          { type: 'percent', value: '$A$12' },
+        ],
+      },
+    ],
+  });
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  const [rule] = copy.getWorksheet().conditionalFormattings[0].rules;
+  assert.deepEqual(rule.cfvo[2], { type: 'percent', value: '$A$12' });
+});

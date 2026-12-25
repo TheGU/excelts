@@ -23,24 +23,27 @@ export interface AnchorWorksheet {
   findRow(index: number): ScaleRow | undefined;
 }
 
+// Any object with worksheet dimensions can scale an anchor, including a partial
+// stand-in without identity or sparse row lookup.
+function isScale(value: object): value is AnchorWorksheet {
+  const sheet = value as Partial<AnchorWorksheet>;
+  return typeof sheet.getColumn === 'function' && typeof sheet.getRow === 'function';
+}
+
 function checkScale(sheet: AnchorWorksheet): void {
   if (sheet instanceof Worksheet) return;
-  if (!sheet || typeof sheet !== 'object') throw new TypeError('Expected an anchor worksheet');
-  const { id, columns } = sheet;
   if (
-    !Number.isInteger(id) ||
-    id < 1 ||
-    typeof sheet.name !== 'string' ||
-    typeof sheet.getColumn !== 'function' ||
-    typeof sheet.getRow !== 'function' ||
-    typeof sheet.findRow !== 'function' ||
-    (columns !== null && !Array.isArray(columns))
+    !sheet ||
+    typeof sheet !== 'object' ||
+    !isScale(sheet) ||
+    (sheet.findRow !== undefined && typeof sheet.findRow !== 'function') ||
+    (sheet.columns != null && !Array.isArray(sheet.columns))
   )
     throw new TypeError('Expected an anchor worksheet');
 }
 
-function scaledSize(size: number | undefined, max: number): number {
-  if (size === undefined || !Number.isFinite(size) || size <= 0 || size > max)
+function scaledSize(size: number | undefined): number {
+  if (size === undefined || !Number.isFinite(size) || size <= 0)
     throw new RangeError('Invalid anchor worksheet dimension');
   return Math.max(1, Math.floor(size * 10000));
 }
@@ -48,11 +51,12 @@ function scaledSize(size: number | undefined, max: number): number {
 function colWidth(sheet: AnchorWorksheet | undefined, col: number): number {
   // Access existing columns only. ExcelJS returns null before the first column.
   const column = sheet instanceof Worksheet ? sheet.existingColumn(col + 1) : sheet?.columns?.[col];
-  return column?.isCustomWidth ? scaledSize(column.width, 255) : 640000;
+  return column?.isCustomWidth ? scaledSize(column.width) : 640000;
 }
 function rowHeight(sheet: AnchorWorksheet | undefined, row: number): number {
-  const height = sheet?.findRow(row + 1)?.height;
-  return height === undefined ? 180000 : scaledSize(height, 409);
+  // Prefer the sparse lookup, which does not create the row.
+  const found = sheet?.findRow ? sheet.findRow(row + 1) : sheet?.getRow(row + 1);
+  return found?.height === undefined ? 180000 : scaledSize(found.height);
 }
 
 type FractionalPosition = Pick<IAnchor, 'col' | 'row'>;
@@ -97,6 +101,10 @@ function rowPosition(sheet: AnchorWorksheet | undefined, value: number) {
   const nativeRow = Math.floor(value);
   return { nativeRow, nativeRowOff: Math.floor((value - nativeRow) * rowHeight(sheet, nativeRow)) };
 }
+
+// Moving an anchor a fraction past the first cell stops at the sheet edge.
+// ExcelJS would keep a negative cell index, which Excel cannot open.
+const atEdge = (value: number) => (value < 0 && value > -1 ? 0 : value);
 
 const nativeFields = ['nativeCol', 'nativeRow', 'nativeColOff', 'nativeRowOff'] as const;
 
@@ -153,8 +161,17 @@ export class Anchor implements IAnchor {
       | [model?: object | undefined]
       | [worksheet: AnchorWorksheet, model: FractionalPosition | NativePosition]
   ) {
-    const worksheet = args.length === 2 ? args[0] : undefined;
-    const model = args.length === 2 ? args[1] : standalonePosition(args[0]);
+    let worksheet: AnchorWorksheet | undefined;
+    let model: FractionalPosition | NativePosition;
+    if (args.length === 2) [worksheet, model] = args;
+    else {
+      const [input] = args;
+      // A worksheet alone places the anchor at its origin.
+      if (input && typeof input === 'object' && isScale(input)) {
+        worksheet = input;
+        model = { col: 0, row: 0 };
+      } else model = standalonePosition(input);
+    }
     Object.defineProperty(this, 'worksheet', Anchor.#scale);
     this.worksheet = worksheet;
     this.#position = checkedPosition(
@@ -180,14 +197,14 @@ export class Anchor implements IAnchor {
     return this.nativeCol + Math.min(width - 1, this.nativeColOff) / width;
   }
   set col(value: number) {
-    this.model = { ...this.#position, ...columnPosition(this.worksheet, value) };
+    this.model = { ...this.#position, ...columnPosition(this.worksheet, atEdge(value)) };
   }
   get row(): number {
     const height = this.rowHeight;
     return this.nativeRow + Math.min(height - 1, this.nativeRowOff) / height;
   }
   set row(value: number) {
-    this.model = { ...this.#position, ...rowPosition(this.worksheet, value) };
+    this.model = { ...this.#position, ...rowPosition(this.worksheet, atEdge(value)) };
   }
 
   get model(): NativePosition {

@@ -15,6 +15,7 @@ import type { Worksheet } from '../core/worksheet.js';
 import { Range as Dimensions } from '../core/dimensions.js';
 import { Range } from '../core/range.js';
 import { streamLabels } from '../xlsx/metadata.js';
+import { protectionXml } from '../xlsx/protection.js';
 import { Styles } from '../xlsx/styles.js';
 import { checkImplicitStyleLimit, defaultImplicitStyleLimit } from '../xlsx/write-options.js';
 import { invalid } from '../xlsx/reader/budget.js';
@@ -101,6 +102,12 @@ class SheetRows implements StagedRows {
   relationshipId?: string;
   #fragment: { row: Row; stringCount: number } | undefined;
   #captured?: StagedRows['captured'];
+  #protecting: ReturnType<Worksheet['holdProtection']>;
+  // A password requested before the commit can still be hashing.
+  async settleProtection(): Promise<void> {
+    const protection = await this.#protecting;
+    if (protection !== undefined) this.captured.protectionXml = protectionXml(protection);
+  }
   get captured() {
     if (!this.#captured) throw new Error('Worksheet has not been committed');
     return this.#captured;
@@ -222,6 +229,7 @@ class SheetRows implements StagedRows {
         this.#extent.expand(region.top, region.left, region.bottom, region.right);
       this.#groups.clear();
       this.#captured = captureSheetSettings(sheet, this.context, this.#initialFit);
+      this.#protecting = sheet.holdProtection();
       sheet.closeRows();
       this.#closed = true;
       this.#progress.committed = true;
@@ -503,6 +511,7 @@ export class WorkbookWriter extends StreamingWorkbook {
       }
       for (const sheet of this.registeredWorksheets) sheet.commit();
       await this.#startup.ready;
+      for (const rows of this.#sheets.values()) await rows.settleProtection();
       await this.#stageMedia();
       this.#cancel.signal.throwIfAborted();
       const files = packageParts(

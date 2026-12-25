@@ -856,7 +856,7 @@ test('invalid streaming options do not register sheets or enable an unused strin
   for (const invalid of [
     { useSharedStrings: 'yes' },
     { useSharedStrings: null },
-    { tabColor: { indexed: 66 } },
+    { tabColor: { indexed: 256 } },
     { autoFilter: 'A0:B1' },
   ])
     assert.throws(() => writer.addWorksheet('Bad', invalid));

@@ -50,6 +50,10 @@ export interface PageSetup {
   showRowColHeaders: boolean;
   showGridLines: boolean;
   firstPageNumber?: number;
+  // Set by a reload, as in ExcelJS. Export derives useFirstPageNumber from firstPageNumber.
+  useFirstPageNumber?: boolean;
+  usePrinterDefaults?: boolean;
+  copies?: number;
   horizontalCentered: boolean;
   verticalCentered: boolean;
   printArea?: string;
@@ -91,6 +95,9 @@ const settings = [
   ...(Object.keys(defaults) as (keyof typeof defaults)[]),
   'paperSize',
   'firstPageNumber',
+  'useFirstPageNumber',
+  'usePrinterDefaults',
+  'copies',
 ] as const;
 const printNames = ['printArea', 'printTitlesColumn', 'printTitlesRow'] as const;
 
@@ -144,6 +151,11 @@ function checked(copy: Partial<PageSetup>): PageSetup {
     integer(result[key]);
   if (result.firstPageNumber !== undefined) integer(result.firstPageNumber);
   if (result.paperSize !== undefined) integer(result.paperSize, 1);
+  if (result.copies !== undefined) integer(result.copies);
+  for (const key of ['useFirstPageNumber', 'usePrinterDefaults'] as const) {
+    if (result[key] !== undefined && typeof result[key] !== 'boolean')
+      throw new TypeError('Invalid page setup flag');
+  }
   integer(result.scale, 10, 400);
   for (const key of [
     'fitToPage',

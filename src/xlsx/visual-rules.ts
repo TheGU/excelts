@@ -115,7 +115,9 @@ function readStops(node: XmlNode): Cvfo[] {
     const raw = stop.attrs.val ?? foreign(stop, xm, 'f')?.text;
     if (raw === undefined) return { type };
     if (!raw.trim()) invalid();
-    return { type, value: type === 'formula' ? decodeText(raw) : Number(raw) };
+    // A numeric kind may hold a reference such as $A$12. Other words stay invalid.
+    const formula = type === 'formula' || /^\s*=?[$]?[A-Za-z]{1,3}[$]?\d|[!(]/.test(raw);
+    return { type, value: formula ? decodeText(raw) : Number(raw) };
   });
 }
 function flag(text: string | undefined, fallback: boolean): boolean {

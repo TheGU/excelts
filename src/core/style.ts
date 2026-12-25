@@ -172,7 +172,8 @@ export function copyColor(input: Color): Color {
     if (argb.length === 6) argb = 'FF' + argb;
   }
   if (theme !== undefined) numeric(theme, 0, 11, true);
-  if (indexed !== undefined) numeric(indexed, 0, 65, true);
+  // Excel writes indexes past the palette, such as 81 for note text.
+  if (indexed !== undefined) numeric(indexed, 0, 255, true);
   if (tint !== undefined) numeric(tint, -1, 1);
   flags(auto);
   return Object.freeze({
@@ -367,6 +368,10 @@ export function checkedFont(source: Font, copies?: StyleCopies): Font {
 export function copyStyle(input: CellStyle, formatId?: number, copies?: StyleCopies): CellStyle {
   if (snapshots.has(input)) return input;
   let { numFmt, font, fill, alignment, border, protection } = input;
+  // ExcelJS reloads a conditional number format as { id, formatCode }.
+  const format: unknown = numFmt;
+  if (format && typeof format === 'object' && 'formatCode' in format)
+    numFmt = format.formatCode as string;
   // The empty string explicitly clears a previous format on the live style.
   if (numFmt !== undefined && numFmt !== '') checkString(numFmt, 255);
   if (font) font = checkedFont(font, copies);

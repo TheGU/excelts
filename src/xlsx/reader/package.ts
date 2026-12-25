@@ -1,6 +1,6 @@
 import type { Relationship as RelationshipRecord } from './parts.js';
 import { themeXml } from '../theme.js';
-import type { WorkbookImage } from '../../core/image.js';
+import { isImageExtension, type WorkbookImage } from '../../core/image.js';
 import { drawingNs } from '../drawing.js';
 import { officeRels, spreadsheet } from '../xml.js';
 import { type Budget, invalid, optional } from './budget.js';
@@ -41,22 +41,15 @@ export function first(rels: Relationships, kind: string): string | undefined {
 }
 
 export class Package {
-  readonly #types = new Map<string, string>();
   readonly #relationships = new Map<string, Relationships>();
   constructor(
     private readonly parts: ReadonlyMap<string, Uint8Array>,
     private readonly budget: Budget,
   ) {
+    // Relationships, root elements and file names identify the parts, as in ExcelJS.
     if (!parts.has('[Content_Types].xml')) return;
     const root = this.#xml('[Content_Types].xml');
     if (root.name !== 'Types' || root.uri !== pkg + '/content-types') invalid('PACKAGE');
-    // Relationships and root elements identify the parts. Only pictures also need
-    // their declared type. Overrides are stored with their leading slash.
-    for (const { name, uri, attrs } of root.children) {
-      const key = name === 'Override' ? attrs.PartName : attrs.Extension?.toLowerCase();
-      if (uri === root.uri && key && attrs.ContentType && !this.#types.has(key))
-        this.#types.set(key, attrs.ContentType);
-    }
   }
   #xml(path: string, consume?: Parameters<typeof parseXml>[2]): XmlNode {
     return parseXml(this.parts.get(path) ?? invalid('PACKAGE'), this.budget, consume);
@@ -95,14 +88,13 @@ export class Package {
     // ZIP directory order need not match image registration order.
     paths.sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
     for (const path of paths) {
+      // As in ExcelJS, the file name alone supplies the media name and type.
+      // The bytes stay opaque.
       const filename = path.slice(path.lastIndexOf('/') + 1);
       const dot = filename.lastIndexOf('.');
+      const extension = filename.slice(dot + 1) as WorkbookImage['extension'];
       const buffer = this.parts.get(path)!;
-      if (dot < 1 || !buffer.length) continue;
-      const suffix = filename.slice(dot + 1).toLowerCase();
-      const type = this.#types.get('/' + path) ?? this.#types.get(suffix);
-      const known = /^image\/(png|gif|jpe?g)$/.exec(type ?? '')?.[1]?.replace('jpg', 'jpeg');
-      const extension = (known ?? suffix) as WorkbookImage['extension'];
+      if (dot < 1 || !isImageExtension(extension) || !buffer.length) continue;
       this.budget.take('maxImages');
       this.budget.take('maxImageBytes', buffer.length);
       imageIds.set(path, images.length);

@@ -121,7 +121,10 @@ test('ExcelJS model differential styles omit null fields and decode number forma
   assert.deepEqual(rules[0].style, { font: { bold: true } });
   assert.equal(rules[1].style.numFmt, '0.00');
   const saved = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
-  assert.equal(saved.getWorksheet().conditionalFormattings[0].rules[1].style.numFmt, '0.00');
+  assert.deepEqual(saved.getWorksheet().conditionalFormattings[0].rules[1].style.numFmt, {
+    id: 2,
+    formatCode: '0.00',
+  });
   rule.style.numFmt = { id: 2, formatCode: 17 };
   assert.throws(() => {
     sheet.model = model;
@@ -159,7 +162,7 @@ test('rules retain range lists, explicit priorities, formula text and differenti
   assert.deepEqual(first.rules[1].formulae, ['1', '10']);
   assert.equal(first.rules[0].style.font.bold, true);
   assert.deepEqual(first.rules[1].style.fill, style.fill);
-  assert.equal(first.rules[0].style.numFmt, '0.00%');
+  assert.deepEqual(first.rules[0].style.numFmt, { id: 10, formatCode: '0.00%' });
   assert.deepEqual(first.rules[0].style.border, style.border);
   assert.equal(last.rules[0].rank, 5);
   assert.equal(last.rules[0].bottom, true);
@@ -827,7 +830,8 @@ test('written ExcelJS models use the current differential code and keep linked s
       assert.deepEqual(style, { numFmtId, numFmt, font: { bold: true } });
     }
     const loaded = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
-    assert.equal(loaded.getWorksheet().conditionalFormattings[0].rules[0].style.numFmt, '0.000%');
+    const [group] = loaded.getWorksheet().conditionalFormattings;
+    assert.equal(group.rules[0].style.numFmt.formatCode, '0.000%');
     assert.equal(loaded.getWorksheet().getTable('Items').getColumn(0).style.numFmt, '0.000%');
   }
 });
@@ -868,4 +872,24 @@ test('invalid differential IDs and ordinary cell format IDs cannot replace a liv
   const rule = book.getWorksheet().conditionalFormattings[0].rules[0];
   assert.equal(rule.style.numFmt, undefined);
   assert.equal(rule.style.font.bold, true);
+});
+
+test('whole axis ranges and number formats reload like ExcelJS and write again', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  const numFmt = '#,##0.000,\\K';
+  sheet.addConditionalFormatting({
+    ref: 'A:A 2:3',
+    rules: [{ type: 'cellIs', operator: 'greaterThan', formulae: [1], style: { numFmt } }],
+  });
+  let current = book;
+  for (let pass = 0; pass < 2; pass++) {
+    current = await new Workbook().xlsx.load(await current.xlsx.writeBuffer());
+    const [{ ref, rules }] = current.getWorksheet().conditionalFormattings;
+    assert.equal(ref, 'A1:A1048576 A2:XFD3');
+    assert.deepEqual(rules[0].style.numFmt, { id: 164, formatCode: numFmt });
+    const copy = new Workbook();
+    copy.model = current.model;
+    current = copy;
+  }
 });

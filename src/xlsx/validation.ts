@@ -79,7 +79,8 @@ export function validationsXml(rules: DataValidations, date1904: boolean): strin
     if (rule === undefined) return `<dataValidation sqref="${sqref}"/>`;
     const attrs = [`sqref="${sqref}"`];
     if (rule.type !== 'any') attrs.unshift(`type="${rule.type}"`);
-    if (rule.operator && rule.operator !== 'between') attrs.push(`operator="${rule.operator}"`);
+    if (rule.type !== 'any' && rule.operator && rule.operator !== 'between')
+      attrs.push(`operator="${rule.operator}"`);
     for (const key of validationFlags)
       if (rule[key] !== undefined) attrs.push(`${key}="${rule[key] ? 1 : 0}"`);
     for (const key of validationText) {
@@ -89,7 +90,7 @@ export function validationsXml(rules: DataValidations, date1904: boolean): strin
       const text = key === 'errorStyle' && value === 'error' ? 'stop' : value;
       attrs.push(`${key}="${escapeAttribute(text)}"`);
     }
-    if (rule.type === 'any') return `<dataValidation ${attrs.join(' ')}/>`;
+    if (!rule.formulae?.length) return `<dataValidation ${attrs.join(' ')}/>`;
     const values = rule.formulae.map((value, i) => {
       const text = value instanceof Date ? String(dateSerial(value, date1904)) : String(value);
       return `<formula${i + 1}>${escapeText(text)}</formula${i + 1}>`;
@@ -105,6 +106,7 @@ function formula(
   date1904: boolean,
 ): number | Date | string {
   if (
+    type === 'any' ||
     type === 'list' ||
     type === 'custom' ||
     // ExcelJS preserves time limits as formula text, even for fractions of a day.
@@ -119,17 +121,17 @@ function formula(
 function readRule(node: XmlNode, date1904: boolean): DataValidation {
   const { attrs } = node;
   const type = attrs.type === undefined || attrs.type === 'none' ? 'any' : attrs.type;
-  let rule: DataValidation;
-  if (type === 'any') rule = { type };
-  else {
-    const formulae = ['formula1', 'formula2'].flatMap((key) => {
-      const operand = child(node, key);
-      return operand ? [formula(type as DataValidation['type'], operand.text, date1904)] : [];
-    });
-    rule = { type, formulae } as DataValidation & { formulae: typeof formulae };
-    if (attrs.operator !== undefined)
+  const rule = { type } as DataValidation;
+  const formulae = ['formula1', 'formula2'].flatMap((key) => {
+    const operand = child(node, key);
+    return operand ? [formula(rule.type, operand.text, date1904)] : [];
+  });
+  // As in ExcelJS, a rule without formulae also omits its operator.
+  if (formulae.length) {
+    rule.formulae = formulae;
+    if (type !== 'any' && type !== 'list' && type !== 'custom') rule.operator = 'between';
+    if (type !== 'any' && attrs.operator !== undefined)
       rule.operator = attrs.operator as NonNullable<DataValidation['operator']>;
-    else if (type !== 'list' && type !== 'custom') rule.operator = 'between';
   }
   for (const key of validationFlags) {
     const value = attrs[key];

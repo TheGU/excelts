@@ -2,6 +2,7 @@ import { checkedVisual, type VisualRule } from './visual-rules.js';
 import { Range } from './range.js';
 import { copyStyle, type Style } from './style.js';
 import { checkText } from './value.js';
+import { axisBounds, MAX_COLUMNS, MAX_ROWS } from './address.js';
 
 export const MAX_RULE_PRIORITY = 2147483647;
 
@@ -185,15 +186,22 @@ export function searchFormula(text: string, anchor: string): string {
   return `NOT(ISERROR(SEARCH("${text.replaceAll('"', '""')}",${anchor})))`;
 }
 
+// ExcelJS keeps whole rows and columns as written. Excel saves their rectangle.
+function area(item: string): string {
+  const axis = axisBounds(item);
+  if (!axis) return Range.parseCorners(item).shortRange;
+  const { rows, start, end } = axis;
+  return rows
+    ? new Range(start, 1, end, MAX_COLUMNS).shortRange
+    : new Range(1, start, MAX_ROWS, end).shortRange;
+}
+
 function checkedGroup(
   { ref, rules }: ConditionalFormattingOptions,
   capture: (rule: ConditionalFormattingRule) => ConditionalFormattingRule,
 ): ConditionalFormattingOptions {
   checkText(ref);
-  const ranges = ref
-    .trim()
-    .split(/\s+/)
-    .map((item) => Range.parseCorners(item).shortRange);
+  const ranges = ref.trim().split(/\s+/).map(area);
   if (!Array.isArray(rules) || !rules.length)
     throw new RangeError('Conditional formatting requires rules');
   // Shared rules can have different anchors in different groups. Check the
