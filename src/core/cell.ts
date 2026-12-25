@@ -24,6 +24,8 @@ import {
   hasStyle,
   defaultStyle,
   type CellStyle,
+  type ConditionalStyle,
+  ownerStyle,
   type Fill,
   type Alignment,
   type Borders,
@@ -260,8 +262,8 @@ export class Cell<Owner extends WorkbookBase = WorkbookBase> {
   get style(): EditableStyle {
     return this.#editor().view;
   }
-  set style(style: CellStyle) {
-    this.#style = StyleEditor.assign(style);
+  set style(style: ConditionalStyle) {
+    this.#style = StyleEditor.assign(ownerStyle(style));
   }
   /** @internal Share the editable handle without allocating its public view. */
   get styleEditor(): StyleEditor {

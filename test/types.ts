@@ -1790,3 +1790,30 @@ if (editableTableColumn.style?.font?.color) {
   editableTableColumn.style.font.color.argb = 'FF112233';
   editableTableColumn.style.numFmt = '0.00';
 }
+
+// A loaded conditional number format is an { id, formatCode } record, as in ExcelJS.
+const ruleStyle = sheet.conditionalFormattings[0]!.rules[0]!.style!;
+// @ts-expect-error A strict consumer has to narrow the loaded form.
+const unnarrowedFormat: string | undefined = ruleStyle.numFmt;
+const ruleFormat: string | undefined =
+  typeof ruleStyle.numFmt === 'object' ? ruleStyle.numFmt.formatCode : ruleStyle.numFmt;
+ruleStyle.numFmt = '0.00';
+ruleStyle.numFmt = { id: 2, formatCode: '0.00' };
+sheet.addConditionalFormatting({
+  ref: 'A1',
+  rules: [
+    { type: 'expression', formulae: ['A1>0'], style: { numFmt: { id: 2, formatCode: '0.00' } } },
+    { type: 'expression', formulae: ['A1>0'], style: ruleStyle },
+  ],
+});
+sheet.conditionalFormattings = sheet.conditionalFormattings;
+sheet.model = sheet.model;
+book.model = book.model;
+// @ts-expect-error Cell formats stay strings.
+sheet.getCell('A1').numFmt = { id: 2, formatCode: '0.00' };
+void [unnarrowedFormat, ruleFormat];
+sheet.getCell('A1').style = ruleStyle;
+sheet.getRow(1).style = ruleStyle;
+sheet.getColumn(1).style = ruleStyle;
+const assignedFormat: string | undefined = sheet.getCell('A1').style.numFmt;
+void assignedFormat;

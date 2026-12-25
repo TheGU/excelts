@@ -121,7 +121,9 @@ export type WorksheetModelInput = Omit<
   pageSetup: PageSetupModelInput;
   rowBreaks: (Omit<RowBreak, 'min'> & { min?: number })[];
   tables: TableInput[];
-  conditionalFormattings: (Omit<Group, 'rules'> & { rules: WrittenStyle<Rule>[] })[];
+  conditionalFormattings: (Omit<Group, 'rules'> & {
+    rules: (Rule & { style?: { numFmtId?: number } })[];
+  })[];
 };
 
 // ExcelJS declares only the settings portion of a worksheet snapshot and
@@ -237,7 +239,8 @@ function conditionalModels<T extends CaptureContext | RestoreContext>(
     const copy = { ...source };
     const shared: RuleLinks = {};
     if (copy.style) {
-      shared.style = mapStyle(copy.style, context);
+      // Both mappers reduce a number format record to its code.
+      shared.style = mapStyle(copy.style as ModelStyle, context);
       delete copy.style;
     }
     if (copy.type === 'colorScale' && copy.color) {

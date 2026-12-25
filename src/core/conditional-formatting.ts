@@ -1,6 +1,6 @@
 import { checkedVisual, type VisualRule } from './visual-rules.js';
 import { Range } from './range.js';
-import { copyStyle, type Style } from './style.js';
+import { copyStyle, type ConditionalStyle, type Style } from './style.js';
 import { checkText } from './value.js';
 import { axisBounds, MAX_COLUMNS, MAX_ROWS } from './address.js';
 
@@ -43,7 +43,7 @@ export type TimePeriodTypes = (typeof periods)[number];
 
 export interface ConditionalFormattingBaseRule {
   readonly priority?: number;
-  readonly style?: Style;
+  readonly style?: ConditionalStyle;
   readonly stopIfTrue?: boolean;
 }
 type FormulaOperand = string | number | boolean;
@@ -229,7 +229,11 @@ export function conditionalGroup(
 
 export interface CapturedFormatting {
   readonly ref: string;
-  readonly rules: readonly (ConditionalFormattingRule & { readonly priority: number })[];
+  // Captured styles hold the format code alone.
+  readonly rules: readonly (ConditionalFormattingRule & {
+    readonly priority: number;
+    readonly style?: Style;
+  })[];
 }
 
 // Capture every group before exposing priorities. The same caller-owned rule
@@ -239,8 +243,8 @@ export function captureConditionalFormatting(groups: readonly ConditionalFormatt
     ConditionalFormattingRule,
     ConditionalFormattingRule & { priority?: number }
   >();
-  const styles = new Map<Style, Style>();
-  function snapshotStyle(style: Style) {
+  const styles = new Map<ConditionalStyle, Style>();
+  function snapshotStyle(style: ConditionalStyle) {
     const previous = styles.get(style);
     if (previous) return previous;
     const snapshot = copyStyle(style);

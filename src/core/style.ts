@@ -126,7 +126,19 @@ export interface Style {
   readonly protection?: Protection | undefined;
 }
 export type CellStyle = Style;
+/** A conditional rule style. A loaded number format is a record, as in ExcelJS. */
+export interface ConditionalStyle extends Omit<Style, 'numFmt'> {
+  readonly numFmt?: string | { readonly id: number; readonly formatCode: string } | undefined;
+}
 export const defaultStyle: CellStyle = Object.freeze({});
+
+/** @internal A cell, row or column keeps the format code of a loaded rule style. */
+export function ownerStyle(style: ConditionalStyle): CellStyle {
+  const format = style?.numFmt;
+  return format && typeof format === 'object' && 'formatCode' in format
+    ? { ...style, numFmt: format.formatCode }
+    : (style as CellStyle);
+}
 
 function option(value: unknown, choices: readonly unknown[]): void {
   if (value !== undefined && !choices.includes(value)) throw new RangeError('Invalid style option');
@@ -365,13 +377,20 @@ export function checkedFont(source: Font, copies?: StyleCopies): Font {
   return checked;
 }
 
-export function copyStyle(input: CellStyle, formatId?: number, copies?: StyleCopies): CellStyle {
-  if (snapshots.has(input)) return input;
-  let { numFmt, font, fill, alignment, border, protection } = input;
+export function copyStyle(
+  input: ConditionalStyle,
+  formatId?: number,
+  copies?: StyleCopies,
+): CellStyle {
+  if (snapshots.has(input as CellStyle)) return input as CellStyle;
+  const { numFmt: format, protection: locks, alignment: placement } = input;
+  let { font, fill, border } = input;
   // ExcelJS reloads a conditional number format as { id, formatCode }.
-  const format: unknown = numFmt;
-  if (format && typeof format === 'object' && 'formatCode' in format)
-    numFmt = format.formatCode as string;
+  const numFmt = (
+    format && typeof format === 'object' && 'formatCode' in format ? format.formatCode : format
+  ) as string | undefined;
+  let protection = locks,
+    alignment = placement;
   // The empty string explicitly clears a previous format on the live style.
   if (numFmt !== undefined && numFmt !== '') checkString(numFmt, 255);
   if (font) font = checkedFont(font, copies);
