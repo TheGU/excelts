@@ -21,20 +21,44 @@ export function protectionXml(model: SheetProtection | null): string {
   }
   return `<sheetProtection ${attrs.join(' ')}/>`;
 }
+const digestSizes = new Map([
+  ['SHA-1', 20],
+  ['SHA-256', 32],
+  ['SHA-384', 48],
+  ['SHA-512', 64],
+]);
+
+// Keep only a verifier that a workbook model accepts again.
+function readVerifier({ algorithmName, hashValue, saltValue, password }: XmlNode['attrs']) {
+  const legacy =
+    password !== undefined && /^[a-f0-9]{1,4}$/i.test(password) ? { password } : undefined;
+  const size = digestSizes.get(algorithmName?.toUpperCase() ?? '');
+  const modern = optional(() =>
+    size &&
+    hashValue &&
+    saltValue &&
+    hashValue.length <= 1024 &&
+    saltValue.length <= 1024 &&
+    atob(hashValue).length === size &&
+    atob(saltValue).length
+      ? { algorithmName: algorithmName!, hashValue, saltValue }
+      : undefined,
+  );
+  return { legacy, modern };
+}
+
 // The verifier is inert text here. Excel checks it only when a user unlocks the sheet.
 export function readProtection({ attrs }: XmlNode): SheetProtection {
   const flag = (value: string | undefined) => value === '1' || value === 'true';
   const settings: Partial<WorksheetProtection> = {};
   for (const key of permissions) if (attrs[key] !== undefined) settings[key] = !flag(attrs[key]);
   const spinCount = optional(() => checkedSpins(Number(attrs.spinCount)));
-  const { algorithmName, saltValue, hashValue, password } = attrs;
+  const { legacy, modern } = readVerifier(attrs);
   return Object.freeze({
     sheet: flag(attrs.sheet),
     ...settings,
-    ...(password !== undefined && { password }),
-    ...(algorithmName !== undefined && { algorithmName }),
-    ...(hashValue !== undefined && { hashValue }),
-    ...(saltValue !== undefined && { saltValue }),
+    // A model holds one kind of verifier. The salted hash needs its spin count.
+    ...(modern && spinCount !== undefined ? modern : legacy),
     ...(spinCount !== undefined && { spinCount }),
   });
 }
