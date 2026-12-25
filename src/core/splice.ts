@@ -1,5 +1,9 @@
-import { checkColumn, checkRow } from './address.js';
+import { checkColumn, checkRow, MAX_COLUMNS, MAX_ROWS } from './address.js';
 import { Range } from './range.js';
+
+/** Ranges given as whole rows or columns. They keep that spelling and, as in
+ * Excel, edits along their full side leave them alone. */
+export const wholeAxes = new WeakSet<Range>();
 
 export function checkSplice(
   axis: 'row' | 'column',
@@ -84,6 +88,9 @@ export function spliceRange(
 
   const fixedLo = axis === 'row' ? range.left : range.top;
   const fixedHi = axis === 'row' ? range.right : range.bottom;
+  const max = axis === 'row' ? MAX_ROWS : MAX_COLUMNS;
+  const whole = wholeAxes.has(range);
+  if (whole && lo === 1 && hi === max) return [range];
   const end = start + remove - 1;
   const delta = insert - remove;
   const pieces: [number, number][] = [];
@@ -99,7 +106,10 @@ export function spliceRange(
     pieces[0]![1] = pieces[1]![1];
     pieces.pop();
   }
-  return pieces.map(([a, b]) =>
-    axis === 'row' ? new Range(a, fixedLo, b, fixedHi) : new Range(fixedLo, a, fixedHi, b),
-  );
+  return pieces.map(([a, b]) => {
+    const next =
+      axis === 'row' ? new Range(a, fixedLo, b, fixedHi) : new Range(fixedLo, a, fixedHi, b);
+    if (whole) wholeAxes.add(next);
+    return next;
+  });
 }

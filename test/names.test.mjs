@@ -308,3 +308,28 @@ test('a name whose worksheet never appears is refused before anything is written
   const copy = await new Workbook().xlsx.load(later.stream.read());
   assert.deepEqual(copy.definedNames.model, [{ name: 'list', ranges: ['Data!$A$1'] }]);
 });
+
+test('names on whole rows and columns survive files, edits and add', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('S');
+  book.addWorksheet('My data');
+  sheet.addRow([1, 2, 3]);
+  book.definedNames.add('S!$15:$15', 'row');
+  book.definedNames.add('S!$A:$C', 'columns');
+  book.definedNames.add("'My data'!2:3", 'rows');
+  const expected = [
+    { name: 'row', ranges: ['S!$15:$15'] },
+    { name: 'columns', ranges: ['S!$A:$C'] },
+    { name: 'rows', ranges: ["'My data'!$2:$3"] },
+  ];
+  assert.deepEqual(book.definedNames.model, expected);
+  const bytes = await book.xlsx.writeBuffer();
+  const loaded = await new Workbook().xlsx.load(bytes);
+  assert.deepEqual(loaded.definedNames.model, expected);
+  assert.equal(loaded.getWorksheet('S').rowCount, 1);
+  const data = loaded.getWorksheet('S');
+  data.insertRow(1, [0]);
+  data.spliceColumns(2, 1);
+  assert.deepEqual(loaded.definedNames.getRanges('columns').ranges, ['S!$A:$B']);
+  assert.deepEqual(loaded.definedNames.getRanges('row').ranges, ['S!$16:$16']);
+});

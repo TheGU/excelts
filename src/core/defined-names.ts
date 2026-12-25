@@ -5,12 +5,14 @@ import { MatrixShape } from './matrix-shape.js';
 import { registryView } from './matrix-view.js';
 import { templates } from './matrix-template.js';
 import { CellMatrix, orderedSheets } from './cell-matrix.js';
-import { checkSplice, spliceRange } from './splice.js';
+import { checkSplice, spliceRange, wholeAxes } from './splice.js';
 import {
   addressCoordinates,
   columnLabel,
   checkRow,
+  axisBounds,
   MAX_COLUMNS,
+  MAX_ROWS,
   type QualifiedPoint,
 } from './address.js';
 import { Range, type Location } from './range.js';
@@ -74,6 +76,22 @@ interface Entry {
 
 function label(name: string): string {
   return /^[a-z0-9_]+$/i.test(name) ? name : "'" + name.replaceAll("'", "''") + "'";
+}
+// Whole rows and columns, such as $15:$15 and $A:$C.
+function parseReference(text: string): Range {
+  const axis = axisBounds(text);
+  if (!axis) return Range.parseCorners(text);
+  const { rows, start, end } = axis;
+  const range = rows ? new Range(start, 1, end, MAX_COLUMNS) : new Range(1, start, MAX_ROWS, end);
+  wholeAxes.add(range);
+  return range;
+}
+function reference(range: Range): string {
+  if (!wholeAxes.has(range)) return range.$shortRange;
+  const { top, left, bottom, right } = range;
+  return left === 1 && right === MAX_COLUMNS
+    ? `$${top}:$${bottom}`
+    : `$${columnLabel(left)}:$${columnLabel(right)}`;
 }
 // Coalesce only rectangles with a shared full edge. An L-shaped set remains disjoint.
 function join(a: Range, b: Range): Range | undefined {
@@ -235,7 +253,7 @@ export class NameRegistry {
       sheetName = input.slice(0, separator);
       if (sheetName.startsWith("'") && sheetName.endsWith("'"))
         sheetName = sheetName.slice(1, -1).replaceAll("''", "'");
-      range = Range.parseCorners(input.slice(separator + 1));
+      range = parseReference(input.slice(separator + 1));
     } else {
       if ('top' in input) {
         range = new Range(input.top, input.left, input.bottom, input.right);
@@ -581,7 +599,7 @@ export class NameRegistry {
       const group = groups.get(sheet);
       if (!group) continue;
       const prefix = label(sheet.name) + '!';
-      for (const rect of namedRectangles(group)) ranges.push(prefix + rect.$shortRange);
+      for (const rect of namedRectangles(group)) ranges.push(prefix + reference(rect));
     }
     return { name, ranges, ...attributes };
   }
