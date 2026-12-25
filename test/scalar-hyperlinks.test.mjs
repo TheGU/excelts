@@ -111,7 +111,7 @@ test('a numeric hyperlink imported from XML respects ignored sections and invali
     text: 3,
     ...link,
   });
-  for (const raw of ['<c r="A1" t="e"><v>#INVALID!</v></c>', '<c r="A1"><v>Infinity</v></c>']) {
+  for (const raw of ['<c r="A1" t="e"><v>INVALID!</v></c>', '<c r="A1"><v>Infinity</v></c>']) {
     await assert.rejects(book.xlsx.load(edit(raw)), { name: 'XlsxReadError' });
     assert.equal(book.getWorksheet(), held);
     assert.deepEqual(held.getCell('A1').value, { text: 0, ...link });

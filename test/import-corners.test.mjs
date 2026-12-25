@@ -85,9 +85,9 @@ test('reordered corners respect worksheet limits, overlaps and failed load rollb
     await assert.rejects(book.xlsx.load(await fixture(merges, areas)), { code: 'DATA' });
     assert.equal(book.getWorksheet(), held);
   }
-  // Only the validation area that cannot be used is skipped.
+  // A later area wins its cells. Only an area that cannot be used is skipped.
   for (const [areas, kept] of [
-    ['H6:F3 G5:J3', ['F3:H6']],
+    ['H6:F3 G5:J3', ['F3:F5', 'F6:H6', 'G3:J5']],
     ['F1048577:D3', []],
     ['F3:Data!D6 J5:J2', ['J2:J5']],
   ]) {
