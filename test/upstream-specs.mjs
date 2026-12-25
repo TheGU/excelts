@@ -69,7 +69,23 @@ const expected = referenceOnly
         'Worksheet Values Splice Columns Replace defined names',
         'invalid defined names are rejected',
       ],
+      [
+        'Worksheet Merge Cells preserves merges after row inserts',
+        'the spec walks the private row._cells array',
+      ],
     ]);
+
+// ExcelTS completes six-digit colors to the eight digits that the format requires.
+// Give the copied fixtures opaque colors so the specs still check everything else.
+function completeColors(dir) {
+  for (const entry of fs.readdirSync(dir, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile() || !/\.js(?:on)?$/.test(entry.name)) continue;
+    const file = path.join(entry.parentPath, entry.name);
+    const text = fs.readFileSync(file, 'utf8');
+    const next = text.replace(/(argb["']?\s*:\s*["'])(?=[0-9a-f]{6}["'])/gi, '$1FF');
+    if (next !== text) fs.writeFileSync(file, next);
+  }
+}
 
 // Replaces the copied spec/utils/verquire.js so specs load the built ExcelTS package.
 function adapter() {
@@ -115,6 +131,7 @@ async function runGroup(group) {
       fs.cpSync(path.join(checkout, name), path.join(dir, name), { recursive: true });
     }
     fs.symlinkSync(path.join(prefix, 'node_modules'), path.join(dir, 'node_modules'), 'dir');
+    completeColors(path.join(dir, 'spec'));
     if (!referenceOnly) fs.writeFileSync(path.join(dir, 'spec', 'utils', 'verquire.js'), adapter());
     const mocha = path.join(prefix, 'node_modules', 'mocha', 'bin', 'mocha');
     const args = [
