@@ -49,13 +49,12 @@ test('explicit shared expressions retain assignment and model guards', () => {
   cell.value = { sharedFormula: 'B1', formula: 'Z2+9', result: 11 };
   const original = cell.model;
   for (const patch of [
-    { formula: '' },
-    { formula: '=SUM(A1)' },
+    { formula: '==SUM(A1)' },
     { formula: 'x'.repeat(8193) },
     { formula: 42 },
     { sharedFormula: 'A1:B2' },
     { sharedFormula: 'A0' },
-    { result: NaN },
+    { result: Infinity },
     { shareType: 'array', ref: 'B2:B3' },
   ]) {
     assert.throws(() => {
@@ -141,7 +140,7 @@ test('shared and array fills distinguish null, absent and falsy results', async 
       assert.equal(mode === 'shared' ? cell.result : cell.value, result);
     }
     const fresh = sheet.getCell('A1').model;
-    for (const invalid of [NaN, {}, { formula: '1' }, { error: 'bad' }]) {
+    for (const invalid of [Infinity, {}, { formula: '1' }, { error: 'bad' }]) {
       assert.throws(() => {
         sheet.getCell('A1').value = { formula: 'Y1', result: invalid };
       });

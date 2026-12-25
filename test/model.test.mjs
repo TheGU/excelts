@@ -125,14 +125,7 @@ test('invalid data cannot partially attach rows or replace good values', () => {
   const sheet = new Workbook().addWorksheet();
   const cell = sheet.getCell('A1');
   cell.value = 'before';
-  for (const input of [
-    NaN,
-    Infinity,
-    { formula: '=1+1' },
-    new Date(NaN),
-    'a'.repeat(32768),
-    '\ud800',
-  ]) {
+  for (const input of [NaN, Infinity, { formula: '==1+1' }, new Date(NaN), 'a'.repeat(32768)]) {
     assert.throws(() => {
       cell.value = input;
     });

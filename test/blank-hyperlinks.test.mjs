@@ -100,10 +100,9 @@ test('import the exact blank ExcelJS hyperlink model and reject incomplete or un
     });
     check(cell);
   }
-  assert.throws(() => {
-    cell.value = { ...link, text: undefined };
-  });
-  check(cell);
+  // A value without a label shows its target.
+  cell.value = { ...link, text: undefined };
+  assert.equal(cell.text, link.hyperlink);
 });
 
 test('empty link labels and zero rich-text runs survive document and streaming writers', async () => {

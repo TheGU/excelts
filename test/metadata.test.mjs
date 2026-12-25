@@ -87,24 +87,23 @@ test('a detached workbook keeps dates shared by properties, cells, formula resul
     assert.deepEqual(owner, bound);
 });
 
-test('a valid early document date cannot bypass the cell calendar or replace the target on failure', () => {
+test('an early document date is also a valid cell date and a bad one keeps the target', () => {
   const book = sample();
   const held = book.getWorksheet('One');
   held.getCell('A1').value = new Date('2022-01-01T00:00:00Z');
   book.created = new Date('1850-01-01T00:00:00Z');
   const model = book.model;
   model.worksheets[0].rows[0].cells[0].value = model.created;
-  assert.throws(() => {
-    book.model = model;
-  }, /date/i);
-  assert.equal(book.getWorksheet('One'), held);
+  book.model = model;
+  assert.equal(book.getWorksheet('One').getCell('A1').value.getUTCFullYear(), 1850);
+  const replaced = book.getWorksheet('One');
   assert.equal(book.created.getUTCFullYear(), 1850);
   const invalid = book.model;
   invalid.lastPrinted = invalid.modified = new Date(NaN);
   assert.throws(() => {
     book.model = invalid;
   }, /date/i);
-  assert.equal(book.getWorksheet('One'), held);
+  assert.equal(book.getWorksheet('One'), replaced);
 });
 
 test('a bad metadata field is skipped without losing the others', async () => {

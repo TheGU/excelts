@@ -73,8 +73,10 @@ test('false flags and cleared text leave no empty header or footer records', () 
     headerFooterXml({ differentFirst: false, oddHeader: 'Hello' }),
     '<headerFooter><oddHeader>Hello</oddHeader></headerFooter>',
   );
-  assert.throws(() => headerFooterXml({ differentFirst: 0 }), TypeError);
-  assert.throws(() => headerFooterXml({ oddHeader: false }), TypeError);
+  // ExcelJS writes only strings and reads a zero flag as unset.
+  assert.equal(headerFooterXml({ differentFirst: 0, oddHeader: false, oddFooter: 5 }), '');
+  assert.throws(() => headerFooterXml({ differentFirst: 'yes' }), TypeError);
+  assert.throws(() => headerFooterXml({ oddHeader: {} }), TypeError);
 });
 
 test('creation copies header settings and later assignments stay live until capture', async () => {
@@ -120,9 +122,9 @@ test('header and footer capture reads supported getters once and rejects invalid
   assert.equal(copy.getWorksheet().headerFooter.oddHeader, 'Version 2');
   assert.equal(reads, 2);
   for (const [key, bad] of [
-    ['oddFooter', 1],
-    ['differentFirst', 0],
-    ['firstHeader', '\uD800'],
+    ['oddFooter', {}],
+    ['differentFirst', 'yes'],
+    ['firstHeader', 'x'.repeat(32768)],
   ]) {
     settings[key] = bad;
     assert.throws(() => sheet.model);

@@ -1,0 +1,137 @@
+// Loose JavaScript input that ExcelJS 4.4.0 accepts.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { strFromU8, unzipSync } from 'fflate';
+import { Workbook, stream } from 'excelts';
+
+async function save(fill, streaming = false) {
+  const book = streaming ? new stream.xlsx.WorkbookWriter({ useStyles: true }) : new Workbook();
+  const sheet = book.addWorksheet('S');
+  await fill(sheet, book);
+  if (streaming) await book.commit();
+  const bytes = streaming ? book.stream.read() : await book.xlsx.writeBuffer();
+  const files = unzipSync(bytes);
+  const part = (name) => (files[name] ? strFromU8(files[name]) : '');
+  return { sheet, bytes, part, xml: part('xl/worksheets/sheet1.xml') };
+}
+const load = async (bytes) => (await new Workbook().xlsx.load(bytes)).getWorksheet('S');
+
+test('formulas drop a leading equals sign and empty formulas keep their result', async () => {
+  const { sheet, xml, bytes } = await save((sheet) => {
+    sheet.getCell('A1').value = { formula: ' = B1+1', result: 2 };
+    sheet.getCell('A2').value = { formula: '', result: 3 };
+    sheet.getCell('A3').value = { formula: null };
+    sheet.getCell('A4').value = { formula: undefined, result: 'x' };
+    sheet.getCell('A5').value = { formula: '=1', result: NaN };
+    sheet.addRow([{ formula: '=A1' }]);
+    sheet.fillFormula('C1:C2', '=A1*2');
+    sheet.getCell('D1').model = {
+      address: 'D1',
+      type: 6,
+      formula: '=A1',
+    };
+  });
+  assert.equal(sheet.getCell('A1').formula, 'B1+1');
+  assert.deepEqual(sheet.getCell('A2').value, 3);
+  assert.equal(sheet.getCell('A3').value, null);
+  assert.equal(sheet.getCell('A4').value, 'x');
+  assert.deepEqual(sheet.getCell('A5').value, { formula: '1' });
+  assert.equal(sheet.getCell('A6').formula, 'A1');
+  assert.equal(sheet.getCell('C1').formula, 'A1*2');
+  assert.equal(sheet.getCell('D1').formula, 'A1');
+  assert.doesNotMatch(xml, /<f[^>]*>=|NaN/);
+  assert.equal((await load(bytes)).getCell('C2').formula, 'A2*2');
+  assert.throws(() => (sheet.getCell('A1').value = { formula: '==1' }), RangeError);
+  assert.throws(() => (sheet.getCell('A1').value = { formula: 'A1', result: Infinity }), TypeError);
+  assert.throws(() => sheet.fillFormula('E1:E2', '='), RangeError);
+});
+
+test('table column formulas drop a leading equals sign', async () => {
+  const { part } = await save((sheet) =>
+    sheet.addTable({
+      name: 'T',
+      ref: 'A1',
+      totalsRow: true,
+      columns: [
+        { name: 'a', calculatedColumnFormula: '=1+2' },
+        { name: 'b', totalsRowFunction: 'custom', totalsRowFormula: ' =SUM(T[a])' },
+      ],
+      rows: [[1, 2]],
+    }),
+  );
+  const table = part('xl/tables/table1.xml');
+  assert.match(table, /<calculatedColumnFormula>1\+2</);
+  assert.match(table, /<totalsRowFormula>SUM\(T\[a\]\)</);
+});
+
+test('dates outside 1900 to 9999 keep their serial in both date systems', async () => {
+  const dates = ['1850-01-01T12:00:00Z', '1899-12-29T00:00:00Z', '+012000-02-01T00:00:00Z'];
+  for (const date1904 of [false, true])
+    for (const streaming of [false, true]) {
+      const { bytes, xml } = await save((sheet, book) => {
+        if (!streaming) book.properties.date1904 = date1904;
+        sheet.addRow(dates.map((date) => new Date(date))).commit();
+      }, streaming);
+      if (streaming && date1904) continue;
+      if (!date1904) assert.match(xml, /<v>-18261.5<\/v>|<v>-18260.5<\/v>|<v>-18259.5<\/v>/);
+      const row = (await load(bytes)).getRow(1);
+      assert.deepEqual(
+        row.values.slice(1),
+        dates.map((date) => new Date(date)),
+      );
+    }
+  // January and February 1900 keep Excel's calendar.
+  const { xml } = await save((sheet) => {
+    sheet.addRow([new Date('1900-01-01Z'), new Date('1900-02-28Z'), new Date('1900-03-01Z')]);
+    sheet.getCell('D1').value = new Date('1899-12-30T12:00:00Z');
+  });
+  assert.deepEqual(xml.match(/<v>[^<]*/g), ['<v>1', '<v>59', '<v>61', '<v>0.5']);
+  const book = new Workbook();
+  assert.throws(() => (book.addWorksheet('S').getCell('A1').value = new Date(NaN)), RangeError);
+});
+
+test('half a surrogate pair is written as U+FFFD', async () => {
+  for (const streaming of [false, true]) {
+    const { bytes } = await save((sheet) => {
+      sheet.getCell('A1').value = 'a\ud800';
+      sheet.getCell('B1').value = { richText: [{ text: '\udc00b' }] };
+      sheet.getCell('C1').value = 1;
+      sheet.getCell('C1').note = 'n\ud800';
+      sheet.headerFooter.oddHeader = 'h\udc00';
+      sheet.getRow(1).commit();
+    }, streaming);
+    const copy = await load(bytes);
+    assert.equal(copy.getCell('A1').value, 'a\ufffd');
+    assert.equal(copy.getCell('B1').text, '\ufffdb');
+    assert.equal(copy.getCell('C1').note, 'n\ufffd');
+    assert.equal(copy.headerFooter.oddHeader, 'h\ufffd');
+  }
+  assert.throws(() => new Workbook().addWorksheet('a\ud800'));
+});
+
+test('links without a label, target or tooltip are completed', async () => {
+  const url = 'https://example.com/';
+  const { sheet, bytes } = await save((sheet) => {
+    sheet.addRow([
+      { hyperlink: url },
+      { text: '', hyperlink: url },
+      { text: 'a', hyperlink: '' },
+      { text: 7, hyperlink: null },
+      { text: 'c', hyperlink: url, tooltip: null },
+      { hyperlink: undefined },
+      { formula: '1', hyperlink: '', tooltip: null },
+      { richText: [{ text: 5 }] },
+    ]);
+  });
+  assert.deepEqual(sheet.getRow(1).values.slice(1, 6), [
+    { text: url, hyperlink: url },
+    { text: '', hyperlink: url },
+    'a',
+    7,
+    { text: 'c', hyperlink: url },
+  ]);
+  assert.equal(sheet.getCell('F1').value, null);
+  assert.deepEqual(sheet.getCell('G1').value, { formula: '1' });
+  assert.equal(sheet.getCell('H1').text, '5');
+  assert.equal((await load(bytes)).getCell('H1').text, '5');
+});

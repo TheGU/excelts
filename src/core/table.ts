@@ -6,7 +6,14 @@ import {
   type FilterValues,
 } from './filter.js';
 import { Range } from './range.js';
-import { checkText, readValue, snapshotValue, storeFormulaResult } from './value.js';
+import {
+  checkFormula,
+  checkText,
+  formulaText,
+  readValue,
+  snapshotValue,
+  storeFormulaResult,
+} from './value.js';
 import { StylePatch } from './style.js';
 import { namePattern } from './defined-name.js';
 import type { Worksheet } from './worksheet.js';
@@ -256,9 +263,11 @@ function checkedColumn(
     result.customFilters = copyCustomFilters(customFilters);
   }
   if (filters !== undefined) result.filters = copyFilterValues(filters);
-  const { calculatedColumnFormula: formula, calculatedColumnFormulaIsArray: array } = column;
+  const { calculatedColumnFormulaIsArray: array } = column;
+  const expression = formulaText(column.calculatedColumnFormula);
+  const formula = expression === '' ? undefined : expression;
   if (formula !== undefined) {
-    snapshotValue({ formula });
+    checkFormula(formula);
     result.calculatedColumnFormula = formula;
   }
   if (array !== undefined) {
@@ -275,8 +284,9 @@ function checkedColumn(
     // ExcelJS can retain the custom flag but drop the formula for a
     // hidden totals row. Require it before writing a visible total.
     if (column.totalsRowFormula !== undefined || totalsRow) {
-      if (!column.totalsRowFormula) throw new RangeError('Custom total requires a formula');
-      result.totalsRowFormula = column.totalsRowFormula;
+      const total = formulaText(column.totalsRowFormula);
+      if (!total) throw new RangeError('Custom total requires a formula');
+      result.totalsRowFormula = total;
     }
   } else if (operation !== undefined && operation !== 'none') {
     if (!Object.hasOwn(functions, operation)) throw new RangeError('Unknown table total');
@@ -285,9 +295,10 @@ function checkedColumn(
   }
   if (operation) result.totalsRowFunction = operation;
   else if (index) result.totalsRowFunction = 'none';
-  if (result.totalsRowFormula) snapshotValue({ formula: result.totalsRowFormula });
+  if (result.totalsRowFormula) checkFormula(result.totalsRowFormula);
   const cached = column.totalsRowResult;
-  if (cached !== undefined) result.totalsRowResult = storeFormulaResult(cached);
+  if (cached !== undefined && !Number.isNaN(cached))
+    result.totalsRowResult = storeFormulaResult(cached);
   return result;
 }
 

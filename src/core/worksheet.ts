@@ -39,6 +39,7 @@ import {
   assignCellValue,
   isFormulaFollower,
   isFormulaMaster,
+  formulaText,
   offsetFormulaGroup,
   type CellValue,
   type DynamicArray,
@@ -680,6 +681,8 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
       | ((row: number, col: number) => FormulaResult | undefined),
     shareType: 'shared' | 'array' = 'shared',
   ): void {
+    formula = formulaText(formula);
+    if (!formula.trim()) throw new RangeError('A filled range needs a formula');
     const range =
       typeof target === 'string'
         ? Range.parseCorners(target)

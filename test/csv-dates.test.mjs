@@ -125,10 +125,10 @@ test('CSV preserves original text if an offset moves a date outside the Excel ye
       expected,
     );
   }
+  // Explicit assignment accepts those instants, as ExcelJS does.
   for (const text of [records[0], records[3]]) {
-    assert.throws(() => {
-      sheet.getCell('B1').value = new Date(text);
-    }, RangeError);
+    sheet.getCell('B1').value = new Date(text);
+    assert.deepEqual(sheet.getCell('B1').value, new Date(text));
   }
 });
 

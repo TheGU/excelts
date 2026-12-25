@@ -80,7 +80,7 @@ test('invalid cell model edits and merge changes leave the original cell and anc
   for (const patch of [
     { type: ValueType.Boolean },
     { style: { font: { size: 0 } } },
-    { comment: { type: 'note', note: { texts: [{ text: 7 }] } } },
+    { comment: { type: 'note', note: { texts: [{ text: {} }] } } },
     { type: ValueType.Hyperlink, hyperlink: '', text: 'Bad' },
   ]) {
     assert.throws(() => {

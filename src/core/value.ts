@@ -1,4 +1,4 @@
-import { isClockTime, isDate, isExcelDate } from './date.js';
+import { isDate } from './date.js';
 import { Range } from './range.js';
 import { ErrorValue, ValueType } from './enums.js';
 import { checkedFont, type Font } from './style.js';
@@ -86,6 +86,11 @@ function captureError(stored: ErrorRecord) {
 }
 
 const snapshots = new WeakSet<CellRichTextValue>();
+// ExcelJS writes the digits of a numeric run.
+function runText(text: string): string {
+  return Number.isFinite(text) ? String(text) : text;
+}
+
 function checkedRuns<T extends RichText>(
   runs: readonly RichText[],
   copy: (run: RichText) => T,
@@ -95,7 +100,7 @@ function checkedRuns<T extends RichText>(
   let length = 0;
   return Array.from(runs, (source: RichText) => {
     const run = copy(source);
-    checkText(run.text);
+    checkContent(run.text);
     // Count repeated occurrences even when they reuse the same run.
     length += run.text.length;
     if (length > 32767) throw new RangeError('Rich text exceeds the cell limit');
@@ -105,7 +110,9 @@ function checkedRuns<T extends RichText>(
 
 export function richValue(runs: readonly RichText[]): CellRichTextValue {
   const richText = checkedRuns(runs, ({ text, font }) =>
-    Object.freeze(font ? { text, font: checkedFont(font) } : { text }),
+    Object.freeze(
+      font ? { text: runText(text), font: checkedFont(font) } : { text: runText(text) },
+    ),
   );
   return richRecord(Object.freeze(richText));
 }
@@ -136,7 +143,9 @@ export class ModelRichText {
         const existing = this.#runs.get(source);
         if (existing) return existing;
         const { text, font } = source;
-        const run = font ? { text, font: this.copyFont(font) } : { text };
+        const run = font
+          ? { text: runText(text), font: this.copyFont(font) }
+          : { text: runText(text) };
         this.#runs.set(source, run);
         return run;
       });
@@ -308,9 +317,16 @@ export function offsetFormulaGroup(value: CellValue, rows: number, columns: numb
   return value;
 }
 
-export function checkText(value: string): void {
+/** Cell text, rich text, notes and headers can hold half a surrogate pair.
+ * Writers encode U+FFFD for it, as ExcelJS does. */
+export function checkContent(value: string): void {
   if (typeof value !== 'string') throw new TypeError('Expected a string');
   if (value.length > 32_767) throw new RangeError('Cell text exceeds 32,767 characters');
+}
+
+/** Names, keys, formulas and targets must be well formed. */
+export function checkText(value: string): void {
+  checkContent(value);
   if (!value.isWellFormed()) throw new TypeError('Cell text contains an unpaired surrogate');
 }
 
@@ -327,8 +343,8 @@ export function checkHyperlink(hyperlink: string, tooltip?: string): void {
 function checkedDate(input: Date, context?: ModelValues): Date {
   const previous = context?.dates.get(input);
   const date = previous ?? new Date(input);
-  if (!isExcelDate(date) && !isClockTime(date.getTime()))
-    throw new RangeError('Invalid date for Excel');
+  // Like ExcelJS, keep years Excel cannot display. Their serials are valid numbers.
+  if (!Number.isFinite(date.getTime())) throw new RangeError('Invalid date for Excel');
   if (!previous) context?.dates.set(input, date);
   return date;
 }
@@ -338,7 +354,7 @@ function scalar(value: Scalar, assigned: boolean, context?: ModelValues): Scalar
     const copy = checkedDate(value, context);
     return assigned ? value : copy;
   }
-  if (typeof value === 'string') checkText(value);
+  if (typeof value === 'string') checkContent(value);
   else if (typeof value !== 'boolean' && !Number.isFinite(value))
     throw new TypeError('Expected text, a finite number, a Date or a boolean');
   return value;
@@ -360,7 +376,14 @@ export function snapshotValue(value: CellValue, context?: ModelValues): StoredCe
   return storeValue(value, false, context);
 }
 
-function checkFormula(formula: string): void {
+// Callers often type a formula as they would in a cell. ExcelJS writes the
+// equals sign into the file, where Excel has to repair it.
+export function formulaText(formula: unknown): string {
+  if (formula === undefined || formula === null) return '';
+  return typeof formula === 'string' ? formula.replace(/^\s*=\s*/, '') : (formula as string);
+}
+
+export function checkFormula(formula: string): void {
   checkText(formula);
   if (!formula.trim() || formula.trimStart().startsWith('=') || formula.length > 8192)
     throw new RangeError('Provide a formula without a leading equals sign, up to 8192 characters');
@@ -394,12 +417,17 @@ function sameLabel(a: unknown, b: FormulaResult): boolean {
 // cached result and never keep a second one.
 function formulaLink(input: object, result: FormulaResult = null) {
   const { text, hyperlink, tooltip } = input as Partial<CellHyperlinkValue<HyperlinkLabel>>;
-  if (hyperlink === undefined) return {};
-  checkHyperlink(hyperlink, tooltip);
+  if (isUnlinked(hyperlink)) return {};
+  const tip = tooltip ?? undefined;
+  checkHyperlink(hyperlink!, tip);
   const label = result ?? '';
-  if (text !== undefined && !sameLabel(text, label))
+  if (text !== undefined && text !== null && !Number.isNaN(text) && !sameLabel(text, label))
     throw new TypeError('The label of a linked formula must match its result');
-  return { text: label, hyperlink, ...(tooltip !== undefined && { tooltip }) };
+  return { text: label, hyperlink: hyperlink!, ...(tip !== undefined && { tooltip: tip }) };
+}
+
+function isUnlinked(hyperlink: string | null | undefined): boolean {
+  return hyperlink === undefined || hyperlink === null || hyperlink === '';
 }
 
 function storeValue(value: CellValue, assigned: boolean, context?: ModelValues): StoredCellValue {
@@ -427,7 +455,22 @@ function storeValue(value: CellValue, assigned: boolean, context?: ModelValues):
   if ('richText' in input) return storeRich(input, assigned, context);
   if ('error' in input) return storeError(input, assigned, context);
   if ('sharedFormula' in input || 'formula' in input) {
-    const { result, date1904 } = input;
+    const { date1904 } = input;
+    let { result } = input;
+    // ExcelJS writes NaN as the cached value, which Excel has to repair.
+    if (Number.isNaN(result)) result = undefined;
+    const expression = Object.hasOwn(input, 'formula') ? formulaText(input.formula) : '';
+    // Without an expression there is no formula. Keep the supplied result.
+    if (expression === '' && !('sharedFormula' in input)) {
+      const { hyperlink, tooltip, text } = input as Partial<CellHyperlinkValue<HyperlinkLabel>>;
+      if (!isUnlinked(hyperlink))
+        return storeValue(
+          { text: text ?? result ?? hyperlink!, hyperlink: hyperlink!, tooltip } as CellValue,
+          assigned,
+          context,
+        );
+      return result === undefined ? null : storeFormulaResult(result, assigned, context);
+    }
     if (date1904 !== undefined && typeof date1904 !== 'boolean')
       throw new TypeError('Invalid formula date system');
     const cached = result === undefined ? undefined : storeFormulaResult(result, assigned, context);
@@ -442,7 +485,7 @@ function storeValue(value: CellValue, assigned: boolean, context?: ModelValues):
       if (range.count !== 1) throw new RangeError('Expected a shared formula master address');
       if ('shareType' in input || 'ref' in input)
         throw new TypeError('Unexpected group metadata on a shared formula link');
-      const formula = Object.hasOwn(input, 'formula') ? input.formula : undefined;
+      const formula = expression === '' ? undefined : expression;
       if (formula !== undefined) checkFormula(formula);
       return Object.freeze({
         sharedFormula: range.tl,
@@ -450,7 +493,8 @@ function storeValue(value: CellValue, assigned: boolean, context?: ModelValues):
         ...metadata,
       });
     }
-    const { formula, shareType, ref } = input;
+    const { shareType, ref } = input;
+    const formula = expression;
     checkFormula(formula);
     // Without a share type the range only declares where followers may go.
     if (shareType === undefined)
@@ -467,9 +511,18 @@ function storeValue(value: CellValue, assigned: boolean, context?: ModelValues):
     return Object.freeze({ formula, shareType, ref: bounds, ...metadata });
   }
   if ('hyperlink' in input && Object.hasOwn(input, 'hyperlink')) {
-    const { text: label, hyperlink, tooltip } = input;
+    const { hyperlink } = input;
+    const tooltip = input.tooltip ?? undefined;
+    const unlinked = isUnlinked(hyperlink);
+    let label: unknown = input.text;
+    // A link without a label shows its target. A label without a target is plain text.
+    if (label === undefined || label === null) {
+      if (unlinked) return null;
+      label = hyperlink;
+    }
     if (!isHyperlinkLabel(label)) throw new TypeError('Unsupported hyperlink label');
     const text = storeLabel(label, assigned, context);
+    if (unlinked) return text;
     checkHyperlink(hyperlink, tooltip);
     return Object.freeze(
       tooltip === undefined ? { text, hyperlink } : { text, hyperlink, tooltip },

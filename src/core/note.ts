@@ -1,5 +1,5 @@
 import { MAX_COLUMNS, MAX_ROWS } from './address.js';
-import { checkText, richValue, type RichText, type Editable } from './value.js';
+import { checkContent, richValue, type RichText, type Editable } from './value.js';
 
 export type CommentEditAs = 'absolute' | 'oneCells' | 'twoCells';
 interface MarginInput<N = number> {
@@ -68,7 +68,7 @@ function marginNumber(input: unknown): number {
 
 export function copyNote(note: NoteAssignment, mode: 'snapshot' | 'live' = 'snapshot'): NoteInput {
   if (typeof note === 'string') {
-    checkText(note);
+    checkContent(note);
     return note;
   }
   if (!note || typeof note !== 'object' || Array.isArray(note))

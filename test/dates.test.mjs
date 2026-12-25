@@ -78,7 +78,7 @@ test('model dates stay linked across values, results and validation bounds insid
   }
 });
 
-test('a previously copied validation bound cannot bypass cell date limits', () => {
+test('a previously copied validation bound cannot bypass cell date checks', () => {
   const book = new Workbook();
   const rule = book.addWorksheet('Bound').getCell('A1');
   const cell = book.addWorksheet('Date').getCell('A1');
@@ -86,11 +86,11 @@ test('a previously copied validation bound cannot bypass cell date limits', () =
   rule.dataValidation = { type: 'date', operator: 'equal', formulae: [date] };
   cell.value = date;
   const model = book.model;
-  model.worksheets[0].dataValidations.A1.formulae[0].setUTCFullYear(1700);
-  assert.throws(() => (book.model = model), /Invalid date/);
+  model.worksheets[0].dataValidations.A1.formulae[0].setTime(NaN);
+  assert.throws(() => (book.model = model), /Invalid (date|validation formula)/);
   assert.equal(book.getWorksheet('Date').getCell('A1'), cell);
-  date.setUTCFullYear(1700);
-  assert.throws(() => book.model, /Invalid date/);
+  date.setTime(NaN);
+  assert.throws(() => book.model, /Invalid (date|validation formula)/);
 });
 
 test('invalid direct and cached date edits block capture and export until repaired', async () => {
@@ -181,7 +181,7 @@ test('time-only serials, formula caches and number formats survive two saves in 
   }
 });
 
-test('live clock values serialize as fractions without admitting arbitrary 1899 dates', async () => {
+test('live clock values serialize as fractions and other 1899 dates as their serials', async () => {
   const book = new Workbook();
   const cell = book.addWorksheet().getCell('A1');
   const noon = new Date('1899-12-30T12:00:00Z');
@@ -189,16 +189,16 @@ test('live clock values serialize as fractions without admitting arbitrary 1899 
   cell.value = noon;
   noon.setUTCHours(18);
   assert.equal(cell.value.toISOString(), '1899-12-30T18:00:00.000Z');
-  for (const invalid of ['1899-12-29T23:59:59.999Z', '1899-12-31T00:00:00Z']) {
-    assert.throws(() => {
-      cell.value = new Date(invalid);
-    }, RangeError);
+  for (const outside of ['1899-12-29T00:00:00Z', '1899-12-31T00:00:00Z']) {
+    cell.value = new Date(outside);
+    assert.deepEqual(cell.value, new Date(outside));
   }
+  cell.value = noon;
   const files = await parts(book);
   assert.match(files['xl/worksheets/sheet1.xml'], /<v>0\.75<\/v>/);
 });
 
-test('numeric serials that would alias a clock or round into another day stay numeric', async () => {
+test('negative serials are earlier dates and ambiguous serials stay numeric', async () => {
   const book = new Workbook();
   const sheet = book.addWorksheet();
   const serials = [-1, -0.5, 1 - Number.EPSILON, 60, 60.5];
@@ -207,5 +207,9 @@ test('numeric serials that would alias a clock or round into another day stay nu
     cell.numFmt = 'hh:mm:ss';
   });
   const loaded = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
-  assert.deepEqual(loaded.getWorksheet().getRow(1).values.slice(1), serials);
+  assert.deepEqual(loaded.getWorksheet().getRow(1).values.slice(1), [
+    new Date('1899-12-29T00:00:00Z'),
+    new Date('1899-12-29T12:00:00Z'),
+    ...serials.slice(2),
+  ]);
 });

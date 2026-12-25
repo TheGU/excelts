@@ -282,7 +282,7 @@ test('invalid shared settings fail capture and restore without replacing existin
     (sheet) => (sheet.views[0].xSplit = -1),
     (sheet) => (sheet.autoFilter.to.row = 0),
     (sheet) => (sheet.pageSetup.margins.left = -1),
-    (sheet) => (sheet.headerFooter.oddHeader = 42),
+    (sheet) => (sheet.headerFooter.oddHeader = {}),
   ]) {
     const source = settingsBook();
     const model = source.model;
