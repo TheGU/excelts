@@ -80,7 +80,10 @@ function standalonePosition(input: object = {}): NativePosition | FractionalPosi
 }
 
 function checkedPosition(position: NativePosition): NativePosition {
-  const { nativeCol, nativeRow, nativeColOff, nativeRowOff } = position;
+  const { nativeCol, nativeRow } = position;
+  // ExcelJS reads a missing offset as the edge of the cell.
+  const nativeColOff = position.nativeColOff ?? 0;
+  const nativeRowOff = position.nativeRowOff ?? 0;
   for (const n of [nativeCol, nativeRow, nativeColOff, nativeRowOff])
     if (!Number.isSafeInteger(n) || n < 0) throw new RangeError('Invalid native anchor position');
   if (nativeCol > MAX_COLUMNS || nativeRow > MAX_ROWS)

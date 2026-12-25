@@ -848,21 +848,40 @@ test('rejected placement models preserve the previous picture ID and anchor hand
   assert.equal(placed.imageId, other);
 });
 
-test('placement models and worksheet imports reject two competing end positions', () => {
+test('a second end position is ignored in favor of the bottom right corner', async () => {
   const sheet = new Workbook().addWorksheet('Images');
   const imageId = sheet.workbook.addImage({ extension: 'png', buffer: png() });
-  sheet.addImage(imageId, 'A1:B2');
+  const size = { width: 15, height: 30 };
+  sheet.addImage(imageId, { tl: { col: 0, row: 0 }, br: { col: 2, row: 2 }, ext: size });
   const [placed] = sheet.getImages();
+  assert.equal(placed.range.ext, undefined);
   const snapshot = sheet.model;
-  snapshot.media[0].range.ext = { width: 15, height: 30 };
-  assert.throws(() => {
-    placed.model = snapshot.media[0];
-  }, /rectangle/);
-  assert.throws(() => {
-    sheet.model = snapshot;
-  }, /rectangle/);
-  assert.equal(sheet.getImages()[0], placed);
+  snapshot.media[0].range.ext = size;
+  placed.model = snapshot.media[0];
   assert.equal(placed.range.br.col, 2);
+  sheet.model = snapshot;
+  assert.equal(sheet.getImages()[0].range.ext, undefined);
+  const xml = strFromU8(
+    unzipSync(await sheet.workbook.xlsx.writeBuffer())['xl/drawings/drawing1.xml'],
+  );
+  assert.match(xml, /<xdr:twoCellAnchor[^>]*>.*<xdr:to><xdr:col>2</);
+  assert.doesNotMatch(xml, /<xdr:ext |oneCellAnchor/);
+});
+
+test('native corners without offsets start at the edges of their cells', async () => {
+  const book = new Workbook(),
+    sheet = book.addWorksheet('Images');
+  const imageId = book.addImage({ extension: 'png', buffer: png() });
+  sheet.addImage(imageId, {
+    tl: { nativeCol: 1, nativeRow: 2 },
+    br: { nativeCol: 3, nativeRow: 4, nativeColOff: null },
+  });
+  const [placed] = sheet.getImages();
+  const edge = { nativeColOff: 0, nativeRowOff: 0 };
+  assert.deepEqual(placed.range.tl.model, { nativeCol: 1, nativeRow: 2, ...edge });
+  assert.deepEqual(placed.range.br.model, { nativeCol: 3, nativeRow: 4, ...edge });
+  const xml = strFromU8(unzipSync(await book.xlsx.writeBuffer())['xl/drawings/drawing1.xml']);
+  assert.match(xml, /<xdr:from><xdr:col>1<\/xdr:col><xdr:colOff>0</);
 });
 
 test('other media types and extension cases survive a load and save', async () => {
