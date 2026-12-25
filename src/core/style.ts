@@ -394,9 +394,11 @@ export function copyStyle(input: CellStyle, formatId?: number, copies?: StyleCop
     option(alignment.vertical, ['top', 'middle', 'bottom', 'distributed', 'justify']);
     option(alignment.readingOrder, ['ltr', 'rtl']);
     flags(alignment.shrinkToFit, alignment.wrapText);
-    if (alignment.indent !== undefined) numeric(alignment.indent, 0, 250, true);
+    // ExcelJS keeps a negative indent or a rotation beyond 90 degrees on the
+    // cell and leaves it out of the file.
+    if (alignment.indent !== undefined) numeric(alignment.indent, -250, 250, true);
     if (alignment.textRotation !== undefined && alignment.textRotation !== 'vertical')
-      numeric(alignment.textRotation, -90, 90, true);
+      numeric(alignment.textRotation, -180, 180, true);
   }
   const snapshot = Object.freeze({ numFmt, font, fill, alignment, border, protection });
   snapshots.set(snapshot, numFmt === undefined ? formatId : undefined);

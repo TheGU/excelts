@@ -86,7 +86,7 @@ test('import the exact blank ExcelJS hyperlink model and reject incomplete or un
     withoutText,
     withoutValue,
     { ...model, value: 'discarded' },
-    { ...model, hyperlink: 'file:///bad' },
+    { ...model, hyperlink: 'bad\u0001link' },
   ]) {
     assert.throws(() => {
       cell.model = malformed;

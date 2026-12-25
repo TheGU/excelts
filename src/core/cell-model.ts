@@ -36,6 +36,7 @@ import {
   ModelRichText,
   type ModelValues,
   snapshotValue,
+  JsonValue,
   valueType,
   type Editable,
   type StoredCellValue,
@@ -195,6 +196,8 @@ export interface CellModel {
   hyperlink?: string;
   tooltip?: string;
   master?: string;
+  /** The object behind a JSON string, as ExcelJS reports it. */
+  rawValue?: object;
   directMerge?: 'shared' | 'independent';
   formula?: string;
   sharedFormula?: string;
@@ -431,6 +434,8 @@ export function cellModel(cell: Cell, context: CaptureContext = new ModelContext
     };
   const value = cell.captureValue(context);
   if (value === null) return base;
+  if (value instanceof JsonValue)
+    return { ...base, type: ValueType.String, value: value.text, rawValue: value.raw };
   if (
     typeof value === 'object' &&
     ('formula' in value || 'sharedFormula' in value || 'hyperlink' in value)

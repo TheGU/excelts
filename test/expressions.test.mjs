@@ -56,8 +56,8 @@ test('bad formulas, caches and link schemes cannot replace an existing cell', ()
     { formula: 'A1', result: Infinity },
     { formula: '1', result: {} },
     { formula: '1', date1904: 'false' },
-    { text: 'bad', hyperlink: 'file:///tmp/a' },
-    { text: 'bad', hyperlink: 'javascript:x' },
+    { text: 'bad', hyperlink: '' },
+    { text: 'bad', hyperlink: 'https://example.org/\u0001' },
     { formula: 'A1', text: 'both', hyperlink: 'https://example.org' },
   ]) {
     assert.throws(() => {
@@ -109,7 +109,7 @@ test('formula, shared formula and hyperlink reads are independent editable copie
   assert.notEqual(link.value, record);
   formula.formula = '=B1*3';
   shared.result = false;
-  record.hyperlink = 'file:///tmp/private';
+  record.hyperlink = '';
   assert.equal(master.formula, 'B1*2');
   assert.equal(follower.result, 2);
   assert.equal(link.hyperlink, 'https://example.org');

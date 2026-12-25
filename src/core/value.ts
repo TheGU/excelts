@@ -23,7 +23,7 @@ export interface CellRichTextValue {
 export type EditableRichText = Editable<RichText>;
 export type EditableRichTextValue = Editable<CellRichTextValue>;
 export type LiveCellValue =
-  | Exclude<StoredCellValue, CellRichTextValue | CellHyperlinkValue<HyperlinkLabel>>
+  | Exclude<StoredCellValue, CellRichTextValue | CellHyperlinkValue<HyperlinkLabel> | JsonValue>
   | EditableRichTextValue
   | CellHyperlinkValue<Editable<HyperlinkLabel>>;
 
@@ -215,8 +215,61 @@ export interface CellHyperlinkValue<T extends HyperlinkLabel = string> {
   tooltip?: string;
 }
 
+const kindKeys = [
+  'formula',
+  'sharedFormula',
+  'sharedString',
+  'richText',
+  'error',
+  'hyperlink',
+] as const;
+type KindKeys = (typeof kindKeys)[number];
+export type JsonData =
+  | string
+  | number
+  | boolean
+  | Date
+  | null
+  | undefined
+  | readonly JsonData[]
+  | { readonly [key: string]: JsonData };
+/** A record without a recognized key is stored as JSON text, as in ExcelJS. */
+export type CellJsonValue = { readonly [key: string]: JsonData } & {
+  readonly [K in KindKeys]?: never;
+};
+
+// The text is fixed at assignment and written to files. As in ExcelJS, the cell
+// getter returns the caller's object.
+export class JsonValue {
+  constructor(
+    readonly raw: object,
+    readonly text: string,
+  ) {
+    Object.freeze(this);
+  }
+}
+
+function storeJson(raw: object): JsonValue {
+  let text: string | undefined;
+  let cause: unknown;
+  try {
+    // JSON.stringify would silently drop these.
+    text = JSON.stringify(raw, (_key, item: unknown) => {
+      if (typeof item === 'function' || typeof item === 'symbol')
+        throw new TypeError(`Unsupported ${typeof item}`);
+      return item;
+    });
+  } catch (error) {
+    cause = error;
+  }
+  if (text === undefined)
+    throw new TypeError('Cell value cannot be represented as JSON', { cause });
+  checkText(text);
+  return new JsonValue(raw, text);
+}
+
 // A direct undefined assignment clears the cell. Stored blanks always read as null.
-export type CellValue = StoredCellValue | undefined;
+export type CellValue = StoredCellValue | CellJsonValue | undefined;
 
 // A dynamic input must accept arbitrary elements of the expected shape.
 // Inferred arrays with known element types use the ordinary overload instead.
@@ -230,7 +283,8 @@ export type StoredCellValue =
   | CellFormulaValue
   | CellSharedFormulaValue
   | CellHyperlinkValue<HyperlinkLabel>
-  | { readonly sharedString: number };
+  | { readonly sharedString: number }
+  | JsonValue;
 
 // Classify stored formulas by their expression. A shared address alone requires translation.
 export function isFormulaFollower(
@@ -264,8 +318,9 @@ export function checkHyperlink(hyperlink: string, tooltip?: string): void {
   checkText(hyperlink);
   if (tooltip !== undefined) checkText(tooltip);
   if (hyperlink.startsWith('#')) internalLink(hyperlink);
-  else if (!/^(?:https?:\/\/|mailto:)[^\s\p{Cc}]+$/iu.test(hyperlink) || !URL.canParse(hyperlink))
-    throw new TypeError('Expected an HTTP, HTTPS or mailto link');
+  // Any other target is stored as given. Applications that render links must check schemes.
+  else if (!hyperlink || /[\0-\x08\v\f\x0E-\x1F\uFFFE\uFFFF]/.test(hyperlink))
+    throw new TypeError('Expected a nonempty link without XML control characters');
 }
 
 // A validation bound may have been copied before the cell. Validate the
@@ -333,21 +388,25 @@ function storeLabel(
 function storeValue(value: CellValue, assigned: boolean, context?: ModelValues): StoredCellValue {
   if (value === null || value === undefined) return null;
   if (typeof value !== 'object' || isDate(value)) return scalar(value, assigned, context);
+  if (value instanceof JsonValue) return value;
+  // Inherited kind keys are not a plain record. They stay an error below.
+  if (kindKeys.every((key) => !(key in value))) return storeJson(value);
   const hasFormula = Object.hasOwn(value, 'formula') || Object.hasOwn(value, 'sharedFormula');
   const otherKinds = ['sharedString', 'richText', 'error', 'hyperlink'].filter((key) =>
     Object.hasOwn(value, key),
   );
   if (otherKinds.length + Number(hasFormula) !== 1)
     throw new TypeError('Expected a single cell value');
-  if ('sharedString' in value) {
-    if (!Number.isSafeInteger(value.sharedString) || value.sharedString < 0)
+  const input = value as Exclude<StoredCellValue, Scalar | JsonValue | null>;
+  if ('sharedString' in input) {
+    if (!Number.isSafeInteger(input.sharedString) || input.sharedString < 0)
       throw new RangeError('Invalid shared string index');
-    return Object.freeze({ sharedString: value.sharedString });
+    return Object.freeze({ sharedString: input.sharedString });
   }
-  if ('richText' in value) return storeRich(value, assigned, context);
-  if ('error' in value) return storeError(value, assigned, context);
-  if ('sharedFormula' in value || 'formula' in value) {
-    const { result, date1904 } = value;
+  if ('richText' in input) return storeRich(input, assigned, context);
+  if ('error' in input) return storeError(input, assigned, context);
+  if ('sharedFormula' in input || 'formula' in input) {
+    const { result, date1904 } = input;
     if (date1904 !== undefined && typeof date1904 !== 'boolean')
       throw new TypeError('Invalid formula date system');
     const cached = result === undefined ? undefined : storeFormulaResult(result, assigned, context);
@@ -355,13 +414,13 @@ function storeValue(value: CellValue, assigned: boolean, context?: ModelValues):
       ...(cached !== undefined && { result: cached }),
       ...(date1904 !== undefined && { date1904 }),
     };
-    if ('sharedFormula' in value) {
-      if (!Object.hasOwn(value, 'sharedFormula')) throw new TypeError('Invalid shared formula');
-      const range = Range.parse(value.sharedFormula);
+    if ('sharedFormula' in input) {
+      if (!Object.hasOwn(input, 'sharedFormula')) throw new TypeError('Invalid shared formula');
+      const range = Range.parse(input.sharedFormula);
       if (range.count !== 1) throw new RangeError('Expected a shared formula master address');
-      if ('shareType' in value || 'ref' in value)
+      if ('shareType' in input || 'ref' in input)
         throw new TypeError('Unexpected group metadata on a shared formula link');
-      const formula = Object.hasOwn(value, 'formula') ? value.formula : undefined;
+      const formula = Object.hasOwn(input, 'formula') ? input.formula : undefined;
       if (formula !== undefined) checkFormula(formula);
       return Object.freeze({
         sharedFormula: range.tl,
@@ -369,16 +428,21 @@ function storeValue(value: CellValue, assigned: boolean, context?: ModelValues):
         ...metadata,
       });
     }
-    const { formula, shareType, ref } = value;
+    const { formula, shareType, ref } = input;
     checkFormula(formula);
-    if (shareType === undefined && ref === undefined)
-      return Object.freeze({ formula, ...metadata });
+    // Without a share type the range only declares where followers may go.
+    if (shareType === undefined)
+      return Object.freeze({
+        formula,
+        ...(ref && { ref: Range.parseCorners(ref).range }),
+        ...metadata,
+      });
     if ((shareType !== 'shared' && shareType !== 'array') || !ref)
       throw new RangeError('A shared or array formula requires a range');
     return Object.freeze({ formula, shareType, ref: Range.parseCorners(ref).range, ...metadata });
   }
-  if ('hyperlink' in value && Object.hasOwn(value, 'hyperlink') && !('formula' in value)) {
-    const { text: label, hyperlink, tooltip } = value;
+  if ('hyperlink' in input && Object.hasOwn(input, 'hyperlink') && !('formula' in input)) {
+    const { text: label, hyperlink, tooltip } = input;
     if (!isHyperlinkLabel(label)) throw new TypeError('Unsupported hyperlink label');
     const text = storeLabel(label, assigned, context);
     checkHyperlink(hyperlink, tooltip);
@@ -403,6 +467,7 @@ export function readLiveValue(value: StoredCellValue): StoredCellValue {
 
 // Table drafts and CSV callbacks must not mutate an existing snapshot.
 export function readValue(value: StoredCellValue): StoredCellValue {
+  if (value instanceof JsonValue) return JSON.parse(value.text) as StoredCellValue;
   if (isDate(value)) return new Date(value);
   if (value && typeof value === 'object' && 'result' in value && isDate(value.result))
     return { ...value, result: new Date(value.result) };
@@ -425,6 +490,7 @@ export function assignCellValue(input: CellValue): StoredCellValue {
 }
 
 export function liveCellValue(stored: StoredCellValue): LiveCellValue {
+  if (stored instanceof JsonValue) return stored.raw as LiveCellValue;
   if (isDate(stored)) return stored;
   if (stored && typeof stored === 'object') {
     if ('hyperlink' in stored) {
@@ -471,6 +537,7 @@ export function captureModelValue(
 ): Editable<StoredCellValue> {
   if (!stored || typeof stored !== 'object') return stored;
   if (isDate(stored)) return checkedDate(stored, context);
+  if (stored instanceof JsonValue) return stored as Editable<JsonValue>;
   if ('hyperlink' in stored) {
     const { text } = stored;
     if (isRich(text)) return { ...stored, text: context.richText.capture(text) };
@@ -520,6 +587,7 @@ export function valueType(value: StoredCellValue): ValueType {
   if (typeof value === 'number') return ValueType.Number;
   if (typeof value === 'boolean') return ValueType.Boolean;
   if (isDate(value)) return ValueType.Date;
+  if (value instanceof JsonValue) return ValueType.String;
   if ('sharedString' in value) return ValueType.SharedString;
   if ('error' in value) return ValueType.Error;
   if ('richText' in value) return ValueType.RichText;
@@ -530,6 +598,7 @@ export function valueType(value: StoredCellValue): ValueType {
 export function displayText(value: StoredCellValue): string {
   if (value === null) return '';
   if (typeof value !== 'object' || isDate(value)) return String(value);
+  if (value instanceof JsonValue) return value.text;
   if ('sharedString' in value) return String(value.sharedString);
   if ('error' in value) return value.error;
   if ('richText' in value) return value.richText.map((run) => run.text).join('');

@@ -262,7 +262,7 @@ export abstract class WorkbookBase {
     for (const existing of this.#sheets.values()) {
       last = Math.max(last, existing.orderNo);
       if (existing.name.toLowerCase() === normalized)
-        throw new Error(`Duplicate worksheet name: ${sheet.name}`);
+        throw new Error(`Worksheet name already exists: ${sheet.name}`);
     }
     sheet.orderNo = last + 1;
     this.#sheets.set(sheet.id, sheet);

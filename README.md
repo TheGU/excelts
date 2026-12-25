@@ -543,6 +543,21 @@ For dependency changes, a local Trivy installation with a previously downloaded 
 trivy fs --scanners vuln --offline-scan --skip-db-update --skip-java-db-update --severity HIGH,CRITICAL --exit-code 1 .
 ```
 
+### Upstream specs and sample workbooks
+
+ExcelJS's own 4.4.0 specs and the XlsxWriter comparison workbooks are optional external checks. Clone them and install the spec dependencies listed in the ExcelJS checkout's `package.json` once. Later runs work offline:
+
+```sh
+reference="$HOME/.cache/excelts-reference"
+git clone --depth 1 --branch v4.4.0 https://github.com/exceljs/exceljs "$reference/exceljs"
+git clone --depth 1 https://github.com/jmcnamara/XlsxWriter "$reference/XlsxWriter"
+npm install --prefix "$reference/specs" --ignore-scripts --no-audit --no-fund mocha@^7.2.0 chai@^4.2.0 chai-datetime@^1.7.0 chai-xml@^0.3.2 dirty-chai@^2.0.1 express@^4.16.4 got@^9.0.0 archiver@^5.0.0 dayjs@^1.8.34 fast-csv@^4.3.1 jszip@^3.10.1 readable-stream@^3.6.0 saxes@^5.0.1 tmp@^0.2.0 unzipper@^0.10.11 uuid@^8.3.0
+node test/upstream-specs.mjs "$reference/exceljs" "$reference/specs"
+node test/corpus.mjs "$reference" "$reference/exceljs/spec/integration/data" "$reference/XlsxWriter/xlsxwriter/test/comparison"
+```
+
+Run both after `npm run build`. The first lists known differences and fails on anything else, including an incomplete run. Add `--reference` to run the specs against ExcelJS as a control. The second opens each workbook with both libraries, then saves and reloads it with ExcelTS. Keep both checkouts outside the repository.
+
 ## Hosted verification
 
 Pushes and pull requests do not start GitHub Actions. Reserve **Actions → Manual verification → Run workflow** for releases or important checks that require a hosted runner. The default uses one Node 24 job with openpyxl. Select `full_matrix` to add Node 22 and 26. Each job has a 10-minute timeout. The workflow only verifies the code and never publishes a package.

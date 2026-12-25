@@ -56,7 +56,7 @@ test('merge and validation imports normalize corners without replacing independe
   check(target);
   assert.throws(() => {
     target.model = { ...legacy, mergeCells: [...merges, 'E7:C4'] };
-  }, /Overlapping/);
+  }, /already merged/);
   check(target);
   const ignored = (
     await new Workbook().xlsx.load(bytes, { ignoreNodes: ['mergeCells', 'dataValidations'] })
@@ -79,8 +79,6 @@ test('reordered corners respect worksheet limits, overlaps and failed load rollb
   }
   for (const [merges, areas] of [
     [['D6:B3', 'F8:C4'], 'H6:F3'],
-    // Normalizing this merge must not discard the value in B3.
-    [['D6:A1'], 'H6:F3'],
     [['D6:B3'], 'H6:F3 G5:J3'],
     [['XFE3:A1'], 'H6:F3'],
     [['D6:B3'], 'F1048577:D3'],
@@ -90,6 +88,12 @@ test('reordered corners respect worksheet limits, overlaps and failed load rollb
     await assert.rejects(book.xlsx.load(await fixture(merges, areas)), { code: 'DATA' });
     assert.equal(book.getWorksheet(), held);
   }
+});
+
+test('a merge over an occupied cell loads as in ExcelJS, with the master value', async () => {
+  const book = await new Workbook().xlsx.load(await fixture(['D6:A1'], 'H6:F3'));
+  assert.equal(book.getWorksheet().getCell('B3').value, null);
+  assert.equal(book.getWorksheet().getCell('B3').master.address, 'A1');
 });
 
 test('full-grid validation and a tall reversed merge stay sparse on import', async () => {
