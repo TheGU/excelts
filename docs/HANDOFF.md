@@ -64,8 +64,10 @@ The owner asked on 2026-12-25 to raise the default limits, questioned whether st
 2. **Live output.** Owner: streaming worker, branch `wip/live`. Files: `src/stream`, `src/platform/spool-node.ts`, `src/xlsx/write.ts`, [STREAMING](STREAMING.md). With 50,000 rows ExcelJS had delivered 1.97 of 2.00 MB before workbook commit and ExcelTS nothing. Rows of the first open sheet must reach the destination while the caller keeps committing. Later sheets wait in their spool, as in ExcelJS. Accept when the destination receives nearly all bytes before workbook commit, memory stays bounded behind a slow destination, and failures still stop the writer.
 3. **ExcelJS backlog.** Owner: lead with read-only triage workers. 673 open issues and 167 open pull requests were read on 2026-12-25. Classify each as working, broken in ExcelTS, missing in both or not applicable, with a probe for the first two. Then fix the broken cases and the most requested small features, each with a failing test first. Large features such as charts need the owner's decision.
 
+4. **Source review.** Owner: lead with three read-only reviewers. The owner asked on 2026-12-25 to confirm behavior from the ExcelJS 4.4.0 source instead of inferring it. The source is MIT licensed. Read it to settle how a feature works and why, then implement from the ExcelTS model and test both libraries. Do not copy code. If a substantial part is ever copied, add the ExcelJS copyright and license notice to the repository and the package. The review covers all of `lib` (about 19,700 lines) in three parts: document model, XLSX format, and streams with CSV. Accept when every file has been read and each confirmed difference is fixed or listed in the README.
+
 First step of each item: reproduce the behavior in a small script against ExcelJS 4.4.0.
 
 ## Next action
 
-Review and merge `wip/limits` and `wip/live`, then turn the triage results into work items here.
+Review and merge `wip/limits`, `wip/live` and `wip/pictures` (picture offsets, `editAs` on sized pictures, note shape ids, rotation, alternative text, removal). Then turn the triage and source review results into work items here.
