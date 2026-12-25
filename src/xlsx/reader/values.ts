@@ -43,6 +43,8 @@ function readRun(run: XmlNode): RichText {
 export function readString(node: XmlNode, inCell = false): SharedString {
   const runs = children(node, 'r').map(readRun);
   const text = decodeText(child(node, 't')?.text ?? '');
+  // The schema allows plain text ahead of the runs. It is part of the value.
+  if (runs.length && text) runs.unshift({ text });
   if (inCell)
     checkLength(runs.length ? runs.reduce((sum, run) => sum + run.text.length, 0) : text.length);
   return runs.length ? richValue(runs) : text;

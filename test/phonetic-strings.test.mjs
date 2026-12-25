@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
 import test from 'node:test';
 import { Workbook, stream } from 'excelts';
-import { strFromU8, unzipSync } from 'fflate';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { phoneticBytes } from './phonetic-fixture.mjs';
 
 const expected = ['東京', { richText: [{ text: '東', font: { bold: true } }, { text: '京' }] }];
@@ -50,4 +50,38 @@ test('unusual phonetic markup is ignored and broken XML leaves the workbook inta
       assert.deepEqual(copy.getWorksheet().getRow(1).values.slice(1), expected);
     }
   }
+});
+
+test('plain text before rich runs stays at the start of shared and inline strings', async () => {
+  const book = new Workbook();
+  book.addWorksheet('Data').addRow(['shared']);
+  const parts = unzipSync(await book.xlsx.writeBuffer({ useSharedStrings: true }));
+  const runs = '<r><rPr><b/></rPr><t>z</t></r>';
+  const edit = (path, from, to) => {
+    const xml = strFromU8(parts[path]);
+    assert.ok(xml.includes(from), path);
+    parts[path] = strToU8(xml.replace(from, to));
+  };
+  edit(
+    'xl/sharedStrings.xml',
+    '<t xml:space="preserve">shared</t>',
+    '<t xml:space="preserve">x y </t>' + runs,
+  );
+  edit(
+    'xl/worksheets/sheet1.xml',
+    '</row>',
+    `<c r="B1" t="inlineStr"><is><t>xy</t>${runs}</is></c><c r="C1" t="inlineStr"><is><t/>${runs}</is></c></row>`,
+  );
+  const bytes = zipSync(parts);
+  const bold = { font: { bold: true }, text: 'z' };
+  const expected = [
+    { richText: [{ text: 'x y ' }, bold] },
+    { richText: [{ text: 'xy' }, bold] },
+    { richText: [bold] },
+  ];
+  const loaded = await new Workbook().xlsx.load(bytes);
+  assert.deepEqual(loaded.getWorksheet().getRow(1).values.slice(1), expected);
+  const options = { sharedStrings: 'cache', styles: 'cache' };
+  for await (const sheet of new stream.xlsx.WorkbookReader(Readable.from([bytes]), options))
+    for await (const row of sheet) assert.deepEqual(row.values.slice(1), expected);
 });
