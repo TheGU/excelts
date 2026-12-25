@@ -177,7 +177,7 @@ test('styles accept unset components, converted settings and dropped tokens', as
 });
 
 test('rows and columns accept unset and converted settings', async () => {
-  const { sheet, part, bytes } = await save((sheet) => {
+  const { sheet, xml, bytes } = await save((sheet) => {
     sheet.getCell('A1').value = 1;
     const row = sheet.getRow(1);
     row.height = '20';
@@ -196,7 +196,7 @@ test('rows and columns accept unset and converted settings', async () => {
   assert.equal(sheet.getRow(2).height, undefined);
   assert.equal(sheet.getColumn(1).width, 12);
   assert.equal(sheet.getColumn(2).width, undefined);
-  assert.doesNotMatch(part(), /null|NaN|ht="0"/);
+  assert.doesNotMatch(xml, /null|NaN|ht="0"/);
   const loaded = await load(bytes);
   assert.equal(loaded.getRow(1).height, 20);
   assert.equal(loaded.getColumn(1).outlineLevel, 1);
@@ -245,4 +245,28 @@ test('columns accept any header, numeric keys and repeated keys', async () => {
     { key: false },
   ])
     assert.throws(() => (sheet.columns = [column]), undefined, JSON.stringify(column));
+});
+
+test('protection needs no password and a null filter clears it', async () => {
+  for (const streaming of [false, true]) {
+    const { xml } = await save((sheet) => {
+      const done = [
+        sheet.protect(),
+        sheet.protect(undefined, { sort: 1, objects: 0, spinCount: '5', autoFilter: null }),
+      ];
+      sheet.addRow([1]).commit?.();
+      return Promise.all(done);
+    }, streaming);
+    assert.match(xml, /<sheetProtection sheet="1"[^>]*sort="0"/);
+    assert.doesNotMatch(xml, /hashValue|null/);
+  }
+  const { sheet, xml } = await save((sheet) => {
+    sheet.addRow(['a']);
+    sheet.autoFilter = 'A1:A2';
+    sheet.autoFilter = null;
+  });
+  assert.equal(sheet.autoFilter, undefined);
+  assert.doesNotMatch(xml, /autoFilter/);
+  await assert.rejects(sheet.protect(42), TypeError);
+  await assert.rejects(sheet.protect('', { sort: 2 }), TypeError);
 });

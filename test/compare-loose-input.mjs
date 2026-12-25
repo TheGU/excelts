@@ -182,6 +182,31 @@ add(
   (sheet) => [1, 2, 3].map((n) => sheet.getRow(n).values),
 );
 
+// Protection and filter.
+const protect = (name, args, differs) =>
+  add(
+    name,
+    async (sheet) => {
+      sheet.getCell('A1').value = 1;
+      await sheet.protect(...args);
+    },
+    (sheet) => JSON.parse(JSON.stringify(sheet.sheetProtection)),
+    differs,
+  );
+protect('protect without arguments', []);
+protect('protect with options only', [undefined, { sort: 1, formatCells: 0 }]);
+// ExcelJS only locks objects for exactly false. ExcelTS reads 0 as false.
+protect('objects zero', [undefined, { objects: 0 }], { sheet: true, objects: false });
+add(
+  'autoFilter null',
+  (sheet) => {
+    sheet.getCell('A1').value = 'a';
+    sheet.autoFilter = 'A1:A2';
+    sheet.autoFilter = null;
+  },
+  (sheet) => sheet.autoFilter ?? null,
+);
+
 for (const { name, build, read, differs } of cases) {
   const expected = await run(ExcelJS, { build, read });
   const actual = await run(ExcelTS, { build, read });

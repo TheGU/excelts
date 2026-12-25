@@ -266,7 +266,9 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
   protect(password: string, options: Partial<WorksheetProtection> = {}): Promise<void> {
     return adapt(this.#protect(password, options));
   }
-  async #protect(password: string, options: Partial<WorksheetProtection>): Promise<void> {
+  async #protect(input: unknown, options: Partial<WorksheetProtection>): Promise<void> {
+    // As in ExcelJS, a sheet may be protected without a password.
+    const password = input ?? '';
     // A rejected request must not cancel a valid operation already in progress.
     if (typeof password !== 'string') throw new TypeError('Expected a worksheet password');
     const settings = protectionSettings(options);
@@ -388,8 +390,10 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
   }
   set autoFilter(value: AutoFilter | undefined) {
     // Object endpoints remain editable. The XLSX writer validates them again.
-    const range = value === undefined ? undefined : filterRange(value);
-    this.#filter = typeof value === 'string' ? range : value;
+    // ExcelJS writes no filter for null or an empty string.
+    const input = (value as unknown) === null || (value as unknown) === '' ? undefined : value;
+    const range = input === undefined ? undefined : filterRange(input);
+    this.#filter = typeof input === 'string' ? range : input;
     restoreFilterCriteria(this, undefined);
   }
 
