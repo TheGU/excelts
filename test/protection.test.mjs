@@ -169,6 +169,22 @@ test('a failed password hash rejects both protect and the waiting write', async 
   assert.equal(sheet.sheetProtection, null);
 });
 
+test('both arguments of protect are optional', async () => {
+  const written = async (...args) => {
+    const book = new Workbook();
+    const sheet = book.addWorksheet('Data');
+    await sheet.protect(...args);
+    assert.deepEqual(sheet.sheetProtection, { sheet: true, ...args[1] });
+    const xml = strFromU8(unzipSync(await book.xlsx.writeBuffer())[path]);
+    return /<sheetProtection [^>]*>/.exec(xml)[0];
+  };
+  const plain = await written();
+  assert.match(plain, / sheet="1"/);
+  assert.doesNotMatch(plain, /hashValue|password/);
+  assert.equal(await written(''), plain);
+  assert.match(await written(undefined, { sort: true }), / sort="0"/);
+});
+
 test('unusable verifiers are dropped on import so the loaded model stays restorable', async () => {
   const book = new Workbook();
   await book.addWorksheet('Data').protect('');

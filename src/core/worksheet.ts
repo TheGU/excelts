@@ -290,7 +290,8 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
   get sheetProtection(): SheetProtection | null {
     return this.#protection;
   }
-  protect(password: string, options: Partial<WorksheetProtection> = {}): Promise<void> {
+  /** Restrict editing. Without a password anyone can remove the restriction. */
+  protect(password?: string, options: Partial<WorksheetProtection> = {}): Promise<void> {
     return adapt(this.#protect(password, options));
   }
   async #protect(input: unknown, options: Partial<WorksheetProtection>): Promise<void> {

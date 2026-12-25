@@ -716,6 +716,9 @@ const permissions: Partial<import('excelts').WorksheetProtection> = {
 };
 const protectedSheet: Promise<void> = sheet.protect('example', permissions);
 void protectedSheet;
+// The ExcelJS declaration requires both arguments. Its runtime does not.
+const withoutPassword: Promise<void>[] = [sheet.protect(), sheet.protect(undefined, permissions)];
+void withoutPassword;
 sheet.unprotect();
 const orders: import('excelts').Table = sheet.addTable({
   name: 'Orders',
