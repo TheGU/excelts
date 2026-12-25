@@ -40,7 +40,8 @@ export async function readPackage({ entries }: Archive, budget: Budget, cacheSty
   let styleTable: ReturnType<typeof streamStyles> | undefined;
   if (stylesPath && cacheStyles) {
     const bytes = await load(stylesPath);
-    styleTable = streamStyles({ root: styleSheet(pkg, stylesPath, budget), bytes });
+    const root = styleSheet(pkg, stylesPath, budget);
+    styleTable = budget.run(() => streamStyles({ root, bytes }));
     parts.set(stylesPath, empty);
   }
   const { tabs, relationships } = catalog(book, rels, budget);

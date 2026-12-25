@@ -126,6 +126,9 @@ function partName({ attrs, text }: XmlNode, budget: Budget): PartName {
 
 // The streaming package reader already decoded this tree and counted its tabs.
 export function workbookPart(root: XmlNode, budget: Budget): WorkbookPart {
+  return budget.run(() => readWorkbookPart(root, budget));
+}
+function readWorkbookPart(root: XmlNode, budget: Budget): WorkbookPart {
   const sheets = child(root, 'sheets');
   const result: WorkbookPart = {
     sheets: sheets && children(sheets, 'sheet').map(sheetRecord),

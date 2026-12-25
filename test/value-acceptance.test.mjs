@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { Readable } from 'node:stream';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { Workbook, stream } from 'excelts';
 
@@ -210,4 +211,42 @@ test('a one-cell array range keeps its short spelling', async () => {
       assert.match(xml, /<f t="array" ref="B1">/);
     }
   }
+});
+
+test('error codes outside the known list load, copy and write back unchanged', async () => {
+  const codes = ['#PYTHON!', '#BUSY!', '#_x0041_', '#a&<b>\r'];
+  for (const streaming of [false, true]) {
+    const book = writer(streaming);
+    const sheet = book.addWorksheet('E');
+    for (const error of codes) sheet.addRow([{ error }, { formula: 'NA()', result: { error } }]);
+    const { bytes, xml } = await sheetXml(book, streaming);
+    assert.match(xml, /<v>#_x0041_<\/v>/);
+    assert.match(xml, /<v>#a&amp;&lt;b&gt;&#13;<\/v>/);
+    const copy = await new Workbook().xlsx.load(bytes);
+    const restored = new Workbook();
+    restored.model = copy.model;
+    for (const [i, error] of codes.entries()) {
+      assert.deepEqual(restored.getWorksheet().getCell(i + 1, 1).value, { error });
+      assert.deepEqual(restored.getWorksheet().getCell(i + 1, 2).result, { error });
+    }
+    const read = [];
+    for await (const item of new stream.xlsx.WorkbookReader(Readable.from([bytes])))
+      for await (const row of item) read.push([row.getCell(1).value, row.getCell(2).result]);
+    assert.deepEqual(
+      read,
+      codes.map((error) => [{ error }, { error }]),
+    );
+  }
+});
+
+test('error text without a leading hash or with unsafe characters is refused', async () => {
+  const cell = new Workbook().addWorksheet().getCell('A1');
+  for (const error of ['', 'foo', ' #N/A', '#\u0000', '#\ud800', '#' + 'a'.repeat(32767), 5])
+    assert.throws(() => (cell.value = { error }), /Unknown Excel error/);
+  const book = new Workbook();
+  book.addWorksheet().getCell('A1').value = { error: '#N/A' };
+  const parts = unzipSync(await book.xlsx.writeBuffer());
+  const path = 'xl/worksheets/sheet1.xml';
+  parts[path] = strToU8(strFromU8(parts[path]).replace('#N/A', 'foo'));
+  await assert.rejects(new Workbook().xlsx.load(zipSync(parts)), { code: 'DATA' });
 });

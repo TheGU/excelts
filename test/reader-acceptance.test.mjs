@@ -155,6 +155,73 @@ test('chart and dialog sheets give no worksheet and names keep their tab positio
   assert.equal(book.getWorksheet('Other').pageSetup.printArea, undefined);
 });
 
+test('window tab indexes follow the sheets that remain after skipped tabs', async () => {
+  const load = async (tabs, window, state = '') =>
+    new Workbook().xlsx.load(
+      await pack(({ change, add }) => {
+        change(
+          'xl/_rels/workbook.xml.rels',
+          '</Relationships>',
+          rel('c1', 'chartsheet', 'chartsheets/sheet1.xml') + '</Relationships>',
+        );
+        add('xl/chartsheets/sheet1.xml', '<chartsheet/>');
+        if (tabs === 'first')
+          change('xl/workbook.xml', '<sheets>', '<sheets><sheet name="C" sheetId="7" r:id="c1"/>');
+        if (tabs === 'middle')
+          change(
+            'xl/workbook.xml',
+            '<sheet name="Other"',
+            '<sheet name="C" sheetId="7" r:id="c1"/><sheet name="Other"',
+          );
+        if (state) change('xl/workbook.xml', 'name="Data"', `name="Data" state="${state}"`);
+        change(
+          'xl/workbook.xml',
+          '<sheets>',
+          `<bookViews><workbookView ${window}/></bookViews><sheets>`,
+        );
+      }),
+    );
+  const window = async (...args) => {
+    const [view] = (await load(...args)).views;
+    return [view.activeTab, view.firstSheet];
+  };
+  assert.deepEqual(await window('middle', 'activeTab="2" firstSheet="2"'), [1, 1]);
+  assert.deepEqual(await window('first', 'activeTab="1" firstSheet="2"'), [0, 1]);
+  // A skipped or missing target moves to the nearest remaining tab.
+  assert.deepEqual(await window('first', 'activeTab="0" firstSheet="9"'), [0, 1]);
+  assert.deepEqual(await window('middle', 'activeTab="1"', 'hidden'), [1, undefined]);
+  // Nothing was skipped, so the file's values stay.
+  assert.deepEqual(await window('none', 'activeTab="7" firstSheet="9"'), [7, 9]);
+});
+
+test('the time limit and cancellation are checked while unusable records are skipped', async () => {
+  const count = 64000;
+  const bytes = await pack(({ change }) => {
+    change(
+      'xl/workbook.xml',
+      '</sheets>',
+      `</sheets><definedNames>${'<definedName/>'.repeat(count)}</definedNames>`,
+    );
+    change(
+      sheetPath,
+      '</worksheet>',
+      `<rowBreaks>${'<brk/>'.repeat(count)}</rowBreaks></worksheet>`,
+    );
+  });
+  const counted = () => {
+    const signal = new AbortController().signal;
+    const calls = { value: 0 };
+    Object.defineProperty(signal, 'aborted', { get: () => (calls.value++, false) });
+    return { signal, calls };
+  };
+  const load = counted();
+  await new Workbook().xlsx.load(bytes, { signal: load.signal });
+  assert.ok(load.calls.value >= (2 * count) / 64, String(load.calls.value));
+  const streamed = counted();
+  await rows(bytes, { signal: streamed.signal });
+  assert.ok(streamed.calls.value >= count / 64, String(streamed.calls.value));
+});
+
 test('defined names that the model cannot represent are skipped one by one', async () => {
   const book = await accepts(({ change }) => {
     const names = [
@@ -207,6 +274,58 @@ test('charts, shapes and unusual anchors leave the pictures of a drawing intact'
   );
   const [, second] = book.getWorksheet('Data').getImages();
   assert.deepEqual([second.range.tl.nativeCol, second.range.tl.nativeColOff], [1, 0]);
+});
+
+test('pictures inside groups and alternate content keep their anchors, as in ExcelJS', async () => {
+  const drawing = 'xl/drawings/drawing1.xml';
+  const mc = 'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"';
+  const either = (choice, fallback) =>
+    `<mc:AlternateContent ${mc}><mc:Choice Requires="a14">${choice}</mc:Choice><mc:Fallback>${fallback}</mc:Fallback></mc:AlternateContent>`;
+  const book = await accepts(
+    ({ parts, change }) => {
+      const [picture] = strFromU8(parts[drawing]).match(/<xdr:pic>.*<\/xdr:pic>/s);
+      const anchor = (col, body) =>
+        `<xdr:twoCellAnchor><xdr:from><xdr:col>${col}</xdr:col><xdr:row>1</xdr:row></xdr:from>` +
+        `<xdr:to><xdr:col>${col + 1}</xdr:col><xdr:row>4</xdr:row></xdr:to>${body}<xdr:clientData/></xdr:twoCellAnchor>`;
+      const other = picture.replace(/r:embed="[^"]*"/, 'r:embed="second"');
+      const lost = picture.replace(/r:embed="[^"]*"/, 'r:embed="lost"');
+      parts['xl/media/image2.png'] = png;
+      change(
+        'xl/drawings/_rels/drawing1.xml.rels',
+        '</Relationships>',
+        rel('second', 'image', '../media/image2.png') + '</Relationships>',
+      );
+      change(
+        drawing,
+        '</xdr:wsDr>',
+        // The last usable picture of an anchor wins.
+        anchor(
+          1,
+          `<xdr:grpSp><xdr:grpSp>${picture}</xdr:grpSp>${other}<xdr:sp/>${lost}</xdr:grpSp>`,
+        ) +
+          anchor(2, either(other, picture)) +
+          anchor(3, either(other, '<xdr:sp/>')) +
+          // Whole anchors in both branches are two placements.
+          either(anchor(4, picture), anchor(5, other)) +
+          '</xdr:wsDr>',
+      );
+    },
+    { images: 6 },
+  );
+  assert.deepEqual(
+    book
+      .getWorksheet('Data')
+      .getImages()
+      .slice(1)
+      .map(({ imageId, range }) => [Number(imageId), range.tl.nativeCol]),
+    [
+      [1, 1],
+      [0, 2],
+      [1, 3],
+      [0, 4],
+      [1, 5],
+    ],
+  );
 });
 
 test('controls and malformed shapes in a legacy drawing do not affect the notes', async () => {

@@ -168,3 +168,42 @@ test('a failed password hash rejects both protect and the waiting write', async 
   await book.xlsx.writeBuffer();
   assert.equal(sheet.sheetProtection, null);
 });
+
+test('unusable verifiers are dropped on import so the loaded model stays restorable', async () => {
+  const book = new Workbook();
+  await book.addWorksheet('Data').protect('');
+  const parts = unzipSync(await book.xlsx.writeBuffer());
+  const original = strFromU8(parts[path]);
+  const load = async (attributes) => {
+    parts[path] = strToU8(
+      original.replace('<sheetProtection ', `<sheetProtection ${attributes} objects="1" `),
+    );
+    const loaded = await new Workbook().xlsx.load(zipSync(parts));
+    const restored = new Workbook();
+    restored.model = loaded.model;
+    const { sheet, objects, ...verifier } = restored.getWorksheet().sheetProtection;
+    assert.deepEqual([sheet, objects], [true, false], attributes);
+    return verifier;
+  };
+  const salt = Buffer.alloc(16, 1).toString('base64');
+  const hash = Buffer.alloc(64, 2).toString('base64');
+  const modern = `algorithmName="SHA-512" hashValue="${hash}" saltValue="${salt}" spinCount="7"`;
+  const valid = { algorithmName: 'SHA-512', hashValue: hash, saltValue: salt, spinCount: 7 };
+  assert.deepEqual(await load(modern), valid);
+  assert.deepEqual(await load('password="BEEF"'), { password: 'BEEF' });
+  for (const unusable of [
+    'password="ZZZZ!"',
+    'password="ABCDE"',
+    'algorithmName="SHA-512" hashValue="AAAA" saltValue="AAAA" spinCount="7"',
+    'algorithmName="SHA-512" hashValue="AAAA"',
+    modern.replace('SHA-512', 'MD5'),
+    modern.replace(salt, 'not base64!'),
+    modern.replace('spinCount="7"', 'spinCount="-1"'),
+  ])
+    assert.deepEqual(
+      Object.keys(await load(unusable)).filter((key) => key !== 'spinCount'),
+      [],
+    );
+  // A valid hash outlives an unusable legacy verifier beside it.
+  assert.deepEqual(await load(`password="ZZ" ${modern}`), valid);
+});

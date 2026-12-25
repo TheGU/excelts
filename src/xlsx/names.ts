@@ -44,14 +44,16 @@ export function titles(text: string, rows: boolean): string {
 }
 
 // ExcelJS accepts either axis in either field and reads each back by its axis.
-// Excel repeats one range per axis; keep the first, which is what ExcelJS reads.
+// Excel repeats one range per axis. Refuse a second one instead of dropping either.
 function titleRanges(...fields: (string | undefined)[]): string[] {
   const ranges = new Map<boolean, string>();
   for (const text of fields) {
     if (!text) continue;
     const rows = axisBounds(text)?.rows ?? false;
     const range = '$' + titles(text, rows).replace(':', ':$');
-    if (!ranges.has(rows)) ranges.set(rows, range);
+    if (ranges.has(rows) && ranges.get(rows) !== range)
+      throw new RangeError('Only one print title range per axis');
+    ranges.set(rows, range);
   }
   // Columns precede rows, as in files saved by Excel.
   return [...ranges].sort(([a], [b]) => Number(a) - Number(b)).map(([, range]) => range);

@@ -89,8 +89,22 @@ export function readDrawing(
   images: ReadonlyMap<string, number>,
 ): ImagePlacement[] {
   // Only a picture anchored to cells has a model. ExcelJS skips other shapes too.
-  return root.children.flatMap(
+  // Like ExcelJS, find anchors inside wrappers such as alternate content.
+  return descendants(root, anchors).flatMap(
     (node) => optional(() => readAnchor(sheet, node, rels, images)) ?? [],
+  );
+}
+
+const anchors = ['oneCellAnchor', 'twoCellAnchor'];
+
+export function isAnchor({ uri, name }: XmlNode): boolean {
+  return uri === drawingNs && anchors.includes(name);
+}
+
+// The outermost matching elements, in document order.
+function descendants(node: XmlNode, names: readonly string[]): XmlNode[] {
+  return node.children.flatMap((item) =>
+    item.uri === drawingNs && names.includes(item.name) ? [item] : descendants(item, names),
   );
 }
 
@@ -100,12 +114,17 @@ function readAnchor(
   rels: Relationships,
   images: ReadonlyMap<string, number>,
 ): ImagePlacement {
-  if (node.uri !== drawingNs || !['oneCellAnchor', 'twoCellAnchor'].includes(node.name)) invalid();
-  const pic = child(node, 'pic') ?? invalid();
-  const fill = child(pic, 'blipFill') ?? invalid();
-  const blip = fill.children.find((n) => n.uri === main && n.name === 'blip');
-  const image = rels.get(blip?.attrs['r:embed'] ?? '');
-  const imageId = images.get(image?.kind === 'image' ? image.target : '') ?? invalid();
+  // A group or alternate content can hold several pictures. ExcelJS keeps the
+  // last one. Pass over any that has no usable image.
+  const pictures = descendants(node, ['pic']).map((pic) => {
+    const fill = child(pic, 'blipFill');
+    const blip = fill?.children.find((n) => n.uri === main && n.name === 'blip');
+    const image = rels.get(blip?.attrs['r:embed'] ?? '');
+    return { pic, imageId: images.get(image?.kind === 'image' ? image.target : '') };
+  });
+  const found = pictures.findLast(({ imageId }) => imageId !== undefined) ?? invalid();
+  const { pic } = found;
+  const imageId = found.imageId!;
   const tl = native(child(node, 'from') ?? invalid());
   const editAs = (node.attrs.editAs ??
     (node.name === 'oneCellAnchor' ? 'oneCell' : 'twoCell')) as NonNullable<

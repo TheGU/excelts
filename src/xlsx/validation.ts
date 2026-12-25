@@ -126,13 +126,14 @@ function readRule(node: XmlNode, date1904: boolean): DataValidation {
     const operand = child(node, key);
     return operand ? [formula(rule.type, operand.text, date1904)] : [];
   });
-  // As in ExcelJS, a rule without formulae also omits its operator.
+  // As in ExcelJS, a rule without formulae also omits its operator. A list
+  // still gets an empty array, which its type requires.
   if (formulae.length) {
     rule.formulae = formulae;
     if (type !== 'any' && type !== 'list' && type !== 'custom') rule.operator = 'between';
     if (type !== 'any' && attrs.operator !== undefined)
       rule.operator = attrs.operator as NonNullable<DataValidation['operator']>;
-  }
+  } else if (rule.type === 'list') rule.formulae = [];
   for (const key of validationFlags) {
     const value = attrs[key];
     if (value !== undefined) rule[key] = value === '1' || value === 'true';
@@ -157,7 +158,8 @@ export function readValidations(
     for (const [ref] of (entry.attrs.sqref ?? '').matchAll(/\S+/g)) {
       budget.checkpoint();
       budget.take('maxValidationRanges');
-      optional(() => rules.importRange(ref, rule, copies));
+      const pieces = optional(() => rules.loadRange(ref, rule, copies));
+      if (pieces) budget.take('maxValidationRanges', pieces);
     }
   }
 }
