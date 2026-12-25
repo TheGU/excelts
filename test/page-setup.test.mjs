@@ -62,7 +62,7 @@ test('print areas and titles bind by tab position even with apostrophes, commas 
   report.getRow(5).addPageBreak(2, 9);
   const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
   const sheet = copy.getWorksheet(report.name);
-  assert.deepEqual(sheet.pageSetup, report.pageSetup);
+  assert.deepEqual(sheet.pageSetup, { ...report.pageSetup, useFirstPageNumber: true });
   assert.equal(copy.getWorksheet('Last').pageSetup.printArea, 'B2:D8');
   assert.deepEqual(sheet.rowBreaks, [{ id: 5, min: 1, max: 8, man: 1 }]);
   assert.equal(sheet.findRow(5), undefined);
@@ -377,4 +377,21 @@ test('print titles accept either axis in either field, one range per axis', asyn
     const { pageSetup } = (await new Workbook().xlsx.load(bytes)).getWorksheet();
     assert.deepEqual([pageSetup.printTitlesRow, pageSetup.printTitlesColumn], expected);
   }
+});
+
+test('a reload keeps the printer settings ExcelJS reports and omits absent print options', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  Object.assign(sheet.pageSetup, { copies: 3, usePrinterDefaults: true, firstPageNumber: 5 });
+  const page = (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet()
+    .pageSetup;
+  assert.equal(page.copies, 3);
+  assert.equal(page.usePrinterDefaults, true);
+  assert.equal(page.useFirstPageNumber, true);
+  assert.equal('showGridLines' in page, false);
+  sheet.pageSetup.showGridLines = true;
+  const printed = (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet()
+    .pageSetup;
+  assert.equal(printed.showGridLines, true);
+  assert.equal(printed.horizontalCentered, false);
 });

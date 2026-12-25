@@ -18,8 +18,9 @@ const numbers = [
   'fitToWidth',
   'fitToHeight',
   'firstPageNumber',
+  'copies',
 ] as const;
-const flags = ['blackAndWhite', 'draft'] as const;
+const flags = ['blackAndWhite', 'draft', 'usePrinterDefaults'] as const;
 const options = [
   ['horizontalCentered', 'horizontalCentered'],
   ['verticalCentered', 'verticalCentered'],
@@ -50,7 +51,7 @@ export function pageXml(page: PageSetup): string {
   return (print ? `<printOptions${print}/>` : '') + `<pageMargins${margin}/><pageSetup${attrs}/>`;
 }
 
-export function readPage(root: XmlNode): PageSetup {
+export function readPage(root: XmlNode): Partial<PageSetup> {
   const page = pageSetup();
   const setup = child(root, 'pageSetup')?.attrs;
   const props = child(root, 'sheetPr');
@@ -66,6 +67,8 @@ export function readPage(root: XmlNode): PageSetup {
   if (setup) {
     for (const key of numbers) if (setup[key] !== undefined) page[key] = Number(setup[key]);
     for (const key of flags) if (setup[key] !== undefined) page[key] = flag(setup[key]);
+    if (setup.useFirstPageNumber !== undefined)
+      page.useFirstPageNumber = flag(setup.useFirstPageNumber);
     if (setup.orientation && setup.orientation !== 'default')
       page.orientation = setup.orientation as PageSetup['orientation'];
     if (setup.pageOrder) page.pageOrder = setup.pageOrder as PageSetup['pageOrder'];
@@ -73,7 +76,10 @@ export function readPage(root: XmlNode): PageSetup {
     if (setup.cellComments && setup.cellComments !== 'none')
       page.cellComments = setup.cellComments as PageSetup['cellComments'];
   }
-  return pageSetup(page);
+  const result: Partial<PageSetup> = pageSetup(page);
+  // Like ExcelJS, a sheet without printOptions reloads without these four flags.
+  if (!print) for (const [key] of options) delete result[key];
+  return result;
 }
 
 export function breaksXml(breaks: readonly RowBreak[]): string {
