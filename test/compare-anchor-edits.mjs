@@ -24,12 +24,20 @@ function addPicture(book) {
   return sheet;
 }
 
-function editAnchor(image, edit) {
+// Known difference: offsets for a width of 20 and a height of 32 are width *
+// 10000 in ExcelJS and EMU in ExcelTS.
+const scales = new Map([
+  ['ExcelJS', [200000, 320000]],
+  ['ExcelTS', [1333500, 406400]],
+]);
+
+function editAnchor(image, edit, library) {
+  const [width, height] = scales.get(library);
   if (edit === 'fractional') {
     image.range.tl.col = 1.5;
     image.range.tl.row = 2.25;
-    assert.equal(image.range.tl.nativeColOff, 100000);
-    assert.equal(image.range.tl.nativeRowOff, 80000);
+    assert.equal(image.range.tl.nativeColOff, width / 2);
+    assert.equal(image.range.tl.nativeRowOff, height / 4);
     image.range.tl.nativeColOff = 75000;
     image.range.tl.nativeRowOff = 80000;
   } else if (edit === 'native') {
@@ -62,15 +70,20 @@ for (const [writerName, Writer] of libraries)
     const book = new Writer.Workbook();
     const sheet = addPicture(book);
     const image = sheet.getImages()[0];
-    editAnchor(image, edit);
+    editAnchor(image, edit, writerName);
     assert.deepEqual(coordinates(image), expected);
     const bytes = await book.xlsx.writeBuffer();
     for (const [readerName, Reader] of libraries) {
       const loaded = await new Reader.Workbook().xlsx.load(bytes);
       const out = loaded.getWorksheet('Anchors').getImages()[0];
       assert.deepEqual(coordinates(out), expected, `${writerName} ${edit} -> ${readerName}`);
-      if (edit === 'fractional')
-        assert.deepEqual([out.range.tl.col, out.range.tl.row], [1.375, 2.25]);
+      if (edit === 'fractional') {
+        const [width, height] = scales.get(readerName);
+        assert.deepEqual(
+          [out.range.tl.col, out.range.tl.row],
+          [1 + 75000 / width, 2 + 80000 / height],
+        );
+      }
       const independent = await new Reader.Workbook().xlsx.load(bytes);
       out.range.tl.nativeRowOff = 6400;
       assert.deepEqual(coordinates(independent.getWorksheet().getImages()[0]), expected);

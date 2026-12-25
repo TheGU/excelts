@@ -23,14 +23,21 @@ class ReportLink {
 function point(anchor) {
   return anchor && [anchor.nativeCol, anchor.nativeRow, anchor.nativeColOff, anchor.nativeRowOff];
 }
-function checkPositions(sheet, unwrittenExcelJS = false) {
+// Known difference: ExcelJS offsets are width * 10000 in a 640000 by 180000
+// default cell. ExcelTS offsets are EMU, 609600 by 190500.
+const offsets = new Map([
+  [ExcelJS, { half: [320000, 90000], tl: [72000, 72000], br: [64670, 71999] }],
+  [ExcelTS, { half: [304800, 95250], tl: [68580, 76200], br: [61598, 76200] }],
+]);
+function checkPositions(sheet, writer, unwrittenExcelJS = false) {
+  const { half, tl, br } = offsets.get(writer);
   const pictures = sheet.getImages();
   assert.deepEqual(
     pictures.map(({ range }) => point(range.tl)),
     [
       [1, 1, 0, 0],
-      [1, 1, 320000, 90000],
-      [0, 0, 72000, 72000],
+      [1, 1, ...half],
+      [0, 0, ...tl],
       [0, 0, 0, 0],
       [0, 0, 0, 0],
       [0, 0, 0, 0],
@@ -38,7 +45,7 @@ function checkPositions(sheet, unwrittenExcelJS = false) {
   );
   assert.deepEqual(
     pictures.map(({ range }) => point(range.br)),
-    [[4, 6, 0, 0], [3, 5, 320000, 90000], [2, 3, 64670, 71999], undefined, undefined, undefined],
+    [[4, 6, 0, 0], [3, 5, ...half], [2, 3, ...br], undefined, undefined, undefined],
   );
   const fixed = { width: 500, height: 200 };
   assert.deepEqual(
@@ -57,9 +64,9 @@ function checkPositions(sheet, unwrittenExcelJS = false) {
     );
   }
 }
-function checkCopy(book) {
+function checkCopy(book, writer) {
   const sheet = book.getWorksheet('Pictures');
-  checkPositions(sheet);
+  checkPositions(sheet, writer);
   // ExcelJS numbers images in package encounter order. Resolve each relationship
   // through the loaded workbook, since its IDs can differ from the original IDs.
   const background = sheet.getBackgroundImageId();
@@ -95,7 +102,7 @@ try {
       sheet.getImages().map((p) => p.imageId),
       [1, 1, 2, 2, 2, 1],
     );
-    checkPositions(sheet, lib === ExcelJS);
+    checkPositions(sheet, lib, lib === ExcelJS);
     if (streaming) await book.commit();
     const buffer = streaming ? book.stream.read() : await book.xlsx.writeBuffer();
     const parts = unzipSync(buffer);
@@ -107,7 +114,7 @@ try {
     ])
       assert.deepEqual(Buffer.from(parts['xl/media/' + path]), expected);
     for (const reader of [ExcelJS, ExcelTS]) {
-      checkCopy(await new reader.Workbook().xlsx.load(buffer));
+      checkCopy(await new reader.Workbook().xlsx.load(buffer), lib);
     }
   }
 } finally {

@@ -46,8 +46,9 @@ function verifyFields(lib, book) {
     assert.deepEqual(standalone.model, {
       nativeCol: 1,
       nativeRow: 2,
-      nativeColOff: 320000,
-      nativeRowOff: 45000,
+      // Known difference: offsets are EMU. A default cell is 64 pixels by 15 points.
+      nativeColOff: 304800,
+      nativeRowOff: 47625,
     });
     assert.equal(standalone.worksheet, undefined);
   }

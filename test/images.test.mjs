@@ -47,8 +47,8 @@ test('shared PNG media round trips as backgrounds, cell ranges and fixed sizes w
   assert.equal(range.range.br.row, 4);
   assert.equal(range.range.br.col, 3);
   assert.equal(range.range.editAs, 'oneCell');
-  assert.equal(fixed.range.tl.nativeColOff, 100000);
-  assert.equal(fixed.range.tl.nativeRowOff, 80000);
+  assert.equal(fixed.range.tl.nativeColOff, 666750);
+  assert.equal(fixed.range.tl.nativeRowOff, 101600);
   assert.equal(fixed.range.tl.row, 2.25);
   assert.deepEqual(fixed.range.ext, { width: 120, height: 80 });
   assert.equal(fixed.range.hyperlinks.tooltip, 'Open & view');

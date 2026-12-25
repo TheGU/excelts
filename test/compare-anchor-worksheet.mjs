@@ -41,14 +41,37 @@ function state(image) {
   };
 }
 
-const before = { native: [1, 2, 80000, 45000], displayed: [1.125, 2.25] };
-const afterAssign = { native: [1, 2, 80000, 45000], displayed: [1.4, 2.140625] };
-const afterEdit = { native: [1, 2, 100000, 160000], displayed: [1.5, 2.5] };
-const afterClear = { native: [1, 2, 100000, 160000], displayed: [1.15625, 2.888888888888889] };
+// Known difference: ExcelJS offsets are width * 10000 and a default cell is
+// 640000 by 180000. ExcelTS offsets are EMU, 609600 by 190500.
+const units = {
+  ExcelJS: { cell: [640000, 180000], wide: [200000, 320000], first: [80000, 45000] },
+  ExcelTS: { cell: [609600, 190500], wide: [1333500, 406400], first: [76200, 47625] },
+};
+function shown([col, row, colOff, rowOff], [width, height]) {
+  return {
+    native: [col, row, colOff, rowOff],
+    displayed: [
+      col + Math.min(width - 1, colOff) / width,
+      row + Math.min(height - 1, rowOff) / height,
+    ],
+  };
+}
+function states(library) {
+  const { cell, wide, first } = units[library];
+  const point = [1, 2, ...first];
+  const edited = [1, 2, wide[0] / 2, wide[1] / 2];
+  return {
+    before: shown(point, cell),
+    afterAssign: shown(point, wide),
+    afterEdit: shown(edited, wide),
+    afterClear: shown(edited, cell),
+  };
+}
 
 let xlsxTransfers = 0;
 let mixedTransfers = 0;
 for (const [writerName, Writer] of libraries) {
+  const { before, afterAssign, afterEdit, afterClear } = states(writerName);
   const book = new Writer.Workbook();
   const { original, assigned, image } = addPicture(book);
   assert.deepEqual(state(image), before, `${writerName} before assignment`);
@@ -83,7 +106,7 @@ for (const [writerName, Writer] of libraries) {
       );
       assert.deepEqual(
         state(loadedImage),
-        afterClear,
+        shown(afterEdit.native, units[readerName].cell),
         `${writerName} -> ${readerName} roundtrip anchor`,
       );
       assert.equal(loadedImage.range.tl.worksheet, loadedOriginal);
@@ -123,7 +146,7 @@ for (const [writerName, Writer] of libraries) {
     externalScale.getRow(3).height = 64;
     assert.deepEqual(
       state(mixedImage),
-      { native: [1, 2, 100000, 160000], displayed: [1.25, 2.25] },
+      { native: afterEdit.native, displayed: [1.25, 2.25] },
       `${writerName} live dimension edits from ${scaleName}`,
     );
     externalScale.getColumn(2).width = 20;
@@ -147,7 +170,7 @@ for (const [writerName, Writer] of libraries) {
         );
         assert.deepEqual(
           state(loadedImage),
-          afterClear,
+          shown(afterEdit.native, units[readerName].cell),
           `${writerName} scaled by ${scaleName} (${retained ? 'retained' : 'cleared'}) -> ${readerName} offsets`,
         );
         assert.equal(loadedImage.range.tl.worksheet, loadedOriginal);

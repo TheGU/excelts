@@ -1072,8 +1072,10 @@ for (const [Source, Reader] of [
   assert.deepEqual(fixed.range.tl.model, {
     nativeCol: 1,
     nativeRow: 2,
-    nativeColOff: 320000,
-    nativeRowOff: 45000,
+    // Known difference: ExcelTS offsets are EMU in a default cell of 64 pixels
+    // by 15 points.
+    nativeColOff: Source === Workbook ? 304800 : 320000,
+    nativeRowOff: Source === Workbook ? 47625 : 45000,
   });
   assert.deepEqual(fixed.range.ext, { width: 120, height: 80 });
   assert.deepEqual(fixed.range.hyperlinks, { hyperlink: 'https://example.org', tooltip: 'Open' });

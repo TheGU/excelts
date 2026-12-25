@@ -1,5 +1,6 @@
 import { Worksheet } from './worksheet.js';
 import { MAX_COLUMNS, MAX_ROWS } from './address.js';
+import { looseNumber } from './loose.js';
 
 export interface IAnchor {
   col: number;
@@ -10,14 +11,22 @@ export interface IAnchor {
   nativeRowOff: number;
 }
 
-type ScaleColumn = { readonly isCustomWidth: boolean; width?: number | undefined };
-type ScaleRow = { height?: number | undefined };
+type ScaleColumn = {
+  readonly isCustomWidth: boolean;
+  width?: number | undefined;
+  hidden?: boolean | undefined;
+};
+type ScaleRow = { height?: number | undefined; hidden?: boolean | undefined };
 
 /** Common worksheet dimensions used for fractional edits across library copies. */
 export interface AnchorWorksheet {
   readonly id: number;
   readonly name: string;
   readonly columns: readonly Partial<ScaleColumn>[] | null;
+  readonly properties?: {
+    defaultColWidth?: number | undefined;
+    defaultRowHeight?: number | undefined;
+  };
   getColumn(index: number | string): ScaleColumn;
   getRow(index: number): ScaleRow;
   findRow(index: number): ScaleRow | undefined;
@@ -42,23 +51,53 @@ function checkScale(sheet: AnchorWorksheet): void {
     throw new TypeError('Expected an anchor worksheet');
 }
 
-function scaledSize(size: number | undefined): number {
+function checkedSize(size: number | undefined): number {
   if (size === undefined || !Number.isFinite(size) || size <= 0)
     throw new RangeError('Invalid anchor worksheet dimension');
-  return Math.max(1, Math.floor(size * 10000));
+  return size;
 }
 
+// Drawing offsets are EMU. Excel shows a stored column width as whole pixels of
+// the widest digit of the default Calibri 11 font, which is 7 pixels wide.
+const pixel = 9525;
+const point = 12700;
+// A column too narrow to show still keeps two corners apart.
+const storedWidth = (width: number) =>
+  width && Math.max(1, Math.trunc(((256 * width + 18) / 256) * 7)) * pixel;
+const unsizedColumn = 64 * pixel;
+
+// The width the file states. A hidden column keeps it, as Excel does, so a
+// picture stands in the same place once the column is shown again.
 function colWidth(sheet: AnchorWorksheet | undefined, col: number): number {
-  // Access existing columns only. ExcelJS returns null before the first column.
-  const column = sheet instanceof Worksheet ? sheet.existingColumn(col + 1) : sheet?.columns?.[col];
-  if (!column?.isCustomWidth) return 640000;
-  // A hidden worksheet column can have no width. Offsets inside it collapse to zero.
-  return sheet instanceof Worksheet && column.width === 0 ? 1 : scaledSize(column.width);
+  if (sheet instanceof Worksheet) {
+    // Access existing columns only, so a lookup never defines one.
+    const column = sheet.existingColumn(col + 1);
+    const fallback = looseNumber(sheet.properties.defaultColWidth) || undefined;
+    // As columnsXml writes it: without a sheet default an untouched column has
+    // no record, and another stored column has at least a width of 9.
+    const width =
+      fallback === undefined && column?.isDefault !== false
+        ? undefined
+        : (column?.width ?? fallback ?? 9);
+    return width === undefined ? unsizedColumn : storedWidth(width);
+  }
+  const column = sheet?.columns?.[col];
+  const width = column?.isCustomWidth
+    ? checkedSize(column.width)
+    : sheet?.properties?.defaultColWidth;
+  return width === undefined ? unsizedColumn : storedWidth(checkedSize(width));
+}
+// Prefer the sparse lookups, which do not create the row. A streaming sheet no
+// longer holds committed rows, only their sizes.
+function findSize(sheet: AnchorWorksheet, row: number) {
+  if (sheet instanceof Worksheet) return sheet.rowSize(row + 1);
+  return sheet.findRow ? sheet.findRow(row + 1) : sheet.getRow(row + 1);
 }
 function rowHeight(sheet: AnchorWorksheet | undefined, row: number): number {
-  // Prefer the sparse lookup, which does not create the row.
-  const found = sheet?.findRow ? sheet.findRow(row + 1) : sheet?.getRow(row + 1);
-  return found?.height === undefined ? 180000 : scaledSize(found.height);
+  const own = sheet && findSize(sheet, row)?.height;
+  const height =
+    own === undefined ? looseNumber(sheet?.properties?.defaultRowHeight) || 15 : checkedSize(own);
+  return Math.max(1, Math.round(height * point));
 }
 
 type FractionalPosition = Pick<IAnchor, 'col' | 'row'>;
@@ -93,18 +132,23 @@ function checkedPosition(position: NativePosition): NativePosition {
   return { nativeCol, nativeRow, nativeColOff, nativeRowOff };
 }
 
+// Stay inside the cell. The tolerance keeps a position that was read and set
+// again from losing a unit to floating point.
+const offset = (fraction: number, size: number) =>
+  size && Math.min(size - 1, Math.floor(fraction * size + 0.001));
+
 function columnPosition(sheet: AnchorWorksheet | undefined, value: number) {
   if (!Number.isFinite(value) || value < 0 || value > MAX_COLUMNS)
     throw new RangeError('Anchor position is outside the worksheet grid');
   const nativeCol = Math.floor(value);
-  return { nativeCol, nativeColOff: Math.floor((value - nativeCol) * colWidth(sheet, nativeCol)) };
+  return { nativeCol, nativeColOff: offset(value - nativeCol, colWidth(sheet, nativeCol)) };
 }
 
 function rowPosition(sheet: AnchorWorksheet | undefined, value: number) {
   if (!Number.isFinite(value) || value < 0 || value > MAX_ROWS)
     throw new RangeError('Anchor position is outside the worksheet grid');
   const nativeRow = Math.floor(value);
-  return { nativeRow, nativeRowOff: Math.floor((value - nativeRow) * rowHeight(sheet, nativeRow)) };
+  return { nativeRow, nativeRowOff: offset(value - nativeRow, rowHeight(sheet, nativeRow)) };
 }
 
 // Moving an anchor a fraction past the first cell stops at the sheet edge.
@@ -192,22 +236,24 @@ export class Anchor implements IAnchor {
     Object.freeze(this);
   }
 
+  /** The width of the anchor's column in EMU, also while it is hidden. */
   get colWidth(): number {
     return colWidth(this.worksheet, this.nativeCol);
   }
+  /** The height of the anchor's row in EMU, also while it is hidden. */
   get rowHeight(): number {
     return rowHeight(this.worksheet, this.nativeRow);
   }
   get col(): number {
     const width = this.colWidth;
-    return this.nativeCol + Math.min(width - 1, this.nativeColOff) / width;
+    return this.nativeCol + (width && Math.min(width - 1, this.nativeColOff) / width);
   }
   set col(value: number) {
     this.model = { ...this.#position, ...columnPosition(this.worksheet, atEdge(value)) };
   }
   get row(): number {
     const height = this.rowHeight;
-    return this.nativeRow + Math.min(height - 1, this.nativeRowOff) / height;
+    return this.nativeRow + (height && Math.min(height - 1, this.nativeRowOff) / height);
   }
   set row(value: number) {
     this.model = { ...this.#position, ...rowPosition(this.worksheet, atEdge(value)) };

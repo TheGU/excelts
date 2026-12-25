@@ -59,9 +59,9 @@ test('standalone anchor conversion captures native and fractional positions with
   assert.equal(anchor.worksheet, undefined);
   assert.deepEqual(anchor.model, {
     nativeCol: 1,
-    nativeColOff: 320000,
+    nativeColOff: 304800,
     nativeRow: 2,
-    nativeRowOff: 45000,
+    nativeRowOff: 47625,
   });
   const copy = Anchor.asInstance(anchor.model);
   assert.deepEqual(copy.model, anchor.model);

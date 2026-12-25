@@ -15,7 +15,17 @@ const libraries = [ExcelJS];
 if (!referenceOnly) libraries.push((await import('excelts')).default);
 
 const link = { hyperlink: 'https://example.com/image', tooltip: 'image tip' };
-function check(sheet, fixed) {
+// Known difference: ExcelJS offsets are width * 10000 and a default cell is
+// 640000 by 180000. ExcelTS offsets are EMU, 609600 by 190500.
+const units = new Map(
+  libraries.map((library) => [
+    library,
+    library === ExcelJS
+      ? { sizes: [200000, 300000, 640000, 180000], tl: [50000, 150000], br: [320000, 45000] }
+      : { sizes: [1333500, 381000, 609600, 190500], tl: [333375, 190500], br: [304800, 47625] },
+  ]),
+);
+function check(sheet, fixed, writer, reader) {
   const [picture] = sheet.getImages();
   assert.equal(picture.worksheet, sheet);
   const { tl, br, ext } = picture.range;
@@ -39,19 +49,20 @@ function check(sheet, fixed) {
   } else {
     assert.deepEqual(
       [tl.colWidth, tl.rowHeight, br.colWidth, br.rowHeight],
-      [200000, 300000, 640000, 180000],
+      units.get(reader).sizes,
     );
+    const offsets = units.get(writer);
     assert.deepEqual(model.range.tl, {
       nativeCol: 1,
       nativeRow: 2,
-      nativeColOff: 50000,
-      nativeRowOff: 150000,
+      nativeColOff: offsets.tl[0],
+      nativeRowOff: offsets.tl[1],
     });
     assert.deepEqual(model.range.br, {
       nativeCol: 3,
       nativeRow: 4,
-      nativeColOff: 320000,
-      nativeRowOff: 45000,
+      nativeColOff: offsets.br[0],
+      nativeRowOff: offsets.br[1],
     });
     assert.equal(model.range.editAs, 'oneCell');
     assert.equal(ext, undefined);
@@ -81,11 +92,11 @@ for (const Writer of libraries) {
           imageId,
           range: { tl: { col: 1.25, row: 2.5 }, br: { col: 3.5, row: 4.25 }, editAs: 'oneCell' },
         };
-    check(sheet, fixed);
+    check(sheet, fixed, Writer, Writer);
     const bytes = await book.xlsx.writeBuffer();
     for (const Reader of libraries) {
       const loaded = await new Reader.Workbook().xlsx.load(bytes);
-      check(loaded.getWorksheet('Picture'), fixed);
+      check(loaded.getWorksheet('Picture'), fixed, Writer, Reader);
       transfers++;
     }
   }

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Anchor, Workbook } from 'excelts';
+import { strFromU8, unzipSync } from 'fflate';
+import { Anchor, Workbook, stream } from 'excelts';
 
 test('fractional anchors convert to native coordinates and back', () => {
   const sheet = new Workbook().addWorksheet();
@@ -8,8 +9,8 @@ test('fractional anchors convert to native coordinates and back', () => {
   assert.deepEqual(anchor.model, {
     nativeCol: 1,
     nativeRow: 2,
-    nativeColOff: 320000,
-    nativeRowOff: 90000,
+    nativeColOff: 304800,
+    nativeRowOff: 95250,
   });
   assert.equal(anchor.col, 1.5);
   assert.equal(anchor.row, 2.5);
@@ -20,8 +21,8 @@ test('anchors use defined column widths and row heights', () => {
   sheet.getColumn(1).width = 20;
   sheet.getRow(1).height = 32;
   const anchor = new Anchor(sheet, { col: 0.5, row: 0.5 });
-  assert.equal(anchor.nativeColOff, 100000);
-  assert.equal(anchor.nativeRowOff, 160000);
+  assert.equal(anchor.nativeColOff, 666750);
+  assert.equal(anchor.nativeRowOff, 203200);
 });
 
 test('native anchor positions validate integer offsets and grid bounds', () => {
@@ -53,8 +54,8 @@ test('public anchors use the origin or independent fractional and native positio
   assert.deepEqual(a.model, {
     nativeCol: 1,
     nativeRow: 2,
-    nativeColOff: 320000,
-    nativeRowOff: 45000,
+    nativeColOff: 304800,
+    nativeRowOff: 47625,
   });
   const b = new Anchor(a.model);
   assert.deepEqual([b.col, b.row], [1.5, 2.25]);
@@ -92,8 +93,8 @@ test('standalone anchors retain native offsets when attached to a resized sheet'
     const { tl, br } = target.getImages()[0].range;
     assert.equal(tl.worksheet, target);
     assert.deepEqual(tl.model, origin.model);
-    assert.equal(tl.col, 0.4);
-    assert.equal(tl.row, 0.75);
+    assert.equal(tl.col, 152400 / 2667000);
+    assert.equal(tl.row, 0.625);
     assert.deepEqual([br.col, br.row], [2, 3]);
   }
 });
@@ -113,12 +114,12 @@ test('placed anchors retain live fractional and native edits across model and XL
   assert.deepEqual(tl.model, {
     nativeCol: 1,
     nativeRow: 2,
-    nativeColOff: 100000,
-    nativeRowOff: 80000,
+    nativeColOff: 666750,
+    nativeRowOff: 101600,
   });
-  tl.nativeColOff = 75000;
-  tl.nativeRowOff = 80000;
-  assert.deepEqual([tl.col, tl.row], [1.375, 2.25]);
+  tl.nativeColOff = 333375;
+  tl.nativeRowOff = 101600;
+  assert.deepEqual([tl.col, tl.row], [1.25, 2.25]);
   br.nativeCol = 7;
   br.nativeRow = 10;
   assert.equal(original.media[0].range.tl.nativeCol, 0);
@@ -131,7 +132,7 @@ test('placed anchors retain live fractional and native edits across model and XL
     assert.deepEqual(range.tl.model, tl.model);
     assert.deepEqual(range.br.model, br.model);
     range.tl.col = 0;
-    assert.equal(tl.col, 1.375);
+    assert.equal(tl.col, 1.25);
   }
 });
 
@@ -205,18 +206,18 @@ test('invalid edited placements fail at model capture and export and can be repa
 test('anchor scales track live worksheet dimensions without allocating cells or rows', () => {
   const sheet = new Workbook().addWorksheet();
   const point = new Anchor(sheet, { col: 1.5, row: 2.5 });
-  assert.deepEqual([point.colWidth, point.rowHeight], [640000, 180000]);
+  assert.deepEqual([point.colWidth, point.rowHeight], [609600, 190500]);
   assert.equal(sheet.rowCount, 0);
   assert.equal(sheet.columnCount, 0);
   sheet.getColumn(2).width = 12.5;
   sheet.getRow(3).height = 22;
-  assert.deepEqual([point.colWidth, point.rowHeight], [125000, 220000]);
+  assert.deepEqual([point.colWidth, point.rowHeight], [828675, 279400]);
   point.col = 2;
   point.row = 3;
-  assert.deepEqual([point.colWidth, point.rowHeight], [640000, 180000]);
+  assert.deepEqual([point.colWidth, point.rowHeight], [609600, 190500]);
   assert.equal(sheet.rowCount, 3);
   const outside = new Anchor({ col: 16384, row: 1048576 });
-  assert.deepEqual([outside.colWidth, outside.rowHeight], [640000, 180000]);
+  assert.deepEqual([outside.colWidth, outside.rowHeight], [609600, 190500]);
 });
 
 test('worksheet replacement preserves the native anchor while changing its live scale', () => {
@@ -233,7 +234,9 @@ test('worksheet replacement preserves the native anchor while changing its live 
   sheet.getColumn(2).width = 20;
   sheet.getRow(3).height = 32;
   assert.deepEqual(anchor.model, native);
-  assert.deepEqual([anchor.col, anchor.row], [1.4, 2.140625]);
+  // 0.125 of a default column is 76200 EMU, 0.25 of a default row 47625.
+  const scaled = [1 + 76200 / 1333500, 2 + 47625 / 406400];
+  assert.deepEqual([anchor.col, anchor.row], scaled);
   assert.throws(() => {
     anchor.worksheet = {};
   }, TypeError);
@@ -246,7 +249,7 @@ test('drawing and model bounds use the containing sheet even with another worksh
   const source = new Workbook(),
     sheet = source.addWorksheet('Picture');
   const target = new Workbook().addWorksheet('Scale');
-  target.getColumn(2).width = 10;
+  target.getColumn(2).width = 2;
   const imageId = source.addImage({ extension: 'png', buffer: Uint8Array.of(1) });
   sheet.addImage(imageId, { tl: { col: 1.25, row: 1 }, br: { col: 1.75, row: 3 } });
   const image = sheet.getImages()[0];
@@ -254,7 +257,7 @@ test('drawing and model bounds use the containing sheet even with another worksh
   tl.worksheet = target;
   assert.ok(tl.col > br.col);
   assert.equal(image.worksheet, sheet);
-  assert.equal(image.model.range.tl.nativeColOff, 160000);
+  assert.equal(image.model.range.tl.nativeColOff, 152400);
   const restored = new Workbook();
   restored.model = source.model;
   for (const copy of [restored, await new Workbook().xlsx.load(await source.xlsx.writeBuffer())]) {
@@ -272,7 +275,7 @@ test('drawing and model bounds use the containing sheet even with another worksh
   assert.throws(() => image.model, /Invalid image rectangle/);
   assert.throws(() => source.model, /Invalid image rectangle/);
   await assert.rejects(source.xlsx.writeBuffer(), /Invalid image rectangle/);
-  br.nativeColOff = 480000;
+  br.nativeColOff = 457200;
   await source.xlsx.writeBuffer();
 });
 
@@ -308,15 +311,15 @@ test('external anchor scales use sparse dimensions and observe later edits', () 
   assert.equal(scale.rows.size, 0);
   scale.columns = [{}, { isCustomWidth: true, width: 20 }];
   scale.rows.set(3, { height: 32 });
-  assert.deepEqual([a.col, a.row], [1.4, 2.140625]);
+  assert.deepEqual([a.col, a.row], [1 + 76200 / 1333500, 2 + 47625 / 406400]);
   a.col = 1.5;
   a.row = 2.5;
-  assert.deepEqual([a.nativeColOff, a.nativeRowOff], [100000, 160000]);
+  assert.deepEqual([a.nativeColOff, a.nativeRowOff], [666750, 203200]);
   scale.columns[1].width = 40;
   scale.rows.get(3).height = 64;
   assert.deepEqual([a.col, a.row], [1.25, 2.25]);
   a.worksheet = undefined;
-  assert.deepEqual([a.colWidth, a.rowHeight], [640000, 180000]);
+  assert.deepEqual([a.colWidth, a.rowHeight], [609600, 190500]);
 });
 
 test('invalid external dimensions cannot publish non-finite anchor offsets', () => {
@@ -347,4 +350,67 @@ test('invalid external dimensions cannot publish non-finite anchor offsets', () 
     }, TypeError);
     assert.equal(a.worksheet, scale);
   }
+});
+
+const png = () =>
+  Uint8Array.from(
+    Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==',
+      'base64',
+    ),
+  );
+const drawing = (bytes) => strFromU8(unzipSync(bytes)['xl/drawings/drawing1.xml']);
+const corners = (xml) =>
+  [
+    ...xml.matchAll(
+      /<xdr:(from|to)><xdr:col>(\d+)<\/xdr:col><xdr:colOff>(\d+)<\/xdr:colOff><xdr:row>(\d+)<\/xdr:row><xdr:rowOff>(\d+)</g,
+    ),
+  ].map(([, , ...values]) => values.map(Number));
+
+test('fractions use the column and row sizes the file states', () => {
+  const sheet = new Workbook().addWorksheet();
+  const half = (col, row) => {
+    const { nativeColOff, nativeRowOff } = new Anchor(sheet, { col: col + 0.5, row: row + 0.5 });
+    return [nativeColOff, nativeRowOff];
+  };
+  // Stored width 32.7109375 is 229 pixels, and 60 points are 762000 EMU.
+  sheet.getColumn(1).width = 32.7109375;
+  sheet.getRow(1).height = 60;
+  assert.deepEqual(half(0, 0), [1090612, 381000]);
+  // A column with only the default width of 9 has no record.
+  sheet.getColumn(2).width = 9;
+  assert.deepEqual(half(1, 1), [304800, 95250]);
+  // A column stored only for its style states width 9, which is 63 pixels.
+  sheet.getColumn(3).font = { bold: true };
+  assert.equal(half(2, 0)[0], 300037);
+  sheet.properties.defaultColWidth = 20;
+  sheet.properties.defaultRowHeight = 30;
+  assert.equal(half(3, 2)[0], 666750);
+  assert.equal(half(3, 2)[1], 190500);
+  // With a sheet default the width 9 of column B is written.
+  assert.equal(half(1, 0)[0], 300037);
+});
+
+test('hidden columns and rows keep positions inside them, for old input too', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  sheet.getColumn(1).width = 20;
+  sheet.getColumn(1).hidden = true;
+  sheet.getColumn(2).width = 0.05;
+  sheet.getRow(1).height = 32;
+  sheet.getRow(1).hidden = true;
+  const id = book.addImage({ extension: 'png', buffer: png() });
+  sheet.addImage(id, { tl: { col: 0, row: 0 }, br: { col: 0.5, row: 0.5 } });
+  sheet.addImage(id, { tl: { col: 1, row: 0 }, br: { col: 1.5, row: 1 } });
+  const [first] = sheet.getImages();
+  assert.deepEqual(first.range.br.model, {
+    nativeCol: 0,
+    nativeRow: 0,
+    nativeColOff: 666750,
+    nativeRowOff: 203200,
+  });
+  assert.deepEqual([first.range.br.col, first.range.br.row], [0.5, 0.5]);
+  const bytes = await book.xlsx.writeBuffer();
+  const copy = await new Workbook().xlsx.load(bytes);
+  assert.deepEqual(corners(drawing(await copy.xlsx.writeBuffer())), corners(drawing(bytes)));
 });

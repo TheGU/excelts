@@ -119,8 +119,35 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
   }
   /** @internal */
   releaseThrough(number: number): void {
+    this.#keepSize(number);
     this.#rows.delete(number);
     this.#committedThrough = number;
+  }
+  // Pictures are placed by row sizes. Runs of equal rows stay small.
+  readonly #sizes: { from: number; to: number; height: number | undefined; hidden: boolean }[] = [];
+  #keepSize(number: number): void {
+    const row = this.findRow(number);
+    if (!row || (row.height === undefined && !row.hidden)) return;
+    const { height, hidden } = row;
+    const last = this.#sizes.at(-1);
+    if (last?.to === number - 1 && last.height === height && last.hidden === hidden)
+      last.to = number;
+    else this.#sizes.push({ from: number, to: number, height, hidden });
+  }
+  /** @internal A row's height and visibility, also after a streaming commit. */
+  rowSize(number: number): { height?: number | undefined; hidden: boolean } | undefined {
+    if (number <= this.#committedThrough) {
+      let low = 0;
+      let high = this.#sizes.length;
+      while (low < high) {
+        const middle = (low + high) >> 1;
+        if (this.#sizes[middle]!.to < number) low = middle + 1;
+        else high = middle;
+      }
+      const run = this.#sizes[low];
+      return run && run.from <= number ? run : undefined;
+    }
+    return this.findRow(number);
   }
   /** @internal */
   closeRows(): void {
