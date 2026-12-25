@@ -3,7 +3,7 @@ import { Anchor, type IAnchor } from './anchor.js';
 import { Range } from './range.js';
 import type { Worksheet } from './worksheet.js';
 import { checkHyperlink, checkText } from './value.js';
-import { MAX_COLUMNS, MAX_ROWS } from './address.js';
+import { MAX_COLUMNS, MAX_ROWS, parseAddress } from './address.js';
 
 export interface Image {
   extension: 'jpeg' | 'gif' | 'png';
@@ -247,6 +247,15 @@ export function placement(
   return Object.freeze(handle);
 }
 
+// An address names a whole cell, as in a range string: the picture starts at
+// its top left and ends at its bottom right. The declarations omit this form.
+function corner(input: ImageRange['tl'], end: 0 | 1): ImageRange['tl'] {
+  const value: unknown = input;
+  if (typeof value !== 'string') return input;
+  const { row, col } = parseAddress(value);
+  return { col: col - 1 + end, row: row - 1 + end };
+}
+
 function placementRange(
   sheet: Worksheet,
   input: string | ImageRange | ImagePosition,
@@ -256,21 +265,22 @@ function placementRange(
     const { top, left, bottom, right } = Range.parseCorners(input);
     input = { tl: { col: left - 1, row: top - 1 }, br: { col: right, row: bottom } };
   }
-  const { editAs = 'oneCell' } = input;
-  const hyperlinks = link ?? input.hyperlinks;
+  // As in ExcelJS, unset settings take their defaults.
+  const editAs = input.editAs || 'oneCell';
+  const hyperlinks = link ?? input.hyperlinks ?? undefined;
   if (!['oneCell', 'twoCell', 'absolute'].includes(editAs))
     throw new RangeError('Invalid image positioning mode');
-  const tl = new Anchor(sheet, input.tl);
+  const tl = new Anchor(sheet, corner(input.tl, 0));
   if (hyperlinks !== undefined) imageLink(hyperlinks);
   const common = {
     tl,
     editAs,
     ...(hyperlinks !== undefined && { hyperlinks }),
   };
-  const end = 'br' in input ? input.br : undefined;
+  const end = 'br' in input ? (input.br ?? undefined) : undefined;
   const ext = 'ext' in input ? input.ext : undefined;
   if (end !== undefined) {
-    const br = new Anchor(sheet, end);
+    const br = new Anchor(sheet, corner(end, 1));
     checkImageBounds(tl, br);
     // As in ExcelJS, the corner decides the size when both are given.
     return Object.freeze({ ...common, br });

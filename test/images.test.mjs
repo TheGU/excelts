@@ -944,3 +944,21 @@ test('a picture narrower than a clamped column offset keeps its cell anchors', a
   const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
   assert.deepEqual(copy.getWorksheet().getImages()[0].range.br.model, range.br);
 });
+
+test('unset placement settings and address corners are accepted', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('S');
+  const id = book.addImage({ extension: 'png', buffer: Buffer.from([1, 2, 3]) });
+  const ext = { width: 10, height: 10 };
+  sheet.addImage(id, 'B2:D5');
+  sheet.addImage(id, { tl: 'B2', br: 'D5', hyperlinks: null, editAs: null });
+  sheet.addImage(id, { tl: 'B2', br: null, ext, editAs: '' });
+  const [range, corners, sized] = sheet.getImages().map((image) => image.model.range);
+  assert.deepEqual(corners, range);
+  assert.deepEqual(sized.tl, range.tl);
+  assert.equal(sized.editAs, 'oneCell');
+  for (const tl of ['', 'B', 'B2:C3'])
+    assert.throws(() => sheet.addImage(id, { tl, br: 'D5' }), undefined, tl);
+  const loaded = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.equal(loaded.worksheets[0].getImages().length, 3);
+});
