@@ -353,7 +353,9 @@ export function readSheet(pkg: Package, path: string, sheet: Worksheet, context:
     for (const merge of children(merges, 'mergeCell')) {
       budget.take('maxMerges');
       budget.checkpoint();
-      sheet.mergeCellsWithoutStyle(Range.parseCorners(merge.attrs.ref ?? invalid()));
+      sheet.mergeLoadedCells(Range.parseCorners(merge.attrs.ref ?? invalid()), (formula) =>
+        budget.take('maxText', formula.length),
+      );
     }
 
   const background = context.imageIds.get(linkedPart(rels, child(root, 'picture'), 'image') ?? '');

@@ -64,11 +64,13 @@ function rawValue(
   strict: boolean,
 ): FormulaResult | CellRichTextValue | null {
   const value = child(node, 'v');
-  const text = value?.text ?? '';
+  let text = value?.text ?? '';
   // Several producers write an empty value for a blank cell.
   if (!text && type !== 'inlineStr' && (type !== 'str' || (child(node, 'f') && !value)))
     return null;
   if (type === 'd') {
+    // A time of day has the date that Excel stores with it, day zero.
+    if (/^\d{2}:/.test(text)) text = `${date1904 ? '1904-01-01' : '1899-12-30'}T${text}`;
     if (!/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?)?$/.test(text))
       invalid();
     const day = new Date(text.slice(0, 10));

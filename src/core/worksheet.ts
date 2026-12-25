@@ -28,7 +28,7 @@ import {
 } from './conditional-formatting.js';
 import { checkSplice, type GridSplice } from './splice.js';
 import { MergeEdits } from './merge-splice.js';
-import { FormulaEdits, sharedFollower, ungroupedFormula } from './formula-groups.js';
+import { CoveredGroups, FormulaEdits, sharedFollower, ungroupedFormula } from './formula-groups.js';
 import { ClearedCells } from './cleared-cells.js';
 import { DataValidations } from './validation.js';
 import { pageSetup, type PageSetup, type RowBreak } from './page-setup.js';
@@ -786,7 +786,12 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     this.#merge(mergeRange(args), false);
   }
 
-  #merge(range: Range, shareStyle: boolean): void {
+  /** @internal A reader counts the text of formulas that the merge takes apart. */
+  mergeLoadedCells(range: Range, count: (formula: string) => void): void {
+    this.#merge(range, false, count);
+  }
+
+  #merge(range: Range, shareStyle: boolean, count?: (formula: string) => void): void {
     for (const table of this.getTables())
       if (table.range.intersects(range)) throw new Error('Merge overlaps table');
     for (const existing of this.#merges.keys()) {
@@ -795,7 +800,17 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     // Validate first, then connect only allocated cells. Future cells link on access.
     const cells = [...this.#existingCells(range)];
     if (cells.some((cell) => cell.isMerged)) throw new Error('Cannot merge already merged cells');
+    const updates: (() => void)[] = [];
+    const groups = new CoveredGroups(cells, range);
+    if (groups.reach)
+      for (const cell of this.#existingCells(groups.reach)) {
+        const value = groups.ownFormula(cell);
+        if (!value) continue;
+        count?.(value.formula);
+        updates.push(cell.prepareValue(value));
+      }
     const anchor = this.getCell(range.top, range.left);
+    for (const apply of updates) apply();
     this.#merges.set(range, anchor);
     this.#observeColumn(range.right);
     anchor.setAnchor(range.count === 1 ? 'single' : anchor, shareStyle);
@@ -999,6 +1014,7 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     const value = origin?.value;
     if (
       !origin ||
+      origin.master !== origin ||
       !value ||
       typeof value !== 'object' ||
       !isFormulaMaster(value) ||

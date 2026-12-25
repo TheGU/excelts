@@ -652,3 +652,44 @@ test('inferred bounds never expand sparse worksheet models', () => {
   assert.equal(book.getWorksheet().findCell('XFD1048576'), undefined);
   assert.equal(book.getWorksheet().getCell('C3').value.ref, undefined);
 });
+
+test('a merge over the master of a shared group leaves the other formulas intact', async () => {
+  for (const method of ['mergeCells', 'mergeCellsWithoutStyle']) {
+    const book = new Workbook();
+    const sheet = book.addWorksheet();
+    sheet.getCell('A1').value = { formula: 'D1+1', result: 9 };
+    sheet.fillFormula('B1:C3', 'E1*2', [
+      [1, 2],
+      [3, 4],
+      [5, 6],
+    ]);
+    // A cell inside the merge has no value left. The master of another group stays.
+    sheet.fillFormula('G1:G2', 'H1', [7, 8]);
+    sheet[method]('A1:B2');
+    const check = (tab) => {
+      const read = (address) => {
+        const { formula, result } = tab.getCell(address);
+        return [formula, result];
+      };
+      assert.deepEqual(read('A1'), ['D1+1', 9]);
+      assert.deepEqual(read('C1'), ['F1*2', 2]);
+      assert.deepEqual(read('C2'), ['F2*2', 4]);
+      assert.deepEqual(read('B3'), ['E3*2', 5]);
+      assert.deepEqual(read('G2'), ['H2', 8]);
+      assert.equal(tab.getCell('G2').value.sharedFormula, 'G1');
+    };
+    check(sheet);
+    check((await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet());
+  }
+});
+
+test('a link to a covered cell does not take the formula of the merge', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  sheet.getCell('A1').value = { formula: 'D1+1' };
+  sheet.getCell('B1').value = { formula: 'E1*2' };
+  sheet.getCell('B2').value = { sharedFormula: 'B1' };
+  sheet.mergeCells('A1:B1');
+  assert.equal(sheet.getCell('B2').formula, undefined);
+  await assert.rejects(book.xlsx.writeBuffer(), /Invalid shared formula master at B2/);
+});

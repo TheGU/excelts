@@ -861,3 +861,59 @@ test('maxRows and maxCols stop at the first excess record with the ExcelJS messa
   for (const options of [{ maxRows: -1 }, { maxCols: '3' }])
     await assert.rejects(book.xlsx.load(bytes, options), RangeError);
 });
+
+test('hidden content below a merge keeps the shared formulas that start there', async () => {
+  const cells = (ref) =>
+    grid(
+      data(
+        record(
+          1,
+          '<c r="A1"><f>D1+1</f><v>1</v></c>' +
+            `<c r="B1"><f t="shared" si="0" ref="${ref}">C1*2</f><v>2</v></c>`,
+        ),
+        record(2, '<c r="B2"><f t="shared" si="0"/><v>4</v></c>'),
+        record(3, '<c r="B3"><f t="shared" si="0"/><v>6</v></c>'),
+      ) + '<mergeCells count="1"><mergeCell ref="A1:B1"/></mergeCells>',
+    );
+  const read = (sheet) => ['A1', 'B2', 'B3'].map((address) => sheet.getCell(address).formula);
+  // The second range omits the followers.
+  for (const ref of ['B1:B3', 'B1']) {
+    const book = await new Workbook().xlsx.load(await cells(ref));
+    assert.deepEqual(read(book.worksheets[0]), ['D1+1', 'C2*2', 'C3*2']);
+    assert.equal(book.worksheets[0].getCell('B3').result, 6);
+    const again = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+    assert.deepEqual(read(again.worksheets[0]), ['D1+1', 'C2*2', 'C3*2']);
+  }
+  // Each separated formula counts toward the text limit.
+  const text = 'C1*2'.length + 'D1+1'.length + 'C2*2'.length;
+  const book = new Workbook();
+  const limits = { maxText: text };
+  await assert.rejects(book.xlsx.load(await cells('B1:B3'), { limits }), { limit: 'maxText' });
+});
+
+test('a time without a date reads like the serial of that time', async () => {
+  const bytes = await grid(
+    data(
+      record(1, '<c r="A1" t="d"><v>12:30:00</v></c>'),
+      record(2, '<c r="A2" t="d"><v>06:00:00.250</v></c>'),
+    ),
+  );
+  const expected = ['1899-12-30T12:30:00.000Z', '1899-12-30T06:00:00.250Z'];
+  const book = await new Workbook().xlsx.load(bytes);
+  const column = book.worksheets[0].getColumn(1).values.slice(1);
+  assert.deepEqual(
+    column.map((date) => date.toISOString()),
+    expected,
+  );
+  assert.deepEqual(
+    (await rows(bytes)).map(([, date]) => date.toISOString()),
+    expected,
+  );
+  const again = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.equal(again.worksheets[0].getCell('A1').value.toISOString(), expected[0]);
+  for (const text of ['25:00:00', '12:61:00', '12:30'])
+    await assert.rejects(
+      new Workbook().xlsx.load(await grid(data(record(1, `<c r="A1" t="d"><v>${text}</v></c>`)))),
+      { code: 'DATA' },
+    );
+});

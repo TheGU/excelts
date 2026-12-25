@@ -48,6 +48,46 @@ export function regroupedFormula(value: GroupedFormula, source: GroupedFormula):
   return { ...parts(value).cache, ...Object.fromEntries(group) } as GroupedFormula;
 }
 
+/** The shared groups that lose their master when a merge covers its cell. */
+export class CoveredGroups {
+  readonly #masters = new Map<string, { cell: Cell; formula: string }>();
+  readonly #merge: Range;
+  /** Bounds of every group. One scan finds all their followers. */
+  readonly reach: Range | undefined;
+
+  constructor(cells: Iterable<Cell>, merge: Range) {
+    this.#merge = merge;
+    for (const cell of cells) {
+      const value = cell.storedFormula;
+      // The first cell of a merge keeps its value.
+      if (!value || isFormulaFollower(value) || cell.address === merge.tl) continue;
+      if (value.shareType === 'array' || !value.ref) continue;
+      this.#masters.set(cell.address, { cell, formula: value.formula });
+      const group = Range.parse(value.ref);
+      const reach = this.reach ?? group;
+      this.reach = new Range(
+        Math.min(reach.top, group.top),
+        Math.min(reach.left, group.left),
+        Math.max(reach.bottom, group.bottom),
+        Math.max(reach.right, group.right),
+      );
+    }
+  }
+
+  /** The expression that a remaining follower needs instead of its link. */
+  ownFormula(cell: Cell): CellFormulaValue | undefined {
+    const value = cell.storedFormula;
+    if (!value || !isFormulaFollower(value)) return undefined;
+    const master = this.#masters.get(value.sharedFormula);
+    if (!master || this.#merge.contains(cell.row, cell.col)) return undefined;
+    const { row, col } = master.cell;
+    return ungroupedFormula(
+      value,
+      translateFormula(master.formula, cell.row - row, cell.col - col),
+    );
+  }
+}
+
 /** Carry shared and array formulas through one edit of the grid.
  *
  * Followers keep their link while the master stays in place, and move with it

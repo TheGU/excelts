@@ -276,7 +276,10 @@ export class WorksheetReader<
   }
   /** @internal Read this sheet, or wait for the listener that already does. */
   finish(): Promise<void> {
-    return this.#consumed ?? this.read();
+    const consumed = this.#consumed;
+    if (!consumed) return this.read();
+    // A listener can abandon its iterator, which then never settles.
+    return this.#budget ? this.#budget.wait(() => consumed) : consumed;
   }
   async #read(): Promise<void> {
     try {

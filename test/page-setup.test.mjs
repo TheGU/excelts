@@ -440,3 +440,17 @@ test('an automatic first page number stays automatic after a save', async () => 
   const again = await new Workbook().xlsx.load(await copy.xlsx.writeBuffer());
   assert.equal(again.getWorksheet().pageSetup.useFirstPageNumber, false);
 });
+
+test('a first page number without its flag has no effect after a save either', async () => {
+  const book = new Workbook();
+  book.addWorksheet('Print').pageSetup.firstPageNumber = 5;
+  const files = unzipSync(await book.xlsx.writeBuffer());
+  const path = 'xl/worksheets/sheet1.xml';
+  const xml = strFromU8(files[path]).replace(' useFirstPageNumber="1"', '');
+  files[path] = strToU8(xml);
+  const copy = await new Workbook().xlsx.load(zipSync(files));
+  const page = copy.getWorksheet().pageSetup;
+  assert.deepEqual([page.firstPageNumber, page.useFirstPageNumber], [5, false]);
+  const saved = unzipSync(await copy.xlsx.writeBuffer());
+  assert.match(strFromU8(saved[path]), / useFirstPageNumber="0"/);
+});

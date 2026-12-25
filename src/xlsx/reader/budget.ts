@@ -129,7 +129,11 @@ export class Budget {
     this.#end = performance.now() + settings.timeoutMs;
   }
   // Bound a pending iterator.next() even when the source never yields a byte.
-  async next<T>(iterator: AsyncIterator<T>): Promise<IteratorResult<T>> {
+  next<T>(iterator: AsyncIterator<T>): Promise<IteratorResult<T>> {
+    return this.wait(() => iterator.next());
+  }
+  /** Await work that may never settle, within the time limit and signal. */
+  async wait<T>(start: () => Promise<T>): Promise<T> {
     this.checkpoint();
     let timer: ReturnType<typeof setTimeout> | undefined;
     let stop: () => void = () => {};
@@ -144,7 +148,7 @@ export class Budget {
       this.signal?.addEventListener('abort', stop, { once: true });
     });
     try {
-      return await Promise.race([iterator.next(), stopped]);
+      return await Promise.race([start(), stopped]);
     } finally {
       clearTimeout(timer);
       this.signal?.removeEventListener('abort', stop);

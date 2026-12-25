@@ -76,7 +76,8 @@ export function readPage(root: XmlNode): Partial<PageSetup> {
   if (setup) {
     for (const key of numbers) if (setup[key] !== undefined) assign({ [key]: Number(setup[key]) });
     for (const key of flags) if (setup[key] !== undefined) page[key] = flag(setup[key]);
-    if (setup.useFirstPageNumber !== undefined)
+    // Without its flag, the number has no effect.
+    if (setup.useFirstPageNumber !== undefined || page.firstPageNumber !== undefined)
       page.useFirstPageNumber = flag(setup.useFirstPageNumber);
     for (const key of ['orientation', 'pageOrder', 'errors', 'cellComments'] as const)
       if (setup[key]) assign({ [key]: setup[key] });

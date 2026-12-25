@@ -194,6 +194,28 @@ test('an error in a sheet that a listener consumes also ends the workbook read',
   assert.deepEqual(log, ['DATA', 'Two']);
 });
 
+test('limits and cancellation end a read whose listener abandoned the sheet', async () => {
+  const bytes = await sheets();
+  const controller = new AbortController();
+  for (const [options, expected] of [
+    [{ limits: { timeoutMs: 200 } }, { code: 'LIMIT', limit: 'timeoutMs' }],
+    [{ signal: controller.signal }, { code: 'ABORTED' }],
+  ]) {
+    const reader = new stream.xlsx.WorkbookReader(Readable.from([bytes]), options);
+    const names = [];
+    // One row, without a call to return().
+    reader.on('worksheet', (sheet) => {
+      names.push(sheet.name);
+      const row = sheet[Symbol.asyncIterator]().next();
+      if (options.signal) row.then(() => controller.abort());
+    });
+    await assert.rejects(reader.read(), expected);
+    assert.deepEqual(names, ['One']);
+    reader.removeAllListeners('worksheet');
+    await reader.read(Readable.from([bytes]), {});
+  }
+});
+
 test('a second read of a consumed sheet still fails', async () => {
   const reader = new stream.xlsx.WorkbookReader(Readable.from([await sheets()]), {});
   const rejected = [];
