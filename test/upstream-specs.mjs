@@ -70,6 +70,18 @@ const expected = referenceOnly
         'invalid defined names are rejected',
       ],
       [
+        'WorkbookReader Serialise xlsx file',
+        'options passed to read() add to the documented defaults, so shared text is resolved',
+      ],
+      [
+        'WorkbookReader #readFile Row limit should fail fast on a huge file',
+        'the default byte limit stops this file first',
+      ],
+      [
+        'WorkbookReader #readFile Column limit should fail fast on a huge file',
+        'the default byte limit stops this file first',
+      ],
+      [
         'Worksheet Merge Cells preserves merges after row inserts',
         'the spec walks the private row._cells array',
       ],

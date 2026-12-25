@@ -12,6 +12,10 @@ const root = path.resolve(path.dirname(script), '..');
 const maxBytes = 5 * 1024 * 1024;
 const stallMs = 15_000;
 const workerCount = 4;
+// Files ExcelJS opens and ExcelTS rejects on purpose. A listed file that opens fails the run.
+const expected = new Map([
+  ['missing-bits.xlsx', 'the package has no workbook part, so ExcelJS returns an empty workbook'],
+]);
 
 // Internal worker mode: reads file names from stdin and prints one JSON line per file.
 async function work(lib, prefix, op) {
@@ -189,15 +193,21 @@ async function main() {
     `ExcelJS opened ${files.filter((file) => js.get(file).ok).length}; ExcelTS opened ${opened.length}; ` +
       `ExcelTS rejected ${files.length - opened.length} (${rejected.length} that ExcelJS opens)`,
   );
+  const known = (file) => expected.has(path.basename(file));
+  const unexpected = rejected.filter((file) => !known(file));
+  const stale = opened.filter(known);
+  for (const file of rejected.filter(known))
+    console.log(`expected rejection: ${file}: ${expected.get(path.basename(file))}`);
+  for (const file of stale) console.log(`stale expected rejection: ${file}`);
   printGroups(
     'ExcelJS opens, ExcelTS rejects',
-    rejected.map((file) => [file, ts.get(file)]),
+    unexpected.map((file) => [file, ts.get(file)]),
   );
   printGroups(
     'ExcelTS opens, re-save or reload fails',
     resaveFailures.map((file) => [file, resaved.get(file)]),
   );
-  process.exitCode = rejected.length || resaveFailures.length ? 1 : 0;
+  process.exitCode = unexpected.length || stale.length || resaveFailures.length ? 1 : 0;
 }
 
 if (process.argv[2] === '--worker') {
