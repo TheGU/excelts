@@ -55,7 +55,7 @@ test('worksheet creation validates legacy tab colors and retains supplied record
   color.theme = 2;
   const expected = [
     { argb: 'FFFF0000' },
-    { argb: '0000FF' },
+    { argb: 'FF0000FF' },
     { theme: 2, tint: 0.25 },
     { indexed: 5 },
   ];
@@ -217,7 +217,7 @@ test('worksheet property copies retain whole records, nested settings and styled
     assert.equal(props.tabColor, tab('Styled').rows[0].cells[0].style.font.color);
     assert.notEqual(props.tabColor, tab('Equal').properties.tabColor);
     assert.notEqual(props.outlineProperties, tab('Equal').properties.outlineProperties);
-    assert.equal(props.tabColor.argb, '102030');
+    assert.equal(props.tabColor.argb, 'FF102030');
     const copy = new Workbook();
     copy.model = snapshot;
     const a = copy.getWorksheet('One'),
@@ -231,11 +231,11 @@ test('worksheet property copies retain whole records, nested settings and styled
     assert.equal(b.properties.defaultRowHeight, 28);
     assert.equal(c.properties.outlineProperties.summaryRight, false);
     assert.equal(copy.getWorksheet('Styled').getCell('A1').font.color.argb, 'FF778899');
-    assert.equal(copy.getWorksheet('Equal').properties.tabColor.argb, '102030');
+    assert.equal(copy.getWorksheet('Equal').properties.tabColor.argb, 'FF102030');
     assert.equal(copy.getWorksheet('Equal').properties.outlineProperties.summaryRight, true);
     assert.equal(props.defaultRowHeight, 15);
     assert.equal(props.outlineProperties.summaryRight, true);
-    assert.equal(props.tabColor.argb, '102030');
+    assert.equal(props.tabColor.argb, 'FF102030');
     assert.equal(one.properties.defaultRowHeight, 15);
     assert.equal(three.properties.outlineProperties.summaryRight, true);
     assert.equal(color.argb, '102030');
@@ -310,7 +310,7 @@ test('a workbook transfer validates each shared property getter once and rejects
     const model = book.model;
     assert.deepEqual(reads.sort(), ['color', 'height', 'outline']);
     const props = model.worksheets[1].properties;
-    assert.equal(props.tabColor.argb, 'ABCDEF');
+    assert.equal(props.tabColor.argb, 'FFABCDEF');
     assert.equal(props.outlineProperties.summaryRight, true);
     if (pass) props.tabColor.argb = 'bad';
     else props.outlineProperties.summaryBelow = 10;
@@ -336,14 +336,14 @@ test('properties shallow-copy options, keep live nested edits and detach model s
   input.tabColor.argb = '123abc';
   input.outlineProperties.summaryRight = false;
   const saved = book.model;
-  assert.equal(saved.worksheets[0].properties.tabColor.argb, '123ABC');
+  assert.equal(saved.worksheets[0].properties.tabColor.argb, 'FF123ABC');
   input.tabColor.argb = 'bad';
   assert.throws(() => book.model, RangeError);
   await assert.rejects(book.xlsx.writeBuffer(), RangeError);
   const copy = new Workbook();
   copy.model = saved;
   saved.worksheets[0].properties.tabColor.argb = 'FFEEEEEE';
-  assert.equal(copy.getWorksheet().properties.tabColor.argb, '123ABC');
+  assert.equal(copy.getWorksheet().properties.tabColor.argb, 'FF123ABC');
   assert.equal(copy.getWorksheet().properties.outlineProperties.summaryRight, false);
 });
 

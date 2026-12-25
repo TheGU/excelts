@@ -169,6 +169,7 @@ export function copyColor(input: Color): Color {
   if (argb !== undefined) {
     if (typeof argb !== 'string' || !/^(?:[\da-f]{6}|[\da-f]{8})$/i.test(argb))
       throw new RangeError('Expected six hexadecimal RGB or eight hexadecimal ARGB digits');
+    if (argb.length === 6) argb = 'FF' + argb;
   }
   if (theme !== undefined) numeric(theme, 0, 11, true);
   // Excel writes indexes past the palette, such as 81 for note text.

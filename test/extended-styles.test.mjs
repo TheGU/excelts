@@ -206,7 +206,7 @@ test('invalid imported gradient edges cannot replace an existing workbook', asyn
   }
 });
 
-test('six-digit RGB input keeps its spelling like ExcelJS through XLSX', async () => {
+test('six-digit RGB input matches XLSX import and shares the opaque ARGB style', async () => {
   const book = new Workbook();
   const sheet = book.addWorksheet('Colors');
   const solid = (argb) => ({ type: 'pattern', pattern: 'solid', fgColor: { argb } });
@@ -216,15 +216,15 @@ test('six-digit RGB input keeps its spelling like ExcelJS through XLSX', async (
   sheet.getCell('C1').fill = solid('00F08080');
   assert.equal(coral.fgColor.argb, 'f08080');
   assert.equal(sheet.getCell('A1').fill, coral);
-  assert.deepEqual(sheet.getCell('A1').model.style.fill, solid('F08080'));
+  assert.deepEqual(sheet.getCell('A1').model.style.fill, solid('FFF08080'));
   const bytes = await book.xlsx.writeBuffer();
   const files = unzipSync(bytes);
   const xml = strFromU8(files['xl/styles.xml']);
   assert.equal(xml.match(/rgb="FFF08080"/g).length, 1);
-  assert.equal(xml.match(/rgb="F08080"/g).length, 1);
   assert.match(xml, /rgb="00F08080"/);
-  const loaded = (await new Workbook().xlsx.load(bytes)).getWorksheet();
-  assert.deepEqual(loaded.getCell('A1').fill, solid('F08080'));
+  files['xl/styles.xml'] = strToU8(xml.replace('FFF08080', 'F08080'));
+  const loaded = (await new Workbook().xlsx.load(zipSync(files))).getWorksheet();
+  assert.deepEqual(loaded.getCell('A1').fill, solid('FFF08080'));
   assert.deepEqual(loaded.getCell('B1').fill, solid('FFF08080'));
   assert.deepEqual(loaded.getCell('C1').fill, solid('00F08080'));
 });
@@ -261,7 +261,7 @@ test('empty partial colors stay linked in models and use automatic color in XLSX
   color.argb = 'abcdef';
   assert.equal(b.font.color.argb, 'abcdef');
   const edited = (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
-  assert.deepEqual(edited.getCell('B1').font.color, { argb: 'ABCDEF' });
+  assert.deepEqual(edited.getCell('B1').font.color, { argb: 'FFABCDEF' });
 });
 
 test('tab colors, rich text and notes apply the same partial color rules', async () => {
@@ -346,14 +346,14 @@ test('color validation accepts six or eight digits without relaxing source and t
     properties: { tabColor: { argb: '00ff00' } },
   });
   assert.equal(sheet.properties.tabColor.argb, '00ff00');
-  assert.equal(sheet.model.properties.tabColor.argb, '00FF00');
+  assert.equal(sheet.model.properties.tabColor.argb, 'FF00FF00');
   const cell = sheet.getCell('A1');
   cell.font = { color: { argb: 'abcdef', tint: 0.1 } };
   cell.border = { top: { style: 'thin', color: { argb: '123456' } } };
   assert.deepEqual(cell.font.color, { argb: 'abcdef', tint: 0.1 });
-  assert.deepEqual(cell.model.style.font.color, { argb: 'ABCDEF', tint: 0.1 });
+  assert.deepEqual(cell.model.style.font.color, { argb: 'FFABCDEF', tint: 0.1 });
   assert.equal(cell.border.top.color.argb, '123456');
-  assert.equal(cell.model.style.border.top.color.argb, '123456');
+  assert.equal(cell.model.style.border.top.color.argb, 'FF123456');
   const prior = cell.font;
   for (const argb of [
     'fff',

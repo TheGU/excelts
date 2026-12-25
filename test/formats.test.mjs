@@ -1769,7 +1769,7 @@ test('nested color and edge links survive row, worksheet and workbook copies and
     const tab = scope === 'book' ? source.worksheets[0] : source;
     const cells = (scope === 'row' ? source : tab.rows[0]).cells;
     const [a, b, c, d] = cells.map((cell) => cell.style);
-    assert.equal(a.font.color.argb, 'AABBCC');
+    assert.equal(a.font.color.argb, 'FFAABBCC');
     assert.equal(a.font.color, b.font.color);
     assert.equal(a.font.color, c.fill.fgColor);
     assert.equal(a.font.color, c.fill.bgColor);
@@ -1789,8 +1789,8 @@ test('nested color and edge links survive row, worksheet and workbook copies and
     assert.equal(second.border.right.color, third.fill.fgColor);
     assert.equal(second.font.color.argb, 'FF102030');
     assert.equal(third.fill.bgColor.argb, 'FF102030');
-    assert.equal(fourth.font.color.argb, 'AABBCC');
-    assert.equal(a.font.color.argb, 'AABBCC');
+    assert.equal(fourth.font.color.argb, 'FFAABBCC');
+    assert.equal(a.font.color.argb, 'FFAABBCC');
     assert.equal(edge.style, 'thin');
     assert.equal(color.argb, 'aabbcc');
     const next = restored.model.cells;
@@ -1882,7 +1882,7 @@ test('nested style getters are read once per model operation and validated again
   const model = row.model;
   assert.equal(colorReads, 1);
   assert.equal(edgeReads, 1);
-  assert.equal(model.cells[1].style.border.bottom.color.argb, '001122');
+  assert.equal(model.cells[1].style.border.bottom.color.argb, 'FF001122');
   value = 'invalid';
   assert.throws(() => row.model, /hexadecimal/);
   const original = row.getCell(1);
