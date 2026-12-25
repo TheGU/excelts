@@ -5,6 +5,7 @@ import {
   ValidationCopies,
   validationFlags,
   validationText,
+  errorStyles,
 } from '../core/validation.js';
 import { dateSerial, fromSerial } from './date.js';
 import { escapeAttribute, escapeText, decodeText } from './xml.js';
@@ -140,6 +141,9 @@ function readRule(node: XmlNode, date1904: boolean): DataValidation {
   }
   for (const key of validationText)
     if (attrs[key] !== undefined) rule[key] = decodeText(attrs[key]);
+  // Keep the rest of a rule whose alert style no application knows.
+  if (rule.errorStyle !== undefined && !errorStyles.includes(rule.errorStyle))
+    delete rule.errorStyle;
   return rule;
 }
 

@@ -6,6 +6,7 @@ import { subtract } from './regions.js';
 import { checkText } from './value.js';
 
 const kinds = ['list', 'whole', 'decimal', 'date', 'time', 'textLength', 'custom'] as const;
+export const errorStyles: readonly string[] = ['stop', 'warning', 'information', 'error'];
 const operators = [
   'between',
   'notBetween',
@@ -139,9 +140,14 @@ function prepareRule(
     result[key] = value;
   }
   for (const key of validationText) {
-    let value = rule[key] ?? undefined;
-    if (Number.isFinite(value)) value = String(value);
+    const input = (rule[key] ?? undefined) as unknown;
+    // ExcelJS writes no alert style for these.
+    if (key === 'errorStyle' && (input === '' || input === 0)) continue;
+    const value = (Number.isFinite(input) ? String(input) : input) as string | undefined;
     if (value === undefined) continue;
+    // ExcelJS writes any other word, which makes an invalid file.
+    if (key === 'errorStyle' && !errorStyles.includes(value))
+      throw new RangeError('Invalid validation error style');
     checkText(value);
     result[key] = value;
   }
