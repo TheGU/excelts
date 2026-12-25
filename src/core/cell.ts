@@ -39,6 +39,7 @@ import {
   captureCellValue,
   liveCellValue,
   isFormulaFollower,
+  isFormulaMaster,
   type LiveCellValue,
   captureModelValue,
   type ModelValues,
@@ -367,11 +368,11 @@ export class Cell<Owner extends WorkbookBase = WorkbookBase> {
     return this.type === ValueType.Formula ? valueType(this.result ?? null) : this.type;
   }
   get formulaType(): FormulaType | undefined {
-    if (this.type !== ValueType.Formula) return undefined;
+    // A linked formula has the hyperlink type.
     const value = this.#value;
-    return value && typeof value === 'object' && isFormulaFollower(value)
-      ? FormulaType.Shared
-      : FormulaType.Master;
+    if (!value || typeof value !== 'object') return undefined;
+    if (isFormulaFollower(value)) return FormulaType.Shared;
+    return isFormulaMaster(value) ? FormulaType.Master : undefined;
   }
   get isHyperlink(): boolean {
     return this.type === ValueType.Hyperlink;

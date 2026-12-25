@@ -44,10 +44,7 @@ function cellXml(
   let formula = '';
   if (value instanceof JsonValue) value = value.text;
   if (value && typeof value === 'object' && !(value instanceof Date)) {
-    if ('formula' in value || 'sharedFormula' in value) {
-      formula = formulaXml(address, value, groups);
-      value = value.result ?? null;
-    } else if ('hyperlink' in value) {
+    if ('hyperlink' in value) {
       const id = `rId${relationships.length + 1}`;
       const tip = value.tooltip === undefined ? '' : ` tooltip="${escapeAttribute(value.tooltip)}"`;
       const location = value.hyperlink.startsWith('#')
@@ -67,8 +64,11 @@ function cellXml(
       relationships.push(
         `<Relationship Id="${id}" Type="${officeRels}/hyperlink" Target="${target}" TargetMode="External"/>`,
       );
-      value = value.text;
     }
+    if ('formula' in value || 'sharedFormula' in value) {
+      formula = formulaXml(address, value, groups);
+      value = value.result ?? null;
+    } else if ('hyperlink' in value) value = value.text;
   }
   const index = styles.indexOf(style, value instanceof Date);
   const attrs = `r="${address}"` + (index ? ` s="${index}"` : '');

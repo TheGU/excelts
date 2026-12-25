@@ -89,12 +89,26 @@ test('reconciliation retains typed hyperlink labels without stringifying unsuppo
     new Workbook().xlsx.reconcile(model);
     assert.deepEqual(model.worksheets[0].rows[0].cells[0].text, expected);
   }
+  // As in ExcelJS, the result becomes the label and the expression stays.
+  for (const [result, text] of [
+    [3, 3],
+    [undefined, ''],
+  ]) {
+    const model = fixture();
+    const cells = model.worksheetHash['xl/worksheets/sheet8.xml'].rows[1].cells;
+    cells[0] = { address: 'A2', type: T.Formula, formula: '1+2', result };
+    new Workbook().xlsx.reconcile(model);
+    const { type, hyperlink, ...cell } = model.worksheets[0].rows[0].cells[0];
+    assert.equal(type, T.Hyperlink);
+    assert.equal(hyperlink, 'https://example.org');
+    assert.deepEqual(cell, { address: 'A2', formula: '1+2', text });
+  }
   const uncoercible = { toString: null };
   for (const record of [
     { type: T.Number, value: NaN },
     { type: T.Number, value: null },
     { type: T.RichText, value: uncoercible },
-    { type: T.Formula, formula: '1+2', result: 3 },
+    { type: T.Formula, formula: '1+2', result: uncoercible },
   ]) {
     const model = fixture();
     model.worksheetHash['xl/worksheets/sheet8.xml'].rows[1].cells[0] = { address: 'A2', ...record };
