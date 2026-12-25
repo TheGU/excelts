@@ -139,10 +139,10 @@ export class WorksheetReader<
   async *parse(): AsyncGenerator<Event[]> {
     if (this.#started || this.#expired) throw new Error('Worksheet stream is no longer available');
     this.#started = true;
-    const { promise, resolve, reject } = Promise.withResolvers<void>();
+    let resolve!: () => void, reject!: (error: unknown) => void;
+    this.#consumed = new Promise<void>((...settle) => ([resolve, reject] = settle));
     // The consumer gets the same error. Only a workbook reader waits here too.
-    promise.catch(() => {});
-    this.#consumed = promise;
+    this.#consumed.catch(() => {});
     try {
       yield* this.#events();
     } catch (error) {
