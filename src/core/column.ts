@@ -226,8 +226,8 @@ export class Column extends Axis {
     return this.#width;
   }
   set width(value: number | undefined) {
-    if (value !== undefined && (!Number.isFinite(value) || value <= 0 || value > 255))
-      throw new RangeError('Column width must be greater than 0 and at most 255');
+    if (value !== undefined && (!Number.isFinite(value) || value < 0 || value > 255))
+      throw new RangeError('Column width must be at least 0 and at most 255');
     this.#width = value;
   }
   get collapsed(): boolean {
