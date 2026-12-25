@@ -642,3 +642,59 @@ test('formulas loaded from outside their shared range follow later edits', async
   const copy = await new Workbook().xlsx.load(await sheet.workbook.xlsx.writeBuffer());
   assert.deepEqual(formulas(copy.getWorksheet('S')), expected);
 });
+
+test('a getter cannot move rows or columns while a row edit reads its values', () => {
+  const nested = {
+    splice: (sheet) => sheet.spliceRows(1, 1),
+    insert: (sheet) => sheet.insertRow(5, ['nested']),
+    duplicate: (sheet) => sheet.duplicateRow(1, 1, true),
+    columns: (sheet) => sheet.spliceColumns(1, 0, ['nested']),
+  };
+  const outer = {
+    replace: (sheet, values) => sheet.spliceRows(3, 1, values),
+    shrink: (sheet, values) => sheet.spliceRows(3, 2, values),
+    insert: (sheet, values) => sheet.insertRow(3, values),
+  };
+  for (const [name, edit] of Object.entries(outer))
+    for (const [kind, change] of Object.entries(nested)) {
+      const sheet = new Workbook().addWorksheet();
+      for (let row = 1; row <= 6; row++) sheet.addRow([row]);
+      const values = Object.defineProperty([], 0, {
+        enumerable: true,
+        get() {
+          change(sheet);
+          return 'new';
+        },
+      });
+      assert.throws(() => edit(sheet, values), /while a row edit reads its values/, name + kind);
+      assert.deepEqual(sheet.getColumn(1).values.slice(1), [1, 2, 3, 4, 5, 6]);
+      // The sheet accepts edits again.
+      change(sheet);
+    }
+});
+
+test('a row held from a getter rejects writes when its edit fails', () => {
+  for (const edit of ['insertRow', 'spliceRows']) {
+    const sheet = new Workbook().addWorksheet();
+    for (let row = 1; row <= 5; row++) sheet.addRow([row]);
+    sheet.mergeCells('A2:A4');
+    const held = [];
+    const values = ['value', Symbol('invalid')];
+    Object.defineProperty(values, 0, {
+      enumerable: true,
+      get() {
+        held.push(sheet.getRow(3), sheet.getRow(6));
+        return 'value';
+      },
+    });
+    assert.throws(() =>
+      edit === 'insertRow' ? sheet.insertRow(3, values) : sheet.spliceRows(3, 0, values),
+    );
+    assert.equal(held.length, 2);
+    for (const row of held) {
+      assert.notEqual(row, sheet.getRow(row.number));
+      assert.throws(() => (row.getCell(3).value = 'lost'), /Detached/);
+    }
+    assert.deepEqual(sheet.getColumn(1).values.slice(1), [1, 2, 2, 2, 5]);
+  }
+});

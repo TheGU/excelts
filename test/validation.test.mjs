@@ -486,3 +486,44 @@ test('validation grouping crosses numeric address boundaries without wrapping or
   assert.notEqual(copy.dataValidations.find('AB10'), copy.dataValidations.find('AA10'));
   assert.equal(copy.rowCount, 0);
 });
+
+test('rules for single cells interact with larger areas in any order', () => {
+  const list = (text) => ({ type: 'list', formulae: [`"${text}"`] });
+  const sheet = new Workbook().addWorksheet();
+  const expected = new Map();
+  const put = (address, rule) => {
+    if (address.includes(':')) sheet.dataValidations.add(address, rule);
+    else sheet.getCell(address).dataValidation = rule;
+    const [first, last = first] = address.split(':');
+    for (let row = +first.slice(1); row <= +last.slice(1); row++)
+      for (let col = first.charCodeAt(0); col <= last.charCodeAt(0); col++)
+        expected.set(String.fromCharCode(col) + row, rule);
+  };
+  const check = () => {
+    for (let row = 1; row <= 8; row++)
+      for (const col of 'ABCDE') {
+        const rule = sheet.getCell(col + row).dataValidation;
+        assert.equal(rule, expected.get(col + row), col + row);
+      }
+  };
+  put('B2', list('one'));
+  put('A1:C4', list('area'));
+  put('B2', list('again'));
+  put('B3', undefined);
+  put('C4:D6', list('crossing'));
+  put('D8', list('single'));
+  check();
+  sheet.dataValidations.remove('A1:B8');
+  for (let row = 1; row <= 8; row++) for (const col of 'AB') expected.set(col + row, undefined);
+  put('A5', list('after'));
+  put('A1:E8', list('all'));
+  check();
+  // Every cell now belongs to the last area.
+  assert.deepEqual(Object.keys(sheet.dataValidations.model), ['A1:E8']);
+  assert.throws(() => {
+    sheet.dataValidations.model = { A1: list('x'), 'A1:B2': list('y') };
+  }, /Overlapping/);
+  assert.throws(() => {
+    sheet.dataValidations.model = { 'A1:B2': list('y'), B2: list('x') };
+  }, /Overlapping/);
+});

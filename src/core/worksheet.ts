@@ -769,9 +769,20 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     return [...this.#merges.keys()];
   }
 
+  *#existingRows({ top, bottom }: Range): Generator<Row> {
+    // Look up the rows of a short range on a long sheet.
+    if (bottom - top < this.#rows.size) {
+      for (let number = top; number <= bottom; number++) {
+        const row = this.#rows.get(number);
+        if (row) yield row;
+      }
+      return;
+    }
+    for (const row of this.#rows.values()) if (row.number >= top && row.number <= bottom) yield row;
+  }
+
   *#existingCells(range: Range): Generator<Cell> {
-    for (const row of this.#rows.values()) {
-      if (row.number < range.top || row.number > range.bottom) continue;
+    for (const row of this.#existingRows(range)) {
       for (const cell of row.allocatedCells()) {
         if (range.contains(cell.row, cell.col)) yield cell;
       }
@@ -1161,6 +1172,9 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     if (this.#commitHandler && (this.#closed || this.#committedThrough))
       throw new Error('Cannot splice after row commit');
     const { axis, start, remove, insert, onlyRow } = splice;
+    // The outer edit has already decided where every row goes.
+    if (this.#prepareRowView && onlyRow === undefined)
+      throw new Error('Cannot insert or delete rows or columns while a row edit reads its values');
     const tables: TableEdit[] = [];
     // A committed rename keeps the original registry key until reload.
     for (const [key, table] of Object.entries(this.#tables)) {
@@ -1323,6 +1337,7 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     const last = this.#lastRow;
     const discardLast = delta < 0 && start === last;
     const parent = this.#prepareRowView;
+    let complete = false;
     let projected: GridMap<Row> | undefined;
     const reservation = this.#appendThrough;
     const end = start + size - 1;
@@ -1364,9 +1379,13 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     try {
       for (let i = 0; i < size; i++)
         Row.stage(this, start + i, this.#keys, values[i], merges, covered, stage);
+      complete = true;
       return { added, exposed: projected !== undefined };
     } finally {
       this.#prepareRowView = parent;
+      // A getter may still hold rows of an edit that failed.
+      if (!complete)
+        for (const row of [...added, ...(delta ? pending.values() : [])]) row.detach(false);
       if (projected && this.#rows === projected) {
         this.#rows = grid;
         this.#merges = originalMerges;
