@@ -81,6 +81,39 @@ for (const reader of libraries) {
   }
 }
 
+// A definition without a width leaves the default width of the sheet alone.
+const columns = [
+  { header: 'Id', key: 'id' },
+  { header: 'Name', width: 12 },
+  { key: 'gap' },
+  { header: 'Format', style: { numFmt: '0.00' } },
+  { header: 'Hidden', hidden: true },
+  { header: 'Group', outlineLevel: 1 },
+];
+const definitions = [];
+for (const writer of libraries)
+  for (const streaming of [false, true])
+    for (const defaultColWidth of [undefined, 20]) {
+      const book = streaming
+        ? new writer.stream.xlsx.WorkbookWriter({ useStyles: true })
+        : new writer.Workbook();
+      const sheet = book.addWorksheet('Widths', { properties: { defaultColWidth } });
+      sheet.columns = structuredClone(columns);
+      if (streaming) await book.commit();
+      const bytes = streaming ? book.stream.read() : await book.xlsx.writeBuffer();
+      const xml = strFromU8(unzipSync(bytes)['xl/worksheets/sheet1.xml']);
+      definitions.push(
+        Array.from(xml.matchAll(/<col [^>]*>/g), ([tag]) =>
+          tag
+            .match(/\w+="[^"]*"/g)
+            .sort()
+            .join(' '),
+        ),
+      );
+    }
+for (const definition of definitions) assert.deepEqual(definition, definitions[0]);
+assert.equal(definitions[0].length, 4);
+
 console.log(
   `Checked worksheet properties through ${2 * libraries.length ** 2} document and streaming transfers and omitted descent`,
 );

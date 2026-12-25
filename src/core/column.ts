@@ -155,6 +155,7 @@ export class Column extends Axis {
   #key: string | undefined;
   #header: string | string[] | undefined;
   #width: number | undefined;
+  #impliedWidth = false;
   readonly #sheet: Worksheet;
 
   constructor(
@@ -173,7 +174,9 @@ export class Column extends Axis {
     this.#key = checkedKey(key);
     const { source, lines } = checkedHeader(header);
     this.#header = source;
-    this.width = definition.width ?? 9;
+    const given = definition instanceof Column ? definition.givenWidth : definition.width;
+    this.width = given ?? 9;
+    this.#impliedWidth = given == null;
     this.hidden = definition.hidden ?? false;
     this.outlineLevel = definition.outlineLevel ?? 0;
     const style = definition.style;
@@ -230,6 +233,12 @@ export class Column extends Axis {
     if (value !== undefined && (!Number.isFinite(value) || value < 0 || value > 255))
       throw new RangeError('Column width must be at least 0 and at most 255');
     this.#width = value;
+    this.#impliedWidth = false;
+  }
+  /** @internal A definition without a width reads as 9, as in ExcelJS. That
+   * is no choice of the caller and must not replace the default of the sheet. */
+  get givenWidth(): number | undefined {
+    return this.#impliedWidth ? undefined : this.#width;
   }
   get collapsed(): boolean {
     return this.outlineLevel > 0 && this.outlineLevel >= this.worksheet.properties.outlineLevelCol;
@@ -250,6 +259,9 @@ export class Column extends Axis {
     return {
       ...this.#properties(),
       header: Array.isArray(header) ? (checkedHeader(header).lines as string[]) : header,
+      // A copy must not take the implied width for one that replaces the sheet default.
+      ...(this.worksheet.properties.defaultColWidth !== undefined &&
+        this.isDefault && { width: this.givenWidth }),
     };
   }
   /** @internal Stage metadata without replaying header cells over edited values. */
@@ -259,6 +271,7 @@ export class Column extends Axis {
     if (header !== undefined) checkedHeader(header);
     const width =
       source?.width ?? (this.worksheet.properties.defaultColWidth === undefined ? 9 : undefined);
+    const implied = source?.givenWidth === undefined;
     const hidden = source?.hidden ?? false;
     const level = source?.outlineLevel ?? 0;
     const style = source?.styleForMove(styles) ?? defaultStyle;
@@ -266,6 +279,7 @@ export class Column extends Axis {
       this.#key = key;
       this.#header = header;
       this.#width = width;
+      this.#impliedWidth = implied;
       this.hidden = hidden;
       this.outlineLevel = level;
       this.attachStyle(style);
@@ -297,6 +311,7 @@ export class Column extends Axis {
     if (lines.length) this.worksheet.checkHeaderWrite();
     this.key = next.key;
     this.width = next.width;
+    this.#impliedWidth = next.#impliedWidth;
     this.hidden = next.hidden;
     this.outlineLevel = next.outlineLevel;
     // Preparation already validated the style. Keep its shared fields alive
