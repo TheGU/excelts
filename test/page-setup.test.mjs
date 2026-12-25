@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
-import { Workbook, PaperSize } from 'excelts';
+import { Workbook, PaperSize, stream } from 'excelts';
 
 test('page setup derives fit mode and validates numeric input on assignment and export', async () => {
   const book = new Workbook();
@@ -379,8 +379,7 @@ test('print titles accept either axis in either field, one range per axis', asyn
     ['A:B', undefined, [undefined, 'A:B'], '$A:$B'],
     [undefined, '1:2', ['1:2', undefined], '$1:$2'],
     ['A:B', '3:4', ['3:4', 'A:B'], "$A:$B,'Titles'!$3:$4"],
-    ['C:D', 'A:B', [undefined, 'A:B'], '$A:$B'],
-    ['1:2', '3:4', ['3:4', undefined], '$3:$4'],
+    ['1:2', '$1:$2', ['1:2', undefined], '$1:$2'],
   ]) {
     const book = new Workbook();
     const sheet = book.addWorksheet('Titles');
@@ -390,6 +389,25 @@ test('print titles accept either axis in either field, one range per axis', asyn
     assert.ok(strFromU8(unzipSync(bytes)['xl/workbook.xml']).includes(`'Titles'!${xml}<`));
     const { pageSetup } = (await new Workbook().xlsx.load(bytes)).getWorksheet();
     assert.deepEqual([pageSetup.printTitlesRow, pageSetup.printTitlesColumn], expected);
+  }
+});
+
+test('two print title ranges on one axis stop both writers before any output', async () => {
+  for (const [row, column] of [
+    ['1:2', '3:4'],
+    ['C:D', 'A:B'],
+  ]) {
+    const book = new Workbook();
+    const sheet = book.addWorksheet('Titles');
+    Object.assign(sheet.pageSetup, { printTitlesRow: row, printTitlesColumn: column });
+    await assert.rejects(book.xlsx.writeBuffer(), {
+      name: 'RangeError',
+      message: 'Only one print title range per axis',
+    });
+    const writer = new stream.xlsx.WorkbookWriter();
+    Object.assign(writer.addWorksheet('Titles').pageSetup, sheet.pageSetup);
+    await assert.rejects(writer.commit(), { name: 'RangeError' });
+    assert.equal(writer.stream.read()?.length ?? 0, 0);
   }
 });
 
