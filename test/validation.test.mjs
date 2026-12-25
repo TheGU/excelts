@@ -160,7 +160,7 @@ const list = {
   formulae: ['"Yes,No"'],
   allowBlank: true,
   showErrorMessage: true,
-  errorStyle: 'warning',
+  errorStyle: 'stop',
   errorTitle: 'Choose',
   error: 'Yes & No',
   showInputMessage: true,
@@ -243,7 +243,7 @@ test('invalid rule replacement preserves the live date and model snapshots isola
   assert.equal(cell.dataValidation.formulae[0].getUTCFullYear(), 2025);
 });
 
-test('the README error alert exports as stop and reads back as error', async () => {
+test('the README error alert exports as stop without changing the assigned rule', async () => {
   const book = new Workbook();
   const sheet = book.addWorksheet('Alerts');
   const styles = ['error', 'stop', 'warning', 'information', undefined];
@@ -268,7 +268,7 @@ test('the README error alert exports as stop and reads back as error', async () 
     assert.deepEqual(sheet.getCell(1, i + 1).dataValidation, rule);
     assert.deepEqual(
       copy.getCell(1, i + 1).dataValidation,
-      rule.errorStyle === 'stop' ? { ...rule, errorStyle: 'error' } : rule,
+      rule.errorStyle === 'error' ? { ...rule, errorStyle: 'stop' } : rule,
     );
   });
 });

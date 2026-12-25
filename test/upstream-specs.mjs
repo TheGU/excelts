@@ -75,14 +75,17 @@ const expected = referenceOnly
       ],
     ]);
 
-// ExcelTS completes six-digit colors to the eight digits that the format requires.
-// Give the copied fixtures opaque colors so the specs still check everything else.
-function completeColors(dir) {
+// The format requires eight-digit colors and has no "error" alert style. ExcelTS
+// writes valid equivalents. Correct both in the copied fixtures so the specs
+// still check everything else.
+function correctFixtures(dir) {
   for (const entry of fs.readdirSync(dir, { recursive: true, withFileTypes: true })) {
     if (!entry.isFile() || !/\.js(?:on)?$/.test(entry.name)) continue;
     const file = path.join(entry.parentPath, entry.name);
     const text = fs.readFileSync(file, 'utf8');
-    const next = text.replace(/(argb["']?\s*:\s*["'])(?=[0-9a-f]{6}["'])/gi, '$1FF');
+    const next = text
+      .replace(/(argb["']?\s*:\s*["'])(?=[0-9a-f]{6}["'])/gi, '$1FF')
+      .replace(/(errorStyle["']?\s*:\s*["'])error(?=["'])/g, '$1stop');
     if (next !== text) fs.writeFileSync(file, next);
   }
 }
@@ -131,7 +134,7 @@ async function runGroup(group) {
       fs.cpSync(path.join(checkout, name), path.join(dir, name), { recursive: true });
     }
     fs.symlinkSync(path.join(prefix, 'node_modules'), path.join(dir, 'node_modules'), 'dir');
-    completeColors(path.join(dir, 'spec'));
+    correctFixtures(path.join(dir, 'spec'));
     if (!referenceOnly) fs.writeFileSync(path.join(dir, 'spec', 'utils', 'verquire.js'), adapter());
     const mocha = path.join(prefix, 'node_modules', 'mocha', 'bin', 'mocha');
     const args = [

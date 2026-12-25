@@ -155,8 +155,6 @@ export function readValidations(
     }
     for (const key of validationText)
       if (attrs[key] !== undefined) rule[key] = decodeText(attrs[key]);
-    // The inverse of the export mapping, so a blocking alert reads back unchanged.
-    if (rule.errorStyle === 'stop') rule.errorStyle = 'error';
     const refs = attrs.sqref?.trim() ?? invalid();
     if (!refs) invalid();
     for (const [ref] of refs.matchAll(/\S+/g)) {
