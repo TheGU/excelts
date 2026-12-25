@@ -272,7 +272,7 @@ function placementRange(
   if (end !== undefined) {
     const br = new Anchor(sheet, end);
     checkImageBounds(tl, br);
-    if (ext !== undefined) throw new RangeError('Invalid image rectangle');
+    // As in ExcelJS, the corner decides the size when both are given.
     return Object.freeze({ ...common, br });
   }
   checkImageBounds(tl);

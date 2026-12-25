@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Workbook } from 'excelts';
+import { Workbook, stream } from 'excelts';
 
 test('cell names compose into ranges and track worksheet identity', async () => {
   const book = new Workbook();
@@ -38,7 +38,7 @@ test('name model replacement validates fully and sparse range removal leaves sur
   book.definedNames.remove('Data!B2', 'Region');
   const prior = book.definedNames.model;
   assert.throws(() => {
-    book.definedNames.model = [{ name: 'Bad', ranges: ['Missing!$J$10'] }];
+    book.definedNames.model = [{ name: 'Bad', ranges: ['Data!$J$0'] }];
   });
   assert.deepEqual(book.definedNames.model, prior);
   assert.equal(sheet.rowCount, 0);
@@ -210,7 +210,7 @@ test('failed model assignment leaves the registry, sparse addresses and template
   const point = m.getCell('Data!A1');
   for (const bad of [
     { name: 'bad name', ranges: [] },
-    { name: 'Later', ranges: ['Missing!A1'] },
+    { name: 'Later', ranges: ['A1'] },
     { name: 'Broken', ranges: 'Data!C3' },
   ]) {
     assert.throws(() => {
@@ -243,4 +243,68 @@ test('replacing a model during a walk keeps the current iterator on its original
   });
   assert.deepEqual(n.getRanges('First').ranges, ['Data!$D$4']);
   assert.deepEqual(Object.keys(old), ['First', 'Second']);
+});
+
+test('a name may precede its worksheet and then follows its edits', async () => {
+  const book = new Workbook();
+  const names = book.definedNames;
+  names.add('data!$A$1:$A$3', 'list');
+  names.model = [...names.model, { name: 'Head', ranges: ["'Data'!$B$1"], hidden: true }];
+  assert.deepEqual(names.model, [
+    { name: 'list', ranges: ['data!$A$1:$A$3'] },
+    { name: 'Head', ranges: ['data!$B$1'], hidden: true },
+  ]);
+  assert.deepEqual(names.getNames('DATA!A2'), ['list']);
+  names.add('Data!$A$4', 'list');
+  names.add('Data!C1', 'Dropped');
+  names.remove('Data!C1', 'Dropped');
+  const sheet = book.addWorksheet('Data');
+  assert.deepEqual(sheet.getCell('B1').names, ['Head']);
+  sheet.name = 'Inputs';
+  sheet.spliceRows(1, 0, ['new']);
+  assert.deepEqual(names.model, [
+    { name: 'list', ranges: ['Inputs!$A$2:$A$5'] },
+    { name: 'Head', ranges: ['Inputs!$B$2'], hidden: true },
+  ]);
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.deepEqual(copy.definedNames.model, names.model);
+  book.removeWorksheet(sheet.id);
+  book.addWorksheet('Inputs');
+  assert.deepEqual(names.model, []);
+});
+
+test('a waiting name binds when a renamed or imported worksheet takes its name', async () => {
+  const source = new Workbook();
+  source.definedNames.add('Data!A1:B2', 'Region');
+  const book = new Workbook();
+  book.definedNames.model = source.definedNames.model;
+  const sheet = book.addWorksheet();
+  sheet.name = 'Data';
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.deepEqual(copy.definedNames.model, [{ name: 'Region', ranges: ['Data!$A$1:$B$2'] }]);
+  sheet.name = 'Moved';
+  assert.deepEqual(book.definedNames.model, [{ name: 'Region', ranges: ['Moved!$A$1:$B$2'] }]);
+  const restored = new Workbook();
+  restored.model = source.model;
+  restored.addWorksheet('Data');
+  assert.deepEqual(restored.definedNames.getNames('Data!B2'), ['Region']);
+});
+
+test('a name whose worksheet never appears is refused before anything is written', async () => {
+  const book = new Workbook();
+  book.addWorksheet('Other');
+  book.definedNames.add('Data!A1', 'list');
+  await assert.rejects(book.xlsx.writeBuffer(), /list.*missing worksheet.*Data/);
+  book.definedNames.remove('Data!A1', 'list');
+  await book.xlsx.writeBuffer();
+  const writer = new stream.xlsx.WorkbookWriter({});
+  writer.definedNames.add('Data!A1', 'list');
+  writer.addWorksheet('Other');
+  await assert.rejects(writer.commit(), /list.*missing worksheet.*Data/);
+  const later = new stream.xlsx.WorkbookWriter({});
+  later.definedNames.add('Data!A1', 'list');
+  later.addWorksheet('Data').addRow([1]).commit();
+  await later.commit();
+  const copy = await new Workbook().xlsx.load(later.stream.read());
+  assert.deepEqual(copy.definedNames.model, [{ name: 'list', ranges: ['Data!$A$1'] }]);
 });

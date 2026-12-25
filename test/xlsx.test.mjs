@@ -21,6 +21,11 @@ test('file and buffer exports agree and a second write reflects edits', async (t
   const book = report(Workbook);
   await book.xlsx.writeFile(file);
   assert.deepEqual(await readFile(file), await book.xlsx.writeBuffer());
+  // The declared type promises an ArrayBuffer of exactly these bytes.
+  for (const bytes of [await book.xlsx.writeBuffer(), await book.csv.writeBuffer()]) {
+    assert.ok(bytes.buffer instanceof ArrayBuffer);
+    assert.equal(bytes.byteLength, bytes.buffer.byteLength);
+  }
   book.getWorksheet().getCell('B2').value = 'edited';
   const xml = (await parts(book))['xl/sharedStrings.xml'];
   assert.match(xml, /edited/);

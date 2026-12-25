@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Workbook } from 'excelts';
+import { Workbook, stream } from 'excelts';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 
 const path = 'xl/worksheets/sheet1.xml';
@@ -55,4 +55,25 @@ test('explicit font descent accepts fractions and ignores negative or nonnumeric
     assert.equal(sheet.properties.dyDescent, expected);
     assert.equal(sheet.getCell('A1').value, 'retained');
   }
+});
+
+test('a changed default row height is marked custom so that Excel applies it', async () => {
+  const written = async (book) =>
+    strFromU8(unzipSync(await book.xlsx.writeBuffer())['xl/worksheets/sheet1.xml']).match(
+      /<sheetFormatPr [^>]*>/,
+    )[0];
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Data', { properties: { defaultRowHeight: 40 } });
+  assert.match(await written(book), /defaultRowHeight="40" customHeight="1"/);
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.equal(copy.getWorksheet().properties.defaultRowHeight, 40);
+  assert.equal(await written(copy), await written(book));
+  sheet.properties.defaultRowHeight = 15;
+  assert.doesNotMatch(await written(book), /customHeight/);
+
+  const bytes = new stream.xlsx.WorkbookWriter({});
+  bytes.addWorksheet('Data', { properties: { defaultRowHeight: 40 } }).commit();
+  await bytes.commit();
+  const raw = strFromU8(unzipSync(bytes.stream.read())['xl/worksheets/sheet1.xml']);
+  assert.match(raw, /<sheetFormatPr [^>]*customHeight="1"/);
 });

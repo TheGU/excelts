@@ -2,11 +2,12 @@ import type * as Condition from './core/conditional-formatting.js';
 import type * as Visual from './core/visual-rules.js';
 import type * as StyleRecord from './core/style.js';
 import type { Editable } from './core/field-editor.js';
+import type { WrittenBytes } from './workbook.js';
 
 export * as config from './config.js';
 export { ModelContainer } from './model-container.js';
-/** Binary input accepted by XLSX and embedded images in Node and browsers. */
-export type Buffer = Uint8Array | ArrayBuffer;
+/** Written bytes, or an ArrayBuffer. Either fits BlobPart, as in ExcelJS. */
+export type Buffer = WrittenBytes | ArrayBuffer;
 export * as stream from './stream/index.js';
 export { Workbook } from './workbook.js';
 export type { Column, ColumnDefinition } from './core/column.js';
@@ -56,7 +57,7 @@ export type {
 export type { WorkbookPart, PartSheet, PartName } from './xlsx/reader/parts.js';
 export type { XlsxReconcileModel } from './xlsx/reader/reconcile-model.js';
 export type { XlsxPartSink } from './xlsx/part-writers.js';
-export type { Xlsx, WorkbookProperties, AddWorksheetOptions } from './workbook.js';
+export type { Xlsx, WrittenBytes, WorkbookProperties, AddWorksheetOptions } from './workbook.js';
 export {
   XlsxReadError,
   type XlsxErrorCode,

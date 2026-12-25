@@ -10,15 +10,15 @@ book.csv.workbook = book;
 const sheet: Worksheet = book.addWorksheet('Users');
 sheet.columns = [{ header: 'ID', key: 'id', width: 12 }];
 const row: Row = sheet.addRow({ id: 1 });
-const cellKinds: typeof ExcelTS.ValueType = row.getCell(1).constructor.Types;
-const hyperlinkType: string = book.xlsx.constructor.RelType.Hyperlink;
+const cellKinds: typeof ExcelTS.ValueType = row.getCell(1).constructor.Types!;
+const hyperlinkType: string = book.xlsx.constructor.RelType!.Hyperlink;
 const detachedAnchor: ExcelTS.Anchor = ExcelTS.Anchor.asInstance({ col: 1.5, row: 2.25 });
-const existingAnchor: ExcelTS.Anchor = detachedAnchor.constructor.asInstance(detachedAnchor);
+const existingAnchor: ExcelTS.Anchor = detachedAnchor.constructor.asInstance!(detachedAnchor);
 const noAnchor: null = ExcelTS.Anchor.asInstance(null);
 const absentAnchor: undefined = ExcelTS.Anchor.asInstance();
 void [cellKinds, hyperlinkType, existingAnchor, noAnchor, absentAnchor];
 // @ts-expect-error Relationship constants are shared and read-only.
-book.xlsx.constructor.RelType.Image = 'changed';
+book.xlsx.constructor.RelType!.Image = 'changed';
 const value: CellValue = row.getCell('id').value;
 const normalized: Exclude<CellValue, undefined> = sheet.getCell('Z1').value;
 const existingRangeCell: ExcelTS.Cell | undefined = sheet.findCell('C3:D4');
@@ -102,17 +102,17 @@ book.removeWorksheet(null);
 book.getWorksheet(false);
 
 const column: import('excelts').Column = sheet.getColumn('id');
-const compressedColumns = column.constructor.toModel(sheet.columns);
-const expandedColumns: ExcelTS.Column[] | null = column.constructor.fromModel(
+const compressedColumns = column.constructor.toModel!(sheet.columns);
+const expandedColumns: ExcelTS.Column[] | null = column.constructor.fromModel!(
   sheet,
   compressedColumns,
 );
 const inputRanges = [{ min: 1, max: 3, width: 16, style: { font: { bold: true } } }] as const;
-column.constructor.fromModel(sheet, inputRanges);
+column.constructor.fromModel!(sheet, inputRanges);
 const rangeHidden: boolean | undefined = compressedColumns?.[0]?.hidden;
 void [expandedColumns, rangeHidden];
 // @ts-expect-error Both bounds are required for a range.
-column.constructor.fromModel(sheet, [{ min: 1 }]);
+column.constructor.fromModel!(sheet, [{ min: 1 }]);
 const iteration: ExcelTS.RowIterationOptions = { maxMergedCells: 25 };
 sheet.eachRow(iteration, (r) => void r.cellCount);
 column.eachCell(iteration, (c) => void c.address);
@@ -1817,3 +1817,16 @@ sheet.getRow(1).style = ruleStyle;
 sheet.getColumn(1).style = ruleStyle;
 const assignedFormat: string | undefined = sheet.getCell('A1').style.numFmt;
 void assignedFormat;
+
+// Written bytes are ArrayBuffer backed, so DOM APIs take them.
+void new Blob([await book.xlsx.writeBuffer(), await book.csv.writeBuffer()]);
+void new Response(await book.xlsx.writeBuffer());
+const writtenView: Uint8Array = await book.xlsx.writeBuffer();
+const writtenBacking: ArrayBuffer = (await book.csv.writeBuffer()).buffer;
+void [writtenView, writtenBacking];
+const partialColumns: Partial<ExcelTS.Column>[] = [{ header: 'A', key: 'a', width: 10 }];
+sheet.columns = partialColumns;
+const partialCell: Partial<ExcelTS.Cell> = { value: 3 };
+const partialAnchor: Partial<ExcelTS.Anchor> = { col: 1 };
+const partialAdapter: Partial<Workbook['xlsx']> = {};
+void [partialCell, partialAnchor, partialAdapter];

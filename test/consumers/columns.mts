@@ -119,3 +119,10 @@ positioned.value = 'coordinate';
 const byName: Excel.Cell = decimals.getRow(1).getCell('3');
 const byNumber: Excel.Cell = decimals.getCell('1', '3');
 void [byName, byNumber];
+
+// Definitions built up as partial columns before they are assigned.
+const partialColumns: Partial<Excel.Column>[] = [{ header: 'A', key: 'a', width: 10 }];
+partialColumns.push({ header: 'B', style: { numFmt: '0' } });
+worksheet.columns = partialColumns;
+const partialCell: Partial<Excel.Cell> = { value: 3 };
+void partialCell;

@@ -104,6 +104,33 @@ export class NameRegistry {
   #definitions = new Map<string, RangeDefinition>();
   #constants = new Map<string, DefinedNameConstant>();
   #formulas = new Map<string, DefinedNameFormula>();
+  // A name may precede its worksheet. Its ranges wait on a stand-in that holds
+  // only the requested sheet name until a worksheet takes that name.
+  #missing = new Map<string, Worksheet>();
+  #bind(): void {
+    for (const [key, missing] of this.#missing) {
+      const sheet = [...this.sheets.values()].find((item) => item.name.toLowerCase() === key);
+      if (!sheet) continue;
+      this.#missing.delete(key);
+      for (const [name, members] of this.#members) {
+        if (!members.has(missing)) continue;
+        const shape = members.get(sheet) ?? new MatrixShape();
+        // Keep the position of the sheet in the reference list.
+        this.#members.set(
+          name,
+          new Map(
+            Array.from(members, ([item, old]) => (item === missing ? [sheet, shape] : [item, old])),
+          ),
+        );
+        const definition = this.#definitions.get(name);
+        if (!definition) continue;
+        const { entries, attributes } = definition;
+        definition.entries = entries.filter((entry) => entry.sheet !== missing);
+        for (const { sheet: owner, range } of entries)
+          if (owner === missing) this.#insert(name, { sheet, range }, true, attributes);
+      }
+    }
+  }
   #checkRangeName(name: string) {
     checkName(name);
     if (this.#formulas.has(name)) throw new RangeError('Name already defines a formula');
@@ -163,6 +190,7 @@ export class NameRegistry {
   #members = new Map<string, Map<Worksheet, MatrixShape>>();
   #registry: Readonly<Record<string, CellMatrix>> | undefined;
   get matrixMap(): Readonly<Record<string, CellMatrix>> {
+    this.#bind();
     return (this.#registry ??= registryView(
       () => this.#members.keys(),
       (name) => this.#members.has(name),
@@ -197,7 +225,8 @@ export class NameRegistry {
     }
   }
 
-  #resolve(input: Input, targets = this.sheets): Entry {
+  #resolve(input: Input, targets = this.sheets, create = false): Entry {
+    this.#bind();
     let sheetName: string | undefined, range: Range;
     if (typeof input === 'string') {
       const separator = input.lastIndexOf('!');
@@ -215,25 +244,36 @@ export class NameRegistry {
       }
       const { worksheet } = input;
       if (worksheet) {
-        if (this.sheets.get(worksheet.id) !== worksheet) throw new RangeError('Detached worksheet');
+        if (
+          this.sheets.get(worksheet.id) !== worksheet &&
+          this.#missing.get(worksheet.name?.toLowerCase()) !== worksheet
+        )
+          throw new RangeError('Detached worksheet');
         return { sheet: worksheet, range };
       }
       sheetName = input.sheetName;
     }
-    return { sheet: this.resolveSheet(sheetName, targets), range };
+    return { sheet: this.resolveSheet(sheetName, targets, create), range };
   }
 
-  resolveSheet(sheetName: string | undefined, targets = this.sheets): Worksheet {
+  resolveSheet(sheetName: string | undefined, targets = this.sheets, create = false): Worksheet {
     if (typeof sheetName !== 'string')
       throw new RangeError('A sheet-qualified reference is required');
     const key = sheetName.toLowerCase();
     for (const sheet of targets.values()) if (sheet.name.toLowerCase() === key) return sheet;
+    let missing = this.#missing.get(key);
+    if (!missing && create) this.#missing.set(key, (missing = { name: sheetName } as Worksheet));
+    if (missing) return missing;
     throw new RangeError('Unknown worksheet in defined name');
   }
 
   addEx(input: Input, name: string, source: 'names' | 'matrix' = 'names'): void {
     this.#checkRangeName(name);
-    const entry = this.#resolve(input);
+    const entry = this.#resolve(
+      input,
+      this.sheets,
+      source === 'names' && typeof input === 'string',
+    );
     // DefinedNames applies the template to every new address. Matrix
     // rectangle methods bypass it, even for an explicit A1:A1 rectangle.
     const rectangle =
@@ -444,6 +484,7 @@ export class NameRegistry {
     insert: number,
     only?: string,
   ): () => void {
+    this.#bind();
     const next = new Map<string, RangeDefinition>();
     for (const [name, definition] of this.#definitions) {
       if (only !== undefined && name !== only) {
@@ -469,6 +510,7 @@ export class NameRegistry {
   }
   /** @internal */
   removeSheet(sheet: Worksheet): void {
+    this.#bind();
     for (const members of this.#members.values()) members.delete(sheet);
     for (const matrix of this.#matrices.values()) templates.get(matrix)?.remove(sheet);
     for (const [name, definition] of this.#definitions) {
@@ -514,6 +556,7 @@ export class NameRegistry {
     return matrix;
   }
   getRanges(name: string, matrix?: CellMatrix): DefinedNamesRanges {
+    this.#bind();
     if (matrix) return { ...matrix.rangeRecord(), name };
     const definition = this.#definitions.get(name);
     if (!definition) return { name, ranges: [] };
@@ -534,11 +577,28 @@ export class NameRegistry {
     return { name, ranges, ...attributes };
   }
   forEach(visit: (name: string, cell: NamedAddress) => void): void {
+    this.#bind();
     for (const name of [...this.#members.keys()]) {
       if (this.#definitions.has(name)) this.getMatrix(name).forEach((cell) => visit(name, cell));
     }
   }
+  /** @internal */
+  bind(): void {
+    this.#bind();
+  }
+  /** @internal A file that names an absent worksheet would need repair. */
+  get writableModel(): DefinedNamesModel {
+    const model = this.model;
+    for (const [name, { entries }] of this.#definitions)
+      for (const { sheet } of entries)
+        if (this.#missing.get(sheet.name.toLowerCase()) === sheet)
+          throw new RangeError(
+            `Defined name "${name}" refers to a missing worksheet "${sheet.name}"`,
+          );
+    return model;
+  }
   get model(): DefinedNamesModel {
+    this.#bind();
     const model: DefinedNamesModel = [];
     for (const name of this.#members.keys())
       if (this.#definitions.has(name)) model.push(this.getRanges(name));
@@ -605,6 +665,14 @@ export class DefinedNames {
     const next = new NameRegistry(this.#current.sheets, model);
     next.restoreValues(this.#current.values);
     this.#current = next;
+  }
+  /** @internal */
+  bind(): void {
+    this.#current.bind();
+  }
+  /** @internal */
+  get writableModel(): DefinedNamesModel {
+    return this.#current.writableModel;
   }
   /** @internal */
   get values(): DefinedNameValues {

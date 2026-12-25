@@ -105,3 +105,12 @@ if (importedThemes && typeof importedThemes === 'object' && 'theme1' in imported
   const themeXml = importedThemes.theme1;
   if (typeof themeXml === 'string' && themeXml.includes('themeFamily')) workbook.clearThemes();
 }
+
+// Written buffers go straight to DOM APIs.
+void new Blob([await workbook.xlsx.writeBuffer()]);
+void new Response(await workbook.xlsx.writeBuffer());
+
+// Results annotated with the library's own type still fit DOM and Node calls.
+const annotated: Excel.Buffer = await new Excel.Workbook().xlsx.writeBuffer();
+void [new Blob([annotated]), new Response(annotated), Buffer.from(annotated)];
+await new Excel.Workbook().xlsx.load(annotated);
