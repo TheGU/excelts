@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readStyles, documentStyles, isDateFormat } from '../lib/xlsx/reader/styles.js';
+import { Workbook, stream } from 'excelts';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { Readable } from 'node:stream';
 
 const ns = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
 const node = (name, attrs = {}, children = [], text = '') => ({
@@ -86,4 +89,63 @@ test('component sharing follows indexes rather than equal contents across format
   assert.equal(a.fill, b.fill);
   a.font.bold = false;
   assert.equal(b.font.bold, true);
+});
+
+async function withFirstFont(font) {
+  const source = new Workbook();
+  const sheet = source.addWorksheet('Data');
+  sheet.getCell('A1').value = 1;
+  sheet.getCell('A1').numFmt = '0.00';
+  sheet.getCell('B1').value = 2;
+  const files = unzipSync(await source.xlsx.writeBuffer());
+  const path = 'xl/styles.xml';
+  const xml = strFromU8(files[path]);
+  const changed = xml.replace(/(<fonts[^>]*>)<font>[\s\S]*?<\/font>/, `$1<font>${font}</font>`);
+  assert.notEqual(changed, xml);
+  files[path] = strToU8(changed);
+  return zipSync(files);
+}
+
+async function streamedFont(bytes) {
+  const reader = new stream.xlsx.WorkbookReader(Readable.from([bytes]), {
+    styles: 'cache',
+    worksheets: 'emit',
+  });
+  let font;
+  for await (const sheet of reader) for await (const row of sheet) font = row.getCell(1).font;
+  return font;
+}
+
+test('formatted cells keep the first font of the file unless it is the written default', async () => {
+  const theme = '<color theme="1"/><family val="2"/><scheme val="minor"/>';
+  for (const [xml, expected] of [
+    ['<sz val="10"/><name val="Arial"/>', { size: 10, name: 'Arial' }],
+    ['<sz val="10"/><name val="Calibri"/>', { size: 10, name: 'Calibri' }],
+    ['<b/><sz val="11"/><name val="Calibri"/>', { bold: true, size: 11, name: 'Calibri' }],
+    [
+      '<sz val="11"/><color theme="0"/><name val="Calibri"/>',
+      { size: 11, color: { theme: 0 }, name: 'Calibri' },
+    ],
+    [`<sz val="11"/>${theme}<name val="Calibri"/>`, undefined],
+    ['<sz val="11"/><name val="Calibri"/>', undefined],
+  ]) {
+    const bytes = await withFirstFont(xml);
+    const book = await new Workbook().xlsx.load(bytes);
+    const sheet = book.getWorksheet();
+    assert.deepEqual(sheet.getCell('A1').font, expected, xml);
+    assert.equal(sheet.getCell('B1').font, undefined, xml);
+    assert.deepEqual(await streamedFont(bytes), expected, xml);
+    const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+    assert.deepEqual(copy.getWorksheet().getCell('A1').font, expected, xml);
+  }
+});
+
+test('formats without their own font share the first font component', () => {
+  const root = fixture();
+  root.children.find((entry) => entry.name === 'fonts').children[0] = node('font', {}, [
+    node('name', { val: 'Arial' }),
+  ]);
+  const views = documentStyles(root);
+  assert.equal(views[1].view.font, views[0].view.font);
+  assert.deepEqual(views[1].view.font, { name: 'Arial' });
 });
