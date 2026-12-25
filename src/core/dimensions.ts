@@ -1,6 +1,6 @@
 import { decimalIndex, parseAddress, columnLabel } from './address.js';
 import { Range as Rectangle, type Location, type RangeArguments } from './range.js';
-import { checkedSheetName } from './sheet-name.js';
+import { checkedSheetName, quotedSheetName } from './sheet-name.js';
 import type { Row } from './row.js';
 
 type Qualified = Location & { sheetName?: string | undefined };
@@ -199,8 +199,7 @@ export class Range implements Location {
   }
   get #prefix() {
     const name = this.#state.name;
-    if (!name) return '';
-    return /^[A-Za-z0-9]+$/.test(name) ? name + '!' : "'" + name.replaceAll("'", "''") + "'!";
+    return name ? quotedSheetName(name, /^[A-Za-z0-9]+$/) + '!' : '';
   }
   get tl() {
     return this.#extent.tl;

@@ -1,6 +1,7 @@
 import { isNameFormula } from './name-formula.js';
 import { checkText } from './value.js';
 import { checkName } from './defined-name.js';
+import { quotedSheetName } from './sheet-name.js';
 import { MatrixShape } from './matrix-shape.js';
 import { registryView } from './matrix-view.js';
 import { templates } from './matrix-template.js';
@@ -74,9 +75,6 @@ interface Entry {
   range: Range;
 }
 
-function label(name: string): string {
-  return /^[a-z0-9_]+$/i.test(name) ? name : "'" + name.replaceAll("'", "''") + "'";
-}
 // Whole rows and columns, such as $15:$15 and $A:$C.
 function parseReference(text: string): Range {
   const axis = axisBounds(text);
@@ -598,7 +596,7 @@ export class NameRegistry {
     for (const sheet of orderedSheets(this.#members.get(name))) {
       const group = groups.get(sheet);
       if (!group) continue;
-      const prefix = label(sheet.name) + '!';
+      const prefix = quotedSheetName(sheet.name, /^\w+$/) + '!';
       for (const rect of namedRectangles(group)) ranges.push(prefix + reference(rect));
     }
     return { name, ranges, ...attributes };

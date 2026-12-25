@@ -1,3 +1,5 @@
+import { MAX_COLUMNS, MAX_ROWS } from './address.js';
+
 export function sheetNameOrDefault(name: string | undefined, id: number): string {
   return name === undefined ? `sheet${id}` : name;
 }
@@ -69,4 +71,24 @@ export function loadedSheetNames(names: readonly string[]): string[] {
     result[i] = next;
   }
   return result;
+}
+
+// XlsxWriter quote_sheetname: a name that reads as a number or as the start of
+// an A1 or R1C1 reference does not resolve without quotes. Quoting is always valid.
+function looksLikeReference(name: string): boolean {
+  const upper = name.toUpperCase();
+  const row = (text: string | undefined) => Number(text) >= 1 && Number(text) <= MAX_ROWS;
+  const column = (value: number) => value >= 1 && value <= MAX_COLUMNS;
+  const a1 = /^([A-Z]{1,3})(\d+)$/.exec(upper);
+  if (a1 && column([...a1[1]!].reduce((n, letter) => n * 26 + letter.charCodeAt(0) - 64, 0)) && row(a1[2])) return true;
+  const r1 = /^R(\d+)/.exec(upper);
+  if (r1 && row(r1[1])) return true;
+  const c1 = /^R?C(\d+)/.exec(upper);
+  return (c1 !== null && column(Number(c1[1]))) || upper === 'R' || upper === 'C' || upper === 'RC';
+}
+
+/** The sheet part of a reference. `plain` names the characters that may stay bare. */
+export function quotedSheetName(name: string, plain: RegExp): string {
+  if (plain.test(name) && !/^\d/.test(name) && !looksLikeReference(name)) return name;
+  return "'" + name.replaceAll("'", "''") + "'";
 }

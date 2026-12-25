@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Workbook, stream } from 'excelts';
+import { Range } from '../lib/core/dimensions.js';
+import { strFromU8, unzipSync } from 'fflate';
 
 test('cell names compose into ranges and track worksheet identity', async () => {
   const book = new Workbook();
@@ -332,4 +334,32 @@ test('names on whole rows and columns survive files, edits and add', async () =>
   data.spliceColumns(2, 1);
   assert.deepEqual(loaded.definedNames.getRanges('columns').ranges, ['S!$A:$B']);
   assert.deepEqual(loaded.definedNames.getRanges('row').ranges, ['S!$16:$16']);
+});
+
+test('sheet names that read as numbers or cells are quoted in references', async () => {
+  const quoted = ['2024', '1st', 'A1', 'xfd1048576', 'R1C1', 'R2_total', 'C5', 'rc', 'r'];
+  const plain = ['Data', 'XFE1', 'A0', 'x_1', 'R0', 'ABCD1', 'Sheet1'];
+  const book = new Workbook();
+  for (const [i, name] of [...quoted, ...plain].entries()) {
+    const sheet = book.addWorksheet(name);
+    sheet.getCell('B2').value = 7;
+    sheet.pageSetup.printArea = 'A1:B2';
+    book.definedNames.add(`${name}!$B$2`, `n_${i}`);
+  }
+  const reference = (name) => (quoted.includes(name) ? `'${name}'` : name);
+  const names = [...quoted, ...plain];
+  const xml = strFromU8(unzipSync(await book.xlsx.writeBuffer())['xl/workbook.xml']);
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  for (const [i, name] of names.entries()) {
+    assert.deepEqual(copy.definedNames.getRanges(`n_${i}`).ranges, [`${reference(name)}!$B$2`]);
+    assert.ok(
+      xml.includes(`>${reference(name).replaceAll("'", '&apos;')}!$B$2<`) ||
+        xml.includes(`>${reference(name)}!$B$2<`),
+      name,
+    );
+    assert.equal(copy.getWorksheet(name).pageSetup.printArea, 'A1:B2');
+    const range = new Range(1, 1, 2, 2, name);
+    // Range strings quote underscores, as ExcelJS does.
+    assert.equal(range.range, name === 'x_1' ? "'x_1'!A1:B2" : `${reference(name)}!A1:B2`);
+  }
 });
