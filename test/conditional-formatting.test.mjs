@@ -893,3 +893,19 @@ test('whole axis ranges and number formats reload like ExcelJS and write again',
     current = copy;
   }
 });
+
+test('a loaded rule style assigned to a cell, row or column leaves a format string', async () => {
+  const book = new Workbook();
+  book.addWorksheet().addConditionalFormatting({
+    ref: 'A1',
+    rules: [{ type: 'expression', formulae: ['1'], style: { numFmt: '0.00%' } }],
+  });
+  const loaded = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  const sheet = loaded.getWorksheet();
+  const { style } = sheet.conditionalFormattings[0].rules[0];
+  for (const owner of [sheet.getCell('B1'), sheet.getRow(3), sheet.getColumn(4)]) {
+    owner.style = style;
+    assert.equal(owner.numFmt, '0.00%');
+  }
+  assert.deepEqual(style.numFmt, { id: 10, formatCode: '0.00%' });
+});

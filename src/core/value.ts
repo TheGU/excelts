@@ -406,6 +406,9 @@ function storeValue(value: CellValue, assigned: boolean, context?: ModelValues):
   if (value === null || value === undefined) return null;
   if (typeof value !== 'object' || isDate(value)) return scalar(value, assigned, context);
   if (value instanceof JsonValue) return value;
+  // ExcelJS treats a String object as a string. The tag also covers other realms.
+  if (Object.prototype.toString.call(value) === '[object String]')
+    return scalar(String(value), assigned, context);
   // Inherited kind keys are not a plain record. They stay an error below.
   if (kindKeys.every((key) => !(key in value))) return storeJson(value);
   const hasFormula = Object.hasOwn(value, 'formula') || Object.hasOwn(value, 'sharedFormula');

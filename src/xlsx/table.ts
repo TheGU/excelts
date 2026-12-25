@@ -1,5 +1,10 @@
 import { filterColumnXml, readFilterColumns } from './filter.js';
-import { isTableTheme, type TableMetadata, type TableColumnProperties } from '../core/table.js';
+import {
+  isTableTheme,
+  tableName,
+  type TableMetadata,
+  type TableColumnProperties,
+} from '../core/table.js';
 import { hasStyle, type CellStyle } from '../core/style.js';
 import type { EditableStyle } from '../core/field-editor.js';
 import type { Styles } from './styles.js';
@@ -81,6 +86,15 @@ function columnStyle(
   return structuredClone(Object.fromEntries(fields)) as EditableStyle;
 }
 
+function usableName(value: string): boolean {
+  try {
+    tableName(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function readTable(
   node: XmlNode,
   budget: Budget,
@@ -88,8 +102,10 @@ export function readTable(
 ): TableMetadata {
   const range = Range.parse(node.attrs.ref ?? invalid());
   budget.take('maxTableCells', range.count);
-  const name = decodeText(node.attrs.name ?? node.attrs.displayName ?? invalid());
+  let name = decodeText(node.attrs.name ?? node.attrs.displayName ?? invalid());
   const displayName = decodeText(node.attrs.displayName ?? node.attrs.name ?? invalid());
+  // An unusable name would drop the whole table. Formulas use the display name.
+  if (!usableName(name) && usableName(displayName)) name = displayName;
   const headerRow = node.attrs.headerRowCount !== '0',
     totalsRow = flag(node.attrs.totalsRowCount);
   const records = child(node, 'tableColumns') ?? invalid();

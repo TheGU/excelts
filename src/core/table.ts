@@ -8,6 +8,7 @@ import {
 import { Range } from './range.js';
 import { checkText, readValue, snapshotValue, storeFormulaResult } from './value.js';
 import { StylePatch } from './style.js';
+import { namePattern } from './defined-name.js';
 import type { Worksheet } from './worksheet.js';
 import { columnLabel, parseAddress } from './address.js';
 
@@ -145,11 +146,7 @@ const functions = {
 /** @internal */
 export function tableName(value: string): string {
   checkText(value);
-  if (
-    value.length > 255 ||
-    !/^[_\p{L}][_.\p{L}\p{N}]*$/u.test(value) ||
-    /^(?:R|C|R\d+C\d+)$/i.test(value)
-  )
+  if (value.length > 255 || !namePattern.test(value) || /^(?:R|C|R\d+C\d+)$/i.test(value))
     throw new RangeError('Invalid table name');
   try {
     parseAddress(value);

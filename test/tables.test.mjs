@@ -1793,3 +1793,56 @@ test('changing the leading totals function clears and restores only the implicit
     'Total',
   );
 });
+
+test('table names accept combining marks and a leading backslash in formulas and names', async () => {
+  const book = new Workbook();
+  let sheet = book.addWorksheet('a');
+  for (const [name, ref] of [
+    ['तालिका1', 'A1'],
+    ['\\Tab', 'D1'],
+  ]) {
+    const table = sheet.addTable({
+      name,
+      ref,
+      totalsRow: true,
+      columns: [
+        { name: 'H', totalsRowFunction: 'sum', calculatedColumnFormula: `SUM(${name}[H])` },
+      ],
+      rows: [[1]],
+    });
+    assert.equal(table.getFormula(table.columns[0]), `SUBTOTAL(109,${name}[H])`);
+  }
+  const formulas = [{ name: 'Total', formula: 'SUM(तालिका1[H])+SUM(\\Tab[H])' }];
+  book.model = { ...book.model, definedNameFormulas: formulas };
+  sheet = book.getWorksheet('a');
+  const loaded = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  const next = loaded.getWorksheet('a');
+  for (const name of ['तालिका1', '\\Tab']) {
+    assert.equal(next.getTable(name).name, name);
+    assert.equal(next.getTable(name).columns[0].calculatedColumnFormula, `SUM(${name}[H])`);
+  }
+  assert.equal(next.getCell('A3').formula, 'SUBTOTAL(109,तालिका1[H])');
+  assert.deepEqual(loaded.model.definedNameFormulas, formulas);
+  for (const name of ['A1', 'R1C1', 'c', 'R', '1a', 'a b', 'ा'])
+    assert.throws(() => sheet.addTable({ ...sales(), name, ref: 'H1' }), /table name/i);
+});
+
+test('an unusable imported table name falls back to a usable display name', async () => {
+  const book = new Workbook();
+  book.addWorksheet('a').addTable(sales());
+  const bytes = await book.xlsx.writeBuffer();
+  const load = async (name, displayName) => {
+    const parts = unzipSync(new Uint8Array(bytes));
+    const xml = strFromU8(parts['xl/tables/table1.xml'])
+      .replace(' name="Sales"', ` name="${name}"`)
+      .replace(' displayName="Sales"', ` displayName="${displayName}"`);
+    parts['xl/tables/table1.xml'] = strToU8(xml);
+    const loaded = await new Workbook().xlsx.load(zipSync(parts));
+    return loaded.getWorksheet('a').getTables();
+  };
+  for (const name of ['Table 1', 'A1']) {
+    const [table] = await load(name, 'Label');
+    assert.deepEqual([table.name, table.displayName], ['Label', 'Label']);
+  }
+  assert.deepEqual(await load('Table 1', 'R1C1'), []);
+});

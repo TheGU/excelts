@@ -12,6 +12,8 @@ import {
   withStyleField,
   defaultStyle,
   type CellStyle,
+  type ConditionalStyle,
+  ownerStyle,
   type Fill,
   type Alignment,
   type Borders,
@@ -51,8 +53,8 @@ export abstract class Axis {
   get style(): EditableStyle {
     return this.styleEditor.view;
   }
-  set style(style: CellStyle) {
-    this.#style = StyleEditor.assign(style);
+  set style(style: ConditionalStyle) {
+    this.#style = StyleEditor.assign(ownerStyle(style));
   }
   /** @internal Only live editors can share subsequent edits. */
   get styleIdentity(): object | undefined {

@@ -36,7 +36,7 @@ function textFormula(operator: ContainsTextOperators, text: string, anchor: stri
 }
 
 function ruleXml(
-  rule: ConditionalFormattingRule,
+  rule: CapturedFormatting['rules'][number],
   anchor: string,
   priority: number,
   styles: Styles,
@@ -169,16 +169,18 @@ export function conditionalReader(styles: readonly CellStyle[]) {
   function editableRule({ style, ...fields }: ConditionalFormattingRule) {
     const rule = structuredClone(fields) as Editable<ConditionalFormattingRule>;
     if (style) {
-      let live = edits.get(style);
+      // A parsed rule holds the format code alone.
+      const parsed = style as CellStyle;
+      let live = edits.get(parsed);
       if (!live) {
-        live = structuredClone(style) as EditableStyle;
+        live = structuredClone(parsed) as EditableStyle;
         // ExcelJS reloads a conditional number format as a record with its ID.
         if (live.numFmt)
           Reflect.set(live, 'numFmt', {
-            id: differentialFormatIds.get(style) ?? 0,
+            id: differentialFormatIds.get(parsed) ?? 0,
             formatCode: live.numFmt,
           });
-        edits.set(style, live);
+        edits.set(parsed, live);
       }
       rule.style = live;
     }
