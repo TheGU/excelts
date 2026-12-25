@@ -105,3 +105,7 @@ if (importedThemes && typeof importedThemes === 'object' && 'theme1' in imported
   const themeXml = importedThemes.theme1;
   if (typeof themeXml === 'string' && themeXml.includes('themeFamily')) workbook.clearThemes();
 }
+
+// Written buffers go straight to DOM APIs.
+void new Blob([await workbook.xlsx.writeBuffer()]);
+void new Response(await workbook.xlsx.writeBuffer());

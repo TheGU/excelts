@@ -1,6 +1,6 @@
 import { promised } from '../promise.js';
 import { fileSource, saveFile, outputBytes, validateFileEncoding } from '#file';
-import type { WorkbookBase } from '../workbook.js';
+import type { WorkbookBase, WrittenBytes } from '../workbook.js';
 import { Worksheet } from '../core/worksheet.js';
 import { sheetNameOrDefault } from '../core/sheet-name.js';
 import {
@@ -31,7 +31,7 @@ export function csvAdapter<Owner extends WorkbookBase>(
   async function writeBuffer(options: CsvWriteOptions = {}) {
     return outputBytes(
       await writeCsv(book.getWorksheet(options.sheetName || options.sheetId), options),
-    );
+    ) as WrittenBytes;
   }
   const adapter: Csv<Owner> = {
     get workbook() {

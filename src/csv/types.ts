@@ -1,4 +1,4 @@
-import type { Workbook, WorkbookBase } from '../workbook.js';
+import type { Workbook, WrittenBytes, WorkbookBase } from '../workbook.js';
 import type { CellValue } from '../core/value.js';
 import type { Worksheet } from '../core/worksheet.js';
 import type { DocumentInput, DocumentOutput } from '../platform/streams.js';
@@ -108,7 +108,7 @@ export interface Csv<Owner extends WorkbookBase = Workbook> {
   ): Promise<Worksheet<Owner>>;
   /** @deprecated ExcelJS 4.4.0 throws here. Use read instead. */
   createInputStream(options?: CsvReadOptions): never;
-  writeBuffer(options?: CsvWriteOptions): Promise<Uint8Array>;
+  writeBuffer(options?: CsvWriteOptions): Promise<WrittenBytes>;
   writeFile(path: string, options?: CsvWriteOptions): Promise<void>;
   write(stream: DocumentOutput, options?: CsvWriteOptions): Promise<void>;
 }

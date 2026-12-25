@@ -111,7 +111,8 @@ const atEdge = (value: number) => (value < 0 && value > -1 ? 0 : value);
 const nativeFields = ['nativeCol', 'nativeRow', 'nativeColOff', 'nativeRowOff'] as const;
 
 export class Anchor implements IAnchor {
-  declare readonly ['constructor']: typeof Anchor;
+  // Optional, so that an object literal still fits Partial<Anchor>.
+  declare readonly ['constructor']: Function & Partial<Pick<typeof Anchor, 'asInstance'>>;
   static asInstance(): undefined;
   static asInstance<T extends object | null | undefined>(
     model: T,

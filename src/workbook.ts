@@ -62,8 +62,13 @@ function isTabColor(input: AddWorksheetOptions | Color): input is Color {
 export interface WorkbookProperties {
   date1904: boolean;
 }
+// Written bytes always have their own ArrayBuffer, which DOM types such as
+// BlobPart require. An intersection also compiles before Uint8Array was generic.
+export type WrittenBytes = Uint8Array & { readonly buffer: ArrayBuffer };
+
 export interface Xlsx<Owner = Workbook> extends PartReaders, PartWriters {
-  readonly constructor: { readonly RelType: typeof relationshipTypes };
+  // Optional, so that an object literal still fits Partial<Xlsx>.
+  readonly constructor: Function & { readonly RelType?: typeof relationshipTypes };
   readonly workbook: Owner;
   /** @deprecated Use read instead. */
   createInputStream(options?: XlsxReadOptions): never;
@@ -75,13 +80,13 @@ export interface Xlsx<Owner = Workbook> extends PartReaders, PartWriters {
   read(source: DocumentInput<Uint8Array>, options?: XlsxReadOptions): Promise<Owner>;
   readFile(path: string, options?: XlsxReadOptions): Promise<Owner>;
   write(stream: DocumentOutput, options?: XlsxWriteOptions): Promise<void>;
-  writeBuffer(options?: XlsxWriteOptions): Promise<Uint8Array>;
+  writeBuffer(options?: XlsxWriteOptions): Promise<WrittenBytes>;
   writeFile(path: string, options?: XlsxWriteOptions): Promise<void>;
 }
 
 class XlsxAdapter<Owner> {
   static readonly RelType = relationshipTypes;
-  declare readonly ['constructor']: typeof XlsxAdapter;
+  declare readonly ['constructor']: Function & Partial<Pick<typeof XlsxAdapter, 'RelType'>>;
 
   constructor(readonly workbook: Owner) {
     // Keep the owner link out of JSON serialization and prevent rebinding.
@@ -350,14 +355,14 @@ export abstract class WorkbookBase {
       return this.#load(await document.collect(fileSource(path)), document.budget);
     },
     write: (stream, options) => writeBytes(stream, () => this.xlsx.writeBuffer(options)),
-    writeBuffer: async (options): Promise<Uint8Array> => {
+    writeBuffer: async (options): Promise<WrittenBytes> => {
       const settings = writeSettings(options);
       // Unawaited protect() calls must reach the file, as they do in ExcelJS.
       for (const sheet of this.registeredWorksheets)
         for (let pending; (pending = sheet.holdProtection());) await pending;
       const images = this.#images;
       const media = images.length ? await this.mediaForExport() : [];
-      const output = outputBytes(writeXlsx(this, media, settings));
+      const output = outputBytes(writeXlsx(this, media, settings)) as WrittenBytes;
       if (!this.streamingImages) {
         for (const [index, part] of media.entries()) {
           const image = images[index];

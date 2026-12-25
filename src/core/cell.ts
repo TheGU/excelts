@@ -54,7 +54,8 @@ export type { CellValue } from './value.js';
 
 export class Cell<Owner extends WorkbookBase = WorkbookBase> {
   static readonly Types = ValueType;
-  declare readonly ['constructor']: typeof Cell;
+  // Optional, so that an object literal still fits Partial<Cell>.
+  declare readonly ['constructor']: Function & Partial<Pick<typeof Cell, 'Types'>>;
 
   #value: StoredCellValue = null;
   #style: CellStyle | StyleEditor = defaultStyle;

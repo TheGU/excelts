@@ -82,7 +82,9 @@ type ColumnRangeInput = Pick<ColumnRange, 'min' | 'max'> &
   Partial<Pick<ColumnRange, 'isCustomWidth' | 'collapsed'>>;
 
 export class Column extends Axis {
-  declare readonly ['constructor']: typeof Column;
+  // Optional, so that an object literal still fits Partial<Column>.
+  declare readonly ['constructor']: Function &
+    Partial<Pick<typeof Column, 'toModel' | 'fromModel'>>;
 
   // Only formatting participates in this compact representation. The full
   // worksheet model also records key and header metadata per column.

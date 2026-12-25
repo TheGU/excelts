@@ -62,3 +62,5 @@ if (identity.transform) {
   identity.transform([['sku', 'ABC']]);
 }
 await workbook.csv.writeBuffer({ formatterOptions: identity });
+
+void new Blob([await workbook.csv.writeBuffer()]);
