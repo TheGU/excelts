@@ -243,17 +243,20 @@ export abstract class WorkbookBase {
     const options: AddWorksheetOptions =
       typeof input === 'string'
         ? { properties: { tabColor: { argb: input } } }
-        : isTabColor(input)
-          ? { properties: { tabColor: input } }
-          : input;
+        : (input as unknown) === null
+          ? {}
+          : isTabColor(input)
+            ? { properties: { tabColor: input } }
+            : input;
     const id = this.nextId;
     const sheet = new Sheet(this, id, sheetNameOrDefault(name, id), options.properties);
-    if (options.state !== undefined) sheet.state = options.state;
+    // As in ExcelJS, an empty state leaves the sheet visible.
+    if (options.state) sheet.state = options.state;
     const { pageSetup } = options;
     if (pageSetup) sheet.pageSetup = initialPageSetup(pageSetup);
     if (options.headerFooter)
       sheet.headerFooter = { ...sheet.headerFooter, ...options.headerFooter };
-    const { views } = options;
+    const views = options.views ?? undefined;
     if (views !== undefined) sheet.replaceViews(views);
     if (options.autoFilter !== undefined) sheet.autoFilter = options.autoFilter;
     this.#attach(sheet);

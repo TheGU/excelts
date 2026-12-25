@@ -407,7 +407,7 @@ export class WorksheetWriter<
   readonly #stream: WorksheetStream;
   constructor(owner: Owner, id: number, name: string, properties?: Partial<WorksheetProperties>) {
     super(owner, id, name);
-    const { live, captured } = prepareSheetProperties(properties);
+    const { live, captured } = prepareSheetProperties(properties ?? undefined);
     this.properties = live;
     this.#openingProperties = captured;
     this.#stream = new WorksheetStream(this, owner.stream, (error) => owner.abort(error));
