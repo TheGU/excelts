@@ -573,9 +573,10 @@ git clone --depth 1 https://github.com/jmcnamara/XlsxWriter "$reference/XlsxWrit
 npm install --prefix "$reference/specs" --ignore-scripts --no-audit --no-fund mocha@^7.2.0 chai@^4.2.0 chai-datetime@^1.7.0 chai-xml@^0.3.2 dirty-chai@^2.0.1 express@^4.16.4 got@^9.0.0 archiver@^5.0.0 dayjs@^1.8.34 fast-csv@^4.3.1 jszip@^3.10.1 readable-stream@^3.6.0 saxes@^5.0.1 tmp@^0.2.0 unzipper@^0.10.11 uuid@^8.3.0
 node test/upstream-specs.mjs "$reference/exceljs" "$reference/specs"
 node test/corpus.mjs "$reference" "$reference/exceljs/spec/integration/data" "$reference/XlsxWriter/xlsxwriter/test/comparison"
+"$reference/reader/bin/python" test/resave-readback.py "$reference/exceljs/spec/integration/data" "$reference/XlsxWriter/xlsxwriter/test/comparison"
 ```
 
-Run both after `npm run build`. The first lists known differences and fails on anything else, including an incomplete run. Add `--reference` to run the specs against ExcelJS as a control. The second opens each workbook with both libraries, then saves and reloads it with ExcelTS. Keep both checkouts outside the repository.
+Run all three after `npm run build`. The first lists known differences and fails on anything else, including an incomplete run. Add `--reference` to run the specs against ExcelJS as a control. The second opens each workbook with both libraries, then saves and reloads it with ExcelTS. The third saves each workbook with ExcelTS and fails if openpyxl finds content missing or changed in the copy, apart from the differences listed in the script. It compares pictures only when Pillow is installed. Keep both checkouts outside the repository.
 
 ## Hosted verification
 
