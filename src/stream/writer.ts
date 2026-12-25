@@ -1,6 +1,6 @@
-import { looseFlag } from '../core/loose.js';
 /// <reference lib="esnext.disposable" preserve="true" />
 import { dateTime } from '../core/date.js';
+import { looseFlag } from '../core/loose.js';
 import { WorksheetWriter, type CommittedGroup, type SheetProgress } from './worksheet-stream.js';
 import { adapt } from '../promise.js';
 import { createOutput, createSpool } from '#file';
