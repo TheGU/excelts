@@ -43,6 +43,7 @@ import {
   captureModelValue,
   type ModelValues,
   displayText,
+  JsonValue,
   valueType,
   type CellValue,
   type StoredCellValue,
@@ -198,8 +199,10 @@ export class Cell<Owner extends WorkbookBase = WorkbookBase> {
     // Capture the style once at merge time. A later whole-style replacement
     // detaches only that cell, including when a follower is first read later.
     this.#mergeStyle = anchor === this && shareStyle ? this.#editor() : undefined;
-    if (anchor instanceof Cell && anchor !== this && shareStyle) {
-      const shared = this.#direct ? anchor.#editor() : anchor.#mergeStyle;
+    if (anchor instanceof Cell && anchor !== this) {
+      // A follower reads its master's value. Unmerging must not restore its own.
+      this.#value = null;
+      const shared = !shareStyle ? undefined : this.#direct ? anchor.#editor() : anchor.#mergeStyle;
       if (shared) this.#style = shared;
     }
     this.#anchor = anchor;
@@ -382,7 +385,8 @@ export class Cell<Owner extends WorkbookBase = WorkbookBase> {
       .replaceAll("'", '&apos;');
   }
   get text(): string {
-    return displayText(this.value);
+    const stored = this.master.#value;
+    return displayText(stored instanceof JsonValue ? stored : this.value);
   }
   toString(): string {
     return this.text;
@@ -414,7 +418,9 @@ export class Cell<Owner extends WorkbookBase = WorkbookBase> {
   }
 
   get result(): FormulaResult | undefined {
-    const value = liveCellValue(this.master.#value);
+    const stored = this.master.#value;
+    if (stored instanceof JsonValue) return undefined;
+    const value = liveCellValue(stored);
     return value && typeof value === 'object' && 'result' in value ? value.result : undefined;
   }
 

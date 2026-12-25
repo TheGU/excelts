@@ -1414,9 +1414,9 @@ test('streaming checks picture links and dimensions when it writes the drawing',
     const hyperlinks = { hyperlink: 'https://example.org' };
     sheet.addImage(id, { tl: { col: 0, row: 0 }, ext, hyperlinks });
     sheet.commit();
-    if (invalid === 'link') hyperlinks.hyperlink = 'file:///tmp/private';
+    if (invalid === 'link') hyperlinks.hyperlink = '';
     else ext.width = NaN;
-    await assert.rejects(writer.commit(), invalid === 'link' ? /mailto/ : /dimensions/);
+    await assert.rejects(writer.commit(), invalid === 'link' ? /nonempty link/ : /dimensions/);
   }
 });
 
@@ -2007,7 +2007,7 @@ test('assigned stream worksheet lists cannot redirect registry operations, title
     const second = writer.addWorksheet('Foreign');
     assert.throws(() => {
       second.name = 'saved';
-    }, /Duplicate/);
+    }, /already exists/);
     const visits = [];
     writer.eachSheet((tab) => visits.push(tab.name));
     assert.deepEqual(visits, ['Saved', 'Foreign']);

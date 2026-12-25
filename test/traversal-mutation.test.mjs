@@ -206,7 +206,7 @@ test('a rejected splice preserves pending cells and the original walk', () => {
     seen.push([n, cell.value]);
     if (n === 1) {
       row.getCell(2).value = 'b';
-      assert.throws(() => row.splice(2, 1, 'new', { unknown: 3 }), TypeError);
+      assert.throws(() => row.splice(2, 1, 'new', { formula: 3 }), TypeError);
     }
   });
   assert.deepEqual(seen, [

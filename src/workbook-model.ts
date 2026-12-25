@@ -202,7 +202,7 @@ export function restoreWorkbook<Owner extends WorkbookBase>(
     const sheet = new Worksheet(book, id, name);
     sheet.orderNo = positions.get(id) ?? unmatched;
     const key = sheet.name.toLowerCase();
-    if (names.has(key)) throw new RangeError('Duplicate worksheet name');
+    if (names.has(key)) throw new RangeError(`Worksheet name already exists: ${sheet.name}`);
     names.add(key);
     sheets.set(id, sheet);
   }

@@ -52,7 +52,7 @@ test('invalid rename and state retain the prior settings', () => {
   assert.equal(second.state, 'visible');
   assert.throws(() => {
     second.name = 'SECOND';
-  }, /Duplicate worksheet name/);
+  }, /Worksheet name already exists/);
   assert.equal(book.getWorksheet('Second'), second);
   second.name = 'Revised';
   assert.equal(book.getWorksheet('Revised'), second);

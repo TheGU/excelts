@@ -1,6 +1,6 @@
 import { StyleValidation, type Editable } from './field-editor.js';
 import { readOnlyView } from './collection-view.js';
-import { copyColor, hasStyle, retainedFormatId, styleKeys } from './style.js';
+import { copyColor } from './style.js';
 import { adapt } from '../promise.js';
 import {
   worksheetModel,
@@ -12,7 +12,7 @@ import {
   type WorksheetModelAssignment,
 } from './worksheet-model.js';
 import { Range as Dimensions, mergeRange } from './dimensions.js';
-import { checkedSheetName, sheetNameOrDefault } from './sheet-name.js';
+import { assignedSheetName, sheetNameOrDefault } from './sheet-name.js';
 import { placement, type ImageRange, type ImagePosition, type ImagePlacement } from './image.js';
 import { Table, type TableProperties } from './table.js';
 import {
@@ -427,7 +427,7 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
   ) {
     this.#properties = prepareSheetProperties(properties).live;
     this.#book = workbook;
-    this.#name = checkedSheetName(name);
+    this.#name = assignedSheetName(name);
     Object.freeze(this);
   }
 
@@ -476,14 +476,17 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     this.#name = this.#checkedName(name);
   }
   #checkedName(name: string | undefined): string {
-    const next = checkedSheetName(sheetNameOrDefault(name, this.id));
+    const input = sheetNameOrDefault(name, this.id);
+    if (input === this.#name) return input;
+    const next = assignedSheetName(input);
     if (next === this.#name) return next;
     const key = next.toLowerCase();
     // Document sheets include their own name in the duplicate check.
     // A streaming sheet may change casing, but cannot shadow another tab.
     for (const sheet of this.workbook.registeredWorksheets) {
       if (sheet === this && this.#commitHandler) continue;
-      if (sheet.name.toLowerCase() === key) throw new Error('Duplicate worksheet name');
+      if (sheet.name.toLowerCase() === key)
+        throw new Error(`Worksheet name already exists: ${next}`);
     }
     return next;
   }
@@ -764,50 +767,20 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     this.#merge(mergeRange(args), false);
   }
 
-  #canMergeFollower(cell: Cell, shareStyle: boolean): boolean {
-    if (cell.type !== ValueType.Null) return false;
-    if (!shareStyle) return true;
-    if (cell.note !== undefined) return false;
-    const style = cell.styleSnapshot;
-    if (!hasStyle(style)) return true;
-    // Unmerge restores the current row and column defaults. Only replace
-    // those same components, never an independently edited lookalike.
-    const row = this.#rows.get(cell.row)!;
-    const column = this.existingColumn(cell.col);
-    const id = retainedFormatId(style);
-    if (id !== undefined) {
-      const defaults = row.styleSnapshot;
-      if (defaults.numFmt !== undefined) return false;
-      const inherited =
-        retainedFormatId(defaults) ?? (column && retainedFormatId(column.styleSnapshot));
-      if (id !== inherited) return false;
-    }
-    return styleKeys.every((key) =>
-      key === 'numFmt' && id !== undefined ? true : cell[key] === (row[key] ?? column?.[key]),
-    );
-  }
-
   #merge(range: Range, shareStyle: boolean): void {
     for (const table of this.getTables())
       if (table.range.intersects(range)) throw new Error('Merge overlaps table');
     for (const existing of this.#merges.keys()) {
-      if (existing.intersects(range)) throw new Error('Overlapping merged ranges');
+      if (existing.intersects(range)) throw new Error('Cannot merge already merged cells');
     }
     // Validate first, then connect only allocated cells. Future cells link on access.
     const cells = [...this.#existingCells(range)];
-    for (const cell of cells) {
-      if (cell.isMerged) throw new Error('Overlapping merged cells');
-      if (
-        (cell.row !== range.top || cell.col !== range.left) &&
-        !this.#canMergeFollower(cell, shareStyle)
-      )
-        throw new Error('Merge would discard cell content or formatting');
-    }
+    if (cells.some((cell) => cell.isMerged)) throw new Error('Cannot merge already merged cells');
     const anchor = this.getCell(range.top, range.left);
     this.#merges.set(range, anchor);
     this.#observeColumn(range.right);
     anchor.setAnchor(range.count === 1 ? 'single' : anchor, shareStyle);
-    for (const cell of cells) if (cell !== anchor) cell.setAnchor(anchor);
+    for (const cell of cells) if (cell !== anchor) cell.setAnchor(anchor, shareStyle);
     this.#lastRow = Math.max(this.#lastRow, range.bottom);
   }
 

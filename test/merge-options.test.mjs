@@ -48,16 +48,14 @@ test('mergeCellsWithoutStyle keeps preexisting follower styles independent', () 
   assert.equal(follower.numFmt, undefined);
 });
 
-test('unMergeCells handles sparse ranges without discarding populated followers', () => {
+test('unMergeCells handles sparse ranges and does not restore replaced follower values', () => {
   const sheet = new Workbook().addWorksheet();
   sheet.getCell('A1').value = 'anchor';
   sheet.getCell('C3').value = 'follower';
   sheet.getCell('C3').style = { font: { italic: true } };
-  assert.throws(() => sheet.mergeCellsWithoutStyle('A1:C3'));
-  assert.equal(sheet.getCell('C3').value, 'follower');
-  assert.equal(sheet.getCell('A1').isMerged, false);
-  sheet.getCell('C3').value = null;
   sheet.mergeCellsWithoutStyle(['A1', 'XFD1048576']);
+  assert.equal(sheet.getCell('C3').value, 'anchor');
+  assert.equal(sheet.getCell('C3').font.italic, true);
   assert.equal(storedRow(sheet, 999999), undefined);
   assert.equal(sheet.getCell('XFD1048576').value, 'anchor');
   sheet.unMergeCells({ top: 3, bottom: 4, left: 1, right: 2 });
@@ -122,12 +120,13 @@ test('worksheet merges normalize reversed corners and keep qualified addresses o
 test('reversed merges enforce overlap, content and bounds checks without expanding sparse ranges', () => {
   const sheet = new Workbook().addWorksheet('Data');
   sheet.getCell('C5').value = 'keep';
-  assert.throws(() => sheet.mergeCells('C5:A3'), /discard/i);
-  assert.equal(sheet.getCell('C5').value, 'keep');
-  assert.equal(sheet.findRow(3), undefined);
+  sheet.mergeCells('C5:A3');
+  assert.equal(sheet.getCell('C5').value, null);
+  sheet.unMergeCells('A3');
+  assert.equal(sheet.getCell('C5').value, null);
   sheet.mergeCells('XFD1048576:A6');
   assert.equal(storedRow(sheet, 500000), undefined);
-  assert.throws(() => sheet.mergeCells('B7:A5'), /overlap/i);
+  assert.throws(() => sheet.mergeCells('B7:A5'), /already merged/);
   for (const args of [
     ['XFE7:A5'],
     ['XFD1048577:A5'],
@@ -198,37 +197,33 @@ test('accessing a blank follower with axis defaults does not block a merge or a 
   }
 });
 
-test('a styled blank follower protects independent edits and leaves earlier cells untouched', () => {
-  for (const edit of [
-    (cell) => {
-      cell.font = { bold: true };
-    },
-    (cell) => {
-      cell.numFmt = '0.00';
-    },
-    (cell) => {
-      cell.note = 'keep';
-    },
-    (cell) => {
-      cell.value = false;
-    },
-    (cell) => {
-      cell.font.size = -1;
-    },
-    (cell) => {
-      cell.worksheet.getRow(1).style.font = { italic: true };
-    },
+test('a merge replaces follower values and styles and keeps their notes', () => {
+  for (const [method, bold] of [
+    ['mergeCells', true],
+    ['mergeCellsWithoutStyle', undefined],
   ]) {
     const sheet = new Workbook().addWorksheet();
-    sheet.getRow(1).font = { bold: true };
-    const blank = sheet.getCell('B1');
+    sheet.getCell('A1').font = { bold: true };
     const last = sheet.getCell('C1');
-    edit(last);
-    assert.throws(() => sheet.mergeCells('A1:C1'), /discard|Invalid/);
-    assert.equal(blank.master, blank);
-    assert.equal(last.master, last);
-    assert.equal(sheet.findCell('A1'), undefined);
+    last.value = false;
+    last.note = 'keep';
+    sheet[method]('A1:C1');
+    assert.equal(last.value, null);
+    assert.equal(last.note, 'keep');
+    assert.equal(last.font?.bold, bold);
+    sheet.unMergeCells('A1');
+    assert.deepEqual([last.value, last.font, last.note], [null, undefined, 'keep']);
   }
+});
+
+test('a rejected overlap leaves every value in place', () => {
+  const sheet = new Workbook().addWorksheet();
+  sheet.mergeCells('C1:D1');
+  sheet.getCell('A1').value = 'first';
+  sheet.getCell('B1').value = 'second';
+  assert.throws(() => sheet.mergeCells('A1:C1'), /already merged/);
+  assert.equal(sheet.getCell('B1').value, 'second');
+  assert.equal(sheet.getCell('B1').isMerged, false);
 });
 
 test('inherited formats on distant allocated followers keep huge merges sparse', () => {

@@ -48,6 +48,7 @@ export type {
   CellHyperlinkValue,
   Scalar,
   CellErrorValue,
+  CellJsonValue,
   EditableRichText as RichText,
   EditableRichTextValue as CellRichTextValue,
   FormulaResult,

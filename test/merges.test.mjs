@@ -30,11 +30,13 @@ test('merge links existing and future cells and serializes one anchor', async ()
   assert.equal(anchor.isMerged, false);
   assert.equal(sheet.dimensions.range, 'B2:B2');
 });
-test('merge validation preserves populated cells and avoids allocating the entire rectangle', () => {
+test('merges over populated cells and avoids allocating the entire rectangle', () => {
   const sheet = new Workbook().addWorksheet();
   sheet.getCell('B2').value = 0;
-  assert.throws(() => sheet.mergeCells('A1:B2'));
-  assert.equal(sheet.getCell('B2').value, 0);
+  sheet.mergeCells('A1:B2');
+  assert.equal(sheet.getCell('B2').value, null);
+  sheet.unMergeCells('A1');
+  assert.equal(sheet.getCell('B2').value, null);
   sheet.mergeCells(3, 1, 1048576, 16384);
   assert.equal(storedRow(sheet, 500000), undefined);
   assert.equal(sheet.getCell('XFD1048576').master, sheet.getCell('A3'));
@@ -330,7 +332,7 @@ test('one-cell merges reserve their address but only the streaming writer emits 
     sheet.mergeCells('B2:B2');
     assert.equal(sheet.hasMerges, true);
     assert.equal(sheet.getCell('B2').isMerged, false);
-    assert.throws(() => sheet.mergeCells('A1:B2'), /overlap/i);
+    assert.throws(() => sheet.mergeCells('A1:B2'), /already merged/);
     const data = streaming
       ? (await book.commit(), book.stream.read())
       : await book.xlsx.writeBuffer();

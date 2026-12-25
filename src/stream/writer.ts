@@ -7,7 +7,8 @@ import { StreamingWorkbook, Workbook, type AddWorksheetOptions } from '../workbo
 import type { WorkbookModel, WorkbookModelInput } from '../workbook-model.js';
 import type { ByteSink } from '../platform/streams.js';
 import type { Image, ImagePart } from '../core/image.js';
-import { isFormulaFollower, isFormulaMaster } from '../core/value.js';
+import { isFormulaFollower, isFormulaMaster, type CellFormulaValue } from '../core/value.js';
+import type { Cell } from '../core/cell.js';
 import type { Row } from '../core/row.js';
 import type { Color } from '../core/style.js';
 import type { Worksheet } from '../core/worksheet.js';
@@ -179,13 +180,15 @@ class SheetRows implements StagedRows {
         if (fragment && 'sharedString' in value && value.sharedString >= fragment.stringCount)
           invalid();
         if (isFormulaFollower(value)) {
-          const group = this.#groups.get(value.sharedFormula);
-          if (!group?.range.containsEx(cell))
-            throw new Error('Declare the shared formula range before committing its followers');
-        } else if (isFormulaMaster(value) && value.shareType) {
-          const range = Range.parse(value.ref!);
-          if (range.tl !== cell.address) throw new Error('Invalid formula master');
-          if (value.shareType === 'shared')
+          if (!this.#groups.get(value.sharedFormula)?.range.containsEx(cell))
+            this.#shareWithinRow(cell, value.sharedFormula);
+        } else if (isFormulaMaster(value) && value.ref) {
+          const range = Range.parse(value.ref);
+          // Later rows cannot change a committed master. Without a share type
+          // declare the group now, and ignore a range that starts elsewhere.
+          if (range.tl !== cell.address) {
+            if (value.shareType) throw new Error('Invalid formula master');
+          } else if (value.shareType !== 'array')
             this.#groups.set(cell.address, {
               formula: value.formula,
               range,
@@ -224,6 +227,22 @@ class SheetRows implements StagedRows {
       this.#progress.committed = true;
       this.sheet.stream.close(true);
     }
+  }
+  // A master in the row being committed is not written yet, so its group can
+  // still grow to cover this follower.
+  #shareWithinRow(cell: Cell, address: string) {
+    const { origin } = this.sheet.checkedFormulaMaster(cell, address);
+    const { formula, shareType } = origin.value as CellFormulaValue;
+    if (origin.row !== cell.row || shareType)
+      throw new Error('Declare the shared formula range before committing its followers');
+    const group = this.#groups.get(address);
+    const right = Math.max(cell.col, group?.range.right ?? 0);
+    this.#groups.set(address, {
+      formula,
+      range: new Range(origin.row, origin.col, group?.range.bottom ?? origin.row, right),
+      declared: true,
+      index: group?.index ?? this.#groups.size,
+    });
   }
   part(name: string, bytes: Uint8Array) {
     return this.#observer.pipes.observe(

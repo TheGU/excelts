@@ -1005,11 +1005,10 @@ test('accounting column defaults and row priority survive import and new cell cr
   assert.equal(ids[Number(xml.match(/<col min="5"[^>]* style="(\d+)"/)[1])], 7);
 });
 
-test('a merge cannot erase an independent accounting format on a blank follower', async () => {
+test('merging applies the master format to an accounting follower and without style keeps it', async () => {
   const book = await accountingWorkbook();
   const sheet = book.getWorksheet();
-  assert.throws(() => sheet.mergeCells('A9:B9'), /discard/);
-  assert.equal(sheet.getCell('B9').isMerged, false);
+  sheet.mergeCellsWithoutStyle('A9:B9');
   sheet.getCell('E12');
   sheet.mergeCells('D12:E12');
   sheet.unMergeCells('E12');
