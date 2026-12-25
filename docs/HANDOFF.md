@@ -50,6 +50,24 @@ The second wave fixes what that comparison found.
 
 Then run the final matrix. The lead owns shared documents, merges and that matrix. Keep Actions manual and publishing disabled.
 
+### Third wave
+
+The coverage audit settled 62 open items. ExcelTS matches or improves on ExcelJS, or neither library has the feature, except for the gaps below. The specs and sample workbooks do not reach them. Each fix needs a regression test and a paired comparison.
+
+Rules for all of them:
+
+- Where ExcelJS writes a valid file from loose input, accept that input. Treat null as unset, convert finite numeric strings for numeric settings and 0 or 1 for flags. Drop an unknown token when ExcelJS drops it. Keep throwing when ExcelJS would write an invalid token.
+- Edits through a merge, shared formula or table follow Excel. A merge or table grows and shrinks with its rows. A partly edited shared group becomes ordinary formulas. Never discard a supplied value silently. Array formulas still refuse partial edits.
+- Files that ExcelJS writes must open.
+
+| Task                                                                                                                                                                                                                                                   | Owner files                                                                                                   | Acceptance                                                                      |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Grid edits. Splice, insert and duplicate rows and columns through merges, shared formula groups and table rows. Keep a held row usable after a splice if it fits the design. Accept decimal string row numbers.                                        | src/core/{worksheet,row,address,table}.ts and formula grouping                                                | Results match Excel's rules. openpyxl reads each output. No overlapping merges. |
+| Declarations and placement. Make written buffers usable as BlobPart, allow Partial<Column>[] variables, let a defined name precede its sheet, accept `{tl, br, ext}` and native anchors without offsets, write customHeight with a default row height. | src/workbook.ts, src/csv, src/core/{defined-names,image,anchor}.ts, declarations in src/core/{column,cell}.ts | Consumer fixtures compile. Paired outputs match.                                |
+| ExcelJS files. Open a leading `=` in a formula, NaN, shared followers outside their range and an empty theme part. Keep theme colors when a format list is unsupported. Accept loose stream reader options.                                            | src/xlsx/reader/*, src/xlsx/theme.ts, src/stream readers                                                      | Every file from the audit opens in both readers and re-saves.                   |
+| Loose input. Formulas with a leading `=`, style, size, view, page, header, filter, protection, column definition and table options, dates before 1900, broken surrogates and incomplete links.                                                         | src/core/{style,column,row,value,table,views}.ts, settings in src/core                                        | A paired script runs every case from the audit.                                 |
+| Documents. List the remaining differences: streaming sends bytes at workbook commit, sheets above 4 GiB, supported runtimes, stricter table names, colors and NaN.                                                                                     | README.md, docs                                                                                               | Statements match the code.                                                      |
+
 ## Deferred item
 
 Support hyperlinks attached to formulas without losing the expression. ExcelJS 4.4.0 reads `<c r="A1"><f>1+2</f><v>3</v></c>` with a link as a hyperlink whose text is 3 and keeps the expression only in cell.model.formula. Keep a formula value with an optional hyperlink and tooltip. Derive display from its result. Restore ordinary, shared and array groups from both models. Reject double labels.
