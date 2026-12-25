@@ -519,6 +519,21 @@ npm run verify:local
 sh test/compare-all.sh "$reference"
 ```
 
+### Upstream specs and sample workbooks
+
+ExcelJS's own 4.4.0 specs and the XlsxWriter comparison workbooks are optional external checks. Clone them and install the spec dependencies listed in the ExcelJS checkout's `package.json` once. Later runs work offline:
+
+```sh
+reference="$HOME/.cache/excelts-reference"
+git clone --depth 1 --branch v4.4.0 https://github.com/exceljs/exceljs "$reference/exceljs"
+git clone --depth 1 https://github.com/jmcnamara/XlsxWriter "$reference/XlsxWriter"
+npm install --prefix "$reference/specs" --ignore-scripts --no-audit --no-fund mocha@^7.2.0 chai@^4.2.0 chai-datetime@^1.7.0 chai-xml@^0.3.2 dirty-chai@^2.0.1 express@^4.16.4 got@^9.0.0 archiver@^5.0.0 dayjs@^1.8.34 fast-csv@^4.3.1 jszip@^3.10.1 readable-stream@^3.6.0 saxes@^5.0.1 tmp@^0.2.0 unzipper@^0.10.11 uuid@^8.3.0
+node test/upstream-specs.mjs "$reference/exceljs" "$reference/specs"
+node test/corpus.mjs "$reference" "$reference/exceljs/spec/integration/data" "$reference/XlsxWriter/test/comparison"
+```
+
+Run the upstream specs after `npm run build`; add `--reference` to run them against ExcelJS itself as a control. The corpus check uses the ExcelJS install from the reference prefix above. Both checkouts and the dependencies stay outside the repository in `$HOME/.cache/excelts-reference`.
+
 `npm run check:package` verifies that the offline npm dry run contains exactly the expected sources, JavaScript, declarations, source maps, all four browser script files with license notices and package metadata. It runs in `verify:local`. If obsolete compiler output is detected, move the previous `dist` and `lib` directories aside and rebuild. The compiler now writes the ESM library to `lib`. Browser assets stay in `dist`.
 
 To [check TypeScript migrations](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#typescript-migration-fixtures), install TypeScript 5.9.3 in the isolated reference prefix and run `node test/consumer-compatibility.mjs "$reference"`. Pass a second prefix if the compiler is installed separately. With Bluebird available in the isolated prefix, run `node test/promise-provider.mjs "$reference"` to check the optional Promise integration.
