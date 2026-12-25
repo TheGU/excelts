@@ -26,14 +26,18 @@ export function readDifferentials(root: XmlNode): CellStyle[] {
   return dxfs ? children(dxfs, 'dxf').map(readDifferential) : [];
 }
 
+// The file's number format ID, which conditional styles report like ExcelJS.
+export const differentialFormatIds = new WeakMap<CellStyle, number>();
+
 export function readDifferential(node: XmlNode): CellStyle {
   const font = child(node, 'font'),
     fill = child(node, 'fill'),
-    numFmt = child(node, 'numFmt')?.attrs.formatCode;
+    format = child(node, 'numFmt')?.attrs,
+    numFmt = format?.formatCode;
   const alignment = child(node, 'alignment'),
     border = child(node, 'border'),
     protection = child(node, 'protection');
-  return copyStyle({
+  const style = copyStyle({
     ...(font && { font: readFont(font, false, true) }),
     ...(numFmt && { numFmt: decodeText(numFmt) }),
     ...(fill && { fill: readFill(fill) }),
@@ -41,4 +45,6 @@ export function readDifferential(node: XmlNode): CellStyle {
     ...(border && { border: readBorder(border) }),
     ...(protection && { protection: readProtection(protection) }),
   });
+  if (numFmt) differentialFormatIds.set(style, Number(format.numFmtId));
+  return style;
 }

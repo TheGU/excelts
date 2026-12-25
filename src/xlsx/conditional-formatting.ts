@@ -18,6 +18,7 @@ import { decodeText, escapeText, escapeAttribute } from './xml.js';
 import { invalid, type Budget } from './reader/budget.js';
 import { child, children, type XmlNode } from './reader/node.js';
 import type { Styles } from './styles.js';
+import { differentialFormatIds } from './differential.js';
 
 function textFormula(operator: ContainsTextOperators, text: string, anchor: string): string {
   switch (operator) {
@@ -171,12 +172,18 @@ function readRule(
 // its editable copy on first use and discard the lookup after this load.
 export function conditionalReader(styles: readonly CellStyle[]) {
   const edits = new Map<CellStyle, EditableStyle>();
-  function editableRule({ style, ...fields }: ConditionalFormattingRule) {
+  function editableRule({ style, ...fields }: ConditionalFormattingRule, source?: CellStyle) {
     const rule = structuredClone(fields) as Editable<ConditionalFormattingRule>;
     if (style) {
       let live = edits.get(style);
       if (!live) {
         live = structuredClone(style) as EditableStyle;
+        // ExcelJS reloads a conditional number format as a record with its ID.
+        if (live.numFmt)
+          Reflect.set(live, 'numFmt', {
+            id: (source && differentialFormatIds.get(source)) ?? 0,
+            formatCode: live.numFmt,
+          });
         edits.set(style, live);
       }
       rule.style = live;
@@ -186,7 +193,7 @@ export function conditionalReader(styles: readonly CellStyle[]) {
   return (root: XmlNode, budget: Budget) =>
     readConditionals(root, styles, budget).map((group) => {
       const { ref, rules } = conditionalGroup(group);
-      return { ref, rules: rules.map(editableRule) };
+      return { ref, rules: rules.map((rule, i) => editableRule(rule, group.rules[i]!.style)) };
     });
 }
 
