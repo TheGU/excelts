@@ -18,8 +18,10 @@ export function csvAdapter<Owner extends WorkbookBase>(
 ): Csv<Owner> {
   async function read(
     open: () => AsyncIterable<string | Uint8Array>,
-    options: CsvReadOptions = {},
+    options?: CsvReadOptions | null,
   ) {
+    // ExcelJS takes null for no options.
+    options ??= {};
     // As in ExcelJS, the sheet takes its name and tab position before input
     // arrives. Unlike ExcelJS, a failed import removes it again.
     const sheet = addSheet(options.sheetName);
@@ -32,7 +34,8 @@ export function csvAdapter<Owner extends WorkbookBase>(
     }
     return sheet;
   }
-  async function writeBuffer(options: CsvWriteOptions = {}) {
+  async function writeBuffer(options?: CsvWriteOptions | null) {
+    options ??= {};
     return outputBytes(
       await writeCsv(book.getWorksheet(options.sheetName || options.sheetId), options),
     ) as WrittenBytes;

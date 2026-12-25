@@ -141,7 +141,7 @@ export async function readCsv(
       if (discardUnmappedColumns && values.length > columnCount) values.length = columnCount;
     }
     const mapped = values.map((value, i) => {
-      if (!map) return convert(value, dateFormats);
+      if (!map) return convert(value, dateFormats ?? undefined);
       const result = map(value, i, values);
       signal?.throwIfAborted();
       return result;

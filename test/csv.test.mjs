@@ -788,3 +788,30 @@ test('CSV export adds inferred headers after leading blank rows', async () => {
     'id\nx',
   );
 });
+
+test('CSV methods take null options and a null date format list as unset', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'excelts-csv-null-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const path = join(dir, 'data.csv');
+  const book = new Workbook();
+  const sheet = await book.csv.read(chunks('2024-07-10'), null);
+  assert.deepEqual(sheet.getCell('A1').value, new Date(2024, 6, 10));
+  const dated = await book.csv.read(chunks('2024-07-10'), { dateFormats: null });
+  assert.deepEqual(dated.getCell('A1').value, new Date(2024, 6, 10));
+  const options = { dateFormat: 'YYYY' };
+  assert.equal(decode(await book.csv.writeBuffer(options)), '2024');
+  assert.match(decode(await book.csv.writeBuffer(null)), /^2024-07-10T/);
+  await book.csv.writeFile(path, null);
+  assert.equal((await new Workbook().csv.readFile(path, null)).rowCount, 1);
+  const written = [];
+  await book.csv.write(
+    new Writable({
+      write(chunk, _encoding, done) {
+        written.push(chunk);
+        done();
+      },
+    }),
+    null,
+  );
+  assert.deepEqual(Buffer.concat(written), await readFile(path));
+});
