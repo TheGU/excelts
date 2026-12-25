@@ -179,3 +179,13 @@ test('unstyled blank cells are counted but not created', async () => {
   assert.equal(linked.getCell('B1').hyperlink, '#Data!A1');
   assert.equal(linked.findCell('C1'), undefined);
 });
+
+test('an inline string cell without its string element is blank', async () => {
+  const sheet = await loadSheet(
+    '<row r="1"><c r="A1" t="inlineStr"></c><c r="B1" t="inlineStr"><is><t></t></is></c>' +
+      '<c r="C1" s="0" t="inlineStr"><f>A1</f></c></row>',
+  );
+  assert.equal(sheet.getCell('A1').value, null);
+  assert.equal(sheet.getCell('B1').value, '');
+  assert.deepEqual(sheet.getCell('C1').value, { formula: 'A1' });
+});
