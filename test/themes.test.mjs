@@ -66,10 +66,114 @@ test('theme model and package checks reject invalid input before publication', a
     code: 'LIMIT',
     limit: 'maxThemeBytes',
   });
-  const files = unzipSync(bytes);
-  files['xl/theme/theme1.xml'] = strToU8('<!DOCTYPE theme>' + xml);
-  await assert.rejects(b.xlsx.load(zipSync(files)), { code: 'XML' });
   assert.equal(b.getWorksheet(), sheet);
+});
+
+const office = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+async function imported(edit) {
+  const book = new Workbook();
+  book.addWorksheet().getCell('A1').font = { color: { theme: 4 } };
+  const files = unzipSync(await book.xlsx.writeBuffer());
+  const source = strFromU8(files['xl/theme/theme1.xml']);
+  const changed = edit(source.replace('4F81BD', '1248AC').replaceAll('Cambria', 'Georgia'), files);
+  assert.notEqual(changed, source);
+  files['xl/theme/theme1.xml'] = strToU8(changed);
+  const loaded = await new Workbook().xlsx.load(zipSync(files));
+  assert.equal(loaded.getWorksheet().getCell('A1').font.color.theme, 4);
+  const parts = unzipSync(await loaded.xlsx.writeBuffer());
+  const again = await new Workbook().xlsx.load(await loaded.xlsx.writeBuffer());
+  assert.equal(
+    again.model.themes?.theme1,
+    loaded.model.themes?.theme1 ?? again.model.themes.theme1,
+  );
+  assert.equal(parts['xl/theme/_rels/theme1.xml.rels'], undefined);
+  return { source, loaded, output: strFromU8(parts['xl/theme/theme1.xml']) };
+}
+const section = (text, name) => new RegExp(`<a:${name}[ >].*?</a:${name}>`, 's').exec(text)?.[0];
+
+test('a picture fill in a theme leaves its colors, fonts and other format lists intact', async () => {
+  const picture = `<a:blipFill><a:blip xmlns:r="${office}" r:embed="rId1"/><a:stretch/></a:blipFill>`;
+  const { source, loaded, output } = await imported((text, files) => {
+    files['xl/theme/_rels/theme1.xml.rels'] = strToU8(
+      `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${office}/image" Target="../media/image1.png"/></Relationships>`,
+    );
+    files['xl/media/image1.png'] = Uint8Array.of(137, 80, 78, 71);
+    return text
+      .replace('</a:bgFillStyleLst>', picture + '</a:bgFillStyleLst>')
+      .replace('<a:lnStyleLst><a:ln w="9525"', '<a:lnStyleLst><a:ln w="9999"');
+  });
+  assert.match(output, /<a:accent1><a:srgbClr val="1248AC"\/>/);
+  assert.match(output, /<a:latin typeface="Georgia"\/>/);
+  assert.match(output, /<a:ln w="9999"/);
+  assert.equal(section(output, 'bgFillStyleLst'), section(source, 'bgFillStyleLst'));
+  assert.equal(section(output, 'fillStyleLst'), section(source, 'fillStyleLst'));
+  assert.doesNotMatch(output, /blip|r:embed|rId1/);
+  assert.equal(output, loaded.model.themes.theme1);
+  // The repaired document is an ordinary theme for the strict model setter.
+  const copy = new Workbook();
+  copy.model = loaded.model;
+  assert.equal(copy.model.themes.theme1, output);
+});
+
+test('unsupported theme markup outside the color scheme falls back piece by piece', async () => {
+  const alternate =
+    '<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Fallback><a:noFill/></mc:Fallback></mc:AlternateContent>';
+  for (const edit of [
+    (text) => text.replace('</a:fillStyleLst>', alternate + '</a:fillStyleLst>'),
+    (text) => text.replace(/<a:fillStyleLst>.*<\/a:fillStyleLst>/s, ''),
+    (text) => text.replace(/<a:fmtScheme.*<\/a:fmtScheme>/s, ''),
+  ]) {
+    const { source, output } = await imported(edit);
+    assert.match(output, /1248AC/);
+    assert.match(output, /Georgia/);
+    assert.equal(section(output, 'fmtScheme'), section(source, 'fmtScheme'));
+  }
+  const objects = await imported((text) =>
+    text.replace('<a:objectDefaults>', '<a:objectDefaults> text ' + alternate),
+  );
+  assert.match(objects.output, /1248AC/);
+  assert.doesNotMatch(objects.output, /objectDefaults|AlternateContent/);
+  const fonts = await imported((text) =>
+    text.replace('<a:majorFont>', '<a:majorFont>' + alternate),
+  );
+  assert.match(fonts.output, /1248AC/);
+  assert.equal(section(fonts.output, 'fontScheme'), section(fonts.source, 'fontScheme'));
+  const annotated = await imported((text) =>
+    text.replace('<a:clrScheme ', '<a:clrScheme xmlns:q="urn:q" q:z="1" '),
+  );
+  assert.match(annotated.output, /1248AC/);
+  assert.doesNotMatch(annotated.output, /urn:q|q:z/);
+});
+
+test('a theme part without usable colors or valid XML gives the default theme', async () => {
+  const edits = {
+    empty: () => '',
+    truncated: (text) => text.slice(0, 2000),
+    'with a document type': (text) => '<!DOCTYPE theme>' + text,
+    'without colors': (text) => text.replace(/<a:clrScheme.*<\/a:clrScheme>/s, ''),
+    'with two color schemes': (text) => text.replace(/<a:clrScheme.*<\/a:clrScheme>/s, '$&$&'),
+    'with linked colors': (text) =>
+      text.replace('<a:clrScheme ', `<a:clrScheme xmlns:r="${office}" r:id="rId1" `),
+    'with another root': () => `<a:other xmlns:a="${ns}"/>`,
+  };
+  for (const [label, edit] of Object.entries(edits)) {
+    const { source, loaded, output } = await imported(edit);
+    assert.equal(loaded.model.themes, undefined, label);
+    assert.equal(output, source, label);
+  }
+});
+
+test('the theme budget covers a source that is skipped and the defaults that replace it', async () => {
+  const files = unzipSync(await themed().xlsx.writeBuffer());
+  const load = (part, maxThemeBytes) => {
+    files['xl/theme/theme1.xml'] = strToU8(part);
+    return new Workbook().xlsx.load(zipSync(files), { limits: { maxThemeBytes } });
+  };
+  const limit = { code: 'LIMIT', limit: 'maxThemeBytes' };
+  await assert.rejects(load('<broken'.padEnd(100), 99), limit);
+  const small = xml.replace('<a:fmtScheme name="Basic"/>', '');
+  await assert.rejects(load(small, 1000), limit);
+  await load(small, 10_000);
 });
 
 const familyNamespace = 'http://schemas.microsoft.com/office/thememl/2012/main';
