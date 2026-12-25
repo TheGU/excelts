@@ -46,6 +46,10 @@ function errorXml(code: string): string {
     .replaceAll('\r', '&#13;');
 }
 
+// ExcelJS also takes Sheet!A1 without a hash as a place in the workbook. The
+// sheet part excludes what no sheet name holds, so URLs and paths stay external.
+const bareLocation = /^(?:'[^*?:/\\[\]]+'|[^'!#*?:/\\[\]]+)![a-zA-Z]+\d+$/;
+
 function cellXml(
   { address, valueSnapshot: value, styleSnapshot: style, note }: Cell,
   context: ExportContext,
@@ -60,10 +64,13 @@ function cellXml(
       const tip = value.tooltip === undefined ? '' : ` tooltip="${escapeAttribute(value.tooltip)}"`;
       // A place in this workbook is a location without a relationship, as Excel writes it.
       // A lone or doubled hash would not read back from a location.
-      if (/^#[^#]/.test(value.hyperlink))
-        links.push(
-          `<hyperlink ref="${address}" location="${escapeAttribute(value.hyperlink.slice(1))}"${tip}/>`,
-        );
+      const location = /^#[^#]/.test(value.hyperlink)
+        ? value.hyperlink.slice(1)
+        : bareLocation.test(value.hyperlink)
+          ? value.hyperlink
+          : undefined;
+      if (location !== undefined)
+        links.push(`<hyperlink ref="${address}" location="${escapeAttribute(location)}"${tip}/>`);
       else {
         const id = `rId${relationships.length + 1}`;
         links.push(`<hyperlink ref="${address}" r:id="${id}"${tip}/>`);

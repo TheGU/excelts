@@ -305,3 +305,31 @@ test('a location beside an external target is the fragment of the address', asyn
     assert.equal(again.getWorksheet().getCell('A1').hyperlink, expected);
   }
 });
+
+test('a sheet and cell without a hash is a place in the workbook', async () => {
+  const internal = ['Data!A1', "'My data'!b12"];
+  const external = [
+    'https://example.org/#!a1',
+    'file:///x!A1',
+    'dir/book.xlsx!A1',
+    'C:\\book.xlsx!A1',
+    'mailto:a!b1',
+    'Data!A1:B2',
+    'Data!Name',
+    'a!b!C1',
+  ];
+  const targets = [...internal, ...external];
+  const book = new Workbook();
+  book.addWorksheet('Index').addRow(targets.map((hyperlink) => ({ text: 'x', hyperlink })));
+  const bytes = await book.xlsx.writeBuffer();
+  const parts = unzipSync(bytes);
+  const xml = strFromU8(parts[sheetPath]);
+  assert.match(xml, /<hyperlink ref="A1" location="Data!A1"\/>/);
+  assert.match(xml, /<hyperlink ref="B1" location="&apos;My data&apos;!b12"\/>/);
+  assert.equal(strFromU8(parts[rels]).match(/<Relationship /g).length, external.length);
+  const loaded = await new Workbook().xlsx.load(bytes);
+  assert.deepEqual(
+    targets.map((_, i) => loaded.getWorksheet().getCell(1, i + 1).hyperlink),
+    [...internal.map((target) => '#' + target), ...external],
+  );
+});
