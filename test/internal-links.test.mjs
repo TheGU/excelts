@@ -37,14 +37,15 @@ test('internal hyperlink ranges survive document and streaming exports', async (
     assert.equal(loaded.getWorksheet().getCell('E1').hyperlink, "#'O''Brien & Co'!$D$6:$B$3");
   }
 });
-test('location-only workbook links import without a relationship and reject conflicting destinations', async () => {
+test('location-only workbook links import without a relationship, which otherwise wins', async () => {
   const book = new Workbook();
   book.addWorksheet('Index').addRow([{ text: 'Data', hyperlink: '#Data!A1' }]);
   book.addWorksheet('Data').addRow([2]);
   const parts = unzipSync(await book.xlsx.writeBuffer());
   const original = strFromU8(parts[sheetPath]);
   parts[sheetPath] = strToU8(original.replace('location="#Data!A1"', 'location="Data!A2"'));
-  await assert.rejects(new Workbook().xlsx.load(zipSync(parts)));
+  const conflict = await new Workbook().xlsx.load(zipSync(parts));
+  assert.equal(conflict.getWorksheet().getCell('A1').hyperlink, '#Data!A1');
   delete parts[rels];
   parts[sheetPath] = strToU8(
     original.replace(' r:id="rId1"', '').replace('location="#', 'location="'),
@@ -86,7 +87,7 @@ test('internal links to whole axes preserve spelling and never allocate the targ
   assert.equal(checked, targets.length);
 });
 
-test('location-only axis links respect bounds and reject conflicting relationships', async () => {
+test('location-only axis links import without a relationship, which otherwise wins', async () => {
   const book = new Workbook();
   book.addWorksheet('Index').addRow([{ text: 'Rows', hyperlink: '#Data!A1' }]);
   book.addWorksheet('Data');
@@ -95,7 +96,8 @@ test('location-only axis links respect bounds and reject conflicting relationshi
   const xml = original.replace('location="#Data!A1"', 'location="Data!$1:$3"');
   assert.notEqual(xml, original);
   parts[sheetPath] = strToU8(xml);
-  await assert.rejects(book.xlsx.load(zipSync(parts)));
+  const conflict = await new Workbook().xlsx.load(zipSync(parts));
+  assert.equal(conflict.getWorksheet().getCell('A1').hyperlink, '#Data!A1');
   delete parts[rels];
   const locationOnly = xml.replace(' r:id="rId1"', '');
   parts[sheetPath] = strToU8(locationOnly);
@@ -110,8 +112,8 @@ test('location-only axis links respect bounds and reject conflicting relationshi
     '[Other.xlsx]Data!1:3',
   ]) {
     parts[sheetPath] = strToU8(locationOnly.replace('Data!$1:$3', () => target));
-    await assert.rejects(book.xlsx.load(zipSync(parts)), { code: 'DATA' });
-    assert.equal(book.getWorksheet('Index'), held);
+    const copy = await new Workbook().xlsx.load(zipSync(parts));
+    assert.equal(copy.getWorksheet('Index').getCell('A1').value, 'Rows', target);
   }
 });
 
@@ -216,19 +218,21 @@ test('sheet-qualified name hyperlinks remain inert across document and stream tr
   }
 });
 
-test('location-only sheet names use the same validation and cannot override a relationship', async () => {
+test('location-only names import, external ones are skipped and neither overrides a relationship', async () => {
   const book = new Workbook();
   book.addWorksheet('Index').addRow([{ text: 'Jump', hyperlink: '#Data!A1' }]);
   book.addWorksheet('Data').addRow([1]);
   const parts = unzipSync(await book.xlsx.writeBuffer());
   const xml = strFromU8(parts[sheetPath]).replace('location="#Data!A1"', 'location="Data!Price"');
   parts[sheetPath] = strToU8(xml);
-  await assert.rejects(new Workbook().xlsx.load(zipSync(parts)));
+  const conflict = await new Workbook().xlsx.load(zipSync(parts));
+  assert.equal(conflict.getWorksheet().getCell('A1').hyperlink, '#Data!A1');
   delete parts[rels];
   const locationOnly = xml.replace(' r:id="rId1"', '');
   parts[sheetPath] = strToU8(locationOnly);
   const copy = await new Workbook().xlsx.load(zipSync(parts));
   assert.equal(copy.getWorksheet().getCell('A1').hyperlink, '#Data!Price');
   parts[sheetPath] = strToU8(locationOnly.replace('Data!Price', '[file.xlsx]Data!Price'));
-  await assert.rejects(new Workbook().xlsx.load(zipSync(parts)));
+  const external = await new Workbook().xlsx.load(zipSync(parts));
+  assert.equal(external.getWorksheet().getCell('A1').value, 'Jump');
 });

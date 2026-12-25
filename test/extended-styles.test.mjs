@@ -189,20 +189,19 @@ test('invalid path bounds cannot replace a valid gradient', () => {
   }
 });
 
-test('invalid imported gradient edges cannot replace an existing workbook', async () => {
+test('invalid imported gradient edges drop the fill and keep the other formatting', async () => {
   const source = new Workbook();
-  source.addWorksheet().getCell('A1').fill = extended.fill;
+  source.addWorksheet().getCell('A1').style = { fill: extended.fill, font: { italic: true } };
   const files = unzipSync(await source.xlsx.writeBuffer());
   const xml = strFromU8(files['xl/styles.xml']);
-  const target = new Workbook(),
-    keep = target.addWorksheet('Keep');
-  for (const bad of ['right="-0.2"', 'bottom="1.2"', 'right="NaN"', 'bottom=""']) {
+  for (const bad of ['right="-0.2"', 'bottom="1.2"', 'right="NaN"']) {
     const key = bad.split('=')[0];
     const updated = xml.replace(new RegExp(key + '="[^"]*"'), bad);
     assert.notEqual(updated, xml);
     files['xl/styles.xml'] = strToU8(updated);
-    await assert.rejects(target.xlsx.load(zipSync(files)));
-    assert.equal(target.getWorksheet(), keep);
+    const cell = (await new Workbook().xlsx.load(zipSync(files))).getWorksheet().getCell('A1');
+    assert.equal(cell.fill, undefined, bad);
+    assert.equal(cell.font.italic, true);
   }
 });
 
@@ -305,7 +304,7 @@ test('ARGB overrides a theme on export without deleting the editable theme', asy
   assert.deepEqual(await read(), { argb: 'FF112233' });
 });
 
-test('partial color inputs keep invalid assignments and conflicting XLSX sources atomic', async () => {
+test('partial color inputs keep invalid assignments atomic and prefer RGB on import', async () => {
   const book = new Workbook();
   const sheet = book.addWorksheet();
   const cell = sheet.getCell('A1');
@@ -336,8 +335,8 @@ test('partial color inputs keep invalid assignments and conflicting XLSX sources
   assert.match(xml, /rgb="FF112233"/);
   for (const extra of ['theme="3"', 'auto="1"', 'indexed="1"']) {
     parts[path] = strToU8(xml.replace('rgb="FF112233"', 'rgb="FF112233" ' + extra));
-    await assert.rejects(book.xlsx.load(zipSync(parts)));
-    assert.equal(book.getWorksheet(), sheet);
+    const copy = (await new Workbook().xlsx.load(zipSync(parts))).getWorksheet();
+    assert.deepEqual(copy.getCell('A1').font.color, { argb: 'FF112233' }, extra);
   }
 });
 

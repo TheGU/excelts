@@ -859,7 +859,7 @@ test('column setters visit stored rows without expanding merged spans or interve
   assert.equal(sheet.allocatedRows().length, 2);
 });
 
-test('built-in scientific notation loads as numbers and still rejects unknown formats', async () => {
+test('built-in scientific notation loads as numbers and unknown formats are ignored', async () => {
   const book = new Workbook();
   const cell = book.addWorksheet().getCell('A1');
   cell.value = 45292.5;
@@ -874,7 +874,9 @@ test('built-in scientific notation loads as numbers and still rejects unknown fo
   const imported = copy.getWorksheet().getCell('A1');
   assert.equal(imported.numFmt, '##0.0E+0');
   assert.equal(imported.value, 45292.5);
-  await assert.rejects(new Workbook().xlsx.load(withId(163)), { code: 'DATA' });
+  const unknown = (await new Workbook().xlsx.load(withId(163))).getWorksheet().getCell('A1');
+  assert.equal(unknown.numFmt, undefined);
+  assert.equal(unknown.value, 45292.5);
 });
 
 test('built-in negative, clock and scientific formats use standard IDs before custom formats', async () => {
@@ -1065,13 +1067,12 @@ test('locale-specific built-ins retain numeric values and formula caches in eith
   }
 });
 
-test('unassigned built-in gaps and missing custom records still fail atomically', async () => {
-  const book = new Workbook();
-  const existing = book.addWorksheet('Existing');
+test('unassigned built-in gaps and missing custom records leave the value unformatted', async () => {
   for (const id of [23, 26, 63, 66, 71, 80, 82, 163, 164, 199]) {
     const bytes = await localeBytes({ Workbook }, false, [id]);
-    await assert.rejects(book.xlsx.load(bytes), { code: 'DATA' }, 'ID ' + id);
-    assert.equal(book.getWorksheet(), existing);
+    const cell = (await new Workbook().xlsx.load(bytes)).getWorksheet().getCell('A1');
+    assert.equal(cell.numFmt, undefined, 'ID ' + id);
+    assert.equal(cell.value, 45292.5);
   }
 });
 

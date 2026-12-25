@@ -92,9 +92,8 @@ test('the standalone workbook reader separates range unions without breaking tab
   );
 });
 
-test('unsupported selectors and external workbooks fail without replacing the old workbook', async () => {
+test('unsupported selectors and external workbooks are skipped on import and rejected on assignment', async () => {
   const book = report();
-  const before = book.getWorksheet();
   const bytes = await book.xlsx.writeBuffer();
   for (const formula of [
     'Sales[]',
@@ -137,7 +136,9 @@ test('unsupported selectors and external workbooks fail without replacing the ol
       RangeError,
       formula,
     );
-    await assert.rejects(book.xlsx.load(patch(bytes, formula)), { name: 'XlsxReadError' }, formula);
-    assert.equal(book.getWorksheet(), before);
+    const copy = await new Workbook().xlsx.load(patch(bytes, formula));
+    assert.equal(copy.model.definedNameFormulas, undefined, formula);
+    assert.deepEqual(copy.definedNames.model, [], formula);
+    assert.equal(copy.getWorksheet().getTable('Sales').getColumn(0).name, 'Team');
   }
 });

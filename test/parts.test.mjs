@@ -81,17 +81,13 @@ test('standalone readers enforce XML, part and record limits', async () => {
   await assert.rejects(xlsx.parseRels(stream(strings)), { code: 'PACKAGE' });
   await assert.rejects(xlsx.parseSharedStrings(stream('<sst/>')), { code: 'PACKAGE' });
   await assert.rejects(xlsx.parseSharedStrings(stream(strings.slice(0, -2))), { code: 'XML' });
-  await assert.rejects(
-    xlsx.parseWorkbook(
-      stream(
-        workbook.replace(
-          '<sheets>',
-          '<bookViews><workbookView activeTab="-1"/></bookViews><sheets>',
-        ),
-      ),
+  const { views, sheets } = await xlsx.parseWorkbook(
+    stream(
+      workbook.replace('<sheets>', '<bookViews><workbookView activeTab="-1"/></bookViews><sheets>'),
     ),
-    { code: 'DATA' },
   );
+  assert.equal(views?.[0]?.activeTab, undefined);
+  assert.equal(sheets[0].id, 5);
   await assert.rejects(
     xlsx.parseWorkbook(stream(workbook.replace('sheetId="5"', 'sheetId="none"'))),
     { code: 'DATA' },

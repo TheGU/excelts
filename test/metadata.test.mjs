@@ -107,21 +107,18 @@ test('a valid early document date cannot bypass the cell calendar or replace the
   assert.equal(book.getWorksheet('One'), held);
 });
 
-test('bad metadata never leaks source values or changes the target', async () => {
+test('a bad metadata field is skipped without losing the others', async () => {
   const parts = unzipSync(await sample().xlsx.writeBuffer());
   const name = 'docProps/core.xml';
   parts[name] = strToU8(
     strFromU8(parts[name]).replace(props.created.toISOString(), 'privateMarker'),
   );
-  const dest = new Workbook();
-  dest.creator = 'before';
-  const old = dest.addWorksheet('Old');
-  await assert.rejects(
-    dest.xlsx.load(zipSync(parts)),
-    (e) => e instanceof XlsxReadError && !e.message.includes('privateMarker'),
-  );
-  assert.equal(dest.creator, 'before');
-  assert.equal(dest.getWorksheet(), old);
+  const copy = await new Workbook().xlsx.load(zipSync(parts));
+  assert.notDeepEqual(copy.created, props.created);
+  assert.ok(Number.isFinite(copy.created.getTime()));
+  assert.deepEqual(copy.modified, props.modified);
+  assert.equal(copy.creator, props.creator);
+  assert.ok(copy.getWorksheet('One'));
 });
 test('new document metadata defaults match ExcelJS and export Unknown authors without changing the workbook', async () => {
   const book = new Workbook();

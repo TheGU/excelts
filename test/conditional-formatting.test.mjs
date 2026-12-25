@@ -248,7 +248,7 @@ test('text, blank, error and relative date conditions use the first cell of the 
     ],
   );
 });
-test('invalid assignments, dangling styles and rule limits leave the prior workbook intact', async () => {
+test('invalid assignments and rule limits leave the workbook intact and dangling styles are ignored', async () => {
   const w = new Workbook(),
     s = w.addWorksheet();
   for (const rule of [
@@ -271,8 +271,16 @@ test('invalid assignments, dangling styles and rule limits leave the prior workb
   const parts = unzipSync(bytes),
     path = 'xl/worksheets/sheet1.xml';
   parts[path] = strToU8(strFromU8(parts[path]).replace('dxfId="0"', 'dxfId="11"'));
-  await assert.rejects(w.xlsx.load(zipSync(parts)), { code: 'DATA' });
   assert.equal(w.getWorksheet(), s);
+  const [group] = (await new Workbook().xlsx.load(zipSync(parts))).getWorksheet()
+    .conditionalFormattings;
+  assert.deepEqual(
+    group.rules.map((rule) => [rule.type, rule.style]),
+    [
+      ['expression', undefined],
+      ['aboveAverage', undefined],
+    ],
+  );
 });
 
 test('automatic priorities stay in range and skip explicit numbers at the XLSX ceiling', async () => {

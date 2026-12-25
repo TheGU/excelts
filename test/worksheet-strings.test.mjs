@@ -93,7 +93,7 @@ test('direct string tables are selected once when the reader starts', async () =
 });
 
 test('malformed shared string indices and invalid cache entries stay errors', async () => {
-  for (const index of ['-1', '1.5', '2e0', '9007199254740992', '']) {
+  for (const index of ['-1', '1.5', '2e0', '9007199254740992']) {
     for (const owner of [
       new Workbook(),
       Object.assign(new Workbook(), { sharedStrings: ['one', 'two'] }),

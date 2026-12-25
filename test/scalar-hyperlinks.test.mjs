@@ -88,7 +88,7 @@ test('hyperlink labels reject nonfinite numbers and unsupported objects before r
   assert.deepEqual(cell.value, original);
 });
 
-test('a numeric hyperlink imported from XML respects ignored sections and unsupported sources roll back', async () => {
+test('a numeric hyperlink imported from XML respects ignored sections and invalid numbers roll back', async () => {
   const source = new Workbook();
   source.addWorksheet('Data').getCell('A1').value = { text: 'link', ...link };
   const files = unzipSync(await source.xlsx.writeBuffer());
@@ -103,11 +103,10 @@ test('a numeric hyperlink imported from XML respects ignored sections and unsupp
   assert.deepEqual(held.getCell('A1').value, { text: 0, ...link });
   const plain = await new Workbook().xlsx.load(numeric, { ignoreNodes: ['hyperlinks'] });
   assert.equal(plain.getWorksheet().getCell('A1').value, 0);
-  for (const raw of [
-    '<c r="A1"><f>1+2</f><v>3</v></c>',
-    '<c r="A1" t="e"><v>#INVALID!</v></c>',
-    '<c r="A1"><v>Infinity</v></c>',
-  ]) {
+  // As in ExcelJS, a link replaces the formula of its cell and shows the result.
+  const formula = await new Workbook().xlsx.load(edit('<c r="A1"><f>1+2</f><v>3</v></c>'));
+  assert.deepEqual(formula.getWorksheet().getCell('A1').value, { text: 3, ...link });
+  for (const raw of ['<c r="A1" t="e"><v>#INVALID!</v></c>', '<c r="A1"><v>Infinity</v></c>']) {
     await assert.rejects(book.xlsx.load(edit(raw)), { name: 'XlsxReadError' });
     assert.equal(book.getWorksheet(), held);
     assert.deepEqual(held.getCell('A1').value, { text: 0, ...link });

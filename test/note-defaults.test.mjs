@@ -46,7 +46,7 @@ for (const streaming of [true, false]) {
   );
 }
 
-test('single-run defaults depend on converted dimensions and validated margin counts', async () => {
+test('single-run defaults depend on converted dimensions and invalid margins are ignored', async () => {
   const book = new Workbook();
   const cell = book.addWorksheet().getCell('A1');
   cell.value = 42;
@@ -71,8 +71,11 @@ test('single-run defaults depend on converted dimensions and validated margin co
     '1.3mm,1.3mm,2.5mm,2.5mm,2.5mm',
     '1mm,2mm,3mm,99999cm',
   ]) {
-    await assert.rejects(book.xlsx.load(patch(bad)), { code: 'DATA' });
-    assert.equal(book.getWorksheet().getCell('A1'), cell);
+    const { note, value } = (await new Workbook().xlsx.load(patch(bad)))
+      .getWorksheet()
+      .getCell('A1');
+    assert.equal(note, text, bad);
+    assert.equal(value, 42);
   }
 });
 

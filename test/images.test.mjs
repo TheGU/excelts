@@ -127,7 +127,7 @@ test('base64, explicit files and raw buffers keep stable numeric indices', async
     await rm(dir, { recursive: true, force: true });
   }
 });
-test('invalid sources, unsupported links, media budgets and missing parts preserve previous state', async () => {
+test('invalid sources and media budgets preserve state while missing media is skipped', async () => {
   const b = new Workbook(),
     s = b.addWorksheet();
   for (const value of [
@@ -159,9 +159,11 @@ test('invalid sources, unsupported links, media budgets and missing parts preser
   parts[path] = strToU8(
     strFromU8(parts[path]).replace('../media/image1.png', '../media/missing.png'),
   );
-  await assert.rejects(b.xlsx.load(zipSync(parts)), { code: 'PACKAGE' });
   assert.equal(b.getWorksheet(), s);
   assert.deepEqual(b.getImage(0).buffer, png());
+  const partial = await new Workbook().xlsx.load(zipSync(parts));
+  assert.deepEqual(partial.getWorksheet().getImages(), []);
+  assert.deepEqual(partial.getImage(0).buffer, png());
 });
 test('GIF and JPEG package parts retain declared types and opaque payloads', async () => {
   const w = new Workbook(),

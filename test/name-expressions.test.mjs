@@ -191,20 +191,22 @@ test('bad formula models cannot replace either scope or masquerade as constants 
   }
 });
 
-test('invalid expressions and over-budget loads leave the original workbook intact', async () => {
+test('invalid expressions are skipped and over-budget loads leave the original workbook intact', async () => {
+  const valid = fragment('1+2');
+  // The first of two records for one name wins.
+  for (const other of [valid, fragment('1'), fragment('Report!A1')]) {
+    const { model } = await new Workbook().xlsx.load(await fixture(valid + other));
+    assert.deepEqual(model.definedNameFormulas, [{ name: 'Revenue', formula: '1+2' }]);
+    assert.equal(model.definedNameConstants, undefined);
+    assert.deepEqual(model.definedNames, []);
+  }
+  for (const body of invalid) {
+    const copy = await new Workbook().xlsx.load(await fixture(fragment(body)));
+    assert.equal(copy.model.definedNameFormulas, undefined, body);
+    assert.deepEqual(copy.getWorksheet().getCell('B1').value, { formula: 'Revenue', result: 6 });
+  }
   const book = new Workbook();
   const previous = book.addWorksheet('Original');
-  const valid = fragment('1+2');
-  for (const xml of [
-    valid + valid,
-    valid + fragment('1'),
-    fragment('Report!A1') + valid,
-    valid + fragment('Report!A1'),
-    ...invalid.map((body) => fragment(body)),
-  ]) {
-    await assert.rejects(book.xlsx.load(await fixture(xml)), { name: 'XlsxReadError' });
-    assert.equal(book.getWorksheet(), previous);
-  }
   const bytes = await fixture(example);
   await assert.rejects(book.xlsx.load(bytes, { limits: { maxDefinedRanges: 1 } }), {
     code: 'LIMIT',

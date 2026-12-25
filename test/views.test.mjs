@@ -458,10 +458,10 @@ test('frozenSplit imports as frozen with the active selection and scroll positio
   const saved = strFromU8(unzipSync(await loaded.xlsx.writeBuffer())[path]);
   assert.match(saved, /state="frozen"/);
   assert.match(saved, /tabSelected="1"/);
-  await assert.rejects(loaded.xlsx.load(source('future', 'false')), { code: 'UNSUPPORTED' });
-  await assert.rejects(loaded.xlsx.load(source('frozen', 'yes')), { code: 'DATA' });
-  assert.equal(loaded.getWorksheet(), sheet);
-  assert.equal(sheet.views[0], view);
+  const views = async (...input) =>
+    (await new Workbook().xlsx.load(source(...input))).getWorksheet().views;
+  assert.equal((await views('frozen', 'yes'))[0].tabSelected, false);
+  assert.equal((await views('future', 'false')).length, 1);
 });
 
 test('zero and omitted pane offsets retain their state and active cell after two saves', async () => {
@@ -490,16 +490,17 @@ test('zero and omitted pane offsets retain their state and active cell after two
   }
 });
 
-test('empty pane offset attributes are not valid zeroes', async () => {
+test('unusable pane offsets fall back to a view without a split', async () => {
   const book = new Workbook();
-  book.addWorksheet('Original', { views: [{ state: 'split', xSplit: 10 }] });
+  book.addWorksheet('Original', { views: [{ state: 'split', xSplit: 10, showGridLines: false }] });
   const parts = unzipSync(await book.xlsx.writeBuffer());
   const path = 'xl/worksheets/sheet1.xml';
   const xml = strFromU8(parts[path]);
   assert.match(xml, /xSplit="10"/);
   for (const field of ['xSplit=""', 'ySplit="  "', 'xSplit="not-a-number"']) {
     parts[path] = strToU8(xml.replace('xSplit="10"', field));
-    await assert.rejects(book.xlsx.load(zipSync(parts)), { code: 'DATA' });
-    assert.equal(book.getWorksheet().views[0].xSplit, 10);
+    const [view] = (await new Workbook().xlsx.load(zipSync(parts))).getWorksheet().views;
+    assert.equal(view.xSplit || undefined, undefined, field);
+    assert.equal(view.showGridLines, false);
   }
 });

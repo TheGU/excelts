@@ -120,9 +120,13 @@ test('table dates follow column edits and stay at the last valid commit', async 
   assert.deepEqual(await read(), field.filters);
 });
 
-test('malformed filter date groups fail without replacing the workbook', async () => {
-  const book = new Workbook();
-  const sheet = book.addWorksheet('Keep');
+test('malformed filter date groups drop their column and keep the filter range', async () => {
+  const skipped = async (...input) => {
+    const sheet = (await new Workbook().xlsx.load(await fixture(false, ...input))).getWorksheet();
+    assert.equal(sheet.autoFilter, 'A1:A4');
+    assert.equal(sheet.getRow(4).hidden, true);
+    assert.deepEqual(sheet.model.autoFilterCriteria.columns, [], input.join());
+  };
   for (const attrs of [
     'year="2024"',
     'dateTimeGrouping="year"',
@@ -145,13 +149,7 @@ test('malformed filter date groups fail without replacing the workbook', async (
     'dateTimeGrouping="year" year="2e3"',
     'dateTimeGrouping="year" year="2024" xmlns="urn:other"',
   ]) {
-    await assert.rejects(book.xlsx.load(await fixture(false, '<dateGroupItem ' + attrs + '/>')), {
-      name: 'XlsxReadError',
-    });
-    assert.equal(book.getWorksheet(), sheet);
+    await skipped('<dateGroupItem ' + attrs + '/>');
   }
-  await assert.rejects(book.xlsx.load(await fixture(false, '', 'invalid')), {
-    name: 'XlsxReadError',
-  });
-  assert.equal(book.getWorksheet(), sheet);
+  await skipped('', 'invalid');
 });

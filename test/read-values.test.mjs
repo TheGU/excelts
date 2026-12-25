@@ -14,7 +14,9 @@ test('decodes OOXML escapes once and reads simple string items', () => {
   assert.equal(decodeText('_x0041__x005F_x0041_'), 'A_x0041_');
   assert.equal(readString(node('si', {}, '', [node('t', {}, 'hello')])), 'hello');
   assert.equal(readString(node('is', {}, '', [node('t', {}, 'inline')])), 'inline');
-  assert.throws(() => readString(node('si', {}, '', [node('r'), node('r')])));
+  assert.deepEqual(readString(node('si', {}, '', [node('r'), node('r')])), {
+    richText: [{ text: '' }, { text: '' }],
+  });
 });
 
 test('reads shared, inline, boolean and numeric values', () => {
@@ -76,10 +78,12 @@ test('phonetic guides follow the base text and never become part of it', () => {
   }
 });
 
-test('phonetic guides cannot hide malformed or unrelated string content', () => {
+test('phonetic guides and unrelated content never become part of the text', () => {
+  const read = (parts) => readString(node('si', {}, '', parts));
+  for (const parts of [[guide()], [properties]]) assert.equal(read(parts), '');
+  for (const run of [[base, guide()], [node('t', {}, '東京', [guide()])]])
+    assert.deepEqual(read([node('r', {}, '', run)]), { richText: [{ text: '東京' }] });
   for (const parts of [
-    [guide()],
-    [properties],
     [guide(), base],
     [base, properties, guide()],
     [base, properties, properties],
@@ -99,9 +103,7 @@ test('phonetic guides cannot hide malformed or unrelated string content', () => 
     [base, guide('0', '4294967296')],
     [base, guide('0', '3')],
     [base, guide(), guide()],
-    [node('r', {}, '', [base, guide()])],
-    [node('r', {}, '', [node('t', {}, '東京', [guide()])])],
     [base, { ...guide(), attrs: {} }],
   ])
-    assert.throws(() => readString(node('si', {}, '', parts)), { name: 'XlsxReadError' });
+    assert.equal(read(parts), '東京');
 });

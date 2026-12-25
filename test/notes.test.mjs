@@ -59,7 +59,7 @@ test('comments can share a worksheet with a hyperlink and a table', async () => 
   assert.equal(copy.getCell('A1').hyperlink, 'https://example.org');
   assert.equal(copy.getTable('Notes').name, 'Notes');
 });
-test('invalid note values, oversized imports and conflicting references roll back', async () => {
+test('invalid note values and oversized imports roll back and a repeated reference is skipped', async () => {
   const book = new Workbook(),
     sheet = book.addWorksheet(),
     c = sheet.getCell('A1');
@@ -82,8 +82,10 @@ test('invalid note values, oversized imports and conflicting references roll bac
   const files = unzipSync(bytes),
     part = 'xl/comments1.xml';
   files[part] = strToU8(strFromU8(files[part]).replace('ref="B2"', 'ref="A1"'));
-  await assert.rejects(book.xlsx.load(zipSync(files)));
   assert.equal(book.getWorksheet(), sheet);
+  const copy = (await new Workbook().xlsx.load(zipSync(files))).getWorksheet();
+  assert.equal(copy.getCell('A1').note, 'Original');
+  assert.equal(copy.getCell('B2').note, undefined);
 });
 
 test('rich note fields stay editable while replacing or clearing a note detaches prior handles', async () => {
@@ -292,7 +294,7 @@ test('empty note objects retain settings, allow later runs and differ from text 
   assert.deepEqual(second.getCell('E5').note.texts, []);
 });
 
-test('empty comment text counts against limits and malformed content rolls back', async () => {
+test('empty comment text counts against limits and unknown content is ignored', async () => {
   const source = new Workbook(),
     sheet = source.addWorksheet('Notes');
   sheet.getCell('A1').note = 'first';
@@ -307,9 +309,12 @@ test('empty comment text counts against limits and malformed content rolls back'
   const before = target.getWorksheet();
   assert.deepEqual(before.getCell('A1').note.texts, []);
   await assert.rejects(target.xlsx.load(empty, { limits: { maxNotes: 1 } }), { code: 'LIMIT' });
-  for (const text of ['', '<text>unwrapped</text>', '<text><bad/></text>', '<text><r/></text>'])
-    await assert.rejects(target.xlsx.load(replace(text)), { code: 'DATA' });
   assert.equal(target.getWorksheet(), before);
+  for (const text of ['', '<text>unwrapped</text>', '<text><bad/></text>', '<text><r/></text>']) {
+    const copy = (await new Workbook().xlsx.load(replace(text))).getWorksheet();
+    const { note } = copy.getCell('B1');
+    assert.equal((note.texts ?? []).map((run) => run.text).join(''), '', text);
+  }
   assert.throws(() => {
     before.getCell('C1').value = { richText: { length: 0 } };
   }, RangeError);

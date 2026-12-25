@@ -94,17 +94,18 @@ test('filter model snapshots detach and cannot apply a stale list to another ran
   assert.doesNotMatch(await xmlOf(copy), /<filterColumn/);
 });
 
-test('unsupported and malformed list criteria fail before replacing the live sheet', async () => {
-  const book = new Workbook();
-  const keep = book.addWorksheet('Keep');
+test('unsupported and malformed list criteria are skipped without losing the range or rows', async () => {
   const column = (content) => '<filterColumn colId="0">' + content + '</filterColumn>';
   const list = (content) => column('<filters>' + content + '</filters>');
+  const repeated = (
+    await new Workbook().xlsx.load(await fixture(columns + columns))
+  ).getWorksheet();
+  assert.equal(repeated.model.autoFilterCriteria.columns.length, 2);
   for (const content of [
     '<filterColumn/>',
     '<filterColumn colId="2"/>',
     '<filterColumn colId="-1"/>',
     '<filterColumn colId="0" hiddenButton="x"/>',
-    columns + columns,
     column('<filters blank="yes"/>'),
     column('<filters/><filters/>'),
     column('<customFilters/>'),
@@ -115,12 +116,10 @@ test('unsupported and malformed list criteria fail before replacing the live she
     '<filterColumn xmlns="urn:other" colId="1"/>',
     '<sortState/>',
   ]) {
-    await assert.rejects(
-      book.xlsx.load(await fixture(content)),
-      { name: 'XlsxReadError' },
-      content,
-    );
-    assert.equal(book.getWorksheet(), keep);
+    const sheet = (await new Workbook().xlsx.load(await fixture(content))).getWorksheet();
+    assert.equal(sheet.autoFilter, 'B1:C4');
+    assert.equal(sheet.getRow(3).hidden, true);
+    assert.deepEqual(sheet.model.autoFilterCriteria?.columns ?? [], [], content);
   }
 });
 
@@ -177,5 +176,6 @@ test('filter mode follows the worksheet range and respects selective reads', asy
     await xmlOf(await new Workbook().xlsx.load(withMode('0'))),
     /<sheetPr filterMode="0"/,
   );
-  await assert.rejects(book.xlsx.load(withMode('maybe')), { code: 'DATA' });
+  const unknown = await new Workbook().xlsx.load(withMode('maybe'));
+  assert.match(await xmlOf(unknown), /<sheetPr filterMode="0"/);
 });

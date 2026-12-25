@@ -39,7 +39,7 @@ test('a full-grid hyperlink takes one relationship and never expands the workshe
   );
 });
 
-test('link-only events keep the original reference and validate internal destinations', async () => {
+test('link-only events keep the original reference and destination', async () => {
   const location = "'Other'!C4";
   const reader = direct(
     link('$XFD$1048576:$XFD$1048576') + '<hyperlink ref="b2:D5" location="' + location + '"/>',
@@ -54,11 +54,12 @@ test('link-only events keep the original reference and validate internal destina
     { ref: 'b2:D5', location },
   ]);
   assert.equal(reader.hyperlinks, undefined);
-  await assert.rejects(direct('<hyperlink ref="A1:B2" location="Bad!A0"/>').read());
-  await assert.rejects(direct('<hyperlink ref="A1:B2"/>').read(), { code: 'DATA' });
+  const raw = direct('<hyperlink ref="A1:B2" location="Bad!A0"/><hyperlink ref="C1"/>');
+  await raw.read();
+  assert.deepEqual({ ...raw.hyperlinks }, { 'A1:B2': { ref: 'A1:B2', location: 'Bad!A0' } });
 });
 
-test('malformed or non-local link references stay invalid', async () => {
+test('malformed or non-local link references are skipped', async () => {
   for (const ref of [
     'A1:',
     ':B2',
@@ -74,13 +75,13 @@ test('malformed or non-local link references stay invalid', async () => {
     'A1:B2 C2:D3',
     ':'.repeat(4096),
   ]) {
-    const reader = direct(link(ref));
-    await assert.rejects(reader.read(), { name: 'XlsxReadError' }, ref);
-    assert.deepEqual(Object.keys(reader.hyperlinks), []);
+    const reader = direct(link(ref) + link('D4'));
+    await reader.read();
+    assert.deepEqual(Object.keys(reader.hyperlinks), ['D4'], ref);
   }
 });
 
-test('archive sheets expose range references without changing single-cell document imports', async () => {
+test('archive sheets expose range references while document imports keep only the text', async () => {
   const book = new Workbook();
   book.addWorksheet('Links').getCell('A1').value = {
     text: 'Read',
@@ -111,5 +112,6 @@ test('archive sheets expose range references without changing single-cell docume
       hyperlinks === 'cache' ? links : [],
     );
   }
-  await assert.rejects(book.xlsx.load(bytes), { code: 'DATA' });
+  const copy = await new Workbook().xlsx.load(bytes);
+  assert.equal(copy.getWorksheet().getCell('A1').value, 'Read');
 });

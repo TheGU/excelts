@@ -65,7 +65,7 @@ test('streaming range lookups check the selected row against the commit boundary
   assert.equal(saved.getWorksheet().getCell('A1').value, 'first');
 });
 
-test('a range cannot replace a single-cell link or direct merge address on import', async () => {
+test('a range link is skipped on import and cannot replace a direct merge address', async () => {
   const book = new Workbook(),
     sheet = book.addWorksheet('Links');
   sheet.getCell('A1').value = { text: 'click', hyperlink: 'https://example.com/' };
@@ -75,8 +75,9 @@ test('a range cannot replace a single-cell link or direct merge address on impor
   const changed = xml.replace(/(<hyperlink\b[^>]*\bref=")A1"/, '$1A1:B2"');
   assert.notEqual(changed, xml);
   files[path] = strToU8(changed);
-  await assert.rejects(book.xlsx.load(zipSync(files)), { code: 'DATA' });
-  assert.equal(book.getWorksheet(), sheet);
+  const copy = await new Workbook().xlsx.load(zipSync(files));
+  assert.equal(copy.getWorksheet().getCell('A1').value, 'click');
+  assert.equal(copy.getWorksheet().findCell('B2'), undefined);
   sheet.getCell('B1').merge(sheet.getCell('A1'));
   const model = book.model;
   const follower = model.worksheets[0].rows[0].cells.find((c) => c.address === 'B1');

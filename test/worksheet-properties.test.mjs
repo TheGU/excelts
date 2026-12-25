@@ -42,14 +42,17 @@ test('absent or skipped worksheet formatting retains creation defaults', async (
   }
 });
 
-test('explicit font descent accepts fractions and rejects negative or nonnumeric input', async () => {
-  const book = new Workbook();
-  for (const value of ['0.25', '-1', 'invalid']) {
+test('explicit font descent accepts fractions and ignores negative or nonnumeric input', async () => {
+  for (const [value, expected] of [
+    ['0.25', 0.25],
+    ['-1', 0],
+    ['invalid', 0],
+  ]) {
     const bytes = await input(
       `<sheetFormatPr defaultRowHeight="15" xmlns:x14ac="http://schemas.microsoft.com/office/spreadsheetml/2009/9/ac" x14ac:dyDescent="${value}"/>`,
     );
-    if (value === '0.25') await book.xlsx.load(bytes);
-    else await assert.rejects(book.xlsx.load(bytes), { code: 'DATA' });
-    assert.equal(book.getWorksheet().properties.dyDescent, 0.25);
+    const sheet = (await new Workbook().xlsx.load(bytes)).getWorksheet();
+    assert.equal(sheet.properties.dyDescent, expected);
+    assert.equal(sheet.getCell('A1').value, 'retained');
   }
 });

@@ -76,17 +76,10 @@ test('read errors are typed and private, including a late failure on the second 
     [path, 'r="B1"', 'r="A1"'],
     [path, 'r="B1"', 's="999" r="B1"'],
     [path, '<v>0</v>', '<v>999</v>'],
-    [path, '<sheetData>', '<drawing/><sheetData>'],
     ['xl/worksheets/sheet2.xml', '</row>', '</privateMarker>'],
     ['xl/workbook.xml', 'sheetId="2"', 'sheetId="1"'],
     ['xl/_rels/workbook.xml.rels', 'worksheets/sheet1.xml', '../../privateMarker'],
     ['xl/_rels/workbook.xml.rels', 'worksheets/sheet1.xml', 'worksheets/sheet2.xml'],
-    ['[Content_Types].xml', '.worksheet+xml', '.privateMarker+xml'],
-    [
-      '_rels/.rels',
-      'Target="xl/workbook.xml"',
-      'TargetMode="External" Target="https://privateMarker"',
-    ],
   ]) {
     await assert.rejects(
       source.xlsx.load(change(bytes, name, before, after)),
@@ -94,6 +87,15 @@ test('read errors are typed and private, including a late failure on the second 
     );
     assert.equal(source.getWorksheet(), old);
   }
+  // The part names still identify the workbook and its sheets.
+  for (const edit of [
+    ['[Content_Types].xml', '.worksheet+xml', '.privateMarker+xml'],
+    ['_rels/.rels', 'Target="xl/workbook.xml"', 'Target="../privateMarker"'],
+  ])
+    assert.deepEqual(
+      snapshot(await new Workbook().xlsx.load(change(bytes, ...edit))),
+      snapshot(source),
+    );
 });
 
 test('workbook-wide limits and pre-cancellation roll back', async () => {

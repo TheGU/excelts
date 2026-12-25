@@ -116,7 +116,7 @@ test('closing a relationship iterator prevents replay and leaves the next sheet 
   assert.deepEqual(targets, ['https://example.org/Second']);
 });
 
-test('link XML is validated and charged to the expansion budget only once', async () => {
+test('link XML is parsed and charged to the expansion budget only once', async () => {
   const book = new Workbook();
   const sheet = book.addWorksheet('Many links');
   for (let i = 0; i < 100; i++)
@@ -128,13 +128,12 @@ test('link XML is validated and charged to the expansion budget only once', asyn
   const links = await fromEvent(open(bytes, { limits: { maxExpandedBytes } }));
   assert.deepEqual(await bytesOf(links.iterator), Buffer.from(files[path]));
   const source = strFromU8(files[path]);
-  const invalid = source.replace('TargetMode="External"', 'TargetMode="Internal"');
-  assert.notEqual(source, invalid);
+  const invalid = source.slice(0, -2);
   const reader = open(zipSync({ ...files, [path]: strToU8(invalid) }));
   let exposed = false;
   reader.on('hyperlinks', () => {
     exposed = true;
   });
-  await assert.rejects(reader.read(), { code: 'PACKAGE' });
+  await assert.rejects(reader.read(), { code: 'XML' });
   assert.equal(exposed, false);
 });

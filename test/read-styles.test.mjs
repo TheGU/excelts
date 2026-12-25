@@ -63,12 +63,13 @@ test('reads builtin/custom number formats and supported style fields', () => {
   assert.ok(Object.isFrozen(styles[2]));
 });
 
-test('identifies dates and rejects dangling style references', () => {
+test('identifies dates and ignores dangling component references', () => {
   assert.equal(isDateFormat('mm-dd-yy'), true);
   assert.equal(isDateFormat('0.00%'), false);
   const bad = fixture();
   bad.children.find((item) => item.name === 'cellXfs').children[1].attrs.fontId = '9';
-  assert.throws(() => readStyles(bad), RangeError);
+  assert.equal(readStyles(bad)[1].font, undefined);
+  assert.equal(readStyles(bad).length, readStyles(fixture()).length);
 });
 
 test('component sharing follows indexes rather than equal contents across formats', () => {

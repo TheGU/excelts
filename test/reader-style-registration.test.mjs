@@ -130,10 +130,11 @@ test('appending to validated XML preserves namespace bindings, sparse IDs and un
   files[path] = strToU8(original);
   const owner = reader(zipSync(files));
   await owner.read();
-  assert.equal(owner.styles.xml, original);
+  // The view holds the text an XML processor sees, with LF line endings.
+  assert.equal(owner.styles.xml, original.replaceAll('\r\n', '\n'));
   assert.equal(owner.styles.addDxfStyle({ font: { italic: true }, numFmt: '0.000" & "' }), 1);
   const updated = owner.styles.xml;
-  assert.equal(updated.split(fake).length, 3);
+  assert.equal(updated.split(fake.replace('\r\n', '\n')).length, 3);
   assert.match(updated, /<numFmts count="2">/);
   assert.ok(updated.includes(`note='a count="7" >'`));
   assert.ok(updated.includes('</s:dxfs>'));

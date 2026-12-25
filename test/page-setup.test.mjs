@@ -97,7 +97,7 @@ test('whole rows and columns in print areas become bounded rectangles without al
   assert.equal(restored.getWorksheet(), copy);
 });
 
-test('compact print names from other writers normalize on read and reject invalid coordinates atomically', async () => {
+test('compact print names from other writers normalize on read and invalid coordinates are ignored', async () => {
   const book = new Workbook();
   book.addWorksheet('Print').pageSetup.printArea = 'A1:B2';
   const parts = unzipSync(await book.xlsx.writeBuffer());
@@ -110,11 +110,10 @@ test('compact print names from other writers normalize on read and reject invali
     return zipSync(parts);
   }
   await book.xlsx.load(printFile("'Print'!$C:$E,'Print'!$1:$3"));
-  const current = book.getWorksheet();
-  assert.equal(current.pageSetup.printArea, 'C1:E1048576&&A1:XFD3');
+  assert.equal(book.getWorksheet().pageSetup.printArea, 'C1:E1048576&&A1:XFD3');
   for (const bad of ['C:A', '0:1', '1048577:1048577', 'XFE:XFE', 'C:2', 'A1:B']) {
-    await assert.rejects(book.xlsx.load(printFile("'Print'!" + bad)), { code: 'DATA' });
-    assert.equal(book.getWorksheet(), current);
+    const copy = await new Workbook().xlsx.load(printFile("'Print'!" + bad));
+    assert.equal(copy.getWorksheet().pageSetup.printArea, undefined, bad);
   }
 });
 

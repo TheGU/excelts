@@ -91,17 +91,16 @@ for (const attr of ['dxfId', 'dataDxfId']) {
   );
 }
 
-test('bad table style references cannot replace an open workbook', async () => {
-  const target = new Workbook(),
-    old = target.addWorksheet('Old');
+test('unknown table style references are ignored', async () => {
   for (const attr of [
     'dxfId="-1"',
     'dataDxfId="1.5"',
     'dataDxfId="88888"',
-    'dxfId="0" dataDxfId="1"',
+    'dxfId="INDEX" dataDxfId="99"',
   ]) {
-    await assert.rejects(target.xlsx.load(await inputWith(attr)), { code: 'DATA' });
-    assert.equal(target.getWorksheet(), old);
+    const sheet = await load(await inputWith(attr));
+    assert.equal(sheet.getTable('Sales').getColumn(1).style?.font, undefined, attr);
+    assert.equal(sheet.getCell('C3').font.bold, true);
   }
 });
 

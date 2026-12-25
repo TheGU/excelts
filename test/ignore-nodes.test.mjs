@@ -80,7 +80,9 @@ test('ignored sections skip semantic decoding and retain structural safeguards',
     path = 'xl/worksheets/sheet1.xml';
   const xml = strFromU8(parts[path]);
   parts[path] = strToU8(xml.replace('type="list"', 'type="unknown"'));
-  await assert.rejects(b.xlsx.load(zipSync(parts)));
+  const partial = (await new Workbook().xlsx.load(zipSync(parts))).getWorksheet();
+  assert.equal(partial.getCell('B1').dataValidation, undefined);
+  assert.equal(partial.getCell('C1').value, 'Keep');
   const sheet = (
     await b.xlsx.load(zipSync(parts), { ignoreNodes: ['dataValidations'] })
   ).getWorksheet();
