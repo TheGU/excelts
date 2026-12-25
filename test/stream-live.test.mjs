@@ -689,3 +689,20 @@ test('memory output has one reader at a time and corking holds its delivery', as
   const copy = await new Workbook().xlsx.load(target.bytes());
   assert.equal(copy.getWorksheet('Rows').getCell('A1').value, 'kept');
 });
+
+test('memory output is free again after its destination drops several sources', async () => {
+  const writer = Writer();
+  const other = new PassThrough();
+  const shared = new PassThrough();
+  shared.resume();
+  other.pipe(shared, { end: false });
+  writer.stream.pipe(shared, { end: false });
+  other.unpipe(shared);
+  writer.stream.unpipe(shared);
+  writer.addWorksheet('Rows').addRow(['kept']).commit();
+  await writer.commit();
+  const chunks = [];
+  for await (const chunk of writer.stream) chunks.push(chunk);
+  const copy = await new Workbook().xlsx.load(Buffer.concat(chunks));
+  assert.equal(copy.getWorksheet('Rows').getCell('A1').value, 'kept');
+});

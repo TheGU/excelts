@@ -159,7 +159,10 @@ class MemoryOutput extends Writable {
       read: () => this.#pump(reader),
     }));
     reader.pipe(destination, options);
-    destination.once('unpipe', () => {
+    const detached = (source: unknown) => {
+      // The destination can lose another source first.
+      if (source !== reader) return;
+      destination.removeListener('unpipe', detached);
       if (this.#reader !== reader || reader.listenerCount('data')) return;
       // Nothing is attached anymore. Return a chunk that was not delivered.
       const chunk: Buffer | null = reader.read();
@@ -167,7 +170,8 @@ class MemoryOutput extends Writable {
       reader.destroy();
       this.#reader = undefined;
       this.#wake = undefined;
-    });
+    };
+    destination.on('unpipe', detached);
     return destination;
   }
   unpipe(destination?: NodeJS.WritableStream): this {
