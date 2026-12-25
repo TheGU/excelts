@@ -47,7 +47,9 @@ export function columnLabel(column: number): string {
 }
 
 export function parseAddress(address: string): { row: number; col: number } {
-  const match = /^\$?([a-zA-Z]{1,3})\$?([1-9][0-9]{0,6})$/.exec(address);
+  // ExcelJS skips outer blanks, as left by 'A1, B1'.split(',').
+  const text = typeof address === 'string' ? address.trim() : address;
+  const match = /^\$?([a-zA-Z]{1,3})\$?([1-9][0-9]{0,6})$/.exec(text);
   if (!match) throw new RangeError('Expected a single A1 cell address');
   const row = Number(match[2]);
   checkRow(row);

@@ -205,7 +205,6 @@ test('rows and columns accept unset and converted settings', async () => {
     () => (sheet.getRow(1).height = NaN),
     () => (sheet.getRow(1).height = Infinity),
     () => (sheet.getRow(1).outlineLevel = 8),
-    () => (sheet.getRow(1).hidden = 'yes'),
     () => (sheet.getColumn(1).width = 256),
     () => (sheet.getColumn(1).width = 'wide'),
   ])

@@ -211,6 +211,15 @@ export function checkedTableStyle(
   }
   return snapshot;
 }
+// ExcelJS passes positions to Array.splice, which counts a negative one from
+// the end, cuts it at the end and limits the count to what remains.
+function spliceStart(index: number, length: number): number {
+  const at = Math.trunc(Number(index)) || 0;
+  return at < 0 ? Math.max(length + at, 0) : Math.min(at, length);
+}
+function spliceCount(count: number, limit: number): number {
+  return Math.min(Math.max(Math.trunc(Number(count)) || 0, 0), limit);
+}
 function position(index: number, count: number, limit: number): void {
   if (
     !Number.isSafeInteger(index) ||
@@ -264,9 +273,11 @@ function checkedColumn(
   const { totalsRowFunction: operation } = column;
   const totalsRowLabel = hasAutomaticLabel(column) ? undefined : column.totalsRowLabel;
   const filterButton = checkedFilterButton(column.filterButton);
-  checkText(column.name);
-  if (!column.name || column.name.length > 255) throw new RangeError('Invalid table column');
-  const result: TableColumnProperties = { name: column.name };
+  // A year or another number names a column by its text, as a header cell requires.
+  const label = Number.isFinite(column.name) ? String(column.name) : column.name;
+  checkText(label);
+  if (!label || label.length > 255) throw new RangeError('Invalid table column');
+  const result: TableColumnProperties = { name: label };
   if (filterButton !== undefined) result.filterButton = filterButton;
   const { filters, customFilters } = column;
   if (customFilters !== undefined) {
@@ -607,12 +618,12 @@ export class Table {
   addRow<T extends readonly unknown[]>(values: DynamicArray<T>, index?: number): void;
   addRow(values: readonly CellValue[], index?: number): void;
   addRow(values: readonly CellValue[], index = this.rows.length): void {
-    position(index, 0, this.rows.length);
-    this.rows.splice(index, 0, checkedValues(values, this.columns.length));
+    const at = spliceStart(index, this.rows.length);
+    this.rows.splice(at, 0, checkedValues(values, this.columns.length));
   }
   removeRows(index: number, count = 1): void {
-    position(index, count, this.rows.length);
-    this.rows.splice(index, count);
+    const at = spliceStart(index, this.rows.length);
+    this.rows.splice(at, spliceCount(count, this.rows.length - at));
   }
   addColumn<T extends readonly unknown[]>(
     column: ColumnInput,
@@ -621,18 +632,19 @@ export class Table {
   ): void;
   addColumn(column: ColumnInput, values: readonly CellValue[], index?: number): void;
   addColumn(column: ColumnInput, values: readonly CellValue[], index = this.columns.length): void {
-    position(index, 0, this.columns.length);
+    const at = spliceStart(index, this.columns.length);
     const data = checkedValues(values, this.rows.length);
-    this.columns.splice(index, 0, new TableField(column));
+    this.columns.splice(at, 0, new TableField(column));
     // Splice clamps the index to each row's end. A missing column value
     // still inserts a blank, even when the input stops before the last row.
-    this.rows.forEach((row, i) => row.splice(index, 0, data[i] ?? null));
+    this.rows.forEach((row, i) => row.splice(at, 0, data[i] ?? null));
   }
   removeColumns(index: number, count = 1): void {
-    position(index, count, this.columns.length);
-    if (count === this.columns.length) throw new RangeError('A table needs at least one column');
-    this.columns.splice(index, count);
-    for (const row of this.rows) row.splice(index, count);
+    const at = spliceStart(index, this.columns.length);
+    const removed = spliceCount(count, this.columns.length - at);
+    if (removed === this.columns.length) throw new RangeError('A table needs at least one column');
+    this.columns.splice(at, removed);
+    for (const row of this.rows) row.splice(at, removed);
   }
   /** @internal */
   get metadata(): TableMetadata {

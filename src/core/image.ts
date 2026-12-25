@@ -238,9 +238,9 @@ export function placement(
     set model(value: PlacementInput) {
       const { type, imageId, range, hyperlinks } = value;
       if (type !== 'image') throw new RangeError('Expected an image placement');
-      sheet.workbook.checkImage(imageId);
+      const id = sheet.workbook.checkImage(imageId);
       // Publish the new registration and both anchors in a single step.
-      current = { imageId, range: placementRange(sheet, range, hyperlinks) };
+      current = { imageId: id, range: placementRange(sheet, range, hyperlinks) };
     },
   };
   Object.defineProperty(handle, 'model', { enumerable: false });

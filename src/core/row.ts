@@ -574,7 +574,7 @@ export class Row extends Axis {
   eachCell(options: { includeEmpty?: boolean }, visit: CellVisitor): void;
   eachCell(options: { includeEmpty?: boolean } | CellVisitor, callback?: CellVisitor): void {
     const visit = typeof options === 'function' ? options : callback!;
-    if (typeof options !== 'function' && options.includeEmpty) {
+    if (typeof options !== 'function' && options?.includeEmpty) {
       const last = this.cellCount;
       for (let col = 1; col <= last; col++) visit(this.getCell(col), col);
       return;

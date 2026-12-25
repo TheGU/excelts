@@ -306,8 +306,10 @@ test('table dimensions, column styling and edits stay separate from the last com
   assert.equal(s.getCell('C5').formula, 'SUBTOTAL(109,Sales[Shares])');
   assert.throws(() => table.addRow(['excess', 2, 3, 4]), RangeError);
   assert.throws(() => table.removeColumns(0, 3));
-  assert.throws(() => table.removeRows(-1, 1));
   assert.equal(table.height, 2);
+  // As with Array.splice, a negative position counts from the end.
+  table.removeRows(-1, 1);
+  assert.equal(table.height, 1);
 });
 
 test('table count and rectangular cell limits are aggregate across sheets', async () => {

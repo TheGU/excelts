@@ -66,12 +66,7 @@ test('invalid settings preserve the original protection and unprotect cancels a 
     s = w.addWorksheet();
   await s.protect('');
   const initial = s.sheetProtection;
-  for (const options of [
-    { spinCount: -1 },
-    { spinCount: Infinity },
-    { spinCount: 1.2 },
-    { sort: 2 },
-  ]) {
+  for (const options of [{ spinCount: 1e8 }, { sort: 2 }]) {
     await assert.rejects(s.protect('sample', options));
     assert.equal(s.sheetProtection, initial);
   }
@@ -102,7 +97,7 @@ test('rejected protection requests leave a pending valid request in force', asyn
     sheet = book.addWorksheet();
   const pending = sheet.protect('Sample', { spinCount: 5, sort: true });
   await assert.rejects(sheet.protect('Invalid', { sort: 2 }), TypeError);
-  await assert.rejects(sheet.protect('Invalid', { spinCount: 0.5 }), RangeError);
+  await assert.rejects(sheet.protect('Invalid', { spinCount: 1e8 }), RangeError);
   await assert.rejects(sheet.protect(42, {}), TypeError);
   await pending;
   assert.equal(sheet.sheetProtection?.sort, true);
@@ -222,4 +217,26 @@ test('unusable verifiers are dropped on import so the loaded model stays restora
     );
   // A valid hash outlives an unusable legacy verifier beside it.
   assert.deepEqual(await load(`password="ZZ" ${modern}`), valid);
+});
+
+test('a request rounds its spin count and can leave the sheet unprotected, as ExcelJS does', async () => {
+  const book = new Workbook(),
+    sheet = book.addWorksheet();
+  for (const [given, used] of [
+    [10.4, 10],
+    [-1, 0],
+  ]) {
+    await sheet.protect('secret', { spinCount: given });
+    assert.equal(sheet.sheetProtection.spinCount, used);
+  }
+  for (const spinCount of [NaN, Infinity, 'many']) {
+    await sheet.protect('secret', { spinCount });
+    assert.equal(sheet.sheetProtection.spinCount, 100000);
+  }
+  for (const password of ['', 'secret']) {
+    await sheet.protect(password, { sheet: false, spinCount: 2 });
+    assert.equal(sheet.sheetProtection.sheet, false);
+    const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+    assert.deepEqual(copy.getWorksheet().sheetProtection, sheet.sheetProtection);
+  }
 });

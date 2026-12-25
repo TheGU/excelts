@@ -40,7 +40,6 @@ test('both endpoints must be local A1 references before lookup or allocation', (
     'B2:A01',
     'B2:XFE1',
     'B2:C1048577',
-    'B2: C3',
     'B2:Grid!C3',
     'Grid!A1:A2',
     "'Grid'!A1:B2",
@@ -49,6 +48,8 @@ test('both endpoints must be local A1 references before lookup or allocation', (
     assert.throws(() => sheet.findCell(bad), RangeError, bad);
   }
   assert.equal(sheet.rowCount, 0);
+  // ExcelJS skips blanks around each corner.
+  assert.equal(sheet.getCell('B2: C3').address, 'B2');
 });
 
 test('streaming range lookups check the selected row against the commit boundary', async () => {

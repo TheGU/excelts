@@ -42,3 +42,8 @@ export enum RelationshipType {
   Theme = 6,
   Hyperlink = 7,
 }
+
+// ExcelJS enums are plain name to value maps, so Object.keys(ValueType)[type]
+// names a type. Drop the reverse entries TypeScript adds to numeric enums.
+for (const table of [ValueType, FormulaType, DocumentType, ReadingOrder, RelationshipType])
+  for (const key of Object.keys(table)) if (/^\d/.test(key)) Reflect.deleteProperty(table, key);

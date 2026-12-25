@@ -35,11 +35,23 @@ export function checkedSpins(value: number): number {
   return value;
 }
 
+// ExcelJS rounds the spin count of a request and replaces a non-finite one.
+export function requestedSpins(value: number): number {
+  return checkedSpins(Number.isFinite(value) ? Math.round(Math.max(0, value)) : 100000);
+}
+
 export function protectionSettings(
   input: Partial<WorksheetProtection> | null,
-): Partial<WorksheetProtection> {
-  const options = input ?? {};
-  const result: Partial<WorksheetProtection> = {};
+  spins: (value: number) => number = checkedSpins,
+): Partial<WorksheetProtection> & { sheet?: boolean } {
+  const options: Partial<WorksheetProtection> & { sheet?: unknown } = input ?? {};
+  const result: Partial<WorksheetProtection> & { sheet?: boolean } = {};
+  // ExcelJS lets an option, outside its types, leave the sheet unprotected.
+  const sheet = looseFlag(options.sheet);
+  if (sheet !== undefined) {
+    if (typeof sheet !== 'boolean') throw new TypeError('Invalid protection flag');
+    result.sheet = sheet;
+  }
   for (const key of permissions) {
     const value = looseFlag(options[key]);
     if (value === undefined) continue;
@@ -47,7 +59,7 @@ export function protectionSettings(
     result[key] = value;
   }
   const spinCount = looseNumber(options.spinCount);
-  if (spinCount !== undefined) result.spinCount = checkedSpins(spinCount);
+  if (spinCount !== undefined) result.spinCount = spins(spinCount);
   return result;
 }
 

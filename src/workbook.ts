@@ -177,13 +177,15 @@ export abstract class WorkbookBase {
     this.#images = images;
   }
   getImage(id: number): WorkbookImage | undefined {
-    return Number.isInteger(id) && id >= 0 && Object.hasOwn(this.#images, id)
+    // ExcelJS indexes an array, so the text of an ID finds its image too.
+    return String(Number(id)) === String(id) && Object.hasOwn(this.#images, id)
       ? this.#images[id]
       : undefined;
   }
-  /** @internal */
-  checkImage(id: number): void {
+  /** @internal Returns the ID as a number. */
+  checkImage(id: number): number {
     if (!this.getImage(id)) throw new RangeError('Unknown workbook image');
+    return Number(id);
   }
   // Capture all selected sources before asynchronous file reads begin.
   #captureImages(mode: 'model' | 'export', start = 0): WorkbookImage[] {

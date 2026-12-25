@@ -20,6 +20,7 @@ import {
   protectSheet,
   checkedProtection,
   protectionSettings,
+  requestedSpins,
   type WorksheetProtection,
   type SheetProtection,
 } from './protection.js';
@@ -206,14 +207,13 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
   }
   readonly #media: SheetImage[] = [];
   addImage(imageId: number, range: string | ImageRange | ImagePosition): void {
-    this.workbook.checkImage(imageId);
-    this.#media.push(placement(this, imageId, range));
+    this.#media.push(placement(this, this.workbook.checkImage(imageId), range));
   }
   getImages(): ImagePlacement[] {
     return this.#media.filter((entry) => entry.type === 'image');
   }
-  addBackgroundImage(imageId: number): void {
-    this.workbook.checkImage(imageId);
+  addBackgroundImage(input: number): void {
+    const imageId = this.workbook.checkImage(input);
     this.#media.push(Object.freeze({ type: 'background', imageId }));
   }
   getBackgroundImageId(): number | undefined {
@@ -349,7 +349,7 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     const password = input ?? '';
     // A rejected request must not cancel a valid operation already in progress.
     if (typeof password !== 'string') throw new TypeError('Expected a worksheet password');
-    const settings = protectionSettings(options);
+    const settings = protectionSettings(options, requestedSpins);
     const version = ++this.#protectionVersion;
     const request = { held: false };
     // A writer waiting for this hash still needs it after a later request.
@@ -1800,8 +1800,9 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
   eachRow(options: RowIterationOptions | RowVisitor, callback?: RowVisitor): void {
     this.#prepareRowView?.();
     const visit = typeof options === 'function' ? options : callback!;
+    // As in ExcelJS, any false value means no options.
     const { includeEmpty, maxMergedCells = defaultCellLimit } =
-      typeof options === 'function' ? {} : options;
+      typeof options === 'function' ? {} : options || {};
     if (!Number.isSafeInteger(maxMergedCells) || maxMergedCells < 0)
       throw new RangeError('Invalid merged cell limit');
     if (this.#closed) return;

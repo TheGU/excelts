@@ -520,10 +520,11 @@ export function applyWorksheetModel(
   const images = [];
   for (const item of model.media ?? []) {
     checkImage(item.imageId);
+    const imageId = Number(item.imageId);
     if (item.type === 'background') {
-      images.push(Object.freeze({ type: 'background', imageId: item.imageId }));
+      images.push(Object.freeze({ type: 'background', imageId }));
     } else if (item.type === 'image') {
-      images.push(placement(sheet, item.imageId, item.range, item.hyperlinks));
+      images.push(placement(sheet, imageId, item.range, item.hyperlinks));
     } else throw new RangeError('Unknown worksheet media');
   }
   sheet.loadImages(images);

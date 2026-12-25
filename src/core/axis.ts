@@ -1,4 +1,4 @@
-import { looseFlag, looseNumber } from './loose.js';
+import { looseNumber } from './loose.js';
 import type { Cell } from './cell.js';
 import {
   StyleEditor,
@@ -42,9 +42,8 @@ export abstract class Axis {
   }
   set hidden(input: boolean) {
     this.checkAttached();
-    const value = looseFlag(input) ?? false;
-    if (typeof value !== 'boolean') throw new TypeError('Expected boolean visibility');
-    this.#hidden = value;
+    // As in ExcelJS, truthiness decides.
+    this.#hidden = !!input;
   }
   get outlineLevel(): number {
     return this.#level;
