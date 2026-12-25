@@ -123,7 +123,7 @@ export async function readXlsx<Owner extends WorkbookBase>(
       pkg = new Package(parts, budget);
       return pkg.needed();
     });
-    return readModel(pkg!, budget, owner);
+    return budget.run(() => readModel(pkg!, budget, owner));
   } catch (error) {
     if (error instanceof XlsxReadError) throw error;
     invalid();

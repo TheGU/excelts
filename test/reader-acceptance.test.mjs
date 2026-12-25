@@ -194,6 +194,34 @@ test('window tab indexes follow the sheets that remain after skipped tabs', asyn
   assert.deepEqual(await window('none', 'activeTab="7" firstSheet="9"'), [7, 9]);
 });
 
+test('the time limit and cancellation are checked while unusable records are skipped', async () => {
+  const count = 64000;
+  const bytes = await pack(({ change }) => {
+    change(
+      'xl/workbook.xml',
+      '</sheets>',
+      `</sheets><definedNames>${'<definedName/>'.repeat(count)}</definedNames>`,
+    );
+    change(
+      sheetPath,
+      '</worksheet>',
+      `<rowBreaks>${'<brk/>'.repeat(count)}</rowBreaks></worksheet>`,
+    );
+  });
+  const counted = () => {
+    const signal = new AbortController().signal;
+    const calls = { value: 0 };
+    Object.defineProperty(signal, 'aborted', { get: () => (calls.value++, false) });
+    return { signal, calls };
+  };
+  const load = counted();
+  await new Workbook().xlsx.load(bytes, { signal: load.signal });
+  assert.ok(load.calls.value >= (2 * count) / 64, String(load.calls.value));
+  const streamed = counted();
+  await rows(bytes, { signal: streamed.signal });
+  assert.ok(streamed.calls.value >= count / 64, String(streamed.calls.value));
+});
+
 test('defined names that the model cannot represent are skipped one by one', async () => {
   const book = await accepts(({ change }) => {
     const names = [

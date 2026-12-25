@@ -62,9 +62,16 @@ export function invalid(code: XlsxErrorCode = 'DATA'): never {
   throw new XlsxReadError(code);
 }
 
+// The budget of the read that is running now. It is set only around
+// synchronous work, so concurrent loads cannot see each other's.
+let active: Budget | undefined;
+let records = 0;
+
 /** Omit a record that the model cannot represent, as ExcelJS skips content it
  * does not know. Exhausted budgets, cancellation and broken XML still stop the read. */
 export function optional<T>(read: () => T): T | undefined {
+  // Many unusable records can follow parsing. Look at the clock and signal here too.
+  if (++records % 64 === 0) active?.checkpoint();
   try {
     return read();
   } catch (error) {
@@ -141,6 +148,16 @@ export class Budget {
     } finally {
       clearTimeout(timer);
       this.signal?.removeEventListener('abort', stop);
+    }
+  }
+  /** Run synchronous reading with these limits applied to every optional record. */
+  run<T>(read: () => T): T {
+    const previous = active;
+    active = this;
+    try {
+      return read();
+    } finally {
+      active = previous;
     }
   }
   checkpoint(): void {

@@ -154,7 +154,7 @@ export function xmlDecoder(
         return fail();
       }
       if (illegal.test(chunk)) fail();
-      parse(() => feed(lines(chunk)));
+      budget.run(() => parse(() => feed(lines(chunk))));
       if (start !== undefined) budget.check('maxTagLength', parser.position - start);
     },
     finish(): XmlNode {
