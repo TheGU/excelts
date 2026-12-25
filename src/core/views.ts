@@ -1,3 +1,4 @@
+import { looseFlag, looseNumber } from './loose.js';
 import { columnLabel, parseAddress } from './address.js';
 
 export const viewFlags = [
@@ -47,11 +48,31 @@ function canonical(address: string): string {
   return columnLabel(col) + row;
 }
 
+// Copy a view, reading each field once, with unset and converted settings.
+function loose(view: WorksheetView): WorksheetView {
+  const input: Record<string, unknown> = { ...view };
+  for (const key of Object.keys(input)) {
+    let value = input[key];
+    if ((viewFlags as readonly string[]).includes(key)) value = looseFlag(value);
+    else if (numbers.includes(key)) value = looseNumber(value);
+    // ExcelJS writes nothing for these.
+    const unset =
+      value === null ||
+      ((key === 'activeCell' || key === 'topLeftCell') && value === '') ||
+      ((key === 'zoomScale' || key === 'zoomScaleNormal') && value === 0) ||
+      (key === 'style' && value === 'normal');
+    if (unset || value === undefined) delete input[key];
+    else input[key] = value;
+  }
+  return input as unknown as WorksheetView;
+}
+const numbers = ['workbookViewId', 'zoomScale', 'zoomScaleNormal', 'xSplit', 'ySplit'];
+
 function normalize(view: WorksheetView): WorksheetView {
   if (!view || typeof view !== 'object' || Array.isArray(view))
     throw new TypeError('Expected a worksheet view');
   // Take one reading of each field before validating caller-owned settings.
-  const input = { ...view };
+  const input = loose(view);
   const { workbookViewId: id, style } = input;
   if (id !== undefined && (!Number.isInteger(id) || id < 0 || id > 4294967295))
     throw new RangeError('Invalid workbook view index');
@@ -66,7 +87,10 @@ function normalize(view: WorksheetView): WorksheetView {
     if (zoom !== undefined && (!Number.isInteger(zoom) || zoom < 10 || zoom > 400))
       throw new RangeError('Zoom must be from 10 to 400 percent');
   }
-  if (input.state === undefined || input.state === 'normal') return { ...input, state: 'normal' };
+  // ExcelJS writes no pane for an unknown state.
+  if (input.state === undefined || typeof input.state === 'string') {
+    if (input.state !== 'frozen' && input.state !== 'split') return { ...input, state: 'normal' };
+  }
   if (input.state !== 'frozen' && input.state !== 'split')
     throw new RangeError('Invalid worksheet view');
   const { xSplit = 0, ySplit = 0 } = input;
@@ -88,10 +112,11 @@ function normalize(view: WorksheetView): WorksheetView {
   }
   if (!Number.isInteger(xSplit) || !Number.isInteger(ySplit) || style === 'pageLayout')
     throw new RangeError('Invalid frozen pane');
-  const topLeftCell = canonical(input.topLeftCell ?? columnLabel(xSplit + 1) + (ySplit + 1));
-  const { row, col } = parseAddress(topLeftCell);
-  if (col <= xSplit || row <= ySplit)
-    throw new RangeError('Top-left cell must be outside the frozen region');
+  // A corner inside the frozen part moves to the first cell that scrolls.
+  const corner = parseAddress(input.topLeftCell ?? 'A1');
+  const topLeftCell =
+    columnLabel(Math.max(corner.col, xSplit + 1)) + Math.max(corner.row, ySplit + 1);
+  parseAddress(topLeftCell);
   return { ...input, state: 'frozen', xSplit, ySplit, topLeftCell };
 }
 export function normalizeViews(views: readonly WorksheetView[]): readonly WorksheetView[] {

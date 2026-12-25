@@ -341,7 +341,7 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     return this.#properties.tabColor;
   }
   set tabColor(value: WorksheetProperties['tabColor']) {
-    if (value === undefined) delete this.#properties.tabColor;
+    if (value === undefined || value === null) delete this.#properties.tabColor;
     else {
       copyColor(value);
       this.#properties.tabColor = value;

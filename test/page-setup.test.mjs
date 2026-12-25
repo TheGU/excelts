@@ -33,7 +33,7 @@ test('model import accepts the XLSX none spelling retained by the ExcelJS reader
   const loaded = await new Workbook().xlsx.load(await target.xlsx.writeBuffer());
   assert.equal(loaded.getWorksheet().pageSetup.cellComments, 'None');
   const held = target.getWorksheet();
-  page.cellComments = 'unknown';
+  page.orientation = 'unknown';
   assert.throws(() => {
     target.model = model;
   }, /page setup/);
@@ -368,10 +368,12 @@ test('margin-free model restores preserve shared settings and reject malformed r
     assert.equal(first.pageSetup, second.pageSetup);
     assert.equal(first.pageSetup.orientation, 'portrait');
   }
+  // Null margins are unset, so the usual ones apply.
   first.pageSetup.margins = null;
-  assert.throws(() => copy.model, TypeError);
-  await assert.rejects(copy.xlsx.writeBuffer(), TypeError);
-  assert.throws(() => source.addWorksheet('Invalid', { pageSetup: { margins: null } }), TypeError);
+  assert.doesNotThrow(() => copy.model);
+  await copy.xlsx.writeBuffer();
+  const plain = source.addWorksheet('Plain', { pageSetup: { margins: null } });
+  assert.equal(plain.pageSetup.margins.left, 0.7);
 });
 
 test('print titles accept either axis in either field, one range per axis', async () => {

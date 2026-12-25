@@ -68,7 +68,7 @@ test('invalid note values and oversized imports roll back and a repeated referen
     { texts: null },
     { texts: {} },
     { texts: [{ text: {} }] },
-    { texts: [{ text: 'x' }], editAs: 'invalid' },
+    { texts: [{ text: 'x' }], editAs: 5 },
     { texts: [{ text: 'x' }], margins: { inset: [1, 2] } },
     { texts: [{ text: 'x' }], protection: { locked: 'bad' } },
   ])
@@ -137,7 +137,7 @@ test('invalid live edits reject capture and can be repaired without replacing th
     ['margins', 'custom'],
     ['protection', ['False']],
     ['protection', { locked: true }],
-    ['editAs', 'invalid'],
+    ['editAs', 5],
   ]) {
     view[key] = value;
     assert.throws(() => cell.model, RangeError);

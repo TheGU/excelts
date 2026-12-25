@@ -19,12 +19,13 @@ test('rejects invalid frozen views and scroll origins inside the frozen region',
     { state: 'split', ySplit: Infinity },
     { state: 'frozen', xSplit: -1, ySplit: 1 },
     { state: 'frozen', xSplit: 1.5 },
-    { state: 'frozen', xSplit: 1, topLeftCell: 'A2' },
-    { state: 'frozen', ySplit: 2, topLeftCell: 'B2' },
     { state: 'frozen', xSplit: 16_384 },
   ])
     assert.throws(() => normalizeViews([view]));
   assert.throws(() => normalizeViews([{ state: 'normal', zoomScale: 401 }]));
+  // A corner inside the frozen part moves to the first cell that scrolls.
+  const [moved] = normalizeViews([{ state: 'frozen', ySplit: 2, topLeftCell: 'B2' }]);
+  assert.equal(moved.topLeftCell, 'B3');
 });
 
 import { Workbook, stream } from 'excelts';
@@ -152,7 +153,7 @@ test('explicit workbook window ids survive a second write and reject invalid ids
   book.views = [{}, {}];
   const sheet = book.addWorksheet('Second');
   sheet.views = [{ workbookViewId: 1 }];
-  for (const id of [-1, 1.2, 4294967296, '0'])
+  for (const id of [-1, 1.2, 4294967296, 'x'])
     assert.throws(() => {
       sheet.views = [{ workbookViewId: id }];
     }, RangeError);
@@ -337,7 +338,7 @@ test('invalid live edits block capture until repaired, including edits on import
     [],
     { zoomScale: 401 },
     { state: 'split', xSplit: -1 },
-    { showGridLines: 1 },
+    { showGridLines: 'yes' },
   ]) {
     views.push(bad);
     assert.throws(() => loaded.model);
@@ -422,7 +423,7 @@ test('worksheet tab selections are independent for each window and model copy', 
     next.getWorksheet().views.map((v) => v.tabSelected),
     [true, undefined],
   );
-  sheet.views[0].tabSelected = 1;
+  sheet.views[0].tabSelected = 2;
   await assert.rejects(book.xlsx.writeBuffer(), TypeError);
   assert.throws(() => {
     sheet.views = [{ tabSelected: 'true' }];

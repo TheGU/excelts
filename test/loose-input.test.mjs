@@ -270,3 +270,89 @@ test('protection needs no password and a null filter clears it', async () => {
   await assert.rejects(sheet.protect(42), TypeError);
   await assert.rejects(sheet.protect('', { sort: 2 }), TypeError);
 });
+
+test('views and page setup accept unset and converted settings', async () => {
+  const views = [
+    { state: 'frozen', ySplit: '1', topLeftCell: 'A1', showGridLines: 0, zoomScale: '90' },
+    { state: 'bogus', style: 'normal', activeCell: '', zoomScale: 0, tabSelected: null },
+  ];
+  const margins = { left: '0.1', right: null };
+  const { sheet, xml } = await save((sheet) => {
+    sheet.getCell('A1').value = 1;
+    sheet.views = views;
+    Object.assign(sheet.pageSetup, {
+      paperSize: '9',
+      fitToPage: 1,
+      fitToHeight: null,
+      orientation: null,
+      scale: null,
+      errors: 'bogus',
+      cellComments: 'none',
+      horizontalCentered: 1,
+      margins,
+    });
+    sheet.headerFooter = { differentFirst: 1, firstHeader: 'x', oddHeader: 5 };
+  });
+  // The live records keep the caller's objects and values.
+  assert.equal(sheet.views, views);
+  assert.equal(sheet.pageSetup.margins, margins);
+  assert.equal(sheet.pageSetup.paperSize, '9');
+  assert.match(xml, /ySplit="1" topLeftCell="A2"/);
+  assert.match(xml, /zoomScale="90"/);
+  assert.match(xml, /left="0.1" right="0.7"/);
+  assert.match(xml, /paperSize="9"/);
+  assert.match(xml, /differentFirst="1"/);
+  assert.doesNotMatch(xml, /bogus|null|undefined|oddHeader/);
+  for (const bad of [
+    { zoomScale: 5 },
+    { zoomScale: 85.5 },
+    { state: 'frozen', ySplit: -1 },
+    { state: 'frozen', ySplit: 1, style: 'pageLayout' },
+    { activeCell: 'A1:B2' },
+  ])
+    assert.throws(() => sheet.workbook.addWorksheet(undefined, { views: [bad] }));
+  for (const pageSetup of [
+    { scale: 5 },
+    { horizontalDpi: -1 },
+    { orientation: 'Landscape' },
+    { cellComments: 'asDisplyed' },
+    { fitToHeight: false },
+  ])
+    assert.throws(() => sheet.workbook.addWorksheet(undefined, { pageSetup }));
+});
+
+test('sheet properties, validation and conditional rules accept loose settings', async () => {
+  const rule = {
+    type: 'list',
+    formulae: ['"a"'],
+    operator: null,
+    allowBlank: 1,
+    showErrorMessage: null,
+    error: 5,
+    prompt: null,
+  };
+  const { sheet, xml } = await save((sheet) => {
+    sheet.properties.tabColor = null;
+    Object.assign(sheet.properties, {
+      defaultRowHeight: '20',
+      defaultColWidth: null,
+      outlineProperties: null,
+      outlineLevelRow: null,
+    });
+    sheet.getCell('A1').dataValidation = rule;
+    sheet.getCell('A2').dataValidation = rule;
+    sheet.getCell('A2').dataValidation = null;
+    sheet.addConditionalFormatting({
+      ref: 'B1:B3',
+      rules: [{ type: 'top10', priority: '2', rank: '3', percent: 0, stopIfTrue: null }],
+    });
+  });
+  assert.equal(sheet.getCell('A1').dataValidation, rule);
+  assert.equal(sheet.getCell('A2').dataValidation, undefined);
+  assert.match(xml, /defaultRowHeight="20"/);
+  assert.match(xml, /allowBlank="1"[^>]*error="5"/);
+  assert.match(xml, /priority="2"[^>]*rank="3"/);
+  assert.doesNotMatch(xml, /null|undefined|defaultColWidth|tabColor|stopIfTrue/);
+  for (const properties of [{ outlineLevelCol: 9 }, { defaultRowHeight: -1 }, { tabColor: 'red' }])
+    assert.throws(() => sheet.workbook.addWorksheet(undefined, { properties }));
+});

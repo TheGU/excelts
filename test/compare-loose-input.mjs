@@ -207,8 +207,142 @@ add(
   (sheet) => sheet.autoFilter ?? null,
 );
 
+// Views, page setup, sheet properties and validation.
+const settings = (name, apply, read, differs) =>
+  add(
+    name,
+    (sheet) => {
+      sheet.getCell('A1').value = 1;
+      apply(sheet);
+    },
+    (sheet) => JSON.parse(JSON.stringify(read(sheet) ?? null)),
+    differs,
+  );
+const view = (name, input, differs) =>
+  settings(
+    `view ${name}`,
+    (sheet) => (sheet.views = [input]),
+    ({ views: [v] }) => ({
+      state: v.state,
+      ySplit: v.ySplit,
+      topLeftCell: v.topLeftCell,
+      zoomScale: v.zoomScale,
+      showGridLines: v.showGridLines,
+      tabSelected: v.tabSelected ?? false,
+      // view="normal" is the default.
+      style: v.style === 'normal' ? undefined : v.style,
+    }),
+    differs,
+  );
+// ExcelJS joins the string and 1 into the corner A11.
+view(
+  'numeric strings',
+  { state: 'frozen', ySplit: '1', zoomScale: '90' },
+  {
+    state: 'frozen',
+    ySplit: 1,
+    topLeftCell: 'A2',
+    zoomScale: 90,
+    showGridLines: true,
+    tabSelected: false,
+  },
+);
+view('null settings', { state: null, style: null, showGridLines: null, activeCell: null });
+view('empty and zero', { activeCell: '', zoomScale: 0 });
+// ExcelJS only hides grid lines for exactly false. ExcelTS reads 0 as false.
+view(
+  'grid lines zero',
+  { showGridLines: 0 },
+  { state: 'normal', zoomScale: 100, showGridLines: false, tabSelected: false },
+);
+view('unknown state', { state: 'frozenSplit', ySplit: 1 });
+view('style normal', { style: 'normal' });
+view(
+  'corner inside panes',
+  { state: 'frozen', ySplit: 1, topLeftCell: 'A1' },
+  // ExcelJS keeps the corner inside the frozen rows.
+  {
+    state: 'frozen',
+    ySplit: 1,
+    topLeftCell: 'A2',
+    zoomScale: 100,
+    showGridLines: true,
+    tabSelected: false,
+  },
+);
+const page = (name, input, differs) =>
+  settings(
+    `page ${name}`,
+    (sheet) => Object.assign(sheet.pageSetup, input),
+    ({ pageSetup }) =>
+      Object.fromEntries(Object.keys(input).map((key) => [key, pageSetup[key] ?? null])),
+    differs,
+  );
+page('numeric strings', { paperSize: '9', fitToWidth: '1' });
+// ExcelJS cannot write a null page setting at all. ExcelTS treats it as unset.
+// Zero names no paper. ExcelTS omits it.
+page('paper size zero', { paperSize: 0 }, { paperSize: null });
+page('flags', { fitToPage: 1, horizontalCentered: null });
+// ExcelTS writes the schema default "none", which ExcelJS reads in that spelling.
+page(
+  'dropped tokens',
+  { errors: 'bogus', pageOrder: 'bogus', cellComments: 'bogus' },
+  { errors: 'displayed', pageOrder: 'downThenOver', cellComments: 'none' },
+);
+page('margins', { margins: { left: '0.1', right: 0, top: 0, bottom: 0, header: 0, footer: 0 } });
+settings(
+  'header and footer',
+  (sheet) => (sheet.headerFooter = { differentFirst: 1, firstHeader: 'x', oddFooter: 5 }),
+  ({ headerFooter }) => [headerFooter.differentFirst ?? false, headerFooter.firstHeader],
+);
+for (const [name, input] of [
+  ['numeric string height', { defaultRowHeight: '20' }],
+  ['zero height', { defaultRowHeight: 0 }],
+  ['null width', { defaultColWidth: null }],
+  ['null outline and tab', { outlineProperties: null, tabColor: null }],
+])
+  settings(
+    `properties ${name}`,
+    (sheet) => Object.assign(sheet.properties, input),
+    ({ properties }) => [properties.defaultRowHeight, properties.defaultColWidth ?? null],
+  );
+for (const [name, rule] of [
+  ['null flags', { allowBlank: null, showInputMessage: null }],
+  ['flags', { allowBlank: 1, showErrorMessage: 1 }],
+  ['number as text', { showErrorMessage: true, error: 5 }],
+])
+  settings(
+    `validation ${name}`,
+    (sheet) => (sheet.getCell('A1').dataValidation = { type: 'list', formulae: ['"a"'], ...rule }),
+    (sheet) => {
+      const read = sheet.getCell('A1').dataValidation;
+      return { ...read, error: read.error === undefined ? null : String(read.error) };
+    },
+  );
+settings(
+  'conditional settings',
+  (sheet) =>
+    sheet.addConditionalFormatting({
+      ref: 'A1:A3',
+      rules: [{ type: 'expression', formulae: ['A1>1'], priority: '2', stopIfTrue: 0 }],
+    }),
+  (sheet) => sheet.conditionalFormattings[0].rules.map((rule) => rule.priority),
+);
+
+add(
+  'note anchor token',
+  (sheet) => {
+    sheet.getCell('A1').value = 1;
+    sheet.getCell('A1').note = { texts: [{ text: 'n' }], editAs: 'oneCell' };
+  },
+  (sheet) => sheet.getCell('A1').note.editAs,
+);
+
 for (const { name, build, read, differs } of cases) {
-  const expected = await run(ExcelJS, { build, read });
+  const expected = await run(ExcelJS, { build, read }).catch((e) => {
+    console.log(name);
+    throw e;
+  });
   const actual = await run(ExcelTS, { build, read });
   if (differs === undefined) assert.deepStrictEqual(actual, expected, name);
   else {

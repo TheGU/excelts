@@ -1,3 +1,4 @@
+import { parseAddress } from '../core/address.js';
 import {
   normalizeViews,
   viewFlags,
@@ -66,8 +67,19 @@ export function sheetViewsXml(views: readonly WorksheetView[], grid?: boolean): 
   );
 }
 
+// A file keeps the stricter reading: a view that export would have to
+// change has damaged panes.
 function checkedView(view: WorksheetView): WorksheetView {
-  normalizeViews([view]);
+  const normal = normalizeViews([view])[0]!;
+  const corner = (input: WorksheetView) =>
+    'topLeftCell' in input && input.topLeftCell ? parseAddress(input.topLeftCell) : undefined;
+  const stated = view.state === 'frozen' ? corner(view) : undefined;
+  const moved = corner(normal);
+  if (
+    normal.state !== (view.state ?? 'normal') ||
+    (stated && (stated.row !== moved!.row || stated.col !== moved!.col))
+  )
+    throw new RangeError('Invalid worksheet view');
   return view;
 }
 
