@@ -10,7 +10,8 @@ export function fillXml(fill: Fill): string {
     const pattern = fill.pattern;
     const fg = fill.fgColor ? colorXml('fgColor', fill.fgColor) : '';
     const bg = fill.bgColor ? colorXml('bgColor', fill.bgColor) : '';
-    return `<fill><patternFill${attr('patternType', pattern)}>${fg}${bg}</patternFill></fill>`;
+    const type = pattern === undefined ? '' : attr('patternType', pattern);
+    return `<fill><patternFill${type}>${fg}${bg}</patternFill></fill>`;
   }
   const stops = fill.stops
     .map(({ position, color }) => `<stop position="${position}">${colorXml('color', color)}</stop>`)
@@ -29,13 +30,14 @@ export function readFill(node: XmlNode, differential = false): Fill | undefined 
     // Excel omits the type of a solid fill in a differential format.
     const solid = differential && (fgColor || bgColor) ? 'solid' : undefined;
     const kind = pattern.attrs.patternType ?? solid;
-    if (!kind) return undefined;
+    // Colors without a pattern type are still part of the style.
+    if (!kind && !fgColor && !bgColor) return undefined;
     return {
       type: 'pattern',
-      pattern: kind as FillPatterns,
+      ...(kind !== undefined && { pattern: kind as FillPatterns }),
       ...(fgColor && { fgColor }),
       ...(bgColor && { bgColor }),
-    };
+    } as Fill;
   }
   const gradient = child(node, 'gradientFill');
   if (!gradient) return undefined;

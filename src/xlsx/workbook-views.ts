@@ -1,3 +1,4 @@
+import { looseFlag } from '../core/loose.js';
 import { optional } from './reader/budget.js';
 import { child, children, type XmlNode } from './reader/node.js';
 
@@ -50,7 +51,8 @@ export function captureWorkbookView(view: WorkbookView): WorkbookView {
 }
 
 export function bookViewsXml(views: readonly WorkbookView[]): string {
-  const body = views.map((input) => {
+  // ExcelJS writes no window list for null or undefined.
+  const body = (views ?? []).map((input) => {
     const view = captureWorkbookView(input);
     // ExcelJS uses different window dimensions on write and on import.
     const normalized = {
@@ -71,8 +73,10 @@ export function bookViewsXml(views: readonly WorkbookView[]): string {
 }
 
 export function calcXml(calc: CalculationProperties): string {
-  if (typeof calc.fullCalcOnLoad !== 'boolean') throw new TypeError('Invalid calculation setting');
-  return `<calcPr fullCalcOnLoad="${calc.fullCalcOnLoad ? '1' : '0'}"/>`;
+  // ExcelJS only asks for a calculation when the flag is true.
+  const flag = looseFlag(calc.fullCalcOnLoad) ?? false;
+  if (typeof flag !== 'boolean') throw new TypeError('Invalid calculation setting');
+  return `<calcPr fullCalcOnLoad="${flag ? '1' : '0'}"/>`;
 }
 
 export function readBookViews(workbook: XmlNode): WorkbookView[] {

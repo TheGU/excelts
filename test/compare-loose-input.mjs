@@ -3,7 +3,9 @@
 // ExcelTS writes what the case says instead of what ExcelJS writes.
 // Usage: node test/compare-loose-input.mjs /tmp/excelts-reference
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
 import { createRequire } from 'node:module';
+import { PassThrough } from 'node:stream';
 import { resolve } from 'node:path';
 import * as ExcelTS from 'excelts';
 
@@ -11,6 +13,7 @@ if (!process.argv[2]) throw new Error('Pass the isolated ExcelJS prefix');
 const ref = createRequire(resolve(process.argv[2], 'package.json'));
 assert.equal(ref('exceljs/package.json').version, '4.4.0');
 const ExcelJS = ref('exceljs');
+const Zip = ref('jszip');
 
 async function run(library, { build, read }) {
   const book = new library.Workbook();
@@ -19,7 +22,7 @@ async function run(library, { build, read }) {
   const bytes = await book.xlsx.writeBuffer();
   const copy = new ExcelJS.Workbook();
   await copy.xlsx.load(bytes);
-  return read(copy.getWorksheet('S'), copy);
+  return read(copy.getWorksheet('S'), copy, await Zip.loadAsync(bytes));
 }
 
 const cases = [];
@@ -384,6 +387,159 @@ for (const [name, extra] of [
     },
   );
 
+// Validation alert styles, sheet and workbook options and document properties.
+for (const [name, errorStyle] of [
+  ['empty', ''],
+  ['zero', 0],
+  ['null', null],
+])
+  settings(
+    `validation error style ${name}`,
+    (sheet) =>
+      (sheet.getCell('A1').dataValidation = { type: 'list', formulae: ['"a"'], errorStyle }),
+    (sheet) => sheet.getCell('A1').dataValidation,
+  );
+add(
+  'null sheet options',
+  (sheet, book) => {
+    book.addWorksheet('A', null);
+    book.addWorksheet('B', { properties: null, pageSetup: null, headerFooter: null });
+    book.addWorksheet('C', { state: null, views: null });
+    sheet.state = undefined;
+    sheet.views = null;
+    book.views = null;
+  },
+  (sheet, book) => [book.views, book.worksheets.map(({ name, state }) => [name, state])],
+);
+add(
+  'unset document properties',
+  (sheet, book) =>
+    Object.assign(book, {
+      creator: null,
+      lastModifiedBy: 0,
+      company: null,
+      created: null,
+      modified: null,
+      lastPrinted: null,
+    }),
+  (sheet, book) => [
+    book.creator,
+    book.lastModifiedBy,
+    book.company,
+    book.created instanceof Date,
+    book.modified instanceof Date,
+    book.lastPrinted ?? null,
+  ],
+);
+for (const value of [2024, true])
+  add(
+    `document properties ${value}`,
+    (sheet, book) => {
+      for (const key of ['creator', 'title', 'subject', 'keywords', 'company', 'manager'])
+        book[key] = value;
+    },
+    (sheet, book) =>
+      [book.creator, book.title, book.subject, book.keywords, book.company, book.manager].map(
+        String,
+      ),
+  );
+for (const value of [null, 0, 1])
+  add(
+    `full calculation ${value}`,
+    (sheet, book) => (book.calcProperties.fullCalcOnLoad = value),
+    // ExcelJS leaves a false flag out and does not read it back.
+    async (sheet, book, zip) =>
+      /fullCalcOnLoad="1"/.test(await zip.file('xl/workbook.xml').async('string')),
+  );
+
+// Visual rule flags. ExcelJS writes a null flag as false. ExcelTS reads null as
+// unset, so a flag that defaults to true stays on.
+const barDefaults = {
+  gradient: true,
+  border: false,
+  negativeBarColorSameAsPositive: true,
+  negativeBarBorderColorSameAsPositive: true,
+};
+for (const value of [null, 0, 1]) {
+  add(
+    `data bar flags ${value}`,
+    (sheet) =>
+      sheet.addConditionalFormatting({
+        ref: 'A1:A3',
+        rules: [
+          {
+            type: 'dataBar',
+            cfvo: [{ type: 'min' }, { type: 'max' }],
+            color: { argb: 'FF00FF00' },
+            ...Object.fromEntries(Object.keys(barDefaults).map((key) => [key, value])),
+          },
+        ],
+      }),
+    (sheet) => {
+      const [rule] = sheet.conditionalFormattings[0].rules;
+      return Object.entries(barDefaults).map(([key, fallback]) => rule[key] ?? fallback);
+    },
+    // With a gradient, ExcelJS writes no extension, so it also loses the border.
+    value === null
+      ? Object.values(barDefaults)
+      : value === 1
+        ? [true, true, true, true]
+        : undefined,
+  );
+  add(
+    `icon set flags ${value}`,
+    (sheet) =>
+      sheet.addConditionalFormatting({
+        ref: 'A1:A3',
+        rules: [
+          {
+            type: 'iconSet',
+            iconSet: '3Arrows',
+            cfvo: [0, 33, 67].map((n) => ({ type: 'percent', value: n })),
+            reverse: value,
+            showValue: value,
+            custom: value === 1 ? 0 : value,
+          },
+        ],
+      }),
+    (sheet) => {
+      const [rule] = sheet.conditionalFormattings[0].rules;
+      return [rule.reverse ?? false, rule.showValue ?? true];
+    },
+    value === null ? [false, true] : undefined,
+  );
+}
+
+// Pictures.
+const picture = (name, range, differs) =>
+  add(
+    `image ${name}`,
+    (sheet, book) =>
+      sheet.addImage(book.addImage({ extension: 'png', buffer: Buffer.from([1, 2, 3]) }), range),
+    (sheet) =>
+      sheet.getImages().map(({ range }) =>
+        ['tl', 'br'].map((key) => {
+          const anchor = range[key];
+          return anchor ? [anchor.nativeCol, anchor.nativeRow] : null;
+        }),
+      ),
+    differs,
+  );
+const corners = { tl: { col: 1, row: 1 }, br: { col: 4, row: 5 } };
+picture('null link and position', { ...corners, hyperlinks: null, editAs: null });
+// ExcelJS places a corner address one cell further than the same range string.
+picture('address corners', { tl: 'B2', br: 'D5' }, [
+  [
+    [1, 1],
+    [4, 5],
+  ],
+]);
+picture('range string', 'B2:D5');
+
+styled('fill without pattern', (cell) => {
+  cell.fill = { type: 'pattern', fgColor: { argb: 'FFFF0000' } };
+});
+
 for (const { name, build, read, differs } of cases) {
   const expected = await run(ExcelJS, { build, read }).catch((e) => {
     console.log(name);
@@ -396,4 +552,33 @@ for (const { name, build, read, differs } of cases) {
     assert.notDeepStrictEqual(expected, differs, `${name} no longer differs`);
   }
 }
-console.log(`${cases.length} loose inputs checked`);
+
+// Streaming writer options.
+async function streamed(library, options) {
+  const sink = new PassThrough();
+  const chunks = [];
+  sink.on('data', (chunk) => chunks.push(chunk));
+  const ended = once(sink, 'end');
+  const book = new library.stream.xlsx.WorkbookWriter({ stream: sink, ...options });
+  const sheet = book.addWorksheet('S');
+  sheet.getCell('A1').value = 'text';
+  sheet.getCell('A1').font = { bold: true };
+  await book.commit();
+  await ended;
+  const copy = new ExcelJS.Workbook();
+  await copy.xlsx.load(Buffer.concat(chunks));
+  const { value, font } = copy.getWorksheet('S').getCell('A1');
+  return [value, font?.bold ?? false, copy.creator, copy.lastModifiedBy];
+}
+const writers = [
+  { useStyles: null, useSharedStrings: null, zip: null, creator: null, created: null },
+  { useStyles: 1, useSharedStrings: 1, lastModifiedBy: 0, lastPrinted: null, modified: null },
+  { creator: 2024 },
+];
+for (const options of writers)
+  assert.deepStrictEqual(
+    await streamed(ExcelTS, options),
+    await streamed(ExcelJS, options),
+    JSON.stringify(options),
+  );
+console.log(`${cases.length + writers.length} loose inputs checked`);

@@ -1,3 +1,4 @@
+import { looseFlag } from './core/loose.js';
 import { dateTime } from './core/date.js';
 import { mapOnce } from './core/model-copy.js';
 import { modelTheme } from './xlsx/theme.js';
@@ -96,13 +97,16 @@ function metadata(source: DocumentProperties, dates: WeakMap<Date, Date>): Docum
   };
   if (typeof result.revision === 'string') checkText(result.revision);
   for (const key of labels) {
-    const value = source[key];
-    if (value !== undefined) checkText(value);
-    result[key] = value;
+    const value: unknown = source[key];
+    // Keep other primitives as assigned. The writer decides what it can write.
+    if (typeof value === 'string') checkText(value);
+    else if (value != null && !Number.isFinite(value) && typeof value !== 'boolean')
+      throw new TypeError('Invalid document property');
+    result[key] = value as string | undefined;
   }
   for (const key of ['created', 'modified', 'lastPrinted'] as const) {
     const value = source[key];
-    result[key] = value === undefined ? undefined : date(value);
+    result[key] = value == null ? value : date(value);
   }
   return result;
 }
@@ -156,7 +160,7 @@ export function workbookModel(
     sheets: worksheets.slice(),
     definedNames: book.definedNames.model,
     ...book.definedNames.values,
-    views: book.views.map(mapOnce(captureWorkbookView)),
+    views: (book.views ?? []).map(mapOnce(captureWorkbookView)),
     calcProperties: { ...book.calcProperties },
     media: images,
   };
@@ -175,7 +179,9 @@ export function restoreWorkbook<Owner extends WorkbookBase>(
     if (themes) details.themes = themes;
   }
   const date1904 = model.properties?.date1904 ?? false;
-  const fullCalcOnLoad = model.calcProperties?.fullCalcOnLoad ?? true;
+  // A missing setting takes the default. ExcelJS writes a null one as false.
+  const calc = model.calcProperties?.fullCalcOnLoad;
+  const fullCalcOnLoad = calc === undefined ? true : (looseFlag(calc) ?? false);
   if (typeof date1904 !== 'boolean' || typeof fullCalcOnLoad !== 'boolean')
     throw new TypeError('Invalid workbook properties');
   const views = (model.views ?? []).map(mapOnce(captureWorkbookView));

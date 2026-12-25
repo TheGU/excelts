@@ -160,3 +160,26 @@ test('workbook models copy inherited window settings and validate edits before c
     'visible',
   );
 });
+
+test('a loose full calculation flag is written as a flag', () => {
+  for (const value of [null, undefined, 0, false])
+    assert.equal(calcXml({ fullCalcOnLoad: value }), '<calcPr fullCalcOnLoad="0"/>');
+  assert.equal(calcXml({ fullCalcOnLoad: 1 }), '<calcPr fullCalcOnLoad="1"/>');
+  assert.throws(() => calcXml({ fullCalcOnLoad: 'yes' }), TypeError);
+  assert.equal(bookViewsXml(null), '');
+});
+
+test('workbook models keep a loose full calculation flag', () => {
+  const book = new Workbook();
+  book.addWorksheet();
+  for (const [value, expected] of [
+    [null, false],
+    [0, false],
+    [1, true],
+  ]) {
+    book.calcProperties.fullCalcOnLoad = value;
+    const copy = new Workbook();
+    copy.model = book.model;
+    assert.equal(copy.calcProperties.fullCalcOnLoad, expected);
+  }
+});

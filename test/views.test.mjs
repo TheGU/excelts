@@ -505,3 +505,34 @@ test('unusable pane offsets fall back to a view without a split', async () => {
     assert.equal(view.showGridLines, false);
   }
 });
+
+test('null worksheet options and view lists are unset', async () => {
+  const book = new Workbook();
+  book.addWorksheet('A', null);
+  book.addWorksheet('B', { properties: null, pageSetup: null, headerFooter: null });
+  book.addWorksheet('C', { state: null, views: null });
+  const [a, b, c] = book.worksheets;
+  for (const sheet of [a, b, c]) assert.equal(sheet.state, 'visible');
+  assert.equal(b.properties.defaultRowHeight, 15);
+  a.state = 'hidden';
+  a.state = undefined;
+  assert.equal(a.state, 'visible');
+  // ExcelJS cannot write a null state.
+  assert.throws(() => (a.state = null), RangeError);
+  for (const views of [null, undefined]) {
+    b.views = views;
+    assert.deepEqual(b.views, []);
+  }
+  c.properties = null;
+  assert.equal(c.properties.defaultRowHeight, 15);
+  book.views = null;
+  const loaded = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.deepEqual(loaded.views, []);
+  assert.deepEqual(
+    loaded.worksheets.map((sheet) => sheet.state),
+    ['visible', 'visible', 'visible'],
+  );
+  const copy = new Workbook();
+  copy.model = book.model;
+  assert.deepEqual(copy.views, []);
+});

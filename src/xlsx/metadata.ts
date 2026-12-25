@@ -34,9 +34,19 @@ export const streamLabels = Object.freeze({
 // Document models and exports use a placeholder. Reading a workbook or
 // inspecting its live fields must preserve the distinction between absent and empty.
 export function documentAuthors(props: DocumentProperties) {
-  const author = (value: string | undefined) =>
-    value === undefined || value === '' ? 'Unknown' : value;
+  // As in ExcelJS, any false value leaves the author unnamed.
+  const author = (value: string | undefined) => value || 'Unknown';
   return { creator: author(props.creator), lastModifiedBy: author(props.lastModifiedBy) };
+}
+
+// Unlike a streaming writer, ExcelJS dates a document now in place of null.
+export function documentDefaults(props: DocumentProperties): DocumentProperties {
+  const date = (value: Date | undefined) => ((value as unknown) === null ? new Date() : value);
+  return {
+    ...documentAuthors(props),
+    created: date(props.created),
+    modified: date(props.modified),
+  };
 }
 
 const core = 'http://schemas.openxmlformats.org/package/2006/metadata/core-properties';
@@ -67,8 +77,10 @@ const appFields = [
   ['manager', 'Manager', app],
 ] as const;
 
-function field(tag: string, value: string | undefined): string {
-  if (value === undefined) return '';
+function field(tag: string, input: unknown): string {
+  if (input === undefined) return '';
+  // ExcelJS writes a number or a boolean as text. It cannot write null.
+  const value = Number.isFinite(input) || typeof input === 'boolean' ? String(input) : input;
   if (typeof value !== 'string' || !value.isWellFormed())
     throw new TypeError('Invalid document property');
   return `<${tag}>${escapeText(value)}</${tag}>`;
@@ -76,6 +88,8 @@ function field(tag: string, value: string | undefined): string {
 // OOXML stores revision as text. ExcelJS reads ordinary revision numbers as
 // integers, while its public model declaration also accepts Date.
 export function copyRevision(value: DocumentProperties['revision']) {
+  // ExcelJS writes no revision for null.
+  if ((value as unknown) === null) return undefined;
   if (value === undefined || (typeof value === 'string' && value.isWellFormed())) return value;
   if (typeof value === 'number' && Number.isFinite(value)) return value;
   const time = dateTime(value);
@@ -88,12 +102,9 @@ function readRevision(value: string | undefined) {
   return Number.isSafeInteger(number) && String(number) === value ? number : value;
 }
 
-export function coreXml(
-  props: DocumentProperties,
-  authors: Pick<DocumentProperties, 'creator' | 'lastModifiedBy'> = props,
-): string {
+export function coreXml(props: DocumentProperties, defaults: DocumentProperties = props): string {
   const entries = coreFields.map(([key, tag]) =>
-    field(tag, key === 'creator' || key === 'lastModifiedBy' ? authors[key] : props[key]),
+    field(tag, key === 'creator' || key === 'lastModifiedBy' ? defaults[key] : props[key]),
   );
   const revision = copyRevision(props.revision);
   if (revision !== undefined)
@@ -101,8 +112,8 @@ export function coreXml(
       field('cp:revision', revision instanceof Date ? revision.toISOString() : String(revision)),
     );
   for (const [key, tag, uri] of dates) {
-    const date = props[key];
-    if (date === undefined) continue;
+    const date = key === 'lastPrinted' ? props[key] : defaults[key];
+    if (date == null) continue;
     if (!Number.isFinite(dateTime(date))) throw new RangeError('Invalid metadata date');
     const attr = uri === dcterms ? ' xsi:type="dcterms:W3CDTF"' : '';
     entries.push(`<${tag}${attr}>${Date.prototype.toISOString.call(date)}</${tag}>`);
@@ -112,7 +123,8 @@ export function coreXml(
 export type AppProperties = DocumentProperties & { worksheets?: readonly { name: string }[] };
 export function appXml(props: AppProperties, sheets = props.worksheets ?? []): string {
   const entries = appFields.map(([key, tag]) =>
-    field(tag, key === 'company' && props[key] === undefined ? '' : props[key]),
+    // ExcelJS always writes a company, empty for any false value.
+    field(tag, key === 'company' ? props[key] || '' : props[key]),
   );
   const titles = sheets.map((sheet) => field('vt:lpstr', sheet.name)).join('');
   const groups =

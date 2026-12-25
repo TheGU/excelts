@@ -1,3 +1,4 @@
+import { looseFlag } from './loose.js';
 import type { ConditionalFormattingBaseRule } from './conditional-formatting.js';
 import { copyColor, type Color } from './style.js';
 import { checkText } from './value.js';
@@ -109,7 +110,8 @@ function thresholds(stops: readonly Cvfo[] | undefined, count: number): readonly
     throw new RangeError('Invalid threshold count');
   return Object.freeze(Array.from(stops, threshold));
 }
-function bool(value: boolean | undefined, fallback: boolean): boolean {
+function bool(input: boolean | undefined, fallback: boolean): boolean {
+  const value = looseFlag(input);
   if (value === undefined) return fallback;
   if (typeof value !== 'boolean') throw new TypeError('Invalid visual rule flag');
   return value;

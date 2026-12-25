@@ -303,13 +303,15 @@ function checkedStops(
 
 function validatedFill(fill: Fill, copies?: StyleCopies): Fill {
   if (fill.type === 'pattern') {
-    if (!patterns.includes(fill.pattern)) throw new RangeError('Invalid fill pattern');
+    // ExcelJS leaves out a missing pattern, which is valid. It cannot write null.
+    if (fill.pattern !== undefined && !patterns.includes(fill.pattern))
+      throw new RangeError('Invalid fill pattern');
     return Object.freeze({
       type: fill.type,
-      pattern: fill.pattern,
+      ...(fill.pattern !== undefined && { pattern: fill.pattern }),
       ...(fill.fgColor && { fgColor: checkedColor(fill.fgColor, copies) }),
       ...(fill.bgColor && { bgColor: checkedColor(fill.bgColor, copies) }),
-    });
+    } as Fill);
   }
   if (fill.type !== 'gradient') throw new RangeError('Invalid gradient fill');
   const stops = checkedStops(fill.stops, copies);

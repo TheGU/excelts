@@ -83,7 +83,7 @@ See the [compatibility matrix](https://github.com/TheGU/excelts/blob/main/docs/C
 - Defined names with characters that Excel does not allow, such as hyphens or spaces, and names starting with `_xlnm.` are rejected on assignment.
 - A defined name can precede its worksheet, but writing fails if that worksheet is still missing. ExcelJS writes the broken reference.
 - One leading equals sign is removed from a formula, on assignment and on import. ExcelJS writes it to the file, where Excel has to repair it.
-- Loose JavaScript settings follow ExcelJS: null means unset, and numeric strings and 0 or 1 are converted. Values that would produce a damaged file still throw, such as NaN in a cell, `#FF0000` as a color, a table name with a space or a column width above 255.
+- Loose JavaScript settings follow ExcelJS: null means unset, and numeric strings and 0 or 1 are converted. A null flag of a data bar or icon set takes its default, where ExcelJS writes false. Values that would produce a damaged file still throw, such as NaN in a cell, `#FF0000` as a color, a table name with a space or a column width above 255.
 - Row edits through a merge, a shared formula or a table resize it as Excel does. ExcelJS leaves overlapping merges, stale table ranges or broken formulas. Array formulas and column edits through a table refuse a partial edit.
 - A streaming writer sends its bytes when the workbook is committed, and a streaming reader starts after it has received the whole file. ExcelJS sends and reads earlier. Allow for this when an HTTP response has a short idle timeout.
 - A worksheet part or archive is limited to 4 GiB.
@@ -94,8 +94,9 @@ See the [compatibility matrix](https://github.com/TheGU/excelts/blob/main/docs/C
 - An unknown conditional rule type and an auto filter record without `column` throw. ExcelJS leaves the rule or filter out of the file.
 - Private fields such as `row._cells` do not exist.
 - Six-digit colors gain an opaque alpha channel in the file.
-- A validation `errorStyle` of `error` is written as the valid token `stop`.
+- A validation `errorStyle` of `error` is written as the valid token `stop`. Other unknown words throw, and are dropped from a file.
 - Options passed to the streaming reader's `read()` add to the [documented defaults](https://github.com/TheGU/excelts/blob/main/docs/STREAMING.md#reader). ExcelJS replaces them.
+- Picture corners given as addresses, such as `{ tl: 'B2', br: 'D5' }`, cover the same cells as `'B2:D5'`. ExcelJS starts the picture at C3.
 - A two-cell picture anchor without `editAs` reads as `twoCell`, the file format default. ExcelJS reports `oneCell`.
 - January and February 1900 dates follow Excel's calendar. ExcelJS is [one day off](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#exceljs-compatibility) for those serials.
 - Conditional rules that ExcelJS reads but cannot write, such as `beginsWith` and `duplicateValues`, are [left out on import](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#conditional-formatting).

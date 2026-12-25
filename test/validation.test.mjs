@@ -527,3 +527,25 @@ test('rules for single cells interact with larger areas in any order', () => {
     sheet.dataValidations.model = { 'A1:B2': list('y'), B2: list('x') };
   }, /Overlapping/);
 });
+
+test('an empty error style is unset and only alert styles can be assigned or read', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  const rule = { type: 'list', formulae: ['"a"'] };
+  for (const [i, errorStyle] of ['', 0, null].entries())
+    sheet.getCell(`A${i + 1}`).dataValidation = { ...rule, errorStyle };
+  for (const errorStyle of ['bogus', 'Stop', 5])
+    assert.throws(
+      () => (sheet.getCell('B1').dataValidation = { ...rule, errorStyle }),
+      RangeError,
+      String(errorStyle),
+    );
+  sheet.getCell('C1').dataValidation = { ...rule, errorStyle: 'warning', error: 'kept' };
+  const parts = unzipSync(await book.xlsx.writeBuffer());
+  const path = 'xl/worksheets/sheet1.xml';
+  const xml = strFromU8(parts[path]);
+  assert.equal(xml.split('errorStyle=').length, 2);
+  parts[path] = strToU8(xml.replace('errorStyle="warning"', 'errorStyle="bogus"'));
+  const loaded = await new Workbook().xlsx.load(zipSync(parts));
+  assert.deepEqual(loaded.worksheets[0].getCell('C1').dataValidation, { ...rule, error: 'kept' });
+});

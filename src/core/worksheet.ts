@@ -351,7 +351,7 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     return this.#properties;
   }
   set properties(value: WorksheetProperties) {
-    this.#properties = value;
+    this.#properties = value ?? prepareSheetProperties().live;
   }
   /** @internal */
   get propertiesForExport(): WorksheetProperties {
@@ -414,7 +414,8 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     return this.#views;
   }
   set views(views: readonly WorksheetView[]) {
-    this.replaceViews(views);
+    // ExcelJS writes no views for null or undefined.
+    this.replaceViews(views ?? []);
   }
   /** @internal Keep live handles only after checking the entire replacement. */
   replaceViews(views: readonly WorksheetView[]): readonly WorksheetView[] {
@@ -448,7 +449,7 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     name: string,
     properties?: Partial<WorksheetProperties>,
   ) {
-    this.#properties = prepareSheetProperties(properties).live;
+    this.#properties = prepareSheetProperties(properties ?? undefined).live;
     this.#book = workbook;
     this.#name = assignedSheetName(name);
     Object.freeze(this);
@@ -517,8 +518,10 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     return this.#state;
   }
   set state(state: WorksheetState) {
-    checkState(state);
-    this.#state = state;
+    // ExcelJS leaves out an undefined state, which shows the sheet. It cannot write null.
+    const next = state === undefined ? 'visible' : state;
+    checkState(next);
+    this.#state = next;
   }
   destroy(): void {
     this.workbook.removeWorksheetEx(this);

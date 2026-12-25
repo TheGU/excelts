@@ -123,7 +123,7 @@ test('direct metadata and package relationships append once and surface errors',
   };
   await assert.rejects(xlsx.addOfficeRels(sink), /write failed/);
   await assert.rejects(xlsx.addCore(sink, { modified: new Date(NaN) }), /metadata date/);
-  await assert.rejects(xlsx.addApp(sink, { company: 42 }), /document property/);
+  await assert.rejects(xlsx.addApp(sink, { company: {} }), /document property/);
   await assert.rejects(
     xlsx.addMedia(
       {
