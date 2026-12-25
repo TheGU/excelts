@@ -8,17 +8,12 @@ import { tableXml } from './table.js';
 import { namesXml } from './names.js';
 import { strToU8, zipSync } from 'fflate';
 import type { WorkbookBase } from '../workbook.js';
+import type { Worksheet } from '../core/worksheet.js';
 import { coreXml, appXml, documentDefaults } from './metadata.js';
 import { bookViewsXml, calcXml } from './workbook-views.js';
 import { SharedStrings } from './shared-strings.js';
 import { Styles } from './styles.js';
-import {
-  worksheetXml,
-  worksheetStart,
-  worksheetEnd,
-  type captureSheetSettings,
-  type ExportContext,
-} from './worksheet.js';
+import { worksheetXml, type captureSheetSettings, type ExportContext } from './worksheet.js';
 import { declaration, escapeAttribute, officeRels, spreadsheet } from './xml.js';
 
 const packageNamespace = 'http://schemas.openxmlformats.org/package/2006';
@@ -111,7 +106,8 @@ function workbookParts(
     '[Content_Types].xml',
     `${declaration}<Types xmlns="${packageNamespace}/content-types">${types.join('')}</Types>`,
   );
-  emit('officeRels', '_rels/.rels', officeRelsXml);
+  // A streamed archive starts with this part.
+  if (!staged) emit('officeRels', '_rels/.rels', officeRelsXml);
   emit(
     'workbook',
     'xl/workbook.xml',
@@ -120,14 +116,30 @@ function workbookParts(
   emit('workbookRels', 'xl/_rels/workbook.xml.rels', relationships(links));
 }
 
+/** What a streamed sheet leaves for the parts written after it. */
 export interface StagedRows {
   relationshipId?: string;
-  captured: ReturnType<typeof captureSheetSettings>;
+  background: ReturnType<typeof captureSheetSettings>['background'];
   context: ExportContext;
   notes: NoteCell[];
-  dimension: string;
-  columnsXml: string;
-  end: string;
+}
+
+// Number the relationships of a sheet in the order its parts are generated. A
+// streamed sheet refers to them before the parts exist.
+export function sheetReferences(
+  sheet: Worksheet,
+  links: number,
+  background: boolean,
+  notes: boolean,
+): Pick<ExportContext, 'tableIds' | 'drawingId' | 'backgroundId' | 'legacyId'> {
+  let count = links;
+  const next = () => 'rId' + ++count;
+  const tableIds = sheet.getTables().map(next);
+  const drawingId = sheet.getImages().length ? next() : undefined;
+  const backgroundId = background ? next() : undefined;
+  // The comments part comes first, but only the drawing is named in the sheet.
+  if (notes) count++;
+  return { tableIds, drawingId, backgroundId, legacyId: notes ? next() : undefined };
 }
 
 // Streaming startup can prepare these two parts before there are any sheets.
@@ -206,17 +218,18 @@ export function renderPackage(
     if (rows && rows.context.date1904 !== date1904)
       throw new Error('Set the date system before creating streaming worksheets');
     const targets: string[] = rows?.context.relationships ?? [];
-    const tableIds = sheet.getTables().map((table) => {
-      const id = 'rId' + (targets.length + 1);
+    const images = sheet.getImages(),
+      background = rows ? rows.background : sheet.backgroundForExport();
+    const notes = noteParts(sheet, rows?.notes, noteBlock);
+    const references = sheetReferences(sheet, targets.length, background !== undefined, !!notes);
+    sheet.getTables().forEach((table, i) => {
       const path = `tables/table${++tableId}.xml`;
       extras.add(`<Override PartName="/xl/${path}" ContentType="${contentType}.table+xml"/>`);
       emit('tables', 'xl/' + path, tableXml(table.captureMetadata(tableNames), tableId, styles));
-      targets.push(`<Relationship Id="${id}" Type="${officeRels}/table" Target="../${path}"/>`);
-      return id;
+      targets.push(
+        `<Relationship Id="${references.tableIds[i]}" Type="${officeRels}/table" Target="../${path}"/>`,
+      );
     });
-    const images = sheet.getImages(),
-      background = rows ? rows.captured.background : sheet.backgroundForExport();
-    let drawingId: string | undefined, backgroundId: string | undefined;
     if (images.length) {
       const name = `drawing${sheet.id}.xml`;
       const refs: string[] = [];
@@ -225,21 +238,17 @@ export function renderPackage(
       extras.add(
         `<Override PartName="/xl/drawings/${name}" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>`,
       );
-      drawingId = 'rId' + (targets.length + 1);
       targets.push(
-        `<Relationship Id="${drawingId}" Type="${officeRels}/drawing" Target="../drawings/${name}"/>`,
+        `<Relationship Id="${references.drawingId}" Type="${officeRels}/drawing" Target="../drawings/${name}"/>`,
       );
     }
     if (background !== undefined) {
       const image = media[background];
       if (!image) throw new RangeError('Unknown workbook image');
-      backgroundId = 'rId' + (targets.length + 1);
       targets.push(
-        `<Relationship Id="${backgroundId}" Type="${officeRels}/image" Target="../media/${image.name}.${image.extension}"/>`,
+        `<Relationship Id="${references.backgroundId}" Type="${officeRels}/image" Target="../media/${image.name}.${image.extension}"/>`,
       );
     }
-    const notes = noteParts(sheet, rows?.notes, noteBlock);
-    let legacyId: string | undefined;
     if (notes) {
       noteBlock += notes.blocks;
       extras.add(
@@ -256,28 +265,23 @@ export function renderPackage(
       targets.push(
         `<Relationship Id="rId${targets.length + 1}" Type="${officeRels}/comments" Target="../${comments}"/>`,
       );
-      legacyId = 'rId' + (targets.length + 1);
       targets.push(
-        `<Relationship Id="${legacyId}" Type="${officeRels}/vmlDrawing" Target="../${drawing}"/>`,
+        `<Relationship Id="${references.legacyId}" Type="${officeRels}/vmlDrawing" Target="../${drawing}"/>`,
       );
     }
-    const context: ExportContext = {
-      strings,
-      styles,
-      date1904,
-      links: rows?.context.links ?? [],
-      tableIds,
-      legacyId,
-      drawingId,
-      backgroundId,
-      relationships: targets,
-    };
-    emit(
-      'worksheets',
-      `xl/worksheets/sheet${sheet.id}.xml`,
-      rows ? worksheetStart(sheet, context, rows.captured, rows) : worksheetXml(sheet, context),
-    );
-    if (rows) rows.end = worksheetEnd(sheet, context, rows.captured);
+    if (!rows)
+      emit(
+        'worksheets',
+        `xl/worksheets/sheet${sheet.id}.xml`,
+        worksheetXml(sheet, {
+          strings,
+          styles,
+          date1904,
+          links: [],
+          relationships: targets,
+          ...references,
+        }),
+      );
     if (targets.length)
       emit('worksheets', `xl/worksheets/_rels/sheet${sheet.id}.xml.rels`, relationships(targets));
   }

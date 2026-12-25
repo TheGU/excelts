@@ -1,5 +1,6 @@
 import { createWriteStream } from 'node:fs';
 import { Readable, Writable } from 'node:stream';
+import { setImmediate } from 'node:timers';
 import type { ByteSink } from './streams.js';
 
 const empty = Buffer.alloc(0);
@@ -20,25 +21,28 @@ class MemoryOutput extends Writable {
   #paused = false;
   #corked = false;
   #encoding: string | null = null;
+  // Pipes share one private reader. It exists while any of them is attached.
   #reader: Readable | undefined;
+  #iterating = false;
+  // Set while the pipes or the iterator wait for more bytes.
+  #wake: (() => void) | undefined;
 
   constructor() {
     super();
-    this.once('finish', () => {
-      if (this.#reader?.readableFlowing) this.#pump();
-      else this.#detach();
-    });
+    this.once('finish', () => this.#notify());
     this.once('close', () => {
       if (!this.writableFinished) {
+        this.#reader?.unpipe();
         this.#chunks = [];
+        this.#head = 0;
         this.#writeOffset = 0;
-        this.#detach();
+        this.#notify();
       }
     });
   }
-  // StreamBuf corking applies to pipe delivery. Our pipes already wait
-  // for finish. Corking the Node Writable would also block archive writes
-  // and prevent the drain needed to reach finish on a large workbook.
+  // StreamBuf corking holds back pipe delivery until uncork or finish.
+  // Corking the Node Writable would also block archive writes and prevent
+  // the drain needed to reach finish on a large workbook.
   get corked() {
     return this.#corked;
   }
@@ -47,6 +51,7 @@ class MemoryOutput extends Writable {
   }
   override uncork() {
     this.#corked = false;
+    this.#notify();
   }
   get encoding() {
     return this.#encoding;
@@ -68,9 +73,7 @@ class MemoryOutput extends Writable {
     this.#paused = false;
   }
   override _write(chunk: Buffer, _encoding: BufferEncoding, done: (error?: Error | null) => void) {
-    // The private reader has a data listener for each active pipe. Unpipe
-    // and destination errors remove it even if the reader itself survives.
-    const piped = this.#reader?.listenerCount('data');
+    const piped = this.#reader !== undefined;
     try {
       if (!piped && !this.#paused && this.listenerCount('data'))
         this.emit('data', Buffer.from(chunk));
@@ -89,7 +92,12 @@ class MemoryOutput extends Writable {
       );
       return;
     }
-    done();
+    this.#notify();
+    // The archive can be ready all at once. Let a reader empty this buffer
+    // before the next chunk, but never wait for it. Callers often commit
+    // before they consume the other end of a pipe.
+    if (piped || this.#iterating) setImmediate(() => done());
+    else done();
   }
   toBuffer(): Buffer | null {
     if (!this.#chunks.length && !this.#writeOffset) return null;
@@ -126,26 +134,65 @@ class MemoryOutput extends Writable {
     return chunks.length === 1 ? chunks[0]! : Buffer.concat(chunks);
   }
 
-  // Drain the finished archive one ZIP chunk at a time without making a
-  // second archive-sized buffer. Node handles fan-out and backpressure.
-  #pump() {
-    if (!this.writableFinished || !this.#reader) return;
+  #notify() {
+    const wake = this.#wake;
+    this.#wake = undefined;
+    wake?.();
+  }
+  /** One ZIP chunk at a time, null at the end, undefined while more can follow. */
+  #next(): Buffer | null | undefined {
+    if (this.#corked && !this.writableFinished) return undefined;
     const chunk = this.#take(64 * 1024);
     if (!this.#chunks.length) this.#writeOffset = 0;
-    this.#reader.push(chunk ?? null);
+    return chunk ?? (this.writableFinished ? null : undefined);
   }
-  #detach() {
-    this.#reader?.unpipe();
-    this.#reader?.destroy();
-    this.#reader = undefined;
+  #pump(reader: Readable) {
+    const chunk = this.#next();
+    if (chunk === undefined) this.#wake = () => this.#pump(reader);
+    else reader.push(chunk);
   }
+  // Node handles fan-out, backpressure and failed destinations.
   override pipe<T extends NodeJS.WritableStream>(destination: T, options?: { end?: boolean }): T {
-    this.#reader ??= new Readable({ read: () => this.#pump() });
-    return this.#reader.pipe(destination, options);
+    if (this.#iterating) throw new Error('Memory output already has a reader');
+    const reader = (this.#reader ??= new Readable({
+      highWaterMark: 0,
+      read: () => this.#pump(reader),
+    }));
+    reader.pipe(destination, options);
+    destination.once('unpipe', () => {
+      if (this.#reader !== reader || reader.listenerCount('data')) return;
+      // Nothing is attached anymore. Return a chunk that was not delivered.
+      const chunk: Buffer | null = reader.read();
+      if (chunk) this.#chunks.splice(this.#head, 0, chunk);
+      reader.destroy();
+      this.#reader = undefined;
+      this.#wake = undefined;
+    });
+    return destination;
   }
   unpipe(destination?: NodeJS.WritableStream): this {
     this.#reader?.unpipe(destination);
     return this;
+  }
+  // Node's pipeline and other consumers would otherwise treat this Writable
+  // as an empty source.
+  async *[Symbol.asyncIterator](): AsyncGenerator<Buffer, void> {
+    if (this.#iterating || this.#reader) throw new Error('Memory output already has a reader');
+    this.#iterating = true;
+    try {
+      while (true) {
+        const chunk = this.#next();
+        if (chunk) yield chunk;
+        else if (chunk === null) return;
+        else if (this.destroyed) throw new Error('Output closed before finish');
+        else
+          await new Promise<void>((resolve) => {
+            this.#wake = resolve;
+          });
+      }
+    } finally {
+      this.#iterating = false;
+    }
   }
 }
 

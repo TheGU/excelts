@@ -1,5 +1,10 @@
 import { byteView } from '../core/bytes.js';
-import { createWorksheetBuffer, encodeStreamText, scheduleStreamEvent } from '#file';
+import {
+  createWorksheetBuffer,
+  encodeStreamText,
+  scheduleStreamEvent,
+  type createSpool,
+} from '#file';
 import type { ByteSink } from '../platform/streams.js';
 import { WorksheetPipes } from './worksheet-pipes.js';
 import type { Row } from '../core/row.js';
@@ -21,7 +26,7 @@ interface FragmentTarget {
   sheet: Worksheet;
   styles: readonly CellStyle[];
   commit(row: Row): void;
-  rowBytes(): number | undefined;
+  spool: ReturnType<typeof createSpool>;
 }
 
 type Chunk = string | Uint8Array | ArrayBuffer;
@@ -169,13 +174,21 @@ function appendRows(
 export class WorksheetStream extends StreamEvents<Events> {
   #target: FragmentTarget | undefined;
   readonly #buffer = createWorksheetBuffer();
-  readonly #pipes = new WorksheetPipes(this.#buffer.bufSize);
-  /** Subscribe to uncompressed worksheet XML during workbook commit. */
+  readonly #pipes = new WorksheetPipes();
+  // Where the window begins in the worksheet part. The archive takes only the
+  // bytes before it, so a new pipe never starts behind the archive. A raw
+  // fragment can differ in length from its rows, but not move this back.
+  #start = 0;
+  #advance(incoming = 0) {
+    const size = (this.#target?.spool.size ?? 0) + incoming;
+    return (this.#start = Math.max(this.#start, size - this.#buffer.length));
+  }
+  /** Subscribe to uncompressed worksheet XML as the archive receives it. */
   pipe(destination: ByteSink): void {
     if (this.#closed) throw new Error('Worksheet stream is closed');
     if (destination instanceof WorksheetStream || destination === this.primary)
       throw new TypeError('Expected a separate writable destination');
-    this.#pipes.attach(destination, this.#buffer.offset, this.abort);
+    this.#pipes.attach(destination, this.#start, this.abort);
   }
   /** Detach a specific destination without ending it. */
   unpipe(destination?: ByteSink): void {
@@ -194,23 +207,23 @@ export class WorksheetStream extends StreamEvents<Events> {
   /** Consume observed bytes only. An omitted or zero size drains the window. */
   read(size?: number): Uint8Array {
     const bytes = this.#buffer.read(size);
-    if (this.#buffer.empty) this.#resetPipes();
+    this.#target?.spool.release(this.#advance());
     return bytes;
-  }
-  #resetPipes() {
-    if (this.#target && !this.#pending)
-      this.#pipes.reset(this.#buffer.offset, this.#target.rowBytes());
   }
   /** @internal */
   bindRows(
     styles: readonly CellStyle[],
-    rowBytes: FragmentTarget['rowBytes'],
+    spool: FragmentTarget['spool'],
     commit: (row: Row) => void,
   ) {
     if (this.#closed || this.#target) throw new Error('Stream already bound');
-    this.#target = { sheet: this.sheet, styles, commit, rowBytes };
+    this.#target = { sheet: this.sheet, styles, commit, spool };
     return {
-      append: (xml: string) => this.#buffer.append(xml, this.#corked),
+      /** Add generated XML to the window and the spool. */
+      append: (xml: string) => {
+        const bytes = this.#buffer.append(xml, this.#corked);
+        spool.append(bytes, this.#advance(bytes.length));
+      },
       pipes: this.#pipes,
     };
   }
@@ -227,8 +240,7 @@ export class WorksheetStream extends StreamEvents<Events> {
   ) {
     super();
   }
-  // ExcelJS corking controls downstream delivery. Our worksheet spool
-  // already holds every row until the workbook assembles the ZIP.
+  // As in ExcelJS, a corked sheet holds back its bytes from the archive.
   get corked() {
     return this.#corked;
   }
@@ -238,7 +250,7 @@ export class WorksheetStream extends StreamEvents<Events> {
   uncork() {
     this.#corked = false;
     this.#buffer.clear();
-    this.#resetPipes();
+    this.#target?.spool.release(this.#advance());
   }
   get encoding() {
     return this.#encoding;
@@ -290,6 +302,7 @@ export class WorksheetStream extends StreamEvents<Events> {
       // older ordinary rows. Failure discards the entire observation buffer.
       this.#buffer.append(bytes, this.#corked);
       this.#pending = appendRows(this.#target, bytes, input, pending !== undefined);
+      this.#target?.spool.release(this.#advance());
     } catch (error) {
       this.abort(error);
       throw error;
@@ -414,6 +427,18 @@ export class WorksheetWriter<
   }
   override destroy(): never {
     throw new Error('Invalid Operation: destroy');
+  }
+  // The end of the sheet names its drawing and tables, so both sets are final.
+  #checkUncommitted() {
+    if (this.committed) throw new Error('Worksheet already committed');
+  }
+  override addImage(...args: Parameters<Worksheet['addImage']>): void {
+    this.#checkUncommitted();
+    super.addImage(...args);
+  }
+  override removeTable(name: string): void {
+    this.#checkUncommitted();
+    super.removeTable(name);
   }
   override getBackgroundImageId(): number | undefined {
     return this.backgroundForExport();

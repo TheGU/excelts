@@ -63,8 +63,8 @@ test('worksheet pipes see the finalized part once and cannot mutate ZIP or other
     const part = xml(bytes);
     assert.deepEqual(target.bytes(), part);
     assert.ok(target.chunks.length >= 3);
-    assert.ok(target.chunks.slice(0, -1).every((c) => c.length === 65536));
-    assert.match(part.toString(), /<dimension ref="A1:B157"/);
+    assert.ok(target.chunks.every((c) => c.length <= 65536));
+    assert.doesNotMatch(part.toString(), /<dimension/);
     assert.match(part.toString(), /<hyperlink /);
     assert.match(part.toString(), /<legacyDrawing /);
     assert.doesNotMatch(part.toString(), /0042<\/v>/);

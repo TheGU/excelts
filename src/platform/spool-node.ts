@@ -1,40 +1,45 @@
-import { closeSync, mkdtempSync, openSync, readSync, rmSync, writeSync } from 'node:fs';
+import {
+  closeSync,
+  ftruncateSync,
+  mkdtempSync,
+  openSync,
+  readSync,
+  rmSync,
+  writeSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const LIMIT = 64 * 1024;
+const empty = Buffer.alloc(0);
 
 function spillFile(base: string) {
   let size = 0;
   let dir: string | undefined;
-  let path: string | undefined;
   let fd: number | undefined;
   function writeAll(chunk: Buffer) {
     if (fd === undefined) {
       dir = mkdtempSync(join(base, 'excelts-'));
-      path = join(dir, 'spool');
-      fd = openSync(path, 'wx+', 0o600);
+      fd = openSync(join(dir, 'spool'), 'wx+', 0o600);
     }
     let offset = 0;
     while (offset < chunk.length) {
-      const written = writeSync(fd, chunk, offset, chunk.length - offset);
+      const written = writeSync(fd, chunk, offset, chunk.length - offset, size);
       if (!written) throw new Error('Cannot advance worksheet spool');
       offset += written;
       size += written;
     }
   }
-  function close() {
-    if (fd !== undefined) {
-      closeSync(fd);
-      fd = undefined;
-    }
-    return path;
+  /** Give the disk space back. Later writes start over in the same file. */
+  function clear() {
+    if (fd !== undefined) ftruncateSync(fd, 0);
+    size = 0;
   }
   function dispose() {
-    close();
+    if (fd !== undefined) closeSync(fd);
+    fd = undefined;
     if (dir) rmSync(dir, { recursive: true, force: true });
   }
-  // Positional reads leave the next append at the end of the file.
   function copyTo(destination: Buffer, start: number) {
     if (fd === undefined) return;
     let offset = 0;
@@ -50,10 +55,18 @@ function spillFile(base: string) {
       return size;
     },
     writeAll,
-    close,
+    clear,
     dispose,
     copyTo,
   };
+}
+
+// Double a small block as it fills. Most worksheets never need a full one.
+function grow(block: Buffer, used: number, needed: number) {
+  if (block.length >= needed) return block;
+  const larger = Buffer.allocUnsafeSlow(Math.min(LIMIT, Math.max(1024, needed, 2 * used)));
+  block.copy(larger, 0, 0, used);
+  return larger;
 }
 
 /** Observed input is kept separate from the validated single-use row spool. */
@@ -61,12 +74,10 @@ export function createWorksheetBuffer(base: string = tmpdir()) {
   let block: Buffer | undefined;
   let used = 0;
   let cursor = 0;
-  let total = 0;
   let overflow: ReturnType<typeof spillFile> | undefined;
-  function append(input: string | Uint8Array, corked: boolean) {
+  /** Returns the encoded input. */
+  function append(input: string | Uint8Array, corked: boolean): Uint8Array {
     const bytes = typeof input === 'string' ? Buffer.from(input) : input;
-    if (!bytes.length) return;
-    total += bytes.length;
     // A full block remains visible until the following byte arrives.
     // Skip discarded blocks in a large uncorked write.
     let pos = 0;
@@ -83,15 +94,12 @@ export function createWorksheetBuffer(base: string = tmpdir()) {
         used = 0;
       }
       const n = Math.min(LIMIT - used, bytes.length - pos);
-      if (!block || block.length < used + n) {
-        const larger = Buffer.alloc(Math.min(LIMIT, Math.max(1024, used + n, 2 * used)));
-        block?.copy(larger, 0, 0, used);
-        block = larger;
-      }
+      block = grow(block ?? empty, used, used + n);
       block.set(bytes.subarray(pos, pos + n), used);
       used += n;
       pos += n;
     }
+    return bytes;
   }
   // Read only the requested interval, even with many blocks on disk.
   function copy(limit: number) {
@@ -137,81 +145,131 @@ export function createWorksheetBuffer(base: string = tmpdir()) {
     snapshot,
     read,
     clear,
-    // The active window can roll over or be drained before a pipe attaches.
-    get empty() {
-      return (overflow?.size ?? 0) + used === cursor;
-    },
-    get offset() {
-      return total - (overflow?.size ?? 0) - used + cursor;
+    /** Bytes still observed. The window can roll over or be drained at any time. */
+    get length() {
+      return (overflow?.size ?? 0) + used - cursor;
     },
   };
 }
 
-/** Synchronous append spool that spills buffered UTF-8 data to private disk. */
-export function createSpool(base: string = tmpdir()): {
-  readonly size: number;
-  append(text: string): void;
-  read(): AsyncIterable<Uint8Array>;
-  dispose(): void;
-} {
-  let buffer: string[] = [];
-  let bufferedBytes = 0;
-  let state: 'writing' | 'reading' | 'disposed' = 'writing';
+/**
+ * A byte queue whose writer never waits. It holds up to one block in memory
+ * and the rest in a private file, which is reused once the reader catches up.
+ */
+export function createSpool(base: string = tmpdir()) {
   const file = spillFile(base);
-  function flush() {
-    if (bufferedBytes) file.writeAll(Buffer.from(buffer.join(''), 'utf8'));
-    buffer = [];
-    bufferedBytes = 0;
-  }
-  const append = (text: string) => {
-    if (state !== 'writing') throw new Error('Spool is no longer writable');
-    if (!text) return;
-    const bytes = Buffer.byteLength(text, 'utf8');
-    if (bufferedBytes + bytes > LIMIT) flush();
-    if (bytes > LIMIT) file.writeAll(Buffer.from(text, 'utf8'));
-    else {
-      buffer.push(text);
-      bufferedBytes += bytes;
-    }
-  };
-  const read = (): AsyncIterable<Uint8Array> => {
-    if (state !== 'writing') throw new Error('Spool can only be read once');
-    if (file.size) flush();
-    state = 'reading';
-    const path = file.close();
-    const memory = Buffer.from(buffer.join(''), 'utf8');
-    buffer = [];
-    return (async function* () {
-      try {
-        if (!path) {
-          if (memory.length) yield memory;
-          return;
-        }
-        const handle = openSync(path, 'r');
-        try {
-          const chunk = Buffer.alloc(32 * 1024);
-          let n: number;
-          while ((n = readSync(handle, chunk, 0, chunk.length, null)) > 0)
-            yield Uint8Array.from(chunk.subarray(0, n));
-        } finally {
-          closeSync(handle);
-        }
-      } finally {
-        dispose();
+  // Bytes leave in order: the unread end of the file first, then the block.
+  let fileStart = 0;
+  let block: Buffer = empty;
+  let used = 0;
+  let size = 0;
+  let taken = 0;
+  let limit = 0;
+  let state: 'open' | 'ended' | 'disposed' = 'open';
+  let reading = false;
+  let wake: ((chunk?: Uint8Array) => void) | undefined;
+
+  function take(): Uint8Array | undefined {
+    const ready = Math.min(limit, size) - taken;
+    if (ready <= 0) return undefined;
+    let chunk: Buffer;
+    if (file.size) {
+      chunk = Buffer.allocUnsafeSlow(Math.min(LIMIT, ready, file.size - fileStart));
+      file.copyTo(chunk, fileStart);
+      fileStart += chunk.length;
+      if (fileStart === file.size) {
+        file.clear();
+        fileStart = 0;
       }
-    })();
-  };
-  const dispose = () => {
+    } else {
+      // The reader keeps this memory. Move a rest that has to stay.
+      chunk = block.subarray(0, Math.min(ready, used));
+      const rest = block.subarray(chunk.length, used);
+      used = rest.length;
+      block = used ? Buffer.concat([rest], LIMIT) : empty;
+    }
+    taken += chunk.length;
+    return chunk;
+  }
+  function notify(chunk?: Uint8Array) {
+    const resume = wake;
+    wake = undefined;
+    resume?.(chunk);
+  }
+  /** Add bytes and let the reader take the queue up to the given position. */
+  function append(input: string | Uint8Array, released = limit) {
+    if (state !== 'open') throw new Error('Spool is no longer writable');
+    const bytes = typeof input === 'string' ? Buffer.from(input) : input;
+    limit = Math.max(limit, released);
+    let pos = 0;
+    while (pos < bytes.length) {
+      if (used === LIMIT) {
+        // Skip the disk for a reader that is already waiting.
+        const next = wake && take();
+        if (next) notify(next);
+        if (used === LIMIT) {
+          file.writeAll(block);
+          used = 0;
+        } else if (!used) block = Buffer.allocUnsafeSlow(LIMIT);
+      }
+      const n = Math.min(LIMIT - used, bytes.length - pos);
+      block = grow(block, used, used + n);
+      block.set(bytes.subarray(pos, pos + n), used);
+      used += n;
+      pos += n;
+      size += n;
+    }
+    release(limit);
+  }
+  function release(position: number) {
+    limit = Math.max(limit, position);
+    if (Math.min(limit, size) > taken) notify();
+  }
+  /** Release everything and let the reader finish. */
+  function end() {
+    if (state !== 'open') return;
+    state = 'ended';
+    limit = Infinity;
+    notify();
+  }
+  async function* read(): AsyncGenerator<Uint8Array, void> {
+    if (reading) throw new Error('Spool can only be read once');
+    reading = true;
+    try {
+      while (true) {
+        const chunk = take();
+        if (chunk) yield chunk;
+        else if (state !== 'open') return;
+        else {
+          const handed = await new Promise<Uint8Array | undefined>((resolve) => {
+            wake = resolve;
+          });
+          if (handed) yield handed;
+        }
+      }
+    } finally {
+      dispose();
+    }
+  }
+  function dispose() {
     if (state === 'disposed') return;
     state = 'disposed';
+    limit = 0;
     file.dispose();
-    buffer = [];
-  };
+    block = empty;
+    notify();
+  }
   return {
     get size() {
-      return file.size + bufferedBytes;
+      return size;
+    },
+    /** Whether the reader has any bytes, which nothing can take back. */
+    get started() {
+      return taken > 0;
     },
     append,
+    release,
+    end,
     read,
     dispose,
   };

@@ -28,6 +28,9 @@ export function createOutput(): never {
 export function scheduleStreamEvent(): never {
   throw new Error('Streaming workbooks require Node.js');
 }
+export function nextTurn(): never {
+  throw new Error('Streaming workbooks require Node.js');
+}
 export class ReaderEvents {
   constructor() {
     throw new Error('Streaming workbooks require Node.js');

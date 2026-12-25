@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createSpool, createWorksheetBuffer } from '../lib/platform/spool-node.js';
@@ -12,6 +12,7 @@ test('spool preserves UTF-8 order in memory and after spill, then cleans up', as
     spool.append('hello🌍');
     spool.append('x'.repeat(70_000));
     assert.equal(readdirSync(base).length, 1);
+    spool.end();
     const chunks = [];
     for await (const chunk of spool.read()) chunks.push(Buffer.from(chunk));
     assert.equal(Buffer.concat(chunks).toString(), 'hello🌍' + 'x'.repeat(70_000));
@@ -29,6 +30,7 @@ test('spool cleanup covers explicit disposal and short reads of multiple flushes
     for (const early of [false, true]) {
       const spool = createSpool(base);
       for (let i = 0; i < 300; i++) spool.append('A'.repeat(2048));
+      spool.end();
       if (early)
         for await (const chunk of spool.read()) {
           assert.ok(chunk.length > 0);
@@ -41,6 +43,70 @@ test('spool cleanup covers explicit disposal and short reads of multiple flushes
   } finally {
     rmSync(base, { recursive: true, force: true });
   }
+});
+
+test('a spool hands released blocks to a waiting reader and reuses its file', async () => {
+  const base = mkdtempSync(join(tmpdir(), 'spool-test-'));
+  const fileSize = () =>
+    readdirSync(base).reduce((sum, dir) => sum + statSync(join(base, dir, 'spool')).size, 0);
+  try {
+    const block = 64 * 1024;
+    const spool = createSpool(base);
+    const chunks = [];
+    const next = async () => {
+      const { value, done } = await reader.next();
+      if (value) chunks.push(Buffer.from(value));
+      return done ? undefined : value.length;
+    };
+    const reader = spool.read();
+    assert.equal(spool.started, false);
+    let waiting = next();
+    // Unreleased bytes stay with the writer, in memory for up to one block.
+    spool.append(Buffer.alloc(block, 1));
+    await Promise.resolve();
+    assert.equal(spool.started, false);
+    // The next byte moves the full block straight to the reader.
+    spool.append(Buffer.of(2), block);
+    assert.equal(spool.started, true);
+    assert.equal(await waiting, block);
+    assert.deepEqual(readdirSync(base), []);
+    // Without a waiting reader the backlog goes to disk.
+    spool.append(Buffer.alloc(3 * block, 3), 2 * block + 5);
+    assert.equal(fileSize(), 3 * block);
+    assert.equal(await next(), block);
+    assert.equal(await next(), 5);
+    waiting = next();
+    await Promise.resolve();
+    assert.equal(chunks.length, 3);
+    spool.release(4 * block + 1);
+    assert.deepEqual([await waiting, await next(), await next()], [block, block - 5, 1]);
+    assert.equal(fileSize(), 0);
+    // A release inside the block in memory leaves the rest in place.
+    spool.append('first second', spool.size + 6);
+    assert.equal(await next(), 6);
+    // The file starts over at zero.
+    spool.append(Buffer.alloc(2 * block, 4), Infinity);
+    assert.equal(fileSize(), 2 * block);
+    waiting = [await next(), await next(), await next(), next()];
+    spool.end();
+    assert.deepEqual(await Promise.all(waiting), [block, block, 6, undefined]);
+    const expected = [Buffer.alloc(block, 1), Buffer.of(2), Buffer.alloc(3 * block, 3)];
+    expected.push(Buffer.from('first second'), Buffer.alloc(2 * block, 4));
+    assert.ok(Buffer.concat(chunks).equals(Buffer.concat(expected)));
+    assert.equal(spool.size, 6 * block + 13);
+    assert.deepEqual(readdirSync(base), []);
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('disposing a spool ends a waiting reader', async () => {
+  const spool = createSpool();
+  spool.append('unreleased');
+  const waiting = spool.read().next();
+  spool.dispose();
+  assert.deepEqual(await waiting, { value: undefined, done: true });
+  assert.equal(spool.started, false);
 });
 
 test('worksheet buffer retains exact blocks and clears private cork spill after inspection', () => {

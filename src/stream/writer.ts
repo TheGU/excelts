@@ -1,9 +1,10 @@
 /// <reference lib="esnext.disposable" preserve="true" />
+import { strToU8 } from 'fflate';
 import { dateTime } from '../core/date.js';
 import { looseFlag } from '../core/loose.js';
 import { WorksheetWriter, type CommittedGroup, type SheetProgress } from './worksheet-stream.js';
 import { adapt } from '../promise.js';
-import { createOutput, createSpool } from '#file';
+import { createOutput, createSpool, nextTurn } from '#file';
 import { StreamingWorkbook, Workbook, type AddWorksheetOptions } from '../workbook.js';
 import type { WorkbookModel, WorkbookModelInput } from '../workbook-model.js';
 import type { ByteSink } from '../platform/streams.js';
@@ -13,7 +14,6 @@ import type { Cell } from '../core/cell.js';
 import type { Row } from '../core/row.js';
 import type { Color } from '../core/style.js';
 import type { Worksheet } from '../core/worksheet.js';
-import { Range as Dimensions } from '../core/dimensions.js';
 import { Range } from '../core/range.js';
 import { streamLabels } from '../xlsx/metadata.js';
 import { protectionXml } from '../xlsx/protection.js';
@@ -26,13 +26,20 @@ import {
   columnsXml,
   projectedRows,
   rowXml,
+  worksheetEnd,
   worksheetPreamble,
 } from '../xlsx/worksheet.js';
 import { readOnlyView } from '../core/collection-view.js';
 import { officeTheme } from '../xlsx/office-theme.js';
-import { commentReference, startPackage, packageParts, type StagedRows } from '../xlsx/write.js';
+import {
+  commentReference,
+  sheetReferences,
+  startPackage,
+  packageParts,
+  type StagedRows,
+} from '../xlsx/write.js';
 import { WorkbookArchive } from './writer-archive.js';
-import { streamZip, zipOptions, type ArchiverZipOptions, type Part } from './zip.js';
+import { zipArchive, zipOptions, type ArchiverZipOptions, type Part } from './zip.js';
 
 export interface WorkbookWriterOptions {
   stream?: ByteSink;
@@ -80,6 +87,8 @@ interface WorkbookOutput extends ByteSink {
   toBuffer?: () => Uint8Array | null;
   pipe?: <T extends ByteSink>(destination: T, options?: { end?: boolean }) => T;
   unpipe?: (destination?: ByteSink) => unknown;
+  /** Memory writer only. Consumes the ZIP while it is written, also as a pipeline source. */
+  [Symbol.asyncIterator]?: () => AsyncIterator<Uint8Array>;
 }
 
 interface WriterSheetOptions extends AddWorksheetOptions {
@@ -93,31 +102,19 @@ class SheetRows implements StagedRows {
   readonly notes: StagedRows['notes'] = [];
   readonly context: StagedRows['context'];
   readonly #groups = new Map<string, CommittedGroup>();
-  readonly #extent = new Dimensions();
   readonly #progress: SheetProgress = { startedData: false, hasComments: false, committed: false };
   #closed = false;
-  end = '';
-  columnsXml = '';
+  #disposed = false;
+  background: StagedRows['background'];
+  #end = '';
   readonly #initialFit: boolean;
   readonly #observer: ReturnType<WorksheetWriter['stream']['bindRows']>;
   relationshipId?: string;
   #fragment: { row: Row; stringCount: number } | undefined;
-  #captured?: StagedRows['captured'];
-  #protecting: ReturnType<Worksheet['holdProtection']>;
-  // A password requested before the commit can still be hashing.
-  async settleProtection(): Promise<void> {
-    const protection = await this.#protecting;
-    if (protection !== undefined) this.captured.protectionXml = protectionXml(protection);
-  }
-  get captured() {
-    if (!this.#captured) throw new Error('Worksheet has not been committed');
-    return this.#captured;
-  }
+  #protection: NonNullable<ReturnType<Worksheet['holdProtection']>> | Worksheet['sheetProtection'] =
+    null;
   publishRelationship() {
     if (this.relationshipId !== undefined) this.#progress.rId = this.relationshipId;
-  }
-  get dimension() {
-    return this.#extent.range;
   }
   constructor(
     readonly sheet: WorksheetWriter,
@@ -127,20 +124,16 @@ class SheetRows implements StagedRows {
   ) {
     this.#initialFit = sheet.pageSetup.fitToPage ?? false;
     sheet.bindWriter(this.#groups, this.#progress);
-    this.#observer = sheet.stream.bindRows(
-      styles.registeredModels,
-      () => (this.#progress.startedData ? this.spool.size : undefined),
-      (row) => {
-        // Validate against the registry as it stood when the fragment closed,
-        // before flushing any older pending rows can add strings.
-        this.#fragment = { row, stringCount: strings.count };
-        try {
-          row.commit();
-        } finally {
-          this.#fragment = undefined;
-        }
-      },
-    );
+    this.#observer = sheet.stream.bindRows(styles.registeredModels, this.spool, (row) => {
+      // Validate against the registry as it stood when the fragment closed,
+      // before flushing any older pending rows can add strings.
+      this.#fragment = { row, stringCount: strings.count };
+      try {
+        row.commit();
+      } finally {
+        this.#fragment = undefined;
+      }
+    });
     this.#observer.append(worksheetPreamble(sheet, this.#initialFit));
     this.context = {
       strings: undefined,
@@ -168,15 +161,11 @@ class SheetRows implements StagedRows {
       through?.number,
     )) {
       const { row, number } = item;
-      if (!this.#progress.startedData)
-        this.columnsXml = columnsXml(
-          sheet,
-          this.context.styles,
-          sheet.propertiesForExport.defaultColWidth,
-        );
+      const opening = this.#progress.startedData
+        ? ''
+        : columnsXml(sheet, this.context.styles) + '<sheetData>';
       const fragment = this.#fragment?.row === row ? this.#fragment : undefined;
       for (const cell of row?.allocatedCells() ?? []) {
-        if (cell.used) this.#extent.expand(number, cell.col, number, cell.col);
         const noteSnapshot = cell.noteSnapshot;
         if (noteSnapshot !== undefined) {
           const { row, col, address, noteAuthor } = cell;
@@ -210,14 +199,11 @@ class SheetRows implements StagedRows {
       const context = fragment
         ? { ...this.context, registeredStringCount: fragment.stringCount }
         : this.context;
-      const xml = rowXml(item, context, this.#groups);
-      this.spool.append(xml);
+      const xml = opening + rowXml(item, context, this.#groups);
       // Fragment writes expose their original bytes, including partial tokens.
-      // Only generated rows need mirroring here.
-      if (!fragment) {
-        if (!this.#progress.startedData) this.#observer.append(this.columnsXml + '<sheetData>');
-        this.#observer.append(xml);
-      }
+      // Only generated rows need mirroring there.
+      if (fragment) this.spool.append(xml);
+      else this.#observer.append(xml);
       this.#progress.startedData = true;
       if (!this.#progress.hasComments && this.notes.length) {
         this.#progress.hasComments = true;
@@ -226,15 +212,27 @@ class SheetRows implements StagedRows {
       sheet.releaseThrough(number);
     }
     if (!through) {
-      for (const region of sheet.mergedRanges)
-        this.#extent.expand(region.top, region.left, region.bottom, region.right);
       this.#groups.clear();
-      this.#captured = captureSheetSettings(sheet, this.context, this.#initialFit);
-      this.#protecting = sheet.holdProtection();
+      const captured = captureSheetSettings(sheet, this.context, this.#initialFit);
+      this.background = captured.background;
+      Object.assign(
+        this.context,
+        sheetReferences(
+          sheet,
+          this.context.relationships.length,
+          this.background !== undefined,
+          this.notes.length > 0,
+        ),
+      );
+      this.#end = worksheetEnd(sheet, this.context, captured);
+      // A password requested before the commit can still be hashing.
+      this.#protection = sheet.holdProtection() ?? sheet.sheetProtection;
       sheet.closeRows();
       this.#closed = true;
       this.#progress.committed = true;
       this.sheet.stream.close(true);
+      if (!this.#progress.startedData) this.spool.append('<sheetData>');
+      this.spool.end();
     }
   }
   // A master in the row being committed is not written yet, so its group can
@@ -253,13 +251,27 @@ class SheetRows implements StagedRows {
       index: group?.index ?? this.#groups.size,
     });
   }
-  part(name: string, bytes: Uint8Array) {
-    return this.#observer.pipes.observe(
-      { name, bytes, body: this.spool.read(), end: this.end },
-      this.columnsXml,
-    );
+  async *#chunks() {
+    yield* this.spool.read();
+    if (this.#disposed) return;
+    yield strToU8('</sheetData>' + protectionXml(await this.#protection) + this.#end);
+  }
+  /** Wait for the first block. A sheet that was removed before then has no part. */
+  async part(): Promise<Part | undefined> {
+    const chunks = this.#chunks();
+    const first = await chunks.next();
+    if (first.done) return undefined;
+    async function* body() {
+      yield first.value!;
+      yield* chunks;
+    }
+    return {
+      name: `xl/worksheets/sheet${this.sheet.id}.xml`,
+      body: this.#observer.pipes.forward(body()),
+    };
   }
   dispose(error?: Error) {
+    this.#disposed = true;
     this.#observer.pipes.dispose(error);
     this.#groups.clear();
     this.#closed = true;
@@ -329,6 +341,31 @@ export class WorkbookWriter extends StreamingWorkbook {
     return this.#archive.view;
   }
   readonly #zip: ReturnType<typeof zipOptions>;
+  readonly #package: ReturnType<typeof zipArchive>;
+  // The archive takes one part after another in the order they were queued. A
+  // failed part aborts the writer and the chain skips the rest, so it never rejects.
+  #queue: Promise<void>;
+  #queued = 0;
+  #written = 0;
+  #enqueue(next: () => Promise<Part | undefined>) {
+    this.#queue = this.#queue.then(async () => {
+      const { signal } = this.#cancel;
+      if (signal.aborted) return;
+      try {
+        const part = await next();
+        if (!part) return;
+        await this.#package.add(part);
+        const total = this.#queued + this.#sheets.size;
+        this.#archive.part(part, ++this.#written, total, this.#zip.store);
+      } catch (error) {
+        this.abort(error);
+      }
+    });
+  }
+  #send(part: Part) {
+    this.#queued++;
+    this.#enqueue(async () => part);
+  }
   readonly #startup: ReturnType<typeof startPackage>;
   readonly #ready: Promise<[void, void]>;
   #defaultTheme: string | undefined = officeTheme;
@@ -345,7 +382,7 @@ export class WorkbookWriter extends StreamingWorkbook {
   readonly #signal: AbortSignal | undefined;
   readonly #cancel = new AbortController();
   #completion: Promise<void> | undefined;
-  #parts: Promise<Map<string, Part>> | undefined;
+  #parts: Promise<Map<string, Uint8Array>> | undefined;
   readonly #media: ImagePart[] = [];
   #pendingMedia: Promise<void> = Promise.resolve();
   #done = false;
@@ -404,6 +441,18 @@ export class WorkbookWriter extends StreamingWorkbook {
       (reason) => this.abort(reason),
       this.#cancel.signal,
     );
+    this.#package = zipArchive(
+      this.#zip,
+      (chunk) => {
+        const copies = this.#archive.write(chunk);
+        const primary = this.#output.write(chunk);
+        return copies ? Promise.all([primary, copies]).then(() => {}) : primary;
+      },
+      this.#cancel.signal,
+    );
+    // Give the caller this turn to attach listeners and archive copies.
+    this.#queue = new Promise((resolve) => nextTurn(resolve));
+    this.#send({ name: '_rels/.rels', body: this.#startup.parts.get('officeRels')!.bytes });
     signal?.addEventListener('abort', this.#abort, { once: true });
   }
   get stream(): WorkbookOutput {
@@ -465,6 +514,7 @@ export class WorkbookWriter extends StreamingWorkbook {
       this.#commentRefs.push(commentReference(sheet.id));
     });
     this.#sheets.set(sheet.id, rows);
+    this.#enqueue(() => rows.part());
     sheet.onCommit((row) => {
       try {
         this.#cancel.signal.throwIfAborted();
@@ -482,6 +532,7 @@ export class WorkbookWriter extends StreamingWorkbook {
     if (this.#started) throw new Error('Workbook already finalized');
     const rows = this.#sheets.get(sheet.id);
     if (rows?.sheet === sheet) {
+      if (rows.spool.started) throw new Error('Worksheet output has already started');
       rows.dispose();
       this.#sheets.delete(sheet.id);
       const { commentName } = commentReference(sheet.id);
@@ -522,10 +573,9 @@ export class WorkbookWriter extends StreamingWorkbook {
       }
       for (const sheet of this.registeredWorksheets) sheet.commit();
       await this.#startup.ready;
-      for (const rows of this.#sheets.values()) await rows.settleProtection();
       await this.#stageMedia();
       this.#cancel.signal.throwIfAborted();
-      const files = packageParts(
+      const parts = packageParts(
         this,
         this.#media,
         this.#styles,
@@ -534,21 +584,14 @@ export class WorkbookWriter extends StreamingWorkbook {
         this.#sheets,
         this.#startup,
       );
-      const parts = new Map<string, Part>();
-      for (const [name, bytes] of Object.entries(files)) {
-        const match = /^xl\/worksheets\/sheet(\d+)\.xml$/.exec(name);
-        const rows = match && this.#sheets.get(Number(match[1]));
-        parts.set(name, rows ? rows.part(name, bytes) : { name, bytes });
-      }
-      return parts;
+      return new Map(Object.entries(parts));
     } catch (error) {
       this.abort(error);
       throw error;
     }
   }
-  // Supplemental part methods seal the worksheet set and stage the named part
+  // Supplemental part methods seal the worksheet set and queue the named part
   // once. The final commit writes all remaining parts and the ZIP directory.
-  readonly #first = new Set<string>();
   #stage(name: string) {
     return adapt(this.#prepare(name));
   }
@@ -557,7 +600,11 @@ export class WorkbookWriter extends StreamingWorkbook {
     this.#cancel.signal.throwIfAborted();
     const parts = await (this.#parts ??= this.#build());
     if (name === 'xl/_rels/workbook.xml.rels') this.#publishRelationships();
-    if (parts.has(name)) this.#first.add(name);
+    this.#sendRemaining(parts, name);
+  }
+  #sendRemaining(parts: Map<string, Uint8Array>, name: string) {
+    const body = parts.get(name);
+    if (body && parts.delete(name)) this.#send({ name, body });
   }
   #publishRelationships() {
     for (const rows of this.#sheets.values()) rows.publishRelationship();
@@ -597,18 +644,9 @@ export class WorkbookWriter extends StreamingWorkbook {
       this.#cancel.signal.throwIfAborted();
       const parts = await (this.#parts ??= this.#build());
       this.#publishRelationships();
-      const order = new Set([...this.#first, ...parts.keys()]);
-      await streamZip(
-        [...order].map((name) => parts.get(name)!),
-        this.#zip,
-        (chunk) => {
-          const copies = this.#archive.write(chunk);
-          const primary = this.#output.write(chunk);
-          return copies ? Promise.all([primary, copies]).then(() => {}) : primary;
-        },
-        this.#cancel.signal,
-        this.#archive.part,
-      );
+      for (const name of [...parts.keys()]) this.#sendRemaining(parts, name);
+      await this.#queue;
+      await this.#package.finish();
       await Promise.all([this.#archive.finish(), this.#output.finish()]);
       this.#cancel.signal.throwIfAborted();
       this.#done = true;

@@ -58,6 +58,7 @@ export class WorkbookArchive extends StreamEvents<ArchiveEvents> {
     )
       throw new TypeError('Expected a writable destination');
     if (destination !== this.#primary && !this.#copies.has(destination)) {
+      if (this.#bytes) throw new Error('Archive output has already started');
       this.#copies.set(destination, {
         output: createOutput(destination, undefined, this.#abort),
         end: options?.end !== false,
@@ -101,7 +102,7 @@ export class WorkbookArchive extends StreamEvents<ArchiveEvents> {
           view.emit('entry', {
             name: part.name,
             type: 'file',
-            sourceType: part.body ? 'stream' : 'buffer',
+            sourceType: part.body instanceof Uint8Array ? 'buffer' : 'stream',
             store,
           });
         signal.throwIfAborted();

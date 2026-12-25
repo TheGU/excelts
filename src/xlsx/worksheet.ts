@@ -165,20 +165,7 @@ function storedDimension(sheet: Worksheet, merges: readonly Range[]): string {
   return extent.range;
 }
 
-export function worksheetStart(
-  sheet: Worksheet,
-  context: ExportContext,
-  { fitToPage, filterMode }: ReturnType<typeof captureSheetSettings>,
-  layout: { dimension: string; columnsXml?: string },
-): string {
-  const prefix = worksheetPreamble(sheet, fitToPage, filterMode, layout.dimension);
-  const columns =
-    layout.columnsXml ??
-    columnsXml(sheet, context.styles, sheet.propertiesForExport.defaultColWidth);
-  return prefix + columns + '<sheetData>';
-}
-
-// The streaming view opens before the final dimension and filter are known.
+// A streamed sheet opens before its dimension is known. ExcelJS omits it there too.
 export function worksheetPreamble(
   sheet: Worksheet,
   fitToPage: boolean,
@@ -213,11 +200,8 @@ export function worksheetPreamble(
 
 // A streaming worksheet records column styles in the same registry as its rows.
 // Even an empty column list is final once the first row has been flushed.
-export function columnsXml(
-  sheet: Worksheet,
-  styles: Styles,
-  defaultColWidth: number | undefined,
-): string {
+export function columnsXml(sheet: Worksheet, styles: Styles): string {
+  const { defaultColWidth } = sheet.propertiesForExport;
   const columns: string[] = [];
   for (const column of sheet.storedColumns()) {
     const number = column.number;
@@ -289,7 +273,6 @@ export function captureSheetSettings(
   const page = pageSetup(sheet.pageSetup, initialFit);
   return {
     background: sheet.backgroundForExport(),
-    protectionXml: protectionXml(sheet.sheetProtection),
     ...captureFilter(sheet),
     validationsXml: validationsXml(sheet.dataValidations, context.date1904),
     rowBreaksXml: breaksXml(sheet.rowBreaks),
@@ -300,13 +283,14 @@ export function captureSheetSettings(
   };
 }
 
+/** Everything after the protection, whose password can still be hashing. */
 export function worksheetEnd(
   sheet: Worksheet,
   context: ExportContext,
   captured: ReturnType<typeof captureSheetSettings>,
   merges = sheet.mergedRanges,
 ): string {
-  const xml = ['</sheetData>', captured.protectionXml, captured.filterXml];
+  const xml = [captured.filterXml];
   if (merges.length) {
     xml.push(`<mergeCells count="${merges.length}">`);
     for (const merge of merges) xml.push(`<mergeCell ref="${merge.range}"/>`);
@@ -394,8 +378,17 @@ export function worksheetXml(sheet: Worksheet, context: ExportContext): string {
   const { groups, merges } = documentGroups(sheet, rows);
   const captured = captureSheetSettings(sheet, context);
   return [
-    worksheetStart(sheet, context, captured, { dimension: storedDimension(sheet, merges) }),
+    worksheetPreamble(
+      sheet,
+      captured.fitToPage,
+      captured.filterMode,
+      storedDimension(sheet, merges),
+    ),
+    columnsXml(sheet, context.styles),
+    '<sheetData>',
     ...documentRows(sheet, rows, context, groups),
+    '</sheetData>',
+    protectionXml(sheet.sheetProtection),
     // Only the streaming writer emits a merge tag for a one-cell merge.
     worksheetEnd(
       sheet,

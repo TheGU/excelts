@@ -195,17 +195,14 @@ function finishDirectory(
   return output;
 }
 
-export type Part = {
+export interface Part {
   name: string;
-  bytes: Uint8Array;
-  body?: AsyncIterable<Uint8Array>;
-  end?: string;
-  observe?: (chunks: AsyncIterable<Uint8Array>) => AsyncIterable<Uint8Array>;
-};
+  body: Uint8Array | AsyncIterable<Uint8Array>;
+}
 
-async function* partChunks(part: Part, signal: AbortSignal) {
+async function* partChunks({ body }: Part, signal: AbortSignal) {
   let size = 0;
-  function* split(data: Uint8Array) {
+  for await (const data of body instanceof Uint8Array ? [body] : body) {
     size += data.length;
     if (size >= 0xffffffff) throw new RangeError('ZIP64 required');
     for (let i = 0; i < data.length; i += 65536) {
@@ -213,24 +210,21 @@ async function* partChunks(part: Part, signal: AbortSignal) {
       yield data.subarray(i, i + 65536);
     }
   }
-  yield* split(part.bytes);
-  if (part.body) for await (const chunk of part.body) yield* split(chunk);
-  if (part.end) yield* split(strToU8(part.end));
+  // A disposed spool ends like a complete one.
+  signal.throwIfAborted();
 }
 
-export async function streamZip(
-  parts: Part[],
+/** An open archive. Add one part at a time, then finish it with the directory. */
+export function zipArchive(
   options: ReturnType<typeof zipOptions>,
   write: (chunk: Uint8Array) => Promise<void>,
   signal: AbortSignal,
-  onPart: (part: Part, processed: number, total: number, store: boolean) => void,
 ) {
   const { level } = options;
   const pending: Uint8Array[] = [];
   const timestamps: number[] = [];
   let nextHeader = false;
   let bytes = 0;
-  if (parts.length >= 65535) throw new RangeError('ZIP64 required');
   const archive = new Zip((error, chunk, final) => {
     if (error) throw error;
     if (nextHeader) {
@@ -253,47 +247,56 @@ export async function streamZip(
     }
     pending.length = 0;
   }
-  try {
-    for (const [index, part] of parts.entries()) {
+  async function guard(run: () => Promise<void>) {
+    try {
       signal.throwIfAborted();
-      // Give fflate an in-range placeholder, then stamp both headers ourselves.
-      const mtime = new Date(2000, 0, 1);
-      nextHeader = true;
-      const source = partChunks(part, signal);
-      const chunks = part.observe ? part.observe(source) : source;
-      if (options.native && !options.store) {
-        // fflate supplies the headers and descriptor. Supply compressed bytes
-        // as they arrive and finish only once the CRC and size are known.
-        const entry: ZipInputFile = { filename: part.name, mtime, compression: 8, size: 0, crc: 0 };
-        archive.add(entry);
-        const result = await deflateRaw(chunks, options.native, signal, async (chunk) => {
-          entry.ondata!(null, chunk, false);
-          await flush();
-        });
-        entry.crc = result.crc;
-        entry.size = result.size;
-        entry.ondata!(null, new Uint8Array(), true);
-      } else {
-        const entry = options.store
-          ? new ZipPassThrough(part.name)
-          : new ZipDeflate(part.name, { level });
-        entry.mtime = mtime;
-        archive.add(entry);
-        for await (const chunk of chunks) {
-          entry.push(chunk);
-          await flush();
-        }
-        entry.push(new Uint8Array(), true);
-      }
+      await run();
       await flush();
       signal.throwIfAborted();
-      onPart(part, index + 1, parts.length, options.store);
+    } catch (error) {
+      archive.terminate();
+      throw error;
     }
-    signal.throwIfAborted();
-    archive.end();
-    await flush();
-  } catch (error) {
-    archive.terminate();
-    throw error;
   }
+  return {
+    add: (part: Part) =>
+      guard(async () => {
+        if (timestamps.length === 65534) throw new RangeError('ZIP64 required');
+        // Give fflate an in-range placeholder, then stamp both headers ourselves.
+        const mtime = new Date(2000, 0, 1);
+        nextHeader = true;
+        const chunks = partChunks(part, signal);
+        if (options.native && !options.store) {
+          // fflate supplies the headers and descriptor. Supply compressed bytes
+          // as they arrive and finish only once the CRC and size are known.
+          const entry: ZipInputFile = {
+            filename: part.name,
+            mtime,
+            compression: 8,
+            size: 0,
+            crc: 0,
+          };
+          archive.add(entry);
+          const result = await deflateRaw(chunks, options.native, signal, async (chunk) => {
+            entry.ondata!(null, chunk, false);
+            await flush();
+          });
+          entry.crc = result.crc;
+          entry.size = result.size;
+          entry.ondata!(null, new Uint8Array(), true);
+        } else {
+          const entry = options.store
+            ? new ZipPassThrough(part.name)
+            : new ZipDeflate(part.name, { level });
+          entry.mtime = mtime;
+          archive.add(entry);
+          for await (const chunk of chunks) {
+            entry.push(chunk);
+            await flush();
+          }
+          entry.push(new Uint8Array(), true);
+        }
+      }),
+    finish: () => guard(async () => archive.end()),
+  };
 }
