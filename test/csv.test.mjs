@@ -140,7 +140,7 @@ test('file and writable methods produce matching bytes and propagate errors', as
   );
 });
 
-test('CSV limits terminate the source and protect a concurrent worksheet addition', async () => {
+test('CSV limits terminate the source and keep the import tab before a later worksheet', async () => {
   const w = new Workbook();
   let closed = false;
   const source = async function* () {
@@ -158,11 +158,53 @@ test('CSV limits terminate the source and protect a concurrent worksheet additio
     yield 'uncommitted';
     w.addWorksheet('Concurrent');
   };
-  await assert.rejects(w.csv.read(competing()), /changed during import/);
+  const imported = await w.csv.read(competing());
+  assert.equal(imported.getCell('A1').value, 'uncommitted');
   assert.deepEqual(
     w.worksheets.map((s) => s.name),
-    ['sheet1', 'Concurrent'],
+    ['sheet1', 'sheet2', 'Concurrent'],
   );
+});
+
+test('parallel CSV imports fill one workbook in call order', async () => {
+  const book = new Workbook();
+  let release;
+  const gate = new Promise((resolve) => (release = resolve));
+  const slow = async function* () {
+    await gate;
+    yield 'a';
+  };
+  const first = book.csv.read(slow(), { sheetName: 'First' });
+  const unnamed = book.csv.read(chunks('b'));
+  assert.equal(book.getWorksheet('First').rowCount, 0);
+  await unnamed;
+  release();
+  await first;
+  assert.deepEqual(
+    book.worksheets.map((s) => [s.name, s.getCell('A1').value]),
+    [
+      ['First', 'a'],
+      ['sheet2', 'b'],
+    ],
+  );
+});
+
+test('a duplicate CSV sheet name fails before input, and a failed import frees its name', async () => {
+  const book = new Workbook();
+  let opened = 0;
+  const input = async function* () {
+    opened++;
+    yield 'a\n"open';
+  };
+  const pending = book.csv.read(input(), { sheetName: 'Data' });
+  await assert.rejects(
+    book.csv.read(input(), { sheetName: 'data' }),
+    /Worksheet name already exists: data/,
+  );
+  await assert.rejects(pending, SyntaxError);
+  assert.equal(opened, 1);
+  assert.deepEqual(book.worksheets, []);
+  assert.equal((await book.csv.read(chunks('a'), { sheetName: 'Data' })).id, 1);
 });
 test('formatter transform supports callbacks and escaping formulas is opt-in', async () => {
   const book = new Workbook();

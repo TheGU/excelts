@@ -264,7 +264,6 @@ export abstract class WorkbookBase {
   }
 
   #attach(sheet: Worksheet<this>): void {
-    if (this.#sheets.has(sheet.id)) throw new Error('Workbook changed during import');
     const normalized = sheet.name.toLowerCase();
     let last = 0;
     for (const existing of this.#sheets.values()) {
@@ -343,7 +342,7 @@ export abstract class WorkbookBase {
     this.#names = model.definedNames;
   }
 
-  readonly csv: Csv<this> = csvAdapter(this, (sheet) => this.#attach(sheet));
+  readonly csv: Csv<this> = csvAdapter(this, (name) => this.addSheet(Worksheet<this>, name));
 
   readonly xlsx: Xlsx<this> = xlsxAdapter<this>(this, {
     load: async (...[input, options]) => {

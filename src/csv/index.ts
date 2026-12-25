@@ -1,8 +1,7 @@
 import { promised } from '../promise.js';
 import { fileSource, saveFile, outputBytes, validateFileEncoding } from '#file';
 import type { WorkbookBase, WrittenBytes } from '../workbook.js';
-import { Worksheet } from '../core/worksheet.js';
-import { sheetNameOrDefault } from '../core/sheet-name.js';
+import type { Worksheet } from '../core/worksheet.js';
 import {
   readableInput,
   writeBytes,
@@ -15,17 +14,22 @@ import type { Csv, CsvReadOptions, CsvWriteOptions } from './types.js';
 
 export function csvAdapter<Owner extends WorkbookBase>(
   book: Owner,
-  attach: (sheet: Worksheet<Owner>) => void,
+  addSheet: (name?: string) => Worksheet<Owner>,
 ): Csv<Owner> {
   async function read(
     open: () => AsyncIterable<string | Uint8Array>,
     options: CsvReadOptions = {},
   ) {
-    const id = book.nextId;
-    const sheet = new Worksheet(book, id, sheetNameOrDefault(options.sheetName, id));
-    await readCsv(open, sheet, options);
-    options.signal?.throwIfAborted();
-    attach(sheet);
+    // As in ExcelJS, the sheet takes its name and tab position before input
+    // arrives. Unlike ExcelJS, a failed import removes it again.
+    const sheet = addSheet(options.sheetName);
+    try {
+      await readCsv(open, sheet, options);
+      options.signal?.throwIfAborted();
+    } catch (error) {
+      book.removeWorksheetEx(sheet);
+      throw error;
+    }
     return sheet;
   }
   async function writeBuffer(options: CsvWriteOptions = {}) {
