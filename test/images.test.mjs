@@ -920,7 +920,7 @@ test('other media types and extension cases survive a load and save', async () =
     }
     assert.match(
       strFromU8(parts['xl/drawings/drawing1.xml']),
-      /<xdr:oneCellAnchor editAs="absolute">/,
+      /<xdr:twoCellAnchor editAs="absolute">/,
     );
     copy = await new Workbook().xlsx.load(bytes);
     assert.deepEqual(

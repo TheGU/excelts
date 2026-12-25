@@ -1,4 +1,4 @@
-import type { Anchor } from '../core/anchor.js';
+import { farCorner, type IAnchor } from '../core/anchor.js';
 import {
   captureImageRange,
   placement,
@@ -16,7 +16,9 @@ export const drawingNs = 'http://schemas.openxmlformats.org/drawingml/2006/sprea
 const main = 'http://schemas.openxmlformats.org/drawingml/2006/main';
 const units = 9525;
 
-function anchorXml(name: 'from' | 'to', anchor: Anchor): string {
+type Corner = Pick<IAnchor, 'nativeCol' | 'nativeColOff' | 'nativeRow' | 'nativeRowOff'>;
+
+function anchorXml(name: 'from' | 'to', anchor: Corner): string {
   const { nativeCol, nativeColOff, nativeRow, nativeRowOff } = anchor;
   return `<xdr:${name}><xdr:col>${nativeCol}</xdr:col><xdr:colOff>${nativeColOff}</xdr:colOff><xdr:row>${nativeRow}</xdr:row><xdr:rowOff>${nativeRowOff}</xdr:rowOff></xdr:${name}>`;
 }
@@ -37,10 +39,13 @@ export function drawingXml(
       );
     }
     const { tl, br, ext, editAs, hyperlinks } = captureImageRange(range, worksheet);
-    const kind = br ? 'twoCellAnchor' : 'oneCellAnchor';
-    const size = br
-      ? anchorXml('to', br)
-      : `<xdr:ext cx="${Math.round(ext!.width * units)}" cy="${Math.round(ext!.height * units)}"/>`;
+    const cx = ext && Math.round(ext.width * units),
+      cy = ext && Math.round(ext.height * units);
+    // Excel honors editAs only between two corners, so a sized picture that
+    // asks for another behavior needs the corner its size reaches.
+    const to = br ?? (editAs === 'oneCell' ? undefined : farCorner(worksheet, tl, cx!, cy!));
+    const kind = to ? 'twoCellAnchor' : 'oneCellAnchor';
+    const size = to ? anchorXml('to', to) : `<xdr:ext cx="${cx}" cy="${cy}"/>`;
     let link = '';
     if (hyperlinks) {
       const id = 'rId' + (relationships.length + 1);
@@ -57,8 +62,7 @@ export function drawingXml(
       link = `<a:hlinkClick r:id="${id}"${tip}/>`;
     }
     return [
-      // ExcelJS also records the mode of a sized picture, which Excel accepts.
-      `<xdr:${kind}${br || editAs !== 'oneCell' ? ` editAs="${editAs}"` : ''}>`,
+      `<xdr:${kind}${to ? ` editAs="${editAs}"` : ''}>`,
       anchorXml('from', tl),
       size,
       `<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="${index + 1}" name="Picture ${index + 1}">${link}</xdr:cNvPr><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr>`,

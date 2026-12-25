@@ -414,3 +414,86 @@ test('hidden columns and rows keep positions inside them, for old input too', as
   const copy = await new Workbook().xlsx.load(bytes);
   assert.deepEqual(corners(drawing(await copy.xlsx.writeBuffer())), corners(drawing(bytes)));
 });
+
+test('a sized picture that moves or resizes differently is saved between two cells', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  sheet.getColumn(2).hidden = true;
+  sheet.getColumn(3).width = 20;
+  sheet.getRow(2).height = 30;
+  sheet.getRow(3).hidden = true;
+  sheet.mergeCells('A1:C2');
+  const id = book.addImage({ extension: 'png', buffer: png() });
+  const ext = { width: 100, height: 70 };
+  for (const editAs of ['absolute', 'twoCell', 'oneCell'])
+    sheet.addImage(id, { tl: { col: 0.5, row: 0 }, ext, editAs });
+  // Sizes changed after adding count, as the file states them.
+  const bytes = await book.xlsx.writeBuffer();
+  const xml = drawing(bytes);
+  assert.match(xml, /<xdr:twoCellAnchor editAs="absolute">/);
+  assert.match(xml, /<xdr:twoCellAnchor editAs="twoCell">/);
+  assert.match(xml, /<xdr:oneCellAnchor><xdr:from>/);
+  // 100 by 70 pixels: 32 remain in column A, 68 in C. Row 1 is 20 pixels,
+  // row 2 40, row 3 hidden, so 10 remain in row 4.
+  const from = [0, 304800, 0, 0];
+  const to = [2, 647700, 3, 95250];
+  assert.deepEqual(corners(xml), [from, to, from, to, from]);
+  const copy = await new Workbook().xlsx.load(bytes);
+  const [moved] = copy.getWorksheet().getImages();
+  assert.equal(moved.range.editAs, 'absolute');
+  assert.equal(moved.range.ext, undefined);
+  assert.equal(drawing(await copy.xlsx.writeBuffer()), xml);
+});
+
+test('a sized picture stops at the edge of the sheet and skips a hidden first cell', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  sheet.getColumn(1).hidden = true;
+  const id = book.addImage({ extension: 'png', buffer: png() });
+  const at = (tl) => sheet.addImage(id, { tl, ext: { width: 70, height: 30 }, editAs: 'absolute' });
+  at({ col: 0.5, row: 0 });
+  at({ col: 16383.5, row: 1048575.5 });
+  const [hidden, hiddenTo, edge, edgeTo] = corners(drawing(await book.xlsx.writeBuffer()));
+  assert.deepEqual(hiddenTo, [2, 57150, hidden[2] + 1, 95250]);
+  assert.deepEqual(edgeTo, [16383, 609600, 1048575, 190500]);
+  assert.equal(edge[0], 16383);
+});
+
+test('a streaming sheet places pictures by the sizes of committed rows', async () => {
+  const writer = new stream.xlsx.WorkbookWriter();
+  const sheet = writer.addWorksheet('Data');
+  const id = writer.addImage({ extension: 'png', buffer: png() });
+  for (let n = 1; n <= 6; n++) {
+    const row = sheet.addRow([n]);
+    if (n <= 3) row.height = 30;
+    if (n === 4) row.hidden = true;
+    row.commit();
+  }
+  const ext = { width: 10, height: 130 };
+  sheet.addImage(id, { tl: { col: 0, row: 0.5 }, ext, editAs: 'twoCell' });
+  sheet.addImage(id, { tl: { col: 0, row: 2.5 }, br: { col: 1, row: 5 } });
+  sheet.commit();
+  await writer.commit();
+  const [from, to, later] = corners(drawing(writer.stream.read()));
+  assert.deepEqual(from, [0, 0, 0, 190500]);
+  // Three rows of 40 pixels from half of the first, one hidden, then 20 pixel rows.
+  assert.deepEqual(to, [0, 95250, 5, 95250]);
+  assert.deepEqual(later, [0, 0, 2, 190500]);
+});
+
+test('many sized pictures save quickly', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  const id = book.addImage({ extension: 'png', buffer: png() });
+  const started = performance.now();
+  for (let n = 0; n < 5000; n++) {
+    sheet.getRow(n + 1).height = 40;
+    sheet.addImage(id, {
+      tl: { col: 0.25, row: n },
+      ext: { width: 40, height: 40 },
+      editAs: 'absolute',
+    });
+  }
+  await book.xlsx.writeBuffer();
+  assert.ok(performance.now() - started < 20000);
+});

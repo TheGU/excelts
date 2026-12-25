@@ -151,6 +151,51 @@ function rowPosition(sheet: AnchorWorksheet | undefined, value: number) {
   return { nativeRow, nativeRowOff: offset(value - nativeRow, rowHeight(sheet, nativeRow)) };
 }
 
+// Step over whole cells until the offset falls inside one, or the sheet ends.
+// Hidden cells take no space, so an offset within a hidden first cell is unused.
+function walk(
+  index: number,
+  offset: number,
+  length: number,
+  limit: number,
+  size: (index: number) => number,
+) {
+  let extent = size(index);
+  offset = (extent && offset) + length;
+  while (offset >= extent && index < limit - 1) {
+    offset -= extent;
+    extent = size(++index);
+  }
+  return [index, Math.min(offset, extent)] as const;
+}
+
+const hiddenColumn = (sheet: AnchorWorksheet, col: number) =>
+  sheet instanceof Worksheet ? sheet.existingColumn(col + 1)?.hidden : sheet.columns?.[col]?.hidden;
+
+/** @internal The far corner of a picture of this size in EMU. */
+export function farCorner(
+  sheet: AnchorWorksheet,
+  from: NativePosition,
+  width: number,
+  height: number,
+): NativePosition {
+  const [nativeCol, nativeColOff] = walk(
+    from.nativeCol,
+    from.nativeColOff,
+    width,
+    MAX_COLUMNS,
+    (col) => (hiddenColumn(sheet, col) ? 0 : colWidth(sheet, col)),
+  );
+  const [nativeRow, nativeRowOff] = walk(
+    from.nativeRow,
+    from.nativeRowOff,
+    height,
+    MAX_ROWS,
+    (row) => (findSize(sheet, row)?.hidden ? 0 : rowHeight(sheet, row)),
+  );
+  return { nativeCol, nativeColOff, nativeRow, nativeRowOff };
+}
+
 // Moving an anchor a fraction past the first cell stops at the sheet edge.
 // ExcelJS would keep a negative cell index, which Excel cannot open.
 const atEdge = (value: number) => (value < 0 && value > -1 ? 0 : value);
