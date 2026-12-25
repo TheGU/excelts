@@ -12,6 +12,7 @@ import {
   type WorksheetModelAssignment,
 } from './worksheet-model.js';
 import { Range as Dimensions, mergeRange } from './dimensions.js';
+import { defaultCellLimit } from './limits.js';
 import { assignedSheetName, sheetNameOrDefault } from './sheet-name.js';
 import { placement, type ImageRange, type ImagePosition, type ImagePlacement } from './image.js';
 import { Table, type TableEdit, type TableProperties } from './table.js';
@@ -80,7 +81,7 @@ function checkState(state: WorksheetState): void {
 
 export interface RowIterationOptions {
   includeEmpty?: boolean;
-  /** Maximum merged followers on all remaining rows. Defaults to 250,000. */
+  /** Maximum merged followers on all remaining rows. Defaults to 5 million. */
   maxMergedCells?: number;
 }
 
@@ -1732,7 +1733,8 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
   eachRow(options: RowIterationOptions | RowVisitor, callback?: RowVisitor): void {
     this.#prepareRowView?.();
     const visit = typeof options === 'function' ? options : callback!;
-    const { includeEmpty, maxMergedCells = 250_000 } = typeof options === 'function' ? {} : options;
+    const { includeEmpty, maxMergedCells = defaultCellLimit } =
+      typeof options === 'function' ? {} : options;
     if (!Number.isSafeInteger(maxMergedCells) || maxMergedCells < 0)
       throw new RangeError('Invalid merged cell limit');
     if (this.#closed) return;

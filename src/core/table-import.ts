@@ -11,8 +11,6 @@ export type GridTable = Omit<TableProperties, 'ref' | 'rows'> & {
   insertRow?: boolean;
 };
 
-export const defaultTableCellLimit = 250_000;
-
 export function tableBounds(table: GridTable): Range {
   const { headerRow = true, totalsRow = false } = table;
   if (typeof headerRow !== 'boolean' || typeof totalsRow !== 'boolean')

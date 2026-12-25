@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Workbook, stream } from 'excelts';
-import { unzipSync, strFromU8 } from 'fflate';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 
 const writer = () => new stream.xlsx.WorkbookWriter({ useSharedStrings: true });
 const row = '<row r="2"><c r="B2" t="inlineStr"><is><t>李 &amp; Ada</t></is></c></row>';
@@ -248,13 +248,25 @@ test('trailing whitespace belongs to the XML budget and split inline text', asyn
   await sheet.stream.write('<row r="1"><c r="A1" t="inlineStr"><is><t>keep  ');
   await sheet.stream.write(' the gap</t></is></c></row>\r\n');
   await book.commit();
-  const copy = (await new Workbook().xlsx.load(book.stream.read())).getWorksheet();
+  const bytes = book.stream.read();
+  const copy = (await new Workbook().xlsx.load(bytes)).getWorksheet();
   assert.equal(copy.getCell('A1').value, 'keep   the gap');
-  const large = writer();
-  const input = large.addWorksheet().stream;
-  await assert.rejects(input.write(Buffer.alloc(8_000_001, 32)), {
+  const limits = { maxText: 100_000 };
+  await new Workbook().xlsx.load(bytes, { limits });
+  const parts = unzipSync(bytes);
+  const path = 'xl/worksheets/sheet1.xml';
+  parts[path] = strToU8(strFromU8(parts[path]).replace('</row>', '</row>' + ' '.repeat(100_000)));
+  await assert.rejects(new Workbook().xlsx.load(zipSync(parts), { limits }), {
     code: 'LIMIT',
     limit: 'maxText',
+  });
+  // Spaces fill an unfinished fragment. Each write alone is within the limit.
+  const large = writer();
+  const input = large.addWorksheet().stream;
+  await input.write('<row r="1">');
+  await assert.rejects(input.write(Buffer.alloc(64 * 1024 * 1024, 32)), {
+    code: 'LIMIT',
+    limit: 'maxInputBytes',
   });
   await assert.rejects(large.commit(), { code: 'LIMIT' });
 });

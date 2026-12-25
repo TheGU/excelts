@@ -7,7 +7,7 @@ import type { WorkbookPart } from '../xlsx/reader/parts.js';
 import { StreamingWorkbook, Workbook } from '../workbook.js';
 import type { WorkbookModel, WorkbookModelInput } from '../workbook-model.js';
 import { RelationshipType } from '../core/enums.js';
-import { Budget } from '../xlsx/reader/budget.js';
+import { Budget, streamingDefaults } from '../xlsx/reader/budget.js';
 import { directory, partChunks, randomAccess } from '../xlsx/reader/archive.js';
 import type { Relationships } from '../xlsx/reader/package.js';
 import type { SharedString } from '../xlsx/reader/values.js';
@@ -166,7 +166,7 @@ export class WorkbookReader extends StreamingWorkbook {
   ): AsyncGenerator<Parsed> {
     if (this.#active) throw new Error('Workbook reader already active');
     const config = options === this.#defaults ? this.#defaults : settings(options);
-    const budget = new Budget(config);
+    const budget = new Budget(config, streamingDefaults);
     this.#active = true;
     // Reuse clears stale archive metadata. A caller-supplied document is
     // still visible to the entry listener until a new workbook part arrives.

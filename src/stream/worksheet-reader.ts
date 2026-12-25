@@ -7,7 +7,13 @@ import { Range as Rectangle } from '../core/range.js';
 import type { CellStyle } from '../core/style.js';
 import type { Row } from '../core/row.js';
 import { spreadsheet, decodeText } from '../xlsx/xml.js';
-import { Budget, invalid, optional, type XlsxReadLimits } from '../xlsx/reader/budget.js';
+import {
+  Budget,
+  invalid,
+  optional,
+  streamingDefaults,
+  type XlsxReadLimits,
+} from '../xlsx/reader/budget.js';
 import type { SharedString } from '../xlsx/reader/values.js';
 import { streamStyleTable } from '../xlsx/reader/styles.js';
 import { rowDecoder } from '../xlsx/reader/sheet.js';
@@ -160,7 +166,7 @@ export class WorksheetReader<
   async *#events(): AsyncGenerator<Event[]> {
     const options = this.#options;
     const { context, chunks } = this.#input;
-    const budget = context?.budget ?? new Budget(options);
+    const budget = context?.budget ?? new Budget(options, streamingDefaults);
     this.#budget = budget;
     budget.checkpoint();
     const { worksheets, hyperlinks } = options;

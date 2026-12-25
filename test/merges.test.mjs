@@ -191,7 +191,10 @@ test('unmerge keeps full-sheet positions lazy through sparse lookups, models and
   assert.equal(sheet.findRows(500000, 3).filter(Boolean).length, 3);
   assert.equal(sheet.allocatedRows().length, 5);
   const bytes = await book.xlsx.writeBuffer();
-  await assert.rejects(new Workbook().xlsx.load(bytes), { code: 'LIMIT', limit: 'maxEntryBytes' });
+  await assert.rejects(new Workbook().xlsx.load(bytes, { limits: { maxEntryBytes: 2 ** 24 } }), {
+    code: 'LIMIT',
+    limit: 'maxEntryBytes',
+  });
   const xml = strFromU8(unzipSync(bytes)['xl/worksheets/sheet1.xml']);
   assert.equal(xml.match(/<c /g).length, 1);
   assert.doesNotMatch(xml, /mergeCells/);

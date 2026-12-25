@@ -1,4 +1,5 @@
 import type { ZipOptions } from 'fflate';
+import { defaultCellLimit } from '../core/limits.js';
 import type { ByteSink } from '../platform/streams.js';
 
 export interface JSZipGeneratorOptions {
@@ -6,7 +7,7 @@ export interface JSZipGeneratorOptions {
   compressionOptions: null | { level: number };
 }
 
-export const defaultImplicitStyleLimit = 250_000;
+export const defaultImplicitStyleLimit = defaultCellLimit;
 
 export function checkImplicitStyleLimit(value: number): void {
   if (!Number.isSafeInteger(value) || value < 0)

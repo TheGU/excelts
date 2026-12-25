@@ -281,7 +281,10 @@ test('table parts use distinct identities, coexist with links, reload and remain
   assert.equal(reopened.getWorksheet().getCell('C6').formula, 'SUBTOTAL(109,Sales[Qty])');
   const path = 'xl/tables/table1.xml';
   parts[path] = strToU8(strFromU8(parts[path]).replace('ref="B2:D5"', 'ref="B2:D1048576"'));
-  await assert.rejects(w.xlsx.load(zipSync(parts)), { code: 'LIMIT' });
+  await assert.rejects(w.xlsx.load(zipSync(parts), { limits: { maxTableCells: 250_000 } }), {
+    code: 'LIMIT',
+    limit: 'maxTableCells',
+  });
   assert.equal(w.getWorksheet(), s);
 });
 
@@ -823,7 +826,7 @@ test('invalid or over-budget loaded tables cannot replace an existing workbook',
   const source = new Workbook();
   source.addWorksheet('First');
   source.addWorksheet('Last');
-  for (const ref of ['B2:D2', 'B2:C5', 'D5:B2', 'One!B2:D5', 'A1:C1048576']) {
+  for (const ref of ['B2:D2', 'B2:C5', 'D5:B2', 'One!B2:D5']) {
     const model = source.model;
     model.worksheets[1].tables = [loadedOrders(ref)];
     assert.throws(() => {
@@ -831,21 +834,26 @@ test('invalid or over-budget loaded tables cannot replace an existing workbook',
     });
     assert.equal(book.getWorksheet(), held);
   }
-  const model = source.model;
-  for (const [i, tab] of model.worksheets.entries())
-    tab.tables = [
-      {
-        name: 'Orders' + i,
-        tableRef: 'A1:B65000',
-        headerRow: true,
-        totalsRow: false,
-        columns: [{ name: 'Item' }, { name: 'Qty' }],
-      },
-    ];
-  assert.throws(() => {
-    book.model = model;
-  }, /table cell limit/i);
-  assert.equal(book.getWorksheet(), held);
+  // One table over the limit, then two that exceed it together.
+  for (const refs of [['A1:E1048576'], ['A1:C1048576', 'A1:B1048576']]) {
+    const model = source.model;
+    for (const [i, tableRef] of refs.entries())
+      model.worksheets[i].tables = [
+        {
+          name: 'Orders' + i,
+          tableRef,
+          headerRow: true,
+          totalsRow: false,
+          columns: ['Item', 'Qty', 'Price', 'Cost', 'Total']
+            .slice(0, 'ABCDE'.indexOf(tableRef[3]) + 1)
+            .map((name) => ({ name })),
+        },
+      ];
+    assert.throws(() => {
+      book.model = model;
+    }, /table cell limit/i);
+    assert.equal(book.getWorksheet(), held);
+  }
   const partial = source.model;
   partial.worksheets[0].tables = [{ ...loadedOrders(), ref: 'B2' }];
   assert.throws(() => {

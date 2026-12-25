@@ -1,5 +1,6 @@
 import type { Cell } from './cell.js';
 import { ValueType } from './enums.js';
+import { defaultCellLimit } from './limits.js';
 import { readLiveValue, readValue, type CellValue, type StoredCellValue } from './value.js';
 import type { Worksheet } from './worksheet.js';
 
@@ -24,7 +25,7 @@ export function fillFollowers(
 export function* valueRows(
   sheet: Worksheet | undefined,
   mode: 'live' | 'snapshot',
-  maxMergedCells = 250_000,
+  maxMergedCells = defaultCellLimit,
   checkMerge?: (value: StoredCellValue, repetitions: number) => void,
 ) {
   if (!Number.isSafeInteger(maxMergedCells) || maxMergedCells < 0)

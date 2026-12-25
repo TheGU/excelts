@@ -59,6 +59,8 @@ export async function directory(input: Reader<unknown>, budget: Budget) {
       budget.check('maxEntryBytes', entry.uncompressedSize);
       declared += entry.uncompressedSize;
       budget.check('maxExpandedBytes', declared);
+      // DEFLATE cannot expand further. Allocate no more than the input can fill.
+      if (entry.uncompressedSize > entry.compressedSize * 1032) invalid('ARCHIVE');
 
       entries.set(name, entry);
     }

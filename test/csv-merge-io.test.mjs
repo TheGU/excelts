@@ -115,8 +115,10 @@ test('merge limits count leading fields once per affected row and exclude ordina
   assert.equal(await text(book, { maxMergedCells: 6, maxMergedBytes: 0 }), 'ordinary\n,,,,,');
   await assert.rejects(text(book, { maxMergedCells: 5 }), /merged cell/i);
   sheet.mergeCells('XFD3:XFD22');
-  await assert.rejects(text(book), /merged cell/i);
+  await assert.rejects(text(book, { maxMergedCells: 250_000 }), /merged cell/i);
   assert.equal(storedRow(sheet, 22), undefined);
+  sheet.mergeCells('A30:XFD400');
+  await assert.rejects(text(book), /merged cell/i);
 });
 
 test('merged byte limits and all date fields use the same CSV format snapshot', async () => {

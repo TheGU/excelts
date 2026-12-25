@@ -121,7 +121,7 @@ test('decoded bytes still obey UTF-8, XML and cumulative fragment limits', async
 });
 
 test('oversized text is rejected before encoded bytes reach the XML reader', async () => {
-  const max = 16 * 1024 * 1024;
+  const max = 64 * 1024 * 1024;
   for (const [unit, encoding, count] of [
     ['00', 'hex', max + 1],
     ['李', 'utf8', Math.ceil(max / 3)],
@@ -137,7 +137,7 @@ test('oversized text is rejected before encoded bytes reach the XML reader', asy
 
 test('encoded transport size and decoded XML size have independent limits', async () => {
   const state = start();
-  const max = 16 * 1024 * 1024;
+  const max = 64 * 1024 * 1024;
   await state.input.write(' '.repeat(max) + bytes.toString('base64'), 'base64');
   await finish(state);
   const failed = start();

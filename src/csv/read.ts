@@ -1,6 +1,7 @@
 import { byteChunk } from '../core/bytes.js';
 import { MAX_COLUMNS, MAX_ROWS } from '../core/address.js';
 import { ErrorValue } from '../core/enums.js';
+import { defaultCellLimit } from '../core/limits.js';
 import { checkedError, type CellValue } from '../core/value.js';
 import type { Worksheet } from '../core/worksheet.js';
 import { looseNumber } from '../core/loose.js';
@@ -85,8 +86,8 @@ export async function readCsv(
   }
   if (delimiter === quote || delimiter === comment || (quote !== null && delimiter === escape))
     throw new RangeError('Conflicting CSV settings');
-  const limit = size(options.maxInputBytes ?? 16 * 1024 * 1024, 1),
-    cellLimit = size(options.maxCells ?? 250000, 1);
+  const limit = size(options.maxInputBytes ?? 256 * 1024 * 1024, 1),
+    cellLimit = size(options.maxCells ?? defaultCellLimit, 1);
   let skipLines = records(parser.skipLines),
     skipRows = records(parser.skipRows);
   const maxRows = records(parser.maxRows) || MAX_ROWS;

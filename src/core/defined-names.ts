@@ -14,6 +14,7 @@ import {
   type QualifiedPoint,
 } from './address.js';
 import { Range, type Location } from './range.js';
+import { RangeIndex } from './range-index.js';
 import { namedRectangles, subtract } from './regions.js';
 import type { Cell } from './cell.js';
 import type { Worksheet } from './worksheet.js';
@@ -335,12 +336,20 @@ export class NameRegistry {
     )
       throw new RangeError('Conflicting defined name attributes');
     const entries = previous?.entries.slice() ?? [];
+    const added = new Map<Worksheet, RangeIndex<Range>>();
     for (const address of ranges) {
       checkpoint?.();
       if (typeof address !== 'string') throw new TypeError('Expected a qualified range');
       const item = this.#resolve(address, targets);
-      if (entries.some((e) => e.sheet === item.sheet && e.range.intersects(item.range)))
+      const { sheet, range } = item;
+      const index = added.get(sheet) ?? new RangeIndex();
+      if (
+        index.find(range).length ||
+        previous?.entries.some((e) => e.sheet === sheet && e.range.intersects(range))
+      )
         throw new RangeError('Overlapping name ranges');
+      added.set(sheet, index);
+      index.add(range);
       entries.push(item);
     }
     this.#definitions.set(name, { entries, attributes });

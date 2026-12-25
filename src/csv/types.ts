@@ -78,7 +78,9 @@ export interface CsvReadOptions {
   sheetName?: string;
   parserOptions?: FastCsvParserOptionsArgs;
   signal?: AbortSignal;
+  /** Defaults to 256 MiB. */
   maxInputBytes?: number;
+  /** Fields in all records, including skipped ones. Defaults to 5 million. */
   maxCells?: number;
 }
 export interface CsvWriteOptions {
@@ -91,9 +93,9 @@ export interface CsvWriteOptions {
   /** CSV supplies the live zero-based row. Existing consumers may also invoke a mapper directly with two arguments. */
   map?: (value: CellValue, index: number, row?: CellValue[]) => unknown;
   includeEmptyRows?: boolean;
-  /** Sum of row widths through each last merged follower. Defaults to 250,000. */
+  /** Sum of row widths through each last merged follower. Defaults to 5 million. */
   maxMergedCells?: number;
-  /** Repeated UTF-8 value bytes before custom mapping and quoting. Defaults to 16 MiB. */
+  /** Repeated UTF-8 value bytes before custom mapping and quoting. Defaults to 256 MiB. */
   maxMergedBytes?: number;
   /** Accept callback-only and async transforms when writing mapped worksheet rows. */
   formatterOptions?: FormatterOptions<RowTransformFunction>;

@@ -57,7 +57,7 @@ function* mappedRows(
   // Callbacks may edit the options for the next write. The merge budget
   // and the emitted fields must use the same format for this write.
   const { dateFormat, dateUTC, map, includeEmptyRows = true } = options;
-  let bytes = options.maxMergedBytes ?? 16 * 1024 * 1024;
+  let bytes = options.maxMergedBytes ?? 256 * 1024 * 1024;
   if (!Number.isSafeInteger(bytes) || bytes < 0) throw new RangeError('Invalid CSV merge limit');
   const encoder = new TextEncoder();
   const rows = valueRows(sheet, 'snapshot', options.maxMergedCells, (value, repetitions) => {

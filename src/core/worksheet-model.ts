@@ -57,12 +57,8 @@ import {
 import type { DataValidation } from './validation.js';
 import { barColorKeys } from './visual-rules.js';
 import { styleKeys, type Color } from './style.js';
-import {
-  defaultTableCellLimit,
-  tableBounds,
-  tableFromGrid,
-  type GridTable,
-} from './table-import.js';
+import { tableBounds, tableFromGrid, type GridTable } from './table-import.js';
+import { defaultCellLimit } from './limits.js';
 import type { EditableStyle } from './field-editor.js';
 import { conditionalGroup } from './conditional-formatting.js';
 import { protectionSettings, type SheetProtection } from './protection.js';
@@ -355,7 +351,7 @@ export function restoreSheetSettings(
     );
   }
   // Charge each missing grid before walking any rows, including across sheets.
-  let remaining = defaultTableCellLimit;
+  let remaining = defaultCellLimit;
   function stageTable(table: TableProperties | GridTable) {
     if (table.ref !== undefined || table.rows !== undefined) {
       parseAddress(table.ref);

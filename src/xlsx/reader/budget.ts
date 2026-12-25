@@ -1,38 +1,50 @@
-import { defaultTableCellLimit } from '../../core/table-import.js';
+import { defaultCellLimit } from '../../core/limits.js';
 
+// A document of 5 million ordinary cells fits the 2 GB heap that Node often has by
+// default. The other limits keep the time and memory that a small hostile file can
+// take close to those of such a document.
 const defaults = {
-  maxInputBytes: 16 * 1024 * 1024,
-  maxEntries: 1024,
-  maxEntryBytes: 16 * 1024 * 1024,
-  maxExpandedBytes: 64 * 1024 * 1024,
+  maxInputBytes: 256 * 1024 * 1024,
+  // The most that a ZIP directory counts without ZIP64.
+  maxEntries: 65_535,
+  maxEntryBytes: 1024 * 1024 * 1024,
+  maxExpandedBytes: 2048 * 1024 * 1024,
   maxTagLength: 65536,
   maxDepth: 64,
   maxAttributes: 64,
-  maxElements: 2_000_000,
-  maxRelationships: 10_000,
-  maxRows: 250_000,
-  maxColumns: 100_000,
-  maxWorksheets: 128,
-  maxCells: 250_000,
-  maxSharedStrings: 100_000,
-  maxText: 8_000_000,
-  maxStyles: 10_000,
-  maxDefinedRanges: 10000,
-  maxValidationRanges: 10000,
-  maxConditionalRules: 10000,
-  maxConditionalRanges: 10000,
+  maxElements: 25_000_000,
+  maxRelationships: 500_000,
+  maxRows: 2_000_000,
+  maxColumns: 1_000_000,
+  maxWorksheets: 5000,
+  maxCells: defaultCellLimit,
+  maxSharedStrings: 5_000_000,
+  maxText: 500_000_000,
+  maxStyles: 200_000,
+  maxDefinedRanges: 100_000,
+  maxValidationRanges: 500_000,
+  maxConditionalRules: 100_000,
+  maxConditionalRanges: 500_000,
   maxThemeBytes: 1024 * 1024,
-  maxImages: 1024,
-  maxImageBytes: 16 * 1024 * 1024,
-  maxImageAnchors: 10000,
-  maxNotes: 10000,
-  maxNoteShapes: 10000,
-  maxTables: 1024,
-  maxTableCells: defaultTableCellLimit,
-  maxMerges: 10_000,
-  timeoutMs: 10000,
+  maxImages: 10_000,
+  maxImageBytes: 256 * 1024 * 1024,
+  maxImageAnchors: 100_000,
+  maxNotes: 100_000,
+  maxNoteShapes: 100_000,
+  maxTables: 10_000,
+  maxTableCells: defaultCellLimit,
+  maxMerges: 500_000,
+  timeoutMs: 300_000,
 };
 export type XlsxReadLimits = Readonly<typeof defaults>;
+/** The streaming reader keeps no rows. A sheet of full height with 20 columns
+ * costs it time only. */
+export const streamingDefaults: XlsxReadLimits = {
+  ...defaults,
+  maxElements: 100_000_000,
+  maxCells: 25_000_000,
+  maxText: 1_000_000_000,
+};
 export interface XlsxReadOptions {
   /** Decode a Base64-encoded document in load, read or readFile. */
   base64?: boolean;
@@ -116,13 +128,16 @@ export class Budget {
       throw new XlsxReadError('LIMIT', undefined, `Max column count (${this.#maxCols}) exceeded`);
   }
 
-  constructor({ limits, signal, ignoreNodes = [], maxRows, maxCols }: XlsxReadOptions = {}) {
+  constructor(
+    { limits, signal, ignoreNodes = [], maxRows, maxCols }: XlsxReadOptions = {},
+    base = defaults,
+  ) {
     if (!Array.isArray(ignoreNodes) || ignoreNodes.some((name) => typeof name !== 'string'))
       throw new RangeError('Expected worksheet section names');
     this.#ignored = new Set(ignoreNodes);
     this.#maxRows = itemLimit(maxRows);
     this.#maxCols = itemLimit(maxCols);
-    const settings = { ...defaults, ...limits };
+    const settings = { ...base, ...limits };
     for (const [key, value] of Object.entries(settings)) {
       if (!Object.hasOwn(defaults, key) || !Number.isSafeInteger(value) || value < 1)
         throw new RangeError('Invalid XLSX read limits');
