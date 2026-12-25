@@ -420,3 +420,18 @@ test('a pattern fill without a pattern keeps its colors', async () => {
   assert.deepEqual(loaded.getCell('A1').fill, fill);
   assert.equal(loaded.getCell('B1').fill, undefined);
 });
+
+test('the automatic flag of a color takes a numeric string', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Data');
+  sheet.getCell('A1').font = { color: { auto: '0' } };
+  sheet.addConditionalFormatting({
+    ref: 'A1:A3',
+    rules: [{ type: 'dataBar', axisColor: { auto: '1' } }],
+  });
+  const loaded = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.deepEqual(loaded.getWorksheet().getCell('A1').font.color, { auto: false });
+  const [rule] = loaded.getWorksheet().conditionalFormattings[0].rules;
+  assert.deepEqual(rule.axisColor, { auto: true });
+  assert.throws(() => (sheet.getCell('A2').font = { color: { auto: 'yes' } }), TypeError);
+});

@@ -191,7 +191,8 @@ export function copyColor(input: Color): Color {
   let theme = looseNumber(input.theme),
     indexed = looseNumber(input.indexed),
     tint = looseNumber(input.tint);
-  const settings = { auto: input.auto ?? undefined };
+  // Files store this flag as text, so callers pass '1' too.
+  const settings = { auto: looseNumber(input.auto) as boolean | undefined };
   flags(settings, 'auto');
   const { auto } = settings;
   // ExcelJS accepts a partial RGB/theme pair. Keep both fields so a later
