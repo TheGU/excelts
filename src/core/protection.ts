@@ -1,3 +1,4 @@
+import { looseFlag, looseNumber } from './loose.js';
 export const permissions = [
   'objects',
   'scenarios',
@@ -35,16 +36,17 @@ export function checkedSpins(value: number): number {
 }
 
 export function protectionSettings(
-  options: Partial<WorksheetProtection>,
+  input: Partial<WorksheetProtection> | null,
 ): Partial<WorksheetProtection> {
+  const options = input ?? {};
   const result: Partial<WorksheetProtection> = {};
   for (const key of permissions) {
-    const value = options[key];
+    const value = looseFlag(options[key]);
     if (value === undefined) continue;
     if (typeof value !== 'boolean') throw new TypeError('Invalid worksheet permission');
     result[key] = value;
   }
-  const { spinCount } = options;
+  const spinCount = looseNumber(options.spinCount);
   if (spinCount !== undefined) result.spinCount = checkedSpins(spinCount);
   return result;
 }

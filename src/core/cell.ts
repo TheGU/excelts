@@ -121,7 +121,7 @@ export class Cell<Owner extends WorkbookBase = WorkbookBase> {
     return this.worksheet.dataValidations.find(this.address);
   }
   set dataValidation(value: DataValidationInput | undefined) {
-    if (value === undefined) this.worksheet.dataValidations.remove(this.address);
+    if (value === undefined || value === null) this.worksheet.dataValidations.remove(this.address);
     else this.worksheet.dataValidations.add(this.address, value);
   }
   get master(): Cell {

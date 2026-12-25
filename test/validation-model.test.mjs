@@ -211,7 +211,7 @@ test('reused validation arrays cannot bypass type or count checks or replace liv
   for (const [first, second] of [
     [date, { ...date, type: 'whole' }],
     [{ type: 'custom', formulae: [true] }, whole()],
-    [whole(), { ...whole(), prompt: 123 }],
+    [whole(), { ...whole(), prompt: {} }],
   ]) {
     model.worksheets[0].dataValidations = {
       A1: first,

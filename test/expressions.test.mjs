@@ -51,12 +51,10 @@ test('bad formulas, caches and link schemes cannot replace an existing cell', ()
   const cell = new Workbook().addWorksheet().getCell('A1');
   cell.value = 'old';
   for (const value of [
-    { formula: '' },
-    { formula: '=1' },
+    { formula: '==1' },
     { formula: 'A1', result: Infinity },
     { formula: '1', result: {} },
     { formula: '1', date1904: 'false' },
-    { text: 'bad', hyperlink: '' },
     { text: 'bad', hyperlink: 'https://example.org/\u0001' },
     { formula: 'A1', text: 'both', hyperlink: 'https://example.org' },
   ]) {
@@ -107,9 +105,9 @@ test('formula, shared formula and hyperlink reads are independent editable copie
   assert.notEqual(master.value, formula);
   assert.notEqual(follower.value, shared);
   assert.notEqual(link.value, record);
-  formula.formula = '=B1*3';
+  formula.formula = '==B1*3';
   shared.result = false;
-  record.hyperlink = '';
+  record.hyperlink = 'bad\u0001';
   assert.equal(master.formula, 'B1*2');
   assert.equal(follower.result, 2);
   assert.equal(link.hyperlink, 'https://example.org');

@@ -473,15 +473,15 @@ function decodeValue(
       model.value === undefined
         ? ''
         : text;
-    if (label === undefined || hyperlink === undefined)
-      throw new TypeError('Incomplete hyperlink model');
+    // A model states a link in full. Only value assignment completes one.
+    if (label === undefined || !hyperlink) throw new TypeError('Incomplete hyperlink model');
     return snapshotValue(
       { text: label, hyperlink, ...(tooltip !== undefined && { tooltip }) },
       context,
     );
   }
   if (linked || type === ValueType.Formula) {
-    if (linked && hyperlink === undefined) throw new TypeError('Incomplete hyperlink model');
+    if (linked && !hyperlink) throw new TypeError('Incomplete hyperlink model');
     // The ExcelJS reader moves the cached result of a linked formula to its text.
     const moved = linked && result === undefined && text !== '';
     const cached = moved ? (text as FormulaResult | undefined) : result;

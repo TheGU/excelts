@@ -70,7 +70,7 @@ test('invalid settings preserve the original protection and unprotect cancels a 
     { spinCount: -1 },
     { spinCount: Infinity },
     { spinCount: 1.2 },
-    { sort: 1 },
+    { sort: 2 },
   ]) {
     await assert.rejects(s.protect('sample', options));
     assert.equal(s.sheetProtection, initial);
@@ -101,9 +101,9 @@ test('rejected protection requests leave a pending valid request in force', asyn
   const book = new Workbook(),
     sheet = book.addWorksheet();
   const pending = sheet.protect('Sample', { spinCount: 5, sort: true });
-  await assert.rejects(sheet.protect('Invalid', { sort: 1 }), TypeError);
+  await assert.rejects(sheet.protect('Invalid', { sort: 2 }), TypeError);
   await assert.rejects(sheet.protect('Invalid', { spinCount: 0.5 }), RangeError);
-  await assert.rejects(sheet.protect(null, {}), TypeError);
+  await assert.rejects(sheet.protect(42, {}), TypeError);
   await pending;
   assert.equal(sheet.sheetProtection?.sort, true);
   const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());

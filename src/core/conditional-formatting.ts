@@ -1,3 +1,4 @@
+import { looseFlag, looseNumber } from './loose.js';
 import { checkedVisual, type VisualRule } from './visual-rules.js';
 import { Range } from './range.js';
 import { copyStyle, type ConditionalStyle, type Style } from './style.js';
@@ -95,7 +96,9 @@ function checkedRule(
 ): ConditionalFormattingRule {
   // Read each live option once so the values checked are the ones serialized.
   const rule = { ...source };
-  const { priority, style, stopIfTrue } = rule;
+  const { style } = rule;
+  const priority = looseNumber(rule.priority);
+  const stopIfTrue = looseFlag(rule.stopIfTrue);
   if (
     priority !== undefined &&
     (!Number.isSafeInteger(priority) || priority < 1 || priority > MAX_RULE_PRIORITY)
@@ -141,12 +144,14 @@ function checkedRule(
       };
     }
     case 'aboveAverage': {
-      const { aboveAverage = true } = rule;
+      const aboveAverage = looseFlag(rule.aboveAverage) ?? true;
       if (typeof aboveAverage !== 'boolean') throw new TypeError('Invalid aboveAverage flag');
       return { type, ...common, aboveAverage };
     }
     case 'top10': {
-      const { rank = 10, percent = false, bottom = false } = rule;
+      const rank = looseNumber(rule.rank) ?? 10;
+      const percent = looseFlag(rule.percent) ?? false;
+      const bottom = looseFlag(rule.bottom) ?? false;
       if (
         !Number.isSafeInteger(rank) ||
         rank < 1 ||

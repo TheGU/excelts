@@ -83,7 +83,9 @@ export class StyleEditor extends FieldEditor<CellStyle> {
   // Internal snapshots are already validated. Public assignments retain the
   // original object, including additions or deletions made outside ExcelTS.
   static assign(input: CellStyle): CellStyle | StyleEditor {
-    if (!input || typeof input !== 'object' || Array.isArray(input))
+    // ExcelJS writes no format for a null style.
+    if (input === null || input === undefined) return defaultStyle;
+    if (typeof input !== 'object' || Array.isArray(input))
       throw new TypeError('Expected a style object');
     const snapshot = copyStyle(input);
     if (snapshot === input) return snapshot;

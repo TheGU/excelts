@@ -303,7 +303,7 @@ test('invalid live validation edits block capture and export until repaired', as
   assert.throws(() => sheet.model, /formula count/);
   await assert.rejects(book.xlsx.writeBuffer(), /formula count/);
   rule.formulae.pop();
-  rule.showInputMessage = 1;
+  rule.showInputMessage = 'yes';
   assert.throws(() => book.model, /validation flag/);
   rule.showInputMessage = true;
   const result = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());

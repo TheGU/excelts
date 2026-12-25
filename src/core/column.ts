@@ -1,10 +1,11 @@
 import type { EditableStyle, StyleEditor, StyleValidation } from './field-editor.js';
 import type { RowIterationOptions, Worksheet } from './worksheet.js';
 import { checkColumn, columnLabel, MAX_COLUMNS, MAX_ROWS } from './address.js';
-import { checkText, assignCellValue, type CellValue } from './value.js';
+import { snapshotValue, assignCellValue, type CellValue } from './value.js';
 import { fillFollowers, hasOwnValue } from './value-rows.js';
 import type { Cell } from './cell.js';
 import { defaultStyle, hasStyle, type CellStyle } from './style.js';
+import { looseNumber } from './loose.js';
 import { Axis } from './axis.js';
 
 type Header = string | readonly string[];
@@ -20,25 +21,25 @@ export interface ColumnDefinition {
 
 // Metadata retains the caller's array. Capture cell text once per assignment
 // so editing metadata never rewrites a worksheet implicitly.
+// A header may be any cell value, as in ExcelJS. Validate without copying.
 function checkedHeader(value: Header | undefined): {
   source: string | string[] | undefined;
-  lines: string[];
+  lines: CellValue[];
 } {
   if (value === undefined) return { source: undefined, lines: [] };
-  if (typeof value === 'string') {
-    checkText(value);
-    return { source: value, lines: [value] };
-  }
-  if (!Array.isArray(value) || value.length > MAX_ROWS)
-    throw new TypeError('Invalid column header');
-  const lines = Array.from(value);
-  for (const line of lines) checkText(line);
-  return { source: value, lines };
+  const list: unknown = value;
+  if (Array.isArray(list) && list.length > MAX_ROWS) throw new TypeError('Invalid column header');
+  const lines = (Array.isArray(list) ? Array.from(list) : [list]) as CellValue[];
+  for (const line of lines) if (line !== undefined) snapshotValue(line);
+  return { source: value as string | string[], lines };
 }
 
-function checkKey(value: string | undefined): void {
-  if (value !== undefined && (typeof value !== 'string' || !value))
-    throw new RangeError('Invalid column key');
+// Numeric keys become text. A null or empty key means no key.
+function checkedKey(value: unknown): string | undefined {
+  if (value === undefined || value === null || value === '') return undefined;
+  if (Number.isFinite(value)) return String(value);
+  if (typeof value !== 'string') throw new RangeError('Invalid column key');
+  return value;
 }
 
 // Compare live fields before XLSX normalization. Object key order is irrelevant,
@@ -169,8 +170,7 @@ export class Column extends Axis {
 
   #configure(definition: ColumnDefinition) {
     const { key, header } = definition;
-    checkKey(key);
-    this.#key = key;
+    this.#key = checkedKey(key);
     const { source, lines } = checkedHeader(header);
     this.#header = source;
     this.width = definition.width ?? 9;
@@ -197,8 +197,8 @@ export class Column extends Axis {
   get key(): string | undefined {
     return this.#key;
   }
-  set key(key: string | undefined) {
-    checkKey(key);
+  set key(input: string | undefined) {
+    const key = checkedKey(input);
     this.worksheet.changeColumnKey(this, key);
     this.#key = key;
   }
@@ -211,23 +211,22 @@ export class Column extends Axis {
     this.#header = source;
   }
   get headers(): (string | undefined)[] {
-    return typeof this.#header === 'string' || this.#header === undefined
-      ? [this.#header]
-      : this.#header;
+    return Array.isArray(this.#header) ? this.#header : [this.#header];
   }
   get headerCount(): number {
     return this.headers.length;
   }
   /** @internal */
-  applyHeader(lines: readonly string[]): void {
-    lines.forEach((text, i) => {
-      this.worksheet.getCell(i + 1, this.number).value = text;
+  applyHeader(lines: readonly CellValue[]): void {
+    lines.forEach((value, i) => {
+      this.worksheet.getCell(i + 1, this.number).value = value;
     });
   }
   get width(): number | undefined {
     return this.#width;
   }
-  set width(value: number | undefined) {
+  set width(input: number | undefined) {
+    const value = looseNumber(input);
     if (value !== undefined && (!Number.isFinite(value) || value < 0 || value > 255))
       throw new RangeError('Column width must be at least 0 and at most 255');
     this.#width = value;
@@ -250,7 +249,7 @@ export class Column extends Axis {
     const header = this.#header;
     return {
       ...this.#properties(),
-      header: Array.isArray(header) ? checkedHeader(header).lines : header,
+      header: Array.isArray(header) ? (checkedHeader(header).lines as string[]) : header,
     };
   }
   /** @internal Stage metadata without replaying header cells over edited values. */

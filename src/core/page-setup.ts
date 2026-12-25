@@ -1,3 +1,4 @@
+import { looseFlag, looseNumber } from './loose.js';
 import { checkRow, MAX_COLUMNS } from './address.js';
 export enum PaperSize {
   Legal = 5,
@@ -101,6 +102,50 @@ const settings = [
 ] as const;
 const printNames = ['printArea', 'printTitlesColumn', 'printTitlesRow'] as const;
 
+const flagSettings: readonly string[] = [
+  'fitToPage',
+  'draft',
+  'blackAndWhite',
+  'showRowColHeaders',
+  'showGridLines',
+  'horizontalCentered',
+  'verticalCentered',
+  'useFirstPageNumber',
+  'usePrinterDefaults',
+];
+const numberSettings: readonly string[] = [
+  'horizontalDpi',
+  'verticalDpi',
+  'fitToWidth',
+  'fitToHeight',
+  'scale',
+  'paperSize',
+  'firstPageNumber',
+  'copies',
+];
+// ExcelJS writes no attribute, so keeps the default, for an unknown token.
+const dropped = ['pageOrder', 'cellComments', 'errors'] as const;
+
+// Null means unset. Convert numeric strings, 0/1 flags and dropped tokens.
+function convert(copy: Partial<PageSetup>): void {
+  const record = copy as Record<string, unknown>;
+  for (const key of settings) {
+    let value = record[key];
+    if (flagSettings.includes(key)) value = looseFlag(value);
+    else if (numberSettings.includes(key)) value = looseNumber(value);
+    if (value === null || (key === 'paperSize' && value === 0)) value = undefined;
+    if (value === undefined) delete record[key];
+    else record[key] = value;
+  }
+  for (const key of dropped) {
+    // The reader of ExcelJS keeps the XML spelling of the default comments.
+    const value = record[key];
+    // ExcelJS writes its misspelled token as it is, which Excel cannot read.
+    if (typeof value === 'string' && value !== 'asDisplyed' && !choices[key].includes(value))
+      record[key] = defaults[key];
+  }
+}
+
 type PageFields = Omit<Partial<PageSetup>, 'margins'>;
 export type PageSetupModelInput = PageFields & { margins?: Margins | null };
 
@@ -122,9 +167,9 @@ function copySettings(
     else copyField(copy, input, key);
   }
   if (mode !== 'export') for (const key of printNames) copyField(copy, input, key);
+  convert(copy);
   // ExcelJS reloads worksheets without a pageMargins element with margins: null.
-  const supplied = input.margins;
-  const source = mode === 'restore' && supplied === null ? undefined : supplied;
+  const source = input.margins ?? undefined;
   if (source !== undefined) {
     if (!source || typeof source !== 'object' || Array.isArray(source))
       throw new TypeError('Invalid page margins');
@@ -132,7 +177,7 @@ function copySettings(
     if (!values) {
       values = { ...margins };
       for (const key of Object.keys(margins) as (keyof Margins)[]) {
-        const value = source[key];
+        const value = looseNumber(source[key]);
         if (value !== undefined) values[key] = value;
       }
       copies?.set(source, values);
@@ -194,9 +239,6 @@ export function pageSetupModel(
   copies: WeakMap<Margins, Margins>,
 ): Partial<PageSetup> {
   const { copy } = copySettings(input, mode, undefined, copies);
-  // ExcelJS can retain the XML token in a loaded model despite its public union.
-  const comments: string | undefined = copy.cellComments;
-  if (comments === 'none') copy.cellComments = 'None';
   checked(copy);
   return copy;
 }

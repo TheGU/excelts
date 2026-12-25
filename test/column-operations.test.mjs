@@ -43,7 +43,7 @@ test('key changes are atomic and visible to existing rows', () => {
   assert.equal(s.getColumnKey('before'), undefined);
   assert.equal(row.getCell('after').text, 'ok');
   assert.throws(() => {
-    c.key = 'other';
+    c.key = {};
   });
   assert.equal(c.key, 'after');
   s.setColumnKey('alias', c);
@@ -149,7 +149,7 @@ test('undefined resets row and column outline levels without accepting invalid n
     axis.outlineLevel = undefined;
     assert.equal(axis.outlineLevel, 0);
     assert.equal(axis.collapsed, false);
-    for (const invalid of [null, -1, 1.5, 8, NaN])
+    for (const invalid of [-1, 1.5, 8, NaN])
       assert.throws(() => {
         axis.outlineLevel = invalid;
       }, RangeError);
@@ -182,7 +182,7 @@ test('invalid outline flags fail before creating a sheet or writing invalid XML'
   const sheet = book.addWorksheet('Valid', { properties: { outlineProperties: source } });
   source.summaryRight = false;
   assert.equal(sheet.properties.outlineProperties.summaryRight, false);
-  for (const bad of [null, false, [], { summaryRight: 'false' }, { summaryBelow: 2 }]) {
+  for (const bad of [false, [], { summaryRight: 'false' }, { summaryBelow: 2 }]) {
     assert.throws(
       () => book.addWorksheet('Invalid', { properties: { outlineProperties: bad } }),
       TypeError,
@@ -403,14 +403,10 @@ test('key reassignment preserves numeric ordering and cannot displace an active 
   first.key = '2';
   assert.deepEqual(bindings(sheet), before);
   assert.equal(sheet.addRow({ 2: 'two', 10: 'ten', last: 'last' }).getCell(1).value, 'last');
-  assert.throws(() => {
-    first.key = 'other';
-  }, /Duplicate/);
-  assert.deepEqual(bindings(sheet), before);
+  // The last column to claim a key owns it.
+  first.key = 'other';
+  assert.equal(sheet.getColumnKey('other'), first);
   sheet.setColumnKey('2', other);
-  assert.throws(() => {
-    first.key = '2';
-  }, /Duplicate/);
   first.key = 'renamed';
   assert.equal(sheet.getColumnKey('2'), other);
   assert.equal(sheet.getColumnKey('renamed'), first);
@@ -731,7 +727,7 @@ test('column definitions capture style once and reject invalid replacements befo
     },
   };
   assert.equal(reads, 1);
-  for (const invalid of [{ font: { size: -1 } }, { numFmt: 42 }]) {
+  for (const invalid of [{ font: { size: -1 } }, { numFmt: {} }]) {
     assert.throws(() => {
       column.defn = { key: 'changed', header: 'Edited', style: invalid };
     });
@@ -790,7 +786,7 @@ test('header writes capture each line once and validate before touching columns 
   assert.equal(reads, 1);
   assert.equal(sheet.getCell('A1').value, 'captured');
   assert.equal(col.header[0], 'changed');
-  const invalid = ['new', 42];
+  const invalid = ['new', Infinity];
   assert.throws(() => {
     col.header = invalid;
   });
@@ -809,7 +805,7 @@ test('reassigning edited headers validates every line before publishing and keep
   const column = sheet.getColumn(1);
   column.defn = { key: 'title', header };
   header[0] = 'new';
-  header[2] = 42;
+  header[2] = Infinity;
   assert.throws(() => {
     column.header = header;
   });
@@ -1019,11 +1015,9 @@ test('reusing a deleted key keeps the active owner without losing the old declar
   assert.deepEqual(bindings(sheet), [['old', 2]]);
   assert.equal(sheet.addRow({ old: 'right' }).getCell(2).value, 'right');
   delete model.columnKeys;
-  assert.throws(() => {
-    sheet.model = model;
-  }, /duplicate column key/i);
-  assert.throws(() => {
-    sheet.columns = [{ key: 'same' }, { key: 'same' }];
-  }, /duplicate column key/i);
+  // Without a key list the last declaration owns a repeated key.
+  sheet.model = model;
   assert.equal(sheet.getColumnKey('old'), sheet.getColumn(2));
+  sheet.columns = [{ key: 'same' }, { key: 'same' }];
+  assert.equal(sheet.getColumnKey('same'), sheet.getColumn(2));
 });

@@ -1,3 +1,5 @@
+import { looseFlag, looseNumber } from './loose.js';
+
 export interface Color {
   readonly argb?: string;
   readonly theme?: number;
@@ -143,7 +145,8 @@ export function ownerStyle(style: ConditionalStyle): CellStyle {
 function option(value: unknown, choices: readonly unknown[]): void {
   if (value !== undefined && !choices.includes(value)) throw new RangeError('Invalid style option');
 }
-function numeric(value: number, min: number, max: number, integer = false): number {
+function numeric(input: number, min: number, max: number, integer = false): number {
+  const value = looseNumber(input)!;
   if (
     !Number.isFinite(value) ||
     value < min ||
@@ -153,10 +156,26 @@ function numeric(value: number, min: number, max: number, integer = false): numb
     throw new RangeError('Invalid style number');
   return value;
 }
-function flags(...values: (boolean | undefined)[]): void {
-  for (const value of values)
+// Copy a caller's record without its null fields, which mean unset.
+type Mutable<T> = { -readonly [K in keyof T]: T[K] };
+function supplied<T extends object>(input: T): Mutable<T> {
+  const copy: Mutable<T> = { ...input };
+  for (const key of Object.keys(copy) as (keyof T)[]) if (copy[key] === null) delete copy[key];
+  return copy;
+}
+function set<T extends object>(record: T, key: keyof T, value: unknown): void {
+  if (value === undefined) delete record[key];
+  else Reflect.set(record, key, value);
+}
+// Convert 0 and 1 in place. Any other value but a boolean is an error.
+function flags<T extends object>(record: T, ...keys: (keyof T)[]): void {
+  for (const key of keys) {
+    if (record[key] === undefined) continue;
+    const value = looseFlag(record[key]);
     if (value !== undefined && typeof value !== 'boolean')
       throw new TypeError('Invalid style flag');
+    set(record, key, value);
+  }
 }
 function checkString(value: string, limit: number): void {
   if (typeof value !== 'string' || !value.isWellFormed() || !value || value.length > limit)
@@ -164,8 +183,13 @@ function checkString(value: string, limit: number): void {
 }
 
 export function copyColor(input: Color): Color {
-  let { argb } = input;
-  const { theme, indexed, auto, tint } = input;
+  let argb = input.argb ?? undefined;
+  let theme = looseNumber(input.theme),
+    indexed = looseNumber(input.indexed),
+    tint = looseNumber(input.tint);
+  const settings = { auto: input.auto ?? undefined };
+  flags(settings, 'auto');
+  const { auto } = settings;
   // ExcelJS accepts a partial RGB/theme pair. Keep both fields so a later
   // deletion of the RGB value can reveal the theme again.
   const direct = argb !== undefined || theme !== undefined;
@@ -174,7 +198,7 @@ export function copyColor(input: Color): Color {
     sources === 0 &&
     tint === undefined &&
     Object.prototype.toString.call(input) === '[object Object]' &&
-    !Object.keys(input).length
+    Object.values(input).every((value) => value === null || value === undefined)
   )
     return Object.freeze({});
   if (sources !== 1) throw new RangeError('Expected one color source');
@@ -183,11 +207,10 @@ export function copyColor(input: Color): Color {
       throw new RangeError('Expected six hexadecimal RGB or eight hexadecimal ARGB digits');
     if (argb.length === 6) argb = 'FF' + argb;
   }
-  if (theme !== undefined) numeric(theme, 0, 11, true);
+  if (theme !== undefined) theme = numeric(theme, 0, 11, true);
   // Excel writes indexes past the palette, such as 81 for note text.
-  if (indexed !== undefined) numeric(indexed, 0, 255, true);
-  if (tint !== undefined) numeric(tint, -1, 1);
-  flags(auto);
+  if (indexed !== undefined) indexed = numeric(indexed, 0, 255, true);
+  if (tint !== undefined) tint = numeric(tint, -1, 1);
   return Object.freeze({
     ...(argb !== undefined && { argb: argb.toUpperCase() }),
     ...(theme !== undefined && { theme }),
@@ -241,9 +264,12 @@ export function checkedColor(source: Color, copies?: StyleCopies): Color {
 
 // A single imported gradient may be referenced by many formats and cells.
 const savedFills = new WeakSet<Fill>();
-function copyFill(fill: Fill, copies?: StyleCopies): Fill {
+function copyFill(fill: Fill, copies?: StyleCopies): Fill | undefined {
   if (savedFills.has(fill)) return fill;
-  const result = validatedFill({ ...fill }, copies);
+  const copy = { ...fill };
+  // ExcelJS writes an empty fill for a missing or unknown type.
+  if (copy.type !== 'pattern' && copy.type !== 'gradient') return undefined;
+  const result = validatedFill(copy, copies);
   savedFills.add(result);
   return result;
 }
@@ -300,6 +326,10 @@ function validatedFill(fill: Fill, copies?: StyleCopies): Fill {
   return Object.freeze({ type: fill.type, gradient: fill.gradient, center, stops });
 }
 
+function isFlag(value: unknown): boolean {
+  return value === undefined || typeof value === 'boolean';
+}
+
 export const borderSides = ['left', 'right', 'top', 'bottom', 'diagonal'] as const;
 function copyBorders(border: Borders, copies?: StyleCopies): Borders {
   const result: Partial<Record<keyof Borders, BorderDiagonal>> = {};
@@ -308,8 +338,13 @@ function copyBorders(border: Borders, copies?: StyleCopies): Borders {
     if (!source) continue;
     let checked = copies?.edges.get(source);
     if (!checked) {
-      const line: BorderDiagonal = { ...source };
+      const line: BorderDiagonal = supplied(source);
+      // 'none' is the schema's default for an edge without a line.
+      const style: unknown = line.style;
+      if (style === 'none' || style === '') set(line, 'style', undefined);
       option(line.style, lines);
+      for (const key of ['up', 'down'] as const)
+        if (line[key] !== undefined) set(line, key, looseFlag(line[key]));
       checked = Object.freeze({
         ...line,
         ...(line.color && { color: checkedColor(line.color, copies) }),
@@ -317,7 +352,8 @@ function copyBorders(border: Borders, copies?: StyleCopies): Borders {
       copies?.edges.set(source, checked);
     }
     // An edge first seen on a straight side may later serve as a diagonal.
-    if (side === 'diagonal') flags(checked.up, checked.down);
+    if (side === 'diagonal' && [checked.up, checked.down].some((v) => !isFlag(v)))
+      throw new TypeError('Invalid style flag');
     result[side] = checked;
   }
   return Object.freeze(result);
@@ -350,31 +386,78 @@ export function hasStyle(style: CellStyle): boolean {
   );
 }
 
+const underlines: readonly unknown[] = [
+  true,
+  false,
+  'none',
+  'single',
+  'double',
+  'singleAccounting',
+  'doubleAccounting',
+];
+
 export function checkedFont(source: Font, copies?: StyleCopies): Font {
   const previous = copies?.fonts.get(source);
   if (previous) return previous;
   // Validate and freeze the same values even when a live font has getters.
-  let font = { ...source };
+  let font = supplied(source);
+  // ExcelJS writes no element for an empty name, scheme or alignment.
+  for (const key of ['name', 'scheme', 'vertAlign'] as const)
+    if ((font[key] as unknown) === '') delete font[key];
+  if ((font.vertAlign as unknown) === 'baseline') delete font.vertAlign;
   if (font.name !== undefined) checkString(font.name, 31);
-  if (font.size !== undefined) numeric(font.size, 1, 409);
-  if (font.charset !== undefined) numeric(font.charset, 0, 255, true);
-  if (font.family !== undefined) numeric(font.family, 0, 14, true);
+  if (font.size !== undefined) set(font, 'size', numeric(font.size, 1, 409));
+  if (font.charset !== undefined) set(font, 'charset', numeric(font.charset, 0, 255, true));
+  if (font.family !== undefined) set(font, 'family', numeric(font.family, 0, 14, true));
   option(font.scheme, ['minor', 'major', 'none']);
   option(font.vertAlign, ['superscript', 'subscript']);
-  option(font.underline, [
-    true,
-    false,
-    'none',
-    'single',
-    'double',
-    'singleAccounting',
-    'doubleAccounting',
-  ]);
-  flags(font.strike, font.bold, font.italic, font.outline);
+  // ExcelJS writes no underline for an unknown token.
+  if (font.underline !== undefined && !underlines.includes(font.underline)) delete font.underline;
+  flags(font, 'strike', 'bold', 'italic', 'outline');
   if (font.color) font = { ...font, color: checkedColor(font.color, copies) };
   const checked = Object.freeze(font);
   copies?.fonts.set(source, checked);
   return checked;
+}
+
+const horizontals: readonly unknown[] = [
+  'left',
+  'center',
+  'right',
+  'fill',
+  'justify',
+  'centerContinuous',
+  'distributed',
+];
+const verticals: readonly unknown[] = ['top', 'middle', 'bottom', 'distributed', 'justify'];
+const directions: readonly unknown[] = ['ltr', 'rtl'];
+const isText = (value: unknown) =>
+  typeof value === 'string' && typeof looseNumber(value) !== 'number';
+
+// ExcelJS silently leaves unknown tokens out of the file. It also keeps a
+// negative indent or a rotation beyond 90 degrees on the cell only.
+function copyAlignment(input: Alignment): Alignment | undefined {
+  const result = supplied(input);
+  if (!horizontals.includes(result.horizontal)) delete result.horizontal;
+  if (!verticals.includes(result.vertical)) delete result.vertical;
+  if (!directions.includes(result.readingOrder)) delete result.readingOrder;
+  flags(result, 'shrinkToFit', 'wrapText');
+  if (isText(result.indent)) delete result.indent;
+  if (result.indent !== undefined) {
+    const indent = Math.trunc(looseNumber(result.indent)!);
+    set(result, 'indent', numeric(indent, -Number.MAX_VALUE, 250, true));
+  }
+  const rotation: unknown = result.textRotation;
+  if (rotation !== 'vertical') {
+    if (isText(rotation)) delete result.textRotation;
+    else if (rotation !== undefined) {
+      const degrees = Math.trunc(looseNumber(rotation)!);
+      set(result, 'textRotation', numeric(degrees, -Number.MAX_VALUE, Number.MAX_VALUE));
+    }
+  }
+  // Keep an explicit empty record, but not one that only had dropped tokens.
+  if (!Object.keys(result).length && Object.keys(input).length) return undefined;
+  return Object.freeze(result);
 }
 
 export function copyStyle(
@@ -383,45 +466,28 @@ export function copyStyle(
   copies?: StyleCopies,
 ): CellStyle {
   if (snapshots.has(input as CellStyle)) return input as CellStyle;
-  const { numFmt: format, protection: locks, alignment: placement } = input;
-  let { font, fill, border } = input;
+  const { numFmt: format } = input;
+  let { font, fill, border, protection, alignment } = input;
   // ExcelJS reloads a conditional number format as { id, formatCode }.
-  const numFmt = (
+  let numFmt = (
     format && typeof format === 'object' && 'formatCode' in format ? format.formatCode : format
   ) as string | undefined;
-  let protection = locks,
-    alignment = placement;
+  // ExcelJS writes a number as the format code and nothing for zero.
+  if (numFmt === null || (numFmt as unknown) === 0) numFmt = undefined;
+  else if (Number.isFinite(numFmt)) numFmt = String(numFmt);
   // The empty string explicitly clears a previous format on the live style.
   if (numFmt !== undefined && numFmt !== '') checkString(numFmt, 255);
-  if (font) font = checkedFont(font, copies);
-  if (fill) fill = copyFill(fill, copies);
-  if (border) border = copyBorders(border, copies);
+  font = font ? checkedFont(font, copies) : undefined;
+  fill = fill ? copyFill(fill, copies) : undefined;
+  border = border ? copyBorders(border, copies) : undefined;
   if (protection) {
-    protection = Object.freeze({ ...protection });
-    flags(protection.locked, protection.hidden);
-  }
-  if (alignment) {
-    alignment = Object.freeze({ ...alignment });
-    option(alignment.horizontal, [
-      'left',
-      'center',
-      'right',
-      'fill',
-      'justify',
-      'centerContinuous',
-      'distributed',
-    ]);
-    option(alignment.vertical, ['top', 'middle', 'bottom', 'distributed', 'justify']);
-    option(alignment.readingOrder, ['ltr', 'rtl']);
-    flags(alignment.shrinkToFit, alignment.wrapText);
-    // ExcelJS keeps a negative indent or a rotation beyond 90 degrees on the
-    // cell and leaves it out of the file.
-    if (alignment.indent !== undefined) numeric(alignment.indent, -250, 250, true);
-    if (alignment.textRotation !== undefined && alignment.textRotation !== 'vertical')
-      numeric(alignment.textRotation, -180, 180, true);
-  }
+    const locks = supplied(protection);
+    flags(locks, 'locked', 'hidden');
+    protection = Object.freeze(locks);
+  } else protection = undefined;
+  alignment = alignment ? copyAlignment(alignment) : undefined;
   const snapshot = Object.freeze({ numFmt, font, fill, alignment, border, protection });
-  snapshots.set(snapshot, numFmt === undefined ? formatId : undefined);
+  snapshots.set(snapshot, format === undefined ? formatId : undefined);
   return snapshot;
 }
 

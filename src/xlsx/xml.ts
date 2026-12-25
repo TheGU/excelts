@@ -23,6 +23,8 @@ export const relationshipTypes = Object.freeze({
 export function escapeText(value: string): string {
   return (
     value
+      // UTF-8 has no half of a surrogate pair. ExcelJS writes U+FFFD too.
+      .toWellFormed()
       // Protect literal OOXML escape sequences before encoding control characters.
       .replace(/_x(?=[0-9a-fA-F]{4}_)/g, '_x005F_x')
       .replace(

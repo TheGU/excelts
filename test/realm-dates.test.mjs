@@ -126,7 +126,7 @@ test('foreign calendar checks apply on assignment, live edits and model restore'
   const cell = book.addWorksheet().getCell('A1');
   cell.value = stamp;
   const model = book.model;
-  stamp.setUTCFullYear(1700);
+  stamp.setTime(NaN);
   assert.throws(() => book.model, /date/i);
   await assert.rejects(book.xlsx.writeBuffer(), /date/i);
   await assert.rejects(book.csv.writeBuffer(), /date/i);
@@ -135,7 +135,7 @@ test('foreign calendar checks apply on assignment, live edits and model restore'
     book.model = model;
   }, /date/i);
   assert.equal(book.getWorksheet().getCell('A1'), cell);
-  stamp.setUTCFullYear(2024);
+  stamp.setTime(Date.parse(iso));
   assert.equal(cell.toCsvString(), iso);
 });
 

@@ -1,3 +1,4 @@
+import { looseFlag } from './loose.js';
 import { isDate } from './date.js';
 import { Range } from './range.js';
 import { subtract } from './regions.js';
@@ -113,7 +114,10 @@ function prepareRule(
     throw new TypeError('Expected a validation rule');
   const existing = copies?.rules.get(rule);
   if (existing) return existing;
-  const { type = 'any', operator, formulae } = rule;
+  // Null means unset.
+  const type = rule.type ?? 'any';
+  const operator = rule.operator ?? undefined;
+  const formulae = rule.formulae ?? undefined;
   if (
     (type !== 'any' && !kinds.includes(type)) ||
     (operator !== undefined && !operators.includes(operator))
@@ -128,13 +132,14 @@ function prepareRule(
   if (values) result.formulae = values as BoundFormula[];
   if (operator !== undefined) result.operator = operator as DataValidationOperator;
   for (const key of validationFlags) {
-    const value = rule[key];
+    const value = looseFlag(rule[key]);
     if (value === undefined) continue;
     if (typeof value !== 'boolean') throw new TypeError('Invalid validation flag');
     result[key] = value;
   }
   for (const key of validationText) {
-    const value = rule[key];
+    let value = rule[key] ?? undefined;
+    if (Number.isFinite(value)) value = String(value);
     if (value === undefined) continue;
     checkText(value);
     result[key] = value;

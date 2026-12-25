@@ -29,6 +29,7 @@ import { fillFollowers, hasOwnValue } from './value-rows.js';
 import { ValueType } from './enums.js';
 import { Cell, type CellValue } from './cell.js';
 import type { DynamicArray } from './value.js';
+import { looseNumber } from './loose.js';
 
 // ExcelJS can supply sparse XML records with an omitted address after
 // the first cell. Snapshots and standalone cell assignments remain explicit.
@@ -96,7 +97,10 @@ export class Row extends Axis {
   get height(): number | undefined {
     return this.#height;
   }
-  set height(value: number | undefined) {
+  set height(input: number | undefined) {
+    let value = looseNumber(input);
+    // ExcelJS writes no height for zero.
+    if (value === 0) value = undefined;
     if (value !== undefined && (!Number.isFinite(value) || value <= 0 || value > 409))
       throw new RangeError('Row height must be positive and at most 409 points');
     this.#height = value;

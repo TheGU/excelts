@@ -57,7 +57,7 @@ test('model assignment rejects conflicting coordinates and invalid comments atom
     { comment: { note: { texts: [] } } },
     { comment: { type: 'note' } },
     { comment: { margins: { inset: [new Number(NaN), 0, 0, 0] } } },
-    { comment: { texts: [{ text: 1 }] } },
+    { comment: { texts: [{ text: {} }] } },
   ]) {
     const input = { ...value, ...invalid };
     assert.throws(() => {

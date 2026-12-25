@@ -97,7 +97,7 @@ test('linked objects validate edits at capture and reject ambiguous or nested la
   for (const text of [
     new Date(NaN),
     { error: 'bad' },
-    { richText: [{ text: 1 }] },
+    { richText: [{ text: {} }] },
     { error: '#N/A', richText: [] },
     { formula: '1+1' },
     link('self'),
@@ -114,7 +114,7 @@ test('linked objects validate edits at capture and reject ambiguous or nested la
   for (const [input, damage] of [
     [new Date(instant), (d) => d.setTime(NaN)],
     [{ error: '#REF!' }, (e) => (e.error = 'bad')],
-    [rich(), (r) => (r.richText[0].text = 1)],
+    [rich(), (r) => (r.richText[0].text = {})],
   ]) {
     cell.value = link(input);
     damage(input);

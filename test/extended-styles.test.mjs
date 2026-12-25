@@ -84,10 +84,10 @@ test('invalid style data cannot replace a previously assigned style', () => {
   for (const style of [
     { border: { top: { style: 'unknown' } } },
     { font: { color: { theme: 12 } } },
-    { font: { underline: 'bad' } },
+    { font: { vertAlign: 'middle' } },
     { alignment: { indent: 251 } },
-    { alignment: { textRotation: 181 } },
-    { protection: { hidden: 1 } },
+    { alignment: { textRotation: Infinity } },
+    { protection: { hidden: 2 } },
     {
       fill: {
         type: 'gradient',
@@ -180,7 +180,7 @@ test('invalid path bounds cannot replace a valid gradient', () => {
   cell.fill = extended.fill;
   const before = cell.fill;
   for (const key of ['left', 'top', 'right', 'bottom']) {
-    for (const bad of [-0.1, 1.1, Infinity, NaN, null, '0.5']) {
+    for (const bad of [-0.1, 1.1, Infinity, NaN, null, 'x']) {
       assert.throws(() => {
         cell.fill = { ...extended.fill, center: { ...extended.fill.center, [key]: bad } };
       }, RangeError);
@@ -364,7 +364,6 @@ test('color validation accepts six or eight digits without relaxing source and t
     'g08080',
     'ffffff ',
     123456,
-    null,
   ]) {
     assert.throws(() => {
       cell.font = { color: { argb } };

@@ -94,7 +94,10 @@ function readProperties(root: XmlNode, sheet: Worksheet): void {
       'defaultColWidth',
       'defaultRowHeight',
     ] as const) {
-      if (format[key] !== undefined) assign({ [key]: Number(format[key]) });
+      const value = Number(format[key]);
+      // A zero size in a file is damage. Only the outline levels may be zero.
+      if (format[key] !== undefined && (value || key.startsWith('outline')))
+        assign({ [key]: value });
     }
     // ExcelJS defaults an omitted descent to zero only inside an imported format.
     properties.dyDescent = 0;

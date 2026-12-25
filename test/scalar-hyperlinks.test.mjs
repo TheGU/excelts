@@ -62,8 +62,6 @@ test('hyperlink labels reject nonfinite numbers and unsupported objects before r
     -Infinity,
     NaN,
     new Date(NaN),
-    null,
-    undefined,
     {},
     [],
     {
@@ -83,7 +81,7 @@ test('hyperlink labels reject nonfinite numbers and unsupported objects before r
   }
   assert.equal(coerced, false);
   assert.throws(() => {
-    cell.value = { text: 0, hyperlink: '' };
+    cell.value = { text: 0, hyperlink: 'bad\u0001' };
   });
   assert.deepEqual(cell.value, original);
 });

@@ -39,6 +39,7 @@ import {
   assignCellValue,
   isFormulaFollower,
   isFormulaMaster,
+  formulaText,
   offsetFormulaGroup,
   type CellValue,
   type DynamicArray,
@@ -265,7 +266,9 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
   protect(password: string, options: Partial<WorksheetProtection> = {}): Promise<void> {
     return adapt(this.#protect(password, options));
   }
-  async #protect(password: string, options: Partial<WorksheetProtection>): Promise<void> {
+  async #protect(input: unknown, options: Partial<WorksheetProtection>): Promise<void> {
+    // As in ExcelJS, a sheet may be protected without a password.
+    const password = input ?? '';
     // A rejected request must not cancel a valid operation already in progress.
     if (typeof password !== 'string') throw new TypeError('Expected a worksheet password');
     const settings = protectionSettings(options);
@@ -338,7 +341,7 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     return this.#properties.tabColor;
   }
   set tabColor(value: WorksheetProperties['tabColor']) {
-    if (value === undefined) delete this.#properties.tabColor;
+    if (value === undefined || value === null) delete this.#properties.tabColor;
     else {
       copyColor(value);
       this.#properties.tabColor = value;
@@ -387,8 +390,10 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
   }
   set autoFilter(value: AutoFilter | undefined) {
     // Object endpoints remain editable. The XLSX writer validates them again.
-    const range = value === undefined ? undefined : filterRange(value);
-    this.#filter = typeof value === 'string' ? range : value;
+    // ExcelJS writes no filter for null or an empty string.
+    const input = (value as unknown) === null || (value as unknown) === '' ? undefined : value;
+    const range = input === undefined ? undefined : filterRange(input);
+    this.#filter = typeof input === 'string' ? range : input;
     restoreFilterCriteria(this, undefined);
   }
 
@@ -596,14 +601,12 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
   ) {
     if (definitions.length > MAX_COLUMNS) throw new RangeError('Too many columns');
     const keys = new Map<string, number>();
-    const headers: string[][] = [];
+    const headers: CellValue[][] = [];
     const columns = Array.from(definitions, (definition, index) => {
       const { column, lines } = Column.prepare(this, index + 1, definition);
       headers.push(lines);
-      if (bindings === undefined && column.key !== undefined) {
-        if (keys.has(column.key)) throw new RangeError('Duplicate column key');
-        keys.set(column.key, column.number);
-      }
+      // The last column with a key owns it, as in ExcelJS.
+      if (bindings === undefined && column.key !== undefined) keys.set(column.key, column.number);
       return column;
     });
 
@@ -659,10 +662,6 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
   /** @internal */
   changeColumnKey(column: Column, key: string | undefined): void {
     if (this.existingColumn(column.number) !== column) throw new RangeError('Detached column');
-    if (key !== undefined) {
-      const existing = this.getColumnKey(key);
-      if (existing && existing !== column) throw new RangeError('Duplicate column key');
-    }
     // A declaration is registered anew even when its spelling is unchanged.
     // Only remove a binding still owned by this column. An alias may have moved it.
     const previous = column.key;
@@ -680,6 +679,8 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
       | ((row: number, col: number) => FormulaResult | undefined),
     shareType: 'shared' | 'array' = 'shared',
   ): void {
+    formula = formulaText(formula);
+    if (!formula.trim()) throw new RangeError('A filled range needs a formula');
     const range =
       typeof target === 'string'
         ? Range.parseCorners(target)

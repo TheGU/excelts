@@ -122,7 +122,6 @@ test('a second label and invalid links are rejected without replacing the cell',
   for (const change of [
     { text: 'Total' },
     { text: '3' },
-    { text: null },
     { text: '', result: 0 },
     { text: { richText: [{ text: '3' }] } },
     { text: day, result: new Date(day.getTime() + 1000) },
@@ -137,12 +136,10 @@ test('a second label and invalid links are rejected without replacing the cell',
   // Only a model without a result may state it as text, as ExcelJS models do.
   assert.throws(() => (cell.value = { formula: '1+2', text: 'Total', ...link }), TypeError);
   for (const change of [
-    { hyperlink: '' },
     { hyperlink: 'bad\u0001' },
     { tooltip: 3 },
     { result: { richText: [{ text: 'x' }] } },
     { error: '#N/A' },
-    { formula: '' },
   ])
     assert.throws(() => (cell.value = { ...value, ...change }));
   assert.deepEqual(cell.value, { ...value, text: 3 });

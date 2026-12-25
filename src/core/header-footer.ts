@@ -1,4 +1,5 @@
-import { checkText } from './value.js';
+import { checkContent } from './value.js';
+import { looseFlag } from './loose.js';
 
 export interface HeaderFooter {
   differentFirst?: boolean;
@@ -26,15 +27,16 @@ export const headerFields = [
 export function captureHeaderFooter(input: HeaderFooter): HeaderFooter {
   const result: HeaderFooter = {};
   for (const key of headerFlags) {
-    const value = input[key];
+    const value = looseFlag(input[key]);
     if (value === undefined) continue;
     if (typeof value !== 'boolean') throw new TypeError(`Invalid ${key}`);
     result[key] = value;
   }
   for (const key of headerFields) {
     const value = input[key];
-    if (value === undefined) continue;
-    if (value !== null) checkText(value);
+    // ExcelJS writes only strings here.
+    if (value === undefined || typeof value === 'number' || typeof value === 'boolean') continue;
+    if (value !== null) checkContent(value);
     result[key] = value;
   }
   return result;

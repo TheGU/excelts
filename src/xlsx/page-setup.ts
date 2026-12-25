@@ -57,8 +57,10 @@ export function readPage(root: XmlNode): Partial<PageSetup> {
   // One unsupported setting must not affect the others.
   const assign = (setting: Partial<PageSetup>) =>
     optional(() => {
-      pageSetup(setting);
-      Object.assign(page, setting);
+      // Keep the checked values, which leave out an unwritten token.
+      const checked: Record<string, unknown> = { ...pageSetup(setting) };
+      for (const key of Object.keys(setting))
+        if (checked[key] !== undefined) Object.assign(page, { [key]: checked[key] });
     });
   const props = child(root, 'sheetPr');
   const fit = props && child(props, 'pageSetUpPr')?.attrs.fitToPage;
