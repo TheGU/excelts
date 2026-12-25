@@ -76,7 +76,7 @@ test('invalid workbook model references leave the previous graph intact', async 
     (m) => (m.worksheets[0].media[0].imageId = 999),
     (m) => (m.worksheets[0].rows.find((r) => r.number === 5).cells[1].master = 'D1'),
     (m) => (m.media[0] = { extension: 'png', type: 'image', filename: 'untrusted-path.png' }),
-    (m) => (m.definedNames[0].ranges = ['Missing!A1']),
+    (m) => (m.definedNames[0].ranges = ['A1']),
     (m) => (m.worksheets[1].tables = m.worksheets[0].tables),
   ]) {
     const model = b.model;

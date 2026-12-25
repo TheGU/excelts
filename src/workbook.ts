@@ -271,6 +271,7 @@ export abstract class WorkbookBase {
     }
     sheet.orderNo = last + 1;
     this.#sheets.set(sheet.id, sheet);
+    this.#names.bind();
   }
 
   removeWorksheet(idOrName: number | string): void {

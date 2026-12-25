@@ -109,7 +109,7 @@ export function namesXml(sheets: readonly Worksheet[], defined: DefinedNames): s
   });
   // ExcelJS conflates scopes and keeps the last same-named record.
   // Emit globals last so they still resolve correctly for that reader.
-  for (const record of defined.model) names.push(nameXml(record));
+  for (const record of defined.writableModel) names.push(nameXml(record));
   appendValues(defined.values);
   return names.length ? '<definedNames>' + names.join('') + '</definedNames>' : '';
 }
