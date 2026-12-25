@@ -18,6 +18,9 @@ import {
 import { StylePatch } from './style.js';
 import { namePattern } from './defined-name.js';
 import type { Worksheet } from './worksheet.js';
+import type { Row } from './row.js';
+import { spliceSpan, type GridSplice } from './splice.js';
+import { regroupedFormula } from './formula-groups.js';
 import { columnLabel, parseAddress } from './address.js';
 
 import type { CellValue, DynamicArray, FormulaResult, StoredCellValue } from './value.js';
@@ -428,6 +431,9 @@ function sameGrid(previous: Layout, next: Layout): boolean {
   );
 }
 
+/** Reads the inserted rows of a splice before returning its publication. */
+export type TableEdit = (added: readonly Row[]) => () => void;
+
 export class Table {
   #draft: TableModel;
   readonly #sheet: Worksheet;
@@ -663,13 +669,80 @@ export class Table {
   get range(): Range {
     return this.#layout!.range;
   }
-  /** @internal A worksheet splice must not silently discard pending grid edits. */
-  checkRemoval(): void {
-    if (this.#cached || !sameGrid(this.#layout!, this.#prepare(false)))
-      throw new Error('Commit pending table changes before removing the table with a splice');
+  /** @internal Stage the effect of a worksheet splice. Rows can enter and leave
+   * the data range. Any other edit has to move or remove the whole table. */
+  prepareSplice(splice: GridSplice): TableEdit | 'remove' | undefined {
+    const { range, metadata } = this.#layout!;
+    const { axis, start, remove, insert, onlyRow } = splice;
+    const after = start + remove;
+    const delta = insert - remove;
+    const [first, last] = axis === 'row' ? [range.top, range.bottom] : [range.left, range.right];
+    if (onlyRow !== undefined && (onlyRow < range.top || onlyRow > range.bottom)) return undefined;
+    if (last < start || (!delta && first >= after)) return undefined;
+    const whole = first >= start && last < after;
+    if (onlyRow !== undefined || (axis === 'column' && first < after && !whole))
+      throw new Error(`Cannot splice columns through table ${metadata.name}`);
+    if (first >= after)
+      return this.#prepareRange(axis === 'row' ? range.offset(delta, 0) : range.offset(0, delta));
+    if (whole) {
+      this.#checkCommitted('removing the table');
+      return 'remove';
+    }
+    return this.#prepareRows(splice);
   }
-  /** @internal Stage only the geometry. The worksheet moves the cells. */
-  prepareShift(range: Range): () => void {
+  // A worksheet splice must not silently discard pending grid edits.
+  #checkCommitted(action: string): void {
+    if (this.#cached || !sameGrid(this.#layout!, this.#prepare(false)))
+      throw new Error(`Commit pending table changes before ${action} with a splice`);
+  }
+  // Replaced rows stay in the table. Only the difference inserts or deletes rows.
+  #prepareRows({ start, remove, insert }: GridSplice): TableEdit | undefined {
+    const { range, metadata, rows } = this.#layout!;
+    const { name, headerRow, totalsRow } = metadata;
+    const after = start + remove;
+    const edited = (row: number) => start <= row && row < after;
+    if (headerRow && edited(range.top))
+      throw new Error(
+        `Cannot delete or replace the header row of table ${name} without the whole table`,
+      );
+    if (totalsRow && edited(range.bottom))
+      throw new Error(
+        `Cannot delete or replace the totals row of table ${name} without the whole table`,
+      );
+    const top = range.top + Number(headerRow);
+    const end = top + rows.length;
+    const split = start + Math.min(remove, insert);
+    const lines = { start: split, remove: after - split, insert: start + insert - split };
+    const [first, last] = spliceSpan(range.top, range.bottom, lines)!;
+    const grown = range.top < split && split <= range.bottom ? lines.insert : 0;
+    // Positions in the stored rows, after the replaced ones.
+    const from = Math.max(start, top);
+    const to = Math.min(Math.max(after, from), end);
+    const inserted = Math.max(0, Math.min(split, end) - from) + grown;
+    if (from < end && to > from && !(rows.length - (to - from) + inserted))
+      throw new Error(`Cannot delete every data row of table ${name}`);
+    this.#checkCommitted('changing its rows');
+    if (!Object.isExtensible(this.rows))
+      throw new Error('Cannot change a table with read-only rows');
+    const apply = this.#prepareRange(new Range(first, range.left, last, range.right));
+    return (added) => {
+      const values = Array.from({ length: inserted }, (_, i) => {
+        const row = added[from - start + i]!;
+        return Array.from(
+          { length: range.right - range.left + 1 },
+          (_, j) => row.storedCell(range.left + j)?.valueSnapshot ?? null,
+        );
+      });
+      const publish = apply(added);
+      return () => {
+        this.rows.splice(from - top, to - from, ...values.map((row) => row.map(readValue)));
+        rows.splice(from - top, to - from, ...values);
+        publish();
+      };
+    };
+  }
+  // Stage only the geometry. The worksheet moves the cells.
+  #prepareRange(range: Range): TableEdit {
     const layout = this.#layout!;
     const draft = this.#draft;
     if (draft.ref !== layout.range.tl)
@@ -679,11 +752,28 @@ export class Table {
       if (!Object.getOwnPropertyDescriptor(draft, key)?.writable)
         throw new Error('Cannot move a table with read-only coordinates');
     const metadata = { ...layout.metadata, tableRef: next.tableRef };
-    return () => {
+    return () => () => {
       Object.assign(draft, next);
       this.#layout = { ...layout, metadata, range };
       if (this.#cached) this.#cached = range;
     };
+  }
+  /** @internal A splice can move the links of a formula group, or end the group.
+   * Keep the stored rows in step, so a later commit writes the same formulas. */
+  refreshFormulas(): void {
+    const { range, metadata, rows } = this.#layout!;
+    const top = range.top + Number(metadata.headerRow);
+    for (const [i, row] of rows.entries())
+      for (const [j, stored] of row.entries()) {
+        if (!stored || typeof stored !== 'object') continue;
+        if (!('sharedFormula' in stored) && !('ref' in stored)) continue;
+        const group = this.#sheet.findRow(top + i)?.storedCell(range.left + j)?.storedFormula;
+        if (!group) continue;
+        const value = regroupedFormula(stored, group);
+        const pending = this.rows[i];
+        if (pending && sameData(pending[j], stored)) pending[j] = readValue(value);
+        row[j] = value;
+      }
   }
   /** @internal */
   detach(): void {

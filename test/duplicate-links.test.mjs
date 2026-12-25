@@ -114,14 +114,17 @@ test('manual references on either linked endpoint protect the source until relea
   assert.equal(sheet.getCell('D2').isMerged, false);
 });
 
-test('a directly linked formula group master cannot create a second master with stale bounds', () => {
+test('a copy of a cell linked to a formula group master shows the same ordinary formula', () => {
   const sheet = new Workbook().addWorksheet();
   sheet.fillFormula('A3:C3', 'A1+1', [2, 3, 4]);
   const master = sheet.getCell('A3');
   sheet.getCell('F3').merge(master);
-  assert.throws(() => sheet.duplicateRow(3, 1, true), /grouped/);
-  assert.equal(sheet.findRow(4), undefined);
+  sheet.duplicateRow(3, 1, true);
   assert.equal(sheet.getCell('F3').master, master);
+  assert.equal(master.value.ref, 'A3:C3');
+  assert.equal(sheet.getCell('A4').value.ref, 'A4:C4');
+  assert.equal(sheet.getCell('A4').formula, 'A1+1');
+  assert.deepEqual(sheet.getCell('F4').value, { formula: 'A1+1', result: 2 });
 });
 
 test('streaming copies retain ordinary formulas and styled blanks after commit', async () => {

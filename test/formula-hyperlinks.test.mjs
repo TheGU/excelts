@@ -258,7 +258,7 @@ test('models read by ExcelJS restore the expression beside the link', () => {
   assert.throws(() => (cell.model = { ...cell.model, sharedFormula: 'B1', ref: 'A1' }), TypeError);
 });
 
-test('linked formula groups move, duplicate and refuse to split', async () => {
+test('linked formula groups move, duplicate and come apart with their links', async () => {
   const bytes = await source();
   const shift = (value) => ({
     ...value,
@@ -286,14 +286,19 @@ test('linked formula groups move, duplicate and refuse to split', async () => {
   });
 
   const held = (await load(bytes)).getWorksheet();
-  assert.throws(() => held.spliceRows(1, 1), /Cannot splice through a formula group/);
-  assert.throws(() => held.duplicateRow(1), /partially grouped/);
+  assert.throws(() => held.spliceRows(1, 1), /part of the array formula group C1:C2/);
+  assert.throws(() => held.duplicateRow(1), /part of the array formula group C1:C2/);
   check(held);
-  // The first row of the group moved with its link and cannot be cut off.
+  // Removing the first row of a group leaves an ordinary formula with its link.
+  held.getCell('C1').value = null;
+  held.getCell('A5').value = 'kept';
+  held.spliceRows(1, 1);
+  assert.deepEqual(held.getCell('B1').value, { formula: 'A1*2', result: 8, text: 8, ...link });
+  assert.deepEqual(held.getCell('B2').value, { formula: 'A2*2', result: 10 });
+  held.insertRow(1, []);
+  held.getCell('B2').value = { ...expected.B2, ...link };
   held.getCell('B3').value = null;
   held.getCell('B1').value = { formula: 'A1*2', ...link };
-  held.getCell('C1').value = null;
-  assert.throws(() => held.spliceRows(1, 1), /Cannot splice through a formula group/);
   held.duplicateRow(2, 2);
   for (const row of [3, 4]) {
     assert.deepEqual(held.getCell(row, 2).value, { ...expected.B2, ...link });

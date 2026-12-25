@@ -1,0 +1,196 @@
+import type { Cell } from './cell.js';
+import { Range } from './range.js';
+import { spliceRectangle, type GridSplice } from './splice.js';
+import { translateFormula } from './translate.js';
+import { parseAddress } from './address.js';
+import {
+  isFormulaFollower,
+  type CellFormulaValue,
+  type CellSharedFormulaValue,
+  type CellValue,
+} from './value.js';
+
+export type GroupedFormula = CellFormulaValue | (CellSharedFormulaValue & { formula?: never });
+
+type Fate = 'kept' | 'moved' | 'removed';
+
+// The master of a group before the edit, resolved once for all its followers.
+interface Origin {
+  readonly row: number;
+  readonly col: number;
+  readonly fate: Fate;
+  /** The master's address if it moves together with its followers. */
+  readonly next: string;
+  formula?: string;
+  ref?: Range | undefined;
+}
+
+// Separate the expression and its group from the cached result and link.
+function parts(value: GroupedFormula) {
+  const { formula, sharedFormula, ref, shareType, ...cache } = value as CellFormulaValue &
+    Partial<CellSharedFormulaValue>;
+  return { group: { formula, sharedFormula, ref, shareType }, cache };
+}
+
+/** An ordinary formula with the cache and link of a grouped one. */
+export function ungroupedFormula(value: GroupedFormula, formula: string): CellFormulaValue {
+  return { ...parts(value).cache, formula };
+}
+
+/** A follower with the cache and link of its master. */
+export function sharedFollower(value: CellFormulaValue, address: string): CellSharedFormulaValue {
+  return { ...parts(value).cache, sharedFormula: address };
+}
+
+/** Replace the expression, link and range of a record with those of another one. */
+export function regroupedFormula(value: GroupedFormula, source: GroupedFormula): GroupedFormula {
+  const group = Object.entries(parts(source).group).filter(([, field]) => field !== undefined);
+  return { ...parts(value).cache, ...Object.fromEntries(group) } as GroupedFormula;
+}
+
+/** Carry shared and array formulas through one edit of the grid.
+ *
+ * Followers keep their link while the master stays in place, and move with it
+ * otherwise. When a group comes apart, each remaining cell gets an ordinary
+ * formula, translated from the master to the position after the edit. */
+export class FormulaEdits {
+  readonly #splice: GridSplice;
+  readonly #after: number;
+  readonly #delta: number;
+  readonly #origins = new Map<string, Origin>();
+  /** At least one group moves, comes apart or changes its range. */
+  changed = false;
+  // Cells that stay in place, with a new range or without their group.
+  readonly #updates: (() => void)[] = [];
+
+  constructor(splice: GridSplice) {
+    this.#splice = splice;
+    this.#after = splice.start + splice.remove;
+    this.#delta = splice.insert - splice.remove;
+  }
+
+  #fate(row: number, col: number): Fate {
+    const { axis, start, onlyRow } = this.#splice;
+    if (onlyRow !== undefined && row !== onlyRow) return 'kept';
+    const position = axis === 'row' ? row : col;
+    if (position < start) return 'kept';
+    if (position < this.#after) return 'removed';
+    return this.#delta ? 'moved' : 'kept';
+  }
+
+  #offset(range: Range): Range {
+    return this.#splice.axis === 'row'
+      ? range.offset(this.#delta, 0)
+      : range.offset(0, this.#delta);
+  }
+
+  #origin(address: string): Origin {
+    let origin = this.#origins.get(address);
+    if (!origin) {
+      const { row, col } = parseAddress(address);
+      const fate = this.#fate(row, col);
+      const next = fate === 'moved' ? this.#offset(new Range(row, col, row, col)).tl : address;
+      this.#origins.set(address, (origin = { row, col, fate, next }));
+    }
+    return origin;
+  }
+
+  /** Validate a grouped formula and stage its change if the cell stays in place. */
+  check(cell: Cell): void {
+    const value = cell.storedFormula;
+    if (!value) return;
+    if (isFormulaFollower(value)) this.#checkFollower(cell, value);
+    else if (value.ref) this.#checkMaster(cell, value, Range.parse(value.ref));
+  }
+
+  #checkFollower(cell: Cell, value: CellSharedFormulaValue): void {
+    const address = value.sharedFormula;
+    const origin = this.#origin(address);
+    const fate = this.#fate(cell.row, cell.col);
+    if (origin.fate === 'kept' && fate === 'kept') return;
+    this.changed = true;
+    // Validate links even for cells about to be removed.
+    if (origin.formula === undefined) {
+      const master = cell.worksheet.checkedFormulaMaster(cell, address);
+      origin.formula = master.origin.formula!;
+      origin.ref = master.ref === undefined ? undefined : Range.parse(master.ref);
+    } else if (cell.row < origin.row || cell.col < origin.col)
+      throw new Error('Invalid shared formula master at ' + cell.address);
+    if (origin.ref && !origin.ref.containsEx(cell))
+      throw new Error('Shared formula outside its declared range');
+    if (fate === 'kept') this.#update(cell, this.#ungrouped(value, origin, cell.row, cell.col));
+  }
+
+  #checkMaster(cell: Cell, value: CellFormulaValue, range: Range): void {
+    const { axis, start, remove, insert, onlyRow } = this.#splice;
+    const fate = this.#fate(cell.row, cell.col);
+    const [first, last] = axis === 'row' ? [range.top, range.bottom] : [range.left, range.right];
+    const local = onlyRow !== undefined;
+    // Replacing equal numbers of lines leaves every later one in place.
+    const affected =
+      (!local || (range.top <= onlyRow && range.bottom >= onlyRow)) &&
+      last >= start &&
+      (remove !== insert || first < this.#after);
+    if (!affected && fate === 'kept') return;
+    this.changed = true;
+    if (range.tl !== cell.address) throw new Error('Invalid formula group origin');
+    const tall = local && range.top !== range.bottom;
+    if (value.shareType === 'array') {
+      const whole = first >= this.#after || (first >= start && last < this.#after);
+      if (tall || !whole)
+        throw new Error(`Cannot change part of the array formula group ${value.ref}`);
+      // Followers can be absent, so check even the unallocated corner.
+      if (fate === 'moved') this.#offset(range);
+      return;
+    }
+    if (tall) return;
+    if (fate === 'moved') this.#offset(range);
+    else if (fate === 'kept') {
+      const next = spliceRectangle(range, this.#splice)!;
+      if (next !== range) this.#update(cell, { ...value, ref: next.range });
+    }
+  }
+
+  #update(cell: Cell, value: CellValue): void {
+    this.#updates.push(cell.prepareValue(value));
+  }
+
+  #ungrouped(stored: GroupedFormula, origin: Origin, row: number, col: number): CellValue {
+    const formula = translateFormula(origin.formula!, row - origin.row, col - origin.col);
+    return ungroupedFormula(stored, formula);
+  }
+
+  /** The formula of a checked cell at its next position. The cell moves with
+   * the grid, or the master of a merge passes its value to a remaining cell. */
+  value(cell: Cell, stored: GroupedFormula, row: number, col: number): CellValue {
+    const { onlyRow } = this.#splice;
+    const moved = this.#fate(cell.row, cell.col) === 'moved';
+    if (isFormulaFollower(stored)) {
+      const origin = this.#origin(stored.sharedFormula);
+      // One row can leave a taller group. The other rows still use the master.
+      const leaves =
+        onlyRow !== undefined &&
+        (origin.row !== onlyRow || (origin.ref && origin.ref.top !== origin.ref.bottom));
+      if (!moved || origin.fate === 'removed' || (origin.fate === 'kept' && leaves))
+        return this.#ungrouped(stored, origin, row, col);
+      return { ...stored, sharedFormula: origin.next };
+    }
+    if (!stored.ref) return stored;
+    const range = Range.parse(stored.ref);
+    if (stored.shareType !== 'array') {
+      if (!moved)
+        return ungroupedFormula(
+          stored,
+          translateFormula(stored.formula, row - cell.row, col - cell.col),
+        );
+      if (onlyRow !== undefined && range.top !== range.bottom)
+        return ungroupedFormula(stored, stored.formula);
+    }
+    return { ...stored, ref: range.offset(row - cell.row, col - cell.col).range };
+  }
+
+  /** The caller has validated the whole edit. These assignments cannot fail. */
+  publish(): void {
+    for (const apply of this.#updates) apply();
+  }
+}

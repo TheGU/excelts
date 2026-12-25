@@ -52,11 +52,19 @@ for (const kind of ['shared', 'array']) {
     () => {
       const sheet = report(kind);
       for (const edit of [
-        () => sheet.insertRow(4, []),
-        () => sheet.spliceColumns(4, 0, []),
-        () => sheet.spliceRows(2, 2),
-        () => sheet.spliceColumns(3, 1, []),
-        () => sheet.getRow(3).splice(1, 0, 1),
+        ...(kind === 'array'
+          ? [
+              () => sheet.insertRow(4, []),
+              () => sheet.spliceColumns(4, 0, []),
+              () => sheet.spliceRows(2, 2),
+              () => sheet.spliceColumns(3, 1, []),
+              () => sheet.getRow(3).splice(1, 0, 1),
+            ]
+          : [
+              () => sheet.insertRow(4, [NaN]),
+              () => sheet.spliceColumns(3, 1, [NaN]),
+              () => sheet.getRow(3).splice(1, 0, NaN),
+            ]),
         () => sheet.insertRow(1, [NaN]),
       ]) {
         assert.throws(edit);
@@ -71,8 +79,12 @@ test('manually linked followers move together without converting ordinary master
   const date = new Date('2025-02-01T00:00:00Z');
   s.getCell('B2').value = { formula: 'A1', result: date };
   s.getCell('D6').value = { sharedFormula: 'B2', result: { error: '#N/A' }, date1904: true };
-  assert.throws(() => s.insertRow(4, []), /formula/i);
-  assert.throws(() => s.spliceColumns(3, 0, []), /formula/i);
+  s.insertRow(4, []);
+  s.spliceColumns(3, 0, []);
+  assert.equal(s.getCell('E7').value.sharedFormula, 'B2');
+  assert.equal(s.getCell('E7').formula, 'D6');
+  s.spliceRows(4, 1);
+  s.spliceColumns(3, 1);
   s.spliceRows(1, 1);
   s.spliceColumns(1, 0, []);
   assert.deepEqual(s.getCell('C1').value, { formula: 'A1', result: date });

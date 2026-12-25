@@ -67,13 +67,16 @@ for (const kind of ['shared', 'array']) {
     },
   );
 
-  test('partial cuts and invalid replacements leave the original ' + kind + ' group intact', () => {
+  test('invalid replacements leave the original ' + kind + ' group intact', () => {
     const sheet = report(kind);
     sheet.fillFormula('C5:D6', 'C2+1', [6, 7, 8, 9], kind);
     const first = sheet.getCell('C3'),
       last = sheet.getCell('D4');
-    assert.throws(() => sheet.spliceRows(3, 3), /formula group/i);
-    assert.throws(() => sheet.getRow(4).splice(3, 2), /formula group/i);
+    if (kind === 'array') {
+      assert.throws(() => sheet.spliceRows(3, 3), /formula group C5:D6/i);
+      assert.throws(() => sheet.spliceRows(4, 1), /formula group C3:D4/i);
+      assert.throws(() => sheet.getRow(4).splice(3, 2), /formula group/i);
+    }
     assert.throws(() => sheet.spliceColumns(3, 2, [], [NaN]), TypeError);
     assert.equal(sheet.getCell('C3'), first);
     assert.equal(sheet.getCell('D4'), last);
@@ -84,15 +87,17 @@ for (const kind of ['shared', 'array']) {
   });
 }
 
-test('manual shared links must all be inside the removed interval', () => {
+test('manual shared links can leave the removed interval of their master', () => {
   const sheet = new Workbook().addWorksheet();
   sheet.getCell('B2').value = { formula: 'A1', result: 1 };
   sheet.getCell('C3').value = { sharedFormula: 'B2', result: 2 };
   sheet.getCell('D7').value = { sharedFormula: 'B2', result: 3 };
-  assert.throws(() => sheet.spliceRows(2, 2), /formula group/i);
-  assert.throws(() => sheet.spliceColumns(3, 2), /formula group/i);
-  assert.equal(sheet.getCell('D7').formula, 'C6');
-  sheet.spliceRows(2, 6);
+  sheet.spliceColumns(3, 1);
+  assert.deepEqual(sheet.getCell('C7').value, { sharedFormula: 'B2', result: 3 });
+  assert.equal(sheet.getCell('C7').formula, 'B6');
+  sheet.spliceRows(2, 2);
+  assert.deepEqual(sheet.getCell('C5').value, { formula: 'B4', result: 3 });
+  sheet.spliceRows(2, 4);
   assert.equal(sheet.rowCount, 0);
 });
 

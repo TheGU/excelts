@@ -15,11 +15,13 @@ import { defaultStyle } from './style.js';
 import { StyleValidation, type StyleEditor } from './field-editor.js';
 import type { Worksheet } from './worksheet.js';
 import type { Range } from './range.js';
+import type { FormulaEdits } from './formula-groups.js';
 import { ColumnKeys, GridMap, MergeMap } from './grid-map.js';
 import { checkSplice } from './splice.js';
 import {
   checkRow,
   checkColumn,
+  columnLabel,
   columnNumber,
   MAX_COLUMNS,
   parseAddress,
@@ -98,6 +100,7 @@ export class Row extends Axis {
     return this.#height;
   }
   set height(input: number | undefined) {
+    this.checkAttached();
     let value = looseNumber(input);
     // ExcelJS writes no height for zero.
     if (value === 0) value = undefined;
@@ -109,6 +112,27 @@ export class Row extends Axis {
   #cells = new GridMap<Cell>();
   #merges: ReadonlyMap<Range, Cell> | undefined;
   readonly #keys: ReadonlyMap<string, number>;
+
+  #detached = false;
+  /** @internal A write to a row that left the grid would be lost. */
+  protected override checkAttached(): void {
+    if (this.#detached)
+      throw new Error(
+        `Detached row: a splice cleared row ${this.number}. Get the row from the worksheet again`,
+      );
+  }
+  /** @internal Keep the content for readers. Moved cells may still share their styles. */
+  detach(moved: boolean): void {
+    this.#detached = true;
+    for (const cell of this.#cells.values()) cell.detach(moved);
+  }
+  /** @internal A row stays at its position. Move the staged content into it. */
+  adopt(source: Row, moved: boolean): void {
+    for (const cell of this.#cells.values()) cell.detach(moved);
+    this.adoptDefaults(source);
+    this.#height = source.#height;
+    this.#cells = source.#cells;
+  }
 
   readonly #sheet: Worksheet;
   get worksheet(): Worksheet {
@@ -136,11 +160,12 @@ export class Row extends Axis {
     keys: ReadonlyMap<string, number>,
     values: RowInput,
     merges: ReadonlyMap<Range, Cell>,
+    covered: (column: number) => Range | undefined,
     register: (row: Row) => void,
   ): void {
     const row = new Row(worksheet, number, keys, undefined, merges);
     register(row);
-    row.#initialize(values);
+    row.#initialize(values, covered);
   }
 
   getCell(column: number | string): Cell {
@@ -175,6 +200,7 @@ export class Row extends Axis {
 
   #createCell(col: number, inherit: boolean, anchor: Cell | undefined): Cell {
     const cell = this.#newCell(col, inherit, anchor);
+    if (this.#detached) cell.detach(false);
     this.#cells.set(col, cell);
     this.worksheet.observeCells(this, col);
     return cell;
@@ -192,26 +218,32 @@ export class Row extends Axis {
   splice(start: number, count: number, ...insert: (CellValue | undefined)[]): void;
   splice(start: number, count: number, ...insert: (CellValue | undefined)[]): void {
     checkSplice('column', start, count, insert.length);
+    this.checkAttached();
     if (!count && !insert.length) return;
     this.worksheet.spliceRowCells(this, start, count, insert);
   }
 
-  /** @internal Stage changes so a later invalid row cannot leave a partial column edit. */
+  /** @internal Stage changes so a later invalid row cannot leave a partial column edit.
+   * The areas are the merges of this row after the edit. */
   prepareSplice(
     start: number,
     count: number,
     insert: readonly (CellValue | undefined)[],
+    formulas: FormulaEdits,
+    areas: readonly Range[] = [],
     useColumnStyle = false,
     styles = new StyleValidation(),
   ) {
     const next = new GridMap<Cell>();
+    const after = start + count;
+    const delta = insert.length - count;
     for (const [col, source] of this.#cells) {
       if (col < start) {
         next.set(col, source);
         continue;
       }
-      if (col < start + count) continue;
-      const dest = col + insert.length - count;
+      if (col < after) continue;
+      const dest = col + delta;
       // A cleared tail at XFD must not prevent reversing a deletion.
       if (
         dest > MAX_COLUMNS &&
@@ -225,33 +257,42 @@ export class Row extends Axis {
         next.set(col, source);
         continue;
       }
-      next.set(dest, source.relocated(this.number, dest, styles));
+      next.set(dest, source.relocated(this.number, dest, styles, formulas));
     }
     insert.forEach((value, index) => {
       if (value === undefined) return;
       const col = start + index;
+      const area = areas.find((range) => range.left <= col && col <= range.right);
+      if (area) {
+        checkMergedInput(area, this.number, col, value);
+        return;
+      }
       const cell = new Cell(this.worksheet, this.number, col);
       cell.inheritStyle(this, useColumnStyle ? this.worksheet.existingColumn(col) : undefined);
       cell.value = value;
       next.set(col, cell);
     });
-    if (count > insert.length) {
+    if (delta < 0) {
       // Shrinking a row clears vacated handles. Never fill gaps between them.
-      clear: for (const col of this.#cells.keys()) {
+      for (const col of this.#cells.keys()) {
         if (col < start + insert.length || next.has(col)) continue;
         // An unallocated follower can shift onto a formerly occupied position.
         // Keep it lazy so the blank tail never masks the new master link.
-        const source = col + count - insert.length;
-        if (source <= MAX_COLUMNS && this.#merges?.size) {
-          for (const range of this.#merges.keys())
-            if (range.contains(this.number, source)) continue clear;
-        }
+        if (areas.some((range) => range.left <= col && col <= range.right)) continue;
         next.set(col, new Cell(this.worksheet, this.number, col));
       }
     }
     return {
-      cells: next,
+      cells: next as ReadonlyMap<number, Cell>,
+      /** The master of a cut merge replaces a former follower. */
+      place: (cell: Cell) => {
+        const former = next.get(cell.col);
+        if (former) cell.keepNote(former);
+        next.set(cell.col, cell);
+      },
       publish: () => {
+        for (const [col, cell] of this.#cells)
+          if (next.get(col) !== cell) cell.detach(col >= after);
         this.#cells = this.#cells.publishSplice(next);
       },
     };
@@ -297,14 +338,30 @@ export class Row extends Axis {
   }
 
   /** @internal */
-  relocated(number: number, merges: ReadonlyMap<Range, Cell>, styles: StyleValidation): Row {
+  relocated(
+    number: number,
+    merges: ReadonlyMap<Range, Cell>,
+    styles: StyleValidation,
+    formulas: FormulaEdits,
+  ): Row {
     const row = new Row(this.worksheet, number, this.#keys, undefined, merges);
     row.hidden = this.hidden;
     row.outlineLevel = this.outlineLevel;
     row.height = this.height;
     row.relocateStyle(this, styles);
-    for (const [col, cell] of this.#cells) row.#cells.set(col, cell.relocated(number, col, styles));
+    for (const [col, cell] of this.#cells)
+      row.#cells.set(col, cell.relocated(number, col, styles, formulas));
     return row;
+  }
+
+  /** @internal The master of a cut merge replaces a former follower. */
+  place(cell: Cell): void {
+    const former = this.#cells.get(cell.col);
+    if (former) {
+      cell.keepNote(former);
+      former.detach(false);
+    }
+    this.#cells.set(cell.col, cell);
   }
 
   /** @internal Replace the staging map with the live worksheet registry. */
@@ -341,6 +398,7 @@ export class Row extends Axis {
   }
 
   #checkReplacement(): void {
+    this.checkAttached();
     for (const cell of this.#cells.values())
       if (cell.isMerged) throw new Error('Unmerge cells before replacing this row');
     if (this.#merges?.size) {
@@ -494,6 +552,11 @@ export class Row extends Axis {
     return this.#cells.get(column);
   }
 
+  /** @internal In insertion order, for edits that visit every cell. */
+  storedCells(): Iterable<Cell> {
+    return this.#cells.values();
+  }
+
   /** @internal Includes blank entries with formatting, without filling gaps. */
   allocatedCells(): Cell[] {
     return [...this.#cells.values()].sort((a, b) => a.col - b.col);
@@ -555,14 +618,19 @@ export class Row extends Axis {
     return values;
   }
 
-  #initialize(values: RowInput): void {
+  #initialize(values: RowInput, covered?: (column: number) => Range | undefined): void {
     if (values == null) return;
+    const write = (col: number, value: CellValue) => {
+      const area = covered?.(col);
+      if (area) checkMergedInput(area, this.number, col, value);
+      else this.getCell(col).value = value;
+    };
     if (Array.isArray(values)) {
       // ExcelJS treats a hole at index zero as a one-based sparse array.
       const offset = Object.hasOwn(values, 0) ? 1 : 0;
       if (values.length > MAX_COLUMNS + 1 - offset) throw new RangeError('Too many columns');
       values.forEach((value: CellValue | undefined, index: number) => {
-        if (value !== undefined) this.getCell(index + offset).value = value;
+        if (value !== undefined) write(index + offset, value);
       });
       return;
     }
@@ -573,7 +641,16 @@ export class Row extends Axis {
       const value = record[key];
       if (value === undefined) continue;
       if (col === undefined) throw new RangeError('Column key removed during row assignment');
-      this.getCell(col).value = value;
+      write(col, value);
     }
   }
+}
+
+// A merge that grows around inserted cells shows only its master. Never drop
+// a supplied value. A blank needs no cell of its own.
+function checkMergedInput(area: Range, row: number, col: number, value: CellValue): void {
+  if (value != null)
+    throw new Error(
+      `Cannot insert a value at ${columnLabel(col)}${row} into merged cells ${area.range}`,
+    );
 }

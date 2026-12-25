@@ -14,7 +14,7 @@ import {
 import { Range as Dimensions, mergeRange } from './dimensions.js';
 import { assignedSheetName, sheetNameOrDefault } from './sheet-name.js';
 import { placement, type ImageRange, type ImagePosition, type ImagePlacement } from './image.js';
-import { Table, type TableProperties } from './table.js';
+import { Table, type TableEdit, type TableProperties } from './table.js';
 import {
   protectSheet,
   protectionSettings,
@@ -26,7 +26,9 @@ import {
   conditionalGroup,
   type ConditionalFormattingOptions,
 } from './conditional-formatting.js';
-import { checkSplice } from './splice.js';
+import { checkSplice, type GridSplice } from './splice.js';
+import { MergeEdits } from './merge-splice.js';
+import { FormulaEdits, sharedFollower, ungroupedFormula } from './formula-groups.js';
 import { ClearedCells } from './cleared-cells.js';
 import { DataValidations } from './validation.js';
 import { pageSetup, type PageSetup, type RowBreak } from './page-setup.js';
@@ -55,11 +57,20 @@ import {
   type RangeArguments,
   type Location,
 } from './range.js';
-import { checkColumn, checkRow, columnNumber, MAX_COLUMNS, parseAddress } from './address.js';
+import {
+  checkColumn,
+  checkRow,
+  columnNumber,
+  decimalIndex,
+  MAX_COLUMNS,
+  parseAddress,
+  rowNumber,
+} from './address.js';
 import type { Cell } from './cell.js';
 import { Column, type ColumnDefinition } from './column.js';
 import { prepareColumnSplice } from './column-splice.js';
 import { Row, type RowValues, type RowInput } from './row.js';
+import { translateFormula } from './translate.js';
 
 export type WorksheetState = 'visible' | 'hidden' | 'veryHidden';
 function checkState(state: WorksheetState): void {
@@ -71,13 +82,6 @@ export interface RowIterationOptions {
   includeEmpty?: boolean;
   /** Maximum merged followers on all remaining rows. Defaults to 250,000. */
   maxMergedCells?: number;
-}
-interface MergeEdit {
-  axis: 'row' | 'column';
-  onlyRow: number | undefined;
-  after: number;
-  delta: number;
-  removed: ReadonlySet<Range>;
 }
 
 // A named interface needs no index signature. Defer only an index of
@@ -103,10 +107,6 @@ type ImportedRows<T extends readonly unknown[]> = unknown[] extends T
 type ConditionalGroup = Editable<ConditionalFormattingOptions>;
 type RowVisitor = (row: Row, number: number) => void;
 type SheetImage = ImagePlacement | { readonly type: 'background'; readonly imageId: number };
-
-function shiftedRange(range: Range, axis: 'row' | 'column', delta: number) {
-  return axis === 'row' ? range.offset(delta, 0) : range.offset(0, delta);
-}
 
 export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
   #committedThrough = 0;
@@ -955,8 +955,8 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     return values;
   }
 
-  findRows(start: number, length: number): Row[] {
-    checkRow(start);
+  findRows(start: number | string, length: number): Row[] {
+    start = rowNumber(start);
     if (!Number.isSafeInteger(length)) throw new RangeError('Row count must be an integer');
     const count = Math.max(0, Math.min(length, this.rowCount - start + 1));
     const result = new Array<Row>(count);
@@ -1060,16 +1060,16 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     return count;
   }
 
-  getRows(start: number, length: number): Row[] | undefined {
-    checkRow(start);
+  getRows(start: number | string, length: number): Row[] | undefined {
+    const first = rowNumber(start);
     if (!Number.isInteger(length)) throw new RangeError('Row count must be an integer');
     if (length < 1) return undefined;
-    checkRow(start + length - 1);
-    return Array.from({ length }, (_, index) => this.getRow(start + index));
+    checkRow(first + length - 1);
+    return Array.from({ length }, (_, index) => this.getRow(first + index));
   }
 
-  findRow(row: number): Row | undefined {
-    return this.#lookupRow(row);
+  findRow(row: number | string): Row | undefined {
+    return this.#lookupRow(decimalIndex(row) as number);
   }
 
   // A missed cell lookup must not materialize a row just because another
@@ -1088,8 +1088,8 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     return undefined;
   }
 
-  getRow(row: number): Row {
-    checkRow(row);
+  getRow(row: number | string): Row {
+    row = rowNumber(row);
     this.#checkOpen(row);
     this.#prepareRowView?.();
     return this.#rows.get(row) ?? this.#createRow(row);
@@ -1102,138 +1102,101 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     count: number,
     insert: readonly (CellValue | undefined)[],
   ): void {
-    const { mergeEdit } = this.#checkGridEdit('column', start, count, insert.length, row.number);
-    if (mergeEdit && this.findRow(row.number) !== row) throw new Error('Detached row');
-    const pending = row.prepareSplice(start, count, insert, true);
+    const { merges, formulas } = this.#checkGridEdit({
+      axis: 'column',
+      start,
+      remove: count,
+      insert: insert.length,
+      onlyRow: row.number,
+    });
+    if (merges.changed && this.findRow(row.number) !== row) throw new Error('Detached row');
+    const styles = new StyleValidation();
+    const areas = merges.areas([row.number]).get(row.number);
+    const pending = row.prepareSplice(start, count, insert, formulas, areas, true, styles);
     const cleared = this.clearedPositions(row)?.spliceColumns(
       start,
       count,
       insert.length,
       row.number,
     );
-    if (mergeEdit) {
-      const merges = new Map<Range, Cell>();
-      this.#stageMerges(mergeEdit, merges, (cell) =>
-        pending.cells.get(cell.col + mergeEdit.delta)!,
-      );
-      this.#publishMerges(merges);
+    if (merges.changed) {
+      const delta = insert.length - count;
+      const staged = new Map<Range, Cell>();
+      merges.stage(staged, [row], {
+        moved: (cell) => pending.cells.get(cell.col + delta)!,
+        relocated: (cell, number, col) => cell.relocated(number, col, styles, formulas),
+        place: pending.place,
+      });
+      this.#publishMerges(staged, merges);
     }
+    formulas.publish();
     pending.publish();
+    if (formulas.changed) this.#refreshTables();
     if (cleared) this.#cleared = cleared;
     this.observeCells(row, row.allocatedWidth);
   }
 
-  // Stage table edits and check grouped references before editing cells.
-  #checkGridEdit(
-    axis: 'row' | 'column',
-    start: number,
-    remove: number,
-    insert: number,
-    onlyRow?: number,
-  ) {
-    if (this.#commitHandler && (this.#closed || this.#committedThrough))
-      throw new Error('Cannot splice after row commit');
-    // An equal-size replacement leaves every coordinate past its end in
-    // place. A size change can also move any later reference on this axis.
-    const end = remove === insert ? start + remove - 1 : Infinity;
-    const touched = (range: Range) =>
-      (onlyRow === undefined || (range.top <= onlyRow && range.bottom >= onlyRow)) &&
-      (axis === 'column'
-        ? range.right >= start && range.left <= end
-        : range.bottom >= start && range.top <= end);
-    const after = start + remove;
-    // A row-local splice can only move or remove a group on that single row.
-    const groupAction = (range: Range) => {
-      if (!touched(range)) return 'keep';
-      if (onlyRow !== undefined && range.top !== range.bottom) return 'split';
-      const first = axis === 'row' ? range.top : range.left;
-      if (first >= after) return 'move';
-      const last = axis === 'row' ? range.bottom : range.right;
-      return first >= start && last < after ? 'remove' : 'split';
-    };
-    const tableEdits: (() => void)[] = [];
-    // A committed rename keeps the original registry key until reload.
-    for (const [key, table] of Object.entries(this.#tables)) {
-      const range = table.range;
-      const action = groupAction(range);
-      if (action === 'keep') continue;
-      if (onlyRow !== undefined || action === 'split')
-        throw new Error('Cannot splice through a table');
-      if (action === 'remove') {
-        table.checkRemoval();
-        tableEdits.push(() => this.removeTable(key));
-      } else tableEdits.push(table.prepareShift(shiftedRange(range, axis, insert - remove)));
-    }
-    let mergeEdit: MergeEdit | undefined;
-    const removed = new Set<Range>();
-    for (const range of this.#merges.keys()) {
-      const action = groupAction(range);
-      if (action === 'keep') continue;
-      if (action === 'split') throw new Error('Unmerge cells before moving a merged range');
-      if (action === 'remove') removed.add(range);
-      mergeEdit ??= { axis, onlyRow, after, delta: insert - remove, removed };
-    }
-    const checkGroup = (range: Range) => {
-      const action = groupAction(range);
-      if (action === 'split') throw new Error('Cannot splice through a formula group');
-      // Array followers can be absent, so check even the unallocated corner.
-      if (action === 'move') shiftedRange(range, axis, insert - remove);
-      // Validate origins and links even for cells about to be removed.
-      return action !== 'keep';
-    };
-    for (const row of this.#rows.values())
-      for (const cell of row.allocatedCells()) {
-        if (cell.hasMergeLinks && touched(Range.parse(cell.address)))
-          throw new Error('Unmerge cells before moving a linked cell');
-        if (cell.formulaType === undefined) continue;
-        const value = cell.value;
-        if (!value || typeof value !== 'object') continue;
-        if (isFormulaFollower(value)) {
-          const point = parseAddress(value.sharedFormula);
-          // An ordinary master has no declared range. Its links must each
-          // travel by the same delta, including across sparse gaps.
-          if (!checkGroup(Range.fromCorners(point.row, point.col, cell.row, cell.col))) continue;
-          const { ref } = this.checkedFormulaMaster(cell, value.sharedFormula);
-          if (ref && !Range.parse(ref).containsEx(cell))
-            throw new Error('Shared formula outside its declared range');
-        } else if (isFormulaMaster(value) && value.ref) {
-          const range = Range.parse(value.ref);
-          const affected = checkGroup(range);
-          if (range.tl !== cell.address && (affected || touched(Range.parse(cell.address))))
-            throw new Error('Invalid formula group origin');
-        }
-      }
-    return { mergeEdit, tableEdits };
+  #refreshTables(): void {
+    for (const table of this.getTables()) table.refreshFormulas();
   }
 
-  insertRow<T>(pos: number, value: ImportedRow<T>, style?: string): Row;
-  insertRow(pos: number, value: RowInput, style?: string): Row;
-  insertRow(pos: number, value: RowInput, style = 'n'): Row {
+  // Stage the edit of every table, merge and formula group before editing cells.
+  #checkGridEdit(splice: GridSplice) {
+    if (this.#commitHandler && (this.#closed || this.#committedThrough))
+      throw new Error('Cannot splice after row commit');
+    const { axis, start, remove, insert, onlyRow } = splice;
+    const tables: TableEdit[] = [];
+    // A committed rename keeps the original registry key until reload.
+    for (const [key, table] of Object.entries(this.#tables)) {
+      const edit = table.prepareSplice(splice);
+      if (edit === 'remove') tables.push(() => () => this.removeTable(key));
+      else if (edit) tables.push(edit);
+    }
+    const merges = new MergeEdits(this.#merges, splice);
+    const formulas = new FormulaEdits(splice);
+    // An equal-size replacement leaves every coordinate past its end in
+    // place. A size change can also move any later cell on this axis.
+    const end = remove === insert ? start + remove - 1 : Infinity;
+    for (const row of this.#rows.values())
+      for (const cell of row.storedCells()) {
+        if (cell.hasMergeLinks) {
+          const position = axis === 'row' ? cell.row : cell.col;
+          if (start <= position && position <= end && (onlyRow ?? cell.row) === cell.row)
+            throw new Error('Unmerge cells before moving a linked cell');
+        }
+        formulas.check(cell);
+      }
+    return { tables, merges, formulas };
+  }
+
+  insertRow<T>(pos: number | string, value: ImportedRow<T>, style?: string): Row;
+  insertRow(pos: number | string, value: RowInput, style?: string): Row;
+  insertRow(pos: number | string, value: RowInput, style = 'n'): Row {
     return this.insertRows(pos, [value], style)[0]!;
   }
 
   insertRows<T extends readonly unknown[]>(
-    pos: number,
+    pos: number | string,
     values: ImportedRows<T>,
     style?: string,
   ): Row[];
-  insertRows(pos: number, values: readonly RowInput[], style?: string): Row[];
-  insertRows(pos: number, values: readonly RowInput[], style = 'n'): Row[] {
-    return this.#editRows(pos, 0, values, style);
+  insertRows(pos: number | string, values: readonly RowInput[], style?: string): Row[];
+  insertRows(pos: number | string, values: readonly RowInput[], style = 'n'): Row[] {
+    return this.#editRows(rowNumber(pos), 0, values, style);
   }
 
   spliceRows<T extends (readonly unknown[])[]>(
-    start: number,
+    start: number | string,
     count: number,
     ...insert: DynamicArray<T, unknown[]>
   ): void;
-  spliceRows(start: number, count: number, ...insert: RowInput[]): void;
-  spliceRows(start: number, count: number, ...insert: RowInput[]): void {
-    this.#editRows(start, count, insert, 'n');
+  spliceRows(start: number | string, count: number, ...insert: RowInput[]): void;
+  spliceRows(start: number | string, count: number, ...insert: RowInput[]): void {
+    this.#editRows(rowNumber(start), count, insert, 'n');
   }
 
-  duplicateRow(rowNum: number, count = 1, insert = false): void {
-    checkRow(rowNum);
+  duplicateRow(row: number | string, count = 1, insert = false): void {
+    const rowNum = rowNumber(row);
     if (!Number.isSafeInteger(count) || count < 0) throw new RangeError('Invalid duplicate count');
     if (!count) return;
     checkRow(rowNum + count);
@@ -1244,51 +1207,65 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     if (source.allocatedCells().some((cell) => cell.hasManualMergeRefs))
       throw new Error('Cannot duplicate a row with manual merge references');
     const values = source.values;
+    const start = rowNum + 1;
+    const remove = insert ? 0 : count;
+    // A merge that continues below the copies grows around them. Its single
+    // value stays in the master.
+    const merges = new MergeEdits(this.#merges, { axis: 'row', start, remove, insert: count });
+    for (const range of merges.covering())
+      for (let col = range.left; col <= range.right; col++) delete values[col];
     // Reuse one sparse row for plain values. Only the grouped records need
     // different coordinates in each copy, before the staged rows go live.
-    const grouped = new Map<number, CellValue>();
-    const extensions = new Map<Cell, () => void>();
+    const grouped = new Map<number, (rows: number) => CellValue>();
+    const extended = new Set<Cell>();
     values.forEach((value, col) => {
       if (!value || typeof value !== 'object') return;
-      if (isFormulaFollower(value)) {
-        const cell = source.findCell(col);
-        if (!cell || cell.master !== cell) throw new Error('Invalid shared formula follower');
-        const { origin, ref } = this.checkedFormulaMaster(cell, value.sharedFormula);
-        if (ref) {
-          const range = Range.parse(ref);
-          if (range.tl !== origin.address || range.bottom !== rowNum || !range.containsEx(cell))
-            throw new Error('Cannot duplicate a row containing partially grouped cells');
-          if (origin.row < rowNum && !extensions.has(origin)) {
-            const expanded = new Range(range.top, range.left, rowNum + count, range.right);
-            extensions.set(origin, origin.prepareSharedExtension(expanded));
-          }
-        }
-        // Followers of an earlier row stay linked to that master. The document
-        // writer already infers the bounds of undeclared groups from their links.
-        if (origin.row < rowNum) return;
-      } else if (isFormulaMaster(value) && value.ref) {
-        const range = Range.parse(value.ref);
-        if (range.top !== rowNum || range.left !== col || range.bottom !== rowNum)
-          throw new Error('Cannot duplicate a row containing partially grouped cells');
-      } else return;
-      grouped.set(col, value);
+      if (!isFormulaFollower(value) && !(isFormulaMaster(value) && value.ref)) return;
+      const cell = source.findCell(col)!;
+      const { master, formula } = cell;
+      const array = isFormulaMaster(value) && value.shareType === 'array';
+      const { origin, ref } = isFormulaFollower(value)
+        ? this.checkedFormulaMaster(master, value.sharedFormula)
+        : { origin: master, ref: value.ref };
+      const range = ref === undefined ? undefined : Range.parse(ref);
+      if (
+        (range && (range.tl !== origin.address || !range.containsEx(master))) ||
+        (array && master !== cell)
+      )
+        throw new Error('Cannot duplicate a row containing partially grouped cells');
+      // The copies join a group that has cells in other rows. The document
+      // writer infers the bounds of an undeclared group from its links.
+      const joined =
+        !array && (range ? range.top < rowNum || range.bottom > rowNum : origin.row < rowNum);
+      if (master !== cell) {
+        // A merge repeats the formula of its first cell, which alone is in the group.
+        grouped.set(col, (rows) =>
+          ungroupedFormula(value, translateFormula(formula!, joined ? rows : 0, 0)),
+        );
+        delete values[col];
+        return;
+      }
+      if (joined) {
+        void origin.valueSnapshot;
+        extended.add(origin);
+        if (isFormulaMaster(value)) values[col] = sharedFollower(value, origin.address);
+        return;
+      }
+      grouped.set(col, (rows) => offsetFormulaGroup(value, rows, 0));
       delete values[col];
     });
     const copyStyles = source.duplicationStyles();
-    this.#editRows(
-      rowNum + 1,
-      insert ? 0 : count,
-      Array<RowInput>(count).fill(values),
-      'n',
-      (target) => {
+    this.#editRows(start, remove, Array<RowInput>(count).fill(values), 'n', {
+      fill: (target) => {
         for (const [col, value] of grouped)
-          target.getCell(col).value = offsetFormulaGroup(value, target.number - rowNum, 0);
+          target.getCell(col).value = value(target.number - rowNum);
         copyStyles(target);
       },
-    );
-    // All table, merge, style and name checks have succeeded. These assignments
-    // cannot fail and the masters are above the edited rows.
-    for (const apply of extensions.values()) apply();
+      // The masters are above the edited rows. These assignments cannot fail.
+      publish: () => {
+        for (const origin of extended) origin.extendSharedRange(rowNum + count);
+      },
+    });
   }
 
   #formatSource(number: number): Row | undefined {
@@ -1302,44 +1279,14 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     return undefined;
   }
 
-  // Staged rows start with an empty registry. Otherwise a destination inside
-  // an old merge would forward its writes to a live master before validation.
-  #stageMerges(edit: MergeEdit, staged: Map<Range, Cell>, moved: (source: Cell) => Cell) {
-    const { axis, onlyRow, after, delta, removed } = edit;
-    for (const [range, anchor] of this.#merges) {
-      if (removed.has(range)) continue;
-      if (
-        !delta ||
-        (onlyRow !== undefined && range.top !== onlyRow) ||
-        (axis === 'row' ? range.top : range.left) < after
-      ) {
-        staged.set(range, anchor);
-        continue;
-      }
-      const shifted = shiftedRange(range, axis, delta);
-      const next = moved(anchor);
-      next.relocateMerge(anchor, next);
-      staged.set(shifted, next);
-    }
-    // With no shift, later cells are live handles and must stay untouched.
-    if (!delta) return;
-    // Unallocated followers resolve against the new rectangle on demand.
-    for (const row of this.#rows.values()) {
-      if (onlyRow !== undefined && row.number !== onlyRow) continue;
-      if (axis === 'row' && row.number < after) continue;
-      for (const cell of row.allocatedCells()) {
-        if (axis === 'column' && cell.col < after) continue;
-        if (cell.master !== cell) moved(cell).relocateMerge(cell, moved(cell.master));
-      }
-    }
-  }
-
-  #publishMerges(merges: Map<Range, Cell>) {
+  #publishMerges(staged: ReadonlyMap<Range, Cell>, edits: MergeEdits) {
     this.#merges.clear();
-    for (const [range, anchor] of merges) {
+    for (const [range, anchor] of staged) {
       this.#merges.set(range, anchor);
       this.#observeColumn(range.right);
     }
+    for (const { from, to, range, next } of edits.publish())
+      this.dataValidations.follow(from.address, range, to.address, next);
   }
 
   #readInsertedRows(
@@ -1348,11 +1295,12 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     delta: number,
     pending: Map<number, Row>,
     merges: MergeMap,
+    covering: readonly Range[],
     cleared: ClearedCells,
-  ): Row[] {
+  ): { added: Row[]; exposed: boolean } {
     const added: Row[] = [];
     const size = values.length;
-    if (!size) return added;
+    if (!size) return { added, exposed: false };
     const grid = this.#rows;
     const originalMerges = this.#merges;
     const originalCleared = this.#cleared;
@@ -1387,6 +1335,8 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
       this.#lastRow = visible;
       this.#appendThrough = Math.max(reservation, end);
     };
+    const covered = (col: number) =>
+      covering.find((range) => range.left <= col && col <= range.right);
     const stage = (row: Row) => {
       if (!discardLast) row.height = grid.get(row.number)?.height;
       added.push(row);
@@ -1397,8 +1347,8 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     };
     try {
       for (let i = 0; i < size; i++)
-        Row.stage(this, start + i, this.#keys, values[i], merges, stage);
-      return added;
+        Row.stage(this, start + i, this.#keys, values[i], merges, covered, stage);
+      return { added, exposed: projected !== undefined };
     } finally {
       this.#prepareRowView = parent;
       if (projected && this.#rows === projected) {
@@ -1430,35 +1380,59 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     count: number,
     values: readonly RowInput[],
     style: string,
-    duplicate?: (target: Row) => void,
+    duplicate?: { fill: (target: Row) => void; publish: () => void },
   ): Row[] {
     checkSplice('row', start, count, values.length);
     if (!count && !values.length) return [];
-    const { mergeEdit, tableEdits } = this.#checkGridEdit('row', start, count, values.length);
+    const after = start + count;
     const delta = values.length - count;
-    const merges = mergeEdit ? new MergeMap() : this.#merges;
+    const edits = this.#checkGridEdit({ axis: 'row', start, remove: count, insert: values.length });
+    const { formulas } = edits;
+    // Staged rows start with an empty registry. Otherwise a destination inside
+    // an old merge would forward its writes to a live master before validation.
+    const merges = edits.merges.changed ? new MergeMap() : this.#merges;
     const styles = new StyleValidation();
     const pending = new Map<number, Row>();
     for (const [number, row] of this.#rows) {
-      if (number < start) continue;
-      if (number >= start + count) {
-        checkRow(number + delta);
-        pending.set(number + delta, delta ? row.relocated(number + delta, merges, styles) : row);
-      }
-    }
-    if (mergeEdit)
-      this.#stageMerges(mergeEdit, merges, (cell) =>
-        pending.get(cell.row + delta)!.getCell(cell.col),
+      if (number < after) continue;
+      checkRow(number + delta);
+      pending.set(
+        number + delta,
+        delta ? row.relocated(number + delta, merges, styles, formulas) : row,
       );
+    }
+    const placed: (() => void)[] = [];
+    if (edits.merges.changed)
+      edits.merges.stage(merges, this.#rows.values(), {
+        moved: (cell) => pending.get(cell.row + delta)!.getCell(cell.col),
+        relocated: (cell, row, col) => cell.relocated(row, col, styles, formulas),
+        place: (cell) => {
+          let row = pending.get(cell.row);
+          if (!row)
+            pending.set(cell.row, (row = new Row(this, cell.row, this.#keys, undefined, merges)));
+          // Without a shift the later rows are live until publication.
+          if (delta) row.place(cell);
+          else placed.push(() => row.place(cell));
+        },
+      });
     const grid = this.#rows;
     const cleared = this.#cleared.spliceRows(start, count, values.length);
-    const added = this.#readInsertedRows(start, values, delta, pending, merges, cleared);
+    const { added, exposed } = this.#readInsertedRows(
+      start,
+      values,
+      delta,
+      pending,
+      merges,
+      edits.merges.covering(),
+      cleared,
+    );
     // A getter assigned a new model. All staged rows belong to the old one.
     if (grid !== this.#rows) return added;
-    if (duplicate) added.forEach(duplicate);
+    if (duplicate) added.forEach(duplicate.fill);
     const previous = style.startsWith('i') ? this.#formatSource(start - 1) : undefined;
     const original = style.startsWith('o');
     const mode = style.endsWith('+') ? 'all' : 'populated';
+    const tables = edits.tables.map((edit) => edit(added));
     // Validate the range movement before i+ can allocate source cells.
     this.workbook.definedNames.splice(this, 'row', start, count, added.length);
     if (previous || original)
@@ -1466,21 +1440,37 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
         const source = original ? pending.get(row.number + delta) : previous;
         if (source) row.copyFormatting(source, mode);
       }
-    if (mergeEdit) {
-      this.#publishMerges(merges);
+    for (const apply of placed) apply();
+    if (edits.merges.changed) {
+      this.#publishMerges(merges, edits.merges);
       for (const row of added) row.useMerges(this.#merges);
       for (const row of pending.values()) row.useMerges(this.#merges);
     }
     this.#cleared = cleared;
-    for (const n of this.#rows.keys()) if (n >= start) this.#rows.delete(n);
-    for (const row of added) {
-      this.#rows.set(row.number, row);
-      this.observeCells(row, row.allocatedWidth);
+    const staged = new Map(pending);
+    for (const row of added) staged.set(row.number, row);
+    // Rows stay at their positions and take over the staged content. A callback
+    // may already hold the staged rows, so publish those as they are.
+    for (const [n, row] of grid) {
+      const next = staged.get(n);
+      if (n < start || next === row) continue;
+      if (next && !exposed) {
+        row.adopt(next, n >= after);
+        staged.set(n, row);
+        continue;
+      }
+      row.detach(n >= after);
+      grid.delete(n);
     }
-    for (const [n, row] of pending) this.#rows.set(n, row);
-    for (const apply of tableEdits) apply();
+    for (const [n, row] of staged) grid.set(n, row);
+    const inserted = added.map((row) => staged.get(row.number)!);
+    for (const row of inserted) this.observeCells(row, row.allocatedWidth);
+    formulas.publish();
+    duplicate?.publish();
+    for (const apply of tables) apply();
+    if (duplicate || formulas.changed) this.#refreshTables();
     this.#recountRows();
-    return added;
+    return inserted;
   }
 
   spliceColumns<T extends (readonly unknown[])[]>(
@@ -1500,7 +1490,9 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
   ): void {
     checkSplice('column', start, count, insert.length);
     if (!count && !insert.length) return;
-    const { mergeEdit, tableEdits } = this.#checkGridEdit('column', start, count, insert.length);
+    const splice: GridSplice = { axis: 'column', start, remove: count, insert: insert.length };
+    const edits = this.#checkGridEdit(splice);
+    const { formulas } = edits;
     const delta = insert.length - count;
     const styles = new StyleValidation();
     const layout = prepareColumnSplice(
@@ -1522,6 +1514,7 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
           rows.set(i + 1, new Row(this, i + 1, this.#keys, undefined, this.#merges));
       });
     }
+    const areas = edits.merges.areas(rows.keys());
     const pending = new Map<number, ReturnType<Row['prepareSplice']>>();
     for (const [number, row] of rows) {
       pending.set(
@@ -1530,16 +1523,21 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
           start,
           count,
           insert.map((values) => values[number - 1]),
+          formulas,
+          areas.get(number),
           false,
           styles,
         ),
       );
     }
-    const merges = mergeEdit ? new Map<Range, Cell>() : undefined;
-    if (mergeEdit && merges)
-      this.#stageMerges(mergeEdit, merges, (cell) =>
-        pending.get(cell.row)!.cells.get(cell.col + delta)!,
-      );
+    const merges = new Map<Range, Cell>();
+    if (edits.merges.changed)
+      edits.merges.stage(merges, this.#rows.values(), {
+        moved: (cell) => pending.get(cell.row)!.cells.get(cell.col + delta)!,
+        relocated: (cell, row, col) => cell.relocated(row, col, styles, formulas),
+        place: (cell) => pending.get(cell.row)!.place(cell),
+      });
+    const tables = edits.tables.map((edit) => edit([]));
     const cleared = this.#cleared.spliceColumns(start, count, insert.length);
     this.workbook.definedNames.splice(this, 'column', start, count, insert.length);
     this.#cleared = cleared;
@@ -1550,15 +1548,17 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     this.#definedThrough = this.#columns.length;
     this.#seenThrough = this.#definedThrough;
     layout.publish();
-    if (merges) this.#publishMerges(merges);
+    if (edits.merges.changed) this.#publishMerges(merges, edits.merges);
     for (const edit of pending.values()) edit.publish();
-    for (const apply of tableEdits) apply();
+    formulas.publish();
+    for (const apply of tables) apply();
+    if (formulas.changed) this.#refreshTables();
     for (const [n, row] of rows) {
       this.#rows.set(n, row);
       this.#lastRow = Math.max(n, this.#lastRow);
     }
     // A removed rectangle may have extended beyond the last allocated row.
-    if (mergeEdit?.removed.size) this.#recountRows();
+    if (edits.merges.removed) this.#recountRows();
   }
 
   addRows<T extends readonly unknown[]>(values: ImportedRows<T>, style?: string): Row[];

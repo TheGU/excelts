@@ -115,8 +115,12 @@ test('shifts affect only later tables and move merges in the same edit', () => {
 
 test('cuts, detached geometry, invalid input and overflow leave earlier tables unchanged', () => {
   for (const fail of [
-    (s) => s.spliceRows(4, 1),
-    (s) => s.insertRow(6, []),
+    (s) => s.spliceRows(3, 1),
+    (s) => s.spliceRows(3, 1, ['', '', 'Team', 'Amount']),
+    (s) => s.spliceRows(6, 1),
+    (s) => s.spliceRows(4, 2),
+    (s) => s.spliceRows(5, 3),
+    (s) => s.insertRow(6, [NaN]),
     (s) => s.spliceColumns(2, 2),
     (s) => s.spliceColumns(4, 0, []),
     (s) => s.getRow(4).splice(1, 0, 2),
