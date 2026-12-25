@@ -352,6 +352,9 @@ export abstract class WorkbookBase {
     write: (stream, options) => writeBytes(stream, () => this.xlsx.writeBuffer(options)),
     writeBuffer: async (options): Promise<Uint8Array> => {
       const settings = writeSettings(options);
+      // Unawaited protect() calls must reach the file, as they do in ExcelJS.
+      for (const sheet of this.registeredWorksheets)
+        for (let pending; (pending = sheet.holdProtection());) await pending;
       const images = this.#images;
       const media = images.length ? await this.mediaForExport() : [];
       const output = outputBytes(writeXlsx(this, media, settings));

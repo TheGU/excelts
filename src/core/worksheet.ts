@@ -258,6 +258,7 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
 
   #protection: SheetProtection | null = null;
   #protectionVersion = 0;
+  #protecting: { work: Promise<SheetProtection | null>; held: boolean } | undefined;
   get sheetProtection(): SheetProtection | null {
     return this.#protection;
   }
@@ -269,12 +270,29 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     if (typeof password !== 'string') throw new TypeError('Expected a worksheet password');
     const settings = protectionSettings(options);
     const version = ++this.#protectionVersion;
-    const current = () => this.#protectionVersion === version;
-    const next = await protectSheet(password, settings, current);
-    if (current()) this.#protection = next;
+    const request = { held: false };
+    // A writer waiting for this hash still needs it after a later request.
+    const current = () => request.held || this.#protectionVersion === version;
+    const work = protectSheet(password, settings, current).then((next) => {
+      if (this.#protectionVersion === version) this.#protection = next;
+      return next;
+    });
+    this.#protecting = Object.assign(request, { work });
+    try {
+      await work;
+    } finally {
+      if (this.#protecting === request) this.#protecting = undefined;
+    }
+  }
+  /** @internal The newest password hash while WebCrypto is still computing it.
+   * ExcelJS hashes synchronously, so writers wait for this before encoding. */
+  holdProtection(): Promise<SheetProtection | null> | undefined {
+    if (this.#protecting) this.#protecting.held = true;
+    return this.#protecting?.work;
   }
   unprotect(): void {
     this.#protectionVersion++;
+    this.#protecting = undefined;
     this.#protection = null;
   }
   /** @internal Prevalidated metadata from an imported worksheet. */

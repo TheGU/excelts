@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHash } from 'node:crypto';
-import { Workbook } from 'excelts';
+import { Workbook, stream } from 'excelts';
 import { unzipSync, strFromU8, strToU8, zipSync } from 'fflate';
 
 const path = 'xl/worksheets/sheet1.xml';
@@ -125,4 +125,45 @@ test('the latest valid protection request wins and reads each setting once', asy
   assert.equal(sheet.sheetProtection.spinCount, 3);
   assert.equal(sheet.sheetProtection.formatCells, true);
   assert.equal(sheet.sheetProtection.sort, undefined);
+});
+
+test('writers wait for a password hash that protect() has not finished', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Locked');
+  const pending = sheet.protect('secret', { spinCount: 3 });
+  const bytes = await book.xlsx.writeBuffer();
+  await pending;
+  const copy = await new Workbook().xlsx.load(bytes);
+  assert.equal(copy.getWorksheet().sheetProtection.spinCount, 3);
+  assert.equal(copy.getWorksheet().sheetProtection.hashValue, sheet.sheetProtection.hashValue);
+
+  for (const commitSheet of [false, true]) {
+    const writer = new stream.xlsx.WorkbookWriter();
+    const target = writer.addWorksheet('Locked');
+    target.addRow(['readonly']);
+    target.protect('secret', { spinCount: 3 });
+    if (commitSheet) {
+      target.commit();
+      // A request after the commit cannot strip the committed password.
+      target.protect('other', { spinCount: 9 });
+    }
+    await writer.commit();
+    const saved = await new Workbook().xlsx.load(writer.stream.read());
+    assert.equal(saved.getWorksheet().sheetProtection.spinCount, 3);
+  }
+});
+
+test('a failed password hash rejects both protect and the waiting write', async (context) => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  const failure = new Error('digest unavailable');
+  context.mock.method(crypto.subtle, 'digest', async () => {
+    throw failure;
+  });
+  const rejected = assert.rejects(sheet.protect('secret'), failure);
+  await assert.rejects(book.xlsx.writeBuffer(), failure);
+  await rejected;
+  // The failed request leaves the sheet writable and unprotected.
+  await book.xlsx.writeBuffer();
+  assert.equal(sheet.sheetProtection, null);
 });
