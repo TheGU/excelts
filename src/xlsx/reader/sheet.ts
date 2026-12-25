@@ -4,8 +4,8 @@ import { copySortState } from '../../core/sort.js';
 import { StyleEditor } from '../../core/field-editor.js';
 import type { Cell } from '../../core/cell.js';
 import { Row } from '../../core/row.js';
-import { internalLink } from '../../core/hyperlink.js';
-import { isHyperlinkLabel, type CellValue } from '../../core/value.js';
+import { ValueType } from '../../core/enums.js';
+import { isHyperlinkLabel } from '../../core/value.js';
 import { readDrawing } from '../drawing.js';
 import { readNotes } from '../notes.js';
 import { filterRange, restoreFilterCriteria } from '../../core/filter.js';
@@ -242,12 +242,12 @@ function linkedPart(rels: Relationships, node: Pick<XmlNode, 'attrs'> | undefine
   return rel?.kind === kind ? rel.target : undefined;
 }
 
-// A cell has either a formula or a link. ExcelJS keeps the link and shows the
-// cached result. A shared master stays because other cells depend on it.
-function linkLabel(value: CellValue): unknown {
-  if (value === null || typeof value !== 'object') return value ?? '';
-  if (!('formula' in value || 'sharedFormula' in value)) return value;
-  return 'shareType' in value && value.shareType === 'shared' ? undefined : value.result;
+// An internal location reads like the target of a link, with a leading hash.
+function linkTarget(rels: Relationships, node: XmlNode): string {
+  const target = linkedPart(rels, node, 'hyperlink');
+  if (target !== undefined) return target;
+  const location = decodeText(node.attrs.location || invalid());
+  return location.startsWith('#') ? location : '#' + location;
 }
 
 export function readSheet(pkg: Package, path: string, sheet: Worksheet, context: Context): void {
@@ -316,21 +316,21 @@ export function readSheet(pkg: Package, path: string, sheet: Worksheet, context:
   sheet.headerFooter = header ? readHeaderFooter(header) : {};
   const links = child(root, 'hyperlinks');
   if (links && !skipData)
-    for (const { attrs } of children(links, 'hyperlink'))
+    for (const link of children(links, 'hyperlink'))
       optional(() => {
+        const { attrs } = link;
         // Only a cell already counted by the row decoder can carry a link.
         // A relationship alone must never materialize another row or cell.
         const { row, col } = parseAddress(attrs.ref ?? invalid());
-        const cell = decoder.linkedCell(row, col) ?? invalid();
-        const text = linkLabel(cell.value);
-        if (!isHyperlinkLabel(text)) invalid();
-        cell.value = {
-          text,
-          hyperlink:
-            linkedPart(rels, { attrs }, 'hyperlink') ??
-            internalLink(decodeText(attrs.location ?? invalid())),
+        const target = {
+          hyperlink: linkTarget(rels, link),
           ...(attrs.tooltip !== undefined && { tooltip: decodeText(attrs.tooltip) }),
         };
+        const cell = decoder.linkedCell(row, col) ?? invalid();
+        const value = cell.value ?? '';
+        // The first of two links owns the cell. A formula stays beside its link.
+        if (isHyperlinkLabel(value)) cell.value = { text: value, ...target };
+        else if (cell.type === ValueType.Formula) cell.value = { ...value, ...target };
       });
   const merges = child(root, 'mergeCells');
   if (merges)

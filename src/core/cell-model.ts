@@ -462,7 +462,8 @@ function decodeValue(
     tooltip,
   } = model;
   if (type === ValueType.Null) return null;
-  if (type === ValueType.Hyperlink) {
+  const linked = type === ValueType.Hyperlink;
+  if (linked && formula === undefined && sharedFormula === undefined) {
     // ExcelJS imports an explicit blank as a record with both slots present.
     // Keep rejecting an incomplete model and never discard a supplied value.
     const label =
@@ -479,10 +480,15 @@ function decodeValue(
       context,
     );
   }
-  if (type === ValueType.Formula) {
+  if (linked || type === ValueType.Formula) {
+    if (linked && hyperlink === undefined) throw new TypeError('Incomplete hyperlink model');
+    // The ExcelJS reader moves the cached result of a linked formula to its text.
+    const moved = linked && result === undefined && text !== '';
+    const cached = moved ? (text as FormulaResult | undefined) : result;
     const extra = {
-      ...(result !== undefined && { result }),
+      ...(cached !== undefined && { result: cached }),
       ...(date1904 !== undefined && { date1904 }),
+      ...(linked && { text, hyperlink, tooltip }),
     };
     if (sharedFormula !== undefined && shareType === undefined && ref === undefined)
       return snapshotValue(

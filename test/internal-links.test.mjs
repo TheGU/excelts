@@ -110,17 +110,23 @@ test('location-only axis links import without a relationship, which otherwise wi
     'Data!0:1',
     'Data!A:1',
     '[Other.xlsx]Data!1:3',
+    'Bad Name!A1',
+    'Data!' + 'a'.repeat(300),
   ]) {
+    parts[sheetPath] = strToU8(locationOnly.replace('Data!$1:$3', () => target));
+    const copy = await new Workbook().xlsx.load(zipSync(parts));
+    assert.equal(copy.getWorksheet('Index').getCell('A1').hyperlink, '#' + target);
+  }
+  // An empty location has no destination and an escaped control character is not XML-safe.
+  for (const target of ['', 'Data!A1_x0001_']) {
     parts[sheetPath] = strToU8(locationOnly.replace('Data!$1:$3', () => target));
     const copy = await new Workbook().xlsx.load(zipSync(parts));
     assert.equal(copy.getWorksheet('Index').getCell('A1').value, 'Rows', target);
   }
 });
 
-test('malformed internal destinations cannot introduce external references', () => {
-  const cell = new Workbook().addWorksheet().getCell('B2');
-  cell.value = 'original';
-  for (const hyperlink of [
+test('unusual internal destinations are kept as inert text and only control characters are rejected', async () => {
+  const targets = [
     '#',
     '#A0',
     '#XFE1',
@@ -162,7 +168,26 @@ test('malformed internal destinations cannot introduce external references', () 
     '#javascript:alert(1)',
     '#Data!A1;foo',
     '#Data!A1\n',
-  ]) {
+    '#Bad Name!A1',
+    '#Data!A1_x0001_',
+  ];
+  for (const book of [new Workbook(), new stream.xlsx.WorkbookWriter()]) {
+    const sheet = book.addWorksheet('Index');
+    for (const hyperlink of targets) sheet.addRow([{ text: 'x', hyperlink }]).commit();
+    const bytes = book.commit
+      ? await book.commit().then(() => book.stream.read())
+      : await book.xlsx.writeBuffer();
+    const loaded = await new Workbook().xlsx.load(bytes);
+    assert.deepEqual(
+      targets.map((_, i) => loaded.getWorksheet().getCell(i + 1, 1).hyperlink),
+      targets,
+    );
+    assert.equal(loaded.worksheets.length, 1);
+    assert.deepEqual(loaded.definedNames.model, []);
+  }
+  const cell = new Workbook().addWorksheet().getCell('B2');
+  cell.value = 'original';
+  for (const hyperlink of ['#Data!A1\u0001', '#Data!A1\ufffe', '#' + 'a'.repeat(32_767)]) {
     assert.throws(() => {
       cell.value = { text: 'x', hyperlink };
     });
@@ -218,7 +243,7 @@ test('sheet-qualified name hyperlinks remain inert across document and stream tr
   }
 });
 
-test('location-only names import, external ones are skipped and neither overrides a relationship', async () => {
+test('location-only names and external references import and neither overrides a relationship', async () => {
   const book = new Workbook();
   book.addWorksheet('Index').addRow([{ text: 'Jump', hyperlink: '#Data!A1' }]);
   book.addWorksheet('Data').addRow([1]);
@@ -234,5 +259,5 @@ test('location-only names import, external ones are skipped and neither override
   assert.equal(copy.getWorksheet().getCell('A1').hyperlink, '#Data!Price');
   parts[sheetPath] = strToU8(locationOnly.replace('Data!Price', '[file.xlsx]Data!Price'));
   const external = await new Workbook().xlsx.load(zipSync(parts));
-  assert.equal(external.getWorksheet().getCell('A1').value, 'Jump');
+  assert.equal(external.getWorksheet().getCell('A1').hyperlink, '#[file.xlsx]Data!Price');
 });

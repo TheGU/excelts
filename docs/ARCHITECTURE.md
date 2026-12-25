@@ -265,7 +265,7 @@ When a change affects multiple modules or the public contract, add a short dated
 
 ## Editable dimensions and stored rectangles
 
-Public merge methods share the editable range decoder for corner strings and numeric pairs. The receiver owns the merge, so discard the optional sheet qualifier after validation. Keep explicit location records ordered. For model and XLSX imports, check both local addresses before ordering merge and validation corners. Apply the existing overlap, content and resource checks to that rectangle. Keep explicit validation map keys canonical so lookup, editing and enumeration agree.
+Public merge methods share the editable range decoder for corner strings and numeric pairs. The receiver owns the merge, so discard the optional sheet qualifier after validation. Keep explicit location records ordered. For model and XLSX imports, check both local addresses before ordering merge and validation corners. Apply the existing overlap and resource checks to that rectangle. Keep explicit validation map keys canonical so lookup, editing and enumeration agree.
 
 ExcelJS writes the caller’s corner order into shared and array formula references. Normalize these specific local references on input, including during document and stream reads. Reject sheet qualifiers. The XML reader still checks the master against the top-left position and each shared follower against the resulting bounds. Use the same corner parser for pictures, defined names, rectangular print areas, worksheet filters and conditional formatting. Internal hyperlink destinations use it only for validation and keep their spelling. Retain strict ordering for table bounds, link sources and other stored rectangles unless a feature has separate compatibility evidence.
 
@@ -305,7 +305,7 @@ Both writers use the same column XML serializer. The streaming writer calls it b
 
 Sheet commit stages the captured groups with the row spool. Headers and footers have no relationship IDs or shared style dependencies, so the writer can validate and encode them at sheet commit. The final worksheet uses the saved XML even if another worksheet shares and edits the same input object. The XLSX codec allocates worksheet relationship IDs once, based on the parts actually being emitted. The writer publishes those IDs at workbook relationship staging or finalization, so staging an unrelated part does not expose them early.
 
-Only print areas, print titles and internal links opt into the [whole-axis address grammar](../src/core/address.ts). Check the order and grid bounds once. Links retain the original spelling, including absolute markers. Ordinary cell and merge references still require A1 endpoints.
+Only print areas and print titles opt into the [whole-axis address grammar](../src/core/address.ts). Check the order and grid bounds once. Links keep their location as given without parsing it. Ordinary cell and merge references still require A1 endpoints.
 
 The [print area parser](../src/xlsx/names.ts) shares bounds checks with print titles. Convert a whole axis into the four coordinates of a rectangle only in the XLSX codec. Both workbook loading and part reconciliation use the same function. A full sheet still counts as one defined range, regardless of its area. Existing cell limits apply only to actual cells.
 

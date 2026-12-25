@@ -1,5 +1,4 @@
 import { isClockTime, isDate, isExcelDate } from './date.js';
-import { internalLink } from './hyperlink.js';
 import { Range } from './range.js';
 import { ErrorValue, ValueType } from './enums.js';
 import { checkedFont, type Font } from './style.js';
@@ -209,6 +208,7 @@ export function isHyperlinkLabel(value: unknown): value is HyperlinkLabel {
   );
 }
 
+/** A linked formula also has the formula fields. Its text always repeats the result. */
 export interface CellHyperlinkValue<T extends HyperlinkLabel = string> {
   text: T;
   hyperlink: string;
@@ -317,9 +317,8 @@ export function checkText(value: string): void {
 export function checkHyperlink(hyperlink: string, tooltip?: string): void {
   checkText(hyperlink);
   if (tooltip !== undefined) checkText(tooltip);
-  if (hyperlink.startsWith('#')) internalLink(hyperlink);
-  // Any other target is stored as given. Applications that render links must check schemes.
-  else if (!hyperlink || /[\0-\x08\v\f\x0E-\x1F\uFFFE\uFFFF]/.test(hyperlink))
+  // A target is stored as given. Applications that render links must check schemes.
+  if (!hyperlink || /[\0-\x08\v\f\x0E-\x1F\uFFFE\uFFFF]/.test(hyperlink))
     throw new TypeError('Expected a nonempty link without XML control characters');
 }
 
@@ -385,6 +384,24 @@ function storeLabel(
   return scalar(input, assigned, context);
 }
 
+function sameLabel(a: unknown, b: FormulaResult): boolean {
+  if (isDate(a) && isDate(b)) return a.getTime() === b.getTime();
+  if (a && typeof a === 'object' && 'error' in a && isError(b)) return a.error === b.error;
+  return a === b;
+}
+
+// A formula has one displayed value. Derive the label of its link from the
+// cached result and never keep a second one.
+function formulaLink(input: object, result: FormulaResult = null) {
+  const { text, hyperlink, tooltip } = input as Partial<CellHyperlinkValue<HyperlinkLabel>>;
+  if (hyperlink === undefined) return {};
+  checkHyperlink(hyperlink, tooltip);
+  const label = result ?? '';
+  if (text !== undefined && !sameLabel(text, label))
+    throw new TypeError('The label of a linked formula must match its result');
+  return { text: label, hyperlink, ...(tooltip !== undefined && { tooltip }) };
+}
+
 function storeValue(value: CellValue, assigned: boolean, context?: ModelValues): StoredCellValue {
   if (value === null || value === undefined) return null;
   if (typeof value !== 'object' || isDate(value)) return scalar(value, assigned, context);
@@ -392,10 +409,11 @@ function storeValue(value: CellValue, assigned: boolean, context?: ModelValues):
   // Inherited kind keys are not a plain record. They stay an error below.
   if (kindKeys.every((key) => !(key in value))) return storeJson(value);
   const hasFormula = Object.hasOwn(value, 'formula') || Object.hasOwn(value, 'sharedFormula');
-  const otherKinds = ['sharedString', 'richText', 'error', 'hyperlink'].filter((key) =>
+  const otherKinds = ['sharedString', 'richText', 'error'].filter((key) =>
     Object.hasOwn(value, key),
   );
-  if (otherKinds.length + Number(hasFormula) !== 1)
+  // Only a link can accompany a formula.
+  if (otherKinds.length + Number(hasFormula || Object.hasOwn(value, 'hyperlink')) !== 1)
     throw new TypeError('Expected a single cell value');
   const input = value as Exclude<StoredCellValue, Scalar | JsonValue | null>;
   if ('sharedString' in input) {
@@ -413,6 +431,7 @@ function storeValue(value: CellValue, assigned: boolean, context?: ModelValues):
     const metadata = {
       ...(cached !== undefined && { result: cached }),
       ...(date1904 !== undefined && { date1904 }),
+      ...formulaLink(input, cached),
     };
     if ('sharedFormula' in input) {
       if (!Object.hasOwn(input, 'sharedFormula')) throw new TypeError('Invalid shared formula');
@@ -444,7 +463,7 @@ function storeValue(value: CellValue, assigned: boolean, context?: ModelValues):
     const bounds = shareType === 'array' ? range.shortRange : range.range;
     return Object.freeze({ formula, shareType, ref: bounds, ...metadata });
   }
-  if ('hyperlink' in input && Object.hasOwn(input, 'hyperlink') && !('formula' in input)) {
+  if ('hyperlink' in input && Object.hasOwn(input, 'hyperlink')) {
     const { text: label, hyperlink, tooltip } = input;
     if (!isHyperlinkLabel(label)) throw new TypeError('Unsupported hyperlink label');
     const text = storeLabel(label, assigned, context);
@@ -454,6 +473,11 @@ function storeValue(value: CellValue, assigned: boolean, context?: ModelValues):
     );
   }
   throw new TypeError('Expected a formula or hyperlink object');
+}
+
+// Replace a cached date or error together with the label of its link.
+function withResult<T extends object>(stored: T, result: FormulaResult): T {
+  return { ...stored, result, ...('hyperlink' in stored && { text: result }) };
 }
 
 // Getters copy the formula wrapper, keeping the editable result inside.
@@ -473,7 +497,7 @@ export function readValue(value: StoredCellValue): StoredCellValue {
   if (value instanceof JsonValue) return JSON.parse(value.text) as StoredCellValue;
   if (isDate(value)) return new Date(value);
   if (value && typeof value === 'object' && 'result' in value && isDate(value.result))
-    return { ...value, result: new Date(value.result) };
+    return withResult(value, new Date(value.result));
   if (value && typeof value === 'object' && 'hyperlink' in value && isDate(value.text))
     return { ...value, text: new Date(value.text) };
   return readLiveValue(value);
@@ -496,6 +520,8 @@ export function liveCellValue(stored: StoredCellValue): LiveCellValue {
   if (stored instanceof JsonValue) return stored.raw as LiveCellValue;
   if (isDate(stored)) return stored;
   if (stored && typeof stored === 'object') {
+    if ('result' in stored && isError(stored.result))
+      return withResult(stored, liveError(stored.result)) as LiveCellValue;
     if ('hyperlink' in stored) {
       const { text } = stored;
       return {
@@ -504,8 +530,6 @@ export function liveCellValue(stored: StoredCellValue): LiveCellValue {
       };
     }
     if ('error' in stored) return liveError(stored);
-    if ('result' in stored && isError(stored.result))
-      return { ...stored, result: liveError(stored.result) };
   }
   if (!isRich(stored)) return readLiveValue(stored) as LiveCellValue;
   return liveRich(stored);
@@ -541,24 +565,29 @@ export function captureModelValue(
   if (!stored || typeof stored !== 'object') return stored;
   if (isDate(stored)) return checkedDate(stored, context);
   if (stored instanceof JsonValue) return stored as Editable<JsonValue>;
+  if ('result' in stored) {
+    if (isDate(stored.result)) return withResult(stored, checkedDate(stored.result, context));
+    if (isError(stored.result)) return withResult(stored, modelError(stored.result, context));
+  }
   if ('hyperlink' in stored) {
     const { text } = stored;
     if (isRich(text)) return { ...stored, text: context.richText.capture(text) };
     if (isError(text)) return { ...stored, text: modelError(text, context) };
     return { ...stored, text: isDate(text) ? checkedDate(text, context) : text };
   }
-  if ('result' in stored && isDate(stored.result))
-    return { ...stored, result: checkedDate(stored.result, context) };
   if (isRich(stored)) return context.richText.capture(stored);
   if ('error' in stored) return modelError(stored, context);
-  if ('result' in stored && isError(stored.result))
-    return { ...stored, result: modelError(stored.result, context) };
   return structuredClone(stored);
 }
 
 export function captureCellValue(stored: StoredCellValue): StoredCellValue {
   if (!stored || typeof stored !== 'object') return stored;
   if (isDate(stored)) return checkedDate(stored);
+  if ('result' in stored) {
+    if (isError(stored.result))
+      return Object.freeze(withResult(stored, captureError(stored.result)));
+    if (isDate(stored.result)) return Object.freeze(withResult(stored, checkedDate(stored.result)));
+  }
   if ('hyperlink' in stored && typeof stored.text === 'object') {
     const { text } = stored;
     const captured = isRich(text)
@@ -569,12 +598,6 @@ export function captureCellValue(stored: StoredCellValue): StoredCellValue {
     return Object.freeze({ ...stored, text: captured });
   }
   if ('error' in stored) return captureError(stored);
-  if ('result' in stored) {
-    if (isError(stored.result))
-      return Object.freeze({ ...stored, result: captureError(stored.result) });
-    if (isDate(stored.result))
-      return Object.freeze({ ...stored, result: checkedDate(stored.result) });
-  }
   if (!isRich(stored)) return stored;
   return captureRich(stored);
 }
@@ -594,8 +617,8 @@ export function valueType(value: StoredCellValue): ValueType {
   if ('sharedString' in value) return ValueType.SharedString;
   if ('error' in value) return ValueType.Error;
   if ('richText' in value) return ValueType.RichText;
-  if ('sharedFormula' in value || 'formula' in value) return ValueType.Formula;
-  return ValueType.Hyperlink;
+  if ('hyperlink' in value) return ValueType.Hyperlink;
+  return ValueType.Formula;
 }
 
 export function displayText(value: StoredCellValue): string {

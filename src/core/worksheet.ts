@@ -1184,7 +1184,7 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
       for (const cell of row.allocatedCells()) {
         if (cell.hasMergeLinks && touched(Range.parse(cell.address)))
           throw new Error('Unmerge cells before moving a linked cell');
-        if (cell.type !== ValueType.Formula) continue;
+        if (cell.formulaType === undefined) continue;
         const value = cell.value;
         if (!value || typeof value !== 'object') continue;
         if (isFormulaFollower(value)) {

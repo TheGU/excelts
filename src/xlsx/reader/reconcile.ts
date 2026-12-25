@@ -133,8 +133,11 @@ function bindRows(
       bindValue(cell, model, masters);
       const hyperlink = links.get(cell.address);
       if (hyperlink) {
-        const text = cell.type === ValueType.Null && cell.value == null ? '' : cell.value;
-        if (cell.type === ValueType.Formula || !isHyperlinkLabel(text)) invalid('UNSUPPORTED');
+        // The expression stays on the record. Its cached result becomes the text.
+        const formula = cell.type === ValueType.Formula;
+        const source = formula ? cell.result : cell.value;
+        const text = (formula || cell.type === ValueType.Null) && source == null ? '' : source;
+        if (!isHyperlinkLabel(text)) invalid('UNSUPPORTED');
         snapshotValue({ text, hyperlink });
         cell.text = text;
         cell.hyperlink = hyperlink;

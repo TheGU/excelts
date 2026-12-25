@@ -61,9 +61,9 @@ test('absent sources cannot allocate a linked cell and failed replacements prese
     const book = await new Workbook().xlsx.load(input(raw), { limits });
     assert.equal(book.getWorksheet().findCell('A1'), undefined);
   }
-  // Without a cached result there is no label, so the formula stays.
+  // Without a cached result the label is empty.
   const formula = await new Workbook().xlsx.load(input('<c r="A1"><f>1+1</f></c>'), { limits });
-  assert.deepEqual(formula.getWorksheet().getCell('A1').value, { formula: '1+1' });
+  assert.deepEqual(formula.getWorksheet().getCell('A1').value, { formula: '1+1', ...link });
   const book = new Workbook();
   const held = book.addWorksheet('Keep');
   held.getCell('B2').value = 'untouched';
