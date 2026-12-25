@@ -45,7 +45,10 @@ export function pageXml(page: PageSetup): string {
     attr('pageOrder', page.pageOrder) +
     attr('cellComments', page.cellComments === 'None' ? 'none' : page.cellComments) +
     attr('errors', page.errors) +
-    (page.firstPageNumber === undefined ? '' : attr('useFirstPageNumber', 1));
+    // Zero with a false flag means automatic numbering.
+    (page.firstPageNumber === undefined
+      ? ''
+      : attr('useFirstPageNumber', page.useFirstPageNumber === false ? 0 : 1));
   return (print ? `<printOptions${print}/>` : '') + `<pageMargins${margin}/><pageSetup${attrs}/>`;
 }
 

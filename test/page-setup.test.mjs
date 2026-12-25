@@ -409,3 +409,14 @@ test('a reload keeps the printer settings ExcelJS reports and omits absent print
   assert.equal(printed.showGridLines, true);
   assert.equal(printed.horizontalCentered, false);
 });
+
+test('an automatic first page number stays automatic after a save', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Print');
+  Object.assign(sheet.pageSetup, { firstPageNumber: 0, useFirstPageNumber: false });
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  const page = copy.getWorksheet().pageSetup;
+  assert.deepEqual([page.firstPageNumber, page.useFirstPageNumber], [0, false]);
+  const again = await new Workbook().xlsx.load(await copy.xlsx.writeBuffer());
+  assert.equal(again.getWorksheet().pageSetup.useFirstPageNumber, false);
+});
