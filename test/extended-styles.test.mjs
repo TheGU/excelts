@@ -321,7 +321,6 @@ test('partial color inputs keep invalid assignments atomic and prefer RGB on imp
     { rgb: 'FF112233' },
     [],
     new Date(0),
-    'red',
     1,
   ]) {
     assert.throws(() => {

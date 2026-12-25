@@ -182,7 +182,11 @@ function checkString(value: string, limit: number): void {
     throw new RangeError(`Expected a style string of 1 to ${limit} characters`);
 }
 
+const automatic: Color = Object.freeze({});
+
 export function copyColor(input: Color): Color {
+  // ExcelJS writes an automatic color for text in place of a color record.
+  if (typeof input === 'string') return automatic;
   let argb = input.argb ?? undefined;
   let theme = looseNumber(input.theme),
     indexed = looseNumber(input.indexed),
@@ -258,7 +262,7 @@ export function checkedColor(source: Color, copies?: StyleCopies): Color {
   const previous = copies?.colors.get(source);
   if (previous) return previous;
   const color = copyColor(source);
-  copies?.colors.set(source, color);
+  if (color !== automatic) copies?.colors.set(source, color);
   return color;
 }
 

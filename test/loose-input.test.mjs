@@ -353,8 +353,27 @@ test('sheet properties, validation and conditional rules accept loose settings',
   assert.match(xml, /allowBlank="1"[^>]*error="5"/);
   assert.match(xml, /priority="2"[^>]*rank="3"/);
   assert.doesNotMatch(xml, /null|undefined|defaultColWidth|tabColor|stopIfTrue/);
-  for (const properties of [{ outlineLevelCol: 9 }, { defaultRowHeight: -1 }, { tabColor: 'red' }])
+  for (const properties of [{ outlineLevelCol: 9 }, { defaultRowHeight: -1 }, { tabColor: 1 }])
     assert.throws(() => sheet.workbook.addWorksheet(undefined, { properties }));
+});
+
+test('text in place of a color record means an automatic color', async () => {
+  const { sheet, part } = await save((sheet) => {
+    sheet.getCell('A1').value = 1;
+    sheet.getCell('A1').font = { color: 'FF0000', bold: true };
+    sheet.getCell('A1').font.italic = true;
+    sheet.getCell('B1').value = { richText: [{ text: 'x', font: { color: '#00FF00' } }] };
+    sheet.getCell('A2').fill = { type: 'pattern', pattern: 'solid', fgColor: 'FFFF00' };
+    sheet.getCell('A3').border = { top: { style: 'thin', color: 'red' } };
+    sheet.properties.tabColor = 'FF0000';
+  });
+  assert.equal(sheet.getCell('A1').font.color, 'FF0000');
+  const styles = part('xl/styles.xml');
+  assert.match(styles, /<b\/><i\/><color auto="1"\/>/);
+  assert.match(styles, /<fgColor auto="1"\/>/);
+  assert.match(styles, /<top style="thin"><color auto="1"\/><\/top>/);
+  assert.match(part('xl/worksheets/sheet1.xml'), /<tabColor auto="1"\/>/);
+  assert.match(part('xl/sharedStrings.xml'), /<color auto="1"\/>/);
 });
 
 test('tables accept a range ref, loose flags and any theme name', async () => {

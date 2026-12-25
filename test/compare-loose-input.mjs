@@ -125,6 +125,8 @@ style('indent string', 'alignment', { indent: '1' });
 style('rotation 255', 'alignment', { textRotation: 255 });
 style('rotation string', 'alignment', { textRotation: '45', shrinkToFit: 0 });
 style('border none', 'border', { top: { style: 'none' }, left: { style: 'thin', color: null } });
+style('text color', 'font', { size: 12, color: 'FF0000' });
+style('text fill color', 'fill', { type: 'pattern', pattern: 'solid', fgColor: 'FFFF00' });
 style('font strings', 'font', { size: '12', bold: 1, italic: 0, color: null });
 style('underline token', 'font', { underline: 'wavy', bold: true });
 style('fill without type', 'fill', { pattern: 'solid', fgColor: { argb: 'FFFF0000' } });
