@@ -1,4 +1,4 @@
-import { parseAddress, columnLabel } from './address.js';
+import { decimalIndex, parseAddress, columnLabel } from './address.js';
 import { Range as Rectangle, type Location, type RangeArguments } from './range.js';
 import { checkedSheetName } from './sheet-name.js';
 import type { Row } from './row.js';
@@ -21,12 +21,15 @@ function point(value: string) {
   return { ...parseAddress(value.slice(bang + 1)), sheetName: checkedSheetName(name) };
 }
 
+// A fifth value is a sheet name, which can also consist of digits.
+const decimalCorner = (value: unknown, index: number) => (index < 4 ? decimalIndex(value) : value);
+
 function decode(args: Input): { rect: Rectangle | undefined; name: string | undefined } {
   const values = Array.isArray(args[0]) ? args[0] : args;
   if (values.length > 5 || (Array.isArray(args[0]) && args.length > 1))
     throw new RangeError('Invalid range arguments');
   if (!values.length) return { rect: undefined, name: undefined };
-  const [a, b, c, d, e] = values;
+  const [a, b, c, d, e] = values.length > 3 ? Array.from(values, decimalCorner) : values;
   if (
     typeof a === 'number' &&
     typeof b === 'number' &&

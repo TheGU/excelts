@@ -181,6 +181,8 @@ export function spanCoverage(spans: { start: number; end: number }[]) {
 }
 
 type Corners = [topLeft: string, bottomRight: string, sheetName?: string];
-type Bounds = [top: number, left: number, bottom: number, right: number, sheetName?: string];
+/** A position, or its canonical decimal text. */
+type Index = number | string;
+type Bounds = [top: Index, left: Index, bottom: Index, right: Index, sheetName?: string];
 export type RangeArguments =
   [] | [string | Location | Readonly<Corners> | Readonly<Bounds>] | Corners | Bounds;

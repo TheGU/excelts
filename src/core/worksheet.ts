@@ -28,7 +28,7 @@ import {
 } from './conditional-formatting.js';
 import { checkSplice, type GridSplice } from './splice.js';
 import { MergeEdits } from './merge-splice.js';
-import { FormulaEdits, ungroupedFormula } from './formula-groups.js';
+import { FormulaEdits, sharedFollower, ungroupedFormula } from './formula-groups.js';
 import { ClearedCells } from './cleared-cells.js';
 import { DataValidations } from './validation.js';
 import { pageSetup, type PageSetup, type RowBreak } from './page-setup.js';
@@ -42,7 +42,6 @@ import {
   isFormulaFollower,
   isFormulaMaster,
   offsetFormulaGroup,
-  sharedFollower,
   type CellValue,
   type DynamicArray,
   type FormulaResult,
@@ -57,7 +56,15 @@ import {
   type RangeArguments,
   type Location,
 } from './range.js';
-import { checkColumn, checkRow, columnNumber, MAX_COLUMNS, parseAddress } from './address.js';
+import {
+  checkColumn,
+  checkRow,
+  columnNumber,
+  decimalIndex,
+  MAX_COLUMNS,
+  parseAddress,
+  rowNumber,
+} from './address.js';
 import type { Cell } from './cell.js';
 import { Column, type ColumnDefinition } from './column.js';
 import { prepareColumnSplice } from './column-splice.js';
@@ -947,8 +954,8 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     return values;
   }
 
-  findRows(start: number, length: number): Row[] {
-    checkRow(start);
+  findRows(start: number | string, length: number): Row[] {
+    start = rowNumber(start);
     if (!Number.isSafeInteger(length)) throw new RangeError('Row count must be an integer');
     const count = Math.max(0, Math.min(length, this.rowCount - start + 1));
     const result = new Array<Row>(count);
@@ -1052,16 +1059,16 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     return count;
   }
 
-  getRows(start: number, length: number): Row[] | undefined {
-    checkRow(start);
+  getRows(start: number | string, length: number): Row[] | undefined {
+    const first = rowNumber(start);
     if (!Number.isInteger(length)) throw new RangeError('Row count must be an integer');
     if (length < 1) return undefined;
-    checkRow(start + length - 1);
-    return Array.from({ length }, (_, index) => this.getRow(start + index));
+    checkRow(first + length - 1);
+    return Array.from({ length }, (_, index) => this.getRow(first + index));
   }
 
-  findRow(row: number): Row | undefined {
-    return this.#lookupRow(row);
+  findRow(row: number | string): Row | undefined {
+    return this.#lookupRow(decimalIndex(row) as number);
   }
 
   // A missed cell lookup must not materialize a row just because another
@@ -1080,8 +1087,8 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     return undefined;
   }
 
-  getRow(row: number): Row {
-    checkRow(row);
+  getRow(row: number | string): Row {
+    row = rowNumber(row);
     this.#checkOpen(row);
     this.#prepareRowView?.();
     return this.#rows.get(row) ?? this.#createRow(row);
@@ -1123,8 +1130,13 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     }
     formulas.publish();
     pending.publish();
+    if (formulas.changed) this.#refreshTables();
     if (cleared) this.#cleared = cleared;
     this.observeCells(row, row.allocatedWidth);
+  }
+
+  #refreshTables(): void {
+    for (const table of this.getTables()) table.refreshFormulas();
   }
 
   // Stage the edit of every table, merge and formula group before editing cells.
@@ -1156,34 +1168,34 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     return { tables, merges, formulas };
   }
 
-  insertRow<T>(pos: number, value: ImportedRow<T>, style?: string): Row;
-  insertRow(pos: number, value: RowInput, style?: string): Row;
-  insertRow(pos: number, value: RowInput, style = 'n'): Row {
+  insertRow<T>(pos: number | string, value: ImportedRow<T>, style?: string): Row;
+  insertRow(pos: number | string, value: RowInput, style?: string): Row;
+  insertRow(pos: number | string, value: RowInput, style = 'n'): Row {
     return this.insertRows(pos, [value], style)[0]!;
   }
 
   insertRows<T extends readonly unknown[]>(
-    pos: number,
+    pos: number | string,
     values: ImportedRows<T>,
     style?: string,
   ): Row[];
-  insertRows(pos: number, values: readonly RowInput[], style?: string): Row[];
-  insertRows(pos: number, values: readonly RowInput[], style = 'n'): Row[] {
-    return this.#editRows(pos, 0, values, style);
+  insertRows(pos: number | string, values: readonly RowInput[], style?: string): Row[];
+  insertRows(pos: number | string, values: readonly RowInput[], style = 'n'): Row[] {
+    return this.#editRows(rowNumber(pos), 0, values, style);
   }
 
   spliceRows<T extends (readonly unknown[])[]>(
-    start: number,
+    start: number | string,
     count: number,
     ...insert: DynamicArray<T, unknown[]>
   ): void;
-  spliceRows(start: number, count: number, ...insert: RowInput[]): void;
-  spliceRows(start: number, count: number, ...insert: RowInput[]): void {
-    this.#editRows(start, count, insert, 'n');
+  spliceRows(start: number | string, count: number, ...insert: RowInput[]): void;
+  spliceRows(start: number | string, count: number, ...insert: RowInput[]): void {
+    this.#editRows(rowNumber(start), count, insert, 'n');
   }
 
-  duplicateRow(rowNum: number, count = 1, insert = false): void {
-    checkRow(rowNum);
+  duplicateRow(row: number | string, count = 1, insert = false): void {
+    const rowNum = rowNumber(row);
     if (!Number.isSafeInteger(count) || count < 0) throw new RangeError('Invalid duplicate count');
     if (!count) return;
     checkRow(rowNum + count);
@@ -1209,34 +1221,35 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
       if (!value || typeof value !== 'object') return;
       if (!isFormulaFollower(value) && !(isFormulaMaster(value) && value.ref)) return;
       const cell = source.findCell(col)!;
-      const { master } = cell;
-      if (master !== cell && !(isFormulaMaster(value) && value.shareType === 'array')) {
-        // A merge repeats the formula of its first cell. Only that one is in the group.
-        const { formula } = master;
-        if (formula === undefined) throw new Error('Invalid shared formula follower');
-        grouped.set(col, (rows) => ungroupedFormula(value, translateFormula(formula, rows, 0)));
+      const { master, formula } = cell;
+      const array = isFormulaMaster(value) && value.shareType === 'array';
+      const { origin, ref } = isFormulaFollower(value)
+        ? this.checkedFormulaMaster(master, value.sharedFormula)
+        : { origin: master, ref: value.ref };
+      const range = ref === undefined ? undefined : Range.parse(ref);
+      if (
+        (range && (range.tl !== origin.address || !range.containsEx(master))) ||
+        (array && master !== cell)
+      )
+        throw new Error('Cannot duplicate a row containing partially grouped cells');
+      // The copies join a group that has cells in other rows. The document
+      // writer infers the bounds of an undeclared group from its links.
+      const joined =
+        !array && (range ? range.top < rowNum || range.bottom > rowNum : origin.row < rowNum);
+      if (master !== cell) {
+        // A merge repeats the formula of its first cell, which alone is in the group.
+        grouped.set(col, (rows) =>
+          ungroupedFormula(value, translateFormula(formula!, joined ? rows : 0, 0)),
+        );
         delete values[col];
         return;
       }
-      let origin = cell;
-      let ref: string | undefined;
-      if (isFormulaFollower(value))
-        ({ origin, ref } = this.checkedFormulaMaster(cell, value.sharedFormula));
-      else ref = value.ref;
-      const range = ref === undefined ? undefined : Range.parse(ref);
-      if (range && (range.tl !== origin.address || !range.containsEx(cell)))
-        throw new Error('Cannot duplicate a row containing partially grouped cells');
-      const array = isFormulaMaster(value) && value.shareType === 'array';
-      if (range && !array && (range.top < rowNum || range.bottom > rowNum)) {
-        // The copies join a group that has cells in other rows.
+      if (joined) {
         void origin.valueSnapshot;
         extended.add(origin);
-        values[col] = isFormulaMaster(value) ? sharedFollower(value, origin.address) : value;
+        if (isFormulaMaster(value)) values[col] = sharedFollower(value, origin.address);
         return;
       }
-      // Followers of an earlier row stay linked to that master. The document
-      // writer already infers the bounds of undeclared groups from their links.
-      if (origin.row < rowNum) return;
       grouped.set(col, (rows) => offsetFormulaGroup(value, rows, 0));
       delete values[col];
     });
@@ -1454,6 +1467,7 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     formulas.publish();
     duplicate?.publish();
     for (const apply of tables) apply();
+    if (duplicate || formulas.changed) this.#refreshTables();
     this.#recountRows();
     return inserted;
   }
@@ -1537,6 +1551,7 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     for (const edit of pending.values()) edit.publish();
     formulas.publish();
     for (const apply of tables) apply();
+    if (formulas.changed) this.#refreshTables();
     for (const [n, row] of rows) {
       this.#rows.set(n, row);
       this.#lastRow = Math.max(n, this.#lastRow);

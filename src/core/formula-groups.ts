@@ -25,11 +25,27 @@ interface Origin {
   ref?: Range | undefined;
 }
 
+// Separate the expression and its group from the cached result and link.
+function parts(value: GroupedFormula) {
+  const { formula, sharedFormula, ref, shareType, ...cache } = value as CellFormulaValue &
+    Partial<CellSharedFormulaValue>;
+  return { group: { formula, sharedFormula, ref, shareType }, cache };
+}
+
 /** An ordinary formula with the cache and link of a grouped one. */
 export function ungroupedFormula(value: GroupedFormula, formula: string): CellFormulaValue {
-  const { ref: _ref, shareType: _type, ...own } = value as CellFormulaValue;
-  const { sharedFormula: _link, ...rest } = own as Partial<CellSharedFormulaValue>;
-  return { ...rest, formula };
+  return { ...parts(value).cache, formula };
+}
+
+/** A follower with the cache and link of its master. */
+export function sharedFollower(value: CellFormulaValue, address: string): CellSharedFormulaValue {
+  return { ...parts(value).cache, sharedFormula: address };
+}
+
+/** Replace the expression, link and range of a record with those of another one. */
+export function regroupedFormula(value: GroupedFormula, source: GroupedFormula): GroupedFormula {
+  const group = Object.entries(parts(source).group).filter(([, field]) => field !== undefined);
+  return { ...parts(value).cache, ...Object.fromEntries(group) } as GroupedFormula;
 }
 
 /** Carry shared and array formulas through one edit of the grid.
@@ -42,6 +58,8 @@ export class FormulaEdits {
   readonly #after: number;
   readonly #delta: number;
   readonly #origins = new Map<string, Origin>();
+  /** At least one group moves, comes apart or changes its range. */
+  changed = false;
   // Cells that stay in place, with a new range or without their group.
   readonly #updates: (() => void)[] = [];
 
@@ -90,6 +108,7 @@ export class FormulaEdits {
     const origin = this.#origin(address);
     const fate = this.#fate(cell.row, cell.col);
     if (origin.fate === 'kept' && fate === 'kept') return;
+    this.changed = true;
     // Validate links even for cells about to be removed.
     if (origin.formula === undefined) {
       const master = cell.worksheet.checkedFormulaMaster(cell, address);
@@ -113,6 +132,7 @@ export class FormulaEdits {
       last >= start &&
       (remove !== insert || first < this.#after);
     if (!affected && fate === 'kept') return;
+    this.changed = true;
     if (range.tl !== cell.address) throw new Error('Invalid formula group origin');
     const tall = local && range.top !== range.bottom;
     if (value.shareType === 'array') {

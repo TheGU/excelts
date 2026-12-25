@@ -177,7 +177,10 @@ export class Cell<Owner extends WorkbookBase = WorkbookBase> {
   }
   unmerge(): void {
     if (this.#state === 'direct') this.release();
-    else if (this.#anchor) this.worksheet.unMergeCells(this.address);
+    else if (this.#anchor) {
+      this.#checkAttached();
+      this.worksheet.unMergeCells(this.address);
+    }
   }
   destroy(): void {
     if (this.#dependents || this.#references || (this.#anchor && this.#state !== 'direct'))
@@ -239,10 +242,13 @@ export class Cell<Owner extends WorkbookBase = WorkbookBase> {
   /** @internal The cell has left its position. Reads keep its former content.
    * A write would be lost, except through a style shared with the moved cell. */
   detach(moved: boolean): void {
-    this.#state = moved ? 'moved' : 'removed';
+    this.#state = moved && this.#style instanceof StyleEditor ? 'moved' : 'removed';
+  }
+  get #detached(): boolean {
+    return this.#state === 'moved' || this.#state === 'removed';
   }
   #checkAttached(): void {
-    if (this.#state !== 'moved' && this.#state !== 'removed') return;
+    if (!this.#detached) return;
     throw new Error(
       `Detached cell: a splice changed ${this.address}. Get the cell from the worksheet again`,
     );
@@ -289,6 +295,9 @@ export class Cell<Owner extends WorkbookBase = WorkbookBase> {
     return this.#style instanceof StyleEditor ? this.#style.snapshot : this.#style;
   }
   get style(): EditableStyle {
+    // A new editable view of a detached cell would not reach the worksheet.
+    if (this.#detached && !(this.#style instanceof StyleEditor))
+      return this.#style as EditableStyle;
     return this.#editor().view;
   }
   set style(style: CellStyle) {
@@ -304,8 +313,7 @@ export class Cell<Owner extends WorkbookBase = WorkbookBase> {
     this.#style = editor;
   }
   #setStyle<K extends keyof CellStyle>(key: K, value: CellStyle[K]): void {
-    if (this.#state && !(this.#state === 'moved' && this.#style instanceof StyleEditor))
-      this.#checkAttached();
+    if (this.#state !== 'moved') this.#checkAttached();
     if (key !== 'numFmt' && !(this.#style instanceof StyleEditor))
       this.#style = new StyleEditor(this.#style);
     if (this.#style instanceof StyleEditor) this.#style.set(key, value);
@@ -321,6 +329,7 @@ export class Cell<Owner extends WorkbookBase = WorkbookBase> {
   #field<K extends keyof CellStyle>(key: K): EditableStyle[K] {
     if (!(this.#style instanceof StyleEditor)) {
       if (this.#style[key] === undefined) return undefined;
+      if (this.#detached) return this.#style[key] as EditableStyle[K];
       this.#style = new StyleEditor(this.#style);
     }
     return this.#style.read(key);

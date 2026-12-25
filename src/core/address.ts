@@ -7,6 +7,18 @@ export function checkRow(row: number): void {
   }
 }
 
+/** Replace canonical decimal text, as in getCell('2', '2'). Leave other input
+ * to the check of the caller. */
+export function decimalIndex<T>(value: T): T | number {
+  return typeof value === 'string' && /^[1-9][0-9]{0,6}$/.test(value) ? Number(value) : value;
+}
+
+export function rowNumber(row: number | string): number {
+  const number = decimalIndex(row) as number;
+  checkRow(number);
+  return number;
+}
+
 export function checkColumn(column: number): void {
   if (!Number.isInteger(column) || column < 1 || column > MAX_COLUMNS) {
     throw new RangeError(`Column must be an integer from 1 to ${MAX_COLUMNS}`);
@@ -89,8 +101,7 @@ export function addressCoordinates(point: RowLookup, rowOnly = false) {
 // Address declares strings in ExcelJS. Only canonical decimal indices refer
 // to actual array slots. Validate before reading or writing the array.
 function coordinate(value: number | string | undefined): number {
-  if (typeof value === 'number') return value;
-  if (typeof value !== 'string' || !/^[1-9][0-9]{0,6}$/.test(value))
-    throw new RangeError('Invalid matrix coordinate');
-  return Number(value);
+  const index = decimalIndex(value);
+  if (typeof index !== 'number') throw new RangeError('Invalid matrix coordinate');
+  return index;
 }

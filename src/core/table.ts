@@ -11,6 +11,7 @@ import { StylePatch } from './style.js';
 import type { Worksheet } from './worksheet.js';
 import type { Row } from './row.js';
 import { spliceSpan, type GridSplice } from './splice.js';
+import { regroupedFormula } from './formula-groups.js';
 import { columnLabel, parseAddress } from './address.js';
 
 import type { CellValue, DynamicArray, FormulaResult, StoredCellValue } from './value.js';
@@ -676,9 +677,13 @@ export class Table {
     const after = start + remove;
     const edited = (row: number) => start <= row && row < after;
     if (headerRow && edited(range.top))
-      throw new Error(`Cannot delete or replace only the header row of table ${name}`);
+      throw new Error(
+        `Cannot delete or replace the header row of table ${name} without the whole table`,
+      );
     if (totalsRow && edited(range.bottom))
-      throw new Error(`Cannot delete or replace only the totals row of table ${name}`);
+      throw new Error(
+        `Cannot delete or replace the totals row of table ${name} without the whole table`,
+      );
     const top = range.top + Number(headerRow);
     const end = top + rows.length;
     const split = start + Math.min(remove, insert);
@@ -727,6 +732,23 @@ export class Table {
       this.#layout = { ...layout, metadata, range };
       if (this.#cached) this.#cached = range;
     };
+  }
+  /** @internal A splice can move the links of a formula group, or end the group.
+   * Keep the stored rows in step, so a later commit writes the same formulas. */
+  refreshFormulas(): void {
+    const { range, metadata, rows } = this.#layout!;
+    const top = range.top + Number(metadata.headerRow);
+    for (const [i, row] of rows.entries())
+      for (const [j, stored] of row.entries()) {
+        if (!stored || typeof stored !== 'object') continue;
+        if (!('sharedFormula' in stored) && !('ref' in stored)) continue;
+        const group = this.#sheet.findRow(top + i)?.storedCell(range.left + j)?.storedFormula;
+        if (!group) continue;
+        const value = regroupedFormula(stored, group);
+        const pending = this.rows[i];
+        if (pending && sameData(pending[j], stored)) pending[j] = readValue(value);
+        row[j] = value;
+      }
   }
   /** @internal */
   detach(): void {
