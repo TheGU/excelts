@@ -111,7 +111,7 @@ Classify a [stored formula](../src/core/value.ts) by the presence of an expressi
 
 The ExcelJS writer caches a shared formula index and inferred bounds on an ordinary master after its first export. When importing a model with `shareType: 'shared'` and no `ref`, validate the local rectangle in `range.model` and check that the master occupies its top-left cell. Keep the ordinary formula and its cache. Group discovery works from the current links on export, so edits can extend or shrink the group without expanding its bounds in memory. A declared `ref` still defines a fixed group.
 
-The error records accepted in cells and formula caches include eight additional Excel codes observed in ExcelJS XLSX transfers. Derive both the type and the validation set from one finite list. The workbook writer can then emit a known token and reject unknown codes before serialization. Keep `CellErrorValue`, the public enum and automatic CSV conversion limited to the seven codes declared in ExcelJS.
+Excel keeps adding error codes, so cells and formula caches accept any XML-safe text that starts with `#`. The type lists eight additional codes observed in ExcelJS XLSX transfers. The workbook writer escapes the text. Keep `CellErrorValue`, the public enum and automatic CSV conversion limited to the seven codes declared in ExcelJS.
 
 A formula can carry an explicit null result in the stored record. Cell and table snapshots keep that value. The public formula wrapper omits the field to match ExcelJS, so the result getter reads the stored record through the live value helper. The writer already omits a missing or null cache while retaining zero and false.
 

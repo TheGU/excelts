@@ -16,9 +16,9 @@ The importer follows internal package relationships and identifies each part by 
 
 These are skipped with their targets:
 
-- Unknown relationships, workbook and worksheet sections, `mc:AlternateContent` and extension lists.
+- Unknown relationships, workbook and worksheet sections and extension lists. `mc:AlternateContent` is read only in drawings, for its pictures.
 - Chart and dialog sheets. They produce no worksheet but keep their tab position, which `localSheetId` counts.
-- Charts, shapes, text boxes, group shapes and absolute anchors in drawings. Pictures inside a group or `mc:AlternateContent` are skipped as well.
+- Charts, shapes, text boxes, group shapes and absolute anchors in drawings. A picture inside a group or `mc:AlternateContent` keeps the position of its anchor. As in ExcelJS, an anchor with several pictures keeps the last one.
 - Form controls and malformed shapes in legacy VML drawings.
 - Macros, external links, calculation chains, printer settings, custom XML, custom properties and digital signatures.
 - Relationships to missing parts and targets that leave the package.

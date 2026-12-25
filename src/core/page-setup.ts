@@ -50,7 +50,7 @@ export interface PageSetup {
   showRowColHeaders: boolean;
   showGridLines: boolean;
   firstPageNumber?: number;
-  // Set by a reload, as in ExcelJS. Export derives useFirstPageNumber from firstPageNumber.
+  // Set by a reload, as in ExcelJS. Export writes 1 beside a firstPageNumber unless this is false.
   useFirstPageNumber?: boolean;
   usePrinterDefaults?: boolean;
   copies?: number;
