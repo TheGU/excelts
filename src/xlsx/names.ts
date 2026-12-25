@@ -9,6 +9,7 @@ import {
   type LocalDefinedName,
 } from '../core/defined-names.js';
 import { isNameFormula } from '../core/name-formula.js';
+import { storedFormula } from './functions.js';
 import type { Budget } from './reader/budget.js';
 import { axisBounds, columnLabel, MAX_COLUMNS, MAX_ROWS } from '../core/address.js';
 import { Range } from '../core/range.js';
@@ -78,7 +79,7 @@ function nameXml(
   const note = comment === undefined ? '' : ` comment="${escapeAttribute(comment)}"`;
   let text: string;
   if ('ranges' in record) text = record.ranges.join(',');
-  else if ('formula' in record) text = record.formula;
+  else if ('formula' in record) text = storedFormula(record.formula);
   else if (typeof record.value === 'string') text = '"' + record.value.replaceAll('"', '""') + '"';
   else if (typeof record.value === 'boolean') text = record.value ? 'TRUE' : 'FALSE';
   else text = Object.is(record.value, -0) ? '-0' : String(record.value);

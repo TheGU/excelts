@@ -7,6 +7,7 @@ import {
   type CellSharedFormulaValue,
 } from '../core/value.js';
 import { escapeText } from './xml.js';
+import { storedFormula } from './functions.js';
 
 export interface FormulaGroup {
   index: number;
@@ -61,7 +62,7 @@ export function formulaXml(
   if (isFormulaFollower(value))
     return `<f t="shared" si="${groups.get(value.sharedFormula)!.index}"/>`;
   if (!isFormulaMaster(value)) throw new TypeError('Missing formula expression');
-  const text = escapeText(value.formula);
+  const text = escapeText(storedFormula(value.formula));
   const group = groups.get(address);
   if (group) return `<f t="shared" ref="${group.range.range}" si="${group.index}">${text}</f>`;
   if (value.shareType === 'array') return `<f t="array" ref="${value.ref}">${text}</f>`;

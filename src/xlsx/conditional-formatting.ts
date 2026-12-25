@@ -19,6 +19,7 @@ import { invalid, optional, type Budget } from './reader/budget.js';
 import { child, children, type XmlNode } from './reader/node.js';
 import type { Styles } from './styles.js';
 import { differentialFormatIds } from './differential.js';
+import { storedFormula } from './functions.js';
 
 function textFormula(operator: ContainsTextOperators, text: string, anchor: string): string {
   switch (operator) {
@@ -75,7 +76,9 @@ function ruleXml(
       break;
   }
   const body =
-    formulae?.map((value) => `<formula>${escapeText(String(value))}</formula>`).join('') ?? '';
+    formulae
+      ?.map((value) => `<formula>${escapeText(storedFormula(String(value)))}</formula>`)
+      .join('') ?? '';
   return `<cfRule ${attrs.join(' ')}>${body}</cfRule>`;
 }
 

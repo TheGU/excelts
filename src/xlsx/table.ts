@@ -12,6 +12,7 @@ import { Range } from '../core/range.js';
 import { child, children, type XmlNode } from './reader/node.js';
 import { type Budget, invalid } from './reader/budget.js';
 import { declaration, spreadsheet, decodeText, escapeText, escapeAttribute } from './xml.js';
+import { storedFormula } from './functions.js';
 
 function attrs(values: Record<string, string | number | null | undefined>): string {
   return Object.entries(values)
@@ -53,10 +54,10 @@ export function tableXml(
     const calculated =
       formula === undefined
         ? ''
-        : `<calculatedColumnFormula${attrs({ array: array === undefined ? undefined : Number(array) })}>${escapeText(formula)}</calculatedColumnFormula>`;
+        : `<calculatedColumnFormula${attrs({ array: array === undefined ? undefined : Number(array) })}>${escapeText(storedFormula(formula))}</calculatedColumnFormula>`;
     const custom =
       totalsRowFunction === 'custom' && totalsRowFormula
-        ? `<totalsRowFormula>${escapeText(totalsRowFormula)}</totalsRowFormula>`
+        ? `<totalsRowFormula>${escapeText(storedFormula(totalsRowFormula))}</totalsRowFormula>`
         : '';
     const dataDxfId =
       column.style && styles.useStyles && hasStyle(column.style)

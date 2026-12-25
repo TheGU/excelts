@@ -11,6 +11,7 @@ import { dateSerial, fromSerial } from './date.js';
 import { escapeAttribute, escapeText, decodeText } from './xml.js';
 import { child, children, type XmlNode } from './reader/node.js';
 import { type Budget, optional } from './reader/budget.js';
+import { storedFormula } from './functions.js';
 
 function sameRule(a: DataValidation, b: DataValidation | undefined): boolean {
   if (!b || a.type !== b.type || a.operator !== b.operator) return false;
@@ -94,7 +95,7 @@ export function validationsXml(rules: DataValidations, date1904: boolean): strin
     if (!rule.formulae?.length) return `<dataValidation ${attrs.join(' ')}/>`;
     const values = rule.formulae.map((value, i) => {
       const text = value instanceof Date ? String(dateSerial(value, date1904)) : String(value);
-      return `<formula${i + 1}>${escapeText(text)}</formula${i + 1}>`;
+      return `<formula${i + 1}>${escapeText(storedFormula(text))}</formula${i + 1}>`;
     });
     return `<dataValidation ${attrs.join(' ')}>${values.join('')}</dataValidation>`;
   });

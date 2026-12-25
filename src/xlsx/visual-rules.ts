@@ -11,6 +11,7 @@ import { colorXml, readColor } from './color.js';
 import { escapeText, escapeAttribute, decodeText } from './xml.js';
 import { child, children, type XmlNode } from './reader/node.js';
 import { invalid, type Budget } from './reader/budget.js';
+import { storedFormula } from './functions.js';
 
 export const x14 = 'http://schemas.microsoft.com/office/spreadsheetml/2009/9/main';
 const xm = 'http://schemas.microsoft.com/office/excel/2006/main';
@@ -22,9 +23,9 @@ function stopsXml(stops: readonly Cvfo[], extended = false): string {
       if (extended)
         return value === undefined
           ? `<x14:cfvo type="${type}"/>`
-          : `<x14:cfvo type="${type}"><xm:f>${escapeText(String(value))}</xm:f></x14:cfvo>`;
+          : `<x14:cfvo type="${type}"><xm:f>${escapeText(storedFormula(String(value)))}</xm:f></x14:cfvo>`;
       const standard = type === 'autoMin' ? 'min' : type === 'autoMax' ? 'max' : type;
-      return `<cfvo type="${standard}"${value === undefined ? '' : ` val="${escapeAttribute(String(value))}"`}/>`;
+      return `<cfvo type="${standard}"${value === undefined ? '' : ` val="${escapeAttribute(storedFormula(String(value)))}"`}/>`;
     })
     .join('');
 }
