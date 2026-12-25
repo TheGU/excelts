@@ -401,3 +401,22 @@ test('tables accept a range ref, loose flags and any theme name', async () => {
   for (const extra of [{ style: { theme: 5 } }, { headerRow: 'yes' }, { ref: 'A1:' }])
     assert.throws(() => sheet.addTable(table('Td', 'J1', extra)));
 });
+
+test('a pattern fill without a pattern keeps its colors', async () => {
+  const fill = { type: 'pattern', fgColor: { argb: 'FFFF0000' } };
+  const { part, bytes } = await save((sheet) => {
+    sheet.getCell('A1').value = 1;
+    sheet.getCell('A1').fill = fill;
+    sheet.getCell('B1').value = 2;
+    sheet.getCell('B1').fill = { type: 'pattern' };
+    for (const pattern of [null, ''])
+      assert.throws(
+        () => (sheet.getCell('C1').fill = { ...fill, pattern }),
+        /Invalid fill pattern/,
+      );
+  });
+  assert.match(part('xl/styles.xml'), /<patternFill><fgColor rgb="FFFF0000"\/><\/patternFill>/);
+  const loaded = await load(bytes);
+  assert.deepEqual(loaded.getCell('A1').fill, fill);
+  assert.equal(loaded.getCell('B1').fill, undefined);
+});
