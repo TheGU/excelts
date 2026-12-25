@@ -44,6 +44,7 @@ Start with the [reader design and acceptance checks](READER.md).
 ## M4 · Scale and broader compatibility
 
 - [x] [Plan streaming](STREAMING.md) around backpressure, cancellation, cleanup and measured peak memory. [Validate on large generated workbooks](BENCHMARKS.md).
+- [ ] Open every workbook that ExcelJS 4.4.0 opens in the [sample corpus](ARCHITECTURE.md#acceptance-policy) and pass its own specs apart from documented exceptions.
 - [ ] Complete the outstanding workbook, grid, expression, style, annotation, validation, table, image, CSV, stream and distribution workflows in the feature inventory. Verify the public behavior and declarations of each feature.
 - [ ] Test migrations in consenting projects using sanitized fixtures. Record API differences, benchmarks and regressions.
 
