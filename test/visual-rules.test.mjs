@@ -355,7 +355,10 @@ test('data bars without a usable extension keep the standard bar', async () => {
   assert.deepEqual(plain.rules[0].color, { argb: 'FF638EC6' });
   // A bar needs two valid thresholds.
   assert.deepEqual(await load(empty.replace(/<cfvo [^>]+\/>/, '')), []);
-  assert.deepEqual(await load(empty.replace('val="80"', 'val="bad"')), []);
+  assert.deepEqual(await load(empty.replace('val="80"', 'val=" "')), []);
+  // Other text in a numeric threshold names a bound, such as a defined name.
+  const [named] = await load(empty.replace('val="80"', 'val="Upper"'));
+  assert.deepEqual(named.rules[0].cfvo[1], { type: 'num', value: 'Upper' });
 });
 
 test('late visual rule edits revalidate thresholds, icons and colors before capture', async () => {
@@ -446,4 +449,32 @@ test('percent thresholds keep a cell reference through XLSX', async () => {
   const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
   const [rule] = copy.getWorksheet().conditionalFormattings[0].rules;
   assert.deepEqual(rule.cfvo[2], { type: 'percent', value: '$A$12' });
+});
+
+test('named thresholds keep their text in scales, bars and icon sets through XLSX', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  const stops = [
+    { type: 'num', value: 'Lower' },
+    { type: 'percent', value: 'Mid_point' },
+  ];
+  const rules = [
+    { type: 'colorScale', cfvo: stops, color: colors.slice(0, 2) },
+    {
+      type: 'dataBar',
+      cfvo: [
+        { type: 'num', value: 'Lower' },
+        { type: 'percentile', value: 'Upper' },
+      ],
+    },
+    { type: 'iconSet', iconSet: '3Arrows', cfvo: [...stops, { type: 'num', value: 5 }] },
+    { type: 'iconSet', iconSet: '3Stars', cfvo: [...stops, { type: 'num', value: 'Upper' }] },
+  ];
+  sheet.addConditionalFormatting({ ref: 'A1:A5', rules });
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  const loaded = copy.getWorksheet().conditionalFormattings[0].rules;
+  assert.deepEqual(
+    loaded.map((rule) => rule.cfvo),
+    rules.map((rule) => rule.cfvo),
+  );
 });
