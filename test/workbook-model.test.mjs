@@ -470,7 +470,7 @@ test('live sheet inputs read each model once and reject invalid media before pub
   assert.equal(target.getCell('A1').value, 17);
   for (const patch of [
     { type: 'background' },
-    { extension: 'other' },
+    { extension: '../other' },
     { filename: 'untrusted.png' },
     { index: 4 },
   ]) {

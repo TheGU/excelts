@@ -1115,7 +1115,7 @@ test('ordinary and conditional formats decode the same escaped characters', asyn
   });
   const bytes = await book.xlsx.writeBuffer();
   const copy = (await new Workbook().xlsx.load(bytes)).getWorksheet();
-  assert.equal(copy.conditionalFormattings[0].rules[0].style.numFmt, format);
+  assert.equal(copy.conditionalFormattings[0].rules[0].style.numFmt.formatCode, format);
   assert.equal(copy.getCell('A1').numFmt, format);
 });
 
