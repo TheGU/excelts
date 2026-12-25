@@ -157,7 +157,8 @@ export function readValidations(
     for (const [ref] of (entry.attrs.sqref ?? '').matchAll(/\S+/g)) {
       budget.checkpoint();
       budget.take('maxValidationRanges');
-      optional(() => rules.importRange(ref, rule, copies));
+      const pieces = optional(() => rules.loadRange(ref, rule, copies));
+      if (pieces) budget.take('maxValidationRanges', pieces);
     }
   }
 }

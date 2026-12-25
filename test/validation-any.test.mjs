@@ -175,13 +175,42 @@ test('one date rule shares its editable cutoff only within its XML record', asyn
   assert.equal(rules.find('E1').formulae[0].getUTCFullYear(), 2020);
 });
 
-test('overlapping areas in one validation record are skipped and excess areas fail before replacing live state', async () => {
+test('a later overlapping area wins and the rest of the earlier rule stays', async () => {
+  const whole = (refs, value) =>
+    `<dataValidation type="whole" operator="equal" sqref="${refs}"><formula1>${value}</formula1></dataValidation>`;
+  const load = async (records) =>
+    (await new Workbook().xlsx.load(await fixture(records))).getWorksheet();
+  const values = (sheet, cells) =>
+    cells.map((cell) => sheet.getCell(cell).dataValidation?.formulae[0]);
+  const partial = await load(whole('A1:A3', 1) + whole('A3:A6', 5));
+  assert.deepEqual(values(partial, ['A1', 'A2', 'A3', 'A6', 'A7']), [1, 1, 5, 5, undefined]);
+  assert.deepEqual(Object.keys(partial.dataValidations.model), ['A1:A2', 'A3:A6']);
+  const covering = await load(whole('A1', 1) + whole('A1:A1000', 5));
+  assert.deepEqual(Object.keys(covering.dataValidations.model), ['A1:A1000']);
+  const inside = await load(whole('A1:C3', 1) + whole('A1:A2 B2', 5));
+  assert.deepEqual(values(inside, ['A1', 'A3', 'B2', 'C3']), [5, 1, 5, 1]);
+  const repeated = await load('<dataValidation sqref="A1:B2 B2:C3"/>');
+  assert.deepEqual(repeated.getCell('A1').dataValidation, { type: 'any' });
+  assert.deepEqual(repeated.getCell('C3').dataValidation, { type: 'any' });
+  const copy = new Workbook();
+  copy.model = partial.workbook.model;
+  assert.deepEqual(values(copy.getWorksheet(), ['A2', 'A3']), [1, 5]);
+});
+
+test('pieces left by overlapping areas count toward the validation limit', async () => {
+  // Each cell inside the first rectangle leaves up to four pieces of it.
+  const refs = Array.from({ length: 10 }, (_, i) => `B${2 * i + 2}`);
+  const bytes = await fixture(`<dataValidation sqref="A1:C100 ${refs.join(' ')}"/>`);
+  await new Workbook().xlsx.load(bytes, { limits: { maxValidationRanges: 100 } });
+  await assert.rejects(new Workbook().xlsx.load(bytes, { limits: { maxValidationRanges: 12 } }), {
+    code: 'LIMIT',
+    limit: 'maxValidationRanges',
+  });
+});
+
+test('excess validation areas fail before replacing live state', async () => {
   const book = new Workbook();
   const original = book.addWorksheet('Keep');
-  const overlap = await fixture('<dataValidation sqref="A1:B2 B2:C3"/>');
-  assert.deepEqual((await new Workbook().xlsx.load(overlap)).getWorksheet().dataValidations.model, {
-    'A1:B2': { type: 'any' },
-  });
   const bytes = await fixture('<dataValidation sqref="A1:A1048576 C1:C1048576 E1"/>');
   await assert.rejects(book.xlsx.load(bytes, { limits: { maxValidationRanges: 2 } }), {
     code: 'LIMIT',

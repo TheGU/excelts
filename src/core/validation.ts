@@ -235,8 +235,17 @@ export class DataValidations {
     replace(this.#regions, range, rule);
     return rule;
   }
-  /** @internal Imported rectangles must be disjoint. Overlap could multiply
-   * the number of stored regions well beyond the input size. */
+  /** @internal A later XLSX record wins over the cells it shares with an
+   * earlier one, as in ExcelJS. Returns how many extra pieces that left, so
+   * the reader can bound the growth. */
+  loadRange(address: string, validation: DataValidation, copies: ValidationCopies): number {
+    const range = Range.parseCorners(address);
+    const rule = prepareRule(validation, 'snapshot', copies);
+    const before = this.#regions.size;
+    replace(this.#regions, range, rule);
+    return Math.max(0, this.#regions.size - before - 1);
+  }
+  /** @internal Rectangles of one model must be disjoint. */
   importRange(
     address: string,
     validation: DataValidation | undefined,
