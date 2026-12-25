@@ -759,7 +759,7 @@
     });
     sheet.getImages()[1].range.ext.width = 500;
     const protecting = sheet.protect('Synthetic', { spinCount: 5, sort: true });
-    await sheet.protect('Invalid', { sort: 1 }).then(
+    await sheet.protect('Invalid', { sort: 'yes' }).then(
       () => {
         throw new Error('Accepted invalid permission');
       },

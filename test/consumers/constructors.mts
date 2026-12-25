@@ -92,3 +92,7 @@ function forwardBaseStreams(
   void book.csv.write(destination, csvWrite);
 }
 void forwardBaseStreams;
+
+// Written bytes annotated with the library's own type also fit Node calls.
+const annotated: Excel.Buffer = await new Excel.Workbook().xlsx.writeBuffer();
+void Buffer.from(annotated);

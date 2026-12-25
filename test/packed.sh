@@ -895,7 +895,7 @@ salesAppearance.showLastColumn=true;
 salesUnits.filterButton=true;
 salesTable.displayName='SalesLabel';
 const protecting=sheet.protect('Synthetic',{spinCount:5,sort:true});
-await assert.rejects(sheet.protect('Invalid',{sort:1}),TypeError);
+await assert.rejects(sheet.protect('Invalid',{sort:'yes'}),TypeError);
 await protecting;
 const parsed={
   sheets:[{id:1,name:'Items',rId:'rId1'}],
@@ -2158,7 +2158,7 @@ assert.ok(placedLogo.range.tl.colWidth>0 && placedLogo.range.tl.rowHeight>0);
 book.getWorksheet().getImages()[0].range.tl.row=2.25;
 book.getWorksheet().getImages()[0].range.br.nativeColOff=1000;
 const protecting=book.getWorksheet().protect('Synthetic',{spinCount:5});
-await assert.rejects(book.getWorksheet().protect('Invalid',{formatRows:1}),{name:'TypeError'});
+await assert.rejects(book.getWorksheet().protect('Invalid',{formatRows:'yes'}),{name:'TypeError'});
 await protecting;
 await book.xlsx.load(await book.xlsx.writeBuffer());
 assert.deepEqual({...book.views[0]},{x:0,y:0,width:12000,height:24000,visibility:'visible',activeTab:0});

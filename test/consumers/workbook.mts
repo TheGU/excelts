@@ -110,7 +110,7 @@ if (importedThemes && typeof importedThemes === 'object' && 'theme1' in imported
 void new Blob([await workbook.xlsx.writeBuffer()]);
 void new Response(await workbook.xlsx.writeBuffer());
 
-// Results annotated with the library's own type still fit DOM and Node calls.
+// Results annotated with the library's own type still fit DOM calls.
 const annotated: Excel.Buffer = await new Excel.Workbook().xlsx.writeBuffer();
-void [new Blob([annotated]), new Response(annotated), Buffer.from(annotated)];
+void [new Blob([annotated]), new Response(annotated)];
 await new Excel.Workbook().xlsx.load(annotated);
