@@ -42,6 +42,8 @@ interface RowContext {
   /** Leave unstyled blank cells unallocated, as ExcelJS document loads do. */
   skipBlanks?: boolean;
   indexes?: boolean;
+  /** Earlier rows stay available, so a shared formula can still widen its range. */
+  keepsRows?: boolean;
   /** Refuse records that the model would lose, for rows on their way to a file. */
   strict?: boolean;
   sharedMaster?: (address: string, master: { formula: string; row: number; col: number }) => void;
@@ -145,7 +147,12 @@ function readColumns(node: XmlNode, sheet: Worksheet | undefined, context: RowCo
 
 export function rowDecoder(sheet: Worksheet, context: RowContext) {
   const { strings, date1904 } = context;
-  const shared = sharedFormulas(context.budget);
+  const shared = sharedFormulas(
+    context.budget,
+    context.keepsRows
+      ? ({ top, left, bottom, right }) => sheet.getCell(top, left).extendSharedRange(bottom, right)
+      : undefined,
+  );
   let previous = 0;
   let hasColumns = false;
   // Skipped blanks by grid position, so that a link can still select one.
@@ -261,7 +268,7 @@ function linkTarget(rels: Relationships, node: XmlNode): string {
 
 export function readSheet(pkg: Package, path: string, sheet: Worksheet, context: Context): void {
   const { date1904, budget } = context;
-  const decoder = rowDecoder(sheet, { ...context, skipBlanks: true });
+  const decoder = rowDecoder(sheet, { ...context, skipBlanks: true, keepsRows: true });
   const rels = pkg.relationships(path);
   const skipData = budget.ignores('sheetData');
   let rows = 0,

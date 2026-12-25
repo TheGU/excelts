@@ -522,12 +522,17 @@ export class Cell<Owner extends WorkbookBase = WorkbookBase> {
     };
   }
   /** @internal The range already covers valid rows. Keep the live cached result. */
-  extendSharedRange(bottom: number): void {
+  extendSharedRange(bottom: number, right = 0): void {
     const value = this.storedFormula;
     if (!value || !('ref' in value) || !value.ref) return;
     const range = Range.parse(value.ref);
-    if (range.bottom >= bottom) return;
-    const { range: ref } = new Range(range.top, range.left, bottom, range.right);
+    if (range.bottom >= bottom && range.right >= right) return;
+    const { range: ref } = new Range(
+      range.top,
+      range.left,
+      Math.max(range.bottom, bottom),
+      Math.max(range.right, right),
+    );
     this.#value = Object.freeze({ ...value, ref });
   }
   /** @internal A public read and re-assignment would detach live rich text

@@ -517,11 +517,11 @@ test('XML formula groups start at their master whatever range they declare', asy
     files[path] = strToU8(xml.replace(/(<f [^>]*ref=")B2:C3"/, '$1' + ref + '"'));
     return zipSync(files);
   };
-  for (const [ref, used, linked] of [
-    ['C3:A1', 'B2:D4', ['C2', 'B3', 'C3']],
-    ['C2:B2', 'B2:C2', ['C2']],
-    ['Data!C3:B2', 'B2:B2', []],
-    ['C3:XFE2', 'B2:B2', []],
+  for (const [ref, used] of [
+    ['C3:A1', 'B2:D4'],
+    ['C2:B2', 'B2:C3'],
+    ['Data!C3:B2', 'B2:C3'],
+    ['C3:XFE2', 'B2:C3'],
   ]) {
     const sheet = (await new Workbook().xlsx.load(edit(ref))).getWorksheet();
     assert.equal(sheet.getCell('B2').value.ref, used);
@@ -530,10 +530,7 @@ test('XML formula groups start at their master whatever range they declare', asy
       ['B3', 'A2+1', 3],
       ['C3', 'B2+1', 4],
     ]) {
-      assert.deepEqual(
-        sheet.getCell(address).value,
-        linked.includes(address) ? { sharedFormula: 'B2', result } : { formula, result },
-      );
+      assert.deepEqual(sheet.getCell(address).value, { sharedFormula: 'B2', result });
       assert.equal(sheet.getCell(address).formula, formula);
     }
     await new Workbook().xlsx.load(await sheet.workbook.xlsx.writeBuffer());

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { Workbook, stream } from 'excelts';
 
 const reload = async (sheet) =>
@@ -623,4 +624,21 @@ test('a streaming sheet cuts merges and groups before its first committed row', 
   assert.equal(copy.getCell('A4').value, 'group');
   assert.equal(copy.getCell('B2').value, 'between');
   assert.deepEqual(copy.getCell('B4').value, { formula: 'C4*2', result: 6 });
+});
+
+test('formulas loaded from outside their shared range follow later edits', async () => {
+  const source = new Workbook().addWorksheet('S');
+  for (let row = 1; row <= 7; row++) source.getRow(row).values = [row, row];
+  source.fillFormula('C1:C7', 'A1+B1', [2, 4, 6, 8, 10, 12, 14]);
+  const files = unzipSync(await source.workbook.xlsx.writeBuffer());
+  const path = 'xl/worksheets/sheet1.xml';
+  // ExcelJS leaves the range of a group as it was when it inserts rows.
+  files[path] = strToU8(strFromU8(files[path]).replace('ref="C1:C7"', 'ref="C1:C4"'));
+  const sheet = (await new Workbook().xlsx.load(zipSync(files))).getWorksheet('S');
+  sheet.spliceRows(2, 2);
+  const formulas = (sheet) => [1, 2, 3, 4, 5].map((row) => sheet.getCell(row, 3).formula);
+  const expected = ['A1+B1', 'A2+B2', 'A3+B3', 'A4+B4', 'A5+B5'];
+  assert.deepEqual(formulas(sheet), expected);
+  const copy = await new Workbook().xlsx.load(await sheet.workbook.xlsx.writeBuffer());
+  assert.deepEqual(formulas(copy.getWorksheet('S')), expected);
 });

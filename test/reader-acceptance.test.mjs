@@ -493,7 +493,8 @@ function values(rows) {
 }
 
 // Read one grid in every reader, then in both package readers after a save.
-async function reads(xml, expected) {
+// A document load can widen a shared range that a streaming read has already emitted.
+async function reads(xml, expected, loaded = expected) {
   const load = async (bytes) => (await new Workbook().xlsx.load(bytes)).getWorksheet();
   const events = async (bytes) => {
     const rows = [];
@@ -516,10 +517,10 @@ async function reads(xml, expected) {
   assert.deepEqual(values(await events(bytes)), expected);
   const sheet = await load(bytes);
   const all = (sheet) => sheet.getRows(1, sheet.rowCount) ?? [];
-  assert.deepEqual(values(all(sheet)), expected);
+  assert.deepEqual(values(all(sheet)), loaded);
   const saved = await sheet.workbook.xlsx.writeBuffer();
-  assert.deepEqual(values(all(await load(saved))), expected);
-  assert.deepEqual(values(await events(saved)), expected);
+  assert.deepEqual(values(all(await load(saved))), loaded);
+  assert.deepEqual(values(await events(saved)), loaded);
   return strFromU8(unzipSync(saved)[sheetPath]);
 }
 
@@ -632,7 +633,7 @@ const start = (formula, ref) => [{ formula, shareType: 'shared', ref, result: 1 
 const linked = (address, formula) => [{ sharedFormula: address, result: 2 }, formula];
 const alone = (formula, result = 2) => [{ formula, result }, formula];
 
-test('followers outside the range of a shared formula get their own expression', async () => {
+test('followers outside the range of a shared formula keep their expression', async () => {
   // ExcelJS inserted a row inside C2:C4 and left the range as it was.
   const xml = await reads(
     data(
@@ -647,8 +648,15 @@ test('followers outside the range of a shared formula get their own expression',
       C5: alone('A5+$B$1'),
       D5: alone('B5+$B$1'),
     },
+    {
+      C2: start('A2+$B$1', 'C2:D5'),
+      C3: linked('C2', 'A3+$B$1'),
+      B5: alone('#REF!+$B$1'),
+      C5: linked('C2', 'A5+$B$1'),
+      D5: linked('C2', 'B5+$B$1'),
+    },
   );
-  assert.match(xml, /<c r="C5"><f>A5\+\$B\$1<\/f>/);
+  assert.match(xml, /<c r="C5"><f t="shared" si="0"\/>/);
 });
 
 test('a shared range that starts elsewhere moves to its master', async () => {
@@ -666,12 +674,18 @@ test('a shared range that starts elsewhere moves to its master', async () => {
       C5: linked('C3', 'A5'),
       C6: alone('A6'),
     },
+    {
+      C3: start('A3', 'C3:C6'),
+      C4: linked('C3', 'A4'),
+      C5: linked('C3', 'A5'),
+      C6: linked('C3', 'A6'),
+    },
   );
-  await reads(data(record(9, master('C9', 'A1:B2', 'A9'), follower('D9'), follower('E9'))), {
-    C9: start('A9', 'C9:D10'),
-    D9: linked('C9', 'B9'),
-    E9: alone('C9'),
-  });
+  await reads(
+    data(record(9, master('C9', 'A1:B2', 'A9'), follower('D9'), follower('E9'))),
+    { C9: start('A9', 'C9:D10'), D9: linked('C9', 'B9'), E9: alone('C9') },
+    { C9: start('A9', 'C9:E10'), D9: linked('C9', 'B9'), E9: linked('C9', 'C9') },
+  );
   await reads(data(record(1, master('XFC1', 'A1:E1', 'A1'), follower('XFD1'))), {
     XFC1: start('A1', 'XFC1:XFD1'),
     XFD1: linked('XFC1', 'B1'),
@@ -680,17 +694,21 @@ test('a shared range that starts elsewhere moves to its master', async () => {
 
 test('a shared formula without a usable range still translates its followers', async () => {
   await reads(
-    data(
-      record(1, master('C1', '', 'A1'), master('D1', 'nowhere', 'B1', 'x')),
-      record(2, follower('C2'), follower('D2', 'x')),
-    ),
-    {
-      C1: alone('A1', 1),
-      D1: start('B1', 'D1:D1'),
-      C2: alone('A2'),
-      D2: alone('B2'),
-    },
+    data(record(1, master('D1', 'nowhere', 'B1', 'x')), record(2, follower('D2', 'x'))),
+    { D1: start('B1', 'D1:D1'), D2: alone('B2') },
+    { D1: start('B1', 'D1:D2'), D2: linked('D1', 'B2') },
   );
+  // Without any range the first formula stays ordinary until the file is saved.
+  const bytes = await grid(data(record(1, master('C1', '', 'A1')), record(2, follower('C2'))));
+  const reader = new stream.xlsx.WorkbookReader(Readable.from([bytes]));
+  const rows = [];
+  for await (const sheet of reader) for await (const row of sheet) rows.push(row);
+  assert.deepEqual(values(rows), { C1: alone('A1', 1), C2: alone('A2') });
+  const book = await new Workbook().xlsx.load(bytes);
+  const all = (book) => values(book.getWorksheet().getRows(1, 2));
+  assert.deepEqual(all(book), { C1: alone('A1', 1), C2: linked('C1', 'A2') });
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.deepEqual(all(copy), { C1: start('A1', 'C1:C2'), C2: linked('C1', 'A2') });
 });
 
 test('a shared follower without an earlier master keeps its value', async () => {
@@ -722,14 +740,25 @@ test('the latest of two shared masters with one index owns the followers after i
       D4: alone('A9', 1),
       C5: alone('A5*2'),
     },
+    {
+      C1: start('A1', 'C1:C2'),
+      C2: linked('C1', 'A2'),
+      C3: start('A3*2', 'C3:C5'),
+      C4: linked('C3', 'A4*2'),
+      D4: alone('A9', 1),
+      C5: linked('C3', 'A5*2'),
+    },
   );
-  assert.deepEqual(xml.match(/si="\d+"/g), ['si="0"', 'si="0"', 'si="1"', 'si="1"']);
+  assert.deepEqual(
+    xml.match(/si="\d+"/g),
+    [0, 0, 1, 1, 1].map((n) => `si="${n}"`),
+  );
 });
 
 test('translated shared formulas count against the text budget', async () => {
   const text = 'A1' + '+1'.repeat(500);
   const rows = [record(1, master('C1', 'C1:C1', text))];
-  for (let n = 2; n <= 50; n++) rows.push(record(n, follower('C' + n)));
+  for (let n = 2; n <= 50; n++) rows.push(record(n, follower('B' + n)));
   const bytes = await grid(data(...rows));
   const limits = { maxText: 40_000 };
   await assert.rejects(new Workbook().xlsx.load(bytes, { limits }), {

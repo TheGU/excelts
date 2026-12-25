@@ -135,9 +135,10 @@ export function groupRange(ref: string | undefined, { row, col }: Position): Ran
 }
 
 /** Resolve the shared formulas of one sheet in document order. A range is only
- * a hint. Followers outside it get their own expression, which any writer can
- * represent. Without an earlier master there is no formula. */
-export function sharedFormulas(budget: Budget) {
+ * a hint. A reader that keeps its master can extend the range to a later
+ * follower. Otherwise a follower outside it gets its own expression, which any
+ * writer can represent. Without an earlier master there is no formula. */
+export function sharedFormulas(budget: Budget, extend?: (range: Range) => void) {
   const masters = new Map<string, { formula: string; range: Range }>();
   return (
     formula: string,
@@ -152,7 +153,13 @@ export function sharedFormulas(budget: Budget) {
       return ref ? { formula, shareType: 'shared', ref: range.range } : { formula };
     }
     if (!master) return undefined;
-    const { range } = master;
+    let { range } = master;
+    if (extend && !range.containsEx(cell) && cell.row >= range.top && cell.col >= range.left) {
+      const { top, left, bottom, right } = range;
+      range = new Range(top, left, Math.max(bottom, cell.row), Math.max(right, cell.col));
+      master.range = range;
+      extend(range);
+    }
     if (range.containsEx(cell)) return { sharedFormula: range.tl };
     const own = translateFormula(master.formula, cell.row - range.top, cell.col - range.left);
     budget.take('maxText', own.length);
