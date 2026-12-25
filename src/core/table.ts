@@ -1,3 +1,4 @@
+import { looseFlag } from './loose.js';
 import { dateTime, isDate } from './date.js';
 import {
   copyFilterValues,
@@ -177,14 +178,20 @@ export function checkedTableStyle(
     showRowStripes: style.showRowStripes,
     showColumnStripes: style.showColumnStripes,
   };
-  const {
-    theme = 'TableStyleMedium2',
-    showFirstColumn = false,
-    showLastColumn = false,
-    showRowStripes = false,
-    showColumnStripes = false,
-  } = input;
-  if (!isTableTheme(theme)) throw new RangeError('Invalid table theme');
+  // ExcelJS writes any theme name and no name for an empty one.
+  let theme = input.theme === undefined ? 'TableStyleMedium2' : input.theme;
+  if ((theme as unknown) === '') theme = null;
+  if (theme !== null) {
+    if (typeof theme !== 'string' || theme.length > 255)
+      throw new RangeError('Invalid table theme');
+    checkText(theme);
+  }
+  const [showFirstColumn, showLastColumn, showRowStripes, showColumnStripes] = [
+    input.showFirstColumn,
+    input.showLastColumn,
+    input.showRowStripes,
+    input.showColumnStripes,
+  ].map((value) => looseFlag(value) ?? false) as [boolean, boolean, boolean, boolean];
   if (
     [showFirstColumn, showLastColumn, showRowStripes, showColumnStripes].some(
       (v) => typeof v !== 'boolean',
@@ -218,7 +225,8 @@ function checkedValues(values: readonly CellValue[], limit: number): StoredCellV
   // visit the destination, including explicit undefined, which clears it.
   return values.map((v) => snapshotValue(v ?? null));
 }
-function checkedFilterButton(value: boolean | undefined): boolean | undefined {
+function checkedFilterButton(input: boolean | undefined): boolean | undefined {
+  const value = looseFlag(input);
   if (value !== undefined && typeof value !== 'boolean')
     throw new RangeError('Invalid table column');
   return value;
@@ -254,7 +262,7 @@ function checkedColumn(
   const totalsRowLabel = hasAutomaticLabel(column) ? undefined : column.totalsRowLabel;
   const filterButton = checkedFilterButton(column.filterButton);
   checkText(column.name);
-  if (!column.name.trim() || column.name.length > 255) throw new RangeError('Invalid table column');
+  if (!column.name || column.name.length > 255) throw new RangeError('Invalid table column');
   const result: TableColumnProperties = { name: column.name };
   if (filterButton !== undefined) result.filterButton = filterButton;
   const { filters, customFilters } = column;
@@ -315,15 +323,24 @@ export interface TableModel {
   tableRef: string;
   autoFilterRef: string;
 }
+// As in ExcelJS, a range places the table at its first corner.
+function corner(ref: string): ReturnType<typeof parseAddress> {
+  const parts = typeof ref === 'string' ? ref.split(':') : [ref];
+  if (parts.length !== 2) return parseAddress(ref);
+  parseAddress(parts[1]!);
+  return parseAddress(parts[0]!);
+}
+
 function draft(options: TableProperties): TableModel {
-  const { row, col } = parseAddress(options.ref);
+  const { row, col } = corner(options.ref);
   const label = columnLabel(col);
   return {
     name: options.name,
     displayName: options.displayName ?? options.name,
     ref: options.ref,
-    headerRow: options.headerRow ?? true,
-    totalsRow: options.totalsRow ?? false,
+    // ExcelJS adds no header row for a null setting.
+    headerRow: options.headerRow === undefined ? true : (looseFlag(options.headerRow) ?? false),
+    totalsRow: looseFlag(options.totalsRow) ?? false,
     style: editableStyle(options.style ?? {}),
     columns: options.columns.map((column) => new TableField(column)),
     // Copy the input slots, including holes. Preparation validates each cell
@@ -676,8 +693,9 @@ export class Table {
     if (this.#detached) throw new Error('Detached table');
     const name = tableName(this.name),
       displayName = tableName(this.displayName);
-    const { row, col } = parseAddress(this.ref);
-    const { headerRow, totalsRow } = this;
+    const { row, col } = corner(this.ref);
+    const headerRow = looseFlag(this.headerRow) ?? false,
+      totalsRow = looseFlag(this.totalsRow) ?? false;
     if (typeof headerRow !== 'boolean' || typeof totalsRow !== 'boolean')
       throw new TypeError('Invalid table row flag');
     if (!this.columns.length || (!headerRow && !this.rows.length))

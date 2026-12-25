@@ -356,3 +356,29 @@ test('sheet properties, validation and conditional rules accept loose settings',
   for (const properties of [{ outlineLevelCol: 9 }, { defaultRowHeight: -1 }, { tabColor: 'red' }])
     assert.throws(() => sheet.workbook.addWorksheet(undefined, { properties }));
 });
+
+test('tables accept a range ref, loose flags and any theme name', async () => {
+  const table = (name, ref, extra) => ({
+    name,
+    ref,
+    columns: [{ name: ' ', filterButton: null }, { name: 'B' }],
+    rows: [[1, 2]],
+    ...extra,
+  });
+  const { sheet, part, bytes } = await save((sheet) => {
+    sheet.addTable(
+      table('Ta', 'A1:B3', { totalsRow: 0, style: { theme: 'Brand & <co>', showRowStripes: 1 } }),
+    );
+    sheet.addTable(table('Tb', 'D1', { headerRow: null, totalsRow: null, style: { theme: '' } }));
+    sheet.addTable(table('Tc', 'G1', { headerRow: 1, totalsRow: 1 }));
+  });
+  assert.match(part('xl/tables/table1.xml'), /ref="A1:B2"/);
+  assert.match(part('xl/tables/table1.xml'), /name="Brand &amp; &lt;co&gt;".*showRowStripes="1"/);
+  assert.match(part('xl/tables/table2.xml'), /headerRowCount="0"/);
+  assert.match(part('xl/tables/table2.xml'), /<tableStyleInfo showFirstColumn="0"/);
+  assert.match(part('xl/tables/table3.xml'), /totalsRowCount="1"/);
+  assert.equal(sheet.getTable('Tb').headerRow, false);
+  assert.ok((await load(bytes)).getTable('Ta'));
+  for (const extra of [{ style: { theme: 5 } }, { headerRow: 'yes' }, { ref: 'A1:' }])
+    assert.throws(() => sheet.addTable(table('Td', 'J1', extra)));
+});

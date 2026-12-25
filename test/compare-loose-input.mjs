@@ -338,6 +338,50 @@ add(
   (sheet) => sheet.getCell('A1').note.editAs,
 );
 
+// Tables.
+for (const [name, extra] of [
+  ['range ref', { ref: 'A1:B3' }],
+  ['null rows', { headerRow: null, totalsRow: null }],
+  ['row flags', { headerRow: 1, totalsRow: 0 }],
+  ['unknown theme', { style: { theme: 'MyBrand' } }],
+  ['empty theme', { style: { theme: '' } }],
+  ['style flags', { style: { showRowStripes: 1, showColumnStripes: null } }],
+  [
+    'filter button null',
+    {
+      columns: [
+        { name: 'a', filterButton: null },
+        { name: ' ', filterButton: 0 },
+      ],
+    },
+  ],
+])
+  add(
+    `table ${name}`,
+    (sheet) =>
+      sheet.addTable({
+        name: 'T',
+        ref: 'A1',
+        columns: [{ name: 'a' }, { name: 'b' }],
+        rows: [
+          [1, 2],
+          [3, 4],
+        ],
+        ...extra,
+      }),
+    (sheet) => {
+      const { table } = sheet.getTable('T');
+      return [
+        table.tableRef,
+        table.headerRow ?? false,
+        table.totalsRow ?? false,
+        table.style?.theme || null,
+        table.style?.showRowStripes ?? false,
+        sheet.getRows(1, 3).map((row) => row.values),
+      ];
+    },
+  );
+
 for (const { name, build, read, differs } of cases) {
   const expected = await run(ExcelJS, { build, read }).catch((e) => {
     console.log(name);
