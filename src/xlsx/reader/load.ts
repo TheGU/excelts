@@ -64,7 +64,7 @@ function readModel<Owner extends WorkbookBase>(pkg: Package, budget: Budget, own
       if (parent.name !== 'sst') return false;
       if (node.uri !== spreadsheet || node.name !== 'si') return true;
       budget.take('maxSharedStrings');
-      const text = readString(node);
+      const text = readString(node, true);
       if (typeof text === 'string') checkText(text);
       strings.push(text);
       return true;

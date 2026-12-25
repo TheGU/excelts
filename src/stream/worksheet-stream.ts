@@ -89,6 +89,7 @@ function rowFragments({ sheet, styles, commit }: FragmentTarget) {
     budget,
     styles,
     indexes: true,
+    strict: true,
     strings: [],
     date1904: sheet.workbook.properties.date1904,
   });

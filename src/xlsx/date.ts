@@ -1,4 +1,4 @@
-import { clockEpoch, isClockTime, millisecondsPerDay as day } from '../core/date.js';
+import { clockEpoch, isClockTime, isExcelDate, millisecondsPerDay as day } from '../core/date.js';
 
 const base1900 = Date.UTC(1899, 11, 31);
 const base1904 = Date.UTC(1904, 0, 1);
@@ -13,6 +13,7 @@ export function dateSerial(date: Date, date1904: boolean): number {
 }
 
 // Preserve Excel's fictional 1900-02-29 as a number, including fractions of the day.
+// Serials beyond the calendar also stay numbers.
 export function fromSerial(value: number, date1904: boolean): Date | number {
   if (!date1904) {
     // Keep negative serials distinct from time-only values on the clock epoch.
@@ -27,6 +28,5 @@ export function fromSerial(value: number, date1904: boolean): Date | number {
       Math.round(value * day) -
       (!date1904 && value >= 61 ? day : 0),
   );
-  if (!Number.isFinite(date.getTime())) throw new RangeError('Invalid date serial');
-  return date;
+  return isExcelDate(date) ? date : value;
 }

@@ -192,7 +192,6 @@ test('failed reconciliation leaves the source records and owner intact', () => {
     (m) => (m.workbookRels[0].Id = 'b'),
     (m) => (m.worksheetRels[8] = []),
     (m) => (m.sharedStrings.values = []),
-    (m) => (m.worksheetHash['xl/worksheets/sheet8.xml'].rows[1].cells[4].si = '8'),
     (m) => (m.sheets[1].rId = 'missing'),
   ]) {
     const model = fixture();
@@ -219,9 +218,6 @@ test('reconciliation enforces record limits, cancellation and ambiguous cell fai
   });
   for (const mutate of [
     (row) => row.cells.push({ ...row.cells[0] }),
-    (row) => {
-      row.cells[3].ref = 'C2:C4';
-    },
     (row) => {
       row.cells[2].address = 'B3';
     },
@@ -297,6 +293,58 @@ test('reconciliation matches followers within reversed local formula bounds', ()
   const row = model.worksheets[0].rows[0];
   assert.equal(row.cells[2].ref, 'C2:D2');
   assert.equal(row.cells[3].sharedFormula, 'C2');
+});
+
+test('reconciliation places shared formulas like the package readers', () => {
+  const read = (...edits) => {
+    const model = fixture();
+    const { cells } = model.worksheetHash['xl/worksheets/sheet8.xml'].rows[1];
+    for (const [index, edit] of edits) Object.assign(cells[index], edit);
+    new Workbook().xlsx.reconcile(model, {});
+    return JSON.parse(JSON.stringify(model.worksheets[0].rows[0].cells.slice(2)));
+  };
+  const master = { address: 'C2', type: T.Formula, formula: 'B2', result: 1 };
+  const shared = { ...master, shareType: 'shared' };
+  const follower = { address: 'D2', type: T.Formula, result: 2 };
+  assert.deepEqual(read([3, { ref: 'C2:C4', formula: '=B2' }]), [
+    { ...shared, ref: 'C2:C4' },
+    { ...follower, formula: 'C2' },
+  ]);
+  assert.deepEqual(read([3, { ref: 'A1:B1' }]), [
+    { ...shared, ref: 'C2:D2' },
+    { ...follower, sharedFormula: 'C2' },
+  ]);
+  assert.deepEqual(read([4, { si: '8' }]), [
+    { ...shared, ref: 'C2:D2' },
+    { address: 'D2', type: T.Number, value: 2 },
+  ]);
+  const array = { shareType: 'array', ref: undefined, si: undefined };
+  assert.deepEqual(read([3, array], [4, { si: undefined, shareType: undefined, formula: 'A2' }]), [
+    { ...master, shareType: 'array', ref: 'C2' },
+    { ...follower, formula: 'A2' },
+  ]);
+});
+
+test('reconciliation leaves cells and rows unstyled when their style has no record', () => {
+  const model = fixture();
+  const [, row] = model.worksheetHash['xl/worksheets/sheet8.xml'].rows;
+  row.styleId = 7;
+  row.cells[2].styleId = 8;
+  new Workbook().xlsx.reconcile(model, {});
+  const [record] = model.worksheets[0].rows;
+  assert.deepEqual(record.style, {});
+  assert.deepEqual(record.cells[1], { address: 'B2', type: T.Number, value: 1 });
+});
+
+test('translated followers in reconciled records count against the text budget', () => {
+  const model = fixture();
+  const { cells } = model.worksheetHash['xl/worksheets/sheet8.xml'].rows[1];
+  cells[3].ref = 'C2';
+  const options = { limits: { maxText: 1 } };
+  assert.throws(() => new Workbook().xlsx.reconcile(model, options), {
+    code: 'LIMIT',
+    limit: 'maxText',
+  });
 });
 
 test('reconciliation normalizes an array master without creating shared followers', () => {

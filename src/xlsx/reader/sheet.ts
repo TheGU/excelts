@@ -30,7 +30,7 @@ import { type Budget, invalid, optional } from './budget.js';
 import { child, children, type XmlNode } from './node.js';
 import { first, type Package, type Relationships } from './package.js';
 import { isDateFormat } from './styles.js';
-import { type SharedString, decodeText, readValue } from './values.js';
+import { type SharedString, decodeText, readValue, sharedFormulas } from './values.js';
 
 interface RowContext {
   styles: readonly (CellStyle | StyleEditor)[];
@@ -42,6 +42,8 @@ interface RowContext {
   /** Leave unstyled blank cells unallocated, as ExcelJS document loads do. */
   skipBlanks?: boolean;
   indexes?: boolean;
+  /** Refuse records that the model would lose, for rows on their way to a file. */
+  strict?: boolean;
   sharedMaster?: (address: string, master: { formula: string; row: number; col: number }) => void;
 }
 interface Context extends RowContext {
@@ -58,7 +60,9 @@ export function index(s: string | undefined): number {
 
 function applyFormat(target: Cell | Axis, context: RowContext, id: number) {
   if (!id) return;
-  const style = context.styles[id] ?? invalid();
+  const style = context.styles[id];
+  // Without a record there is no formatting to lose. ExcelJS reads the value too.
+  if (!style) return context.strict ? invalid() : undefined;
   // ExcelJS gives each row its own copy. Cells and columns share theirs.
   if (target instanceof Row && style instanceof StyleEditor) target.attachStyle(style.snapshot);
   else if (style instanceof StyleEditor) target.attachStyle(style);
@@ -137,7 +141,7 @@ function readColumns(node: XmlNode, sheet: Worksheet | undefined, context: RowCo
 
 export function rowDecoder(sheet: Worksheet, context: RowContext) {
   const { strings, date1904 } = context;
-  const shared = new Map<number, Range>();
+  const shared = sharedFormulas(context.budget);
   let previous = 0;
   let hasColumns = false;
   // Skipped blanks by grid position, so that a link can still select one.
@@ -191,8 +195,9 @@ export function rowDecoder(sheet: Worksheet, context: RowContext) {
             date1904,
             // A row format alone does not turn a numeric formula cache into a date.
             isDateFormat(cell.numFmt) && (id !== 0 || !child(c, 'f')),
-            cell.address,
+            { row: n, col },
             shared,
+            context.strict,
           );
           cell.value = value;
           if (

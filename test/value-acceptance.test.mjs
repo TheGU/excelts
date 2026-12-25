@@ -239,7 +239,7 @@ test('error codes outside the known list load, copy and write back unchanged', a
   }
 });
 
-test('error text without a leading hash or with unsafe characters is refused', async () => {
+test('error text without a leading hash or with unsafe characters is refused, or text on import', async () => {
   const cell = new Workbook().addWorksheet().getCell('A1');
   for (const error of ['', 'foo', ' #N/A', '#\u0000', '#\ud800', '#' + 'a'.repeat(32767), 5])
     assert.throws(() => (cell.value = { error }), /Unknown Excel error/);
@@ -248,5 +248,6 @@ test('error text without a leading hash or with unsafe characters is refused', a
   const parts = unzipSync(await book.xlsx.writeBuffer());
   const path = 'xl/worksheets/sheet1.xml';
   parts[path] = strToU8(strFromU8(parts[path]).replace('#N/A', 'foo'));
-  await assert.rejects(new Workbook().xlsx.load(zipSync(parts)), { code: 'DATA' });
+  const copy = await new Workbook().xlsx.load(zipSync(parts));
+  assert.equal(copy.getWorksheet().getCell('A1').value, 'foo');
 });
