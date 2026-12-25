@@ -44,17 +44,17 @@ Start with the [reader design and acceptance checks](READER.md).
 ## M4 · Scale and broader compatibility
 
 - [x] [Plan streaming](STREAMING.md) around backpressure, cancellation, cleanup and measured peak memory. [Validate on large generated workbooks](BENCHMARKS.md).
-- [ ] Open every workbook that ExcelJS 4.4.0 opens in the [sample corpus](ARCHITECTURE.md#acceptance-policy) and pass its own specs apart from documented exceptions.
-- [ ] Complete the outstanding workbook, grid, expression, style, annotation, validation, table, image, CSV, stream and distribution workflows in the feature inventory. Verify the public behavior and declarations of each feature.
+- [x] Open every workbook that ExcelJS 4.4.0 opens in the [sample corpus](ARCHITECTURE.md#acceptance-policy) and pass its own specs apart from documented exceptions.
+- [x] Complete the outstanding workbook, grid, expression, style, annotation, validation, table, image, CSV, stream and distribution workflows in the feature inventory. Verify the public behavior and declarations of each feature. An audit of every open item on 2026-12-25 found 24 gaps. They are closed or listed as [differences](../README.md#differences-from-exceljs-440).
 - [ ] Test migrations in consenting projects using sanitized fixtures. Record API differences, benchmarks and regressions.
 
 **Exit** Published runtime and memory claims are reproducible and migration examples cover actual adopter needs.
 
 ## Full compatibility gate
 
-- [ ] Eliminate missing public exports and API members. Check overloads, type compatibility and runtime behavior separately.
-- [ ] Run the full public workflow inventory through reference comparisons, packaged consumers, independent readers and supported runtime targets. Reconcile every known deviation. Document any owner-approved exceptions explicitly.
-- [ ] Recheck dependencies, resource limits, unsupported input handling, migration notes and reproducible performance before claiming parity.
+- [x] Eliminate missing public exports and API members. Check overloads, type compatibility and runtime behavior separately. See the [declaration](API-GAPS.md) and [runtime](RUNTIME-GAPS.md) reports.
+- [ ] Run the full public workflow inventory through reference comparisons, packaged consumers, independent readers and supported runtime targets. Reconcile every known deviation. Document any owner-approved exceptions explicitly. The checks ran on 2026-12-25. The owner has not yet approved the listed differences.
+- [ ] Recheck dependencies, resource limits, unsupported input handling, migration notes and reproducible performance before claiming parity. Checked on 2026-12-25. Open: the owner's decision on the default read limits.
 
 ## Release readiness
 

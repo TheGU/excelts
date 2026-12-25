@@ -76,6 +76,10 @@ Run `npm run build` and then `node --max-old-space-size=64 benchmark/matrix.mjs`
 
 Run `npm run build` and then `node --max-old-space-size=512 benchmark/table.mjs`. The [table check](../benchmark/table.mjs) creates 25,000 rows with four columns including dates. The value column shares a font. Changing its color through C25001 must reach the header without overwriting a direct edit to that cell’s value on commit. The font getter runs once per proposed layout, three times in total. Editing the last Date in the draft and committing again must apply the draft, including the original value of C25001. This checks correctness under a V8 old-space limit. It makes no throughput guarantee.
 
+## Rules and merges set in a loop
+
+Run `npm run build` and then `node benchmark/cell-loops.mjs`. The [loop check](../benchmark/cell-loops.mjs) assigns 50,000 validation rules one cell at a time, looks up 50,000 cells without a rule and creates 10,000 merges on a sheet of 50,000 rows. Each step must finish within five seconds. On 2026-12-25 a Linux x86_64 run with Node 22.24.0 took 151 ms, 94 ms and 1,577 ms. Before the lookup by cell and by row, the first step alone took 26 seconds. Creating a merge still compares it with every other merge. ExcelJS 4.4.0 took 6,353 ms for the same merges.
+
 ## Insertion above a sparse merge
 
 Run `node --max-old-space-size=64 --test --test-name-pattern="repeated insertion keeps tall merges" test/grid-editing.test.mjs` after building. The [test](../test/grid-editing.test.mjs) inserts twice above A2:XFD1048574. It checks the last row, rejects one more insertion, confirms that intermediate rows remain unallocated and resolves XFD1048576 back to A4. It passed on Node 22.13.0, 24.22.3 and 26.15.0. The 64 MiB limit applies to V8 old space. This check excludes XLSX serialization.
