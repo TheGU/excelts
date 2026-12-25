@@ -1,3 +1,4 @@
+import { looseFlag } from '../core/loose.js';
 /// <reference lib="esnext.disposable" preserve="true" />
 import { dateTime } from '../core/date.js';
 import { WorksheetWriter, type CommittedGroup, type SheetProgress } from './worksheet-stream.js';
@@ -353,22 +354,30 @@ export class WorkbookWriter extends StreamingWorkbook {
   constructor(options: WorkbookStreamWriterOptions = {}) {
     super();
     const { creator, lastModifiedBy, created, modified, lastPrinted } = options;
-    for (const name of [creator, lastModifiedBy])
-      if (name !== undefined && (typeof name !== 'string' || !name.isWellFormed()))
+    // As in ExcelJS, any false value takes the default name.
+    for (const name of [creator, lastModifiedBy] as unknown[])
+      if (
+        name &&
+        !(typeof name === 'string' && name.isWellFormed()) &&
+        !Number.isFinite(name) &&
+        name !== true
+      )
         throw new TypeError('Invalid metadata author');
     for (const date of [created, modified, lastPrinted])
-      if (date !== undefined && !Number.isFinite(dateTime(date)))
+      if (date != null && !Number.isFinite(dateTime(date)))
         throw new RangeError('Invalid metadata date');
     Object.assign(this, streamLabels);
     this.creator = creator || 'ExcelJS';
     this.lastModifiedBy = lastModifiedBy || 'ExcelJS';
     this.created = created ?? this.created;
     this.modified = modified ?? this.created;
-    this.lastPrinted = lastPrinted;
-    const { useStyles = false, useSharedStrings = false, signal } = options;
+    this.lastPrinted = lastPrinted ?? undefined;
+    const { signal } = options;
+    const useStyles = looseFlag(options.useStyles) ?? false;
+    const useSharedStrings = looseFlag(options.useSharedStrings) ?? false;
     if (typeof useStyles !== 'boolean' || typeof useSharedStrings !== 'boolean')
       throw new TypeError('Invalid streaming writer options');
-    this.#zip = zipOptions(options.zip);
+    this.#zip = zipOptions(options.zip ?? undefined);
     this.#signal = signal;
     signal?.throwIfAborted();
     const { maxImplicitStyleCells = defaultImplicitStyleLimit } = options;
@@ -438,6 +447,8 @@ export class WorkbookWriter extends StreamingWorkbook {
     this.#cancel.signal.throwIfAborted();
     if (this.#started) throw new Error('Workbook already finalized');
     let shared = this.#useSharedStrings;
+    // As in ExcelJS, null options are no options.
+    options ??= {};
     if (typeof options === 'object') {
       if ('useSharedStrings' in options) {
         const { useSharedStrings = shared } = options;

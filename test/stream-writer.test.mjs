@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Writable } from 'node:stream';
+import { PassThrough, Writable } from 'node:stream';
 import ExcelTS, { Workbook } from 'excelts';
 import { unzipSync, strFromU8 } from 'fflate';
 
@@ -318,8 +318,8 @@ test('stream metadata defaults differ from document defaults and honor construct
 
 test('streaming metadata rejects invalid constructor options before opening the destination', () => {
   for (const options of [
-    { creator: 42 },
-    { lastModifiedBy: false },
+    { creator: {} },
+    { lastModifiedBy: ['Editor'] },
     { created: 'today' },
     { modified: new Date(NaN) },
     { lastPrinted: 1 },
@@ -2040,4 +2040,30 @@ test('assigned stream worksheet lists cannot redirect registry operations, title
   } finally {
     writer.abort();
   }
+});
+
+test('unset and numeric writer options are accepted', async () => {
+  for (const options of [
+    { useStyles: null, useSharedStrings: null, zip: null, creator: null, created: null },
+    { useStyles: 1, useSharedStrings: 1, lastModifiedBy: 0, lastPrinted: null, modified: null },
+    { creator: 2024 },
+  ]) {
+    const sink = new PassThrough();
+    const chunks = [];
+    sink.on('data', (chunk) => chunks.push(chunk));
+    const book = new ExcelTS.stream.xlsx.WorkbookWriter({ stream: sink, ...options });
+    const sheet = book.addWorksheet('S', null);
+    book.addWorksheet('T', { properties: null, views: null, state: null });
+    sheet.getCell('A1').value = 'text';
+    sheet.getCell('A1').font = { bold: true };
+    await book.commit();
+    const loaded = await new Workbook().xlsx.load(Buffer.concat(chunks));
+    assert.equal(
+      loaded.worksheets[0].getCell('A1').font?.bold,
+      options.useStyles ? true : undefined,
+    );
+    assert.equal(loaded.creator, String(options.creator || 'ExcelJS'));
+    assert.equal(loaded.lastModifiedBy, 'ExcelJS');
+  }
+  assert.throws(() => new ExcelTS.stream.xlsx.WorkbookWriter({ useStyles: 'yes' }), TypeError);
 });
