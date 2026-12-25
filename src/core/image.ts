@@ -157,8 +157,7 @@ export function imageMedia(
   streaming = false,
 ): ImagePart {
   const { extension, buffer, base64 } = image;
-  const bytes =
-    byteView(buffer) ?? (base64 !== undefined ? decodeImage(base64) : fileBytes);
+  const bytes = byteView(buffer) ?? (base64 !== undefined ? decodeImage(base64) : fileBytes);
   if (!bytes?.length) throw new RangeError('Empty image source');
   return { type: 'image', name: imageStem(index, streaming), extension, buffer: bytes };
 }

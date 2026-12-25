@@ -892,9 +892,15 @@ test('other media types and extension cases survive a load and save', async () =
     for (const [i, extension] of extensions.entries()) {
       assert.deepEqual(parts[`xl/media/image${i + 1}.${extension}`], strToU8('image'));
       const key = extension.toLowerCase();
-      assert.equal(contentTypes.split(`Extension="${key}" ContentType="${types[extension]}"`).length, 2);
+      assert.equal(
+        contentTypes.split(`Extension="${key}" ContentType="${types[extension]}"`).length,
+        2,
+      );
     }
-    assert.match(strFromU8(parts['xl/drawings/drawing1.xml']), /<xdr:oneCellAnchor editAs="absolute">/);
+    assert.match(
+      strFromU8(parts['xl/drawings/drawing1.xml']),
+      /<xdr:oneCellAnchor editAs="absolute">/,
+    );
     copy = await new Workbook().xlsx.load(bytes);
     assert.deepEqual(
       copy.media.map((image) => [image.name, image.extension]),

@@ -45,10 +45,11 @@ function populate(sheet) {
   });
 }
 
-function check(sheet, exported) {
+// ExcelTS exports the alert as the OOXML token and reads it back as "error".
+function check(sheet, token = false) {
   assert.deepEqual(sheet.getCell('A1').names, ['thing2']);
   for (const [i, rule] of examples().entries()) {
-    if (exported && rule.errorStyle === 'error') rule.errorStyle = 'stop';
+    if (token && rule.errorStyle === 'error') rule.errorStyle = 'stop';
     assert.deepEqual(sheet.getCell(i + 1, 1).dataValidation, rule, 'A' + (i + 1));
   }
 }
@@ -58,16 +59,16 @@ for (const writer of libraries) {
     const book = streaming ? new writer.stream.xlsx.WorkbookWriter() : new writer.Workbook();
     const sheet = book.addWorksheet('Rules');
     populate(sheet);
-    check(sheet, false);
+    check(sheet);
     if (streaming) await book.commit();
     const bytes = streaming ? book.stream.read() : await book.xlsx.writeBuffer();
     for (const reader of libraries) {
       const copy = await new reader.Workbook().xlsx.load(bytes);
-      check(copy.getWorksheet('Rules'), writer === ExcelTS);
+      check(copy.getWorksheet('Rules'), writer === ExcelTS && reader === ExcelJS);
       if (reader === ExcelTS && writer === ExcelJS) {
         const saved = await new ExcelJS.Workbook().xlsx.load(await copy.xlsx.writeBuffer());
         check(saved.getWorksheet('Rules'), true);
-        check(copy.getWorksheet('Rules'), false);
+        check(copy.getWorksheet('Rules'));
       }
     }
   }

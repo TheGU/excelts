@@ -87,17 +87,18 @@ function copyFormula(value: ValidationFormula, copies?: ValidationCopies): Valid
   throw new TypeError('Invalid validation formula');
 }
 
+// ExcelJS accepts any number of formulae, including none. OOXML holds two.
 function copyFormulae(
   input: readonly ValidationFormula[] | undefined,
-  count: number,
   copies?: ValidationCopies,
-): ValidationFormula[] {
-  if (!Array.isArray(input)) throw new RangeError('Invalid validation formula count');
+): ValidationFormula[] | undefined {
+  if (input === undefined) return undefined;
+  if (!Array.isArray(input)) throw new TypeError('Expected validation formulae');
   let result = copies?.arrays.get(input);
-  if ((result ?? input).length !== count) throw new RangeError('Invalid validation formula count');
+  if ((result ?? input).length > 2) throw new RangeError('Invalid validation formula count');
   if (!result) {
     result = [];
-    for (let i = 0; i < count; i++) result.push(copyFormula(input[i]!, copies));
+    for (let i = 0; i < input.length; i++) result.push(copyFormula(input[i]!, copies));
     copies?.arrays.set(input, result);
   }
   return result;
@@ -112,34 +113,20 @@ function prepareRule(
     throw new TypeError('Expected a validation rule');
   const existing = copies?.rules.get(rule);
   if (existing) return existing;
-  const { type, operator, formulae } = rule;
-  let result: DataValidation;
-  if (type === 'any' || type === undefined) {
-    if (
-      operator !== undefined ||
-      (formulae !== undefined && (!Array.isArray(formulae) || formulae.length !== 0))
-    )
-      throw new RangeError('Unrestricted validation cannot have a formula or operator');
-    result =
-      formulae === undefined
-        ? { type: 'any' }
-        : { type: 'any', formulae: copyFormulae(formulae, 0, copies) as [] };
-  } else {
-    if (!kinds.includes(type) || (operator !== undefined && !operators.includes(operator)))
-      throw new RangeError('Invalid validation type or operator');
-    const single = type === 'list' || type === 'custom';
-    const needsPair = !single && (!operator || operator === 'between' || operator === 'notBetween');
-    const values = copyFormulae(formulae, needsPair ? 2 : 1, copies);
-    if (type !== 'date' && values.some(isDate)) throw new TypeError('Invalid validation formula');
-    if (single) result = { type, formulae: values };
-    else {
-      // A list or custom rule may have captured the same array already.
-      if (!values.every((value) => typeof value !== 'boolean'))
-        throw new TypeError('Invalid validation formula');
-      result = { type, formulae: values };
-      if (operator !== undefined) result.operator = operator;
-    }
-  }
+  const { type = 'any', operator, formulae } = rule;
+  if (
+    (type !== 'any' && !kinds.includes(type)) ||
+    (operator !== undefined && !operators.includes(operator))
+  )
+    throw new RangeError('Invalid validation type or operator');
+  const values = copyFormulae(formulae, copies);
+  if (type !== 'date' && values?.some(isDate)) throw new TypeError('Invalid validation formula');
+  // A list or custom rule may have captured the same array already.
+  if (type !== 'list' && type !== 'custom' && values?.some((value) => typeof value === 'boolean'))
+    throw new TypeError('Invalid validation formula');
+  const result = { type } as DataValidation;
+  if (values) result.formulae = values as BoundFormula[];
+  if (operator !== undefined) result.operator = operator as DataValidationOperator;
   for (const key of validationFlags) {
     const value = rule[key];
     if (value === undefined) continue;
@@ -156,7 +143,7 @@ function prepareRule(
   // Retain ordinary caller records after validation. Frozen inputs need an editable copy.
   if (
     mode === 'live' &&
-    type !== undefined &&
+    rule.type !== undefined &&
     !Object.isFrozen(rule) &&
     (formulae === undefined || !Object.isFrozen(formulae))
   )

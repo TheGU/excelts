@@ -38,7 +38,7 @@ test('replacing a validation map validates the full input before detaching previ
   old.A1 = list();
   for (const invalid of [
     { B1: list(), XFE1: list() },
-    { A2: list(), B1: { type: 'list', formulae: [] } },
+    { A2: list(), B1: { type: 'list', formulae: ['1', '2', '3'] } },
     { A1: list(), 'A1:A4': hint() },
     null,
     [],
@@ -83,7 +83,7 @@ test('direct validation map edits preserve sparse ranges and reject unsafe keys 
   assert.throws(() => Object.setPrototypeOf(map, null));
   assert.throws(() => Object.preventExtensions(map));
   assert.throws(() => {
-    map.B4 = { type: 'custom', formulae: [] };
+    map.B4 = { type: 'custom', formulae: [1, 2, 3] };
   });
   assert.deepEqual(rules.find('B4'), hint());
   delete map.B4;
@@ -210,8 +210,7 @@ test('reused validation arrays cannot bypass type or count checks or replace liv
   const date = { type: 'date', operator: 'equal', formulae: [new Date(0)] };
   for (const [first, second] of [
     [date, { ...date, type: 'whole' }],
-    [whole(), { ...whole(), operator: 'equal' }],
-    [whole(), { type: 'any' }],
+    [{ type: 'custom', formulae: [true] }, whole()],
     [whole(), { ...whole(), prompt: 123 }],
   ]) {
     model.worksheets[0].dataValidations = {

@@ -125,11 +125,10 @@ test('importing time validation preserves numeric text and rejects malformed rul
   const loaded = book.getWorksheet();
   assert.deepEqual(loaded.getCell('A1').dataValidation.formulae, ['0.25', '0.75']);
   for (const bad of [
-    xml.replace('<formula2>0.75</formula2>', ''),
-    xml.replace('type="time"', 'type="time" operator="equal"'),
+    xml.replace('<formula1>0.25</formula1>', ''),
     xml.replace('type="time"', 'type="time" operator="unknown"'),
   ]) {
-    await assert.rejects(load(bad), { code: 'DATA' });
+    await assert.rejects(load(bad), { name: 'XlsxReadError' });
     assert.equal(book.getWorksheet(), loaded);
   }
 });
@@ -140,8 +139,7 @@ test('time validation checks formula counts and types on replacement and live ed
   const rule = { type: 'time', operator: 'equal', formulae: [0.5] };
   cell.dataValidation = rule;
   for (const invalid of [
-    { type: 'time', formulae: [0.25] },
-    { ...rule, formulae: [0.25, 0.75] },
+    { ...rule, formulae: [0.25, 0.5, 0.75] },
     { ...rule, formulae: [new Date(0)] },
     { ...rule, formulae: [NaN] },
     { ...rule, formulae: [''] },
@@ -151,9 +149,9 @@ test('time validation checks formula counts and types on replacement and live ed
     });
     assert.equal(cell.dataValidation, rule);
   }
-  rule.formulae.push(0.75);
+  rule.formulae.push(0.75, 1);
   await assert.rejects(book.xlsx.writeBuffer(), /validation formula count/);
-  rule.formulae.pop();
+  rule.formulae.splice(1);
   await book.xlsx.writeBuffer();
 });
 
@@ -162,7 +160,7 @@ const list = {
   formulae: ['"Yes,No"'],
   allowBlank: true,
   showErrorMessage: true,
-  errorStyle: 'stop',
+  errorStyle: 'warning',
   errorTitle: 'Choose',
   error: 'Yes & No',
   showInputMessage: true,
@@ -234,9 +232,9 @@ test('invalid rule replacement preserves the live date and model snapshots isola
   captured.formulae[0].setTime(0);
   for (const rule of [
     { type: 'other', formulae: ['1'] },
-    { type: 'whole', operator: 'between', formulae: [1] },
+    { type: 'whole', operator: 'between', formulae: [1, 2, 3] },
     { type: 'date', operator: 'equal', formulae: [new Date(NaN)] },
-    { type: 'list', formulae: [] },
+    { type: 'list', formulae: [''] },
   ]) {
     assert.throws(() => {
       cell.dataValidation = rule;
@@ -245,7 +243,7 @@ test('invalid rule replacement preserves the live date and model snapshots isola
   assert.equal(cell.dataValidation.formulae[0].getUTCFullYear(), 2025);
 });
 
-test('the README error alert exports as stop without changing the assigned rule', async () => {
+test('the README error alert exports as stop and reads back as error', async () => {
   const book = new Workbook();
   const sheet = book.addWorksheet('Alerts');
   const styles = ['error', 'stop', 'warning', 'information', undefined];
@@ -261,12 +259,16 @@ test('the README error alert exports as stop without changing the assigned rule'
   rules.forEach((rule, i) => {
     sheet.getCell(1, i + 1).dataValidation = rule;
   });
-  const copy = (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
+  const bytes = await book.xlsx.writeBuffer();
+  const xml = strFromU8(unzipSync(bytes)['xl/worksheets/sheet1.xml']);
+  assert.equal(xml.split('errorStyle="stop"').length - 1, 2);
+  assert.ok(!xml.includes('errorStyle="error"'));
+  const copy = (await new Workbook().xlsx.load(bytes)).getWorksheet();
   rules.forEach((rule, i) => {
     assert.deepEqual(sheet.getCell(1, i + 1).dataValidation, rule);
     assert.deepEqual(
       copy.getCell(1, i + 1).dataValidation,
-      i ? rule : { ...rule, errorStyle: 'stop' },
+      rule.errorStyle === 'stop' ? { ...rule, errorStyle: 'error' } : rule,
     );
   });
 });
@@ -300,10 +302,10 @@ test('invalid live validation edits block capture and export until repaired', as
   const sheet = book.addWorksheet('Edit');
   const rule = { type: 'whole', operator: 'between', formulae: [1, 5] };
   sheet.getCell('C3').dataValidation = rule;
-  rule.formulae.pop();
+  rule.formulae.push(6);
   assert.throws(() => sheet.model, /formula count/);
   await assert.rejects(book.xlsx.writeBuffer(), /formula count/);
-  rule.formulae.push(6);
+  rule.formulae.pop();
   rule.showInputMessage = 1;
   assert.throws(() => book.model, /validation flag/);
   rule.showInputMessage = true;
@@ -351,7 +353,7 @@ test('streaming commit validates live edits and captures dates once', async () =
   const invalid = new stream.xlsx.WorkbookWriter();
   const badSheet = invalid.addWorksheet('Invalid');
   const rule = badSheet.dataValidations.add('A1', { type: 'list', formulae: ['"a,b"'] });
-  rule.formulae.length = 0;
+  rule.formulae.push('1', '2');
   assert.throws(() => badSheet.commit(), /formula count/);
   assert.equal(badSheet.committed, false);
   await assert.rejects(invalid.commit(), /formula count/);

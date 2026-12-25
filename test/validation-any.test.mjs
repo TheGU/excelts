@@ -65,10 +65,8 @@ test('absent type does not excuse unexpected formulas, children or malformed rul
   const book = new Workbook();
   const original = book.addWorksheet('Keep');
   for (const invalid of [
-    '<dataValidation sqref="A1"><formula1>5</formula1></dataValidation>',
     '<dataValidation type="any" sqref="A1"><extra/></dataValidation>',
-    '<dataValidation type="whole" sqref="A1"/>',
-    '<dataValidation type="custom" sqref="A1"/>',
+    '<dataValidation type="whole" sqref="A1"><formula2>5</formula2></dataValidation>',
     '<dataValidation type="any" sqref="A1" operator="between"/>',
     '<dataValidation sqref="A1" showInputMessage="bad"/>',
     '<dataValidation type="any"/>',
@@ -84,12 +82,11 @@ test('absent type does not excuse unexpected formulas, children or malformed rul
     false,
     [],
     'bad',
-    { type: 'any', formulae: [5] },
     { type: 'any', formulae: { length: 0 } },
-    { type: 'any', formulae: [], operator: 'between' },
-    { type: 'whole', formulae: [] },
-    { type: 'any', operator: 'equal' },
-    { type: 'list' },
+    { type: 'any', formulae: [1, 2, 3] },
+    { type: 'any', operator: 'bogus' },
+    { type: 'whole', formulae: [true] },
+    { type: 'bogus' },
   ]) {
     assert.throws(() => {
       cell.dataValidation = invalid;
@@ -110,9 +107,9 @@ test('empty formula arrays preserve live prompts and snapshots but disappear aft
   assert.notEqual(added.formulae, frozen.formulae);
   const model = book.model;
   input.prompt = 'After';
-  input.formulae.push('invalid');
-  assert.throws(() => book.model, /Unrestricted validation/);
-  await assert.rejects(book.xlsx.writeBuffer(), /Unrestricted validation/);
+  input.formulae.push(NaN);
+  assert.throws(() => book.model, /Invalid validation formula/);
+  await assert.rejects(book.xlsx.writeBuffer(), /Invalid validation formula/);
   input.formulae.pop();
   const restored = new Workbook();
   restored.model = model;
@@ -181,4 +178,30 @@ test('overlaps and excess areas in one validation record fail before replacing l
     limit: 'maxValidationRanges',
   });
   assert.equal(book.getWorksheet(), original);
+});
+
+test('ExcelJS rules with missing or extra formulae write and reload', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  const rules = [
+    { type: 'decimal', allowBlank: true, prompt: 'Value' },
+    { type: 'list', formulae: [] },
+    { type: 'whole', operator: 'between', formulae: [1] },
+    { type: 'whole', operator: 'equal', formulae: [1, 2] },
+    { type: 'any', formulae: ['5'] },
+  ];
+  rules.forEach((rule, i) => {
+    sheet.getCell(i + 1, 1).dataValidation = rule;
+  });
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.deepEqual(
+    rules.map((_, i) => copy.getWorksheet().getCell(i + 1, 1).dataValidation),
+    [
+      { type: 'decimal', allowBlank: true, prompt: 'Value' },
+      { type: 'list' },
+      rules[2],
+      rules[3],
+      rules[4],
+    ],
+  );
 });

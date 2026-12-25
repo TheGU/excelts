@@ -192,9 +192,7 @@ export function renderPackage(
   for (const image of media) {
     // Extension defaults ignore case, so differently cased names share one entry.
     const extension = image.extension.toLowerCase();
-    extras.add(
-      `<Default Extension="${extension}" ContentType="${imageContentType(extension)}"/>`,
-    );
+    extras.add(`<Default Extension="${extension}" ContentType="${imageContentType(extension)}"/>`);
     emit('media', `xl/media/${image.name}.${image.extension}`, image.buffer);
   }
 
