@@ -274,7 +274,7 @@ export class WorkbookReader extends StreamingWorkbook {
         if (event.eventType === 'shared-strings') this.emit('shared-strings', event.value);
         else if (event.eventType === 'worksheet') {
           this.emit('worksheet', event.value);
-          await event.value.read();
+          await event.value.finish();
         } else this.emit('hyperlinks', event.value);
       }
       this.emit('end');
