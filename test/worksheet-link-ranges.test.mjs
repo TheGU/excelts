@@ -81,7 +81,7 @@ test('malformed or non-local link references are skipped', async () => {
   }
 });
 
-test('archive sheets expose range references while document imports keep only the text', async () => {
+test('archive sheets expose range references and document imports link their cells', async () => {
   const book = new Workbook();
   book.addWorksheet('Links').getCell('A1').value = {
     text: 'Read',
@@ -113,5 +113,51 @@ test('archive sheets expose range references while document imports keep only th
     );
   }
   const copy = await new Workbook().xlsx.load(bytes);
-  assert.equal(copy.getWorksheet().getCell('A1').value, 'Read');
+  const hyperlink = 'https://example.org/report';
+  assert.deepEqual(copy.getWorksheet().getCell('A1').value, { text: 'Read', hyperlink });
+  assert.deepEqual(copy.getWorksheet().getCell('B2').value, { text: '', hyperlink });
+});
+
+test('a link on a range reaches its cells, a merge master and only existing cells of a long one', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Data');
+  sheet.getCell('A1').value = 'one';
+  sheet.getCell('A2').value = 2;
+  sheet.getCell('C1').value = 'merged';
+  sheet.mergeCells('C1:D2');
+  sheet.getCell('E2').value = 'far';
+  sheet.getCell('E5000').value = { formula: '1+1', result: 2 };
+  const parts = unzipSync(await book.xlsx.writeBuffer());
+  const path = 'xl/worksheets/sheet1.xml';
+  const refs = ['A1:A4', 'C1:D2', 'E1:E1048576'];
+  const links = refs.map((ref, i) => `<hyperlink ref="${ref}" location="Data!A${i + 1}"/>`);
+  parts[path] = strToU8(
+    strFromU8(parts[path]).replace(
+      '</mergeCells>',
+      `</mergeCells><hyperlinks>${links.join('')}</hyperlinks>`,
+    ),
+  );
+  const bytes = zipSync(parts);
+  const loaded = (await new Workbook().xlsx.load(bytes)).getWorksheet();
+  assert.deepEqual(
+    ['A1', 'A2', 'A3', 'A4'].map((ref) => loaded.getCell(ref).value),
+    ['one', 2, '', ''].map((text) => ({ text, hyperlink: '#Data!A1' })),
+  );
+  assert.deepEqual(loaded.getCell('C1').value, { text: 'merged', hyperlink: '#Data!A2' });
+  assert.equal(loaded.getCell('D2').master, loaded.getCell('C1'));
+  assert.equal(loaded.getCell('E2').hyperlink, '#Data!A3');
+  assert.equal(loaded.getCell('E5000').hyperlink, '#Data!A3');
+  assert.equal(loaded.findCell('E1'), undefined);
+  assert.equal(loaded.findRow(3).findCell(5), undefined);
+  // Cells that a link creates count against the limit, as do overlapping ranges.
+  await assert.rejects(new Workbook().xlsx.load(bytes, { limits: { maxCells: 8 } }), {
+    code: 'LIMIT',
+    limit: 'maxCells',
+  });
+  const overlap = '<hyperlink ref="A1:A1001" location="Data!A1"/>'.repeat(20);
+  parts[path] = strToU8(strFromU8(parts[path]).replace('</hyperlinks>', `${overlap}</hyperlinks>`));
+  await assert.rejects(new Workbook().xlsx.load(zipSync(parts), { limits: { maxCells: 20 } }), {
+    code: 'LIMIT',
+    limit: 'maxCells',
+  });
 });

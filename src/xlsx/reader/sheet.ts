@@ -278,6 +278,60 @@ function linkTarget(rels: Relationships, node: XmlNode): string {
   return location && !target.includes('#') ? target + fragment : target;
 }
 
+// Links reach every cell of a small range. A larger one, such as a whole
+// column, reaches only the cells that the sheet already has.
+const filledLinkArea = 1000;
+
+// Merges come first, so that a link on a merged range goes to its master.
+function readLinks(
+  links: readonly XmlNode[],
+  rels: Relationships,
+  sheet: Worksheet,
+  decoder: ReturnType<typeof rowDecoder>,
+  budget: Budget,
+): void {
+  // Ranges can overlap without end. Bound the cells that all of them visit.
+  let spanned = 0;
+  for (const link of links)
+    optional(() => {
+      const { attrs } = link;
+      const range = Range.parseCorners(attrs.ref ?? invalid());
+      const target = {
+        hyperlink: linkTarget(rels, link),
+        ...(attrs.tooltip !== undefined && { tooltip: decodeText(attrs.tooltip) }),
+      };
+      const apply = (cell: Cell) => {
+        if (cell.master !== cell) return;
+        const value = cell.value ?? '';
+        // The first of two links owns the cell. A formula stays beside its link.
+        if (isHyperlinkLabel(value)) cell.value = { text: value, ...target };
+        else if (cell.type === ValueType.Formula) cell.value = { ...value, ...target };
+      };
+      const { top, left, bottom, right, count } = range;
+      // Only a cell already counted by the row decoder can carry a single link.
+      // A relationship alone must never materialize another row or cell.
+      if (count === 1) return apply(decoder.linkedCell(top, left) ?? invalid());
+      budget.checkpoint();
+      if (count > filledLinkArea) {
+        for (const cell of sheet.cellsWithin(range)) {
+          budget.check('maxCells', ++spanned);
+          apply(cell);
+        }
+        return;
+      }
+      for (let row = top; row <= bottom; row++)
+        for (let col = left; col <= right; col++) {
+          budget.check('maxCells', ++spanned);
+          let cell = decoder.linkedCell(row, col);
+          if (!cell) {
+            budget.take('maxCells');
+            cell = sheet.getCell(row, col);
+          }
+          apply(cell);
+        }
+    });
+}
+
 export function readSheet(pkg: Package, path: string, sheet: Worksheet, context: Context): void {
   const { date1904, budget } = context;
   const decoder = rowDecoder(sheet, { ...context, skipBlanks: true, keepsRows: true });
@@ -342,24 +396,6 @@ export function readSheet(pkg: Package, path: string, sheet: Worksheet, context:
   if (validation) readValidations(validation, sheet.dataValidations, date1904, budget);
   const header = child(root, 'headerFooter');
   sheet.headerFooter = header ? readHeaderFooter(header) : {};
-  const links = child(root, 'hyperlinks');
-  if (links && !skipData)
-    for (const link of children(links, 'hyperlink'))
-      optional(() => {
-        const { attrs } = link;
-        // Only a cell already counted by the row decoder can carry a link.
-        // A relationship alone must never materialize another row or cell.
-        const { row, col } = parseAddress(attrs.ref ?? invalid());
-        const target = {
-          hyperlink: linkTarget(rels, link),
-          ...(attrs.tooltip !== undefined && { tooltip: decodeText(attrs.tooltip) }),
-        };
-        const cell = decoder.linkedCell(row, col) ?? invalid();
-        const value = cell.value ?? '';
-        // The first of two links owns the cell. A formula stays beside its link.
-        if (isHyperlinkLabel(value)) cell.value = { text: value, ...target };
-        else if (cell.type === ValueType.Formula) cell.value = { ...value, ...target };
-      });
   const merges = child(root, 'mergeCells');
   if (merges)
     for (const merge of children(merges, 'mergeCell')) {
@@ -369,6 +405,8 @@ export function readSheet(pkg: Package, path: string, sheet: Worksheet, context:
         budget.take('maxText', formula.length),
       );
     }
+  const links = child(root, 'hyperlinks');
+  if (links && !skipData) readLinks(children(links, 'hyperlink'), rels, sheet, decoder, budget);
 
   const background = context.imageIds.get(linkedPart(rels, child(root, 'picture'), 'image') ?? '');
   const drawing = linkedPart(rels, child(root, 'drawing'), 'drawing');

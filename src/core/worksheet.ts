@@ -832,6 +832,11 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     }
   }
 
+  /** @internal The allocated cells of a range. */
+  cellsWithin(range: Range): Iterable<Cell> {
+    return this.#existingCells(range);
+  }
+
   mergeCells(...args: RangeArguments): void {
     this.#merge(mergeRange(args), true);
   }
