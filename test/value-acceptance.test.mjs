@@ -189,3 +189,25 @@ test('an inline string cell without its string element is blank', async () => {
   assert.equal(sheet.getCell('B1').value, '');
   assert.deepEqual(sheet.getCell('C1').value, { formula: 'A1' });
 });
+
+test('a one-cell array range keeps its short spelling', async () => {
+  for (const ref of ['A1', 'A1:A1']) {
+    const expected = { formula: '1+1', shareType: 'array', ref: 'A1', result: 2 };
+    const loaded = await loadSheet(
+      `<row r="1"><c r="A1"><f t="array" ref="${ref}">1+1</f><v>2</v></c></row>`,
+    );
+    assert.deepEqual(loaded.getCell('A1').value, expected);
+    for (const streaming of [false, true]) {
+      const book = writer(streaming);
+      const sheet = book.addWorksheet('M');
+      sheet.getCell('A1').value = { ...expected, ref };
+      sheet.fillFormula('B1', '2', [2], 'array');
+      assert.deepEqual(sheet.getCell('A1').value, expected);
+      assert.equal(sheet.getCell('A1').model.ref, 'A1');
+      assert.equal(sheet.getCell('B1').value.ref, 'B1');
+      const { xml } = await sheetXml(book, streaming);
+      assert.match(xml, /<f t="array" ref="A1">/);
+      assert.match(xml, /<f t="array" ref="B1">/);
+    }
+  }
+});

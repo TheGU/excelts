@@ -439,7 +439,10 @@ function storeValue(value: CellValue, assigned: boolean, context?: ModelValues):
       });
     if ((shareType !== 'shared' && shareType !== 'array') || !ref)
       throw new RangeError('A shared or array formula requires a range');
-    return Object.freeze({ formula, shareType, ref: Range.parseCorners(ref).range, ...metadata });
+    // ExcelJS names a one-cell array by its cell alone.
+    const range = Range.parseCorners(ref);
+    const bounds = shareType === 'array' ? range.shortRange : range.range;
+    return Object.freeze({ formula, shareType, ref: bounds, ...metadata });
   }
   if ('hyperlink' in input && Object.hasOwn(input, 'hyperlink') && !('formula' in input)) {
     const { text: label, hyperlink, tooltip } = input;

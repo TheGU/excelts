@@ -136,5 +136,6 @@ export function readValue(
   const range = Range.parseCorners(ref);
   if (range.tl !== address) invalid();
   if (t === 'shared') shared.set(Number(si), range);
-  return { formula: text, shareType: t, ref: range.range, ...cache };
+  const bounds = t === 'array' ? range.shortRange : range.range;
+  return { formula: text, shareType: t, ref: bounds, ...cache };
 }
