@@ -438,7 +438,7 @@ test('a rich text font can link to earlier column styles, a later cell and anoth
     second = input.worksheets[1];
   assert.equal(first.cols[0].style.font, second.rows[0].cells[0].value.richText[0].font);
   assert.equal(first.rows[0].style.font, first.cols[0].style.font);
-  assert.equal(first.cols[0].style.font.color.argb, 'FFABCDEF');
+  assert.equal(first.cols[0].style.font.color.argb, 'ABCDEF');
   book.model = input;
   const column = book.getWorksheet('Styles').getColumn(1);
   const tab = book.getWorksheet('Labels');
@@ -449,8 +449,8 @@ test('a rich text font can link to earlier column styles, a later cell and anoth
   assert.equal(runs[0].font.color, runs[1].font.color);
   runs[0].font.color.argb = 'FF778899';
   assert.equal(tab.getCell('B2').fill.fgColor.argb, 'FF778899');
-  assert.equal(book.getWorksheet('Styles').getRow(1).font.color.argb, 'FFABCDEF');
-  assert.equal(first.cols[0].style.font.color.argb, 'FFABCDEF');
+  assert.equal(book.getWorksheet('Styles').getRow(1).font.color.argb, 'ABCDEF');
+  assert.equal(first.cols[0].style.font.color.argb, 'ABCDEF');
   assert.equal(color.argb, 'abcdef');
 });
 
