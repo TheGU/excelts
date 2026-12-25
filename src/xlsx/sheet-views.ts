@@ -14,8 +14,9 @@ function attr(key: string, value: string | number | undefined): string {
   return value === undefined ? '' : ` ${key}="${escapeAttribute(String(value))}"`;
 }
 
-function viewXml(view: WorksheetView, id: number, grid?: boolean): string {
-  let attrs = attr('workbookViewId', view.workbookViewId ?? id);
+function viewXml(view: WorksheetView, grid?: boolean): string {
+  // Like ExcelJS, a view without an index belongs to the first window.
+  let attrs = attr('workbookViewId', view.workbookViewId ?? 0);
   for (const key of viewFlags) {
     const flag = view[key] ?? (key === 'showGridLines' ? grid : undefined);
     if (flag !== undefined) attrs += attr(key, flag ? 1 : 0);
@@ -59,7 +60,7 @@ export function sheetViewsXml(views: readonly WorksheetView[], grid?: boolean): 
   if (!views.length && grid === undefined) return '';
   return (
     '<sheetViews>' +
-    (views.length ? views : [{}]).map((view, id) => viewXml(view, id, grid)).join('') +
+    (views.length ? views : [{}]).map((view) => viewXml(view, grid)).join('') +
     '</sheetViews>'
   );
 }

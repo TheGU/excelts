@@ -73,7 +73,7 @@ test('split panes and normal display options survive load with distinct workbook
     { ...views[0], workbookViewId: 0 },
     {
       ...views[1],
-      workbookViewId: 1,
+      workbookViewId: 0,
       rightToLeft: false,
       showRuler: true,
       showRowColHeaders: true,
@@ -393,7 +393,7 @@ test('worksheet tab selections are independent for each window and model copy', 
   const book = new Workbook();
   book.views = [{ activeTab: 1 }, { activeTab: 0 }];
   const sheet = book.addWorksheet('January', {
-    views: [{ tabSelected: true }, { tabSelected: false }],
+    views: [{ tabSelected: true }, { workbookViewId: 1, tabSelected: false }],
   });
   book.addWorksheet('February');
   const model = sheet.model;
