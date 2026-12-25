@@ -2,9 +2,14 @@ import { fontScheme, formatLists } from './office-theme.js';
 import { Budget, invalid, optional } from './reader/budget.js';
 import { child, children, type XmlNode } from './reader/node.js';
 import { parseXml } from './reader/xml.js';
-import { declaration, decodeText, escapeAttribute, escapeText } from './xml.js';
+import {
+  declaration,
+  decodeText,
+  drawingMain as drawing,
+  escapeAttribute,
+  escapeText,
+} from './xml.js';
 
-const drawing = 'http://schemas.openxmlformats.org/drawingml/2006/main';
 const localName = /^[A-Za-z_][A-Za-z0-9_.-]*$/;
 export const themeContentType = 'application/vnd.openxmlformats-officedocument.theme+xml';
 
@@ -40,6 +45,13 @@ function familyExtension(root: XmlNode): string {
   return `<a:extLst><a:ext uri="${familyUri}"><thm15:themeFamily xmlns:thm15="${familyNamespace}" name="${escapeAttribute(label)}" id="${id}" vid="${vid}"/></a:ext></a:extLst>`;
 }
 
+// A Strict theme writes 110% where Transitional files count thousandths of a
+// percent. Every other attribute with such a value is a name.
+function attributeValue(key: string, value: string): string {
+  if (key === 'name' || key === 'typeface' || !/^-?\d+(?:\.\d+)?%$/.test(value)) return value;
+  return String(Math.round(parseFloat(value) * 1000));
+}
+
 // Rebuild only standalone DrawingML. Namespace bindings, processing instructions
 // and vendor extensions from a source document cannot introduce package links.
 // An import also drops vendor attributes, but never one that names a relationship.
@@ -48,7 +60,8 @@ function element(node: XmlNode, content: string, imported: boolean, root = false
   const attrs = [root ? ` xmlns:a="${drawing}"` : ''];
   for (const [key, value] of Object.entries(node.attrs)) {
     if (key === 'xmlns' || key.startsWith('xmlns:')) continue;
-    if (localName.test(key)) attrs.push(` ${key}="${escapeAttribute(decodeText(value))}"`);
+    if (localName.test(key))
+      attrs.push(` ${key}="${escapeAttribute(attributeValue(key, decodeText(value)))}"`);
     else if (!imported || key.startsWith('r:')) invalid('UNSUPPORTED');
   }
   const start = `<a:${node.name}${attrs.join('')}`;

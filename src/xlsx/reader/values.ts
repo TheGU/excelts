@@ -69,6 +69,13 @@ function rawValue(
   if (!text && type !== 'inlineStr' && (type !== 'str' || (child(node, 'f') && !value)))
     return null;
   if (type === 'd') {
+    // Excel writes an elapsed time as a duration, although the schema has none.
+    const [duration, ...units] =
+      /^PT(?=\d)(?:(\d{1,9})H)?(?:(\d{1,9})M)?(?:(\d{1,9}(?:\.\d+)?)S)?$/.exec(text) ?? [];
+    if (duration) {
+      const [hours = 0, minutes = 0, seconds = 0] = units.map((unit) => Number(unit ?? 0));
+      return fromSerial((hours * 3600 + minutes * 60 + seconds) / 86_400, date1904);
+    }
     // A time of day has the date that Excel stores with it, day zero.
     if (/^\d{2}:/.test(text)) text = `${date1904 ? '1904-01-01' : '1899-12-30'}T${text}`;
     if (!/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?)?$/.test(text))

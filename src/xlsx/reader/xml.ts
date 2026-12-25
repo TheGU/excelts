@@ -3,7 +3,7 @@ import { readableInput, sourceChunks, type DocumentInput } from '../../platform/
 import sax from 'sax';
 import { type Budget, invalid, XlsxReadError } from './budget.js';
 import type { XmlNode } from './node.js';
-import { officeRels, spreadsheet } from '../xml.js';
+import { officeRels, spreadsheet, transitional } from '../xml.js';
 
 // An XML processor sees every literal CRLF or CR as one LF (section 2.11).
 // SAX leaves this to its caller.
@@ -13,7 +13,10 @@ export function normalizeLines(text: string): string {
 
 // Only the two appendable stylesheet sections need source positions. They
 // count UTF-16 units in the decoded text after line ending normalization.
-const styleSections = new WeakMap<XmlNode, { start: number; openEnd: number; end: number }>();
+const styleSections = new WeakMap<
+  XmlNode,
+  { namespace: string; start: number; openEnd: number; end: number }
+>();
 export function styleSection(node: XmlNode) {
   return styleSections.get(node);
 }
@@ -52,29 +55,30 @@ export function xmlDecoder(
   };
   parser.onopentag = (tag) => {
     if (!('local' in tag) || root || start === undefined) return fail();
-    if (!stack.length && expected && (tag.local !== expected.name || tag.uri !== expected.uri))
+    const uri = transitional(tag.uri);
+    if (!stack.length && expected && (tag.local !== expected.name || uri !== expected.uri))
       invalid('PACKAGE');
     budget.check('maxTagLength', parser.position - start);
     const attrs: Record<string, string> = Object.create(null);
     for (const attr of Object.values(tag.attributes)) {
-      if (attr.prefix === 'r' && attr.uri !== officeRels) fail();
-      const key =
-        attr.uri === officeRels
-          ? 'r:' + attr.local
-          : attr.uri === 'urn:schemas-microsoft-com:office:office'
-            ? 'o:' + attr.local
-            : attr.name;
+      const office = transitional(attr.uri) === officeRels;
+      if (attr.prefix === 'r' && !office) fail();
+      const key = office
+        ? 'r:' + attr.local
+        : attr.uri === 'urn:schemas-microsoft-com:office:office'
+          ? 'o:' + attr.local
+          : attr.name;
       if (Object.hasOwn(attrs, key)) fail();
       attrs[key] = attr.value;
     }
-    const node: XmlNode = { name: tag.local, uri: tag.uri, attrs, children: [], text: '' };
+    const node: XmlNode = { name: tag.local, uri, attrs, children: [], text: '' };
     if (
       stack.length === 1 &&
       stack[0]?.name === 'styleSheet' &&
-      tag.uri === spreadsheet &&
+      uri === spreadsheet &&
       (tag.local === 'numFmts' || tag.local === 'dxfs')
     )
-      styleSections.set(node, { start, openEnd: parser.position, end: 0 });
+      styleSections.set(node, { namespace: tag.uri, start, openEnd: parser.position, end: 0 });
     start = undefined;
     stack.push(node);
   };

@@ -29,11 +29,13 @@ export function catalog(book: XmlNode, rels: Relationships, budget: Budget) {
     relationships = new Map<string, Tab>();
   const names = new Set<string>(),
     ids = new Set<number>();
+  let hidden = false;
   for (const node of children(child(book, 'sheets') ?? invalid('PACKAGE'), 'sheet')) {
     budget.take('maxWorksheets');
     const rel = rels.get(node.attrs['r:id'] ?? invalid('PACKAGE')) ?? invalid('PACKAGE');
     // Chart, dialog and macro sheets have no cells. ExcelJS skips them too.
     if (rel.kind !== 'worksheet') {
+      hidden ||= /^xl\/worksheets\/sheet\d+\.xml$/.test(rel.target);
       positions.push(undefined);
       continue;
     }
@@ -55,7 +57,9 @@ export function catalog(book: XmlNode, rels: Relationships, budget: Budget) {
     tabs.set(path, tab);
     relationships.set(relsPath(path), tab);
   }
-  if (!positions.length) invalid('PACKAGE');
+  // ExcelJS reads a worksheet part through any relationship type. Losing all of
+  // them to an unknown type would pass off the workbook as one without cells.
+  if (!positions.length || (hidden && !tabs.size)) invalid('PACKAGE');
   return { positions, tabs, relationships };
 }
 

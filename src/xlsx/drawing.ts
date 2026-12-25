@@ -7,13 +7,18 @@ import {
   type ImagePosition,
 } from '../core/image.js';
 import type { Worksheet } from '../core/worksheet.js';
-import { declaration, officeRels, escapeAttribute, decodeText } from './xml.js';
+import {
+  declaration,
+  drawingMain,
+  drawingNs,
+  officeRels,
+  escapeAttribute,
+  decodeText,
+} from './xml.js';
 import { invalid, optional } from './reader/budget.js';
 import { child, type XmlNode } from './reader/node.js';
 import type { Relationships } from './reader/package.js';
 
-export const drawingNs = 'http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing';
-const main = 'http://schemas.openxmlformats.org/drawingml/2006/main';
 const units = 9525;
 
 type Corner = Pick<IAnchor, 'nativeCol' | 'nativeColOff' | 'nativeRow' | 'nativeRowOff'>;
@@ -71,7 +76,7 @@ export function drawingXml(
       `<xdr:clientData/></xdr:${kind}>`,
     ].join('');
   });
-  return `${declaration}<xdr:wsDr xmlns:xdr="${drawingNs}" xmlns:a="${main}" xmlns:r="${officeRels}">${anchors.join('')}</xdr:wsDr>`;
+  return `${declaration}<xdr:wsDr xmlns:xdr="${drawingNs}" xmlns:a="${drawingMain}" xmlns:r="${officeRels}">${anchors.join('')}</xdr:wsDr>`;
 }
 
 function native(node: XmlNode) {
@@ -122,7 +127,7 @@ function readAnchor(
   // last one. Pass over any that has no usable image.
   const pictures = descendants(node, ['pic']).map((pic) => {
     const fill = child(pic, 'blipFill');
-    const blip = fill?.children.find((n) => n.uri === main && n.name === 'blip');
+    const blip = fill?.children.find((n) => n.uri === drawingMain && n.name === 'blip');
     const image = rels.get(blip?.attrs['r:embed'] ?? '');
     return { pic, imageId: images.get(image?.kind === 'image' ? image.target : '') };
   });
@@ -142,7 +147,8 @@ function readAnchor(
       : { tl, editAs, ext: { width: Number(cx) / units, height: Number(cy) / units } };
   const props = child(pic, 'nvPicPr');
   const link =
-    props && child(props, 'cNvPr')?.children.find((n) => n.uri === main && n.name === 'hlinkClick');
+    props &&
+    child(props, 'cNvPr')?.children.find((n) => n.uri === drawingMain && n.name === 'hlinkClick');
   const target = rels.get(link?.attrs['r:id'] ?? '');
   if (link && target?.kind === 'hyperlink') {
     const { tooltip } = link.attrs;

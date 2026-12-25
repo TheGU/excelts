@@ -1,7 +1,7 @@
 import { copyStyle, type CellStyle } from '../../core/style.js';
 import { differentialXml } from '../differential.js';
 import { builtinFormatId } from '../number-formats.js';
-import { escapeAttribute, spreadsheet } from '../xml.js';
+import { escapeAttribute } from '../xml.js';
 import { child, type XmlNode } from './node.js';
 import { normalizeLines, styleSection } from './xml.js';
 
@@ -58,7 +58,6 @@ export function cachedRegistration(
   const models: (CellStyle & { readonly numFmtId?: number })[] = [];
   let next = 164 + formats.size;
   let source: string | undefined;
-  const namespace = ' xmlns="' + spreadsheet + '"';
   return {
     get(id: number) {
       return models[id - count];
@@ -72,10 +71,10 @@ export function cachedRegistration(
         throw new TypeError('No cached custom number format table');
       while (formats.has(next)) next++;
       const id = known ?? next;
-      const record = differentialXml(style, id).replace('<dxf>', '<dxf' + namespace + '>');
+      const record = differentialXml(style, id).replace('<dxf>', `<dxf xmlns="${dxfs.namespace}">`);
       if (code && known === undefined && numbers) {
         numbers.records.push(
-          `<numFmt${namespace} numFmtId="${id}" formatCode="${escapeAttribute(code)}"/>`,
+          `<numFmt xmlns="${numbers.namespace}" numFmtId="${id}" formatCode="${escapeAttribute(code)}"/>`,
         );
         added.set(code, id);
         next++;

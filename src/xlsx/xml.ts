@@ -1,6 +1,37 @@
 export const declaration = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
 export const spreadsheet = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
 export const officeRels = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+export const appProperties =
+  'http://schemas.openxmlformats.org/officeDocument/2006/extended-properties';
+export const drawingMain = 'http://schemas.openxmlformats.org/drawingml/2006/main';
+export const drawingNs = 'http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing';
+
+// ISO/IEC 29500 Strict files name the same vocabulary with other URIs. The
+// readers compare Transitional names only. Any URI missing here stays unknown.
+const strictRels = 'http://purl.oclc.org/ooxml/officeDocument/relationships';
+const strict = new Map([
+  ['http://purl.oclc.org/ooxml/spreadsheetml/main', spreadsheet],
+  [strictRels, officeRels],
+  // The standard spells the application properties in camel case. LibreOffice does not.
+  ['http://purl.oclc.org/ooxml/officeDocument/extendedProperties', appProperties],
+  ['http://purl.oclc.org/ooxml/officeDocument/extended-properties', appProperties],
+  [strictRels + '/extendedProperties', officeRels + '/extended-properties'],
+  ['http://purl.oclc.org/ooxml/drawingml/main', drawingMain],
+  ['http://purl.oclc.org/ooxml/drawingml/spreadsheetDrawing', drawingNs],
+]);
+
+/** The Transitional name of a namespace. Other names stay as written. */
+export function transitional(uri: string): string {
+  return strict.get(uri) ?? uri;
+}
+
+/** The Office relationship name, such as worksheet, or an empty string for any other type. */
+export function officeRelationship(type: string): string {
+  // Records passed to a part reader directly can lack a type.
+  const name = transitional(String(type));
+  const base = [officeRels, strictRels].find((uri) => name.startsWith(uri + '/'));
+  return base === undefined ? '' : name.slice(base.length + 1);
+}
 
 // Names on the ExcelJS XLSX constructor, including its spelling of ExtenderProperties.
 export const relationshipTypes = Object.freeze({

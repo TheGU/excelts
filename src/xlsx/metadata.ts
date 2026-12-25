@@ -1,6 +1,6 @@
 import { dateTime } from '../core/date.js';
 import type { XmlNode } from './reader/node.js';
-import { declaration, escapeText, decodeText } from './xml.js';
+import { appProperties as app, declaration, escapeText, decodeText } from './xml.js';
 
 export interface DocumentProperties {
   creator?: string | undefined;
@@ -53,7 +53,6 @@ const core = 'http://schemas.openxmlformats.org/package/2006/metadata/core-prope
 const dc = 'http://purl.org/dc/elements/1.1/';
 const dcterms = 'http://purl.org/dc/terms/';
 const xsi = 'http://www.w3.org/2001/XMLSchema-instance';
-const app = 'http://schemas.openxmlformats.org/officeDocument/2006/extended-properties';
 const vt = 'http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes';
 
 const coreFields = [

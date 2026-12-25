@@ -1,8 +1,8 @@
 import type { Relationship as RelationshipRecord } from './parts.js';
 import { themeXml } from '../theme.js';
 import { isImageExtension, type WorkbookImage } from '../../core/image.js';
-import { drawingNs, isAnchor } from '../drawing.js';
-import { officeRels, spreadsheet } from '../xml.js';
+import { isAnchor } from '../drawing.js';
+import { drawingNs, officeRelationship, spreadsheet } from '../xml.js';
 import { type Budget, invalid, optional, XlsxReadError } from './budget.js';
 import { type XmlNode } from './node.js';
 import { resolveTarget, relsPath } from './paths.js';
@@ -159,11 +159,7 @@ export class Package {
       }
       const kind =
         // LibreOffice spells the rest of this type differently.
-        Type.endsWith('/metadata/core-properties')
-          ? 'core-properties'
-          : Type.startsWith(officeRels + '/')
-            ? Type.slice(officeRels.length + 1)
-            : '';
+        Type.endsWith('/metadata/core-properties') ? 'core-properties' : officeRelationship(Type);
       // Link targets are inert text. Only internal parts are ever resolved.
       if (kind === 'hyperlink') result.set(Id, { kind, target: Target });
       else if ((TargetMode ?? 'Internal') === 'Internal') {

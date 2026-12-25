@@ -9,7 +9,7 @@ import {
 } from '../../core/value.js';
 import { fromSerial } from '../date.js';
 import { printRange, titles } from '../names.js';
-import { officeRels } from '../xml.js';
+import { officeRelationship } from '../xml.js';
 import { Budget, invalid, type XlsxReadOptions } from './budget.js';
 import { resolveTarget } from './paths.js';
 import type { PartName, Relationship } from './parts.js';
@@ -40,7 +40,7 @@ function relationships(records: Relationship[] | undefined, budget: Budget) {
     const rel = byId.get(id);
     if (
       !rel ||
-      rel.Type !== officeRels + '/' + kind ||
+      officeRelationship(rel.Type) !== kind ||
       (kind !== 'hyperlink' && (rel.TargetMode ?? 'Internal') !== 'Internal')
     )
       invalid('PACKAGE');
@@ -167,8 +167,8 @@ function sheetRecords(sheet: Sheet, model: XlsxReconcileModel, budget: Budget) {
   const links = new Map<string, string>();
   for (const link of sheet.hyperlinks ?? []) links.set(link.address, target(link.rId, 'hyperlink'));
   const notes = new Map<string, Note>();
-  const notePart = relations?.find((r) => r.Type === officeRels + '/comments');
-  const vmlPart = relations?.find((r) => r.Type === officeRels + '/vmlDrawing');
+  const notePart = relations?.find((r) => officeRelationship(r.Type) === 'comments');
+  const vmlPart = relations?.find((r) => officeRelationship(r.Type) === 'vmlDrawing');
   if (notePart) {
     const comments = lookup(model.comments, target(notePart.Id, 'comments')).comments;
     const shapes = vmlPart

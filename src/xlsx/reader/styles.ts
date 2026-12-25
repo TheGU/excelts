@@ -10,9 +10,8 @@ import { readFont } from '../font.js';
 import { readFill } from '../fill.js';
 import { readBorder } from '../border.js';
 import { readAlignment, readProtection } from '../xf.js';
+import { spreadsheet } from '../xml.js';
 import { child, children, type XmlNode } from './node.js';
-
-const MAIN = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
 
 export function isDateFormat(code: string | undefined): boolean {
   if (!code) return false;
@@ -53,7 +52,8 @@ function readTable<T>(
   root: XmlNode,
   format: (style: CellStyle, fontId: number, fillId: number, borderId: number) => T,
 ) {
-  if (root.name !== 'styleSheet' || root.uri !== MAIN) throw new RangeError('Invalid styles root');
+  if (root.name !== 'styleSheet' || root.uri !== spreadsheet)
+    throw new RangeError('Invalid styles root');
   // A file can also localize a built-in format by repeating its ID here.
   const custom = new Map<number, string>();
   for (const item of entries(root, 'numFmts')) {
