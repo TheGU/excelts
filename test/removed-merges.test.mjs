@@ -44,18 +44,20 @@ for (const [axis, destination, last] of [
   });
 
   test(
-    'splice' + axis + ' rolls back a covered merge on invalid input or a later partial cut',
+    'splice' + axis + ' rolls back a covered merge on invalid input and cuts a later one',
     () => {
       const sheet = fixture();
       const original = sheet.getCell('C3');
       const follower = sheet.getCell('D4');
       assert.throws(() => sheet['splice' + axis](3, 2, [NaN]), TypeError);
-      assert.throws(() => sheet['splice' + axis](3, 3), /merge/i);
       assert.deepEqual(sheet.model.merges, ['C3:D4', 'E5:F6']);
       assert.equal(sheet.getCell('C3'), original);
       assert.equal(sheet.getCell('D4'), follower);
       assert.equal(follower.master, original);
       assert.equal(follower.value, 'old');
+      sheet['splice' + axis](3, 3);
+      assert.deepEqual(sheet.model.merges, [axis === 'Rows' ? 'E3:F3' : 'C5:C6']);
+      assert.equal(sheet.getCell(axis === 'Rows' ? 'F3' : 'C6').value, 'next');
     },
   );
 }

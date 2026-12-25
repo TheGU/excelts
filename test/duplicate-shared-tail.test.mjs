@@ -39,7 +39,9 @@ for (const insert of [true, false]) {
     sheet.duplicateRow(6, 1, true);
     assert.equal(master.value.ref, 'C3:E7');
     assert.equal(sheet.getCell('E7').formula, 'C5+$B$2');
-    assert.throws(() => sheet.spliceRows(6, 1), /formula group/);
+    sheet.spliceRows(6, 1);
+    assert.equal(master.value.ref, 'C3:E6');
+    assert.equal(sheet.getCell('E6').formula, 'C4+$B$2');
   });
 
   test(
@@ -97,8 +99,8 @@ test('sparse shared groups grow beside independent horizontal groups and keep li
   }
 });
 
-test('reject invalid shared ranges and middle rows before overwriting a marker', () => {
-  for (const ref of ['B1:D3', 'C1:D2', 'C1:C3', 'C1:D4']) {
+test('reject invalid shared ranges before overwriting a marker', () => {
+  for (const ref of ['B1:D3', 'C1:D2', 'C1:C3', 'B1:D4']) {
     const sheet = new Workbook().addWorksheet();
     sheet.getCell('C1').value = { formula: '1', shareType: 'shared', ref };
     sheet.getCell('D3').value = { sharedFormula: 'C1', result: 1 };
@@ -109,14 +111,28 @@ test('reject invalid shared ranges and middle rows before overwriting a marker',
   }
 });
 
+test('copying a middle row keeps the lower followers of the shared group', () => {
+  for (const insert of [true, false]) {
+    const sheet = new Workbook().addWorksheet();
+    sheet.fillFormula('C1:D4', 'A1*2', [1, 2, 3, 4, 5, 6, 7, 8]);
+    sheet.duplicateRow(3, 1, insert);
+    const last = insert ? 5 : 4;
+    assert.equal(sheet.getCell('C1').value.ref, 'C1:D' + last);
+    assert.deepEqual(sheet.getCell('D4').value, { sharedFormula: 'C1', result: 6 });
+    assert.equal(sheet.getCell('D4').formula, 'B4*2');
+    assert.equal(sheet.getCell('D' + last).formula, `B${last}*2`);
+    assert.equal(sheet.getCell('D' + last).result, insert ? 8 : 6);
+  }
+});
+
 test('later grid, style and name failures leave every shared master unchanged', () => {
-  for (const failure of ['merge', 'style', 'name', 'link']) {
+  for (const failure of ['array', 'style', 'name', 'link']) {
     const book = new Workbook(),
       sheet = book.addWorksheet('Grid');
     fill(sheet);
     sheet.fillFormula('G2:H4', '2+2');
     const marker = sheet.getCell('A5');
-    if (failure === 'merge') sheet.mergeCells('J4:J5');
+    if (failure === 'array') sheet.fillFormula('J4:J5', '1+1', [2, 2], 'array');
     if (failure === 'name') book.definedNames.add('Grid!A1048576', 'Limit');
     if (failure === 'style') {
       marker.font = { size: 13 };

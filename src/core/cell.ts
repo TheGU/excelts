@@ -16,6 +16,7 @@ import {
 import { copyNote, type NoteAssignment, type NoteInput, type CellNote } from './note.js';
 import { inheritedStyle, type Axis } from './axis.js';
 import { translateFormula } from './translate.js';
+import type { FormulaEdits, GroupedFormula } from './formula-groups.js';
 import type { DataValidation, DataValidationInput } from './validation.js';
 import type { WorkbookBase } from '../workbook.js';
 import type { Worksheet } from './worksheet.js';
@@ -30,12 +31,11 @@ import {
   type Protection,
 } from './style.js';
 import { columnLabel } from './address.js';
-import type { Range } from './range.js';
+import { Range } from './range.js';
 
 import { ValueType, FormulaType } from './enums.js';
 import {
   assignCellValue,
-  offsetFormulaGroup,
   captureCellValue,
   liveCellValue,
   isFormulaFollower,
@@ -61,7 +61,8 @@ export class Cell<Owner extends WorkbookBase = WorkbookBase> {
   // Single-cell areas reserve the address but do not link it to another cell.
   #anchor: Cell | 'single' | undefined;
   #mergeStyle: StyleEditor | undefined;
-  #direct = false;
+  // A splice leaves the former cells detached, whether they moved or not.
+  #state: 'direct' | 'moved' | 'removed' | undefined;
   #dependents = 0;
   #references = 0;
 
@@ -75,6 +76,7 @@ export class Cell<Owner extends WorkbookBase = WorkbookBase> {
     return this.#note;
   }
   set note(value: NoteAssignment | null | undefined) {
+    if (this.#state) this.#checkAttached();
     if (value == null) {
       this.#note = undefined;
       this.#author = 'Author';
@@ -129,7 +131,7 @@ export class Cell<Owner extends WorkbookBase = WorkbookBase> {
   }
   /** @internal Individual cell links and manual references outside rectangular merges. */
   get hasMergeLinks(): boolean {
-    return this.#direct || this.#dependents > 0 || this.#references > 0;
+    return this.#state === 'direct' || this.#dependents > 0 || this.#references > 0;
   }
   /** @internal Manual counts have no known endpoint to validate during duplication. */
   get hasManualMergeRefs(): boolean {
@@ -137,7 +139,7 @@ export class Cell<Owner extends WorkbookBase = WorkbookBase> {
   }
   /** @internal */
   get directMerge(): 'shared' | 'independent' | undefined {
-    if (!this.#direct) return undefined;
+    if (this.#state !== 'direct') return undefined;
     const identity = this.styleIdentity;
     return identity && identity === this.master.styleIdentity ? 'shared' : 'independent';
   }
@@ -156,29 +158,29 @@ export class Cell<Owner extends WorkbookBase = WorkbookBase> {
       this.#dependents ||
       this.#references ||
       master.#anchor ||
-      (this.#anchor && !this.#direct) ||
+      (this.#anchor && this.#state !== 'direct') ||
       this.worksheet.findCell(this.address) !== this ||
       this.worksheet.findCell(master.address) !== master
     )
       throw new Error('Invalid direct cell merge');
-    if (this.#direct) this.release();
+    if (this.#state === 'direct') this.release();
     this.#value = null;
-    this.#direct = true;
+    this.#state = 'direct';
     this.setAnchor(master, !ignoreStyle);
     master.#dependents++;
   }
   release(): void {
-    if (!this.#direct) return;
+    if (this.#state !== 'direct') return;
     this.master.#dependents--;
-    this.#direct = false;
+    this.#state = undefined;
     this.setAnchor(undefined);
   }
   unmerge(): void {
-    if (this.#direct) this.release();
+    if (this.#state === 'direct') this.release();
     else if (this.#anchor) this.worksheet.unMergeCells(this.address);
   }
   destroy(): void {
-    if (this.#dependents || this.#references || (this.#anchor && !this.#direct))
+    if (this.#dependents || this.#references || (this.#anchor && this.#state !== 'direct'))
       throw new Error('Unmerge cells before destroying this cell');
     const row = this.worksheet.findRow(this.row);
     if (row?.findCell(this.col) !== this) return;
@@ -203,17 +205,27 @@ export class Cell<Owner extends WorkbookBase = WorkbookBase> {
     if (anchor instanceof Cell && anchor !== this) {
       // A follower reads its master's value. Unmerging must not restore its own.
       this.#value = null;
-      const shared = !shareStyle ? undefined : this.#direct ? anchor.#editor() : anchor.#mergeStyle;
+      const shared = !shareStyle
+        ? undefined
+        : this.#state === 'direct'
+          ? anchor.#editor()
+          : anchor.#mergeStyle;
       if (shared) this.#style = shared;
     }
     this.#anchor = anchor;
   }
 
   /** @internal Stage a move without materializing a style view or copying a follower value. */
-  relocated(row: number, col: number, styles: StyleValidation): Cell {
+  relocated(row: number, col: number, styles: StyleValidation, formulas: FormulaEdits): Cell {
     const cell = new Cell(this.worksheet, row, col);
-    if (this.master === this)
-      cell.value = offsetFormulaGroup(this.value, row - this.row, col - this.col);
+    const value = this.#value;
+    // A follower has no value of its own. Check live objects again.
+    if (value && typeof value === 'object') {
+      const live = this.value;
+      cell.#value = assignCellValue(
+        this.storedFormula ? formulas.value(this, live as GroupedFormula, row, col) : live,
+      );
+    } else cell.#value = value;
     if (this.#note !== undefined) {
       void this.noteSnapshot;
       cell.#note = this.#note;
@@ -222,6 +234,25 @@ export class Cell<Owner extends WorkbookBase = WorkbookBase> {
     styles.check(this.#style);
     cell.#style = this.#style;
     return cell;
+  }
+
+  /** @internal The cell has left its position. Reads keep its former content.
+   * A write would be lost, except through a style shared with the moved cell. */
+  detach(moved: boolean): void {
+    this.#state = moved ? 'moved' : 'removed';
+  }
+  #checkAttached(): void {
+    if (this.#state !== 'moved' && this.#state !== 'removed') return;
+    throw new Error(
+      `Detached cell: a splice changed ${this.address}. Get the cell from the worksheet again`,
+    );
+  }
+
+  /** @internal Take the place of a follower, which can only have a note of its own. */
+  keepNote(follower: Cell): void {
+    if (this.#note !== undefined) return;
+    this.#note = follower.#note;
+    this.#author = follower.#author;
   }
 
   /** @internal Reconnect a moved rectangle without changing its style sharing. */
@@ -261,6 +292,7 @@ export class Cell<Owner extends WorkbookBase = WorkbookBase> {
     return this.#editor().view;
   }
   set style(style: CellStyle) {
+    if (this.#state) this.#checkAttached();
     this.#style = StyleEditor.assign(style);
   }
   /** @internal Share the editable handle without allocating its public view. */
@@ -272,6 +304,8 @@ export class Cell<Owner extends WorkbookBase = WorkbookBase> {
     this.#style = editor;
   }
   #setStyle<K extends keyof CellStyle>(key: K, value: CellStyle[K]): void {
+    if (this.#state && !(this.#state === 'moved' && this.#style instanceof StyleEditor))
+      this.#checkAttached();
     if (key !== 'numFmt' && !(this.#style instanceof StyleEditor))
       this.#style = new StyleEditor(this.#style);
     if (this.#style instanceof StyleEditor) this.#style.set(key, value);
@@ -444,6 +478,7 @@ export class Cell<Owner extends WorkbookBase = WorkbookBase> {
   ): void {
     if (this.master !== this || model.type === ValueType.Merge)
       throw new Error('Use worksheet methods for merged cells');
+    this.#checkAttached();
     const next = decodeCell(model, this, address, context);
     this.#value = next.value;
     this.#style = next.style;
@@ -460,21 +495,28 @@ export class Cell<Owner extends WorkbookBase = WorkbookBase> {
   get valueSnapshot(): StoredCellValue {
     return captureCellValue(this.master.#value);
   }
-  /** @internal Stage a range change without detaching the live cached result. */
-  prepareSharedExtension(range: Range): () => void {
+  /** @internal The formula record without a copy, with or without a group. */
+  get storedFormula(): GroupedFormula | undefined {
     const value = this.#value;
-    if (
-      !value ||
-      typeof value !== 'object' ||
-      !('shareType' in value) ||
-      value.shareType !== 'shared'
-    )
-      throw new Error('Expected a declared shared formula master');
+    if (!value || typeof value !== 'object') return undefined;
+    return isFormulaFollower(value) || isFormulaMaster(value) ? value : undefined;
+  }
+  /** @internal Check a value now and install it once the whole edit is valid. */
+  prepareValue(value: CellValue): () => void {
     void this.valueSnapshot;
-    const next = Object.freeze({ ...value, ref: range.range });
+    const next = assignCellValue(value);
     return () => {
       this.#value = next;
     };
+  }
+  /** @internal The range already covers valid rows. Keep the live cached result. */
+  extendSharedRange(bottom: number): void {
+    const value = this.storedFormula;
+    if (!value || !('ref' in value) || !value.ref) return;
+    const range = Range.parse(value.ref);
+    if (range.bottom >= bottom) return;
+    const { range: ref } = new Range(range.top, range.left, bottom, range.right);
+    this.#value = Object.freeze({ ...value, ref });
   }
   /** @internal A public read and re-assignment would detach live rich text
    * and error objects. Return a way to restore the exact previous value. */
@@ -497,6 +539,8 @@ export class Cell<Owner extends WorkbookBase = WorkbookBase> {
   }
 
   set value(value: CellValue) {
-    this.master.#value = assignCellValue(value);
+    const target = this.master;
+    if (target.#state) target.#checkAttached();
+    target.#value = assignCellValue(value);
   }
 }

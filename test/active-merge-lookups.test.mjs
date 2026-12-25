@@ -61,7 +61,7 @@ test('lookups follow shifted rectangles and failed edits leave original handles 
   sheet.getCell('C2').value = 'label';
   sheet.mergeCells('C2:E4');
   const held = sheet.findCell('D4');
-  assert.throws(() => sheet.spliceColumns(4, 1), /unmerge/i);
+  assert.throws(() => sheet.spliceColumns(4, 1, [null, 'hidden']), /merged cells C2:E4/);
   assert.equal(sheet.findCell('D4'), held);
   sheet.spliceColumns(1, 1);
   assert.equal(sheet.findCell('C4').master.address, 'B2');

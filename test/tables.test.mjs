@@ -251,7 +251,7 @@ test('a workbook-wide table name and range conflict or invalid edit leaves the g
   assert.throws(() => s.addTable({ ...sales(), name: 'Bad', ref: 'A20', rows: [[1, 2, NaN]] }));
   assert.equal(s.findCell('A20'), undefined);
   assert.throws(() => s.mergeCellsWithoutStyle('D5:E5'));
-  assert.throws(() => s.spliceRows(3, 1));
+  assert.throws(() => s.spliceRows(3, 2), /every data row/);
   t.ref = 'XFD1048576';
   assert.throws(() => t.commit());
   assert.equal(s.getCell('B2').value, 'Item');

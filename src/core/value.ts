@@ -308,6 +308,12 @@ export function offsetFormulaGroup(value: CellValue, rows: number, columns: numb
   return value;
 }
 
+/** A cell of the group with the cache and link of its master. */
+export function sharedFollower(value: CellFormulaValue, address: string): CellSharedFormulaValue {
+  const { formula: _formula, ref: _ref, shareType: _type, ...rest } = value;
+  return { ...rest, sharedFormula: address };
+}
+
 export function checkText(value: string): void {
   if (typeof value !== 'string') throw new TypeError('Expected a string');
   if (value.length > 32_767) throw new RangeError('Cell text exceeds 32,767 characters');

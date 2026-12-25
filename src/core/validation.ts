@@ -1,4 +1,5 @@
 import { isDate } from './date.js';
+import { parseAddress } from './address.js';
 import { Range } from './range.js';
 import { subtract } from './regions.js';
 import { checkText } from './value.js';
@@ -259,6 +260,30 @@ export class DataValidations {
       if (range.contains(target.top, target.left) && range.contains(target.bottom, target.right))
         return rule;
     return undefined;
+  }
+  /** @internal The value of a merge moves from a deleted master to a remaining
+   * cell. Move a rule that belongs to the merge. A larger rule stays in place. */
+  follow(from: string, merge: Range, to: string, next: Range): void {
+    if (from === to) return;
+    const { row, col } = parseAddress(from);
+    const target = parseAddress(to);
+    for (const [key, { range, rule }] of this.#regions) {
+      if (!range.contains(row, col)) continue;
+      if (!rule || range.contains(target.row, target.col)) return;
+      const whole = range.shortRange === merge.shortRange;
+      if (
+        range.count <= merge.count &&
+        merge.contains(range.top, range.left) &&
+        merge.contains(range.bottom, range.right)
+      )
+        this.#regions.delete(key);
+      replace(
+        this.#regions,
+        whole ? next : new Range(target.row, target.col, target.row, target.col),
+        rule,
+      );
+      return;
+    }
   }
   get model(): ValidationMap {
     return (this.#model ??= addressMap(this.#regions));

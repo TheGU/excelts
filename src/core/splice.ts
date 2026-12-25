@@ -14,6 +14,47 @@ export function checkSplice(
   if (remove || insert) check(start + Math.max(remove, insert) - 1);
 }
 
+/** One edit along an axis. A local edit shifts the cells of a single row. */
+export interface GridSplice {
+  readonly axis: 'row' | 'column';
+  readonly start: number;
+  readonly remove: number;
+  readonly insert: number;
+  readonly onlyRow?: number | undefined;
+}
+
+type Lines = Pick<GridSplice, 'start' | 'remove' | 'insert'>;
+
+/** Bounds of the lines that survive an edit, or undefined when none do. Lines
+ * inserted between two survivors belong to the span. Others stay outside. */
+export function spliceSpan(
+  first: number,
+  last: number,
+  { start, remove, insert }: Lines,
+): [first: number, last: number] | undefined {
+  const after = start + remove;
+  const delta = insert - remove;
+  if (last < start) return [first, last];
+  if (first >= start && last < after) return undefined;
+  return [
+    first < start ? first : Math.max(first, after) + delta,
+    last < after ? start - 1 : last + delta,
+  ];
+}
+
+/** Move, grow or shrink a merged or grouped rectangle. An unchanged one keeps its identity. */
+export function spliceRectangle(range: Range, splice: GridSplice): Range | undefined {
+  const { top, left, bottom, right } = range;
+  const { axis, onlyRow } = splice;
+  if (onlyRow !== undefined && (onlyRow < top || onlyRow > bottom)) return range;
+  const [first, last] = axis === 'row' ? [top, bottom] : [left, right];
+  const span = spliceSpan(first, last, splice);
+  if (!span) return undefined;
+  const [lo, hi] = span;
+  if (lo === first && hi === last) return range;
+  return axis === 'row' ? new Range(lo, left, hi, right) : new Range(top, lo, bottom, hi);
+}
+
 /** Transform a named range through a row or column insertion/deletion. */
 export function spliceRange(
   range: Range,

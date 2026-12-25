@@ -62,32 +62,33 @@ test('duplicateRow copies a blank styled merge master and omits its note', () =>
   assert.equal(sheet.getCell('B2').font.italic, true);
 });
 
-test('duplicateRow rejects an insertion that splits a merge without changing the sheet', () => {
+test('duplicateRow grows a merge that continues below the inserted copies', () => {
   const sheet = new Workbook().addWorksheet('Data');
   sheet.getCell('A1').value = 'top';
   sheet.getCell('A3').value = 'after';
   sheet.mergeCells('A1:B2');
-  const before = {
-    merges: [...sheet.model.merges],
-    values: [sheet.getCell('A1').value, sheet.getCell('A3').value],
-    rows: sheet.rowCount,
-  };
+  sheet.getCell('C1').value = 'beside';
+  sheet.getCell('C2').value = 'last';
 
-  assert.throws(() => sheet.duplicateRow(1, 1, true));
-  assert.deepEqual(sheet.model.merges, before.merges);
-  assert.equal(sheet.getCell('A1').value, before.values[0]);
-  assert.equal(sheet.getCell('A3').value, before.values[1]);
-  assert.equal(sheet.rowCount, before.rows);
+  sheet.duplicateRow(1, 2, true);
+  assert.deepEqual(sheet.model.merges, ['A1:B4']);
+  assert.equal(sheet.getCell('B3').master, sheet.getCell('A1'));
+  assert.equal(sheet.getCell('A1').value, 'top');
+  assert.deepEqual(sheet.getColumn(3).values.slice(1), ['beside', 'beside', 'beside', 'last']);
+  assert.equal(sheet.getCell('A5').value, 'after');
 });
 
-test('duplicateRow keeps manual references and multi-row formula groups protected', () => {
+test('duplicateRow protects manual references and copies the first row of a taller formula group', () => {
   const sheet = new Workbook().addWorksheet();
   sheet.getCell('A1').addMergeRef();
   assert.throws(() => sheet.duplicateRow(1, 1), /reference/);
   sheet.getCell('A1').releaseMergeRef();
   sheet.fillFormula('A1:B2', 'C1');
-  assert.throws(() => sheet.duplicateRow(1, 1), /grouped/);
+  sheet.duplicateRow(1, 1);
+  assert.equal(sheet.getCell('A1').value.ref, 'A1:B2');
+  assert.equal(sheet.getCell('A2').value.sharedFormula, 'A1');
   assert.equal(sheet.getCell('B2').value.sharedFormula, 'A1');
+  assert.equal(sheet.getCell('B2').formula, 'D2');
 });
 
 test('duplicateRow shares row and cell formatting until a whole style is replaced', async () => {

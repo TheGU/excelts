@@ -28,15 +28,22 @@ test('duplicateRow defaults to one copy and overwrites the next row unless inser
   }
 });
 
-test('omitted count uses the same merge and last-row checks as an explicit single copy', () => {
+test('omitted count uses the same merge edit and last-row check as an explicit single copy', () => {
   const sheet = fixture();
   sheet.mergeCells('A1:B1');
   sheet.duplicateRow(1);
   assert.equal(sheet.getCell('B2').value, 'One');
   assert.equal(sheet.getCell('B2').isMerged, false);
-  sheet.mergeCells('C2:C3');
-  assert.throws(() => sheet.duplicateRow(1));
-  assert.equal(sheet.getCell('C3').master.address, 'C2');
+  // Overwriting the master's row leaves its value in the rest of the merge.
+  for (const count of [undefined, 1]) {
+    sheet.getCell('C2').value = 'kept';
+    sheet.mergeCells('C2:C4');
+    sheet.duplicateRow(1, count);
+    assert.deepEqual(sheet.model.merges, ['A1:B1', 'C3:C4']);
+    assert.equal(sheet.getCell('C2').value, null);
+    assert.equal(sheet.getCell('C3').value, 'kept');
+    sheet.unMergeCells('C3');
+  }
   sheet.getCell('A1048575').value = 'last';
   sheet.duplicateRow(1048575);
   assert.throws(() => sheet.duplicateRow(1048576), RangeError);

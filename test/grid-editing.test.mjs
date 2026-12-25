@@ -110,16 +110,20 @@ test('invalid or overflowing edits preserve sparse rows, columns and existing na
   assert.equal(s.findRow(500000), undefined);
   assert.deepEqual(s.workbook.definedNames.getRanges('Items').ranges, ['Data!$B$1:$B$2']);
 });
-test('grid edits protect merged ranges and grouped formulas from broken references', () => {
+test('grid edits resize merged ranges and keep the expressions of divided formula groups', () => {
   const s = fixture();
   s.mergeCells('B8:C9');
-  assert.throws(() => s.spliceRows(8, 1));
-  assert.throws(() => s.getRow(8).splice(1, 0, 2));
+  assert.throws(() => s.getRow(8).splice(1, 0, 2), /merged range/);
+  s.spliceRows(8, 1);
+  assert.deepEqual(s.model.merges, ['B8:C8']);
   s.unMergeCells('B8');
   s.fillFormula('A11:B12', 'C2');
-  assert.throws(() => s.insertRow(12, []));
-  assert.throws(() => s.spliceColumns(1, 1));
-  assert.equal(s.getCell('B12').formula, 'D3');
+  s.insertRow(12, []);
+  assert.equal(s.getCell('A11').value.ref, 'A11:B13');
+  assert.equal(s.getCell('B13').formula, 'D4');
+  s.spliceColumns(1, 1);
+  assert.deepEqual(s.getCell('A11').value, { formula: 'C2' });
+  assert.deepEqual(s.getCell('A13').value, { formula: 'C4' });
 });
 
 test('named range overflow aborts the entire edit and row address records resolve the same cell', () => {
@@ -330,13 +334,13 @@ test('repeated insertion keeps tall merges sparse and validates the unallocated 
   assert.equal(sheet.getCell('A1').value, 1);
 });
 
-test('insertion rejects invalid inputs, split merges and linked cells without publishing staged rows', () => {
+test('insertion rejects invalid inputs, values inside merges and linked cells without publishing staged rows', () => {
   const sheet = new Workbook().addWorksheet('Data');
   sheet.getCell('B2').value = 'original';
   sheet.mergeCells('B2:C3');
   const follower = sheet.getCell('C3');
   assert.throws(() => sheet.insertRows(2, [[1, 'new'], [NaN]]), TypeError);
-  assert.throws(() => sheet.insertRow(3, ['split']), /merge/i);
+  assert.throws(() => sheet.insertRow(3, ['kept', 'hidden']), /at B3 into merged cells B2:C4/);
   sheet.getCell('G5').merge(sheet.getCell('E5'));
   assert.throws(() => sheet.insertRow(2, [1]), /linked/);
   assert.equal(sheet.getCell('C3'), follower);
@@ -422,12 +426,8 @@ for (const [name, replace, address, expected] of [
 test('equal replacements reject overlap including unallocated followers and leave the grid intact', () => {
   const sheet = groupedSheet();
   for (const [column, message] of [
-    [3, /merge/i],
-    [4, /merge/i],
     [6, /table/i],
     [7, /table/i],
-    [9, /formula/i],
-    [10, /formula/i],
     [12, /formula/i],
     [13, /formula/i],
   ]) {
@@ -435,9 +435,14 @@ test('equal replacements reject overlap including unallocated followers and leav
     assert.throws(() => sheet.getRow(5).splice(column, 1, 'bad'), message);
     checkGroups(sheet);
   }
-  assert.throws(() => sheet.spliceRows(3, 2, [], []), /table|merge/i);
-  assert.throws(() => sheet.duplicateRow(1, 3, false), /table|merge/i);
-  assert.throws(() => sheet.spliceColumns(2, 2, ['one'], ['two']), /merge/i);
+  for (const column of [3, 4]) {
+    assert.throws(() => sheet.getRow(5).splice(column, 1, 'bad'), /merge/i);
+    checkGroups(sheet);
+  }
+  const hidden = [, , , , 'hidden'];
+  assert.throws(() => sheet.spliceColumns(4, 0, hidden), /merged cells C4:E5/);
+  assert.throws(() => sheet.spliceRows(3, 2, [], []), /header row of table Items/);
+  assert.throws(() => sheet.duplicateRow(1, 3, false), /header row of table Items/);
   assert.throws(() => sheet.spliceColumns(1, 2, [1], [NaN]), TypeError);
   assert.equal(sheet.getCell('A1').value, 'old');
   assert.equal(sheet.getCell('B4').value, 'old');
@@ -735,7 +740,8 @@ test('moving intact merges up leaves gaps unallocated and failed replacements le
   book.definedNames.add('Data!C4', 'Heading');
   assert.throws(() => sheet.spliceRows(2, 2, ['bad'], [], [1]), RangeError);
   assert.throws(() => sheet.spliceRows(1, 3, [NaN]), TypeError);
-  assert.throws(() => sheet.spliceRows(2, 3), /merge/i);
+  assert.throws(() => sheet.spliceRows(5, 0, [, , , 'hidden']), RangeError);
+  assert.throws(() => sheet.spliceRows(5, 1, [, , , 'hidden']), /merged cells/);
   assert.equal(sheet.getCell('C4'), title);
   assert.equal(follower.master, title);
   assert.deepEqual(sheet.getCell('C4').names, ['Heading']);
@@ -812,7 +818,7 @@ test('column splice does not clear a lazy follower at the old master position', 
   assert.equal(storedRow(sheet, 1048576), undefined);
   assert.equal(sheet.getCell('XFD1048576').master, before);
   assert.throws(() => sheet.spliceColumns(1, 0, ['new']), RangeError);
-  assert.throws(() => sheet.spliceColumns(1, 3), /merge/i);
+  assert.throws(() => sheet.spliceColumns(4, 1, ['hidden']), /merged cells/);
   assert.throws(() => sheet.getRow(1).splice(1, 1), /merge/i);
   assert.equal(sheet.getCell('C1'), before);
   sheet.spliceColumns(1, 1);
@@ -846,7 +852,7 @@ test('late column splice failures keep original merge, cells, keys and ranges', 
   assert.deepEqual(book.definedNames.getRanges('Edge').ranges, ['Data!$XFD$5']);
 });
 
-test('plain row splices reuse position heights independently from displaced rows', async () => {
+test('plain row splices reuse position heights and keep row handles at their positions', async () => {
   for (const [remove, insert] of [
     [0, 2],
     [1, 2],
@@ -869,14 +875,14 @@ test('plain row splices reuse position heights independently from displaced rows
       expected,
     );
     assert.equal(sheet.getRow(2).font?.bold, undefined);
-    assert.notEqual(sheet.getRow(2), former);
+    assert.equal(sheet.getRow(2), former);
     const copy = (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
     assert.deepEqual(
       copy.getRows(1, expected.length).map((r) => r.height),
       expected,
     );
     sheet.getRow(2).height = 50;
-    assert.equal(former.height, 22);
+    assert.equal(former.height, 50);
     assert.equal(sheet.getRow(2 + insert).height, [22, 33, 44][remove]);
   }
 });
@@ -968,7 +974,7 @@ test('row splice validates the full sparse rectangle and preserves handles on fa
   const title = row.getCell(4);
   assert.throws(() => row.splice(1, 0, 'new'), RangeError);
   assert.throws(() => row.splice(2, 2, NaN), TypeError);
-  assert.throws(() => row.splice(2, 3), /merge/i);
+  assert.throws(() => row.splice(5, 1, 'hidden'), /merged cells D4:XFD4/);
   assert.equal(row.getCell(4), title);
   assert.equal(row.storedCell(16384), undefined);
   row.splice(1, 1);
@@ -983,7 +989,8 @@ test('row splice validates the full sparse rectangle and preserves handles on fa
 test('row splice refuses to separate a multi-row merge or update one through a detached row', () => {
   const sheet = new Workbook().addWorksheet();
   const detached = sheet.addRow(['old']);
-  sheet.spliceRows(1, 1, ['new']);
+  sheet.spliceRows(1, 1);
+  sheet.addRow(['new']);
   sheet.getCell('D1').value = 'Title';
   sheet.mergeCells('D1:E1');
   assert.throws(() => detached.splice(1, 1), /detach/i);

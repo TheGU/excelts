@@ -31,10 +31,14 @@ export abstract class Axis {
   #level = 0;
   #style: CellStyle | StyleEditor = defaultStyle;
 
+  /** @internal Reject edits that no longer reach the worksheet. */
+  protected checkAttached(): void {}
+
   get hidden(): boolean {
     return this.#hidden;
   }
   set hidden(value: boolean) {
+    this.checkAttached();
     if (typeof value !== 'boolean') throw new TypeError('Expected boolean visibility');
     this.#hidden = value;
   }
@@ -42,6 +46,7 @@ export abstract class Axis {
     return this.#level;
   }
   set outlineLevel(value: number | undefined) {
+    this.checkAttached();
     this.#level = value === undefined ? 0 : outline(value);
   }
   /** @internal */
@@ -52,6 +57,7 @@ export abstract class Axis {
     return this.styleEditor.view;
   }
   set style(style: CellStyle) {
+    this.checkAttached();
     this.#style = StyleEditor.assign(style);
   }
   /** @internal Only live editors can share subsequent edits. */
@@ -68,6 +74,13 @@ export abstract class Axis {
     this.#style = style;
   }
 
+  /** @internal Take over checked defaults without validating them again. */
+  protected adoptDefaults(source: Axis): void {
+    this.#hidden = source.#hidden;
+    this.#level = source.#level;
+    this.#style = source.#style;
+  }
+
   /** @internal A moved axis retains its editable style, if one was allocated. */
   protected relocateStyle(source: Axis, styles: StyleValidation): void {
     this.#style = source.styleForMove(styles);
@@ -81,6 +94,7 @@ export abstract class Axis {
 
   protected abstract visitExisting(visit: (cell: Cell | StyleEditor) => void): void;
   #apply<K extends keyof CellStyle>(key: K, value: CellStyle[K]): void {
+    this.checkAttached();
     // Expose a cleared field even when nobody has read the style yet.
     if (value === undefined) void this.styleEditor.view;
     if (key !== 'numFmt' && !(this.#style instanceof StyleEditor))
