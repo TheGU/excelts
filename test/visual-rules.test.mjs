@@ -478,3 +478,57 @@ test('named thresholds keep their text in scales, bars and icon sets through XLS
     rules.map((rule) => rule.cfvo),
   );
 });
+
+test('loose visual rule flags read null as unset and 0 or 1 as flags', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('S');
+  const cfvo = [{ type: 'min' }, { type: 'max' }];
+  const flags = [
+    'gradient',
+    'border',
+    'showValue',
+    'negativeBarColorSameAsPositive',
+    'negativeBarBorderColorSameAsPositive',
+  ];
+  for (const [i, value] of [null, 0, 1].entries())
+    sheet.addConditionalFormatting({
+      ref: `A${i + 1}`,
+      rules: [
+        { type: 'dataBar', cfvo, ...Object.fromEntries(flags.map((key) => [key, value])) },
+        {
+          type: 'iconSet',
+          iconSet: '3Arrows',
+          reverse: value,
+          showValue: value,
+          custom: value === 1 ? 0 : value,
+        },
+      ],
+    });
+  const loaded = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  const read = loaded.worksheets[0].conditionalFormattings.map(({ rules }) => [
+    flags.map((key) => rules[0][key]),
+    [rules[1].reverse, rules[1].showValue],
+  ]);
+  assert.deepEqual(read, [
+    [
+      [true, false, true, true, true],
+      [false, true],
+    ],
+    [
+      [false, false, false, false, false],
+      [false, false],
+    ],
+    [
+      [true, true, true, true, true],
+      [true, true],
+    ],
+  ]);
+  assert.throws(
+    () =>
+      sheet.addConditionalFormatting({
+        ref: 'B1',
+        rules: [{ type: 'dataBar', cfvo, gradient: 'no' }],
+      }),
+    TypeError,
+  );
+});
