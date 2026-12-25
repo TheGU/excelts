@@ -225,7 +225,11 @@ export function renderPackage(
     sheet.getTables().forEach((table, i) => {
       const path = `tables/table${++tableId}.xml`;
       extras.add(`<Override PartName="/xl/${path}" ContentType="${contentType}.table+xml"/>`);
-      emit('tables', 'xl/' + path, tableXml(table.captureMetadata(tableNames), tableId, styles));
+      emit(
+        'tables',
+        'xl/' + path,
+        tableXml(table.captureMetadata(tableNames), tableId, styles, table.insertRow),
+      );
       targets.push(
         `<Relationship Id="${references.tableIds[i]}" Type="${officeRels}/table" Target="../${path}"/>`,
       );

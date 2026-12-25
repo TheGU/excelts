@@ -554,6 +554,14 @@ export class Table {
   get tableHeight(): number {
     return this.filterHeight + Number(this.totalsRow);
   }
+  /** @internal The blank data row of a committed table without rows. A value
+   * in it was entered on the grid, and a later load reads it as a data row. */
+  get insertRow(): boolean {
+    const { range, metadata, rows } = this.#layout!;
+    if (rows.length) return false;
+    const row = this.#sheet.findRow(range.top + Number(metadata.headerRow));
+    return !metadata.columns.some((_, i) => row?.storedCell(range.left + i)?.value != null);
+  }
   get theme() {
     return this.style.theme;
   }
@@ -710,7 +718,15 @@ export class Table {
         `Cannot delete or replace the totals row of table ${name} without the whole table`,
       );
     const top = range.top + Number(headerRow);
-    const end = top + rows.length;
+    // A splice moves the blank row of an empty table like any data row.
+    const blank = rows.length
+      ? undefined
+      : Array.from(
+          { length: range.right - range.left + 1 },
+          (_, j) => this.#sheet.findRow(top)?.storedCell(range.left + j)?.valueSnapshot ?? null,
+        );
+    const height = blank ? 1 : rows.length;
+    const end = top + height;
     const split = start + Math.min(remove, insert);
     const lines = { start: split, remove: after - split, insert: start + insert - split };
     const [first, last] = spliceSpan(range.top, range.bottom, lines)!;
@@ -719,7 +735,7 @@ export class Table {
     const from = Math.max(start, top);
     const to = Math.min(Math.max(after, from), end);
     const inserted = Math.max(0, Math.min(split, end) - from) + grown;
-    if (from < end && to > from && !(rows.length - (to - from) + inserted))
+    if (from < end && to > from && !(height - (to - from) + inserted))
       throw new Error(`Cannot delete every data row of table ${name}`);
     this.#checkCommitted('changing its rows');
     if (!Object.isExtensible(this.rows))
@@ -735,6 +751,10 @@ export class Table {
       });
       const publish = apply(added);
       return () => {
+        if (blank) {
+          this.rows.push(blank.map(readValue));
+          rows.push(blank);
+        }
         this.rows.splice(from - top, to - from, ...values.map((row) => row.map(readValue)));
         rows.splice(from - top, to - from, ...values);
         publish();
@@ -788,12 +808,12 @@ export class Table {
       totalsRow = looseFlag(this.totalsRow) ?? false;
     if (typeof headerRow !== 'boolean' || typeof totalsRow !== 'boolean')
       throw new TypeError('Invalid table row flag');
-    if (!this.columns.length || (!headerRow && !this.rows.length))
-      throw new RangeError('Empty table');
+    if (!this.columns.length) throw new RangeError('Empty table');
+    // An Excel table covers at least one data row, blank if it has no rows.
     const range = new Range(
       row,
       col,
-      row + this.rows.length + Number(headerRow) + Number(totalsRow) - 1,
+      row + Math.max(this.rows.length, 1) + Number(headerRow) + Number(totalsRow) - 1,
       col + this.columns.length - 1,
     );
     this.#sheet.checkTable(this, name, displayName, range, importing);
@@ -863,9 +883,15 @@ export class Table {
     const { columns, headerRow, totalsRow } = metadata;
     const previous = target === this.#sheet ? (this.#cached ?? this.#layout?.range) : undefined;
     if (previous) {
+      // The blank row of an empty table was never written here. Whatever it
+      // holds was entered on the grid and stays.
+      const blank = this.#layout!.rows.length
+        ? 0
+        : previous.top + Number(this.#layout!.metadata.headerRow);
       // A wide table can contain many empty rows. Clear only stored cells
       // in the old rectangle and leave the overlapping region intact.
       for (let row = previous.top; row <= previous.bottom; row++) {
+        if (row === blank) continue;
         if (range.contains(row, previous.left) && range.contains(row, previous.right)) continue;
         const stored = this.#sheet.findRow(row);
         if (!stored) continue;
@@ -875,6 +901,14 @@ export class Table {
             cell.col <= previous.right &&
             !range.contains(row, cell.col)
           )
+            cell.value = null;
+        }
+      }
+      // Removed data or totals must not survive as the new blank row.
+      const first = range.top + Number(headerRow);
+      if (!rows.length && first !== blank) {
+        for (const cell of this.#sheet.findRow(first)?.allocatedCells() ?? []) {
+          if (range.contains(first, cell.col) && previous.contains(first, cell.col))
             cell.value = null;
         }
       }

@@ -7,6 +7,8 @@ export type GridTable = Omit<TableProperties, 'ref' | 'rows'> & {
   tableRef: string;
   ref?: never;
   rows?: never;
+  /** The single data row is Excel's blank insert row. */
+  insertRow?: boolean;
 };
 
 export const defaultTableCellLimit = 250_000;
@@ -51,5 +53,6 @@ export function tableFromGrid(
         return column;
       })
     : table.columns;
-  return { ...table, ref: range.tl, columns, rows };
+  const blank = table.insertRow && rows.length === 1 && rows[0]!.every((value) => value === null);
+  return { ...table, ref: range.tl, columns, rows: blank ? [] : rows };
 }

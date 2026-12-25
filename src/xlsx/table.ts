@@ -21,7 +21,12 @@ function attrs(values: Record<string, string | number | null | undefined>): stri
 }
 const flags = ['showFirstColumn', 'showLastColumn', 'showRowStripes', 'showColumnStripes'] as const;
 
-export function tableXml(table: TableMetadata, id: number, styles: Styles): string {
+export function tableXml(
+  table: TableMetadata,
+  id: number,
+  styles: Styles,
+  insertRow?: boolean,
+): string {
   const { name, displayName, tableRef: ref, headerRow, totalsRow, style, columns } = table;
   const range = Range.parse(ref);
   const filterRange = new Range(
@@ -60,7 +65,7 @@ export function tableXml(table: TableMetadata, id: number, styles: Styles): stri
     return `<tableColumn${attrs({ id: index + 1, name, totalsRowLabel, totalsRowFunction, dataDxfId })}>${calculated}${custom}</tableColumn>`;
   });
   const settings = flags.map((key) => ` ${key}="${Number(style[key] ?? false)}"`).join('');
-  return `${declaration}<table xmlns="${spreadsheet}"${attrs({ id, name, displayName, ref, headerRowCount: +headerRow, totalsRowCount: +totalsRow, totalsRowShown: +totalsRow })}>${filter}<tableColumns count="${fields.length}">${fields.join('')}</tableColumns><tableStyleInfo${attrs({ name: style.theme })}${settings}/></table>`;
+  return `${declaration}<table xmlns="${spreadsheet}"${attrs({ id, name, displayName, ref, insertRow: insertRow ? 1 : undefined, headerRowCount: +headerRow, totalsRowCount: +totalsRow, totalsRowShown: +totalsRow })}>${filter}<tableColumns count="${fields.length}">${fields.join('')}</tableColumns><tableStyleInfo${attrs({ name: style.theme })}${settings}/></table>`;
 }
 
 function flag(value: string | undefined): boolean {
@@ -99,7 +104,7 @@ export function readTable(
   node: XmlNode,
   budget: Budget,
   differentials: readonly CellStyle[] = [],
-): TableMetadata {
+): TableMetadata & { insertRow?: true } {
   const range = Range.parse(node.attrs.ref ?? invalid());
   budget.take('maxTableCells', range.count);
   let name = decodeText(node.attrs.name ?? node.attrs.displayName ?? invalid());
@@ -144,5 +149,14 @@ export function readTable(
   const themeName = info?.attrs.name ?? null;
   const theme = isTableTheme(themeName) ? themeName : null;
   const style = { theme, ...Object.fromEntries(flags.map((key) => [key, flag(info?.attrs[key])])) };
-  return { name, displayName, tableRef: range.range, headerRow, totalsRow, columns, style };
+  return {
+    name,
+    displayName,
+    tableRef: range.range,
+    headerRow,
+    totalsRow,
+    columns,
+    style,
+    ...(flag(node.attrs.insertRow) && { insertRow: true as const }),
+  };
 }
