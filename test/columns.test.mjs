@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Workbook } from 'excelts';
+import { Workbook, Anchor } from 'excelts';
 
 test('column lookup, stable identity, key precedence, and width mutation', () => {
   const sheet = new Workbook().addWorksheet('Sheet');
@@ -37,4 +37,21 @@ test('width edits leave changed headers untouched and reset independently', () =
   assert.throws(() => sheet.getColumn(16385), RangeError);
   assert.equal(sheet.getColumn('D').number, 4);
   assert.equal(sheet.getColumn(4).width, undefined);
+});
+
+test('a zero width is kept through saves and leaves anchors finite', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Data');
+  const column = sheet.getColumn(2);
+  column.width = 0;
+  assert.equal(column.width, 0);
+  assert.equal(column.isCustomWidth, true);
+  for (const bad of [-1, NaN, Infinity, 256]) assert.throws(() => (column.width = bad), RangeError);
+  const anchor = new Anchor(sheet, { col: 1.5, row: 0 });
+  assert.deepEqual([anchor.nativeCol, anchor.nativeColOff, anchor.col], [1, 0, 1]);
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.equal(copy.getWorksheet().getColumn(2).width, 0);
+  const modelCopy = new Workbook();
+  modelCopy.model = copy.model;
+  assert.equal(modelCopy.getWorksheet().getColumn(2).width, 0);
 });

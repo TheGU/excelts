@@ -71,7 +71,7 @@ function bindValue(cell: Cell, model: XlsxReconcileModel, masters: Map<string, M
   }
   if (cell.type !== ValueType.Formula) return;
   const range = cell.ref && cell.shareType ? Range.parseCorners(cell.ref) : undefined;
-  if (range) cell.ref = range.range;
+  if (range) cell.ref = cell.shareType === 'array' ? range.shortRange : range.range;
   if (cell.shareType === 'shared') {
     if (cell.si === undefined) invalid();
     const id = String(cell.si);

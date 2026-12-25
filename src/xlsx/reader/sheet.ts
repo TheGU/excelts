@@ -39,6 +39,8 @@ interface RowContext {
   strings: readonly SharedString[];
   ignoreStyles?: boolean;
   inheritRowStyle?: boolean;
+  /** Leave unstyled blank cells unallocated, as ExcelJS document loads do. */
+  skipBlanks?: boolean;
   indexes?: boolean;
   sharedMaster?: (address: string, master: { formula: string; row: number; col: number }) => void;
 }
@@ -138,7 +140,14 @@ export function rowDecoder(sheet: Worksheet, context: RowContext) {
   const shared = new Map<number, Range>();
   let previous = 0;
   let hasColumns = false;
+  // Skipped blanks by grid position, so that a link can still select one.
+  const blanks = new Set<number>();
+  const position = (row: number, col: number) => (row - 1) * MAX_COLUMNS + col;
   return {
+    linkedCell(row: number, col: number): Cell | undefined {
+      const cell = sheet.findCell(row, col);
+      return cell ?? (blanks.has(position(row, col)) ? sheet.getCell(row, col) : undefined);
+    },
     columns(node: XmlNode, apply = true) {
       if (previous || hasColumns) invalid();
       hasColumns = true;
@@ -162,6 +171,10 @@ export function rowDecoder(sheet: Worksheet, context: RowContext) {
         const id = context.ignoreStyles ? 0 : index(c.attrs.s ?? '0');
         // Empty placeholders, including blank merge followers, inherit on document lookup.
         const blank = !id && !c.children.length && !context.inheritRowStyle;
+        if (blank && context.skipBlanks) {
+          blanks.add(position(n, col));
+          continue;
+        }
         const cell = blank ? row.getCell(col) : row.importCell(col);
         // ExcelJS streaming readers apply row defaults but never column defaults.
         if (!id && context.inheritRowStyle) cell.inheritStyle(row, undefined);
@@ -239,7 +252,7 @@ function linkLabel(value: CellValue): unknown {
 
 export function readSheet(pkg: Package, path: string, sheet: Worksheet, context: Context): void {
   const { date1904, budget } = context;
-  const decoder = rowDecoder(sheet, context);
+  const decoder = rowDecoder(sheet, { ...context, skipBlanks: true });
   const rels = pkg.relationships(path);
   const skipData = budget.ignores('sheetData');
   let rows = 0,
@@ -308,7 +321,7 @@ export function readSheet(pkg: Package, path: string, sheet: Worksheet, context:
         // Only a cell already counted by the row decoder can carry a link.
         // A relationship alone must never materialize another row or cell.
         const { row, col } = parseAddress(attrs.ref ?? invalid());
-        const cell = sheet.findCell(row, col) ?? invalid();
+        const cell = decoder.linkedCell(row, col) ?? invalid();
         const text = linkLabel(cell.value);
         if (!isHyperlinkLabel(text)) invalid();
         cell.value = {

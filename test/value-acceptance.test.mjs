@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { strFromU8, unzipSync } from 'fflate';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { Workbook, stream } from 'excelts';
 
 async function sheetXml(book, streaming, part = 'xl/worksheets/sheet1.xml') {
@@ -148,4 +148,66 @@ test('a streaming row can share a formula with followers of the same row', async
   tab.getRow(1).commit();
   tab.getCell('A2').value = { sharedFormula: 'A1' };
   assert.throws(() => tab.getRow(2).commit(), /shared formula/i);
+});
+
+async function loadSheet(rows, extra = '', options) {
+  const source = new Workbook();
+  source.addWorksheet('Data');
+  const files = unzipSync(await source.xlsx.writeBuffer());
+  const path = 'xl/worksheets/sheet1.xml';
+  const xml = strFromU8(files[path]);
+  const changed = xml.replace(/<sheetData[\s\S]*?(\/>|<\/sheetData>)/, () => {
+    return `<sheetData>${rows}</sheetData>${extra}`;
+  });
+  assert.notEqual(changed, xml);
+  files[path] = strToU8(changed);
+  return (await new Workbook().xlsx.load(zipSync(files), options)).getWorksheet();
+}
+
+test('unstyled blank cells are counted but not created', async () => {
+  const rows = '<row r="1"><c r="A1"><v>1</v></c><c r="B1" s="0"/><c r="AMJ1"/></row>';
+  const sheet = await loadSheet(rows, '', { limits: { maxCells: 3 } });
+  assert.equal(sheet.columnCount, 1);
+  assert.equal(sheet.findCell('B1'), undefined);
+  assert.equal(sheet.findCell('AMJ1'), undefined);
+  await assert.rejects(loadSheet(rows, '', { limits: { maxCells: 2 } }), { limit: 'maxCells' });
+  await assert.rejects(loadSheet('<row r="1"><c r="B1"/><c r="A1"/></row>'));
+  const linked = await loadSheet(
+    '<row r="1"><c r="B1"/></row>',
+    '<hyperlinks><hyperlink ref="B1" location="Data!A1"/><hyperlink ref="C1" location="Data!A1"/></hyperlinks>',
+  );
+  assert.equal(linked.getCell('B1').hyperlink, '#Data!A1');
+  assert.equal(linked.findCell('C1'), undefined);
+});
+
+test('an inline string cell without its string element is blank', async () => {
+  const sheet = await loadSheet(
+    '<row r="1"><c r="A1" t="inlineStr"></c><c r="B1" t="inlineStr"><is><t></t></is></c>' +
+      '<c r="C1" s="0" t="inlineStr"><f>A1</f></c></row>',
+  );
+  assert.equal(sheet.getCell('A1').value, null);
+  assert.equal(sheet.getCell('B1').value, '');
+  assert.deepEqual(sheet.getCell('C1').value, { formula: 'A1' });
+});
+
+test('a one-cell array range keeps its short spelling', async () => {
+  for (const ref of ['A1', 'A1:A1']) {
+    const expected = { formula: '1+1', shareType: 'array', ref: 'A1', result: 2 };
+    const loaded = await loadSheet(
+      `<row r="1"><c r="A1"><f t="array" ref="${ref}">1+1</f><v>2</v></c></row>`,
+    );
+    assert.deepEqual(loaded.getCell('A1').value, expected);
+    for (const streaming of [false, true]) {
+      const book = writer(streaming);
+      const sheet = book.addWorksheet('M');
+      sheet.getCell('A1').value = { ...expected, ref };
+      sheet.fillFormula('B1', '2', [2], 'array');
+      assert.deepEqual(sheet.getCell('A1').value, expected);
+      assert.equal(sheet.getCell('A1').model.ref, 'A1');
+      assert.equal(sheet.getCell('B1').value.ref, 'B1');
+      const { xml } = await sheetXml(book, streaming);
+      assert.match(xml, /<f t="array" ref="A1">/);
+      assert.match(xml, /<f t="array" ref="B1">/);
+    }
+  }
 });

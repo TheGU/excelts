@@ -51,7 +51,9 @@ function scaledSize(size: number | undefined): number {
 function colWidth(sheet: AnchorWorksheet | undefined, col: number): number {
   // Access existing columns only. ExcelJS returns null before the first column.
   const column = sheet instanceof Worksheet ? sheet.existingColumn(col + 1) : sheet?.columns?.[col];
-  return column?.isCustomWidth ? scaledSize(column.width) : 640000;
+  if (!column?.isCustomWidth) return 640000;
+  // A hidden worksheet column can have no width. Offsets inside it collapse to zero.
+  return sheet instanceof Worksheet && column.width === 0 ? 1 : scaledSize(column.width);
 }
 function rowHeight(sheet: AnchorWorksheet | undefined, row: number): number {
   // Prefer the sparse lookup, which does not create the row.

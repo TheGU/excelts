@@ -34,6 +34,21 @@ function numberAttr(node: XmlNode | undefined, attr: string, fallback = 0): numb
   const value = Number(node.attrs[attr]);
   return Number.isSafeInteger(value) && value >= 0 ? value : fallback;
 }
+// Font 0 of this shape is what the writer declares, so a format can leave it
+// implicit. Any other first font must stay on the formats that select it.
+function isWrittenDefault(font: CellStyle['font']): boolean {
+  if (!font) return true;
+  const { name, size, color, family = 2, scheme = 'minor', ...rest } = font;
+  return (
+    name === 'Calibri' &&
+    size === 11 &&
+    family === 2 &&
+    scheme === 'minor' &&
+    (!color || (color.theme === 1 && Object.keys(color).length === 1)) &&
+    !Object.keys(rest).length
+  );
+}
+
 function readTable<T>(
   root: XmlNode,
   format: (style: CellStyle, fontId: number, fillId: number, borderId: number) => T,
@@ -49,6 +64,7 @@ function readTable<T>(
   const fonts = entries(root, 'fonts').map((node) => supported('font', readFont(node)));
   const fills = entries(root, 'fills').map((node) => supported('fill', readFill(node)));
   const borders = entries(root, 'borders').map((node) => supported('border', readBorder(node)));
+  const baseFont = isWrittenDefault(fonts[0]) ? undefined : fonts[0];
   const styles = entries(root, 'cellXfs', 'xf').map((xf) => {
     const fmtId = numberAttr(xf, 'numFmtId');
     const fontId = numberAttr(xf, 'fontId');
@@ -63,7 +79,7 @@ function readTable<T>(
     const retained = isLocaleFormat(fmtId) ? fmtId : undefined;
     const borderId = numberAttr(xf, 'borderId');
     // Zero selects the workbook defaults. A missing component has no effect.
-    const font = fontId ? fonts[fontId] : undefined;
+    const font = fontId ? fonts[fontId] : baseFont;
     const fill = fillId ? fills[fillId] : undefined;
     const border = borderId ? borders[borderId] : undefined;
     const align = child(xf, 'alignment');
@@ -113,7 +129,7 @@ export function documentStyles(root: XmlNode) {
     root,
     (style, fontId, fillId, borderId) =>
       new StyleEditor(style, undefined, {
-        ...(fontId && { font: font(fontId) }),
+        ...((fontId || style.font) && { font: font(fontId) }),
         ...(fillId && { fill: fill(fillId) }),
         ...(borderId && { border: border(borderId) }),
       }),

@@ -69,7 +69,7 @@ function rawValue(
     // ExcelJS streams a rich label with zero runs as <is/>. Its document
     // reader treats the cell as blank. A lone empty run still has a child.
     if (inline && !inline.children.length && !inline.text.trim()) return null;
-    return inline ? readString(inline) : '';
+    return inline ? readString(inline) : null;
   }
   if (type === 's') {
     if (!/^\d+$/.test(text)) invalid();
@@ -136,5 +136,6 @@ export function readValue(
   const range = Range.parseCorners(ref);
   if (range.tl !== address) invalid();
   if (t === 'shared') shared.set(Number(si), range);
-  return { formula: text, shareType: t, ref: range.range, ...cache };
+  const bounds = t === 'array' ? range.shortRange : range.range;
+  return { formula: text, shareType: t, ref: bounds, ...cache };
 }
