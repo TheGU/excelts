@@ -214,7 +214,7 @@ test('malformed workbook replacements cannot discard existing sheets or settings
     { sheets: [{ id: 1 }] },
     { worksheets, sheets: {} },
     { worksheets, sheets: [null] },
-    { worksheets, calcProperties: { fullCalcOnLoad: 1 } },
+    { worksheets, calcProperties: { fullCalcOnLoad: 'yes' } },
     { worksheets, properties: { date1904: 'false' } },
   ]) {
     assert.throws(() => {

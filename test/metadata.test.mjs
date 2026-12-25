@@ -287,3 +287,40 @@ test('workbook models accept genuine dates from a separate JavaScript context', 
     assert.throws(() => book.model, /workbook date/i);
   }
 });
+
+test('unset and primitive document properties are written as ExcelJS writes them', async () => {
+  const book = new Workbook();
+  book.addWorksheet('S');
+  Object.assign(book, {
+    creator: null,
+    lastModifiedBy: 0,
+    title: 2024,
+    subject: false,
+    company: null,
+    manager: 0,
+    revision: null,
+    created: null,
+    modified: null,
+    lastPrinted: null,
+  });
+  const bytes = await book.xlsx.writeBuffer();
+  const parts = unzipSync(bytes);
+  const core = strFromU8(parts['docProps/core.xml']);
+  assert.match(core, /<dc:creator>Unknown<\/dc:creator>/);
+  assert.match(core, /<cp:lastModifiedBy>Unknown<\/cp:lastModifiedBy>/);
+  assert.match(core, /<dc:title>2024<\/dc:title><dc:subject>false<\/dc:subject>/);
+  assert.match(core, /<dcterms:created[^>]*>\d{4}-/);
+  assert.match(core, /<dcterms:modified[^>]*>\d{4}-/);
+  assert.doesNotMatch(core, /lastPrinted|cp:revision/);
+  assert.match(strFromU8(parts['docProps/app.xml']), /<Company><\/Company><Manager>0<\/Manager>/);
+  const copy = new Workbook();
+  copy.model = book.model;
+  assert.equal(copy.title, 2024);
+  assert.equal(copy.company, null);
+  assert.ok(copy.created instanceof Date);
+  // ExcelJS cannot write these.
+  for (const value of [null, NaN, {}]) {
+    book.title = value;
+    await assert.rejects(book.xlsx.writeBuffer(), /Invalid document property/, String(value));
+  }
+});
