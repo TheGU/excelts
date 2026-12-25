@@ -1,24 +1,38 @@
+import { MAX_COLUMNS } from './address.js';
 import type { Cell } from './cell.js';
-import type { Range } from './range.js';
+import type { Location, Range } from './range.js';
+import { RangeIndex } from './range-index.js';
 
 // Only the live worksheet registry needs to invalidate active walks. Staged
-// edits use plain maps and cannot affect traversal before publication.
+// edits use maps of their own and cannot affect traversal before publication.
 export class MergeMap extends Map<Range, Cell> {
   revision = 0;
+  readonly #index = new RangeIndex<Range>();
+
+  /** The merges that share a cell with this area. */
+  find(area: Location): Range[] {
+    return this.#index.find(area);
+  }
+  inRow(row: number): Range[] {
+    return this.#index.find({ top: row, left: 1, bottom: row, right: MAX_COLUMNS });
+  }
 
   override set(range: Range, anchor: Cell): this {
+    if (!this.has(range)) this.#index.add(range);
     this.revision++;
     return super.set(range, anchor);
   }
 
   override delete(range: Range): boolean {
     if (!super.delete(range)) return false;
+    this.#index.delete(range);
     this.revision++;
     return true;
   }
 
   override clear(): void {
     if (this.size) this.revision++;
+    this.#index.clear();
     super.clear();
   }
 }

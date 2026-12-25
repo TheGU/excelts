@@ -229,6 +229,12 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
   // Lookup keys are fixed at registration. A later rename affects the
   // serialized table, and a reload registers it under the new name.
   readonly #tables: Record<string, Table> = Object.create(null);
+  // Listing the record takes far longer than copying an array.
+  #tableList: Table[] = [];
+  #register(table: Table): void {
+    this.#tables[table.metadata.name] = table;
+    this.#tableList.push(table);
+  }
   #registry: Readonly<Record<string, Table>> | undefined;
   get tables(): Readonly<Record<string, Table>> {
     return (this.#registry ??= readOnlyView(this.#tables));
@@ -240,14 +246,14 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
   addTable(options: TableProperties): Table {
     const table = new Table(this, options);
     table.initialize(false);
-    this.#tables[table.metadata.name] = table;
+    this.#register(table);
     return table;
   }
   /** @internal */
   importTable(options: TableProperties): void {
     const table = new Table(this, options);
     table.initialize(true);
-    this.#tables[table.metadata.name] = table;
+    this.#register(table);
   }
   /** @internal */
   checkTable(
@@ -257,8 +263,8 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     range: Range,
     importing: boolean,
   ): void {
-    if (this.mergedRanges.some((merge) => merge.intersects(range)))
-      throw new RangeError('Table overlaps merged cells');
+    this.#prepareRowView?.();
+    if (this.#merges.find(range).length) throw new RangeError('Table overlaps merged cells');
     const registered = this.#tables[name];
     if (registered && registered !== current) throw new RangeError('Duplicate table name');
     for (const other of this.getTables())
@@ -279,13 +285,14 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     return this.#tables[name];
   }
   getTables(): Table[] {
-    return Object.values(this.#tables);
+    return [...this.#tableList];
   }
   removeTable(name: string): void {
     const table = this.getTable(name);
     if (table) {
       table.detach();
       delete this.#tables[name];
+      this.#tableList = this.#tableList.filter((other) => other !== table);
     }
   }
 
@@ -819,9 +826,7 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
 
   *#existingCells(range: Range): Generator<Cell> {
     for (const row of this.#existingRows(range)) {
-      for (const cell of row.allocatedCells()) {
-        if (range.contains(cell.row, cell.col)) yield cell;
-      }
+      yield* row.cellsBetween(range.left, range.right);
     }
   }
 
@@ -839,11 +844,9 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
   }
 
   #merge(range: Range, shareStyle: boolean, count?: (formula: string) => void): void {
-    for (const table of this.getTables())
+    for (const table of this.#tableList)
       if (table.range.intersects(range)) throw new Error('Merge overlaps table');
-    for (const existing of this.#merges.keys()) {
-      if (existing.intersects(range)) throw new Error('Cannot merge already merged cells');
-    }
+    if (this.#merges.find(range).length) throw new Error('Cannot merge already merged cells');
     // Validate first, then connect only allocated cells. Future cells link on access.
     const cells = [...this.#existingCells(range)];
     if (cells.some((cell) => cell.isMerged)) throw new Error('Cannot merge already merged cells');
@@ -867,8 +870,7 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
 
   unMergeCells(...args: RangeArguments): void {
     const target = mergeRange(args);
-    for (const range of this.#merges.keys()) {
-      if (!range.intersects(target)) continue;
+    for (const range of this.#merges.find(target)) {
       for (const cell of this.#existingCells(range)) cell.setAnchor(undefined);
       this.#merges.delete(range);
       this.#cleared.add(range);
@@ -1143,12 +1145,8 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     if (current || row <= this.#committedThrough || !Number.isInteger(row)) return current;
     if (column === undefined ? this.#cleared.width(row) : this.#cleared.contains(row, column))
       return this.#createRow(row);
-    for (const range of this.#merges.keys()) {
-      if (row < range.top || row > range.bottom) continue;
-      if (column === undefined || (range.left <= column && column <= range.right))
-        return this.#createRow(row);
-    }
-    return undefined;
+    const area = { top: row, left: column ?? 1, bottom: row, right: column ?? MAX_COLUMNS };
+    return this.#merges.find(area).length ? this.#createRow(row) : undefined;
   }
 
   getRow(row: number | string): Row {
@@ -1338,11 +1336,9 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     const row = this.#rows.get(number);
     if (row || number <= this.#committedThrough) return row;
     // The bottom of a merge can be the preceding row without a stored handle.
-    for (const range of this.#merges.keys()) {
-      if (range.bottom === number)
-        return new Row(this, number, this.#keys, undefined, this.#merges);
-    }
-    return undefined;
+    return this.#merges.inRow(number).some((range) => range.bottom === number)
+      ? new Row(this, number, this.#keys, undefined, this.#merges)
+      : undefined;
   }
 
   #publishMerges(staged: ReadonlyMap<Range, Cell>, edits: MergeEdits) {

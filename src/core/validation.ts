@@ -1,7 +1,7 @@
 import { looseFlag } from './loose.js';
 import { isDate } from './date.js';
-import { parseAddress } from './address.js';
 import { Range } from './range.js';
+import { RangeIndex } from './range-index.js';
 import { subtract } from './regions.js';
 import { checkText } from './value.js';
 
@@ -168,20 +168,29 @@ interface Region {
   rule: DataValidation | undefined;
 }
 // Regions are disjoint. One without its own entry for a cell can hold that cell
-// only in a larger area, so setting one rule per cell needs no scan of the others.
+// only in a larger area, so setting one rule per cell skips the other cells.
 class Regions extends Map<string, Region> {
-  readonly #areas = new Map<string, Region>();
+  readonly #areas = new RangeIndex<Range>();
+  readonly #cells = new RangeIndex<Range>();
   override set(key: string, region: Region): this {
-    if (region.range.count > 1) this.#areas.set(key, region);
+    const { range } = region;
+    const former = this.get(key);
+    const index = range.count > 1 ? this.#areas : this.#cells;
+    if (former) index.delete(former.range);
+    index.add(range);
     return super.set(key, region);
   }
   override delete(key: string): boolean {
-    this.#areas.delete(key);
+    const range = this.get(key)?.range;
+    if (range) (range.count > 1 ? this.#areas : this.#cells).delete(range);
     return super.delete(key);
   }
-  /** The regions that can touch this range, apart from one with the same bounds. */
-  near(range: Range): Map<string, Region> {
-    return range.count === 1 ? this.#areas : this;
+  /** The regions that share a cell with this range. A single cell with its own
+   * entry is left out. */
+  near(range: Range): Region[] {
+    const areas = this.#areas.find(range);
+    const found = range.count > 1 ? areas.concat(this.#cells.find(range)) : areas;
+    return found.map((item) => this.get(item.shortRange)!);
   }
 }
 type ValidationMap = Record<string, DataValidation | undefined>;
@@ -195,9 +204,8 @@ function put(regions: Regions, range: Range, rule: DataValidation | undefined): 
 function replace(regions: Regions, range: Range, rule: DataValidation | undefined): void {
   if (!regions.has(range.shortRange)) {
     let split = false;
-    for (const [key, current] of regions.near(range)) {
-      if (!current.range.intersects(range)) continue;
-      regions.delete(key);
+    for (const current of regions.near(range)) {
+      regions.delete(current.range.shortRange);
       for (const part of subtract(current.range, range)) put(regions, part, current.rule);
       split = true;
     }
@@ -207,9 +215,8 @@ function replace(regions: Regions, range: Range, rule: DataValidation | undefine
 }
 
 function insertDisjoint(regions: Regions, range: Range, rule: DataValidation | undefined) {
-  if (regions.has(range.shortRange)) throw new RangeError('Overlapping validation rules');
-  for (const current of regions.near(range).values())
-    if (current.range.intersects(range)) throw new RangeError('Overlapping validation rules');
+  if (regions.has(range.shortRange) || regions.near(range).length)
+    throw new RangeError('Overlapping validation rules');
   put(regions, range, rule);
 }
 
@@ -293,7 +300,7 @@ export class DataValidations {
     const exact = this.#regions.get(address);
     if (exact) return exact.rule;
     const target = Range.parse(address);
-    for (const { range, rule } of this.#regions.near(target).values())
+    for (const { range, rule } of this.#regions.near(target))
       if (range.contains(target.top, target.left) && range.contains(target.bottom, target.right))
         return rule;
     return undefined;
@@ -303,15 +310,10 @@ export class DataValidations {
   follow(from: string, merge: Range, to: string, next: Range): void {
     if (from === to || !this.#regions.size) return;
     // Regions are disjoint. An exact key needs no scan.
-    let region = this.#regions.get(from) ?? this.#regions.get(merge.shortRange);
-    if (!region) {
-      const { row, col } = parseAddress(from);
-      for (const current of this.#regions.near(Range.parse(from)).values())
-        if (current.range.contains(row, col)) {
-          region = current;
-          break;
-        }
-    }
+    const region =
+      this.#regions.get(from) ??
+      this.#regions.get(merge.shortRange) ??
+      this.#regions.near(Range.parse(from))[0];
     if (!region?.rule) return;
     const { range, rule } = region;
     if (merge.contains(range.tl) && merge.contains(range.br))

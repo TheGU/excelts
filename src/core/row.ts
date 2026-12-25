@@ -65,15 +65,12 @@ export class Row extends Axis {
       max = Math.max(max, n);
       count++;
     }
-    if (this.#merges?.size) {
-      for (const range of this.#merges.keys()) {
-        if (this.number < range.top || this.number > range.bottom) continue;
-        const first = range.left + Number(this.number === range.top);
-        if (first > range.right) continue;
-        min = Math.min(min, first);
-        max = Math.max(max, range.right);
-        count += range.right - first + 1;
-      }
+    for (const range of this.#merged()) {
+      const first = range.left + Number(this.number === range.top);
+      if (first > range.right) continue;
+      min = Math.min(min, first);
+      max = Math.max(max, range.right);
+      count += range.right - first + 1;
     }
     return { min, max, count };
   }
@@ -84,9 +81,8 @@ export class Row extends Axis {
   protected visitExisting(visit: (cell: Cell | StyleEditor) => void): void {
     for (const cell of this.#cells.values()) visit(cell);
     if (!this.#merges?.size || this.number < this.worksheet.firstPendingRow) return;
-    for (const [range, anchor] of this.#merges) {
-      if (this.number < range.top || this.number > range.bottom) continue;
-      const editor = anchor.mergeStyleEditor;
+    for (const range of this.#merged()) {
+      const editor = this.#merges.get(range)!.mergeStyleEditor;
       if (!editor) continue;
       // Only a missing follower still needs an implicit write. Every stored
       // cell above may have replaced its style independently.
@@ -110,7 +106,11 @@ export class Row extends Axis {
   }
 
   #cells = new GridMap<Cell>();
-  #merges: ReadonlyMap<Range, Cell> | undefined;
+  #merges: MergeMap | undefined;
+  /** The merges that cross this row. */
+  #merged(): readonly Range[] {
+    return this.#merges?.size ? this.#merges.inRow(this.number) : [];
+  }
   readonly #keys: ReadonlyMap<string, number>;
 
   #detached = false;
@@ -143,7 +143,7 @@ export class Row extends Axis {
     readonly number: number,
     keys: ReadonlyMap<string, number>,
     values?: RowInput,
-    merges?: ReadonlyMap<Range, Cell>,
+    merges?: MergeMap,
   ) {
     super();
     this.#sheet = worksheet;
@@ -159,7 +159,7 @@ export class Row extends Axis {
     number: number,
     keys: ReadonlyMap<string, number>,
     values: RowInput,
-    merges: ReadonlyMap<Range, Cell>,
+    merges: MergeMap,
     covered: (column: number) => Range | undefined,
     register: (row: Row) => void,
   ): void {
@@ -185,10 +185,10 @@ export class Row extends Axis {
   }
 
   #mergeAnchor(col: number): Cell | undefined {
-    if (this.#merges?.size)
-      for (const [range, anchor] of this.#merges)
-        if (range.contains(this.number, col)) return anchor;
-    return undefined;
+    if (!this.#merges?.size) return undefined;
+    const { number: row } = this;
+    const [range] = this.#merges.find({ top: row, left: col, bottom: row, right: col });
+    return range && this.#merges.get(range);
   }
 
   #newCell(col: number, inherit: boolean, anchor?: Cell): Cell {
@@ -304,17 +304,15 @@ export class Row extends Axis {
     const rowStyle = this.styleEditor;
     const styles = new Map<number, StyleEditor>();
     for (const [col, cell] of this.#cells) styles.set(col, cell.styleEditor);
-    if (this.#merges?.size) {
-      for (const [range, anchor] of this.#merges) {
-        if (range.bottom !== this.number) continue;
-        for (let col = range.left; col <= range.right; col++) {
-          if (styles.has(col)) continue;
-          // Resolve an implicit follower without allocating it on the source row.
-          const follower = new Cell(this.worksheet, this.number, col);
-          follower.inheritStyle(this, this.worksheet.existingColumn(col));
-          follower.setAnchor(anchor);
-          styles.set(col, follower.styleEditor);
-        }
+    for (const range of this.#merged()) {
+      if (range.bottom !== this.number) continue;
+      for (let col = range.left; col <= range.right; col++) {
+        if (styles.has(col)) continue;
+        // Resolve an implicit follower without allocating it on the source row.
+        const follower = new Cell(this.worksheet, this.number, col);
+        follower.inheritStyle(this, this.worksheet.existingColumn(col));
+        follower.setAnchor(this.#merges!.get(range));
+        styles.set(col, follower.styleEditor);
       }
     }
     // A wide merge can repeat the same large fill thousands of times.
@@ -340,7 +338,7 @@ export class Row extends Axis {
   /** @internal */
   relocated(
     number: number,
-    merges: ReadonlyMap<Range, Cell>,
+    merges: MergeMap,
     styles: StyleValidation,
     formulas: FormulaEdits,
   ): Row {
@@ -365,7 +363,7 @@ export class Row extends Axis {
   }
 
   /** @internal Replace the staging map with the live worksheet registry. */
-  useMerges(merges: ReadonlyMap<Range, Cell>): void {
+  useMerges(merges: MergeMap): void {
     this.#merges = merges;
   }
 
@@ -401,12 +399,7 @@ export class Row extends Axis {
     this.checkAttached();
     for (const cell of this.#cells.values())
       if (cell.isMerged) throw new Error('Unmerge cells before replacing this row');
-    if (this.#merges?.size) {
-      for (const range of this.#merges.keys()) {
-        if (range.top <= this.number && this.number <= range.bottom)
-          throw new Error('Unmerge cells before replacing this row');
-      }
-    }
+    if (this.#merged().length) throw new Error('Unmerge cells before replacing this row');
   }
 
   get model(): RowModel | null {
@@ -417,12 +410,9 @@ export class Row extends Axis {
     // A standalone row has no sheet-level ranges to carry these positions.
     // Project only this row, without publishing transient cells to the grid.
     const cells = new Map(this.#cells);
-    if (this.#merges)
-      for (const [range, anchor] of this.#merges) {
-        if (this.number < range.top || this.number > range.bottom) continue;
-        for (let col = range.left; col <= range.right; col++)
-          if (!cells.has(col)) cells.set(col, this.#newCell(col, true, anchor));
-      }
+    for (const range of this.#merged())
+      for (let col = range.left; col <= range.right; col++)
+        if (!cells.has(col)) cells.set(col, this.#newCell(col, true, this.#merges!.get(range)));
     if (cleared)
       for (const col of cleared.columns(this.number))
         if (!cells.has(col)) cells.set(col, this.#newCell(col, true));
@@ -562,6 +552,19 @@ export class Row extends Axis {
     return [...this.#cells.values()].sort((a, b) => a.col - b.col);
   }
 
+  /** @internal */
+  *cellsBetween(left: number, right: number): Generator<Cell> {
+    // Look up the columns of a narrow range in a wide row.
+    if (right - left < this.#cells.size) {
+      for (let col = left; col <= right; col++) {
+        const cell = this.#cells.get(col);
+        if (cell) yield cell;
+      }
+      return;
+    }
+    for (const cell of this.allocatedCells()) if (cell.col >= left && cell.col <= right) yield cell;
+  }
+
   eachCell(visit: CellVisitor): void;
   eachCell(options: { includeEmpty?: boolean }, visit: CellVisitor): void;
   eachCell(options: { includeEmpty?: boolean } | CellVisitor, callback?: CellVisitor): void {
@@ -573,9 +576,8 @@ export class Row extends Axis {
     }
     // Replacing row.values detaches the map. Finish walking its original cells.
     const cells = this.#cells;
-    const merges = this.#merges instanceof MergeMap ? this.#merges : undefined;
     const coverage = () => (cells === this.#cells ? this.#followerSpans() : []);
-    for (const col of cells.positions(coverage, merges)) {
+    for (const col of cells.positions(coverage, this.#merges)) {
       const cell = cells.get(col) ?? this.getCell(col);
       if (cell.type !== ValueType.Null) visit(cell, col);
     }
@@ -583,15 +585,11 @@ export class Row extends Axis {
 
   #followerSpans() {
     const spans = [];
-    if (this.#merges?.size) {
-      for (const range of this.#merges.keys()) {
-        if (this.number < range.top || this.number > range.bottom) continue;
-        const start = range.left + Number(this.number === range.top);
-        if (start <= range.right) spans.push({ start, end: range.right });
-      }
-      spans.sort((a, b) => a.start - b.start);
+    for (const range of this.#merged()) {
+      const start = range.left + Number(this.number === range.top);
+      if (start <= range.right) spans.push({ start, end: range.right });
     }
-    return spans;
+    return spans.sort((a, b) => a.start - b.start);
   }
 
   /** @internal One-based snapshot before expanding rectangular merges. */
@@ -604,17 +602,13 @@ export class Row extends Axis {
 
   get values(): CellValue[] {
     const values = this.ownValues();
-    if (this.#merges?.size) {
-      for (const [range, anchor] of this.#merges) {
-        if (this.number < range.top || this.number > range.bottom) continue;
-        fillFollowers(
-          values,
-          range.left + Number(this.number === range.top),
-          range.right,
-          anchor.value,
-        );
-      }
-    }
+    for (const range of this.#merged())
+      fillFollowers(
+        values,
+        range.left + Number(this.number === range.top),
+        range.right,
+        this.#merges!.get(range)!.value,
+      );
     return values;
   }
 
