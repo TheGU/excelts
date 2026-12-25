@@ -113,8 +113,20 @@ for (const manual of [false, true]) {
         // The upstream writer leaves its copied followers outside the declared group.
         const original = await new ExcelJS.Workbook().xlsx.load(bytes);
         check(original.getWorksheet('Report'), insert, manual, label, 'C3:E4');
-        if (ExcelTS)
-          await assert.rejects(new ExcelTS.Workbook().xlsx.load(bytes), { code: 'DATA' });
+        // ExcelTS writes them with their own expressions, which any reader can resolve.
+        if (ExcelTS) {
+          const copy = await new ExcelTS.Workbook().xlsx.load(bytes);
+          const saved = await new ExcelJS.Workbook().xlsx.load(await copy.xlsx.writeBuffer());
+          original.getWorksheet('Report').eachRow((row) =>
+            row.eachCell(({ address, formula, result }) => {
+              for (const book of [copy, saved]) {
+                const found = book.getWorksheet('Report').getCell(address);
+                assert.equal(found.formula, formula, `${label} ${address}`);
+                assert.equal(found.result, result, `${label} ${address}`);
+              }
+            }),
+          );
+        }
         continue;
       }
       for (const Reader of readers) {

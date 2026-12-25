@@ -455,6 +455,10 @@ test('missing strings, malformed style indexes and repeated cells stay errors', 
     const bytes = await pack(({ change }) => change(sheetPath, from, to));
     await assert.rejects(book.xlsx.load(bytes), { code: 'DATA' }, String(to));
   }
+  // Without any style records every format and date would be lost.
+  const bare = await pack(({ parts }) => delete parts['xl/styles.xml']);
+  await assert.rejects(book.xlsx.load(bare), { code: 'DATA' });
+  await assert.rejects(rows(bare, { styles: 'cache' }), { code: 'DATA' });
   assert.equal(book.getWorksheet(), keep);
 });
 

@@ -334,6 +334,9 @@ test('reconciliation leaves cells and rows unstyled when their style has no reco
   const [record] = model.worksheets[0].rows;
   assert.deepEqual(record.style, {});
   assert.deepEqual(record.cells[1], { address: 'B2', type: T.Number, value: 1 });
+  const bare = fixture();
+  delete bare.styles;
+  assert.throws(() => new Workbook().xlsx.reconcile(bare, {}), { code: 'DATA' });
 });
 
 test('translated followers in reconciled records count against the text budget', () => {

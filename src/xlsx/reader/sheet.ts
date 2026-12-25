@@ -61,8 +61,9 @@ export function index(s: string | undefined): number {
 function applyFormat(target: Cell | Axis, context: RowContext, id: number) {
   if (!id) return;
   const style = context.styles[id];
-  // Without a record there is no formatting to lose. ExcelJS reads the value too.
-  if (!style) return context.strict ? invalid() : undefined;
+  // ExcelJS reads a cell without its record as unstyled. It fails without any
+  // records, which would also turn every date into a number.
+  if (!style) return context.strict || !context.styles.length ? invalid() : undefined;
   // ExcelJS gives each row its own copy. Cells and columns share theirs.
   if (target instanceof Row && style instanceof StyleEditor) target.attachStyle(style.snapshot);
   else if (style instanceof StyleEditor) target.attachStyle(style);

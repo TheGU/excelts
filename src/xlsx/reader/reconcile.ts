@@ -105,7 +105,7 @@ function bindRows(
 ) {
   const style = (item: Styled) => {
     // As in ExcelJS, an index without a record leaves the item unstyled.
-    const found = item.styleId && model.styles?.getStyleModel(item.styleId);
+    const found = item.styleId && (model.styles ?? invalid()).getStyleModel(item.styleId);
     if (found) item.style = found;
   };
   for (const col of sheet.cols ?? []) {
