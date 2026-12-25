@@ -110,12 +110,15 @@ function rowFragments({ sheet, styles, commit }: FragmentTarget) {
     return true;
   });
   parser.write(open);
+  budget.pause();
   return {
     budget,
     write(bytes: Uint8Array) {
+      budget.resume();
       budget.take('maxInputBytes', bytes.byteLength);
       for (let i = 0; i < bytes.length; i += 4096) parser.write(bytes.subarray(i, i + 4096));
       parser.checkFragment();
+      budget.pause();
       // A trailing UTF-8 prefix can be held by TextDecoder without advancing
       // the XML parser. Require the actual closing byte as well.
       return bytes.at(-1) === tagEnd && parser.atChildBoundary;

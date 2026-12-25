@@ -144,12 +144,16 @@ export class WorksheetReader<
     this.#consumed = new Promise<void>((...settle) => ([resolve, reject] = settle));
     // The consumer gets the same error. Only a workbook reader waits here too.
     this.#consumed.catch(() => {});
+    // The clock of a workbook reader stands still until its caller reads the sheet.
+    const shared = this.#input.context?.budget;
+    shared?.resume();
     try {
       yield* this.#events();
     } catch (error) {
       reject(error);
       throw error;
     } finally {
+      shared?.pause();
       resolve();
     }
   }
@@ -254,7 +258,7 @@ export class WorksheetReader<
     try {
       for await (const events of batches) {
         budget.checkpoint();
-        yield events;
+        yield* budget.lend(events);
       }
       if (!data) invalid();
     } finally {

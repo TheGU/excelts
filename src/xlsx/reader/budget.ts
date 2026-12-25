@@ -91,7 +91,10 @@ function itemLimit(value: number | undefined): number {
 export class Budget {
   readonly limits: XlsxReadLimits;
   readonly signal: AbortSignal | undefined;
-  readonly #end: number;
+  #end: number;
+  #working = 1;
+  /** When the caller took control. Undefined while any reader is at work. */
+  #held: number | undefined;
   readonly #used = new Map<keyof XlsxReadLimits, number>();
 
   readonly #ignored: ReadonlySet<string>;
@@ -128,11 +131,31 @@ export class Budget {
     this.signal = signal;
     this.#end = performance.now() + settings.timeoutMs;
   }
+  /** Stop the clock. The time until resume() belongs to the caller. */
+  pause(): void {
+    if (--this.#working === 0) this.#held = performance.now();
+  }
+  resume(): void {
+    this.#working++;
+    if (this.#held === undefined) return;
+    this.#end += performance.now() - this.#held;
+    this.#held = undefined;
+  }
+  /** Yield one item to the caller, who may take any time to ask for the next. */
+  *lend<T>(item: T): Generator<T, void, undefined> {
+    this.pause();
+    try {
+      yield item;
+    } finally {
+      this.resume();
+    }
+  }
   // Bound a pending iterator.next() even when the source never yields a byte.
   next<T>(iterator: AsyncIterator<T>): Promise<IteratorResult<T>> {
     return this.wait(() => iterator.next());
   }
-  /** Await work that may never settle, within the time limit and signal. */
+  /** Await work that may never settle, within the time limit and signal. If a
+   * caller holds an item meanwhile, the limit applies to that one pause. */
   async wait<T>(start: () => Promise<T>): Promise<T> {
     this.checkpoint();
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -140,7 +163,8 @@ export class Budget {
     const stopped = new Promise<never>((_, reject) => {
       stop = () => reject(new XlsxReadError('ABORTED'));
       const timeout = () => {
-        const left = this.#end - performance.now();
+        const end = this.#held === undefined ? this.#end : this.#held + this.limits.timeoutMs;
+        const left = end - performance.now();
         if (left <= 0) reject(new XlsxReadError('LIMIT', 'timeoutMs'));
         else timer = setTimeout(timeout, Math.min(Math.ceil(left), 2147483647));
       };
@@ -166,7 +190,8 @@ export class Budget {
   }
   checkpoint(): void {
     if (this.signal?.aborted) invalid('ABORTED');
-    if (performance.now() >= this.#end) throw new XlsxReadError('LIMIT', 'timeoutMs');
+    if (this.#held === undefined && performance.now() >= this.#end)
+      throw new XlsxReadError('LIMIT', 'timeoutMs');
   }
   check(key: keyof XlsxReadLimits, value: number): void {
     if (!Number.isSafeInteger(value) || value < 0 || value > this.limits[key])

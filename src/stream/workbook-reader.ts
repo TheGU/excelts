@@ -185,7 +185,8 @@ export class WorkbookReader extends StreamingWorkbook {
           const model = await readPackage(archive, budget, config.styles === 'cache');
           this.properties = { date1904: model.metadata.properties.date1904 ?? false };
           const entry = (info: Entry) => {
-            if (config.entries === 'emit') this.emit('entry', info);
+            if (config.entries !== 'emit') return;
+            for (const item of budget.lend(info)) this.emit('entry', item);
           };
           const deferred: Tab[] = [];
           const owner = this;
@@ -205,7 +206,7 @@ export class WorkbookReader extends StreamingWorkbook {
               },
             );
             try {
-              yield { eventType: 'worksheet', value };
+              yield* budget.lend<Parsed>({ eventType: 'worksheet', value });
             } finally {
               value.expire();
               await chunks.return(undefined);
@@ -230,16 +231,16 @@ export class WorkbookReader extends StreamingWorkbook {
               if (config.sharedStrings === 'cache') this.sharedStrings = [];
               for await (const item of model.strings()) {
                 if (this.sharedStrings) this.sharedStrings.push(item.text);
-                else yield stringRecord(item);
+                else yield* budget.lend(stringRecord(item));
               }
             } else if (links) {
               entry({ type: 'hyperlinks', id: links.number });
               const part = await model.links(links);
               if (config.hyperlinks === 'emit')
-                yield {
+                yield* budget.lend<Parsed>({
                   eventType: 'hyperlinks',
                   value: new HyperlinkReader(this, links.number, config, part),
-                };
+                });
             } else if (tab) {
               if (this.sharedStrings && this.#workbookRels) yield* worksheet(tab);
               else deferred.push(tab);
