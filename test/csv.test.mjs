@@ -815,3 +815,64 @@ test('CSV methods take null options and a null date format list as unset', async
   );
   assert.deepEqual(Buffer.concat(written), await readFile(path));
 });
+
+test('CSV parser settings are read as loosely as ExcelJS reads them', async () => {
+  const read = async (parserOptions) => {
+    const sheet = await new Workbook().csv.read(chunks('"a""b",#x\n"c",d\n'), { parserOptions });
+    const rows = [];
+    sheet.eachRow((row) => rows.push(row.values.slice(1)));
+    return rows;
+  };
+  const both = [
+    ['a"b', '#x'],
+    ['c', 'd'],
+  ];
+  assert.deepEqual(await read({ maxRows: '1' }), [both[0]]);
+  for (const maxRows of [false, -1, Infinity, '0', null]) {
+    assert.deepEqual(await read({ maxRows }), both);
+  }
+  assert.deepEqual(await read({ skipRows: '1' }), [both[1]]);
+  assert.deepEqual(await read({ skipLines: false, skipRows: -1 }), both);
+  assert.deepEqual(await read({ skipLines: Infinity }), []);
+  for (const parserOptions of [{ escape: null }, { delimiter: null }]) {
+    assert.deepEqual(await read(parserOptions), both);
+  }
+  for (const comment of ['', false, null]) assert.deepEqual(await read({ comment }), both);
+  for (const quote of ['', 0]) {
+    assert.deepEqual(await read({ quote }), [
+      ['"a""b"', '#x'],
+      ['"c"', 'd'],
+    ]);
+  }
+  for (const escape of ['', false]) await assert.rejects(read({ escape }), SyntaxError);
+  for (const parserOptions of [{ maxRows: 'many' }, { skipRows: 1.5 }, { comment: '##' }]) {
+    await assert.rejects(read(parserOptions), RangeError);
+  }
+});
+
+test('CSV formatter flags are read for truth, as ExcelJS reads them', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  sheet.addRows([
+    ['a', 'b'],
+    ['c', 1],
+  ]);
+  const write = async (formatterOptions) =>
+    decode(await book.csv.writeBuffer({ formatterOptions }));
+  // A number is neither a list nor a map of columns, so ExcelJS quotes nothing.
+  for (const quoteColumns of [1, 0, null, { a: 0 }]) {
+    assert.equal(await write({ quoteColumns }), 'a,b\nc,1');
+  }
+  for (const quoteColumns of [{ a: 1 }, [1, 0]]) {
+    assert.equal(await write({ quoteColumns }), '"a",b\n"c",1');
+  }
+  assert.equal(
+    await write({ quoteColumns: true, quoteHeaders: null, headers: ['h', 'i'] }),
+    '"h","i"\n"a","b"\n"c","1"',
+  );
+  for (const writeHeaders of [0, '', false]) {
+    assert.equal(await write({ writeHeaders, headers: ['h', 'i'] }), 'a,b\nc,1');
+  }
+  assert.equal(await write({ writeHeaders: null, headers: ['h', 'i'] }), 'h,i\na,b\nc,1');
+  assert.equal(await write({ delimiter: null, rowDelimiter: null, escape: null }), 'a,b\nc,1');
+});

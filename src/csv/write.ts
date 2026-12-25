@@ -85,10 +85,10 @@ export async function writeCsv(
 ): Promise<Uint8Array> {
   const { formatterOptions, escapeFormulas } = options;
   const {
-    delimiter = ',',
-    rowDelimiter = '\n',
-    quoteColumns,
-    quoteHeaders = quoteColumns,
+    delimiter: delimiterSetting,
+    rowDelimiter: rowSetting,
+    quoteColumns: columnQuoting,
+    quoteHeaders: headerQuoting,
     quote: quoteSetting,
     escape: escapeSetting,
     headers: headerSetting,
@@ -99,21 +99,16 @@ export async function writeCsv(
     writeBOM,
     includeEndRowDelimiter,
   } = formatterOptions ?? {};
-  for (const setting of [quoteColumns, quoteHeaders]) {
-    if (setting === undefined || typeof setting === 'boolean') continue;
-    if (
-      !setting ||
-      typeof setting !== 'object' ||
-      Object.values(setting).some((value) => typeof value !== 'boolean')
-    )
-      throw new TypeError('Invalid CSV quoting options');
-  }
+  // null means unset. Other values are read for truth, as fast-csv does.
+  const delimiter = delimiterSetting ?? ',';
+  const rowDelimiter = rowSetting ?? '\n';
+  const quoteColumns = columnQuoting ?? false;
+  const quoteHeaders = headerQuoting ?? quoteColumns;
   const quote = quoteSetting === false ? '' : typeof quoteSetting === 'string' ? quoteSetting : '"';
-  const escape = escapeSetting ?? quote;
+  const escape = typeof escapeSetting === 'string' ? escapeSetting : quote;
   if (
     typeof delimiter !== 'string' ||
     !delimiter ||
-    typeof escape !== 'string' ||
     delimiter === quote ||
     typeof rowDelimiter !== 'string' ||
     !rowDelimiter
@@ -122,7 +117,7 @@ export async function writeCsv(
   let headers: readonly string[] | undefined = Array.isArray(headerSetting)
     ? headerSetting
     : undefined;
-  const writeHeaders = Boolean(headerSetting) && showHeaders !== false;
+  const writeHeaders = Boolean(headerSetting) && Boolean(showHeaders ?? true);
   const addedHeader = writeHeaders && (headers !== undefined || transform !== undefined);
   const lines: string[] = [];
   let headerWritten = false;

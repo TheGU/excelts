@@ -80,7 +80,7 @@ test('CSV callback transforms can omit rows and propagate errors', async () => {
   );
 });
 
-test('CSV transform rejects invalid results and quote map inputs', async () => {
+test('CSV transform rejects invalid results and reads quote settings loosely', async () => {
   const book = workbook();
   await assert.rejects(
     book.csv.writeBuffer({
@@ -91,14 +91,11 @@ test('CSV transform rejects invalid results and quote map inputs', async () => {
       },
     }),
   );
-  await assert.rejects(
-    book.csv.writeBuffer({
-      formatterOptions: {
-        quoteColumns: 'name',
-        transform: (row) => row,
-      },
-    }),
-  );
+  // ExcelJS takes a number here without complaint and quotes nothing.
+  const bytes = await book.csv.writeBuffer({
+    formatterOptions: { quoteColumns: 1, transform: (row) => row },
+  });
+  assert.equal(decode(bytes), '1,Ada\n2,Ben');
 });
 
 test('inferred columns remain in order, skip null results and exclude inherited values', async () => {

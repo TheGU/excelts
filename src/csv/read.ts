@@ -3,6 +3,7 @@ import { MAX_COLUMNS, MAX_ROWS } from '../core/address.js';
 import { ErrorValue } from '../core/enums.js';
 import { checkedError, type CellValue } from '../core/value.js';
 import type { Worksheet } from '../core/worksheet.js';
+import { looseNumber } from '../core/loose.js';
 import { sourceChunks } from '../platform/streams.js';
 import { csvDecoder } from './decode.js';
 import { parseCsvDate } from './dates.js';
@@ -24,6 +25,14 @@ function convert(value: string, formats: readonly string[] | undefined): CellVal
 function size(value: number, min = 0): number {
   if (!Number.isSafeInteger(value) || value < min) throw new RangeError('Invalid CSV limit');
   return value;
+}
+
+// fast-csv compares record counts loosely: false and negative numbers count
+// nothing, and Infinity counts every record.
+function records(value: unknown): number {
+  const count = value === false ? 0 : (looseNumber(value) ?? 0);
+  if (count === Infinity) return count;
+  return count < 0 ? 0 : size(count);
 }
 
 async function nextChunk<T>(iterator: AsyncIterator<T>, signal: AbortSignal) {
@@ -61,8 +70,12 @@ export async function readCsv(
     discardUnmappedColumns,
   } = parser;
   // The ExcelJS TSV example uses false as the unquoted mode also exposed as null.
-  const quote = quoteSetting === false ? null : quoteSetting;
-  const { delimiter = ',', escape = quote, comment } = parser;
+  // As in fast-csv, an empty or false setting switches quoting off.
+  const quote = quoteSetting || null;
+  const delimiter = parser.delimiter ?? ',';
+  // As in fast-csv, an unset escape is the quote and an empty one is none.
+  const escape = (parser.escape ?? quote) || null;
+  const comment = parser.comment || null;
   for (const symbol of [delimiter, quote, escape, comment]) {
     if (
       symbol != null &&
@@ -74,9 +87,9 @@ export async function readCsv(
     throw new RangeError('Conflicting CSV settings');
   const limit = size(options.maxInputBytes ?? 16 * 1024 * 1024, 1),
     cellLimit = size(options.maxCells ?? 250000, 1);
-  let skipLines = size(parser.skipLines ?? 0),
-    skipRows = size(parser.skipRows ?? 0);
-  const maxRows = size(parser.maxRows ?? 0) || MAX_ROWS;
+  let skipLines = records(parser.skipLines),
+    skipRows = records(parser.skipRows);
+  const maxRows = records(parser.maxRows) || MAX_ROWS;
   const decode = csvDecoder(parser.encoding, consume);
   const encoder = new TextEncoder();
   let bytes = 0,
