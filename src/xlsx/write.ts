@@ -1,7 +1,7 @@
 import { officeTheme } from './office-theme.js';
 import { themeContentType } from './theme.js';
 import type { writeSettings } from './write-options.js';
-import type { ImagePart } from '../core/image.js';
+import { imageContentType, type ImagePart } from '../core/image.js';
 import { drawingXml } from './drawing.js';
 import { noteParts, type NoteCell } from './notes.js';
 import { tableXml } from './table.js';
@@ -190,7 +190,11 @@ export function renderPackage(
   const extras = new Set<string>();
   if (theme) emit('themes', 'xl/theme/theme1.xml', theme);
   for (const image of media) {
-    extras.add(`<Default Extension="${image.extension}" ContentType="image/${image.extension}"/>`);
+    // Extension defaults ignore case, so differently cased names share one entry.
+    const extension = image.extension.toLowerCase();
+    extras.add(
+      `<Default Extension="${extension}" ContentType="${imageContentType(extension)}"/>`,
+    );
     emit('media', `xl/media/${image.name}.${image.extension}`, image.buffer);
   }
 

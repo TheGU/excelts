@@ -57,7 +57,8 @@ export function drawingXml(
       link = `<a:hlinkClick r:id="${id}"${tip}/>`;
     }
     return [
-      `<xdr:${kind}${br ? ` editAs="${editAs}"` : ''}>`,
+      // ExcelJS also records the mode of a sized picture, which Excel accepts.
+      `<xdr:${kind}${br || editAs !== 'oneCell' ? ` editAs="${editAs}"` : ''}>`,
       anchorXml('from', tl),
       size,
       `<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="${index + 1}" name="Picture ${index + 1}">${link}</xdr:cNvPr><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr>`,

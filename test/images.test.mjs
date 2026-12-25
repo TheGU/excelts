@@ -131,7 +131,8 @@ test('invalid sources, unsupported links, media budgets and missing parts preser
   const b = new Workbook(),
     s = b.addWorksheet();
   for (const value of [
-    { extension: 'svg', buffer: png() },
+    { extension: '../png', buffer: png() },
+    { extension: 'xml', buffer: png() },
     { extension: 'png', base64: '***' },
     { extension: 'png', filename: 'x', buffer: png() },
   ])
@@ -713,7 +714,7 @@ test('media capture uses validated fields once and ignores unrelated getters', a
   let reads = 0;
   Object.defineProperty(image, 'extension', {
     get() {
-      return ++reads === 1 ? 'png' : 'bad';
+      return ++reads === 1 ? 'png' : '../bad';
     },
   });
   Object.defineProperty(image, 'ignored', {
@@ -860,4 +861,45 @@ test('placement models and worksheet imports reject two competing end positions'
   }, /rectangle/);
   assert.equal(sheet.getImages()[0], placed);
   assert.equal(placed.range.br.col, 2);
+});
+
+test('other media types and extension cases survive a load and save', async () => {
+  const book = new Workbook(),
+    sheet = book.addWorksheet();
+  const types = {
+    PNG: 'image/png',
+    png: 'image/png',
+    jpg: 'image/jpeg',
+    emf: 'image/x-emf',
+    wmf: 'image/x-wmf',
+    bmp: 'image/bmp',
+    svg: 'image/svg+xml',
+    tif: 'image/tiff',
+  };
+  const extensions = Object.keys(types);
+  for (const extension of extensions)
+    sheet.addImage(book.addImage({ extension, base64: 'data:image/x;base64,aW1hZ2U=' }), 'A1:B2');
+  sheet.addImage(0, {
+    tl: { col: 0, row: 0 },
+    ext: { width: 10, height: 10 },
+    editAs: 'absolute',
+  });
+  let copy = book;
+  for (let pass = 0; pass < 2; pass++) {
+    const bytes = await copy.xlsx.writeBuffer();
+    const parts = unzipSync(bytes);
+    const contentTypes = strFromU8(parts['[Content_Types].xml']);
+    for (const [i, extension] of extensions.entries()) {
+      assert.deepEqual(parts[`xl/media/image${i + 1}.${extension}`], strToU8('image'));
+      const key = extension.toLowerCase();
+      assert.equal(contentTypes.split(`Extension="${key}" ContentType="${types[extension]}"`).length, 2);
+    }
+    assert.match(strFromU8(parts['xl/drawings/drawing1.xml']), /<xdr:oneCellAnchor editAs="absolute">/);
+    copy = await new Workbook().xlsx.load(bytes);
+    assert.deepEqual(
+      copy.media.map((image) => [image.name, image.extension]),
+      extensions.map((extension, i) => ['image' + (i + 1), extension]),
+    );
+    assert.equal(copy.getWorksheet().getImages().at(-1).range.editAs, 'absolute');
+  }
 });

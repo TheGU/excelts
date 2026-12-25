@@ -68,7 +68,7 @@ export function imageCapture(mode: 'model' | 'export', fileImages?: WeakSet<Regi
 export interface ImagePart {
   readonly type: 'image';
   readonly name: string;
-  readonly extension: Image['extension'];
+  readonly extension: string;
   readonly buffer: Uint8Array;
 }
 export interface ImageHyperlinkValue {
@@ -112,9 +112,35 @@ export interface ImagePlacement {
     readonly hyperlinks?: ImageHyperlinkValue;
   };
 }
-export function decodeImage(source: string, extension: Image['extension']): Uint8Array {
-  const prefix = 'data:image/' + extension + ';base64,';
-  const data = source.startsWith(prefix) ? source.slice(prefix.length) : source;
+// ExcelJS keeps any media type. The extension becomes part of a ZIP path and a
+// content type default, so it cannot replace one of the XML defaults.
+export function isImageExtension(extension: unknown): boolean {
+  return (
+    typeof extension === 'string' &&
+    /^[a-z\d]+$/i.test(extension) &&
+    !/^(rels|xml|vml)$/i.test(extension)
+  );
+}
+const subtypes: Readonly<Record<string, string>> = {
+  jpg: 'jpeg',
+  jpe: 'jpeg',
+  dib: 'bmp',
+  tif: 'tiff',
+  emf: 'x-emf',
+  wmf: 'x-wmf',
+  emz: 'x-emz',
+  wmz: 'x-wmz',
+  svg: 'svg+xml',
+  ico: 'x-icon',
+  wdp: 'vnd.ms-photo',
+};
+export function imageContentType(extension: string): string {
+  const key = extension.toLowerCase();
+  return 'image/' + (Object.hasOwn(subtypes, key) ? subtypes[key] : key);
+}
+
+export function decodeImage(source: string): Uint8Array {
+  const data = source.startsWith('data:') ? source.slice(source.indexOf(',') + 1) : source;
   if (!data) throw new RangeError('Empty base64 image');
   return Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
 }
@@ -132,18 +158,20 @@ export function imageMedia(
 ): ImagePart {
   const { extension, buffer, base64 } = image;
   const bytes =
-    byteView(buffer) ?? (base64 !== undefined ? decodeImage(base64, extension) : fileBytes);
+    byteView(buffer) ?? (base64 !== undefined ? decodeImage(base64) : fileBytes);
   if (!bytes?.length) throw new RangeError('Empty image source');
   return { type: 'image', name: imageStem(index, streaming), extension, buffer: bytes };
 }
 
 export function imageSource(
-  { extension, filename, base64, buffer }: ImageInput,
+  input: ImageInput,
   mode: 'register' | 'model' | 'export',
   copies?: ByteCopies,
 ): Image {
-  if (extension !== 'jpeg' && extension !== 'png' && extension !== 'gif')
-    throw new RangeError('Unsupported image format');
+  const { filename, base64, buffer } = input;
+  // The public union names the common formats. Others pass through at runtime.
+  const extension = input.extension as Image['extension'];
+  if (!isImageExtension(extension)) throw new RangeError('Unsupported image format');
   if ([buffer, filename, base64].filter((v) => v !== undefined).length !== 1)
     throw new TypeError('Expected one image source');
   if (filename !== undefined) {
@@ -153,7 +181,7 @@ export function imageSource(
   }
   if (base64 !== undefined) {
     if (typeof base64 !== 'string') throw new TypeError('Expected base64 image text');
-    const bytes = decodeImage(base64, extension);
+    const bytes = decodeImage(base64);
     if (!bytes.length) throw new RangeError('Empty image');
     return mode === 'export' ? { extension, buffer: bytes } : { extension, base64 };
   }

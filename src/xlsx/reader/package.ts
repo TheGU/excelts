@@ -1,6 +1,6 @@
 import type { Relationship as RelationshipRecord } from './parts.js';
 import { themeContentType, themeXml } from '../theme.js';
-import type { WorkbookImage } from '../../core/image.js';
+import { isImageExtension, type WorkbookImage } from '../../core/image.js';
 import { drawingNs } from '../drawing.js';
 import { officeRels, spreadsheet } from '../xml.js';
 import { type Budget, invalid } from './budget.js';
@@ -101,25 +101,24 @@ export class Package {
     // ZIP directory order need not match image registration order.
     paths.sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
     for (const path of paths) {
-      const type = this.#type(path);
-      const extension =
-        type === 'image/png'
-          ? 'png'
-          : type === 'image/gif'
-            ? 'gif'
-            : type === 'image/jpeg' || type === 'image/jpg'
-              ? 'jpeg'
-              : undefined;
-      if (!extension) invalid('UNSUPPORTED');
+      // As in ExcelJS, the file name alone supplies the media name and type.
+      // The bytes stay opaque.
+      const filename = path.slice(path.lastIndexOf('/') + 1);
+      const dot = filename.lastIndexOf('.');
+      const extension = filename.slice(dot + 1);
+      if (dot < 1 || !isImageExtension(extension)) continue;
       const buffer = this.parts.get(path)!;
       if (!buffer.length) invalid();
       this.budget.take('maxImages');
       this.budget.take('maxImageBytes', buffer.length);
       imageIds.set(path, images.length);
-      const filename = path.slice(path.lastIndexOf('/') + 1);
-      const dot = filename.lastIndexOf('.');
-      const name = dot > 0 ? filename.slice(0, dot) : filename;
-      images.push({ type: 'image', name, index: images.length, extension, buffer });
+      images.push({
+        type: 'image',
+        name: filename.slice(0, dot),
+        index: images.length,
+        extension: extension as WorkbookImage['extension'],
+        buffer,
+      });
       this.#visited.add(path);
     }
     return { images, imageIds };
