@@ -19,12 +19,12 @@ export function recordFormulaGroup(cell: Cell, groups: Map<string, FormulaGroup>
   const value = cell.value;
   if (!value || typeof value !== 'object') return;
   if (isFormulaFollower(value)) {
-    const { origin } = cell.worksheet.checkedFormulaMaster(cell, value.sharedFormula);
+    const { origin, ref } = cell.worksheet.checkedFormulaMaster(cell, value.sharedFormula);
     const group = groups.get(origin.address);
     if (!group) {
       groups.set(origin.address, {
         index: groups.size,
-        range: new Range(origin.row, origin.col, cell.row, cell.col),
+        range: inferredRange(origin, cell, ref),
         declared: false,
       });
     } else if (!group.range.containsEx(cell)) {
@@ -39,6 +39,18 @@ export function recordFormulaGroup(cell: Cell, groups: Map<string, FormulaGroup>
     if (value.shareType === 'shared')
       groups.set(cell.address, { index: groups.size, range, declared: true });
   }
+}
+
+// A master without a share type can still name the range of its group.
+function inferredRange(origin: Cell, follower: Cell, ref: string | undefined): Range {
+  const declared = ref === undefined ? undefined : Range.parse(ref);
+  const hint = declared?.tl === origin.address ? declared : undefined;
+  return new Range(
+    origin.row,
+    origin.col,
+    Math.max(follower.row, hint?.bottom ?? 0),
+    Math.max(follower.col, hint?.right ?? 0),
+  );
 }
 
 export function formulaXml(

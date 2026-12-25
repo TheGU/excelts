@@ -14,6 +14,7 @@ import { headerFooterXml } from './header-footer.js';
 import { captureFilter } from './filter.js';
 import type { Axis } from '../core/axis.js';
 import type { Cell } from '../core/cell.js';
+import { JsonValue } from '../core/value.js';
 import type { Worksheet } from '../core/worksheet.js';
 import { declaration, spreadsheet, escapeText, escapeAttribute, officeRels } from './xml.js';
 import { stringXml, type SharedStrings } from './shared-strings.js';
@@ -41,6 +42,7 @@ function cellXml(
 ): string {
   const { strings, styles, date1904, links, relationships } = context;
   let formula = '';
+  if (value instanceof JsonValue) value = value.text;
   if (value && typeof value === 'object' && !(value instanceof Date)) {
     if ('formula' in value || 'sharedFormula' in value) {
       formula = formulaXml(address, value, groups);
@@ -57,7 +59,11 @@ function cellXml(
         .replaceAll('&', '&amp;')
         .replaceAll('"', '&quot;')
         .replaceAll('<', '&lt;')
-        .replaceAll('>', '&gt;');
+        .replaceAll('>', '&gt;')
+        // Attribute normalization would turn these into spaces.
+        .replaceAll('\t', '&#9;')
+        .replaceAll('\n', '&#10;')
+        .replaceAll('\r', '&#13;');
       relationships.push(
         `<Relationship Id="${id}" Type="${officeRels}/hyperlink" Target="${target}" TargetMode="External"/>`,
       );

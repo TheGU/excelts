@@ -43,6 +43,7 @@ import {
   captureModelValue,
   type ModelValues,
   displayText,
+  JsonValue,
   valueType,
   type CellValue,
   type StoredCellValue,
@@ -384,7 +385,8 @@ export class Cell<Owner extends WorkbookBase = WorkbookBase> {
       .replaceAll("'", '&apos;');
   }
   get text(): string {
-    return displayText(this.value);
+    const stored = this.master.#value;
+    return displayText(stored instanceof JsonValue ? stored : this.value);
   }
   toString(): string {
     return this.text;
@@ -416,7 +418,9 @@ export class Cell<Owner extends WorkbookBase = WorkbookBase> {
   }
 
   get result(): FormulaResult | undefined {
-    const value = liveCellValue(this.master.#value);
+    const stored = this.master.#value;
+    if (stored instanceof JsonValue) return undefined;
+    const value = liveCellValue(stored);
     return value && typeof value === 'object' && 'result' in value ? value.result : undefined;
   }
 

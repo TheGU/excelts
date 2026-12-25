@@ -1,0 +1,151 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { strFromU8, unzipSync } from 'fflate';
+import { Workbook, stream } from 'excelts';
+
+async function sheetXml(book, streaming, part = 'xl/worksheets/sheet1.xml') {
+  if (streaming) await book.commit();
+  const bytes = streaming ? book.stream.read() : await book.xlsx.writeBuffer();
+  return { bytes, xml: strFromU8(unzipSync(bytes)[part]) };
+}
+const writer = (streaming) =>
+  streaming ? new stream.xlsx.WorkbookWriter({ useStyles: true }) : new Workbook();
+
+test('merging occupied cells keeps the master value and style, or follower styles', async () => {
+  for (const streaming of [false, true]) {
+    const book = writer(streaming);
+    const sheet = book.addWorksheet('M');
+    sheet.getCell('A1').value = 'master';
+    sheet.getCell('A1').font = { bold: true };
+    sheet.getCell('B2').value = 'gone';
+    sheet.getCell('B2').numFmt = '0.00';
+    sheet.getCell('D1').value = 'kept';
+    sheet.getCell('E1').value = 'gone';
+    sheet.getCell('E1').font = { italic: true };
+    sheet.mergeCells('A1:B2');
+    sheet.mergeCellsWithoutStyle('D1:E1');
+    assert.equal(sheet.getCell('B2').value, 'master');
+    assert.equal(sheet.getCell('B2').style, sheet.getCell('A1').style);
+    assert.equal(sheet.getCell('E1').value, 'kept');
+    assert.deepEqual(sheet.getCell('E1').font, { italic: true });
+    const { bytes } = await sheetXml(book, streaming);
+    const copy = (await new Workbook().xlsx.load(bytes)).getWorksheet();
+    assert.equal(copy.getCell('B2').value, 'master');
+    assert.equal(copy.getCell('B2').font.bold, true);
+    assert.equal(copy.getCell('E1').font.italic, true);
+    copy.unMergeCells('A1');
+    assert.equal(copy.getCell('B2').value, null);
+  }
+});
+
+test('follower values are discarded from models', () => {
+  const book = new Workbook(),
+    sheet = book.addWorksheet();
+  sheet.addRow(['a', 'b']);
+  const model = sheet.model;
+  model.merges = ['A1:B1'];
+  sheet.model = model;
+  assert.equal(sheet.getCell('B1').value, 'a');
+  sheet.unMergeCells('A1');
+  assert.equal(sheet.getCell('B1').value, null);
+});
+
+test('a row insert keeps a merge over values', () => {
+  const sheet = new Workbook().addWorksheet();
+  sheet.addRow([1, 2]);
+  sheet.addRow([3, 4]);
+  sheet.mergeCells('A1:B2');
+  sheet.insertRow(1, ['Inserted']);
+  for (const address of ['B2', 'A3', 'B3'])
+    assert.equal(sheet.getCell(address).master, sheet.getCell('A2'));
+  assert.equal(sheet.getCell('B3').value, 1);
+});
+
+test('sheet names use the ExcelJS messages and truncation', (t) => {
+  const warn = t.mock.method(console, 'warn', () => {});
+  const book = new Workbook();
+  const long = 'ThisIsAWorksheetNameThatIsLongerThan31';
+  const sheet = book.addWorksheet(long);
+  assert.equal(sheet.name, long.slice(0, 31));
+  assert.equal(
+    warn.mock.calls[0].arguments[0],
+    `Worksheet name ${long} exceeds 31 chars. This will be truncated`,
+  );
+  // A truncated surrogate pair or trailing quote would not be a storable name.
+  assert.equal(book.addWorksheet('a'.repeat(30) + '😀').name, 'a'.repeat(30));
+  assert.throws(() => book.addWorksheet('b'.repeat(30) + "'b"), /single quotation mark/);
+  assert.equal(book.addWorksheet('history').name, 'history');
+  for (const [name, message] of [
+    ['', "The name can't be empty."],
+    [5, 'The name has to be a string.'],
+    ['History', 'The name "History" is protected. Please use a different name.'],
+    ['a*b', 'Worksheet name a*b cannot include any of the following characters: * ? : \\ / [ ]'],
+    ["'a", "The first or last character of worksheet name cannot be a single quotation mark: 'a"],
+    [long.toUpperCase(), `Worksheet name already exists: ${long.toUpperCase().slice(0, 31)}`],
+  ])
+    assert.throws(() => book.addWorksheet(name), { message });
+});
+
+test('any XML-safe hyperlink target survives both writers', async () => {
+  const targets = [
+    'www.example.com?a=1&b=2',
+    '../docs/a b.pdf',
+    'file:///tmp/a',
+    'ftp://example.org/x',
+    '\\\\server\\share\\a.xlsx',
+    'javascript:alert("<x>")',
+    'a\tb\nc\rd',
+  ];
+  for (const streaming of [false, true]) {
+    const book = writer(streaming);
+    const sheet = book.addWorksheet('L');
+    for (const hyperlink of targets) sheet.addRow([{ text: 't', hyperlink }]).commit?.();
+    const { bytes } = await sheetXml(book, streaming);
+    const copy = (await new Workbook().xlsx.load(bytes)).getWorksheet();
+    assert.deepEqual(
+      targets.map((_, i) => copy.getCell(i + 1, 1).hyperlink),
+      targets,
+    );
+  }
+});
+
+test('a range without a share type declares where followers go', async () => {
+  for (const streaming of [false, true]) {
+    const book = writer(streaming);
+    const sheet = book.addWorksheet('F');
+    sheet.getCell('A1').value = { formula: 'ROW()+COLUMN()', ref: 'A1:B2', result: 2 };
+    sheet.getCell('B1').value = { sharedFormula: 'A1', result: 3 };
+    sheet.getCell('A2').value = { sharedFormula: 'A1', result: 3 };
+    sheet.getCell('B2').value = { sharedFormula: 'A1', result: 4 };
+    const { bytes, xml } = await sheetXml(book, streaming);
+    assert.match(xml, /<f t="shared" ref="A1:B2" si="0">/);
+    const copy = (await new Workbook().xlsx.load(bytes)).getWorksheet();
+    assert.deepEqual(copy.getCell('A1').value, {
+      formula: 'ROW()+COLUMN()',
+      shareType: 'shared',
+      ref: 'A1:B2',
+      result: 2,
+    });
+    assert.equal(copy.getCell('B2').formula, 'ROW()+COLUMN()');
+  }
+  const book = new Workbook();
+  book.addWorksheet().getCell('A1').value = { formula: '1', ref: 'A1:A2' };
+  assert.match((await sheetXml(book, false)).xml, /<f>1<\/f>/);
+});
+
+test('a streaming row can share a formula with followers of the same row', async () => {
+  const book = writer(true);
+  const sheet = book.addWorksheet('F');
+  sheet.addRow([1, { formula: 'A1+1' }, { sharedFormula: 'B1' }, { sharedFormula: 'B1' }]);
+  const { bytes, xml } = await sheetXml(book, true);
+  assert.match(xml, /<f t="shared" ref="B1:D1" si="0">A1\+1<\/f>/);
+  const copy = (await new Workbook().xlsx.load(bytes)).getWorksheet();
+  assert.equal(copy.getCell('D1').formula, 'C1+1');
+  const later = writer(true);
+  const tab = later.addWorksheet('F');
+  tab.getCell('A1').value = { formula: '1' };
+  tab.getCell('A1').model;
+  tab.getRow(1).commit();
+  tab.getCell('A2').value = { sharedFormula: 'A1' };
+  assert.throws(() => tab.getRow(2).commit(), /shared formula/i);
+});

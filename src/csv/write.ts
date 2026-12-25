@@ -1,17 +1,30 @@
 import type { Worksheet } from '../core/worksheet.js';
-import type { CellValue } from '../core/value.js';
+import {
+  JsonValue,
+  readValue,
+  type CellFormulaValue,
+  type CellValue,
+  type StoredCellValue,
+} from '../core/value.js';
 import { valueRows } from '../core/value-rows.js';
 import { formatCsvDate } from './dates.js';
 import type { CsvWriteOptions, RowTransformFunction, TransformResult } from './types.js';
 
-function convert(value: CellValue, dateFormat?: string, dateUTC?: boolean): unknown {
+function convert(
+  value: CellValue | StoredCellValue,
+  dateFormat?: string,
+  dateUTC?: boolean,
+): unknown {
   if (value === null || typeof value !== 'object') return value;
   if (value instanceof Date) return formatCsvDate(value, dateFormat, dateUTC);
+  if (value instanceof JsonValue) return convert(readValue(value), dateFormat, dateUTC);
   if ('error' in value) return value.error;
   if ('hyperlink' in value) return value.hyperlink;
   if ('formula' in value || 'sharedFormula' in value)
-    return convert(value.result ?? null, dateFormat, dateUTC);
-  return JSON.stringify(value);
+    return convert((value as CellFormulaValue).result ?? null, dateFormat, dateUTC);
+  // The ExcelJS default mapping prefers these fields of a JSON value.
+  const { text, result } = value as { text?: unknown; result?: unknown };
+  return text || result || JSON.stringify(value);
 }
 
 async function transformRow(
@@ -53,7 +66,7 @@ function* mappedRows(sheet: Worksheet | undefined, options: CsvWriteOptions): Ge
     previous = row.number;
     const values = row.values.slice(1);
     yield map
-      ? values.map(map)
+      ? (values as StoredCellValue[]).map(readValue).map(map)
       : values.map((value) => convert(value ?? null, dateFormat, dateUTC));
   }
 }
