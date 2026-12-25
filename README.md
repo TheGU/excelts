@@ -24,7 +24,7 @@ await book.xlsx.writeFile('users.xlsx');
 
 Use `sheet.getCell('B3')` or `sheet.getCell(3, 2)` to create or retrieve a cell. You can forward an optional column with a `number | string` row or address. A numeric row requires a column at runtime. A local range selects its first endpoint. For example, `sheet.getCell('C3:B2')` returns C3. Both endpoints must be valid. The two-coordinate form also accepts decimal strings. In a worksheet coordinate pair, a decimal string from `'1'` to `'16384'` without leading zeros selects a column by number. If column D has key `'3'`, `sheet.getCell(2, '3')` selects C2 and `sheet.getRow(2).getCell('3')` selects D2. This corrects earlier ExcelTS builds that sent both writes to D2. Use the row method for a key or a numeric index for a position. `sheet.findCell('3', '2')` looks up B3 and returns `undefined` for an absent position.
 
-The default import works as a type namespace in TypeScript, including `ExcelTS.Workbook`, `ExcelTS.Worksheet` and `ExcelTS.CellValue`. Named imports (`import { Workbook } from 'excelts'`) and modern Node `require('excelts')` use the same build. Use `await book.xlsx.writeBuffer()` for a Node Buffer or browser Uint8Array. The portable return type is Uint8Array. Node Buffer slices share storage. Use `Uint8Array.from(bytes)` for an independent copy.
+The default import works as a type namespace in TypeScript, including `ExcelTS.Workbook`, `ExcelTS.Worksheet` and `ExcelTS.CellValue`. Named imports (`import { Workbook } from 'excelts'`) and modern Node `require('excelts')` use the same build. Use `await book.xlsx.writeBuffer()` for a Node Buffer or browser Uint8Array. The declared type fits `Blob`, `Response` and `Buffer.from`. Node Buffer slices share storage. Use `Uint8Array.from(bytes)` for an independent copy.
 
 When migrating a Node application that used `exceljs/dist/es5` or `exceljs/dist/es5/index.js`, you can change the package name to `excelts` and keep the suffix. Both paths load the same modern code and TypeScript declarations as `excelts`. They require Node 22.13+ and provide no ES5 transpilation or polyfills.
 
@@ -81,6 +81,7 @@ See the [compatibility matrix](https://github.com/TheGU/excelts/blob/main/docs/C
 - Control characters in text survive with Excel's `_xHHHH_` escape. ExcelJS removes them.
 - XML errors are reported by code, without the parser's text.
 - Defined names with characters that Excel does not allow, such as hyphens or spaces, and names starting with `_xlnm.` are rejected on assignment.
+- A defined name can precede its worksheet, but writing fails if that worksheet is still missing. ExcelJS writes the broken reference.
 - Private fields such as `row._cells` do not exist.
 - Six-digit colors gain an opaque alpha channel in the file.
 - A validation `errorStyle` of `error` is written as the valid token `stop`.
