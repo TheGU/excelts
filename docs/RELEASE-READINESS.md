@@ -30,7 +30,7 @@ The [rest parameter checks](API-GAPS.md#rest-parameter-calls) cover all three pu
 
 The [full comparison run](../test/compare-all.sh) of 314 scripts passed on Node 22.13.0, 24.22.3 and 26.15.0. This includes the configured repetitions in UTC, America/New_York and Asia/Kathmandu and the runtime and workflow inventory checks. All 1,726 unit tests passed on the same versions. Some comparisons assert known differences, including behavior that would lose data if reproduced. Passing this suite does not establish full compatibility. See the [handoff](HANDOFF.md#last-verified-checkpoint) for every check of that run.
 
-An audit of all 62 open items in the feature inventory and three independent reviews of the reader, the model and grid editing preceded this run. Each fixed finding has a regression test. The others are documented. The [feature inventory](FEATURES.md) lists what neither library covers.
+An audit of all 62 open items in the feature inventory and three independent reviews of the reader, the model and grid editing preceded this run. Fixed findings have regression tests or a [benchmark](BENCHMARKS.md#rules-and-merges-set-in-a-loop). The others are documented. The [feature inventory](FEATURES.md) lists what neither library covers.
 
 In the [column definition comparison](../test/compare-column-definitions.mjs), both writers retain changes to a shared font while each cell keeps the number format inherited at creation.
 
@@ -56,7 +56,7 @@ The [six conditional formatting filter checks](API-GAPS.md#conditional-formattin
 
 The [callback probes](API-GAPS.md#explicit-callback-assignments) found four differences in twelve typed calls. ExcelJS declares a numeric index for `Worksheet.eachColumnKey` and a `Cell` for callbacks on `CellMatrix.forEach`, `CellMatrix.map` and `DefinedNames.forEach`. Both runtimes pass string keys and address records. The paired checks now cover key order and changes made during iteration. More callback and overload coverage is still needed.
 
-The pilot was rebuilt from a clean checkout. Node 24.22.3, npm 11.19.1 and TypeScript 7.0.2 produced the same archive as the packed runtime checks. The [handoff](HANDOFF.md#last-verified-checkpoint) records its checksum. Reproduce it with `npm ci --offline --ignore-scripts`, `npm run build` and `npm pack --offline --ignore-scripts` using a populated npm cache. Compare the resulting archive with the saved pilot from the same revision and toolchain. The private guard remains in place.
+The pilot was rebuilt from a clean checkout. Node 24.22.3, npm 10.9.9 and TypeScript 7.0.2 produced the same archive as the packed runtime checks. The [handoff](HANDOFF.md#last-verified-checkpoint) records its checksum. Reproduce it with `npm ci --offline --ignore-scripts`, `npm run build` and `npm pack --offline --ignore-scripts` using a populated npm cache. Compare the resulting archive with the saved pilot from the same revision and toolchain. The private guard remains in place.
 
 [Standalone string resolution](../test/compare-worksheet-strings.mjs) now returns shared-string indices without an owner cache. Use the same WorkbookReader that read the file when text is required. Out-of-range references in a supplied table fail the read.
 
