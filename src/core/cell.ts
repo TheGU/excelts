@@ -198,8 +198,10 @@ export class Cell<Owner extends WorkbookBase = WorkbookBase> {
     // Capture the style once at merge time. A later whole-style replacement
     // detaches only that cell, including when a follower is first read later.
     this.#mergeStyle = anchor === this && shareStyle ? this.#editor() : undefined;
-    if (anchor instanceof Cell && anchor !== this && shareStyle) {
-      const shared = this.#direct ? anchor.#editor() : anchor.#mergeStyle;
+    if (anchor instanceof Cell && anchor !== this) {
+      // A follower reads its master's value. Unmerging must not restore its own.
+      this.#value = null;
+      const shared = !shareStyle ? undefined : this.#direct ? anchor.#editor() : anchor.#mergeStyle;
       if (shared) this.#style = shared;
     }
     this.#anchor = anchor;
