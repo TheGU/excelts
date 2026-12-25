@@ -87,7 +87,13 @@ test('cached standalone styles validate IDs while plain owners require explicit 
       '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" s="' +
       index +
       '"><v>42</v></c></row></sheetData></worksheet>';
-    await assert.rejects(direct(owner, xml, { styles: 'ignore' }).read(), { code: 'DATA' });
+    const styled = direct(owner, xml, { styles: 'ignore' });
+    // An index past the last record leaves the cell unstyled, as in ExcelJS.
+    if (index === '999') {
+      const [row] = await rows(styled);
+      assert.equal(row.getCell(1).value, 42);
+      assert.equal(row.getCell(1).numFmt, undefined);
+    } else await assert.rejects(styled.read(), { code: 'DATA' });
     await assert.rejects(direct(new Workbook(), xml, { styles: 'cache' }).read(), { code: 'DATA' });
     assert.equal((await rows(direct(new Workbook(), xml)))[0].getCell(1).value, 42);
   }

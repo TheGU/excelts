@@ -3,7 +3,7 @@ import { themeXml } from '../theme.js';
 import { isImageExtension, type WorkbookImage } from '../../core/image.js';
 import { drawingNs, isAnchor } from '../drawing.js';
 import { officeRels, spreadsheet } from '../xml.js';
-import { type Budget, invalid, optional } from './budget.js';
+import { type Budget, invalid, optional, XlsxReadError } from './budget.js';
 import { type XmlNode } from './node.js';
 import { resolveTarget, relsPath } from './paths.js';
 import { parseXml } from './xml.js';
@@ -78,8 +78,15 @@ export class Package {
   }
   theme(path: string): string | undefined {
     this.budget.check('maxThemeBytes', this.parts.get(path)?.length ?? invalid('PACKAGE'));
-    const root = this.#xml(path);
-    return optional(() => themeXml(root, this.budget));
+    let root: XmlNode;
+    try {
+      root = this.#xml(path);
+    } catch (error) {
+      // Nothing in an empty or malformed theme can be used. Exports have a default.
+      if (error instanceof XlsxReadError && error.code === 'XML') return undefined;
+      throw error;
+    }
+    return optional(() => themeXml(root, this.budget, true));
   }
   media(): { images: WorkbookImage[]; imageIds: Map<string, number> } {
     const images: WorkbookImage[] = [],

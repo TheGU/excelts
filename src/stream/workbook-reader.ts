@@ -93,22 +93,25 @@ const modes = {
   styles: ['cache', 'ignore'],
   entries: ['emit', 'ignore'],
 } as const;
-// These public choices also drive validation.
+// These public choices also decide which options have an effect.
 for (const values of Object.values(modes)) Object.freeze(values);
 Object.freeze(modes);
 
+const defaults = {
+  worksheets: 'emit',
+  sharedStrings: 'cache',
+  hyperlinks: 'ignore',
+  styles: 'ignore',
+  entries: 'ignore',
+} as const satisfies WorkbookStreamReaderOptions;
+// An undefined option takes its default. As in ExcelJS, any other value that
+// is not a choice has no effect, which is the meaning of 'ignore'.
 function settings(options: WorkbookStreamReaderOptions) {
-  const result = {
-    worksheets: 'emit',
-    sharedStrings: 'cache',
-    hyperlinks: 'ignore',
-    styles: 'ignore',
-    entries: 'ignore',
-    ...options,
-  } satisfies WorkbookStreamReaderOptions;
+  const result = { ...defaults, ...options } satisfies WorkbookStreamReaderOptions;
   for (const key of Object.keys(modes) as (keyof typeof modes)[]) {
-    if (!(modes[key] as readonly string[]).includes(result[key]))
-      throw new RangeError('Invalid reader option ' + key);
+    if (result[key] === undefined) Object.assign(result, { [key]: defaults[key] });
+    else if (!(modes[key] as readonly string[]).includes(result[key]))
+      Object.assign(result, { [key]: 'ignore' });
   }
   return Object.freeze(result);
 }
@@ -271,7 +274,7 @@ export class WorkbookReader extends StreamingWorkbook {
         if (event.eventType === 'shared-strings') this.emit('shared-strings', event.value);
         else if (event.eventType === 'worksheet') {
           this.emit('worksheet', event.value);
-          await event.value.read();
+          await event.value.finish();
         } else this.emit('hyperlinks', event.value);
       }
       this.emit('end');

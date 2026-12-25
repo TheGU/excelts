@@ -1,8 +1,12 @@
 import { ValueType } from '../../core/enums.js';
 import { checkRow, parseAddress } from '../../core/address.js';
 import { checkedSheetName } from '../../core/sheet-name.js';
-import { Range } from '../../core/range.js';
-import { isHyperlinkLabel, snapshotValue } from '../../core/value.js';
+import {
+  isHyperlinkLabel,
+  snapshotValue,
+  valueType,
+  type FormulaResult,
+} from '../../core/value.js';
 import { fromSerial } from '../date.js';
 import { printRange, titles } from '../names.js';
 import { officeRels } from '../xml.js';
@@ -10,6 +14,7 @@ import { Budget, invalid, type XlsxReadOptions } from './budget.js';
 import { resolveTarget } from './paths.js';
 import type { PartName, Relationship } from './parts.js';
 import { isDateFormat } from './styles.js';
+import { expression, groupRange, sharedFormulas } from './values.js';
 import type {
   Cell,
   Differential,
@@ -49,8 +54,12 @@ function differential(model: XlsxReconcileModel, record: Differential) {
   delete record.dxfId;
 }
 
-type Master = { address: string; range: Range };
-function bindValue(cell: Cell, model: XlsxReconcileModel, masters: Map<string, Master>) {
+function bindValue(
+  cell: Cell,
+  model: XlsxReconcileModel,
+  position: { row: number; col: number },
+  shared: ReturnType<typeof sharedFormulas>,
+) {
   const date1904 = model.properties?.date1904 ?? false;
   if (cell.type === ValueType.String && typeof cell.value === 'number') {
     if (!Number.isSafeInteger(cell.value) || cell.value < 0) invalid();
@@ -70,21 +79,20 @@ function bindValue(cell: Cell, model: XlsxReconcileModel, masters: Map<string, M
       cell.result = fromSerial(cell.result, date1904);
   }
   if (cell.type !== ValueType.Formula) return;
-  const range = cell.ref && cell.shareType ? Range.parseCorners(cell.ref) : undefined;
-  if (range) cell.ref = cell.shareType === 'array' ? range.shortRange : range.range;
-  if (cell.shareType === 'shared') {
-    if (cell.si === undefined) invalid();
-    const id = String(cell.si);
-    if (range) {
-      if (masters.has(id) || !cell.formula || !range.contains(cell.address)) invalid();
-      masters.set(id, { address: cell.address, range });
-    } else {
-      const master = masters.get(id) ?? invalid();
-      if (!master.range.contains(cell.address)) invalid();
-      cell.sharedFormula = master.address;
-      delete cell.shareType;
-    }
-    delete cell.si;
+  const { shareType, si, ref, formula: text } = cell;
+  const formula = text && expression(text);
+  if (formula) cell.formula = formula;
+  if (shareType === 'array') cell.ref = groupRange(ref, position).shortRange;
+  if (shareType !== 'shared') return;
+  const value = shared(formula ?? '', { si: String(si), ref }, position);
+  for (const key of ['si', 'shareType', 'ref', 'formula'] as const) delete cell[key];
+  if (value) Object.assign(cell, value);
+  else {
+    // A follower without a master has no expression. Keep the value it computed.
+    const result = (cell.result ?? null) as FormulaResult;
+    delete cell.result;
+    cell.type = valueType(result);
+    cell.value = result;
   }
 }
 
@@ -96,7 +104,9 @@ function bindRows(
   links: Map<string, string>,
 ) {
   const style = (item: Styled) => {
-    if (item.styleId) item.style = model.styles?.getStyleModel(item.styleId) ?? invalid();
+    // As in ExcelJS, an index without a record leaves the item unstyled.
+    const found = item.styleId && (model.styles ?? invalid()).getStyleModel(item.styleId);
+    if (found) item.style = found;
   };
   for (const col of sheet.cols ?? []) {
     budget.take('maxColumns');
@@ -107,7 +117,7 @@ function bindRows(
       budget.take('maxConditionalRules');
       differential(model, rule);
     }
-  const masters = new Map<string, Master>();
+  const shared = sharedFormulas(budget);
   const numbers = new Set<number>();
   const rows = (sheet.rows ?? []).filter((row) => row != null);
   sheet.rows = rows;
@@ -130,7 +140,7 @@ function bindRows(
       columns.add(pos.col);
       style(cell);
       delete cell.styleId;
-      bindValue(cell, model, masters);
+      bindValue(cell, model, pos, shared);
       const hyperlink = links.get(cell.address);
       if (hyperlink) {
         // The expression stays on the record. Its cached result becomes the text.

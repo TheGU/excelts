@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Readable } from 'node:stream';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { Workbook, stream } from 'excelts';
 
 const fresh = () => new stream.xlsx.WorkbookReader('unused.xlsx');
@@ -106,6 +107,102 @@ test('sheet, hyperlink and completion callbacks receive their public handles', a
   });
   await links.read();
   assert.deepEqual(log, ['first', 1, 2, 'sheet', 'book', 'https://example.org/']);
+});
+
+async function sheets(edit = (xml) => xml) {
+  const book = new Workbook();
+  for (const name of ['One', 'Two']) {
+    const sheet = book.addWorksheet(name);
+    for (let row = 1; row <= 3; row++) sheet.addRow([row]);
+  }
+  const files = unzipSync(await book.xlsx.writeBuffer());
+  const path = 'xl/worksheets/sheet1.xml';
+  files[path] = strToU8(edit(strFromU8(files[path])));
+  return zipSync(files);
+}
+
+test('a workbook read continues after a worksheet listener consumed the sheet itself', async () => {
+  const bytes = await sheets();
+  const consumers = {
+    read(sheet, log) {
+      sheet.on('row', (row) => log.push(row.number));
+      return sheet.read();
+    },
+    async iterate(sheet, log) {
+      for await (const row of sheet) {
+        await new Promise((resolve) => setTimeout(resolve, 1));
+        log.push(row.number);
+      }
+    },
+    async stop(sheet, log) {
+      for await (const row of sheet) {
+        log.push(row.number);
+        break;
+      }
+    },
+    async parse(sheet, log) {
+      for await (const batch of sheet.parse())
+        for (const event of batch) log.push(event.value.number);
+    },
+  };
+  for (const [name, consume] of Object.entries(consumers)) {
+    const reader = new stream.xlsx.WorkbookReader(Readable.from([bytes]), {});
+    const log = [];
+    const pending = [];
+    reader.on('worksheet', (sheet) => {
+      log.push(sheet.name);
+      pending.push(consume(sheet, log));
+    });
+    reader.on('finished', () => log.push('finished'));
+    await reader.read();
+    await Promise.all(pending);
+    const rows = name === 'stop' ? [1] : [1, 2, 3];
+    assert.deepEqual(log, ['One', ...rows, 'Two', ...rows, 'finished'], name);
+  }
+});
+
+test('an error in a sheet that a listener consumes also ends the workbook read', async () => {
+  const bytes = await sheets((xml) => xml.replace('r="A2"', 'r="A1"'));
+  const consumers = {
+    read: (sheet) => sheet.read(),
+    async iterate(sheet) {
+      for await (const _ of sheet);
+    },
+  };
+  for (const consume of Object.values(consumers)) {
+    const reader = new stream.xlsx.WorkbookReader(Readable.from([bytes]), {});
+    const names = [];
+    let pending;
+    reader.on('worksheet', (sheet) => {
+      names.push(sheet.name);
+      pending = consume(sheet);
+      pending.catch(() => {});
+    });
+    await assert.rejects(reader.read(), { code: 'DATA' });
+    await assert.rejects(pending, { code: 'DATA' });
+    assert.deepEqual(names, ['One']);
+  }
+  // As in an ordinary read, an error listener on the sheet handles its failure.
+  const reader = new stream.xlsx.WorkbookReader(Readable.from([bytes]), {});
+  const log = [];
+  reader.on('worksheet', (sheet) => {
+    sheet.on('error', (error) => log.push(error.code));
+    sheet.on('finished', () => log.push(sheet.name));
+    sheet.read();
+  });
+  await reader.read();
+  assert.deepEqual(log, ['DATA', 'Two']);
+});
+
+test('a second read of a consumed sheet still fails', async () => {
+  const reader = new stream.xlsx.WorkbookReader(Readable.from([await sheets()]), {});
+  const rejected = [];
+  reader.on('worksheet', (sheet) => {
+    sheet.read();
+    rejected.push(assert.rejects(sheet.read(), /no longer available/));
+  });
+  await reader.read();
+  assert.equal((await Promise.all(rejected)).length, 2);
 });
 
 test('Node and reader listener limits stay synchronized on each public handle', async () => {

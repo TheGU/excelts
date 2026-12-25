@@ -85,6 +85,8 @@ export class WorksheetReader<
   }
   #started = false;
   #expired = false;
+  /** Settles when the consumer that started this sheet has finished with it. */
+  #consumed?: Promise<void>;
   constructor(options: WorksheetReaderOptions<Source, Owner>);
   constructor(options: IteratorOptions<Source, Owner>);
   /** @internal */
@@ -137,6 +139,20 @@ export class WorksheetReader<
   async *parse(): AsyncGenerator<Event[]> {
     if (this.#started || this.#expired) throw new Error('Worksheet stream is no longer available');
     this.#started = true;
+    let resolve!: () => void, reject!: (error: unknown) => void;
+    this.#consumed = new Promise<void>((...settle) => ([resolve, reject] = settle));
+    // The consumer gets the same error. Only a workbook reader waits here too.
+    this.#consumed.catch(() => {});
+    try {
+      yield* this.#events();
+    } catch (error) {
+      reject(error);
+      throw error;
+    } finally {
+      resolve();
+    }
+  }
+  async *#events(): AsyncGenerator<Event[]> {
     const options = this.#options;
     const { context, chunks } = this.#input;
     const budget = context?.budget ?? new Budget(options);
@@ -252,7 +268,15 @@ export class WorksheetReader<
         }
   }
   read(): Promise<void> {
-    return adapt(this.#read());
+    const first = !this.#started;
+    const reading = this.#read();
+    // Its outcome includes listener failures and any error listener.
+    if (first) this.#consumed = reading;
+    return adapt(reading);
+  }
+  /** @internal Read this sheet, or wait for the listener that already does. */
+  finish(): Promise<void> {
+    return this.#consumed ?? this.read();
   }
   async #read(): Promise<void> {
     try {

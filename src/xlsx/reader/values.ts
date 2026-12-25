@@ -1,21 +1,35 @@
 import { readFont } from '../font.js';
 import { supported } from '../style-fields.js';
+import { MAX_COLUMNS, MAX_ROWS } from '../../core/address.js';
 import { Range } from '../../core/range.js';
+import { translateFormula } from '../../core/translate.js';
 import { fromSerial } from '../date.js';
 import {
   richValue,
   checkedError,
+  type CellFormulaValue,
+  type CellSharedFormulaValue,
   type StoredCellValue,
   type FormulaResult,
   type CellRichTextValue,
   type RichText,
 } from '../../core/value.js';
 import { child, children, type XmlNode } from './node.js';
-import { invalid } from './budget.js';
+import { type Budget, invalid, optional, XlsxReadError } from './budget.js';
 
 import { decodeText } from '../xml.js';
 export { decodeText };
 export type SharedString = string | CellRichTextValue;
+
+// Excel and the model have no cell with more text. No read option can raise this.
+function checkLength(length: number, limit = 32_767, kind = 'Cell text'): void {
+  if (length > limit)
+    throw new XlsxReadError(
+      'LIMIT',
+      undefined,
+      `${kind} exceeds ${limit.toLocaleString('en')} characters`,
+    );
+}
 
 function readRun(run: XmlNode): RichText {
   const text = decodeText(child(run, 't')?.text ?? '');
@@ -26,17 +40,19 @@ function readRun(run: XmlNode): RichText {
 
 // Pronunciation guides and extensions can follow the displayed text. Their
 // nested t elements are annotations, never part of the string or its runs.
-export function readString(node: XmlNode): SharedString {
-  const runs = children(node, 'r');
-  if (runs.length) return richValue(runs.map(readRun));
-  return decodeText(child(node, 't')?.text ?? '');
+export function readString(node: XmlNode, inCell = false): SharedString {
+  const runs = children(node, 'r').map(readRun);
+  const text = decodeText(child(node, 't')?.text ?? '');
+  if (inCell)
+    checkLength(runs.length ? runs.reduce((sum, run) => sum + run.text.length, 0) : text.length);
+  return runs.length ? richValue(runs) : text;
 }
 
-function numberValue(text: string): number {
-  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(text)) invalid();
+// ExcelJS writes NaN and infinities, which Excel cannot hold.
+function numberValue(text: string): number | null {
+  if (!/^\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?\s*$/.test(text)) return null;
   const number = Number(text);
-  if (!Number.isFinite(number)) invalid();
-  return number;
+  return Number.isFinite(number) ? number : null;
 }
 
 function rawValue(
@@ -45,10 +61,10 @@ function rawValue(
   strings: readonly SharedString[],
   date1904: boolean,
   isDate: boolean,
+  strict: boolean,
 ): FormulaResult | CellRichTextValue | null {
   const value = child(node, 'v');
   const text = value?.text ?? '';
-  if (type && !['n', 'str', 's', 'inlineStr', 'b', 'd', 'e'].includes(type)) invalid('UNSUPPORTED');
   // Several producers write an empty value for a blank cell.
   if (!text && type !== 'inlineStr' && (type !== 'str' || (child(node, 'f') && !value)))
     return null;
@@ -69,7 +85,7 @@ function rawValue(
     // ExcelJS streams a rich label with zero runs as <is/>. Its document
     // reader treats the cell as blank. A lone empty run still has a child.
     if (inline && !inline.children.length && !inline.text.trim()) return null;
-    return inline ? readString(inline) : null;
+    return inline ? readString(inline, true) : null;
   }
   if (type === 's') {
     if (!/^\d+$/.test(text)) invalid();
@@ -82,16 +98,72 @@ function rawValue(
     if (!label || typeof label !== 'object' || !Array.isArray(label.richText)) invalid();
     return label;
   }
-  if (type === 'str') return decodeText(text);
+  // ExcelJS writes any caller text as an error. Without a hash it is no code.
+  if (type === 'str' || (type === 'e' && !text.startsWith('#'))) {
+    const label = decodeText(text);
+    checkLength(label.length);
+    return label;
+  }
   if (type === 'b') {
     if (text === '0' || text === 'false') return false;
     if (text === '1' || text === 'true') return true;
     return invalid();
   }
-  if (type === 'e') return checkedError(text);
+  if (type === 'e') {
+    checkLength(text.length);
+    return checkedError(text);
+  }
   const number = numberValue(text);
-  if (isDate) return fromSerial(number, date1904);
-  return number;
+  if (type && type !== 'n' && (strict || number === null)) invalid('UNSUPPORTED');
+  if (number === null) return strict ? invalid() : null;
+  return isDate ? fromSerial(number, date1904) : number;
+}
+
+type Position = { row: number; col: number };
+
+// ExcelJS 4.4.0 moves a formula without the range of its group. Keep the size
+// of the range and start it at the formula again.
+export function groupRange(ref: string | undefined, { row, col }: Position): Range {
+  const { top, left, bottom, right } =
+    (ref && optional(() => Range.parseCorners(ref))) || new Range(row, col, row, col);
+  return new Range(
+    row,
+    col,
+    Math.min(row + bottom - top, MAX_ROWS),
+    Math.min(col + right - left, MAX_COLUMNS),
+  );
+}
+
+/** Resolve the shared formulas of one sheet in document order. A range is only
+ * a hint. Followers outside it get their own expression, which any writer can
+ * represent. Without an earlier master there is no formula. */
+export function sharedFormulas(budget: Budget) {
+  const masters = new Map<string, { formula: string; range: Range }>();
+  return (
+    formula: string,
+    { si = '', ref }: { si?: string | undefined; ref?: string | undefined },
+    cell: Position,
+  ): CellFormulaValue | CellSharedFormulaValue | undefined => {
+    const master = masters.get(si);
+    if (formula) {
+      if (!ref && master) return { formula };
+      const range = groupRange(ref, cell);
+      masters.set(si, { formula, range });
+      return ref ? { formula, shareType: 'shared', ref: range.range } : { formula };
+    }
+    if (!master) return undefined;
+    const { range } = master;
+    if (range.containsEx(cell)) return { sharedFormula: range.tl };
+    const own = translateFormula(master.formula, cell.row - range.top, cell.col - range.left);
+    budget.take('maxText', own.length);
+    return { formula: own };
+  };
+}
+
+/** The expression without the equals sign that ExcelJS writes when a caller supplies one. */
+export function expression(text: string): string {
+  const formula = text.replace(/^\s*=/, '');
+  return formula.trim() && formula;
 }
 
 export function readValue(
@@ -99,11 +171,13 @@ export function readValue(
   strings: readonly SharedString[],
   date1904: boolean,
   isDate: boolean,
-  address: string,
-  shared: Map<number, Range>,
+  cell: Position,
+  shared: ReturnType<typeof sharedFormulas>,
+  // Refuse what the model would lose, for content on its way to a file.
+  strict = false,
 ): StoredCellValue {
   if (node.name !== 'c') invalid();
-  const formula = child(node, 'f');
+  const record = child(node, 'f');
   const tags = new Set<string>();
   for (const item of node.children) {
     if (item.uri !== node.uri || !['v', 'f', 'is'].includes(item.name)) continue;
@@ -111,31 +185,23 @@ export function readValue(
     tags.add(item.name);
   }
   if (tags.has('is') && (node.attrs.t !== 'inlineStr' || tags.size > 1)) invalid();
-  const result = rawValue(node, node.attrs.t, strings, date1904, isDate);
-  if (!formula) return result;
+  const result = rawValue(node, node.attrs.t, strings, date1904, isDate, strict);
+  if (!record) return result;
   if (result && typeof result === 'object' && 'richText' in result) invalid('UNSUPPORTED');
-  if (formula.children.length) invalid();
-  const cache = result === null ? {} : { result };
-  const { t = 'normal', si, ref } = formula.attrs;
-  const text = decodeText(formula.text);
-  if (t === 'normal') return { formula: text, ...cache };
+  if (record.children.length) invalid();
+  const { t = 'normal', si, ref } = record.attrs;
   // The inputs of a what-if table have no model. Keep the value it computed.
   if (t === 'dataTable') return result;
-  if (t !== 'array' && t !== 'shared') invalid('UNSUPPORTED');
-  if (t === 'shared') {
-    if (si === undefined || !/^\d{1,10}$/.test(si) || Number(si) > 0xffffffff) invalid();
-    const index = Number(si);
-    const master = shared.get(index);
-    if (!text) {
-      if (!master || ref !== undefined || !master.contains(address)) invalid();
-      return { sharedFormula: master.tl, ...cache };
-    }
-    if (master) invalid();
-  } else if (si !== undefined) invalid();
-  if (!ref) invalid();
-  const range = Range.parseCorners(ref);
-  if (range.tl !== address) invalid();
-  if (t === 'shared') shared.set(Number(si), range);
-  const bounds = t === 'array' ? range.shortRange : range.range;
-  return { formula: text, shareType: t, ref: bounds, ...cache };
+  if (strict && !['normal', 'array', 'shared'].includes(t)) invalid('UNSUPPORTED');
+  const formula = expression(decodeText(record.text));
+  let value: CellFormulaValue | CellSharedFormulaValue | undefined;
+  if (t === 'shared') value = shared(formula, { si, ref }, cell);
+  else if (formula)
+    value =
+      t === 'array'
+        ? { formula, shareType: t, ref: groupRange(ref, cell).shortRange }
+        : { formula };
+  if (!value) return strict ? invalid() : result;
+  checkLength(value.formula?.length ?? 0, 8192, 'Formula');
+  return result === null ? value : { ...value, result };
 }

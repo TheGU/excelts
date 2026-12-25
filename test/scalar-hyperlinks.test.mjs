@@ -86,7 +86,7 @@ test('hyperlink labels reject nonfinite numbers and unsupported objects before r
   assert.deepEqual(cell.value, original);
 });
 
-test('a numeric hyperlink imported from XML respects ignored sections and invalid numbers roll back', async () => {
+test('a numeric hyperlink imported from XML respects ignored sections and invalid values roll back', async () => {
   const source = new Workbook();
   source.addWorksheet('Data').getCell('A1').value = { text: 'link', ...link };
   const files = unzipSync(await source.xlsx.writeBuffer());
@@ -109,7 +109,14 @@ test('a numeric hyperlink imported from XML respects ignored sections and invali
     text: 3,
     ...link,
   });
-  for (const raw of ['<c r="A1" t="e"><v>INVALID!</v></c>', '<c r="A1"><v>Infinity</v></c>']) {
+  for (const [raw, text] of [
+    ['<c r="A1" t="e"><v>INVALID!</v></c>', 'INVALID!'],
+    ['<c r="A1"><v>Infinity</v></c>', ''],
+  ]) {
+    const other = await new Workbook().xlsx.load(edit(raw));
+    assert.deepEqual(other.getWorksheet().getCell('A1').value, { text, ...link });
+  }
+  for (const raw of ['<c r="A1" t="b"><v>INVALID!</v></c>', '<c r="A1" t="s"><v>9</v></c>']) {
     await assert.rejects(book.xlsx.load(edit(raw)), { name: 'XlsxReadError' });
     assert.equal(book.getWorksheet(), held);
     assert.deepEqual(held.getCell('A1').value, { text: 0, ...link });

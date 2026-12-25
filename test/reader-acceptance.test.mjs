@@ -443,18 +443,361 @@ test('a what-if data table keeps the value it computed', async () => {
   check(await new Workbook().xlsx.load(bytes));
 });
 
-test('missing strings, missing styles and repeated cells stay errors', async () => {
+test('missing strings, malformed style indexes and repeated cells stay errors', async () => {
   const book = new Workbook();
   const keep = book.addWorksheet('Keep');
   for (const [from, to] of [
     ['<v>0</v>', '<v>9999</v>'],
-    [/ s="\d+"/, ' s="9999"'],
+    [/ s="\d+"/, ' s="x"'],
     ['r="B1"', 'r="A1"'],
     ['r="B1"', 'r="1B"'],
   ]) {
     const bytes = await pack(({ change }) => change(sheetPath, from, to));
     await assert.rejects(book.xlsx.load(bytes), { code: 'DATA' }, String(to));
   }
+  // Without any style records every format and date would be lost.
+  const bare = await pack(({ parts }) => delete parts['xl/styles.xml']);
+  await assert.rejects(book.xlsx.load(bare), { code: 'DATA' });
+  await assert.rejects(rows(bare, { styles: 'cache' }), { code: 'DATA' });
+  assert.equal(book.getWorksheet(), keep);
+});
+
+// Styles 1 and 2 are a date and an ordinary number format.
+async function grid(rows) {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  sheet.getCell('A1').value = new Date(0);
+  sheet.getCell('A1').numFmt = 'yyyy-mm-dd';
+  sheet.getCell('A2').numFmt = '0.00';
+  const parts = unzipSync(await book.xlsx.writeBuffer());
+  const xml = strFromU8(parts[sheetPath]);
+  parts[sheetPath] = strToU8(
+    xml.replace(/<dimension[^>]*>/, '').replace(/<sheetData>.*<\/sheetData>/s, () => rows),
+  );
+  return zipSync(parts);
+}
+const record = (n, ...cells) => `<row r="${n}">${cells.join('')}</row>`;
+const data = (...rows) => `<sheetData>${rows.join('')}</sheetData>`;
+
+function values(rows) {
+  const result = {};
+  for (const row of rows)
+    row.eachCell({ includeEmpty: true }, (cell) => {
+      if (cell.value === null && !cell.numFmt) return;
+      result[cell.address] = [cell.value, cell.formula, cell.numFmt].slice(
+        0,
+        cell.numFmt ? 3 : cell.formula === undefined ? 1 : 2,
+      );
+    });
+  return result;
+}
+
+// Read one grid in every reader, then in both package readers after a save.
+async function reads(xml, expected) {
+  const load = async (bytes) => (await new Workbook().xlsx.load(bytes)).getWorksheet();
+  const events = async (bytes) => {
+    const rows = [];
+    const reader = new stream.xlsx.WorkbookReader(Readable.from([bytes]), { styles: 'cache' });
+    for await (const sheet of reader) for await (const row of sheet) rows.push(row);
+    return rows;
+  };
+  const bytes = await grid(xml);
+  const owner = new stream.xlsx.WorkbookReader(Readable.from([bytes]), { styles: 'cache' });
+  await owner.read();
+  const direct = new stream.xlsx.WorksheetReader({
+    workbook: owner,
+    id: 1,
+    entry: Readable.from([unzipSync(bytes)[sheetPath]]),
+    options: {},
+  });
+  const rows = [];
+  for await (const row of direct) rows.push(row);
+  assert.deepEqual(values(rows), expected);
+  assert.deepEqual(values(await events(bytes)), expected);
+  const sheet = await load(bytes);
+  const all = (sheet) => sheet.getRows(1, sheet.rowCount) ?? [];
+  assert.deepEqual(values(all(sheet)), expected);
+  const saved = await sheet.workbook.xlsx.writeBuffer();
+  assert.deepEqual(values(all(await load(saved))), expected);
+  assert.deepEqual(values(await events(saved)), expected);
+  return strFromU8(unzipSync(saved)[sheetPath]);
+}
+
+test('one leading equals sign in a formula is dropped', async () => {
+  await reads(
+    data(
+      record(
+        1,
+        '<c r="A1"><f>=SUM(A2:A3)</f><v>4</v></c>',
+        '<c r="B1"><f t="array" ref="B1:B2">=A2:A3</f><v>4</v></c>',
+        '<c r="C1"><f t="shared" ref="C1:C2" si="0">=A1</f><v>4</v></c>',
+        '<c r="D1"><f> = A1</f><v>4</v></c>',
+      ),
+      record(2, '<c r="C2"><f t="shared" si="0"/><v>5</v></c>'),
+    ),
+    {
+      A1: [{ formula: 'SUM(A2:A3)', result: 4 }, 'SUM(A2:A3)'],
+      B1: [{ formula: 'A2:A3', shareType: 'array', ref: 'B1:B2', result: 4 }, 'A2:A3'],
+      C1: [{ formula: 'A1', shareType: 'shared', ref: 'C1:C2', result: 4 }, 'A1'],
+      D1: [{ formula: ' A1', result: 4 }, ' A1'],
+      C2: [{ sharedFormula: 'C1', result: 5 }, 'A2'],
+    },
+  );
+});
+
+test('a formula record without an expression keeps the cached value', async () => {
+  await reads(
+    data(
+      record(
+        1,
+        '<c r="A1"><f/><v>4</v></c>',
+        '<c r="B1" t="str"><f>=</f><v>x</v></c>',
+        '<c r="C1"><f t="array" ref="C1:C2"/><v>5</v></c>',
+        '<c r="D1"><f t="shared" ref="D1:D2" si="4"/><v>6</v></c>',
+        '<c r="E1"><f/></c>',
+      ),
+    ),
+    { A1: [4], B1: ['x'], C1: [5], D1: [6] },
+  );
+});
+
+test('numbers that Excel cannot hold are blank and keep formulas and formats', async () => {
+  for (const text of ['NaN', 'Infinity', '-Infinity', '1e999', 'abc', '12abc'])
+    await reads(
+      data(
+        record(
+          1,
+          `<c r="A1"><v>${text}</v></c>`,
+          `<c r="B1" s="1"><v>${text}</v></c>`,
+          `<c r="C1" s="2"><v>${text}</v></c>`,
+          `<c r="D1"><f>1/0</f><v>${text}</v></c>`,
+          `<c r="E1" s="1"><f>1/0</f><v>${text}</v></c>`,
+          '<c r="F1"><v> 5 </v></c>',
+        ),
+      ),
+      {
+        B1: [null, undefined, 'yyyy-mm-dd'],
+        C1: [null, undefined, '0.00'],
+        D1: [{ formula: '1/0' }, '1/0'],
+        E1: [{ formula: '1/0' }, '1/0', 'yyyy-mm-dd'],
+        F1: [5],
+      },
+    );
+});
+
+test('a serial beyond the range of a Date stays a number with its date format', async () => {
+  await reads(
+    data(
+      record(
+        1,
+        '<c r="A1" s="1"><v>2958465</v></c>',
+        '<c r="B1" s="1"><v>2958466</v></c>',
+        '<c r="C1" s="1"><v>1e15</v></c>',
+        '<c r="D1" s="1"><f>9^9</f><v>387420489</v></c>',
+      ),
+    ),
+    {
+      A1: [new Date(Date.UTC(9999, 11, 31)), undefined, 'yyyy-mm-dd'],
+      B1: [new Date(Date.UTC(10000, 0, 1)), undefined, 'yyyy-mm-dd'],
+      C1: [1e15, undefined, 'yyyy-mm-dd'],
+      D1: [{ formula: '9^9', result: 387420489 }, '9^9', 'yyyy-mm-dd'],
+    },
+  );
+});
+
+test('an error cell with other text reads as that text', async () => {
+  await reads(
+    data(
+      record(
+        1,
+        '<c r="A1" t="e"><v>BAD</v></c>',
+        '<c r="B1" t="e"><f>X()</f><v>Err:502</v></c>',
+        '<c r="C1" t="e"><v>#BAD</v></c>',
+        '<c r="D1" t="e"><v>_x0041_ &lt;</v></c>',
+      ),
+    ),
+    {
+      A1: ['BAD'],
+      B1: [{ formula: 'X()', result: 'Err:502' }, 'X()'],
+      C1: [{ error: '#BAD' }],
+      D1: ['A <'],
+    },
+  );
+});
+
+const master = (address, ref, text, si = 0) =>
+  `<c r="${address}"><f t="shared"${ref ? ` ref="${ref}"` : ''} si="${si}">${text}</f><v>1</v></c>`;
+const follower = (address, si = 0) => `<c r="${address}"><f t="shared" si="${si}"/><v>2</v></c>`;
+const start = (formula, ref) => [{ formula, shareType: 'shared', ref, result: 1 }, formula];
+const linked = (address, formula) => [{ sharedFormula: address, result: 2 }, formula];
+const alone = (formula, result = 2) => [{ formula, result }, formula];
+
+test('followers outside the range of a shared formula get their own expression', async () => {
+  // ExcelJS inserted a row inside C2:C4 and left the range as it was.
+  const xml = await reads(
+    data(
+      record(2, master('C2', 'C2:C4', 'A2+$B$1')),
+      record(3, follower('C3')),
+      record(5, follower('B5'), follower('C5'), follower('D5')),
+    ),
+    {
+      C2: start('A2+$B$1', 'C2:C4'),
+      C3: linked('C2', 'A3+$B$1'),
+      B5: alone('#REF!+$B$1'),
+      C5: alone('A5+$B$1'),
+      D5: alone('B5+$B$1'),
+    },
+  );
+  assert.match(xml, /<c r="C5"><f>A5\+\$B\$1<\/f>/);
+});
+
+test('a shared range that starts elsewhere moves to its master', async () => {
+  // ExcelJS inserted a row above C2:C4. The master moved without its range.
+  await reads(
+    data(
+      record(3, master('C3', 'C2:C4', 'A3')),
+      record(4, follower('C4')),
+      record(5, follower('C5')),
+      record(6, follower('C6')),
+    ),
+    {
+      C3: start('A3', 'C3:C5'),
+      C4: linked('C3', 'A4'),
+      C5: linked('C3', 'A5'),
+      C6: alone('A6'),
+    },
+  );
+  await reads(data(record(9, master('C9', 'A1:B2', 'A9'), follower('D9'), follower('E9'))), {
+    C9: start('A9', 'C9:D10'),
+    D9: linked('C9', 'B9'),
+    E9: alone('C9'),
+  });
+  await reads(data(record(1, master('XFC1', 'A1:E1', 'A1'), follower('XFD1'))), {
+    XFC1: start('A1', 'XFC1:XFD1'),
+    XFD1: linked('XFC1', 'B1'),
+  });
+});
+
+test('a shared formula without a usable range still translates its followers', async () => {
+  await reads(
+    data(
+      record(1, master('C1', '', 'A1'), master('D1', 'nowhere', 'B1', 'x')),
+      record(2, follower('C2'), follower('D2', 'x')),
+    ),
+    {
+      C1: alone('A1', 1),
+      D1: start('B1', 'D1:D1'),
+      C2: alone('A2'),
+      D2: alone('B2'),
+    },
+  );
+});
+
+test('a shared follower without an earlier master keeps its value', async () => {
+  await reads(
+    data(
+      record(1, follower('C1')),
+      record(2, master('C2', 'C1:C3', 'A2')),
+      record(3, follower('C3'), follower('D3', 8)),
+    ),
+    { C1: [2], C2: start('A2', 'C2:C4'), C3: linked('C2', 'A3'), D3: [2] },
+  );
+});
+
+test('the latest of two shared masters with one index owns the followers after it', async () => {
+  const xml = await reads(
+    data(
+      record(1, master('C1', 'C1:C2', 'A1')),
+      record(2, follower('C2')),
+      record(3, master('C3', 'C3:C4', 'A3*2')),
+      record(4, follower('C4'), master('D4', '', 'A9')),
+      record(5, follower('C5')),
+    ),
+    {
+      C1: start('A1', 'C1:C2'),
+      C2: linked('C1', 'A2'),
+      C3: start('A3*2', 'C3:C4'),
+      C4: linked('C3', 'A4*2'),
+      // An expression without a range belongs to its own cell.
+      D4: alone('A9', 1),
+      C5: alone('A5*2'),
+    },
+  );
+  assert.deepEqual(xml.match(/si="\d+"/g), ['si="0"', 'si="0"', 'si="1"', 'si="1"']);
+});
+
+test('translated shared formulas count against the text budget', async () => {
+  const text = 'A1' + '+1'.repeat(500);
+  const rows = [record(1, master('C1', 'C1:C1', text))];
+  for (let n = 2; n <= 50; n++) rows.push(record(n, follower('C' + n)));
+  const bytes = await grid(data(...rows));
+  const limits = { maxText: 40_000 };
+  await assert.rejects(new Workbook().xlsx.load(bytes, { limits }), {
+    code: 'LIMIT',
+    limit: 'maxText',
+  });
+  const reader = new stream.xlsx.WorkbookReader(Readable.from([bytes]), { limits });
+  await assert.rejects(
+    async () => {
+      for await (const sheet of reader) for await (const _ of sheet);
+    },
+    { code: 'LIMIT', limit: 'maxText' },
+  );
+  await new Workbook().xlsx.load(bytes);
+});
+
+test('array formulas start at their cell, with one cell when there is no range', async () => {
+  const array = (address, ref) =>
+    `<c r="${address}"><f t="array"${ref} si="3">A1:A3</f><v>1</v></c>`;
+  const expected = (ref) => [{ formula: 'A1:A3', shareType: 'array', ref, result: 1 }, 'A1:A3'];
+  await reads(data(record(2, array('C2', ''), array('D2', ' ref="D1:D3"'))), {
+    C2: expected('C2'),
+    D2: expected('D2:D4'),
+  });
+});
+
+test('an unknown formula kind reads as an ordinary formula', async () => {
+  await reads(data(record(1, '<c r="A1"><f t="future" ref="A1:B1">B1</f><v>1</v></c>')), {
+    A1: alone('B1', 1),
+  });
+});
+
+test('an unknown cell type reads as a number or fails', async () => {
+  const cell = (text) => data(record(1, `<c r="A1" t="future"><v>${text}</v></c>`));
+  await reads(cell('5'), { A1: [5] });
+  await assert.rejects(new Workbook().xlsx.load(await grid(cell('five'))), { code: 'UNSUPPORTED' });
+});
+
+test('a style index without a record leaves the cell and row unstyled', async () => {
+  await reads(data('<row r="1" s="99" customFormat="1"><c r="A1" s="98"><v>1</v></c></row>'), {
+    A1: [1],
+  });
+});
+
+test('text beyond the cell size names the limit', async () => {
+  const text = 'x'.repeat(32_768);
+  const expected = { code: 'LIMIT', message: 'Cell text exceeds 32,767 characters' };
+  const book = new Workbook();
+  const keep = book.addWorksheet('Keep');
+  for (const cell of [
+    `<c r="A1" t="str"><v>${text}</v></c>`,
+    `<c r="A1" t="e"><v>${text}</v></c>`,
+    `<c r="A1" t="str"><f>B1</f><v>${text}</v></c>`,
+    `<c r="A1" t="inlineStr"><is><t>${text}</t></is></c>`,
+    `<c r="A1" t="inlineStr"><is><r><t>x</t></r><r><t>${text.slice(1)}</t></r></is></c>`,
+  ]) {
+    const bytes = await grid(data(record(1, cell)));
+    await assert.rejects(book.xlsx.load(bytes), expected);
+    await assert.rejects(rows(bytes), expected);
+  }
+  const shared = await pack(({ change }) => change('xl/sharedStrings.xml', '>Name<', `>${text}<`));
+  await assert.rejects(book.xlsx.load(shared), expected);
+  await assert.rejects(rows(shared), expected);
+  const formula = await grid(data(record(1, `<c r="A1"><f>${'1+'.repeat(4096)}1</f></c>`)));
+  await assert.rejects(book.xlsx.load(formula), {
+    code: 'LIMIT',
+    message: 'Formula exceeds 8,192 characters',
+  });
   assert.equal(book.getWorksheet(), keep);
 });
 

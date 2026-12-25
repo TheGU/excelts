@@ -231,12 +231,14 @@ test('bad masters and invalid fills cannot publish partial changes', async () =>
   s.getCell('A1').value = 'prior';
   assert.throws(() => s.fillFormula('A1:B2', '1', [1, 2, 3, Infinity]));
   assert.equal(s.getCell('A1').value, 'prior');
-  s.fillFormula('A1:B2', '1');
+  s.fillFormula('A1:B2', '1', [1, 2, 3, 4]);
   const files = unzipSync(await w.xlsx.writeBuffer());
   const path = 'xl/worksheets/sheet1.xml';
   files[path] = strToU8(strFromU8(files[path]).replace(/si="0"\/>/, 'si="999"/>'));
-  await assert.rejects(w.xlsx.load(zipSync(files)));
-  assert.equal(w.getWorksheet(), s);
+  // A follower without a master has no expression. Its value stays, as in ExcelJS.
+  const loaded = (await new Workbook().xlsx.load(zipSync(files))).getWorksheet();
+  assert.equal(loaded.getCell('B1').value, 2);
+  assert.deepEqual(loaded.getCell('A2').value, { sharedFormula: 'A1', result: 3 });
   s.getCell('A1').value = null;
   await assert.rejects(w.xlsx.writeBuffer(), /shared formula/i);
 });
@@ -504,7 +506,7 @@ test('reversed local fill corners normalize before visiting cells and writing fo
   assert.throws(() => sheet.fillFormula('D9:B7', '1'), /merge/i);
 });
 
-test('reversed XML formula groups still require a top-left master and contained followers', async () => {
+test('XML formula groups start at their master whatever range they declare', async () => {
   const book = new Workbook();
   const s = book.addWorksheet('Data');
   s.fillFormula('B2:C3', 'A1+1', [1, 2, 3, 4]);
@@ -515,9 +517,27 @@ test('reversed XML formula groups still require a top-left master and contained 
     files[path] = strToU8(xml.replace(/(<f [^>]*ref=")B2:C3"/, '$1' + ref + '"'));
     return zipSync(files);
   };
-  for (const bad of ['C3:A1', 'C2:B2', 'Data!C3:B2', 'C3:XFE2'])
-    await assert.rejects(book.xlsx.load(edit(bad)));
-  assert.equal(book.getWorksheet(), s);
+  for (const [ref, used, linked] of [
+    ['C3:A1', 'B2:D4', ['C2', 'B3', 'C3']],
+    ['C2:B2', 'B2:C2', ['C2']],
+    ['Data!C3:B2', 'B2:B2', []],
+    ['C3:XFE2', 'B2:B2', []],
+  ]) {
+    const sheet = (await new Workbook().xlsx.load(edit(ref))).getWorksheet();
+    assert.equal(sheet.getCell('B2').value.ref, used);
+    for (const [address, formula, result] of [
+      ['C2', 'B1+1', 2],
+      ['B3', 'A2+1', 3],
+      ['C3', 'B2+1', 4],
+    ]) {
+      assert.deepEqual(
+        sheet.getCell(address).value,
+        linked.includes(address) ? { sharedFormula: 'B2', result } : { formula, result },
+      );
+      assert.equal(sheet.getCell(address).formula, formula);
+    }
+    await new Workbook().xlsx.load(await sheet.workbook.xlsx.writeBuffer());
+  }
   const copied = await new Workbook().xlsx.load(edit('C3:B2'));
   assert.equal(copied.getWorksheet().getCell('B2').value.ref, 'B2:C3');
   assert.equal(copied.getWorksheet().getCell('C3').result, 4);

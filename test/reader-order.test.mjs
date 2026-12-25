@@ -101,5 +101,39 @@ test('option lists match ExcelJS enumeration order and cannot change validation'
   assert.deepEqual(Reader.Options, expected);
   assert.deepEqual(Object.keys(new Reader('report.xlsx').options), Object.keys(expected));
   assert.throws(() => Reader.Options.hyperlinks.push('other'), TypeError);
-  assert.throws(() => new Reader('report.xlsx', { hyperlinks: 'other' }), RangeError);
+  assert.equal(new Reader('report.xlsx', { hyperlinks: 'other' }).options.hyperlinks, 'ignore');
+});
+
+test('undefined reader options take their default and unknown values read nothing extra', async () => {
+  const book = new Workbook();
+  book.addWorksheet().addRow(['text', { text: 'site', hyperlink: 'https://example.org/' }]);
+  book.getWorksheet().getCell('A1').font = { bold: true };
+  const bytes = await book.xlsx.writeBuffer();
+  const collect = async (options) => {
+    const reader = new stream.xlsx.WorkbookReader(Readable.from([bytes]), options);
+    const seen = { entries: 0, links: 0, strings: 0, cells: [] };
+    reader.on('entry', () => seen.entries++);
+    reader.on('hyperlinks', () => seen.links++);
+    reader.on('shared-strings', () => seen.strings++);
+    reader.on('worksheet', (sheet) =>
+      sheet.on('row', (row) => seen.cells.push(row.getCell(1).value, row.getCell(1).font?.bold)),
+    );
+    await reader.read();
+    return seen;
+  };
+  const defaults = { entries: 0, links: 0, strings: 0, cells: ['text', undefined] };
+  const keys = ['worksheets', 'sharedStrings', 'hyperlinks', 'styles', 'entries'];
+  assert.deepEqual(
+    await collect(Object.fromEntries(keys.map((key) => [key, undefined]))),
+    defaults,
+  );
+  for (const key of ['hyperlinks', 'styles', 'entries'])
+    for (const value of ['other', true, null])
+      assert.deepEqual(await collect({ [key]: value }), defaults, key);
+  assert.deepEqual(await collect({ styles: 'emit' }), defaults);
+  assert.deepEqual(await collect({ worksheets: 'cache' }), { ...defaults, cells: [] });
+  assert.deepEqual(await collect({ sharedStrings: true }), {
+    ...defaults,
+    cells: [{ sharedString: 0 }, undefined],
+  });
 });

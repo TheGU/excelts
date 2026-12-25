@@ -886,7 +886,7 @@ test('additional Excel errors share edits across direct cells, caches and isolat
   assert.equal(Object.keys(ErrorValue).length, 7);
 });
 
-test('XLSX error records accept known Excel tokens and reject unknown replacements atomically', async () => {
+test('XLSX error records accept known Excel tokens and read other text as text', async () => {
   const original = new Workbook();
   original
     .addWorksheet('Report')
@@ -900,11 +900,11 @@ test('XLSX error records accept known Excel tokens and reject unknown replacemen
   const before = target.getWorksheet();
   assert.equal(before.getCell('A1').value.error, '#SPILL!');
   assert.equal(before.getCell('B1').result.error, '#CALC!');
-  for (const bad of ['SPILL!', ' #CALC!', 'CALC!', 'OTHER']) {
-    for (const bytes of [file(bad, '#CALC!'), file('#SPILL!', bad)])
-      await assert.rejects(target.xlsx.load(bytes));
-    assert.equal(target.getWorksheet(), before);
-    assert.equal(before.getCell('B1').result.error, '#CALC!');
+  const read = async (first, second) =>
+    (await new Workbook().xlsx.load(file(first, second))).getWorksheet();
+  for (const text of ['SPILL!', ' #CALC!', 'CALC!', 'OTHER']) {
+    assert.equal((await read(text, '#CALC!')).getCell('A1').value, text);
+    assert.equal((await read('#SPILL!', text)).getCell('B1').result, text);
   }
 });
 

@@ -206,7 +206,6 @@ test('reader rejects malformed archives, damaged worksheet CRC and errors withou
   reader.on('finished', () => assert.fail('failed reader completed'));
   await reader.read();
   assert.equal(error.code, 'ARCHIVE');
-  assert.throws(() => open(data, { styles: 'bogus' }), RangeError);
 });
 
 test('shared formula followers remain readable after releasing their master row', async () => {

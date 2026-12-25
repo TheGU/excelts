@@ -82,7 +82,7 @@ See the [compatibility matrix](https://github.com/TheGU/excelts/blob/main/docs/C
 - XML errors are reported by code, without the parser's text.
 - Defined names with characters that Excel does not allow, such as hyphens or spaces, and names starting with `_xlnm.` are rejected on assignment.
 - A defined name can precede its worksheet, but writing fails if that worksheet is still missing. ExcelJS writes the broken reference.
-- One leading equals sign is removed from a formula. ExcelJS writes it to the file, where Excel has to repair it.
+- One leading equals sign is removed from a formula, on assignment and on import. ExcelJS writes it to the file, where Excel has to repair it.
 - Loose JavaScript settings follow ExcelJS: null means unset, and numeric strings and 0 or 1 are converted. Values that would produce a damaged file still throw, such as NaN in a cell, `#FF0000` as a color, a table name with a space or a column width above 255.
 - An unknown conditional rule type and an auto filter record without `column` throw. ExcelJS leaves the rule or filter out of the file.
 - Private fields such as `row._cells` do not exist.

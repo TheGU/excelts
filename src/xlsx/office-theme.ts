@@ -137,18 +137,24 @@ function objectDefaults(
   ].join('');
 }
 
+export const fontScheme = `<a:fontScheme name="Office">${fontSet('major')}${fontSet('minor')}</a:fontScheme>`;
+/** The children of a format scheme in schema order. */
+export const formatLists = {
+  fillStyleLst: `<a:fillStyleLst>${fills}</a:fillStyleLst>`,
+  lnStyleLst: `<a:lnStyleLst>${lines}</a:lnStyleLst>`,
+  effectStyleLst: `<a:effectStyleLst>${effects}</a:effectStyleLst>`,
+  bgFillStyleLst: `<a:bgFillStyleLst>${backgrounds}</a:bgFillStyleLst>`,
+};
+
 /** Office defaults observed in ExcelJS 4.4.0 streaming output. */
 export const officeTheme = [
   declaration,
   '<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="Office Theme">',
   '<a:themeElements>',
   `<a:clrScheme name="Office">${colors}</a:clrScheme>`,
-  `<a:fontScheme name="Office">${fontSet('major')}${fontSet('minor')}</a:fontScheme>`,
+  fontScheme,
   '<a:fmtScheme name="Office">',
-  `<a:fillStyleLst>${fills}</a:fillStyleLst>`,
-  `<a:lnStyleLst>${lines}</a:lnStyleLst>`,
-  `<a:effectStyleLst>${effects}</a:effectStyleLst>`,
-  `<a:bgFillStyleLst>${backgrounds}</a:bgFillStyleLst>`,
+  ...Object.values(formatLists),
   '</a:fmtScheme></a:themeElements><a:objectDefaults>',
   objectDefaults('sp', 1, 3, 2, 'lt1'),
   objectDefaults('ln', 2, 0, 1, 'tx1'),

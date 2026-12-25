@@ -66,7 +66,7 @@ export async function readPackage({ entries }: Archive, budget: Budget, cacheSty
         if (node !== section) return false;
         if (node.name !== 'si' || node.uri !== spreadsheet) return true;
         budget.take('maxSharedStrings');
-        const text = readString(node);
+        const text = readString(node, true);
         if (typeof text === 'string') checkText(text);
         emit({ index: count++, text });
         return true;

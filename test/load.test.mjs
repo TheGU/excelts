@@ -74,7 +74,7 @@ test('read errors are typed and private, including a late failure on the second 
   for (const [name, before, after] of [
     [path, 'r="A1"', 'r="privateMarker"'],
     [path, 'r="B1"', 'r="A1"'],
-    [path, 'r="B1"', 's="999" r="B1"'],
+    [path, 'r="B1"', 's="privateMarker" r="B1"'],
     [path, '<v>0</v>', '<v>999</v>'],
     ['xl/worksheets/sheet2.xml', '</row>', '</privateMarker>'],
     ['xl/workbook.xml', 'sheetId="2"', 'sheetId="1"'],

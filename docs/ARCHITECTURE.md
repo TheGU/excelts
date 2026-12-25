@@ -11,7 +11,7 @@ Decided 2026-12-25 after measuring real workbooks. Rejecting unknown content pro
 - **Reading.** Skip whatever ExcelJS 4.4.0 skips. This includes unknown parts, relationships, sections and drawing objects, charts, macros, external workbook data and optional parts that are missing or malformed. Skipped content is absent after saving. Always save to a new file.
 - **Editing and writing.** Accept input that ExcelJS accepts when the result is a valid workbook. Match its messages where callers can reasonably depend on them.
 - **Exceptions.** Stay stricter when ExcelJS would write a workbook that Excel has to repair, such as a defined name containing a hyphen, or when it would hide that the input is no workbook at all. Keep better fidelity where reproducing ExcelJS would lose data. Document each exception in the README.
-- **Unchanged.** Resource limits, ZIP integrity, XML well-formedness, cancellation and atomic replacement still apply to every byte. Never fetch, execute or evaluate skipped content.
+- **Unchanged.** Resource limits, ZIP integrity, XML well-formedness, cancellation and atomic replacement still apply to everything that is read. A theme part that is not well-formed is skipped. Never fetch, execute or evaluate skipped content.
 
 ## Module boundaries
 

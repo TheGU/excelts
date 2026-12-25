@@ -55,9 +55,9 @@ test('reads dates and cached formula values, rejects invalid data', () => {
   for (const n of [
     node('c', { t: 'b' }, '', [node('v', {}, '2')]),
     node('c', { t: 's' }, '', [node('v', {}, '3')]),
-    node('c', {}, '', [node('v', {}, 'NaN')]),
   ])
     assert.throws(() => readValue(n, ['x'], false, false));
+  assert.equal(readValue(node('c', {}, '', [node('v', {}, 'NaN')]), [], false, false), null);
 });
 
 const guide = (sb = '0', eb = '2') => node('rPh', { sb, eb }, '', [node('t', {}, 'とうきょう')]);
