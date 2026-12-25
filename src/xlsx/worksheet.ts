@@ -194,8 +194,10 @@ export function worksheetPreamble(
   if (dimension !== undefined) xml.push(`<dimension ref="${dimension}"/>`);
   xml.push(sheetViewsXml(sheet.viewsForExport, props.showGridLines));
   const widthAttr = defaultColWidth === undefined ? '' : ` defaultColWidth="${defaultColWidth}"`;
+  // Excel ignores a default other than 15 unless it is marked as custom.
+  const custom = props.defaultRowHeight === 15 ? '' : ' customHeight="1"';
   xml.push(
-    `<sheetFormatPr defaultRowHeight="${props.defaultRowHeight}"${widthAttr} outlineLevelCol="${props.outlineLevelCol}" outlineLevelRow="${props.outlineLevelRow}" xmlns:x14ac="http://schemas.microsoft.com/office/spreadsheetml/2009/9/ac" x14ac:dyDescent="${props.dyDescent}"/>`,
+    `<sheetFormatPr defaultRowHeight="${props.defaultRowHeight}"${custom}${widthAttr} outlineLevelCol="${props.outlineLevelCol}" outlineLevelRow="${props.outlineLevelRow}" xmlns:x14ac="http://schemas.microsoft.com/office/spreadsheetml/2009/9/ac" x14ac:dyDescent="${props.dyDescent}"/>`,
   );
   return xml.join('');
 }
