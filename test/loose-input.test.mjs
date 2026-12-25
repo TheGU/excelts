@@ -135,3 +135,43 @@ test('links without a label, target or tooltip are completed', async () => {
   assert.equal(sheet.getCell('H1').text, '5');
   assert.equal((await load(bytes)).getCell('H1').text, '5');
 });
+
+test('styles accept unset components, converted settings and dropped tokens', async () => {
+  const input = {
+    alignment: { vertical: 'center', wrapText: 1, indent: '1', textRotation: 255 },
+    border: { top: { style: 'none' }, bottom: null },
+    fill: { pattern: 'solid' },
+    font: { size: '12', bold: 1, italic: 0, name: null, underline: 'wavy', color: null },
+    numFmt: null,
+    protection: { locked: 0, hidden: null },
+  };
+  const { sheet, part, bytes } = await save((sheet) => {
+    sheet.getCell('A1').value = 1;
+    sheet.getCell('A1').style = input;
+    sheet.getCell('B1').value = 2;
+    sheet.getCell('B1').style = null;
+    sheet.getCell('C1').value = 3;
+    sheet.getCell('C1').numFmt = 2;
+  });
+  // The live record keeps the caller's object.
+  assert.equal(sheet.getCell('A1').style, input);
+  assert.equal(sheet.getCell('A1').alignment.vertical, 'center');
+  assert.deepEqual(sheet.getCell('B1').style, {});
+  const styles = part('xl/styles.xml');
+  assert.doesNotMatch(styles, /vertical=|"none"\/><(left|top)|wavy|textRotation|null|undefined/);
+  const loaded = await load(bytes);
+  assert.deepEqual(loaded.getCell('A1').font, { size: 12, bold: true });
+  assert.deepEqual(loaded.getCell('A1').alignment, { wrapText: true, indent: 1 });
+  assert.deepEqual(loaded.getCell('A1').protection, { locked: false, hidden: false });
+  assert.equal(loaded.getCell('A1').fill, undefined);
+  assert.equal(loaded.getCell('C1').numFmt, '2');
+  for (const bad of [
+    { border: { top: { style: 'solid' } } },
+    { font: { color: { argb: '#FF0000' } } },
+    { font: { bold: 'yes' } },
+    { font: { size: 'big' } },
+    { alignment: { indent: 251 } },
+    { fill: { type: 'pattern', pattern: 'checker' } },
+  ])
+    assert.throws(() => (sheet.getCell('D1').style = bad), undefined, JSON.stringify(bad));
+});

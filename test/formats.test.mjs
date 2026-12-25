@@ -28,7 +28,7 @@ test('empty number formats stay editable and override a previous code until XLSX
   cell.numFmt = '';
   assert.equal(cell.numFmt, '');
   assert.equal(cell.model.style.numFmt, '');
-  for (const invalid of [null, false, 0, '0'.repeat(256), '\ud800']) {
+  for (const invalid of [false, {}, '0'.repeat(256), '\ud800']) {
     assert.throws(() => {
       cell.numFmt = invalid;
     });
@@ -299,7 +299,7 @@ test('explicitly cloned styles stay independent and share equal XML records', as
     a.font = { color: { argb: 'bad' } };
   });
   assert.throws(() => {
-    a.alignment = { horizontal: 'wrong' };
+    a.border = { top: { style: 'wrong' } };
   });
   assert.equal(a.font.italic, true);
 });
@@ -433,7 +433,7 @@ test('invalid axis style edits leave existing handles unchanged and replacement 
       view.font = { size: -1 };
     }, RangeError);
     assert.throws(() => {
-      axis.alignment = { textRotation: 200 };
+      axis.alignment = { indent: 300 };
     }, RangeError);
     assert.deepEqual(Object.keys(view), ['protection']);
     assert.equal(view.protection, saved);

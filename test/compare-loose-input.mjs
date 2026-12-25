@@ -91,6 +91,56 @@ value('absent target', { text: 'a', hyperlink: undefined }, 'a');
 value('null tooltip', { text: 'a', hyperlink: url, tooltip: null });
 value('numeric run', { richText: [{ text: 5 }] });
 
+// Styles. The writers differ in the records they add around the default font,
+// which carry no visible format.
+function visible({ font, fill, border, alignment, ...style }) {
+  // A false flag is the default. ExcelJS leaves it out.
+  const placed = Object.entries(alignment ?? {}).filter(([, value]) => value !== false);
+  // An edge with style 'none' has no line.
+  const lines = Object.entries(border ?? {}).filter(([, edge]) => edge.style !== 'none');
+  const plain = font && font.name === 'Calibri' && font.size === 11 && !font.bold;
+  return {
+    ...style,
+    ...(placed.length && { alignment: Object.fromEntries(placed) }),
+    ...(font && !plain && { font }),
+    ...(fill && fill.pattern !== 'none' && { fill }),
+    ...(lines.length && { border: Object.fromEntries(lines) }),
+  };
+}
+const styled = (name, apply, differs) =>
+  add(
+    name,
+    (sheet) => {
+      sheet.getCell('A1').value = 1;
+      apply(sheet.getCell('A1'), sheet);
+    },
+    (sheet) => visible(sheet.getCell('A1').style),
+    differs,
+  );
+const style = (name, key, input, differs) =>
+  styled(`style ${name}`, (cell) => (cell[key] = input), differs);
+style('vertical center', 'alignment', { vertical: 'center' });
+style('unknown tokens', 'alignment', { horizontal: 'Middle', readingOrder: 'up', wrapText: 1 });
+style('indent string', 'alignment', { indent: '1' });
+style('rotation 255', 'alignment', { textRotation: 255 });
+style('rotation string', 'alignment', { textRotation: '45', shrinkToFit: 0 });
+style('border none', 'border', { top: { style: 'none' }, left: { style: 'thin', color: null } });
+style('font strings', 'font', { size: '12', bold: 1, italic: 0, color: null });
+style('underline token', 'font', { underline: 'wavy', bold: true });
+style('fill without type', 'fill', { pattern: 'solid', fgColor: { argb: 'FFFF0000' } });
+style('unknown fill type', 'fill', { type: 'picture' });
+style('numFmt null', 'numFmt', null);
+style('numFmt number', 'numFmt', 2);
+style('protection flags', 'protection', { locked: 0, hidden: 1 });
+// ExcelJS writes an unlocked cell for null. ExcelTS treats null as unset.
+style(
+  'locked null',
+  'protection',
+  { locked: null, hidden: true },
+  { protection: { locked: true, hidden: true } },
+);
+style('null components', 'style', { font: null, fill: null, border: null, alignment: null });
+
 for (const { name, build, read, differs } of cases) {
   const expected = await run(ExcelJS, { build, read });
   const actual = await run(ExcelTS, { build, read });

@@ -731,7 +731,7 @@ test('column definitions capture style once and reject invalid replacements befo
     },
   };
   assert.equal(reads, 1);
-  for (const invalid of [{ font: { size: -1 } }, { numFmt: 42 }]) {
+  for (const invalid of [{ font: { size: -1 } }, { numFmt: {} }]) {
     assert.throws(() => {
       column.defn = { key: 'changed', header: 'Edited', style: invalid };
     });
