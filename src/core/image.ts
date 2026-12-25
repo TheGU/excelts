@@ -206,7 +206,14 @@ function imageLink({ hyperlink, tooltip }: ImageHyperlinkValue): ImageHyperlinkV
 function checkImageBounds(tl: Anchor, br?: Anchor): void {
   if (tl.col >= MAX_COLUMNS || tl.row >= MAX_ROWS)
     throw new RangeError('Image starts outside sheet');
-  if (br && (br.col <= tl.col || br.row <= tl.row)) throw new RangeError('Invalid image rectangle');
+  // Compare the stored cell offsets. Fractions clamp to a narrow column, and
+  // Excel saves pictures that are smaller than one of those.
+  if (
+    br &&
+    ((br.nativeCol - tl.nativeCol || br.nativeColOff - tl.nativeColOff) <= 0 ||
+      (br.nativeRow - tl.nativeRow || br.nativeRowOff - tl.nativeRowOff) <= 0)
+  )
+    throw new RangeError('Invalid image rectangle');
 }
 
 export function placement(

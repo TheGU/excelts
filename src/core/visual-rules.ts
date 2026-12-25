@@ -88,6 +88,11 @@ function threshold({ type, value }: Cvfo): Cvfo {
     case 'num':
     case 'percent':
     case 'percentile':
+      // Excel also accepts a cell formula as the bound.
+      if (typeof value === 'string' && value.trim() && value.length <= 8192) {
+        checkText(value);
+        return Object.freeze({ type, value });
+      }
       if (
         typeof value !== 'number' ||
         !Number.isFinite(value) ||

@@ -909,3 +909,17 @@ test('other media types and extension cases survive a load and save', async () =
     assert.equal(copy.getWorksheet().getImages().at(-1).range.editAs, 'absolute');
   }
 });
+
+test('a picture narrower than a clamped column offset keeps its cell anchors', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  sheet.getColumn(1).width = 1;
+  const id = book.addImage({ extension: 'png', buffer: png() });
+  const range = {
+    tl: { nativeCol: 0, nativeColOff: 20000, nativeRow: 0, nativeRowOff: 0 },
+    br: { nativeCol: 0, nativeColOff: 30000, nativeRow: 1, nativeRowOff: 0 },
+  };
+  sheet.addImage(id, range);
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.deepEqual(copy.getWorksheet().getImages()[0].range.br.model, range.br);
+});
