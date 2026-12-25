@@ -63,10 +63,15 @@ async function inspect(Lib, chunks, mapped, parserOptions) {
 }
 
 for (const [name, chunks] of cases) {
-  for (const mapped of [false, true]) {
-    const expected = await inspect(ExcelJS, chunks, mapped);
-    if (ExcelTS) assert.deepEqual(await inspect(ExcelTS, chunks, mapped), expected, name);
-  }
+  // ExcelJS reads a field of only whitespace as 0. ExcelTS keeps its text.
+  const raw = await inspect(ExcelJS, chunks, true);
+  if (ExcelTS) assert.deepEqual(await inspect(ExcelTS, chunks, true), raw, name);
+  const expected = await inspect(ExcelJS, chunks, false);
+  if (!ExcelTS) continue;
+  const rows = expected.rows.map((row, i) =>
+    row.map((value, j) => (value === 0 && !raw.rows[i][j].trim() ? raw.rows[i][j] : value)),
+  );
+  assert.deepEqual(await inspect(ExcelTS, chunks, false), { ...expected, rows }, name);
 }
 
 const lines = [

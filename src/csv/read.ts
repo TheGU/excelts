@@ -14,7 +14,13 @@ const errors = new Set<string>(Object.values(ErrorValue));
 function convert(value: string, formats: readonly string[] | undefined): CellValue {
   if (!value) return null;
   const numeric = Number(value);
-  if (Number.isFinite(numeric)) return numeric;
+  // Number also reads blanks and 0x literals, and rounds long integers such as IDs.
+  if (
+    Number.isFinite(numeric) &&
+    !/^\s*(?:$|0[box])/i.test(value) &&
+    (Number.isSafeInteger(numeric) || !/^\s*[+-]?\d+\s*$/.test(value))
+  )
+    return numeric;
   // An explicit literal date format can also match a boolean or error label.
   const date = parseCsvDate(value, formats);
   if (date) return date;

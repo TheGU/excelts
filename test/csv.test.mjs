@@ -895,3 +895,22 @@ test('CSV cell text limit applies to the value that reaches the cell', async () 
   }
   assert.equal(book.worksheets.length, 3);
 });
+
+test('blanks, radix literals and integers that would lose digits stay text', async () => {
+  const kept = ['   ', '\t', '0x1F', '0X1f', '0b11', '0o17', '9007199254740992'];
+  kept.push('-9007199254740993', '+56343416020533614003');
+  const numbers = [
+    ['0012', 12],
+    [' 7 ', 7],
+    ['-9007199254740991', -9007199254740991],
+    ['1.5e20', 1.5e20],
+    ['+3.5', 3.5],
+    ['.5', 0.5],
+    ['90071992547409.93', 90071992547409.93],
+  ];
+  const fields = [...kept, ...numbers.map(([text]) => text)];
+  const sheet = await new Workbook().csv.read(
+    Readable.from([fields.map((field) => `"${field}"`).join(',')]),
+  );
+  assert.deepEqual(sheet.getRow(1).values.slice(1), [...kept, ...numbers.map(([, n]) => n)]);
+});
