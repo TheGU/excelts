@@ -87,3 +87,33 @@ export async function protectSheet(
     spinCount,
   });
 }
+
+/** Check a record from a model or an assignment before it reaches a file. */
+export function checkedProtection(value: SheetProtection): SheetProtection {
+  const { sheet, algorithmName, hashValue, saltValue, password, spinCount } = value;
+  if (typeof sheet !== 'boolean') throw new TypeError('Invalid protection flag');
+  const settings = protectionSettings(value);
+  if (password !== undefined && !/^[a-f0-9]{1,4}$/i.test(password))
+    throw new RangeError('Invalid worksheet verifier');
+  if (algorithmName !== undefined || saltValue !== undefined || hashValue !== undefined) {
+    const size = new Map([
+      ['SHA-1', 20],
+      ['SHA-256', 32],
+      ['SHA-384', 48],
+      ['SHA-512', 64],
+    ]).get(algorithmName?.toUpperCase() ?? '');
+    if (
+      password !== undefined ||
+      !size ||
+      !hashValue ||
+      !saltValue ||
+      spinCount === undefined ||
+      hashValue.length > 1024 ||
+      saltValue.length > 1024 ||
+      atob(hashValue).length !== size ||
+      !atob(saltValue).length
+    )
+      throw new RangeError('Invalid worksheet verifier');
+  }
+  return Object.freeze({ ...value, ...settings });
+}

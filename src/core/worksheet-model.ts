@@ -13,9 +13,8 @@ import {
   type WorksheetProperties,
 } from './properties.js';
 import {
-  excelJsDefaultBreakMax,
   pageSetupModel,
-  rowBreak,
+  importedBreak,
   type Margins,
   type PageSetup,
   type PageSetupModelInput,
@@ -61,7 +60,7 @@ import { tableBounds, tableFromGrid, type GridTable } from './table-import.js';
 import { defaultCellLimit } from './limits.js';
 import type { EditableStyle } from './field-editor.js';
 import { conditionalGroup } from './conditional-formatting.js';
-import { protectionSettings, type SheetProtection } from './protection.js';
+import { checkedProtection, type SheetProtection } from './protection.js';
 import { checkColumn, checkRow, parseAddress } from './address.js';
 import { Range } from './range.js';
 import { ValueType } from './enums.js';
@@ -421,35 +420,6 @@ export function worksheetModel(
   };
 }
 
-function checkedProtection(value: SheetProtection): SheetProtection {
-  const { sheet, algorithmName, hashValue, saltValue, password, spinCount } = value;
-  if (typeof sheet !== 'boolean') throw new TypeError('Invalid protection flag');
-  const settings = protectionSettings(value);
-  if (password !== undefined && !/^[a-f0-9]{1,4}$/i.test(password))
-    throw new RangeError('Invalid worksheet verifier');
-  if (algorithmName !== undefined || saltValue !== undefined || hashValue !== undefined) {
-    const size = new Map([
-      ['SHA-1', 20],
-      ['SHA-256', 32],
-      ['SHA-384', 48],
-      ['SHA-512', 64],
-    ]).get(algorithmName?.toUpperCase() ?? '');
-    if (
-      password !== undefined ||
-      !size ||
-      !hashValue ||
-      !saltValue ||
-      spinCount === undefined ||
-      hashValue.length > 1024 ||
-      saltValue.length > 1024 ||
-      atob(hashValue).length !== size ||
-      !atob(saltValue).length
-    )
-      throw new RangeError('Invalid worksheet verifier');
-  }
-  return Object.freeze({ ...value, ...settings });
-}
-
 function restoreRows(sheet: Worksheet, model: WorksheetModelInput, context: RestoreContext) {
   const seen = new Set<number>();
   const links: CellModel[] = [];
@@ -520,8 +490,7 @@ export function applyWorksheetModel(
   sheet.autoFilter = settings.autoFilter ?? undefined;
   if (model.autoFilterCriteria !== undefined)
     restoreFilterCriteria(sheet, model.autoFilterCriteria);
-  for (const { id, min, max, man } of model.rowBreaks ?? [])
-    sheet.rowBreaks.push(rowBreak(id, min, max === excelJsDefaultBreakMax ? undefined : max, man));
+  for (const item of model.rowBreaks ?? []) sheet.rowBreaks.push(importedBreak(item));
   if (model.sheetProtection) sheet.loadProtection(checkedProtection(model.sheetProtection));
   let last = 0;
   const columns: ColumnDefinition[] = [];

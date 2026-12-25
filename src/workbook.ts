@@ -128,6 +128,9 @@ type ListedWorksheet = Omit<LiveWorksheet, 'getRow'> & {
   getRow(index: number): { getCell(index: number | string): ListedCell };
 };
 
+// Records that addImage registered with a path. Only they may name a file to read.
+const fileImages = new WeakSet<WorkbookImage>();
+
 export abstract class WorkbookBase {
   abstract get model(): WorkbookModel | WorkbookPart | undefined;
   creator: string | undefined;
@@ -149,14 +152,13 @@ export abstract class WorkbookBase {
   calcProperties: CalculationProperties = { fullCalcOnLoad: true };
   properties: WorkbookProperties = { date1904: false };
   #images: WorkbookImage[] = [];
-  readonly #fileImages = new WeakSet<WorkbookImage>();
   /** @internal */
   protected get streamingImages(): boolean {
     return false;
   }
   addImage(image: Image): number {
     const entry: WorkbookImage = { ...imageSource(image, 'register'), type: 'image' };
-    if (entry.filename !== undefined) this.#fileImages.add(entry);
+    if (entry.filename !== undefined) fileImages.add(entry);
     const id = this.#images.length;
     if (this.streamingImages) entry.name = imageStem(id, true) + '.' + entry.extension;
     this.#images.push(entry);
@@ -164,6 +166,15 @@ export abstract class WorkbookBase {
   }
   get media(): WorkbookImage[] {
     return this.#images;
+  }
+  /** The images of another workbook. The list is copied and the records are shared. */
+  set media(value: WorkbookImage[]) {
+    if (value === this.#images) return;
+    if (this.streamingImages) throw new TypeError('Add streaming images with addImage');
+    const images = Array.from(value ?? []);
+    const check = imageCapture('export', fileImages);
+    images.forEach(check);
+    this.#images = images;
   }
   getImage(id: number): WorkbookImage | undefined {
     return Number.isInteger(id) && id >= 0 && Object.hasOwn(this.#images, id)
@@ -177,7 +188,7 @@ export abstract class WorkbookBase {
   // Capture all selected sources before asynchronous file reads begin.
   #captureImages(mode: 'model' | 'export', start = 0): WorkbookImage[] {
     const images: WorkbookImage[] = [];
-    const capture = imageCapture(mode, this.#fileImages);
+    const capture = imageCapture(mode, fileImages);
     const count = this.#images.length;
     for (let id = start; id < count; id++) {
       const entry = this.getImage(id);
@@ -263,6 +274,15 @@ export abstract class WorkbookBase {
     if (options.autoFilter !== undefined) sheet.autoFilter = options.autoFilter;
     this.#attach(sheet);
     return sheet;
+  }
+
+  /** @internal The sheets are keyed by ID. */
+  renumberWorksheet(sheet: Worksheet, id: number): void {
+    // A removed sheet has no key to move.
+    if (this.#sheets.get(sheet.id) !== sheet) return;
+    if (this.#sheets.has(id)) throw new RangeError(`Worksheet ID already in use: ${id}`);
+    this.#sheets.delete(sheet.id);
+    this.#sheets.set(id, sheet as Worksheet<this>);
   }
 
   #attach(sheet: Worksheet<this>): void {
@@ -383,6 +403,10 @@ export abstract class WorkbookBase {
 // ExcelJS streaming objects store an assigned worksheets array as an unrelated
 // field. Keep the registry available through getWorksheet and eachSheet.
 export abstract class StreamingWorkbook extends WorkbookBase {
+  /** @internal The part names were fixed when the sheet was added. */
+  override renumberWorksheet(): never {
+    throw new TypeError('A streaming worksheet keeps its ID');
+  }
   #assignedSheets: readonly ListedWorksheet[] | undefined;
   override get worksheets(): readonly ListedWorksheet[] {
     return this.#assignedSheets ?? this.registeredWorksheets;

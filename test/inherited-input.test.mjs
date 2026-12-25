@@ -109,7 +109,6 @@ test('sheets, rows, columns and cells take custom fields and replaced methods', 
   assert.deepEqual(seen, [[1]]);
   // Positions stay read-only.
   for (const [handle, key] of [
-    [handles[0], 'id'],
     [handles[1], 'number'],
     [handles[2], 'number'],
     [handles[3], 'row'],

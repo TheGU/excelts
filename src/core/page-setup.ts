@@ -254,3 +254,8 @@ export function rowBreak(id: number, min = 0, max = MAX_COLUMNS - 1, man = 1): R
   integer(man, 0, 1);
   return { id, min, max, man };
 }
+
+/** A break from a model or another sheet. ExcelJS writes its own default end column. */
+export function importedBreak({ id, min, max, man }: Omit<RowBreak, 'min'> & { min?: number }) {
+  return rowBreak(id, min, max === excelJsDefaultBreakMax ? undefined : max, man);
+}

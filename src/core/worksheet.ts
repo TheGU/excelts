@@ -18,6 +18,7 @@ import { placement, type ImageRange, type ImagePosition, type ImagePlacement } f
 import { Table, type TableEdit, type TableProperties } from './table.js';
 import {
   protectSheet,
+  checkedProtection,
   protectionSettings,
   type WorksheetProtection,
   type SheetProtection,
@@ -32,7 +33,7 @@ import { MergeEdits } from './merge-splice.js';
 import { CoveredGroups, FormulaEdits, sharedFollower, ungroupedFormula } from './formula-groups.js';
 import { ClearedCells } from './cleared-cells.js';
 import { DataValidations } from './validation.js';
-import { pageSetup, type PageSetup, type RowBreak } from './page-setup.js';
+import { importedBreak, pageSetup, type PageSetup, type RowBreak } from './page-setup.js';
 import type { HeaderFooter } from './header-footer.js';
 import { filterRange, restoreFilterCriteria, type AutoFilter } from './filter.js';
 import { prepareSheetProperties, sheetProperties, type WorksheetProperties } from './properties.js';
@@ -246,6 +247,30 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
   get tables(): Readonly<Record<string, Table>> {
     return (this.#registry ??= readOnlyView(this.#tables));
   }
+  /** Replace the tables with these definitions, as `model` does. Cells stay as they are.
+   * A table of another sheet is copied. Table names must be unique when the file is saved. */
+  set tables(value: Readonly<Record<string, Table>>) {
+    if (value === this.#registry) return;
+    const next = new Set(Object.values(value ?? {}));
+    const previous = Object.entries(this.#tables),
+      listed = this.#tableList;
+    const clear = () => {
+      for (const key of Object.keys(this.#tables)) delete this.#tables[key];
+      this.#tableList = [];
+    };
+    clear();
+    try {
+      for (const table of next)
+        if (listed.includes(table)) this.#register(table);
+        else this.importTable(table.model);
+    } catch (error) {
+      clear();
+      for (const [key, table] of previous) this.#tables[key] = table;
+      this.#tableList = listed;
+      throw error;
+    }
+    for (const table of listed) if (!this.#tableList.includes(table)) table.detach();
+  }
   addTable<T extends readonly (readonly unknown[])[]>(
     options: TableProperties & { rows: DynamicArray<T, unknown[]> },
   ): Table;
@@ -308,6 +333,12 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
   #protecting: { work: Promise<SheetProtection | null>; held: boolean } | undefined;
   get sheetProtection(): SheetProtection | null {
     return this.#protection;
+  }
+  /** Copy a protection record, such as another sheet's. null or undefined removes it. */
+  set sheetProtection(value: SheetProtection | null | undefined) {
+    const next = value ? checkedProtection(value) : null;
+    this.unprotect();
+    this.#protection = next;
   }
   /** Restrict editing. Without a password anyone can remove the restriction. */
   protect(password?: string, options: Partial<WorksheetProtection> = {}): Promise<void> {
@@ -383,6 +414,15 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
   get dataValidations() {
     return this.#validations;
   }
+  /** The rules of another sheet are shared with it, as in ExcelJS. */
+  set dataValidations(value: DataValidations) {
+    if (value instanceof DataValidations) this.#validations = value;
+    else {
+      const next = new DataValidations();
+      next.model = (value as DataValidations).model;
+      this.#validations = next;
+    }
+  }
   /** @deprecated Use properties.tabColor. */
   get tabColor() {
     return this.#properties.tabColor;
@@ -406,6 +446,9 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
   }
   get rowBreaks() {
     return this.#breaks;
+  }
+  set rowBreaks(value: RowBreak[]) {
+    this.#breaks = Array.from(value ?? [], importedBreak);
   }
   #page: Partial<PageSetup> = pageSetup();
   get pageSetup(): Partial<PageSetup> {
@@ -486,9 +529,16 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     this.#orderNo = value;
   }
 
-  readonly #id: number;
+  #id: number;
   get id(): number {
     return this.#id;
+  }
+  /** Names the sheet's XML parts. It must be free in the workbook. */
+  set id(value: number) {
+    if (value === this.#id) return;
+    checkWorksheetId(value);
+    this.workbook.renumberWorksheet(this, value);
+    this.#id = value;
   }
   #name: string;
   #state: WorksheetState = 'visible';
