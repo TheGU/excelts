@@ -333,3 +333,54 @@ test('streaming commits capture empty runs before later edits', async () => {
   assert.deepEqual(note.texts, []);
   assert.equal(note.editAs, 'oneCells');
 });
+
+async function noteShapes(bytes) {
+  const files = unzipSync(bytes);
+  return Object.keys(files)
+    .filter((name) => name.endsWith('.vml'))
+    .sort()
+    .map((name) => {
+      const xml = strFromU8(files[name]);
+      return {
+        blocks: xml.match(/<o:idmap v:ext="edit" data="([^"]*)"/)[1],
+        ids: Array.from(xml.matchAll(/<v:shape id="_x0000_s(\d+)"/g), (m) => Number(m[1])),
+      };
+    });
+}
+
+test('note shape ids are distinct across sheets in both writers', async () => {
+  const counts = [1024, 2, 0, 1];
+  const fill = (book, commit) =>
+    counts.forEach((count, i) => {
+      const sheet = book.addWorksheet(`S${i}`);
+      for (let n = 1; n <= count; n++) sheet.getCell(n, 1).note = `note ${i} ${n}`;
+      sheet.getCell('C1').value = 1;
+      if (commit) sheet.commit();
+    });
+  const document = new Workbook();
+  fill(document);
+  const writer = new stream.xlsx.WorkbookWriter();
+  fill(writer, true);
+  await writer.commit();
+  for (const bytes of [await document.xlsx.writeBuffer(), writer.stream.read()]) {
+    const [first, second, third] = await noteShapes(bytes);
+    // 1,024 shapes pass the end of the first block, so the sheet claims two.
+    assert.equal(first.blocks, '1,2');
+    assert.deepEqual([first.ids[0], first.ids.at(-1)], [1025, 2048]);
+    assert.deepEqual(second, { blocks: '3', ids: [3073, 3074] });
+    assert.deepEqual(third, { blocks: '4', ids: [4097] });
+    const copy = await new Workbook().xlsx.load(bytes);
+    assert.equal(copy.getWorksheet('S0').getCell('A1024').note, 'note 0 1024');
+    assert.equal(copy.getWorksheet('S1').getCell('A2').note, 'note 1 2');
+    assert.deepEqual(await noteShapes(await copy.xlsx.writeBuffer()), [first, second, third]);
+  }
+});
+
+test('1,023 notes stay in one block', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  for (let n = 1; n <= 1023; n++) sheet.getCell(n, 1).note = 'x';
+  const [shapes] = await noteShapes(await book.xlsx.writeBuffer());
+  assert.equal(shapes.blocks, '1');
+  assert.equal(shapes.ids.at(-1), 2047);
+});

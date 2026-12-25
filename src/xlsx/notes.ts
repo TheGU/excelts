@@ -45,7 +45,8 @@ function* allocated(sheet: Worksheet) {
 export function noteParts(
   sheet: Worksheet,
   cells: Iterable<NoteCell> = allocated(sheet),
-): { comments: string; drawing: string } | undefined {
+  block = 1,
+): { comments: string; drawing: string; blocks: number } | undefined {
   const authors = new Map<string, number>();
   const notes: string[] = [],
     shapes: string[] = [];
@@ -58,15 +59,20 @@ export function noteParts(
     notes.push(
       `<comment ref="${cell.address}" authorId="${authors.get(author)}"><text>${runs.map(runXml).join('')}</text></comment>`,
     );
-    shapes.push(noteShape(cell, 1025 + shapes.length, note));
+    shapes.push(noteShape(cell, block * 1024 + 1 + shapes.length, note));
   }
   if (!notes.length) return undefined;
+  // Excel needs distinct shape ids across sheets. Each idmap entry claims a
+  // block of 1024 ids, and a large sheet claims the following blocks too.
+  const blocks = 1 + Math.floor(shapes.length / 1024);
+  const claimed = Array.from({ length: blocks }, (_, i) => block + i).join(',');
   const names = Array.from(authors.keys(), (name) => `<author>${escapeText(name)}</author>`).join(
     '',
   );
   return {
+    blocks,
     comments: `${declaration}<comments xmlns="${spreadsheet}"><authors>${names}</authors><commentList>${notes.join('')}</commentList></comments>`,
-    drawing: `<xml xmlns:v="${vml}" xmlns:o="${office}" xmlns:x="${excel}"><o:shapelayout v:ext="edit"><o:idmap v:ext="edit" data="1"/></o:shapelayout><v:shapetype id="_x0000_t202" coordsize="21600,21600" o:spt="202" path="m,l,21600r21600,l21600,xe"><v:stroke joinstyle="miter"/><v:path gradientshapeok="t" o:connecttype="rect"/></v:shapetype>${shapes.join('')}</xml>`,
+    drawing: `<xml xmlns:v="${vml}" xmlns:o="${office}" xmlns:x="${excel}"><o:shapelayout v:ext="edit"><o:idmap v:ext="edit" data="${claimed}"/></o:shapelayout><v:shapetype id="_x0000_t202" coordsize="21600,21600" o:spt="202" path="m,l,21600r21600,l21600,xe"><v:stroke joinstyle="miter"/><v:path gradientshapeok="t" o:connecttype="rect"/></v:shapetype>${shapes.join('')}</xml>`,
   };
 }
 

@@ -198,6 +198,7 @@ export function renderPackage(
 
   const tableNames = new Set<string>();
   let tableId = 0;
+  let noteBlock = 1;
   for (const sheet of sheets) {
     const rows = staged?.get(sheet.id);
     // The asynchronous startup and media steps can yield after row commit.
@@ -237,9 +238,10 @@ export function renderPackage(
         `<Relationship Id="${backgroundId}" Type="${officeRels}/image" Target="../media/${image.name}.${image.extension}"/>`,
       );
     }
-    const notes = noteParts(sheet, rows?.notes);
+    const notes = noteParts(sheet, rows?.notes, noteBlock);
     let legacyId: string | undefined;
     if (notes) {
+      noteBlock += notes.blocks;
       extras.add(
         '<Default Extension="vml" ContentType="application/vnd.openxmlformats-officedocument.vmlDrawing"/>',
       );
