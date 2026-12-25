@@ -105,6 +105,8 @@ const expectedReference = {
 const expectedExcelTS = {
   ...expectedReference,
   'formula caches': 'false,0,#N/A,2024-01-02T03:04:05Z',
+  // ExcelTS writes the text of the runs, as spreadsheet applications do.
+  'rich text': 'rich text',
 };
 for (const [name, expected] of Object.entries(expectedReference)) {
   assert.deepEqual(reference[name], Buffer.from(expected), `ExcelJS ${name} bytes`);

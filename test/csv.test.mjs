@@ -744,3 +744,17 @@ test('CSV parser option errors precede input access and leave the workbook uncha
   assert.equal(opened, false);
   assert.deepEqual(book.worksheets, [original]);
 });
+
+test('CSV export writes the plain text of rich text cells', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  sheet.addRow([
+    { richText: [{ text: 'a,' }, { font: { bold: true }, text: 'b' }] },
+    { richText: [{ text: '=1' }] },
+    { richText: [] },
+  ]);
+  assert.equal(decode(await book.csv.writeBuffer()), '"a,b",=1,');
+  assert.equal(decode(await book.csv.writeBuffer({ escapeFormulas: true })), '"a,b",\'=1,');
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.equal(decode(await copy.csv.writeBuffer()), '"a,b",=1,');
+});

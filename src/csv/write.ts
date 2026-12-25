@@ -19,6 +19,8 @@ function convert(
   if (value instanceof Date) return formatCsvDate(value, dateFormat, dateUTC);
   if (value instanceof JsonValue) return convert(readValue(value), dateFormat, dateUTC);
   if ('error' in value) return value.error;
+  // ExcelJS writes rich text as JSON. A CSV field holds the text of the cell.
+  if ('richText' in value) return value.richText.map((run) => run.text).join('');
   if ('hyperlink' in value) return value.hyperlink;
   if ('formula' in value || 'sharedFormula' in value)
     return convert((value as CellFormulaValue).result ?? null, dateFormat, dateUTC);
