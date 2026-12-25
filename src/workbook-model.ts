@@ -1,3 +1,4 @@
+import { loadedSheetNames } from './core/sheet-name.js';
 import { looseFlag } from './core/loose.js';
 import { dateTime } from './core/date.js';
 import { mapOnce } from './core/model-copy.js';
@@ -201,11 +202,12 @@ export function restoreWorkbook<Owner extends WorkbookBase>(
   // Without descriptors ExcelJS traverses tabs in ID order. A shared zero
   // sort key keeps that order and lets the next appended sheet start at one.
   const unmatched = model.sheets == null ? 0 : -1;
-  for (const item of worksheets) {
-    const { id, name } = item;
+  const loaded = loadedSheetNames(worksheets.map((item) => item.name));
+  for (const [i, item] of worksheets.entries()) {
+    const { id } = item;
     checkWorksheetId(id);
     if (sheets.has(id)) throw new RangeError('Invalid worksheet ID');
-    const sheet = new Worksheet(book, id, name);
+    const sheet = new Worksheet(book, id, loaded[i]!);
     sheet.orderNo = positions.get(id) ?? unmatched;
     const key = sheet.name.toLowerCase();
     if (names.has(key)) throw new RangeError(`Worksheet name already exists: ${sheet.name}`);

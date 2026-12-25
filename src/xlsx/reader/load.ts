@@ -1,3 +1,4 @@
+import { loadedSheetNames } from '../../core/sheet-name.js';
 import { conditionalReader } from '../conditional-formatting.js';
 import { readDifferentials } from '../differential.js';
 import { DefinedNames } from '../../core/defined-names.js';
@@ -74,8 +75,12 @@ function readModel<Owner extends WorkbookBase>(pkg: Package, budget: Budget, own
   const sheets = new Map<number, Worksheet<Owner>>();
   const tableNames = new Set<string>();
   const { positions, tabs } = catalog(book, rels, budget);
-  for (const { id, name, state, path } of tabs.values()) {
-    const sheet = new Worksheet(owner, id, name);
+  const found = [...tabs.values()];
+  const names = loadedSheetNames(found.map(({ name }) => name));
+  const renamed = new Map<string, string>();
+  for (const [i, { id, name, state, path }] of found.entries()) {
+    const sheet = new Worksheet(owner, id, names[i]!);
+    if (sheet.name !== name) renamed.set(name, sheet.name);
     sheet.orderNo = sheets.size;
     sheet.state = state;
     readSheet(pkg, path, sheet, {
@@ -92,14 +97,15 @@ function readModel<Owner extends WorkbookBase>(pkg: Package, budget: Budget, own
     sheets.set(id, sheet);
   }
   const definedNames = new DefinedNames(sheets);
-  const names = child(book, 'definedNames');
-  if (names)
+  const defined = child(book, 'definedNames');
+  if (defined)
     readNames(
-      names,
+      defined,
       positions.map((tab) => tab && sheets.get(tab.id)),
       sheets,
       definedNames,
       budget,
+      renamed,
     );
   budget.checkpoint();
   return {

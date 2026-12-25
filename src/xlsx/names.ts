@@ -19,12 +19,12 @@ import { children, type XmlNode } from './reader/node.js';
 import { invalid, optional } from './reader/budget.js';
 import { escapeAttribute, escapeText, decodeText } from './xml.js';
 
-function prefix(sheet: Worksheet): string {
-  return "'" + sheet.name.replaceAll("'", "''") + "'!";
+function prefix(name: string): string {
+  return "'" + name.replaceAll("'", "''") + "'!";
 }
 
 function* locations(sheet: Worksheet, text: string): Generator<string> {
-  const prefixes = [prefix(sheet), sheet.name + '!', "'" + sheet.name + "'!"];
+  const prefixes = [prefix(sheet.name), sheet.name + '!', "'" + sheet.name + "'!"];
   let offset = 0;
   do {
     const matched = prefixes.find((p) => text.startsWith(p, offset));
@@ -97,7 +97,7 @@ export function namesXml(sheets: readonly Worksheet[], defined: DefinedNames): s
     appendValues(localNameValues(sheet), i);
     const { printArea, printTitlesColumn, printTitlesRow } = sheet.pageSetup;
     const write = (name: string, refs: string[]) => {
-      const value = refs.map((ref) => prefix(sheet) + ref).join(',');
+      const value = refs.map((ref) => prefix(sheet.name) + ref).join(',');
       names.push(
         `<definedName name="_xlnm.${name}" localSheetId="${i}">${escapeText(value)}</definedName>`,
       );
@@ -195,7 +195,17 @@ export function readNames(
   targets: ReadonlyMap<number, Worksheet>,
   defined: DefinedNames,
   budget: Budget,
+  renamed: ReadonlyMap<string, string> = new Map(),
 ): void {
+  // Ranges follow a sheet that was renamed on load. Formulas keep their text.
+  const prefixes = [...renamed].flatMap(([from, to]) => {
+    const next = prefix(to);
+    return [prefix(from), from + '!'].map((old) => [old, next] as const);
+  });
+  const requalify = (ref: string) => {
+    const match = prefixes.find(([old]) => ref.startsWith(old));
+    return match ? match[1] + ref.slice(match[0].length) : ref;
+  };
   const checkpoint = () => budget.checkpoint();
   const scopes = new Map<Worksheet | undefined, Scope>();
   function readName(node: XmlNode) {
@@ -208,7 +218,8 @@ export function readNames(
       // Other built-in names repeat a setting of the sheet or belong to a feature
       // the model does not have.
       if (!sheet) return;
-      const settings = printSettings(name, sheet, text, budget);
+      const local = renamed.size ? Array.from(references(text), requalify).join(',') : text;
+      const settings = printSettings(name, sheet, local, budget);
       const { printArea } = sheet.pageSetup;
       // ExcelJS writes one record for each print area.
       if (printArea && settings.printArea)
@@ -247,7 +258,7 @@ export function readNames(
     for (const ref of references(text)) {
       budget.take('maxDefinedRanges');
       budget.checkpoint();
-      ranges.push(ref);
+      ranges.push(requalify(ref));
     }
     const record = { name, ranges, ...attributes };
     if (!sheet) defined.importRanges(record, checkpoint);

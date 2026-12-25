@@ -1,4 +1,4 @@
-import { checkedSheetName } from '../../core/sheet-name.js';
+import { loadedSheetName } from '../../core/sheet-name.js';
 import type { WorksheetState } from '../../core/worksheet.js';
 import { decodeText } from '../xml.js';
 import { type Budget, invalid } from './budget.js';
@@ -42,7 +42,7 @@ export function catalog(book: XmlNode, rels: Relationships, budget: Budget) {
     const id = index(node.attrs.sheetId);
     const name = decodeText(node.attrs.name ?? invalid());
     try {
-      checkedSheetName(name);
+      loadedSheetName(name);
     } catch {
       invalid();
     }

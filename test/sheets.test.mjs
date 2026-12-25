@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Workbook, stream } from 'excelts';
+import { Readable } from 'node:stream';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 
 test('sheet order, removal, ID reuse and lookup follow ExcelJS', () => {
   const book = new Workbook();
@@ -469,4 +471,54 @@ test('CSV defaults only an undefined sheet name and rejects invalid names before
   assert.equal(sheet.name, 'sheet2');
   assert.equal(sheet.getCell('A1').value, 42);
   assert.equal(reads, 1);
+});
+
+test('files and models with History and over-long sheet names open', async () => {
+  const long = 'Existing Partner Full menu Expansion';
+  const book = new Workbook();
+  for (const name of ['One', 'Two', 'Three']) book.addWorksheet(name).addRow([name]);
+  book.definedNames.add("'One'!$A$1", 'first');
+  book.getWorksheet('One').pageSetup.printArea = 'A1:B2';
+  const parts = unzipSync(await book.xlsx.writeBuffer());
+  let xml = strFromU8(parts['xl/workbook.xml']);
+  for (const [from, to] of [
+    ['One', long],
+    ['Two', long.slice(0, 31)],
+    ['Three', 'History'],
+  ])
+    xml = xml.replace(`name="${from}"`, `name="${to}"`).replaceAll(`'${from}'!`, `'${to}'!`);
+  xml = xml.replace('>One!', `>'${long}'!`);
+  parts['xl/workbook.xml'] = strToU8(xml);
+  const bytes = zipSync(parts);
+  const names = [long.slice(0, 29) + '_2', long.slice(0, 31), 'History'];
+  const loaded = await new Workbook().xlsx.load(bytes);
+  assert.deepEqual(
+    loaded.worksheets.map((sheet) => sheet.name),
+    names,
+  );
+  assert.deepEqual(loaded.definedNames.getRanges('first').ranges, [`'${names[0]}'!$A$1`]);
+  assert.equal(loaded.worksheets[0].pageSetup.printArea, 'A1:B2');
+  const history = loaded.getWorksheet('History');
+  history.name = 'History';
+  const again = await new Workbook().xlsx.load(await loaded.xlsx.writeBuffer());
+  assert.deepEqual(
+    again.worksheets.map((sheet) => sheet.name),
+    names,
+  );
+  const copy = new Workbook();
+  copy.model = loaded.model;
+  assert.equal(copy.getWorksheet('History').getCell('A1').value, 'Three');
+  const model = book.model;
+  model.worksheets[0].name = long;
+  model.definedNames = [];
+  copy.model = model;
+  assert.equal(copy.worksheets[0].name, long.slice(0, 31));
+  const streamed = [];
+  for await (const sheet of new stream.xlsx.WorkbookReader(Readable.from([bytes]))) {
+    for await (const row of sheet) assert.ok(row.number);
+    streamed.push(sheet.name);
+  }
+  assert.deepEqual(streamed, [long, long.slice(0, 31), 'History']);
+  assert.throws(() => copy.addWorksheet('History'), RangeError);
+  assert.throws(() => (copy.worksheets[1].name = 'History'), RangeError);
 });

@@ -40,7 +40,7 @@ import { partReaders, type PartReaders, type WorkbookPart } from './xlsx/reader/
 import { promised } from './promise.js';
 import { saveFile, fileSource, outputBytes } from '#file';
 import { Worksheet, type WorksheetState } from './core/worksheet.js';
-import { sheetNameOrDefault } from './core/sheet-name.js';
+import { assignedSheetName, sheetNameOrDefault } from './core/sheet-name.js';
 import { writeSettings, type XlsxWriteOptions } from './xlsx/write-options.js';
 import { writeXlsx } from './xlsx/write.js';
 
@@ -249,7 +249,8 @@ export abstract class WorkbookBase {
             ? { properties: { tabColor: input } }
             : input;
     const id = this.nextId;
-    const sheet = new Sheet(this, id, sheetNameOrDefault(name, id), options.properties);
+    const checked = assignedSheetName(sheetNameOrDefault(name, id));
+    const sheet = new Sheet(this, id, checked, options.properties);
     // As in ExcelJS, an empty state leaves the sheet visible.
     if (options.state) sheet.state = options.state;
     const { pageSetup } = options;

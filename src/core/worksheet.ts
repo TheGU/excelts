@@ -492,7 +492,8 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
   ) {
     this.#properties = prepareSheetProperties(properties ?? undefined).live;
     this.#book = workbook;
-    this.#name = assignedSheetName(name);
+    // Each caller checks the name. A streamed sheet keeps the name in its file.
+    this.#name = name;
     Object.freeze(this);
   }
 

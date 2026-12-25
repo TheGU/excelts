@@ -1,6 +1,6 @@
 import { ValueType } from '../../core/enums.js';
 import { checkRow, parseAddress } from '../../core/address.js';
-import { checkedSheetName } from '../../core/sheet-name.js';
+import { loadedSheetName } from '../../core/sheet-name.js';
 import {
   isHyperlinkLabel,
   snapshotValue,
@@ -280,7 +280,8 @@ export function reconcile(model: XlsxReconcileModel, options?: XlsxReadOptions):
   }
   for (const tab of draft.sheets ?? []) {
     budget.take('maxWorksheets');
-    const name = checkedSheetName(tab.name).toLowerCase();
+    loadedSheetName(tab.name);
+    const name = tab.name.toLowerCase();
     const path = resolveTarget('xl/workbook.xml', target(tab.rId, 'worksheet'));
     if (
       paths.has(path) ||
