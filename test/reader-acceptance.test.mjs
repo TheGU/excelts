@@ -276,6 +276,58 @@ test('charts, shapes and unusual anchors leave the pictures of a drawing intact'
   assert.deepEqual([second.range.tl.nativeCol, second.range.tl.nativeColOff], [1, 0]);
 });
 
+test('pictures inside groups and alternate content keep their anchors, as in ExcelJS', async () => {
+  const drawing = 'xl/drawings/drawing1.xml';
+  const mc = 'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"';
+  const either = (choice, fallback) =>
+    `<mc:AlternateContent ${mc}><mc:Choice Requires="a14">${choice}</mc:Choice><mc:Fallback>${fallback}</mc:Fallback></mc:AlternateContent>`;
+  const book = await accepts(
+    ({ parts, change }) => {
+      const [picture] = strFromU8(parts[drawing]).match(/<xdr:pic>.*<\/xdr:pic>/s);
+      const anchor = (col, body) =>
+        `<xdr:twoCellAnchor><xdr:from><xdr:col>${col}</xdr:col><xdr:row>1</xdr:row></xdr:from>` +
+        `<xdr:to><xdr:col>${col + 1}</xdr:col><xdr:row>4</xdr:row></xdr:to>${body}<xdr:clientData/></xdr:twoCellAnchor>`;
+      const other = picture.replace(/r:embed="[^"]*"/, 'r:embed="second"');
+      const lost = picture.replace(/r:embed="[^"]*"/, 'r:embed="lost"');
+      parts['xl/media/image2.png'] = png;
+      change(
+        'xl/drawings/_rels/drawing1.xml.rels',
+        '</Relationships>',
+        rel('second', 'image', '../media/image2.png') + '</Relationships>',
+      );
+      change(
+        drawing,
+        '</xdr:wsDr>',
+        // The last usable picture of an anchor wins.
+        anchor(
+          1,
+          `<xdr:grpSp><xdr:grpSp>${picture}</xdr:grpSp>${other}<xdr:sp/>${lost}</xdr:grpSp>`,
+        ) +
+          anchor(2, either(other, picture)) +
+          anchor(3, either(other, '<xdr:sp/>')) +
+          // Whole anchors in both branches are two placements.
+          either(anchor(4, picture), anchor(5, other)) +
+          '</xdr:wsDr>',
+      );
+    },
+    { images: 6 },
+  );
+  assert.deepEqual(
+    book
+      .getWorksheet('Data')
+      .getImages()
+      .slice(1)
+      .map(({ imageId, range }) => [Number(imageId), range.tl.nativeCol]),
+    [
+      [1, 1],
+      [0, 2],
+      [1, 3],
+      [0, 4],
+      [1, 5],
+    ],
+  );
+});
+
 test('controls and malformed shapes in a legacy drawing do not affect the notes', async () => {
   const vml = 'xl/drawings/vmlDrawing1.vml';
   await accepts(({ change }) =>

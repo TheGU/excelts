@@ -1,7 +1,7 @@
 import type { Relationship as RelationshipRecord } from './parts.js';
 import { themeXml } from '../theme.js';
 import { isImageExtension, type WorkbookImage } from '../../core/image.js';
-import { drawingNs } from '../drawing.js';
+import { drawingNs, isAnchor } from '../drawing.js';
 import { officeRels, spreadsheet } from '../xml.js';
 import { type Budget, invalid, optional } from './budget.js';
 import { type XmlNode } from './node.js';
@@ -104,8 +104,10 @@ export class Package {
     return { images, imageIds };
   }
   drawing(path: string): XmlNode {
-    const root = this.#xml(path, (_node, parent) => {
-      if (parent?.name === 'wsDr' && parent.uri === drawingNs) this.budget.take('maxImageAnchors');
+    const root = this.#xml(path, (node, parent) => {
+      // Count the direct records and the anchors inside their wrappers.
+      if ((parent?.name === 'wsDr' && parent.uri === drawingNs) || isAnchor(node))
+        this.budget.take('maxImageAnchors');
       return false;
     });
     if (root.name !== 'wsDr' || root.uri !== drawingNs) invalid('PACKAGE');
