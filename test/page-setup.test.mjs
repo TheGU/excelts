@@ -359,3 +359,22 @@ test('margin-free model restores preserve shared settings and reject malformed r
   await assert.rejects(copy.xlsx.writeBuffer(), TypeError);
   assert.throws(() => source.addWorksheet('Invalid', { pageSetup: { margins: null } }), TypeError);
 });
+
+test('print titles accept either axis in either field, one range per axis', async () => {
+  for (const [row, column, expected, xml] of [
+    ['A:B', undefined, [undefined, 'A:B'], '$A:$B'],
+    [undefined, '1:2', ['1:2', undefined], '$1:$2'],
+    ['A:B', '3:4', ['3:4', 'A:B'], "$A:$B,'Titles'!$3:$4"],
+    ['C:D', 'A:B', [undefined, 'A:B'], '$A:$B'],
+    ['1:2', '3:4', ['3:4', undefined], '$3:$4'],
+  ]) {
+    const book = new Workbook();
+    const sheet = book.addWorksheet('Titles');
+    sheet.pageSetup.printTitlesRow = row;
+    sheet.pageSetup.printTitlesColumn = column;
+    const bytes = await book.xlsx.writeBuffer();
+    assert.ok(strFromU8(unzipSync(bytes)['xl/workbook.xml']).includes(`'Titles'!${xml}<`));
+    const { pageSetup } = (await new Workbook().xlsx.load(bytes)).getWorksheet();
+    assert.deepEqual([pageSetup.printTitlesRow, pageSetup.printTitlesColumn], expected);
+  }
+});
