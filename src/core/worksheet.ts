@@ -109,6 +109,12 @@ type ConditionalGroup = Editable<ConditionalFormattingOptions>;
 type RowVisitor = (row: Row, number: number) => void;
 type SheetImage = ImagePlacement | { readonly type: 'background'; readonly imageId: number };
 
+// ExcelJS tests only style[0], so a callback index, as in
+// rows.forEach(sheet.addRow, sheet), copies no formatting.
+function insertionStyle(style: unknown): string {
+  return typeof style === 'string' ? style : 'n';
+}
+
 export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
   #committedThrough = 0;
   #activeFills = 0;
@@ -1253,7 +1259,7 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
   ): Row[];
   insertRows(pos: number | string, values: readonly RowInput[], style?: string): Row[];
   insertRows(pos: number | string, values: readonly RowInput[], style = 'n'): Row[] {
-    return this.#editRows(rowNumber(pos), 0, values, style);
+    return this.#editRows(rowNumber(pos), 0, values, insertionStyle(style));
   }
 
   spliceRows<T extends (readonly unknown[])[]>(
@@ -1637,7 +1643,8 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
 
   addRows<T extends readonly unknown[]>(values: ImportedRows<T>, style?: string): Row[];
   addRows(values: readonly RowInput[], style?: string): Row[];
-  addRows(values: readonly RowInput[], style = 'n'): Row[] {
+  addRows(values: readonly RowInput[], input = 'n'): Row[] {
+    const style = insertionStyle(input);
     if (!values.length) return [];
     this.#prepareRowView?.();
     this.#checkOpen(this.#lastRow + 1);

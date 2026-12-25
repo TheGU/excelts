@@ -71,3 +71,26 @@ test('a list of keywords is saved joined with commas', async () => {
   book.keywords = ['a', 'b'];
   assert.equal((await load(book)).keywords, 'a,b');
 });
+
+test('rows and sheets can be added as array callbacks', () => {
+  const book = new Workbook();
+  ['a', 'b'].forEach(book.addWorksheet, book);
+  assert.deepEqual(
+    book.worksheets.map((sheet) => [sheet.name, sheet.state]),
+    [
+      ['a', 'visible'],
+      ['b', 'visible'],
+    ],
+  );
+  const [sheet] = book.worksheets;
+  [[1], [2], [3]].forEach(sheet.addRow, sheet);
+  assert.equal(sheet.rowCount, 3);
+  for (const style of [true, 0, null, {}]) {
+    sheet.addRow([4], style);
+    sheet.addRows([[5]], style);
+    sheet.insertRow(1, [6], style);
+    sheet.insertRows(1, [[7]], style);
+  }
+  assert.equal(sheet.rowCount, 19);
+  book.addWorksheet('c', true);
+});

@@ -243,7 +243,8 @@ export abstract class WorkbookBase {
     const options: AddWorksheetOptions =
       typeof input === 'string'
         ? { properties: { tabColor: { argb: input } } }
-        : (input as unknown) === null
+        : // As in ExcelJS, anything else, such as a callback index, sets no option.
+          typeof input !== 'object' || input === null
           ? {}
           : isTabColor(input)
             ? { properties: { tabColor: input } }
