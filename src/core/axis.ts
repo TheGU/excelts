@@ -1,3 +1,4 @@
+import { looseFlag, looseNumber } from './loose.js';
 import type { Cell } from './cell.js';
 import {
   StyleEditor,
@@ -36,14 +37,16 @@ export abstract class Axis {
   get hidden(): boolean {
     return this.#hidden;
   }
-  set hidden(value: boolean) {
+  set hidden(input: boolean) {
+    const value = looseFlag(input) ?? false;
     if (typeof value !== 'boolean') throw new TypeError('Expected boolean visibility');
     this.#hidden = value;
   }
   get outlineLevel(): number {
     return this.#level;
   }
-  set outlineLevel(value: number | undefined) {
+  set outlineLevel(input: number | undefined) {
+    const value = looseNumber(input);
     this.#level = value === undefined ? 0 : outline(value);
   }
   /** @internal */

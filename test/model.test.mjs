@@ -141,7 +141,7 @@ test('column keys use own properties and validation precedes header mutation', (
   const row = sheet.addRow({ ['__proto__']: false });
   assert.equal(row.getCell('constructor').value, null);
   assert.equal(row.getCell('__proto__').value, false);
-  for (const definition of [{ key: 'a' }, { width: NaN }, { width: 256 }, { header: 3 }]) {
+  for (const definition of [{ key: {} }, { width: NaN }, { width: 256 }, { header: Infinity }]) {
     assert.throws(() => {
       sheet.columns = [{ header: 'Changed', key: 'a' }, definition];
     });

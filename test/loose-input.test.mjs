@@ -175,3 +175,74 @@ test('styles accept unset components, converted settings and dropped tokens', as
   ])
     assert.throws(() => (sheet.getCell('D1').style = bad), undefined, JSON.stringify(bad));
 });
+
+test('rows and columns accept unset and converted settings', async () => {
+  const { sheet, part, bytes } = await save((sheet) => {
+    sheet.getCell('A1').value = 1;
+    const row = sheet.getRow(1);
+    row.height = '20';
+    row.hidden = 1;
+    row.outlineLevel = null;
+    sheet.getRow(2).height = 0;
+    sheet.getRow(2).height = null;
+    const column = sheet.getColumn(1);
+    column.width = '12';
+    column.hidden = null;
+    column.outlineLevel = '1';
+    sheet.getColumn(2).width = null;
+  });
+  assert.equal(sheet.getRow(1).height, 20);
+  assert.equal(sheet.getRow(1).hidden, true);
+  assert.equal(sheet.getRow(2).height, undefined);
+  assert.equal(sheet.getColumn(1).width, 12);
+  assert.equal(sheet.getColumn(2).width, undefined);
+  assert.doesNotMatch(part(), /null|NaN|ht="0"/);
+  const loaded = await load(bytes);
+  assert.equal(loaded.getRow(1).height, 20);
+  assert.equal(loaded.getColumn(1).outlineLevel, 1);
+  for (const change of [
+    () => (sheet.getRow(1).height = -1),
+    () => (sheet.getRow(1).height = NaN),
+    () => (sheet.getRow(1).height = 410),
+    () => (sheet.getRow(1).outlineLevel = 8),
+    () => (sheet.getRow(1).hidden = 'yes'),
+    () => (sheet.getColumn(1).width = 256),
+    () => (sheet.getColumn(1).width = 'wide'),
+  ])
+    assert.throws(change);
+});
+
+test('columns accept any header, numeric keys and repeated keys', async () => {
+  const date = new Date('2024-05-01T00:00:00Z');
+  const rich = { richText: [{ text: 'Bold', font: { bold: true } }] };
+  const { sheet, bytes } = await save((sheet) => {
+    sheet.columns = [
+      { header: 2024, key: 2024 },
+      { header: date, key: '' },
+      { header: rich, key: null },
+      { header: null, key: 'same' },
+      { header: [1, 'two'], key: 'same' },
+    ];
+    sheet.addRow({ 2024: 'year', same: 'last' });
+  });
+  assert.equal(sheet.getColumn(1).key, '2024');
+  assert.equal(sheet.getColumn(2).key, undefined);
+  assert.equal(sheet.getColumnKey('same'), sheet.getColumn(5));
+  assert.equal(sheet.getColumn(2).header, date);
+  const loaded = await load(bytes);
+  assert.deepEqual(loaded.getRow(1).values.slice(1), [2024, loaded.getCell('B1').value, rich, , 1]);
+  assert.equal(loaded.getCell('E2').value, 'two');
+  assert.equal(loaded.getCell('A3').value, 'year');
+  assert.equal(loaded.getCell('E3').value, 'last');
+  sheet.getColumn(1).key = 'same';
+  assert.equal(sheet.getColumnKey('same'), sheet.getColumn(1));
+  assert.equal(sheet.getColumnKey('2024'), undefined);
+  for (const column of [
+    { header: NaN },
+    { header: Infinity },
+    { key: {} },
+    { key: NaN },
+    { key: false },
+  ])
+    assert.throws(() => (sheet.columns = [column]), undefined, JSON.stringify(column));
+});

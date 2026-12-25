@@ -141,6 +141,47 @@ style(
 );
 style('null components', 'style', { font: null, fill: null, border: null, alignment: null });
 
+// Rows and columns.
+add(
+  'axis settings',
+  (sheet) => {
+    sheet.getCell('A1').value = 1;
+    sheet.getCell('B2').value = 2;
+    sheet.getRow(1).height = '20';
+    sheet.getRow(1).hidden = 1;
+    sheet.getRow(1).outlineLevel = null;
+    sheet.getRow(2).height = 0;
+    sheet.getColumn(1).width = '12';
+    sheet.getColumn(1).hidden = null;
+    sheet.getColumn(2).width = null;
+    sheet.getColumn(2).outlineLevel = '1';
+  },
+  (sheet) => [
+    ...[1, 2].map((n) => {
+      const { height, hidden, outlineLevel } = sheet.getRow(n);
+      return { height, hidden, outlineLevel };
+    }),
+    ...[1, 2].map((n) => {
+      const { width, hidden, outlineLevel } = sheet.getColumn(n);
+      return { width, hidden, outlineLevel };
+    }),
+  ],
+);
+add(
+  'headers and keys',
+  (sheet) => {
+    sheet.columns = [
+      { header: 2024, key: 5 },
+      { header: new Date('2024-05-01T00:00:00Z'), key: '' },
+      { header: { richText: [{ text: 'Bold', font: { bold: true } }] }, key: null },
+      { header: null, key: 'same' },
+      { header: [1, 'two'], key: 'same' },
+    ];
+    sheet.addRow({ 5: 'five', same: 'last' });
+  },
+  (sheet) => [1, 2, 3].map((n) => sheet.getRow(n).values),
+);
+
 for (const { name, build, read, differs } of cases) {
   const expected = await run(ExcelJS, { build, read });
   const actual = await run(ExcelTS, { build, read });

@@ -597,14 +597,12 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
   ) {
     if (definitions.length > MAX_COLUMNS) throw new RangeError('Too many columns');
     const keys = new Map<string, number>();
-    const headers: string[][] = [];
+    const headers: CellValue[][] = [];
     const columns = Array.from(definitions, (definition, index) => {
       const { column, lines } = Column.prepare(this, index + 1, definition);
       headers.push(lines);
-      if (bindings === undefined && column.key !== undefined) {
-        if (keys.has(column.key)) throw new RangeError('Duplicate column key');
-        keys.set(column.key, column.number);
-      }
+      // The last column with a key owns it, as in ExcelJS.
+      if (bindings === undefined && column.key !== undefined) keys.set(column.key, column.number);
       return column;
     });
 
@@ -660,10 +658,6 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
   /** @internal */
   changeColumnKey(column: Column, key: string | undefined): void {
     if (this.existingColumn(column.number) !== column) throw new RangeError('Detached column');
-    if (key !== undefined) {
-      const existing = this.getColumnKey(key);
-      if (existing && existing !== column) throw new RangeError('Duplicate column key');
-    }
     // A declaration is registered anew even when its spelling is unchanged.
     // Only remove a binding still owned by this column. An alias may have moved it.
     const previous = column.key;
