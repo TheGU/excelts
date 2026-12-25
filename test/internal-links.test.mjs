@@ -283,3 +283,25 @@ test('location-only names and external references import and neither overrides a
   const external = await new Workbook().xlsx.load(zipSync(parts));
   assert.equal(external.getWorksheet().getCell('A1').hyperlink, '#[file.xlsx]Data!Price');
 });
+
+test('a location beside an external target is the fragment of the address', async () => {
+  const book = new Workbook();
+  book.addWorksheet('Index').addRow([{ text: 'Case', hyperlink: 'https://example.org/ui/' }]);
+  const parts = unzipSync(await book.xlsx.writeBuffer());
+  const xml = strFromU8(parts[sheetPath]);
+  const relations = strFromU8(parts[rels]);
+  for (const [target, location, expected] of [
+    ['https://example.org/ui/', '/case/20', 'https://example.org/ui/#/case/20'],
+    ['https://example.org/ui/', '#top', 'https://example.org/ui/#top'],
+    ['book.xlsx', 'Sheet1!A1', 'book.xlsx#Sheet1!A1'],
+    ['https://example.org/#kept', 'other', 'https://example.org/#kept'],
+    ['https://example.org/ui/', '', 'https://example.org/ui/'],
+  ]) {
+    parts[sheetPath] = strToU8(xml.replace('r:id="rId1"', `r:id="rId1" location="${location}"`));
+    parts[rels] = strToU8(relations.replace('https://example.org/ui/', target));
+    const copy = await new Workbook().xlsx.load(zipSync(parts));
+    assert.equal(copy.getWorksheet().getCell('A1').hyperlink, expected);
+    const again = await new Workbook().xlsx.load(await copy.xlsx.writeBuffer());
+    assert.equal(again.getWorksheet().getCell('A1').hyperlink, expected);
+  }
+});

@@ -269,11 +269,13 @@ function linkedPart(rels: Relationships, node: Pick<XmlNode, 'attrs'> | undefine
 }
 
 // An internal location reads like the target of a link, with a leading hash.
+// Beside an external target it is the fragment of that address.
 function linkTarget(rels: Relationships, node: XmlNode): string {
   const target = linkedPart(rels, node, 'hyperlink');
-  if (target !== undefined) return target;
-  const location = decodeText(node.attrs.location || invalid());
-  return location.startsWith('#') ? location : '#' + location;
+  const location = decodeText(node.attrs.location ?? '');
+  const fragment = location.startsWith('#') ? location : '#' + location;
+  if (target === undefined) return location ? fragment : invalid();
+  return location && !target.includes('#') ? target + fragment : target;
 }
 
 export function readSheet(pkg: Package, path: string, sheet: Worksheet, context: Context): void {
