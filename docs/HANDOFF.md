@@ -56,6 +56,16 @@ The library code is that of commit `9e8cd2c`. Later commits change only document
 - Saving has no limits. A small hostile file can take long to save again.
 - Dependencies have newer releases: zip.js 2.28.2, sax 2.0.0 and TypeScript 7.1.2. `npm audit` reports no known vulnerability in the locked versions.
 
+## Active plan
+
+The owner asked on 2026-12-25 to raise the default limits, questioned whether streaming works like ExcelJS, and asked to fix bugs and missing features that ExcelJS still has open.
+
+1. **Limits.** Owner: limits worker, branch `wip/limits`. Files: `src/xlsx/reader/budget.ts`, `src/csv`, `src/core/worksheet.ts`, `src/stream/worksheet-reader.ts`, [READER](READER.md). Ordinary large workbooks open with default options in both readers and CSV. The time limit stops counting while a caller handles a row. A program that handled 50,000 rows slowly stopped at row 28,993 after ten seconds, and ExcelJS read them all. Accept when a workbook of 2.1 million cells opens by default, a slow consumer reads every row, hostile input still stops and work stays close to linear at the new ceilings.
+2. **Live output.** Owner: streaming worker, branch `wip/live`. Files: `src/stream`, `src/platform/spool-node.ts`, `src/xlsx/write.ts`, [STREAMING](STREAMING.md). With 50,000 rows ExcelJS had delivered 1.97 of 2.00 MB before workbook commit and ExcelTS nothing. Rows of the first open sheet must reach the destination while the caller keeps committing. Later sheets wait in their spool, as in ExcelJS. Accept when the destination receives nearly all bytes before workbook commit, memory stays bounded behind a slow destination, and failures still stop the writer.
+3. **ExcelJS backlog.** Owner: lead with read-only triage workers. 673 open issues and 167 open pull requests were read on 2026-12-25. Classify each as working, broken in ExcelTS, missing in both or not applicable, with a probe for the first two. Then fix the broken cases and the most requested small features, each with a failing test first. Large features such as charts need the owner's decision.
+
+First step of each item: reproduce the behavior in a small script against ExcelJS 4.4.0.
+
 ## Next action
 
-Ask the owner to decide on the default read limits, approve the listed differences and name a project for a [local migration trial](RELEASE-READINESS.md#local-pilot). Without an answer, start with a report from a new user of the library: reproduce it against ExcelJS 4.4.0, add a failing test and apply the acceptance policy.
+Review and merge `wip/limits` and `wip/live`, then turn the triage results into work items here.
