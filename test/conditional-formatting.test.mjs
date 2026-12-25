@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Workbook } from 'excelts';
+import { Workbook, stream } from 'excelts';
 import { unzipSync, strFromU8, strToU8, zipSync } from 'fflate';
 
 const style = {
@@ -315,6 +315,80 @@ test('automatic priorities stay in range and skip explicit numbers at the XLSX c
   }
 });
 
+test('a zero priority asks for the next free one', async () => {
+  const rule = (priority) => ({ type: 'expression', formulae: ['TRUE'], priority });
+  const priorities = (groups) => groups.flatMap(({ rules }) => rules.map((r) => r.priority));
+  for (const streaming of [false, true]) {
+    const book = streaming ? new stream.xlsx.WorkbookWriter({ useStyles: true }) : new Workbook();
+    const single = book.addWorksheet('Single');
+    single.addConditionalFormatting({ ref: 'A1', rules: [rule(0)] });
+    const several = book.addWorksheet('Several');
+    several.addConditionalFormatting({ ref: 'A1', rules: [rule(0), rule(4), rule()] });
+    several.addConditionalFormatting({ ref: 'B1', rules: [rule('0'), rule(NaN)] });
+    let bytes;
+    if (streaming) {
+      await book.commit();
+      bytes = book.stream.read();
+    } else {
+      const copy = new Workbook();
+      copy.model = book.model;
+      bytes = await copy.xlsx.writeBuffer();
+      assert.deepEqual(await book.xlsx.writeBuffer(), bytes);
+      // ExcelJS also publishes the number on the rule.
+      assert.equal(single.conditionalFormattings[0].rules[0].priority, 1);
+    }
+    const loaded = await new Workbook().xlsx.load(bytes);
+    assert.deepEqual(priorities(loaded.getWorksheet('Single').conditionalFormattings), [1]);
+    assert.deepEqual(
+      priorities(loaded.getWorksheet('Several').conditionalFormattings),
+      [5, 4, 6, 7, 8],
+    );
+  }
+  const sheet = new Workbook().addWorksheet();
+  for (const invalid of [-1, 1.5, '-1', 'first', Infinity, 2147483648])
+    assert.throws(() => sheet.addConditionalFormatting({ ref: 'A1', rules: [rule(invalid)] }), {
+      message: 'Invalid conditional priority',
+    });
+});
+
+test('rules without a usable priority in a file are kept in order', async () => {
+  const book = new Workbook();
+  const cfvo = ['0', '33', '67'].map((value) => ({ type: 'percent', value }));
+  book.addWorksheet().addConditionalFormatting({
+    ref: 'A1:A3',
+    rules: [
+      { type: 'expression', formulae: ['A1>1'] },
+      { type: 'expression', formulae: ['A1>2'] },
+      { type: 'iconSet', iconSet: '3Stars', cfvo },
+    ],
+  });
+  const path = 'xl/worksheets/sheet1.xml';
+  const files = unzipSync(await book.xlsx.writeBuffer());
+  const xml = strFromU8(files[path]);
+  assert.ok(xml.includes('priority="1"') && xml.includes('priority="2"'));
+  files[path] = strToU8(xml.replace('priority="1"', 'priority="0"').replace('priority="2"', ''));
+  const copy = await new Workbook().xlsx.load(zipSync(files));
+  const { rules } = copy.getWorksheet().conditionalFormattings[0];
+  assert.deepEqual(
+    rules.map((rule) => rule.formulae?.[0] ?? rule.type),
+    ['A1>1', 'A1>2', 'iconSet'],
+  );
+  const saved = await new Workbook().xlsx.load(await copy.xlsx.writeBuffer());
+  assert.deepEqual(
+    saved
+      .getWorksheet()
+      .conditionalFormattings[0].rules.map((rule) => [
+        rule.formulae?.[0] ?? rule.type,
+        rule.priority,
+      ]),
+    [
+      ['iconSet', 3],
+      ['A1>1', 4],
+      ['A1>2', 5],
+    ],
+  );
+});
+
 test('conditional edits remain live and validated snapshots stay independent', async () => {
   const book = new Workbook();
   const sheet = book.addWorksheet();
@@ -367,7 +441,7 @@ test('invalid live rules block model capture and export before publishing any pr
     { ref: 'B1', rules: [] },
     { ref: 'B1', rules: [{ type: 'expression', formulae: [] }] },
     { ref: 'B1', rules: [{ ...first, style: { font: { size: -1 } } }] },
-    { ref: 'B1', rules: [{ ...first, priority: 0 }] },
+    { ref: 'B1', rules: [{ ...first, priority: -1 }] },
   ]) {
     groups.push(invalid);
     assert.throws(() => sheet.model);

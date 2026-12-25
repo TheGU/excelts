@@ -97,7 +97,8 @@ function checkedRule(
   // Read each live option once so the values checked are the ones serialized.
   const rule = { ...source };
   const { style } = rule;
-  const priority = looseNumber(rule.priority);
+  // Zero asks for the next free priority, as in ExcelJS. The file needs at least one.
+  const priority = looseNumber(rule.priority) || undefined;
   const stopIfTrue = looseFlag(rule.stopIfTrue);
   if (
     priority !== undefined &&

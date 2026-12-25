@@ -207,7 +207,7 @@ function readConditionals(
       const rule = optional(() => readRule(node, styles, visual, ref));
       return (rule && optional(() => conditionalGroup({ ref: area, rules: [rule] }))?.rules) ?? [];
     });
-    if (sorted) rules.sort((a, b) => a.priority! - b.priority!);
+    if (sorted) rules.sort((a, b) => (a.priority ?? 0) - (b.priority ?? 0));
     const group = rules.length ? optional(() => conditionalGroup({ ref, rules })) : undefined;
     if (group) groups.push(group);
   };
