@@ -55,7 +55,6 @@ function checkBars(book) {
 
 const linked = ['linked', 'linked', 'linked'];
 let secondSaves = 0;
-let dangling = 0;
 
 async function run(Writer, Readers, streaming) {
   const book = streaming
@@ -95,14 +94,10 @@ async function run(Writer, Readers, streaming) {
         ? linked
         : ['dangling', Writer === ExcelJS ? 'linked' : 'dangling', 'linked'];
     assert.deepEqual(links(second), expected);
+    // Both libraries fall back to the standard bar for a broken link.
     for (const Final of Readers) {
-      if (Final !== ExcelJS && expected.includes('dangling')) {
-        await assert.rejects(new Final.Workbook().xlsx.load(second), { code: 'DATA' });
-        dangling++;
-      } else {
-        checkBars(await new Final.Workbook().xlsx.load(second));
-        secondSaves++;
-      }
+      checkBars(await new Final.Workbook().xlsx.load(second));
+      secondSaves++;
     }
   }
 }
@@ -112,5 +107,5 @@ for (const Writer of libraries) {
   await run(Writer, libraries, true);
 }
 console.log(
-  `Verified three data bars in ${libraries.length ** 2 * 2} transfers. Second reads passed in ${secondSaves} cases and rejected ${dangling} workbooks with dangling links.`,
+  `Verified three data bars in ${libraries.length ** 2 * 2} transfers. Second reads passed in ${secondSaves} cases, including dangling links.`,
 );

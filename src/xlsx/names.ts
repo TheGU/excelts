@@ -204,7 +204,13 @@ export function readNames(
     if (/^_xlnm\./i.test(name)) {
       // Other built-in names repeat a setting of the sheet or belong to a feature
       // the model does not have.
-      if (sheet) Object.assign(sheet.pageSetup, printSettings(name, sheet, text, budget));
+      if (!sheet) return;
+      const settings = printSettings(name, sheet, text, budget);
+      const { printArea } = sheet.pageSetup;
+      // ExcelJS writes one record for each print area.
+      if (printArea && settings.printArea)
+        settings.printArea = printArea + '&&' + settings.printArea;
+      Object.assign(sheet.pageSetup, settings);
       return;
     }
     const scope = scopes.get(sheet) ?? {

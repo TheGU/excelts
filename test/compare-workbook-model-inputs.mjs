@@ -101,14 +101,6 @@ for (const [sourceName, Source] of libraries) {
         assert.deepEqual(actualTheme, ['xl/theme/0.xml']);
       }
       for (const [readerName, Reader] of libraries) {
-        if (destinationName === 'ExcelJS' && kind.includes('theme') && readerName === 'ExcelTS') {
-          await assert.rejects(
-            () => new Reader.Workbook().xlsx.load(bytes),
-            (error) => error?.code === 'PACKAGE',
-            `${label} -> ${readerName}: upstream theme relationship is malformed`,
-          );
-          continue;
-        }
         const loaded = await new Reader.Workbook().xlsx.load(bytes);
         check(loaded, `${label} -> ${readerName}`);
         transfers++;
