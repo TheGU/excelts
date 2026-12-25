@@ -94,3 +94,26 @@ test('rows and sheets can be added as array callbacks', () => {
   assert.equal(sheet.rowCount, 19);
   book.addWorksheet('c', true);
 });
+
+test('sheets, rows, columns and cells take custom fields and replaced methods', () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('S');
+  const handles = [sheet, sheet.getRow(1), sheet.getColumn(1), sheet.getCell('A1')];
+  for (const handle of handles) {
+    handle.custom = 'kept';
+    assert.equal(handle.custom, 'kept');
+  }
+  const seen = [];
+  sheet.addRow = (values) => seen.push(values);
+  sheet.addRow([1]);
+  assert.deepEqual(seen, [[1]]);
+  // Positions stay read-only.
+  for (const [handle, key] of [
+    [handles[0], 'id'],
+    [handles[1], 'number'],
+    [handles[2], 'number'],
+    [handles[3], 'row'],
+    [handles[3], 'col'],
+  ])
+    assert.throws(() => (handle[key] = 9), TypeError);
+});

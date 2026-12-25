@@ -486,21 +486,25 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     this.#orderNo = value;
   }
 
+  readonly #id: number;
+  get id(): number {
+    return this.#id;
+  }
   #name: string;
   #state: WorksheetState = 'visible';
   readonly #book: Owner;
 
   constructor(
     workbook: Owner,
-    readonly id: number,
+    id: number,
     name: string,
     properties?: Partial<WorksheetProperties>,
   ) {
     this.#properties = prepareSheetProperties(properties ?? undefined).live;
     this.#book = workbook;
+    this.#id = id;
     // Each caller checks the name. A streamed sheet keeps the name in its file.
     this.#name = name;
-    Object.freeze(this);
   }
 
   get model(): WorksheetModel {

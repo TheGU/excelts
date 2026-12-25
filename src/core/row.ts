@@ -135,22 +135,26 @@ export class Row extends Axis {
     this.#cells = source.#cells;
   }
 
+  readonly #number: number;
+  get number(): number {
+    return this.#number;
+  }
   readonly #sheet: Worksheet;
   get worksheet(): Worksheet {
     return this.#sheet;
   }
   constructor(
     worksheet: Worksheet,
-    readonly number: number,
+    number: number,
     keys: ReadonlyMap<string, number>,
     values?: RowInput,
     merges?: MergeMap,
   ) {
     super();
     this.#sheet = worksheet;
+    this.#number = number;
     this.#keys = keys;
     this.#merges = merges;
-    Object.freeze(this);
     if (values !== undefined) this.#initialize(values);
   }
 

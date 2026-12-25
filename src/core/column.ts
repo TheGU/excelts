@@ -157,16 +157,16 @@ export class Column extends Axis {
   #width: number | undefined;
   #impliedWidth = false;
   readonly #sheet: Worksheet;
+  readonly #number: number;
+  get number(): number {
+    return this.#number;
+  }
 
-  constructor(
-    worksheet: Worksheet,
-    readonly number: number,
-    definition?: ColumnDefinition,
-  ) {
+  constructor(worksheet: Worksheet, number: number, definition?: ColumnDefinition) {
     super();
     this.#sheet = worksheet;
+    this.#number = number;
     if (definition) this.#configure(definition);
-    Object.freeze(this);
   }
 
   #configure(definition: ColumnDefinition) {

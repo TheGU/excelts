@@ -372,13 +372,19 @@ export class Cell<Owner extends WorkbookBase = WorkbookBase> {
   get worksheet(): Worksheet<Owner> {
     return this.#sheet;
   }
-  constructor(
-    worksheet: Worksheet<Owner>,
-    readonly row: number,
-    readonly col: number,
-  ) {
+  // The position is read-only, as in ExcelJS. The handle stays open to custom fields.
+  readonly #row: number;
+  readonly #col: number;
+  get row(): number {
+    return this.#row;
+  }
+  get col(): number {
+    return this.#col;
+  }
+  constructor(worksheet: Worksheet<Owner>, row: number, col: number) {
     this.#sheet = worksheet;
-    Object.freeze(this);
+    this.#row = row;
+    this.#col = col;
   }
 
   get workbook() {

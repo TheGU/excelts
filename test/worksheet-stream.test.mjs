@@ -8,9 +8,7 @@ const row = '<row r="2"><c r="B2" t="inlineStr"><is><t>李 &amp; Ada</t></is></c
 test('sheet streams commit complete XML rows in sequence with ordinary rows', async () => {
   const book = writer();
   const sheet = book.addWorksheet('Mixed');
-  assert.equal(Object.isFrozen(sheet), true);
   const plain = new Workbook().addWorksheet();
-  assert.equal(Object.isFrozen(plain), true);
   assert.equal('stream' in plain, false);
   const input = sheet.stream;
   assert.equal(input, book.getWorksheet(1).stream);

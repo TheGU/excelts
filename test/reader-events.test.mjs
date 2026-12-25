@@ -83,7 +83,6 @@ test('sheet, hyperlink and completion callbacks receive their public handles', a
   });
   reader.prependListener('worksheet', function (target) {
     assert.equal(this, reader);
-    assert.ok(Object.isFrozen(target));
     target.on('row', function (row) {
       assert.equal(this, target);
       log.push(row.number);
