@@ -27,7 +27,7 @@ async function work(lib, prefix, op) {
   for await (const chunk of process.stdin) input += chunk;
   for (const file of input.split('\n').filter(Boolean)) {
     process.stdout.write(
-      `${JSON.stringify({ file, ...(await check(X, file, op === 'resave')) })}\n`,
+      `${JSON.stringify({ file, ...(await (op === 'stream' ? stream(X, file) : check(X, file, op === 'resave'))) })}\n`,
     );
   }
 }
@@ -53,6 +53,18 @@ async function check(X, file, resave) {
     return { ok: true };
   } catch (error) {
     return { ok: false, stage: 'resave', ...describe(error) };
+  }
+}
+
+async function stream(X, file) {
+  const options = { styles: 'cache', hyperlinks: 'cache' };
+  let rows = 0;
+  try {
+    for await (const sheet of new X.stream.xlsx.WorkbookReader(file, options))
+      for await (const row of sheet) if (row.hasValues) rows++;
+    return { ok: true, rows };
+  } catch (error) {
+    return { ok: false, stage: 'stream', ...describe(error) };
   }
 }
 
@@ -188,10 +200,20 @@ async function main() {
   const opened = files.filter((file) => ts.get(file).ok);
   const resaved = await checkAll('ts', '-', 'resave', opened);
   const resaveFailures = opened.filter((file) => !resaved.get(file).ok);
+  const jsStreams = await checkAll('js', prefix, 'stream', files);
+  const tsStreams = await checkAll('ts', '-', 'stream', files);
+  const streamed = files.filter((file) => jsStreams.get(file).ok);
+  const streamFailures = streamed.filter((file) => {
+    const { ok, rows } = tsStreams.get(file);
+    return !ok || rows < jsStreams.get(file).rows;
+  });
 
   console.log(
     `ExcelJS opened ${files.filter((file) => js.get(file).ok).length}; ExcelTS opened ${opened.length}; ` +
       `ExcelTS rejected ${files.length - opened.length} (${rejected.length} that ExcelJS opens)`,
+  );
+  console.log(
+    `Streaming: ExcelJS read ${streamed.length}; ExcelTS read ${files.filter((file) => tsStreams.get(file).ok).length}`,
   );
   const known = (file) => expected.has(path.basename(file));
   const unexpected = rejected.filter((file) => !known(file));
@@ -207,7 +229,17 @@ async function main() {
     'ExcelTS opens, re-save or reload fails',
     resaveFailures.map((file) => [file, resaved.get(file)]),
   );
-  process.exitCode = unexpected.length || stale.length || resaveFailures.length ? 1 : 0;
+  printGroups(
+    'ExcelJS streams, ExcelTS fails or yields fewer rows',
+    streamFailures.filter((file) => !known(file)).map((file) => [file, tsStreams.get(file)]),
+  );
+  process.exitCode =
+    unexpected.length ||
+    stale.length ||
+    resaveFailures.length ||
+    streamFailures.some((file) => !known(file))
+      ? 1
+      : 0;
 }
 
 if (process.argv[2] === '--worker') {
