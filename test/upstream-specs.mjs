@@ -21,7 +21,8 @@ if (!referenceOnly && !fs.existsSync(built))
   throw new Error('Run npm run build before the upstream specs');
 
 const timeoutMs = 170_000;
-// Totals when run on ExcelJS itself. A failing before hook lowers them, so they are reported, not enforced.
+// Totals when run on ExcelJS itself. A failing hook or a stray rejection can cut a
+// run short, so a lower count fails even if every spec that ran has passed.
 const groups = [
   { name: 'integration', dir: 'spec/integration', requires: ['spec/config/setup'], total: 193 },
   { name: 'end-to-end', dir: 'spec/end-to-end', requires: ['spec/config/setup'], total: 1 },
@@ -160,8 +161,10 @@ for (const { group, report, error } of results) {
     continue;
   }
   const { stats } = report;
+  const short = stats.tests < group.total;
+  broken ||= short;
   console.log(
-    `${group.name}: ${stats.tests} tests, ${stats.passes} passed, ${stats.failures} failed (ExcelJS total ${group.total})`,
+    `${group.name}: ${short ? 'INCOMPLETE, ' : ''}${stats.tests} tests, ${stats.passes} passed, ${stats.failures} failed (ExcelJS total ${group.total})`,
   );
   for (const failure of report.failures) {
     if (expected.has(failure.fullTitle)) {
