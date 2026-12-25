@@ -1,98 +1,92 @@
 import type { Relationship as RelationshipRecord } from './parts.js';
-import { themeContentType, themeXml } from '../theme.js';
+import { themeXml } from '../theme.js';
 import type { WorkbookImage } from '../../core/image.js';
 import { drawingNs } from '../drawing.js';
 import { officeRels, spreadsheet } from '../xml.js';
-import { type Budget, invalid } from './budget.js';
+import { type Budget, invalid, optional } from './budget.js';
 import { type XmlNode } from './node.js';
 import { resolveTarget, relsPath } from './paths.js';
 import { parseXml } from './xml.js';
 
 const pkg = 'http://schemas.openxmlformats.org/package/2006';
-const content = 'application/vnd.openxmlformats-officedocument.spreadsheetml.';
-const types = {
-  workbook: 'sheet.main',
-  worksheet: 'worksheet',
-  table: 'table',
-  comments: 'comments',
-  styleSheet: 'styles',
-  sst: 'sharedStrings',
-};
-type Kind = keyof typeof types;
-const coreRelationship = pkg + '/relationships/metadata/core-properties';
-const propertyTypes = {
-  'core-properties': 'application/vnd.openxmlformats-package.core-properties+xml',
-  'extended-properties': 'application/vnd.openxmlformats-officedocument.extended-properties+xml',
-};
+type Kind = 'workbook' | 'worksheet' | 'table' | 'comments' | 'styleSheet' | 'sst';
+
+// Relationship types leading to parts this reader consumes. Parts reached only
+// through other types, such as charts, macros or pivot caches, are skipped.
+const consumed = new Set([
+  'officeDocument',
+  'core-properties',
+  'extended-properties',
+  'worksheet',
+  'styles',
+  'sharedStrings',
+  'theme',
+  'table',
+  'comments',
+  'vmlDrawing',
+  'drawing',
+]);
 
 export interface Relationship {
+  /** The Office relationship name, or an empty string for any other type. */
   kind: string;
   target: string;
 }
-export type Relationships = Map<string, Relationship>;
+export type Relationships = ReadonlyMap<string, Relationship>;
 
-export function single(rels: Relationships, kind: string): string | undefined {
-  let result: string | undefined;
-  for (const item of rels.values())
-    if (item.kind === kind) {
-      if (result) invalid('PACKAGE');
-      result = item.target;
-    }
-  return result;
+// Producers write one relationship of each of these kinds. Take the first otherwise.
+export function first(rels: Relationships, kind: string): string | undefined {
+  for (const item of rels.values()) if (item.kind === kind) return item.target;
+  return undefined;
 }
 
-// The supported package graph is acyclic. Each model part is consumed at most once.
 export class Package {
-  readonly #overrides = new Map<string, string>();
-  readonly #defaults = new Map<string, string>();
-  readonly #visited = new Set<string>();
+  readonly #types = new Map<string, string>();
+  readonly #relationships = new Map<string, Relationships>();
   constructor(
-    private readonly parts: Map<string, Uint8Array>,
+    private readonly parts: ReadonlyMap<string, Uint8Array>,
     private readonly budget: Budget,
   ) {
+    if (!parts.has('[Content_Types].xml')) return;
     const root = this.#xml('[Content_Types].xml');
     if (root.name !== 'Types' || root.uri !== pkg + '/content-types') invalid('PACKAGE');
-    for (const node of root.children) {
-      const { PartName, Extension, ContentType } = node.attrs;
-      if (node.uri !== root.uri || !ContentType) invalid('PACKAGE');
-      if (/macroEnabled|vbaProject/i.test(ContentType)) invalid('UNSUPPORTED');
-      if (node.name === 'Override' && PartName?.startsWith('/')) {
-        const path = resolveTarget('', PartName);
-        if (this.#overrides.has(path)) invalid('PACKAGE');
-        this.#overrides.set(path, ContentType);
-      } else if (node.name === 'Default' && Extension) {
-        const ext = Extension.toLowerCase();
-        if (this.#defaults.has(ext)) invalid('PACKAGE');
-        this.#defaults.set(ext, ContentType);
-      } else invalid('PACKAGE');
+    // Relationships and root elements identify the parts. Only pictures also need
+    // their declared type. Overrides are stored with their leading slash.
+    for (const { name, uri, attrs } of root.children) {
+      const key = name === 'Override' ? attrs.PartName : attrs.Extension?.toLowerCase();
+      if (uri === root.uri && key && attrs.ContentType && !this.#types.has(key))
+        this.#types.set(key, attrs.ContentType);
     }
   }
   #xml(path: string, consume?: Parameters<typeof parseXml>[2]): XmlNode {
-    const data = this.parts.get(path);
-    if (!data || this.#visited.has(path)) invalid('PACKAGE');
-    this.#visited.add(path);
-    return parseXml(data, this.budget, consume);
+    return parseXml(this.parts.get(path) ?? invalid('PACKAGE'), this.budget, consume);
   }
-  #type(path: string): string | undefined {
-    return (
-      this.#overrides.get(path) ??
-      this.#defaults.get(path.slice(path.lastIndexOf('.') + 1).toLowerCase())
-    );
+  get workbook(): string {
+    const path = first(this.relationships(''), 'officeDocument') ?? 'xl/workbook.xml';
+    return this.parts.has(path) ? path : invalid('PACKAGE');
   }
-  checkType(path: string, kind: Kind): void {
-    if (this.#type(path) !== content + types[kind] + '+xml') invalid('PACKAGE');
+  /** Parts to extract, found by following only the consumed relationship types. */
+  needed(): Set<string> {
+    const found = new Set([this.workbook]);
+    const follow = (source: string) => {
+      for (const { kind, target } of this.relationships(source).values())
+        if (consumed.has(kind)) found.add(target);
+    };
+    follow('');
+    // The walk also visits the parts it adds.
+    for (const source of found) follow(source);
+    for (const name of this.parts.keys()) if (name.startsWith('xl/media/')) found.add(name);
+    return found;
   }
   read(path: string, kind: Kind, consume?: Parameters<typeof parseXml>[2]): XmlNode {
-    this.checkType(path, kind);
     const root = this.#xml(path, consume);
     if (root.uri !== spreadsheet || root.name !== kind) invalid('PACKAGE');
     return root;
   }
-  theme(path: string): string {
-    if (this.#type(path) !== themeContentType) invalid('PACKAGE');
+  theme(path: string): string | undefined {
     this.budget.check('maxThemeBytes', this.parts.get(path)?.length ?? invalid('PACKAGE'));
-    this.relationships(path, []);
-    return themeXml(this.#xml(path), this.budget);
+    const root = this.#xml(path);
+    return optional(() => themeXml(root, this.budget));
   }
   media(): { images: WorkbookImage[]; imageIds: Map<string, number> } {
     const images: WorkbookImage[] = [],
@@ -101,32 +95,23 @@ export class Package {
     // ZIP directory order need not match image registration order.
     paths.sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
     for (const path of paths) {
-      const type = this.#type(path);
-      const extension =
-        type === 'image/png'
-          ? 'png'
-          : type === 'image/gif'
-            ? 'gif'
-            : type === 'image/jpeg' || type === 'image/jpg'
-              ? 'jpeg'
-              : undefined;
-      if (!extension) invalid('UNSUPPORTED');
+      const filename = path.slice(path.lastIndexOf('/') + 1);
+      const dot = filename.lastIndexOf('.');
       const buffer = this.parts.get(path)!;
-      if (!buffer.length) invalid();
+      if (dot < 1 || !buffer.length) continue;
+      const suffix = filename.slice(dot + 1).toLowerCase();
+      const type = this.#types.get('/' + path) ?? this.#types.get(suffix);
+      const known = /^image\/(png|gif|jpe?g)$/.exec(type ?? '')?.[1]?.replace('jpg', 'jpeg');
+      const extension = (known ?? suffix) as WorkbookImage['extension'];
       this.budget.take('maxImages');
       this.budget.take('maxImageBytes', buffer.length);
       imageIds.set(path, images.length);
-      const filename = path.slice(path.lastIndexOf('/') + 1);
-      const dot = filename.lastIndexOf('.');
-      const name = dot > 0 ? filename.slice(0, dot) : filename;
+      const name = filename.slice(0, dot);
       images.push({ type: 'image', name, index: images.length, extension, buffer });
-      this.#visited.add(path);
     }
     return { images, imageIds };
   }
   drawing(path: string): XmlNode {
-    if (this.#type(path) !== 'application/vnd.openxmlformats-officedocument.drawing+xml')
-      invalid('PACKAGE');
     const root = this.#xml(path, (_node, parent) => {
       if (parent?.name === 'wsDr' && parent.uri === drawingNs) this.budget.take('maxImageAnchors');
       return false;
@@ -135,68 +120,54 @@ export class Package {
     return root;
   }
   noteDrawing(path: string): XmlNode {
-    if (this.#type(path) !== 'application/vnd.openxmlformats-officedocument.vmlDrawing')
-      invalid('PACKAGE');
-    const root = this.#xml(path, (node) => {
+    return this.#xml(path, (node) => {
       if (node.uri === 'urn:schemas-microsoft-com:vml' && node.name === 'shape')
         this.budget.take('maxNoteShapes');
       return false;
     });
-    if (root.name !== 'xml') invalid('PACKAGE');
-    return root;
   }
-  propertyPart(rels: Relationships, kind: keyof typeof propertyTypes): XmlNode | undefined {
-    const path = single(rels, kind);
-    if (!path) return undefined;
-    if (this.#type(path) !== propertyTypes[kind]) invalid('PACKAGE');
-    return this.#xml(path);
+  propertyPart(kind: 'core-properties' | 'extended-properties'): XmlNode | undefined {
+    const path = first(this.relationships(''), kind);
+    return path === undefined ? undefined : this.#xml(path);
   }
+  /** Relationships whose targets are usable. Any other record is skipped. */
   relationships(
     source: string,
-    allowed: readonly string[],
     collect?: (record: Readonly<RelationshipRecord>) => void,
   ): Relationships {
+    const known = this.#relationships.get(source);
+    if (known) return known;
     const path = relsPath(source);
-    const result: Relationships = new Map();
+    const result = new Map<string, Relationship>();
+    this.#relationships.set(source, result);
     if (!this.parts.has(path)) return result;
-    if (this.#type(path) !== 'application/vnd.openxmlformats-package.relationships+xml')
-      invalid('PACKAGE');
     const root = this.#xml(path);
     if (root.name !== 'Relationships' || root.uri !== pkg + '/relationships') invalid('PACKAGE');
-    for (const node of root.children) {
+    const ids = new Set<string>();
+    for (const { uri, name, attrs } of root.children) {
       this.budget.take('maxRelationships');
-      const { Id, Type, Target, TargetMode = 'Internal' } = node.attrs;
-      if (
-        node.uri !== root.uri ||
-        node.name !== 'Relationship' ||
-        !Id ||
-        !Type ||
-        !Target ||
-        result.has(Id)
-      )
-        invalid('PACKAGE');
+      const { Id, Type, Target, TargetMode } = attrs;
+      if (uri !== root.uri || name !== 'Relationship' || !Id || !Type || !Target) continue;
+      // Two targets for one ID leave no way to tell which one a sheet refers to.
+      if (ids.has(Id)) invalid('PACKAGE');
+      ids.add(Id);
+      if (collect) {
+        const record: RelationshipRecord = { Id, Type, Target };
+        if (TargetMode !== undefined) record.TargetMode = TargetMode;
+        collect(Object.freeze(record));
+      }
       const kind =
-        Type === coreRelationship
+        // LibreOffice spells the rest of this type differently.
+        Type.endsWith('/metadata/core-properties')
           ? 'core-properties'
           : Type.startsWith(officeRels + '/')
             ? Type.slice(officeRels.length + 1)
             : '';
-      if (kind === 'core-properties' && Type !== coreRelationship) invalid('PACKAGE');
-      if (!allowed.includes(kind)) invalid('UNSUPPORTED');
-      if (TargetMode === 'External') {
-        if (kind !== 'hyperlink') invalid('UNSUPPORTED');
-        result.set(Id, { kind, target: Target });
-      } else {
-        if (TargetMode !== 'Internal' || kind === 'hyperlink') invalid('PACKAGE');
-        const target = resolveTarget(source, Target);
-        if (!this.parts.has(target) || target === source) invalid('PACKAGE');
-        result.set(Id, { kind, target });
-      }
-      // Keep the original target for callers only after validating the resolved path.
-      if (collect) {
-        const record: RelationshipRecord = { Id, Type, Target };
-        if (node.attrs.TargetMode !== undefined) record.TargetMode = TargetMode;
-        collect(Object.freeze(record));
+      // Link targets are inert text. Only internal parts are ever resolved.
+      if (kind === 'hyperlink') result.set(Id, { kind, target: Target });
+      else if ((TargetMode ?? 'Internal') === 'Internal') {
+        const target = optional(() => resolveTarget(source, Target));
+        if (target !== undefined && this.parts.has(target)) result.set(Id, { kind, target });
       }
     }
     return result;

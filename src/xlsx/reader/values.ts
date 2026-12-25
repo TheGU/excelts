@@ -1,4 +1,5 @@
 import { readFont } from '../font.js';
+import { supported } from '../style-fields.js';
 import { Range } from '../../core/range.js';
 import { fromSerial } from '../date.js';
 import {
@@ -9,7 +10,7 @@ import {
   type CellRichTextValue,
   type RichText,
 } from '../../core/value.js';
-import { child, type XmlNode } from './node.js';
+import { child, children, type XmlNode } from './node.js';
 import { invalid } from './budget.js';
 
 import { decodeText } from '../xml.js';
@@ -17,61 +18,18 @@ export { decodeText };
 export type SharedString = string | CellRichTextValue;
 
 function readRun(run: XmlNode): RichText {
-  const content = child(run, 't');
+  const text = decodeText(child(run, 't')?.text ?? '');
   const props = child(run, 'rPr');
-  if (!content || content.children.length || run.children.length !== (props ? 2 : 1)) invalid();
-  const text = decodeText(content.text);
-  if (!props) return { text };
-  return { text, font: readFont(props, true) };
+  const font = props && supported('font', readFont(props, true));
+  return font ? { text, font } : { text };
 }
 
-function unsigned(value: string | undefined): number {
-  if (value === undefined || !/^\d+$/.test(value) || Number(value) > 0xffffffff) invalid();
-  return Number(value);
-}
-
-// CT_Rst stores pronunciation guides after the displayed text. Their nested
-// t elements are annotations, never part of the string or its rich runs.
-function checkGuides(node: XmlNode, start: number, length: number): void {
-  let previousEnd = 0;
-  for (let i = start; i < node.children.length; i++) {
-    const item = node.children[i]!;
-    if (item.uri !== node.uri || item.text.trim()) invalid();
-    if (item.name === 'phoneticPr') {
-      if (i !== node.children.length - 1 || item.children.length) invalid();
-      unsigned(item.attrs.fontId);
-    } else if (item.name === 'rPh') {
-      const text = child(item, 't');
-      if (!text || text.children.length || item.children.length !== 1) invalid();
-      const begin = unsigned(item.attrs.sb);
-      const end = unsigned(item.attrs.eb);
-      if (begin < previousEnd || begin >= end || end > length) invalid();
-      previousEnd = end;
-    } else invalid('UNSUPPORTED');
-  }
-}
-
+// Pronunciation guides and extensions can follow the displayed text. Their
+// nested t elements are annotations, never part of the string or its runs.
 export function readString(node: XmlNode): SharedString {
-  if (node.name !== 'si' && node.name !== 'is' && node.name !== 'text') invalid();
-  const first = node.children[0];
-  if (!first || first.uri !== node.uri) invalid();
-  if (first.name === 't') {
-    if (first.children.length) invalid();
-    const text = decodeText(first.text);
-    checkGuides(node, 1, text.length);
-    return text;
-  }
-  const runs: RichText[] = [];
-  let length = 0;
-  for (const item of node.children) {
-    if (item.uri !== node.uri || item.name !== 'r') break;
-    const run = readRun(item);
-    runs.push(run);
-    length += run.text.length;
-  }
-  if (!runs.length) invalid();
-  checkGuides(node, runs.length, length);
-  return richValue(runs);
+  const runs = children(node, 'r');
+  if (runs.length) return richValue(runs.map(readRun));
+  return decodeText(child(node, 't')?.text ?? '');
 }
 
 function numberValue(text: string): number {
@@ -91,7 +49,9 @@ function rawValue(
   const value = child(node, 'v');
   const text = value?.text ?? '';
   if (type && !['n', 'str', 's', 'inlineStr', 'b', 'd', 'e'].includes(type)) invalid('UNSUPPORTED');
-  if (child(node, 'f') && (!value || (!text && type !== 'str'))) return null;
+  // Several producers write an empty value for a blank cell.
+  if (!text && type !== 'inlineStr' && (type !== 'str' || (child(node, 'f') && !value)))
+    return null;
   if (type === 'd') {
     if (!/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?)?$/.test(text))
       invalid();
@@ -129,7 +89,6 @@ function rawValue(
     return invalid();
   }
   if (type === 'e') return checkedError(text);
-  if (!value && !child(node, 'f')) return null;
   const number = numberValue(text);
   if (isDate) return fromSerial(number, date1904);
   return number;
@@ -147,8 +106,8 @@ export function readValue(
   const formula = child(node, 'f');
   const tags = new Set<string>();
   for (const item of node.children) {
-    if (item.uri !== node.uri || !['v', 'f', 'is'].includes(item.name) || tags.has(item.name))
-      invalid();
+    if (item.uri !== node.uri || !['v', 'f', 'is'].includes(item.name)) continue;
+    if (tags.has(item.name)) invalid();
     tags.add(item.name);
   }
   if (tags.has('is') && (node.attrs.t !== 'inlineStr' || tags.size > 1)) invalid();
@@ -160,6 +119,8 @@ export function readValue(
   const { t = 'normal', si, ref } = formula.attrs;
   const text = decodeText(formula.text);
   if (t === 'normal') return { formula: text, ...cache };
+  // The inputs of a what-if table have no model. Keep the value it computed.
+  if (t === 'dataTable') return result;
   if (t !== 'array' && t !== 'shared') invalid('UNSUPPORTED');
   if (t === 'shared') {
     if (si === undefined || !/^\d{1,10}$/.test(si) || Number(si) > 0xffffffff) invalid();

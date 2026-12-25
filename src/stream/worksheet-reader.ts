@@ -1,4 +1,3 @@
-import { internalLink } from '../core/hyperlink.js';
 import { readableInput, type DocumentInput } from '../platform/streams.js';
 import { adapt } from '../promise.js';
 import type { WorkbookBase } from '../workbook.js';
@@ -8,7 +7,7 @@ import { Range as Rectangle } from '../core/range.js';
 import type { CellStyle } from '../core/style.js';
 import type { Row } from '../core/row.js';
 import { spreadsheet, decodeText } from '../xlsx/xml.js';
-import { Budget, invalid, type XlsxReadLimits } from '../xlsx/reader/budget.js';
+import { Budget, invalid, optional, type XlsxReadLimits } from '../xlsx/reader/budget.js';
 import type { SharedString } from '../xlsx/reader/values.js';
 import { streamStyleTable } from '../xlsx/reader/styles.js';
 import { rowDecoder } from '../xlsx/reader/sheet.js';
@@ -196,10 +195,11 @@ export class WorksheetReader<
             data = true;
             return true;
           }
-          if (node.uri !== spreadsheet || parent.uri !== spreadsheet) invalid('UNSUPPORTED');
+          if (node.uri !== spreadsheet) return true;
           if (node.name === 'c' && parent.name === 'row') budget.take('maxCells');
           if (parent === section) {
-            if (node.name !== 'row' || data) invalid();
+            if (node.name !== 'row') return true;
+            if (data) invalid();
             budget.take('maxRows');
             if (!rows) return true;
             const row = decoder.row(node);
@@ -219,19 +219,14 @@ export class WorksheetReader<
           links
         ) {
           budget.take('maxRelationships');
-          const ref = node.attrs.ref ?? invalid(),
-            rId = node.attrs['r:id'];
-          // Validate at most two $XFD$1048576 endpoints. Keep the original
+          const { ref = '', location, 'r:id': rId } = node.attrs;
+          // Accept at most two $XFD$1048576 endpoints. Keep the original
           // ref as a single link, even when it covers the entire grid.
-          if (ref.length > 25) invalid();
-          Rectangle.parse(ref);
+          if (ref.length > 25 || !optional(() => Rectangle.parse(ref))) return true;
           const value: SheetLink = { ref };
           if (rId) value.rId = rId;
-          if (node.attrs.location !== undefined) {
-            value.location = decodeText(node.attrs.location);
-            internalLink(value.location);
-          }
-          if (!rId && !value.location) invalid();
+          if (location) value.location = decodeText(location);
+          if (!rId && !location) return true;
           if (hyperlinks === 'emit') emit({ eventType: 'hyperlink', value });
           else if (cache) cache[ref] = value;
         }

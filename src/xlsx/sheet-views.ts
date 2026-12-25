@@ -1,11 +1,12 @@
 import {
+  normalizeViews,
   viewFlags,
   type WorksheetView,
   type WorksheetViewCommon,
   type WorksheetViewSplit,
 } from '../core/views.js';
 import { child, children, type XmlNode } from './reader/node.js';
-import { invalid } from './reader/budget.js';
+import { optional } from './reader/budget.js';
 import { escapeAttribute } from './xml.js';
 
 const zooms = ['zoomScale', 'zoomScaleNormal'] as const;
@@ -64,12 +65,15 @@ export function sheetViewsXml(views: readonly WorksheetView[], grid?: boolean): 
   );
 }
 
+function checkedView(view: WorksheetView): WorksheetView {
+  normalizeViews([view]);
+  return view;
+}
+
 function parseView(node: XmlNode): WorksheetView {
   const { attrs } = node;
-  const id = attrs.workbookViewId ?? '0';
-  if (!/^\d+$/.test(id)) invalid();
   const common: WorksheetViewCommon = {
-    workbookViewId: Number(id),
+    workbookViewId: Number(attrs.workbookViewId ?? 0),
     rightToLeft: false,
     showRuler: true,
     showRowColHeaders: true,
@@ -79,14 +83,11 @@ function parseView(node: XmlNode): WorksheetView {
   };
   for (const key of viewFlags) {
     const value = attrs[key];
-    if (value === undefined) continue;
-    if (!['0', '1', 'false', 'true'].includes(value)) invalid();
-    common[key] = value === '1' || value === 'true';
+    if (value !== undefined) common[key] = value === '1' || value === 'true';
   }
-  for (const key of zooms) if (attrs[key] !== undefined) common[key] = Number(attrs[key]);
+  // Excel writes zero for a zoom that follows the default.
+  for (const key of zooms) if (Number(attrs[key])) common[key] = Number(attrs[key]);
   const style = attrs.view;
-  if (style && style !== 'normal' && style !== 'pageLayout' && style !== 'pageBreakPreview')
-    invalid('UNSUPPORTED');
   const presentation = style === 'pageLayout' || style === 'pageBreakPreview' ? { style } : {};
   const pane = child(node, 'pane')?.attrs;
   const activePane = pane?.activePane ?? 'topLeft';
@@ -96,9 +97,6 @@ function parseView(node: XmlNode): WorksheetView {
   if (selection?.attrs.activeCell) common.activeCell = selection.attrs.activeCell;
   if (!pane) return { ...common, ...presentation, state: 'normal' } as WorksheetView;
   const state = pane.state === 'frozenSplit' ? 'frozen' : (pane.state ?? 'split');
-  if (state !== 'split' && state !== 'frozen') invalid('UNSUPPORTED');
-  // Missing coordinates default to zero. Number() would also coerce blank attributes.
-  if (pane.xSplit?.trim() === '' || pane.ySplit?.trim() === '') invalid();
   const position = {
     xSplit: Number(pane.xSplit ?? 0),
     ySplit: Number(pane.ySplit ?? 0),
@@ -124,5 +122,11 @@ function parseView(node: XmlNode): WorksheetView {
   } as WorksheetView;
 }
 export function readSheetViews(container: XmlNode): WorksheetView[] {
-  return children(container, 'sheetView').map(parseView);
+  return children(container, 'sheetView').flatMap(
+    (node) =>
+      optional(() => checkedView(parseView(node))) ??
+      // Without its panes the view still has flags such as the tab selection.
+      optional(() => checkedView(parseView({ ...node, children: [] }))) ??
+      [],
+  );
 }

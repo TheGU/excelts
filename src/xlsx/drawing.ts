@@ -8,7 +8,7 @@ import {
 } from '../core/image.js';
 import type { Worksheet } from '../core/worksheet.js';
 import { declaration, officeRels, escapeAttribute, decodeText } from './xml.js';
-import { invalid } from './reader/budget.js';
+import { invalid, optional } from './reader/budget.js';
 import { child, type XmlNode } from './reader/node.js';
 import type { Relationships } from './reader/package.js';
 
@@ -70,11 +70,9 @@ export function drawingXml(
 }
 
 function native(node: XmlNode) {
-  const value = (key: string) => {
-    const text = child(node, key)?.text ?? invalid();
-    if (!/^\d+$/.test(text)) invalid();
-    return Number(text);
-  };
+  // Producers can omit an offset or place a corner outside the sheet.
+  const value = (key: string) =>
+    Math.max(0, Number.parseInt(child(node, key)?.text ?? '', 10) || 0);
   return {
     nativeCol: value('col'),
     nativeColOff: value('colOff'),
@@ -82,54 +80,55 @@ function native(node: XmlNode) {
     nativeRowOff: value('rowOff'),
   };
 }
-export function imageRef(
-  rels: Relationships,
-  images: ReadonlyMap<string, number>,
-  id: string | undefined,
-): number {
-  const rel = rels.get(id ?? invalid('PACKAGE'));
-  if (!rel || rel.kind !== 'image') invalid('PACKAGE');
-  return images.get(rel.target) ?? invalid('PACKAGE');
-}
+
 export function readDrawing(
   sheet: Worksheet,
   root: XmlNode,
   rels: Relationships,
   images: ReadonlyMap<string, number>,
 ): ImagePlacement[] {
-  return root.children.map((node) => {
-    if (node.uri !== drawingNs || !['oneCellAnchor', 'twoCellAnchor'].includes(node.name))
-      invalid('UNSUPPORTED');
-    const pic = child(node, 'pic') ?? invalid('UNSUPPORTED');
-    const fill = child(pic, 'blipFill') ?? invalid();
-    const blip = fill.children.find((n) => n.uri === main && n.name === 'blip') ?? invalid();
-    if (blip.attrs['r:link']) invalid('UNSUPPORTED');
-    const imageId = imageRef(rels, images, blip.attrs['r:embed']);
-    const tl = native(child(node, 'from') ?? invalid());
-    const editAs = (node.attrs.editAs ??
-      (node.name === 'oneCellAnchor' ? 'oneCell' : 'twoCell')) as NonNullable<
-      ImagePosition['editAs']
-    >;
-    const props = child(pic, 'nvPicPr');
-    const link =
-      props &&
-      child(props, 'cNvPr')?.children.find((n) => n.uri === main && n.name === 'hlinkClick');
-    let hyperlinks;
-    if (link) {
-      const rel = rels.get(link.attrs['r:id'] ?? invalid('PACKAGE'));
-      if (!rel || rel.kind !== 'hyperlink') invalid('PACKAGE');
-      hyperlinks = {
-        hyperlink: rel.target,
-        ...(link.attrs.tooltip !== undefined && { tooltip: decodeText(link.attrs.tooltip) }),
-      };
-    }
-    const common = { tl, editAs, ...(hyperlinks && { hyperlinks }) };
-    if (node.name === 'twoCellAnchor')
-      return placement(sheet, imageId, { ...common, br: native(child(node, 'to') ?? invalid()) });
-    const { cx, cy } = (child(node, 'ext') ?? invalid()).attrs;
-    return placement(sheet, imageId, {
-      ...common,
-      ext: { width: Number(cx) / units, height: Number(cy) / units },
-    });
-  });
+  // Only a picture anchored to cells has a model. ExcelJS skips other shapes too.
+  return root.children.flatMap(
+    (node) => optional(() => readAnchor(sheet, node, rels, images)) ?? [],
+  );
+}
+
+function readAnchor(
+  sheet: Worksheet,
+  node: XmlNode,
+  rels: Relationships,
+  images: ReadonlyMap<string, number>,
+): ImagePlacement {
+  if (node.uri !== drawingNs || !['oneCellAnchor', 'twoCellAnchor'].includes(node.name)) invalid();
+  const pic = child(node, 'pic') ?? invalid();
+  const fill = child(pic, 'blipFill') ?? invalid();
+  const blip = fill.children.find((n) => n.uri === main && n.name === 'blip');
+  const image = rels.get(blip?.attrs['r:embed'] ?? '');
+  const imageId = images.get(image?.kind === 'image' ? image.target : '') ?? invalid();
+  const tl = native(child(node, 'from') ?? invalid());
+  const editAs = (node.attrs.editAs ??
+    (node.name === 'oneCellAnchor' ? 'oneCell' : 'twoCell')) as NonNullable<
+    ImagePosition['editAs']
+  >;
+  const corner = child(node, 'to');
+  const { cx, cy } = child(node, 'ext')?.attrs ?? {};
+  const position =
+    node.name === 'twoCellAnchor'
+      ? { tl, editAs, br: native(corner ?? invalid()) }
+      : { tl, editAs, ext: { width: Number(cx) / units, height: Number(cy) / units } };
+  const props = child(pic, 'nvPicPr');
+  const link =
+    props && child(props, 'cNvPr')?.children.find((n) => n.uri === main && n.name === 'hlinkClick');
+  const target = rels.get(link?.attrs['r:id'] ?? '');
+  if (link && target?.kind === 'hyperlink') {
+    const { tooltip } = link.attrs;
+    const hyperlinks = {
+      hyperlink: target.target,
+      ...(tooltip !== undefined && { tooltip: decodeText(tooltip) }),
+    };
+    // A picture remains useful without a link the model rejects.
+    const linked = optional(() => placement(sheet, imageId, { ...position, hyperlinks }));
+    if (linked) return linked;
+  }
+  return placement(sheet, imageId, position);
 }

@@ -6,7 +6,7 @@ import {
   type RowBreak,
 } from '../core/page-setup.js';
 import { child, children, type XmlNode } from './reader/node.js';
-import { invalid } from './reader/budget.js';
+import { optional } from './reader/budget.js';
 import { escapeAttribute } from './xml.js';
 
 const margins = ['left', 'right', 'top', 'bottom', 'header', 'footer'] as const;
@@ -27,10 +27,8 @@ const options = [
   ['showRowColHeaders', 'headings'],
 ] as const;
 
-function flag(s: string): boolean {
-  if (s === 'true' || s === '1') return true;
-  if (s === 'false' || s === '0') return false;
-  return invalid();
+function flag(s: string | undefined): boolean {
+  return s === 'true' || s === '1';
 }
 function attr(name: string, value: number | string | undefined): string {
   return value === undefined ? '' : ` ${name}="${escapeAttribute(String(value))}"`;
@@ -52,28 +50,30 @@ export function pageXml(page: PageSetup): string {
 
 export function readPage(root: XmlNode): PageSetup {
   const page = pageSetup();
-  const setup = child(root, 'pageSetup')?.attrs;
+  // One unsupported setting must not affect the others.
+  const assign = (setting: Partial<PageSetup>) =>
+    optional(() => {
+      pageSetup(setting);
+      Object.assign(page, setting);
+    });
   const props = child(root, 'sheetPr');
   const fit = props && child(props, 'pageSetUpPr')?.attrs.fitToPage;
-  if (fit !== undefined) page.fitToPage = flag(fit);
+  page.fitToPage = flag(fit);
   const margin = child(root, 'pageMargins')?.attrs;
   if (margin)
     for (const key of margins)
-      if (margin[key] !== undefined) page.margins[key] = Number(margin[key]);
+      if (margin[key] !== undefined)
+        assign({ margins: { ...page.margins, [key]: Number(margin[key]) } });
   const print = child(root, 'printOptions')?.attrs;
-  if (print)
-    for (const [key, name] of options) if (print[name] !== undefined) page[key] = flag(print[name]);
+  if (print) for (const [key, name] of options) page[key] = flag(print[name]);
+  const setup = child(root, 'pageSetup')?.attrs;
   if (setup) {
-    for (const key of numbers) if (setup[key] !== undefined) page[key] = Number(setup[key]);
-    for (const key of flags) if (setup[key] !== undefined) page[key] = flag(setup[key]);
-    if (setup.orientation && setup.orientation !== 'default')
-      page.orientation = setup.orientation as PageSetup['orientation'];
-    if (setup.pageOrder) page.pageOrder = setup.pageOrder as PageSetup['pageOrder'];
-    if (setup.errors) page.errors = setup.errors as PageSetup['errors'];
-    if (setup.cellComments && setup.cellComments !== 'none')
-      page.cellComments = setup.cellComments as PageSetup['cellComments'];
+    for (const key of numbers) if (setup[key] !== undefined) assign({ [key]: Number(setup[key]) });
+    for (const key of flags) page[key] = flag(setup[key]);
+    for (const key of ['orientation', 'pageOrder', 'errors', 'cellComments'] as const)
+      if (setup[key]) assign({ [key]: setup[key] });
   }
-  return pageSetup(page);
+  return page;
 }
 
 export function breaksXml(breaks: readonly RowBreak[]): string {
@@ -87,11 +87,15 @@ export function breaksXml(breaks: readonly RowBreak[]): string {
   return `<rowBreaks count="${entries.length}" manualBreakCount="${manual}">${entries.join('')}</rowBreaks>`;
 }
 export function readBreaks(node: XmlNode): RowBreak[] {
-  return children(node, 'brk').map(({ attrs }) => {
+  return children(node, 'brk').flatMap(({ attrs }) => {
     const max =
       attrs.max === undefined || attrs.max === String(excelJsDefaultBreakMax)
         ? undefined
         : Number(attrs.max);
-    return rowBreak(Number(attrs.id), Number(attrs.min ?? 0), max, Number(flag(attrs.man ?? '0')));
+    return (
+      optional(() =>
+        rowBreak(Number(attrs.id), Number(attrs.min ?? 0), max, Number(flag(attrs.man))),
+      ) ?? []
+    );
   });
 }

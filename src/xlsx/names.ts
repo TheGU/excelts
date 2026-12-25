@@ -5,17 +5,17 @@ import {
   type DefinedNameFormula,
   type DefinedNameConstant,
   restoreLocalNames,
-  type DefinedNames,
+  DefinedNames,
   type LocalDefinedName,
 } from '../core/defined-names.js';
 import { isNameFormula } from '../core/name-formula.js';
-import { checkText } from '../core/value.js';
 import type { Budget } from './reader/budget.js';
 import { axisBounds, columnLabel, MAX_COLUMNS, MAX_ROWS } from '../core/address.js';
 import { Range } from '../core/range.js';
+import type { PageSetup } from '../core/page-setup.js';
 import type { Worksheet } from '../core/worksheet.js';
-import { readFlag, type XmlNode } from './reader/node.js';
-import { invalid } from './reader/budget.js';
+import { children, type XmlNode } from './reader/node.js';
+import { invalid, optional } from './reader/budget.js';
 import { escapeAttribute, escapeText, decodeText } from './xml.js';
 
 function prefix(sheet: Worksheet): string {
@@ -141,112 +141,108 @@ function constantValue(text: string): DefinedNameConstant['value'] | undefined {
   return value;
 }
 
-function attributes(node: XmlNode) {
-  if (
-    node.children.length ||
-    Object.keys(node.attrs).some(
-      (key) => !['name', 'localSheetId', 'hidden', 'comment'].includes(key),
-    )
-  )
-    invalid('UNSUPPORTED');
-  return nameAttributes(node.attrs);
-}
-
 export function nameAttributes({ hidden, comment }: XmlNode['attrs']) {
   const note = comment === undefined ? undefined : decodeText(comment);
-  if (note !== undefined) {
-    try {
-      checkText(note);
-    } catch {
-      invalid();
-    }
-  }
   return {
-    ...(hidden !== undefined && { hidden: readFlag(hidden) }),
+    ...(hidden !== undefined && { hidden: hidden === '1' || hidden === 'true' }),
     ...(note !== undefined && { comment: note }),
   };
 }
 
+type PrintSettings = Pick<PageSetup, 'printArea' | 'printTitlesColumn' | 'printTitlesRow'>;
+function printSettings(name: string, sheet: Worksheet, text: string, budget: Budget) {
+  const settings: PrintSettings = {};
+  const refs: string[] = [];
+  for (const ref of locations(sheet, text)) {
+    budget.take('maxDefinedRanges');
+    budget.checkpoint();
+    refs.push(ref);
+  }
+  if (name === '_xlnm.Print_Area')
+    settings.printArea = refs.map((ref) => printRange(ref).range).join('&&');
+  if (name === '_xlnm.Print_Titles')
+    for (const ref of refs)
+      if (/^\$?\d/.test(ref)) settings.printTitlesRow = titles(ref, true);
+      else settings.printTitlesColumn = titles(ref, false);
+  return settings;
+}
+
+interface Scope {
+  ranges: Map<string, LocalDefinedName>;
+  constants: Map<string, DefinedNameConstant>;
+  formulas: Map<string, DefinedNameFormula>;
+}
+
+/** Positions follow the workbook tabs, including sheets the reader skipped. */
 export function readNames(
   container: XmlNode,
+  positions: readonly (Worksheet | undefined)[],
   targets: ReadonlyMap<number, Worksheet>,
   defined: DefinedNames,
   budget: Budget,
 ): void {
-  const sheets = [...targets.values()];
-  const areas = new Map<Worksheet, string[]>();
-  const globals: DefinedNameValues = {};
-  const locals = new Map<Worksheet, DefinedNameValues & { ranges: LocalDefinedName[] }>();
-  for (const node of container.children) {
-    if (node.uri !== container.uri || node.name !== 'definedName') invalid('PACKAGE');
+  const checkpoint = () => budget.checkpoint();
+  const scopes = new Map<Worksheet | undefined, Scope>();
+  function readName(node: XmlNode) {
     const { localSheetId } = node.attrs;
-    if (!node.attrs.name) invalid();
-    const name = decodeText(node.attrs.name);
+    const name = decodeText(node.attrs.name ?? invalid());
     const text = decodeText(node.text);
-    let sheet: Worksheet | undefined;
-    if (localSheetId !== undefined) {
-      if (!/^\d+$/.test(localSheetId)) invalid('UNSUPPORTED');
-      sheet = sheets[Number(localSheetId)] ?? invalid();
+    const sheet =
+      localSheetId === undefined ? undefined : (positions[Number(localSheetId)] ?? invalid());
+    if (/^_xlnm\./i.test(name)) {
+      // Other built-in names repeat a setting of the sheet or belong to a feature
+      // the model does not have.
+      if (sheet) Object.assign(sheet.pageSetup, printSettings(name, sheet, text, budget));
+      return;
     }
-    if (!/^_xlnm\./i.test(name)) {
-      const scope = sheet ? (locals.get(sheet) ?? { ranges: [] }) : undefined;
-      if (sheet && scope) locals.set(sheet, scope);
-      const values: DefinedNameValues = scope ?? globals;
-      if (isNameFormula(text)) {
-        budget.take('maxDefinedRanges');
-        budget.checkpoint();
-        (values.definedNameFormulas ??= []).push({ name, formula: text, ...attributes(node) });
-        continue;
-      }
-      const value = constantValue(text.trim());
-      if (value !== undefined) {
-        budget.take('maxDefinedRanges');
-        budget.checkpoint();
-        (values.definedNameConstants ??= []).push({ name, value, ...attributes(node) });
-        continue;
-      }
-      const ranges: string[] = [];
-      for (const ref of references(text)) {
-        budget.take('maxDefinedRanges');
-        budget.checkpoint();
-        if (!ref.includes('!')) invalid('UNSUPPORTED');
-        ranges.push(ref);
-      }
-      const record = { name, ranges, ...attributes(node) };
-      if (scope) scope.ranges.push(record);
-      else defined.importRanges(record, () => budget.checkpoint());
-      continue;
-    }
-    if (!sheet) invalid('UNSUPPORTED');
-    for (const ref of locations(sheet, text)) {
+    const scope = scopes.get(sheet) ?? {
+      ranges: new Map(),
+      constants: new Map(),
+      formulas: new Map(),
+    };
+    scopes.set(sheet, scope);
+    if (scope.constants.has(name) || scope.formulas.has(name)) invalid();
+    // Check each record on its own before it joins the others in its scope.
+    const probe = new DefinedNames(targets);
+    const attributes = nameAttributes(node.attrs);
+    const formula = isNameFormula(text);
+    const value = formula ? undefined : constantValue(text.trim());
+    if (formula || value !== undefined) {
       budget.take('maxDefinedRanges');
       budget.checkpoint();
-      switch (name) {
-        case '_xlnm._FilterDatabase':
-          // openpyxl records the filter range a second time as a hidden local name.
-          if (
-            !budget.ignores('autoFilter') &&
-            Range.parseCorners(ref).shortRange !== sheet.autoFilter
-          )
-            invalid();
-          break;
-        case '_xlnm.Print_Area': {
-          const list = areas.get(sheet) ?? [];
-          list.push(printRange(ref).range);
-          areas.set(sheet, list);
-          break;
-        }
-        case '_xlnm.Print_Titles':
-          if (/^\$?\d/.test(ref)) sheet.pageSetup.printTitlesRow = titles(ref, true);
-          else sheet.pageSetup.printTitlesColumn = titles(ref, false);
-          break;
-        default:
-          invalid('UNSUPPORTED');
+      if (scope.ranges.has(name)) invalid();
+      if (formula) {
+        const record = { name, formula: text, ...attributes };
+        probe.restoreValues({ definedNameFormulas: [record] });
+        scope.formulas.set(name, record);
+      } else {
+        const record = { name, value: value!, ...attributes };
+        probe.restoreValues({ definedNameConstants: [record] });
+        scope.constants.set(name, record);
       }
+      return;
     }
+    const ranges: string[] = [];
+    for (const ref of references(text)) {
+      budget.take('maxDefinedRanges');
+      budget.checkpoint();
+      ranges.push(ref);
+    }
+    const record = { name, ranges, ...attributes };
+    if (!sheet) defined.importRanges(record, checkpoint);
+    else {
+      if (scope.ranges.has(name)) invalid();
+      probe.importRanges(record, checkpoint);
+    }
+    scope.ranges.set(name, record);
   }
-  defined.restoreValues(globals, () => budget.checkpoint());
-  for (const [sheet, scope] of locals)
-    restoreLocalNames(sheet, scope.ranges, scope, targets, () => budget.checkpoint());
-  for (const [sheet, ranges] of areas) sheet.pageSetup.printArea = ranges.join('&&');
+  for (const node of children(container, 'definedName')) optional(() => readName(node));
+  for (const [sheet, { ranges, constants, formulas }] of scopes) {
+    const values = {
+      definedNameConstants: [...constants.values()],
+      definedNameFormulas: [...formulas.values()],
+    };
+    if (sheet) restoreLocalNames(sheet, [...ranges.values()], values, targets, checkpoint);
+    else defined.restoreValues(values, checkpoint);
+  }
 }

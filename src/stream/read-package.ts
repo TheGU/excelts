@@ -2,7 +2,7 @@ import { directory, partBytes, partChunks } from '../xlsx/reader/archive.js';
 import { type Budget, invalid } from '../xlsx/reader/budget.js';
 import { catalog, styleSheet, type Tab } from '../xlsx/reader/catalog.js';
 import { workbookPart, type Relationship } from '../xlsx/reader/parts.js';
-import { Package, single } from '../xlsx/reader/package.js';
+import { first, Package } from '../xlsx/reader/package.js';
 import { relsPath } from '../xlsx/reader/paths.js';
 import { streamStyles } from '../xlsx/reader/styles.js';
 import { readString, type SharedString } from '../xlsx/reader/values.js';
@@ -25,44 +25,30 @@ export async function readPackage({ entries }: Archive, budget: Budget, cacheSty
     parts.set(name, bytes);
     return bytes;
   }
-  await load('[Content_Types].xml');
+  for (const name of ['[Content_Types].xml', relsPath('')]) if (parts.has(name)) await load(name);
   const pkg = new Package(parts, budget);
-  await load(relsPath(''));
-  const root = pkg.relationships('', ['officeDocument', 'core-properties', 'extended-properties']);
-  const workbook = single(root, 'officeDocument') ?? invalid('PACKAGE');
+  const { workbook } = pkg;
   await load(workbook);
   const workbookRelsPath = relsPath(workbook);
-  await load(workbookRelsPath);
+  if (parts.has(workbookRelsPath)) await load(workbookRelsPath);
   const book = pkg.read(workbook, 'workbook');
 
   const records: Readonly<Relationship>[] = [];
-  const rels = pkg.relationships(
-    workbook,
-    ['styles', 'sharedStrings', 'worksheet', 'theme'],
-    (record) => records.push(record),
-  );
-  const stylesPath = single(rels, 'styles'),
-    stringsPath = single(rels, 'sharedStrings');
+  const rels = pkg.relationships(workbook, (record) => records.push(record));
+  const stylesPath = first(rels, 'styles'),
+    stringsPath = first(rels, 'sharedStrings');
   let styleTable: ReturnType<typeof streamStyles> | undefined;
   if (stylesPath && cacheStyles) {
     const bytes = await load(stylesPath);
     styleTable = streamStyles({ root: styleSheet(pkg, stylesPath, budget), bytes });
     parts.set(stylesPath, empty);
   }
-  if (stringsPath) pkg.checkType(stringsPath, 'sst');
-  const { tabs, relationships } = catalog(pkg, book, rels, budget);
+  const { tabs, relationships } = catalog(book, rels, budget);
   const metadata = workbookPart(book, budget);
   async function links(tab: Tab) {
     const path = relsPath(tab.path);
     const bytes = await load(path);
-    const rels = pkg.relationships(tab.path, [
-      'hyperlink',
-      'table',
-      'comments',
-      'vmlDrawing',
-      'drawing',
-      'image',
-    ]);
+    const rels = pkg.relationships(tab.path);
     // Keep the part discoverable without retaining every sheet's XML in the package.
     parts.set(path, empty);
     return { bytes, rels };
@@ -75,9 +61,9 @@ export async function readPackage({ entries }: Archive, budget: Budget, cacheSty
       budget,
       'sst',
       spreadsheet,
-      (emit) => (node, parent, section) => {
+      (emit) => (node, _parent, section) => {
         if (node !== section) return false;
-        if (node.name !== 'si' || parent.name !== 'sst' || node.uri !== spreadsheet) invalid();
+        if (node.name !== 'si' || node.uri !== spreadsheet) return true;
         budget.take('maxSharedStrings');
         const text = readString(node);
         if (typeof text === 'string') checkText(text);

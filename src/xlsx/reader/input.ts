@@ -22,7 +22,10 @@ export class WorkbookInput {
       return this.#decode(input);
     }
     const bytes = byteView(input);
-    if (!bytes) throw new TypeError('Expected XLSX bytes');
+    if (!bytes)
+      throw new TypeError(
+        "Can't read the data of 'the loaded zip file'. Is it in a supported JavaScript type (String, Blob, ArrayBuffer, etc) ?",
+      );
     this.budget.check('maxInputBytes', bytes.byteLength);
     return this.#base64 ? this.#decode(bytes) : bytes.slice();
   }

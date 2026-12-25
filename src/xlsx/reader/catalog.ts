@@ -1,6 +1,6 @@
 import { checkedSheetName } from '../../core/sheet-name.js';
 import type { WorksheetState } from '../../core/worksheet.js';
-import { spreadsheet, decodeText } from '../xml.js';
+import { decodeText } from '../xml.js';
 import { type Budget, invalid } from './budget.js';
 import { child, children, type XmlNode } from './node.js';
 import type { Package, Relationships } from './package.js';
@@ -9,8 +9,7 @@ import { index } from './sheet.js';
 export type Tab = { name: string; id: number; state: WorksheetState; path: string; number: string };
 
 export function uses1904(book: XmlNode) {
-  const flag = child(book, 'workbookPr')?.attrs.date1904 ?? '0';
-  if (!['1', '0', 'true', 'false'].includes(flag)) invalid();
+  const flag = child(book, 'workbookPr')?.attrs.date1904;
   return flag === '1' || flag === 'true';
 }
 export function styleSheet(pkg: Package, path: string, budget: Budget) {
@@ -23,16 +22,21 @@ export function styleSheet(pkg: Package, path: string, budget: Budget) {
     return false;
   });
 }
-export function catalog(pkg: Package, book: XmlNode, rels: Relationships, budget: Budget) {
+export function catalog(book: XmlNode, rels: Relationships, budget: Budget) {
+  // Names refer to tab positions, which include the sheets this reader skips.
+  const positions: (Tab | undefined)[] = [];
   const tabs = new Map<string, Tab>(),
     relationships = new Map<string, Tab>();
   const names = new Set<string>(),
     ids = new Set<number>();
-  const sheets = children(book, 'sheets');
-  if (sheets.length !== 1) invalid('PACKAGE');
-  for (const node of sheets[0]!.children) {
+  for (const node of children(child(book, 'sheets') ?? invalid('PACKAGE'), 'sheet')) {
     budget.take('maxWorksheets');
-    if (node.name !== 'sheet' || node.uri !== spreadsheet) invalid('PACKAGE');
+    const rel = rels.get(node.attrs['r:id'] ?? invalid('PACKAGE')) ?? invalid('PACKAGE');
+    // Chart, dialog and macro sheets have no cells. ExcelJS skips them too.
+    if (rel.kind !== 'worksheet') {
+      positions.push(undefined);
+      continue;
+    }
     const id = index(node.attrs.sheetId);
     const name = decodeText(node.attrs.name ?? invalid());
     try {
@@ -40,20 +44,22 @@ export function catalog(pkg: Package, book: XmlNode, rels: Relationships, budget
     } catch {
       invalid();
     }
-    const state = node.attrs.state ?? 'visible';
     if (!id || id > 0xffffffff || ids.has(id) || names.has(name.toLowerCase())) invalid();
-    if (state !== 'visible' && state !== 'hidden' && state !== 'veryHidden') invalid();
     names.add(name.toLowerCase());
     ids.add(id);
-    const rel = rels.get(node.attrs['r:id'] ?? invalid('PACKAGE'));
-    if (!rel || rel.kind !== 'worksheet' || tabs.has(rel.target)) invalid('PACKAGE');
     const path = rel.target,
       number = /sheet(\d+)\.xml$/.exec(path)?.[1] ?? String(id);
-    pkg.checkType(path, 'worksheet');
-    const tab = { name, id, state, path, number } satisfies Tab;
+    if (tabs.has(path)) invalid('PACKAGE');
+    const tab = { name, id, state: sheetState(node.attrs.state), path, number };
+    positions.push(tab);
     tabs.set(path, tab);
     relationships.set(relsPath(path), tab);
   }
-  if (!tabs.size) invalid('PACKAGE');
-  return { tabs, relationships };
+  if (!positions.length) invalid('PACKAGE');
+  return { positions, tabs, relationships };
+}
+
+// Producers also write states such as "show" that have no meaning in the schema.
+export function sheetState(state: string | undefined): WorksheetState {
+  return state === 'hidden' || state === 'veryHidden' ? state : 'visible';
 }

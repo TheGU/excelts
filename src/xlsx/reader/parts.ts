@@ -7,8 +7,8 @@ import { nameAttributes, references } from '../names.js';
 import type { DefinedNamesRanges } from '../../core/defined-names.js';
 import { readBookViews, type WorkbookView } from '../workbook-views.js';
 import { spreadsheet, decodeText } from '../xml.js';
-import { Budget, invalid, type XlsxReadOptions } from './budget.js';
-import { uses1904 } from './catalog.js';
+import { Budget, invalid, optional, type XlsxReadOptions } from './budget.js';
+import { sheetState, uses1904 } from './catalog.js';
 import { child, children, type XmlNode } from './node.js';
 import { index } from './sheet.js';
 import { readString, type SharedString } from './values.js';
@@ -92,19 +92,12 @@ function sheetRecord({ attrs }: XmlNode): PartSheet {
   const { name, sheetId, state, 'r:id': rId } = attrs;
   const id = index(sheetId);
   if (!id || id > 0xffffffff || !name || !rId) invalid();
-  if (state !== undefined && state !== 'hidden' && state !== 'visible' && state !== 'veryHidden')
-    invalid();
-  return { name: decodeText(name), id, state, rId };
-}
-
-function partViews(root: XmlNode): WorkbookView[] | undefined {
-  if (!child(root, 'bookViews')) return undefined;
-  try {
-    return readBookViews(root);
-  } catch (error) {
-    if (error instanceof RangeError) invalid();
-    throw error;
-  }
+  return {
+    name: decodeText(name),
+    id,
+    state: state === undefined ? state : sheetState(state),
+    rId,
+  };
 }
 
 async function parseWorkbook(source: Source, options?: XlsxReadOptions): Promise<WorkbookPart> {
@@ -116,31 +109,35 @@ async function parseWorkbook(source: Source, options?: XlsxReadOptions): Promise
   return workbookPart(root, budget);
 }
 
+function partName({ attrs, text }: XmlNode, budget: Budget): PartName {
+  const name: PartName = {
+    name: decodeText(attrs.name ?? invalid()),
+    ranges: [],
+    ...nameAttributes(attrs),
+  };
+  if (attrs.localSheetId !== undefined) name.localSheetId = index(attrs.localSheetId);
+  const body = decodeText(text);
+  for (const range of isNameFormula(body) ? [body] : references(body)) {
+    budget.take('maxDefinedRanges');
+    if (range) name.ranges.push(range);
+  }
+  return name;
+}
+
 // The streaming package reader already decoded this tree and counted its tabs.
 export function workbookPart(root: XmlNode, budget: Budget): WorkbookPart {
   const sheets = child(root, 'sheets');
   const result: WorkbookPart = {
     sheets: sheets && children(sheets, 'sheet').map(sheetRecord),
     properties: child(root, 'workbookPr') ? { date1904: uses1904(root) } : {},
-    views: partViews(root),
+    views: child(root, 'bookViews') && readBookViews(root),
     calcProperties: {},
   };
   const names = child(root, 'definedNames');
   if (names)
-    result.definedNames = children(names, 'definedName').map(({ attrs, text }) => {
-      const name: PartName = {
-        name: decodeText(attrs.name ?? invalid()),
-        ranges: [],
-        ...nameAttributes(attrs),
-      };
-      if (attrs.localSheetId !== undefined) name.localSheetId = index(attrs.localSheetId);
-      const body = decodeText(text);
-      for (const range of isNameFormula(body) ? [body] : references(body)) {
-        budget.take('maxDefinedRanges');
-        if (range) name.ranges.push(range);
-      }
-      return name;
-    });
+    result.definedNames = children(names, 'definedName').flatMap(
+      (node) => optional(() => partName(node, budget)) ?? [],
+    );
   budget.checkpoint();
   return result;
 }

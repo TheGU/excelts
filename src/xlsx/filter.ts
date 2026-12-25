@@ -46,8 +46,7 @@ function readList(filters: XmlNode): FilterValues {
   return result;
 }
 
-export function readFilterColumn(node: XmlNode, uri: string): FilterColumn {
-  if (node.uri !== uri || node.name !== 'filterColumn' || node.text.trim()) invalid('UNSUPPORTED');
+export function readFilterColumn(node: XmlNode): FilterColumn {
   const { colId, hiddenButton, showButton } = node.attrs;
   if (!colId || !/^\d+$/.test(colId)) invalid();
   const column: FilterColumn = { colId: Number(colId) };
@@ -61,7 +60,7 @@ export function readFilterColumn(node: XmlNode, uri: string): FilterColumn {
     const rules = custom.children.map((item) => {
       if (
         item.name !== 'customFilter' ||
-        item.uri !== uri ||
+        item.uri !== node.uri ||
         item.children.length ||
         item.text.trim()
       )

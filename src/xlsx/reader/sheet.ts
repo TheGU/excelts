@@ -2,11 +2,12 @@ import { tableBounds, tableFromGrid } from '../../core/table-import.js';
 import { readSortState } from '../sort.js';
 import { StyleEditor } from '../../core/field-editor.js';
 import type { Cell } from '../../core/cell.js';
+import { Row } from '../../core/row.js';
 import { internalLink } from '../../core/hyperlink.js';
-import { isHyperlinkLabel } from '../../core/value.js';
-import { readDrawing, imageRef } from '../drawing.js';
+import { isHyperlinkLabel, type CellValue } from '../../core/value.js';
+import { readDrawing } from '../drawing.js';
 import { readNotes } from '../notes.js';
-import { restoreFilterCriteria } from '../../core/filter.js';
+import { filterRange, restoreFilterCriteria } from '../../core/filter.js';
 import { readFilterColumn } from '../filter.js';
 import { readTable } from '../table.js';
 import { readProtection } from '../protection.js';
@@ -18,15 +19,15 @@ import { readValidations } from '../validation.js';
 import { readPage, readBreaks } from '../page-setup.js';
 import { readSheetViews } from '../sheet-views.js';
 import { readHeaderFooter } from '../header-footer.js';
-import { sheetProperties } from '../../core/properties.js';
+import { sheetProperties, type WorksheetProperties } from '../../core/properties.js';
 import type { Axis } from '../../core/axis.js';
-import { checkColumn, parseAddress } from '../../core/address.js';
+import { MAX_COLUMNS, parseAddress } from '../../core/address.js';
 import type { CellStyle } from '../../core/style.js';
 import type { Worksheet } from '../../core/worksheet.js';
 import { spreadsheet } from '../xml.js';
-import { type Budget, invalid } from './budget.js';
-import { readFlag, child, children, type XmlNode } from './node.js';
-import { single, type Package } from './package.js';
+import { type Budget, invalid, optional } from './budget.js';
+import { child, children, type XmlNode } from './node.js';
+import { first, type Package, type Relationships } from './package.js';
 import { isDateFormat } from './styles.js';
 import { type SharedString, decodeText, readValue } from './values.js';
 
@@ -43,7 +44,6 @@ interface RowContext {
 interface Context extends RowContext {
   differentials: readonly CellStyle[];
   tableNames: Set<string>;
-  tableIds: Set<number>;
   imageIds: ReadonlyMap<string, number>;
   readConditionals: ReturnType<typeof conditionalReader>;
 }
@@ -56,7 +56,9 @@ export function index(s: string | undefined): number {
 function applyFormat(target: Cell | Axis, context: RowContext, id: number) {
   if (!id) return;
   const style = context.styles[id] ?? invalid();
-  if (style instanceof StyleEditor) target.attachStyle(style);
+  // ExcelJS gives each row its own copy. Cells and columns share theirs.
+  if (target instanceof Row && style instanceof StyleEditor) target.attachStyle(style.snapshot);
+  else if (style instanceof StyleEditor) target.attachStyle(style);
   else target.style = style;
 }
 
@@ -66,16 +68,22 @@ function readAxis(
   context: RowContext,
   styleIndex: string | undefined,
 ): void {
-  if (attrs.hidden !== undefined) target.hidden = readFlag(attrs.hidden);
-  if (attrs.outlineLevel !== undefined) target.outlineLevel = index(attrs.outlineLevel);
+  if (attrs.hidden !== undefined) target.hidden = attrs.hidden === '1' || attrs.hidden === 'true';
+  optional(() => (target.outlineLevel = Number(attrs.outlineLevel ?? 0)));
   if (!context.ignoreStyles && styleIndex !== undefined) {
     applyFormat(target, context, index(styleIndex));
   }
 }
 
 function readProperties(root: XmlNode, sheet: Worksheet): void {
+  const { properties } = sheet;
+  // One unsupported setting must not affect the others.
+  const assign = (setting: Partial<WorksheetProperties>) =>
+    optional(() => {
+      sheetProperties(setting);
+      Object.assign(properties, setting);
+    });
   const format = child(root, 'sheetFormatPr')?.attrs;
-  const properties = sheet.properties;
   if (format) {
     for (const key of [
       'outlineLevelRow',
@@ -83,10 +91,11 @@ function readProperties(root: XmlNode, sheet: Worksheet): void {
       'defaultColWidth',
       'defaultRowHeight',
     ] as const) {
-      if (format[key] !== undefined) properties[key] = Number(format[key]);
+      if (format[key] !== undefined) assign({ [key]: Number(format[key]) });
     }
     // ExcelJS defaults an omitted descent to zero only inside an imported format.
-    properties.dyDescent = Number(format['x14ac:dyDescent'] ?? 0);
+    properties.dyDescent = 0;
+    assign({ dyDescent: Number(format['x14ac:dyDescent'] ?? 0) });
   }
   const pr = child(root, 'sheetPr');
   if (pr) {
@@ -95,26 +104,29 @@ function readProperties(root: XmlNode, sheet: Worksheet): void {
     const outline = child(pr, 'outlinePr')?.attrs;
     if (outline)
       properties.outlineProperties = {
-        summaryBelow: readFlag(outline.summaryBelow ?? '1'),
-        summaryRight: readFlag(outline.summaryRight ?? '1'),
+        summaryBelow: outline.summaryBelow !== '0' && outline.summaryBelow !== 'false',
+        summaryRight: outline.summaryRight !== '0' && outline.summaryRight !== 'false',
       };
   }
-  sheetProperties(properties);
 }
 
 function readColumns(node: XmlNode, sheet: Worksheet | undefined, context: RowContext): void {
+  const ranges = children(node, 'col')
+    .map(({ attrs }) => ({ attrs, min: index(attrs.min), max: index(attrs.max) }))
+    .sort((a, b) => a.min - b.min);
   let last = 0;
-  for (const { attrs } of children(node, 'col')) {
-    const min = index(attrs.min),
-      max = index(attrs.max);
-    checkColumn(max);
-    if (min <= last || max < min) invalid();
+  for (const range of ranges) {
+    // The first of two overlapping records owns the columns, as in ExcelJS.
+    const min = Math.max(range.min, last + 1),
+      max = Math.min(range.max, MAX_COLUMNS);
+    if (max < min) continue;
     context.budget.take('maxColumns', max - last);
     last = max;
     if (!sheet) continue;
+    const { attrs } = range;
     for (let i = min; i <= max; i++) {
       const column = sheet.getColumn(i);
-      if (attrs.width !== undefined) column.width = Number(attrs.width);
+      if (attrs.width !== undefined) optional(() => (column.width = Number(attrs.width)));
       readAxis(column, attrs, context, attrs.style);
     }
   }
@@ -137,10 +149,10 @@ export function rowDecoder(sheet: Worksheet, context: RowContext) {
       previous = n;
       const row = sheet.getRow(n);
       readAxis(row, node.attrs, context, node.attrs.s);
-      if (node.attrs.ht !== undefined) row.height = Number(node.attrs.ht);
+      if (node.attrs.ht !== undefined) optional(() => (row.height = Number(node.attrs.ht)));
       let col = 0;
       for (const c of node.children) {
-        if (c.name !== 'c' || c.uri !== spreadsheet) invalid('UNSUPPORTED');
+        if (c.name !== 'c' || c.uri !== spreadsheet) continue;
         if (c.attrs.r !== undefined) {
           const ref = parseAddress(c.attrs.r);
           if (ref.row !== n || ref.col <= col) invalid();
@@ -185,6 +197,7 @@ export function rowDecoder(sheet: Worksheet, context: RowContext) {
   };
 }
 
+// ExcelJS skips all other worksheet sections too.
 const sections = new Set([
   'sheetPr',
   'sheetProtection',
@@ -192,7 +205,6 @@ const sections = new Set([
   'legacyDrawing',
   'drawing',
   'picture',
-  'dimension',
   'sheetViews',
   'sheetFormatPr',
   'cols',
@@ -200,6 +212,7 @@ const sections = new Set([
   'autoFilter',
   'headerFooter',
   'dataValidations',
+  'conditionalFormatting',
   'mergeCells',
   'hyperlinks',
   'pageMargins',
@@ -208,22 +221,33 @@ const sections = new Set([
   'printOptions',
   'extLst',
 ]);
+
+// A section can point to a part that is missing or has another purpose.
+function linkedPart(rels: Relationships, node: Pick<XmlNode, 'attrs'> | undefined, kind: string) {
+  const rel = rels.get(node?.attrs['r:id'] ?? '');
+  return rel?.kind === kind ? rel.target : undefined;
+}
+
+// A cell has either a formula or a link. ExcelJS keeps the link and shows the
+// cached result. A shared master stays because other cells depend on it.
+function linkLabel(value: CellValue): unknown {
+  if (value === null || typeof value !== 'object') return value ?? '';
+  if (!('formula' in value || 'sharedFormula' in value)) return value;
+  return 'shareType' in value && value.shareType === 'shared' ? undefined : value.result;
+}
+
 export function readSheet(pkg: Package, path: string, sheet: Worksheet, context: Context): void {
   const { date1904, budget } = context;
   const decoder = rowDecoder(sheet, context);
-  const rels = pkg.relationships(path, [
-    'hyperlink',
-    'table',
-    'comments',
-    'vmlDrawing',
-    'drawing',
-    'image',
-  ]);
+  const rels = pkg.relationships(path);
   const skipData = budget.ignores('sheetData');
+  let rows = 0,
+    cells = 0;
   const root = pkg.read(path, 'worksheet', (node, parent, section) => {
+    if (section.uri !== spreadsheet || !sections.has(section.name)) return true;
     if (
       node.name === 'cfRule' &&
-      parent?.name === 'conditionalFormatting' &&
+      parent.name === 'conditionalFormatting' &&
       node.uri === parent.uri &&
       (node.uri === spreadsheet || node.uri === x14)
     )
@@ -232,37 +256,32 @@ export function readSheet(pkg: Package, path: string, sheet: Worksheet, context:
       if (node.name === 'c' && parent.name === 'row') budget.take('maxCells');
       if (node.name === 'row' && parent.name === 'sheetData') budget.take('maxRows');
     }
-    if (section.uri === spreadsheet && budget.ignores(section.name)) {
-      // Keep the required sheetData shell and check linked drawing references below.
+    if (budget.ignores(section.name)) {
+      // Keep the required sheetData shell and linked drawing references below.
       if (section.name === 'sheetData') return node !== section;
-      if (
-        section.name === 'conditionalFormatting' ||
-        (sections.has(section.name) &&
-          section.name !== 'drawing' &&
-          section.name !== 'legacyDrawing')
-      )
-        return true;
+      if (section.name !== 'drawing' && section.name !== 'legacyDrawing') return true;
+    }
+    if (section.name === 'sheetData') {
+      if (node === section) return false;
+      if (parent !== section) {
+        if (node.name === 'c' && parent.name === 'row') budget.checkCols(++cells);
+        return false;
+      }
+      cells = 0;
+      if (node.name === 'row' && node.uri === spreadsheet) {
+        budget.checkRows(++rows);
+        decoder.row(node);
+      }
+      return true;
     }
     if (node.uri !== spreadsheet || parent.uri !== spreadsheet) return false;
     if (node.name === 'extLst' && parent.name === 'cfRule' && budget.ignores('extLst')) return true;
-    if (node.name === 'cols' && parent.name === 'worksheet') {
-      decoder.columns(node);
-    }
-    if (node.name !== 'row' || parent.name !== 'sheetData') return false;
-    decoder.row(node);
-    return true;
+    if (node.name === 'cols' && parent.name === 'worksheet') decoder.columns(node);
+    return false;
   });
-  const seen = new Set<string>();
-  for (const section of root.children) {
-    if (section.uri === spreadsheet && section.name === 'conditionalFormatting') continue;
-    if (section.uri !== spreadsheet || !sections.has(section.name)) invalid('UNSUPPORTED');
-    if (seen.has(section.name)) invalid();
-    seen.add(section.name);
-  }
+  if (children(root, 'sheetData').length !== 1) invalid();
   for (const group of context.readConditionals(root, budget))
     sheet.conditionalFormattings.push(group);
-  const data = child(root, 'sheetData');
-  if (!data || data.children.length) invalid();
   readProperties(root, sheet);
   const protection = child(root, 'sheetProtection');
   if (protection) sheet.loadProtection(readProtection(protection));
@@ -276,47 +295,29 @@ export function readSheet(pkg: Package, path: string, sheet: Worksheet, context:
     if (grid !== undefined) sheet.properties.showGridLines = grid;
   }
   const filter = child(root, 'autoFilter');
-  if (filter) {
-    sheet.autoFilter = filter.attrs.ref ?? invalid();
-    const mode = child(root, 'sheetPr')?.attrs.filterMode;
-    const sort = child(filter, 'sortState');
-    if (sort && filter.children.at(-1) !== sort) invalid();
-    const fields = sort ? filter.children.slice(0, -1) : filter.children;
-    if (filter.children.length || mode !== undefined)
-      restoreFilterCriteria(sheet, {
-        ...(mode !== undefined && { filterMode: readFlag(mode) }),
-        ref: sheet.autoFilter,
-        ...(sort && { sortState: readSortState(sort) }),
-        columns: fields.map((node) => readFilterColumn(node, filter.uri)),
-      });
-  }
+  if (filter) optional(() => readFilter(sheet, filter, child(root, 'sheetPr')?.attrs.filterMode));
   const validation = child(root, 'dataValidations');
   if (validation) readValidations(validation, sheet.dataValidations, date1904, budget);
   const header = child(root, 'headerFooter');
   sheet.headerFooter = header ? readHeaderFooter(header) : {};
   const links = child(root, 'hyperlinks');
   if (links && !skipData)
-    for (const { attrs } of children(links, 'hyperlink')) {
-      const ref = attrs.ref ?? invalid();
-      const id = attrs['r:id'];
-      const rel = id === undefined ? undefined : rels.get(id);
-      if (id !== undefined && rel?.kind !== 'hyperlink') invalid('PACKAGE');
-      const location =
-        attrs.location === undefined ? undefined : internalLink(decodeText(attrs.location));
-      if (location && rel && location !== rel.target) invalid('UNSUPPORTED');
-      const hyperlink = rel?.target ?? location ?? invalid('PACKAGE');
-      const { row, col } = parseAddress(ref);
-      // Only a cell already counted by the row decoder can carry a link.
-      // A relationship alone must never materialize another row or cell.
-      const cell = sheet.findCell(row, col) ?? invalid('UNSUPPORTED');
-      const text = cell.value ?? '';
-      if (!isHyperlinkLabel(text)) invalid('UNSUPPORTED');
-      cell.value = {
-        text,
-        hyperlink,
-        ...(attrs.tooltip !== undefined && { tooltip: decodeText(attrs.tooltip) }),
-      };
-    }
+    for (const { attrs } of children(links, 'hyperlink'))
+      optional(() => {
+        // Only a cell already counted by the row decoder can carry a link.
+        // A relationship alone must never materialize another row or cell.
+        const { row, col } = parseAddress(attrs.ref ?? invalid());
+        const cell = sheet.findCell(row, col) ?? invalid();
+        const text = linkLabel(cell.value);
+        if (!isHyperlinkLabel(text)) invalid();
+        cell.value = {
+          text,
+          hyperlink:
+            linkedPart(rels, { attrs }, 'hyperlink') ??
+            internalLink(decodeText(attrs.location ?? invalid())),
+          ...(attrs.tooltip !== undefined && { tooltip: decodeText(attrs.tooltip) }),
+        };
+      });
   const merges = child(root, 'mergeCells');
   if (merges)
     for (const merge of children(merges, 'mergeCell')) {
@@ -325,72 +326,57 @@ export function readSheet(pkg: Package, path: string, sheet: Worksheet, context:
       sheet.mergeCellsWithoutStyle(Range.parseCorners(merge.attrs.ref ?? invalid()));
     }
 
-  const picture = child(root, 'picture'),
-    drawingRef = child(root, 'drawing');
-  const background = picture ? imageRef(rels, context.imageIds, picture.attrs['r:id']) : undefined;
-  const drawingPath = single(rels, 'drawing');
-  if (drawingRef || drawingPath) {
-    if (
-      !drawingRef ||
-      !drawingPath ||
-      rels.get(drawingRef.attrs['r:id'] ?? invalid())?.kind !== 'drawing'
-    )
-      invalid('PACKAGE');
-    const drawingRoot = pkg.drawing(drawingPath);
-    const drawingRels = pkg.relationships(drawingPath, ['image', 'hyperlink']);
-    sheet.loadImages(
-      budget.ignores('drawing')
-        ? []
-        : readDrawing(sheet, drawingRoot, drawingRels, context.imageIds),
-      background,
-    );
-  } else if (background !== undefined) sheet.loadImages([], background);
-  const comments = single(rels, 'comments');
-  const legacy = child(root, 'legacyDrawing');
-  const drawing = single(rels, 'vmlDrawing');
-  if (legacy || drawing) {
-    if (
-      !drawing ||
-      !legacy ||
-      !comments ||
-      rels.get(legacy.attrs['r:id'] ?? invalid())?.kind !== 'vmlDrawing'
-    )
-      invalid('UNSUPPORTED');
-  }
-  if (comments) {
+  const background = context.imageIds.get(linkedPart(rels, child(root, 'picture'), 'image') ?? '');
+  const drawing = linkedPart(rels, child(root, 'drawing'), 'drawing');
+  sheet.loadImages(
+    drawing === undefined || budget.ignores('drawing')
+      ? []
+      : readDrawing(sheet, pkg.drawing(drawing), pkg.relationships(drawing), context.imageIds),
+    background,
+  );
+  const comments = first(rels, 'comments');
+  if (comments && !skipData) {
     const records = pkg.read(comments, 'comments', (node) => {
       if (node.name === 'comment') budget.take('maxNotes');
       return false;
     });
-    const shapes = drawing ? pkg.noteDrawing(drawing) : undefined;
-    if (!skipData) readNotes(sheet, records, shapes);
+    const shapes = linkedPart(rels, child(root, 'legacyDrawing'), 'vmlDrawing');
+    readNotes(sheet, records, shapes === undefined ? undefined : pkg.noteDrawing(shapes));
   }
   const parts = child(root, 'tableParts');
-  if (parts) {
-    const entries = children(parts, 'tablePart');
-    if (
-      entries.length !== parts.children.length ||
-      (parts.attrs.count !== undefined && index(parts.attrs.count) !== entries.length)
-    )
-      invalid();
-    for (const item of entries) {
+  if (parts)
+    for (const item of children(parts, 'tablePart')) {
       budget.take('maxTables');
-      const rel = rels.get(item.attrs['r:id'] ?? invalid());
-      if (!rel || rel.kind !== 'table') invalid('PACKAGE');
-      const part = pkg.read(rel.target, 'table');
-      const id = index(part.attrs.id);
-      if (!id || context.tableIds.has(id)) invalid();
-      context.tableIds.add(id);
-      const metadata = readTable(part, budget, context.differentials);
-      const range = tableBounds(metadata);
-      for (const key of new Set([
-        metadata.name.toLowerCase(),
-        metadata.displayName.toLowerCase(),
-      ])) {
-        if (context.tableNames.has(key)) invalid();
-        context.tableNames.add(key);
-      }
-      sheet.importTable(tableFromGrid(sheet, metadata, range, () => budget.checkpoint()));
+      const target = linkedPart(rels, item, 'table');
+      if (target === undefined) continue;
+      const part = pkg.read(target, 'table');
+      optional(() => {
+        const metadata = readTable(part, budget, context.differentials);
+        const range = tableBounds(metadata);
+        const keys = [metadata.name.toLowerCase(), metadata.displayName.toLowerCase()];
+        if (keys.some((key) => context.tableNames.has(key))) invalid();
+        sheet.importTable(tableFromGrid(sheet, metadata, range, () => budget.checkpoint()));
+        for (const key of keys) context.tableNames.add(key);
+      });
     }
-  }
+}
+
+function readFilter(sheet: Worksheet, node: XmlNode, mode: string | undefined): void {
+  sheet.autoFilter = node.attrs.ref ?? invalid();
+  const ref = filterRange(sheet.autoFilter);
+  const sort = child(node, 'sortState');
+  const sortState = sort && optional(() => readSortState(sort));
+  // The range stays usable without criteria that have no model, such as colors.
+  const columns = children(node, 'filterColumn').flatMap(
+    (item) => optional(() => readFilterColumn(item)) ?? [],
+  );
+  if (node.children.length || mode !== undefined)
+    optional(() =>
+      restoreFilterCriteria(sheet, {
+        ...(mode !== undefined && { filterMode: mode === '1' || mode === 'true' }),
+        ref,
+        ...(sortState && { sortState }),
+        columns,
+      }),
+    );
 }

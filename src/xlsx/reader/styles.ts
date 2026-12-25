@@ -1,7 +1,7 @@
 import type { ValueType } from '../../core/enums.js';
 import { cachedRegistration } from './style-registration.js';
 import { Styles, styleXmlMethods } from '../styles.js';
-import { decodeText } from '../xml.js';
+import { readFormatCode, supported } from '../style-fields.js';
 import { builtinFormatCode } from '../number-formats.js';
 import { StyleEditor } from '../../core/field-editor.js';
 import { readDifferential } from '../differential.js';
@@ -25,41 +25,31 @@ export function isDateFormat(code: string | undefined): boolean {
   return /[ymdhs]/.test(normalized);
 }
 
-function entries(root: XmlNode, tag: string): XmlNode[] {
-  const container = child(root, tag);
-  return container ? children(container, tag === 'numFmts' ? 'numFmt' : tag.slice(0, -1)) : [];
+function entries(root: XmlNode, table: string, name = table.slice(0, -1)): XmlNode[] {
+  const container = child(root, table);
+  return container ? children(container, name) : [];
 }
 function numberAttr(node: XmlNode | undefined, attr: string, fallback = 0): number {
   if (!node || node.attrs[attr] === undefined) return fallback;
   const value = Number(node.attrs[attr]);
-  if (!Number.isSafeInteger(value) || value < 0) throw new RangeError('Invalid style reference');
-  return value;
-}
-function referenced<T>(items: T[], id: number): T {
-  const item = items[id];
-  if (item === undefined) throw new RangeError('Style reference is out of range');
-  return item;
+  return Number.isSafeInteger(value) && value >= 0 ? value : fallback;
 }
 function readTable<T>(
   root: XmlNode,
   format: (style: CellStyle, fontId: number, fillId: number, borderId: number) => T,
 ) {
   if (root.name !== 'styleSheet' || root.uri !== MAIN) throw new RangeError('Invalid styles root');
+  // A file can also localize a built-in format by repeating its ID here.
   const custom = new Map<number, string>();
-  const numFmts = child(root, 'numFmts');
-  if (numFmts)
-    for (const item of children(numFmts, 'numFmt')) {
-      const id = numberAttr(item, 'numFmtId');
-      if (id < 164 || custom.has(id) || !item.attrs.formatCode)
-        throw new RangeError('Invalid custom number format');
-      custom.set(id, decodeText(item.attrs.formatCode));
-    }
-  const fonts = entries(root, 'fonts').map((node) => readFont(node));
-  const fills = entries(root, 'fills').map((node) => copyStyle({ fill: readFill(node) }).fill);
-  const borders = entries(root, 'borders').map(readBorder);
-  const xfs = child(root, 'cellXfs');
-  if (!xfs) throw new RangeError('Missing cell formats');
-  const styles = children(xfs, 'xf').map((xf) => {
+  for (const item of entries(root, 'numFmts')) {
+    const id = numberAttr(item, 'numFmtId'),
+      code = readFormatCode(item.attrs.formatCode ?? '');
+    if (id && code) custom.set(id, code);
+  }
+  const fonts = entries(root, 'fonts').map((node) => supported('font', readFont(node)));
+  const fills = entries(root, 'fills').map((node) => supported('fill', readFill(node)));
+  const borders = entries(root, 'borders').map((node) => supported('border', readBorder(node)));
+  const styles = entries(root, 'cellXfs', 'xf').map((xf) => {
     const fmtId = numberAttr(xf, 'numFmtId');
     const fontId = numberAttr(xf, 'fontId');
     const fillId = numberAttr(xf, 'fillId');
@@ -71,12 +61,11 @@ function readTable<T>(
         ? (custom.get(fmtId) ?? builtinFormatCode(fmtId))
         : undefined;
     const retained = isLocaleFormat(fmtId) ? fmtId : undefined;
-    if (fmtId !== 0 && fmt === undefined && retained === undefined)
-      throw new RangeError('Unknown number format reference');
-    const font = fontId === 0 ? undefined : referenced(fonts, fontId);
-    const fill = fillId === 0 ? undefined : referenced(fills, fillId);
     const borderId = numberAttr(xf, 'borderId');
-    const border = borderId ? referenced(borders, borderId) : undefined;
+    // Zero selects the workbook defaults. A missing component has no effect.
+    const font = fontId ? fonts[fontId] : undefined;
+    const fill = fillId ? fills[fillId] : undefined;
+    const border = borderId ? borders[borderId] : undefined;
     const align = child(xf, 'alignment');
     const protection = child(xf, 'protection');
     const style = copyStyle(
@@ -84,7 +73,7 @@ function readTable<T>(
         ...(fmt !== undefined && { numFmt: fmt }),
         ...(font && { font }),
         ...(fill && { fill }),
-        ...(align && { alignment: readAlignment(align) }),
+        ...(align && { alignment: supported('alignment', readAlignment(align)) }),
         // Ordinary cell formats have implicit defaults. Differential records
         // keep only explicit flags so they can overlay an existing format.
         ...(protection && {

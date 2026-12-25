@@ -94,6 +94,16 @@ export function xmlDecoder(
     else if (!consume?.(node, parent, stack[1] ?? node)) parent.children.push(node);
   };
   const decoder = new TextDecoder('utf-8', { fatal: true });
+  // The parser reports its own errors through fail(). Any other error comes
+  // from a consumer that rejected the content of a well-formed record.
+  function parse(step: () => void) {
+    try {
+      step();
+    } catch (error) {
+      if (error instanceof XlsxReadError) throw error;
+      invalid();
+    }
+  }
   return {
     // The fragment writer can release a decoder only after a real child
     // close, never a greater-than sign inside text, an attribute or CDATA.
@@ -111,24 +121,25 @@ export function xmlDecoder(
     },
     write(bytes: Uint8Array) {
       budget.checkpoint();
+      let chunk: string;
       try {
-        const chunk = decoder.decode(bytes, { stream: true });
-        if (illegal.test(chunk)) fail();
-        parser.write(chunk);
-        if (start !== undefined) budget.check('maxTagLength', parser.position - start);
-      } catch (error) {
-        if (error instanceof XlsxReadError) throw error;
-        fail();
+        chunk = decoder.decode(bytes, { stream: true });
+      } catch {
+        return fail();
       }
+      if (illegal.test(chunk)) fail();
+      parse(() => parser.write(chunk));
+      if (start !== undefined) budget.check('maxTagLength', parser.position - start);
     },
     finish(): XmlNode {
       budget.checkpoint();
+      let chunk: string;
       try {
-        parser.write(decoder.decode()).close();
-      } catch (error) {
-        if (error instanceof XlsxReadError) throw error;
-        fail();
+        chunk = decoder.decode();
+      } catch {
+        return fail();
       }
+      parse(() => parser.write(chunk).close());
       return root ?? fail();
     },
   };

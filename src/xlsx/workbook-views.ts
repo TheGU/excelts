@@ -1,3 +1,4 @@
+import { optional } from './reader/budget.js';
 import { child, children, type XmlNode } from './reader/node.js';
 
 export interface WorkbookView {
@@ -82,16 +83,15 @@ export function readBookViews(workbook: XmlNode): WorkbookView[] {
     for (const [key, attr] of coordinates) {
       const value = attrs[attr];
       if (value === undefined) continue;
-      if (!/^-?\d+$/.test(value)) throw new RangeError('Invalid workbook window setting');
-      view[key] = Number(value);
+      optional(() => Object.assign(view, captureWorkbookView({ [key]: Number(value) })));
     }
-    if (attrs.visibility !== undefined) view.visibility = attrs.visibility;
-    return captureWorkbookView(view);
+    const { visibility } = attrs;
+    if (visibility !== undefined)
+      optional(() => Object.assign(view, captureWorkbookView({ visibility })));
+    return view;
   });
 }
 export function readCalc(workbook: XmlNode): CalculationProperties {
-  const value = child(workbook, 'calcPr')?.attrs.fullCalcOnLoad ?? '1';
-  if (!['1', '0', 'true', 'false'].includes(value))
-    throw new RangeError('Invalid calculation setting');
-  return { fullCalcOnLoad: value === '1' || value === 'true' };
+  const value = child(workbook, 'calcPr')?.attrs.fullCalcOnLoad;
+  return { fullCalcOnLoad: value !== '0' && value !== 'false' };
 }

@@ -15,7 +15,7 @@ import type { CellStyle } from '../core/style.js';
 import { Range } from '../core/range.js';
 import { timeFormula } from './time-period.js';
 import { decodeText, escapeText, escapeAttribute } from './xml.js';
-import { invalid, type Budget } from './reader/budget.js';
+import { invalid, optional, type Budget } from './reader/budget.js';
 import { child, children, type XmlNode } from './reader/node.js';
 import type { Styles } from './styles.js';
 
@@ -121,12 +121,7 @@ function readRule(
     bottom,
     aboveAverage,
   } = node.attrs;
-  const style =
-    dxfId === undefined
-      ? undefined
-      : /^\d+$/.test(dxfId)
-        ? (styles[Number(dxfId)] ?? invalid())
-        : invalid();
+  const style = dxfId === undefined ? undefined : styles[Number(dxfId)];
   const common = {
     priority: Number(priority),
     ...(style && { style }),
@@ -135,7 +130,6 @@ function readRule(
   if (type === 'colorScale' || type === 'dataBar' || type === 'iconSet')
     return { ...common, ...visual.read(node, ref) };
   const formulas = children(node, 'formula');
-  if (formulas.length !== node.children.length) invalid('UNSUPPORTED');
   const values = formulas.length ? { formulae: formulas.map((n) => decodeText(n.text)) } : {};
   switch (type) {
     case 'expression':
@@ -184,10 +178,10 @@ export function conditionalReader(styles: readonly CellStyle[]) {
     return rule;
   }
   return (root: XmlNode, budget: Budget) =>
-    readConditionals(root, styles, budget).map((group) => {
-      const { ref, rules } = conditionalGroup(group);
-      return { ref, rules: rules.map(editableRule) };
-    });
+    readConditionals(root, styles, budget).map(({ ref, rules }) => ({
+      ref,
+      rules: rules.map(editableRule),
+    }));
 }
 
 function readConditionals(
@@ -197,22 +191,25 @@ function readConditionals(
 ): ConditionalFormattingOptions[] {
   const visual = new VisualReader(child(root, 'extLst'), budget);
   const groups: ConditionalFormattingOptions[] = [];
+  const add = (ref: string, nodes: readonly XmlNode[], sorted: boolean) => {
+    // Omit only the rules that have no model. One area is enough to check each of them.
+    const area = ref.trim().split(/\s+/, 1)[0]!;
+    const rules = nodes.flatMap((node) => {
+      const rule = optional(() => readRule(node, styles, visual, ref));
+      return (rule && optional(() => conditionalGroup({ ref: area, rules: [rule] }))?.rules) ?? [];
+    });
+    if (sorted) rules.sort((a, b) => a.priority! - b.priority!);
+    const group = rules.length ? optional(() => conditionalGroup({ ref, rules })) : undefined;
+    if (group) groups.push(group);
+  };
   for (const node of children(root, 'conditionalFormatting')) {
-    const ref = node.attrs.sqref ?? invalid();
+    const ref = node.attrs.sqref ?? '';
     budget.take('maxConditionalRanges', ref.trim().split(/\s+/).length);
     const rules = children(node, 'cfRule');
-    if (rules.length !== node.children.length) invalid('UNSUPPORTED');
-    const icons = visual.icons.get(ref);
-    if (icons) {
-      rules.push(...icons);
-      visual.icons.delete(ref);
-    }
-    const parsed = rules.map((item) => readRule(item, styles, visual, ref));
-    if (icons) parsed.sort((a, b) => a.priority! - b.priority!);
-    groups.push({ ref, rules: parsed });
+    const icons = visual.icons.get(ref) ?? [];
+    visual.icons.delete(ref);
+    add(ref, [...rules, ...icons], icons.length > 0);
   }
-  for (const [ref, rules] of visual.icons)
-    groups.push({ ref, rules: rules.map((item) => readRule(item, styles, visual, ref)) });
-  visual.finish();
+  for (const [ref, rules] of visual.icons) add(ref, rules, false);
   return groups;
 }
