@@ -81,6 +81,12 @@ if (linkedValue && typeof linkedValue === 'object' && 'hyperlink' in linkedValue
 }
 const linkDisplay: string = sheet.getCell('C6').text;
 void [labelText, linkDisplay];
+// A formula accepts a link and a copy of a linked formula.
+sheet.getCell('C6').value = { formula: '1+2', result: 3, hyperlink: '#A1', tooltip: 'Total' };
+sheet.getCell('C6').value = { sharedFormula: 'C6', hyperlink: '#A1' };
+sheet.getCell('C6').value = sheet.getCell('C5').value;
+const linkedExpression: string | undefined = sheet.getCell('C6').formula;
+void linkedExpression;
 // @ts-expect-error Hyperlink labels do not accept arbitrary objects.
 sheet.getCell('C6').value = { text: {}, hyperlink: '#A1' };
 // @ts-expect-error The default label type remains string.

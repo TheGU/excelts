@@ -165,6 +165,16 @@ test('the label follows edits of a live date or error result', async () => {
   date.value.text.setUTCDate(1);
   error.result.error = '#REF!';
   const first = new Date(Date.UTC(2024, 1, 1));
+  // A CSV callback gets its own date for both fields.
+  await book.csv.writeBuffer({
+    map(value) {
+      if (value.error || value.formula !== 'TODAY()') return '';
+      assert.equal(value.text, value.result);
+      assert.notEqual(value.result, date.result);
+      value.text.setUTCDate(9);
+      return '';
+    },
+  });
   const { model } = book;
   const [a, b] = model.worksheets[0].rows.map((row) => row.cells[0]);
   assert.equal(a.text, a.result);
