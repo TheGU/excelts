@@ -4,18 +4,39 @@ import { DefinedNames } from '../../core/defined-names.js';
 import { readNames } from '../names.js';
 import type { WorkbookBase } from '../../workbook.js';
 import { readMetadata } from '../metadata.js';
-import { readBookViews, readCalc } from '../workbook-views.js';
+import { readBookViews, readCalc, type WorkbookView } from '../workbook-views.js';
 import { Worksheet } from '../../core/worksheet.js';
 import { checkText } from '../../core/value.js';
 import { spreadsheet } from '../xml.js';
 import { openArchive } from './archive.js';
 import { type Budget, invalid, XlsxReadError } from './budget.js';
 import { child } from './node.js';
-import { catalog, styleSheet, uses1904 } from './catalog.js';
+import { catalog, styleSheet, uses1904, type Tab } from './catalog.js';
 import { first, Package } from './package.js';
 import { readSheet } from './sheet.js';
 import { documentStyles } from './styles.js';
 import { type SharedString, readString } from './values.js';
+
+// Window indexes count every tab. Point them at the same sheet after skipped
+// tabs, since Excel may have to repair a workbook with an index past the end.
+function remainingTabs(views: WorkbookView[], tabs: readonly (Tab | undefined)[]): WorkbookView[] {
+  const kept = tabs.flatMap((tab, position) => (tab ? [{ tab, position }] : []));
+  if (!kept.length || kept.length === tabs.length) return views;
+  const visible = kept.filter(({ tab }) => tab.state === 'visible');
+  const fallback = visible.length ? visible : kept;
+  const indexes = tabs.map((tab, position) => {
+    const candidates = tab ? kept : fallback;
+    const distance = (other: (typeof kept)[number]) => Math.abs(other.position - position);
+    const nearest = candidates.reduce((a, b) => (distance(b) < distance(a) ? b : a));
+    return kept.indexOf(nearest);
+  });
+  for (const view of views)
+    for (const key of ['activeTab', 'firstSheet'] as const) {
+      const value = view[key];
+      if (value !== undefined) view[key] = indexes[Math.min(value, indexes.length - 1)]!;
+    }
+  return views;
+}
 
 function readModel<Owner extends WorkbookBase>(pkg: Package, budget: Budget, owner: Owner) {
   const path = pkg.workbook;
@@ -86,7 +107,7 @@ function readModel<Owner extends WorkbookBase>(pkg: Package, budget: Budget, own
     date1904,
     metadata,
     details,
-    views: readBookViews(book),
+    views: remainingTabs(readBookViews(book), positions),
     calcProperties: readCalc(book),
   };
 }

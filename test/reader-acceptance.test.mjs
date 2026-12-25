@@ -155,6 +155,45 @@ test('chart and dialog sheets give no worksheet and names keep their tab positio
   assert.equal(book.getWorksheet('Other').pageSetup.printArea, undefined);
 });
 
+test('window tab indexes follow the sheets that remain after skipped tabs', async () => {
+  const load = async (tabs, window, state = '') =>
+    new Workbook().xlsx.load(
+      await pack(({ change, add }) => {
+        change(
+          'xl/_rels/workbook.xml.rels',
+          '</Relationships>',
+          rel('c1', 'chartsheet', 'chartsheets/sheet1.xml') + '</Relationships>',
+        );
+        add('xl/chartsheets/sheet1.xml', '<chartsheet/>');
+        if (tabs === 'first')
+          change('xl/workbook.xml', '<sheets>', '<sheets><sheet name="C" sheetId="7" r:id="c1"/>');
+        if (tabs === 'middle')
+          change(
+            'xl/workbook.xml',
+            '<sheet name="Other"',
+            '<sheet name="C" sheetId="7" r:id="c1"/><sheet name="Other"',
+          );
+        if (state) change('xl/workbook.xml', 'name="Data"', `name="Data" state="${state}"`);
+        change(
+          'xl/workbook.xml',
+          '<sheets>',
+          `<bookViews><workbookView ${window}/></bookViews><sheets>`,
+        );
+      }),
+    );
+  const window = async (...args) => {
+    const [view] = (await load(...args)).views;
+    return [view.activeTab, view.firstSheet];
+  };
+  assert.deepEqual(await window('middle', 'activeTab="2" firstSheet="2"'), [1, 1]);
+  assert.deepEqual(await window('first', 'activeTab="1" firstSheet="2"'), [0, 1]);
+  // A skipped or missing target moves to the nearest remaining tab.
+  assert.deepEqual(await window('first', 'activeTab="0" firstSheet="9"'), [0, 1]);
+  assert.deepEqual(await window('middle', 'activeTab="1"', 'hidden'), [1, undefined]);
+  // Nothing was skipped, so the file's values stay.
+  assert.deepEqual(await window('none', 'activeTab="7" firstSheet="9"'), [7, 9]);
+});
+
 test('defined names that the model cannot represent are skipped one by one', async () => {
   const book = await accepts(({ change }) => {
     const names = [
