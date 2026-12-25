@@ -237,7 +237,8 @@ test('ExcelJS rules with missing or extra formulae write and reload', async () =
     rules.map((_, i) => copy.getWorksheet().getCell(i + 1, 1).dataValidation),
     [
       { type: 'decimal', allowBlank: true, prompt: 'Value' },
-      { type: 'list' },
+      // A list always has the array that its type declares.
+      { type: 'list', formulae: [] },
       rules[2],
       rules[3],
       rules[4],
