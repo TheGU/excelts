@@ -1,12 +1,11 @@
-import type { FilterColumn } from '../core/filter.js';
-import { filterColumnXml, readFilterColumn } from './filter.js';
+import { filterColumnXml, readFilterColumns } from './filter.js';
 import { isTableTheme, type TableMetadata, type TableColumnProperties } from '../core/table.js';
 import { hasStyle, type CellStyle } from '../core/style.js';
 import type { EditableStyle } from '../core/field-editor.js';
 import type { Styles } from './styles.js';
 import { Range } from '../core/range.js';
 import { child, children, type XmlNode } from './reader/node.js';
-import { type Budget, invalid, optional } from './reader/budget.js';
+import { type Budget, invalid } from './reader/budget.js';
 import { declaration, spreadsheet, decodeText, escapeText, escapeAttribute } from './xml.js';
 
 function attrs(values: Record<string, string | number | null | undefined>): string {
@@ -96,12 +95,9 @@ export function readTable(
   const records = child(node, 'tableColumns') ?? invalid();
   const fields = children(records, 'tableColumn');
   const filter = child(node, 'autoFilter');
-  const criteria = new Map<number, FilterColumn>();
-  // A column without representable criteria still shows its filter button.
-  for (const item of filter ? children(filter, 'filterColumn') : []) {
-    const column = optional(() => readFilterColumn(item));
-    if (column && !criteria.has(column.colId)) criteria.set(column.colId, column);
-  }
+  const criteria = new Map(
+    filter && readFilterColumns(filter, fields.length).map((column) => [column.colId, column]),
+  );
   const columns = fields.map((column, i): TableColumnProperties => {
     const { name, totalsRowLabel, totalsRowFunction } = column.attrs;
     const choice = criteria.get(i);

@@ -117,6 +117,7 @@ function shapeSettings(shape: XmlNode): { address: string; settings: Comment } {
         ? 'oneCells'
         : 'twoCells',
   };
+  copyNote(settings);
   if (anchor !== undefined && optional(() => copyNote({ anchor }))) settings.anchor = anchor;
   return { address: columnLabel(col) + row, settings };
 }
@@ -141,7 +142,8 @@ export function readNotes(sheet: Worksheet, comments: XmlNode, drawing?: XmlNode
   for (const item of list ? children(list, 'comment') : [])
     optional(() => {
       const { row, col } = parseAddress(item.attrs.ref ?? invalid());
-      const texts = noteRuns(child(item, 'text') ?? invalid());
+      const text = child(item, 'text');
+      const texts = text ? noteRuns(text) : [];
       if (sheet.findCell(row, col)?.noteSnapshot !== undefined) invalid();
       const settings = positions.get(columnLabel(col) + row);
       const plain =

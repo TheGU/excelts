@@ -1,5 +1,6 @@
 import { tableBounds, tableFromGrid } from '../../core/table-import.js';
 import { readSortState } from '../sort.js';
+import { copySortState } from '../../core/sort.js';
 import { StyleEditor } from '../../core/field-editor.js';
 import type { Cell } from '../../core/cell.js';
 import { Row } from '../../core/row.js';
@@ -8,7 +9,7 @@ import { isHyperlinkLabel, type CellValue } from '../../core/value.js';
 import { readDrawing } from '../drawing.js';
 import { readNotes } from '../notes.js';
 import { filterRange, restoreFilterCriteria } from '../../core/filter.js';
-import { readFilterColumn } from '../filter.js';
+import { readFilterColumns } from '../filter.js';
 import { readTable } from '../table.js';
 import { readProtection } from '../protection.js';
 import { x14 } from '../visual-rules.js';
@@ -364,19 +365,15 @@ export function readSheet(pkg: Package, path: string, sheet: Worksheet, context:
 function readFilter(sheet: Worksheet, node: XmlNode, mode: string | undefined): void {
   sheet.autoFilter = node.attrs.ref ?? invalid();
   const ref = filterRange(sheet.autoFilter);
+  if (!node.children.length && mode === undefined) return;
+  // The range stays usable without criteria or sort keys that have no model.
+  const range = Range.parse(ref);
   const sort = child(node, 'sortState');
-  const sortState = sort && optional(() => readSortState(sort));
-  // The range stays usable without criteria that have no model, such as colors.
-  const columns = children(node, 'filterColumn').flatMap(
-    (item) => optional(() => readFilterColumn(item)) ?? [],
-  );
-  if (node.children.length || mode !== undefined)
-    optional(() =>
-      restoreFilterCriteria(sheet, {
-        ...(mode !== undefined && { filterMode: mode === '1' || mode === 'true' }),
-        ref,
-        ...(sortState && { sortState }),
-        columns,
-      }),
-    );
+  const sortState = sort && optional(() => copySortState(readSortState(sort), range));
+  restoreFilterCriteria(sheet, {
+    ...(mode !== undefined && { filterMode: mode === '1' || mode === 'true' }),
+    ref,
+    ...(sortState && { sortState }),
+    columns: readFilterColumns(node, range.right - range.left + 1),
+  });
 }

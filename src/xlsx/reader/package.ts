@@ -167,7 +167,9 @@ export class Package {
       if (kind === 'hyperlink') result.set(Id, { kind, target: Target });
       else if ((TargetMode ?? 'Internal') === 'Internal') {
         const target = optional(() => resolveTarget(source, Target));
-        if (target !== undefined && this.parts.has(target)) result.set(Id, { kind, target });
+        if (target === undefined) continue;
+        // A chart sheet still has a tab position when its part is missing.
+        if (!consumed.has(kind) || this.parts.has(target)) result.set(Id, { kind, target });
       }
     }
     return result;
