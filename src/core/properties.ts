@@ -58,7 +58,7 @@ export function prepareSheetProperties(
   }
   outline(outlineLevelCol);
   outline(outlineLevelRow);
-  if (!Number.isFinite(defaultRowHeight) || defaultRowHeight < 0 || defaultRowHeight > 409)
+  if (!Number.isFinite(defaultRowHeight) || defaultRowHeight < 0)
     throw new RangeError('Invalid default row height');
   if (
     defaultColWidth !== undefined &&

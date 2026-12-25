@@ -77,3 +77,21 @@ test('a changed default row height is marked custom so that Excel applies it', a
   const raw = strFromU8(unzipSync(bytes.stream.read())['xl/worksheets/sheet1.xml']);
   assert.match(raw, /<sheetFormatPr [^>]*customHeight="1"/);
 });
+
+test('row heights have no upper bound', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Data', { properties: { defaultRowHeight: 409.5 } });
+  sheet.addRow([1]).height = 409.5;
+  sheet.addRow([2]).height = 600;
+  const copy = (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
+  assert.equal(copy.getRow(1).height, 409.5);
+  assert.equal(copy.getRow(2).height, 600);
+  assert.equal(copy.properties.defaultRowHeight, 409.5);
+  for (const value of [-1, Infinity, NaN]) {
+    assert.throws(() => (sheet.getRow(1).height = value), RangeError);
+    assert.throws(
+      () => book.addWorksheet('Bad', { properties: { defaultRowHeight: value } }),
+      RangeError,
+    );
+  }
+});

@@ -100,8 +100,9 @@ export class Row extends Axis {
     let value = looseNumber(input);
     // ExcelJS writes no height for zero.
     if (value === 0) value = undefined;
-    if (value !== undefined && (!Number.isFinite(value) || value <= 0 || value > 409))
-      throw new RangeError('Row height must be positive and at most 409 points');
+    // No upper bound: files from other writers exceed Excel's 409.5 points and keep their height.
+    if (value !== undefined && (!Number.isFinite(value) || value <= 0))
+      throw new RangeError('Row height must be a positive number of points');
     this.#height = value;
   }
 

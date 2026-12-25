@@ -203,7 +203,7 @@ test('rows and columns accept unset and converted settings', async () => {
   for (const change of [
     () => (sheet.getRow(1).height = -1),
     () => (sheet.getRow(1).height = NaN),
-    () => (sheet.getRow(1).height = 410),
+    () => (sheet.getRow(1).height = Infinity),
     () => (sheet.getRow(1).outlineLevel = 8),
     () => (sheet.getRow(1).hidden = 'yes'),
     () => (sheet.getColumn(1).width = 256),
