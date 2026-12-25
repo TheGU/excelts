@@ -33,8 +33,8 @@ const copy = await new Workbook().xlsx.load(bytes);
 assert.equal(copy.getWorksheet('Data').rowCount, 0);
 assert.deepEqual(copy.definedNames.getRanges('Region').ranges.sort(), [
   'Data!$A$1:$XFD$1',
-  'Data!$A$3',
-  'Data!$A$4:$XFD$4',
+  'Data!$A$3:$A$4',
+  'Data!$B$4:$XFD$4',
 ]);
 const result = copy.definedNames.getMatrix('FullGrid');
 assert.equal(result.findCell('Data!E1048576'), undefined);

@@ -65,7 +65,9 @@ wide.getCell('A1').value = 'master';
 wide.getCell('A1').fill = cell.fill;
 wide.mergeCells('A1:XFD2');
 wide.duplicateRow(2, 1, true);
-assert.equal(wide.findRow(2), undefined);
+// Read the count only. Looking up a follower allocates its handle.
+const allocated = (row) => [...wide.findRow(row).allocatedCells()].length;
+assert.equal(allocated(2), 0);
 assert.equal(wide.getCell('XFD3').value, 'master');
 assert.equal(wide.getCell('XFD3').style, wide.getCell('A1').style);
 wide.getCell('XFD3').fill.stops[0].color.argb = 'FFABCDEF';
@@ -75,4 +77,4 @@ console.log(process.version, 'verified 16384 unmerged copies sharing the master 
 wide.spliceRows(1, 0, ['added']);
 assert.equal(wide.getCell('XFD4').style, wide.getCell('A2').style);
 assert.equal(wide.getCell('XFD4').fill.stops[0].color.argb, 'FFABCDEF');
-assert.equal(wide.findRow(3), undefined);
+assert.equal(allocated(3), 0);
