@@ -12,9 +12,8 @@ assert.equal(ref('exceljs/package.json').version, '4.4.0');
 const ExcelJS = ref('exceljs');
 const libraries = [ExcelJS, ExcelTS];
 
-function check(book, { opaque, omitted = false, repeated = false }) {
+function check(book, { omitted = false, repeated = false }) {
   const expected = fills();
-  if (opaque) expected[2].fgColor.argb = 'FFF08080';
   for (const name of ['Decorated', 'Blank styles']) {
     const sheet = book.getWorksheet(name);
     const missing = omitted && name === 'Blank styles';
@@ -51,7 +50,7 @@ for (const writer of libraries) {
         ? new writer.stream.xlsx.WorkbookWriter(options)
         : new writer.Workbook();
       addDecorationExamples(book);
-      check(book, { opaque: false });
+      check(book, {});
       if (streaming) await book.commit();
       const bytes = streaming ? book.stream.read() : await book.xlsx.writeBuffer(options);
       const files = unzipSync(bytes);
@@ -66,7 +65,6 @@ for (const writer of libraries) {
       for (const reader of libraries) {
         const copy = await new reader.Workbook().xlsx.load(bytes);
         check(copy, {
-          opaque: writer === ExcelTS || reader === ExcelTS,
           omitted: writer === ExcelJS && streaming,
           repeated,
         });
