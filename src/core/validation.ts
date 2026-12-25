@@ -264,16 +264,23 @@ export class DataValidations {
   /** @internal The value of a merge moves from a deleted master to a remaining
    * cell. Move a rule inside the merge along. A larger rule stays in place. */
   follow(from: string, merge: Range, to: string, next: Range): void {
-    if (from === to) return;
-    const { row, col } = parseAddress(from);
-    for (const [key, { range, rule }] of this.#regions) {
-      if (!range.contains(row, col)) continue;
-      if (!rule) return;
-      if (merge.contains(range.tl) && merge.contains(range.br)) this.#regions.delete(key);
-      else if (range.contains(to)) return;
-      replace(this.#regions, range.range === merge.range ? next : Range.parse(to), rule);
-      return;
+    if (from === to || !this.#regions.size) return;
+    // Regions are disjoint. An exact key needs no scan.
+    let region = this.#regions.get(from) ?? this.#regions.get(merge.shortRange);
+    if (!region) {
+      const { row, col } = parseAddress(from);
+      for (const current of this.#regions.values())
+        if (current.range.contains(row, col)) {
+          region = current;
+          break;
+        }
     }
+    if (!region?.rule) return;
+    const { range, rule } = region;
+    if (merge.contains(range.tl) && merge.contains(range.br))
+      this.#regions.delete(range.shortRange);
+    else if (range.contains(to)) return;
+    replace(this.#regions, range.range === merge.range ? next : Range.parse(to), rule);
   }
   get model(): ValidationMap {
     return (this.#model ??= addressMap(this.#regions));
