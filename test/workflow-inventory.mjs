@@ -141,7 +141,7 @@ track('cell.model', 'cell-model lifecycle runtime', 'Address overloads and mutab
 track(
   'Splice vs Merge',
   'merges merge-options merge-date-styles compare-merge-date-styles.mjs axis-merge-styles compare-axis-merge-styles.mjs model-merge-styles compare-model-merge-styles.mjs stream-merge-styles compare-stream-merge-styles.mjs implicit-merge-styles compare-implicit-merge-styles.mjs cleared-row-xml compare-cleared-row-xml.mjs row-merge-models compare-row-merge-models.mjs active-merge-lookups compare-active-merge-lookups.mjs compare-unmerge-positions.mjs compare-direct-rectangles.mjs compare-merge-grid.mjs compare-merge-walks.mjs compare-insert-merges.mjs compare-splice-merges.mjs compare-splice-columns-merged.mjs compare-row-splice-merges.mjs compare-splice-removed-merges.mjs removed-merges compare-grid-replacements.mjs',
-  'Whole merges can move or be removed. Partial cuts remain restricted.',
+  'Merges move, resize or end with the edit.',
 );
 track(
   'Insert Rows|Splice',
@@ -151,7 +151,7 @@ track(
 track(
   'Duplicate a Row',
   'duplicate-defaults compare-duplicate-defaults.mjs duplicate-merged duplicate-links compare-duplicate-links.mjs duplicate-formulas compare-duplicate-formulas.mjs duplicate-shared-tail compare-duplicate-shared-tail.mjs compare-merge-grid.mjs compare-insert-merges.mjs compare-duplicate-styles.mjs consumers/inserts.mts',
-  'Overwrite is the runtime default. ExcelTS keeps styles for an omitted count. Multi-row masters remain restricted.',
+  'Overwrite is the runtime default. ExcelTS keeps styles for an omitted count. Array groups refuse partial copies.',
 );
 track(
   'Defined Names',

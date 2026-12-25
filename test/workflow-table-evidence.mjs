@@ -102,7 +102,7 @@ export const tableEvidence = new Map([
     [
       'compare-duplicate-defaults.mjs',
       'consumers/inserts.mts',
-      'Default overwrite and omitted amount checked. Multi-row merge cuts remain restricted',
+      'Default overwrite and omitted amount checked. Copies inserted inside a taller merge extend it',
     ],
   ],
   [
