@@ -39,6 +39,10 @@ export interface XlsxReadOptions {
   limits?: Partial<XlsxReadLimits>;
   signal?: AbortSignal;
   ignoreNodes?: readonly string[];
+  /** Fail as soon as a worksheet has more row records than this. */
+  maxRows?: number;
+  /** Fail as soon as a row has more cell records than this. */
+  maxCols?: number;
 }
 
 export type XlsxErrorCode =
@@ -47,14 +51,34 @@ export class XlsxReadError extends Error {
   constructor(
     readonly code: XlsxErrorCode,
     readonly limit?: keyof XlsxReadLimits,
+    message = `XLSX read failed (${code}${limit ? ', ' + limit : ''})`,
   ) {
-    super(`XLSX read failed (${code}${limit ? ', ' + limit : ''})`);
+    super(message);
     this.name = 'XlsxReadError';
   }
 }
 
 export function invalid(code: XlsxErrorCode = 'DATA'): never {
   throw new XlsxReadError(code);
+}
+
+/** Omit a record that the model cannot represent, as ExcelJS skips content it
+ * does not know. Exhausted budgets, cancellation and broken XML still stop the read. */
+export function optional<T>(read: () => T): T | undefined {
+  try {
+    return read();
+  } catch (error) {
+    if (error instanceof XlsxReadError && !['PACKAGE', 'UNSUPPORTED', 'DATA'].includes(error.code))
+      throw error;
+    return undefined;
+  }
+}
+
+function itemLimit(value: number | undefined): number {
+  // ExcelJS treats zero like an omitted option.
+  if (!value) return Infinity;
+  if (typeof value !== 'number' || value < 0) throw new RangeError('Invalid XLSX item limit');
+  return value;
 }
 
 export class Budget {
@@ -69,10 +93,25 @@ export class Budget {
     return this.#ignored.has(name);
   }
 
-  constructor({ limits, signal, ignoreNodes = [] }: XlsxReadOptions = {}) {
+  readonly #maxRows: number;
+  readonly #maxCols: number;
+
+  // ExcelJS counts records, not coordinates, and starts again on each worksheet.
+  checkRows(count: number): void {
+    if (count > this.#maxRows)
+      throw new XlsxReadError('LIMIT', undefined, `Max row count (${this.#maxRows}) exceeded`);
+  }
+  checkCols(count: number): void {
+    if (count > this.#maxCols)
+      throw new XlsxReadError('LIMIT', undefined, `Max column count (${this.#maxCols}) exceeded`);
+  }
+
+  constructor({ limits, signal, ignoreNodes = [], maxRows, maxCols }: XlsxReadOptions = {}) {
     if (!Array.isArray(ignoreNodes) || ignoreNodes.some((name) => typeof name !== 'string'))
       throw new RangeError('Expected worksheet section names');
     this.#ignored = new Set(ignoreNodes);
+    this.#maxRows = itemLimit(maxRows);
+    this.#maxCols = itemLimit(maxCols);
     const settings = { ...defaults, ...limits };
     for (const [key, value] of Object.entries(settings)) {
       if (!Object.hasOwn(defaults, key) || !Number.isSafeInteger(value) || value < 1)

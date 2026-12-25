@@ -80,7 +80,7 @@ test('invalid settings preserve the original protection and unprotect cancels a 
   await writing;
   assert.equal(s.sheetProtection, null);
 });
-test('import preserves legacy marks without hashing and rejects incomplete modern metadata', async () => {
+test('import preserves legacy marks and incomplete modern metadata without hashing', async () => {
   const w = new Workbook(),
     s = w.addWorksheet();
   await s.protect('');
@@ -92,8 +92,9 @@ test('import preserves legacy marks without hashing and rejects incomplete moder
   parts[path] = strToU8(
     original.replace('<sheetProtection ', '<sheetProtection algorithmName="SHA-512" '),
   );
-  await assert.rejects(w.xlsx.load(zipSync(parts)));
-  assert.equal(w.getWorksheet(), s);
+  const incomplete = (await new Workbook().xlsx.load(zipSync(parts))).getWorksheet();
+  assert.equal(incomplete.sheetProtection.sheet, true);
+  assert.equal(incomplete.sheetProtection.hashValue, undefined);
 });
 
 test('rejected protection requests leave a pending valid request in force', async () => {

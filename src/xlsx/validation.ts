@@ -9,7 +9,7 @@ import {
 import { dateSerial, fromSerial } from './date.js';
 import { escapeAttribute, escapeText, decodeText } from './xml.js';
 import { child, children, type XmlNode } from './reader/node.js';
-import { type Budget, invalid } from './reader/budget.js';
+import { type Budget, optional } from './reader/budget.js';
 
 function sameRule(a: DataValidation, b: DataValidation | undefined): boolean {
   if (!b || a.type !== b.type || a.operator !== b.operator) return false;
@@ -118,6 +118,30 @@ function formula(
   return type === 'date' ? fromSerial(value, date1904) : value;
 }
 
+function readRule(node: XmlNode, date1904: boolean): DataValidation {
+  const { attrs } = node;
+  const type = attrs.type === undefined || attrs.type === 'none' ? 'any' : attrs.type;
+  const rule = { type } as DataValidation;
+  const formulae = ['formula1', 'formula2'].flatMap((key) => {
+    const operand = child(node, key);
+    return operand ? [formula(rule.type, operand.text, date1904)] : [];
+  });
+  // As in ExcelJS, a rule without formulae also omits its operator.
+  if (formulae.length) {
+    rule.formulae = formulae;
+    if (type !== 'any' && type !== 'list' && type !== 'custom') rule.operator = 'between';
+    if (type !== 'any' && attrs.operator !== undefined)
+      rule.operator = attrs.operator as NonNullable<DataValidation['operator']>;
+  }
+  for (const key of validationFlags) {
+    const value = attrs[key];
+    if (value !== undefined) rule[key] = value === '1' || value === 'true';
+  }
+  for (const key of validationText)
+    if (attrs[key] !== undefined) rule[key] = decodeText(attrs[key]);
+  return rule;
+}
+
 export function readValidations(
   node: XmlNode,
   rules: DataValidations,
@@ -127,40 +151,13 @@ export function readValidations(
   // All areas of one element share its rule. A new element always starts
   // with a fresh record, even if its text and formulas are identical.
   const copies = new ValidationCopies();
-  for (const entry of node.children) {
-    if (entry.name !== 'dataValidation' || entry.uri !== node.uri) invalid('UNSUPPORTED');
-    const { attrs } = entry;
-    const type = (attrs.type ?? 'any') as DataValidation['type'];
-    // As in ExcelJS, a rule without formulae also omits its operator.
-    const rule = { type } as DataValidation;
-    if (type === 'any' && !entry.children.length) {
-      if (entry.text.trim() || attrs.operator !== undefined) invalid();
-    } else if (entry.children.length) {
-      const first = child(entry, 'formula1') ?? invalid('UNSUPPORTED');
-      const second = child(entry, 'formula2');
-      if (children(entry, 'formula1').length !== 1 || entry.children.length !== (second ? 2 : 1))
-        invalid();
-      const formulae = [formula(type, first.text, date1904)];
-      if (second) formulae.push(formula(type, second.text, date1904));
-      rule.formulae = formulae;
-      if (type !== 'any' && type !== 'list' && type !== 'custom') rule.operator = 'between';
-      if (type !== 'any' && attrs.operator !== undefined)
-        rule.operator = attrs.operator as NonNullable<DataValidation['operator']>;
-    }
-    for (const key of validationFlags) {
-      const value = attrs[key];
-      if (value === undefined) continue;
-      if (!['0', '1', 'true', 'false'].includes(value)) invalid();
-      rule[key] = value === '1' || value === 'true';
-    }
-    for (const key of validationText)
-      if (attrs[key] !== undefined) rule[key] = decodeText(attrs[key]);
-    const refs = attrs.sqref?.trim() ?? invalid();
-    if (!refs) invalid();
-    for (const [ref] of refs.matchAll(/\S+/g)) {
+  for (const entry of children(node, 'dataValidation')) {
+    const rule = optional(() => readRule(entry, date1904));
+    if (!rule) continue;
+    for (const [ref] of (entry.attrs.sqref ?? '').matchAll(/\S+/g)) {
       budget.checkpoint();
       budget.take('maxValidationRanges');
-      rules.importRange(ref, rule, copies);
+      optional(() => rules.importRange(ref, rule, copies));
     }
   }
 }

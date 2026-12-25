@@ -24,9 +24,7 @@ export function readHeaderFooter(node: XmlNode): HeaderFooter {
   const result: HeaderFooter = {};
   for (const key of flags) {
     const value = node.attrs[key];
-    if (value === undefined) continue;
-    if (!['1', '0', 'true', 'false'].includes(value)) throw new RangeError(`Invalid ${key}`);
-    result[key] = value === '1' || value === 'true';
+    if (value !== undefined) result[key] = value === '1' || value === 'true';
   }
   for (const key of fields) {
     const element = child(node, key);

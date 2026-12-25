@@ -3,7 +3,8 @@ import { borderXml, readBorder } from './border.js';
 import { fillXml, readFill } from './fill.js';
 import { fontProperties, readFont } from './font.js';
 import { alignmentXml, protectionXml, readAlignment, readProtection } from './xf.js';
-import { decodeText, escapeAttribute } from './xml.js';
+import { readFormatCode, supported } from './style-fields.js';
+import { escapeAttribute } from './xml.js';
 import { child, children, type XmlNode } from './reader/node.js';
 
 export function differentialXml(
@@ -37,14 +38,15 @@ export function readDifferential(node: XmlNode): CellStyle {
   const alignment = child(node, 'alignment'),
     border = child(node, 'border'),
     protection = child(node, 'protection');
+  const code = numFmt && readFormatCode(numFmt);
   const style = copyStyle({
-    ...(font && { font: readFont(font, false, true) }),
-    ...(numFmt && { numFmt: decodeText(numFmt) }),
-    ...(fill && { fill: readFill(fill) }),
-    ...(alignment && { alignment: readAlignment(alignment) }),
-    ...(border && { border: readBorder(border) }),
+    ...(font && { font: supported('font', readFont(font, false, true)) }),
+    ...(code && { numFmt: code }),
+    ...(fill && { fill: supported('fill', readFill(fill, true)) }),
+    ...(alignment && { alignment: supported('alignment', readAlignment(alignment)) }),
+    ...(border && { border: supported('border', readBorder(border)) }),
     ...(protection && { protection: readProtection(protection) }),
   });
-  if (numFmt) differentialFormatIds.set(style, Number(format.numFmtId));
+  if (code) differentialFormatIds.set(style, Number(format!.numFmtId));
   return style;
 }

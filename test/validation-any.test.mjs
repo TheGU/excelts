@@ -61,19 +61,29 @@ test('prompt-only validation supports disjoint sparse ranges, model copies and e
   assert.equal(book.getWorksheet(), sheet);
 });
 
-test('absent type does not excuse unexpected formulas, children or malformed rules', async () => {
+test('imports keep rules with missing formulas like ExcelJS and skip rules without cells', async () => {
   const book = new Workbook();
   const original = book.addWorksheet('Keep');
-  for (const invalid of [
-    '<dataValidation type="any" sqref="A1"><extra/></dataValidation>',
-    '<dataValidation type="whole" sqref="A1"><formula2>5</formula2></dataValidation>',
-    '<dataValidation type="any" sqref="A1" operator="between"/>',
-    '<dataValidation sqref="A1" showInputMessage="bad"/>',
-    '<dataValidation type="any"/>',
-    '<dataValidation sqref="A1">unexpected</dataValidation>',
+  const valid =
+    '<dataValidation type="custom" sqref="C3"><formula1>TRUE</formula1></dataValidation>';
+  const rule = { type: 'custom', formulae: ['TRUE'] };
+  for (const [xml, expected] of [
+    [
+      '<dataValidation sqref="A1"><formula1>5</formula1></dataValidation>',
+      { type: 'any', formulae: ['5'] },
+    ],
+    ['<dataValidation type="any" sqref="A1"><extra/></dataValidation>', { type: 'any' }],
+    ['<dataValidation type="any" sqref="A1" operator="between"/>', { type: 'any' }],
+    ['<dataValidation sqref="A1">unexpected</dataValidation>', { type: 'any' }],
+    ['<dataValidation type="whole" sqref="A1"/>', { type: 'whole' }],
+    ['<dataValidation type="custom" sqref="A1"/>', { type: 'custom' }],
+    ['<dataValidation type="any"/>'],
   ]) {
-    await assert.rejects(book.xlsx.load(await fixture(invalid)), { name: 'XlsxReadError' });
-    assert.equal(book.getWorksheet(), original);
+    const { dataValidations } = (
+      await new Workbook().xlsx.load(await fixture(xml + valid))
+    ).getWorksheet();
+    assert.deepEqual(dataValidations.find('A1'), expected, xml);
+    assert.deepEqual(dataValidations.find('C3'), rule);
   }
   const cell = original.getCell('A1');
   cell.dataValidation = { type: 'any', prompt: 'Help' };
@@ -165,13 +175,13 @@ test('one date rule shares its editable cutoff only within its XML record', asyn
   assert.equal(rules.find('E1').formulae[0].getUTCFullYear(), 2020);
 });
 
-test('overlaps and excess areas in one validation record fail before replacing live state', async () => {
+test('overlapping areas in one validation record are skipped and excess areas fail before replacing live state', async () => {
   const book = new Workbook();
   const original = book.addWorksheet('Keep');
-  await assert.rejects(book.xlsx.load(await fixture('<dataValidation sqref="A1:B2 B2:C3"/>')), {
-    name: 'XlsxReadError',
+  const overlap = await fixture('<dataValidation sqref="A1:B2 B2:C3"/>');
+  assert.deepEqual((await new Workbook().xlsx.load(overlap)).getWorksheet().dataValidations.model, {
+    'A1:B2': { type: 'any' },
   });
-  assert.equal(book.getWorksheet(), original);
   const bytes = await fixture('<dataValidation sqref="A1:A1048576 C1:C1048576 E1"/>');
   await assert.rejects(book.xlsx.load(bytes, { limits: { maxValidationRanges: 2 } }), {
     code: 'LIMIT',

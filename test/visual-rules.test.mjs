@@ -79,7 +79,7 @@ test('data bar extensions and extended icons are scoped to the right sheet and r
     assert.equal(bars[1].border, false);
   }
 });
-test('invalid thresholds and mismatched extension ids cannot partially publish a workbook', async () => {
+test('invalid thresholds roll back and a mismatched extension id leaves the standard bar', async () => {
   const w = new Workbook(),
     s = w.addWorksheet();
   for (const rule of [
@@ -111,8 +111,11 @@ test('invalid thresholds and mismatched extension ids cannot partially publish a
       '<x14:id>{00000000-0000-0000-0000-000000000000}',
     ),
   );
-  await assert.rejects(w.xlsx.load(zipSync(parts)));
   assert.equal(w.getWorksheet(), s);
+  const [group] = (await new Workbook().xlsx.load(zipSync(parts))).getWorksheet()
+    .conditionalFormattings;
+  assert.equal(group.ref, 'C1:C20');
+  assert.deepEqual(group.rules[0].cfvo, [{ type: 'min' }, { type: 'max' }]);
 });
 
 const barColors = {
@@ -155,7 +158,7 @@ test('extended bar colors remain live through assignment, import and export', as
   assert.deepEqual(edited.getWorksheet().conditionalFormattings[0].rules[1].borderColor, bar.color);
 });
 
-test('invalid or duplicate data bar colors fail without publishing partial changes', async () => {
+test('invalid data bar colors roll back on assignment and keep the bar on import', async () => {
   const book = new Workbook(),
     sheet = book.addWorksheet();
   for (const key of Object.keys(barColors)) {
@@ -183,8 +186,11 @@ test('invalid or duplicate data bar colors fail without publishing partial chang
     const changed = xml.replace(/<x14:axisColor [^>]*\/>/, replacement);
     assert.notEqual(changed, xml);
     parts[path] = strToU8(changed);
-    await assert.rejects(book.xlsx.load(zipSync(parts)));
-    assert.equal(book.getWorksheet(), sheet);
+    const [group] = (await new Workbook().xlsx.load(zipSync(parts))).getWorksheet()
+      .conditionalFormattings;
+    assert.equal(group.rules[0].type, 'dataBar', replacement);
+    assert.deepEqual(group.rules[0].cfvo, bar.cfvo);
+    assert.deepEqual(group.rules[0].negativeFillColor, barColors.negativeFillColor);
   }
 });
 
@@ -224,7 +230,7 @@ test('custom icons retain family, explicit index and hidden positions without mu
   );
   verify((await new Workbook().xlsx.load(bytes)).getWorksheet());
 });
-test('invalid icon mappings reject atomically on assignment and load', async () => {
+test('invalid icon mappings roll back on assignment and are skipped on load', async () => {
   const book = new Workbook(),
     sheet = book.addWorksheet();
   assert.throws(() =>
@@ -265,8 +271,9 @@ test('invalid icon mappings reject atomically on assignment and load', async () 
     const changed = xml.replace(/<x14:cfIcon [^>]*\/>/, replacement);
     assert.notEqual(changed, xml);
     parts[path] = strToU8(changed);
-    await assert.rejects(book.xlsx.load(zipSync(parts)));
-    assert.equal(book.getWorksheet(), sheet);
+    const loaded = (await new Workbook().xlsx.load(zipSync(parts))).getWorksheet();
+    assert.deepEqual(loaded.conditionalFormattings, [], replacement);
+    assert.equal(loaded.name, sheet.name);
   }
 });
 
@@ -314,10 +321,12 @@ test('an empty ExcelJS data bar marker falls back to the complete standard bar',
   assert.deepEqual(copy.getWorksheet().conditionalFormattings, [group]);
 });
 
-test('empty data bar links cannot hide malformed or unresolved extensions', async () => {
+test('data bars without a usable extension keep the standard bar', async () => {
   const { empty, linked, unlinked, bytes } = await barPackage();
-  const book = new Workbook();
-  const original = book.addWorksheet('Keep');
+  const load = async (xml) => {
+    assert.notEqual(xml, empty);
+    return (await new Workbook().xlsx.load(bytes(xml))).getWorksheet().conditionalFormattings;
+  };
   const marker = '<x14:id/>';
   for (const xml of [
     unlinked,
@@ -332,14 +341,21 @@ test('empty data bar links cannot hide malformed or unresolved extensions', asyn
     empty.replace(marker, '<x14:id value="bad"/>'),
     empty.replace(marker, marker + marker),
     empty.replace(marker, '<id/>'),
-    empty.replace(/<color [^>]+\/>/, ''),
-    empty.replace(/<cfvo [^>]+\/>/, ''),
-    empty.replace('val="80"', 'val="bad"'),
   ]) {
-    assert.notEqual(xml, empty);
-    await assert.rejects(book.xlsx.load(bytes(xml)), { code: 'DATA' });
-    assert.equal(book.getWorksheet(), original);
+    const [group, ...others] = await load(xml);
+    assert.deepEqual(others, []);
+    assert.equal(group.ref, 'A1:A10');
+    assert.deepEqual(group.rules[0].color, { argb: 'FF00DD66' });
+    assert.deepEqual(group.rules[0].cfvo, [
+      { type: 'num', value: 0 },
+      { type: 'num', value: 80 },
+    ]);
   }
+  const [plain] = await load(empty.replace(/<color [^>]+\/>/, ''));
+  assert.deepEqual(plain.rules[0].color, { argb: 'FF638EC6' });
+  // A bar needs two valid thresholds.
+  assert.deepEqual(await load(empty.replace(/<cfvo [^>]+\/>/, '')), []);
+  assert.deepEqual(await load(empty.replace('val="80"', 'val="bad"')), []);
 });
 
 test('late visual rule edits revalidate thresholds, icons and colors before capture', async () => {

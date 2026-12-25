@@ -125,33 +125,19 @@ export function appXml(props: AppProperties, sheets = props.worksheets ?? []): s
 
 function find(root: XmlNode | undefined, tag: string, uri: string): string | undefined {
   const local = tag.slice(tag.indexOf(':') + 1);
-  const matches = root?.children.filter((node) => node.uri === uri && node.name === local);
-  if (!matches?.length) return undefined;
-  if (matches.length > 1 || matches[0]!.children.length)
-    throw new RangeError('Invalid document property');
-  return decodeText(matches[0]!.text);
+  const node = root?.children.find((item) => item.uri === uri && item.name === local);
+  return node && decodeText(node.text);
 }
 export function readMetadata(
   coreNode: XmlNode | undefined,
   appNode: XmlNode | undefined,
 ): DocumentProperties {
-  if (coreNode && (coreNode.name !== 'coreProperties' || coreNode.uri !== core))
-    throw new RangeError('Invalid core metadata');
-  if (appNode && (appNode.name !== 'Properties' || appNode.uri !== app))
-    throw new RangeError('Invalid application metadata');
   const out: DocumentProperties = { revision: readRevision(find(coreNode, 'cp:revision', core)) };
   for (const [key, tag, uri] of coreFields) out[key] = find(coreNode, tag, uri);
   for (const [key, tag, uri] of appFields) out[key] = find(appNode, tag, uri);
   for (const [key, tag, uri] of dates) {
-    const text = find(coreNode, tag, uri);
-    if (!text) {
-      out[key] = undefined;
-      continue;
-    }
-    const value = new Date(text);
-    if (!/^\d{4}-\d{2}-\d{2}T/.test(text) || !Number.isFinite(value.getTime()))
-      throw new RangeError('Invalid metadata date');
-    out[key] = value;
+    const value = new Date(find(coreNode, tag, uri) ?? '');
+    out[key] = Number.isFinite(value.getTime()) ? value : undefined;
   }
   return out;
 }

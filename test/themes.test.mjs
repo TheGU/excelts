@@ -23,8 +23,9 @@ test('document export supplies an Office theme without changing the public model
   checkOfficeTheme(parts);
   assert.equal(b.model.themes, undefined);
   delete parts['xl/theme/theme1.xml'];
-  await assert.rejects(b.xlsx.load(zipSync(parts)), { code: 'PACKAGE' });
-  assert.equal(b.getWorksheet().getCell('A1').value, 1);
+  const copy = await new Workbook().xlsx.load(zipSync(parts));
+  assert.equal(copy.model.themes, undefined);
+  assert.equal(copy.getWorksheet().getCell('A1').value, 1);
 });
 test('standalone DrawingML theme survives editing until clearThemes restores Office defaults', async () => {
   const b = themed();

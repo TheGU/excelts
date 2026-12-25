@@ -30,23 +30,18 @@ export function alignmentXml({
   return attrs.length ? `<alignment ${attrs.join(' ')}/>` : '';
 }
 
-function flag(text: string): boolean {
+function flag(text: string | undefined): boolean | undefined {
   if (text === '1' || text === 'true') return true;
   if (text === '0' || text === 'false') return false;
-  throw new RangeError('Invalid style flag');
+  return undefined;
 }
 
+// Callers drop any other value outside the ranges of the model.
 export function readAlignment({ attrs }: XmlNode): Alignment {
-  const { horizontal, vertical, wrapText, shrinkToFit, indent, readingOrder, textRotation } = attrs;
+  const { horizontal, vertical, indent, readingOrder, textRotation } = attrs;
   const rotation = Number(textRotation);
-  if (
-    textRotation !== undefined &&
-    rotation !== 255 &&
-    (!Number.isInteger(rotation) || rotation < 0 || rotation > 180)
-  )
-    throw new RangeError('Invalid rotation');
-  if (readingOrder !== undefined && !['0', '1', '2'].includes(readingOrder))
-    throw new RangeError('Invalid reading order');
+  const wrapText = flag(attrs.wrapText),
+    shrinkToFit = flag(attrs.shrinkToFit);
   return {
     ...(horizontal &&
       horizontal !== 'general' && {
@@ -55,11 +50,12 @@ export function readAlignment({ attrs }: XmlNode): Alignment {
     ...(vertical && {
       vertical: (vertical === 'center' ? 'middle' : vertical) as NonNullable<Alignment['vertical']>,
     }),
-    ...(wrapText !== undefined && { wrapText: flag(wrapText) }),
-    ...(shrinkToFit !== undefined && { shrinkToFit: flag(shrinkToFit) }),
+    ...(wrapText !== undefined && { wrapText }),
+    ...(shrinkToFit !== undefined && { shrinkToFit }),
     ...(indent !== undefined && { indent: Number(indent) }),
-    ...(readingOrder &&
-      readingOrder !== '0' && { readingOrder: readingOrder === '2' ? 'rtl' : 'ltr' }),
+    ...((readingOrder === '1' || readingOrder === '2') && {
+      readingOrder: readingOrder === '2' ? 'rtl' : 'ltr',
+    }),
     ...(textRotation !== undefined && {
       textRotation: rotation === 255 ? 'vertical' : rotation > 90 ? 90 - rotation : rotation,
     }),
@@ -70,9 +66,11 @@ export function protectionXml({ locked, hidden }: Protection): string {
   const hide = hidden === undefined ? '' : ` hidden="${+hidden}"`;
   return `<protection${lock}${hide}/>`;
 }
-export function readProtection({ attrs: { locked, hidden } }: XmlNode): Protection {
+export function readProtection({ attrs }: XmlNode): Protection {
+  const locked = flag(attrs.locked),
+    hidden = flag(attrs.hidden);
   return {
-    ...(locked !== undefined && { locked: flag(locked) }),
-    ...(hidden !== undefined && { hidden: flag(hidden) }),
+    ...(locked !== undefined && { locked }),
+    ...(hidden !== undefined && { hidden }),
   };
 }

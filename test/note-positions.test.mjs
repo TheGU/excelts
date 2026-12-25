@@ -84,7 +84,8 @@ test('ExcelJS default rectangle beyond the bottom right corner is recognized bef
     bytes,
     '<x:Anchor>16384, 7, 1048574, 14, 16386, 2, 1048578, 16</x:Anchor>',
   );
-  await assert.rejects(copy.xlsx.load(variant), { code: 'DATA' });
+  const outside = await new Workbook().xlsx.load(variant);
+  assert.equal(outside.getWorksheet().getCell('XFD1048576').note, 'Edge');
 });
 
 test('explicit anchors accept the last cell and bounded offsets without allocating the grid', async () => {
@@ -101,7 +102,7 @@ test('explicit anchors accept the last cell and bounded offsets without allocati
   assert.equal(unpositioned.getCell('A1').note, 'Review');
 });
 
-test('invalid coordinates and duplicate or nested anchor markup roll back note imports', async () => {
+test('invalid coordinates are ignored on import and rejected on assignment', async () => {
   const book = new Workbook();
   const cell = book.addWorksheet().getCell('D5');
   cell.note = 'Original';
@@ -119,20 +120,30 @@ test('invalid coordinates and duplicate or nested anchor markup roll back note i
     '0,0,0,0,1,0,2,65536',
     '4,1,2,3,1,5,8,9',
     '0,0,1,4,3,0,1,4',
-    '0,0,0,0,1,1,1,1<evil/>',
   ];
-  for (const anchor of [...bad, null, 123, {}, [1, 2, 3, 4, 5, 6, 7, 8]]) {
+  for (const anchor of [
+    ...bad,
+    '0,0,0,0,1,1,1,1<evil/>',
+    null,
+    123,
+    {},
+    [1, 2, 3, 4, 5, 6, 7, 8],
+  ]) {
     assert.throws(() => {
       cell.note = { ...note(), anchor };
     }, RangeError);
     assert.equal(cell.note, 'Original');
   }
-  for (const markup of [
-    ...bad.map((anchor) => `<x:Anchor>${anchor}</x:Anchor>`),
-    `<x:Anchor>${position}</x:Anchor>`.repeat(2),
-  ]) {
-    await assert.rejects(book.xlsx.load(replace(original, markup)), { code: 'DATA' });
-    assert.equal(book.getWorksheet().getCell('D5'), cell);
+  for (const anchor of bad) {
+    const markup = `<x:Anchor>${anchor}</x:Anchor>`;
+    const copy = await new Workbook().xlsx.load(replace(original, markup));
+    assert.equal(copy.getWorksheet().getCell('D5').note, 'Original', anchor);
+  }
+  const nested = replace(original, `<x:Anchor>${position}<evil/></x:Anchor>`);
+  const twice = replace(original, `<x:Anchor>${position}</x:Anchor>`.repeat(2));
+  for (const bytes of [nested, twice]) {
+    const copy = await new Workbook().xlsx.load(bytes);
+    assert.equal(copy.getWorksheet().getCell('D5').note.anchor, position);
   }
 });
 

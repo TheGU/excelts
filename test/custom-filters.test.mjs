@@ -102,7 +102,7 @@ test('custom table comparisons retain wildcards, omitted equality, grid edits an
   assert.deepEqual(table.getColumn(0).customFilters, pattern);
 });
 
-test('invalid and conflicting filter predicates cannot replace a sheet or committed table', async () => {
+test('invalid predicates are skipped on import and cannot replace a committed table', async () => {
   const book = new Workbook();
   const sheet = book.addWorksheet('Original');
   const item = '<customFilter val="a"/>';
@@ -117,8 +117,10 @@ test('invalid and conflicting filter predicates cannot replace a sheet or commit
     conditions + conditions,
     conditions + '<filters/>',
   ]) {
-    await assert.rejects(book.xlsx.load(await fixture(xml)), { name: 'XlsxReadError' });
-    assert.equal(book.getWorksheet(), sheet);
+    const copy = (await new Workbook().xlsx.load(await fixture(xml))).getWorksheet();
+    assert.equal(copy.autoFilter, 'A1:A4', xml);
+    assert.equal(copy.getRow(3).hidden, true);
+    assert.deepEqual(copy.model.autoFilterCriteria.columns, [], xml);
   }
   const table = sheet.addTable({
     name: 'Test',

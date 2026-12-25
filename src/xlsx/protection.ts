@@ -5,7 +5,7 @@ import {
   type WorksheetProtection,
 } from '../core/protection.js';
 import { escapeAttribute } from './xml.js';
-import { invalid } from './reader/budget.js';
+import { optional } from './reader/budget.js';
 import type { XmlNode } from './reader/node.js';
 
 export function protectionXml(model: SheetProtection | null): string {
@@ -21,52 +21,20 @@ export function protectionXml(model: SheetProtection | null): string {
   }
   return `<sheetProtection ${attrs.join(' ')}/>`;
 }
-function flag(value: string): boolean {
-  if (value === 'true' || value === '1') return true;
-  if (value === 'false' || value === '0') return false;
-  return invalid();
-}
-function binary(value: string): number {
-  if (!value || value.length > 1024 || !/^[A-Za-z0-9+/]+={0,2}$/.test(value)) return invalid();
-  const bytes = atob(value);
-  if (btoa(bytes) !== value) invalid();
-  return bytes.length;
-}
-export function readProtection(node: XmlNode): SheetProtection {
-  const { sheet, algorithmName, saltValue, hashValue, spinCount, password } = node.attrs;
-  if (node.children.length) invalid('UNSUPPORTED');
+// The verifier is inert text here. Excel checks it only when a user unlocks the sheet.
+export function readProtection({ attrs }: XmlNode): SheetProtection {
+  const flag = (value: string | undefined) => value === '1' || value === 'true';
   const settings: Partial<WorksheetProtection> = {};
-  for (const key of permissions) {
-    const value = node.attrs[key];
-    if (value !== undefined) settings[key] = !flag(value);
-  }
-  const base = { sheet: flag(sheet ?? '0'), ...settings };
-  if (password !== undefined && !/^[a-f0-9]{1,4}$/i.test(password)) invalid();
-  if ([algorithmName, saltValue, hashValue, spinCount].every((item) => item === undefined))
-    return Object.freeze({ ...base, ...(password !== undefined && { password }) });
-  if (
-    password !== undefined ||
-    !algorithmName ||
-    !saltValue ||
-    !hashValue ||
-    !spinCount ||
-    !/^\d+$/.test(spinCount)
-  )
-    invalid();
-  const lengths = new Map([
-    ['SHA-1', 20],
-    ['SHA-256', 32],
-    ['SHA-384', 48],
-    ['SHA-512', 64],
-  ]);
-  const length = lengths.get(algorithmName.toUpperCase());
-  if (!length) invalid('UNSUPPORTED');
-  if (binary(hashValue) !== length || !binary(saltValue)) invalid();
+  for (const key of permissions) if (attrs[key] !== undefined) settings[key] = !flag(attrs[key]);
+  const spinCount = optional(() => checkedSpins(Number(attrs.spinCount)));
+  const { algorithmName, saltValue, hashValue, password } = attrs;
   return Object.freeze({
-    ...base,
-    algorithmName,
-    hashValue,
-    saltValue,
-    spinCount: checkedSpins(Number(spinCount)),
+    sheet: flag(attrs.sheet),
+    ...settings,
+    ...(password !== undefined && { password }),
+    ...(algorithmName !== undefined && { algorithmName }),
+    ...(hashValue !== undefined && { hashValue }),
+    ...(saltValue !== undefined && { saltValue }),
+    ...(spinCount !== undefined && { spinCount }),
   });
 }

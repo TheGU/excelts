@@ -113,7 +113,7 @@ test('time limits keep fractional text and shared edits in either calendar', asy
   }
 });
 
-test('importing time validation preserves numeric text and rejects malformed rules atomically', async () => {
+test('importing time validation preserves numeric text and skips malformed rules', async () => {
   const book = new Workbook();
   const sheet = book.addWorksheet();
   sheet.getCell('A1').dataValidation = { type: 'decimal', formulae: [0.25, 0.75] };
@@ -124,13 +124,10 @@ test('importing time validation preserves numeric text and rejects malformed rul
   await load(xml);
   const loaded = book.getWorksheet();
   assert.deepEqual(loaded.getCell('A1').dataValidation.formulae, ['0.25', '0.75']);
-  for (const bad of [
-    xml.replace('<formula1>0.25</formula1>', ''),
-    xml.replace('type="time"', 'type="time" operator="unknown"'),
-  ]) {
-    await assert.rejects(load(bad), { name: 'XlsxReadError' });
-    assert.equal(book.getWorksheet(), loaded);
-  }
+  await load(xml.replace('<formula2>0.75</formula2>', ''));
+  assert.deepEqual(book.getWorksheet().getCell('A1').dataValidation.formulae, ['0.25']);
+  await load(xml.replace('type="time"', 'type="time" operator="unknown"'));
+  assert.equal(book.getWorksheet().getCell('A1').dataValidation, undefined);
 });
 
 test('time validation checks formula counts and types on replacement and live edits', async () => {

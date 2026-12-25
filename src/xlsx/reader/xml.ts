@@ -5,8 +5,14 @@ import { type Budget, invalid, XlsxReadError } from './budget.js';
 import type { XmlNode } from './node.js';
 import { officeRels, spreadsheet } from '../xml.js';
 
-// Only the two appendable stylesheet sections need source positions. SAX
-// and TextDecoder both count positions in the decoded UTF-16 string.
+// An XML processor sees every literal CRLF or CR as one LF (section 2.11).
+// SAX leaves this to its caller.
+export function normalizeLines(text: string): string {
+  return text.replace(/\r\n?/g, '\n');
+}
+
+// Only the two appendable stylesheet sections need source positions. They
+// count UTF-16 units in the decoded text after line ending normalization.
 const styleSections = new WeakMap<XmlNode, { start: number; openEnd: number; end: number }>();
 export function styleSection(node: XmlNode) {
   return styleSections.get(node);
@@ -94,6 +100,36 @@ export function xmlDecoder(
     else if (!consume?.(node, parent, stack[1] ?? node)) parent.children.push(node);
   };
   const decoder = new TextDecoder('utf-8', { fatal: true });
+  let afterReturn = false;
+  // The LF for a trailing CR is sent at once, so a following LF is a repeat.
+  function lines(chunk: string): string {
+    const repeat = afterReturn && chunk.startsWith('\n');
+    if (chunk) afterReturn = chunk.endsWith('\r');
+    return normalizeLines(repeat ? chunk.slice(1) : chunk);
+  }
+  // Literal whitespace in an attribute is a space, unlike a character
+  // reference (section 3.3.3). Between attributes the change has no effect.
+  function feed(text: string) {
+    let from = 0;
+    for (const { index } of text.matchAll(/[\t\n]/g)) {
+      parser.write(text.slice(from, index));
+      from = index;
+      if (start === undefined) continue;
+      parser.write(' ');
+      from++;
+    }
+    parser.write(text.slice(from));
+  }
+  // The parser reports its own errors through fail(). Any other error comes
+  // from a consumer that rejected the content of a well-formed record.
+  function parse(step: () => void) {
+    try {
+      step();
+    } catch (error) {
+      if (error instanceof XlsxReadError) throw error;
+      invalid();
+    }
+  }
   return {
     // The fragment writer can release a decoder only after a real child
     // close, never a greater-than sign inside text, an attribute or CDATA.
@@ -111,24 +147,28 @@ export function xmlDecoder(
     },
     write(bytes: Uint8Array) {
       budget.checkpoint();
+      let chunk: string;
       try {
-        const chunk = decoder.decode(bytes, { stream: true });
-        if (illegal.test(chunk)) fail();
-        parser.write(chunk);
-        if (start !== undefined) budget.check('maxTagLength', parser.position - start);
-      } catch (error) {
-        if (error instanceof XlsxReadError) throw error;
-        fail();
+        chunk = decoder.decode(bytes, { stream: true });
+      } catch {
+        return fail();
       }
+      if (illegal.test(chunk)) fail();
+      parse(() => feed(lines(chunk)));
+      if (start !== undefined) budget.check('maxTagLength', parser.position - start);
     },
     finish(): XmlNode {
       budget.checkpoint();
+      let chunk: string;
       try {
-        parser.write(decoder.decode()).close();
-      } catch (error) {
-        if (error instanceof XlsxReadError) throw error;
-        fail();
+        chunk = decoder.decode();
+      } catch {
+        return fail();
       }
+      parse(() => {
+        feed(lines(chunk));
+        parser.close();
+      });
       return root ?? fail();
     },
   };

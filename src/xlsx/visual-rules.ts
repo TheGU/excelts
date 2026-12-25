@@ -146,59 +146,30 @@ function readIcons(rule: XmlNode): IconSetRuleType {
   };
 }
 
-// Distinguish an absent extension from ExcelJS's empty <x14:id/> marker.
-function barLink(rule: XmlNode): string | undefined {
-  const lists = children(rule, 'extLst');
-  if (!lists.length) return undefined;
-  const list = lists[0]!;
-  const link = child(list, 'ext') ?? invalid();
-  const marker = foreign(link, x14, 'id') ?? invalid();
-  if (
-    lists.length !== 1 ||
-    list.children.length !== 1 ||
-    link.attrs.uri !== linkUri ||
-    link.children.length !== 1 ||
-    marker.children.length ||
-    (!marker.text && Object.keys(marker.attrs).length)
-  )
-    invalid();
-  return marker.text;
-}
-
 /** Link each standard bar with at most one matching extension on the same sheet and range. */
 export class VisualReader {
   readonly #bars = new Map<string, { ref: string; node: XmlNode }>();
   readonly icons = new Map<string, XmlNode[]>();
   constructor(extList: XmlNode | undefined, budget: Budget) {
-    if (!extList) return;
-    const ids = new Set<string>();
-    const entries = children(extList, 'ext');
-    if (!entries.length || entries.length !== extList.children.length) invalid('UNSUPPORTED');
-    for (const ext of entries) {
-      if (ext.attrs.uri !== extensionUri) invalid('UNSUPPORTED');
-      if (budget.ignores('conditionalFormatting')) continue;
-      const formats = foreign(ext, x14, 'conditionalFormattings') ?? invalid();
+    if (!extList || budget.ignores('conditionalFormatting')) return;
+    for (const ext of children(extList, 'ext')) {
+      const formats = foreign(ext, x14, 'conditionalFormattings');
+      if (ext.attrs.uri !== extensionUri || !formats) continue;
       for (const group of children(formats, 'conditionalFormatting')) {
-        const ref = foreign(group, xm, 'sqref')?.text.trim() ?? invalid();
+        const ref = foreign(group, xm, 'sqref')?.text.trim() ?? '';
         budget.take('maxConditionalRanges', ref.split(/\s+/).length);
         for (const rule of children(group, 'cfRule')) {
-          const id = rule.attrs.id ?? invalid();
-          if (!/^\{[0-9A-F]{8}-(?:[0-9A-F]{4}-){3}[0-9A-F]{12}\}$/i.test(id)) invalid();
-          if (ids.has(id)) invalid();
-          ids.add(id);
-          if (rule.attrs.type === 'dataBar') {
-            this.#bars.set(id, { ref, node: child(rule, 'dataBar') ?? invalid() });
-          } else if (rule.attrs.type === 'iconSet') {
+          const { id, type } = rule.attrs;
+          const node = child(rule, 'dataBar');
+          if (type === 'dataBar' && id && node) this.#bars.set(id, { ref, node });
+          else if (type === 'iconSet') {
             const list = this.icons.get(ref) ?? [];
             list.push(rule);
             this.icons.set(ref, list);
-          } else invalid('UNSUPPORTED');
+          }
         }
       }
     }
-  }
-  finish(): void {
-    if (this.#bars.size) invalid();
   }
   read(rule: XmlNode, ref: string): VisualRule {
     if (rule.attrs.type === 'iconSet') return readIcons(rule);
@@ -212,31 +183,19 @@ export class VisualReader {
     }
     const basic = child(rule, 'dataBar') ?? invalid();
     const color = readColor(child(basic, 'color'));
-    const id = barLink(rule);
-    let detail: XmlNode | undefined;
-    if (id === '') {
-      // ExcelJS can emit a placeholder without writing any x14 detail.
-      // Require a complete standard bar and leave real extensions for finish().
-      if (
-        rule.children.length !== 2 ||
-        basic.children.length !== 3 ||
-        children(basic, 'cfvo').length !== 2 ||
-        !color
-      )
-        invalid();
-    } else if (id !== undefined) {
-      const record = this.#bars.get(id);
-      if (!record || record.ref !== ref) invalid();
-      detail = record.node;
-      this.#bars.delete(id);
-    }
+    // ExcelJS can emit an empty identifier without writing any x14 detail.
+    const list = child(rule, 'extLst');
+    const link = list && children(list, 'ext').find((item) => item.attrs.uri === linkUri);
+    const id = link && foreign(link, x14, 'id')?.text;
+    const record = this.#bars.get(id ?? '');
+    const detail = record?.ref === ref ? record.node : undefined;
+    if (detail) this.#bars.delete(id!);
     const attrs = { ...basic.attrs, ...detail?.attrs };
     const colors: BarColors = {};
     if (detail) {
       for (const key of barColorKeys) {
-        const entries = children(detail, key);
-        if (entries.length > 1) invalid();
-        if (entries.length) colors[key] = readColor(entries[0]) ?? invalid();
+        const value = readColor(child(detail, key));
+        if (value) colors[key] = value;
       }
     }
     const stops = detail ? readStops(detail) : [];

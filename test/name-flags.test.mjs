@@ -143,7 +143,7 @@ test('invalid visibility or comment rejects a replacement before exposing any ch
   }
 });
 
-test('disjoint XML records can agree on attributes but conflicting or malformed flags fail atomically', async () => {
+test('disjoint XML records can agree on attributes while conflicting or malformed ones are skipped', async () => {
   const record = (flags, ref = 'A1') =>
     '<definedName name="Rate" ' + flags + '>Inputs!' + ref + '</definedName>';
   const first = record('hidden="1" comment="Tax"');
@@ -153,29 +153,31 @@ test('disjoint XML records can agree on attributes but conflicting or malformed 
   assert.deepEqual(book.definedNames.model, [
     { ...rate, ranges: ['Inputs!$A$1:$B$1'], comment: 'Tax' },
   ]);
-  const old = book.getWorksheet();
-  for (const xml of [
-    first + record('hidden="0" comment="Tax"', 'B1'),
-    first + record('hidden="1" comment="Other"', 'B1'),
-    record('hidden="maybe"'),
-    record('comment="' + 'x'.repeat(32768) + '"'),
-    record('function="1"'),
-    first + first,
-  ]) {
-    await assert.rejects(book.xlsx.load(await input(xml)), { name: 'XlsxReadError' });
-    assert.equal(book.getWorksheet(), old);
-  }
+  const names = async (xml) =>
+    (await new Workbook().xlsx.load(await input(xml))).definedNames.model;
+  for (const other of [
+    record('hidden="0" comment="Tax"', 'B1'),
+    record('hidden="1" comment="Other"', 'B1'),
+    first,
+  ])
+    assert.deepEqual(await names(first + other), [{ ...rate, comment: 'Tax' }]);
+  assert.deepEqual(await names(record('hidden="maybe"')), [{ ...plain, hidden: false }]);
+  assert.deepEqual(await names(record('function="1"')), [plain]);
+  assert.deepEqual(await names(record('comment="' + 'x'.repeat(32768) + '"')), []);
 });
 
-test('the standalone part reader keeps flags and rejects malformed metadata', async () => {
+test('the standalone part reader keeps flags and raw comments', async () => {
   const source = build();
   const xml = unzipSync(await source.xlsx.writeBuffer())[xmlPath];
   const parsed = await source.xlsx.parseWorkbook(Readable.from([xml]));
   assert.deepEqual(parsed.definedNames, [rate]);
-  for (const attr of ['hidden="no"', 'comment="' + 'x'.repeat(32768) + '"']) {
+  const comment = 'x'.repeat(32768);
+  for (const [attr, fields] of [
+    ['hidden="no"', { hidden: false }],
+    ['comment="' + comment + '"', { comment }],
+  ]) {
     const bytes = await input('<definedName name="Rate" ' + attr + '>Inputs!A1</definedName>');
-    await assert.rejects(source.xlsx.parseWorkbook(Readable.from([unzipSync(bytes)[xmlPath]])), {
-      name: 'XlsxReadError',
-    });
+    const raw = await source.xlsx.parseWorkbook(Readable.from([unzipSync(bytes)[xmlPath]]));
+    assert.deepEqual(raw.definedNames, [{ name: 'Rate', ranges: ['Inputs!A1'], ...fields }]);
   }
 });

@@ -368,7 +368,7 @@ test('table model, explicit validation, load and store keep sheet edits behind c
   assert.equal(copy.getWorksheet().getTable('Sales').ref, 'A1');
 });
 
-test('table themes distinguish no theme from the default and reject unsupported imports atomically', async () => {
+test('table themes distinguish no theme from the default and drop unknown imported names', async () => {
   const book = new Workbook(),
     sheet = book.addWorksheet(),
     table = sheet.addTable(sales());
@@ -387,9 +387,9 @@ test('table themes distinguish no theme from the default and reject unsupported 
   const parts = unzipSync(await book.xlsx.writeBuffer()),
     path = 'xl/tables/table1.xml';
   parts[path] = strToU8(strFromU8(parts[path]).replace('TableStyleMedium2', 'TableStyleMedium29'));
-  await assert.rejects(book.xlsx.load(zipSync(parts)), { code: 'UNSUPPORTED' });
-  assert.equal(book.getWorksheet(), sheet);
-  assert.equal(sheet.getTable('Sales'), table);
+  const custom = (await new Workbook().xlsx.load(zipSync(parts))).getWorksheet().getTable('Sales');
+  assert.equal(custom.theme, null);
+  assert.equal(custom.ref, table.ref);
 });
 
 test('table column formatting applies only the specified fields at creation and commit', async () => {
@@ -1680,7 +1680,7 @@ test('calculated column metadata follows the field and preserves grid exceptions
   assert.equal(fresh.getCell('D4').value, 19);
 });
 
-test('invalid calculated column edits and imports leave committed cells intact', async () => {
+test('invalid calculated column edits leave committed cells intact and an invalid import keeps the cells', async () => {
   const book = new Workbook();
   const sheet = book.addWorksheet('Data');
   const table = sheet.addTable(sales());
@@ -1706,9 +1706,9 @@ test('invalid calculated column edits and imports leave committed cells intact',
       '<calculatedColumnFormula>=1</calculatedColumnFormula><totalsRowFormula>',
     ),
   );
-  await assert.rejects(book.xlsx.load(zipSync(files)), { code: 'DATA' });
-  assert.equal(book.getWorksheet(), sheet);
   assert.equal(sheet.getCell('D4').value, 3);
+  const copy = (await new Workbook().xlsx.load(zipSync(files))).getWorksheet();
+  assert.equal(copy.getCell('D4').value, 3);
 });
 
 function leadingColumnTable(label) {

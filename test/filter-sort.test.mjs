@@ -70,8 +70,10 @@ test('reversed worksheet and database references resolve to the same filter with
     assert.deepEqual(tab.model.autoFilterCriteria.columns[0].filters.values, ['Pen', 'Pad']);
     assert.equal(tab.getCell('A1').value, 'Name');
   }
-  await assert.rejects(book.xlsx.load(withDatabase('B5:A1')), { code: 'DATA' });
-  assert.equal(book.getWorksheet(), sheet);
+  // Excel can leave a stale database name behind. The worksheet range wins.
+  const stale = (await new Workbook().xlsx.load(withDatabase('B5:A1'))).getWorksheet();
+  assert.equal(stale.autoFilter, 'A1:B4');
+  assert.deepEqual(stale.model.autoFilterCriteria.sortState, sortState);
 });
 
 test('worksheet filter saves ordered sort keys independently of hidden rows and data edits', async () => {
@@ -121,13 +123,11 @@ test('standalone sort keys in an autoFilter support horizontal sorts and escaped
   assert.deepEqual(sheet.model.autoFilterCriteria.sortState, horizontal);
 });
 
-test('malformed worksheet sort records cannot replace a workbook', async () => {
-  const book = new Workbook();
-  const keep = book.addWorksheet('Keep');
+test('malformed worksheet sort records are skipped and the filter range stays', async () => {
+  const repeated = await new Workbook().xlsx.load(await fixture(order + order));
+  assert.deepEqual(repeated.getWorksheet().model.autoFilterCriteria.sortState, sortState);
   for (const content of [
-    order + order,
     '<sortState ref="A1:B4">' + first.repeat(65) + '</sortState>',
-    order + list,
     '<sortState ref="A1:B4"/>',
     order.replace('caseSensitive="1"', 'caseSensitive="2"'),
     order.replace('caseSensitive="1"', 'sortMethod="unknown"'),
@@ -140,7 +140,8 @@ test('malformed worksheet sort records cannot replace a workbook', async () => {
     order.replace(first, '<sortCondition ref="B2:B4"><other/></sortCondition>'),
     order.replace(first, '<sortCondition xmlns="urn:other" ref="B2:B4"/>'),
   ]) {
-    await assert.rejects(book.xlsx.load(await fixture(content)), { name: 'XlsxReadError' });
-    assert.equal(book.getWorksheet(), keep);
+    const sheet = (await new Workbook().xlsx.load(await fixture(content))).getWorksheet();
+    assert.equal(sheet.autoFilter, 'A1:B4');
+    assert.equal(sheet.model.autoFilterCriteria?.sortState, undefined, content);
   }
 });

@@ -35,18 +35,19 @@ test('multiple phonetic guides leave the original shared and inline labels intac
   }
 });
 
-test('invalid phonetic markup aborts a load before it replaces the workbook', async () => {
+test('unusual phonetic markup is ignored and broken XML leaves the workbook intact', async () => {
   const book = new Workbook();
   const original = book.addWorksheet('Original');
   for (const shared of [true, false]) {
-    for (const [suffix, code] of [
-      ['<rPh sb="0" eb="1"><t>invalid</t></rPh', 'XML'],
-      ['<rPh sb="0" eb="1"><t>invalid</t><t>extra</t></rPh>', 'DATA'],
-      ['<phoneticPr xmlns="urn:other" fontId="0"/>', 'DATA'],
+    const broken = await phoneticBytes(shared, '<rPh sb="0" eb="1"><t>invalid</t></rPh');
+    await assert.rejects(book.xlsx.load(broken), { code: 'XML' });
+    assert.equal(book.getWorksheet(), original);
+    for (const suffix of [
+      '<rPh sb="0" eb="1"><t>invalid</t><t>extra</t></rPh>',
+      '<phoneticPr xmlns="urn:other" fontId="0"/>',
     ]) {
-      const bytes = await phoneticBytes(shared, suffix);
-      await assert.rejects(book.xlsx.load(bytes), { code });
-      assert.equal(book.getWorksheet(), original);
+      const copy = await new Workbook().xlsx.load(await phoneticBytes(shared, suffix));
+      assert.deepEqual(copy.getWorksheet().getRow(1).values.slice(1), expected);
     }
   }
 });

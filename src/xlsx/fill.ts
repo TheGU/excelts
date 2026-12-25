@@ -1,5 +1,6 @@
 import { pathCenter, type Fill, type FillPatterns } from '../core/style.js';
 import { colorXml, readColor } from './color.js';
+import { optional } from './reader/budget.js';
 import { child, children, type XmlNode } from './reader/node.js';
 
 const attr = (name: string, value: string | number): string => ` ${name}="${value}"`;
@@ -20,20 +21,15 @@ export function fillXml(fill: Fill): string {
   return `<fill><gradientFill type="path" left="${left}" right="${right}" top="${top}" bottom="${bottom}">${stops}</gradientFill></fill>`;
 }
 
-// In OOXML each omitted edge defaults independently to zero.
-function pathEdge(value: string | undefined) {
-  if (value === undefined) return 0;
-  if (!value.trim()) throw new RangeError('Invalid path gradient edge');
-  return Number(value);
-}
-
-export function readFill(node: XmlNode): Fill | undefined {
+export function readFill(node: XmlNode, differential = false): Fill | undefined {
   const pattern = child(node, 'patternFill');
   if (pattern) {
-    const kind = pattern.attrs.patternType;
-    if (!kind) return undefined;
     const fgColor = readColor(child(pattern, 'fgColor'));
     const bgColor = readColor(child(pattern, 'bgColor'));
+    // Excel omits the type of a solid fill in a differential format.
+    const solid = differential && (fgColor || bgColor) ? 'solid' : undefined;
+    const kind = pattern.attrs.patternType ?? solid;
+    if (!kind) return undefined;
     return {
       type: 'pattern',
       pattern: kind as FillPatterns,
@@ -45,23 +41,21 @@ export function readFill(node: XmlNode): Fill | undefined {
   if (!gradient) return undefined;
   const stops = children(gradient, 'stop').map((stop) => {
     const color = readColor(child(stop, 'color'));
-    if (!color || stop.attrs.position === undefined) throw new RangeError('Invalid gradient stop');
-    return { position: Number(stop.attrs.position), color };
+    return color && { position: Number(stop.attrs.position), color };
   });
-  if (gradient.attrs.type && !['linear', 'path'].includes(gradient.attrs.type))
-    throw new RangeError('Invalid gradient type');
+  if (!stops.every((stop) => stop !== undefined)) return undefined;
   if (gradient.attrs.type === 'path') {
-    return {
-      type: 'gradient',
-      gradient: 'path',
-      center: pathCenter({
-        left: pathEdge(gradient.attrs.left),
-        top: pathEdge(gradient.attrs.top),
-        right: pathEdge(gradient.attrs.right),
-        bottom: pathEdge(gradient.attrs.bottom),
+    // In OOXML each omitted edge defaults independently to zero.
+    const { left = 0, top = 0, right = 0, bottom = 0 } = gradient.attrs;
+    const center = optional(() =>
+      pathCenter({
+        left: Number(left),
+        top: Number(top),
+        right: Number(right),
+        bottom: Number(bottom),
       }),
-      stops,
-    };
+    );
+    return center && { type: 'gradient', gradient: 'path', center, stops };
   }
   return { type: 'gradient', gradient: 'angle', degree: Number(gradient.attrs.degree ?? 0), stops };
 }

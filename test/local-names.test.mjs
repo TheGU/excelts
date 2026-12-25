@@ -128,24 +128,24 @@ test('local and workbook ranges preflight the whole splice before either moves',
   }
 });
 
-test('rejected local names and resource limits leave the existing workbook detached from failed loads', async () => {
-  const book = new Workbook();
-  const old = book.addWorksheet('Old');
+test('unusable local names are skipped and resource limits leave the workbook detached from failed loads', async () => {
   for (const xml of [
-    first + first,
     second.replace('East!', 'Other!'),
     second.replace('East!$A$1', 'SUM(East!A1))'),
     second.replace('East!$A$1', '42+'),
     second.replace('East!$A$1', 'East!$XFE$1'),
     second.replace('Id="1"', 'Id="-1"'),
     second.replace('Id="1"', 'Id="2"'),
-    first.replace('hidden="1"', 'hidden="maybe"'),
     second.replace('Rate', '_xlnm.Unknown'),
-    second.replace('East!$A$1', 'East!A1:B2,East!B2:C3'),
   ]) {
-    await assert.rejects(book.xlsx.load(await fixture(xml)), { name: 'XlsxReadError' });
-    assert.equal(book.getWorksheet(), old);
+    const copy = await new Workbook().xlsx.load(await fixture(first + xml));
+    assert.deepEqual(local(copy.getWorksheet("O'Brien")), [west], xml);
+    assert.equal(local(copy.getWorksheet('East')), undefined, xml);
+    assert.deepEqual(copy.definedNames.model, [globalRate]);
+    assert.equal(copy.getWorksheet('East').pageSetup.printArea, 'A1:B3');
   }
+  const book = new Workbook();
+  const old = book.addWorksheet('Old');
   const bytes = await fixture(second.replace('East!$A$1', 'East!A1,East!B2'));
   await assert.rejects(book.xlsx.load(bytes, { limits: { maxDefinedRanges: 4 } }), {
     code: 'LIMIT',

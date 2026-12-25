@@ -5,14 +5,15 @@ import {
   filterCriteria,
   filterOperator,
   filterCalendar,
+  copyFilterValues,
   filterGrouping,
   dateUnits,
   type DateGroup,
   type FilterValues,
   type FilterColumn,
 } from '../core/filter.js';
-import { invalid } from './reader/budget.js';
-import { readFlag, child, type XmlNode } from './reader/node.js';
+import { invalid, optional } from './reader/budget.js';
+import { readFlag, child, children, type XmlNode } from './reader/node.js';
 import { decodeText, escapeAttribute } from './xml.js';
 
 function dateField(value: string): number {
@@ -46,8 +47,19 @@ function readList(filters: XmlNode): FilterValues {
   return result;
 }
 
-export function readFilterColumn(node: XmlNode, uri: string): FilterColumn {
-  if (node.uri !== uri || node.name !== 'filterColumn' || node.text.trim()) invalid('UNSUPPORTED');
+// A column without representable criteria, such as a color filter, is skipped.
+// Filters are matched by offset, so the first record for a column wins.
+export function readFilterColumns(filter: XmlNode, width: number): FilterColumn[] {
+  const columns = new Map<number, FilterColumn>();
+  for (const item of children(filter, 'filterColumn'))
+    optional(() => {
+      const column = readColumn(item);
+      if (column.colId < width && !columns.has(column.colId)) columns.set(column.colId, column);
+    });
+  return [...columns.values()];
+}
+
+function readColumn(node: XmlNode): FilterColumn {
   const { colId, hiddenButton, showButton } = node.attrs;
   if (!colId || !/^\d+$/.test(colId)) invalid();
   const column: FilterColumn = { colId: Number(colId) };
@@ -61,7 +73,7 @@ export function readFilterColumn(node: XmlNode, uri: string): FilterColumn {
     const rules = custom.children.map((item) => {
       if (
         item.name !== 'customFilter' ||
-        item.uri !== uri ||
+        item.uri !== node.uri ||
         item.children.length ||
         item.text.trim()
       )
@@ -76,7 +88,7 @@ export function readFilterColumn(node: XmlNode, uri: string): FilterColumn {
   }
   const filters = child(node, 'filters');
   if (!filters || filters.text.trim()) invalid('UNSUPPORTED');
-  column.filters = readList(filters);
+  column.filters = copyFilterValues(readList(filters));
   return column;
 }
 

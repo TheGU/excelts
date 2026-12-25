@@ -38,7 +38,7 @@ test('table part preserves names, range, totals and style', () => {
   });
 });
 
-test('table import rejects unsupported icon filter criteria', () => {
+test('table import skips unsupported icon filter criteria', () => {
   const table = {
     name: 'T',
     displayName: 'T',
@@ -52,10 +52,12 @@ test('table import rejects unsupported icon filter criteria', () => {
     /<filterColumn [^>]+\/>/,
     '<filterColumn colId="0"><iconFilter/></filterColumn>',
   );
-  assert.throws(() => readTable(parseXml(xml), new Budget()), /UNSUPPORTED/);
+  assert.deepEqual(readTable(parseXml(xml), new Budget()).columns, [
+    { name: 'A', filterButton: true },
+  ]);
 });
 
-test('the table part reader rejects unsupported theme names before returning metadata', () => {
+test('the table part reader reports no theme for names outside the built-in set', () => {
   const table = {
     name: 'Items',
     displayName: 'Items',
@@ -74,10 +76,9 @@ test('the table part reader rejects unsupported theme names before returning met
     'TableStyleLight01',
     'Custom',
   ]) {
-    assert.throws(
-      () => readTable(parseXml(xml.replace('TableStyleDark1', invalid)), new Budget()),
-      /UNSUPPORTED/,
-    );
+    const parsed = readTable(parseXml(xml.replace('TableStyleDark1', invalid)), new Budget());
+    assert.equal(parsed.style.theme, null, invalid);
+    assert.deepEqual(parsed.columns, [{ name: 'Item', filterButton: false }]);
   }
 });
 
@@ -112,18 +113,22 @@ test('calculated column formulas precede custom totals and escape the text once'
 test('malformed or duplicate table formulas cannot shadow the original', () => {
   const part = '<calculatedColumnFormula>1</calculatedColumnFormula>';
   const total = '<totalsRowFormula>2</totalsRowFormula>';
-  for (const body of [
-    part + part,
-    total + total,
-    total + part,
-    part.replace('>1', ' array="yes">1'),
-    part.replace('>1', '><t>1</t>'),
-    part.replace('>1', ' xmlns="urn:x">1'),
+  for (const [body, fields] of [
+    [part + part.replace('1', '3'), { calculatedColumnFormula: '1' }],
+    [total + total.replace('2', '3'), { totalsRowFormula: '2' }],
+    [total + part, { calculatedColumnFormula: '1', totalsRowFormula: '2' }],
+    [
+      part.replace('>1', ' array="yes">1'),
+      { calculatedColumnFormula: '1', calculatedColumnFormulaIsArray: false },
+    ],
+    [part.replace('>1', ' xmlns="urn:x">1'), {}],
   ]) {
     const xml =
       '<table xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" name="Test" ref="A1:A2"><tableColumns><tableColumn name="Item">' +
       body +
       '</tableColumn></tableColumns></table>';
-    assert.throws(() => readTable(parseXml(xml), new Budget()), { name: 'XlsxReadError' });
+    assert.deepEqual(readTable(parseXml(xml), new Budget()).columns, [
+      { name: 'Item', filterButton: false, ...fields },
+    ]);
   }
 });

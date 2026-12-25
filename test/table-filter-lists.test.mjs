@@ -101,8 +101,17 @@ test('filter-only changes preserve grid edits, snapshot choices and validate bef
   table.commit();
   assert.doesNotMatch(await tableXml(book), /<filters/);
 });
-test('invalid list elements and duplicate table filter offsets reject before load', async () => {
-  const { book, sheet } = create();
+test('invalid list elements and table filter offsets are skipped without losing the table', async () => {
+  const skipped = async (bytes) => {
+    const sheet = (await new Workbook().xlsx.load(bytes)).getWorksheet();
+    const table = sheet.getTable('Staff');
+    assert.deepEqual(
+      [0, 1].map((i) => table.getColumn(i).filters ?? table.getColumn(i).customFilters),
+      [undefined, undefined],
+    );
+    assert.equal(table.getColumn(1).totalsRowFunction, 'sum');
+    assert.equal(sheet.getRow(4).hidden, true);
+  };
   for (const body of [
     '<filters blank="x"/>',
     '<filters><filter/></filters>',
@@ -110,15 +119,13 @@ test('invalid list elements and duplicate table filter offsets reject before loa
     list + list,
     '<filters xmlns="urn:other"/>',
   ]) {
-    await assert.rejects(book.xlsx.load(await fixture(body)), { name: 'XlsxReadError' });
-    assert.equal(book.getWorksheet(), sheet);
+    await skipped(await fixture(body));
   }
   const files = unzipSync(await fixture());
   const xml = strFromU8(files[path]);
-  for (const id of ['1', '2', '-1', 'x']) {
+  for (const id of ['2', '-1', 'x']) {
     files[path] = strToU8(xml.replace('colId="0"', 'colId="' + id + '"'));
-    await assert.rejects(book.xlsx.load(zipSync(files)), { code: 'DATA' });
-    assert.equal(book.getWorksheet(), sheet);
+    await skipped(zipSync(files));
   }
 });
 

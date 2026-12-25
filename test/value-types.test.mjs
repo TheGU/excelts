@@ -800,7 +800,7 @@ test('zero runs and a single empty run stay distinct in shared and inline cells'
   }
 });
 
-test('an empty inline string container reads as null while malformed strings roll back', async () => {
+test('an empty inline string container reads as null and unknown string content is ignored', async () => {
   const original = new Workbook();
   original.addWorksheet().addRow(['item', 42]);
   const parts = unzipSync(await original.xlsx.writeBuffer({ useSharedStrings: false }));
@@ -817,12 +817,24 @@ test('an empty inline string container reads as null while malformed strings rol
   for await (const sheet of reader)
     for await (const row of sheet) values.push(row.getCell(1).value, row.getCell(2).value);
   assert.deepEqual(values, [null, 42]);
-  for (const xml of ['<is>raw</is>', '<is><r/></is>', '<is><bad/></is>', '<is/><v>0</v>'])
-    await assert.rejects(target.xlsx.load(replace(xml)), { code: 'DATA' });
+  await assert.rejects(target.xlsx.load(replace('<is/><v>0</v>')), { code: 'DATA' });
+  for (const [xml, value] of [
+    ['<is>raw</is>', ''],
+    ['<is><r/></is>', { richText: [{ text: '' }] }],
+    ['<is><bad/></is>', ''],
+  ])
+    assert.deepEqual(
+      (await new Workbook().xlsx.load(replace(xml))).getWorksheet().getCell('A1').value,
+      value,
+      xml,
+    );
   const shared = unzipSync(await original.xlsx.writeBuffer());
   const sst = 'xl/sharedStrings.xml';
   shared[sst] = strToU8(strFromU8(shared[sst]).replace(/<si>.*?<\/si>/, '<si/>'));
-  await assert.rejects(target.xlsx.load(zipSync(shared)), { code: 'DATA' });
+  assert.equal(
+    (await new Workbook().xlsx.load(zipSync(shared))).getWorksheet().getCell('A1').value,
+    '',
+  );
   assert.equal(target.getWorksheet(), before);
 });
 

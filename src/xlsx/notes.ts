@@ -1,12 +1,11 @@
 import { columnLabel, checkRow, parseAddress, MAX_ROWS, MAX_COLUMNS } from '../core/address.js';
 import type { Cell } from '../core/cell.js';
-import type { Comment } from '../core/note.js';
+import { copyNote, type Comment } from '../core/note.js';
 import type { Worksheet } from '../core/worksheet.js';
-import { checkText } from '../core/value.js';
 import { runXml } from './shared-strings.js';
 import { declaration, spreadsheet, escapeText, decodeText } from './xml.js';
 import { readString } from './reader/values.js';
-import { invalid } from './reader/budget.js';
+import { invalid, optional } from './reader/budget.js';
 import { child, children, type XmlNode } from './reader/node.js';
 
 const defaultInset = [0.13, 0.13, 0.25, 0.25] as const;
@@ -76,57 +75,51 @@ function point(text: string | undefined): number {
   return Number(text) + 1;
 }
 function flag(text: string | undefined): 'True' | 'False' {
-  if (text === undefined || text === 'True' || text === '1') return 'True';
-  if (text === 'False' || text === '0') return 'False';
-  return invalid();
+  return text === 'False' || text === '0' ? 'False' : 'True';
 }
-function margin(text: string): number {
-  const match = /^(\d+(?:\.\d+)?)(mm|cm|pt|in)?$/.exec(text.trim()) ?? invalid();
+function margin(text: string, side: number): number {
+  const match = /^(\d+(?:\.\d+)?)(mm|cm|pt|in)?$/.exec(text.trim());
+  if (!match) return defaultInset[side]!;
   const factor =
     match[2] === 'cm' ? 1 : match[2] === 'in' ? 2.54 : match[2] === 'pt' ? 2.54 / 72 : 0.1;
   return Number((Number(match[1]) * factor).toFixed(10));
 }
-function shapes(root: XmlNode): Map<string, Comment> {
-  const result = new Map<string, Comment>();
-  for (const shape of root.children) {
-    if (shape.uri !== vml || shape.name !== 'shape') continue;
-    const data = shape.children.find((n) => n.uri === excel && n.name === 'ClientData');
-    if (!data || data.attrs.ObjectType !== 'Note') invalid('UNSUPPORTED');
-    const row = point(child(data, 'Row')?.text),
-      col = point(child(data, 'Column')?.text);
-    checkRow(row);
-    const address = columnLabel(col) + row;
-    if (result.has(address)) invalid();
-    const box = child(shape, 'textbox');
-    const inset = box?.attrs.inset?.split(',', 5).map(margin) ?? [...defaultInset];
-    if (inset.length !== defaultInset.length) invalid();
-    const insetmode = shape.attrs['o:insetmode'] ?? 'auto';
-    if (insetmode !== 'auto' && insetmode !== 'custom') invalid();
-    const anchors = children(data, 'Anchor');
-    if (anchors.length > 1 || anchors[0]?.children.length) invalid();
-    // Recognize both generators before validating explicit rectangles.
-    // ExcelJS can place the generated box beyond the last row or column.
-    const anchor = anchors[0]?.text
-      .split(',', 9)
-      .map((field) => field.trim())
-      .join(', ');
-    result.set(address, {
-      ...(anchor !== undefined &&
-        anchor !== defaultAnchor(row, col) &&
-        anchor !== defaultAnchor(row, col, false) && { anchor }),
-      margins: { insetmode, inset },
-      protection: {
-        locked: flag(child(data, 'Locked')?.text),
-        lockText: flag(child(data, 'LockText')?.text),
-      },
-      editAs: child(data, 'MoveWithCells')
-        ? 'absolute'
-        : child(data, 'SizeWithCells')
-          ? 'oneCells'
-          : 'twoCells',
-    });
-  }
-  return result;
+
+// Form controls and pictures share this part with the comment boxes.
+function shapeSettings(shape: XmlNode): { address: string; settings: Comment } {
+  const data = shape.children.find((n) => n.uri === excel && n.name === 'ClientData') ?? invalid();
+  if (data.attrs.ObjectType !== 'Note') invalid();
+  const row = point(child(data, 'Row')?.text),
+    col = point(child(data, 'Column')?.text);
+  checkRow(row);
+  const sides = child(shape, 'textbox')?.attrs.inset?.split(',') ?? [];
+  const inset = defaultInset.map((_, side) => margin(sides[side] ?? '', side));
+  // Recognize both generators before validating explicit rectangles.
+  // ExcelJS can place the generated box beyond the last row or column.
+  const text = child(data, 'Anchor')
+    ?.text.split(',', 9)
+    .map((field) => field.trim())
+    .join(', ');
+  const anchor =
+    text === defaultAnchor(row, col) || text === defaultAnchor(row, col, false) ? undefined : text;
+  const settings: Comment = {
+    margins: {
+      insetmode: shape.attrs['o:insetmode'] === 'custom' ? 'custom' : 'auto',
+      inset,
+    },
+    protection: {
+      locked: flag(child(data, 'Locked')?.text),
+      lockText: flag(child(data, 'LockText')?.text),
+    },
+    editAs: child(data, 'MoveWithCells')
+      ? 'absolute'
+      : child(data, 'SizeWithCells')
+        ? 'oneCells'
+        : 'twoCells',
+  };
+  copyNote(settings);
+  if (anchor !== undefined && optional(() => copyNote({ anchor }))) settings.anchor = anchor;
+  return { address: columnLabel(col) + row, settings };
 }
 
 function noteRuns(node: XmlNode) {
@@ -137,32 +130,33 @@ function noteRuns(node: XmlNode) {
 }
 
 export function readNotes(sheet: Worksheet, comments: XmlNode, drawing?: XmlNode): void {
-  const positions = drawing ? shapes(drawing) : new Map<string, Comment>();
-  const authors = children(child(comments, 'authors') ?? invalid(), 'author').map((node) =>
-    decodeText(node.text),
-  );
-  for (const author of authors) checkText(author);
-  const list = child(comments, 'commentList') ?? invalid();
-  for (const item of list.children) {
-    if (item.uri !== comments.uri || item.name !== 'comment') invalid();
-    const { row, col } = parseAddress(item.attrs.ref ?? invalid());
-    const cell = sheet.getCell(row, col);
-    if (cell.noteSnapshot !== undefined) invalid();
-    const author = authors[point(item.attrs.authorId) - 1] ?? invalid();
-    const texts = noteRuns(child(item, 'text') ?? invalid());
-    const settings = positions.get(cell.address);
-    positions.delete(cell.address);
-    const plain =
-      texts.length === 1 &&
-      !texts[0]!.font &&
-      (!settings ||
-        (settings.anchor === undefined &&
-          settings.editAs === 'absolute' &&
-          settings.margins?.insetmode === 'auto' &&
-          settings.margins.inset?.every((value, i) => value === defaultInset[i]) &&
-          settings.protection?.locked === 'True' &&
-          settings.protection.lockText === 'True'));
-    cell.attachNote(plain ? texts[0]!.text : { texts, ...settings }, author);
+  const positions = new Map<string, Comment>();
+  for (const shape of drawing?.children ?? []) {
+    if (shape.uri !== vml || shape.name !== 'shape') continue;
+    const note = optional(() => shapeSettings(shape));
+    if (note && !positions.has(note.address)) positions.set(note.address, note.settings);
   }
-  if (positions.size) invalid();
+  const names = child(comments, 'authors');
+  const authors = names ? children(names, 'author').map((node) => decodeText(node.text)) : [];
+  const list = child(comments, 'commentList');
+  for (const item of list ? children(list, 'comment') : [])
+    optional(() => {
+      const { row, col } = parseAddress(item.attrs.ref ?? invalid());
+      const text = child(item, 'text');
+      const texts = text ? noteRuns(text) : [];
+      if (sheet.findCell(row, col)?.noteSnapshot !== undefined) invalid();
+      const settings = positions.get(columnLabel(col) + row);
+      const plain =
+        texts.length === 1 &&
+        !texts[0]!.font &&
+        (!settings ||
+          (settings.anchor === undefined &&
+            settings.editAs === 'absolute' &&
+            settings.margins?.insetmode === 'auto' &&
+            settings.margins.inset?.every((value, i) => value === defaultInset[i]) &&
+            settings.protection?.locked === 'True' &&
+            settings.protection.lockText === 'True'));
+      const note = copyNote(plain ? texts[0]!.text : { texts, ...settings });
+      sheet.getCell(row, col).attachNote(note, authors[Number(item.attrs.authorId)] ?? '');
+    });
 }

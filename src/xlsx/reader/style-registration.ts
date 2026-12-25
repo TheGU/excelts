@@ -3,7 +3,7 @@ import { differentialXml } from '../differential.js';
 import { builtinFormatId } from '../number-formats.js';
 import { escapeAttribute, spreadsheet } from '../xml.js';
 import { child, type XmlNode } from './node.js';
-import { styleSection } from './xml.js';
+import { normalizeLines, styleSection } from './xml.js';
 
 // Only nonempty, validated sections are extended. Retain their offsets, not
 // the parsed tree. Preserve unknown attributes and namespace declarations.
@@ -86,7 +86,7 @@ export function cachedRegistration(
     },
     xml() {
       if (source === undefined) {
-        source = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+        source = normalizeLines(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
         bytes = undefined;
       }
       // Apply the rightmost edit first to keep both original offsets valid.

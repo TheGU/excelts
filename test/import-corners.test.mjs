@@ -79,14 +79,21 @@ test('reordered corners respect worksheet limits, overlaps and failed load rollb
   }
   for (const [merges, areas] of [
     [['D6:B3', 'F8:C4'], 'H6:F3'],
-    [['D6:B3'], 'H6:F3 G5:J3'],
     [['XFE3:A1'], 'H6:F3'],
-    [['D6:B3'], 'F1048577:D3'],
     [['A1:Data!C4'], 'H6:F3'],
-    [['D6:B3'], 'F3:Data!D6'],
   ]) {
     await assert.rejects(book.xlsx.load(await fixture(merges, areas)), { code: 'DATA' });
     assert.equal(book.getWorksheet(), held);
+  }
+  // Only the validation area that cannot be used is skipped.
+  for (const [areas, kept] of [
+    ['H6:F3 G5:J3', ['F3:H6']],
+    ['F1048577:D3', []],
+    ['F3:Data!D6 J5:J2', ['J2:J5']],
+  ]) {
+    const copy = await new Workbook().xlsx.load(await fixture(['D6:B3'], areas));
+    assert.deepEqual(Object.keys(copy.getWorksheet().dataValidations.model), kept);
+    assert.equal(copy.getWorksheet().getCell('D6').master.address, 'B3');
   }
 });
 

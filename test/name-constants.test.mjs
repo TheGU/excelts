@@ -174,18 +174,25 @@ test('invalid model constants are rejected before either scope is replaced', asy
   }
 });
 
-test('invalid literals, same-scope duplicates, range collisions and limits leave the old workbook intact', async () => {
-  const book = new Workbook();
-  const old = book.addWorksheet('Old');
+test('invalid literals and repeated names are skipped and limits leave the old workbook intact', async () => {
   for (const attrs of ['', scope]) {
+    const names = async (xml) => {
+      const book = await load(xml);
+      assert.equal(book.worksheets.length, 2);
+      const { definedNames, localDefinedNames, definedNameConstants, definedNameFormulas } = attrs
+        ? book.getWorksheet().model
+        : book.model;
+      assert.equal(definedNameFormulas, undefined);
+      return [...(localDefinedNames ?? definedNames ?? []), ...(definedNameConstants ?? [])];
+    };
+    const constant = [{ name: 'Amount', value: 42 }];
     const number = fragment('42', attrs);
     const range = fragment('Report!A1', attrs);
+    // The first of two records for one name wins.
+    assert.deepEqual(await names(number + number), constant);
+    assert.deepEqual(await names(number + range), constant);
+    assert.deepEqual(await names(range + number), [{ name: 'Amount', ranges: ['Report!$A$1'] }]);
     for (const xml of [
-      number + number,
-      number + range,
-      range + number,
-      fragment('42', attrs + ' hidden="nope"'),
-      fragment('42', attrs + ' function="1"'),
       ...[
         '=1+1',
         '1+',
@@ -201,10 +208,11 @@ test('invalid literals, same-scope duplicates, range collisions and limits leave
         '"' + 'x'.repeat(32768) + '"',
       ].map((text) => fragment(text, attrs)),
     ]) {
-      await assert.rejects(book.xlsx.load(await fixture(xml)), { name: 'XlsxReadError' });
-      assert.equal(book.getWorksheet(), old);
+      assert.deepEqual(await names(xml), [], xml.slice(0, 100));
     }
   }
+  const book = new Workbook();
+  const old = book.addWorksheet('Old');
   await assert.rejects(book.xlsx.load(await fixture(), { limits: { maxDefinedRanges: 5 } }), {
     code: 'LIMIT',
     limit: 'maxDefinedRanges',

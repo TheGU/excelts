@@ -6,6 +6,8 @@ import {
 } from '@zip.js/zip.js/lib/zip-core-native.js';
 import { type Budget, invalid, XlsxReadError } from './budget.js';
 
+const discarded = new Uint8Array();
+
 function archiveError(error: unknown, budget: Budget): never {
   if (error instanceof XlsxReadError) throw error;
   budget.checkpoint();
@@ -128,14 +130,29 @@ export async function* partChunks(entry: FileEntry, budget: Budget) {
     await pumping;
   }
 }
+
+// Package metadata decides which parts the reader keeps. The bytes of all other
+// parts are still inflated, counted and checked before they are discarded.
 export async function openArchive(
   input: Uint8Array,
   budget: Budget,
+  select: (parts: ReadonlyMap<string, Uint8Array>) => ReadonlySet<string> = (parts) =>
+    new Set(parts.keys()),
 ): Promise<Map<string, Uint8Array>> {
   const archive = await directory(new Uint8ArrayReader(input), budget);
   try {
     const parts = new Map<string, Uint8Array>();
-    for (const [name, entry] of archive.entries) parts.set(name, await partBytes(entry, budget));
+    const pending: [string, FileEntry][] = [];
+    for (const [name, entry] of archive.entries) {
+      const metadata = name === '[Content_Types].xml' || name.endsWith('.rels');
+      parts.set(name, metadata ? await partBytes(entry, budget) : discarded);
+      if (!metadata) pending.push([name, entry]);
+    }
+    const selected = select(parts);
+    for (const [name, entry] of pending) {
+      if (selected.has(name)) parts.set(name, await partBytes(entry, budget));
+      else await extract(entry, budget, () => {});
+    }
     budget.checkpoint();
     return parts;
   } finally {
