@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { runInNewContext } from 'node:vm';
 import { strFromU8, unzipSync } from 'fflate';
 import { Workbook, ValueType, stream } from 'excelts';
 
@@ -88,4 +89,19 @@ test('values that JSON cannot hold are rejected without changing the cell', () =
     cell.value = { formula: 5 };
   }, TypeError);
   assert.equal(cell.value, 'old');
+});
+
+test('a String object from any realm is stored as a string', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  sheet.addRow([new String('x'), runInNewContext('new String("y")'), new String('')]);
+  const check = (target) => {
+    for (const [i, value] of ['x', 'y', ''].entries()) {
+      const cell = target.getCell(1, i + 1);
+      assert.equal(cell.value, value);
+      assert.equal(cell.type, ValueType.String);
+    }
+  };
+  check(sheet);
+  check((await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet());
 });
