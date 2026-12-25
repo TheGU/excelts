@@ -28,27 +28,35 @@ export type LiveCellValue =
 
 // ExcelJS preserves these Excel error records even though its public enum
 // and CSV inference only recognize the original seven codes.
-const additionalErrors = [
-  '#GETTING_DATA',
-  '#SPILL!',
-  '#CALC!',
-  '#FIELD!',
-  '#BLOCKED!',
-  '#UNKNOWN!',
-  '#BUSY!',
-  '#CONNECT!',
-] as const;
-type ErrorRecord = { error: CellErrorValue['error'] | (typeof additionalErrors)[number] };
+type AdditionalError =
+  | '#GETTING_DATA'
+  | '#SPILL!'
+  | '#CALC!'
+  | '#FIELD!'
+  | '#BLOCKED!'
+  | '#UNKNOWN!'
+  | '#BUSY!'
+  | '#CONNECT!';
+type ErrorRecord = { error: CellErrorValue['error'] | AdditionalError };
 // A null cache is observable on cell.result and in a detached cell model.
 export type FormulaResult = Scalar | ErrorRecord | null;
-const errorCodes = new Set<string>([...Object.values(ErrorValue), ...additionalErrors]);
+// Excel keeps adding codes, such as #PYTHON!. Accept any text of that form.
+function isErrorCode(text: string): boolean {
+  return (
+    typeof text === 'string' &&
+    text.startsWith('#') &&
+    text.length <= 32767 &&
+    text.isWellFormed() &&
+    !/[\0-\x08\v\f\x0E-\x1F\uFFFE\uFFFF]/.test(text)
+  );
+}
 // Every stored error has an immutable code for type dispatch. Associate live
 // caller records separately so imports and model snapshots get independent
 // editable errors, even when the caller assigns a frozen object.
 const errorEdits = new WeakMap<ErrorRecord, ErrorRecord | undefined>();
 
 export function checkedError(error: string): ErrorRecord {
-  if (!errorCodes.has(error)) throw new RangeError('Unknown Excel error');
+  if (!isErrorCode(error)) throw new RangeError('Unknown Excel error');
   const stored = Object.freeze({ error: error as ErrorRecord['error'] });
   errorEdits.set(stored, undefined);
   return stored;

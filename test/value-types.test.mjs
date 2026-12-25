@@ -41,7 +41,7 @@ test('all Excel error codes survive as cells and cached results, invalid assignm
     sheet.addRow([{ error }, { formula: 'NA()', result: { error } }]);
   const cell = sheet.getCell('A1');
   assert.throws(() => {
-    cell.value = { error: '#PRIVATE!' };
+    cell.value = { error: 'PRIVATE!' };
   });
   assert.equal(cell.text, '#N/A');
   const loaded = (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
@@ -279,7 +279,7 @@ test('direct and cached live error edits must validate before capture and can be
     const cell = book.addWorksheet().getCell('A1');
     const error = { error: '#N/A' };
     cell.value = cached ? { formula: 'NA()', result: error } : error;
-    error.error = '#OTHER!';
+    error.error = 'OTHER!';
     assert.throws(() => cell.model, /Unknown Excel error/);
     await assert.rejects(book.xlsx.writeBuffer(), /Unknown Excel error/);
     await assert.rejects(book.csv.writeBuffer(), /Unknown Excel error/);
@@ -880,7 +880,7 @@ test('additional Excel errors share edits across direct cells, caches and isolat
     rows,
     extendedErrors.map((e) => [e, e]),
   );
-  error.error = '#MADE_UP!';
+  error.error = 'MADE_UP!';
   await assert.rejects(target.xlsx.writeBuffer(), /Unknown Excel error/);
   assert.throws(() => target.model, /Unknown Excel error/);
   assert.equal(Object.keys(ErrorValue).length, 7);
@@ -900,7 +900,7 @@ test('XLSX error records accept known Excel tokens and reject unknown replacemen
   const before = target.getWorksheet();
   assert.equal(before.getCell('A1').value.error, '#SPILL!');
   assert.equal(before.getCell('B1').result.error, '#CALC!');
-  for (const bad of ['#SPILL', '#spill!', '#CALC! ', '#OTHER!']) {
+  for (const bad of ['SPILL!', ' #CALC!', 'CALC!', 'OTHER']) {
     for (const bytes of [file(bad, '#CALC!'), file('#SPILL!', bad)])
       await assert.rejects(target.xlsx.load(bytes));
     assert.equal(target.getWorksheet(), before);

@@ -35,6 +35,15 @@ export interface ExportContext {
   date1904: boolean;
 }
 
+// Readers take an error code as it stands, without the _x escapes of strings.
+function errorXml(code: string): string {
+  return code
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('\r', '&#13;');
+}
+
 function cellXml(
   { address, valueSnapshot: value, styleSnapshot: style, note }: Cell,
   context: ExportContext,
@@ -85,7 +94,7 @@ function cellXml(
     return index || note !== undefined ? `<c ${attrs}/>` : '';
   }
   if (typeof value === 'object' && 'error' in value)
-    return `<c ${attrs} t="e">${formula}<v>${value.error}</v></c>`;
+    return `<c ${attrs} t="e">${formula}<v>${errorXml(value.error)}</v></c>`;
   if (typeof value === 'string' && formula)
     return `<c ${attrs} t="str">${formula}<v>${escapeText(value)}</v></c>`;
   if (typeof value === 'string' || (typeof value === 'object' && 'richText' in value)) {
