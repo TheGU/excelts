@@ -142,7 +142,7 @@ test('invalid sources, unsupported links, media budgets and missing parts preser
     s.addImage(id, {
       tl: { row: 0, col: 0 },
       ext: { width: 1, height: 1 },
-      hyperlinks: { hyperlink: 'file:///x' },
+      hyperlinks: { hyperlink: 'bad\u0000' },
     }),
   );
   assert.throws(() => s.addImage(id, { tl: { row: 0, col: 0 }, ext: { width: 0, height: 1 } }));
@@ -611,8 +611,8 @@ test('late picture edits validate before model and XLSX capture and allow repair
     [ext, 'height', Infinity],
     [ext, 'height', Number.MAX_SAFE_INTEGER],
     [ext, 'width', 0.00001],
-    [hyperlinks, 'hyperlink', 'file:///tmp/private'],
-    [hyperlinks, 'hyperlink', 'https://example.org/\ninvalid'],
+    [hyperlinks, 'hyperlink', ''],
+    [hyperlinks, 'hyperlink', 'https://example.org/\u0001invalid'],
     [hyperlinks, 'tooltip', 3],
   ]) {
     const prior = target[key];
@@ -832,7 +832,7 @@ test('rejected placement models preserve the previous picture ID and anchor hand
       type: 'image',
       imageId: other,
       range: 'C2:D3',
-      hyperlinks: { hyperlink: 'file:///tmp/invalid' },
+      hyperlinks: { hyperlink: '' },
     },
   ]) {
     assert.throws(() => {

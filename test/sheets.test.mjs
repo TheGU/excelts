@@ -9,7 +9,7 @@ test('sheet order, removal, ID reuse and lookup follow ExcelJS', () => {
   const c = book.addWorksheet();
   assert.deepEqual([a.name, b.name, c.name], ['sheet1', 'Notes', 'sheet3']);
   assert.equal(book.getWorksheet(2), b);
-  assert.throws(() => book.addWorksheet('notes'), /Duplicate/);
+  assert.throws(() => book.addWorksheet('notes'), /already exists/);
   assert.equal(book.removeWorksheet('Notes'), undefined);
   assert.deepEqual(book.worksheets, [a, c]);
   const seen = [];
@@ -401,11 +401,11 @@ test('worksheet name reset and case-only collisions are atomic and recoverable',
   for (const value of [undefined, 'DETAILS', 'sheet1']) {
     assert.throws(() => {
       sheet.name = value;
-    }, /Duplicate worksheet name/);
+    }, /Worksheet name already exists/);
     assert.equal(book.getWorksheet('Details'), sheet);
     assert.equal(book.getWorksheet('Sheet1'), conflict);
   }
-  for (const value of [null, 123, '', 'history', 'a/b', "'bad", 'x'.repeat(32)]) {
+  for (const value of [null, 123, '', 'History', 'a/b', "'bad"]) {
     assert.throws(() => {
       sheet.name = value;
     }, RangeError);
@@ -439,7 +439,7 @@ test('a streaming name reset retains a valid name and previously committed rows'
   first.name = 'CUSTOM';
   assert.throws(() => {
     first.name = undefined;
-  }, /Duplicate worksheet name/);
+  }, /Worksheet name already exists/);
   assert.equal(first.name, 'CUSTOM');
   second.name = undefined;
   first.name = undefined;

@@ -5,7 +5,7 @@ import { fromSerial } from '../date.js';
 import {
   richValue,
   checkedError,
-  type CellValue,
+  type StoredCellValue,
   type FormulaResult,
   type CellRichTextValue,
   type RichText,
@@ -101,7 +101,7 @@ export function readValue(
   isDate: boolean,
   address: string,
   shared: Map<number, Range>,
-): CellValue {
+): StoredCellValue {
   if (node.name !== 'c') invalid();
   const formula = child(node, 'f');
   const tags = new Set<string>();

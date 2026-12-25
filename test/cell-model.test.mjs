@@ -81,7 +81,7 @@ test('invalid cell model edits and merge changes leave the original cell and anc
     { type: ValueType.Boolean },
     { style: { font: { size: 0 } } },
     { comment: { type: 'note', note: { texts: [{ text: 7 }] } } },
-    { type: ValueType.Hyperlink, hyperlink: 'file:///x', text: 'Bad' },
+    { type: ValueType.Hyperlink, hyperlink: '', text: 'Bad' },
   ]) {
     assert.throws(() => {
       cell.model = { ...before, ...patch };

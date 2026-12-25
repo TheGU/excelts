@@ -85,8 +85,8 @@ test('invalid style data cannot replace a previously assigned style', () => {
     { border: { top: { style: 'unknown' } } },
     { font: { color: { theme: 12 } } },
     { font: { underline: 'bad' } },
-    { alignment: { indent: -1 } },
-    { alignment: { textRotation: 91 } },
+    { alignment: { indent: 251 } },
+    { alignment: { textRotation: 181 } },
     { protection: { hidden: 1 } },
     {
       fill: {
@@ -425,7 +425,7 @@ test('late style edits are validated on export and can be corrected', async () =
   const cell = book.addWorksheet().getCell('A1');
   cell.style = extended;
   for (const [field, property, bad] of [
-    [cell.alignment, 'indent', -1],
+    [cell.alignment, 'indent', 251],
     [cell.protection, 'locked', 123],
     [cell.fill.stops[0], 'position', 2],
     [cell.border.left, 'style', 'broken'],
@@ -512,4 +512,16 @@ test('a style snapshot validates the exact values it captures from getters', () 
   assert.equal(style.protection.locked, false);
   assert.equal(style.border.top.style, 'thin');
   assert.equal(style.fill.pattern, 'solid');
+});
+
+test('alignment values that ExcelJS drops stay on the cell and out of the file', async () => {
+  const book = new Workbook(),
+    sheet = book.addWorksheet();
+  sheet.getCell('A1').alignment = { indent: -1 };
+  sheet.getCell('B1').alignment = { textRotation: -91 };
+  sheet.getCell('C1').alignment = { textRotation: 91 };
+  assert.equal(sheet.getCell('C1').alignment.textRotation, 91);
+  const copy = (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
+  for (const address of ['A1', 'B1', 'C1'])
+    assert.equal(copy.getCell(address).alignment, undefined);
 });

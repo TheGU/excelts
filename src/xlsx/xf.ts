@@ -13,15 +13,17 @@ export function alignmentXml({
   const rotation =
     textRotation === 'vertical'
       ? 255
-      : textRotation !== undefined && textRotation < 0
-        ? 90 - textRotation
-        : textRotation;
+      : textRotation === undefined || Math.abs(textRotation) > 90
+        ? undefined
+        : textRotation < 0
+          ? 90 - textRotation
+          : textRotation;
   const attrs = [
     horizontal && `horizontal="${horizontal}"`,
     vertical && `vertical="${vertical === 'middle' ? 'center' : vertical}"`,
     wrapText !== undefined && `wrapText="${+wrapText}"`,
     shrinkToFit !== undefined && `shrinkToFit="${+shrinkToFit}"`,
-    indent !== undefined && `indent="${indent}"`,
+    indent !== undefined && indent >= 0 && `indent="${indent}"`,
     readingOrder && `readingOrder="${readingOrder === 'rtl' ? 2 : 1}"`,
     rotation !== undefined && `textRotation="${rotation}"`,
   ].filter(Boolean);

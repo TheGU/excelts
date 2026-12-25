@@ -501,8 +501,10 @@ declare const importedLines: readonly (readonly unknown[])[];
 row.splice(2, 1, ...importedCells);
 sheet.spliceRows(2, 1, ...importedLines);
 sheet.spliceColumns(2, 1, ...importedLines);
-// @ts-expect-error A known object without a cell value shape is invalid.
-row.splice(2, 1, { unexpected: true });
+row.splice(2, 1, { expected: true });
+// @ts-expect-error A record with a recognized key must have that value shape.
+row.splice(2, 1, { formula: 5 });
+sheet.getCell('A1').value = { id: 1, tags: ['a'], nested: { at: new Date() } };
 // @ts-expect-error Known invalid row elements still fail.
 sheet.spliceRows(2, 1, [new Map()]);
 // @ts-expect-error Known invalid column elements still fail.
