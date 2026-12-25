@@ -71,6 +71,12 @@ test('unsupported worksheet fragments abort the writer before publication', asyn
     '<row r="2"><c r="A4"/></row>',
     Buffer.from([255]),
     '<row r="2"><drawing/></row>',
+    '<row r="2"><c r="A2"><v>1</v><extLst/></c></row>',
+    '<row r="2"><c r="A2" t="inlineStr"><is><t>x</t><other/></is></c></row>',
+    '<row r="2"><c r="A2"><f t="dataTable" ref="A2" r1="B1"/><v>1</v></c></row>',
+    '<row r="2" ht="tall"/>',
+    '<row r="2" hidden="maybe"/>',
+    '<row r="2" outlineLevel="9"/>',
   ]) {
     const book = writer();
     const sheet = book.addWorksheet();

@@ -12,6 +12,7 @@ import { Worksheet } from '../core/worksheet.js';
 import { promised } from '../promise.js';
 import { spreadsheet } from '../xlsx/xml.js';
 import { Budget, invalid } from '../xlsx/reader/budget.js';
+import { readFlag, type XmlNode } from '../xlsx/reader/node.js';
 import { index, rowDecoder } from '../xlsx/reader/sheet.js';
 import { xmlDecoder } from '../xlsx/reader/xml.js';
 import { StreamEvents } from './reader-events.js';
@@ -58,6 +59,28 @@ function chunkBytes(chunk: Chunk, budget: Budget, encoding: RowEncoding = 'utf8'
   return bytes;
 }
 
+// The reader skips what the model cannot hold. In a fragment for export that
+// would silently lose the caller's data.
+const content = new Map([
+  ['row', ['c']],
+  ['c', ['f', 'v', 'is']],
+  ['is', ['t', 'r', 'rPh', 'phoneticPr']],
+  ['r', ['t', 'rPr']],
+]);
+
+function checkNode(node: XmlNode, parent: XmlNode) {
+  if (node.uri !== spreadsheet) invalid('UNSUPPORTED');
+  if (content.get(parent.name)?.includes(node.name) === false) invalid('UNSUPPORTED');
+  if (node.name === 'f' && node.attrs.t === 'dataTable') invalid('UNSUPPORTED');
+}
+
+function checkRow(row: Row, { ht, hidden, outlineLevel }: XmlNode['attrs']): Row {
+  if (ht !== undefined && row.height !== Number(ht)) invalid();
+  if (hidden !== undefined && row.hidden !== readFlag(hidden)) invalid();
+  if (outlineLevel !== undefined && row.outlineLevel !== Number(outlineLevel)) invalid();
+  return row;
+}
+
 // Only keep a parser across writes while a fragment is unfinished. SAX and
 // TextDecoder own the partial token and UTF-8 state. Raw XML never enters the spool.
 function rowFragments({ sheet, styles, commit }: FragmentTarget) {
@@ -70,14 +93,14 @@ function rowFragments({ sheet, styles, commit }: FragmentTarget) {
     date1904: sheet.workbook.properties.date1904,
   });
   const parser = xmlDecoder(budget, (node, parent, section) => {
-    if (node.uri !== spreadsheet) invalid('UNSUPPORTED');
+    checkNode(node, parent);
     if (node.name === 'c' && parent.name === 'row') budget.take('maxCells');
     if (node !== section) return false;
     if (node.name !== 'row' || node.text.trim()) invalid('UNSUPPORTED');
     budget.take('maxRows');
     if (index(node.attrs.r) <= sheet.rowCount)
       throw new RangeError('Expected an increasing worksheet row number');
-    commit(rows.row(node));
+    commit(checkRow(rows.row(node), node.attrs));
     return true;
   });
   parser.write(open);
