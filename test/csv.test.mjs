@@ -758,3 +758,33 @@ test('CSV export writes the plain text of rich text cells', async () => {
   const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
   assert.equal(decode(await copy.csv.writeBuffer()), '"a,b",=1,');
 });
+
+test('CSV export keeps every blank row before the first data row', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  sheet.getCell('A3').value = 'name';
+  sheet.getCell('A5').value = 'last';
+  const bytes = await book.csv.writeBuffer();
+  assert.equal(decode(bytes), '\n\nname\n\nlast');
+  const copy = await new Workbook().csv.read(chunks(decode(bytes)));
+  assert.equal(copy.getCell('A3').value, 'name');
+  assert.equal(copy.getCell('A5').value, 'last');
+  assert.equal(decode(await book.csv.writeBuffer({ includeEmptyRows: false })), 'name\nlast');
+  const write = async (formatterOptions) =>
+    decode(await book.csv.writeBuffer({ formatterOptions }));
+  // Headers taken from the sheet stay on their row, and blank rows name none.
+  assert.equal(await write({ headers: true }), '\n\nname\n\nlast');
+  assert.equal(await write({ headers: true, writeHeaders: false }), '\n\nname\n\nlast');
+  // An added header line takes the place of the first blank row, as in ExcelJS.
+  assert.equal(await write({ headers: ['h'] }), 'h\n\nname\n\nlast');
+});
+
+test('CSV export adds inferred headers after leading blank rows', async () => {
+  const book = new Workbook();
+  book.addWorksheet().getCell('A2').value = 'x';
+  const transform = (row) => (row.length ? { id: row[0] } : row);
+  assert.equal(
+    decode(await book.csv.writeBuffer({ formatterOptions: { headers: true, transform } })),
+    'id\nx',
+  );
+});

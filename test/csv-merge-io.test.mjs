@@ -48,7 +48,7 @@ test('blank masters, sparse gaps and callbacks follow ExcelJS CSV field position
     },
     formatterOptions: { transform: async (row) => row },
   });
-  assert.equal(output, ',,blank,blank\n,blank,blank,blank\n\nnext');
+  assert.equal(output, '\n,,blank,blank\n,blank,blank,blank\n\nnext');
   assert.deepEqual(called, [
     [null, 2],
     [null, 3],

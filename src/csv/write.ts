@@ -49,7 +49,11 @@ function isPairs(row: readonly unknown[]): row is readonly [string, unknown][] {
   );
 }
 
-function* mappedRows(sheet: Worksheet | undefined, options: CsvWriteOptions): Generator<unknown[]> {
+function* mappedRows(
+  sheet: Worksheet | undefined,
+  options: CsvWriteOptions,
+  headerLines: number,
+): Generator<unknown[]> {
   // Callbacks may edit the options for the next write. The merge budget
   // and the emitted fields must use the same format for this write.
   const { dateFormat, dateUTC, map, includeEmptyRows = true } = options;
@@ -60,8 +64,10 @@ function* mappedRows(sheet: Worksheet | undefined, options: CsvWriteOptions): Ge
     bytes -= repetitions * encoder.encode(String(convert(value, dateFormat, dateUTC) ?? '')).length;
     if (bytes < 0) throw new RangeError('CSV merged byte limit exceeded');
   });
-  // ExcelJS counts initial gaps from row 1, then from the last emitted worksheet row.
-  let previous = 1;
+  // A header added from a list or from transformed records takes the first
+  // line. Without one, keep every blank row so data returns to its own row.
+  // ExcelJS loses one blank row before the first data row in both cases.
+  let previous = headerLines;
   for (const row of rows) {
     if (!row.values.length) continue;
     if (includeEmptyRows) for (let n = previous + 1; n < row.number; n++) yield [];
@@ -117,7 +123,9 @@ export async function writeCsv(
     ? headerSetting
     : undefined;
   const writeHeaders = Boolean(headerSetting) && showHeaders !== false;
+  const addedHeader = writeHeaders && (headers !== undefined || transform !== undefined);
   const lines: string[] = [];
+  let headerWritten = false;
   // ExcelJS quotes pipes and each individual character of the record separator.
   const special = new Set([...delimiter, '|', '\r', '\n', ...rowDelimiter]);
   function needsQuotes(field: string) {
@@ -146,12 +154,15 @@ export async function writeCsv(
         return quote + field.replaceAll(quote, () => escape + quote) + quote;
       return field;
     });
+    headerWritten ||= header;
     lines.push(line.join(delimiter));
   }
   function record(result: TransformResult) {
     if (result == null) return;
     let fields: readonly unknown[];
     if (Array.isArray(result)) {
+      // A blank row names no columns. Infer headers from the first filled one.
+      if (!result.length && !headers) return emit(result);
       if (isPairs(result)) {
         // ExcelJS uses the pair labels for inference and the pair order for values.
         headers ??= result.map(([key]) => key);
@@ -169,11 +180,11 @@ export async function writeCsv(
       headers ??= Object.keys(obj);
       fields = headers.map((key) => (Object.hasOwn(obj, key) ? obj[key] : undefined));
     }
-    if (!lines.length && writeHeaders) emit(headers, true);
+    if (!headerWritten && writeHeaders) emit(headers, true);
     emit(fields);
   }
   let receivedRow = false;
-  for (const data of mappedRows(sheet, options)) {
+  for (const data of mappedRows(sheet, options, addedHeader ? 1 : 0)) {
     receivedRow = true;
     if (objectMode === false)
       throw Object.assign(new TypeError('CSV formatting requires object mode for row arrays'), {

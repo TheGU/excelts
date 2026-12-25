@@ -107,6 +107,10 @@ const expectedExcelTS = {
   'formula caches': 'false,0,#N/A,2024-01-02T03:04:05Z',
   // ExcelTS writes the text of the runs, as spreadsheet applications do.
   'rich text': 'rich text',
+  // ExcelTS keeps every blank row before the first data row.
+  'vertical merge': '\n\n\n,,false\n,,false\n,,false',
+  'blank merge': '\n,,blank2,blank3\n,blank1,blank2,blank3',
+  'leading gap': '\n\n\n1\n\n\n2',
 };
 for (const [name, expected] of Object.entries(expectedReference)) {
   assert.deepEqual(reference[name], Buffer.from(expected), `ExcelJS ${name} bytes`);
