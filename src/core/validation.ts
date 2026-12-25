@@ -262,26 +262,16 @@ export class DataValidations {
     return undefined;
   }
   /** @internal The value of a merge moves from a deleted master to a remaining
-   * cell. Move a rule that belongs to the merge. A larger rule stays in place. */
+   * cell. Move a rule inside the merge along. A larger rule stays in place. */
   follow(from: string, merge: Range, to: string, next: Range): void {
     if (from === to) return;
     const { row, col } = parseAddress(from);
-    const target = parseAddress(to);
     for (const [key, { range, rule }] of this.#regions) {
       if (!range.contains(row, col)) continue;
-      if (!rule || range.contains(target.row, target.col)) return;
-      const whole = range.shortRange === merge.shortRange;
-      if (
-        range.count <= merge.count &&
-        merge.contains(range.top, range.left) &&
-        merge.contains(range.bottom, range.right)
-      )
-        this.#regions.delete(key);
-      replace(
-        this.#regions,
-        whole ? next : new Range(target.row, target.col, target.row, target.col),
-        rule,
-      );
+      if (!rule) return;
+      if (merge.contains(range.tl) && merge.contains(range.br)) this.#regions.delete(key);
+      else if (range.contains(to)) return;
+      replace(this.#regions, range.range === merge.range ? next : Range.parse(to), rule);
       return;
     }
   }
