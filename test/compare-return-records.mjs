@@ -94,7 +94,7 @@ for (const Writer of libraries) {
   ]);
   const output = await direct.xlsx.writeBuffer();
   if (ExcelTS && Writer === ExcelJS)
-    await assert.rejects(new ExcelTS.Workbook().xlsx.load(output), { code: 'UNSUPPORTED' });
+    assert.deepEqual((await new ExcelTS.Workbook().xlsx.load(output)).definedNames.model, []);
   if (Writer === ExcelTS)
     for (const Reader of libraries)
       assert.deepEqual(

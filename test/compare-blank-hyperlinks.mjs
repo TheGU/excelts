@@ -62,11 +62,6 @@ for (const kind of [...labels, 'absent']) {
   const bytes = await inputBytes(kind);
   for (const Reader of libraries) {
     const context = `${kind} -> ${Reader === ExcelJS ? 'ExcelJS' : 'ExcelTS'}`;
-    if (kind === 'absent' && Reader === ExcelTS) {
-      await assert.rejects(new Reader.Workbook().xlsx.load(bytes), { code: 'UNSUPPORTED' });
-      absentCases++;
-      continue;
-    }
     const loaded = await new Reader.Workbook().xlsx.load(bytes);
     inspect(
       loaded,
@@ -76,7 +71,10 @@ for (const kind of [...labels, 'absent']) {
       Reader === ExcelTS ? tooltip : undefined,
     );
     firstReads++;
-    if (kind === 'absent') continue;
+    if (kind === 'absent') {
+      absentCases++;
+      continue;
+    }
     if (ExcelTS && Reader === ExcelJS) {
       const transferred = new ExcelTS.Workbook();
       transferred.model = loaded.model;
@@ -101,5 +99,5 @@ for (const kind of [...labels, 'absent']) {
   }
 }
 console.log(
-  `Verified blank hyperlink labels: ${firstReads} first reads, ${modelTransfers} ExcelJS-to-ExcelTS model transfers, ${secondReads} second reads, ${absentCases} absent-source rejections.`,
+  `Verified blank hyperlink labels: ${firstReads} first reads, ${modelTransfers} ExcelJS-to-ExcelTS model transfers, ${secondReads} second reads, ${absentCases} reads without a source cell.`,
 );

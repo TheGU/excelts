@@ -103,7 +103,11 @@ for (const Reader of libraries) {
   for (const Next of libraries) {
     if (Next === ExcelTS && !isExcelTS) {
       // ExcelJS wrote references to nonexistent tabs such as 'SUM(Report'.
-      await assert.rejects(new Next.Workbook().xlsx.load(saved), { code: 'DATA' });
+      const partial = await new Next.Workbook().xlsx.load(saved);
+      checkFormulaCell(partial);
+      assert.deepEqual(partial.definedNames.model, [{ name: 'Revenue', ranges: ['Report!$A$1'] }]);
+      assert.equal(partial.model.definedNameFormulas, undefined);
+      reads++;
       continue;
     }
     const second = await new Next.Workbook().xlsx.load(saved);

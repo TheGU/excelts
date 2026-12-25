@@ -117,6 +117,21 @@ test('compact print names from other writers normalize on read and invalid coord
   }
 });
 
+test('print areas split over several names are combined in order', async () => {
+  const book = new Workbook();
+  book.addWorksheet('Print').pageSetup.printArea = 'A1:B2';
+  const parts = unzipSync(await book.xlsx.writeBuffer());
+  const path = 'xl/workbook.xml';
+  const xml = strFromU8(parts[path]);
+  const area = xml.match(/<definedName name="_xlnm\.Print_Area".*?<\/definedName>/)[0];
+  const others = ['$D$4:$E$5', '#REF!', '$F$1:$F$9'].map((ref) =>
+    area.replace('$A$1:$B$2', () => ref),
+  );
+  parts[path] = strToU8(xml.replace(area, () => area + others.join('')));
+  const copy = await new Workbook().xlsx.load(zipSync(parts));
+  assert.equal(copy.getWorksheet().pageSetup.printArea, 'A1:B2&&D4:E5&&F1:F9');
+});
+
 test('only bounded row, column and cell ranges are allowed for print names', async () => {
   for (const [key, value] of [
     ['printArea', 'XFE1:XFE2'],
