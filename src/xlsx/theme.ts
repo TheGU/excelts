@@ -125,6 +125,8 @@ export function modelTheme(
     if (!themes.length) return undefined;
     // The workbook relationship always targets theme1.xml, even for list input.
     xml = themes[0];
+  } else if (themes && typeof themes === 'object' && !Object.keys(themes).length) {
+    return undefined;
   } else if (
     themes &&
     typeof themes === 'object' &&

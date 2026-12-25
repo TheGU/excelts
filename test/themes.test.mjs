@@ -298,3 +298,10 @@ test('workbook theme arrays normalize to a single linked part or the default the
     assert.match(book.model.themes.theme1, /1248AC/);
   }
 });
+
+test('an empty theme map means no theme of its own', async () => {
+  const b = themed();
+  b.model = { ...b.model, themes: {} };
+  assert.equal(b.model.themes, undefined);
+  checkOfficeTheme(unzipSync(await b.xlsx.writeBuffer()));
+});
