@@ -80,7 +80,12 @@ function looksLikeReference(name: string): boolean {
   const row = (text: string | undefined) => Number(text) >= 1 && Number(text) <= MAX_ROWS;
   const column = (value: number) => value >= 1 && value <= MAX_COLUMNS;
   const a1 = /^([A-Z]{1,3})(\d+)$/.exec(upper);
-  if (a1 && column([...a1[1]!].reduce((n, letter) => n * 26 + letter.charCodeAt(0) - 64, 0)) && row(a1[2])) return true;
+  if (
+    a1 &&
+    column([...a1[1]!].reduce((n, letter) => n * 26 + letter.charCodeAt(0) - 64, 0)) &&
+    row(a1[2])
+  )
+    return true;
   const r1 = /^R(\d+)/.exec(upper);
   if (r1 && row(r1[1])) return true;
   const c1 = /^R?C(\d+)/.exec(upper);

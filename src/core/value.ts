@@ -1,3 +1,4 @@
+import { hasField } from './loose.js';
 import { isDate } from './date.js';
 import { Range } from './range.js';
 import { ErrorValue, ValueType } from './enums.js';
@@ -223,8 +224,8 @@ export function isHyperlinkLabel(value: unknown): value is HyperlinkLabel {
     return false;
   if (isDate(value)) return !('richText' in value || 'error' in value);
   return (
-    (Object.hasOwn(value, 'richText') && !('error' in value)) ||
-    (Object.hasOwn(value, 'error') && !('richText' in value))
+    (hasField(value, 'richText') && !('error' in value)) ||
+    (hasField(value, 'error') && !('richText' in value))
   );
 }
 
@@ -390,7 +391,9 @@ export function snapshotValue(value: CellValue, context?: ModelValues): StoredCe
 // Callers often type a formula as they would in a cell. ExcelJS writes the
 // equals sign into the file, where Excel has to repair it.
 export function formulaText(formula: unknown): string {
-  if (formula === undefined || formula === null) return '';
+  if (formula === undefined || formula === null || formula === 0) return '';
+  // ExcelJS writes a number as the expression.
+  if (Number.isFinite(formula)) return String(formula);
   return typeof formula === 'string' ? formula.replace(/^\s*=\s*/, '') : (formula as string);
 }
 
@@ -450,12 +453,10 @@ function storeValue(value: CellValue, assigned: boolean, context?: ModelValues):
     return scalar(String(value), assigned, context);
   // Inherited kind keys are not a plain record. They stay an error below.
   if (kindKeys.every((key) => !(key in value))) return storeJson(value);
-  const hasFormula = Object.hasOwn(value, 'formula') || Object.hasOwn(value, 'sharedFormula');
-  const otherKinds = ['sharedString', 'richText', 'error'].filter((key) =>
-    Object.hasOwn(value, key),
-  );
+  const hasFormula = hasField(value, 'formula') || hasField(value, 'sharedFormula');
+  const otherKinds = ['sharedString', 'richText', 'error'].filter((key) => hasField(value, key));
   // Only a link can accompany a formula.
-  if (otherKinds.length + Number(hasFormula || Object.hasOwn(value, 'hyperlink')) !== 1)
+  if (otherKinds.length + Number(hasFormula || hasField(value, 'hyperlink')) !== 1)
     throw new TypeError('Expected a single cell value');
   const input = value as Exclude<StoredCellValue, Scalar | JsonValue | null>;
   if ('sharedString' in input) {
@@ -470,7 +471,7 @@ function storeValue(value: CellValue, assigned: boolean, context?: ModelValues):
     let { result } = input;
     // ExcelJS writes NaN as the cached value, which Excel has to repair.
     if (Number.isNaN(result)) result = undefined;
-    const expression = Object.hasOwn(input, 'formula') ? formulaText(input.formula) : '';
+    const expression = hasField(input, 'formula') ? formulaText(input.formula) : '';
     // Without an expression there is no formula. Keep the supplied result.
     if (expression === '' && !('sharedFormula' in input)) {
       const { hyperlink, tooltip, text } = input as Partial<CellHyperlinkValue<HyperlinkLabel>>;
@@ -491,7 +492,7 @@ function storeValue(value: CellValue, assigned: boolean, context?: ModelValues):
       ...formulaLink(input, cached),
     };
     if ('sharedFormula' in input) {
-      if (!Object.hasOwn(input, 'sharedFormula')) throw new TypeError('Invalid shared formula');
+      if (!hasField(input, 'sharedFormula')) throw new TypeError('Invalid shared formula');
       const range = Range.parse(input.sharedFormula);
       if (range.count !== 1) throw new RangeError('Expected a shared formula master address');
       if ('shareType' in input || 'ref' in input)
@@ -531,7 +532,7 @@ function storeValue(value: CellValue, assigned: boolean, context?: ModelValues):
       ...metadata,
     });
   }
-  if ('hyperlink' in input && Object.hasOwn(input, 'hyperlink')) {
+  if ('hyperlink' in input && hasField(input, 'hyperlink')) {
     const { hyperlink } = input;
     const tooltip = input.tooltip ?? undefined;
     const unlinked = isUnlinked(hyperlink);

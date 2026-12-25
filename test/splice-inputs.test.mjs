@@ -50,7 +50,7 @@ test('invalid dynamically sourced splice values leave the grid and metadata inta
     const grid = [sheet.getRow(1).values, sheet.getRow(2).values];
     const style = structuredClone(sheet.getCell('B1').style);
     const names = structuredClone(book.definedNames.model);
-    const invalid = { formula: 5 };
+    const invalid = { formula: true };
     if (method === 'row') {
       assert.throws(() => sheet.getRow(1).splice(2, 0, ...dynamic([8, invalid])), TypeError);
     } else if (method === 'rows') {

@@ -31,7 +31,7 @@ import { fillFollowers, hasOwnValue } from './value-rows.js';
 import { ValueType } from './enums.js';
 import { Cell, type CellValue } from './cell.js';
 import type { DynamicArray } from './value.js';
-import { looseNumber } from './loose.js';
+import { hasField, looseNumber } from './loose.js';
 
 // ExcelJS can supply sparse XML records with an omitted address after
 // the first cell. Snapshots and standalone cell assignments remain explicit.
@@ -631,7 +631,7 @@ export class Row extends Axis {
     }
     const record = values as Readonly<Record<string, CellValue | undefined>>;
     for (const key of ColumnKeys.ordered(this.#keys)) {
-      if (!Object.hasOwn(record, key)) continue;
+      if (!hasField(record, key)) continue;
       const col = this.#keys.get(key);
       const value = record[key];
       if (value === undefined) continue;

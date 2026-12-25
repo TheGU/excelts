@@ -86,7 +86,7 @@ test('values that JSON cannot hold are rejected without changing the cell', () =
     cell.value = { long: 'x'.repeat(32767) };
   }, RangeError);
   assert.throws(() => {
-    cell.value = { formula: 5 };
+    cell.value = { formula: true };
   }, TypeError);
   assert.equal(cell.value, 'old');
 });

@@ -78,8 +78,14 @@ const appFields = [
 
 function field(tag: string, input: unknown): string {
   if (input === undefined) return '';
-  // ExcelJS writes a number or a boolean as text. It cannot write null.
-  const value = Number.isFinite(input) || typeof input === 'boolean' ? String(input) : input;
+  // ExcelJS writes a number or a boolean as text and a list of keywords joined
+  // with commas. It cannot write null.
+  const value =
+    Number.isFinite(input) ||
+    typeof input === 'boolean' ||
+    (Array.isArray(input) && input.every((item) => typeof item === 'string'))
+      ? String(input)
+      : input;
   if (typeof value !== 'string' || !value.isWellFormed())
     throw new TypeError('Invalid document property');
   return `<${tag}>${escapeText(value)}</${tag}>`;

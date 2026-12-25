@@ -51,7 +51,7 @@ test('explicit shared expressions retain assignment and model guards', () => {
   for (const patch of [
     { formula: '==SUM(A1)' },
     { formula: 'x'.repeat(8193) },
-    { formula: 42 },
+    { formula: true },
     { sharedFormula: 'A1:B2' },
     { sharedFormula: 'A0' },
     { result: Infinity },

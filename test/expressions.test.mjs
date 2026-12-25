@@ -80,9 +80,9 @@ test('expression getters retain the assigned Date inside a fresh formula record'
   assert.equal(cell.formula, undefined);
   assert.equal(cell.result, undefined);
   assert.equal(cell.hyperlink, 'mailto:hello@example.org');
-  assert.throws(() => {
-    cell.value = Object.create({ formula: '1+1' });
-  });
+  // ExcelJS reads inherited fields.
+  cell.value = Object.create({ formula: '1+1' });
+  assert.equal(cell.formula, '1+1');
   cell.value = '=1+1';
   assert.equal(cell.hyperlink, undefined);
   assert.equal(cell.formula, undefined);

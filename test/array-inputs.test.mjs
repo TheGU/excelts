@@ -10,7 +10,7 @@ test('invalid array cells cannot publish a partial worksheet append or insert', 
   const total = sheet.getCell('B1');
   total.font = { italic: true };
   book.definedNames.add('Input!B1', 'Qty');
-  const invalid = JSON.parse('["bad",{"formula":5}]');
+  const invalid = JSON.parse('["bad",{"formula":{}}]');
   const batch = [['first', 0], invalid];
   const before = book.model;
   for (const edit of [
@@ -48,7 +48,7 @@ test('mixed batches read matching keys once and roll back a late invalid record'
       throw new Error('Read an unconfigured key');
     },
   };
-  const invalid = JSON.parse('{"sku":"bad","qty":{"formula":5}}');
+  const invalid = JSON.parse('{"sku":"bad","qty":{"formula":{}}}');
   const mixed = [data, [2, 'positional'], invalid];
   for (const apply of [() => sheet.addRows(mixed), () => sheet.insertRows(1, mixed)]) {
     reads = 0;
@@ -75,7 +75,7 @@ test('table input validates row shapes and all values before publishing edits', 
     ref: 'A1',
     columns: [{ name: 'Key' }, { name: 'When' }],
   };
-  const invalid = JSON.parse('["bad",{"formula":5}]');
+  const invalid = JSON.parse('["bad",{"formula":{}}]');
   const fakeRow = { slice: () => ['wrong'] };
   for (const bad of [invalid, fakeRow, null, 'text']) {
     assert.throws(() => sheet.addTable({ ...options, rows: [['first'], bad] }), TypeError);

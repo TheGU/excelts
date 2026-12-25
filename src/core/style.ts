@@ -1,4 +1,4 @@
-import { looseFlag, looseNumber } from './loose.js';
+import { hasField, looseFlag, looseNumber } from './loose.js';
 
 export interface Color {
   readonly argb?: string;
@@ -158,11 +158,44 @@ function numeric(input: number, min: number, max: number, integer = false): numb
 }
 // Copy a caller's record without its null fields, which mean unset.
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
-function supplied<T extends object>(input: T): Mutable<T> {
+// A spread keeps own fields only. Add the ones a class or prototype supplies.
+function fields<T extends object>(input: T, known: readonly string[]): Mutable<T> {
   const copy: Mutable<T> = { ...input };
+  for (const key of known)
+    if (!Object.hasOwn(copy, key) && hasField(input, key))
+      Reflect.set(copy, key, Reflect.get(input, key));
+  return copy;
+}
+function supplied<T extends object>(input: T, known: readonly string[]): Mutable<T> {
+  const copy = fields(input, known);
   for (const key of Object.keys(copy) as (keyof T)[]) if (copy[key] === null) delete copy[key];
   return copy;
 }
+const fontKeys = [
+  'name',
+  'size',
+  'family',
+  'scheme',
+  'charset',
+  'color',
+  'bold',
+  'italic',
+  'underline',
+  'vertAlign',
+  'strike',
+  'outline',
+];
+const fillKeys = ['type', 'pattern', 'fgColor', 'bgColor', 'gradient', 'degree', 'center', 'stops'];
+const lineKeys = ['style', 'color', 'up', 'down'];
+const alignmentKeys = [
+  'horizontal',
+  'vertical',
+  'wrapText',
+  'shrinkToFit',
+  'readingOrder',
+  'indent',
+  'textRotation',
+];
 function set<T extends object>(record: T, key: keyof T, value: unknown): void {
   if (value === undefined) delete record[key];
   else Reflect.set(record, key, value);
@@ -271,7 +304,7 @@ export function checkedColor(source: Color, copies?: StyleCopies): Color {
 const savedFills = new WeakSet<Fill>();
 function copyFill(fill: Fill, copies?: StyleCopies): Fill | undefined {
   if (savedFills.has(fill)) return fill;
-  const copy = { ...fill };
+  const copy = fields(fill, fillKeys);
   // ExcelJS writes an empty fill for a missing or unknown type.
   if (copy.type !== 'pattern' && copy.type !== 'gradient') return undefined;
   const result = validatedFill(copy, copies);
@@ -345,7 +378,7 @@ function copyBorders(border: Borders, copies?: StyleCopies): Borders {
     if (!source) continue;
     let checked = copies?.edges.get(source);
     if (!checked) {
-      const line: BorderDiagonal = supplied(source);
+      const line: BorderDiagonal = supplied(source, lineKeys);
       // 'none' is the schema's default for an edge without a line.
       const style: unknown = line.style;
       if (style === 'none' || style === '') set(line, 'style', undefined);
@@ -407,7 +440,7 @@ export function checkedFont(source: Font, copies?: StyleCopies): Font {
   const previous = copies?.fonts.get(source);
   if (previous) return previous;
   // Validate and freeze the same values even when a live font has getters.
-  let font = supplied(source);
+  let font = supplied(source, fontKeys);
   // ExcelJS writes no element for an empty name, scheme or alignment.
   for (const key of ['name', 'scheme', 'vertAlign'] as const)
     if ((font[key] as unknown) === '') delete font[key];
@@ -444,7 +477,7 @@ const isText = (value: unknown) =>
 // ExcelJS silently leaves unknown tokens out of the file. It also keeps a
 // negative indent or a rotation beyond 90 degrees on the cell only.
 function copyAlignment(input: Alignment): Alignment | undefined {
-  const result = supplied(input);
+  const result = supplied(input, alignmentKeys);
   if (!horizontals.includes(result.horizontal)) delete result.horizontal;
   if (!verticals.includes(result.vertical)) delete result.vertical;
   if (!directions.includes(result.readingOrder)) delete result.readingOrder;
@@ -488,7 +521,7 @@ export function copyStyle(
   fill = fill ? copyFill(fill, copies) : undefined;
   border = border ? copyBorders(border, copies) : undefined;
   if (protection) {
-    const locks = supplied(protection);
+    const locks = supplied(protection, ['locked', 'hidden']);
     flags(locks, 'locked', 'hidden');
     protection = Object.freeze(locks);
   } else protection = undefined;
