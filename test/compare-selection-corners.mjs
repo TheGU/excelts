@@ -34,7 +34,8 @@ async function write(Library, streaming) {
   await book.commit();
   return book.stream.read();
 }
-function check(book, canonical, context) {
+// ExcelJS reads no link from the location without a relationship that ExcelTS writes.
+function check(book, canonical, context, linked) {
   const data = book.getWorksheet('Data');
   assert.equal(data.getCell('B3').value, 'Price');
   assert.equal(data.autoFilter, canonical ? 'B3:D6' : '$D$6:$B$3', `${context} string filter`);
@@ -49,7 +50,9 @@ function check(book, canonical, context) {
     `${context} formula`,
   );
   assert.equal(data.conditionalFormattings[0].rules[0].style.font.bold, true, context);
-  assert.equal(data.getCell('A1').value.hyperlink, '#Data!D6:B3', `${context} hyperlink spelling`);
+  const jump = data.getCell('A1').value;
+  if (linked) assert.equal(jump.hyperlink, '#Data!D6:B3', `${context} hyperlink spelling`);
+  else assert.equal(jump, 'Jump', `${context} unlinked label`);
   const filter = book.getWorksheet('ObjectFilter').autoFilter;
   assert.equal(filter, canonical ? 'F7:H9' : 'H7:F9', `${context} object filter`);
 }
@@ -64,12 +67,14 @@ for (const Writer of libraries) {
       const loaded = await new Reader.Workbook().xlsx.load(bytes);
       const canonical = Writer === ExcelTS || Reader === ExcelTS;
       const path = `${label(Writer)} ${streaming ? 'stream' : 'document'} -> ${label(Reader)}`;
-      check(loaded, canonical, path);
+      const linked = !(Writer === ExcelTS && Reader === ExcelJS);
+      check(loaded, canonical, path, linked);
       reads++;
       const saved = await loaded.xlsx.writeBuffer();
       for (const Next of libraries) {
         const again = await new Next.Workbook().xlsx.load(saved);
-        check(again, canonical || Next === ExcelTS, `${path} -> ${label(Next)}`);
+        const kept = linked && !(Reader === ExcelTS && Next === ExcelJS);
+        check(again, canonical || Next === ExcelTS, `${path} -> ${label(Next)}`, kept);
         secondSaves++;
       }
     }

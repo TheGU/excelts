@@ -9,8 +9,12 @@ const ref = createRequire(resolve(process.argv[2], 'package.json'));
 assert.equal(ref('exceljs/package.json').version, '4.4.0');
 const ExcelJS = ref('exceljs');
 const libs = [ExcelJS, ExcelTS];
-function check(lib, sheet, missingTooltip) {
-  for (const [ref, value, kind] of values) {
+// ExcelJS reads no link from the location without a relationship that ExcelTS writes.
+function check(lib, sheet, missingTooltip, unlinked) {
+  for (const [ref, written, writtenKind] of values) {
+    const lost = unlinked && written?.hyperlink?.startsWith('#');
+    const value = lost ? written.text : written;
+    const kind = lost ? 'String' : writtenKind;
     const cell = sheet.getCell(ref);
     const label = kind === 'Hyperlink' ? value.text : String(value ?? '');
     assert.equal(cell.type, lib.ValueType[kind], ref);
@@ -66,7 +70,8 @@ for (const lib of libs) {
       assert.equal(xml.includes('tooltip="www.mylink.com"'), !omitted);
       for (const reader of libs) {
         const copy = await new reader.Workbook().xlsx.load(data);
-        check(reader, copy.getWorksheet('Values'), omitted || reader === ExcelJS);
+        const unlinked = lib === ExcelTS && reader === ExcelJS;
+        check(reader, copy.getWorksheet('Values'), omitted || reader === ExcelJS, unlinked);
         assert.equal(copy.getWorksheet('Sheet2').getCell('A1').name, 'Item.Price');
       }
     }

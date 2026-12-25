@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 // Compare whole-row and whole-column internal hyperlinks across ExcelJS 4.4.0 and ExcelTS.
 // Usage: node test/compare-axis-links.mjs /tmp/excelts-reference [--reference]
+// Needs openpyxl for python3. ExcelTS writes a location without a relationship, as Excel
+// does. ExcelJS 4.4.0 reads no link from that form, so openpyxl reads it instead.
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { strFromU8, unzipSync } from 'fflate';
@@ -46,7 +49,7 @@ function check(book, context, missingTooltip = false) {
   }
 }
 
-function checkXml(bytes, context, missingTooltips = false) {
+function checkXml(bytes, context, plain, missingTooltips = false) {
   const parts = unzipSync(bytes);
   const xml = strFromU8(parts['xl/worksheets/sheet1.xml']).replaceAll('&apos;', "'");
   const rels = strFromU8(
@@ -58,17 +61,49 @@ function checkXml(bytes, context, missingTooltips = false) {
     const ref = `${String.fromCharCode(65 + i)}1`;
     const hyperlinkXml = hyperlinkElements.find((element) => element.includes(`ref="${ref}"`));
     assert.ok(hyperlinkXml, `${context} hyperlink ${ref}`);
-    assert.ok(
-      hyperlinkXml.includes(`location="${link.hyperlink}"`) ||
-        (hyperlinkXml.includes('r:id=') && rels.includes(`Target="${link.hyperlink}"`)),
-      `${context} ${link.hyperlink}`,
-    );
+    if (plain) {
+      assert.ok(
+        hyperlinkXml.includes(`location="${link.hyperlink.slice(1)}"`),
+        `${context} ${link.hyperlink}`,
+      );
+      assert.doesNotMatch(hyperlinkXml, /r:id=/, `${context} ${ref} relationship`);
+    } else
+      assert.ok(
+        hyperlinkXml.includes(`location="${link.hyperlink}"`) ||
+          (hyperlinkXml.includes('r:id=') && rels.includes(`Target="${link.hyperlink}"`)),
+        `${context} ${link.hyperlink}`,
+      );
     assert.equal(
       hyperlinkXml.match(/tooltip="([^"]*)"/)?.[1],
       missingTooltips ? undefined : link.tooltip,
       `${context} ${ref} tooltip`,
     );
   }
+}
+
+function openpyxl(bytes, context) {
+  const code = [
+    'import io, json, sys, openpyxl',
+    'sheet = openpyxl.load_workbook(io.BytesIO(sys.stdin.buffer.read()))["Index"]',
+    'links = [c.hyperlink for c in sheet[1]]',
+    'print(json.dumps([[h.location, h.target] for h in links]))',
+  ].join('\n');
+  const read = JSON.parse(execFileSync('python3', ['-c', code], { input: bytes }));
+  assert.deepEqual(
+    read,
+    links.map((link) => [link.hyperlink.slice(1), null]),
+    `${context} openpyxl`,
+  );
+}
+
+// ExcelJS keeps the labels of a file in the location form but none of its links.
+function checkUnlinked(book, context) {
+  const sheet = book.getWorksheet('Index');
+  assert.deepEqual(
+    links.map((_, i) => sheet.getCell(1, i + 1).value),
+    links.map((link) => link.text),
+    context,
+  );
 }
 
 async function streamBytes(Library) {
@@ -116,20 +151,28 @@ for (const Writer of libraries) {
     ['streaming', await streamBytes(Writer)],
   ]) {
     const omitted = Writer === ExcelJS && kind === 'streaming';
-    checkXml(bytes, `${label(Writer)} ${kind} XML`, omitted);
+    const plain = Writer !== ExcelJS;
+    checkXml(bytes, `${label(Writer)} ${kind} XML`, plain, omitted);
+    if (plain) openpyxl(bytes, `${label(Writer)} ${kind}`);
     for (const Reader of libraries) {
+      const context = `${label(Writer)} ${kind} -> ${label(Reader)}`;
       const loaded = await new Reader.Workbook().xlsx.load(bytes);
-      const missing = omitted || Reader === ExcelJS;
-      check(loaded, `${label(Writer)} ${kind} -> ${label(Reader)}`, missing);
       documentReads++;
+      if (plain && Reader === ExcelJS) {
+        checkUnlinked(loaded, context);
+        continue;
+      }
+      const missing = omitted || Reader === ExcelJS;
+      check(loaded, context, missing);
       const saved = await loaded.xlsx.writeBuffer();
-      checkXml(saved, `${label(Writer)} ${kind} -> ${label(Reader)} second save`, missing);
+      const resaved = Reader !== ExcelJS;
+      checkXml(saved, `${context} second save`, resaved, missing);
+      if (resaved) openpyxl(saved, `${context} second save`);
       for (const Final of libraries) {
-        check(
-          await new Final.Workbook().xlsx.load(saved),
-          `${label(Reader)} second save -> ${label(Final)}`,
-          missing || Final === ExcelJS,
-        );
+        const target = await new Final.Workbook().xlsx.load(saved);
+        const final = `${label(Reader)} second save -> ${label(Final)}`;
+        if (resaved && Final === ExcelJS) checkUnlinked(target, final);
+        else check(target, final, missing || Final === ExcelJS);
         secondSaves++;
       }
     }

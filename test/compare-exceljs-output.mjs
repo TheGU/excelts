@@ -566,7 +566,9 @@ function content(cell, links) {
     return { formula: cell.formula.replace(/^\s*=/, ''), result: plain(cell.result) };
   if (value?.hyperlink !== undefined) {
     const { text, hyperlink } = value;
-    return links ? { text: plain(text), hyperlink } : plain(text);
+    // ExcelJS reads no link from a location without a relationship.
+    const kept = links === 'external' ? !/^#[^#]/.test(hyperlink) : links;
+    return kept ? { text: plain(text), hyperlink } : plain(text);
   }
   if (value?.richText)
     return value.richText.map(({ font: { color, ...font } = {}, text }) => {
@@ -626,7 +628,7 @@ for (const [name, fill] of Object.entries(files)) {
     await check('document content', () => assert.deepEqual(document(book), expected));
     await check('copy', async () => {
       const copy = await new ExcelJS.Workbook().xlsx.load(await book.xlsx.writeBuffer());
-      assert.deepEqual(document(copy), expected);
+      assert.deepEqual(document(copy), document(reference, 'external'));
     });
   }
   await check('streaming reader', async () => {

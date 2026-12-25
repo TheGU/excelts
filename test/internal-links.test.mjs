@@ -7,6 +7,31 @@ import { Readable } from 'node:stream';
 const sheetPath = 'xl/worksheets/sheet1.xml';
 const rels = 'xl/worksheets/_rels/sheet1.xml.rels';
 const link = { text: 'Other', hyperlink: "#'O''Brien & Co'!$A$2:B5", tooltip: 'Open “Report”' };
+// ExcelJS and older releases wrote a location beside an external relationship.
+function related(parts, location) {
+  const xml = strFromU8(parts[sheetPath]).replace(
+    /location="[^"]*"/,
+    `r:id="rId1" location="${location}"`,
+  );
+  parts[rels] = strToU8(
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="#Data!A1" TargetMode="External"/></Relationships>',
+  );
+  return xml;
+}
+
+test('the relationship form of an internal link loads and saves as a location', async () => {
+  const book = new Workbook();
+  book.addWorksheet('Index').addRow([{ text: 'Data', hyperlink: '#Data!A1' }]);
+  book.addWorksheet('Data');
+  const parts = unzipSync(await book.xlsx.writeBuffer());
+  parts[sheetPath] = strToU8(related(parts, '#Data!A1'));
+  const copy = await new Workbook().xlsx.load(zipSync(parts));
+  assert.equal(copy.getWorksheet('Index').getCell('A1').hyperlink, '#Data!A1');
+  const saved = unzipSync(await copy.xlsx.writeBuffer());
+  assert.equal(saved[rels], undefined);
+  assert.match(strFromU8(saved[sheetPath]), /<hyperlink ref="A1" location="Data!A1"\/>/);
+});
+
 test('internal hyperlink ranges survive document and streaming exports', async () => {
   for (const book of [new Workbook(), new stream.xlsx.WorkbookWriter()]) {
     const sheet = book.addWorksheet('Index');
@@ -27,8 +52,10 @@ test('internal hyperlink ranges survive document and streaming exports', async (
     const parts = unzipSync(bytes);
     assert.match(
       strFromU8(parts[sheetPath]),
-      /location="#&apos;O&apos;&apos;Brien &amp; Co&apos;!\$A\$2:B5"/,
+      /<hyperlink ref="A1" location="&apos;O&apos;&apos;Brien &amp; Co&apos;!\$A\$2:B5" tooltip=/,
     );
+    assert.doesNotMatch(strFromU8(parts[sheetPath]), /r:id=|location="#/);
+    assert.equal(parts[rels], undefined);
     const loaded = await new Workbook().xlsx.load(bytes);
     assert.deepEqual(loaded.getWorksheet().getCell('A1').value, link);
     assert.equal(loaded.getWorksheet().getCell('B1').hyperlink, '#B3');
@@ -42,14 +69,12 @@ test('location-only workbook links import without a relationship, which otherwis
   book.addWorksheet('Index').addRow([{ text: 'Data', hyperlink: '#Data!A1' }]);
   book.addWorksheet('Data').addRow([2]);
   const parts = unzipSync(await book.xlsx.writeBuffer());
-  const original = strFromU8(parts[sheetPath]);
-  parts[sheetPath] = strToU8(original.replace('location="#Data!A1"', 'location="Data!A2"'));
+  const locationOnly = strFromU8(parts[sheetPath]);
+  parts[sheetPath] = strToU8(related(parts, 'Data!A2'));
   const conflict = await new Workbook().xlsx.load(zipSync(parts));
   assert.equal(conflict.getWorksheet().getCell('A1').hyperlink, '#Data!A1');
   delete parts[rels];
-  parts[sheetPath] = strToU8(
-    original.replace(' r:id="rId1"', '').replace('location="#', 'location="'),
-  );
+  parts[sheetPath] = strToU8(locationOnly);
   const bytes = zipSync(parts);
   const copy = await new Workbook().xlsx.load(bytes);
   assert.equal(copy.getWorksheet().getCell('A1').hyperlink, '#Data!A1');
@@ -79,7 +104,7 @@ test('internal links to whole axes preserve spelling and never allocate the targ
     if (page.id === 1) {
       for (const [i, target] of targets.entries()) {
         const ref = sheet.getCell(1, i + 1).address;
-        assert.equal(page.hyperlinks[ref].location, target);
+        assert.equal(page.hyperlinks[ref].location, target.slice(1));
         checked++;
       }
     }
@@ -92,14 +117,12 @@ test('location-only axis links import without a relationship, which otherwise wi
   book.addWorksheet('Index').addRow([{ text: 'Rows', hyperlink: '#Data!A1' }]);
   book.addWorksheet('Data');
   const parts = unzipSync(await book.xlsx.writeBuffer());
-  const original = strFromU8(parts[sheetPath]);
-  const xml = original.replace('location="#Data!A1"', 'location="Data!$1:$3"');
-  assert.notEqual(xml, original);
-  parts[sheetPath] = strToU8(xml);
+  const locationOnly = strFromU8(parts[sheetPath]).replace('Data!A1', 'Data!$1:$3');
+  assert.match(locationOnly, /location="Data!\$1:\$3"/);
+  parts[sheetPath] = strToU8(related(parts, 'Data!$1:$3'));
   const conflict = await new Workbook().xlsx.load(zipSync(parts));
   assert.equal(conflict.getWorksheet().getCell('A1').hyperlink, '#Data!A1');
   delete parts[rels];
-  const locationOnly = xml.replace(' r:id="rId1"', '');
   parts[sheetPath] = strToU8(locationOnly);
   await book.xlsx.load(zipSync(parts));
   const held = book.getWorksheet('Index');
@@ -238,7 +261,7 @@ test('sheet-qualified name hyperlinks remain inert across document and stream tr
     const reader = new stream.xlsx.WorkbookReader(Readable.from([bytes]), { hyperlinks: 'cache' });
     for await (const page of reader) {
       await page.read();
-      if (page.id === 1) assert.equal(page.hyperlinks.B1.location, targets[1]);
+      if (page.id === 1) assert.equal(page.hyperlinks.B1.location, targets[1].slice(1));
     }
   }
 });
@@ -248,12 +271,11 @@ test('location-only names and external references import and neither overrides a
   book.addWorksheet('Index').addRow([{ text: 'Jump', hyperlink: '#Data!A1' }]);
   book.addWorksheet('Data').addRow([1]);
   const parts = unzipSync(await book.xlsx.writeBuffer());
-  const xml = strFromU8(parts[sheetPath]).replace('location="#Data!A1"', 'location="Data!Price"');
-  parts[sheetPath] = strToU8(xml);
+  const locationOnly = strFromU8(parts[sheetPath]).replace('Data!A1', 'Data!Price');
+  parts[sheetPath] = strToU8(related(parts, 'Data!Price'));
   const conflict = await new Workbook().xlsx.load(zipSync(parts));
   assert.equal(conflict.getWorksheet().getCell('A1').hyperlink, '#Data!A1');
   delete parts[rels];
-  const locationOnly = xml.replace(' r:id="rId1"', '');
   parts[sheetPath] = strToU8(locationOnly);
   const copy = await new Workbook().xlsx.load(zipSync(parts));
   assert.equal(copy.getWorksheet().getCell('A1').hyperlink, '#Data!Price');

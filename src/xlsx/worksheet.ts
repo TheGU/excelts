@@ -57,25 +57,30 @@ function cellXml(
   if (value instanceof JsonValue) value = value.text;
   if (value && typeof value === 'object' && !(value instanceof Date)) {
     if ('hyperlink' in value) {
-      const id = `rId${relationships.length + 1}`;
       const tip = value.tooltip === undefined ? '' : ` tooltip="${escapeAttribute(value.tooltip)}"`;
-      const location = value.hyperlink.startsWith('#')
-        ? ` location="${escapeAttribute(value.hyperlink)}"`
-        : '';
-      links.push(`<hyperlink ref="${address}" r:id="${id}"${location}${tip}/>`);
-      // Relationship targets are URIs, not OOXML strings.
-      const target = value.hyperlink
-        .replaceAll('&', '&amp;')
-        .replaceAll('"', '&quot;')
-        .replaceAll('<', '&lt;')
-        .replaceAll('>', '&gt;')
-        // Attribute normalization would turn these into spaces.
-        .replaceAll('\t', '&#9;')
-        .replaceAll('\n', '&#10;')
-        .replaceAll('\r', '&#13;');
-      relationships.push(
-        `<Relationship Id="${id}" Type="${officeRels}/hyperlink" Target="${target}" TargetMode="External"/>`,
-      );
+      // A place in this workbook is a location without a relationship, as Excel writes it.
+      // A lone or doubled hash would not read back from a location.
+      if (/^#[^#]/.test(value.hyperlink))
+        links.push(
+          `<hyperlink ref="${address}" location="${escapeAttribute(value.hyperlink.slice(1))}"${tip}/>`,
+        );
+      else {
+        const id = `rId${relationships.length + 1}`;
+        links.push(`<hyperlink ref="${address}" r:id="${id}"${tip}/>`);
+        // Relationship targets are URIs, not OOXML strings.
+        const target = value.hyperlink
+          .replaceAll('&', '&amp;')
+          .replaceAll('"', '&quot;')
+          .replaceAll('<', '&lt;')
+          .replaceAll('>', '&gt;')
+          // Attribute normalization would turn these into spaces.
+          .replaceAll('\t', '&#9;')
+          .replaceAll('\n', '&#10;')
+          .replaceAll('\r', '&#13;');
+        relationships.push(
+          `<Relationship Id="${id}" Type="${officeRels}/hyperlink" Target="${target}" TargetMode="External"/>`,
+        );
+      }
     }
     if ('formula' in value || 'sharedFormula' in value) {
       formula = formulaXml(address, value, groups);
