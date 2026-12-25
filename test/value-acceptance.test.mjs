@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { strFromU8, unzipSync } from 'fflate';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { Workbook, stream } from 'excelts';
 
 async function sheetXml(book, streaming, part = 'xl/worksheets/sheet1.xml') {
@@ -148,4 +148,34 @@ test('a streaming row can share a formula with followers of the same row', async
   tab.getRow(1).commit();
   tab.getCell('A2').value = { sharedFormula: 'A1' };
   assert.throws(() => tab.getRow(2).commit(), /shared formula/i);
+});
+
+async function loadSheet(rows, extra = '', options) {
+  const source = new Workbook();
+  source.addWorksheet('Data');
+  const files = unzipSync(await source.xlsx.writeBuffer());
+  const path = 'xl/worksheets/sheet1.xml';
+  const xml = strFromU8(files[path]);
+  const changed = xml.replace(/<sheetData[\s\S]*?(\/>|<\/sheetData>)/, () => {
+    return `<sheetData>${rows}</sheetData>${extra}`;
+  });
+  assert.notEqual(changed, xml);
+  files[path] = strToU8(changed);
+  return (await new Workbook().xlsx.load(zipSync(files), options)).getWorksheet();
+}
+
+test('unstyled blank cells are counted but not created', async () => {
+  const rows = '<row r="1"><c r="A1"><v>1</v></c><c r="B1" s="0"/><c r="AMJ1"/></row>';
+  const sheet = await loadSheet(rows, '', { limits: { maxCells: 3 } });
+  assert.equal(sheet.columnCount, 1);
+  assert.equal(sheet.findCell('B1'), undefined);
+  assert.equal(sheet.findCell('AMJ1'), undefined);
+  await assert.rejects(loadSheet(rows, '', { limits: { maxCells: 2 } }), { limit: 'maxCells' });
+  await assert.rejects(loadSheet('<row r="1"><c r="B1"/><c r="A1"/></row>'));
+  const linked = await loadSheet(
+    '<row r="1"><c r="B1"/></row>',
+    '<hyperlinks><hyperlink ref="B1" location="Data!A1"/><hyperlink ref="C1" location="Data!A1"/></hyperlinks>',
+  );
+  assert.equal(linked.getCell('B1').hyperlink, '#Data!A1');
+  assert.equal(linked.findCell('C1'), undefined);
 });
