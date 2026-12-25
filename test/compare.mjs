@@ -118,10 +118,14 @@ for (const original of [
   datedReport(ExcelJS.Workbook, false),
   datedReport(ExcelJS.Workbook, true),
 ]) {
-  const imported = await new Workbook().xlsx.load(await original.xlsx.writeBuffer());
-  assert.deepEqual(snapshot(imported), snapshot(original));
+  // ExcelJS writes a literal CRLF, which every XML reader turns into LF. Compare
+  // both readers on the same bytes instead of the workbook held in memory.
+  const bytes = await original.xlsx.writeBuffer();
+  const reference = snapshot(await new ExcelJS.Workbook().xlsx.load(bytes));
+  const imported = await new Workbook().xlsx.load(bytes);
+  assert.deepEqual(snapshot(imported), reference);
   const roundTrip = await new ExcelJS.Workbook().xlsx.load(await imported.xlsx.writeBuffer());
-  assert.deepEqual(snapshot(roundTrip), snapshot(original));
+  assert.deepEqual(snapshot(roundTrip), reference);
 }
 console.log('ExcelJS to ExcelTS to ExcelJS model round trips passed');
 
