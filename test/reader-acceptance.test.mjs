@@ -317,6 +317,13 @@ test('skipped parts still pass through the archive budgets and integrity checks'
   assert.equal(book.getWorksheet(), keep);
 });
 
+test('a what-if data table keeps the value it computed', async () => {
+  const bytes = await pack(({ change }) =>
+    change(sheetPath, '<v>2</v>', '<f t="dataTable" ref="B2:B4" r1="C1"/><v>2</v>'),
+  );
+  check(await new Workbook().xlsx.load(bytes));
+});
+
 test('missing strings, missing styles and repeated cells stay errors', async () => {
   const book = new Workbook();
   const keep = book.addWorksheet('Keep');
