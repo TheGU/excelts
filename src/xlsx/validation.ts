@@ -10,7 +10,8 @@ import {
   validationText,
   errorStyles,
 } from '../core/validation.js';
-import { dateSerial, fromSerial } from './date.js';
+import { dateSerial } from '../core/date.js';
+import { fromSerial } from './date.js';
 import { escapeAttribute, escapeText, decodeText } from './xml.js';
 import { child, children, type XmlNode } from './reader/node.js';
 import { type Budget, optional } from './reader/budget.js';
