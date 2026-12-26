@@ -199,14 +199,14 @@ workbook.getWorksheet('Data').getCell('B2').value = 120;
 await workbook.xlsx.writeFile('sales.xlsx'); // Has the charts of the template
 ```
 
-- You cannot list, edit or create these objects. They belong to their sheet and disappear when you remove it.
+- `getCharts()` lists the charts, and `removeChart` removes one. You can also [create charts](#charts). You cannot list, edit or create the other objects. All of them belong to their sheet and disappear when you remove it.
 - `worksheet.model` and `workbook.model` carry them in the field `preserved`. Copy this field as it is.
 - References inside charts and pivot tables do not change when you insert or delete rows or columns or rename a sheet. The objects also keep their position. Keep the source ranges in place.
 - A chart stores the values that it last showed. Excel reads the cells again when it opens the file. A pivot table shows its old result until you refresh it, unless it is set to refresh on opening.
 - An object is dropped if it needs something that ExcelTS does not keep, such as a form control, a slicer, a linked picture, another workbook or an external data source. The conditional formats of a pivot table stay on their cells but no longer grow with the table.
 - `getImages()` still lists the last picture inside a group. If you change that picture, it replaces the group in the saved file.
 - Files in the Strict Open XML format lose these objects. Save them as a normal workbook in Excel first.
-- The streaming reader and writer do not carry these objects.
+- The streaming reader and writer do not carry these objects. The streaming writer can create new charts.
 - To load a file without its drawings, pass `{ ignoreNodes: ['drawing'] }`.
 
 LibreOffice and openpyxl read the saved files. They were not checked in desktop Excel.
@@ -626,6 +626,102 @@ With a three-column table, `table.addRow(['left', , 'right'])` leaves the existi
 
 Table edits use zero-based row and column indices. Creating a table or committing changes to its data, layout or column formatting overwrites destination values. Calling `commit()` with an unchanged draft or only changes to the theme, stripes, column emphasis or filter buttons preserves direct worksheet edits. Those edits do not update the draft, so make further data changes through the table to avoid overwriting them. Column styles replace just the fields you supply. For example, `sales.getColumn(1).style = { font: { bold: true } }` followed by `sales.commit()` preserves the number format. The header, data and total cells share that font. Changing its bold setting updates every cell immediately. Saving picks up changes to `sales.getColumn(1).filterButton` even before commit. An omitted `filterButton` reads as `undefined` on a new table and as `false` after reloading a table with a header. Insert within the current bounds and supply one value per column for a new row or one per data row for a new column. See [table behavior and limits](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#tables).
 
+## Charts
+
+ExcelJS cannot create charts. In ExcelTS, `addChart` takes the settings of the chart and its position on the sheet:
+
+```js
+sheet.addChart(
+  {
+    type: 'column',
+    title: 'Sales by month',
+    series: [{ name: { ref: 'B1' }, categories: 'A2:A13', values: 'B2:B13' }],
+    axes: { category: { title: 'Month' }, value: { title: 'Amount', min: 0, numFmt: '#,##0' } },
+  },
+  'D2:K20',
+);
+```
+
+The type is `column`, `bar`, `line`, `area`, `pie`, `doughnut` or `scatter`. The position works as for pictures: a range, two corners, or a corner and a size in pixels, as in `{ tl: { col: 3, row: 1 }, ext: { width: 480, height: 280 } }`.
+
+Each series names its cells, in one row or one column. Without a sheet name, the cells are on the sheet of the chart. Quote a sheet name with spaces, as in `'My data'!B2:B13`. A title or name is a text, or `{ ref: 'B1' }` for the text of a cell.
+
+Stack several series, or show their shares with `stacked: 'percent'`:
+
+```js
+sheet.addChart(
+  {
+    type: 'bar',
+    stacked: true,
+    series: [
+      { name: 'North', categories: 'A2:A13', values: 'B2:B13', color: { argb: 'FF1F77B4' } },
+      { name: 'South', categories: 'A2:A13', values: 'C2:C13', color: { theme: 5 } },
+    ],
+    dataLabels: { value: true },
+    legend: 'right',
+  },
+  'D22:K40',
+);
+```
+
+A pie has one series:
+
+```js
+sheet.addChart(
+  {
+    type: 'pie',
+    title: 'Share of each month',
+    series: [{ categories: 'A2:A13', values: 'B2:B13' }],
+    dataLabels: { percent: true, category: true },
+    legend: false,
+  },
+  'M2:S20',
+);
+```
+
+A scatter chart takes its x values from `categories`:
+
+```js
+sheet.addChart(
+  {
+    type: 'scatter',
+    lines: true,
+    series: [{ categories: 'B2:B13', values: 'C2:C13' }],
+    axes: { category: { title: 'North', min: 0 }, value: { title: 'South' } },
+  },
+  'M22:S40',
+);
+```
+
+`getCharts()` returns the new charts and those of a loaded file. To change a chart, remove it and add another one:
+
+```js
+const [chart] = sheet.getCharts();
+sheet.removeChart(chart);
+sheet.addChart({ ...chart.options, title: 'Sales 2026' }, chart.range);
+```
+
+| Setting         | Values                                                                                                                                                                    |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `stacked`       | `true` or `'percent'`, for column, bar, line and area charts                                                                                                              |
+| `markers`       | For line and scatter charts. By default, only a scatter chart has markers.                                                                                                |
+| `lines`         | For scatter charts, which have no lines by default                                                                                                                        |
+| `legend`        | `'bottom'` (default), `'top'`, `'left'`, `'right'` or `false`                                                                                                             |
+| `dataLabels`    | `value`, `category`, `series`, and `percent` for pie and doughnut charts                                                                                                  |
+| `axes.category` | `title`, `numFmt`, `gridlines` and `reverse`. This is the x axis of a scatter chart, which also takes `min`, `max` and `majorUnit`. Pie and doughnut charts have no axes. |
+| `axes.value`    | `title`, `min`, `max`, `majorUnit`, `numFmt`, `gridlines` (on by default) and `reverse`                                                                                   |
+| `altText`       | A description for screen readers                                                                                                                                          |
+
+- An unknown or unsuitable setting throws an error with its name. A reference to a missing sheet throws when you save.
+- The file stores the values that the cells have when you save. Formulas count with their stored result, because ExcelTS does not calculate. As in Excel, a text among the values counts as zero, and hidden rows and columns are not shown.
+- References do not change when you insert or delete rows or columns. A reference without a sheet name stays with the sheet of its chart when you rename it.
+- For a loaded chart, `loaded` is `true` and `options` holds only what could be read. That is the title, the series, the axis titles, the legend and the stacking, without colors, labels or limits. The chart itself is saved as it was. If you remove it and add another one from these options, the rest is lost. Its type is `'other'` if ExcelTS cannot create it.
+- `getCharts()` leaves out charts inside a group and charts with a fixed position on the page. They are still saved.
+- With the streaming writer, call `addChart` before `sheet.commit()`. The rows are gone by then, so the file has the references without the values. Excel reads the cells when it opens the file. LibreOffice does too, but it shows dates on an axis as numbers unless you set `numFmt`.
+- Combined charts, a second axis, trend lines, error bars and date axes are not available.
+
+openpyxl reads the new charts and LibreOffice shows them. They were not checked in desktop Excel.
+
 ## Display and print settings
 
 ```js
@@ -744,9 +840,10 @@ node test/upstream-specs.mjs "$reference/exceljs" "$reference/specs"
 node test/corpus.mjs "$reference" "$reference/exceljs/spec/integration/data" "$reference/XlsxWriter/xlsxwriter/test/comparison"
 "$reference/reader/bin/python" test/resave-readback.py "$reference/exceljs/spec/integration/data" "$reference/XlsxWriter/xlsxwriter/test/comparison"
 "$reference/reader/bin/python" test/kept-parts.py "$reference/exceljs/spec/integration/data" "$reference/XlsxWriter/xlsxwriter/test/comparison"
+node test/chart-files.mjs "$reference/XlsxWriter/xlsxwriter/test/comparison/xlsx_files"
 ```
 
-Run all four after `npm run build`. The first lists known differences and fails on anything else, including an incomplete run. Add `--reference` to run the specs against ExcelJS as a control. The second opens each workbook with both libraries, then saves and reloads it with ExcelTS. The third saves each workbook with ExcelTS and fails if openpyxl finds content missing or changed in the copy, apart from the differences listed in the script. It compares pictures only when Pillow is installed. The fourth compares the XML of every chart, shape and pivot table before and after the save. Keep both checkouts outside the repository.
+Run all five after `npm run build`. The first lists known differences and fails on anything else, including an incomplete run. Add `--reference` to run the specs against ExcelJS as a control. The second opens each workbook with both libraries, then saves and reloads it with ExcelTS. The third saves each workbook with ExcelTS and fails if openpyxl finds content missing or changed in the copy, apart from the differences listed in the script. It compares pictures only when Pillow is installed. The fourth compares the XML of every chart, shape and pivot table before and after the save. The fifth builds charts of Excel again with `addChart` and compares their XML and stored values. Keep both checkouts outside the repository.
 
 ## Hosted verification
 

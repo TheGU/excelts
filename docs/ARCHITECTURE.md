@@ -544,6 +544,10 @@ Tradeoffs and details:
 - Pivot caches can be as large as the data. They count toward the usual limits, so a file near a limit can now exceed it.
 - [An independent check](../test/kept-parts.py) compares canonical XML, relationships and content types of all sample workbooks before and after a save. Excel itself was not available.
 
+## New charts
+
+2026-12-26. A new chart is plain, frozen data in [the core](../src/core/chart-options.ts), and every reference in it is a separate text. At save it becomes [a kept drawing](../src/xlsx/chart.ts) with one chart part, so the package code has one path for loaded and new objects. Charts share one list with the pictures of the sheet, which gives both one drawing order and one reset, and [positions](../src/core/position.ts) have one parser. Shapes can use the same three places. A chart cannot be edited in place: edits would need live records for every level, and a loaded chart knows more than its options. The [stored values](../src/xlsx/chart-data.ts) come from the cells at save and never create one. The [summary of a loaded chart](../src/xlsx/reader/chart-summary.ts) is taken from the parser events of the capture, so nothing is parsed twice. It can fail or be incomplete without any effect on the kept markup. The chart states the elements whose default differs between applications, so it looks the same whatever version the workbook names. [A comparison with files of Excel](../test/chart-files.mjs) covers each type and the stored values.
+
 ## Table registration and column handles
 
 One dictionary with a null prototype stores worksheet tables under their original registration keys. Expose a read-only view on demand. All mutations pass through worksheet registration and removal so a failed draft cannot replace a table or shadow inherited keys. A column handle keeps its original index and forwards field edits to a draft column by identity. Keeping the handle separate from the field prevents owner references from entering model snapshots.
