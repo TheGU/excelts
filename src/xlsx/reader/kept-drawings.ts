@@ -81,16 +81,19 @@ export function readDrawings(
   for (const node of root.children) {
     const only = { ...root, children: [node] };
     const own = readDrawing(sheet, only, rels, imageIds);
-    // A group with a picture is still read as this picture.
-    const found = own.length ? undefined : captures.found.get(node);
+    const found = captures.found.get(node);
     const inside = found ? descendants(only, anchors) : [];
     if (found && inside.length && inside.every(isComplete)) {
       const { xml, rules } = found;
-      const relationships = optionalPart(() =>
-        Array.from(rules.references, (id) => keptParts.relationship(id, rels.get(id))),
-      );
+      const relationships = optionalPart(() => keptParts.drawing(rules.references, rels));
       if (relationships)
-        drawings.push({ index: images.length, xml, shapeIds: [...rules.shapeIds], relationships });
+        drawings.push({
+          index: images.length,
+          xml,
+          shapeIds: [...rules.shapeIds],
+          relationships,
+          ...(own.length && { pictures: own.map(({ model }) => model) }),
+        });
     }
     images.push(...own);
   }

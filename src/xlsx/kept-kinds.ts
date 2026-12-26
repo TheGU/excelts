@@ -3,6 +3,8 @@ import { drawingMain, officeRels } from './xml.js';
 
 const office = 'application/vnd.openxmlformats-officedocument.';
 const chart = 'http://schemas.openxmlformats.org/drawingml/2006/chart';
+const diagram = 'http://schemas.openxmlformats.org/drawingml/2006/diagram';
+export const drawnDiagram = 'http://schemas.microsoft.com/office/drawing/2008/diagram';
 const chartStyle = 'http://schemas.microsoft.com/office/drawing/2012/chartStyle';
 const microsoftRels = 'http://schemas.microsoft.com/office/2011/relationships';
 
@@ -65,6 +67,43 @@ export const keptFacts: Readonly<Record<KeptKind, PackageFacts>> = {
       contentType: office + 'themeOverride+xml',
       uri: drawingMain,
       root: 'themeOverride',
+    },
+  },
+  diagramData: {
+    type: officeRels + '/diagramData',
+    path: 'diagrams/data',
+    markup: { contentType: office + 'drawingml.diagramData+xml', uri: diagram, root: 'dataModel' },
+  },
+  diagramLayout: {
+    type: officeRels + '/diagramLayout',
+    path: 'diagrams/layout',
+    markup: {
+      contentType: office + 'drawingml.diagramLayout+xml',
+      uri: diagram,
+      root: 'layoutDef',
+    },
+  },
+  diagramQuickStyle: {
+    type: officeRels + '/diagramQuickStyle',
+    path: 'diagrams/quickStyle',
+    markup: { contentType: office + 'drawingml.diagramStyle+xml', uri: diagram, root: 'styleDef' },
+  },
+  diagramColors: {
+    type: officeRels + '/diagramColors',
+    path: 'diagrams/colors',
+    markup: {
+      contentType: office + 'drawingml.diagramColors+xml',
+      uri: diagram,
+      root: 'colorsDef',
+    },
+  },
+  diagramDrawing: {
+    type: 'http://schemas.microsoft.com/office/2007/relationships/diagramDrawing',
+    path: 'diagrams/drawing',
+    markup: {
+      contentType: 'application/vnd.ms-office.drawingml.diagramDrawing+xml',
+      uri: drawnDiagram,
+      root: 'drawing',
     },
   },
   package: { type: officeRels + '/package', path: 'embeddings/workbook' },

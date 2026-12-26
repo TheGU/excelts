@@ -1,5 +1,11 @@
 import { imageContentType, type ImagePart, type ImagePlacement } from '../core/image.js';
-import type { KeptDrawing, KeptPart, KeptRelationship, KeptXml } from '../core/preserved.js';
+import {
+  isBytes,
+  type KeptDrawing,
+  type KeptPart,
+  type KeptRelationship,
+  type KeptXml,
+} from '../core/preserved.js';
 import type { Worksheet } from '../core/worksheet.js';
 import { anchorXml } from './drawing.js';
 import { embeddedWorkbook, keptFacts } from './kept-kinds.js';
@@ -8,14 +14,40 @@ import { declaration, markupAttribute, officeRels } from './xml.js';
 
 /** Everything one drawing part holds. */
 export interface DrawingContents {
+  /** Without the images that a kept drawing shows. */
   readonly images: readonly ImagePlacement[];
-  readonly drawings: readonly KeptDrawing[];
+  /** Each kept drawing with the number of these images that lie below it. */
+  readonly drawings: readonly (readonly [KeptDrawing, number])[];
 }
 
 /** What a sheet draws, or undefined if it needs no drawing part. */
 export function drawingContents(sheet: Worksheet): DrawingContents | undefined {
-  const images = sheet.getImages();
-  const drawings = sheet.preserved?.drawings ?? [];
+  const all = sheet.getImages();
+  const kept = sheet.preserved?.drawings ?? [];
+  const byValue = new Map<string, ImagePlacement[]>();
+  if (kept.some(({ pictures }) => pictures))
+    for (const image of all) {
+      const key = JSON.stringify(image.model);
+      const equal = byValue.get(key);
+      if (equal) equal.push(image);
+      else byValue.set(key, [image]);
+    }
+  const shown = new Set<ImagePlacement | undefined>();
+  const drawings: [KeptDrawing, number][] = [];
+  const current = kept.filter(({ pictures = [] }) => {
+    const found = pictures.map((model) => byValue.get(JSON.stringify(model))?.shift());
+    if (found.includes(undefined)) return false;
+    for (const image of found) shown.add(image);
+    return true;
+  });
+  let position = 0;
+  let below = 0;
+  for (const drawing of current) {
+    for (; position < Math.min(drawing.index, all.length); position++)
+      if (!shown.has(all[position])) below++;
+    drawings.push([drawing, below]);
+  }
+  const images = shown.size ? all.filter((image) => !shown.has(image)) : all;
   return images.length || drawings.length ? { images, drawings } : undefined;
 }
 
@@ -27,15 +59,13 @@ export interface KeptAnchors {
 }
 
 function pictureIds({ images, drawings }: DrawingContents): number[] {
-  const taken = new Set(drawings.flatMap(({ shapeIds }) => shapeIds));
+  const taken = new Set(drawings.flatMap(([{ shapeIds }]) => shapeIds));
   let id = 0;
   return images.map(() => {
     while (taken.has(++id));
     return id;
   });
 }
-
-const isBytes = (content: KeptPart['content']): content is Uint8Array => !Array.isArray(content);
 
 /** Names the kept parts of one package and writes each of them once. */
 export class KeptWriter {
@@ -63,22 +93,23 @@ export class KeptWriter {
         const known = new Map<string, string>();
         const content: string[] = [];
         let next = 0;
-        for (let i = 0; i <= pictures.length; i++) {
-          for (; next < drawings.length; next++) {
-            const drawing = drawings[next]!;
-            if (drawing.index > i && i < pictures.length) break;
-            content.push(this.#anchor(drawing, known, relationships));
-          }
-          if (i < pictures.length) content.push(pictures[i]!);
+        for (const [drawing, below] of drawings) {
+          while (next < below) content.push(pictures[next++]!);
+          content.push(this.#anchor(drawing, known, relationships));
         }
-        return content.join('');
+        return content.concat(pictures.slice(next)).join('');
       },
     };
   }
   #anchor(drawing: KeptDrawing, known: Map<string, string>, relationships: string[]): string {
     const ids = new Map<string, string>();
-    for (const { id, target } of drawing.relationships) {
-      const attributes = this.#target(target);
+    const isData = ({ target }: KeptRelationship) =>
+      'kind' in target && target.kind === 'diagramData';
+    // SmartArt data holds an ID of this drawing, which must be known before.
+    const own = drawing.relationships;
+    for (const item of [...own.filter((v) => !isData(v)), ...own.filter(isData)]) {
+      const { id, target } = item;
+      const attributes = this.#target(target, ids);
       let next = known.get(attributes);
       if (!next) {
         next = 'rId' + (relationships.length + 1);
@@ -103,7 +134,7 @@ export class KeptWriter {
   }
 
   // Every folder of a kept part lies directly below xl/.
-  #target(target: KeptRelationship['target']): string {
+  #target(target: KeptRelationship['target'], ids?: ReadonlyMap<string, string>): string {
     const attributes = (kind: string, address: string) => `Type="${kind}" Target="${address}"`;
     if ('link' in target)
       return (
@@ -114,18 +145,18 @@ export class KeptWriter {
       const { name, extension } = this.media[target.imageId] ?? invalid();
       return attributes(keptFacts.image.type, `../media/${name}.${extension}`);
     }
-    return attributes(keptFacts[target.kind].type, '../' + this.part(target));
+    return attributes(keptFacts[target.kind].type, '../' + this.part(target, ids));
   }
 
   /** The path of a part below xl/. The first call writes it and the parts it refers to. */
-  part(part: KeptPart): string {
+  part(part: KeptPart, ids: ReadonlyMap<string, string> = new Map()): string {
     const known = this.#paths.get(part);
     if (known) return known;
     const { path: stem, markup } = keptFacts[part.kind];
     const number = (this.#counts.get(stem) ?? 0) + 1;
     this.#counts.set(stem, number);
     const path = `${stem}${number}.${markup ? 'xml' : part.extension}`;
-    this.#paths.set(part, path);
+    if (part.kind !== 'diagramData') this.#paths.set(part, path);
     const relationships = part.relationships.map(
       ({ id, target }) => `<Relationship Id="${markupAttribute(id)}" ${this.#target(target)}/>`,
     );
@@ -141,7 +172,7 @@ export class KeptWriter {
     } else {
       const { contentType } = markup ?? invalid();
       this.types.add(`<Override PartName="/xl/${path}" ContentType="${contentType}"/>`);
-      this.emit(path, declaration + this.#fill(content, new Map()), relationships);
+      this.emit(path, declaration + this.#fill(content, ids), relationships);
     }
     return path;
   }

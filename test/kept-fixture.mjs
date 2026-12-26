@@ -37,6 +37,15 @@ const kinds = {
     'http://schemas.microsoft.com/office/2011/relationships/chartColorStyle',
   ],
   chartUserShapes: ['drawings/shapes', type + 'drawingml.chartshapes+xml'],
+  diagramData: ['diagrams/data', type + 'drawingml.diagramData+xml'],
+  diagramLayout: ['diagrams/layout', type + 'drawingml.diagramLayout+xml'],
+  diagramQuickStyle: ['diagrams/quickStyle', type + 'drawingml.diagramStyle+xml'],
+  diagramColors: ['diagrams/colors', type + 'drawingml.diagramColors+xml'],
+  diagramDrawing: [
+    'diagrams/drawing',
+    'application/vnd.ms-office.drawingml.diagramDrawing+xml',
+    'http://schemas.microsoft.com/office/2007/relationships/diagramDrawing',
+  ],
 };
 
 const relationship = ([id, kind, target, mode]) =>
@@ -150,3 +159,35 @@ export async function saved(book) {
   }
   return { bytes, files, text };
 }
+
+export const diagramNs = 'http://schemas.openxmlformats.org/drawingml/2006/diagram';
+const drawnNs = 'http://schemas.microsoft.com/office/drawing/2008/diagram';
+/** The parts of a small SmartArt object. Its data names the drawn copy by an ID of the sheet's drawing. */
+export function smartArt(number, drawn, text = 'Step') {
+  const plain = (name, inside = '') =>
+    `<dgm:${name} xmlns:dgm="${diagramNs}" xmlns:a="${main}"${inside}`;
+  return {
+    [`diagramData${number}`]: `${plain('dataModel')}><dgm:ptLst><dgm:pt modelId="0" type="doc"><dgm:prSet loTypeId="urn:microsoft.com/office/officeart/2005/8/layout/default" qsTypeId="urn:microsoft.com/office/officeart/2005/8/quickstyle/simple1" csTypeId="urn:microsoft.com/office/officeart/2005/8/colors/accent1_2"/><dgm:spPr/></dgm:pt><dgm:pt modelId="1"><dgm:prSet/><dgm:spPr/><dgm:t><a:bodyPr/><a:p><a:r><a:t>${text}</a:t></a:r></a:p></dgm:t></dgm:pt></dgm:ptLst><dgm:cxnLst><dgm:cxn modelId="2" srcId="0" destId="1" srcOrd="0" destOrd="0"/></dgm:cxnLst><dgm:bg/><dgm:whole/><dgm:extLst><a:ext uri="${drawnNs}"><dsp:dataModelExt xmlns:dsp="${drawnNs}" relId="${drawn}" minVer="${diagramNs}"/></a:ext></dgm:extLst></dgm:dataModel>`,
+    [`diagramLayout${number}`]: `${plain('layoutDef', ' uniqueId="urn:microsoft.com/office/officeart/2005/8/layout/default"')}><dgm:layoutNode/></dgm:layoutDef>`,
+    [`diagramQuickStyle${number}`]: plain('styleDef') + '/>',
+    [`diagramColors${number}`]: plain('colorsDef') + '/>',
+    [`diagramDrawing${number}`]: `<dsp:drawing xmlns:dsp="${drawnNs}" xmlns:a="${main}"><dsp:spTree><dsp:nvGrpSpPr><dsp:cNvPr id="0" name=""/><dsp:cNvGrpSpPr/></dsp:nvGrpSpPr><dsp:grpSpPr/><dsp:sp modelId="1"><dsp:nvSpPr><dsp:cNvPr id="0" name=""/><dsp:cNvSpPr/></dsp:nvSpPr><dsp:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1800000" cy="900000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="4472C4"/></a:solidFill></dsp:spPr><dsp:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>${text}</a:t></a:r></a:p></dsp:txBody></dsp:sp></dsp:spTree></dsp:drawing>`,
+  };
+}
+export const smartArtFrame = (id, [data, layout, style, colors]) =>
+  frame(
+    id,
+    `<dgm:relIds xmlns:dgm="${diagramNs}" xmlns:r="${office}" r:dm="${data}" r:lo="${layout}" r:qs="${style}" r:cs="${colors}"/>`,
+    diagramNs,
+  ).replaceAll('<a:ext cx="0" cy="0"/>', '<a:ext cx="2400000" cy="1200000"/>');
+export const smartArtLinks = (number, prefix) => [
+  [prefix + '1', 'diagramData', 'diagramData' + number],
+  [prefix + '2', 'diagramLayout', 'diagramLayout' + number],
+  [prefix + '3', 'diagramQuickStyle', 'diagramQuickStyle' + number],
+  [prefix + '4', 'diagramColors', 'diagramColors' + number],
+  [prefix + '5', 'diagramDrawing', 'diagramDrawing' + number],
+];
+export const group = (id, inside) =>
+  `<xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id="${id}" name="Group ${id}"/><xdr:cNvGrpSpPr/></xdr:nvGrpSpPr><xdr:grpSpPr><a:xfrm>${size}<a:chOff x="609600" y="190500"/><a:chExt cx="2438400" cy="1143000"/></a:xfrm></xdr:grpSpPr>${inside}</xdr:grpSp>`;
+export const connector = (id, from, to) =>
+  `<xdr:cxnSp macro=""><xdr:nvCxnSpPr><xdr:cNvPr id="${id}" name="Connector ${id}"/><xdr:cNvCxnSpPr><a:stCxn id="${from}" idx="4"/><a:endCxn id="${to}" idx="0"/></xdr:cNvCxnSpPr></xdr:nvCxnSpPr><xdr:spPr><a:xfrm>${size}</a:xfrm><a:prstGeom prst="straightConnector1"><a:avLst/></a:prstGeom><a:ln w="19050"><a:solidFill><a:srgbClr val="C00000"/></a:solidFill></a:ln></xdr:spPr></xdr:cxnSp>`;

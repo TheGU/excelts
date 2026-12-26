@@ -1,4 +1,5 @@
 import type { IAnchor } from './anchor.js';
+import type { ImagePlacementModel } from './image.js';
 import type { CellStyle } from './style.js';
 
 /** The corner of a drawing anchor, in place of its `from` or `to` element. */
@@ -44,9 +45,40 @@ export const keptKinds = {
   chartColorStyle: [],
   themeOverride: [],
   package: [],
+  diagramData: ['image', 'hyperlink'],
+  diagramLayout: [],
+  diagramQuickStyle: [],
+  diagramColors: [],
+  diagramDrawing: ['image', 'hyperlink'],
   image: [],
 } as const satisfies Record<string, readonly string[]>;
 export type KeptKind = keyof typeof keptKinds;
+
+/** What the drawing of a worksheet may refer to. */
+export const drawingKinds: readonly string[] = [
+  'chart',
+  'chartEx',
+  'image',
+  'hyperlink',
+  'diagramData',
+  'diagramLayout',
+  'diagramQuickStyle',
+  'diagramColors',
+  'diagramDrawing',
+];
+
+/** Bytes can come from another realm, so their class says nothing. */
+export const isBytes = (content: KeptPart['content']): content is Uint8Array =>
+  !Array.isArray(content);
+
+/** SmartArt data names its drawn copy by an ID of the drawing that holds the object.
+ * The part has a relationship slot for it, so each object needs a part of its own. */
+export function drawnCopies({ kind, content }: KeptPart): string[] {
+  if (kind !== 'diagramData' || isBytes(content)) return [];
+  return content.flatMap((item) =>
+    typeof item !== 'string' && item.slot === 'relationship' ? [item.id] : [],
+  );
+}
 
 /** A part of the file that the model does not interpret. Two references to one part share the
  * object, and it is written once. The writer chooses its path. */
@@ -78,6 +110,9 @@ export interface KeptDrawing {
   /** IDs that pictures cannot use, because connectors refer to shapes by ID. */
   readonly shapeIds: readonly number[];
   readonly relationships: readonly KeptRelationship[];
+  /** The images of the worksheet that this drawing shows, such as one inside a group.
+   * If one of them has changed, the images are written instead. */
+  readonly pictures?: readonly ImagePlacementModel[];
 }
 
 /** Content of a loaded worksheet that is written again but has no other place in the model. */

@@ -4,7 +4,7 @@ import { dynamicCells } from '../dynamic-arrays.js';
 import { isImageExtension, type WorkbookImage } from '../../core/image.js';
 import { isAnchor } from '../drawing.js';
 import { drawingNs, officeRelationship, spreadsheet } from '../xml.js';
-import { keptKinds } from '../../core/preserved.js';
+import { drawingKinds, keptKinds } from '../../core/preserved.js';
 import { vendorRelationship } from '../kept-kinds.js';
 import { type Budget, invalid, optional, optionalPart, XlsxReadError } from './budget.js';
 import { type XmlNode } from './node.js';
@@ -34,7 +34,7 @@ const consumed = new Set([
 // What the reader keeps without a model, by the kind of part that refers to it.
 const kept: Readonly<Record<string, readonly string[]>> = {
   ...keptKinds,
-  drawing: ['chart', 'chartEx', 'image'],
+  drawing: drawingKinds,
 };
 
 export interface Relationship {
