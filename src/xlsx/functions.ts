@@ -1,5 +1,7 @@
 // Excel stores functions added after 2007 with a prefix and shows #NAME? for the
-// bare name. The names are those of FUTURE_FUNCTIONS in XlsxWriter's worksheet.py.
+// bare name. The names are those that XlsxWriter 3.2.9 expands and these later ones:
+// DETECTLANGUAGE ENCODEURL GROUPBY IMPORTCSV IMPORTTEXT PERCENTOF PIVOTBY REGEXEXTRACT
+// REGEXREPLACE REGEXTEST STOCKHISTORY TRANSLATE TRIMRANGE.
 const prefixes = new Map(
   `ACOT ACOTH AGGREGATE ARABIC ARRAYTOTEXT BASE BETA.DIST BETA.INV BINOM.DIST BINOM.DIST.RANGE
 BINOM.INV BITAND BITLSHIFT BITOR BITRSHIFT BITXOR CEILING.MATH CEILING.PRECISE CHISQ.DIST
@@ -26,7 +28,10 @@ prefixes.set('FILTER', '_xlfn._xlws.').set('SORT', '_xlfn._xlws.');
 
 const call = /([A-Za-z][A-Za-z0-9.]*)\(/g;
 // Text in quotes is never a call. A bracket starts a structured or external reference.
-const token = /"(?:[^"]|"")*"?|'(?:[^']|'')*'?|[[(){},]|[\p{L}\p{N}\p{M}_.\\]+/gu;
+// The group finds what looks like a name and is none: an error value, a sheet or range
+// of sheets, and whole columns. LET(a,SUM(A:A),a) has one parameter and one reference.
+const token =
+  /"(?:[^"]|"")*"?|'(?:[^']|'')*'?|[[(){},]|(#(?:N\/A|[\p{L}_]+(?:\/0)?[!?]?)|[\p{L}\p{N}\p{M}_.\\$]+(?::[\p{L}\p{N}\p{M}_.\\$]+)?!|\$?[A-Za-z]{1,3}:\$?[A-Za-z]{1,3}(?![\p{L}\p{N}\p{M}_.\\$(]))|[\p{L}\p{N}\p{M}_.\\$]+/gu;
 
 function bracketEnd(formula: string, index: number): number {
   for (let depth = 0; index < formula.length; index++) {
@@ -79,7 +84,7 @@ export function storedFormula(formula: string): string {
   let start = 0;
   token.lastIndex = 0;
   for (let match; (match = token.exec(formula));) {
-    const [word] = match;
+    const [word, fixed] = match;
     const { index } = match;
     const end = token.lastIndex;
     const scope = scopes.at(-1);
@@ -94,7 +99,7 @@ export function storedFormula(formula: string): string {
         scope.argument++;
         scope.start = end;
       }
-    } else if (formula[index - 1] !== '!') {
+    } else if (!fixed && formula[index - 1] !== '!') {
       const name = word.toUpperCase();
       if (scope?.names && declares(formula, scope, index, end)) scope.names.add(name);
       let prefix: string | undefined;

@@ -33,6 +33,25 @@ const cases = [
     '_xlfn.LET(_xlpm.add,_xlfn.LAMBDA(_xlpm.a,_xlpm.b,_xlpm.a+_xlpm.b),SUM(_xlpm.add(1,2),a))',
   ],
   ['LAMBDA(_xlpm.n,_xlpm.n+1)(1)', '_xlfn.LAMBDA(_xlpm.n,_xlpm.n+1)(1)'],
+  // A sheet can have the name of a parameter, also in a range of sheets or in another book.
+  [
+    'LET(Data,SUM(Data!A1:A3),Data*2+Data!Data)',
+    '_xlfn.LET(_xlpm.Data,SUM(Data!A1:A3),_xlpm.Data*2+Data!Data)',
+  ],
+  [
+    'LET(a,1,b,2,SUM(a:b!A1,[1]a!A1,[Book.xlsx]a:b!A1)+a+b)',
+    '_xlfn.LET(_xlpm.a,1,_xlpm.b,2,SUM(a:b!A1,[1]a!A1,[Book.xlsx]a:b!A1)+_xlpm.a+_xlpm.b)',
+  ],
+  // The letters of a column are no parameter either.
+  [
+    'LET(a,SUM(A:A),b,$B$1+B$1,c,Data!$C:C,a+b*c+SUM(a:B1))',
+    '_xlfn.LET(_xlpm.a,SUM(A:A),_xlpm.b,$B$1+B$1,_xlpm.c,Data!$C:C,_xlpm.a+_xlpm.b*_xlpm.c+SUM(_xlpm.a:B1))',
+  ],
+  // An error value can contain a parameter.
+  [
+    'LET(n,1,value,2,div,3,a,#DIV/0!/div,IF(n>value,#N/A/a,#VALUE!)+A1#+n)',
+    '_xlfn.LET(_xlpm.n,1,_xlpm.value,2,_xlpm.div,3,_xlpm.a,#DIV/0!/_xlpm.div,IF(_xlpm.n>_xlpm.value,#N/A/_xlpm.a,#VALUE!)+A1#+_xlpm.n)',
+  ],
   ["SUM(Table1[IFS(x)],Table1[[#This Row],[a']IFS(]])", null],
   ['IFS+MYIFS(1)+A.IFS(1)+ÄIFS(1)+Data!SORT(1)+IFS', null],
 ];
