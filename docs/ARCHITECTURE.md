@@ -544,6 +544,20 @@ Tradeoffs and details:
 - Pivot caches can be as large as the data. They count toward the usual limits, so a file near a limit can now exceed it.
 - [An independent check](../test/kept-parts.py) compares canonical XML, relationships and content types of all sample workbooks before and after a save. Excel itself was not available.
 
+## References that move with the cells
+
+2026-12-26. With `workbook.adjustReferences` an edit of rows or columns also moves every reference to them. The setting changes behavior and no content, so models and files do not carry it. Off, an edit does what it did before and saves the same bytes.
+
+- [One walker](../src/core/references.ts) finds the references of a formula and reports them to a callback. Shared formulas, sorting and this feature use it. It does not build a tree, because no use needs one.
+- [The moves](../src/core/reference-moves.ts) see the net edit. Lines that a splice replaces keep their references, since the new content stands in the same place.
+- All new texts and ranges are computed before the grid changes. An edit that makes a formula too long therefore throws and changes nothing. Only the corners of drawings wait, because their sizes depend on the lines after the edit. That step cannot fail.
+- A rule has one formula for all its cells, written for its first cell. After an edit the cells of one rule can need different texts. [The rule moves](../src/core/rule-moves.ts) cut a rule at the lines where the text can change: the edited lines, and those lines minus the distance of each relative reference. They compare one cell of each band and never visit all cells, since a rule can cover whole columns. Each relative reference adds a few cuts. A range that loses one end to a deletion adds one for each deleted line at most, since its size then differs from cell to cell. There are never more parts than lines in the rule. Only rules that Excel evaluates for each cell split. Color scales, data bars, icon sets, rankings, averages and duplicates look at the whole range and stay one rule.
+- The first cell of a rule with several areas is in the first column of all areas, and in the first row of those that have it. LibreOffice was seen to do this. Formulas that ExcelTS derives from a text or time rule still use the first area, as in ExcelJS.
+- Validation rules split in the same way. No source for the behavior of Excel was found, so this follows from the file format alone.
+- Pictures, notes and [kept drawings](../src/core/drawing-moves.ts) share one function for their corners. A corner in a deleted line goes to the start of the next one.
+- [Kept markup](../src/core/kept-moves.ts) has a slot at each formula and range that the reader found. An edit fills in other text and never parses markup. Parts that several sheets use are moved once and stay shared. A chart with an embedded workbook refers to that one and does not change. A pivot table moves as a whole, because its layout decides its size.
+- [A model test](../test/adjust-model.test.mjs) gives each line an identity, applies random edits and compares what every cell of every rule and formula refers to. It has its own reader for references. [The LibreOffice check](../test/reference-moves.mjs) repeats random edits there and names the known differences. In sample workbooks LibreOffice also agrees on the sources of charts and pivot tables after insertions. After a deletion it keeps the former cells of a series that lost all of them, and it does not move a series with several areas.
+
 ## Table registration and column handles
 
 One dictionary with a null prototype stores worksheet tables under their original registration keys. Expose a read-only view on demand. All mutations pass through worksheet registration and removal so a failed draft cannot replace a table or shadow inherited keys. A column handle keeps its original index and forwards field edits to a draft column by identity. Keeping the handle separate from the field prevents owner references from entering model snapshots.

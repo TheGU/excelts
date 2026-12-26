@@ -201,7 +201,7 @@ await workbook.xlsx.writeFile('sales.xlsx'); // Has the charts of the template
 
 - You cannot list, edit or create these objects. They belong to their sheet and disappear when you remove it.
 - `worksheet.model` and `workbook.model` carry them in the field `preserved`. Copy this field as it is.
-- References inside charts and pivot tables do not change when you insert or delete rows or columns or rename a sheet. The objects also keep their position. Keep the source ranges in place.
+- References inside charts and pivot tables do not change when you insert or delete rows or columns or rename a sheet. The objects also keep their position. Keep the source ranges in place, or set [`adjustReferences`](#moving-references-with-rows-and-columns) so that inserted and deleted rows and columns move both. Renaming a sheet never changes them.
 - A chart stores the values that it last showed. Excel reads the cells again when it opens the file. A pivot table shows its old result until you refresh it, unless it is set to refresh on opening.
 - An object is dropped if it needs something that ExcelTS does not keep, such as a form control, a slicer, a linked picture, another workbook or an external data source. The conditional formats of a pivot table stay on their cells but no longer grow with the table.
 - `getImages()` still lists the last picture inside a group. If you change that picture, it replaces the group in the saved file.
@@ -486,7 +486,7 @@ sheet.getCell('D2').value = { text: 'Project', hyperlink: 'https://github.com/Th
 - Use `sheet.addConditionalFormatting({ref: 'C2:C100', rules: [{type: 'cellIs', operator: 'lessThan', formulae: [0], style: {font: {color: {argb: 'FFCC0000'}}}}]})` to highlight negative values. Edit ranges, formulas and styles in `sheet.conditionalFormattings` before export. Rules loaded from the same differential format ID share style edits. A workbook model copy preserves links between conditional rules on different sheets, including shared formulas, styles and thresholds. Separate worksheet copies are independent. Links between a rule and a cell or column also survive a model copy. If they share only a color, changing the color affects both, while changing the font weight affects only the edited font. A row's own style is independent after restore. Export validates the current groups and assigns missing priorities to writable rules. Omitted priorities follow explicit ones unless they would exceed 2147483647. In that case they take the lowest unused positive numbers and may run first. See [supported rules](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#conditional-formatting).
 - Use `await sheet.protect(password, {sort: true})` to restrict editing and `sheet.unprotect()` to remove the restriction. Passwords require Web Crypto. Writers wait for a `protect` call that is still hashing. Await it to catch invalid settings. Invalid settings do not cancel an earlier valid request. [Worksheet protection](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#worksheet-protection) leaves the file readable.
 - Use `await workbook.protect('secret')` to block adding, deleting, renaming and moving sheets in a spreadsheet application, and `workbook.unprotect()` to remove the block. Pass `{ lockWindows: true }` to keep the window layout too. `workbook.workbookProtection` returns the stored record. Both XLSX writers wait for a password that is still hashing. [Workbook protection](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#workbook-protection) leaves the file readable.
-- Set `sheet.ignoredErrors = [{ ref: 'A2:A500', numberStoredAsText: true }]` to hide the green error marks of a spreadsheet application. A `ref` holds one range, or several separated by spaces. The flags are those of the file: `evalError`, `twoDigitTextYear`, `numberStoredAsText`, `formula`, `formulaRange`, `unlockedFormula`, `emptyCellReference`, `listDataValidation` and `calculatedColumn`. ExcelTS keeps them on load. Row and column edits do not move the ranges.
+- Set `sheet.ignoredErrors = [{ ref: 'A2:A500', numberStoredAsText: true }]` to hide the green error marks of a spreadsheet application. A `ref` holds one range, or several separated by spaces. The flags are those of the file: `evalError`, `twoDigitTextYear`, `numberStoredAsText`, `formula`, `formulaRange`, `unlockedFormula`, `emptyCellReference`, `listDataValidation` and `calculatedColumn`. ExcelTS keeps them on load. Row and column edits move the ranges only with [`adjustReferences`](#moving-references-with-rows-and-columns).
 - `Anchor.asInstance(position)` converts standalone coordinates and preserves an existing anchor, `null` or `undefined`. ExcelJS 4.4.0 treats a plain position as a worksheet and returns an anchor at the origin.
 - Use `new Anchor()` for the origin or `new Anchor({ col: 1.5, row: 2.25 })` for a fixed position using default cell sizes. Pass the sheet first to use its column widths and row heights. Assign `anchor.worksheet = scaleSheet` to use an ExcelTS or ExcelJS worksheet for fractional edits. The `AnchorWorksheet` type exposes the common sizing methods. Keep the source worksheet handle for other operations. This keeps the native offsets and the picture’s original sheet. Assign `undefined` to return to default sizes. To move a placed image, set `sheet.getImages()[0].range.tl.col = 1.5` or edit the corresponding row. Coordinates start at zero. For two-cell placements the bottom-right corner must be below and to the right of the top-left corner when saving.
 - Get a placement with `const picture = sheet.getImages()[0]`. Its `worksheet` is the owning sheet. Read `picture.model` for a copy of its native coordinates, dimensions and link. Assign a complete model to replace the placement, for example `picture.model = { ...picture.model, range: 'D3:F6' }`. The image ID must be registered with that workbook. Anchor `colWidth` and `rowHeight` report the current scale used to convert fractional coordinates to native offsets.
@@ -540,6 +540,35 @@ Text ignores case, or puts lower case first with `caseSensitive`. Apostrophes an
 - Language rules do not apply. For example, `ä` is always next to `a`, and Chinese characters follow their character codes.
 - Excel leaves cell borders in place when it sorts. ExcelTS moves the whole format.
 - Excel keeps the detail rows of an outline together. ExcelTS sorts each row alone.
+
+### Moving references with rows and columns
+
+As in ExcelJS, inserting or deleting rows and columns moves the cells but not the references to them. Set `workbook.adjustReferences` to move the references as well, as Excel does:
+
+```js
+const workbook = new ExcelTS.Workbook();
+workbook.adjustReferences = true;
+const sheet = workbook.addWorksheet('Sales');
+sheet.addRows([[10], [20], [30]]);
+sheet.getCell('A4').value = { formula: 'SUM(A1:A3)' };
+sheet.insertRow(2, [15]);
+sheet.getCell('A5').formula; // 'SUM(A1:A4)'
+```
+
+The setting is off by default. It belongs to the open workbook, so files and models do not carry it. It applies to `insertRow`, `insertRows`, `spliceRows`, `spliceColumns` and `duplicateRow` with insertion.
+
+- **In every sheet.** The references in cell formulas, conditional formats, validation rules, table columns, defined names, and the charts, shapes and pivot tables of a loaded file.
+- **On the edited sheet.** The ranges of conditional formats, validation rules, the filter, print areas and titles, page breaks and `ignoredErrors`. Pictures and kept drawings follow their `editAs` mode, and so do notes with an `anchor`. A kept pivot table moves but keeps its size.
+- **Deleted cells.** A reference whose cells are all deleted becomes `#REF!`. A rule, name or filter without any cell left is removed. A picture stays, even if nothing of its height or width is left.
+- **Replaced rows.** `spliceRows(5, 2, row)` replaces row 5 and deletes row 6. References to row 5 stay.
+- **New values.** ExcelTS takes them as they are. Write their formulas for the sheet after the edit. A row below the last one of a range does not join the range.
+- **Rules.** Each cell of a rule keeps its own references. If the formulas of its cells no longer fit one text, the rule splits into several with the same settings. A rule with many relative references can split into many parts, but never into more than it has rows or columns. This follows from the file format and was not checked in Excel. A changed rule is a new object, so read `sheet.conditionalFormattings` and `sheet.dataValidations` again after the edit.
+
+These stay as they are: link targets such as `#Sales!A5`, references over several sheets such as `Jan:Dec!A1`, and text in quotes. `row.splice` and the row methods of a table do not move references. The streaming writer does not have the setting, since it cannot change rows that it has already written.
+
+A chart keeps the values that it last showed until Excel reads the cells again. A pivot table whose source is deleted keeps its former source range.
+
+In random edits LibreOffice moves formulas, names, ranges, pictures and kept drawings to the same places. The same holds for the sources of charts and pivot tables when lines are inserted. How rules split was not compared. Desktop Excel was not available.
 
 ## Names and validation
 
@@ -710,6 +739,8 @@ sh test/compare-all.sh "$reference"
 `npm run check:package` verifies that the offline npm dry run contains exactly the expected sources, JavaScript, declarations, source maps, all four browser script files with license notices and package metadata. It runs in `verify:local`. If obsolete compiler output is detected, move the previous `dist` and `lib` directories aside and rebuild. The compiler now writes the ESM library to `lib`. Browser assets stay in `dist`.
 
 To [check TypeScript migrations](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#typescript-migration-fixtures), install TypeScript 5.9.3 in the isolated reference prefix and run `node test/consumer-compatibility.mjs "$reference"`. Pass a second prefix if the compiler is installed separately. With Bluebird available in the isolated prefix, run `node test/promise-provider.mjs "$reference"` to check the optional Promise integration.
+
+To repeat random row and column edits in LibreOffice and compare the references, run `node test/reference-moves.mjs`. It needs `soffice` on PATH and the `uno` module of Python.
 
 To recalculate uncached table totals in a local English-language LibreOffice installation, run `node test/table-calculation.mjs "$reference"` with `soffice` on PATH.
 

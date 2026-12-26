@@ -541,6 +541,11 @@ declare const dynamicRecord: Readonly<Record<string, unknown>>;
 declare const mixedRecords: readonly (ItemRecord | readonly CellValue[])[];
 sheet.addRow(itemRecord);
 sheet.insertRow(1, dynamicRecord);
+book.adjustReferences = true;
+const adjusts: boolean = book.adjustReferences;
+void adjusts;
+// @ts-expect-error The setting is a boolean.
+book.adjustReferences = 'yes';
 sheet.addRows(mixedRecords);
 sheet.insertRows(2, [itemRecord, dynamicRecord, importedCells] as const);
 // @ts-expect-error A named interface with a known invalid value must fail.

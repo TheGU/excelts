@@ -99,6 +99,19 @@ One Linux x86_64 run with Node 22.24.0 on 2026-12-25, with other work on the mac
 
 For the largest sheet, run `BENCH_VERIFY=reader BENCH_ROWS=1048576 BENCH_COLUMNS=10 node benchmark/stream.mjs stream`. It writes a sheet of full height and reads it back through the default limits. With Node 22.24.0 and other work on the machine, reading and checking all 10,485,760 values took 112 seconds with a peak RSS of 196,145,152 bytes. The time limit of five minutes counts only the part spent in the reader.
 
+## References that move with the cells
+
+Run `npm run build` and then `node benchmark/references.mjs`. The [reference check](../benchmark/references.mjs) inserts rows with and without `workbook.adjustReferences` and checks the last formula. One Linux x86_64 run with Node 22.24.0 on 2026-12-26, with other work on the machine, gave these CPU times.
+
+| Edit                                             | Without, ms | With, ms |
+| ------------------------------------------------ | ----------: | -------: |
+| 1 insert, 100,000 separate formulas in 10 sheets |          58 |      287 |
+| 100 inserts, 10,000 separate formulas in 1 sheet |       1,183 |    2,540 |
+| 1 insert, 100,000 shared formulas in 10 sheets   |          54 |      355 |
+| 100 inserts, 10,000 shared formulas in 1 sheet   |       1,904 |    5,143 |
+
+An edit reads each formula once. A shared formula takes longer, because an edit inside the group gives some of its cells a text of their own.
+
 ## Insertion above a sparse merge
 
 Run `node --max-old-space-size=64 --test --test-name-pattern="repeated insertion keeps tall merges" test/grid-editing.test.mjs` after building. The [test](../test/grid-editing.test.mjs) inserts twice above A2:XFD1048574. It checks the last row, rejects one more insertion, confirms that intermediate rows remain unallocated and resolves XFD1048576 back to A4. It passed on Node 22.13.0, 24.22.3 and 26.15.0. The 64 MiB limit applies to V8 old space. This check excludes XLSX serialization.

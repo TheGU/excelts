@@ -502,8 +502,8 @@ export abstract class StreamingWorkbook extends WorkbookBase {
 export class Workbook extends WorkbookBase {
   #adjustReferences = false;
   /** Move references as Excel does when rows or columns are inserted or deleted. This
-   * covers formulas, rules, names, ranges and pictures in every sheet. It is off by
-   * default, as in ExcelJS. Files and models do not carry it. */
+   * covers formulas, rules, names, ranges, pictures and the kept charts and pivot tables of a
+   * file. It is off by default, as in ExcelJS. Files and models do not carry it. */
   get adjustReferences(): boolean {
     return this.#adjustReferences;
   }
