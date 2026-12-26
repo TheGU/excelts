@@ -1,14 +1,19 @@
-import { borderSides, type Borders, type BorderDiagonal, type BorderStyle } from '../core/style.js';
+import {
+  borderSides,
+  type Borders,
+  type BorderDiagonal,
+  type BorderStyle,
+  type ColoredBorders,
+} from '../core/style.js';
 import { readColor, colorXml } from './color.js';
 import { child, type XmlNode } from './reader/node.js';
 
-export function borderXml(border: Borders): string {
+export function borderXml(border: ColoredBorders): string {
   const sides = borderSides.map((key) => {
     const side = border[key];
     const style = side?.style ? ` style="${side.style}"` : '';
-    return side?.color
-      ? `<${key}${style}>${colorXml('color', side.color)}</${key}>`
-      : `<${key}${style}/>`;
+    const color = side?.color ?? (style && border.color);
+    return color ? `<${key}${style}>${colorXml('color', color)}</${key}>` : `<${key}${style}/>`;
   });
   const up = border.diagonal?.up ? ' diagonalUp="1"' : '';
   const down = border.diagonal?.down ? ' diagonalDown="1"' : '';

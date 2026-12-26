@@ -387,6 +387,10 @@ function isFlag(value: unknown): boolean {
   return value === undefined || typeof value === 'boolean';
 }
 
+/** @internal ExcelJS gives `color` to every line without its own. Its types omit it. */
+export interface ColoredBorders extends Borders {
+  readonly color?: Color;
+}
 export const borderSides = ['left', 'right', 'top', 'bottom', 'diagonal'] as const;
 function copyBorders(border: Borders, copies?: StyleCopies): Borders {
   const result: Partial<Record<keyof Borders, BorderDiagonal>> = {};
@@ -413,6 +417,9 @@ function copyBorders(border: Borders, copies?: StyleCopies): Borders {
       throw new TypeError('Invalid style flag');
     result[side] = checked;
   }
+  const { color } = border as ColoredBorders;
+  if (color && Object.values(result).some((line) => line.style && !line.color))
+    return Object.freeze({ ...result, color: checkedColor(color, copies) });
   return Object.freeze(result);
 }
 // These currency, accounting, regional date and Thai formats have no

@@ -85,6 +85,44 @@ test('every font flag passes the streaming writer and reader, and an off flag is
       assert.deepEqual(row.getCell(1).value.richText[0].font, font);
     }
 });
+test('a border color applies to every line without its own, in both writers', async () => {
+  const color = { argb: 'FFFF0000' },
+    blue = { argb: 'FF0000FF' },
+    line = { style: 'thin' };
+  const border = { color, left: line, right: { ...line, color: blue }, top: {}, diagonal: line };
+  const expected = {
+    left: { ...line, color },
+    right: { ...line, color: blue },
+    diagonal: { ...line, color },
+  };
+  const fill = (sheet) => {
+    sheet.getCell('A1').border = border;
+    // The same line object without a default color stays automatic.
+    sheet.getCell('B1').border = { left: line };
+    sheet.getRow(2).border = { left: line, color: blue };
+    sheet.getCell('A2').value = 1;
+    assert.equal(sheet.getCell('A1').border, border);
+    assert.throws(() => (sheet.getCell('C1').border = { top: line, color: { argb: 'red' } }));
+    sheet.getCell('D1').border = { color };
+  };
+  const book = new Workbook();
+  fill(book.addWorksheet());
+  const model = new Workbook();
+  model.model = book.model;
+  const writer = new stream.xlsx.WorkbookWriter({ useStyles: true });
+  fill(writer.addWorksheet());
+  await writer.commit();
+  for (const bytes of [
+    await book.xlsx.writeBuffer(),
+    await model.xlsx.writeBuffer(),
+    writer.stream.toBuffer(),
+  ]) {
+    const sheet = (await new Workbook().xlsx.load(bytes)).getWorksheet();
+    assert.deepEqual(sheet.getCell('A1').border, expected);
+    assert.deepEqual(sheet.getCell('B1').border, { left: line });
+    assert.deepEqual(sheet.getCell('A2').border, { left: { ...line, color: blue } });
+  }
+});
 test('axis defaults cover borders and cell protection, pattern and angle fills, vertical text', async () => {
   const w = new Workbook(),
     s = w.addWorksheet();
