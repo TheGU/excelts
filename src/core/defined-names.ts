@@ -230,6 +230,8 @@ export class NameRegistry {
     if (!Array.isArray(model)) throw new TypeError('Expected a defined names array');
     for (const record of model) {
       const { name, ranges } = record;
+      // ExcelJS keeps this hidden name of a filter. The writer derives it from `autoFilter`.
+      if (name === '_xlnm._FilterDatabase') continue;
       const attributes = attributesOf(record);
       this.#checkRangeName(name);
       if (!Array.isArray(ranges)) throw new TypeError('Expected a defined ranges array');

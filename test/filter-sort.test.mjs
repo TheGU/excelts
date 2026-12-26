@@ -180,3 +180,36 @@ test('both writers name the range of each filter and loads keep it out of the na
     assert.equal(again.split('_FilterDatabase').length, 3);
   }
 });
+
+test('the database name in a model from ExcelJS makes way for the one of the filter', async () => {
+  const book = new Workbook();
+  book.addWorksheet('Stock').autoFilter = 'A1:B4';
+  book.addWorksheet('Plain').getCell('A1').value = 1;
+  // ExcelJS 4.4.0 loads the name like any other and joins those of all sheets.
+  const names = [
+    { name: 'Rate', ranges: ['Stock!$D$1'] },
+    { name: '_xlnm._FilterDatabase', ranges: ['Stock!$A$1:$B$9', 'Plain!$A$1:$C$3'] },
+  ];
+  const copy = new Workbook();
+  copy.model = { ...book.model, definedNames: names };
+  const assigned = new Workbook();
+  assigned.model = book.model;
+  assigned.definedNames.model = names;
+  for (const target of [copy, assigned]) {
+    assert.deepEqual(target.definedNames.model, names.slice(0, 1));
+    const xml = strFromU8(unzipSync(await target.xlsx.writeBuffer())['xl/workbook.xml']);
+    assert.deepEqual(xml.match(/<definedName [^>]*_FilterDatabase.*?<\/definedName>/g), [
+      `<definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">'Stock'!$A$1:$B$4</definedName>`,
+    ]);
+    for (const name of ['_xlnm.Print_Area', '_xlnm._FilterDatabase2', '_xlnm.Criteria'])
+      assert.throws(
+        () => (target.definedNames.model = [{ name, ranges: ['Stock!$A$1'] }]),
+        /Invalid defined name/,
+      );
+    assert.throws(
+      () => target.definedNames.add('Stock!A1', '_xlnm._FilterDatabase'),
+      /Invalid defined name/,
+    );
+    assert.deepEqual(target.definedNames.model, names.slice(0, 1));
+  }
+});
