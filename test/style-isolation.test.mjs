@@ -184,6 +184,108 @@ test('copying the style of a loaded cell does not connect the setters of the cop
   assert.deepEqual(read(target), { ...base, font: next.font });
 });
 
+test('a style derived from the style of a loaded cell, row or column is a new style', async () => {
+  for (const derive of [Object.create, (style) => ({ ...style })]) {
+    for (const [name, expected] of [
+      ['A2', 'A2'],
+      ['row', 'none'],
+      ['column', 'none'],
+    ]) {
+      const sheet = await loadedGrid();
+      const target =
+        name === 'row'
+          ? sheet.getRow(2)
+          : name === 'column'
+            ? sheet.getColumn(1)
+            : sheet.getCell(name);
+      target.style = structuredClone(base);
+      if (name === 'A2') target.style = sheet.getCell('B2').style;
+      const source = target.style;
+      target.style = derive(target.style);
+      assert.notEqual(target.style, source);
+      target.style.fill = next.fill;
+      target.style.numFmt = '0%';
+      const own = { ...base, fill: next.fill, numFmt: '0%' };
+      assert.deepEqual(read(target), own);
+      assert.deepEqual(read(source), base);
+      if (expected === 'A2') sheet.getCell('A2').numFmt = base.numFmt;
+      assert.equal(changed(sheet, 'fill') || 'none', expected);
+      const saved = await reload(sheet);
+      assert.equal(changed(saved, 'fill') || 'none', expected);
+      const copy = expected === 'A2' ? saved.getCell('A2') : undefined;
+      if (copy) assert.deepEqual(copy.fill, next.fill);
+      if (name === 'column') assert.deepEqual(read(saved.getColumn(1)), own);
+      if (name === 'row') assert.deepEqual(read(saved.getRow(2)), own);
+      // The new style can be shared and set like any other.
+      const other = sheet.getCell('F9');
+      other.style = target.style;
+      other.font = next.font;
+      assert.deepEqual(target.font, base.font);
+    }
+  }
+});
+
+test('a derived style reads its source, but not the setters of the cells that keep it', async () => {
+  const sheet = await loadedGrid(1, 2);
+  sheet.getColumn(1).style = {};
+  sheet.getColumn(2).style = {};
+  sheet.getCell('A1').style = Object.create(sheet.getCell('A1').style);
+  sheet.getCell('B1').style.numFmt = '0.0';
+  assert.equal(sheet.getCell('A1').numFmt, '0.0');
+  sheet.getCell('B1').font = next.font;
+  assert.deepEqual(sheet.getCell('A1').font, base.font);
+  sheet.getCell('A1').numFmt = '0%';
+  assert.equal(sheet.getCell('B1').numFmt, '0.0');
+  const last = sheet.getCell('C1');
+  last.style = Object.create(sheet.getCell('A1').style);
+  sheet.getCell('A1').fill = next.fill;
+  assert.deepEqual(last.fill, base.fill);
+  sheet.getCell('A1').fill = base.fill;
+  const saved = await reload(sheet);
+  assert.equal(saved.getCell('A1').numFmt, '0%');
+  assert.deepEqual(saved.getCell('A1').fill, base.fill);
+});
+
+test('a write through a proxy of a style still reaches the cell', () => {
+  const cell = new Workbook().addWorksheet('S').getCell('A1');
+  cell.font = base.font;
+  new Proxy(cell.style, {}).font = next.font;
+  new Proxy(cell.style, {}).fill = next.fill;
+  assert.equal(cell.font, next.font);
+  assert.equal(cell.fill, next.fill);
+  const other = cell.worksheet.getCell('A2');
+  other.style = new Proxy(cell.style, {
+    get: (style, key) => (key === 'numFmt' ? '0%' : Reflect.get(style, key)),
+  });
+  assert.equal(other.numFmt, '0%');
+  assert.equal(cell.numFmt, undefined);
+  cell.font = base.font;
+  assert.deepEqual(other.font, next.font);
+});
+
+test('a falsy style or number format means no format', async () => {
+  for (const nothing of [false, null, undefined, '', 0]) {
+    const sheet = await loadedGrid(2, 2);
+    const targets = [sheet.getCell('B2'), sheet.getRow(1), sheet.getColumn(2)];
+    for (const target of targets) {
+      target.style = structuredClone(base);
+      target.numFmt = nothing;
+      assert.ok(!target.numFmt);
+      assert.deepEqual(target.font, base.font);
+      target.style = nothing;
+      assert.deepEqual(read(target), read({}));
+    }
+    const saved = await reload(sheet);
+    assert.deepEqual(read(saved.getCell('B2')), read({}));
+    assert.deepEqual(read(saved.getRow(1)), read({}));
+    assert.deepEqual(read(saved.getColumn(2)), read({}));
+    assert.deepEqual(read(saved.getCell('A2')), base);
+  }
+  const cell = new Workbook().addWorksheet('S').getCell('A1');
+  for (const invalid of ['bold', 5, true, []])
+    assert.throws(() => (cell.style = invalid), TypeError);
+});
+
 test('a style that nothing else uses stays the style of its cell, row or column', async () => {
   const sheet = new Workbook().addWorksheet('S');
   for (const target of [sheet.getCell('A1'), sheet.getRow(3), sheet.getColumn(3)]) {

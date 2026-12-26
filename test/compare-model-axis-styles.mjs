@@ -78,6 +78,7 @@ function assertModel(book, kind, mode, label) {
   if (kind !== 'row')
     assert.equal(column.font.italic, true, `${label}: cell font edit reaches column`);
   assert.equal(row.font.italic, undefined, `${label}: row remains independent`);
+  // The setters differ. compare-style-isolation.mjs covers them.
   cell.style.numFmt = '0.000';
   if (kind !== 'row')
     assert.equal(

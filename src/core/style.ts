@@ -519,8 +519,9 @@ export function checkedStyle(input: ConditionalStyle, copies?: StyleCopies): Cel
   let numFmt = (
     format && typeof format === 'object' && 'formatCode' in format ? format.formatCode : format
   ) as string | undefined;
-  // ExcelJS writes a number as the format code and nothing for zero.
-  if (numFmt === null || (numFmt as unknown) === 0) numFmt = undefined;
+  // ExcelJS writes a number as the format code and nothing for zero or false.
+  if (numFmt === null || (numFmt as unknown) === 0 || (numFmt as unknown) === false)
+    numFmt = undefined;
   else if (Number.isFinite(numFmt)) numFmt = String(numFmt);
   // The empty string explicitly clears a previous format on the live style.
   if (numFmt !== undefined && numFmt !== '') checkString(numFmt, 255);

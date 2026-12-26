@@ -28,7 +28,7 @@ test('empty number formats stay editable and override a previous code until XLSX
   cell.numFmt = '';
   assert.equal(cell.numFmt, '');
   assert.equal(cell.model.style.numFmt, '');
-  for (const invalid of [false, {}, '0'.repeat(256), '\ud800']) {
+  for (const invalid of [true, {}, '0'.repeat(256), '\ud800']) {
     assert.throws(() => {
       cell.numFmt = invalid;
     });

@@ -58,13 +58,25 @@ export class FieldEditor<T extends object> {
   }
   protected open(): Mutable<T> {
     const view = {} as Mutable<T>;
+    const editor = this;
     for (const key of this.keys) {
       const present = this.current[key] !== undefined;
       Object.defineProperty(view, key, {
         enumerable: present,
         configurable: !present,
         get: () => this.read(key),
-        set: (value: T[typeof key]) => this.set(key, value),
+        // Object.create(cell.style) starts a new style, as with the plain
+        // objects of ExcelJS. Its writes must not reach the inherited one.
+        set(value: T[typeof key]) {
+          if (!Object.prototype.isPrototypeOf.call(view, this)) editor.set(key, value);
+          else
+            Object.defineProperty(this, key, {
+              value,
+              writable: true,
+              enumerable: true,
+              configurable: true,
+            });
+        },
       });
     }
     return view;
@@ -99,8 +111,8 @@ export class StyleEditor extends FieldEditor<CellStyle> {
   // Internal snapshots are already validated. Public assignments retain the
   // original object, including additions or deletions made outside ExcelTS.
   static assign(input: CellStyle): CellStyle | StyleEditor {
-    // ExcelJS writes no format for a null style.
-    if (input === null || input === undefined) return defaultStyle;
+    // ExcelJS writes no format for a falsy style, as in `bold && style`.
+    if (!input) return defaultStyle;
     if (typeof input !== 'object' || Array.isArray(input))
       throw new TypeError('Expected a style object');
     if (isSnapshot(input)) return input;
@@ -111,6 +123,9 @@ export class StyleEditor extends FieldEditor<CellStyle> {
     if (view?.identity === input) return view;
     const known = editors.get(input);
     if (known) return known;
+    // A style made by Object.create or a proxy still reads the fields of its source.
+    const parent: object | null = Object.getPrototypeOf(input);
+    ((parent && parent !== Object.prototype && editors.get(parent)) || view)?.hold();
     return StyleEditor.fromLive(input);
   }
   /** @internal Bind a checked, editable record from a detached model. */

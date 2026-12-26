@@ -75,6 +75,7 @@ function exercise(book, kind) {
     links,
     kind + ' style identity',
   );
+  // The setters differ. compare-style-isolation.mjs covers them.
   a.style.numFmt = '0.000';
   const expected = ['0.000', ...links.map((shared) => (shared ? '0.000' : '0%'))];
   assert.deepEqual(
