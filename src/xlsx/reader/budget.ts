@@ -128,10 +128,10 @@ export class Budget {
       throw new XlsxReadError('LIMIT', undefined, `Max column count (${this.#maxCols}) exceeded`);
   }
 
-  constructor(
-    { limits, signal, ignoreNodes = [], maxRows, maxCols }: XlsxReadOptions = {},
-    base = defaults,
-  ) {
+  constructor(options?: XlsxReadOptions | null, base = defaults) {
+    // As in ExcelJS, null stands for no options and for no ignored sections.
+    const { limits, signal, ignoreNodes: ignored, maxRows, maxCols } = options ?? {};
+    const ignoreNodes = ignored ?? [];
     if (!Array.isArray(ignoreNodes) || ignoreNodes.some((name) => typeof name !== 'string'))
       throw new RangeError('Expected worksheet section names');
     this.#ignored = new Set(ignoreNodes);

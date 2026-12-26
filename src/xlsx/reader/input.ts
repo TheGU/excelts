@@ -8,7 +8,7 @@ export class WorkbookInput {
   readonly budget: Budget;
   readonly #base64: boolean;
 
-  constructor(options?: XlsxReadOptions) {
+  constructor(options?: XlsxReadOptions | null) {
     this.budget = new Budget(options);
     this.budget.checkpoint();
     const { base64 = false } = options ?? {};

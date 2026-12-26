@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
-import { Stream } from 'node:stream';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Readable, Stream } from 'node:stream';
 import { setImmediate as tick } from 'node:timers/promises';
 import test from 'node:test';
 import { Workbook, ModelContainer } from 'excelts';
@@ -117,6 +120,27 @@ for (const format of ['xlsx', 'csv']) {
     },
   );
 }
+
+test('a document loads with null for its options or for a limit, signal or section list', async (t) => {
+  const bytes = await archive();
+  const dir = await mkdtemp(join(tmpdir(), 'excelts-null-options-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const path = join(dir, 'data.xlsx');
+  await writeFile(path, bytes);
+  const unset = { ignoreNodes: null, limits: null, maxRows: null, signal: null };
+  for (const options of [null, unset]) {
+    const book = new Workbook();
+    for (const run of [
+      () => book.xlsx.load(bytes, options),
+      () => book.xlsx.read(Readable.from([bytes]), options),
+      () => book.xlsx.readFile(path, options),
+    ]) {
+      await run();
+      assert.equal(book.getWorksheet('Data').getCell('B1').value, 6);
+      book.removeWorksheet('Data');
+    }
+  }
+});
 
 test('legacy XLSX deadlines release pending reads and aborted inputs never open', async () => {
   const source = legacy();
