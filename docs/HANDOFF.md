@@ -1,6 +1,6 @@
 # Session handoff
 
-Updated 2026-12-26. M0 through M3 are complete. The code of [M4](ROADMAP.md#m4--scale-and-broader-compatibility) is complete. What remains needs the owner. Read [AGENTS.md](../AGENTS.md). Keep routine checks local, Actions manual and publishing disabled.
+Updated 2026-12-26. M0 through M3 and the features of [M5](ROADMAP.md#m5--features-beyond-exceljs) are complete. So is the code of [M4](ROADMAP.md#m4--scale-and-broader-compatibility). An independent review of the features is running. What remains after it needs the owner. Read [AGENTS.md](../AGENTS.md). Keep routine checks local, Actions manual and publishing disabled.
 
 ## Objective and state
 
@@ -16,23 +16,25 @@ Work on 2026-12-25 started from a measurement. ExcelJS opened 1,082 of 1,084 sam
 
 ## Last verified checkpoint
 
-The library code is that of commit `3f0985b`. Unit tests, comparisons, stress scripts and `verify:local` ran on it. `eb63c9f` changes only check scripts and this file, and the other checks ran on it or with its scripts. Linux x64, Node 22.13.0, 24.22.3 and 26.15.0, npm 10.9.9, TypeScript 7.0.2.
+All checks ran on commit `f0642fd`, which has every feature of M5. Linux x64, Node 22.13.0, 24.22.3 and 26.15.0, npm 10.9.9, TypeScript 7.0.2.
 
-| Check                         | Result                                                                                                                                                                                                                                                                                                                                          |
-| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Unit tests                    | 1,984 passed on each of the three Node versions                                                                                                                                                                                                                                                                                                 |
-| Comparison with ExcelJS 4.4.0 | 317 scripts, 349 runs per Node version. 347 passed on Node 22, 348 on Node 24 and 347 on Node 26. The five failures were three scripts in which the reader of ExcelJS crashed or missed a part, see below. Each passed three times in a row afterwards. The full run was not repeated                                                           |
-| ExcelJS specs                 | 193 integration, one end-to-end and 136 document unit tests ran. The 23 listed differences failed as expected and nothing else did                                                                                                                                                                                                              |
-| Corpus                        | 1,084 files. Both libraries opened 1,082. No failed save, reload or stream                                                                                                                                                                                                                                                                      |
-| Re-save readback              | 1,081 copies compared through openpyxl 3.1.5 without unexpected loss. openpyxl cannot read three originals                                                                                                                                                                                                                                      |
-| `npm run verify:local`        | Passed on Node 24.22.3                                                                                                                                                                                                                                                                                                                          |
-| Packed consumers              | Node 22.13.0, 24.22.3 and 26.15.0 and five browser bundles in Chromium 159                                                                                                                                                                                                                                                                      |
-| Declarations                  | 26 consumer fixtures compile with TypeScript 5.9.3 against both libraries                                                                                                                                                                                                                                                                       |
-| Other readers                 | XlsxWriter input, image readback, LibreOffice 24.2.7.2 table and grid recalculation, Bluebird                                                                                                                                                                                                                                                   |
-| Stress and memory             | Both stress scripts and all benchmark scripts passed on the versions they run on                                                                                                                                                                                                                                                                |
-| Speed                         | CPU time on Node 22.24.0 for 15,000 rows of six mixed values with a font, a fill and a number format in each row. Against `755117c`, median of nine runs: building 8%, styling 18%, writing 13% and reading 7% slower. Against ExcelJS, median of seven runs: building, styling and writing together 1.2 s in both, reading 1.1 s against 0.7 s |
-| Package                       | 704 files, 1,882,338 bytes. A build from a clean checkout of `eb63c9f` with its own copy of `node_modules` equals the tested pilot. SHA-256 `6d420a7ae3ad18c29d8180e8bcb4d36f6ecf48ef62564c97b7c3570b9d094650`                                                                                                                                  |
-| `npm audit`                   | No known vulnerability on 2026-12-26                                                                                                                                                                                                                                                                                                            |
+| Check                           | Result                                                                                                                                                                                                                                                                                                                                                   |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Unit tests                      | 2,341 passed on each of the three Node versions, none skipped. `1e1cba2` adds one and passed `npm run verify:local` on Node 24                                                                                                                                                                                                                           |
+| Comparison with ExcelJS 4.4.0   | 317 scripts, 349 runs per Node version. All passed on Node 22 and 24, and 348 on Node 26. There the reader of ExcelJS removed a temporary file that it still read, see below. The script passed three times in a row afterwards                                                                                                                          |
+| ExcelJS specs                   | 193 integration, one end-to-end and 136 document unit tests ran. The 23 listed differences failed as expected and nothing else did                                                                                                                                                                                                                       |
+| Corpus                          | 1,084 files. Both libraries opened 1,082. No failed save, reload or stream                                                                                                                                                                                                                                                                               |
+| Re-save readback                | 1,081 copies compared through openpyxl 3.1.5 without unexpected loss. openpyxl cannot read three originals                                                                                                                                                                                                                                               |
+| Charts, shapes and pivot tables | 448 charts, 2,594 shapes and 25 pivot tables of the corpus are the same XML after a save. 24 charts of Excel built again with `addChart` have no unlisted difference                                                                                                                                                                                     |
+| Moved references                | LibreOffice made the same random edits in 150 workbooks and agreed in 11,356 places                                                                                                                                                                                                                                                                      |
+| `npm run verify:local`          | Passed on Node 24.22.3                                                                                                                                                                                                                                                                                                                                   |
+| Packed consumers                | Node 22.13.0, 24.22.3 and 26.15.0 and five browser bundles in Chromium 159                                                                                                                                                                                                                                                                               |
+| Declarations                    | The consumer fixtures compile with TypeScript 5.9.3 against both libraries                                                                                                                                                                                                                                                                               |
+| Other readers                   | XlsxWriter input, image readback, LibreOffice 24.2.7.2 table and grid recalculation, Bluebird                                                                                                                                                                                                                                                            |
+| Stress and memory               | Both stress scripts and all benchmark scripts passed on the three versions                                                                                                                                                                                                                                                                               |
+| Speed                           | CPU time on Node 22.24.0 for 15,000 rows of six mixed values with a font, a fill and a number format in each row. Against `3f0985b`, the state before the features, the median of three runs is 4% lower for writing, 2% higher for styling, 6% higher for reading and 7 ms or 10% higher for building. Single runs of the same code differ by up to 25% |
+| Package                         | 974 files, 2,475,618 bytes. The minified browser file has 730 kB, or 261 kB with gzip, against 579 and 204 kB before the features                                                                                                                                                                                                                        |
+| `npm audit`                     | No known vulnerability on 2026-12-26                                                                                                                                                                                                                                                                                                                     |
 
 ## Reproduce
 
@@ -46,6 +48,7 @@ The library code is that of commit `3f0985b`. Unit tests, comparisons, stress sc
 ## Not verified
 
 - Desktop Excel. The unlisted error codes, a list rule without a formula, overlapping array formulas, the sheet name `history` in lower case, names such as `A1` and a workbook whose sheets are all hidden follow ExcelJS or the file format without a check in Excel.
+- No file with a feature of M5 was opened in Excel. The README says for each one what checked it instead.
 - Firefox, Safari and Windows or macOS.
 - Real migration projects. The sample files are public test workbooks.
 
@@ -54,7 +57,7 @@ The library code is that of commit `3f0985b`. Unit tests, comparisons, stress sc
 - An 850 kB hostile file can take 35 seconds and 1.9 GB in the document reader before it is rejected. A file near several limits at once can exhaust a 2 GB heap. [READER](READER.md#default-budgets) tells callers to lower the limits for untrusted files.
 - A producer that never yields to Node sends nothing until it does, and spills to disk meanwhile.
 - Saving has no limits. A small hostile file can take long to save again.
-- Dependencies have newer releases: zip.js 2.28.2, sax 2.0.0 and TypeScript 7.1.2. `npm audit` reports no known vulnerability in the locked versions.
+- Dependencies have newer releases: zip.js 2.29.0, sax 2.0.0 and TypeScript 7.1.2. `npm audit` reports no known vulnerability in the locked versions.
 
 ## Active plan
 
@@ -62,7 +65,9 @@ The library code is that of commit `3f0985b`. Unit tests, comparisons, stress sc
 
 The owner approved the differences from ExcelJS and the start of the features on 2026-12-26, and named issues 36 to 38 as often needed. The default behavior stays that of ExcelJS, so an existing program writes the same file as before. Every feature needs a failing test first, a check with an independent reader, declarations, and a README section. Nothing can be opened in Excel here, so say so where it matters. One owner and one local branch each:
 
-Merged so far, each with `npm run verify:local`, the 23 listed ExcelJS spec differences and nothing else, and all 349 comparison runs on Node 24.22.3:
+All issues from 22 to 38 are merged and closed. Two independent reviews of the merged result started from `1e1cba2` on 2026-12-26: combinations of the features in the document model, and damaged or hostile input to the new readers and streams. Each confirmed finding gets a failing test and a fix, or a line in the README. The first one is fixed in `1e1cba2`: a pivot source whose header is covered by a merged cell.
+
+Merged, each with `npm run verify:local`, the 23 listed ExcelJS spec differences and nothing else, and all 349 comparison runs on Node 24.22.3:
 
 - 36 and 37 in `src/core/column-groups.ts`, `column.ts` and `table.ts`. 1,996 unit tests.
 - 29, 35 and 24 in `src/core/protection.ts`, `ignored-errors.ts` and `src/xlsx/styles.ts`. Rows moved by an edit leave the ranges of `ignoredErrors` in place. 2,019 unit tests. One comparison failed inside the reader of ExcelJS, see above.
@@ -102,8 +107,6 @@ Design of 23, 26 and 27, on top of 22. A new chart, shape or pivot table is plai
 
 Design of 28: first `xlsx.write` and `csv.write` accept a `WritableStream`. The streaming reader takes a `Blob` for random access and gathers other input into one. The streaming writer compresses with a stream in the browser and keeps waiting rows in `Blob`s where Node uses a file. Node code stays out of the browser bundles.
 
-Then 23, and 26 last because it follows the pattern of 23. First step of each: a test in `test/` that fails on `d2831d4`. Acceptance: the "Done when" list of the issue and `npm run verify:local`.
-
 ### Finished: limits, bugs and gaps against ExcelJS
 
 The owner asked on 2026-12-25 to raise the default limits, questioned whether streaming works like ExcelJS, and asked to fix bugs and missing features that ExcelJS still has open.
@@ -136,6 +139,6 @@ First step of each item: reproduce the behavior in a small script against ExcelJ
 
 ## Next action
 
-Merge the branches of the feature stage one by one after a review, each with `npm run verify:local` and the comparison run. The owner decided on 2026-12-26 that finished and verified work goes to `main` without a pull request while the project is this young. Name the issue in the commit message (`Fixes #n`), and check afterwards that it is closed. Issues 1 to 21 are. The `wip` branches exist only in the working environment.
+Go through the findings of the two reviews. Reproduce each one, then fix it on `dev/compassionate-meitner-gd11jt` with a failing test first, `npm run verify:local` and the comparison run. If the reviews are lost, start them again with the scope given in the active plan. Finished and verified work goes to `main` without a pull request, as the owner decided on 2026-12-26 while the project is this young. Name an issue in the commit message (`Fixes #n`) and check afterwards that it is closed.
 
-Open for the owner: a migration trial in a real project, the package name and release, and whether to change the XML parser for faster loading.
+Open for the owner: opening files with new charts, shapes, pivot tables, cell and header pictures and passwords in Excel, a migration trial in a real project, the package name and release, and whether to change the XML parser for faster loading.
