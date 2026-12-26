@@ -191,7 +191,11 @@ export function worksheetPreamble(
   filterMode?: boolean,
   dimension?: string,
 ) {
-  const xml = [declaration, `<worksheet xmlns="${spreadsheet}" xmlns:r="${officeRels}">`];
+  // Readers that do not know the descent of a font may skip it.
+  const xml = [
+    declaration,
+    `<worksheet xmlns="${spreadsheet}" xmlns:r="${officeRels}" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:x14ac="http://schemas.microsoft.com/office/spreadsheetml/2009/9/ac" mc:Ignorable="x14ac">`,
+  ];
   const props = sheet.propertiesForExport;
   const { tabColor, outlineProperties, defaultColWidth } = props;
   if (tabColor || outlineProperties || fitToPage || filterMode !== undefined) {
@@ -212,7 +216,7 @@ export function worksheetPreamble(
   // Excel ignores a default other than 15 unless it is marked as custom.
   const custom = props.defaultRowHeight === 15 ? '' : ' customHeight="1"';
   xml.push(
-    `<sheetFormatPr defaultRowHeight="${props.defaultRowHeight}"${custom}${widthAttr} outlineLevelCol="${props.outlineLevelCol}" outlineLevelRow="${props.outlineLevelRow}" xmlns:x14ac="http://schemas.microsoft.com/office/spreadsheetml/2009/9/ac" x14ac:dyDescent="${props.dyDescent}"/>`,
+    `<sheetFormatPr defaultRowHeight="${props.defaultRowHeight}"${custom}${widthAttr} outlineLevelCol="${props.outlineLevelCol}" outlineLevelRow="${props.outlineLevelRow}" x14ac:dyDescent="${props.dyDescent}"/>`,
   );
   return xml.join('');
 }

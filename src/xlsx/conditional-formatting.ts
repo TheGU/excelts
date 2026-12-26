@@ -173,8 +173,8 @@ function readRule(
           type: 'containsText',
           operator: type as ContainsTextOperators,
           ...common,
-          // A second formula names the cell that holds the searched text.
-          ...(values.formulae && { formulae: values.formulae.slice(0, 1) }),
+          // A second formula names the cell that holds the searched text. The check drops it.
+          ...values,
           ...(text !== undefined && { text: decodeText(text) }),
         };
       return invalid('UNSUPPORTED');

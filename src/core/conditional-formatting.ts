@@ -123,11 +123,13 @@ function checkedRule(
     ...(style && { style: snapshotStyle(style) }),
     ...(stopIfTrue !== undefined && { stopIfTrue }),
   };
-  const formulas = (count: number) => {
-    if (!('formulae' in rule) || !Array.isArray(rule.formulae) || rule.formulae.length !== count)
+  // A rule with one formula ignores any further ones, as in ExcelJS.
+  const formulas = (count: number, extra = count === 1) => {
+    const all = 'formulae' in rule ? rule.formulae : undefined;
+    if (!Array.isArray(all) || (extra ? all.length < count : all.length !== count))
       throw new RangeError('Invalid conditional formula count');
     return Object.freeze(
-      Array.from(rule.formulae, (value: FormulaOperand) => {
+      Array.from(all.slice(0, count), (value: FormulaOperand) => {
         if (typeof value === 'boolean') return value;
         if (typeof value === 'number' && Number.isFinite(value)) return value;
         if (
@@ -156,7 +158,7 @@ function checkedRule(
         type,
         ...common,
         operator,
-        formulae: formulas(operator === 'between' || operator === 'notBetween' ? 2 : 1),
+        formulae: formulas(operator === 'between' || operator === 'notBetween' ? 2 : 1, false),
       };
     }
     case 'aboveAverage': {
@@ -194,7 +196,9 @@ function checkedRule(
       return { type, ...common, rank, percent, bottom };
     }
     case 'containsText': {
-      const { operator = 'containsText', text } = rule;
+      const { operator = 'containsText' } = rule;
+      // ExcelJS searches for a number as for its digits.
+      const text = Number.isFinite(rule.text) ? String(rule.text) : rule.text;
       if (!textConditions.includes(operator)) throw new RangeError('Invalid text criterion');
       if (text !== undefined) checkText(text);
       if (needsText(operator) && text === undefined && !rule.formulae)

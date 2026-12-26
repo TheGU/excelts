@@ -218,8 +218,9 @@ export class VisualReader {
       cfvo: stops.length ? stops : readStops(basic),
       ...(color && { color }),
       ...colors,
-      minLength: Number(attrs.minLength ?? 0),
-      maxLength: Number(attrs.maxLength ?? 100),
+      // The defaults of the file format differ from those of a new rule.
+      minLength: Number(attrs.minLength ?? 10),
+      maxLength: Number(attrs.maxLength ?? 90),
       showValue: flag(attrs.showValue, true),
       gradient: flag(attrs.gradient, true),
       border: flag(attrs.border, false),

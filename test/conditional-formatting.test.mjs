@@ -67,7 +67,7 @@ test('boolean conditional formulas do not coerce other inputs or mask missing bo
     [Infinity],
     [new Boolean(false)],
     [''],
-    [false, true],
+    [],
   ]) {
     assert.throws(
       () =>
@@ -1247,5 +1247,36 @@ test('a leading equals sign is removed from conditional formulas and thresholds'
         .getWorksheet()
         .addConditionalFormatting({ ref: 'A1', rules: [{ type: 'expression', formulae: ['='] }] }),
     /Invalid conditional formula/,
+  );
+});
+
+test('extra formulas and numeric search texts are taken as ExcelJS takes them', async () => {
+  const book = new Workbook();
+  book.addWorksheet().addConditionalFormatting({
+    ref: 'A1:A3',
+    rules: [
+      { type: 'expression', formulae: ['A1>1', 'A1>2'] },
+      { type: 'containsText', operator: 'containsText', text: 5 },
+      { type: 'containsText', operator: 'containsBlanks', formulae: ['A1=""', 'A1'] },
+      { type: 'timePeriod', timePeriod: 'today', formulae: ['A1=TODAY()', 'A1'] },
+    ],
+  });
+  const bytes = await book.xlsx.writeBuffer();
+  const xml = sheetXml(bytes);
+  assert.equal(xml.split('<formula>').length - 1, 4);
+  assert.ok(xml.includes('<formula>A1&gt;1</formula>'), xml);
+  assert.ok(xml.includes('text="5"><formula>NOT(ISERROR(SEARCH("5",A1)))'), xml);
+  const files = unzipSync(bytes);
+  const path = 'xl/worksheets/sheet1.xml';
+  files[path] = strToU8(xml.replace('</formula>', '</formula><formula>A1&gt;2</formula>'));
+  const loaded = await new Workbook().xlsx.load(zipSync(files));
+  const [first] = loaded.getWorksheet().conditionalFormattings[0].rules;
+  assert.deepEqual(first.formulae, ['A1>1']);
+  assert.throws(
+    () =>
+      book
+        .getWorksheet()
+        .addConditionalFormatting({ ref: 'A1', rules: [{ type: 'expression', formulae: [] }] }),
+    /formula count/,
   );
 });

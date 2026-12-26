@@ -532,3 +532,18 @@ test('loose visual rule flags read null as unset and 0 or 1 as flags', async () 
     TypeError,
   );
 });
+
+test('bar lengths that a file does not give are those of the file format', async () => {
+  const book = new Workbook();
+  book.addWorksheet().addConditionalFormatting({ ref: 'A1:A3', rules: [{ type: 'dataBar' }] });
+  const files = unzipSync(await book.xlsx.writeBuffer());
+  const path = 'xl/worksheets/sheet1.xml';
+  files[path] = strToU8(
+    strFromU8(files[path])
+      .replaceAll(/ (minLength|maxLength)="\d+"/g, '')
+      .replaceAll(/<extLst>.*?<\/extLst>/g, ''),
+  );
+  const loaded = await new Workbook().xlsx.load(zipSync(files));
+  const [rule] = loaded.getWorksheet().conditionalFormattings[0].rules;
+  assert.deepEqual([rule.minLength, rule.maxLength], [10, 90]);
+});

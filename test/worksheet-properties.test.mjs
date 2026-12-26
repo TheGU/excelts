@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Workbook, stream } from 'excelts';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { PassThrough } from 'node:stream';
 
 const path = 'xl/worksheets/sheet1.xml';
 
@@ -93,5 +94,29 @@ test('row heights have no upper bound', async () => {
       () => book.addWorksheet('Bad', { properties: { defaultRowHeight: value } }),
       RangeError,
     );
+  }
+});
+
+test('both writers mark the descent namespace as one that readers may skip', async () => {
+  const book = new Workbook();
+  book.addWorksheet();
+  const streamed = new stream.xlsx.WorkbookWriter({ stream: new PassThrough() });
+  const chunks = [];
+  streamed.stream.on('data', (chunk) => chunks.push(chunk));
+  streamed.addWorksheet().commit();
+  await streamed.commit();
+  for (const bytes of [await book.xlsx.writeBuffer(), Buffer.concat(chunks)]) {
+    const xml = strFromU8(unzipSync(bytes)['xl/worksheets/sheet1.xml']);
+    const root = xml.match(/<worksheet [^>]*>/)[0];
+    assert.match(
+      root,
+      /xmlns:mc="http:\/\/schemas\.openxmlformats\.org\/markup-compatibility\/2006"/,
+    );
+    assert.match(
+      root,
+      /xmlns:x14ac="http:\/\/schemas\.microsoft\.com\/office\/spreadsheetml\/2009\/9\/ac"/,
+    );
+    assert.match(root, /mc:Ignorable="x14ac"/);
+    assert.equal(xml.split('xmlns:x14ac').length, 2);
   }
 });
