@@ -3,6 +3,7 @@ import type { Cell } from '../core/cell.js';
 import { copyNote, type Comment } from '../core/note.js';
 import type { RichText } from '../core/value.js';
 import { fitAnchor } from './note-size.js';
+import { sheetBoxes } from '../core/anchor.js';
 import type { Worksheet } from '../core/worksheet.js';
 import { runXml } from './shared-strings.js';
 import { declaration, spreadsheet, escapeText, decodeText } from './xml.js';
@@ -30,18 +31,18 @@ function defaultAnchor(row: number, col: number, clamp = true): string {
 
 // A fitted box starts at the same corner as the default one.
 function textAnchor(
-  sheet: Worksheet,
+  boxes: ReturnType<typeof sheetBoxes>,
   row: number,
   col: number,
   runs: readonly RichText[],
   inset: readonly number[] = defaultInset,
 ): string {
   const { left, top } = boxStart(row, col);
-  return fitAnchor(sheet, left, top, runs, inset);
+  return fitAnchor(boxes, left, top, runs, inset);
 }
 
 function noteShape(
-  sheet: Worksheet,
+  boxes: ReturnType<typeof sheetBoxes>,
   cell: NoteCell,
   id: number,
   note: NoteCell['noteSnapshot'],
@@ -57,7 +58,7 @@ function noteShape(
   const box =
     anchor ??
     (autoSize
-      ? textAnchor(sheet, cell.row, cell.col, texts!, margins?.inset)
+      ? textAnchor(boxes, cell.row, cell.col, texts!, margins?.inset)
       : defaultAnchor(cell.row, cell.col));
   const fit = autoSize ? ' style="mso-fit-shape-to-text:t"' : '';
   const inset = (margins?.inset ?? defaultInset)
@@ -84,6 +85,7 @@ export function noteParts(
   cells: Iterable<NoteCell> = allocated(sheet),
   block = 1,
 ): { comments: string; drawing: string; blocks: number } | undefined {
+  const boxes = sheetBoxes(sheet);
   const authors = new Map<string, number>();
   const notes: string[] = [],
     shapes: string[] = [];
@@ -96,7 +98,7 @@ export function noteParts(
     notes.push(
       `<comment ref="${cell.address}" authorId="${authors.get(author)}"><text>${runs.map(runXml).join('')}</text></comment>`,
     );
-    shapes.push(noteShape(sheet, cell, block * 1024 + 1 + shapes.length, note));
+    shapes.push(noteShape(boxes, cell, block * 1024 + 1 + shapes.length, note));
   }
   if (!notes.length) return undefined;
   // Excel needs distinct shape ids across sheets. Each idmap entry claims a
@@ -128,7 +130,6 @@ function margin(text: string, side: number): number {
   return Number((Number(match[1]) * factor).toFixed(10));
 }
 
-// Form controls and pictures share this part with the comment boxes.
 // A VML style is a list of declarations, as in CSS.
 function fitsText(style: string | undefined): boolean {
   return !!style?.split(';').some((declaration) => {
@@ -137,6 +138,7 @@ function fitsText(style: string | undefined): boolean {
   });
 }
 
+// Form controls and pictures share this part with the comment boxes.
 function shapeSettings(shape: XmlNode): { address: string; settings: Comment } {
   const data = shape.children.find((n) => n.uri === excel && n.name === 'ClientData') ?? invalid();
   if (data.attrs.ObjectType !== 'Note') invalid();
@@ -193,6 +195,7 @@ export function readNotes(sheet: Worksheet, comments: XmlNode, drawing?: XmlNode
     const note = optional(() => shapeSettings(shape));
     if (note && !positions.has(note.address)) positions.set(note.address, note.settings);
   }
+  const boxes = sheetBoxes(sheet);
   const names = child(comments, 'authors');
   const authors = names ? children(names, 'author').map((node) => decodeText(node.text)) : [];
   const list = child(comments, 'commentList');
@@ -205,7 +208,7 @@ export function readNotes(sheet: Worksheet, comments: XmlNode, drawing?: XmlNode
       let settings = positions.get(columnLabel(col) + row);
       if (settings?.autoSize) {
         const { anchor, ...rest } = settings;
-        if (anchor === textAnchor(sheet, row, col, texts, settings.margins?.inset)) settings = rest;
+        if (anchor === textAnchor(boxes, row, col, texts, settings.margins?.inset)) settings = rest;
       }
       const plain =
         texts.length === 1 &&

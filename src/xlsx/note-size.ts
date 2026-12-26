@@ -1,5 +1,5 @@
 import { MAX_COLUMNS, MAX_ROWS } from '../core/address.js';
-import { boxCorners, type AnchorWorksheet } from '../core/anchor.js';
+import type { sheetBoxes } from '../core/anchor.js';
 import type { RichText } from '../core/value.js';
 
 // Excel does not fit a note box when it opens a file, so the size is estimated.
@@ -79,7 +79,7 @@ function measure(runs: readonly RichText[], limit: number) {
 
 /** The VML anchor of a box that fits the text, starting at the given cell corner. */
 export function fitAnchor(
-  sheet: AnchorWorksheet,
+  boxes: ReturnType<typeof sheetBoxes>,
   left: number,
   top: number,
   runs: readonly RichText[],
@@ -92,8 +92,7 @@ export function fitAnchor(
   const text = measure(runs, Math.max(20, boxWidth - sides));
   const side = (length: number) => Math.min(maxSide, Math.ceil(length));
   const emu = 9525;
-  const [from, to] = boxCorners(
-    sheet,
+  const [from, to] = boxes(
     {
       nativeCol: Math.min(left, MAX_COLUMNS - 1),
       nativeColOff: 6 * emu,
