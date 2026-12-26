@@ -68,8 +68,34 @@ export interface StyleTables {
 }
 const firstOwnFormat = 164;
 
+/** What a pivot table or its cache says about itself, for getPivotTables. */
+export class PivotRecord {
+  name: string | undefined;
+  location: string | undefined;
+  source: Readonly<Record<string, string>> | undefined;
+  /** Names of the cache fields. */
+  readonly fields: string[] = [];
+  /** Field numbers of each axis, and the data fields. */
+  readonly rows: string[] = [];
+  readonly columns: string[] = [];
+  readonly filters: string[] = [];
+  readonly values: Readonly<Record<string, string>>[] = [];
+
+  read({ name, attrs }: XmlNode, parent: XmlNode | undefined): void {
+    if (name === 'pivotTableDefinition') this.name = attrs.name;
+    else if (name === 'location') this.location = attrs.ref;
+    else if (name === 'worksheetSource') this.source = attrs;
+    else if (name === 'cacheField') this.fields.push(attrs.name ?? '');
+    else if (name === 'dataField') this.values.push(attrs);
+    else if (name === 'pageField') this.filters.push(attrs.fld ?? '');
+    else if (name === 'field' && parent?.name === 'rowFields') this.rows.push(attrs.x ?? '');
+    else if (name === 'field' && parent?.name === 'colFields') this.columns.push(attrs.x ?? '');
+  }
+}
+
 /** Pivot tables and caches name styles by numbers that the writer assigns again. */
-class PivotRules extends ReferenceRules {
+export class PivotRules extends ReferenceRules {
+  readonly record = new PivotRecord();
   // Whether the part has what Excel cannot do without.
   #complete;
   constructor(
@@ -102,6 +128,7 @@ class PivotRules extends ReferenceRules {
   }
   override element(node: XmlNode, parent: XmlNode | undefined) {
     if (node.uri === spreadsheet) {
+      this.record.read(node, parent);
       // They name rules of the sheet by a priority that the writer assigns again.
       if (node.name === 'conditionalFormats') return 'omit';
       if (node.name === 'cacheSource') {

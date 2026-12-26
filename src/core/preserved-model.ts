@@ -12,8 +12,11 @@ import {
   type KeptRelationship,
   type KeptSlot,
   type KeptXml,
+  type PivotSummary,
   type PreservedContent,
 } from './preserved.js';
+import { isPivotFunction } from './pivot-table.js';
+import { Range } from './range.js';
 import { copyStyle, type CellStyle } from './style.js';
 
 /** The copy of each part in one transfer. A part that is being copied has no value yet. */
@@ -129,9 +132,36 @@ export function copyPreserved(
       relationships: relationships(input.relationships, keptKinds[kind]),
       ...(input.excel2007 != null && { excel2007: input.excel2007 === true || invalid() }),
     };
-    if (kind === 'pivotTable' && !pivotCache(result)) invalid();
+    if (kind === 'pivotTable') {
+      if (!pivotCache(result)) invalid();
+      if (input.pivot != null) Object.assign(result, { pivot: summary(input.pivot) });
+    }
     copies.set(input, result);
     return result;
+  }
+  function summary(value: unknown): PivotSummary {
+    const input = record(value);
+    const { source } = input;
+    return {
+      name: text(input.name),
+      area: Range.parse(text(input.area)).range,
+      ...(source != null && {
+        source: typeof source === 'string' ? text(source) : { table: text(record(source).table) },
+      }),
+      rows: list(input.rows, text),
+      columns: list(input.columns, text),
+      filters: list(input.filters, text),
+      values: list(input.values, (item) => {
+        const given = record(item);
+        const summed = text(given.function);
+        return {
+          field: text(given.field),
+          function: isPivotFunction(summed) ? summed : invalid(),
+          name: text(given.name),
+          ...(given.numFmt != null && { numFmt: text(given.numFmt) }),
+        };
+      }),
+    };
   }
   function content(
     { content, extension }: Input,
