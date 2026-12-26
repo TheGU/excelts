@@ -276,7 +276,7 @@ class SheetRows implements StagedRows {
     this.#groups.clear();
     this.#closed = true;
     this.sheet.stream.close(false);
-    this.sheet.closeRows();
+    this.sheet.closeRows(error);
     this.spool.dispose();
   }
 }

@@ -113,6 +113,8 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
   #activeFills = 0;
   #prepareRowView: (() => void) | undefined;
   #closed = false;
+  // Why a streaming export stopped. Its producer sees this instead of a closed sheet.
+  #closeReason: Error | undefined;
   /** @internal The next write must exclude all previously released positions. */
   get firstPendingRow(): number {
     return this.#committedThrough + 1;
@@ -150,10 +152,12 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     return this.findRow(number);
   }
   /** @internal */
-  closeRows(): void {
+  closeRows(reason?: Error): void {
     this.#closed = true;
+    this.#closeReason = reason;
   }
   #checkOpen(number: number): void {
+    if (this.#closeReason) throw this.#closeReason;
     if (this.#closed || number <= this.#committedThrough)
       throw new Error('Worksheet or row already committed');
   }

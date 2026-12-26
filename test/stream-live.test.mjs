@@ -431,7 +431,7 @@ test('a client that disconnects during production stops the writer', async (t) =
         fillNoise(sheet, n, n + 99);
         await turn();
       }
-    });
+    }, /closed before finish/);
     failed.resolve(writer.commit());
   });
   await once(response, 'data');

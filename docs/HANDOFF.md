@@ -52,7 +52,7 @@ The library code is that of commit `9e8cd2c`. Later commits change only document
 ## Remaining risks
 
 - The default [read limits](READER.md#default-budgets) reject ordinary large workbooks. A 1.4 MB file with 260,000 cells exceeds `maxCells`, which ExcelJS opens. Callers can raise each limit.
-- Streaming output starts at workbook commit. A server that streams a response can meet an idle timeout.
+- A producer that never yields to Node sends nothing until it does, and spills to disk meanwhile.
 - Saving has no limits. A small hostile file can take long to save again.
 - Dependencies have newer releases: zip.js 2.28.2, sax 2.0.0 and TypeScript 7.1.2. `npm audit` reports no known vulnerability in the locked versions.
 
