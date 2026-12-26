@@ -57,6 +57,14 @@ import {
 } from './value.js';
 export type { CellValue } from './value.js';
 
+/** What a sort moves to another address, with the live objects of the caller. */
+export interface CellContent {
+  readonly value: StoredCellValue;
+  readonly style: CellStyle | StyleEditor | StyleLink;
+  readonly note: CellNote | undefined;
+  readonly author: string;
+}
+
 export class Cell<Owner extends WorkbookBase = WorkbookBase> {
   static readonly Types = ValueType;
   // Optional, so that an object literal still fits Partial<Cell>.
@@ -261,6 +269,25 @@ export class Cell<Owner extends WorkbookBase = WorkbookBase> {
     // The new cell takes the place of this one among the holders of the style.
     cell.#style = this.#style;
     return cell;
+  }
+
+  /** @internal */
+  get content(): CellContent {
+    return { value: this.#value, style: this.#style, note: this.#note, author: this.#author };
+  }
+  /** @internal The cell stays at its address. A sort gives every content to exactly
+   * one cell, so each style keeps its number of holders without counting again. */
+  set content({ value, style, note, author }: CellContent) {
+    this.#value = value;
+    this.#style = style;
+    this.#note = note;
+    this.#author = author;
+  }
+  /** @internal The content of a new cell, for an address that a sort empties. */
+  static blankContent(row: Axis, column: Axis | undefined): CellContent {
+    const style = inheritedStyle(row, column);
+    if (style instanceof StyleEditor) style.hold();
+    return { value: null, style, note: undefined, author: 'Author' };
   }
 
   /** @internal The cell has left its position. Reads keep its former content.
