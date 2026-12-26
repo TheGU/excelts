@@ -210,7 +210,7 @@ export class Column extends Axis {
   }
   set header(value: Header | undefined) {
     const { source, lines } = checkedHeader(value);
-    this.applyHeader(lines);
+    this.applyHeader(lines.map((line) => assignCellValue(line)));
     this.#header = source;
   }
   get headers(): (string | undefined)[] {
@@ -219,7 +219,7 @@ export class Column extends Axis {
   get headerCount(): number {
     return this.headers.length;
   }
-  /** @internal */
+  /** @internal The lines have passed `assignCellValue`. */
   applyHeader(lines: readonly CellValue[]): void {
     lines.forEach((value, i) => {
       this.worksheet.getCell(i + 1, this.number).value = value;

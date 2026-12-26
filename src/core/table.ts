@@ -10,6 +10,7 @@ import { Range } from './range.js';
 import {
   checkFormula,
   checkText,
+  checkTooltip,
   formulaText,
   readValue,
   snapshotValue,
@@ -236,6 +237,9 @@ function checkedValues(values: readonly CellValue[], limit: number): StoredCellV
   // A row keeps its original length and holes. Only supplied entries
   // visit the destination, including explicit undefined, which clears it.
   return values.map((v) => snapshotValue(v ?? null));
+}
+function linkTip(value: StoredCellValue | undefined): string | undefined {
+  return value && typeof value === 'object' && 'hyperlink' in value ? value.tooltip : undefined;
 }
 function checkedFilterButton(input: boolean | undefined): boolean | undefined {
   const value = looseFlag(input);
@@ -851,6 +855,7 @@ export class Table {
       return column;
     });
     const rows = Array.from(this.rows, (r) => checkedValues(r, columns.length));
+    if (!importing) this.#checkTips(rows);
     return {
       range,
       rows,
@@ -866,6 +871,18 @@ export class Table {
         style: checkedTableStyle(this.style, true),
       },
     };
+  }
+  // A committed row can hold a longer tip from a file. A new one is refused
+  // before the first cell changes.
+  #checkTips(rows: Layout['rows']): void {
+    let held: Set<string | undefined> | undefined;
+    for (const row of rows)
+      for (const value of row) {
+        const tip = linkTip(value);
+        if (tip === undefined || tip.length <= 255) continue;
+        held ??= new Set(this.#layout?.rows.flatMap((stored) => stored.map(linkTip)));
+        if (!held.has(tip)) checkTooltip(tip);
+      }
   }
   /** @internal Attach imported metadata without rewriting any worksheet cell. */
   initialize(importing: boolean): void {
@@ -935,7 +952,7 @@ export class Table {
     const write = (row: number, i: number, value: CellValue) => {
       const cell = target.getCell(row, range.left + i);
       // Editing a cell date must not mutate the committed layout.
-      cell.value = readValue((value ?? null) as StoredCellValue);
+      cell.loadValue(readValue((value ?? null) as StoredCellValue));
       const patch = patches[i];
       if (patch) cell.patchStyle(patch);
     };

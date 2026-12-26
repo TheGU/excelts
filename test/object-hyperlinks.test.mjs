@@ -161,3 +161,92 @@ test('a link tooltip holds 255 characters unless a file already holds more', asy
   copy.model = loaded.model;
   assert.equal(copy.getWorksheet().getCell('A3').value.tooltip.length, 300);
 });
+
+const longTip = (length) => ({
+  text: 'x',
+  hyperlink: 'https://example.com',
+  tooltip: 't'.repeat(length),
+});
+
+test('table edits keep a longer tooltip from a file', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  sheet.addTable({
+    name: 'Links',
+    ref: 'A1',
+    columns: [{ name: 'a' }, { name: 'b' }],
+    rows: [
+      [1, 2],
+      [longTip(255), 5],
+      [7, 8],
+    ],
+  });
+  const files = unzipSync(await book.xlsx.writeBuffer());
+  const path = 'xl/worksheets/sheet1.xml';
+  files[path] = strToU8(strFromU8(files[path]).replace('t'.repeat(255), 't'.repeat(300)));
+  const source = zipSync(files);
+  const edits = {
+    removeRows: [(table) => table.removeRows(2, 1), 'A3', 'A1:B3', 'B3', 5],
+    addRow: [(table) => table.addRow([10, 11], 0), 'A4', 'A1:B5', 'B5', 8],
+    addColumn: [(table) => table.addColumn({ name: 'c' }, [1, 2, 3], 0), 'B3', 'A1:C4', 'C4', 8],
+    ref: [(table) => (table.ref = 'D4'), 'D6', 'D4:E7', 'E7', 8],
+  };
+  for (const [name, [edit, link, ref, corner, value]] of Object.entries(edits)) {
+    const loaded = await new Workbook().xlsx.load(source);
+    const table = loaded.getWorksheet().getTable('Links');
+    edit(table);
+    table.commit();
+    const saved = await new Workbook().xlsx.load(await loaded.xlsx.writeBuffer());
+    const tab = saved.getWorksheet();
+    assert.equal(tab.getCell(link).value.tooltip.length, 300, name);
+    assert.equal(tab.getTable('Links').table.tableRef, ref, name);
+    assert.equal(tab.getCell(corner).value, value, name);
+    // A longer tip of the caller is still refused, here and in the draft.
+    const before = JSON.stringify(tab.model);
+    for (const pending of [
+      (draft) => draft.addRow([longTip(299), 1]),
+      (draft) => (draft.rows[0][0] = { formula: 'B1', result: 'x', ...longTip(299) }),
+      (draft) => (draft.rows = [[1, longTip(301)]]),
+    ]) {
+      const draft = (await new Workbook().xlsx.load(await saved.xlsx.writeBuffer()))
+        .getWorksheet()
+        .getTable('Links');
+      assert.throws(() => {
+        pending(draft);
+        draft.commit();
+      }, /tooltip.*255/);
+      assert.equal(JSON.stringify(draft.worksheet.model), before);
+    }
+  }
+});
+
+test('a refused tooltip in table rows or column headers leaves the sheet as it was', () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  sheet.columns = [{ header: 'First', key: 'first', width: 12 }, { header: 'Second' }];
+  sheet.addRow([1, 2]);
+  const columns = [{ name: 'a' }, { name: 'b' }];
+  const table = sheet.addTable({ name: 'Kept', ref: 'A5', columns, rows: [[1, 2]] });
+  const before = JSON.stringify(sheet.model);
+  const row = [3, longTip(256)];
+  for (const edit of [
+    () =>
+      sheet.addTable({
+        name: 'New',
+        ref: 'D1',
+        columns,
+        rows: [[1, 2], row],
+      }),
+    () => (sheet.columns = [{ header: 'q' }, { header: longTip(256) }]),
+    () => (sheet.columns = [{ header: ['q', longTip(256)] }]),
+    () => (sheet.getColumn(1).header = ['q', longTip(256)]),
+    () => {
+      table.addRow(row);
+      table.commit();
+    },
+  ])
+    assert.throws(edit, /tooltip.*255/);
+  assert.equal(JSON.stringify(sheet.model), before);
+  assert.equal(sheet.getColumn('first').width, 12);
+  assert.equal(sheet.getTable('New'), undefined);
+});

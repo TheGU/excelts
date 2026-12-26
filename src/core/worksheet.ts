@@ -749,13 +749,16 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
       }
     }
     if (applyHeaders && headers.some((lines) => lines.length)) this.checkHeaderWrite();
+    const cells = applyHeaders
+      ? headers.map((lines) => lines.map((line) => assignCellValue(line)))
+      : [];
     // Existing rows resolve keys through this same map, even after reconfiguration.
     this.#columns = columns;
     this.#columnView = undefined;
     this.#definedThrough = this.#seenThrough = columns.length;
     this.#keys.clear();
     for (const [key, col] of keys) this.#keys.set(key, col);
-    if (applyHeaders) columns.forEach((column, index) => column.applyHeader(headers[index]!));
+    cells.forEach((lines, index) => columns[index]!.applyHeader(lines));
   }
   /** @internal */
   existingColumn(n: number): Column | undefined {
