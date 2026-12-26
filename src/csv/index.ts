@@ -1,5 +1,5 @@
 import { promised } from '../promise.js';
-import { fileSource, saveFile, outputBytes, validateFileEncoding } from '#file';
+import { documentSource, saveFile, outputBytes, validateFileEncoding } from '#file';
 import type { WorkbookBase, WrittenBytes } from '../workbook.js';
 import type { Worksheet } from '../core/worksheet.js';
 import {
@@ -52,7 +52,7 @@ export function csvAdapter<Owner extends WorkbookBase>(
       read(() => readableInput(source), options),
     ),
     readFile: promised((path: string, options?: CsvReadOptions) =>
-      read(() => fileSource(path), options),
+      read(() => documentSource(path), options),
     ),
     createInputStream() {
       throw new Error('CSV#createInputStream is deprecated. Use csv.read instead.');

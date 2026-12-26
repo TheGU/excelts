@@ -38,7 +38,7 @@ import {
 import { createPartWriters, type PartWriters } from './xlsx/part-writers.js';
 import { partReaders, type PartReaders, type WorkbookPart } from './xlsx/reader/parts.js';
 import { promised } from './promise.js';
-import { saveFile, fileSource, outputBytes } from '#file';
+import { documentSource, fileSource, outputBytes, saveFile } from '#file';
 import { Worksheet, type WorksheetState } from './core/worksheet.js';
 import { assignedSheetName, sheetNameOrDefault } from './core/sheet-name.js';
 import { writeSettings, type XlsxWriteOptions } from './xlsx/write-options.js';
@@ -379,7 +379,7 @@ export abstract class WorkbookBase {
     },
     readFile: async (path, options) => {
       const document = new WorkbookInput(options);
-      return this.#load(await document.collect(fileSource(path)), document.budget);
+      return this.#load(await document.collect(documentSource(path)), document.budget);
     },
     write: (stream, options) => writeBytes(stream, () => this.xlsx.writeBuffer(options)),
     writeBuffer: async (options): Promise<WrittenBytes> => {

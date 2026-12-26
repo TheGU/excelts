@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Workbook, XlsxReadError } from 'excelts';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { ModelContainer, Workbook, XlsxReadError } from 'excelts';
 import { unzipSync, zipSync, strFromU8, strToU8 } from 'fflate';
 import { report, editedReport, datedReport, snapshot } from './fixture.mjs';
 import { orderReport } from '../examples/report.mjs';
@@ -196,4 +198,29 @@ test('aggregate sheet and merge budgets honor the exact boundary', async () => {
       limit: key,
     });
   }
+});
+
+test('a missing workbook or CSV file is reported by its path', async () => {
+  const path = join(tmpdir(), 'excelts-missing', 'report.xlsx');
+  const book = new Workbook();
+  book.addWorksheet('Kept');
+  for (const format of [book.xlsx, book.csv, new ModelContainer(book.model).xlsx])
+    await assert.rejects(format.readFile(path), (error) => {
+      assert.equal(error.message, 'File not found: ' + path);
+      assert.equal(error.code, 'ENOENT');
+      assert.equal(error.errno, error.cause.errno);
+      assert.ok(error.errno < 0);
+      assert.equal(error.path, path);
+      return true;
+    });
+  // Any other failure keeps the message of the file system.
+  await assert.rejects(book.xlsx.readFile(tmpdir()), { code: 'EISDIR', message: /^EISDIR/ });
+  assert.deepEqual(
+    book.worksheets.map((sheet) => sheet.name),
+    ['Kept'],
+  );
+  // As in ExcelJS, so does a missing picture.
+  book.addImage({ filename: path, extension: 'png' });
+  book.worksheets[0].addImage(0, 'A1:B2');
+  await assert.rejects(book.xlsx.writeBuffer(), { code: 'ENOENT', message: /^ENOENT/ });
 });

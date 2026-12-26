@@ -2,7 +2,7 @@ import { PassThrough, Readable, Stream } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { createDeflateRaw, crc32, type ZlibOptions } from 'node:zlib';
 import { writeFile } from 'node:fs/promises';
-import { createReadStream } from 'node:fs';
+import { close, createReadStream, open, read } from 'node:fs';
 
 // Buffer accepts both Base64 alphabets and ignores whitespace. It also
 // silently skips invalid characters, so check the complete payload first.
@@ -82,6 +82,19 @@ export function saveFile(path: string, bytes: Uint8Array): Promise<void> {
 
 export function fileSource(path: string): AsyncIterable<Uint8Array> {
   return createReadStream(path);
+}
+
+/** A workbook or CSV file. ExcelJS names the path of a missing one. */
+export function documentSource(path: string): AsyncIterable<Uint8Array> {
+  type Opened = (error: Error | null, fd?: number) => void;
+  function openDocument(target: string, flags: string, mode: number, done: Opened) {
+    open(target, flags, mode, (error, fd) => {
+      if (error?.code !== 'ENOENT') return done(error, fd);
+      // Keep the code, errno, syscall and path of the system error.
+      done(Object.assign(new Error('File not found: ' + path, { cause: error }), error));
+    });
+  }
+  return createReadStream(path, { fs: { open: openDocument, read, close } });
 }
 
 export { createOutput } from './output-node.js';

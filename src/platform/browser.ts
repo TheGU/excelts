@@ -8,6 +8,7 @@ export async function saveFile(_path: string, _bytes: Uint8Array): Promise<void>
 export function fileSource(_path: string): AsyncIterable<Uint8Array> {
   throw new Error('File input requires Node.js.');
 }
+export { fileSource as documentSource };
 
 export function encodeStreamText(): never {
   throw new Error('Streaming workbooks require Node.js');

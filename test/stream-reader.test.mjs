@@ -462,3 +462,30 @@ test('null keeps the input and the options of the reader', async () => {
   for await (const row of direct) rows.push(row.values);
   assert.deepEqual(rows, [[, true, false]]);
 });
+
+test('an input that is neither a path nor a stream is named in the error', async () => {
+  const { WorkbookReader } = stream.xlsx;
+  const bytes = Buffer.from(await sample());
+  for (const [input, name] of [
+    [5, '5'],
+    [null, 'null'],
+    [undefined, 'undefined'],
+    [{}, '[object Object]'],
+    // ExcelJS puts the text of all bytes here.
+    [bytes, '[object Uint8Array]'],
+    [bytes.buffer, '[object ArrayBuffer]'],
+  ]) {
+    const expected = { message: 'Could not recognise input: ' + name };
+    await assert.rejects(new WorkbookReader(input).read(), expected);
+    await assert.rejects(async () => {
+      for await (const _ of new WorkbookReader(input));
+    }, expected);
+    const reader = new WorkbookReader(input);
+    const errors = [];
+    reader.on('error', (error) => errors.push(error.message));
+    await reader.read();
+    assert.deepEqual(errors, [expected.message]);
+    await reader.read(Readable.from([bytes]));
+    assert.equal(errors.length, 1);
+  }
+});

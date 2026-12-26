@@ -168,8 +168,9 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
   }
   #checkOpen(number: number): void {
     if (this.#closeReason) throw this.#closeReason;
-    if (this.#closed || number <= this.#committedThrough)
-      throw new Error('Worksheet or row already committed');
+    if (number <= this.#committedThrough)
+      throw new Error('Out of bounds: this row has been committed');
+    if (this.#closed) throw new Error('Worksheet already committed');
   }
   #commitHandler: ((row?: Row) => void) | undefined;
   /** @internal Buffered sheets keep every row. Streaming adapters own the commit boundary. */

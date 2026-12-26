@@ -2164,3 +2164,32 @@ test('ZIP settings take null, 0, 1 and numeric strings', async () => {
   ])
     assert.throws(() => Writer({ zip }), /Invalid|dictionary/);
 });
+
+test('errors tell a released row from a committed sheet', async () => {
+  const released = { message: 'Out of bounds: this row has been committed' };
+  const writer = Writer();
+  const sheet = writer.addWorksheet('Data');
+  sheet.columns = [{ header: 'Value', key: 'value' }];
+  for (let n = 1; n <= 3; n++) sheet.addRow([n]);
+  sheet.getRow(2).commit();
+  for (const use of [
+    () => sheet.getRow(2),
+    () => sheet.getCell('A1'),
+    () => sheet.mergeCells('A2:B3'),
+    () => (sheet.getColumn(1).header = 'Late'),
+  ])
+    assert.throws(use, released);
+  assert.equal(sheet.getRow(3).number, 3);
+  sheet.commit();
+  assert.throws(() => sheet.getRow(2), released);
+  for (const use of [() => sheet.getRow(9), () => sheet.addRow([9])])
+    assert.throws(use, { message: 'Worksheet already committed' });
+  // A stopped export still gives its reason.
+  const reason = new Error('client left');
+  const open = writer.addWorksheet('Open');
+  open.addRow([1]).commit();
+  writer.abort(reason);
+  for (const use of [() => open.addRow([2]), () => open.getRow(1), () => sheet.addRow([9])])
+    assert.throws(use, reason);
+  await assert.rejects(writer.commit(), reason);
+});

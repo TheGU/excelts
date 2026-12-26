@@ -18,6 +18,10 @@ type ArchiveSheet = WorksheetReader<AsyncIterable<Uint8Array>, WorkbookReader>;
 type Input = string | AsyncIterable<Uint8Array>;
 type Link = { type: RelationshipType; rId: string; target: string; targetMode: 'External' };
 type LinkEvents = { hyperlink: Link; finished: void; error: unknown };
+// The text of an object says nothing, and that of a buffer is the whole file.
+function describe(input: unknown) {
+  return Object(input) === input ? Object.prototype.toString.call(input) : String(input);
+}
 // A detached, single-use view of the already validated relationship part.
 async function* relationshipXml(bytes: Uint8Array) {
   yield bytes;
@@ -167,6 +171,8 @@ export class WorkbookReader extends StreamingWorkbook {
     // As in ExcelJS, null keeps the input and options of the constructor.
     input ||= this.input;
     options ??= this.options;
+    if (typeof input !== 'string' && typeof input?.[Symbol.asyncIterator] !== 'function')
+      throw new Error('Could not recognise input: ' + describe(input));
     const config = options === this.#defaults ? this.#defaults : settings(options);
     const budget = new Budget(config, streamingDefaults);
     this.#active = true;
