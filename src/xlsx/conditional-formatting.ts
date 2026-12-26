@@ -1,7 +1,8 @@
 import { VisualWriter, VisualReader, foreign, linkedId, x14, xm } from './visual-rules.js';
 import {
   conditionalGroup,
-  searchFormula,
+  textFormula,
+  needsText,
   type CapturedFormatting,
   textConditions,
   type ConditionalFormattingOptions,
@@ -20,21 +21,6 @@ import { child, children, type XmlNode } from './reader/node.js';
 import type { Styles } from './styles.js';
 import { differentialFormatIds, readDifferential } from './differential.js';
 import { storedFormula } from './functions.js';
-
-function textFormula(operator: ContainsTextOperators, text: string, anchor: string): string {
-  switch (operator) {
-    case 'containsText':
-      return searchFormula(text, anchor);
-    case 'containsBlanks':
-      return `LEN(TRIM(${anchor}))=0`;
-    case 'notContainsBlanks':
-      return `LEN(TRIM(${anchor}))>0`;
-    case 'containsErrors':
-      return `ISERROR(${anchor})`;
-    case 'notContainsErrors':
-      return `NOT(ISERROR(${anchor}))`;
-  }
-}
 
 function ruleXml(
   rule: CapturedFormatting['rules'][number],
@@ -62,14 +48,19 @@ function ruleXml(
       break;
     case 'aboveAverage':
       attrs.push(`aboveAverage="${Number(rule.aboveAverage)}"`);
+      if (rule.equalAverage !== undefined)
+        attrs.push(`equalAverage="${Number(rule.equalAverage)}"`);
+      if (rule.stdDev !== undefined) attrs.push(`stdDev="${rule.stdDev}"`);
       break;
     case 'timePeriod':
       attrs.push(`timePeriod="${rule.timePeriod}"`);
       formulae ??= [timeFormula(rule.timePeriod!, anchor)];
       break;
     case 'containsText':
-      if (rule.operator === 'containsText') {
-        attrs.push('operator="containsText"');
+      if (needsText(rule.operator!)) {
+        // The file has its own word for the negated test.
+        const operator = rule.operator === 'notContainsText' ? 'notContains' : rule.operator;
+        attrs.push(`operator="${operator}"`);
         if (rule.text !== undefined) attrs.push(`text="${escapeAttribute(rule.text)}"`);
       }
       formulae ??= [textFormula(rule.operator!, rule.text ?? '', anchor)];
@@ -124,6 +115,8 @@ function readRule(
     percent,
     bottom,
     aboveAverage,
+    equalAverage,
+    stdDev,
   } = node.attrs;
   // The extension block holds formulas and formats in the rule itself.
   const own = node.uri === x14;
@@ -159,7 +152,16 @@ function readRule(
         bottom: flag(bottom),
       };
     case 'aboveAverage':
-      return { type, ...common, aboveAverage: flag(aboveAverage, true) };
+      return {
+        type,
+        ...common,
+        aboveAverage: flag(aboveAverage, true),
+        ...(equalAverage !== undefined && { equalAverage: flag(equalAverage) }),
+        ...(stdDev !== undefined && { stdDev: Number(stdDev) }),
+      };
+    case 'duplicateValues':
+    case 'uniqueValues':
+      return { type, ...common };
     case 'timePeriod':
       return { type, ...common, ...values, timePeriod: timePeriod as TimePeriodTypes };
     default:

@@ -115,6 +115,7 @@ export type ExpressionRuleType = Editable<Condition.ExpressionRuleType>;
 export type CellIsRuleType = Editable<Condition.CellIsRuleType>;
 export type Top10RuleType = Editable<Condition.Top10RuleType>;
 export type AboveAverageRuleType = Editable<Condition.AboveAverageRuleType>;
+export type DuplicateValuesRuleType = Editable<Condition.DuplicateValuesRuleType>;
 export type ContainsTextRuleType = Editable<Condition.ContainsTextRuleType>;
 export type TimePeriodRuleType = Editable<Condition.TimePeriodRuleType>;
 export type ConditionalFormattingRule = Editable<Condition.ConditionalFormattingRule>;

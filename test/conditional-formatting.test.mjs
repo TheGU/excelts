@@ -415,8 +415,8 @@ test('conditional edits remain live and validated snapshots stay independent', a
   const again = await new Workbook().xlsx.load(await copy.xlsx.writeBuffer());
   const final = again.getWorksheet().conditionalFormattings[0].rules[0];
   assert.deepEqual(final.formulae, ['A1>3']);
-  // Both writers omit false font flags from differential formats.
-  assert.equal(final.style.font.bold, undefined);
+  // Unlike ExcelJS, a rule format keeps a flag that is switched off.
+  assert.equal(final.style.font.bold, false);
   assert.equal(final.style.font.italic, true);
   assert.equal(model.conditionalFormattings[0].ref, 'A1');
   assert.equal(model.conditionalFormattings[0].rules[0].priority, undefined);
@@ -1076,4 +1076,140 @@ test('formula rules in the extension block load with their formats and save agai
     await assert.rejects(new Workbook().xlsx.load(bytes, { limits: { [key]: value } }), {
       limit: key,
     });
+});
+
+const sheetXml = (bytes) => strFromU8(unzipSync(bytes)['xl/worksheets/sheet1.xml']);
+
+test('every rule type of the file format loads and saves unchanged', async () => {
+  const formula = (text) => `<formula>${text}</formula>`;
+  const rules = [
+    ['type="expression"', formula('A1&gt;0')],
+    ['type="cellIs" operator="greaterThan"', formula('1')],
+    [
+      'type="colorScale"',
+      '<colorScale><cfvo type="min"/><cfvo type="max"/><color rgb="FFFF0000"/><color rgb="FF00FF00"/></colorScale>',
+    ],
+    [
+      'type="dataBar"',
+      '<dataBar><cfvo type="min"/><cfvo type="max"/><color rgb="FF638EC6"/></dataBar>',
+    ],
+    [
+      'type="iconSet"',
+      '<iconSet iconSet="3Arrows"><cfvo type="percent" val="0"/><cfvo type="percent" val="33"/><cfvo type="percent" val="67"/></iconSet>',
+    ],
+    ['type="top10" rank="3" percent="1" bottom="1"', ''],
+    ['type="uniqueValues"', ''],
+    ['type="duplicateValues"', ''],
+    ['type="containsText" operator="containsText" text="a"', formula('SEARCH("a",A1)')],
+    ['type="notContainsText" operator="notContains" text="a"', formula('ISERROR(A1)')],
+    ['type="beginsWith" operator="beginsWith" text="a"', formula('LEFT(A1,1)="a"')],
+    ['type="endsWith" operator="endsWith" text="a"', formula('RIGHT(A1,1)="a"')],
+    ['type="containsBlanks"', formula('LEN(TRIM(A1))=0')],
+    ['type="notContainsBlanks"', formula('LEN(TRIM(A1))&gt;0')],
+    ['type="containsErrors"', formula('ISERROR(A1)')],
+    ['type="notContainsErrors"', formula('NOT(ISERROR(A1))')],
+    ['type="timePeriod" timePeriod="today"', formula('FLOOR(A1,1)=TODAY()')],
+    ['type="aboveAverage" aboveAverage="0" equalAverage="1"', ''],
+    ['type="aboveAverage" aboveAverage="1" stdDev="2"', ''],
+  ];
+  const book = new Workbook();
+  book
+    .addWorksheet()
+    .addConditionalFormatting({ ref: 'A1:A3', rules: [{ type: 'expression', formulae: ['1'] }] });
+  const files = unzipSync(await book.xlsx.writeBuffer());
+  const path = 'xl/worksheets/sheet1.xml';
+  const source =
+    '<conditionalFormatting sqref="A1:A3">' +
+    rules
+      .map(([attrs, body], i) => `<cfRule ${attrs} priority="${i + 1}">${body}</cfRule>`)
+      .join('') +
+    '</conditionalFormatting>';
+  files[path] = strToU8(
+    strFromU8(files[path]).replace(
+      /<conditionalFormatting .*<\/conditionalFormatting>/,
+      () => source,
+    ),
+  );
+  const loaded = await new Workbook().xlsx.load(zipSync(files));
+  const saved = await loaded.xlsx.writeBuffer();
+  const xml = sheetXml(saved);
+  for (const [i, [attrs]] of rules.entries()) {
+    const tag = xml.match(new RegExp(`<cfRule [^>]*priority="${i + 1}"[^>]*>`))?.[0];
+    assert.ok(tag, attrs);
+    // The bar and icon defaults may add attributes to their own elements only.
+    for (const attr of attrs.split(' ')) assert.ok(tag.includes(attr), `${attr} in ${tag}`);
+  }
+  for (const [, body] of rules.filter(([, body]) => body.startsWith('<formula>')))
+    assert.ok(xml.includes(body.replaceAll('"', '&quot;')) || xml.includes(body), body);
+  const again = await new Workbook().xlsx.load(saved);
+  assert.deepEqual(
+    again.getWorksheet().conditionalFormattings,
+    loaded.getWorksheet().conditionalFormattings,
+  );
+});
+
+test('new text, duplicate and average rules are written with their formulas', async () => {
+  const book = new Workbook();
+  book.addWorksheet().addConditionalFormatting({
+    ref: 'B2:B9',
+    rules: [
+      { type: 'containsText', operator: 'notContainsText', text: 'a"b' },
+      { type: 'containsText', operator: 'beginsWith', text: 'ab' },
+      { type: 'containsText', operator: 'endsWith', text: 'ab' },
+      { type: 'duplicateValues' },
+      { type: 'uniqueValues' },
+      { type: 'aboveAverage', aboveAverage: false, equalAverage: true, stdDev: 1 },
+    ],
+  });
+  const xml = sheetXml(await book.xlsx.writeBuffer()).replaceAll('&quot;', '"');
+  for (const part of [
+    'type="notContainsText" priority="1" operator="notContains" text="a&quot;b"'.replaceAll(
+      '&quot;',
+      '"',
+    ),
+    '<formula>ISERROR(SEARCH("a""b",B2))</formula>',
+    'type="beginsWith" priority="2" operator="beginsWith" text="ab"><formula>LEFT(B2,2)="ab"</formula>',
+    'type="endsWith" priority="3" operator="endsWith" text="ab"><formula>RIGHT(B2,2)="ab"</formula>',
+    '<cfRule type="duplicateValues" priority="4"></cfRule>',
+    '<cfRule type="uniqueValues" priority="5"></cfRule>',
+    'type="aboveAverage" priority="6" aboveAverage="0" equalAverage="1" stdDev="1"',
+  ])
+    assert.ok(xml.includes(part), part);
+  const sheet = book.getWorksheet();
+  sheet.conditionalFormattings[0].rules = [{ type: 'containsText', operator: 'endsWith' }];
+  await assert.rejects(book.xlsx.writeBuffer(), /Missing conditional text/);
+});
+
+test('font flags of rule formats keep on, off and not set', async () => {
+  const book = new Workbook();
+  book.addWorksheet().addConditionalFormatting({
+    ref: 'A1',
+    rules: [
+      {
+        type: 'expression',
+        formulae: ['1'],
+        style: { font: { bold: false, italic: false, strike: false, underline: false } },
+      },
+      { type: 'expression', formulae: ['1'], style: { font: { bold: true, outline: false } } },
+    ],
+  });
+  let current = book;
+  for (let pass = 0; pass < 2; pass++) {
+    const bytes = await current.xlsx.writeBuffer();
+    const styles = strFromU8(unzipSync(bytes)['xl/styles.xml']);
+    assert.ok(
+      styles.includes('<font><b val="0"/><i val="0"/><strike val="0"/><u val="none"/></font>'),
+      styles,
+    );
+    assert.ok(styles.includes('<font><b/><outline val="0"/></font>'), styles);
+    current = await new Workbook().xlsx.load(bytes);
+    const [first, second] = current.getWorksheet().conditionalFormattings[0].rules;
+    assert.deepEqual(first.style.font, {
+      bold: false,
+      italic: false,
+      strike: false,
+      underline: 'none',
+    });
+    assert.deepEqual(second.style.font, { bold: true, outline: false });
+  }
 });

@@ -3,25 +3,34 @@ import { readColor, colorXml } from './color.js';
 import { child, type XmlNode } from './reader/node.js';
 import { decodeText, escapeAttribute } from './xml.js';
 
-export function fontProperties(font: Font, rich = false): string {
+// A differential format changes only what it names, so an off flag is written too.
+export function fontProperties(font: Font, rich = false, differential = false): string {
   const { name, size, underline } = font;
+  const toggle = (tag: string, on: boolean | undefined) =>
+    on ? `<${tag}/>` : differential && on === false ? `<${tag} val="0"/>` : '';
   return [
     name === undefined ? '' : `<${rich ? 'rFont' : 'name'} val="${escapeAttribute(name)}"/>`,
     font.charset === undefined ? '' : `<charset val="${font.charset}"/>`,
     font.family === undefined ? '' : `<family val="${font.family}"/>`,
-    font.bold ? '<b/>' : '',
-    font.italic ? '<i/>' : '',
-    font.strike ? '<strike/>' : '',
-    font.outline ? '<outline/>' : '',
+    toggle('b', font.bold),
+    toggle('i', font.italic),
+    toggle('strike', font.strike),
+    toggle('outline', font.outline),
     font.color ? colorXml('color', font.color) : '',
     size === undefined ? '' : `<sz val="${size}"/>`,
-    underline === true ? '<u/>' : underline ? `<u val="${underline}"/>` : '',
+    underline === true
+      ? '<u/>'
+      : underline
+        ? `<u val="${underline}"/>`
+        : differential && underline === false
+          ? '<u val="none"/>'
+          : '',
     font.vertAlign ? `<vertAlign val="${font.vertAlign}"/>` : '',
     font.scheme ? `<scheme val="${font.scheme}"/>` : '',
   ].join('');
 }
 
-export function readFont(node: XmlNode, rich = false, partial = rich): Font {
+export function readFont(node: XmlNode, rich = false, differential = false): Font {
   const get = (name: string) => child(node, name)?.attrs.val;
   const enabled = (name: string) =>
     !!child(node, name) && !['false', '0'].includes(get(name) ?? '');
@@ -42,10 +51,15 @@ export function readFont(node: XmlNode, rich = false, partial = rich): Font {
     ...(scheme && { scheme }),
     ...(vertAlign && vertAlign !== 'baseline' && { vertAlign }),
     ...(color && { color }),
-    ...((partial ? enabled('b') : child(node, 'b')) && { bold: enabled('b') }),
-    ...((partial ? enabled('i') : child(node, 'i')) && { italic: enabled('i') }),
-    ...((partial ? underline : child(node, 'u')) && { underline }),
-    ...(enabled('strike') && { strike: true }),
-    ...(enabled('outline') && { outline: true }),
+    // Rich text runs report only what is on. A differential format also says off.
+    ...((rich ? enabled('b') : child(node, 'b')) && { bold: enabled('b') }),
+    ...((rich ? enabled('i') : child(node, 'i')) && { italic: enabled('i') }),
+    ...((rich ? underline : child(node, 'u')) && { underline }),
+    ...((differential ? child(node, 'strike') : enabled('strike')) && {
+      strike: enabled('strike'),
+    }),
+    ...((differential ? child(node, 'outline') : enabled('outline')) && {
+      outline: enabled('outline'),
+    }),
   };
 }

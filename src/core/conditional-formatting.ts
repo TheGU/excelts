@@ -26,6 +26,9 @@ export const textConditions = [
   'notContainsBlanks',
   'containsErrors',
   'notContainsErrors',
+  'notContainsText',
+  'beginsWith',
+  'endsWith',
 ] as const;
 export type ContainsTextOperators = (typeof textConditions)[number];
 const periods = [
@@ -67,6 +70,13 @@ export interface Top10RuleType extends ConditionalFormattingBaseRule {
 export interface AboveAverageRuleType extends ConditionalFormattingBaseRule {
   readonly type: 'aboveAverage';
   readonly aboveAverage?: boolean;
+  /** Values equal to the average match too. */
+  readonly equalAverage?: boolean;
+  /** Match only values this many standard deviations from the average. */
+  readonly stdDev?: number;
+}
+export interface DuplicateValuesRuleType extends ConditionalFormattingBaseRule {
+  readonly type: 'duplicateValues' | 'uniqueValues';
 }
 export interface ContainsTextRuleType extends FormulaCondition {
   readonly type: 'containsText';
@@ -82,6 +92,7 @@ export type ConditionalFormattingRule =
   | CellIsRuleType
   | Top10RuleType
   | AboveAverageRuleType
+  | DuplicateValuesRuleType
   | ContainsTextRuleType
   | TimePeriodRuleType
   | VisualRule;
@@ -147,8 +158,23 @@ function checkedRule(
     case 'aboveAverage': {
       const aboveAverage = looseFlag(rule.aboveAverage) ?? true;
       if (typeof aboveAverage !== 'boolean') throw new TypeError('Invalid aboveAverage flag');
-      return { type, ...common, aboveAverage };
+      const equalAverage = looseFlag(rule.equalAverage);
+      if (equalAverage !== undefined && typeof equalAverage !== 'boolean')
+        throw new TypeError('Invalid equalAverage flag');
+      const stdDev = looseNumber(rule.stdDev);
+      if (stdDev !== undefined && (!Number.isInteger(stdDev) || stdDev < 0 || stdDev > 2147483647))
+        throw new RangeError('Invalid standard deviation count');
+      return {
+        type,
+        ...common,
+        aboveAverage,
+        ...(equalAverage !== undefined && { equalAverage }),
+        ...(stdDev !== undefined && { stdDev }),
+      };
     }
+    case 'duplicateValues':
+    case 'uniqueValues':
+      return { type, ...common };
     case 'top10': {
       const rank = looseNumber(rule.rank) ?? 10;
       const percent = looseFlag(rule.percent) ?? false;
@@ -167,7 +193,7 @@ function checkedRule(
       const { operator = 'containsText', text } = rule;
       if (!textConditions.includes(operator)) throw new RangeError('Invalid text criterion');
       if (text !== undefined) checkText(text);
-      if (operator === 'containsText' && text === undefined && !rule.formulae)
+      if (needsText(operator) && text === undefined && !rule.formulae)
         throw new RangeError('Missing conditional text');
       return {
         type,
@@ -188,8 +214,31 @@ function checkedRule(
   }
 }
 
-export function searchFormula(text: string, anchor: string): string {
-  return `NOT(ISERROR(SEARCH("${text.replaceAll('"', '""')}",${anchor})))`;
+/** The conditions that compare cells with a text. */
+export function needsText(operator: ContainsTextOperators): boolean {
+  return ['containsText', 'notContainsText', 'beginsWith', 'endsWith'].includes(operator);
+}
+
+export function textFormula(operator: ContainsTextOperators, text: string, anchor: string): string {
+  const quoted = `"${text.replaceAll('"', '""')}"`;
+  switch (operator) {
+    case 'containsText':
+      return `NOT(ISERROR(SEARCH(${quoted},${anchor})))`;
+    case 'notContainsText':
+      return `ISERROR(SEARCH(${quoted},${anchor}))`;
+    case 'beginsWith':
+      return `LEFT(${anchor},${text.length})=${quoted}`;
+    case 'endsWith':
+      return `RIGHT(${anchor},${text.length})=${quoted}`;
+    case 'containsBlanks':
+      return `LEN(TRIM(${anchor}))=0`;
+    case 'notContainsBlanks':
+      return `LEN(TRIM(${anchor}))>0`;
+    case 'containsErrors':
+      return `ISERROR(${anchor})`;
+    case 'notContainsErrors':
+      return `NOT(ISERROR(${anchor}))`;
+  }
 }
 
 // ExcelJS keeps whole rows and columns as written. Excel saves their rectangle.
@@ -217,9 +266,9 @@ function checkedGroup(
     const rule = capture(source);
     if (
       rule.type === 'containsText' &&
-      rule.operator === 'containsText' &&
+      needsText(rule.operator!) &&
       !rule.formulae &&
-      searchFormula(rule.text!, anchor).length > MAX_FORMULA_LENGTH
+      textFormula(rule.operator!, rule.text!, anchor).length > MAX_FORMULA_LENGTH
     )
       throw new RangeError('Invalid conditional formula');
     return rule;
