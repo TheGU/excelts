@@ -381,7 +381,7 @@ The [style codec](../src/xlsx/reader/styles.ts) associates each frozen streaming
 
 Listener inspection returns method signatures so readers with different input types can share the same public WorksheetReader interface. Registration continues to check strict callback types. The [consumer checks](../test/types.ts) exercise the callback receiver, row type and input type.
 
-The workbook and worksheet readers retain their document base classes. Worksheet handles are frozen. Store each Node EventEmitter separately in a weak map and bind listeners and rejection hooks to the public handle. Node 22, 24 and 26 read the listener limit directly from `_maxListeners` in the static helper. A non-enumerable prototype getter forwards this read without exposing mutable state or adding a TypeScript API. Recheck the [event comparison](../test/compare-reader-events.mjs) on Node upgrades. Native EventEmitter prototype identity remains a compatibility gap.
+The workbook and worksheet readers retain their document base classes. Cells, rows, columns and worksheets accept fields of the caller, and only their identity is read-only. Store each Node EventEmitter separately in a weak map and bind listeners and rejection hooks to the public handle. Node 22, 24 and 26 read the listener limit directly from `_maxListeners` in the static helper. A non-enumerable prototype getter forwards this read without exposing mutable state or adding a TypeScript API. Recheck the [event comparison](../test/compare-reader-events.mjs) on Node upgrades. Native EventEmitter prototype identity remains a compatibility gap.
 
 ## Compatibility adapters
 

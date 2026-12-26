@@ -39,7 +39,7 @@ The library code is that of commit `9e8cd2c`. Later commits change only document
 - `npm run check` for routine changes. `npm run verify:local` with openpyxl 3.1.5 on `python3` for XLSX changes. See [local verification](../README.md#local-verification) for the comparison, corpus, packed and optional reader checks.
 - Run the unit tests on another Node version with its bin directory first on PATH. Node 22.13.0 uses `node --test --experimental-test-isolation=none test/*.test.mjs`. Later versions use `--test-isolation=none`.
 - `sh test/compare-all.sh "$reference"` runs the comparison scripts one after another. They are independent, so several can run in parallel if each has its own `TMPDIR`.
-- `compare-reader-model.mjs` and `compare-reader-model-inputs.mjs` fail about once in eight runs with `ENOENT` for `/tmp/tmp-*`. ExcelJS's own streaming reader removes a temporary file that it still reads. Run the script again.
+- `compare-reader-model.mjs` and `compare-reader-model-inputs.mjs` fail about once in eight runs with `ENOENT` for `/tmp/tmp-*`. ExcelJS's own streaming reader removes a temporary file that it still reads. On a busy machine it can also miss the second sheet of an ExcelJS file. Run the script again.
 - Chromium refuses its sandbox when it runs as root. Point `EXCELTS_CHROMIUM` at a wrapper outside the repository that adds `--no-sandbox`.
 - Remove `lib` and `dist` before a build that follows deleted or renamed sources. Otherwise `npm run check:package` reports obsolete files.
 
@@ -73,13 +73,12 @@ The owner asked on 2026-12-25 to raise the default limits, questioned whether st
    - `wip/speed`: a styled workbook of one million cells read in 6.6 s against 3.0 s in ExcelJS (one run each). Confirm, then find the cause.
 4. **Source review.** The owner asked on 2026-12-25 to confirm behavior from the ExcelJS 4.4.0 source instead of inferring it. The source is MIT licensed. Read it to settle how a feature works and why, then implement from the ExcelTS model and test both libraries. Do not copy code. If a substantial part is ever copied, add the ExcelJS copyright and license notice to the repository and the package. All of `lib` is reviewed. The lead reproduced the main findings. Each becomes a fix that matches ExcelJS:
    - `wip/styles`: `cell.style = Object.create(cell.style)` followed by a change must not reach other cells. `cell.style = false` and `numFmt = false` are accepted.
-   - `wip/model`: row heights up to 409.5 and above, sheet names such as `2024` quoted in references, object rows and values with getters or inherited fields, `rows.forEach(sheet.addRow, sheet)`, custom fields and replaced methods on cells, rows, columns and worksheets (they are frozen today), assignable `rowBreaks`, `sheetProtection`, `dataValidations`, `tables`, `id` and `media`, table row positions like `Array.splice`, addresses with outer spaces, pictures without `tl`, gradients without `degree`, and loose flags, enums, image ids and formula types. In progress.
+   - Loose model inputs, custom fields on cells, rows, columns and worksheets, and assignable sheet properties: merged.
    - `wip/reader`, in progress: rows and cells in any order, repeated rows, late or repeated `cols` and `sheetData`, inline text beside a formula or in `v`, merge records that are no range, a leading slash in entry names, an empty `core.xml`, sizes outside the limits of Excel, archives whose directory lacks the data descriptor flag of their entries (fflate `Zip` writes them), `Blob`, binary string, number array and promise as input, ISO text as a date limit, font `shadow`, `condense` and `extend`, `border.color`. Coordinates outside the grid stay an error, because the saved file would need a repair.
    - `wip/rules`: extra formulas and missing priorities in rules, data bar lengths that default to 10 and 90, `mc:Ignorable` for `x14ac`.
    - `wip/formats`: `cell.font`, `cell.fill` and `cell.border` report the first record for a formatted cell. Today they are undefined and `cell.font.name` throws.
    - CSV: merged.
    - `wip/stream`, in progress: a worksheet reader kept after the loop, a `break` or the next sheet can still be read, as in ExcelJS. Also empty sheet names, loose writer options, `null` options, the value of `commit()` and messages for missing files.
-   - README only: a CSV date without an offset is local time and is saved as a UTC instant, streamed formula results of booleans and shared formulas, repeated row commits, `[h]` and `YYYY/DD` formats give dates, the message of `readFile` for a missing path, the value that `write()` resolves to.
 
 First step of each item: reproduce the behavior in a small script against ExcelJS 4.4.0.
 

@@ -83,7 +83,7 @@ See the [compatibility matrix](https://github.com/TheGU/excelts/blob/main/docs/C
 - Defined names with characters that Excel does not allow, such as hyphens or spaces, and names starting with `_xlnm.` are rejected on assignment.
 - A defined name can precede its worksheet, but writing fails if that worksheet is still missing. ExcelJS writes the broken reference.
 - One leading equals sign is removed from a formula, on assignment and on import. ExcelJS writes it to the file, where Excel has to repair it.
-- Loose JavaScript settings follow ExcelJS: null means unset, and numeric strings and 0 or 1 are converted. A null flag of a data bar or icon set takes its default, where ExcelJS writes false. Values that would produce a damaged file still throw, such as NaN in a cell, `#FF0000` as a color, a table name with a space or a column width above 255.
+- Loose JavaScript settings follow ExcelJS: null means unset, and numeric strings and 0 or 1 are converted. A null flag of a data bar or icon set takes its default, where ExcelJS writes false. In style records the words `'true'` and `'false'` are flags, where ExcelJS takes both as true. Values that would produce a damaged file still throw, such as NaN in a cell, `#FF0000` as a color, a table name with a space or a column width above 255.
 - Row edits through a merge, a shared formula or a table resize it as Excel does. ExcelJS leaves overlapping merges, stale table ranges or broken formulas. Array formulas and column edits through a table refuse a partial edit.
 - A streaming writer sends the ZIP while rows are committed, as ExcelJS does. The sheet being sent has no `<dimension>`, a failed export can leave a partial file, and a sheet cannot be removed once its rows are on their way. Sheets that wait their turn go to temporary files, while ExcelJS keeps them in memory.
 - A streaming reader starts after it has received the whole file. ExcelJS starts earlier.
@@ -114,6 +114,11 @@ See the [compatibility matrix](https://github.com/TheGU/excelts/blob/main/docs/C
 - Defined names for whole rows or columns, such as `Data!$A:$C`, are kept. ExcelJS loses them.
 - Plain text ahead of formatted runs in one cell is kept. ExcelJS drops it.
 - CSV import keeps fields of blanks, literals such as `0x1F` and integers of more than 15 digits that a number cannot hold as text. ExcelJS turns blanks into 0 and rounds long numbers.
+- Sheet names that read as a number or a cell, such as `2024` or `Q1`, are quoted in references. ExcelJS writes them bare.
+- Assigning the `id` of another sheet throws, and a workbook with a repeated table name fails when it is saved. ExcelJS writes both to the file.
+- Cells with elapsed time formats such as `[h]` alone, or with `YYYY/DD`, load as dates. ExcelJS returns a number.
+- A streaming reader returns formula results as the document reader does, with booleans and `sharedFormula`. ExcelJS returns 1 or 0 and an empty formula.
+- `xlsx.write()` resolves without a value. ExcelJS returns the `xlsx` object.
 - A failed CSV import leaves no worksheet. ExcelJS keeps a partly filled one.
 - CSV export writes rich text as plain text and keeps every blank row before the first data row. ExcelJS writes JSON and one blank row fewer.
 - January and February 1900 dates follow Excel's calendar. ExcelJS is [one day off](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#exceljs-compatibility) for those serials.
