@@ -839,17 +839,20 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
         pending.push(assignCellValue(makeValue(!pending.length, result)));
       }
     }
+    const updates = this.#ungroup(new CoveredGroups(this.#existingCells(range), range));
     let index = 0;
     for (let row = top; row <= bottom; row++) {
       for (let col = left; col <= right; col++) this.getCell(row, col).value = pending[index++]!;
     }
+    for (const apply of updates) apply();
   }
 
   // The next callback can read every preceding result. Each nested fill
   // owns its own undo log. Non-callback inputs still validate in full first.
   #fillCallbacks(range: Range, valueAt: (row: number, col: number) => CellValue) {
     this.#checkOpen(range.top);
-    const undo: Array<() => void> = [];
+    const updates = this.#ungroup(new CoveredGroups(this.#existingCells(range), range));
+    const undo = updates.map((apply) => apply());
     const newCells: Cell[] = [];
     const newRows: Row[] = [];
     this.#activeFills++;
@@ -932,15 +935,9 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     this.#merge(range, false, count);
   }
 
-  #merge(range: Range, shareStyle: boolean, count?: (formula: string) => void): void {
-    for (const table of this.#tableList)
-      if (table.range.intersects(range)) throw new Error('Merge overlaps table');
-    if (this.#merges.find(range).length) throw new Error('Cannot merge already merged cells');
-    // Validate first, then connect only allocated cells. Future cells link on access.
-    const cells = [...this.#existingCells(range)];
-    if (cells.some((cell) => cell.isMerged)) throw new Error('Cannot merge already merged cells');
-    const updates: (() => void)[] = [];
-    const groups = new CoveredGroups(cells, range);
+  // Stage the formulas of the followers that remain without their master.
+  #ungroup(groups: CoveredGroups, count?: (formula: string) => void) {
+    const updates: ReturnType<Cell['prepareValue']>[] = [];
     if (groups.reach)
       for (const cell of this.#existingCells(groups.reach)) {
         const value = groups.ownFormula(cell);
@@ -948,6 +945,17 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
         count?.(value.formula);
         updates.push(cell.prepareValue(value));
       }
+    return updates;
+  }
+
+  #merge(range: Range, shareStyle: boolean, count?: (formula: string) => void): void {
+    for (const table of this.#tableList)
+      if (table.range.intersects(range)) throw new Error('Merge overlaps table');
+    if (this.#merges.find(range).length) throw new Error('Cannot merge already merged cells');
+    // Validate first, then connect only allocated cells. Future cells link on access.
+    const cells = [...this.#existingCells(range)];
+    if (cells.some((cell) => cell.isMerged)) throw new Error('Cannot merge already merged cells');
+    const updates = this.#ungroup(new CoveredGroups(cells, range, range.tl), count);
     const anchor = this.getCell(range.top, range.left);
     for (const apply of updates) apply();
     this.#merges.set(range, anchor);

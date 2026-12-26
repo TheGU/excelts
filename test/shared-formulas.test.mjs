@@ -693,3 +693,78 @@ test('a link to a covered cell does not take the formula of the merge', async ()
   assert.equal(sheet.getCell('B2').formula, undefined);
   await assert.rejects(book.xlsx.writeBuffer(), /Invalid shared formula master at B2/);
 });
+
+test('a fill over the master of a shared group leaves the other cells their formula', async () => {
+  const formulas = (sheet, range) => {
+    const result = {};
+    for (const cell of [...range]) result[cell] = sheet.getCell(cell).formula;
+    return result;
+  };
+  const cells = ['E6', 'F6', 'E7', 'F7', 'E8', 'F8'];
+  const old = { E6: 'A6+$B$1', F6: 'B6+$B$1', E7: 'A7+$B$1', F7: 'B7+$B$1' };
+  Object.assign(old, { E8: 'A8+$B$1', F8: 'B8+$B$1' });
+  const cases = [
+    ['E6:E7', { E6: 'X1', E7: 'X2' }],
+    ['E6:G7', { E6: 'X1', F6: 'Y1', E7: 'X2', F7: 'Y2' }],
+    ['D5:E6', { E6: 'Y2' }],
+    ['E6:F8', { E6: 'X1', F6: 'Y1', E7: 'X2', F7: 'Y2', E8: 'X3', F8: 'Y3' }],
+    // Without the master the group stays, around the filled cells.
+    ['E7:F7', { E7: 'X1', F7: 'Y1' }],
+  ];
+  for (const [range, filled] of cases)
+    for (const mode of ['list', 'callback', 'file']) {
+      let book = new Workbook();
+      let sheet = book.addWorksheet('Data');
+      sheet.fillFormula('E6:F8', 'A6+$B$1', [1, 2, 3, 4, 5, new Date(Date.UTC(2020, 0, 1))]);
+      if (mode === 'file') {
+        book = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+        sheet = book.getWorksheet();
+      }
+      const expected = { ...old, ...filled };
+      const seen = [];
+      sheet.fillFormula(
+        range,
+        'X1',
+        mode === 'callback' ? () => void seen.push(sheet.getCell('E8').formula) : undefined,
+      );
+      // A callback already reads the former expression outside the range.
+      if (seen.length && !filled.E8) assert.deepEqual([...new Set(seen)], [old.E8]);
+      assert.deepEqual(formulas(sheet, cells), expected, range + mode);
+      if (!filled.F8) assert.equal(sheet.getCell('F8').result.getTime(), Date.UTC(2020, 0, 1));
+      const saved = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+      assert.deepEqual(formulas(saved.getWorksheet(), cells), expected, range + mode);
+      if (!filled.E8) assert.equal(saved.getWorksheet().getCell('E8').result, 5);
+    }
+  // An array formula replaces the master in the same way.
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  sheet.fillFormula('A1:A3', 'B1');
+  sheet.fillFormula('A1:A2', 'C1:C2', [1, 2], 'array');
+  assert.deepEqual(formulas(sheet, ['A1', 'A3']), { A1: 'C1:C2', A3: 'B3' });
+  await book.xlsx.writeBuffer();
+});
+
+test('a refused fill over a shared group keeps the group', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  sheet.fillFormula('A1:A4', 'B1', [1, 2, 3, 4]);
+  const before = JSON.stringify(sheet.model);
+  assert.throws(() => sheet.fillFormula('A1:A2', 'C1', [1, Infinity]));
+  const results = (row) => {
+    if (row === 2) throw new Error('stop');
+  };
+  assert.throws(() => sheet.fillFormula('A1:A2', 'C1', results), /stop/);
+  assert.equal(JSON.stringify(sheet.model), before);
+  // An edit that the callback made elsewhere stays, as for any other cell.
+  assert.throws(
+    () =>
+      sheet.fillFormula('A1:A2', 'C1', (row) => {
+        sheet.getCell('A4').value = 'edited';
+        return results(row);
+      }),
+    /stop/,
+  );
+  assert.equal(sheet.getCell('A4').value, 'edited');
+  assert.equal(sheet.getCell('A3').formula, 'B3');
+  assert.deepEqual(sheet.getCell('A3').value, { sharedFormula: 'A1', result: 3 });
+});

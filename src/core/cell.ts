@@ -595,12 +595,17 @@ export class Cell<Owner extends WorkbookBase = WorkbookBase> {
     if (!value || typeof value !== 'object') return undefined;
     return isFormulaFollower(value) || isFormulaMaster(value) ? value : undefined;
   }
-  /** @internal Check a value now and install it once the whole edit is valid. */
-  prepareValue(value: CellValue): () => void {
+  /** @internal Check a value now and install it once the whole edit is valid.
+   * The undo leaves a value alone that has been assigned since. */
+  prepareValue(value: CellValue): () => () => void {
     void this.valueSnapshot;
     const next = assignCellValue(value, true);
     return () => {
+      const previous = this.#value;
       this.#value = next;
+      return () => {
+        if (this.#value === next) this.#value = previous;
+      };
     };
   }
   /** @internal The range already covers valid rows. Keep the live cached result. */
