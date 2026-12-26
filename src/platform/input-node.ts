@@ -86,7 +86,8 @@ export async function stageInput(
       }
     } catch (e) {
       if (source instanceof Readable) source.destroy();
-      void iterator.return?.().catch(() => {});
+      // Keep this error if a custom iterator closes without a promise or fails to close.
+      void (async () => iterator.return?.())().catch(() => {});
       throw e;
     }
     budget.checkpoint();

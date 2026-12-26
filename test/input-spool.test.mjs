@@ -85,3 +85,38 @@ test('aborting a stalled Node source releases the input and private storage', as
     await rm(base, { recursive: true, force: true });
   }
 });
+
+test('a source that closes without a promise keeps the error of the read', async () => {
+  const base = await mkdtemp(join(tmpdir(), 'input-test-'));
+  try {
+    for (const close of [
+      () => ({ done: true, value: undefined }),
+      () => undefined,
+      () => {
+        throw new Error('close failed');
+      },
+      async () => {
+        throw new Error('close failed');
+      },
+    ]) {
+      let closed = 0;
+      const source = {
+        [Symbol.asyncIterator]: () => ({
+          next: async () => ({ done: false, value: new Uint8Array(3) }),
+          return() {
+            closed++;
+            return close();
+          },
+        }),
+      };
+      await assert.rejects(
+        stageInput(source, new Budget({ limits: { maxInputBytes: 2 } }), base),
+        (e) => e instanceof XlsxReadError && e.limit === 'maxInputBytes',
+      );
+      assert.equal(closed, 1);
+    }
+    assert.deepEqual(await readdir(base), []);
+  } finally {
+    await rm(base, { recursive: true, force: true });
+  }
+});
