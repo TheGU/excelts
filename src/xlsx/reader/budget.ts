@@ -9,7 +9,7 @@ const defaults = {
   maxEntries: 65_535,
   maxEntryBytes: 1024 * 1024 * 1024,
   maxExpandedBytes: 2048 * 1024 * 1024,
-  maxTagLength: 65536,
+  maxTagLength: 1024 * 1024,
   maxDepth: 64,
   maxAttributes: 64,
   maxElements: 25_000_000,

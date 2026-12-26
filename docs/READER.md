@@ -77,7 +77,7 @@ Override individual fields via `options.limits`. See the [budget definitions](..
 | Relationships                                          |                                                                                        500,000 |
 | Worksheets                                             |                                                                                          5,000 |
 | Row elements and column handles                        |                                                                        2 million and 1 million |
-| Opening tag length                                     |                                       65,536 UTF-16 units, checked at chunk and tag boundaries |
+| Opening tag length                                     |                                    1,048,576 UTF-16 units, checked at chunk and tag boundaries |
 | Cell elements                                          |                                    5 million in a document, 25 million in the streaming reader |
 | Shared string entries                                  |                                                                                      5 million |
 | Decoded text                                           | 32,767 UTF-16 units per cell. 500 million across a document, 1 billion in the streaming reader |

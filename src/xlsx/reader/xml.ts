@@ -30,7 +30,9 @@ export function xmlDecoder(
   expected?: { name: string; uri: string },
 ) {
   const options = { xmlns: true, strictEntities: true };
-  const parser = sax.parser(true, options);
+  // The parser fails at the first check of its buffers after an attribute of
+  // 64 KiB. Postpone the check inside a tag, where maxTagLength applies instead.
+  const parser: sax.SAXParser & { bufferCheckPosition?: number } = sax.parser(true, options);
   const stack: XmlNode[] = [];
   let root: XmlNode | undefined;
   let childEnd: number | undefined;
@@ -46,6 +48,7 @@ export function xmlDecoder(
     budget.take('maxElements');
     budget.check('maxDepth', stack.length + 1);
     attributes.clear();
+    parser.bufferCheckPosition = Infinity;
   };
   parser.onattribute = (attr) => {
     if (attributes.has(attr.name) || illegal.test(attr.value)) fail();
@@ -59,6 +62,7 @@ export function xmlDecoder(
     if (!stack.length && expected && (tag.local !== expected.name || uri !== expected.uri))
       invalid('PACKAGE');
     budget.check('maxTagLength', parser.position - start);
+    parser.bufferCheckPosition = parser.position;
     const attrs: Record<string, string> = Object.create(null);
     for (const attr of Object.values(tag.attributes)) {
       const office = transitional(attr.uri) === officeRels;

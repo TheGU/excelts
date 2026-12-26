@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { zipSync, strToU8 } from 'fflate';
+import { Readable } from 'node:stream';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { Budget, XlsxReadError } from '../lib/xlsx/reader/budget.js';
 import { openArchive } from '../lib/xlsx/reader/archive.js';
 import { parseXml } from '../lib/xlsx/reader/xml.js';
@@ -80,6 +81,41 @@ test('illegal XML characters, malformed UTF-8 and oversized opening tags fail cl
       ),
     matches('LIMIT'),
   );
+});
+
+test('an attribute of thousands of areas loads up to the limit for opening tags', async () => {
+  const { Workbook, stream } = await import('excelts');
+  const seed = new Workbook();
+  seed.addWorksheet('input').getCell('A1').value = 1;
+  const parts = unzipSync(await seed.xlsx.writeBuffer());
+  // 9,000 separate cells take 70 KB. The parser refuses 64 KiB on its own.
+  const areas = Array.from({ length: 9000 }, (_, i) => `AB${2 * i + 1}`).join(' ');
+  assert.ok(areas.length > 65_536);
+  const part = 'xl/worksheets/sheet1.xml';
+  parts[part] = strToU8(
+    strFromU8(parts[part]).replace(
+      '</sheetData>',
+      `</sheetData><dataValidations><dataValidation type="whole" sqref="${areas}"><formula1>1</formula1></dataValidation></dataValidations>`,
+    ),
+  );
+  const bytes = zipSync(parts);
+  const load = (options) => new Workbook().xlsx.load(bytes, options);
+  const read = async (options) => {
+    const rows = [];
+    for await (const sheet of new stream.xlsx.WorkbookReader(Readable.from([bytes]), options))
+      for await (const row of sheet) rows.push(row.getCell(1).value);
+    return rows;
+  };
+  const [sheet] = (await load()).worksheets;
+  assert.equal(sheet.dataValidations.find('AB17999').type, 'whole');
+  assert.deepEqual(await read(), [1]);
+  const limited = { limits: { maxTagLength: 66_000 } };
+  for (const run of [load, read])
+    await assert.rejects(run(limited), { code: 'LIMIT', limit: 'maxTagLength' });
+  // Text after a long tag still meets the ordinary checks.
+  const long = `<a x="${'b'.repeat(70_000)}">`;
+  assert.equal(parseXml(strToU8(long + 'text</a>'), new Budget()).text, 'text');
+  assert.throws(() => parseXml(strToU8(long + '&unknown;</a>'), new Budget()), matches('XML'));
 });
 
 test('small deterministic mutations leave the prior model intact on rejection', async () => {
