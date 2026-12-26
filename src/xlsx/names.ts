@@ -98,14 +98,6 @@ export function namesXml(
     for (const record of values.definedNameFormulas ?? []) names.push(nameXml(record, index));
   }
   sheets.forEach((sheet, i) => {
-    // LibreOffice shows the buttons of a filter only with this name, as Excel writes it.
-    const filter = filters.get(sheet);
-    if (filter !== undefined) {
-      const range = Range.parse(filter).$range;
-      names.push(
-        `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">${escapeText(prefix(sheet.name) + range)}</definedName>`,
-      );
-    }
     for (const record of localDefinedNames(sheet) ?? []) names.push(nameXml(record, i));
     appendValues(localNameValues(sheet), i);
     const { printArea, printTitlesColumn, printTitlesRow } = sheet.pageSetup;
@@ -127,6 +119,16 @@ export function namesXml(
   // Emit globals last so they still resolve correctly for that reader.
   for (const record of defined.writableModel) names.push(nameXml(record));
   appendValues(defined.values);
+  // LibreOffice shows the buttons of a filter only with this name, as Excel writes it.
+  // ExcelJS lists it as a name of its cells, so it follows the names of the caller.
+  sheets.forEach((sheet, i) => {
+    const filter = filters.get(sheet);
+    if (filter === undefined) return;
+    const range = prefix(sheet.name) + Range.parse(filter).$range;
+    names.push(
+      `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">${escapeText(range)}</definedName>`,
+    );
+  });
   return names.length ? '<definedNames>' + names.join('') + '</definedNames>' : '';
 }
 
