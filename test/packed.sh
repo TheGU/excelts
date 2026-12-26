@@ -96,16 +96,16 @@ for(const suffix of ['.js','.min.js','.bare.js','.bare.min.js']){
   assert.equal(scalePoint.worksheet,scaleSheet);
   scaleSheet.getColumn(2).width=20;
   scaleSheet.getRow(3).height=32;
-  assert.deepEqual([scalePoint.col,scalePoint.row],[1.4,2.140625]);
+  assert.deepEqual([scalePoint.col,scalePoint.row],[1+76200/1333500,2+47625/406400]);
   scalePoint.col=1.5;
   scalePoint.row=2.5;
-  assert.deepEqual([scalePoint.nativeColOff,scalePoint.nativeRowOff],[100000,160000]);
+  assert.deepEqual([scalePoint.nativeColOff,scalePoint.nativeRowOff],[666750,203200]);
   await assert.rejects(report.xlsx.readFile('unavailable.xlsx'),/requires Node/);
 }
 for(const internal of ['excelts/dist/core/cell.js','excelts/lib/core/cell.js','excelts/dist/package.json'])
   assert.throws(()=>resolveAsset(internal),{code:'ERR_PACKAGE_PATH_NOT_EXPORTED'});
 assert.equal(new ExcelTS.Anchor().col,0);
-assert.equal(new ExcelTS.Anchor({col:1.5,row:2.25}).nativeRowOff,45000);
+assert.equal(new ExcelTS.Anchor({col:1.5,row:2.25}).nativeRowOff,47625);
 const book = new Workbook();
 assert.equal(book.xlsx.workbook,book);
 assert.equal(book.csv.workbook,book);
@@ -122,7 +122,7 @@ assert.deepEqual(expandedRanges.map(column=>column.width),[undefined,15,15]);
 assert.deepEqual(packedColumn.toModel(expandedRanges).map(c=>[c.min,c.max]),[[2,3]]);
 const sampleAnchor=ExcelTS.Anchor.asInstance({col:1.5,row:2.25});
 assert.equal(sampleAnchor.constructor.asInstance(sampleAnchor),sampleAnchor);
-assert.equal(sampleAnchor.nativeRowOff,45000);
+assert.equal(sampleAnchor.nativeRowOff,47625);
 const {PassThrough, Stream} = await import('node:stream');
 const {stream: legacyStream} = require('excelts/dist/es5');
 const styledWriter=new legacyStream.xlsx.WorkbookWriter({useStyles:true,maxImplicitStyleCells:8});
