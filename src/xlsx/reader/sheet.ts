@@ -553,7 +553,12 @@ export function readSheet(pkg: Package, path: string, sheet: Worksheet, context:
       ? { images: [], drawings: [] }
       : readDrawings(sheet, pkg, drawing, context);
   sheet.loadImages(images, background);
-  if (drawings.length) sheet.loadPreserved({ drawings });
+  const pivotTables = context.keptParts.pivotTables(rels);
+  if (drawings.length || pivotTables.length)
+    sheet.loadPreserved({
+      ...(drawings.length && { drawings }),
+      ...(pivotTables.length && { pivotTables }),
+    });
   const comments = first(rels, 'comments');
   if (comments && !skipData) {
     const records = pkg.read(comments, 'comments', (node) => {

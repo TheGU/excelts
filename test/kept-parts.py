@@ -170,13 +170,20 @@ def describe(package, path, kind, seen=()):
 
 
 def named_formats(package, root):
+    """Replaces the numbers of formats by their meaning, or by nothing if the file has none."""
     codes, styles = package.formats()
     for element in root.iter():
         number = element.get('numFmtId')
         if number and int(number) > 163:
-            element.set('numFmtId', 'code ' + codes[number])
-        if element.get('dxfId'):
-            element.set('dxfId', 'style ' + styles[int(element.get('dxfId'))])
+            meaning = codes.get(number)
+            element.set('numFmtId', f'code {meaning}') if meaning else element.attrib.pop('numFmtId')
+        index = element.get('dxfId')
+        if index:
+            known = int(index) < len(styles)
+            element.set('dxfId', styles[int(index)]) if known else element.attrib.pop('dxfId')
+    # They name rules of the sheet by a priority that the writer assigns again.
+    for element in root.findall(SHEET + 'conditionalFormats'):
+        root.remove(element)
 
 
 def target(package, rel, seen):

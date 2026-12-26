@@ -56,9 +56,11 @@ function readModel<Owner extends WorkbookBase>(pkg: Package, budget: Budget, own
   const styleRoot = stylePath ? styleSheet(pkg, stylePath, budget) : undefined;
   // One lazy view per style index in this document. Independent loads
   // and the streaming reader's immutable cache never share these handles.
-  const { styles, details: styleDetails } = styleRoot
-    ? documentStyles(styleRoot)
-    : { styles: [], details: {} };
+  const {
+    styles,
+    custom,
+    details: styleDetails,
+  } = styleRoot ? documentStyles(styleRoot) : { styles: [], custom: new Map(), details: {} };
   const details: ModelDetails = {
     ...styleDetails,
     ...(theme1 !== undefined && { themes: { theme1 } }),
@@ -79,7 +81,7 @@ function readModel<Owner extends WorkbookBase>(pkg: Package, budget: Budget, own
     });
   const dynamicCells = pkg.dynamicCells();
   const { images, imageIds } = pkg.media();
-  const keptParts = new KeptParts(pkg, budget, imageIds);
+  const keptParts = new KeptParts(pkg, budget, { imageIds, numberFormats: custom, differentials });
   const sheets = new Map<number, Worksheet<Owner>>();
   const tableNames = new Set<string>();
   const { positions, tabs } = catalog(book, rels, budget);

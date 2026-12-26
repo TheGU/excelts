@@ -61,6 +61,7 @@ function workbookParts(
   date1904: boolean,
   dynamicArrays: boolean,
   filters: ReadonlyMap<Worksheet, string>,
+  pivotCaches: readonly (readonly [id: number, path: string])[],
   staged?: ReadonlyMap<number, StagedRows>,
 ): void {
   const sheets = book.registeredWorksheets;
@@ -94,6 +95,12 @@ function workbookParts(
       `<Relationship Id="strings" Type="${officeRels}/sharedStrings" Target="sharedStrings.xml"/>`,
     );
   }
+  const caches = pivotCaches.map(([id, path], i) => {
+    links.push(
+      `<Relationship Id="pivotCache${i + 1}" Type="${officeRels}/pivotCacheDefinition" Target="${path}"/>`,
+    );
+    return `<pivotCache cacheId="${id}" r:id="pivotCache${i + 1}"/>`;
+  });
   const tabs: string[] = [];
   // Streaming layout reserves slots for styles and the theme even if the
   // optional theme is absent. Shared strings take a slot only when emitted.
@@ -124,7 +131,7 @@ function workbookParts(
   emit(
     'workbook',
     'xl/workbook.xml',
-    `${declaration}<workbook xmlns="${spreadsheet}" xmlns:r="${officeRels}">${date1904 ? '<workbookPr date1904="1"/>' : ''}${bookViewsXml(book.views)}<sheets>${tabs.join('')}</sheets>${namesXml(sheets, book.definedNames, filters)}${calcXml(book.calcProperties)}</workbook>`,
+    `${declaration}<workbook xmlns="${spreadsheet}" xmlns:r="${officeRels}">${date1904 ? '<workbookPr date1904="1"/>' : ''}${bookViewsXml(book.views)}<sheets>${tabs.join('')}</sheets>${namesXml(sheets, book.definedNames, filters)}${calcXml(book.calcProperties)}${caches.length ? `<pivotCaches>${caches.join('')}</pivotCaches>` : ''}</workbook>`,
   );
   emit('workbookRels', 'xl/_rels/workbook.xml.rels', relationships(links));
   if (dynamicArrays) emit('workbook', 'xl/metadata.xml', dynamicArrayMetadata);
@@ -233,6 +240,7 @@ export function renderPackage(
     },
     extras,
     media,
+    styles,
   );
   const filters = new Map<Worksheet, string>();
   for (const sheet of sheets) {
@@ -315,11 +323,26 @@ export function renderPackage(
       );
     dynamicArrays ||= !!uses.dynamicArrays;
     if (uses.filterRange !== undefined) filters.set(sheet, uses.filterRange);
+    for (const table of sheet.preserved?.pivotTables ?? [])
+      targets.push(
+        `<Relationship Id="rId${targets.length + 1}" Type="${officeRels}/pivotTable" Target="../${kept.part(table)}"/>`,
+      );
     if (targets.length)
       emit('worksheets', `xl/worksheets/_rels/sheet${sheet.id}.xml.rels`, relationships(targets));
   }
   emit('core', 'docProps/core.xml', coreXml(book, staged ? book : documentDefaults(book)));
-  workbookParts(emit, book, extras, !!strings, !!theme, date1904, dynamicArrays, filters, staged);
+  workbookParts(
+    emit,
+    book,
+    extras,
+    !!strings,
+    !!theme,
+    date1904,
+    dynamicArrays,
+    filters,
+    kept.pivotCaches,
+    staged,
+  );
   emit('styles', 'xl/styles.xml', styles.toXml());
   if (strings) emit('sharedStrings', 'xl/sharedStrings.xml', strings.toXml());
 }

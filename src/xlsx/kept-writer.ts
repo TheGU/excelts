@@ -1,6 +1,8 @@
 import { imageContentType, type ImagePart, type ImagePlacement } from '../core/image.js';
 import {
   isBytes,
+  pivotCache,
+  type AttributeSlot,
   type KeptDrawing,
   type KeptPart,
   type KeptRelationship,
@@ -8,6 +10,7 @@ import {
 } from '../core/preserved.js';
 import type { Worksheet } from '../core/worksheet.js';
 import { anchorXml } from './drawing.js';
+import type { Styles } from './styles.js';
 import { embeddedWorkbook, keptFacts } from './kept-kinds.js';
 import { invalid } from './reader/budget.js';
 import { declaration, markupAttribute, officeRels } from './xml.js';
@@ -71,6 +74,7 @@ function pictureIds({ images, drawings }: DrawingContents): number[] {
 export class KeptWriter {
   readonly #paths = new Map<KeptPart, string>();
   readonly #counts = new Map<string, number>();
+  readonly #caches = new Map<KeptPart, number>();
 
   constructor(
     /** Receives a path below xl/ and the relationships of the part. */
@@ -81,6 +85,7 @@ export class KeptWriter {
     ) => void,
     private readonly types: Set<string>,
     private readonly media: readonly ImagePart[],
+    private readonly styles: Styles,
   ) {}
 
   anchors(contents: DrawingContents, relationships: string[]): KeptAnchors | undefined {
@@ -121,16 +126,42 @@ export class KeptWriter {
     return this.#fill(drawing.xml, ids);
   }
 
-  #fill(xml: KeptXml, ids: ReadonlyMap<string, string>): string {
+  #fill(xml: KeptXml, ids: ReadonlyMap<string, string>, part?: KeptPart): string {
     return xml
       .map((item) => {
         if (typeof item === 'string') return item;
         if (item.slot === 'corner') return anchorXml(item.element, item, item.prefix);
-        if (item.slot === 'relationship')
-          return ` ${item.attribute}="${ids.get(item.id) ?? invalid()}"`;
-        return invalid();
+        const value = this.#value(item, ids, part);
+        return value === undefined ? '' : ` ${item.attribute}="${value}"`;
       })
       .join('');
+  }
+  #value(slot: AttributeSlot, ids: ReadonlyMap<string, string>, part: KeptPart | undefined) {
+    const { styles } = this;
+    switch (slot.slot) {
+      case 'relationship':
+        return ids.get(slot.id) ?? invalid();
+      case 'cache':
+        return this.#cacheId((part && pivotCache(part)) ?? invalid(), slot.id);
+      case 'differential':
+        return styles.useStyles ? styles.differential(slot.style) : undefined;
+      case 'numberFormat':
+        return styles.useStyles ? styles.numberFormat(slot.code) : undefined;
+    }
+  }
+  /** The ID that the first table names, unless another cache has it. */
+  #cacheId(cache: KeptPart, preferred: number): number {
+    const known = this.#caches.get(cache);
+    if (known !== undefined) return known;
+    const taken = new Set(this.#caches.values());
+    let id = preferred;
+    while (taken.has(id)) id = (id + 1) % 2 ** 32;
+    this.#caches.set(cache, id);
+    return id;
+  }
+  /** The ID and path of each written pivot cache. */
+  get pivotCaches(): [id: number, path: string][] {
+    return Array.from(this.#caches, ([cache, id]) => [id, this.part(cache)]);
   }
 
   // Every folder of a kept part lies directly below xl/.
@@ -172,7 +203,7 @@ export class KeptWriter {
     } else {
       const { contentType } = markup ?? invalid();
       this.types.add(`<Override PartName="/xl/${path}" ContentType="${contentType}"/>`);
-      this.emit(path, declaration + this.#fill(content, ids), relationships);
+      this.emit(path, declaration + this.#fill(content, ids, part), relationships);
     }
     return path;
   }

@@ -1,5 +1,5 @@
 import type { KeptKind } from '../core/preserved.js';
-import { drawingMain, officeRels } from './xml.js';
+import { drawingMain, officeRels, spreadsheet } from './xml.js';
 
 const office = 'application/vnd.openxmlformats-officedocument.';
 const chart = 'http://schemas.openxmlformats.org/drawingml/2006/chart';
@@ -107,6 +107,33 @@ export const keptFacts: Readonly<Record<KeptKind, PackageFacts>> = {
     },
   },
   package: { type: officeRels + '/package', path: 'embeddings/workbook' },
+  pivotTable: {
+    type: officeRels + '/pivotTable',
+    path: 'pivotTables/pivotTable',
+    markup: {
+      contentType: office + 'spreadsheetml.pivotTable+xml',
+      uri: spreadsheet,
+      root: 'pivotTableDefinition',
+    },
+  },
+  pivotCacheDefinition: {
+    type: officeRels + '/pivotCacheDefinition',
+    path: 'pivotCache/pivotCacheDefinition',
+    markup: {
+      contentType: office + 'spreadsheetml.pivotCacheDefinition+xml',
+      uri: spreadsheet,
+      root: 'pivotCacheDefinition',
+    },
+  },
+  pivotCacheRecords: {
+    type: officeRels + '/pivotCacheRecords',
+    path: 'pivotCache/pivotCacheRecords',
+    markup: {
+      contentType: office + 'spreadsheetml.pivotCacheRecords+xml',
+      uri: spreadsheet,
+      root: 'pivotCacheRecords',
+    },
+  },
   image: { type: officeRels + '/image', path: 'media/picture' },
 };
 

@@ -1,64 +1,23 @@
-import type sax from 'sax';
 import {
   drawingKinds,
   drawnCopies,
   keptKinds,
-  type AttributeSlot,
+  pivotCache,
   type KeptKind,
   type KeptPart,
   type KeptRelationship,
 } from '../../core/preserved.js';
 import { isImageExtension } from '../../core/image.js';
-import { drawnDiagram, embeddedWorkbook, keptFacts } from '../kept-kinds.js';
-import { drawingMain, officeRels } from '../xml.js';
+import { embeddedWorkbook, keptFacts } from '../kept-kinds.js';
 import { invalid, optionalPart, type Budget } from './budget.js';
-import { captureXml, type CaptureRules } from './capture.js';
-import type { XmlNode } from './node.js';
+import { captureXml } from './capture.js';
+import { partRules, type StyleTables } from './kept-rules.js';
 import type { Package, Relationships } from './package.js';
-
-// Other objects, such as slicers and web extensions, need parts that are left out.
-const graphics = new Set([
-  'http://schemas.openxmlformats.org/drawingml/2006/chart',
-  'http://schemas.microsoft.com/office/drawing/2014/chartex',
-  'http://schemas.openxmlformats.org/drawingml/2006/diagram',
-]);
-
-/** Notes what markup refers to, and refuses objects that need more than what is kept. */
-export class ReferenceRules implements CaptureRules {
-  readonly references = new Set<string>();
-
-  attribute(attribute: sax.QualifiedAttribute, element: XmlNode): AttributeSlot | null | undefined {
-    const { name, uri, value } = attribute;
-    // An empty ID is the default of a picture and names no relationship.
-    if (uri !== officeRels || !value) return undefined;
-    // The printer settings of a chart depend on one computer.
-    if (element.name === 'pageSetup' && element.uri === keptFacts.chart.markup?.uri) return null;
-    this.references.add(value);
-    return this.reference(name, value);
-  }
-  /** What stands for an ID. A part keeps its own IDs, and a drawing numbers them again. */
-  protected reference(_attribute: string, _id: string): AttributeSlot | undefined {
-    return undefined;
-  }
-  element(node: XmlNode, _parent: XmlNode | undefined): 'omit' | 'replace' | undefined {
-    // A form control or an embedded object behind the shape.
-    if (node.name === 'compatExt') invalid('UNSUPPORTED');
-    if (node.name === 'graphicData' && node.uri === drawingMain && !graphics.has(node.attrs.uri!))
-      invalid('UNSUPPORTED');
-    return undefined;
-  }
-}
 
 const isKeptKind = (kind: string): kind is KeptKind => Object.hasOwn(keptKinds, kind);
 
-/** The data of SmartArt also refers to a part of the drawing around it. */
-class DiagramRules extends ReferenceRules {
-  override attribute(attribute: sax.QualifiedAttribute, element: XmlNode) {
-    const { name, value } = attribute;
-    if (name === 'relId' && element.name === 'dataModelExt' && element.uri === drawnDiagram)
-      return { slot: 'relationship', attribute: name, id: value } as const;
-    return super.attribute(attribute, element);
-  }
+interface KeptContext extends StyleTables {
+  readonly imageIds: ReadonlyMap<string, number>;
 }
 
 /** Follows relationships to the parts below kept content. Every method throws if one of the
@@ -70,7 +29,7 @@ export class KeptParts {
   constructor(
     private readonly pkg: Package,
     private readonly budget: Budget,
-    private readonly imageIds: ReadonlyMap<string, number>,
+    private readonly context: KeptContext,
   ) {}
 
   /** The relationships of a drawing with these IDs, and those that the parts below add. */
@@ -82,6 +41,11 @@ export class KeptParts {
       if (rels.get(id)?.kind !== 'diagramDrawing') invalid('PACKAGE');
       else if (!known.has(id)) found.push(this.#relationship(id, rels, drawingKinds, 1));
     return found;
+  }
+  pivotTables(rels: Relationships): KeptPart[] {
+    return [...rels.values()].flatMap(({ kind, target }) =>
+      kind === 'pivotTable' ? (optionalPart(() => this.#part(target, kind, 1)) ?? []) : [],
+    );
   }
   #relationship(
     id: string,
@@ -96,7 +60,7 @@ export class KeptParts {
       if (!external && !target.startsWith('#')) invalid('UNSUPPORTED');
       return { id, target: { link: target, external } };
     }
-    const imageId = kind === 'image' ? this.imageIds.get(target) : undefined;
+    const imageId = kind === 'image' ? this.context.imageIds.get(target) : undefined;
     if (imageId !== undefined) return { id, target: { imageId } };
     return { id, target: this.#part(target, isKeptKind(kind) ? kind : invalid(), depth) };
   }
@@ -129,7 +93,7 @@ export class KeptParts {
   }
   #markup(path: string, kind: KeptKind, bytes: Uint8Array, depth: number): KeptPart {
     const { uri, root } = keptFacts[kind].markup ?? invalid();
-    const rules = kind === 'diagramData' ? new DiagramRules() : new ReferenceRules();
+    const rules = partRules(kind, this.budget, this.context);
     const content = captureXml(bytes, this.budget, {
       attribute: (attribute, element) => rules.attribute(attribute, element),
       element(node, parent) {
@@ -137,8 +101,12 @@ export class KeptParts {
         return rules.element(node, parent);
       },
     });
+    rules.finish();
     const rels = this.pkg.keptRelationships(path) ?? invalid('PACKAGE');
-    return { kind, content, relationships: this.#below(kind, rels, rules.references, depth + 1) };
+    const relationships = this.#below(kind, rels, rules.references, depth + 1);
+    const part = { kind, content, relationships };
+    if (kind === 'pivotTable' && !pivotCache(part)) invalid('PACKAGE');
+    return part;
   }
   #below(kind: KeptKind, rels: Relationships, needed: ReadonlySet<string>, depth: number) {
     for (const id of needed) if (!rels.has(id)) invalid('PACKAGE');

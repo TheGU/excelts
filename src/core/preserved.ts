@@ -51,6 +51,9 @@ export const keptKinds = {
   diagramColors: [],
   diagramDrawing: ['image', 'hyperlink'],
   image: [],
+  pivotTable: ['pivotCacheDefinition'],
+  pivotCacheDefinition: ['pivotCacheRecords'],
+  pivotCacheRecords: [],
 } as const satisfies Record<string, readonly string[]>;
 export type KeptKind = keyof typeof keptKinds;
 
@@ -78,6 +81,14 @@ export function drawnCopies({ kind, content }: KeptPart): string[] {
   return content.flatMap((item) =>
     typeof item !== 'string' && item.slot === 'relationship' ? [item.id] : [],
   );
+}
+
+/** The cache of a pivot table. Undefined unless there is exactly one. */
+export function pivotCache({ relationships }: KeptPart): KeptPart | undefined {
+  const [cache, other] = relationships.flatMap(({ target }) =>
+    'kind' in target && target.kind === 'pivotCacheDefinition' ? [target] : [],
+  );
+  return other ? undefined : cache;
 }
 
 /** A part of the file that the model does not interpret. Two references to one part share the
@@ -118,4 +129,6 @@ export interface KeptDrawing {
 /** Content of a loaded worksheet that is written again but has no other place in the model. */
 export interface PreservedContent {
   readonly drawings?: readonly KeptDrawing[];
+  /** Pivot tables that show the same data share the object of their cache. */
+  readonly pivotTables?: readonly KeptPart[];
 }

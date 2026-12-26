@@ -1,0 +1,116 @@
+import type sax from 'sax';
+import type { AttributeSlot, KeptKind } from '../../core/preserved.js';
+import type { CellStyle } from '../../core/style.js';
+import { drawnDiagram, keptFacts } from '../kept-kinds.js';
+import { drawingMain, officeRels, spreadsheet } from '../xml.js';
+import { invalid, type Budget } from './budget.js';
+import type { CaptureRules } from './capture.js';
+import type { XmlNode } from './node.js';
+
+// Other objects, such as slicers and web extensions, need parts that are left out.
+const graphics = new Set([
+  'http://schemas.openxmlformats.org/drawingml/2006/chart',
+  'http://schemas.microsoft.com/office/drawing/2014/chartex',
+  'http://schemas.openxmlformats.org/drawingml/2006/diagram',
+]);
+
+/** Notes what markup refers to, and refuses objects that need more than what is kept. */
+export class ReferenceRules implements CaptureRules {
+  readonly references = new Set<string>();
+
+  attribute(attribute: sax.QualifiedAttribute, element: XmlNode): AttributeSlot | null | undefined {
+    const { name, uri, value } = attribute;
+    // An empty ID is the default of a picture and names no relationship.
+    if (uri !== officeRels || !value) return undefined;
+    // The printer settings of a chart depend on one computer.
+    if (element.name === 'pageSetup' && element.uri === keptFacts.chart.markup?.uri) return null;
+    this.references.add(value);
+    return this.reference(name, value);
+  }
+  /** What stands for an ID. A part keeps its own IDs, and a drawing numbers them again. */
+  protected reference(_attribute: string, _id: string): AttributeSlot | undefined {
+    return undefined;
+  }
+  element(node: XmlNode, _parent: XmlNode | undefined): 'omit' | 'replace' | undefined {
+    // A form control or an embedded object behind the shape.
+    if (node.name === 'compatExt') invalid('UNSUPPORTED');
+    if (node.name === 'graphicData' && node.uri === drawingMain && !graphics.has(node.attrs.uri!))
+      invalid('UNSUPPORTED');
+    return undefined;
+  }
+  /** Runs at the end of the part. */
+  finish(): void {}
+}
+
+/** The data of SmartArt also refers to a part of the drawing around it. */
+class DiagramRules extends ReferenceRules {
+  override attribute(attribute: sax.QualifiedAttribute, element: XmlNode) {
+    const { name, value } = attribute;
+    if (name === 'relId' && element.name === 'dataModelExt' && element.uri === drawnDiagram)
+      return { slot: 'relationship', attribute: name, id: value } as const;
+    return super.attribute(attribute, element);
+  }
+}
+
+/** The styles that a part can name by number. */
+export interface StyleTables {
+  /** The number formats that the file adds to the built-in ones. */
+  readonly numberFormats: ReadonlyMap<number, string>;
+  readonly differentials: readonly CellStyle[];
+}
+const firstOwnFormat = 164;
+
+/** Pivot tables and caches name styles by numbers that the writer assigns again. */
+class PivotRules extends ReferenceRules {
+  // Whether the part has what Excel cannot do without.
+  #complete;
+  constructor(
+    kind: KeptKind,
+    private readonly budget: Budget,
+    private readonly styles: StyleTables,
+  ) {
+    super();
+    this.#complete = kind === 'pivotCacheRecords';
+  }
+  override attribute(attribute: sax.QualifiedAttribute, element: XmlNode) {
+    const { name, value } = attribute;
+    const id = Number(value);
+    if (name === 'cacheId' && element.name === 'pivotTableDefinition') {
+      if (!/^\d+$/.test(value) || id >= 2 ** 32) invalid('PACKAGE');
+      this.#complete = true;
+      return { slot: 'cache', attribute: name, id } as const;
+    }
+    if (name === 'numFmtId' && id >= firstOwnFormat) {
+      const code = this.styles.numberFormats.get(id);
+      return code === undefined ? null : ({ slot: 'numberFormat', attribute: name, code } as const);
+    }
+    if (name === 'dxfId') {
+      const style = this.styles.differentials[id];
+      if (!style) return null;
+      this.budget.take('maxStyles');
+      return { slot: 'differential', attribute: name, style } as const;
+    }
+    return super.attribute(attribute, element);
+  }
+  override element(node: XmlNode, parent: XmlNode | undefined) {
+    if (node.uri === spreadsheet) {
+      // They name rules of the sheet by a priority that the writer assigns again.
+      if (node.name === 'conditionalFormats') return 'omit';
+      if (node.name === 'cacheSource') {
+        // A connection or the data model.
+        if (node.attrs.type === 'external') invalid('UNSUPPORTED');
+        this.#complete = true;
+      }
+    }
+    return super.element(node, parent);
+  }
+  override finish(): void {
+    if (!this.#complete) invalid('PACKAGE');
+  }
+}
+
+export function partRules(kind: KeptKind, budget: Budget, styles: StyleTables): ReferenceRules {
+  if (kind === 'diagramData') return new DiagramRules();
+  if (kind.startsWith('pivot')) return new PivotRules(kind, budget, styles);
+  return new ReferenceRules();
+}

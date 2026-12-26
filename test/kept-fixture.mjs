@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { Workbook } from 'excelts';
 
+const spreadsheet = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
 export const office = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 export const main = 'http://schemas.openxmlformats.org/drawingml/2006/main';
 export const chartNs = 'http://schemas.openxmlformats.org/drawingml/2006/chart';
@@ -46,6 +47,12 @@ const kinds = {
     'application/vnd.ms-office.drawingml.diagramDrawing+xml',
     'http://schemas.microsoft.com/office/2007/relationships/diagramDrawing',
   ],
+  pivotTable: ['pivotTables/pivotTable', type + 'spreadsheetml.pivotTable+xml'],
+  pivotCacheDefinition: [
+    'pivotCache/pivotCacheDefinition',
+    type + 'spreadsheetml.pivotCacheDefinition+xml',
+  ],
+  pivotCacheRecords: ['pivotCache/pivotCacheRecords', type + 'spreadsheetml.pivotCacheRecords+xml'],
 };
 
 const relationship = ([id, kind, target, mode]) =>
@@ -74,8 +81,34 @@ export const chartFrame = (id, rel) =>
 export const chart = (title, extra = '') =>
   `<c:chartSpace xmlns:c="${chartNs}" xmlns:a="${main}" xmlns:r="${office}"><c:chart><c:title><c:tx><c:rich><a:bodyPr/><a:p><a:r><a:t>${title}</a:t></a:r></a:p></c:rich></c:tx></c:title><c:plotArea><c:layout/><c:barChart><c:barDir val="col"/><c:grouping val="clustered"/><c:ser><c:idx val="0"/><c:order val="0"/><c:val><c:numRef><c:f>Data!$A$1:$A$3</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val="3"/><c:pt idx="0"><c:v>1</c:v></c:pt><c:pt idx="1"><c:v>3</c:v></c:pt><c:pt idx="2"><c:v>2</c:v></c:pt></c:numCache></c:numRef></c:val></c:ser><c:axId val="1"/><c:axId val="2"/></c:barChart><c:catAx><c:axId val="1"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="b"/><c:crossAx val="2"/></c:catAx><c:valAx><c:axId val="2"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="l"/><c:crossAx val="1"/></c:valAx></c:plotArea></c:chart>${extra}</c:chartSpace>`;
 
-/** Put a drawing on the first sheet of a small workbook.
- * Parts are named by kind and number, such as `chart1`, or by their path below xl/. */
+const place = (name) => {
+  const [, kind, number] = /^([a-z]+)(\d+)$/i.exec(name) ?? [];
+  return kinds[kind] ? { path: `xl/${kinds[kind][0]}${number}.xml`, kind } : { path: 'xl/' + name };
+};
+/** Parts are named by kind and number, such as `chart1`, or by their path below xl/. */
+function addParts(files, parts, below) {
+  const known = (records) =>
+    records.map(([id, kind, name, mode]) => [
+      id,
+      kind,
+      name in parts || name in below ? '/' + place(name).path : name,
+      mode,
+    ]);
+  let types = '';
+  for (const [name, content] of Object.entries(parts)) {
+    const { path, kind } = place(name);
+    files[path] = typeof content === 'string' ? strToU8(content) : content;
+    if (kind) types += `<Override PartName="/${path}" ContentType="${kinds[kind][1]}"/>`;
+    if (path.endsWith('.xlsx'))
+      types += `<Override PartName="/${path}" ContentType="${type}spreadsheetml.sheet"/>`;
+  }
+  for (const [name, records] of Object.entries(below))
+    files[place(name).path.replace(/([^/]+)$/, '_rels/$1.rels')] = strToU8(rels(known(records)));
+  const list = '[Content_Types].xml';
+  files[list] = strToU8(strFromU8(files[list]).replace('</Types>', types + '</Types>'));
+}
+
+/** Put a drawing on the first sheet of a small workbook. */
 export async function drawingFile({
   anchors,
   links = [],
@@ -91,40 +124,10 @@ export async function drawingFile({
   book.addWorksheet('Other').getCell('A1').value = 'other';
   sheet.addImage(book.addImage({ extension: 'png', buffer: png() }), 'A1:B2');
   const files = unzipSync(await book.xlsx.writeBuffer());
-  const place = (name) => {
-    const [, kind, number] = /^([a-z]+)(\d+)$/i.exec(name) ?? [];
-    return kinds[kind]
-      ? { path: `xl/${kinds[kind][0]}${number}.xml`, kind }
-      : { path: 'xl/' + name };
-  };
-  const target = (name) => '/' + place(name).path;
-  const known = (records) =>
-    records.map(([id, kind, name, mode]) => [
-      id,
-      kind,
-      name in parts || name in below ? target(name) : name,
-      mode,
-    ]);
-  let types = '';
-  const put = (path, content) => {
-    files[path] = typeof content === 'string' ? strToU8(content) : content;
-  };
-  put('xl/drawings/drawing1.xml', `<${tag} ${root}>${anchors}</${tag}>`);
-  put('xl/drawings/_rels/drawing1.xml.rels', rels(known(links)));
-  for (const [name, content] of Object.entries(parts)) {
-    const { path, kind } = place(name);
-    put(path, content);
-    if (kind) types += `<Override PartName="/${path}" ContentType="${kinds[kind][1]}"/>`;
-    if (path.endsWith('.xlsx'))
-      types += `<Override PartName="/${path}" ContentType="${type}spreadsheetml.sheet"/>`;
-  }
-  for (const [name, records] of Object.entries(below)) {
-    const { path } = place(name);
-    put(path.replace(/([^/]+)$/, '_rels/$1.rels'), rels(known(records)));
-  }
-  put(
-    '[Content_Types].xml',
-    strFromU8(files['[Content_Types].xml']).replace('</Types>', types + '</Types>'),
+  addParts(
+    files,
+    { 'drawings/drawing1.xml': `<${tag} ${root}>${anchors}</${tag}>`, ...parts },
+    { 'drawings/drawing1.xml': links, ...below },
   );
   edit?.(files);
   return zipSync(files);
@@ -191,3 +194,91 @@ export const group = (id, inside) =>
   `<xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id="${id}" name="Group ${id}"/><xdr:cNvGrpSpPr/></xdr:nvGrpSpPr><xdr:grpSpPr><a:xfrm>${size}<a:chOff x="609600" y="190500"/><a:chExt cx="2438400" cy="1143000"/></a:xfrm></xdr:grpSpPr>${inside}</xdr:grpSp>`;
 export const connector = (id, from, to) =>
   `<xdr:cxnSp macro=""><xdr:nvCxnSpPr><xdr:cNvPr id="${id}" name="Connector ${id}"/><xdr:cNvCxnSpPr><a:stCxn id="${from}" idx="4"/><a:endCxn id="${to}" idx="0"/></xdr:cNvCxnSpPr></xdr:nvCxnSpPr><xdr:spPr><a:xfrm>${size}</a:xfrm><a:prstGeom prst="straightConnector1"><a:avLst/></a:prstGeom><a:ln w="19050"><a:solidFill><a:srgbClr val="C00000"/></a:solidFill></a:ln></xdr:spPr></xdr:cxnSp>`;
+
+export const pivotTable = (name, cacheId, extra = '') =>
+  `<pivotTableDefinition xmlns="${spreadsheet}" name="${name}" cacheId="${cacheId}" applyNumberFormats="0" applyBorderFormats="0" applyFontFormats="0" applyPatternFormats="0" applyAlignmentFormats="0" applyWidthHeightFormats="1" dataCaption="Values" updatedVersion="6" minRefreshableVersion="3" useAutoFormatting="1" itemPrintTitles="1" createdVersion="6" indent="0" outline="1" outlineData="1" multipleFieldFilters="0"><location ref="A3:B6" firstHeaderRow="1" firstDataRow="1" firstDataCol="1"/><pivotFields count="2"><pivotField axis="axisRow" showAll="0"><items count="3"><item x="0"/><item x="1"/><item t="default"/></items></pivotField><pivotField dataField="1" numFmtId="170" showAll="0"/></pivotFields><rowFields count="1"><field x="0"/></rowFields><rowItems count="3"><i><x/></i><i><x v="1"/></i><i t="grand"><x/></i></rowItems><colItems count="1"><i/></colItems><dataFields count="1"><dataField name="Sum of Amount" fld="1" baseField="0" baseItem="0" numFmtId="180"/></dataFields><formats count="2"><format dxfId="1"><pivotArea outline="0" collapsedLevelsAreSubtotals="1" fieldPosition="0"/></format><format dxfId="9"><pivotArea type="all" dataOnly="0" outline="0" fieldPosition="0"/></format></formats>${extra}<pivotTableStyleInfo name="PivotStyleLight16" showRowHeaders="1" showColHeaders="1" showRowStripes="0" showColStripes="0" showLastColumn="1"/></pivotTableDefinition>`;
+export const pivotCache = (
+  source = '<worksheetSource ref="A1:B4" sheet="Data"/>',
+  kind = 'worksheet',
+) =>
+  `<pivotCacheDefinition xmlns="${spreadsheet}" xmlns:r="${office}" r:id="rId1" refreshedBy="Test" refreshedDate="45000" createdVersion="6" refreshedVersion="6" minRefreshableVersion="3" recordCount="3"><cacheSource type="${kind}">${source}</cacheSource><cacheFields count="2"><cacheField name="Region" numFmtId="0"><sharedItems count="2"><s v="East"/><s v="West"/></sharedItems></cacheField><cacheField name="Amount" numFmtId="170"><sharedItems containsSemiMixedTypes="0" containsString="0" containsNumber="1" containsInteger="1" minValue="5" maxValue="20"/></cacheField></cacheFields></pivotCacheDefinition>`;
+export const pivotRecords = `<pivotCacheRecords xmlns="${spreadsheet}" count="3"><r><x v="0"/><n v="10"/></r><r><x v="1"/><n v="20"/></r><r><x v="0"/><n v="5"/></r></pivotCacheRecords>`;
+
+/** A workbook with a pivot table on each of two sheets, which share one cache. */
+export async function pivotFile({
+  tables = [['pivotTable1'], ['pivotTable2']],
+  parts,
+  below,
+  caches = { 7: 'pivotCacheDefinition1' },
+  edit,
+} = {}) {
+  const book = new Workbook();
+  book.addWorksheet('Data').addRows([
+    ['Region', 'Amount'],
+    ['East', 10],
+    ['West', 20],
+    ['East', 5],
+  ]);
+  for (const name of ['First', 'Second'])
+    book.addWorksheet(name).insertRows(3, [
+      ['Row Labels', 'Sum of Amount'],
+      ['East', 15],
+      ['West', 20],
+      ['Grand Total', 35],
+    ]);
+  const files = unzipSync(await book.xlsx.writeBuffer());
+  addParts(
+    files,
+    parts ?? {
+      pivotTable1: pivotTable('PivotTable1', 7),
+      pivotTable2: pivotTable('PivotTable2', 7),
+      pivotCacheDefinition1: pivotCache(),
+      pivotCacheRecords1: pivotRecords,
+    },
+    {
+      ...(below ?? {
+        pivotTable1: [['rId1', 'pivotCacheDefinition', 'pivotCacheDefinition1']],
+        pivotTable2: [['rId1', 'pivotCacheDefinition', 'pivotCacheDefinition1']],
+        pivotCacheDefinition1: [['rId1', 'pivotCacheRecords', 'pivotCacheRecords1']],
+      }),
+      ...Object.fromEntries(
+        tables.map((names, i) => [
+          `worksheets/sheet${i + 2}.xml`,
+          names.map((name, n) => ['rId' + (n + 1), 'pivotTable', name]),
+        ]),
+      ),
+    },
+  );
+  const change = (name, from, to) => {
+    const text = strFromU8(files[name]);
+    assert.match(text, from);
+    files[name] = strToU8(text.replace(from, to));
+  };
+  change(
+    'xl/styles.xml',
+    /<fonts/,
+    '<numFmts count="2"><numFmt numFmtId="170" formatCode="0.0&quot; t&quot;"/><numFmt numFmtId="180" formatCode="0.00&quot; kg&quot;"/></numFmts><fonts',
+  );
+  change(
+    'xl/styles.xml',
+    /<dxfs count="0"><\/dxfs>/,
+    '<dxfs count="2"><dxf><font><i/></font></dxf><dxf><font><b/><color rgb="FFC00000"/></font></dxf></dxfs>',
+  );
+  const listed = Object.entries(caches);
+  change(
+    'xl/workbook.xml',
+    /<\/workbook>/,
+    `<pivotCaches>${listed.map(([id], i) => `<pivotCache cacheId="${id}" r:id="cache${i}"/>`).join('')}</pivotCaches></workbook>`,
+  );
+  change(
+    'xl/_rels/workbook.xml.rels',
+    /<\/Relationships>/,
+    listed
+      .map(([, name], i) =>
+        relationship(['cache' + i, 'pivotCacheDefinition', '/' + place(name).path]),
+      )
+      .join('') + '</Relationships>',
+  );
+  edit?.(files);
+  return zipSync(files);
+}

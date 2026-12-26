@@ -6,7 +6,8 @@ import { descendants, native, readDrawing } from '../drawing.js';
 import { drawingBindings, drawingNs } from '../xml.js';
 import { invalid, optionalPart, type Budget } from './budget.js';
 import { ChildCaptures, compatibility } from './capture.js';
-import { ReferenceRules, type KeptParts } from './kept-parts.js';
+import type { KeptParts } from './kept-parts.js';
+import { ReferenceRules } from './kept-rules.js';
 import type { XmlNode } from './node.js';
 import type { Package } from './package.js';
 

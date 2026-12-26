@@ -35,6 +35,7 @@ const consumed = new Set([
 const kept: Readonly<Record<string, readonly string[]>> = {
   ...keptKinds,
   drawing: drawingKinds,
+  worksheet: ['pivotTable'],
 };
 
 export interface Relationship {
