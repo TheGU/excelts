@@ -4,7 +4,7 @@ Updated 2026-12-26. M0 through M3 and the features of [M5](ROADMAP.md#m5--featur
 
 ## Objective and state
 
-Mirror the public features and declarations of ExcelJS 4.4.0. The [feature inventory](FEATURES.md) separates what neither library covers from deliberate differences. The README lists the [differences](../README.md#differences-from-exceljs-440). Follow the [acceptance policy](ARCHITECTURE.md#acceptance-policy) when a new input fails.
+Mirror the public features and declarations of ExcelJS 4.4.0. The [feature inventory](FEATURES.md) separates what neither library covers from deliberate differences. The guide lists the [differences](GUIDE.md#differences-from-exceljs-440). Follow the [acceptance policy](ARCHITECTURE.md#acceptance-policy) when a new input fails.
 
 Work on 2026-12-25 started from a measurement. ExcelJS opened 1,082 of 1,084 sample workbooks, most of them saved by Excel, and ExcelTS opened 337. ExcelTS now opens the same 1,082 and saves them again without losing content that ExcelJS keeps. An audit of every open item in the feature inventory and three independent reviews followed. Their confirmed findings are fixed or documented:
 
@@ -48,7 +48,7 @@ All checks ran on commit `9047f49`, which has every feature of M5 and the fixes 
 ## Not verified
 
 - Desktop Excel. The unlisted error codes, a list rule without a formula, overlapping array formulas, the sheet name `history` in lower case, names such as `A1` and a workbook whose sheets are all hidden follow ExcelJS or the file format without a check in Excel.
-- Most of M5 in Excel. The owner opened the two workbooks of `test/excel-sample.mjs` on 2026-12-26 without a repair message. The Excel version was not recorded. They cover grouped headers, table column widths, a sorted range, a rotated picture, a picture in a cell and in a header, a note, a column and a pie chart, two shapes, a pivot table and a password. Kept charts, shapes and pivot tables of loaded files, moved references, protection, `ignoredErrors`, the other chart types and shapes, and streamed files with these features are still unchecked there.
+- Most of M5 in Excel. The owner opened the two workbooks of `test/excel-sample.mjs` in Excel for Windows on 2026-12-26 without a repair message. The ribbon is that of Microsoft 365. Screenshots show the headers, sorted rows, both pictures, note, table, charts, shapes and pivot totals as intended. Nobody reported on the look of the header picture. They cover grouped headers, table column widths, a sorted range, a rotated picture, a picture in a cell and in a header, a note, a column and a pie chart, two shapes, a pivot table and a password. Kept charts, shapes and pivot tables of loaded files, moved references, protection, `ignoredErrors`, the other chart types and shapes, and streamed files with these features are still unchecked there.
 - Firefox, Safari and Windows or macOS.
 - Real migration projects. The sample files are public test workbooks.
 
@@ -67,8 +67,9 @@ The owner checked the sample workbooks in Excel for Windows on 2026-12-26, sent 
 
 1. Windows, because the owner uses it and nothing ran there yet. This session may not change workflow files, so a hosted Windows run needs the owner. Review the file and spool code for Windows, keep LF line endings with `.gitattributes`, and give the owner a short check to run with the archive before publishing.
 2. `package.json`: version 0.1.0, no private flag, links, keywords, and `main` and `types` for older TypeScript settings. Check with publint, `attw` and a consumer with TypeScript 5.9.3 and `moduleResolution: node10`.
-3. README for users of the package. Verification moves to `CONTRIBUTING.md`. New `CHANGELOG.md` and `SECURITY.md`. The release steps replace the prerelease list in RELEASE-READINESS.
-4. Full checks, then a tested archive for the owner, who publishes that file.
+3. A short README, because npm cuts it off after 64 kB and it had 150. The manual moves to `docs/GUIDE.md` and the verification to `CONTRIBUTING.md`. `test/readme.test.mjs` runs the examples. New `CHANGELOG.md` and `SECURITY.md`. The release steps replace the prerelease list in RELEASE-READINESS.
+4. Found with the new `test/installed.mjs`: opening or saving a file with a password took four seconds, because each of 100,000 hash rounds was a call of Web Crypto. Node now computes them itself in 0.15 seconds, also for `sheet.protect`.
+5. Full checks, then a tested archive for the owner, who publishes that file.
 
 Acceptance: a project outside the repository installs the archive and runs the first README example in ESM, CommonJS and TypeScript.
 

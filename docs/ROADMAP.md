@@ -45,7 +45,7 @@ Start with the [reader design and acceptance checks](READER.md).
 
 - [x] [Plan streaming](STREAMING.md) around backpressure, cancellation, cleanup and measured peak memory. [Validate on large generated workbooks](BENCHMARKS.md).
 - [x] Open every workbook that ExcelJS 4.4.0 opens in the [sample corpus](ARCHITECTURE.md#acceptance-policy) and pass its own specs apart from documented exceptions.
-- [x] Complete the outstanding workbook, grid, expression, style, annotation, validation, table, image, CSV, stream and distribution workflows in the feature inventory. Verify the public behavior and declarations of each feature. An audit of every open item on 2026-12-25 found 24 gaps. They are closed or listed as [differences](../README.md#differences-from-exceljs-440).
+- [x] Complete the outstanding workbook, grid, expression, style, annotation, validation, table, image, CSV, stream and distribution workflows in the feature inventory. Verify the public behavior and declarations of each feature. An audit of every open item on 2026-12-25 found 24 gaps. They are closed or listed as [differences](GUIDE.md#differences-from-exceljs-440).
 - [ ] Test migrations in consenting projects using sanitized fixtures. Record API differences, benchmarks and regressions.
 
 **Exit** Published runtime and memory claims are reproducible and migration examples cover actual adopter needs.

@@ -15,7 +15,7 @@ npm run check
 
 `npm run format` corrects the formatting. Examples in the checkout can import `excelts` by its name.
 
-A change needs a test that fails without it. Describe a new option or a difference from ExcelJS in the README, and add a line to the [changelog](CHANGELOG.md).
+A change needs a test that fails without it. Describe a new option or a difference from ExcelJS in the [guide](docs/GUIDE.md), and add a line to the [changelog](CHANGELOG.md).
 
 Maintainers and coding agents start with [AGENTS.md](AGENTS.md), the [current handoff](docs/HANDOFF.md), the [roadmap](docs/ROADMAP.md) and the [architecture decisions](docs/ARCHITECTURE.md). [Release readiness](docs/RELEASE-READINESS.md#release-steps) has the steps of a release.
 

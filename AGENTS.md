@@ -23,7 +23,7 @@
 
 - Establish observed ExcelJS 4.4.0 behavior with a small example. Add a failing test for the desired outcome. Design from TypeScript types and workbook invariants. Avoid translating upstream internals file by file.
 - Keep the model independent of formats, compression and file access. Put format logic in its codec. Test public behavior, invalid input, and any change to serialized output. Use synthetic data.
-- Compare output semantically with an independent reader. Document intentional differences and limitations in the README. Record major design decisions and their tradeoffs in the architecture notes.
+- Compare output semantically with an independent reader. Document intentional differences and limitations in the [guide](docs/GUIDE.md). Record major design decisions and their tradeoffs in the architecture notes.
 - Keep runtime dependencies few. Explain any new dependency, alternatives, runtime impact and maintenance cost. Keep reference packages outside the project. Never commit credentials, local workbooks, dependency folders or generated output.
 - After each meaningful checkpoint, update the handoff immediately. An interruption can happen before the end of a turn. Note partial changes and the exact next check even if it currently fails. Keep passing changes in small reviewable commits when authorized.
 

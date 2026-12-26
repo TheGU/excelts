@@ -1,6 +1,6 @@
 # npm release readiness
 
-Reviewed 2026-12-26 against ExcelJS 4.4.0. The code of [M4](ROADMAP.md#m4--scale-and-broader-compatibility) is complete. Migration trials with adopters are open. The owner checked [the sample workbooks](../test/excel-sample.mjs) in Excel for Windows on 2026-12-26 and decided to publish. [Release steps](#release-steps) says how. Only the owner publishes. The owner approved the [differences](../README.md#differences-from-exceljs-440) on 2026-12-26.
+Reviewed 2026-12-26 against ExcelJS 4.4.0. The code of [M4](ROADMAP.md#m4--scale-and-broader-compatibility) is complete. Migration trials with adopters are open. The owner checked [the sample workbooks](../test/excel-sample.mjs) in Excel for Windows on 2026-12-26 and decided to publish. [Release steps](#release-steps) says how. Only the owner publishes. The owner approved the [differences](GUIDE.md#differences-from-exceljs-440) on 2026-12-26.
 
 ## Current evidence
 

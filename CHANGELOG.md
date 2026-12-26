@@ -6,7 +6,7 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
 
 The first release.
 
-- Documents and streams in XLSX and CSV with the API of ExcelJS 4.4.0. The README lists the [differences](README.md#differences-from-exceljs-440).
+- Documents and streams in XLSX and CSV with the API of ExcelJS 4.4.0. The guide lists the [differences](docs/GUIDE.md#differences-from-exceljs-440).
 - Headers above several columns, column widths in table definitions, and `sortRows`.
 - Charts, shapes, text boxes and pivot tables. Those of a loaded file are kept.
 - Pictures in cells, headers and footers, with rotation and alternative text.

@@ -147,7 +147,7 @@ The [selection checks](../test/ignore-nodes.test.mjs) exercise whole operations 
 
 The container is a compound file as in [MS-CFB] and the encryption follows [MS-OFFCRYPTO]. Agile files use SHA-1 or SHA-2 with AES in CBC mode. Their integrity is checked before decryption. Standard files have no integrity check, so damage can show as a later error or as changed content.
 
-`maxInputBytes` counts the encrypted file. The decrypted package passes all the usual checks. The time limit and the abort signal also stop the password hashing. For a file from Excel it takes a fraction of a second in Node and a few seconds in a browser. Decryption holds the encrypted and the decrypted bytes in memory at once.
+`maxInputBytes` counts the encrypted file. The decrypted package passes all the usual checks. The time limit and the abort signal also stop the password hashing. For a file from Excel it takes 0.2 seconds in Node and half a second in Chromium. Decryption holds the encrypted and the decrypted bytes in memory at once.
 
 ## Workbook themes
 
