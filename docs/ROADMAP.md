@@ -53,8 +53,8 @@ Start with the [reader design and acceptance checks](READER.md).
 ## Full compatibility gate
 
 - [x] Eliminate missing public exports and API members. Check overloads, type compatibility and runtime behavior separately. See the [declaration](API-GAPS.md) and [runtime](RUNTIME-GAPS.md) reports.
-- [ ] Run the full public workflow inventory through reference comparisons, packaged consumers, independent readers and supported runtime targets. Reconcile every known deviation. Document any owner-approved exceptions explicitly. The checks ran on 2026-12-25. The owner has not yet approved the listed differences.
-- [ ] Recheck dependencies, resource limits, unsupported input handling, migration notes and reproducible performance before claiming parity. Checked on 2026-12-25. Open: the owner's decision on the default read limits.
+- [ ] Run the full public workflow inventory through reference comparisons, packaged consumers, independent readers and supported runtime targets. Reconcile every known deviation. Document any owner-approved exceptions explicitly. The checks ran on 2026-12-26. The owner has not yet approved the listed differences.
+- [ ] Recheck dependencies, resource limits, unsupported input handling, migration notes and reproducible performance before claiming parity. Checked on 2026-12-26 with the higher default read limits. Open: the owner's decision on a faster XML parser.
 
 ## Release readiness
 
