@@ -510,7 +510,8 @@ export class WorkbookWriter extends StreamingWorkbook {
       if ('tabColor' in options && options.tabColor !== undefined)
         options = { ...options, properties: { tabColor: options.tabColor, ...options.properties } };
     }
-    const sheet = this.addSheet(WorksheetWriter<this>, name, options);
+    // Unlike the document workbook, ExcelJS takes the default name here.
+    const sheet = this.addSheet(WorksheetWriter<this>, name || undefined, options);
     sheet.useSharedStrings = shared;
     const rows = new SheetRows(sheet, this.#strings, this.#styles, () => {
       this.#commentRefs.push(commentReference(sheet.id));

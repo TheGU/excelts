@@ -2067,3 +2067,15 @@ test('unset and numeric writer options are accepted', async () => {
   }
   assert.throws(() => new ExcelTS.stream.xlsx.WorkbookWriter({ useStyles: 'yes' }), TypeError);
 });
+
+test('an empty or null sheet name takes the default name', async () => {
+  const writer = Writer();
+  assert.deepEqual(
+    [writer.addWorksheet(''), writer.addWorksheet(null), writer.addWorksheet()].map((s) => s.name),
+    ['sheet1', 'sheet2', 'sheet3'],
+  );
+  assert.throws(() => writer.addWorksheet('a/b'), RangeError);
+  await writer.commit();
+  const copy = await new Workbook().xlsx.load(writer.stream.read());
+  assert.equal(copy.worksheets.length, 3);
+});
