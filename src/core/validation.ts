@@ -2,7 +2,6 @@ import { looseFlag } from './loose.js';
 import { isDate } from './date.js';
 import { Range } from './range.js';
 import { RangeIndex } from './range-index.js';
-import { linkArray, linkRecord } from './linked-record.js';
 import { subtract } from './regions.js';
 import { translateFormula } from './translate.js';
 import { checkText, formulaText } from './value.js';
@@ -99,6 +98,7 @@ function copyFormulae(
 ): ValidationFormula[] | undefined {
   if (input === undefined) return undefined;
   if (!Array.isArray(input)) throw new TypeError('Expected validation formulae');
+  input = linkedArrays.get(input) ?? input;
   let result = copies?.arrays.get(input);
   if ((result ?? input).length > 2) throw new RangeError('Invalid validation formula count');
   if (!result) {
@@ -206,8 +206,15 @@ interface Region {
   range: Range;
   rule: DataValidation | undefined;
   source?: RuleSource | undefined;
+  /** The cell that a copied rule was read from. */
+  copied?: Origin | undefined;
   /** What a read returns for this area, once a caller has asked for it. */
   link?: DataValidation | undefined;
+}
+/** Holds while the rule has this array. The references in a new array of the
+ * caller count from the area itself, as ExcelJS writes them. */
+interface Origin extends RuleCell {
+  readonly formulae: readonly ValidationFormula[];
 }
 /** The rule with references that count from another cell. */
 export function moveRule(rule: DataValidation, from: RuleCell, to: RuleCell): DataValidation {
@@ -222,27 +229,38 @@ export function moveRule(rule: DataValidation, from: RuleCell, to: RuleCell): Da
     ? ({ ...rule, formulae: moved } as DataValidation)
     : rule;
 }
+/** The cell that the references of the rule in this area count from. */
+function originOf({ range, rule, source, copied }: Region): RuleCell {
+  if (copied && rule?.formulae === copied.formulae) return copied;
+  return source ?? { row: range.top, col: range.left };
+}
 /** The rule with references that count from the first cell of this area. */
-function ownRule({ range, rule, source }: Region): DataValidation | undefined {
-  return rule && source ? moveRule(rule, source, { row: range.top, col: range.left }) : rule;
+function ownRule(region: Region): DataValidation | undefined {
+  const { range, rule } = region;
+  return rule && moveRule(rule, originOf(region), { row: range.top, col: range.left });
 }
 
 // A rule read from the sheet is often assigned to other cells, directly or as a
-// spread copy. It then moves with the cell, as a copy in Excel does. Text that the
-// caller wrote stays as it is. The formula array tells which cell a rule counts
-// from. It is set once, when this library makes the array. A caller's own rule can
-// serve several areas and is never marked. Reads return a linked record instead.
-const origins = new WeakMap<readonly ValidationFormula[], RuleSource>();
-const links = new WeakMap<object, { rule: DataValidation; origin: RuleSource }>();
-const noAreas: ReadonlySet<string> = new Set();
+// spread copy. It then moves with the cell, as a copy in Excel does. The formula
+// array tells which cell its text counts from. A caller's own rule can serve several
+// areas, so its array is never marked. A read returns a link to the rule instead,
+// with another array. A mark is final once a caller can see the array. Null means
+// that several areas of one model share it.
+const origins = new WeakMap<readonly ValidationFormula[], RuleCell | null>();
+const links = new WeakMap<object, { rule: DataValidation; origin: Origin }>();
+const linkedArrays = new WeakMap<readonly ValidationFormula[], ValidationFormula[]>();
 
-function originOf({ range, source }: Region): RuleSource {
-  return source ?? { row: range.top, col: range.left, areas: noAreas };
-}
+const sameCell = (a: RuleCell | null | undefined, b: RuleCell) =>
+  a?.row === b.row && a.col === b.col;
+
 /** Mark a rule that no caller holds yet. */
 function mark(rule: DataValidation, { row, col }: RuleCell): DataValidation {
   const { formulae } = rule;
-  if (formulae && !origins.has(formulae)) origins.set(formulae, { row, col, areas: noAreas });
+  if (formulae) {
+    const known = origins.get(formulae);
+    if (known === undefined) origins.set(formulae, { row, col });
+    else if (!sameCell(known, { row, col })) origins.set(formulae, null);
+  }
   return rule;
 }
 // In a range each cell reads a relative reference from its own position, so
@@ -254,48 +272,51 @@ export function hasRelativeReference({ formulae }: DataValidation): boolean {
     return translateFormula(text, 1, 1) !== translateFormula(text, 0, 0);
   });
 }
-const optionalFields = ['type', 'operator', ...validationFlags, ...validationText];
-function linkRule(rule: DataValidation, origin: RuleSource): DataValidation {
-  const { row, col } = origin;
-  let source: ValidationFormula[] | undefined, formulae: ValidationFormula[] | undefined;
-  const special: PropertyDescriptor = {
-    get() {
-      const current: ValidationFormula[] | undefined = rule.formulae;
-      if (current !== source || current?.length !== formulae?.length) {
-        source = current;
-        formulae = current && linkArray(current);
-        if (formulae) origins.set(formulae, { row, col, areas: noAreas });
-      }
-      return formulae;
+/** Every access and edit reaches the rule. Only its present array is another object. */
+function linkRule(
+  rule: DataValidation,
+  formulae: ValidationFormula[],
+  { row, col }: RuleCell,
+): DataValidation {
+  const linked = new Proxy(formulae, {});
+  origins.set(linked, { row, col });
+  linkedArrays.set(linked, formulae);
+  const link = new Proxy(rule, {
+    get(target, key) {
+      const value: unknown = Reflect.get(target, key);
+      if (key !== 'formulae' || value !== formulae) return value;
+      // A proxy must report the value of a field that a caller froze later.
+      return Object.getOwnPropertyDescriptor(target, key)?.writable === false ? value : linked;
     },
-    set(value: BoundFormula[]) {
-      rule.formulae = value;
-    },
-  };
-  const link = linkRecord(rule, optionalFields, { formulae: special });
-  links.set(link, { rule, origin: { row, col, areas: noAreas } });
+    set: (target, key, value) => Reflect.set(target, key, value === linked ? formulae : value),
+  });
+  links.set(link, { rule, origin: { row, col, formulae } });
   return link;
 }
-/** The rule of a region as a caller sees it. */
+/** The rule of an area as a caller sees it. */
 function handOut(region: Region): DataValidation | undefined {
-  const { rule } = region;
-  if (!rule?.formulae) return rule;
+  const { rule, link } = region;
+  const formulae: ValidationFormula[] | undefined = rule?.formulae;
+  if (!rule || !formulae) return rule;
   const origin = originOf(region);
-  const known = origins.get(rule.formulae);
-  if (known?.row === origin.row && known.col === origin.col) return rule;
+  if (sameCell(origins.get(formulae), origin)) return rule;
+  const former = link && links.get(link)!.origin;
+  if (former?.formulae === formulae && sameCell(former, origin)) return link;
   // Without a relative reference the origin makes no difference.
-  if (!hasRelativeReference(rule)) return rule;
-  // The caller may have added or deleted fields of the rule since the last read.
-  if (!region.link || Object.keys(region.link).sort().join() !== Object.keys(rule).sort().join())
-    region.link = linkRule(rule, origin);
-  return region.link;
+  return hasRelativeReference(rule) ? (region.link = linkRule(rule, formulae, origin)) : rule;
 }
 /** The rule behind a caller's record, and the cell it counts from if the caller read it. */
-function received(input: DataValidationInput): { rule: DataValidationInput; origin?: RuleSource } {
+function received(input: DataValidationInput): {
+  rule: DataValidationInput;
+  origin?: RuleCell | undefined;
+} {
   const link = links.get(input);
-  if (link) return link;
-  const origin = Array.isArray(input?.formulae) ? origins.get(input.formulae) : undefined;
-  return origin ? { rule: input, origin } : { rule: input };
+  if (link) {
+    const { rule, origin } = link;
+    return rule.formulae === origin.formulae ? { rule, origin } : { rule };
+  }
+  const marked = Array.isArray(input?.formulae) ? origins.get(input.formulae) : undefined;
+  return { rule: input, origin: marked ?? undefined };
 }
 /** @internal A model setter clones its input, which neither a live view nor the
  * origin of a rule survives. References then count from the first cell of a key. */
@@ -303,12 +324,17 @@ export function plainRules<T extends DataValidation | undefined>(input: Record<s
   const result: Record<string, T | DataValidation> = {};
   for (const key of Object.keys(input)) {
     const value = input[key]!;
-    const { rule, origin } = value ? received(value) : { rule: value };
-    if (!origin) result[key] = value;
-    else {
-      const { top: row, left: col } = Range.parseCorners(key);
-      result[key] = moveRule(rule as DataValidation, origin, { row, col });
+    if (!value) {
+      result[key] = value;
+      continue;
     }
+    const { rule, origin } = received(value);
+    const { top: row, left: col } = Range.parseCorners(key);
+    const moved = origin
+      ? moveRule(rule as DataValidation, origin, { row, col })
+      : (rule as DataValidation);
+    const formulae = moved.formulae && linkedArrays.get(moved.formulae);
+    result[key] = formulae ? ({ ...moved, formulae } as DataValidation) : moved;
   }
   return result;
 }
@@ -345,8 +371,9 @@ function put(
   range: Range,
   rule: DataValidation | undefined,
   source?: RuleSource,
+  copied?: Origin,
 ): void {
-  regions.set(range.shortRange, { range, rule, source });
+  regions.set(range.shortRange, { range, rule, source, copied });
 }
 
 // Maintain disjoint rectangles. Clearing a cell inside a larger region creates
@@ -356,6 +383,7 @@ function replace(
   range: Range,
   rule: DataValidation | undefined,
   source?: RuleSource,
+  copied?: Origin,
 ): void {
   if (!regions.has(range.shortRange)) {
     let split = false;
@@ -363,23 +391,24 @@ function replace(
       regions.delete(current.range.shortRange);
       const { top: row, left: col } = current.range;
       const former = current.source ?? { row, col, areas: new Set() };
-      for (const part of subtract(current.range, range)) put(regions, part, current.rule, former);
+      for (const part of subtract(current.range, range))
+        put(regions, part, current.rule, former, current.copied);
       split = true;
     }
     if (split && !rule) return;
   }
-  put(regions, range, rule, source);
+  put(regions, range, rule, source, copied);
 }
 
 function insertDisjoint(
   regions: Regions,
   range: Range,
   rule: DataValidation | undefined,
-  source?: RuleSource,
+  copied?: Origin,
 ) {
   if (regions.has(range.shortRange) || regions.near(range).length)
     throw new RangeError('Overlapping validation rules');
-  put(regions, range, rule, source);
+  put(regions, range, rule, undefined, copied);
 }
 
 function mapRange(key: PropertyKey): Range {
@@ -389,15 +418,26 @@ function mapRange(key: PropertyKey): Range {
   return range;
 }
 
-function assign(regions: Regions, range: Range, input: DataValidationInput | undefined) {
-  if (input === undefined) return replace(regions, range, undefined);
-  const { rule, origin } = received(input);
-  replace(regions, range, liveRule(rule, origin ?? { row: range.top, col: range.left }), origin);
+/** The rule that is kept for a caller's record, and its cell if the caller read it. */
+function assigned(
+  input: DataValidationInput | undefined,
+  { top: row, left: col }: Range,
+): [rule?: DataValidation, copied?: Origin] {
+  if (input === undefined) return [];
+  const { rule: own, origin } = received(input);
+  const rule = prepareRule(own, 'live');
+  // A frozen rule was copied.
+  if (rule !== own) mark(rule, origin ?? { row, col });
+  const { formulae } = rule;
+  // Text that the caller adds to a constant rule later counts from the new cell.
+  return origin && formulae && hasRelativeReference(rule)
+    ? [rule, { row: origin.row, col: origin.col, formulae }]
+    : [rule];
 }
-/** Keep the caller's record, or a marked copy of a frozen one. */
-function liveRule(input: DataValidationInput, origin: RuleCell): DataValidation {
-  const rule = prepareRule(input, 'live');
-  return rule === input ? rule : mark(rule, origin);
+
+function assign(regions: Regions, range: Range, input: DataValidationInput | undefined): void {
+  const [rule, copied] = assigned(input, range);
+  replace(regions, range, rule, undefined, copied);
 }
 
 // Keep one index for lookup and enumeration. A held view captures its original
@@ -535,13 +575,7 @@ export class DataValidations {
     for (const key of Reflect.ownKeys(input)) {
       if (typeof key !== 'string') throw new TypeError('Expected a validation address');
       const range = mapRange(key);
-      const value = input[key];
-      if (value === undefined) insertDisjoint(next, range, undefined);
-      else {
-        const { rule, origin } = received(value);
-        const first = { row: range.top, col: range.left };
-        insertDisjoint(next, range, liveRule(rule, origin ?? first), origin);
-      }
+      insertDisjoint(next, range, ...assigned(input[key], range));
     }
     this.#regions = next;
     this.#model = undefined;

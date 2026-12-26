@@ -980,15 +980,22 @@ test('a rule read from one cell moves with it, and typed text stays', async () =
 });
 
 test('a rule that a caller reads stays linked to the assigned rule', async () => {
-  const sheet = new Workbook().addWorksheet();
+  const saved = async (book, index = 1) =>
+    validationEntries(await book.xlsx.writeBuffer(), index).map(([sqref, body]) => [
+      sqref,
+      ...[...body.matchAll(/<formula[12]>(.*?)</g)].map(([, text]) => text.replace('&gt;', '>')),
+    ]);
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
   const rule = { type: 'custom', formulae: ['B1>0'], prompt: 'Old' };
   assert.equal(sheet.dataValidations.add('C1:C4', rule), rule);
   const read = sheet.getCell('C2').dataValidation;
   assert.equal(sheet.getCell('C3').dataValidation, read);
   assert.deepEqual(read, rule);
-  assert.deepEqual(structuredClone(read), rule);
   assert.deepEqual(JSON.parse(JSON.stringify(read)), rule);
   assert.ok(Array.isArray(read.formulae));
+  // The one use of a plain object that a link cannot offer.
+  assert.throws(() => structuredClone(read), { name: 'DataCloneError' });
 
   read.prompt = 'New';
   read.error = 'Added';
@@ -996,23 +1003,108 @@ test('a rule that a caller reads stays linked to the assigned rule', async () =>
   const expected = { type: 'custom', formulae: ['B1>1'], prompt: 'New', error: 'Added' };
   assert.deepEqual(rule, expected);
   assert.deepEqual({ ...read }, expected);
-  rule.formulae = ['B1>2'];
   rule.promptTitle = 'Title';
-  delete rule.error;
-  assert.equal(read.formulae[0], 'B1>2');
-  assert.deepEqual(sheet.getCell('C4').dataValidation, rule);
+  delete read.error;
+  assert.ok(!('error' in rule) && !('error' in read));
+  assert.deepEqual({ ...read }, { ...rule });
+  Object.assign(read, { ...read, prompt: 'Last' });
+  assert.equal(rule.prompt, 'Last');
+  assert.deepEqual(await saved(book), [['C1:C4', 'B1>1']]);
   read.formulae = ['B1>3'];
   assert.deepEqual(rule.formulae, ['B1>3']);
-  // A deletion cannot reach the assigned rule, so it fails instead of being lost.
-  assert.throws(() => delete read.prompt, TypeError);
-  read.prompt = undefined;
-  assert.equal(rule.prompt, undefined);
-
-  // Reading and assigning on the same cells keeps the rule of the caller.
-  sheet.dataValidations.add('C1:C4', read);
-  rule.prompt = 'Last';
-  assert.equal(sheet.getCell('C1').dataValidation.prompt, 'Last');
+  assert.deepEqual(sheet.getCell('C4').dataValidation, rule);
+  read.type = 'whole';
+  read.formulae.push('B1+9');
+  sheet.dataValidations.add('E1:E2', sheet.getCell('C1').dataValidation);
+  assert.deepEqual(await saved(book), [
+    ['C1:C4', 'B1>3', 'B1+9'],
+    ['E1:E2', 'D1>3', 'D1+9'],
+  ]);
+  rule.promptTitle = 'Both';
+  assert.equal(sheet.getCell('E2').dataValidation.promptTitle, 'Both');
   assert.equal(sheet.dataValidations.add('C2', undefined), undefined);
   assert.equal(sheet.dataValidations.add('H1', undefined), undefined);
   assert.equal(sheet.getCell('C2').dataValidation, undefined);
+
+  // A spread copy is a rule of the caller. Its cells share later edits, and it
+  // shares its formulas and dates with the source.
+  const date = new Date(Date.UTC(2024, 0, 1));
+  sheet.getCell('J1').dataValidation = { type: 'date', formulae: ['$B1', date] };
+  const copy = { ...sheet.getCell('J1').dataValidation };
+  for (const cell of ['K1', 'K2']) sheet.getCell(cell).dataValidation = copy;
+  copy.prompt = 'Shared';
+  date.setUTCFullYear(2025);
+  for (const cell of ['K1', 'K2']) {
+    assert.equal(sheet.getCell(cell).dataValidation.prompt, 'Shared');
+    assert.equal(sheet.getCell(cell).dataValidation.formulae[1].getUTCFullYear(), 2025);
+  }
+
+  // A caller can freeze the rule after a read.
+  const frozen = { type: 'custom', formulae: ['B1>0'] };
+  sheet.getCell('M1').dataValidation = frozen;
+  const link = sheet.getCell('M1').dataValidation;
+  Object.freeze(frozen);
+  assert.equal(link.formulae[0], 'B1>0');
+  assert.throws(() => (link.prompt = 'No'), TypeError);
+});
+
+test('new formulas of a copied rule count from its own cell', async () => {
+  const saved = async (book, index = 1) =>
+    validationEntries(await book.xlsx.writeBuffer(), index).map(([sqref, body]) => [
+      sqref,
+      body.replace(/<.?formula1>/g, '').replace('&gt;', '>'),
+    ]);
+  const start = async (formula, loaded, range = 'C2') => {
+    let book = new Workbook();
+    book.addWorksheet().dataValidations.add(range, { type: 'custom', formulae: [formula] });
+    book.addWorksheet();
+    if (loaded) book = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+    return book;
+  };
+  for (const loaded of [false, true]) {
+    const book = await start('$B2>0', loaded);
+    const [sheet, target] = book.worksheets;
+    for (const row of [3, 4, 7]) {
+      const cell = sheet.getCell(`C${row}`);
+      cell.dataValidation = { ...sheet.getCell('C2').dataValidation };
+      cell.dataValidation.formulae = [`$B${row}>5`];
+    }
+    // The next copy starts from the new text.
+    target.getCell('C9').dataValidation = sheet.getCell('C7').dataValidation;
+    assert.deepEqual(await saved(book), [
+      ['C2', '$B2>0'],
+      ['C3', '$B3>5'],
+      ['C4', '$B4>5'],
+      ['C7', '$B7>5'],
+    ]);
+    assert.deepEqual(await saved(book, 2), [['C9', '$B9>5']]);
+
+    // A constant rule has no cell, so relative text can also be typed in place.
+    const list = await start('TRUE', loaded);
+    const [first, second] = list.worksheets;
+    second.getCell('F9').dataValidation = first.getCell('C2').dataValidation;
+    second.getCell('F9').dataValidation.formulae[0] = 'INDIRECT(E9)';
+    assert.deepEqual(await saved(list, 2), [['F9', 'INDIRECT(E9)']]);
+
+    // A record that was read before its formulas were replaced holds typed text.
+    const range = await start('B1>0', loaded, 'C1:C4');
+    const [from, to] = range.worksheets;
+    const read = from.getCell('C3').dataValidation;
+    read.formulae = ['B3>9'];
+    to.getCell('C3').dataValidation = read;
+    assert.deepEqual(await saved(range, 2), [['C3', 'B3>9']]);
+  }
+
+  // Areas of one model can share a rule without a relative reference.
+  const book = new Workbook();
+  const [sheet] = [book.addWorksheet(), book.addWorksheet()];
+  const shared = { type: 'custom', formulae: ['TRUE'] };
+  for (const range of ['C12:C14', 'C2:C4']) sheet.dataValidations.add(range, shared);
+  const copy = new Workbook();
+  copy.model = book.model;
+  const [first, second] = copy.worksheets;
+  const read = first.getCell('C2').dataValidation;
+  read.formulae[0] = '$B2>0';
+  second.getCell('C2').dataValidation = read;
+  assert.deepEqual(await saved(copy, 2), [['C2', '$B2>0']]);
 });
