@@ -263,7 +263,8 @@ function checkedGroup(
   { ref, rules }: ConditionalFormattingOptions,
   capture: (rule: ConditionalFormattingRule) => ConditionalFormattingRule,
 ): ConditionalFormattingOptions {
-  checkText(ref);
+  // A list of many areas can be longer than the text of a cell.
+  if (typeof ref !== 'string') throw new TypeError('Expected a conditional formatting range');
   const ranges = ref.trim().split(/\s+/).map(area);
   if (!Array.isArray(rules) || !rules.length)
     throw new RangeError('Conditional formatting requires rules');

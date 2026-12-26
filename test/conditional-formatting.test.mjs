@@ -1292,3 +1292,20 @@ test('extra formulas and numeric search texts are taken as ExcelJS takes them', 
     /formula count/,
   );
 });
+
+test('a conditional format keeps more areas than the text of a cell could hold', async () => {
+  const book = new Workbook();
+  const areas = Array.from({ length: 7000 }, (_, i) => `A${2 * i + 1}`);
+  const group = {
+    ref: areas.join(' '),
+    rules: [{ type: 'expression', formulae: ['A1>0'], style }],
+  };
+  assert.ok(group.ref.length > 32_767);
+  book.addWorksheet('Areas').addConditionalFormatting(group);
+  const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  const [loaded] = copy.getWorksheet().conditionalFormattings;
+  assert.equal(loaded.ref, group.ref);
+  assert.deepEqual(loaded.rules[0].formulae, ['A1>0']);
+  for (const ref of [undefined, null, 5])
+    assert.throws(() => copy.getWorksheet().addConditionalFormatting({ ...group, ref }), TypeError);
+});
