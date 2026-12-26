@@ -1984,9 +1984,10 @@ with TemporaryDirectory() as directory:
     with Path(str(csv_out) + ".records.csv").open(encoding="utf-8", newline="") as stream:
         assert list(csv.reader(stream)) == [[key, key + ": " + note + "!"] for key, note in records]
     with Path(str(csv_out) + ".merged.csv").open(encoding="utf-8", newline="") as stream:
-        assert list(csv.reader(stream)) == [["", "李, Ada", "李, Ada"]] * 2
+        # The blank first row is kept.
+        assert list(csv.reader(stream)) == [[], *[["", "李, Ada", "李, Ada"]] * 2]
     with Path(str(csv_out) + ".mapped.csv").open(encoding="utf-8", newline="") as stream:
-        assert list(csv.reader(stream, delimiter=";")) == [["李, Ada", "3"]] * 2
+        assert list(csv.reader(stream, delimiter=";")) == [["", "0"], *[["李, Ada", "3"]] * 2]
     components = load_workbook(str(csv_out) + ".components.xlsx")
     assert b"4F81BD" in components.loaded_theme and b"Cambria" in components.loaded_theme
     first, other = components.active[1]
