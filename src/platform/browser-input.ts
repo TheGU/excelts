@@ -12,7 +12,7 @@ const blockSize = 1024 * 1024;
  */
 export async function stageInput(
   input: string | AsyncIterable<Uint8Array> | WebSource,
-  budget: Pick<Budget, 'checkpoint' | 'next' | 'check'>,
+  budget: Pick<Budget, 'checkpoint' | 'next' | 'check' | 'wait'>,
   _base?: string,
   onSource?: (source: AsyncIterable<Uint8Array>) => void,
 ) {

@@ -2,6 +2,7 @@ import { hasField } from './loose.js';
 import { isDate } from './date.js';
 import { Range } from './range.js';
 import { ErrorValue, ValueType } from './enums.js';
+import { copySource, isForeign, type PictureBook } from './loaded-pictures.js';
 import { checkedFont, type Font } from './style.js';
 
 export type Editable<T> = T extends Date
@@ -85,7 +86,10 @@ function checkedImage(input: CellImage): CellImage {
   if (!Number.isSafeInteger(id) || id < 0 || String(id) !== String(imageId))
     throw new RangeError('Unknown workbook image');
   const altText = checkedAltText(input.altText);
-  return Object.freeze({ imageId: id, ...(altText !== undefined && { altText }) });
+  return copySource(
+    input,
+    Object.freeze({ imageId: id, ...(altText !== undefined && { altText }) }),
+  );
 }
 
 export function checkedError(error: string, image?: CellImage): ErrorRecord {
@@ -129,7 +133,7 @@ function liveError(stored: ErrorRecord) {
 
 function copyError(stored: ErrorRecord): ErrorRecord {
   const { image } = stored;
-  return { ...stored, ...(image && { image: { ...image } }) };
+  return { ...stored, ...(image && { image: copySource(image, { ...image }) }) };
 }
 
 function captureError(stored: ErrorRecord) {
@@ -146,14 +150,35 @@ export function cellImage(value: StoredCellValue): CellImage | undefined {
   return text && typeof text === 'object' && 'error' in text ? text.image : undefined;
 }
 
+type CellBook = PictureBook & { checkImage(id: number): unknown };
+
+/** The value, or its plain error if it has a loaded picture of another workbook. The error is all
+ * that ExcelJS copies. */
+export function ownValue<T>(value: T, book: PictureBook): T {
+  const image = cellImage(value as StoredCellValue);
+  if (!image || !isForeign(image, book)) return value;
+  const plain = checkedError('#VALUE!');
+  const linked = typeof value === 'object' && value !== null && 'hyperlink' in value;
+  return (linked ? Object.freeze({ ...value, text: plain }) : plain) as T;
+}
+
+/** Copies rows of values. Their loaded pictures still know where they come from. */
+export function cloneValues(rows: StoredCellValue[][]): StoredCellValue[][] {
+  const copy = structuredClone(rows);
+  for (const [i, row] of rows.entries())
+    row.forEach((value, col) => {
+      const image = cellImage(value);
+      if (image) copySource(image, cellImage(copy[i]![col]!)!);
+    });
+  return copy;
+}
+
 /** Refuse a value whose picture the workbook does not hold. */
-export function checkCellImage(
-  value: StoredCellValue,
-  images: { checkImage(id: number): unknown },
-): StoredCellValue {
-  const image = cellImage(value);
-  if (image) images.checkImage(image.imageId);
-  return value;
+export function checkCellImage(value: StoredCellValue, book: CellBook): StoredCellValue {
+  const own = ownValue(value, book);
+  const image = cellImage(own);
+  if (image) book.checkImage(image.imageId);
+  return own;
 }
 
 const snapshots = new WeakSet<CellRichTextValue>();

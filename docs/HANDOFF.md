@@ -69,6 +69,19 @@ All issues from 22 to 38 are merged and closed. Two independent reviews of the m
 
 Found beside the reviews and fixed: a loaded sheet without `pageSetup` was saved with one that had no paper size, which means Letter. Like ExcelJS, ExcelTS now writes none. LibreOffice shows such files with the page size of the original again.
 
+Findings of the reviews so far, all reproduced and fixed with tests that failed before:
+
+- A new text in a header with a loaded picture made the save throw. A picture without `&G` is now left out.
+- A cell or header with a loaded picture, copied to another workbook, threw or showed another picture of that workbook.
+- A chart name or title below grouped headers was empty when its header was merged down.
+- A long number in a header picture and many axes in a chart blocked the reader for minutes, beyond its time limit.
+- An object with a corner number of 22 digits was saved with a number in another form.
+- The streaming reader waited forever for a Blob that does not answer.
+- A chart frame without a reference to its chart was saved without the chart. The frame is now dropped too.
+- A column with an empty `children` list threw. ExcelJS ignores the field.
+
+Not changed: a damaged chart, shape or pivot table is kept as it was. See the tradeoffs in the architecture notes.
+
 Merged, each with `npm run verify:local`, the 23 listed ExcelJS spec differences and nothing else, and all 349 comparison runs on Node 24.22.3:
 
 - 36 and 37 in `src/core/column-groups.ts`, `column.ts` and `table.ts`. 1,996 unit tests.

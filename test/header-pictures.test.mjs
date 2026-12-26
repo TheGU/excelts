@@ -76,7 +76,9 @@ test('header pictures load again', async () => {
   assert.deepEqual(Buffer.from(copy.getImage(1).buffer), other);
 });
 
-test('a picture without &G in its section cannot be saved', async () => {
+// Excel does the same when the code is removed from the text. A program written for ExcelJS
+// changes the text of a loaded header without knowing of the picture.
+test('a picture without &G in its section is left out', async () => {
   for (const [header, section] of [
     ['&Ltext', 'left'],
     ['&C&G', 'left'],
@@ -88,16 +90,65 @@ test('a picture without &G in its section cannot be saved', async () => {
     const { book, sheet, logo } = setup();
     sheet.headerFooter.evenHeader = header;
     sheet.headerFooter.pictures = { evenHeader: { [section]: picture(logo) } };
-    await assert.rejects(
-      book.xlsx.writeBuffer(),
-      new RegExp(`evenHeader.*${section}.*&G`),
-      `${header} ${section}`,
-    );
+    const parts = unzipSync(await book.xlsx.writeBuffer());
+    assert.equal(parts['xl/drawings/vmlDrawingHF1.vml'], undefined, `${header} ${section}`);
+    assert.doesNotMatch(text(parts, 'xl/worksheets/sheet1.xml'), /legacyDrawingHF/);
   }
+  const loaded = await load(await filled().book.xlsx.writeBuffer());
+  const { headerFooter } = loaded.getWorksheet();
+  headerFooter.oddHeader = '&CNew title';
+  headerFooter.oddFooter = '&LPage &P&C&G';
+  const again = (await load(await loaded.xlsx.writeBuffer())).getWorksheet().headerFooter;
+  assert.equal(again.oddHeader, '&CNew title');
+  assert.deepEqual(Object.keys(again.pictures), ['oddFooter', 'evenHeader', 'firstFooter']);
   const { book, sheet } = setup();
   sheet.headerFooter.oddHeader = '&L&G';
   const parts = unzipSync(await book.xlsx.writeBuffer());
   assert.doesNotMatch(text(parts, 'xl/worksheets/sheet1.xml'), /legacyDrawingHF/);
+});
+
+test('a loaded header picture never becomes another one in a different workbook', async () => {
+  const { book, sheet, seal } = setup();
+  sheet.headerFooter = { oddHeader: '&L&G', pictures: { oddHeader: { left: picture(seal) } } };
+  const from = (await load(await book.xlsx.writeBuffer())).getWorksheet();
+  const { imageId } = from.headerFooter.pictures.oddHeader.left;
+  assert.deepEqual(Buffer.from(from.workbook.getImage(imageId).buffer), other);
+  const copies = {
+    option: (to) => to.addWorksheet('Copy', { headerFooter: { ...from.headerFooter } }),
+    assigned: (to) => (to.addWorksheet('Copy').headerFooter = from.headerFooter),
+    model: (to) => (to.addWorksheet('Copy').model = from.model),
+  };
+  for (const [name, copy] of Object.entries(copies)) {
+    const empty = new Workbook();
+    const own = new Workbook();
+    for (let id = 0; id <= imageId; id++) own.addImage({ extension: 'png', buffer: png });
+    for (const to of [empty, own]) {
+      copy(to);
+      assert.equal(to.model.worksheets[0].headerFooter.pictures, undefined, name);
+      const parts = unzipSync(await to.xlsx.writeBuffer());
+      assert.match(text(parts, 'xl/worksheets/sheet1.xml'), /<oddHeader>&amp;L&amp;G</, name);
+      assert.equal(parts[vml], undefined, name);
+    }
+    const same = new Workbook();
+    same.media = from.workbook.media;
+    copy(same);
+    const loaded = await load(await same.xlsx.writeBuffer());
+    assert.deepEqual(
+      loaded.getWorksheet().headerFooter.pictures.oddHeader.left,
+      picture(imageId),
+      name,
+    );
+  }
+  assert.equal(from.headerFooter.pictures.oddHeader.left.imageId, imageId);
+});
+
+// Each search over all splits of the digits took minutes for a file of a few kilobytes.
+test('a long number in a picture size takes no longer than its length', async () => {
+  const started = performance.now();
+  const digits = '1'.repeat(100_000);
+  const got = await changed((parts, edit) => edit(vml, 'width:90pt', `width:${digits}!`));
+  assert.equal(got.pictures, undefined);
+  assert.ok(performance.now() - started < 5000);
 });
 
 test('wrong settings are rejected when the sheet is captured', async () => {

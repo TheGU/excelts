@@ -3,6 +3,7 @@ import { conditionalReader } from '../conditional-formatting.js';
 import { readDifferentials } from '../differential.js';
 import { DefinedNames } from '../../core/defined-names.js';
 import { readNames } from '../names.js';
+import { markLoaded } from '../../core/loaded-pictures.js';
 import type { WorkbookBase } from '../../workbook.js';
 import type { ModelDetails } from '../../workbook-model.js';
 import { isExcel2007 } from '../excel-2007.js';
@@ -88,6 +89,7 @@ function readModel<Owner extends WorkbookBase>(pkg: Package, budget: Budget, own
     excel2007: isExcel2007(properties, book),
   });
   const cellImages = pkg.cellImages(imageIds);
+  for (const image of cellImages?.values() ?? []) markLoaded(image, owner);
   const sheets = new Map<number, Worksheet<Owner>>();
   const tableNames = new Set<string>();
   const { positions, tabs } = catalog(book, rels, budget);

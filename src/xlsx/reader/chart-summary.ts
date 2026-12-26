@@ -41,6 +41,12 @@ class TextReader {
   }
 }
 
+interface Axis {
+  id?: string;
+  scale: boolean;
+  title: TextReader;
+}
+
 /** Notes what a chart shows while its part is read. It sees each element once and looks
  * at no cached value. */
 export class ChartSummary {
@@ -54,7 +60,7 @@ export class ChartSummary {
     name: TextReader;
     record: { -readonly [K in keyof LoadedChartSeries]: LoadedChartSeries[K] };
   }[] = [];
-  readonly #axes: { id?: string; scale: boolean; title: TextReader }[] = [];
+  readonly #axes: Axis[] = [];
   #legend: LoadedChartOptions['legend'] = false;
 
   open({ name, uri, attrs }: XmlNode): void {
@@ -124,13 +130,15 @@ export class ChartSummary {
   }
   /** The titles of the axes that the first group of series uses. */
   #axisTitles(): LoadedChartOptions['axes'] {
-    const used = (this.#groups[0]?.axes ?? []).flatMap((id) => {
-      const axis = this.#axes.find((item) => item.id === id);
-      return axis ? [axis] : [];
-    });
+    const wanted = new Set(this.#groups[0]?.axes);
+    const found = new Map<string, Axis>();
+    for (const axis of this.#axes)
+      if (axis.id !== undefined && wanted.has(axis.id) && !found.has(axis.id))
+        found.set(axis.id, axis);
+    const used = Array.from(wanted).flatMap((id) => found.get(id) ?? []);
     // Both axes of a scatter chart have a scale. The first one is x.
     const category = used.find(({ scale }) => !scale) ?? used[0];
-    const titled = (axis: (typeof used)[number] | undefined): ChartAxis | undefined => {
+    const titled = (axis: Axis | undefined): ChartAxis | undefined => {
       const title = axis?.title.value;
       return title === undefined ? undefined : { title };
     };

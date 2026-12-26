@@ -193,6 +193,25 @@ for (const [platform, api] of platforms)
     assert.equal(stalled.locked, false);
   });
 
+// Such as a file on a network drive.
+for (const [platform, api] of platforms)
+  test(`${platform} does not wait forever for a Blob`, async () => {
+    const blob = {
+      size: 1000,
+      slice: () => ({ arrayBuffer: () => new Promise(() => {}) }),
+      arrayBuffer: () => new Promise(() => {}),
+    };
+    const first = (options) =>
+      new api.stream.xlsx.WorkbookReader(blob, options)[Symbol.asyncIterator]().next();
+    await assert.rejects(first({ limits: { timeoutMs: 50 } }), {
+      code: 'LIMIT',
+      limit: 'timeoutMs',
+    });
+    const abort = new AbortController();
+    setTimeout(() => abort.abort(), 50);
+    await assert.rejects(first({ signal: abort.signal }), { code: 'ABORTED' });
+  });
+
 for (const [platform, api] of platforms)
   test(`${platform} rejects a stream whose chunks are no bytes`, async () => {
     for (const chunk of [undefined, null, '', 0]) {

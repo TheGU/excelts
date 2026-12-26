@@ -17,6 +17,7 @@ import {
   readValue,
   snapshotValue,
   checkCellImage,
+  cloneValues,
   storeFormulaResult,
 } from './value.js';
 import { StylePatch } from './style.js';
@@ -714,7 +715,7 @@ export class Table {
     return {
       ...this.captureMetadata(usedNames, copies),
       ref: this.range.tl,
-      rows: structuredClone(this.#layout!.rows),
+      rows: cloneValues(this.#layout!.rows),
     };
   }
   /** @internal */

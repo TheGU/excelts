@@ -1,4 +1,9 @@
-import { captureHeaderFooter, headerFields, type HeaderFooter } from '../core/header-footer.js';
+import {
+  captureHeaderFooter,
+  headerFields,
+  withoutForeignPictures,
+  type HeaderFooter,
+} from '../core/header-footer.js';
 import {
   headerSides,
   pictureSides,
@@ -6,6 +11,7 @@ import {
   type HeaderSide,
 } from '../core/header-pictures.js';
 import type { ImagePart } from '../core/image.js';
+import { markLoaded } from '../core/loaded-pictures.js';
 import type { Worksheet } from '../core/worksheet.js';
 import { officeRels, escapeAttribute, decodeText } from './xml.js';
 import { invalid, optional } from './reader/budget.js';
@@ -31,15 +37,15 @@ export interface PlacedPicture extends HeaderFooterPicture {
 // A sheet has at most one such part, and no other ID has this form.
 export const headerRelationship = 'rIdHF';
 
-/** The pictures of captured settings, checked against the texts and the workbook images. */
+/** The pictures of captured settings that the texts show. Excel also drops a picture when its
+ * &G is removed. */
 export function headerPictures(settings: HeaderFooter, sheet: Worksheet): PlacedPicture[] {
+  const { pictures } = withoutForeignPictures(settings, sheet.workbook);
   return places.flatMap(({ name, side, id }) => {
-    const picture = settings.pictures?.[name]?.[side];
+    const picture = pictures?.[name]?.[side];
     if (!picture) return [];
-    // Excel would not show the picture, and it would vanish without a word.
-    if (!pictureSides(settings[name] ?? '').has(side))
-      throw new RangeError(`The ${name} picture at the ${side} needs &G in that section`);
-    return { ...picture, imageId: sheet.workbook.checkImage(picture.imageId), id };
+    const imageId = sheet.workbook.checkImage(picture.imageId);
+    return pictureSides(settings[name] ?? '').has(side) ? { ...picture, imageId, id } : [];
   });
 }
 
@@ -107,7 +113,7 @@ function length(style: string, property: string): number {
   for (const declaration of style.split(';')) {
     const [name, value] = declaration.split(':', 2).map((part) => part.trim().toLowerCase());
     if (name !== property) continue;
-    const match = /^(\d*\.?\d+)\s*([a-z]*)$/.exec(value ?? '') ?? invalid();
+    const match = /^(\d+(?:\.\d+)?|\.\d+)\s*([a-z]*)$/.exec(value ?? '') ?? invalid();
     const unit = Object.hasOwn(units, match[2]!) ? units[match[2]!]! : invalid();
     return Number((Number(match[1]) * unit).toFixed(4));
   }
@@ -133,13 +139,16 @@ export function readHeaderPictures(
         height = length(style, 'height');
       const altText = decodeText(shape.attrs.alt ?? '');
       const id = shape.attrs.id ?? invalid();
-      if (!found.has(id)) found.set(id, { imageId, width, height, ...(altText && { altText }) });
+      if (found.has(id)) return;
+      const picture = { imageId, width, height, ...(altText && { altText }) };
+      markLoaded(picture, sheet.workbook);
+      found.set(id, picture);
     });
   }
   const pictures: Partial<Record<Name, Partial<Record<HeaderSide, HeaderFooterPicture>>>> = {};
   for (const { name, side, id } of places) {
     const picture = found.get(id);
-    // Excel does not draw a picture without &G, and saving it again would fail.
+    // Excel does not draw a picture without &G.
     if (!picture || !pictureSides(sheet.headerFooter[name] ?? '').has(side)) continue;
     // Skip values that a save would reject.
     optional(() => {

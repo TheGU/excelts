@@ -107,6 +107,20 @@ test('flat list headers stay unmerged', () => {
   ]);
 });
 
+// As the leaves of a tree table have it. ExcelJS does not look at the field.
+test('a column with an empty list of children is an ordinary one', () => {
+  const { sheet } = make();
+  sheet.columns = [
+    { header: 'A', key: 'a', width: 7, children: [] },
+    { header: 'B', key: 'b' },
+  ];
+  assert.deepEqual(grid(sheet, 1, 2), [['A', 'B']]);
+  assert.deepEqual([sheet.getColumn('a').number, sheet.getColumn('a').width], [1, 7]);
+  sheet.columns = [{ header: 'G', children: [{ header: 'x', key: 'x', children: [] }, {}] }];
+  assert.deepEqual(merges(sheet), ['A1:B1']);
+  assert.equal(sheet.getColumn('x').number, 1);
+});
+
 test('the merged cell keeps the style of its master', () => {
   const { sheet } = make();
   sheet.columns = [
@@ -134,7 +148,6 @@ test('invalid definitions and merge conflicts change nothing', () => {
     [TypeError, { header: 1, children: [{}] }],
     [TypeError, { header: 'g', children: 'x' }],
     [TypeError, { header: 'g', children: [null] }],
-    [RangeError, { header: 'g', children: [] }],
     [TypeError, cycle],
     [RangeError, shared],
     [RangeError, wide],

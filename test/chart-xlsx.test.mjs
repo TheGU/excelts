@@ -321,6 +321,52 @@ test('titles from cells and titles with several lines', async () => {
   assert.ok(named.includes('<c:tx><c:v>A &amp; B</c:v></c:tx>'));
 });
 
+// Below grouped column headers, D2 shows the text of D1 but is empty in the file.
+test('a name or title from a merged area reads its first cell', async () => {
+  const grouped = (sheet) => {
+    sheet.columns = [
+      { header: 'Region', key: 'region' },
+      { header: '2026', children: [{ header: 'Q1' }, { header: 'Q2' }] },
+      { header: 'Sum' },
+    ];
+    sheet.addRow(['East', 1, 2, 3]);
+    assert.equal(sheet.getCell('D2').value, 'Sum');
+    sheet.addChart(
+      {
+        type: 'column',
+        title: { ref: 'C1' },
+        series: [
+          { name: { ref: 'B2' }, values: 'B3' },
+          { name: { ref: 'D2' }, values: 'D3' },
+        ],
+      },
+      'F1:L9',
+    );
+  };
+  const names = (xml) =>
+    [...xml.matchAll(/<c:tx><c:strRef><c:f>([^<]*)<.*?<\/c:strRef>/g)].map(([text, ref]) => [
+      ref,
+      /<c:v>([^<]*)</.exec(text)?.[1],
+    ]);
+  const book = new Workbook();
+  grouped(book.addWorksheet('Data'));
+  assert.deepEqual(names(await chartXml(book)), [
+    ['Data!$B$1', '2026'],
+    ['Data!$B$2', 'Q1'],
+    ['Data!$D$1', 'Sum'],
+  ]);
+  const bytes = await streamed((writer) => {
+    const sheet = writer.addWorksheet('Data');
+    grouped(sheet);
+    sheet.commit();
+  });
+  assert.deepEqual(names(strFromU8(unzipSync(bytes)['xl/charts/chart1.xml'])), [
+    ['Data!$B$1', undefined],
+    ['Data!$B$2', undefined],
+    ['Data!$D$1', undefined],
+  ]);
+});
+
 test('references name their sheet', async () => {
   const book = new Workbook();
   const sheet = book.addWorksheet('First');

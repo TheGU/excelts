@@ -1,6 +1,7 @@
 import { checkContent } from './value.js';
 import { looseFlag } from './loose.js';
 import { captureHeaderPictures, type HeaderPictureSet } from './header-pictures.js';
+import { isForeign, type PictureBook } from './loaded-pictures.js';
 
 export interface HeaderFooter {
   differentFirst?: boolean;
@@ -29,6 +30,20 @@ export function headerImageIds({ pictures }: HeaderFooter): number[] {
   return Object.values(pictures ?? {}).flatMap((set) =>
     Object.values(set).map((picture) => picture.imageId),
   );
+}
+
+/** The settings without loaded pictures of another workbook. ExcelJS copies only the texts. */
+export function withoutForeignPictures(settings: HeaderFooter, book: PictureBook): HeaderFooter {
+  const { pictures, ...rest } = settings;
+  const foreign = Object.values(pictures ?? {}).some((set) =>
+    Object.values(set ?? {}).some((picture) => isForeign(picture, book)),
+  );
+  if (!foreign) return settings;
+  const kept = Object.entries(pictures!).flatMap(([name, set]) => {
+    const own = Object.entries(set ?? {}).filter(([, picture]) => !isForeign(picture, book));
+    return own.length ? [[name, Object.fromEntries(own)]] : [];
+  });
+  return kept.length ? { ...rest, pictures: Object.fromEntries(kept) } : rest;
 }
 
 // Read only supported fields. A shared input may still be edited by another

@@ -57,7 +57,7 @@ sheet.columns = [
 sheet.addRow({ region: 'North', q1: 10, q2: 12 }); // row 3
 ```
 
-Groups can hold groups. A group takes only `header` and `children`. Set width, key and style on the child columns. A column whose header ends above the last header row is merged down to it. A column without a header leaves its cells empty. Afterwards `sheet.columns` is a flat list, and `header` holds all lines, such as `['2026', 'Q1']`. A list header without any group is not merged. ExcelTS rejects header cells that overlap other merged cells or a table merge. In a streaming worksheet, set the columns before the first row is committed. A loaded file has the merges as plain merged cells.
+Groups can hold groups. A group takes only `header` and `children`. An empty `children` list is ignored, as in ExcelJS. Set width, key and style on the child columns. A column whose header ends above the last header row is merged down to it. A column without a header leaves its cells empty. Afterwards `sheet.columns` is a flat list, and `header` holds all lines, such as `['2026', 'Q1']`. A list header without any group is not merged. ExcelTS rejects header cells that overlap other merged cells or a table merge. In a streaming worksheet, set the columns before the first row is committed. A loaded file has the merges as plain merged cells.
 
 ## Use a browser script
 
@@ -604,7 +604,7 @@ sheet.getCell('A1').value = { image: { imageId: logo, altText: 'Company logo' } 
 sheet.getCell('A1').value; // { error: '#VALUE!', image: { imageId: 0, altText: 'Company logo' } }
 ```
 
-The picture moves and copies with the cell, without a drawing anchor. Excel stores such a cell as the error `#VALUE!` with a link to the picture, so `cell.type` is `ValueType.Error` and CSV output is `#VALUE!`. Applications without pictures in cells show that error. `altText` is optional. A loaded cell with a link to another page has the picture as the `text` of the link. The streaming reader returns the error without the picture. Other rich values, such as stock or geography data and web images, read as their error.
+The picture moves and copies with the cell, without a drawing anchor. Excel stores such a cell as the error `#VALUE!` with a link to the picture, so `cell.type` is `ValueType.Error` and CSV output is `#VALUE!`. Applications without pictures in cells show that error. `altText` is optional. A loaded cell with a link to another page has the picture as the `text` of the link. If you copy a loaded picture cell to another workbook, the picture stays only if that workbook has the same picture under the same ID. Otherwise the cell gets the plain error, as in ExcelJS. The same applies to loaded header and footer pictures. The streaming reader returns the error without the picture. Other rich values, such as stock or geography data and web images, read as their error.
 
 ### Sorting rows
 
@@ -763,7 +763,7 @@ sheet.addChart(
 
 The type is `column`, `bar`, `line`, `area`, `pie`, `doughnut` or `scatter`. The position works as for pictures: a range, two corners, or a corner and a size in pixels, as in `{ tl: { col: 3, row: 1 }, ext: { width: 480, height: 280 } }`.
 
-Each series names its cells, in one row or one column. Without a sheet name, the cells are on the sheet of the chart. Quote a sheet name with spaces, as in `'My data'!B2:B13`. A title or name is a text, or `{ ref: 'B1' }` for the text of a cell.
+Each series names its cells, in one row or one column. Without a sheet name, the cells are on the sheet of the chart. Quote a sheet name with spaces, as in `'My data'!B2:B13`. A title or name is a text, or `{ ref: 'B1' }` for the text of a cell. If that cell is covered by a merged one, the saved chart names the first cell of the merged area, which holds the text.
 
 Stack several series, or show their shares with `stacked: 'percent'`:
 
@@ -866,7 +866,7 @@ sheet.headerFooter.oddHeader = '&L&G&CReport';
 sheet.headerFooter.pictures = { oddHeader: { left: { imageId: logo, width: 120, height: 40 } } };
 ```
 
-The sections are `left`, `center` and `right` of `oddHeader`, `oddFooter`, `evenHeader`, `evenFooter`, `firstHeader` and `firstFooter`. Width and height are pixels at 96 dpi. `altText` is optional. Excel shows one picture per section, and only where the text has `&G`, so saving a picture without it throws an error. Loading keeps the pictures, sizes and alternative text. Cropping, black and white and brightness settings of a loaded picture are lost.
+The sections are `left`, `center` and `right` of `oddHeader`, `oddFooter`, `evenHeader`, `evenFooter`, `firstHeader` and `firstFooter`. Width and height are pixels at 96 dpi. `altText` is optional. Excel shows one picture per section, and only where the text has `&G`. A picture without it is not saved, for example after you replace the text of a loaded header. Loading keeps the pictures, sizes and alternative text. Cropping, black and white and brightness settings of a loaded picture are lost.
 
 Worksheet creation copies the top-level properties and shares nested tab colors and outline settings. Assigning `sheet.properties` directly keeps your object. The document writer includes later edits. For streaming sheets, supply these properties when you create the sheet. Six-digit RGB tab colors keep their original spelling until model capture or export.
 

@@ -27,7 +27,12 @@ import {
   type AutoFilter,
   type AutoFilterCriteria,
 } from './filter.js';
-import { captureHeaderFooter, headerImageIds, type HeaderFooter } from './header-footer.js';
+import {
+  captureHeaderFooter,
+  headerImageIds,
+  withoutForeignPictures,
+  type HeaderFooter,
+} from './header-footer.js';
 import { normalizeViews, type WorksheetView } from './views.js';
 import {
   checkedTableStyle,
@@ -65,7 +70,7 @@ import { checkedProtection, type SheetProtection } from './protection.js';
 import { checkColumn, checkRow, parseAddress } from './address.js';
 import { Range } from './range.js';
 import { ValueType } from './enums.js';
-import type { CellValue } from './value.js';
+import { ownValue, type CellValue } from './value.js';
 import {
   type Media,
   type ImagePlacementModel,
@@ -176,6 +181,36 @@ export function cloneableModel<T extends Partial<Pick<WorksheetModel, 'dataValid
 ): T {
   const { dataValidations } = model;
   return dataValidations ? { ...model, dataValidations: plainRules(dataValidations) } : model;
+}
+
+/** A model without loaded pictures of another workbook. A clone would not know where they come
+ * from, so this goes first. */
+export function withOwnPictures<T extends WorksheetModelAssignment>(
+  model: T,
+  book: Worksheet['workbook'],
+): T {
+  const copy = { ...model };
+  if (model.headerFooter) copy.headerFooter = withoutForeignPictures(model.headerFooter, book);
+  if (model.rows)
+    copy.rows = model.rows.map((row) => {
+      const cells = row?.cells?.map((cell) => {
+        const changed: Partial<typeof cell> = {};
+        // A link keeps its label, which can be a picture, in the text.
+        for (const key of ['value', 'text'] as const) {
+          const own = ownValue(cell?.[key], book);
+          if (own !== cell?.[key]) Object.assign(changed, { [key]: own });
+        }
+        return Object.keys(changed).length ? { ...cell, ...changed } : cell;
+      });
+      return cells ? { ...row, cells } : row;
+    });
+  if (model.tables)
+    copy.tables = model.tables.map((table) =>
+      table.rows
+        ? { ...table, rows: table.rows.map((row) => row.map((value) => ownValue(value, book))) }
+        : table,
+    );
+  return copy;
 }
 
 export function worksheetAssignment(
@@ -333,10 +368,15 @@ export function captureSheetSettings(sheets: readonly Worksheet[], context: Capt
     column: mapOnce((style) => captureTableStyle(style, context)),
   };
   const pictures = { extent: mapOnce(imageFields.extent), link: mapOnce(imageFields.link) };
-  const records = structuredClone(sheetSettings(sheets, 'capture'));
+  const captured = sheetSettings(sheets, 'capture');
+  const records = structuredClone(captured);
   const properties = propertyModels(context);
-  for (const [i, { headerFooter }] of records.entries())
-    for (const id of headerImageIds(headerFooter)) sheets[i]!.workbook.checkImage(id);
+  for (const [i, record] of records.entries()) {
+    const { workbook } = sheets[i]!;
+    // Already a copy. A clone would not know where its pictures come from.
+    record.headerFooter = withoutForeignPictures(captured[i]!.headerFooter, workbook);
+    for (const id of headerImageIds(record.headerFooter)) workbook.checkImage(id);
+  }
   return records.map((settings, i) => ({
     ...settings,
     media: Array.from(sheets[i]!.mediaEntries(), (entry): SheetMedia => {

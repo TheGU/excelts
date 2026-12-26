@@ -203,6 +203,8 @@ test('an object that needs something else is left out alone', async () => {
     slicer: frame(1, '', 'http://schemas.microsoft.com/office/drawing/2010/slicer'),
     'no relationship': shape(1, 'gone', refers('rId1')),
     'missing part': chartFrame(1, 'missing'),
+    'empty reference': chartFrame(1, ''),
+    'no reference': chartFrame(1, 'x').replace(' r:id="x"', ''),
     'other kind': shape(1, 'gone', refers('ole')),
     'linked picture': shape(1, 'gone', refers('linked')),
     'old part': shape(1, 'gone', refers('part')),
@@ -215,12 +217,18 @@ test('an object that needs something else is left out alone', async () => {
     ['part', 'hyperlink', '../worksheets/sheet1.xml'],
     ['outside', 'chart', '../../../secret.xml'],
   ];
-  for (const [name, object] of Object.entries(objects))
-    assert.deepEqual(await survivors({ anchors: anchor(object) + next, links }), ['next'], name);
+  for (const [name, object] of Object.entries(objects)) {
+    const options = { anchors: anchor(object) + next, links };
+    assert.deepEqual(await survivors(options), ['next'], name);
+    const { text } = await resave(await drawingFile(options));
+    assert.equal(anchorsIn(text[drawing]).length, 1, name);
+  }
   const incomplete = [
     `<xdr:twoCellAnchor>${shape(1, 'gone')}<xdr:clientData/></xdr:twoCellAnchor>`,
     anchor(''),
     anchor(shape(1, 'gone')).replace('<xdr:from>', '<xdr:from note="1">'),
+    // A number that JavaScript cannot hold would be written in another form.
+    anchor(shape(1, 'gone')).replace(/<xdr:colOff>\d+/, `<xdr:colOff>1${'0'.repeat(22)}`),
     `<xdr:sp>${shape(1, 'gone')}</xdr:sp>`,
     `<mc:AlternateContent xmlns:mc="${compatibility}"/>`,
   ];

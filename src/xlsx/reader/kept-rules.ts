@@ -50,11 +50,15 @@ export class ReferenceRules implements CaptureRules {
   protected reference(_attribute: string, _id: string): AttributeSlot | undefined {
     return undefined;
   }
-  element(node: XmlNode, _parent: XmlNode | undefined): 'omit' | 'replace' | undefined {
+  element(node: XmlNode, parent: XmlNode | undefined): 'omit' | 'replace' | undefined {
     // A form control or an embedded object behind the shape.
     if (node.name === 'compatExt') invalid('UNSUPPORTED');
     if (node.name === 'graphicData' && node.uri === drawingMain && !graphics.has(node.attrs.uri!))
       invalid('UNSUPPORTED');
+    // The frame of a chart or SmartArt only names the parts that hold it.
+    if (parent?.name === 'graphicData' && parent.uri === drawingMain && graphics.has(node.uri))
+      if (!Object.entries(node.attrs).some(([name, value]) => name.startsWith('r:') && value))
+        invalid('UNSUPPORTED');
     // The pictures in the header of a printed chart.
     if (node.name === 'legacyDrawingHF' && charts.includes(node.uri)) return 'omit';
     return undefined;

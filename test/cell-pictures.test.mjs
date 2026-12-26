@@ -285,6 +285,78 @@ test('copies and row edits keep picture cells', async () => {
   );
 });
 
+// A program written for ExcelJS copies cells without knowing of the picture.
+test('a loaded picture never becomes another one in a different workbook', async () => {
+  const { book, sheet, seal } = setup();
+  sheet.getCell('A1').value = { image: { imageId: seal, altText: 'Seal' } };
+  sheet.getCell('A2').value = { text: value(seal), hyperlink: 'https://example.org/' };
+  const from = (await load(await book.xlsx.writeBuffer())).getWorksheet();
+  const { imageId } = from.getCell('A1').value.image;
+  assert.deepEqual(bytes(from.workbook, imageId), other);
+  const plain = { error: '#VALUE!' };
+  const link = { text: plain, hyperlink: 'https://example.org/' };
+
+  const copies = {
+    values: (to) => from.eachRow((row) => to.addRow(row.values)),
+    cells: (to) => {
+      for (const at of ['A1', 'A2']) to.getCell(at).value = { ...from.getCell(at).value };
+    },
+    columns: (to) => (to.getColumn(1).values = from.getColumn(1).values),
+    model: (to) => (to.model = from.model),
+  };
+  const targets = {
+    empty: () => new Workbook(),
+    'own logo': () => {
+      const target = new Workbook();
+      for (let id = 0; id <= imageId; id++) target.addImage({ extension: 'png', buffer: png });
+      return target;
+    },
+  };
+  for (const [name, copy] of Object.entries(copies))
+    for (const [target, create] of Object.entries(targets)) {
+      const to = create().addWorksheet('Copy');
+      copy(to);
+      assert.deepEqual(to.getCell('A1').value, plain, `${name} ${target}`);
+      assert.deepEqual(to.getCell('A2').value, link, `${name} ${target}`);
+      const parts = unzipSync(await to.workbook.xlsx.writeBuffer());
+      assert.equal(parts['xl/richData/richValueRel.xml'], undefined);
+    }
+  const written = unzipSync(await streamed((to) => copies.values(to.addWorksheet('Copy'))));
+  assert.match(text(written, 'xl/worksheets/sheet1.xml'), /<c r="A1" t="e"><v>#VALUE!<\/v>/);
+
+  // With the same pictures under the same IDs, nothing is lost.
+  for (const [name, copy] of Object.entries(copies)) {
+    const shared = new Workbook();
+    shared.media = from.workbook.media;
+    const equal = new Workbook();
+    for (const { extension, buffer } of from.workbook.media)
+      equal.addImage({ extension, buffer: Buffer.from(buffer) });
+    for (const target of [shared, equal]) {
+      const to = target.addWorksheet('Copy');
+      copy(to);
+      const { found } = pictures(unzipSync(await target.xlsx.writeBuffer()));
+      assert.deepEqual(found['sheet1!A1'], { bytes: other, text: 'Seal' }, name);
+    }
+  }
+  assert.deepEqual(from.getCell('A1').value, value(imageId, 'Seal'));
+});
+
+test('a loaded picture value can select another picture', async () => {
+  const { book, sheet, logo } = setup();
+  sheet.getCell('A1').value = { image: { imageId: logo } };
+  const loaded = await load(await book.xlsx.writeBuffer());
+  const cell = loaded.getWorksheet().getCell('A1');
+  const added = loaded.addImage({ extension: 'png', buffer: other });
+  cell.value.image.imageId = added;
+  // A template can also get new bytes for a picture that it already shows.
+  const twin = loaded.getWorksheet().getCell('B1');
+  twin.value = cell.value;
+  loaded.media[added] = { ...loaded.media[added], buffer: png };
+  const { found } = pictures(unzipSync(await loaded.xlsx.writeBuffer()));
+  assert.deepEqual(found['sheet1!A1'].bytes, png);
+  assert.deepEqual(found['sheet1!B1'].bytes, png);
+});
+
 test('an edited picture value is checked again', async () => {
   const { book, sheet, logo } = setup();
   const cell = sheet.getCell('A1');

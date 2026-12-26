@@ -540,11 +540,16 @@ Tradeoffs and details:
 - A group with a picture is listed as an image and kept as a group. The kept drawing holds a copy of the image placement. It is written while an equal placement exists on the sheet. Comparing values survives model copies and needs no hidden link.
 - SmartArt data contains an ID of the drawing around it. This part is written for each use, since the ID can differ.
 - Charts of Excel 2007, and of XlsxWriter, leave out elements whose default the standard defines in another way. Applications decide by the version in the file. A chart that comes from such a file is marked, and a workbook with a marked chart [names Excel 2007](../src/xlsx/excel-2007.ts). Without this, LibreOffice draws extra tick marks. Filling in all defaults would need a table of every chart element.
+- ExcelTS does not check the captured markup against the schema. A copy has the elements of the original, so Excel should repair it only where it already repairs the original. Stricter rules could drop objects of other producers that Excel accepts. An object whose cell corner has a number beyond the safe integers is dropped, because it would be written in another form.
 - Models carry the content in one field. Copies are checked for structure, names and references, but the strings between the slots are not parsed again. A caller who edits them can produce a broken file.
 - Pivot caches can be as large as the data. They count toward the usual limits, so a file near a limit can now exceed it.
 - [An independent check](../test/kept-parts.py) compares canonical XML, relationships and content types of all sample workbooks before and after a save. Excel itself was not available.
 
 A new pivot table is plain data in the [model](../src/core/pivot-table.ts). At save, it [becomes a kept part](../src/xlsx/pivot-table.ts) with its cache, so the package has one path for both. The cache has no records and the sheet gets no cells. To calculate them, ExcelTS would have to group, total and format as Excel does, and a difference would be a wrong number in the file. For a loaded pivot table, the reader notes what `getPivotTables` shows while it captures the parts. The captured markup is what gets written.
+
+## Loaded pictures in other workbooks
+
+2026-12-26. The value of a picture cell and the settings of a header name an image by its ID, which means something only in its workbook. A program written for ExcelJS copies both between workbooks without knowing of the pictures. So the reader [notes the workbook](../src/core/loaded-pictures.ts) of each picture record it makes, and copies of the record keep the note. In another workbook the record counts only if the same image has the same ID there, by identity or by its bytes. Otherwise the cell keeps its error and the header its text. A clone has no note, so a worksheet model drops such pictures before it is cloned. Records that a program makes itself have no note either. Their ID is checked in the workbook that gets them, and an unknown one throws.
 
 ## New charts
 

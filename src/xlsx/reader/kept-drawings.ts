@@ -64,11 +64,14 @@ class AnchorRules extends ReferenceRules {
   replace(node: XmlNode, prefix: string): CornerSlot {
     const element = node.name === 'to' ? 'to' : 'from';
     const editAs = this.#editAs;
+    const place = native(node);
+    // Such a number is no coordinate, and it would be written in another form.
+    if (!Object.values(place).every(Number.isSafeInteger)) invalid('UNSUPPORTED');
     return {
       slot: 'corner',
       element,
       prefix,
-      ...native(node),
+      ...place,
       ...(element === 'from' && (editAs === 'oneCell' || editAs === 'absolute') && { editAs }),
     };
   }

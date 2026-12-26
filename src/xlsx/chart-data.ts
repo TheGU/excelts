@@ -112,7 +112,7 @@ export class ChartData {
     private readonly chart: string,
   ) {}
 
-  #resolve(reference: string) {
+  #resolve(reference: string, single = false) {
     const { sheetName, top, left, bottom, right } = chartReference(reference);
     const key = sheetName?.toLowerCase();
     const sheet =
@@ -121,7 +121,10 @@ export class ChartData {
         : this.source.sheets.find(({ name }) => name.toLowerCase() === key);
     if (!sheet)
       throw new RangeError(`${this.chart} refers to a worksheet that does not exist: ${sheetName}`);
-    const range = new Range(top, left, bottom, right);
+    let range = new Range(top, left, bottom, right);
+    // The file has the text of a merged area only in its first cell.
+    const merge = single && sheet.mergedRanges.find((area) => area.intersects(range));
+    if (merge) range = new Range(merge.top, merge.left, merge.top, merge.left);
     const formula = quotedSheetName(sheet.name, /^\w+$/) + '!' + range.$shortRange;
     return { sheet, range, formula: `<c:f>${escapeText(formula)}</c:f>` };
   }
@@ -152,10 +155,9 @@ export class ChartData {
   }
   /** A single cell. Its text also shows while the cell is hidden. */
   text(reference: string): string {
-    const { sheet, range, formula } = this.#resolve(reference);
+    const { sheet, range, formula } = this.#resolve(reference, true);
     const cell = sheet.findRow(range.top)?.storedCell(range.left);
-    const own = cell?.type === ValueType.Merge ? undefined : cell;
-    const cache = this.source.streamed ? '' : new Points([own], this.source.date1904).texts;
+    const cache = this.source.streamed ? '' : new Points([cell], this.source.date1904).texts;
     return `<c:strRef>${formula}${cache}</c:strRef>`;
   }
 }

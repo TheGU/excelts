@@ -39,7 +39,9 @@ interface Frame {
 function isGroup(
   definition: ColumnDefinition | ColumnGroup | undefined,
 ): definition is ColumnGroup {
-  return (definition as { children?: unknown } | null | undefined)?.children != null;
+  const children = (definition as { children?: unknown } | null | undefined)?.children;
+  // The leaves of a tree table can have an empty list. ExcelJS does not look at it.
+  return children != null && !(Array.isArray(children) && !children.length);
 }
 
 // Levels times columns bounds both the header paths and the cells to write.
@@ -90,7 +92,6 @@ export function columnLayout(
       if (item[key] != null)
         throw new TypeError(`A column group has no ${key}. It belongs to the child columns`);
     if (!Array.isArray(children)) throw new TypeError('Expected a list of child columns');
-    if (!children.length) throw new RangeError('A column group needs at least one child');
     if (open.has(item)) throw new TypeError('A column group cannot contain itself');
     open.add(item);
     const level = (group?.level ?? 0) + 1;

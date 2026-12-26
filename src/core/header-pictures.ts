@@ -1,3 +1,4 @@
+import { copySource } from './loaded-pictures.js';
 import { checkText } from './value.js';
 
 export const headerSides = ['left', 'center', 'right'] as const;
@@ -31,7 +32,7 @@ function checkedPicture(input: unknown): HeaderFooterPicture {
     checkText(altText);
     if (altText) picture.altText = altText;
   }
-  return picture;
+  return copySource(input as HeaderFooterPicture, picture);
 }
 
 /** Copy the pictures of the named sections. Unset entries are left out. */

@@ -161,6 +161,21 @@ const several = () =>
     },
   });
 
+// A search of all axes for each reference took minutes for a file of a few kilobytes.
+test('many axes take no longer than their number', async () => {
+  const count = 60_000;
+  const started = performance.now();
+  const [found] = await charts(
+    file(
+      plot(
+        `<c:barChart>${'<c:axId val="z"/>'.repeat(count)}</c:barChart>${'<c:valAx/>'.repeat(count)}`,
+      ),
+    ),
+  );
+  assert.equal(found.type, 'column');
+  assert.ok(performance.now() - started < 5000);
+});
+
 test('charts inside groups are not listed, and new charts come last', async () => {
   const { book, text } = await resave(await several());
   const sheet = book.getWorksheet('Data');

@@ -20,7 +20,7 @@ export function isBlob(input: unknown): input is BlobLike {
   );
 }
 
-export function blobInput(blob: BlobLike, budget: Pick<Budget, 'checkpoint' | 'check'>) {
+export function blobInput(blob: BlobLike, budget: Pick<Budget, 'checkpoint' | 'check' | 'wait'>) {
   budget.checkpoint();
   const { size } = blob;
   budget.check('maxInputBytes', size);
@@ -39,7 +39,9 @@ export function blobInput(blob: BlobLike, budget: Pick<Budget, 'checkpoint' | 'c
       )
         throw new RangeError('Invalid staged input range');
       const end = Math.min(size, offset + length);
-      const bytes = new Uint8Array(await blob.slice(offset, end).arrayBuffer());
+      // A file on a network drive can take forever.
+      const buffer = await budget.wait(() => blob.slice(offset, end).arrayBuffer());
+      const bytes = new Uint8Array(buffer);
       if (bytes.length !== end - offset) throw new Error('Truncated input');
       return bytes;
     },
