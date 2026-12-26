@@ -914,3 +914,34 @@ test('blanks, radix literals and integers that would lose digits stay text', asy
   );
   assert.deepEqual(sheet.getRow(1).values.slice(1), [...kept, ...numbers.map(([, n]) => n)]);
 });
+
+test('a CSV with more records than a sheet has rows fails instead of losing the rest', async () => {
+  const height = 1_048_576;
+  const read = (tail, options) => {
+    const book = new Workbook();
+    const reading = book.csv.read(
+      Readable.from(['\n'.repeat(height - 1) + 'last\n', tail]),
+      options,
+    );
+    return reading.then(
+      (sheet) => [sheet.rowCount, sheet.getCell(height, 1).value],
+      (error) => {
+        assert.equal(book.worksheets.length, 0);
+        throw error;
+      },
+    );
+  };
+  // Empty lines at the end of a full sheet hold nothing that could be lost.
+  assert.deepEqual(await read('\n\r\n,\n  \n""'), [height, 'last']);
+  assert.deepEqual(await read('more', { parserOptions: { maxRows: height } }), [height, 'last']);
+  for (const [tail, options] of [
+    ['more'],
+    ['\n\n,more\n'],
+    ['more', { parserOptions: { maxRows: height + 1 } }],
+    [',\n', { map: (value) => value || 'filled' }],
+  ])
+    await assert.rejects(read(tail, options), {
+      name: 'RangeError',
+      message: 'Row must be an integer from 1 to 1048576',
+    });
+});

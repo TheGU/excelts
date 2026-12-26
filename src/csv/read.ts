@@ -96,7 +96,7 @@ export async function readCsv(
     cellLimit = size(options.maxCells ?? defaultCellLimit, 1);
   let skipLines = records(parser.skipLines),
     skipRows = records(parser.skipRows);
-  const maxRows = records(parser.maxRows) || MAX_ROWS;
+  const maxRows = records(parser.maxRows) || Infinity;
   const decode = csvDecoder(parser.encoding, consume);
   const encoder = new TextEncoder();
   let bytes = 0,
@@ -172,6 +172,8 @@ export async function readCsv(
         throw new RangeError('CSV cell text limit exceeded');
       return result;
     });
+    // Blank lines below a full sheet hold nothing. Anything else fails in addRow.
+    if (sheet.rowCount >= MAX_ROWS && mapped.every((value) => (value ?? '') === '')) return;
     sheet.addRow(mapped);
   }
   function consume(text: string): boolean {
