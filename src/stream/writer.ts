@@ -391,6 +391,8 @@ export class WorkbookWriter extends StreamingWorkbook {
   readonly #abort = () => this.abort(this.#signal?.reason);
   constructor(options: WorkbookStreamWriterOptions = {}) {
     super();
+    // As in ExcelJS, null options are no options.
+    options ??= {};
     const { creator, lastModifiedBy, created, modified, lastPrinted } = options;
     // As in ExcelJS, any false value takes the default name.
     for (const name of [creator, lastModifiedBy] as unknown[])
@@ -426,9 +428,8 @@ export class WorkbookWriter extends StreamingWorkbook {
     signal?.throwIfAborted();
     let filename: string | undefined;
     if (stream == null) {
-      filename = options.filename;
+      filename = options.filename || undefined;
       signal?.throwIfAborted();
-      if (filename === '') filename = undefined;
     }
     this.#styles = new Styles(useStyles, maxImplicitStyleCells);
     this.#styleView = this.#styles.view(this.#beforeRegistration);

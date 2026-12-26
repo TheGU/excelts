@@ -49,6 +49,14 @@ test('an empty filename uses the in-memory writer and is read only once', async 
   await check(writer.stream.read());
 });
 
+test('null options and a null filename select the in-memory writer', async () => {
+  for (const options of [null, { filename: null }, { stream: null, filename: null }]) {
+    const writer = new WorkbookWriter(options);
+    await write(writer);
+    await check(writer.stream.read());
+  }
+});
+
 test('a selected path getter can fail and an aborted writer skips both destinations', () => {
   const error = new Error('unavailable path');
   assert.throws(

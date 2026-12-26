@@ -105,13 +105,13 @@ export class WorksheetReader<
       | [input: WorksheetReaderOptions<Source & ArchiveEntry, Owner>, context: Context]
   ) {
     const [input, context] = args;
-    const { workbook, id, options = {} } = input;
+    const { workbook, id } = input;
     const runtimeInput = 'iterator' in input;
     const entry = runtimeInput ? input.iterator : input.entry;
     super(workbook, id, context?.name ?? 'Sheet' + id);
     initializeEvents(this);
     this.state = context?.state ?? 'visible';
-    this.#options = options;
+    this.#options = input.options ?? {};
     this.#source = entry;
     // Archive chunks have already passed the ZIP byte limits. Only direct
     // sources need the standalone XML adapter and its three byte budgets.

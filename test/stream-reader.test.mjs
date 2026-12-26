@@ -430,3 +430,35 @@ test('stream reader resolves reversed formula references before releasing the ma
   assert.equal(rows[2].getCell(2).formula, 'A4*2');
   assert.equal(rows[2].getCell(2).result, 6);
 });
+
+test('null keeps the input and the options of the reader', async () => {
+  const bytes = await sample();
+  const seen = async (reader, ...args) => {
+    const values = [];
+    reader.on('worksheet', (sheet) =>
+      sheet.on('row', (row) => values.push(row.getCell('B').value)),
+    );
+    await reader.read(...args);
+    return values;
+  };
+  const indexed = { sharedStrings: 'ignore' };
+  const strings = ['Hello 梅', null, false];
+  const indexes = [{ sharedString: 0 }, null, false];
+  assert.deepEqual(await seen(open(bytes), null, indexed), indexes);
+  assert.deepEqual(await seen(open(bytes), null, null), strings);
+  assert.deepEqual(await seen(open(bytes, indexed), null, null), indexes);
+  assert.deepEqual(await seen(open(bytes, indexed), Readable.from([bytes]), null), indexes);
+  const sheets = [];
+  for await (const { eventType } of open(bytes).parse(null, null)) sheets.push(eventType);
+  assert.deepEqual(sheets, ['worksheet', 'worksheet']);
+  const files = unzipSync(bytes);
+  const direct = new stream.xlsx.WorksheetReader({
+    workbook: new Workbook(),
+    id: 1,
+    entry: Readable.from([files['xl/worksheets/sheet2.xml']]),
+    options: null,
+  });
+  const rows = [];
+  for await (const row of direct) rows.push(row.values);
+  assert.deepEqual(rows, [[, true, false]]);
+});

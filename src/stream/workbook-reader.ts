@@ -164,6 +164,9 @@ export class WorkbookReader extends StreamingWorkbook {
     options: WorkbookStreamReaderOptions = this.options,
   ): AsyncGenerator<Parsed> {
     if (this.#active) throw new Error('Workbook reader already active');
+    // As in ExcelJS, null keeps the input and options of the constructor.
+    input ||= this.input;
+    options ??= this.options;
     const config = options === this.#defaults ? this.#defaults : settings(options);
     const budget = new Budget(config, streamingDefaults);
     this.#active = true;
