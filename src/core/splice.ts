@@ -29,6 +29,20 @@ export interface GridSplice {
 
 type Lines = Pick<GridSplice, 'start' | 'remove' | 'insert'>;
 
+/** The lines that an edit really adds or removes. The others replace a former line,
+ * so a reference to them still has its place. */
+export function netSplice(splice: GridSplice): GridSplice {
+  const kept = Math.min(splice.remove, splice.insert);
+  return kept
+    ? {
+        ...splice,
+        start: splice.start + kept,
+        remove: splice.remove - kept,
+        insert: splice.insert - kept,
+      }
+    : splice;
+}
+
 /** Bounds of the lines that survive an edit, or undefined when none do. Lines
  * inserted between two survivors belong to the span. Others stay outside. */
 export function spliceSpan(
