@@ -1,8 +1,7 @@
-import type sax from 'sax';
 import type { AttributeSlot, CornerSlot, KeptSlot, KeptXml } from '../../core/preserved.js';
 import { markupAttribute, markupText, transitional } from '../xml.js';
 import { invalid, optional, type Budget } from './budget.js';
-import type { XmlNode } from './node.js';
+import type { XmlAttribute, XmlNode, XmlTag } from './node.js';
 import { parseXml, type MarkupSink } from './xml.js';
 
 const xmlNamespace = 'http://www.w3.org/XML/1998/namespace';
@@ -16,7 +15,7 @@ const chunkLength = 65_536;
 /** What a part means decides what is left out and what the writer fills in. */
 export interface CaptureRules {
   /** Return a slot, null to leave the attribute out, or undefined to keep it as it is. */
-  attribute?(attribute: sax.QualifiedAttribute, element: XmlNode): AttributeSlot | null | undefined;
+  attribute?(attribute: XmlAttribute, element: XmlNode): AttributeSlot | null | undefined;
   /** An element that is left out or replaced includes everything inside. */
   element?(node: XmlNode, parent: XmlNode | undefined): 'omit' | 'replace' | undefined;
   replace?(node: XmlNode, prefix: string): CornerSlot;
@@ -47,7 +46,7 @@ class ElementCapture implements MarkupSink {
     private readonly budget: Budget,
     private readonly rules: CaptureRules,
     /** Attributes of the parent that keep their meaning only if the element has them too. */
-    private readonly inherited: readonly sax.QualifiedAttribute[] = [],
+    private readonly inherited: readonly XmlAttribute[] = [],
   ) {}
 
   #flush(): void {
@@ -71,7 +70,7 @@ class ElementCapture implements MarkupSink {
     this.#open = false;
   }
 
-  open(tag: sax.QualifiedTag, node: XmlNode, parent: XmlNode | undefined): void {
+  open(tag: XmlTag, node: XmlNode, parent: XmlNode | undefined): void {
     if (this.#skipped) {
       this.#skipped++;
       return;
@@ -95,7 +94,7 @@ class ElementCapture implements MarkupSink {
     for (const attribute of attributes) this.#attribute(attribute, node, seen);
     this.#open = true;
   }
-  #attribute(attribute: sax.QualifiedAttribute, node: XmlNode, seen: Set<string>): void {
+  #attribute(attribute: XmlAttribute, node: XmlNode, seen: Set<string>): void {
     const { name, value, prefix, local, uri } = attribute;
     checkName(name, uri);
     if (prefix === 'xmlns') {
@@ -147,7 +146,7 @@ export function captureXml(bytes: Uint8Array, budget: Budget, rules: CaptureRule
 /** Reads each child of a root element by itself. One that cannot be kept is left out alone. */
 export class ChildCaptures<Rules extends CaptureRules> implements MarkupSink {
   readonly found = new Map<XmlNode, { xml: KeptXml; rules: Rules }>();
-  #inherited: sax.QualifiedAttribute[] = [];
+  #inherited: XmlAttribute[] = [];
   #depth = 0;
   #current: { capture: ElementCapture; rules: Rules } | undefined;
 
@@ -167,7 +166,7 @@ export class ChildCaptures<Rules extends CaptureRules> implements MarkupSink {
     });
     if (!done) this.#current = undefined;
   }
-  open(tag: sax.QualifiedTag, node: XmlNode, parent: XmlNode | undefined): void {
+  open(tag: XmlTag, node: XmlNode, parent: XmlNode | undefined): void {
     const depth = this.#depth++;
     if (!depth) {
       this.#inherited = Object.values(tag.attributes).filter(

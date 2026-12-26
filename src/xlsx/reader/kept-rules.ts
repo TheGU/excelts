@@ -1,11 +1,10 @@
-import type sax from 'sax';
 import type { AttributeSlot, KeptKind } from '../../core/preserved.js';
 import type { CellStyle } from '../../core/style.js';
 import { drawnDiagram, keptFacts } from '../kept-kinds.js';
 import { drawingMain, officeRels, spreadsheet } from '../xml.js';
 import { invalid, type Budget } from './budget.js';
 import type { CaptureRules } from './capture.js';
-import type { XmlNode } from './node.js';
+import type { XmlAttribute, XmlNode } from './node.js';
 
 // Other objects, such as slicers and web extensions, need parts that are left out.
 const graphics = new Set([
@@ -20,7 +19,7 @@ const charts = [keptFacts.chart, keptFacts.chartEx].map(({ markup }) => markup?.
 export class ReferenceRules implements CaptureRules {
   readonly references = new Set<string>();
 
-  attribute(attribute: sax.QualifiedAttribute, element: XmlNode): AttributeSlot | null | undefined {
+  attribute(attribute: XmlAttribute, element: XmlNode): AttributeSlot | null | undefined {
     const { name, uri, value } = attribute;
     // An empty ID is the default of a picture and names no relationship.
     if (uri !== officeRels || !value) return undefined;
@@ -52,7 +51,7 @@ export class ReferenceRules implements CaptureRules {
 
 /** The data of SmartArt also refers to a part of the drawing around it. */
 class DiagramRules extends ReferenceRules {
-  override attribute(attribute: sax.QualifiedAttribute, element: XmlNode) {
+  override attribute(attribute: XmlAttribute, element: XmlNode) {
     const { name, value } = attribute;
     if (name === 'relId' && element.name === 'dataModelExt' && element.uri === drawnDiagram)
       return { slot: 'relationship', attribute: name, id: value } as const;
@@ -80,7 +79,7 @@ class PivotRules extends ReferenceRules {
     super();
     this.#complete = kind === 'pivotCacheRecords';
   }
-  override attribute(attribute: sax.QualifiedAttribute, element: XmlNode) {
+  override attribute(attribute: XmlAttribute, element: XmlNode) {
     const { name, value } = attribute;
     const id = Number(value);
     if (name === 'cacheId' && element.name === 'pivotTableDefinition') {

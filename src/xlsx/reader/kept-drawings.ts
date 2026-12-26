@@ -1,4 +1,3 @@
-import type sax from 'sax';
 import type { ImagePlacement } from '../../core/image.js';
 import type { AttributeSlot, CornerSlot, KeptDrawing } from '../../core/preserved.js';
 import type { Worksheet } from '../../core/worksheet.js';
@@ -8,7 +7,7 @@ import { invalid, optionalPart, type Budget } from './budget.js';
 import { ChildCaptures, compatibility } from './capture.js';
 import type { KeptParts } from './kept-parts.js';
 import { ReferenceRules } from './kept-rules.js';
-import type { XmlNode } from './node.js';
+import type { XmlAttribute, XmlNode } from './node.js';
 import type { Package } from './package.js';
 
 // What an anchor needs besides its object.
@@ -30,7 +29,7 @@ class AnchorRules extends ReferenceRules {
   protected override reference(attribute: string, id: string): AttributeSlot {
     return { slot: 'relationship', attribute, id };
   }
-  override attribute(attribute: sax.QualifiedAttribute, element: XmlNode) {
+  override attribute(attribute: XmlAttribute, element: XmlNode) {
     if (attribute.name === 'id' && ['cNvPr', 'stCxn', 'endCxn'].includes(element.name)) {
       const id = Number(attribute.value);
       if (Number.isSafeInteger(id) && id > 0) this.shapeIds.add(id);
