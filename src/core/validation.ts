@@ -2,7 +2,10 @@ import { looseFlag } from './loose.js';
 import { isDate } from './date.js';
 import { Range } from './range.js';
 import { RangeIndex } from './range-index.js';
+import type { ReferenceMoves } from './reference-moves.js';
 import { subtract } from './regions.js';
+import { ruleCell, RuleMoves, type RuleCell } from './rule-moves.js';
+import { moveRange } from './splice.js';
 import { translateFormula } from './translate.js';
 import { checkText, formulaText } from './value.js';
 
@@ -185,21 +188,12 @@ function prepareRule(
 
 // The relative references of a rule count from one cell. An area names it only
 // if that is not its own first cell, after a split or beside another area.
-interface RuleCell {
-  readonly row: number;
-  readonly col: number;
-}
 interface RuleSource extends RuleCell {
   /** The areas of the record in the file. */
   readonly areas: ReadonlySet<string>;
 }
-// The file format does not say which of several areas counts. LibreOffice takes
-// the first column, then the first row.
 function ruleSource(areas: readonly Range[]): RuleSource {
-  let { top: row, left: col } = areas[0]!;
-  for (const { top, left } of areas)
-    if (left < col || (left === col && top < row)) [row, col] = [top, left];
-  return { row, col, areas: new Set(areas.map((range) => range.shortRange)) };
+  return { ...ruleCell(areas), areas: new Set(areas.map((range) => range.shortRange)) };
 }
 
 interface Region {
@@ -344,11 +338,30 @@ export function plainRules<T extends DataValidation | undefined>(input: Record<s
   }
   return result;
 }
+/** The formulas of a rule, and the rule with other ones that count from a cell. */
+function ruleTexts(
+  rule: DataValidation | undefined,
+): [string[], (next: readonly string[], cell: RuleCell) => DataValidation | undefined] {
+  const formulae: readonly ValidationFormula[] = rule?.formulae ? plainArray(rule.formulae) : [];
+  const texts = formulae.filter((value) => typeof value === 'string');
+  return [
+    texts,
+    (next, cell) => {
+      // A caller can hold this rule, or use it for other cells as well.
+      if (!rule || next.every((text, i) => text === texts[i])) return rule;
+      const values = next.values();
+      const moved = formulae.map((value) =>
+        typeof value === 'string' ? values.next().value! : value,
+      );
+      return mark({ ...rule, formulae: moved } as DataValidation, cell);
+    },
+  ];
+}
 // Regions are disjoint. One without its own entry for a cell can hold that cell
 // only in a larger area, so setting one rule per cell skips the other cells.
 class Regions extends Map<string, Region> {
-  readonly #areas = new RangeIndex<Range>();
-  readonly #cells = new RangeIndex<Range>();
+  #areas = new RangeIndex<Range>();
+  #cells = new RangeIndex<Range>();
   override set(key: string, region: Region): this {
     const { range } = region;
     const former = this.get(key);
@@ -361,6 +374,13 @@ class Regions extends Map<string, Region> {
     const range = this.get(key)?.range;
     if (range) (range.count > 1 ? this.#areas : this.#cells).delete(range);
     return super.delete(key);
+  }
+  /** Keep the views of this index. */
+  load(regions: Iterable<Region>): void {
+    this.clear();
+    this.#areas = new RangeIndex();
+    this.#cells = new RangeIndex();
+    for (const region of regions) this.set(region.range.shortRange, region);
   }
   /** The regions that share a cell with this range. A single cell with its own
    * entry is left out. */
@@ -566,6 +586,70 @@ export class DataValidations {
       this.#regions.delete(range.shortRange);
     else if (range.contains(to)) return;
     replace(this.#regions, range.range === merge.range ? next : Range.parse(to), rule);
+  }
+  /** @internal Stage an edit of rows or columns. The result applies it and returns the
+   * rules of the sheet. They are another object if other sheets use this one. A merge
+   * that loses its first cell takes the rule of that cell along. */
+  prepareMoves(
+    moves: ReferenceMoves,
+    own: boolean,
+    merges: readonly { readonly from: RuleCell; readonly next: Range }[] = [],
+    detach = false,
+  ): () => DataValidations {
+    const next = new Regions();
+    let changed = false;
+    for (const regions of this.#recordsOf()) {
+      const [{ rule }] = regions as [Region];
+      const areas = regions.map(({ range }) => range);
+      const [formulas, replaced] = ruleTexts(rule);
+      const parts = new RuleMoves(formulas, originOf(regions[0]!), moves, own).parts(areas, true);
+      if (!parts) {
+        for (const region of regions) next.set(region.range.shortRange, { ...region });
+        continue;
+      }
+      changed = true;
+      for (const { areas, cell, formulas: texts } of parts) {
+        const moved = replaced(texts, cell);
+        const source = areas.length > 1 ? ruleSource(areas) : undefined;
+        for (const range of areas) put(next, range, moved, source);
+      }
+    }
+    for (const { from, next: merge } of merges) {
+      const region = this.#at(from);
+      const { top: row, left: col } = merge;
+      if (!region?.rule || moveRange(region.range, moves.lines)?.contains(row, col)) continue;
+      const [formulas, replaced] = ruleTexts(region.rule);
+      const cell = { row, col };
+      const texts = new RuleMoves(formulas, originOf(region), moves, own).follow(from, cell);
+      replace(next, new Range(row, col, row, col), replaced(texts, cell));
+      changed = true;
+    }
+    if (detach)
+      return () => {
+        const copy = new DataValidations();
+        copy.#regions = next;
+        return copy;
+      };
+    return () => {
+      if (changed) this.#regions.load(next.values());
+      return this;
+    };
+  }
+  /** The areas of each record that still belong together. */
+  #recordsOf(): Iterable<Region[]> {
+    const records = new Map<unknown, Region[]>();
+    for (const [address, region] of this.#regions) {
+      const { source, copied } = region;
+      const key = source?.areas.has(address) && !copied ? source : address;
+      const record = records.get(key);
+      if (record && record[0]!.rule === region.rule) record.push(region);
+      else records.set(record ? address : key, [region]);
+    }
+    return records.values();
+  }
+  #at({ row, col }: RuleCell): Region | undefined {
+    const cell = new Range(row, col, row, col);
+    return this.#regions.get(cell.shortRange) ?? this.#regions.near(cell)[0];
   }
   get model(): ValidationMap {
     return (this.#model ??= addressMap(this.#regions));

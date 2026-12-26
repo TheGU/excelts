@@ -105,8 +105,9 @@ export class MatrixTemplate {
     remove: number,
     insert: number,
     onlyRow?: number,
+    edit = (range: Range) => spliceRange(range, axis, start, remove, insert, onlyRow),
   ) {
-    this.#transform(sheet, (range) => spliceRange(range, axis, start, remove, insert, onlyRow));
+    this.#transform(sheet, edit);
     const points = this.#sheets.get(sheet);
     if (!points) return;
     const field = axis === 'row' ? 'row' : 'col';

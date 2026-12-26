@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { rewriteReferences } from '../lib/core/references.js';
-import { referenceMoves } from '../lib/core/reference-moves.js';
+import { ReferenceMoves } from '../lib/core/reference-moves.js';
 import { translateFormula } from '../lib/core/translate.js';
 
 const listed = (formula) => {
@@ -106,7 +106,8 @@ test('a second sheet name in a range is not mistaken for a sheet span', () => {
 
 const rows = (start, remove, insert) => ({ axis: 'row', start, remove, insert });
 const columns = (start, remove, insert) => ({ axis: 'column', start, remove, insert });
-const moved = (formula, lines, own = true) => referenceMoves('Data', lines)(formula, own);
+const moved = (formula, lines, own = true) =>
+  new ReferenceMoves('Data', lines).formula(formula, own);
 
 test('inserted rows move cells and grow the ranges around them', () => {
   const lines = rows(5, 0, 2);
@@ -155,7 +156,7 @@ test('a sheet name decides whether a reference counts', () => {
   assert.equal(moved("A1+Data!A1:B2+'Other'!A1", lines, false), "A1+Data!A2:B3+'Other'!A1");
   assert.equal(moved('Data!A1', rows(1, 1, 0), false), 'Data!#REF!');
   const quoted = "'It''s'!A1+It!A1";
-  assert.equal(referenceMoves("It's", lines)(quoted, false), "'It''s'!A2+It!A1");
+  assert.equal(new ReferenceMoves("It's", lines).formula(quoted, false), "'It''s'!A2+It!A1");
   const others = "Data:Other!A1+'Data:Other'!A1+[1]Data!A1+'[x.xlsx]Data'!A1+#REF!A1+!A1";
   assert.equal(moved(others, lines), others);
 });

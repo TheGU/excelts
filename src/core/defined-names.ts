@@ -6,7 +6,7 @@ import { MatrixShape } from './matrix-shape.js';
 import { registryView } from './matrix-view.js';
 import { templates } from './matrix-template.js';
 import { CellMatrix, orderedSheets } from './cell-matrix.js';
-import { checkSplice, spliceRange, wholeAxes } from './splice.js';
+import { checkSplice, moveRange, netSplice, spliceRange, wholeAxes } from './splice.js';
 import {
   addressCoordinates,
   columnLabel,
@@ -530,8 +530,18 @@ export class NameRegistry {
     remove: number,
     insert: number,
     only?: string,
+    grow = false,
   ): () => void {
     this.#bind();
+    // An insertion splits a range in ExcelJS. In Excel the range grows, and a replaced
+    // line stays in it.
+    const lines = grow ? netSplice({ axis, start, remove, insert }) : undefined;
+    if (lines) ({ start, remove, insert } = lines);
+    const edit = (range: Range) => {
+      if (!lines) return spliceRange(range, axis, start, remove, insert);
+      const moved = moveRange(range, lines);
+      return moved ? [moved] : [];
+    };
     const next = new Map<string, RangeDefinition>();
     for (const [name, definition] of this.#definitions) {
       if (only !== undefined && name !== only) {
@@ -539,19 +549,22 @@ export class NameRegistry {
         continue;
       }
       const moved = definition.entries.flatMap((entry) =>
-        entry.sheet === sheet
-          ? spliceRange(entry.range, axis, start, remove, insert).map((range) => ({ sheet, range }))
-          : [entry],
+        entry.sheet === sheet ? edit(entry.range).map((range) => ({ sheet, range })) : [entry],
       );
       if (moved.length) next.set(name, { entries: moved, attributes: definition.attributes });
     }
     return () => {
       for (const [name, matrix] of this.#matrices)
         if (only === undefined || only === name)
-          templates.get(matrix)?.splice(sheet, axis, start, remove, insert);
+          templates.get(matrix)?.splice(sheet, axis, start, remove, insert, undefined, edit);
       for (const [name, members] of this.#members)
-        if (only === undefined || only === name)
-          members.get(sheet)?.splice(axis, start, remove, insert);
+        if (only === undefined || only === name) {
+          const shape = members.get(sheet);
+          shape?.splice(axis, start, remove, insert);
+          if (lines)
+            for (const entry of next.get(name)?.entries ?? [])
+              if (entry.sheet === sheet) shape?.include(entry.range);
+        }
       this.#definitions = next;
     };
   }
@@ -560,7 +573,7 @@ export class NameRegistry {
   prepareFormulas(move: ReferenceMoves): () => void {
     const updates: [DefinedNameFormula, string][] = [];
     for (const record of this.#formulas.values()) {
-      const formula = move(record.formula, false);
+      const formula = move.formula(record.formula, false);
       if (formula !== record.formula) updates.push([record, formula]);
     }
     return () => {
@@ -797,10 +810,11 @@ export class DefinedNames {
     start: number,
     remove: number,
     insert: number,
+    grow = false,
   ): void {
     const moves = [];
     for (const registry of this.#scopes())
-      moves.push(registry.prepareSplice(sheet, axis, start, remove, insert));
+      moves.push(registry.prepareSplice(sheet, axis, start, remove, insert, undefined, grow));
     for (const move of moves) move();
   }
   /** @internal */

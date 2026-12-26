@@ -1,5 +1,6 @@
 import { looseFlag } from './loose.js';
 import { Range } from './range.js';
+import { moveArea, type GridSplice } from './splice.js';
 
 /** The error checks that a spreadsheet application can skip, in schema order. */
 export const ignoredErrorFlags = [
@@ -27,6 +28,15 @@ export function ignoredAreas(ref: string): Range[] {
     .trim()
     .split(/\s+/)
     .map((area) => Range.parseCorners(area));
+}
+
+/** The records after an edit of rows or columns. */
+export function moveIgnoredErrors(records: readonly IgnoredError[], lines: GridSplice) {
+  return records.flatMap((record) => {
+    const areas = record.ref.trim().split(/\s+/);
+    const ref = areas.flatMap((area) => moveArea(area, lines) ?? []).join(' ');
+    return ref ? [{ ...record, ref }] : [];
+  });
 }
 
 /** A checked copy of a record. */

@@ -1,5 +1,6 @@
 import { looseFlag, looseNumber } from './loose.js';
 import { checkRow, MAX_COLUMNS } from './address.js';
+import { moveArea, moveSpan, type GridSplice } from './splice.js';
 export enum PaperSize {
   Legal = 5,
   Executive = 7,
@@ -254,6 +255,32 @@ export function rowBreak(id: number, min = 0, max = MAX_COLUMNS - 1, man = 1): R
   integer(max, min, MAX_COLUMNS - 1);
   integer(man, 0, 1);
   return { id, min, max, man };
+}
+
+/** The breaks after an edit. A break lies above row `id + 1` and belongs to it. */
+export function moveRowBreaks(breaks: readonly RowBreak[], lines: GridSplice): RowBreak[] {
+  return breaks.flatMap((item) => {
+    const rows = lines.axis === 'row';
+    const span = rows
+      ? moveSpan(item.id + 1, item.id + 1, lines)
+      : moveSpan(item.min + 1, item.max + 1, lines);
+    if (!span) return [];
+    const [first, last] = span;
+    return [rows ? { ...item, id: first - 1 } : { ...item, min: first - 1, max: last - 1 }];
+  });
+}
+
+/** The print ranges after an edit that changes them. */
+export function movePrintRanges(page: Partial<PageSetup>, lines: GridSplice) {
+  const result = new Map<(typeof printNames)[number], string | undefined>();
+  for (const key of printNames) {
+    const text = page[key];
+    if (!text) continue;
+    const next = text.split('&&').flatMap((area) => moveArea(area, lines) ?? []);
+    const moved = next.join('&&') || undefined;
+    if (moved !== text) result.set(key, moved);
+  }
+  return result;
 }
 
 /** A break from a model or another sheet. ExcelJS writes its own default end column. */

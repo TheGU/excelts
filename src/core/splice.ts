@@ -1,4 +1,11 @@
-import { checkColumn, checkRow, MAX_COLUMNS, MAX_ROWS } from './address.js';
+import {
+  axisBounds,
+  checkColumn,
+  checkRow,
+  columnLabel,
+  MAX_COLUMNS,
+  MAX_ROWS,
+} from './address.js';
 import { Range } from './range.js';
 
 /** Ranges given as whole rows or columns. They keep that spelling and, as in
@@ -58,6 +65,48 @@ export function spliceSpan(
     first < start ? first : Math.max(first, after) + delta,
     last < after ? start - 1 : last + delta,
   ];
+}
+
+/** The lines of a range after an edit, as in Excel. A range of every line keeps them
+ * all, and no range passes the edge of the sheet. */
+export function moveSpan(
+  first: number,
+  last: number,
+  lines: GridSplice,
+): [first: number, last: number] | undefined {
+  const max = lines.axis === 'row' ? MAX_ROWS : MAX_COLUMNS;
+  if (first === 1 && last === max) return [first, last];
+  const span = spliceSpan(first, last, lines);
+  return span && span[0] <= max ? [span[0], Math.min(span[1], max)] : undefined;
+}
+
+/** The range after an edit. An unchanged one keeps its identity. */
+export function moveRange(range: Range, lines: GridSplice): Range | undefined {
+  const { top, left, bottom, right } = range;
+  const rows = lines.axis === 'row';
+  const [first, last] = rows ? [top, bottom] : [left, right];
+  const span = moveSpan(first, last, lines);
+  if (!span) return undefined;
+  const [lo, hi] = span;
+  if (lo === first && hi === last) return range;
+  const next = rows ? new Range(lo, left, hi, right) : new Range(top, lo, bottom, hi);
+  if (wholeAxes.has(range)) wholeAxes.add(next);
+  return next;
+}
+
+/** The same for the text of one range, such as A1:B2, 3:5 or A:C. */
+export function moveArea(text: string, lines: GridSplice): string | undefined {
+  const axis = axisBounds(text);
+  if (!axis) {
+    const range = Range.parseCorners(text);
+    const next = moveRange(range, lines);
+    return next === range ? text : next?.shortRange;
+  }
+  const { rows, start, end } = axis;
+  if (rows !== (lines.axis === 'row')) return text;
+  const span = moveSpan(start, end, lines);
+  if (!span || (span[0] === start && span[1] === end)) return span && text;
+  return span.map((line) => (rows ? line : columnLabel(line))).join(':');
 }
 
 /** Move, grow or shrink a merged or grouped rectangle. An unchanged one keeps its identity. */

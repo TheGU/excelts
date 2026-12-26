@@ -60,6 +60,15 @@ export class MergeEdits {
     }
   }
 
+  /** The merges that lose their first cell but not all others. */
+  *displaced(): Iterable<{ from: { row: number; col: number }; next: Range }> {
+    const { axis, start, remove } = this.#splice;
+    for (const [{ top: row, left: col }, next] of this.#next) {
+      const line = axis === 'row' ? row : col;
+      if (next && line >= start && line < start + remove) yield { from: { row, col }, next };
+    }
+  }
+
   /** The rectangles that grow around inserted lines or keep replaced ones. */
   covering(): Range[] {
     const { axis, start, remove, insert, onlyRow } = this.#splice;

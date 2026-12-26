@@ -35,6 +35,7 @@ import {
 import {
   captureConditionalFormatting,
   conditionalGroup,
+  moveConditionalFormatting,
   type ConditionalFormattingOptions,
 } from './conditional-formatting.js';
 import { checkSplice, type GridSplice } from './splice.js';
@@ -42,10 +43,24 @@ import { MergeEdits } from './merge-splice.js';
 import { CoveredGroups, FormulaEdits, sharedFollower, ungroupedFormula } from './formula-groups.js';
 import { ClearedCells } from './cleared-cells.js';
 import { DataValidations } from './validation.js';
-import { checkedIgnoredError, type IgnoredError } from './ignored-errors.js';
-import { importedBreak, pageSetup, type PageSetup, type RowBreak } from './page-setup.js';
+import { checkedIgnoredError, moveIgnoredErrors, type IgnoredError } from './ignored-errors.js';
+import {
+  importedBreak,
+  movePrintRanges,
+  moveRowBreaks,
+  pageSetup,
+  type PageSetup,
+  type RowBreak,
+} from './page-setup.js';
 import type { HeaderFooter } from './header-footer.js';
-import { filterRange, restoreFilterCriteria, type AutoFilter } from './filter.js';
+import {
+  filterCriteria,
+  filterRange,
+  moveFilter,
+  moveFilterCriteria,
+  restoreFilterCriteria,
+  type AutoFilter,
+} from './filter.js';
 import { prepareSheetProperties, sheetProperties, type WorksheetProperties } from './properties.js';
 import type { WorkbookBase } from '../workbook.js';
 import { normalizeViews, type WorksheetView } from './views.js';
@@ -91,7 +106,7 @@ import { prepareColumnSplice } from './column-splice.js';
 import { Row, type RowValues, type RowInput } from './row.js';
 import { sortRequest, stageRowSort, type RowSortKey, type RowSortOptions } from './row-sort.js';
 import { translateFormula } from './translate.js';
-import { referenceMoves, type ReferenceMoves } from './reference-moves.js';
+import { ReferenceMoves } from './reference-moves.js';
 
 export type WorksheetState = 'visible' | 'hidden' | 'veryHidden';
 function checkState(state: WorksheetState): void {
@@ -1377,7 +1392,7 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
       else if (edit) tables.push(edit);
     }
     const merges = new MergeEdits(this.#merges, splice);
-    const move: MoveFormula = (formula) => moves?.(formula, true) ?? formula;
+    const move: MoveFormula = (formula) => moves?.formula(formula, true) ?? formula;
     const formulas = new FormulaEdits(splice, moves && move);
     // An equal-size replacement leaves every coordinate past its end in
     // place. A size change can also move any later cell on this axis.
@@ -1392,7 +1407,7 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
         formulas.check(cell);
       }
     const references = moves ? this.#stageReferences(moves) : [];
-    return { tables, merges, formulas, references, move };
+    return { tables, merges, formulas, references, move, moves };
   }
 
   // Only whole rows and columns of a workbook that adjusts references move them.
@@ -1407,7 +1422,7 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     const sheets = workbook.registeredWorksheets;
     // Staged rows would miss the moves of a nested edit.
     if (sheets.some((sheet) => sheet.#prepareRowView)) throw nestedEdit();
-    return referenceMoves(sheets.includes(this) ? this.name : undefined, splice);
+    return new ReferenceMoves(sheets.includes(this) ? this.name : undefined, splice);
   }
 
   // Every sheet and name can refer to the edited sheet. The cells of the
@@ -1419,7 +1434,7 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     const updates = registered ? workbook.definedNames.prepareFormulas(moves) : [];
     for (const sheet of registered ? sheets : [this]) {
       const own = sheet === this;
-      const move = (formula: string) => moves(formula, own);
+      const move = (formula: string) => moves.formula(formula, own);
       if (!own) {
         const formulas = new FormulaEdits(unmoved, move);
         for (const row of sheet.#rows.values())
@@ -1431,6 +1446,62 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
       }
       for (const table of sheet.getTables()) updates.push(table.prepareReferences(move));
     }
+    return updates;
+  }
+
+  // Rules can refer to the edited sheet from every sheet. The other ranges belong
+  // to this one. All inserted values have been read, so no getter runs any more.
+  #stageRanges(moves: ReferenceMoves, merges: MergeEdits): (() => void)[] {
+    const { lines } = moves;
+    const updates: (() => void)[] = [];
+    const registered = this.workbook.registeredWorksheets;
+    const sheets = registered.includes(this) ? registered : [this];
+    const validations = new Set<DataValidations>();
+    for (const sheet of sheets) {
+      const own = sheet === this;
+      const formats = moveConditionalFormatting(sheet.#conditional, moves, own);
+      if (formats)
+        updates.push(() => {
+          formats.publish();
+          sheet.#conditional = formats.groups as ConditionalGroup[];
+        });
+      const rules = sheet.#validations;
+      if (!own && validations.has(rules)) continue;
+      if (!own) validations.add(rules);
+      // Sheets can share their rules, but only the cells of this one move.
+      const shared = own && sheets.some((other) => other !== this && other.#validations === rules);
+      const apply = rules.prepareMoves(moves, own, own ? [...merges.displaced()] : [], shared);
+      updates.push(() => (sheet.#validations = apply()));
+    }
+
+    if (this.#filter !== undefined) {
+      const filter = moveFilter(this.#filter, lines);
+      const criteria = filterCriteria(this);
+      const moved = criteria && moveFilterCriteria(criteria, lines);
+      if (filter !== this.#filter)
+        updates.push(() => {
+          this.#filter = filter;
+          restoreFilterCriteria(this, moved);
+        });
+    }
+    const page = this.#page;
+    const print = movePrintRanges(page, lines);
+    if (print.size) {
+      const shared = sheets.some((sheet) => sheet !== this && sheet.#page === page);
+      updates.push(() => {
+        const target = shared || Object.isFrozen(page) ? { ...page } : page;
+        for (const [key, area] of print)
+          if (area === undefined) delete target[key];
+          else target[key] = area;
+        this.#page = target;
+      });
+    }
+    const breaks = moveRowBreaks(this.#breaks, lines);
+    const ignored = moveIgnoredErrors(this.#ignoredErrors, lines);
+    updates.push(() => {
+      this.#breaks = breaks;
+      this.#ignoredErrors = ignored;
+    });
     return updates;
   }
 
@@ -1557,14 +1628,14 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
       : undefined;
   }
 
-  #publishMerges(staged: ReadonlyMap<Range, Cell>, edits: MergeEdits) {
+  #publishMerges(staged: ReadonlyMap<Range, Cell>, edits: MergeEdits, follow = true) {
     this.#merges.clear();
     for (const [range, anchor] of staged) {
       this.#merges.set(range, anchor);
       this.#observeColumn(range.right);
     }
     for (const { from, to, range, next } of edits.publish())
-      this.dataValidations.follow(from.address, range, to.address, next);
+      if (follow) this.dataValidations.follow(from.address, range, to.address, next);
   }
 
   #readInsertedRows(
@@ -1717,7 +1788,9 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     const mode = style.endsWith('+') ? 'all' : 'populated';
     const tables = edits.tables.map((edit) => edit(added));
     // Validate the range movement before i+ can allocate source cells.
-    this.workbook.definedNames.splice(this, 'row', start, count, added.length);
+    const ranges = edits.moves ? this.#stageRanges(edits.moves, edits.merges) : [];
+    const { workbook } = this;
+    workbook.definedNames.splice(this, 'row', start, count, added.length, workbook.movesReferences);
     if (previous || original)
       for (const row of added) {
         const source = original ? pending.get(row.number + delta) : previous;
@@ -1725,7 +1798,7 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
       }
     for (const apply of placed) apply();
     if (edits.merges.changed) {
-      this.#publishMerges(merges, edits.merges);
+      this.#publishMerges(merges, edits.merges, !edits.moves);
       for (const row of added) row.useMerges(this.#merges);
       for (const row of pending.values()) row.useMerges(this.#merges);
     }
@@ -1751,7 +1824,7 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     formulas.publish();
     duplicate?.publish();
     for (const apply of tables) apply();
-    for (const apply of edits.references) apply();
+    for (const apply of [...edits.references, ...ranges]) apply();
     if (duplicate || formulas.changed) this.#refreshTables();
     this.#recountRows();
     return inserted;
@@ -1823,7 +1896,16 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
       });
     const tables = edits.tables.map((edit) => edit([]));
     const cleared = this.#cleared.spliceColumns(start, count, insert.length);
-    this.workbook.definedNames.splice(this, 'column', start, count, insert.length);
+    const ranges = edits.moves ? this.#stageRanges(edits.moves, edits.merges) : [];
+    const { workbook } = this;
+    workbook.definedNames.splice(
+      this,
+      'column',
+      start,
+      count,
+      insert.length,
+      workbook.movesReferences,
+    );
     this.#cleared = cleared;
     // The published handles stay at their positions. Extend the same array
     // so an existing read-only view sees the newly reached columns.
@@ -1832,11 +1914,11 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     this.#definedThrough = this.#columns.length;
     this.#seenThrough = this.#definedThrough;
     layout.publish();
-    if (edits.merges.changed) this.#publishMerges(merges, edits.merges);
+    if (edits.merges.changed) this.#publishMerges(merges, edits.merges, !edits.moves);
     for (const edit of pending.values()) edit.publish();
     formulas.publish();
     for (const apply of tables) apply();
-    for (const apply of edits.references) apply();
+    for (const apply of [...edits.references, ...ranges]) apply();
     if (formulas.changed) this.#refreshTables();
     for (const [n, row] of rows) {
       this.#rows.set(n, row);

@@ -4,6 +4,9 @@ import { Range } from './range.js';
 import { copyStyle, type ConditionalStyle, type Style } from './style.js';
 import { checkText, formulaText } from './value.js';
 import { axisBounds, MAX_COLUMNS, MAX_ROWS } from './address.js';
+import type { ReferenceMoves } from './reference-moves.js';
+import { ruleCell, RuleMoves } from './rule-moves.js';
+import { moveArea } from './splice.js';
 
 export const MAX_RULE_PRIORITY = 2147483647;
 
@@ -249,14 +252,14 @@ export function textFormula(operator: ContainsTextOperators, text: string, ancho
   }
 }
 
+const areaTexts = (ref: string) => ref.trim().split(/\s+/);
+
 // ExcelJS keeps whole rows and columns as written. Excel saves their rectangle.
-function area(item: string): string {
+function area(item: string): Range {
   const axis = axisBounds(item);
-  if (!axis) return Range.parseCorners(item).shortRange;
+  if (!axis) return Range.parseCorners(item);
   const { rows, start, end } = axis;
-  return rows
-    ? new Range(start, 1, end, MAX_COLUMNS).shortRange
-    : new Range(1, start, MAX_ROWS, end).shortRange;
+  return rows ? new Range(start, 1, end, MAX_COLUMNS) : new Range(1, start, MAX_ROWS, end);
 }
 
 function checkedGroup(
@@ -265,7 +268,7 @@ function checkedGroup(
 ): ConditionalFormattingOptions {
   // A list of many areas can be longer than the text of a cell.
   if (typeof ref !== 'string') throw new TypeError('Expected a conditional formatting range');
-  const ranges = ref.trim().split(/\s+/).map(area);
+  const ranges = areaTexts(ref).map((item) => area(item).shortRange);
   if (!Array.isArray(rules) || !rules.length)
     throw new RangeError('Conditional formatting requires rules');
   // Shared rules can have different anchors in different groups. Check the
@@ -303,6 +306,13 @@ export interface CapturedFormatting {
 // Capture every group before exposing priorities. The same caller-owned rule
 // can occur in several groups and must receive just one generated priority.
 export function captureConditionalFormatting(groups: readonly ConditionalFormattingOptions[]) {
+  const { snapshot, generated } = numberedFormatting(groups);
+  // Inputs may be frozen. They can still be written to the file.
+  for (const [source, priority] of generated) Reflect.set(source, 'priority', priority);
+  return snapshot;
+}
+
+function numberedFormatting(groups: readonly ConditionalFormattingOptions[]) {
   const captured = new Map<
     ConditionalFormattingRule,
     ConditionalFormattingRule & { priority?: number }
@@ -324,15 +334,129 @@ export function captureConditionalFormatting(groups: readonly ConditionalFormatt
   }
   const snapshot = Array.from(groups, (group) => checkedGroup(group, capture));
   const next = automaticPriority(captured);
+  const generated = new Map<ConditionalFormattingRule, number>();
   for (const [source, rule] of captured) {
-    if (rule.priority === undefined) {
-      rule.priority = next();
-      // Inputs may be frozen. They can still be written to the file.
-      Reflect.set(source, 'priority', rule.priority);
-    }
+    if (rule.priority === undefined) generated.set(source, (rule.priority = next()));
     Object.freeze(rule);
   }
-  return Object.freeze(snapshot) as readonly CapturedFormatting[];
+  return { snapshot: Object.freeze(snapshot) as readonly CapturedFormatting[], generated };
+}
+
+type Rule = ConditionalFormattingRule;
+/** The formulas of a rule, and the same rule with other ones. */
+function ruleFormulas(rule: Rule): [string[], (next: readonly string[]) => Rule] {
+  const formulas: string[] = [];
+  const collect = (value: unknown) => {
+    if (typeof value === 'string') formulas.push(value);
+  };
+  if ('cfvo' in rule && Array.isArray(rule.cfvo)) {
+    const { cfvo } = rule;
+    for (const stop of cfvo) collect(stop?.value);
+    return [
+      formulas,
+      (next) => {
+        const values = next.values();
+        return {
+          ...rule,
+          cfvo: cfvo.map((stop) =>
+            typeof stop?.value === 'string' ? { ...stop, value: values.next().value! } : stop,
+          ),
+        };
+      },
+    ];
+  }
+  const formulae = 'formulae' in rule && Array.isArray(rule.formulae) ? rule.formulae : [];
+  formulae.forEach(collect);
+  return [
+    formulas,
+    (next) => {
+      const values = next.values();
+      return {
+        ...rule,
+        formulae: formulae.map((value) =>
+          typeof value === 'string' ? values.next().value! : value,
+        ),
+      } as Rule;
+    },
+  ];
+}
+// The other rules depend on their whole range.
+const cellRules: readonly string[] = ['expression', 'cellIs', 'containsText', 'timePeriod'];
+
+/** The groups of a sheet after an edit, or undefined if they stay. Callers can hold
+ * and share the present records, so a change makes new ones. */
+export function moveConditionalFormatting(
+  groups: readonly ConditionalFormattingOptions[],
+  moves: ReferenceMoves,
+  own: boolean,
+): { groups: ConditionalFormattingOptions[]; publish: () => void } | undefined {
+  const uses = new Map<Rule, number>();
+  for (const { rules } of groups)
+    for (const rule of rules) uses.set(rule, (uses.get(rule) ?? 0) + 1);
+  let changed = false;
+  // Rules without a priority follow each other in the order of the list. That order
+  // must not depend on how a rule splits.
+  let numbered = false;
+  const planned = groups.map((group) => {
+    const texts = areaTexts(group.ref);
+    const areas = texts.map(area);
+    const cell = ruleCell(areas);
+    const next = own ? texts.flatMap((item) => moveArea(item, moves.lines) ?? []) : texts;
+    const ref = next.join(' ');
+    const same = next.length === texts.length && next.every((item, i) => item === texts[i]);
+    if (!same) changed = true;
+    const rules = group.rules.map((rule) => {
+      const [formulas, replace] = ruleFormulas(rule);
+      if (!formulas.length || !next.length) return { rule };
+      const parts = new RuleMoves(formulas, cell, moves, own).parts(
+        areas,
+        cellRules.includes(rule.type),
+      );
+      const [first] = parts ?? [];
+      if (!parts || !first) return { rule };
+      if (parts.length === 1 && first.formulas.every((text, i) => text === formulas[i]))
+        return { rule };
+      changed = true;
+      if (!looseNumber(rule.priority) && (parts.length > 1 || uses.get(rule)! > 1)) numbered = true;
+      return parts.length > 1
+        ? {
+            rule,
+            parts: parts.map((part) => ({
+              ref: part.areas.map((range) => range.shortRange).join(' '),
+              rule: replace(part.formulas),
+            })),
+          }
+        : { rule, next: replace(first.formulas) };
+    });
+    return { group, ref: same ? group.ref : ref, empty: !next.length, rules };
+  });
+  if (!changed) return undefined;
+  const generated = numbered ? numberedFormatting(groups).generated : new Map<Rule, number>();
+  const prioritized = (source: Rule, rule: Rule): Rule => {
+    const priority = generated.get(source);
+    return priority === undefined || (rule === source && !Object.isFrozen(rule))
+      ? rule
+      : { ...rule, priority };
+  };
+  const result: ConditionalFormattingOptions[] = [];
+  for (const { group, ref, empty, rules } of planned) {
+    if (empty) continue;
+    const kept = rules.flatMap(({ rule, next, parts }) =>
+      parts ? [] : [prioritized(rule, next ?? rule)],
+    );
+    if (kept.length === rules.length && kept.every((rule, i) => rule === rules[i]!.rule))
+      result.push(ref === group.ref ? group : { ...group, ref });
+    else if (kept.length) result.push({ ...group, ref, rules: kept });
+    for (const { rule, parts } of rules)
+      for (const part of parts ?? [])
+        result.push({ ...group, ref: part.ref, rules: [prioritized(rule, part.rule)] });
+  }
+  return {
+    groups: result,
+    publish: () => {
+      for (const [source, priority] of generated) Reflect.set(source, 'priority', priority);
+    },
+  };
 }
 
 function automaticPriority(

@@ -3,6 +3,7 @@ import type { Worksheet } from './worksheet.js';
 import { checkText } from './value.js';
 import { columnLabel, checkRow } from './address.js';
 import { Range } from './range.js';
+import { moveArea, moveRange, moveSpan, type GridSplice } from './splice.js';
 type Point = string | { row: number; column: number };
 export type AutoFilter = string | { from: Point; to: Point };
 function address(point: Point): string {
@@ -14,6 +15,20 @@ function address(point: Point): string {
 export function filterRange(input: AutoFilter): string {
   const ref = typeof input === 'string' ? input : address(input.from) + ':' + address(input.to);
   return Range.parseCorners(ref).shortRange;
+}
+
+/** The filter after an edit, in the form that the caller gave it. */
+export function moveFilter(input: AutoFilter, lines: GridSplice): AutoFilter | undefined {
+  const range = Range.parse(filterRange(input));
+  const next = moveRange(range, lines);
+  if (!next || next === range) return next && input;
+  if (typeof input === 'string') return next.shortRange;
+  const point = (form: Point, row: number, column: number): Point =>
+    typeof form === 'string' ? columnLabel(column) + row : { row, column };
+  return {
+    from: point(input.from, next.top, next.left),
+    to: point(input.to, next.bottom, next.right),
+  };
 }
 
 const calendars = [
@@ -152,6 +167,39 @@ export interface AutoFilterCriteria {
 // autoFilter remains an ExcelJS range. Only sheets imported with criteria
 // need a separate record. The reader and model loader own detached data.
 const criteria = new WeakMap<Worksheet, AutoFilterCriteria>();
+
+/** The criteria after an edit. A deleted column takes its own along. */
+export function moveFilterCriteria(
+  input: AutoFilterCriteria,
+  lines: GridSplice,
+): AutoFilterCriteria | undefined {
+  const { left } = Range.parse(input.ref);
+  const ref = moveArea(input.ref, lines);
+  if (ref === undefined) return undefined;
+  const next = Range.parse(ref).left;
+  const columns = input.columns.flatMap((column) => {
+    if (lines.axis === 'row') return [column];
+    const at = left + column.colId;
+    const span = moveSpan(at, at, lines);
+    return span ? [{ ...column, colId: span[0] - next }] : [];
+  });
+  const { sortState, filterMode, ...rest } = input;
+  const order = sortState && moveArea(sortState.ref, lines);
+  const conditions = sortState?.conditions.flatMap((condition) => {
+    const key = moveArea(condition.ref, lines);
+    return key === undefined ? [] : [{ ...condition, ref: key }];
+  });
+  return {
+    ...rest,
+    ref,
+    columns,
+    // Without its last criterion the filter hides nothing.
+    ...(filterMode !== undefined && (columns.length || !input.columns.length) && { filterMode }),
+    ...(sortState &&
+      order !== undefined &&
+      conditions?.length && { sortState: { ...sortState, ref: order, conditions } }),
+  };
+}
 
 export function filterCriteria(sheet: Worksheet): AutoFilterCriteria | undefined {
   return criteria.get(sheet);
