@@ -6,18 +6,7 @@ const rows = Number(rowCount),
   columns = Number(colCount);
 const start = performance.now();
 let seen = 0;
-const reader = new stream.xlsx.WorkbookReader(file, {
-  limits: {
-    maxInputBytes: 64 * 1024 * 1024,
-    maxEntryBytes: 256 * 1024 * 1024,
-    maxExpandedBytes: 300 * 1024 * 1024,
-    maxCells: rows * columns,
-    maxElements: rows * (columns * 3 + 1) + 10000,
-    maxText: rows * columns * 48 + 100000,
-    maxRows: rows,
-    timeoutMs: 120000,
-  },
-});
+const reader = new stream.xlsx.WorkbookReader(file);
 for await (const sheet of reader) {
   for await (const row of sheet) {
     seen++;

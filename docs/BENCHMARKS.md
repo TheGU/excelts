@@ -57,7 +57,7 @@ Run `node --max-old-space-size=96 benchmark/shared-styles.mjs` after building. T
 
 ## Streaming reads
 
-Set `BENCH_VERIFY=reader` to start a fresh Node process on the generated file. The child checks every row number, width and value as it iterates. The measurements below include staging and verification in that process. The benchmark raises selected limits explicitly for known synthetic files. Production limits are unchanged.
+Set `BENCH_VERIFY=reader` to start a fresh Node process on the generated file. The child checks every row number, width and value as it iterates. The measurements below include staging and verification in that process. The reader uses its default limits.
 
 | Command                                                                                  |    Rows | Columns | Read and verify ms | Peak RSS bytes |
 | ---------------------------------------------------------------------------------------- | ------: | ------: | -----------------: | -------------: |
@@ -78,7 +78,26 @@ Run `npm run build` and then `node --max-old-space-size=512 benchmark/table.mjs`
 
 ## Rules and merges set in a loop
 
-Run `npm run build` and then `node benchmark/cell-loops.mjs`. The [loop check](../benchmark/cell-loops.mjs) assigns 50,000 validation rules one cell at a time, looks up 50,000 cells without a rule and creates 10,000 merges on a sheet of 50,000 rows. Each step must finish within five seconds. On 2026-12-25 a Linux x86_64 run with Node 22.24.0 took 151 ms, 94 ms and 1,577 ms. Before the lookup by cell and by row, the first step alone took 26 seconds. Creating a merge still compares it with every other merge. ExcelJS 4.4.0 took 6,353 ms for the same merges.
+Run `npm run build` and then `node benchmark/cell-loops.mjs`. The [loop check](../benchmark/cell-loops.mjs) assigns 50,000 validation rules one cell at a time, looks up 50,000 cells without a rule and creates 10,000 merges on a sheet of 50,000 rows. Each step must finish within five seconds. On 2026-12-25 a Linux x86_64 run with Node 22.24.0 took 151 ms, 94 ms and 1,577 ms. Before the lookup by cell and by row, the first step alone took 26 seconds. With an index of merges by row, a later run the same day created the merges in 74 ms. ExcelJS 4.4.0 took 6,353 ms for the same merges.
+
+## Many records in one file
+
+Run `npm run build` and then `node benchmark/read-limits.mjs`. The [growth check](../benchmark/read-limits.mjs) loads files with many merges, validation rules, conditional rules, hyperlinks, names, areas of one name, tables or cell formats within the default limits. Each kind runs at one count and at four times that count. The larger file must take less than nine times as long. Comparing each record with all others would take 16 times as long.
+
+One Linux x86_64 run with Node 22.24.0 on 2026-12-25, with other work on the machine, gave these load times. Peak RSS of the process was 1,114 MiB.
+
+| Records           | Smaller count |    ms | Larger count |    ms |
+| ----------------- | ------------: | ----: | -----------: | ----: |
+| Merges            |       100,000 |   833 |      400,000 | 2,977 |
+| Validation rules  |       100,000 | 1,477 |      400,000 | 6,106 |
+| Conditional rules |        20,000 |   524 |       80,000 | 2,220 |
+| Hyperlinks        |        50,000 | 1,866 |      200,000 | 6,942 |
+| Names             |        20,000 |   290 |       80,000 |   849 |
+| Areas of one name |        20,000 |    70 |       80,000 |   174 |
+| Tables            |         1,000 | 1,034 |        4,000 | 3,743 |
+| Cell formats      |        15,000 |   389 |       60,000 | 1,377 |
+
+For the largest sheet, run `BENCH_VERIFY=reader BENCH_ROWS=1048576 BENCH_COLUMNS=10 node benchmark/stream.mjs stream`. It writes a sheet of full height and reads it back through the default limits. With Node 22.24.0 and other work on the machine, reading and checking all 10,485,760 values took 112 seconds with a peak RSS of 196,145,152 bytes. The time limit of five minutes counts only the part spent in the reader.
 
 ## Insertion above a sparse merge
 

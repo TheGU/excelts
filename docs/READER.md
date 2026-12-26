@@ -62,33 +62,37 @@ Treat every input byte as untrusted, including filenames, lengths, encoding, cel
 
 Override individual fields via `options.limits`. See the [budget definitions](../src/xlsx/reader/budget.ts) for exact field names. All counts are workbook-wide unless stated otherwise.
 
-| Resource                                               |                                                    Proposed initial ceiling |
-| ------------------------------------------------------ | --------------------------------------------------------------------------: |
-| Compressed input                                       |                                                                      16 MiB |
-| Archive entries                                        |                                                                       1,024 |
-| Expanded bytes                                         |                                              16 MiB per entry, 64 MiB total |
-| XML nesting and attributes                             |                                        64 levels, 64 attributes per element |
-| XML elements                                           |                                                                   2,000,000 |
-| Relationships                                          |                                                                      10,000 |
-| Worksheets                                             |                                                                         128 |
-| Row elements and column handles                        |                                                         250,000 and 100,000 |
-| Opening tag length                                     |                    65,536 UTF-16 units, checked at chunk and tag boundaries |
-| Cell elements                                          |                                                                     250,000 |
-| Shared string entries                                  |                                                                     100,000 |
-| Decoded text                                           |                 32,767 UTF-16 units per cell, 8 million across the workbook |
-| Defined ranges including print settings                |                                                                      10,000 |
-| Validation ranges                                      |                                                                      10,000 |
-| Conditional rules and ranges including x14             |                                                              10,000 of each |
-| Formats, column style copies and gradient stops        |                                                                      10,000 |
-| Workbook theme                                         |                                                                       1 MiB |
-| Workbook images, total media bytes and drawing anchors |                               1,024 images, 16 MiB total and 10,000 anchors |
-| Notes and VML note shapes                              |                                                              10,000 of each |
-| Tables                                                 |                                                                       1,024 |
-| Cells covered by table rectangles                      |                                                                     250,000 |
-| Merged ranges                                          |                                                                      10,000 |
-| Time                                                   | 10 seconds of elapsed work, with cancellation checks between bounded chunks |
+| Resource                                               |                                                                                        Default |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------: |
+| Compressed input                                       |                                                                                        256 MiB |
+| Archive entries                                        |                                          65,535, the most a ZIP directory counts without ZIP64 |
+| Expanded bytes                                         |                                                                   1 GiB per entry, 2 GiB total |
+| XML nesting and attributes                             |                                                           64 levels, 64 attributes per element |
+| XML elements                                           |                                  25 million in a document, 100 million in the streaming reader |
+| Relationships                                          |                                                                                        500,000 |
+| Worksheets                                             |                                                                                          5,000 |
+| Row elements and column handles                        |                                                                        2 million and 1 million |
+| Opening tag length                                     |                                       65,536 UTF-16 units, checked at chunk and tag boundaries |
+| Cell elements                                          |                                    5 million in a document, 25 million in the streaming reader |
+| Shared string entries                                  |                                                                                      5 million |
+| Decoded text                                           | 32,767 UTF-16 units per cell. 500 million across a document, 1 billion in the streaming reader |
+| Defined ranges including print settings                |                                                                                        100,000 |
+| Validation ranges                                      |                                                                                        500,000 |
+| Conditional rules and ranges including x14             |                                                                            100,000 and 500,000 |
+| Formats, column style copies and gradient stops        |                                                                                        200,000 |
+| Workbook theme                                         |                                                                                          1 MiB |
+| Workbook images, total media bytes and drawing anchors |                                               10,000 images, 256 MiB total and 100,000 anchors |
+| Notes and VML note shapes                              |                                                                                100,000 of each |
+| Tables                                                 |                                                                                         10,000 |
+| Cells covered by table rectangles                      |                                                                                      5 million |
+| Merged ranges                                          |                                                                                        500,000 |
+| Time                                                   |       5 minutes of work and waiting for input, with cancellation checks between bounded chunks |
 
-`maxRows` and `maxCols` are separate options next to `limits`, as in ExcelJS. They count row records in each worksheet and cell records in each row. The read stops at the first excess record with `Max row count (10) exceeded` or `Max column count (15) exceeded`. There is no default. The byte limits still apply and can stop a very large workbook first.
+ExcelJS has no such limits. These defaults leave room for ordinary large workbooks. The [streaming reader](../src/stream/workbook-reader.ts) can read one sheet of full height with 20 columns. It keeps no rows, so its element, cell and text limits are higher. A document keeps every cell. Loading 5 million cells of numbers and shared strings took 35 to 50 seconds on a busy machine and up to 1.7 GB of memory, which fits the 2 GB heap that Node often has by default. Pass higher limits together with a larger `--max-old-space-size` for a bigger document, or use the streaming reader. Lower the limits for files from untrusted sources. A small archive can expand to the full default size.
+
+The time limit counts the work of the reader and its wait for input. It stands still while the caller of the streaming reader holds a sheet, row or event, and while a listener runs. A caller can therefore take any time between two rows. A source that sends nothing still ends the read. With `read()`, a sheet that a listener iterates on its own ends the read when the listener asks for no row during one full time limit. [Clock tests](../test/reader-clock.test.mjs) cover each form.
+
+`maxRows` and `maxCols` are separate options next to `limits`, as in ExcelJS. They count row records in each worksheet and cell records in each row. The read stops at the first excess record with `Max row count (10) exceeded` or `Max column count (15) exceeded`. There is no default. The limits above still apply and can stop a very large workbook first.
 
 A callback that runs after an unbounded allocation cannot enforce a memory limit. Measure peak resident memory on each prototype. A synchronous parser can also delay cancellation. Use a terminable worker for a hard deadline if the adapter cannot yield in bounded steps.
 
