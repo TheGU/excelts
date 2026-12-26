@@ -2194,7 +2194,7 @@ test('errors tell a released row from a committed sheet', async () => {
   await assert.rejects(writer.commit(), reason);
 });
 
-test('a CSV import into a streaming writer fails before it reads and leaves the report intact', async () => {
+test('an import into a streaming writer fails before it reads and leaves the report intact', async () => {
   const writer = Writer();
   writer.addWorksheet('Data').addRow([1]).commit();
   let opened = false;
@@ -2210,6 +2210,17 @@ test('a CSV import into a streaming writer fails before it reads and leaves the 
   ])
     await assert.rejects(run(), {
       message: 'A streaming workbook cannot import CSV. Add its rows to a worksheet instead',
+    });
+  const document = new Workbook();
+  document.addWorksheet('Import');
+  const bytes = await document.xlsx.writeBuffer();
+  for (const run of [
+    () => writer.xlsx.load(bytes),
+    () => writer.xlsx.read(source),
+    () => writer.xlsx.readFile('missing.xlsx'),
+  ])
+    await assert.rejects(run(), {
+      message: 'A streaming workbook cannot load a document. Load it into a Workbook instead',
     });
   assert.equal(opened, false);
   await writer.commit();

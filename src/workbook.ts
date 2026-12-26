@@ -342,6 +342,8 @@ export abstract class WorkbookBase {
     return first;
   }
 
+  /** @internal A streaming writer cannot take over the sheets of a document. */
+  protected checkDocumentImport(): void {}
   async #load(input: Uint8Array, budget: Budget): Promise<this> {
     const { readXlsx } = await import('./xlsx/reader/load.js');
     const model = await readXlsx(input, budget, this);
@@ -392,14 +394,17 @@ export abstract class WorkbookBase {
 
   readonly xlsx: Xlsx<this> = xlsxAdapter<this>(this, {
     load: async (...[input, options]) => {
+      this.checkDocumentImport();
       const document = new WorkbookInput(options);
       return this.#load(await document.bytes(input), document.budget);
     },
     read: async (source, options) => {
+      this.checkDocumentImport();
       const document = new WorkbookInput(options);
       return this.#load(await document.collect(readableInput(source)), document.budget);
     },
     readFile: async (path, options) => {
+      this.checkDocumentImport();
       const document = new WorkbookInput(options);
       return this.#load(await document.collect(documentSource(path)), document.budget);
     },

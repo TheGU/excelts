@@ -537,6 +537,10 @@ export class WorkbookWriter extends StreamingWorkbook {
   protected override addImportedSheet(): never {
     throw new Error('A streaming workbook cannot import CSV. Add its rows to a worksheet instead');
   }
+  /** @internal */
+  protected override checkDocumentImport(): never {
+    throw new Error('A streaming workbook cannot load a document. Load it into a Workbook instead');
+  }
   override removeWorksheetEx(sheet: Worksheet): void {
     if (this.#started) throw new Error('Workbook already finalized');
     const rows = this.#sheets.get(sheet.id);
