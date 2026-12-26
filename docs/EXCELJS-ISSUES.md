@@ -115,12 +115,12 @@ The verdicts come from probes in this environment, existing tests or the documen
 | [2854](https://github.com/exceljs/exceljs/issues/2854) |     2 | M    | Workbook structure protection removed on resave                       | Fixed                                             |
 | [2861](https://github.com/exceljs/exceljs/issues/2861) |     2 | M    | Add workbook structure protection                                     | Fixed                                             |
 | [2910](https://github.com/exceljs/exceljs/issues/2910) |     2 | M    | FILTER formula not working in Excel 365                               | Fixed                                             |
-| [931](https://github.com/exceljs/exceljs/issues/931)   |     1 | M    | Pictures in header and footer                                         | [#33](https://github.com/TheGU/excelts/issues/33) |
+| [931](https://github.com/exceljs/exceljs/issues/931)   |     1 | M    | Pictures in header and footer                                         | Fixed                                             |
 | [1678](https://github.com/exceljs/exceljs/issues/1678) |     1 | L    | Pivot tables lost on load and save                                    | [#22](https://github.com/TheGU/excelts/issues/22) |
 | [1687](https://github.com/exceljs/exceljs/issues/1687) |     1 | M    | Convert indexed and theme colors to ARGB                              |                                                   |
 | [1690](https://github.com/exceljs/exceljs/issues/1690) |     1 | M    | Theme fill colors reported without argb                               |                                                   |
 | [2052](https://github.com/exceljs/exceljs/issues/2052) |     1 | L    | Read legacy .xls                                                      |                                                   |
-| [2563](https://github.com/exceljs/exceljs/issues/2563) |     1 | M    | Header and footer images                                              | [#33](https://github.com/TheGU/excelts/issues/33) |
+| [2563](https://github.com/exceljs/exceljs/issues/2563) |     1 | M    | Header and footer images                                              | Fixed                                             |
 | [2647](https://github.com/exceljs/exceljs/issues/2647) |     1 | L    | Some drawing objects (shapes/controls) removed on save                | [#22](https://github.com/TheGU/excelts/issues/22) |
 | [2753](https://github.com/exceljs/exceljs/issues/2753) |     1 | S    | Web streams: write to a WritableStream                                | [#28](https://github.com/TheGU/excelts/issues/28) |
 | [2769](https://github.com/exceljs/exceljs/issues/2769) |     1 | S    | Suppress "number stored as text" (ignoredErrors); dataBar color types | Fixed                                             |
