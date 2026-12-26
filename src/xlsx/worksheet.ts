@@ -7,7 +7,7 @@ import { conditionalXml } from './conditional-formatting.js';
 import { colorXml } from './color.js';
 import { recordFormulaGroup, formulaXml, type FormulaGroup } from './formulas.js';
 import { validationsXml } from './validation.js';
-import { pageSetup } from '../core/page-setup.js';
+import { exportedPageSetup } from '../core/page-setup.js';
 import { pageXml, breaksXml } from './page-setup.js';
 import { sheetViewsXml } from './sheet-views.js';
 import { ignoredErrorsXml } from './ignored-errors.js';
@@ -310,7 +310,7 @@ export function captureSheetSettings(
   context: ExportContext,
   initialFit?: boolean,
 ) {
-  const page = pageSetup(sheet.pageSetup, initialFit);
+  const setup = exportedPageSetup(sheet.pageSetup, initialFit);
   const background = sheet.backgroundForExport();
   const filter = captureFilter(sheet);
   if (filter.filterRange !== undefined) context.uses.filterRange = filter.filterRange;
@@ -324,8 +324,8 @@ export function captureSheetSettings(
     validationsXml: validationsXml(sheet.dataValidations, context.date1904),
     rowBreaksXml: breaksXml(sheet.rowBreaks),
     ignoredErrorsXml: ignoredErrorsXml(sheet.ignoredErrors),
-    fitToPage: page.fitToPage,
-    pageXml: pageXml(page),
+    fitToPage: setup.page.fitToPage,
+    pageXml: pageXml(setup),
     headerFooterXml: headerFooterXml(header),
     conditionalFormattings: sheet.commitConditionalFormatting(),
   };

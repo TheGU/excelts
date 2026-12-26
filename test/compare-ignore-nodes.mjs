@@ -79,10 +79,7 @@ function expectations(ignored, upstream) {
   absent.delete('sheetData');
   absent.delete('sheetFormatPr');
   if (ignored === 'extLst') absent.delete('extLst');
-  if (!upstream) {
-    absent.delete('pageMargins');
-    absent.delete('pageSetup');
-  }
+  if (!upstream) absent.delete('pageMargins');
   return { values, xml: new Set([...documented].filter((name) => !absent.has(name))) };
 }
 

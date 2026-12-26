@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
+import { strFromU8, unzipSync } from 'fflate';
 
 const referenceOnly = process.argv.includes('--reference');
 const prefix = process.argv.find((arg, index) => index > 1 && arg !== '--reference');
@@ -154,4 +155,42 @@ for (const Writer of libraries) {
     }
   }
 }
-console.log(`Verified ${transfers} page setup transfers and ${secondSaves} sparse second saves`);
+
+// Only some settings need a pageSetup element. Without it, the paper of the printer stays.
+const hasElement = (bytes) => {
+  const xml = strFromU8(unzipSync(new Uint8Array(bytes))['xl/worksheets/sheet1.xml']);
+  return /<pageSetup /.test(xml);
+};
+const cases = [
+  {},
+  { fitToPage: true, showGridLines: true, horizontalCentered: true },
+  { draft: false, blackAndWhite: false, pageOrder: 'downThenOver', errors: 'displayed' },
+  { useFirstPageNumber: true },
+  { orientation: 'portrait' },
+  { scale: 100 },
+  { pageOrder: 'overThenDown' },
+  { errors: 'blank' },
+  { draft: true },
+  { usePrinterDefaults: true },
+  { copies: 1 },
+];
+for (const settings of cases) {
+  const label = JSON.stringify(settings);
+  const results = [];
+  for (const Lib of libraries) {
+    const book = new Lib.Workbook();
+    book.addWorksheet('Bare').pageSetup = { margins, ...settings };
+    const bytes = await book.xlsx.writeBuffer();
+    const loaded = await new Lib.Workbook().xlsx.load(bytes);
+    const page = loaded.getWorksheet('Bare').pageSetup;
+    results.push([
+      hasElement(bytes),
+      hasElement(await loaded.xlsx.writeBuffer()),
+      Object.keys(page).includes('orientation'),
+    ]);
+  }
+  for (const result of results) assert.deepEqual(result, results[0], label);
+}
+console.log(
+  `Verified ${transfers} page setup transfers, ${secondSaves} sparse second saves and ${cases.length} element rules`,
+);

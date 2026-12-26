@@ -430,6 +430,45 @@ test('a reload keeps the printer settings ExcelJS reports and omits absent print
   assert.equal(printed.horizontalCentered, false);
 });
 
+// The element without a paper size means Letter. Without the element, the paper of the printer stays.
+test('a sheet without page setup is saved without it', async () => {
+  const sheetXml = async (book) =>
+    strFromU8(unzipSync(await book.xlsx.writeBuffer())['xl/worksheets/sheet1.xml']);
+  const source = new Workbook();
+  source.addWorksheet('Plain').addRow([1]);
+  const files = unzipSync(await source.xlsx.writeBuffer());
+  const name = 'xl/worksheets/sheet1.xml';
+  files[name] = strToU8(strFromU8(files[name]).replace(/<pageSetup[^>]*>/, ''));
+  const load = () => new Workbook().xlsx.load(zipSync(files));
+
+  const book = await load();
+  const { pageSetup } = book.getWorksheet();
+  assert.deepEqual(pageSetup, {
+    fitToPage: false,
+    margins: { left: 0.7, right: 0.7, top: 0.75, bottom: 0.75, header: 0.3, footer: 0.3 },
+  });
+  assert.doesNotMatch(await sheetXml(book), /<pageSetup/);
+  assert.match(await sheetXml(book), /<pageMargins left="0.7"/);
+  const copy = new Workbook();
+  copy.model = book.model;
+  assert.doesNotMatch(await sheetXml(copy), /<pageSetup/);
+
+  // These have no effect in the element, or belong elsewhere.
+  Object.assign(pageSetup, { draft: false, errors: 'displayed', showGridLines: true });
+  Object.assign(pageSetup, { fitToPage: true, useFirstPageNumber: true, printArea: 'A1:B2' });
+  assert.doesNotMatch(await sheetXml(book), /<pageSetup /);
+  for (const change of [{ paperSize: 9 }, { orientation: 'portrait' }, { draft: true }]) {
+    const edited = await load();
+    Object.assign(edited.getWorksheet().pageSetup, change);
+    const [[key, value]] = Object.entries(change);
+    assert.match(
+      await sheetXml(edited),
+      new RegExp(`<pageSetup [^>]*${key}="${value === true ? 1 : value}"`),
+    );
+  }
+  assert.match(await sheetXml(source), /<pageSetup [^>]*orientation="portrait"/);
+});
+
 test('an automatic first page number stays automatic after a save', async () => {
   const book = new Workbook();
   const sheet = book.addWorksheet('Print');

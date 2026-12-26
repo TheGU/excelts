@@ -1,6 +1,7 @@
 import {
   excelJsDefaultBreakMax,
   pageSetup,
+  type exportedPageSetup,
   rowBreak,
   type PageSetup,
   type RowBreak,
@@ -35,9 +36,11 @@ function attr(name: string, value: number | string | undefined): string {
   return value === undefined ? '' : ` ${name}="${escapeAttribute(String(value))}"`;
 }
 
-export function pageXml(page: PageSetup): string {
+export function pageXml({ page, needsElement }: ReturnType<typeof exportedPageSetup>): string {
   const print = options.map(([key, name]) => (page[key] ? attr(name, 1) : '')).join('');
   const margin = margins.map((key) => attr(key, page.margins[key])).join('');
+  const before = (print ? `<printOptions${print}/>` : '') + `<pageMargins${margin}/>`;
+  if (!needsElement) return before;
   const attrs =
     numbers.map((key) => attr(key, page[key])).join('') +
     flags.map((key) => (page[key] ? attr(key, 1) : '')).join('') +
@@ -49,7 +52,7 @@ export function pageXml(page: PageSetup): string {
     (page.firstPageNumber === undefined
       ? ''
       : attr('useFirstPageNumber', page.useFirstPageNumber === false ? 0 : 1));
-  return (print ? `<printOptions${print}/>` : '') + `<pageMargins${margin}/><pageSetup${attrs}/>`;
+  return `${before}<pageSetup${attrs}/>`;
 }
 
 export function readPage(root: XmlNode): Partial<PageSetup> {
@@ -82,9 +85,13 @@ export function readPage(root: XmlNode): Partial<PageSetup> {
     for (const key of ['orientation', 'pageOrder', 'errors', 'cellComments'] as const)
       if (setup[key]) assign({ [key]: setup[key] });
   }
-  // Like ExcelJS, a sheet without printOptions reloads without these four flags.
-  const result: Partial<PageSetup> = page;
-  if (!print) for (const [key] of options) delete result[key];
+  // Like ExcelJS, a sheet without printOptions or pageSetup reloads without their settings.
+  const result: Partial<PageSetup> = setup
+    ? page
+    : { fitToPage: page.fitToPage, margins: page.margins };
+  for (const [key] of options)
+    if (print) result[key] = page[key];
+    else delete result[key];
   return result;
 }
 

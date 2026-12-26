@@ -231,8 +231,32 @@ export function initialPageSetup(input: Partial<PageSetup> = {}): PageSetup {
   return result;
 }
 
-export function pageSetup(input: Partial<PageSetup> = {}, initialFit?: boolean): PageSetup {
-  return checked(copySettings(input, 'export', initialFit).copy);
+export function pageSetup(input: Partial<PageSetup> = {}): PageSetup {
+  return checked(copySettings(input, 'export').copy);
+}
+
+// These are not in the pageSetup element, or have no effect there on their own.
+const besidesElement: readonly string[] = [
+  'fitToPage',
+  'showRowColHeaders',
+  'showGridLines',
+  'horizontalCentered',
+  'verticalCentered',
+  'useFirstPageNumber',
+];
+
+/**
+ * The settings for the file. The element is needed under the same condition as in ExcelJS. Without
+ * it, the paper of the printer stays. An element without a paper size means Letter.
+ */
+export function exportedPageSetup(input: Partial<PageSetup>, initialFit?: boolean) {
+  const { copy } = copySettings(input, 'export', initialFit);
+  const needsElement = settings.some((key) => {
+    const value = copy[key];
+    if (besidesElement.includes(key) || value === undefined || value === false) return false;
+    return !(dropped as readonly string[]).includes(key) || value !== defaults[key as 'errors'];
+  });
+  return { page: checked(copy), needsElement };
 }
 
 export function pageSetupModel(

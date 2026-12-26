@@ -67,6 +67,8 @@ The owner approved the differences from ExcelJS and the start of the features on
 
 All issues from 22 to 38 are merged and closed. Two independent reviews of the merged result started from `1e1cba2` on 2026-12-26: combinations of the features in the document model, and damaged or hostile input to the new readers and streams. Each confirmed finding gets a failing test and a fix, or a line in the README. The first one is fixed in `1e1cba2`: a pivot source whose header is covered by a merged cell.
 
+Found beside the reviews and fixed: a loaded sheet without `pageSetup` was saved with one that had no paper size, which means Letter. Like ExcelJS, ExcelTS now writes none. LibreOffice shows such files with the page size of the original again.
+
 Merged, each with `npm run verify:local`, the 23 listed ExcelJS spec differences and nothing else, and all 349 comparison runs on Node 24.22.3:
 
 - 36 and 37 in `src/core/column-groups.ts`, `column.ts` and `table.ts`. 1,996 unit tests.
