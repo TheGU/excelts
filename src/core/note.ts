@@ -19,6 +19,8 @@ interface CommentInput<N = number> {
   margins?: Partial<MarginInput<N>>;
   protection?: Partial<CommentProtection>;
   editAs?: CommentEditAs;
+  /** Fit the box to the text. An explicit `anchor` takes precedence. */
+  autoSize?: boolean;
   /** Explicit note rectangle, given as two column, offset, row, offset groups. */
   anchor?: string;
 }
@@ -76,6 +78,9 @@ export function copyNote(note: NoteAssignment, mode: 'snapshot' | 'live' = 'snap
   if (!note || typeof note !== 'object' || Array.isArray(note))
     throw new RangeError('Invalid note');
   const { texts, margins, protection, anchor } = note;
+  const autoSize = note.autoSize ?? undefined;
+  if (autoSize !== undefined && typeof autoSize !== 'boolean')
+    throw new TypeError('Expected autoSize to be a boolean');
   // ExcelJS neither moves nor sizes a note with any other anchor token.
   let editAs = note.editAs ?? undefined;
   if (typeof editAs === 'string' && !anchorModes.includes(editAs)) editAs = 'twoCells';
@@ -117,6 +122,7 @@ export function copyNote(note: NoteAssignment, mode: 'snapshot' | 'live' = 'snap
       protection: Object.freeze({ ...(locked && { locked }), ...(lockText && { lockText }) }),
     }),
     ...(editAs && { editAs }),
+    ...(autoSize !== undefined && { autoSize }),
     ...(anchor !== undefined && { anchor: checkedAnchor(anchor) }),
   });
   if (mode === 'snapshot') return snapshot;

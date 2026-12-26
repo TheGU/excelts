@@ -443,6 +443,10 @@ export class WorksheetWriter<
     this.#checkUncommitted();
     super.addImage(...args);
   }
+  override removeImage(...args: Parameters<Worksheet['removeImage']>): boolean {
+    this.#checkUncommitted();
+    return super.removeImage(...args);
+  }
   override removeTable(name: string): void {
     this.#checkUncommitted();
     super.removeTable(name);

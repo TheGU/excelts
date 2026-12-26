@@ -9,6 +9,7 @@ import { isFormulaFollower, isHyperlinkLabel } from '../../core/value.js';
 import { CoveredGroups, ungroupedFormula } from '../../core/formula-groups.js';
 import { readDrawing } from '../drawing.js';
 import { readNotes } from '../notes.js';
+import { readHeaderPictures } from '../header-pictures.js';
 import { filterRange, restoreFilterCriteria } from '../../core/filter.js';
 import { readFilterColumns } from '../filter.js';
 import { readTable } from '../table.js';
@@ -296,6 +297,7 @@ const sections = new Set([
   'sheetProtection',
   'tableParts',
   'legacyDrawing',
+  'legacyDrawingHF',
   'drawing',
   'picture',
   'sheetViews',
@@ -556,6 +558,9 @@ export function readSheet(pkg: Package, path: string, sheet: Worksheet, context:
       : readDrawing(sheet, pkg.drawing(drawing), pkg.relationships(drawing), context.imageIds),
     background,
   );
+  const headers = linkedPart(rels, child(root, 'legacyDrawingHF'), 'vmlDrawing');
+  const shapes = headers === undefined ? undefined : pkg.headerDrawing(headers);
+  if (shapes) readHeaderPictures(sheet, shapes, pkg.relationships(headers!), context.imageIds);
   const comments = first(rels, 'comments');
   if (comments && !skipData) {
     const records = pkg.read(comments, 'comments', (node) => {

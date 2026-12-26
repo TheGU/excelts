@@ -12,6 +12,8 @@ import { pageXml, breaksXml } from './page-setup.js';
 import { sheetViewsXml } from './sheet-views.js';
 import { ignoredErrorsXml } from './ignored-errors.js';
 import { headerFooterXml } from './header-footer.js';
+import { headerPictures, headerRelationship, type PlacedPicture } from './header-pictures.js';
+import { captureHeaderFooter } from '../core/header-footer.js';
 import { captureFilter } from './filter.js';
 import type { Axis } from '../core/axis.js';
 import type { Cell } from '../core/cell.js';
@@ -21,7 +23,7 @@ import { declaration, spreadsheet, escapeText, escapeAttribute, officeRels } fro
 import { stringXml, type SharedStrings } from './shared-strings.js';
 
 import type { Styles } from './styles.js';
-import { dateSerial } from './date.js';
+import { dateSerial } from '../core/date.js';
 
 export interface ExportContext {
   links: string[];
@@ -35,7 +37,7 @@ export interface ExportContext {
   styles: Styles;
   date1904: boolean;
   /** Workbook parts that the cells need. Shared, so that copies of a context report too. */
-  uses: { dynamicArrays?: boolean; filterRange?: string };
+  uses: { dynamicArrays?: boolean; filterRange?: string; headerPictures?: PlacedPicture[] };
 }
 
 // Readers take an error code as it stands, without the _x escapes of strings.
@@ -307,6 +309,10 @@ export function captureSheetSettings(
   const background = sheet.backgroundForExport();
   const filter = captureFilter(sheet);
   if (filter.filterRange !== undefined) context.uses.filterRange = filter.filterRange;
+  // Read once, for the texts and the pictures.
+  const header = captureHeaderFooter(sheet.headerFooter);
+  const pictures = headerPictures(header, sheet);
+  if (pictures.length) context.uses.headerPictures = pictures;
   return {
     background,
     ...filter,
@@ -315,7 +321,7 @@ export function captureSheetSettings(
     ignoredErrorsXml: ignoredErrorsXml(sheet.ignoredErrors),
     fitToPage: page.fitToPage,
     pageXml: pageXml(page),
-    headerFooterXml: headerFooterXml(sheet.headerFooter),
+    headerFooterXml: headerFooterXml(header),
     conditionalFormattings: sheet.commitConditionalFormatting(),
   };
 }
@@ -344,6 +350,7 @@ export function worksheetEnd(
     captured.ignoredErrorsXml,
     context.drawingId ? `<drawing r:id="${context.drawingId}"/>` : '',
     context.legacyId ? `<legacyDrawing r:id="${context.legacyId}"/>` : '',
+    context.uses.headerPictures ? `<legacyDrawingHF r:id="${headerRelationship}"/>` : '',
     context.backgroundId ? `<picture r:id="${context.backgroundId}"/>` : '',
     context.tableIds.length
       ? `<tableParts count="${context.tableIds.length}">${context.tableIds.map((id) => `<tablePart r:id="${id}"/>`).join('')}</tableParts>`

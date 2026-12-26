@@ -322,6 +322,7 @@ function commentModel(note: NoteInput, author: string): NonNullable<CellModel['c
     note: structuredClone({
       texts: content.texts ?? [],
       ...(content.anchor !== undefined && { anchor: content.anchor }),
+      ...(content.autoSize !== undefined && { autoSize: content.autoSize }),
       margins: { insetmode: 'auto', inset: defaultInset, ...content.margins },
       protection: { locked: 'True', lockText: 'True', ...content.protection },
       editAs: content.editAs ?? 'absolute',
@@ -562,6 +563,7 @@ function decodeNote(input: NoteAssignment): CellNote {
   const { texts, margins, protection, editAs } = note;
   if (
     note.anchor === undefined &&
+    !note.autoSize &&
     texts?.length === 1 &&
     !texts[0]!.font &&
     (!editAs || editAs === 'absolute') &&

@@ -27,7 +27,7 @@ import {
   type AutoFilter,
   type AutoFilterCriteria,
 } from './filter.js';
-import { captureHeaderFooter, type HeaderFooter } from './header-footer.js';
+import { captureHeaderFooter, headerImageIds, type HeaderFooter } from './header-footer.js';
 import { normalizeViews, type WorksheetView } from './views.js';
 import {
   checkedTableStyle,
@@ -310,6 +310,8 @@ export function captureSheetSettings(sheets: readonly Worksheet[], context: Capt
   const pictures = { extent: mapOnce(imageFields.extent), link: mapOnce(imageFields.link) };
   const records = structuredClone(sheetSettings(sheets, 'capture'));
   const properties = propertyModels(context);
+  for (const [i, { headerFooter }] of records.entries())
+    for (const id of headerImageIds(headerFooter)) sheets[i]!.workbook.checkImage(id);
   return records.map((settings, i) => ({
     ...settings,
     media: Array.from(sheets[i]!.mediaEntries(), (entry): SheetMedia => {
@@ -497,6 +499,7 @@ export function applyWorksheetModel(
   sheet.state = model.state ?? 'visible';
   sheet.properties = settings.properties;
   sheet.pageSetup = settings.pageSetup;
+  for (const id of headerImageIds(settings.headerFooter)) checkImage(id);
   sheet.headerFooter = settings.headerFooter;
   sheet.replaceViews(settings.views);
   sheet.autoFilter = settings.autoFilter ?? undefined;

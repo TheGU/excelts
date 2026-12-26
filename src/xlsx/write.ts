@@ -3,6 +3,7 @@ import { themeContentType } from './theme.js';
 import type { writeSettings } from './write-options.js';
 import { imageContentType, type ImagePart } from '../core/image.js';
 import { drawingXml } from './drawing.js';
+import { headerDrawing, headerRelationship } from './header-pictures.js';
 import { noteParts, type NoteCell } from './notes.js';
 import { tableXml } from './table.js';
 import { namesXml } from './names.js';
@@ -20,6 +21,9 @@ import { declaration, escapeAttribute, officeRels, spreadsheet } from './xml.js'
 
 const packageNamespace = 'http://schemas.openxmlformats.org/package/2006';
 const contentType = 'application/vnd.openxmlformats-officedocument.spreadsheetml';
+
+const vmlType =
+  '<Default Extension="vml" ContentType="application/vnd.openxmlformats-officedocument.vmlDrawing"/>';
 
 export function commentReference(sheetId: number) {
   return Object.freeze({ commentName: 'comments' + sheetId, vmlDrawing: 'vmlDrawing' + sheetId });
@@ -270,9 +274,7 @@ export function renderPackage(
     }
     if (notes) {
       noteBlock += notes.blocks;
-      extras.add(
-        '<Default Extension="vml" ContentType="application/vnd.openxmlformats-officedocument.vmlDrawing"/>',
-      );
+      extras.add(vmlType);
       const { commentName, vmlDrawing } = commentReference(sheet.id);
       const comments = commentName + '.xml',
         drawing = 'drawings/' + vmlDrawing + '.vml';
@@ -303,6 +305,16 @@ export function renderPackage(
           ...references,
         }),
       );
+    if (uses.headerPictures) {
+      const name = `vmlDrawingHF${sheet.id}.vml`;
+      const part = headerDrawing(uses.headerPictures, media, noteBlock++);
+      extras.add(vmlType);
+      emit('drawings', 'xl/drawings/' + name, part.drawing);
+      emit('drawings', `xl/drawings/_rels/${name}.rels`, relationships(part.relationships));
+      targets.push(
+        `<Relationship Id="${headerRelationship}" Type="${officeRels}/vmlDrawing" Target="../drawings/${name}"/>`,
+      );
+    }
     dynamicArrays ||= !!uses.dynamicArrays;
     if (uses.filterRange !== undefined) filters.set(sheet, uses.filterRange);
     if (targets.length)

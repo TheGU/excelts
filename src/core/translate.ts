@@ -31,12 +31,20 @@ function shiftAxis(text: string, columns: boolean, delta: number): string | unde
   return (fixed ? '$' : '') + (columns ? columnLabel(position) : String(position));
 }
 
-/** Shift relative A1 coordinates, leaving strings, sheet names and structured references intact. */
-export function translateFormula(formula: string, rowDelta: number, colDelta: number): string {
+/** Shift relative A1 coordinates, leaving strings, sheet names and structured references intact.
+ * A sort in Excel also leaves every reference with a sheet name as it is. */
+export function translateFormula(
+  formula: string,
+  rowDelta: number,
+  colDelta: number,
+  keepSheetReferences = false,
+): string {
   const reference = /(\$?)([a-zA-Z]{1,3})(\$?)([1-9]\d{0,6})/y;
   const columns = /(\$?[a-zA-Z]{1,3}):(\$?[a-zA-Z]{1,3})/y;
   const rows = /(\$?[1-9]\d{0,6}):(\$?[1-9]\d{0,6})/y;
-  const sheetSpan = /[\p{L}\p{N}\p{M}_.\\]{1,31}:[\p{L}\p{N}\p{M}_.\\]{1,31}!/uy;
+  const sheetSpan = /[\p{L}\p{N}\p{M}_.\\]{1,31}:[\p{L}\p{N}\p{M}_.\\]{1,31}(?=!)/uy;
+  const sheetReference =
+    /!\$?(?:[a-z]{1,3}\$?\d{1,7}|[a-z]{1,3}|\d{1,7})(?::\$?(?:[a-z]{1,3}\$?\d{1,7}|[a-z]{1,3}|\d{1,7}))?/iy;
   let out = '';
   let start = 0;
   for (let i = 0; i < formula.length;) {
@@ -64,6 +72,11 @@ export function translateFormula(formula: string, rowDelta: number, colDelta: nu
         if (formula[i] === ']') depth--;
         i++;
       }
+      continue;
+    }
+    if (ch === '!' && keepSheetReferences) {
+      sheetReference.lastIndex = i;
+      i = sheetReference.test(formula) ? sheetReference.lastIndex : i + 1;
       continue;
     }
     if (inName(formula, i - 1)) {

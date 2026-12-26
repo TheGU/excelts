@@ -1,5 +1,6 @@
 import { checkContent } from './value.js';
 import { looseFlag } from './loose.js';
+import { captureHeaderPictures, type HeaderPictureSet } from './header-pictures.js';
 
 export interface HeaderFooter {
   differentFirst?: boolean;
@@ -10,6 +11,8 @@ export interface HeaderFooter {
   evenFooter?: string | null;
   oddHeader?: string | null;
   oddFooter?: string | null;
+  /** Pictures for the sections whose text has `&G`. */
+  pictures?: Partial<Record<(typeof headerFields)[number], HeaderPictureSet>>;
 }
 
 export const headerFlags = ['differentFirst', 'differentOddEven'] as const;
@@ -21,6 +24,12 @@ export const headerFields = [
   'firstHeader',
   'firstFooter',
 ] as const;
+
+export function headerImageIds({ pictures }: HeaderFooter): number[] {
+  return Object.values(pictures ?? {}).flatMap((set) =>
+    Object.values(set).map((picture) => picture.imageId),
+  );
+}
 
 // Read only supported fields. A shared input may still be edited by another
 // worksheet after this model, document or streaming sheet is captured.
@@ -39,5 +48,7 @@ export function captureHeaderFooter(input: HeaderFooter): HeaderFooter {
     if (value !== null) checkContent(value);
     result[key] = value;
   }
+  const pictures = captureHeaderPictures(input.pictures, headerFields);
+  if (pictures) result.pictures = pictures;
   return result;
 }

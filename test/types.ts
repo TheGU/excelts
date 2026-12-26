@@ -343,6 +343,10 @@ split.topLeftCell = undefined;
 grid.views = [split, { state: 'normal', showGridLines: false, zoomScale: 125 }];
 grid.autoFilter = { from: 'A1', to: { row: 2, column: 4 } };
 grid.headerFooter.oddHeader = '&CReport';
+const headerPicture: import('excelts').HeaderFooterPicture = { imageId: 0, width: 120, height: 40 };
+grid.headerFooter.pictures = { oddHeader: { left: headerPicture } };
+// @ts-expect-error A section is left, center or right.
+grid.headerFooter.pictures = { oddHeader: { middle: headerPicture } };
 // @ts-expect-error Worksheet tabs use a boolean selection flag.
 grid.views = [{ tabSelected: 1 }];
 // @ts-expect-error Split panes use one of the four known positions.
@@ -470,6 +474,13 @@ void book.csv.writeBuffer({
 
 const rectangle: import('excelts').Location = { top: 2, left: 2, bottom: 3, right: 3 };
 sheet.fillFormula(rectangle, 'A1*2', (r, c) => r + c);
+const sortKeys: import('excelts').RowSortKey[] = [{ column: 2, descending: true }, 'C', 4];
+const sortOptions: import('excelts').RowSortOptions = { caseSensitive: true };
+sheet.sortRows('A2:D9', 'B');
+sheet.sortRows('A2:D9', sortKeys, sortOptions);
+new stream.xlsx.WorkbookWriter().addWorksheet('Sorted').sortRows('A2:D9', sortKeys);
+// @ts-expect-error A sort key needs a column.
+sheet.sortRows('A2:D9', { descending: true });
 sheet.fillFormula(
   'D1:E2',
   'A1:B2',

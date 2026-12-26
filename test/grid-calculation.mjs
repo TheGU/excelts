@@ -34,6 +34,21 @@ try {
     else await book.commit();
     files.push(filename);
   }
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Report');
+  book.addWorksheet('Rates').addRows([[1], [2], [3], [4], [5]]);
+  sheet.addRow(['Units', 'Total', 'Running', 'Rate']);
+  // No formula has a result, so every number comes from the application.
+  for (const [i, units] of [30, 10, 40, 20].entries()) {
+    sheet.getCell(i + 2, 1).value = units;
+    sheet.getCell(i + 2, 3).value = { formula: `SUM(A$2:A${i + 2})` };
+    sheet.getCell(i + 2, 4).value = { formula: `Rates!A${i + 2}` };
+  }
+  sheet.fillFormula('B2:B5', 'A2*Rates!$A$2');
+  sheet.sortRows('A2:D5', 'A');
+  files.push(join(work, 'sorted.xlsx'));
+  await book.xlsx.writeFile(files.at(-1));
+
   const options = {
     env: { ...process.env, LC_ALL: 'C.UTF-8', XDG_CACHE_HOME: work },
     timeout: 180000,
@@ -54,9 +69,15 @@ try {
       kind,
     );
   }
+  const csv = await readFile(join(work, 'sorted.csv'), 'utf8');
+  assert.deepEqual(
+    csv.trimEnd().split(/\r?\n/),
+    ['Units,Total,Running,Rate', '10,20,10,3', '20,40,30,5', '30,60,60,2', '40,80,100,4'],
+    'sorted',
+  );
   console.log(
     version,
-    'verified merged titles, uncached shared formulas and named totals in both writers',
+    'verified merged titles, uncached shared formulas, named totals and sorted rows',
   );
 } finally {
   await rm(work, { recursive: true, force: true });
