@@ -353,6 +353,10 @@ The writer exposes read-only views over the same string table and comment regist
 
 ## Streaming input
 
+The staged input outlives the workbook loop. The loop and each unread sheet hold it. It goes when the last hold is released, on abort, after one idle time limit, when the holders are collected, or at process exit. One file serves all sheets, so the order of the parts does not matter. The cost is that a skipped sheet counts as unread and can keep the file for up to the time limit.
+
+Worksheet records need no order. The document reader replaces a repeated row in place, so many repeats stay linear. Followers of a replaced shared formula get their own expression in one final scan. The streaming reader returns records in file order. The ZIP directory stays authoritative. The only accepted header difference is a data descriptor flag that the directory lacks, and only with a matching descriptor.
+
 The streaming reader and document workbook share WorkbookBase. Their model getters have separate contracts. Document copies include worksheet bodies. On file input the reader exposes a [WorkbookPart](STREAMING.md#reader-workbook-metadata) with tab descriptors only. Explicit document assignments pass through a separate Workbook for validation and capture. Store that snapshot until the next workbook entry callback returns or the caller replaces it. A new read clears previous parsed metadata. This keeps assigned rows out of the decoder and preserves the reader's memory bounds for normal file input. Generic owner types preserve the concrete workbook through adapters, tab creation, lookup and direct cell access. A handle without a known owner type can belong to either kind of workbook.
 
 Both the standalone workbook parser and the streaming reader use the same record decoder. Streaming preflight decodes the existing workbook XML tree after catalog validation. The catalog charges the worksheet budget and the record decoder charges the defined range budget. The public metadata becomes visible after the workbook entry event, independently of the internal tab map and row decoding calendar.

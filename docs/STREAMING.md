@@ -2,7 +2,7 @@
 
 ## Scope and observations
 
-ExcelJS 4.4.0 exposes the streaming classes on Node. In a local writer probe, committing a row freed all rows through its number. Repeat commits did nothing, older row access threw and subsequent rows kept increasing numbers. Committing a sheet closed it to additions. With no destination the final ZIP was available on the writer's stream. Buffered workbook document methods keep their original semantics.
+ExcelJS 4.4.0 exposes the streaming classes on Node. In a local writer probe, committing a row freed all rows through its number. A repeated commit did nothing unless later rows were pending, which it also released. Older row access threw and subsequent rows kept increasing numbers. Committing a sheet closed it to additions. With no destination the final ZIP was available on the writer's stream. Buffered workbook document methods keep their original semantics.
 
 ## Writer
 

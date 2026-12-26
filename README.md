@@ -129,6 +129,9 @@ See the [compatibility matrix](https://github.com/TheGU/excelts/blob/main/docs/C
 - A typed list over 255 characters, a validation title over 32, and a validation message or link tip over 255 throw on assignment. Excel cannot open such texts without a repair. Loaded files keep theirs.
 - Both writers add the hidden name `_xlnm._FilterDatabase` for a filtered sheet, as Excel does. LibreOffice needs it to show the filter.
 - A data bar without lengths in a file reads as 10 and 90, the defaults of the format. ExcelJS reads 0 and 100.
+- Column widths above 255, font sizes above 409 and zooms outside 10 to 400 in a file read as the nearest allowed value. ExcelJS keeps them.
+- Text beside a formula in a file is its result. ExcelJS reads `NaN` there.
+- A second read of a streamed sheet throws. ExcelJS returns no rows.
 - Comments on cells that have no cell record are kept. ExcelJS drops them.
 
 As in ExcelJS, [content the model cannot hold](https://github.com/TheGU/excelts/blob/main/docs/READER.md#preservation-and-errors), such as charts, macros, pivot tables, shapes, form controls and slicers, is skipped on import without a warning. It is lost when the workbook is saved, so keep the original file.
@@ -142,7 +145,7 @@ imported.getWorksheet('Users').getCell('B2').value = 'Johanna';
 await imported.xlsx.writeFile('edited.xlsx');
 ```
 
-`xlsx.load(bytes, options)` accepts a Uint8Array, Node Buffer or ArrayBuffer. `xlsx.read(source, options)` consumes an async iterable of byte chunks. `xlsx.write(destination)` ends a Node writable and waits for completion. These methods buffer the entire file. Use `{ ignoreNodes: ['dataValidations', 'sheetViews'] }` to [skip worksheet sections](https://github.com/TheGU/excelts/blob/main/docs/READER.md#selective-worksheet-import) on every sheet. Read options accept an AbortSignal as `signal` and positive integer `limits`. Timeouts and cancellation also apply while waiting for the next input chunk. A failed read leaves the previous workbook intact. Parse errors expose `XlsxReadError.code` and the exceeded `limit` when applicable.
+`xlsx.load(bytes, options)` accepts a Uint8Array, Node Buffer or ArrayBuffer. As in ExcelJS, untyped code can also pass a Blob or File, a binary string, an array of byte values, or a promise of any of these. `xlsx.read(source, options)` consumes an async iterable of byte chunks. `xlsx.write(destination)` ends a Node writable and waits for completion. These methods buffer the entire file. Use `{ ignoreNodes: ['dataValidations', 'sheetViews'] }` to [skip worksheet sections](https://github.com/TheGU/excelts/blob/main/docs/READER.md#selective-worksheet-import) on every sheet. Read options accept an AbortSignal as `signal` and positive integer `limits`. Timeouts and cancellation also apply while waiting for the next input chunk. A failed read leaves the previous workbook intact. Parse errors expose `XlsxReadError.code` and the exceeded `limit` when applicable.
 
 For a Base64 document, call `await workbook.xlsx.load(text, { base64: true })`. The same option accepts encoded bytes in `load`, byte chunks in `read` and a text file in `readFile`. Standard and URL-safe alphabets work with line breaks or omitted padding. Strip any data URI prefix first. The input limit (256 MiB by default) includes whitespace and padding. Malformed input fails with `ARCHIVE`. Writes still produce binary XLSX.
 
@@ -228,7 +231,7 @@ for await (const sheet of reader) {
 }
 ```
 
-After the workbook entry, `reader.model?.sheets` gives tab names, IDs, visibility and relationship IDs in workbook order. Read the model after iteration if the file places its workbook entry late. Each read returns a detached [metadata snapshot](https://github.com/TheGU/excelts/blob/main/docs/STREAMING.md#reader-workbook-metadata). Consume rows during worksheet iteration. The reader keeps no worksheet bodies in this snapshot. If you assign a document to `reader.model`, the reader exposes a detached copy until the next workbook entry completes. Check `model && 'worksheets' in model` for an assigned document before using sheet relationship IDs from parsed metadata.
+After the workbook entry, `reader.model?.sheets` gives tab names, IDs, visibility and relationship IDs in workbook order. Read the model after iteration if the file places its workbook entry late. Each read returns a detached [metadata snapshot](https://github.com/TheGU/excelts/blob/main/docs/STREAMING.md#reader-workbook-metadata). Rows can be read during worksheet iteration or [after the loop](https://github.com/TheGU/excelts/blob/main/docs/STREAMING.md#sheets-read-after-the-loop). The reader keeps no worksheet bodies in this snapshot. If you assign a document to `reader.model`, the reader exposes a detached copy until the next workbook entry completes. Check `model && 'worksheets' in model` for an assigned document before using sheet relationship IDs from parsed metadata.
 
 During iteration, `reader.stream` identifies the input and `reader.workbookRels` lists validated workbook relationships. The sheet's `iterator` is the same byte source consumed by the row parser. Read it directly only if you are handling the XML yourself.
 
@@ -248,7 +251,7 @@ Worksheet XML can store a shared-string index in place of text. A direct workshe
 
 To recover date values and cell formats from separate worksheet XML, pass a WorkbookReader that read the same file with `styles: 'cache'`. The worksheet uses the owner's cached styles and date system. If the owner ignored styles, dates remain numeric serials. A plain Workbook has no style table. ExcelTS reads raw numbers by default and rejects missing style IDs when you explicitly request cached styles. ExcelJS can throw on styled cells with a plain owner.
 
-A filename or async byte stream is staged on private temporary storage before the first sheet. Consume each sheet once before moving to the next. By default the reader caches shared strings and ignores styles. Set `styles: 'cache'` for date conversion. The [input limits](https://github.com/TheGU/excelts/blob/main/docs/READER.md) also apply here. Rows can arrive before the worksheet checksum or later records have been verified. See [events, cleanup and limits](https://github.com/TheGU/excelts/blob/main/docs/STREAMING.md#reader).
+A filename or async byte stream is staged on private temporary storage before the first sheet. Each sheet can be read once, in the loop or after it. [Unread sheets](https://github.com/TheGU/excelts/blob/main/docs/STREAMING.md#sheets-read-after-the-loop) keep the staged file until they are read, for at most `limits.timeoutMs` (5 minutes by default) after the loop. By default the reader caches shared strings and ignores styles. Set `styles: 'cache'` for date conversion. The [input limits](https://github.com/TheGU/excelts/blob/main/docs/READER.md) also apply here. Rows can arrive before the worksheet checksum or later records have been verified. See [events, cleanup and limits](https://github.com/TheGU/excelts/blob/main/docs/STREAMING.md#reader).
 
 With `sharedStrings: 'emit'`, rows contain `{ sharedString: index }` references. Use `reader.on('shared-strings', ({ index, text }) => ...)` with `await reader.read()`, or handle `eventType === 'shared-strings'` in a `reader.parse()` loop. ExcelJS 4.4.0 only delivers the raw `{ index, text }` records through `parse()`. ExcelTS preserves those fields too.
 
@@ -274,6 +277,8 @@ await data.csv.writeFile('output.csv', {
 For CSV byte input, set `parserOptions: { encoding: 'utf16le' }` for UTF-16LE files. The aliases `utf-16le`, `ucs2` and `ucs-2` also work. As in Node, `ascii` clears the high bit and `latin1` or `binary` maps each byte directly to a character. For Windows text that uses byte 0x80 for the euro sign, specify `windows-1252`. The labels `hex`, `base64` and `base64url` convert input bytes to those text representations before parsing. Other labels use TextDecoder, with UTF-8 by default. Invalid byte sequences fail the import. Text chunks are already decoded.
 
 CSV export selects a worksheet by exact, case-sensitive `sheetName`. An empty name now falls back to `sheetId`, then to the lowest worksheet ID if no ID was supplied. A nonempty name that has no match exports no worksheet rows. Validate user-supplied names before exporting so an empty selection cannot accidentally export a different tab.
+
+As in ExcelJS, a CSV date without an offset is local time, while XLSX files hold UTC. East of UTC, `2020-01-02` therefore becomes the evening of January 1 in a saved workbook. To keep the day, build the date in a `map`, for example `new Date(value + 'T00:00:00Z')`.
 
 CSV import keeps the original text if a date falls outside 1900–9999 after conversion to UTC. This can happen at local midnight on January 1, 1900. Historical local output uses the local clock with ExcelJS's quarter-hour rounding for zone labels. Use `dateUTC: true` for exact historical instants.
 
