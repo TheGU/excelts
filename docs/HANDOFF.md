@@ -61,6 +61,17 @@ All checks ran on commit `9047f49`, which has every feature of M5 and the fixes 
 
 ## Active plan
 
+### First release on npm
+
+The owner checked the sample workbooks in Excel for Windows on 2026-12-26, sent screenshots and asked to make the repository ready for npm and for a guide to publish it. The owner publishes. Nobody else runs `npm publish`.
+
+1. Windows, because the owner uses it and nothing ran there yet. This session may not change workflow files, so a hosted Windows run needs the owner. Review the file and spool code for Windows, keep LF line endings with `.gitattributes`, and give the owner a short check to run with the archive before publishing.
+2. `package.json`: version 0.1.0, no private flag, links, keywords, and `main` and `types` for older TypeScript settings. Check with publint, `attw` and a consumer with TypeScript 5.9.3 and `moduleResolution: node10`.
+3. README for users of the package. Verification moves to `CONTRIBUTING.md`. New `CHANGELOG.md` and `SECURITY.md`. The release steps replace the prerelease list in RELEASE-READINESS.
+4. Full checks, then a tested archive for the owner, who publishes that file.
+
+Acceptance: a project outside the repository installs the archive and runs the first README example in ESM, CommonJS and TypeScript.
+
 ### Feature stage
 
 The owner approved the differences from ExcelJS and the start of the features on 2026-12-26, and named issues 36 to 38 as often needed. The default behavior stays that of ExcelJS, so an existing program writes the same file as before. Every feature needs a failing test first, a check with an independent reader, declarations, and a README section. Nothing can be opened in Excel here, so say so where it matters. One owner and one local branch each:

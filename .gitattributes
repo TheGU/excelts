@@ -1,0 +1,2 @@
+# Prettier and the byte comparisons in the tests expect LF, also in a checkout on Windows.
+* text=auto eol=lf
