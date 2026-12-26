@@ -310,7 +310,10 @@ test('reader exposes its current input and validated workbook relationships thro
   await iterator.return();
   assert.equal(reader.workbookRels, rels);
   assert.equal(reader.stream, source);
-  assert.equal((await chunks.next()).done, true);
+  // The sheet outlives the loop. Its rows and its iterator share one source of bytes.
+  assert.match(Buffer.from((await chunks.next()).value).toString(), /^<\?xml/);
+  await chunks.return();
+  await assert.rejects(sheet.read(), { code: 'XML' });
   await assert.rejects(sheet.read(), /no longer available/);
   const broken = Readable.from([Buffer.from('broken')]);
   await assert.rejects(reader.read(broken), XlsxReadError);

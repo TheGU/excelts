@@ -1,10 +1,32 @@
 import { byteChunk } from '../core/bytes.js';
-import { createReadStream } from 'node:fs';
+import { createReadStream, rmSync } from 'node:fs';
 import { Readable } from 'node:stream';
 import { mkdtemp, open, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Budget } from '../xlsx/reader/budget.js';
+
+// A process can end while a caller still holds a sheet or a loop.
+const folders = new Set<string>();
+function removeAll() {
+  for (const dir of folders)
+    try {
+      rmSync(dir, { recursive: true, force: true });
+    } catch {
+      // Leftovers must not change how the process ends.
+    }
+}
+async function createFolder(base: string) {
+  const dir = await mkdtemp(join(base, 'excelts-input-'));
+  if (!folders.size) process.on('exit', removeAll);
+  folders.add(dir);
+  return dir;
+}
+async function removeFolder(dir: string) {
+  await rm(dir, { recursive: true, force: true });
+  folders.delete(dir);
+  if (!folders.size) process.off('exit', removeAll);
+}
 
 export async function stageInput(
   input: string | AsyncIterable<Uint8Array>,
@@ -14,20 +36,27 @@ export async function stageInput(
 ): Promise<{
   size: number;
   readUint8Array(offset: number, length: number): Promise<Uint8Array>;
+  /** Close the file. From then on it is open only while bytes are read. */
+  release(): Promise<void>;
   dispose(): Promise<void>;
 }> {
   budget.checkpoint();
-  const dir = await mkdtemp(join(base, 'excelts-input-'));
+  const dir = await createFolder(base);
   const path = join(dir, 'input.zip');
   let handle: Awaited<ReturnType<typeof open>> | undefined;
   let disposed = false;
+  const release = async () => {
+    const file = handle;
+    handle = undefined;
+    await file?.close();
+  };
   const dispose = async () => {
     if (disposed) return;
     disposed = true;
     try {
-      await handle?.close();
+      await release();
     } finally {
-      await rm(dir, { recursive: true, force: true });
+      await removeFolder(dir);
     }
   };
   try {
@@ -50,7 +79,7 @@ export async function stageInput(
         let offset = 0;
         while (offset < chunk.byteLength) {
           budget.checkpoint();
-          const { bytesWritten } = await handle.write(chunk, offset, chunk.byteLength - offset);
+          const { bytesWritten } = await file.write(chunk, offset, chunk.byteLength - offset);
           if (!bytesWritten) throw new Error('Cannot advance staged input');
           offset += bytesWritten;
         }
@@ -80,12 +109,18 @@ export async function stageInput(
         let done = 0;
         while (done < length) {
           budget.checkpoint();
-          const { bytesRead } = await file.read(out, done, length - done, offset + done);
-          if (!bytesRead) throw new Error('Truncated input spool');
-          done += bytesRead;
+          const file = handle ?? (await open(path, 'r'));
+          try {
+            const { bytesRead } = await file.read(out, done, length - done, offset + done);
+            if (!bytesRead) throw new Error('Truncated input spool');
+            done += bytesRead;
+          } finally {
+            if (file !== handle) await file.close();
+          }
         }
         return out;
       },
+      release,
       dispose,
     };
   } catch (error) {

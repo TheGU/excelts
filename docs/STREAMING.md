@@ -255,11 +255,30 @@ Before iteration, `reader.stream` and `reader.workbookRels` are undefined. Durin
 
 [Sheet delivery](../test/compare-reader-order.mjs) depends on ZIP order. A sheet encountered before either the shared string cache or workbook relationships is queued for the end of the archive. A later sheet can arrive first. Deferred sheets retain their relative order. With shared strings set to emit or ignore, all sheets are deferred. This also controls the order of worksheet entry events when row delivery is disabled. `WorkbookReader.Options` lists the choices in ExcelJS order. ExcelTS freezes the lists because validation uses them.
 
-An archive worksheet exposes `iterator`, the async iterable of XML bytes used by the row parser. Consuming the source directly advances that same input. The outer reader closes the source when the worksheet expires. The [reader field comparison](../test/compare-reader-fields.mjs) covers both writers and readers.
+An archive worksheet exposes `iterator`, the async iterable of XML bytes used by the row parser. Consuming the source directly advances that same input. The [reader field comparison](../test/compare-reader-fields.mjs) covers both writers and readers.
 
 For standalone XML, the [direct constructor](../test/compare-worksheet-input.mjs) accepts `entry` or `iterator`. Pass an async iterable of text, bytes or both, or a readable legacy Node Stream. The public iterator retains the supplied object's identity and inferred type. Reading a legacy stream starts on the first request for data. A pre-aborted read leaves the stream unopened. The same [XML input limits](READER.md) apply to each direct input. [Lifecycle tests](../test/worksheet-input.test.mjs) cover early loop termination, premature closure, cancellation between rows in one batch, timeouts and source errors.
 
-Use nested async loops for backpressure. Finish a sheet before requesting another. Breaking either loop closes that iterator. The outer loop owns the archive and input file. Explicitly close any iterator you drive manually with `return()`. Temporary files are removed on completion, error or early return. Process crashes can leave files behind. A row can be delivered before later XML, CRC, cancellation or budget errors. Stage side effects separately if all-or-nothing processing matters. Ignored and skipped parts are not fully decoded or checksum-verified.
+Use nested async loops for backpressure. Breaking either loop closes that iterator. Explicitly close any iterator you drive manually with `return()`. [Sheets can be read after the loop](#sheets-read-after-the-loop). A row can be delivered before later XML, CRC, cancellation or budget errors. Stage side effects separately if all-or-nothing processing matters. Ignored and skipped parts are not fully decoded or checksum-verified.
+
+### Sheets read after the loop
+
+A sheet from `for await (const sheet of reader)` stays readable when the loop moves on, ends or is left with `break`. Programs can pick a sheet by name and read it afterwards, or collect the sheets first. Several sheets can be read in any order and at the same time. The [paired comparison](../test/compare-late-sheets.mjs) checks these programs with the usual ZIP order, in which sheets precede the shared strings. ExcelJS copies each of these sheets to a temporary file. With the other order its unread sheets hang once the loop moves on. ExcelTS opens every sheet from the one staged input, so the order of the parts has no effect.
+
+A sheet can be read once. A second read throws `Worksheet stream is no longer available`, where ExcelJS returns no rows. A read that has begun continues after the loop moves on. All sheets of a read share its [limits](READER.md), including late reads. The time limit counts reading only, not the time in between.
+
+The staged input is one private file for each read. It is removed
+
+- at the end of the loop, if every sheet that the loop handed out was read or its rows loop was left;
+- otherwise when the last of these sheets has been read;
+- when nobody reads for as long as the time limit (`limits.timeoutMs`, 5 minutes by default) after the loop. Later reads fail with `LIMIT` and `timeoutMs`;
+- when the `signal` of the reader aborts. Later reads fail with `ABORTED`;
+- when the garbage collector finds that the program dropped the remaining sheets, or the loop itself;
+- when the process exits, also through `process.exit()` or an uncaught error. A crash or a kill signal can leave the file behind.
+
+A skipped sheet counts as unread, because the reader cannot know that its caller will not come back. A server that skips sheets of large files can abort the signal when it is done, which frees the disk space at once. No file handle stays open between late reads and nothing here keeps the process alive. ExcelJS removes the copy of a sheet when the loop moves on, leaves the copies after a `break` until the process exits and never closes the handles of skipped sheets. The [late sheet tests](../test/late-sheets.test.mjs) cover each case.
+
+### Standalone worksheets and events
 
 A [standalone worksheet](../test/compare-worksheet-modes.mjs) snapshots selection at the start of parsing. The runtime constructor's `iterator` spelling requires `worksheets: 'emit'` to request rows. ExcelTS keeps its default row output for the declared `entry` spelling. Either spelling accepts explicit `ignore`. Omit both outputs to leave the input unopened. A call to `read()` still emits `finished`. In link-only mode, the XML reader skips values, styles and row dimensions while counting declared columns, rows, cells and hyperlinks against their limits. With `hyperlinks: 'cache'`, the lookup is created when parsing starts. With `hyperlinks: 'emit'`, links are available through `parse()` and events. Async row iteration can populate a cache but never yields hyperlinks as rows. A WorkbookReader with `worksheets: 'ignore'` continues to skip worksheet parts.
 

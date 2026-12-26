@@ -1,4 +1,4 @@
-import { directory, partBytes, partChunks } from '../xlsx/reader/archive.js';
+import { partBytes, partChunks } from '../xlsx/reader/archive.js';
 import { type Budget, invalid } from '../xlsx/reader/budget.js';
 import { catalog, styleSheet, type Tab } from '../xlsx/reader/catalog.js';
 import { workbookPart, type Relationship } from '../xlsx/reader/parts.js';
@@ -9,11 +9,15 @@ import { readString, type SharedString } from '../xlsx/reader/values.js';
 import { checkText } from '../core/value.js';
 import { xmlEvents } from '../xlsx/reader/xml.js';
 import { spreadsheet } from '../xlsx/xml.js';
+import type { StagedArchive } from './staged-archive.js';
 
 export type StringEvent = { index: number; text: SharedString };
-type Archive = Awaited<ReturnType<typeof directory>>;
 
-export async function readPackage({ entries }: Archive, budget: Budget, cacheStyles: boolean) {
+export async function readPackage(
+  { entries }: StagedArchive,
+  budget: Budget,
+  cacheStyles: boolean,
+) {
   // Package resolves internal targets using part existence. Only load the small
   // metadata parts it needs. Worksheet and shared-string XML use pull streams.
   const parts = new Map<string, Uint8Array>();

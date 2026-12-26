@@ -1,18 +1,17 @@
 import { streamStyles } from '../xlsx/reader/styles.js';
 import { adapt } from '../promise.js';
 import type { Tab } from '../xlsx/reader/catalog.js';
-import { stageInput } from '#file';
 import { streamLabels } from '../xlsx/metadata.js';
 import type { WorkbookPart } from '../xlsx/reader/parts.js';
 import { StreamingWorkbook, Workbook } from '../workbook.js';
 import type { WorkbookModel, WorkbookModelInput } from '../workbook-model.js';
 import { RelationshipType } from '../core/enums.js';
 import { Budget, streamingDefaults } from '../xlsx/reader/budget.js';
-import { directory, partChunks, randomAccess } from '../xlsx/reader/archive.js';
 import type { Relationships } from '../xlsx/reader/package.js';
 import type { SharedString } from '../xlsx/reader/values.js';
 import { StreamEvents, initializeEvents, installEvents } from './reader-events.js';
 import { readPackage, type StringEvent } from './read-package.js';
+import { StagedArchive } from './staged-archive.js';
 import { WorksheetReader, type WorkbookStreamReaderOptions } from './worksheet-reader.js';
 
 type ArchiveSheet = WorksheetReader<AsyncIterable<Uint8Array>, WorkbookReader>;
@@ -176,91 +175,92 @@ export class WorkbookReader extends StreamingWorkbook {
     this.#styles = this.#emptyStyles;
     this.#stream = typeof input === 'string' ? undefined : input;
     try {
-      const source = await stageInput(input, budget, undefined, (stream) => {
+      const archive = await StagedArchive.open(input, budget, (stream) => {
         this.#stream = stream;
       });
+      const loop = archive.loop();
       try {
-        const archive = await directory(randomAccess(source), budget);
-        try {
-          const model = await readPackage(archive, budget, config.styles === 'cache');
-          this.properties = { date1904: model.metadata.properties.date1904 ?? false };
-          const entry = (info: Entry) => {
-            if (config.entries !== 'emit') return;
-            for (const item of budget.lend(info)) this.emit('entry', item);
-          };
-          const deferred: Tab[] = [];
-          const owner = this;
-          async function* worksheet(tab: Tab): AsyncGenerator<Parsed> {
-            entry({ type: 'worksheet', id: tab.number });
-            if (config.worksheets === 'ignore') return;
-            const chunks = partChunks(archive.entries.get(tab.path)!, budget);
-            const value = new WorksheetReader<AsyncIterable<Uint8Array>, WorkbookReader>(
-              { workbook: owner, id: tab.id, entry: chunks, options: config },
-              {
-                budget,
-                styles: model.styles,
-                dynamicCells: model.dynamicCells,
-                strings: owner.sharedStrings ?? [],
-                name: tab.name,
-                state: tab.state,
-              },
-            );
-            try {
-              yield* budget.lend<Parsed>({ eventType: 'worksheet', value });
-            } finally {
-              value.expire();
-              await chunks.return(undefined);
-            }
-          }
-          for (const path of archive.entries.keys()) {
-            budget.checkpoint();
-            const tab = model.tabs.get(path),
-              links = model.relationships.get(path);
-            // Preflight validates the catalog before any callbacks, but the public
-            // relationship list becomes visible in ZIP order.
-            if (path === model.workbookRelsPath) this.#workbookRels = model.workbookRels;
-            else if (path === model.workbook) {
-              entry({ type: 'workbook' });
-              this.#model = model.metadata;
-            } else if (path === model.stylesPath) {
-              entry({ type: 'styles' });
-              this.#styles = model.styleView ?? this.#emptyStyles;
-            } else if (path === model.stringsPath) {
-              entry({ type: 'shared-strings' });
-              if (config.sharedStrings === 'ignore') continue;
-              if (config.sharedStrings === 'cache') this.sharedStrings = [];
-              for await (const item of model.strings()) {
-                if (this.sharedStrings) this.sharedStrings.push(item.text);
-                else yield* budget.lend(stringRecord(item));
-              }
-            } else if (links) {
-              entry({ type: 'hyperlinks', id: links.number });
-              const part = await model.links(links);
-              if (config.hyperlinks === 'emit')
-                yield* budget.lend<Parsed>({
-                  eventType: 'hyperlinks',
-                  value: new HyperlinkReader(this, links.number, config, part),
-                });
-            } else if (tab) {
-              if (this.sharedStrings && this.#workbookRels) yield* worksheet(tab);
-              else deferred.push(tab);
-            }
-          }
-          for (const tab of deferred) {
-            budget.checkpoint();
-            yield* worksheet(tab);
-          }
-          budget.checkpoint();
-        } finally {
-          await archive.close();
+        const model = await readPackage(archive, budget, config.styles === 'cache');
+        this.properties = { date1904: model.metadata.properties.date1904 ?? false };
+        const entry = (info: Entry) => {
+          if (config.entries !== 'emit') return;
+          for (const item of budget.lend(info)) this.emit('entry', item);
+        };
+        const deferred: Tab[] = [];
+        const owner = this;
+        function* worksheet(tab: Tab): Generator<Parsed> {
+          entry({ type: 'worksheet', id: tab.number });
+          if (config.worksheets === 'ignore') return;
+          const chunks = archive.sheet(archive.entries.get(tab.path)!);
+          const value = new WorksheetReader<AsyncIterable<Uint8Array>, WorkbookReader>(
+            { workbook: owner, id: tab.id, entry: chunks, options: config },
+            {
+              budget,
+              styles: model.styles,
+              dynamicCells: model.dynamicCells,
+              strings: owner.sharedStrings ?? [],
+              properties: owner.properties,
+              name: tab.name,
+              state: tab.state,
+            },
+          );
+          yield* budget.lend<Parsed>({ eventType: 'worksheet', value });
         }
+        for (const path of archive.entries.keys()) {
+          budget.checkpoint();
+          const tab = model.tabs.get(path),
+            links = model.relationships.get(path);
+          // Preflight validates the catalog before any callbacks, but the public
+          // relationship list becomes visible in ZIP order.
+          if (path === model.workbookRelsPath) this.#workbookRels = model.workbookRels;
+          else if (path === model.workbook) {
+            entry({ type: 'workbook' });
+            this.#model = model.metadata;
+          } else if (path === model.stylesPath) {
+            entry({ type: 'styles' });
+            this.#styles = model.styleView ?? this.#emptyStyles;
+          } else if (path === model.stringsPath) {
+            entry({ type: 'shared-strings' });
+            if (config.sharedStrings === 'ignore') continue;
+            if (config.sharedStrings === 'cache') this.sharedStrings = [];
+            for await (const item of model.strings()) {
+              if (this.sharedStrings) this.sharedStrings.push(item.text);
+              else yield* budget.lend(stringRecord(item));
+            }
+          } else if (links) {
+            entry({ type: 'hyperlinks', id: links.number });
+            const part = await model.links(links);
+            if (config.hyperlinks === 'emit')
+              yield* budget.lend<Parsed>({
+                eventType: 'hyperlinks',
+                value: new HyperlinkReader(this, links.number, config, part),
+              });
+          } else if (tab) {
+            if (this.sharedStrings && this.#workbookRels) yield* worksheet(tab);
+            else deferred.push(tab);
+          }
+        }
+        for (const tab of deferred) {
+          budget.checkpoint();
+          yield* worksheet(tab);
+        }
+        budget.checkpoint();
       } finally {
-        await source.dispose();
+        const left = loop.release();
+        // The clock runs again while a kept sheet is read.
+        budget.pause();
+        await left;
       }
     } finally {
       this.#active = false;
     }
   }
+  /**
+   * Yield each sheet. It can be read once, in the loop or after it. Until all these sheets
+   * are read, the input stays in a private temporary file. That file goes at the latest when
+   * nobody has read from it for `limits.timeoutMs` after the loop, when the signal aborts or
+   * when the process exits.
+   */
   async *[Symbol.asyncIterator](): AsyncGenerator<ArchiveSheet> {
     for await (const event of this.parse()) if (event.eventType === 'worksheet') yield event.value;
   }

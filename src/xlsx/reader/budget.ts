@@ -170,8 +170,9 @@ export class Budget {
     return this.wait(() => iterator.next());
   }
   /** Await work that may never settle, within the time limit and signal. If a
-   * caller holds an item meanwhile, the limit applies to that one pause. */
-  async wait<T>(start: () => Promise<T>): Promise<T> {
+   * caller holds an item meanwhile, the limit applies to that one pause.
+   * Work in the background does not keep a Node process alive. */
+  async wait<T>(start: () => Promise<T>, background = false): Promise<T> {
     this.checkpoint();
     let timer: ReturnType<typeof setTimeout> | undefined;
     let stop: () => void = () => {};
@@ -182,6 +183,7 @@ export class Budget {
         const left = end - performance.now();
         if (left <= 0) reject(new XlsxReadError('LIMIT', 'timeoutMs'));
         else timer = setTimeout(timeout, Math.min(Math.ceil(left), 2147483647));
+        if (background) timer?.unref();
       };
       timeout();
       this.signal?.addEventListener('abort', stop, { once: true });

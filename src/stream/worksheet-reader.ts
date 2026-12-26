@@ -30,7 +30,7 @@ export interface WorkbookStreamReaderOptions {
   signal?: AbortSignal;
 }
 type WorksheetInput = DocumentInput<string | Uint8Array>;
-type ArchiveEntry = AsyncIterable<Uint8Array>;
+type ArchiveEntry = AsyncGenerator<Uint8Array>;
 export interface WorksheetReaderOptions<
   Source extends WorksheetInput = WorksheetInput,
   Owner extends WorkbookBase = WorkbookBase,
@@ -55,6 +55,8 @@ type Context = {
   budget: Budget;
   styles: readonly CellStyle[];
   strings: readonly SharedString[];
+  /** Of the file that holds this sheet. The owner may have moved on to the next one. */
+  properties: WorkbookBase['properties'];
   name: string;
   state: WorksheetState;
   dynamicCells: ReadonlySet<number> | undefined;
@@ -91,7 +93,6 @@ export class WorksheetReader<
     return this.#masters.get(address) ?? super.formulaSource(address);
   }
   #started = false;
-  #expired = false;
   /** Settles when the consumer that started this sheet has finished with it. */
   #consumed?: Promise<void>;
   constructor(options: WorksheetReaderOptions<Source, Owner>);
@@ -139,12 +140,8 @@ export class WorksheetReader<
   override get dimensions() {
     return this.#extent;
   }
-  /** @internal */
-  expire() {
-    this.#expired = true;
-  }
   async *parse(): AsyncGenerator<Event[]> {
-    if (this.#started || this.#expired) throw new Error('Worksheet stream is no longer available');
+    if (this.#started) throw new Error('Worksheet stream is no longer available');
     this.#started = true;
     let resolve!: () => void, reject!: (error: unknown) => void;
     this.#consumed = new Promise<void>((...settle) => ([resolve, reject] = settle));
@@ -200,7 +197,7 @@ export class WorksheetReader<
       indexes: context
         ? options.sharedStrings === 'ignore' || options.sharedStrings === 'emit'
         : strings === undefined,
-      date1904: this.workbook.properties.date1904,
+      date1904: (context?.properties ?? this.workbook.properties).date1904,
     });
     let data = false;
     const batches = xmlEvents<Event>(
@@ -275,7 +272,11 @@ export class WorksheetReader<
     for await (const batch of this.parse())
       for (const event of batch)
         if (event.eventType === 'row') {
-          this.#budget?.checkpoint();
+          const budget = this.#budget!;
+          // The caller holds one row at a time, not the whole batch.
+          budget.resume();
+          budget.checkpoint();
+          budget.pause();
           yield event.value;
         }
   }
@@ -287,11 +288,17 @@ export class WorksheetReader<
     return adapt(reading);
   }
   /** @internal Read this sheet, or wait for the listener that already does. */
-  finish(): Promise<void> {
+  async finish(): Promise<void> {
     const consumed = this.#consumed;
     if (!consumed) return this.read();
-    // A listener can abandon its iterator, which then never settles.
-    return this.#budget ? this.#budget.wait(() => consumed) : consumed;
+    const { context, chunks } = this.#input;
+    if (!context) return consumed;
+    try {
+      // A listener can abandon its iterator, which then never settles.
+      await context.budget.wait(() => consumed);
+    } finally {
+      await chunks.return(undefined);
+    }
   }
   async #read(): Promise<void> {
     try {
