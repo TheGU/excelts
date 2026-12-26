@@ -80,6 +80,7 @@ The owner asked on 2026-12-25 to raise the default limits, questioned whether st
 
 5. **Independent review of the merged result, 2026-12-26.** Two reviewers read all source changes since `86e6c08` and reproduced each finding. Fix with a failing test first:
    - Validations copied from a cell of a range, table edits beside long link tips, parameters of `LET` and `LAMBDA`, overlapping tables through the `tables` setter, `_xlnm._FilterDatabase` in a model from ExcelJS, the format of icon sets in the extension block, the default column width beside a format, and `fillFormula` over a part of a shared group: merged. A fill over a master without a `ref` still makes the save throw if followers lie outside the range.
+   - `wip/rule-origin` (`src/core/validation.ts`, `src/xlsx/validation.ts`): a second review found that the merged copy of validations remembers the origin on the shared rule object, so a read can change what a caller's own rule means later (`#REF!` in the worst case). Replace it: rules made by the library keep one origin from the start, and a read of a caller's rule with relative references returns a linked record with its own origin. A rule read from one cell moves too, because ExcelJS joins neighbours with the same rule. Accept when the reviewer's scripts and random tests pass, also for rules read first and assigned later.
    - `wip/fix-input` (`src/csv`, `src/platform`, `src/xlsx/reader`, `src/core/range-index.ts`, `defined-names.ts`): a CSV import that ends silently at row 1,048,576, a response that closed before the writer was created, `abort()` that leaves a response open, more than linear time for many tall links, rules, merges and repeated names, attributes over 64 KiB, null options, and three false sentences in the documents.
    - Known and left: `gte="0"` of icon set thresholds is dropped, as in ExcelJS. `unMergeCells` over many merges is quadratic, but faster than before.
 
@@ -87,4 +88,4 @@ First step of each item: reproduce the behavior in a small script against ExcelJ
 
 ## Next action
 
-Merge `wip/fix-input` of point 5. Then run the full final checks on three Node versions and record them above. The `wip` branches exist only in the working environment.
+Merge `wip/rule-origin` and `wip/fix-input` of point 5. Then run the full final checks on three Node versions and record them above. The `wip` branches exist only in the working environment.
