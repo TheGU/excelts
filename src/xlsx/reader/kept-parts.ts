@@ -18,6 +18,7 @@ const isKeptKind = (kind: string): kind is KeptKind => Object.hasOwn(keptKinds, 
 
 interface KeptContext extends StyleTables {
   readonly imageIds: ReadonlyMap<string, number>;
+  readonly excel2007: boolean;
 }
 
 /** Follows relationships to the parts below kept content. Every method throws if one of the
@@ -100,11 +101,17 @@ export class KeptParts {
         if (!parent && (node.name !== root || node.uri !== uri)) invalid('PACKAGE');
         return rules.element(node, parent);
       },
+      close: (node) => rules.close(node),
     });
     rules.finish();
     const rels = this.pkg.keptRelationships(path) ?? invalid('PACKAGE');
     const relationships = this.#below(kind, rels, rules.references, depth + 1);
-    const part = { kind, content, relationships };
+    const part: KeptPart = {
+      kind,
+      content,
+      relationships,
+      ...(kind === 'chart' && this.context.excel2007 && { excel2007: true }),
+    };
     if (kind === 'pivotTable' && !pivotCache(part)) invalid('PACKAGE');
     return part;
   }

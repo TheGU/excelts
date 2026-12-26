@@ -308,6 +308,19 @@ def objects(package):
     return result
 
 
+def depends_on_2007(package):
+    """Excel and LibreOffice read what a chart leaves out in the way of the version named here."""
+    if not any(name.startswith('xl/charts/chart') for name in package.names):
+        return False
+    return any(
+        name in package.names and mark in package.zip.read(name)
+        for name, mark in (
+            ('docProps/app.xml', b'<AppVersion>12.'),
+            ('xl/workbook.xml', b' lastEdited="4"'),
+        )
+    )
+
+
 def validate(package):
     """Every reference inside the written package leads somewhere, and every part has a type."""
     assert len(package.names) == len(package.zip.namelist()), 'repeated part'
@@ -368,6 +381,7 @@ def compare(job):
         before = objects(Package(source))
     except Exception as caught:  # noqa: BLE001 - a broken original is reported as such
         return counts, [], f'{type(caught).__name__}: {caught}'
+    old = depends_on_2007(Package(source))
     found = [kind for items in before.values() for kind, _ in items if kind != 'picture']
     if error:
         return counts, [f're-save failed: {error}'] if found else [], None
@@ -375,6 +389,8 @@ def compare(job):
         package = Package(copy)
         validate(package)
         after = objects(package)
+        if old and any(kind == 'chart' for items in after.values() for kind, _ in items):
+            assert depends_on_2007(package), 'the version of Excel is lost'
     except Exception as caught:  # noqa: BLE001
         return counts, [f'bad copy: {type(caught).__name__}: {caught}'], None
     # Sheet names can lose characters. Their order stays.

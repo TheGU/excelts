@@ -101,6 +101,8 @@ export interface KeptPart {
   /** The file name extension of an image. */
   readonly extension?: string;
   readonly relationships: readonly KeptRelationship[];
+  /** A chart that depends on the defaults of Excel 2007. */
+  readonly excel2007?: true;
 }
 
 export interface KeptRelationship {

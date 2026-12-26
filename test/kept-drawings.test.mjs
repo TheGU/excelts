@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Workbook } from 'excelts';
+import { strFromU8, strToU8, zipSync } from 'fflate';
 import {
   anchor,
   chart,
@@ -77,10 +78,8 @@ test('a chart stays in the file with everything below it', async () => {
   ])
     assert.ok(types.includes(`PartName="/xl/${path}" ContentType="application/${type}"`), path);
   // A second pass changes nothing.
-  assert.deepEqual((await resave(await drawingFileFrom(files))).text, text);
+  assert.deepEqual((await resave(zipSync(files))).text, text);
 });
-
-const drawingFileFrom = async (files) => (await import('fflate')).zipSync(files);
 
 test('shapes, pictures and links keep their order and get relationships of their own', async () => {
   const link = (id, attributes = '') =>
@@ -319,8 +318,21 @@ test('a chart does without its broken style, and two charts share a part', async
   );
 });
 
+test('a chart that reads another workbook is left out', async () => {
+  const load = (reference) =>
+    survivors({
+      anchors: anchor(chartFrame(1, 'rId1')) + next,
+      links: [['rId1', 'chart', 'chart1']],
+      parts: { chart1: chart('Sales').replace('Data!$A$1:$A$3', reference) },
+    });
+  for (const reference of ['[1]Data!$A$1:$A$3', "'[12]My data'!$A$1", '(Data!$A$1,[2]Data!$A$2)'])
+    assert.deepEqual(await load(reference), ['next'], reference);
+  // Zero is the workbook itself.
+  assert.deepEqual(await load('[0]!Amounts'), ['Sales', 'next']);
+});
+
 test('printer settings of a chart are left out without the chart', async () => {
-  const settings = `<c:printSettings><c:pageSetup orientation="landscape" r:id="rId1"/></c:printSettings>`;
+  const settings = `<c:printSettings><c:pageSetup orientation="landscape" r:id="rId1"/><c:legacyDrawingHF r:id="rId2"/></c:printSettings>`;
   const { text } = await resave(
     await drawingFile({
       anchors: anchor(chartFrame(1, 'rId1')),
@@ -329,7 +341,10 @@ test('printer settings of a chart are left out without the chart', async () => {
       below: { chart1: [['rId1', 'printerSettings', 'printerSettings/p.bin']] },
     }),
   );
-  assert.match(text['xl/charts/chart1.xml'], /<c:pageSetup orientation="landscape"\/>/);
+  assert.match(
+    text['xl/charts/chart1.xml'],
+    /<c:pageSetup orientation="landscape"\/><\/c:printSettings>/,
+  );
 });
 
 test('a picture outside the media folder stays with the shape that shows it', async () => {
@@ -389,4 +404,37 @@ test('limits on kept content stop the read', async () => {
     ...chain,
   });
   await assert.rejects(new Workbook().xlsx.load(long), { limit: 'maxDepth' });
+});
+
+test('a chart of Excel 2007 keeps the version that its defaults depend on', async () => {
+  const load = async (edit) => {
+    const file = {
+      anchors: anchor(chartFrame(1, 'rId1')),
+      links: [['rId1', 'chart', 'chart1']],
+      parts: { chart1: chart('Sales') },
+      edit,
+    };
+    const { book, text } = await resave(await drawingFile(file));
+    return { book, app: text['docProps/app.xml'], workbook: text['xl/workbook.xml'] };
+  };
+  const change = (name, from, to) => (files) => {
+    files[name] = strToU8(strFromU8(files[name]).replace(from, to));
+  };
+  const other = await load();
+  assert.doesNotMatch(other.app + other.workbook, /AppVersion|fileVersion/);
+  for (const [name, edit] of [
+    ['properties', change('docProps/app.xml', '</Prop', '<AppVersion>12.0000</AppVersion></Prop')],
+    ['workbook', change('xl/workbook.xml', '<sheets>', '<fileVersion lastEdited="4"/><sheets>')],
+  ]) {
+    const { app, workbook, book } = await load(edit);
+    assert.match(app, /<AppVersion>12\.0000<\/AppVersion>/, name);
+    assert.match(workbook, /<workbook [^>]*><fileVersion [^>]*lastEdited="4"/, name);
+    const copy = new Workbook();
+    copy.model = structuredClone(book.model);
+    assert.match((await saved(copy)).text['docProps/app.xml'], /<AppVersion>12/);
+    book.removeWorksheet(1);
+    assert.doesNotMatch((await saved(book)).text['docProps/app.xml'], /AppVersion/);
+  }
+  const later = change('docProps/app.xml', '</Prop', '<AppVersion>16.0300</AppVersion></Prop');
+  assert.doesNotMatch((await load(later)).app, /AppVersion/);
 });

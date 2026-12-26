@@ -14,6 +14,8 @@ const graphics = new Set([
   'http://schemas.openxmlformats.org/drawingml/2006/diagram',
 ]);
 
+const charts = [keptFacts.chart, keptFacts.chartEx].map(({ markup }) => markup?.uri);
+
 /** Notes what markup refers to, and refuses objects that need more than what is kept. */
 export class ReferenceRules implements CaptureRules {
   readonly references = new Set<string>();
@@ -23,7 +25,7 @@ export class ReferenceRules implements CaptureRules {
     // An empty ID is the default of a picture and names no relationship.
     if (uri !== officeRels || !value) return undefined;
     // The printer settings of a chart depend on one computer.
-    if (element.name === 'pageSetup' && element.uri === keptFacts.chart.markup?.uri) return null;
+    if (element.name === 'pageSetup' && charts.includes(element.uri)) return null;
     this.references.add(value);
     return this.reference(name, value);
   }
@@ -36,7 +38,13 @@ export class ReferenceRules implements CaptureRules {
     if (node.name === 'compatExt') invalid('UNSUPPORTED');
     if (node.name === 'graphicData' && node.uri === drawingMain && !graphics.has(node.attrs.uri!))
       invalid('UNSUPPORTED');
+    // The pictures in the header of a printed chart.
+    if (node.name === 'legacyDrawingHF' && charts.includes(node.uri)) return 'omit';
     return undefined;
+  }
+  close({ name, uri, text }: XmlNode): void {
+    // Such a number names a link to another workbook. Links are left out.
+    if (name === 'f' && charts.includes(uri) && /\[[1-9]\d*\]/.test(text)) invalid('UNSUPPORTED');
   }
   /** Runs at the end of the part. */
   finish(): void {}

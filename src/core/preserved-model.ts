@@ -127,6 +127,7 @@ export function copyPreserved(
       kind,
       ...content(input, kind),
       relationships: relationships(input.relationships, keptKinds[kind]),
+      ...(input.excel2007 != null && { excel2007: input.excel2007 === true || invalid() }),
     };
     if (kind === 'pivotTable' && !pivotCache(result)) invalid();
     copies.set(input, result);

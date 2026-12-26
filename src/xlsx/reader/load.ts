@@ -5,6 +5,7 @@ import { DefinedNames } from '../../core/defined-names.js';
 import { readNames } from '../names.js';
 import type { WorkbookBase } from '../../workbook.js';
 import type { ModelDetails } from '../../workbook-model.js';
+import { isExcel2007 } from '../excel-2007.js';
 import { readMetadata } from '../metadata.js';
 import { readBookViews, readCalc, type WorkbookView } from '../workbook-views.js';
 import { Worksheet } from '../../core/worksheet.js';
@@ -43,10 +44,8 @@ function remainingTabs(views: WorkbookView[], tabs: readonly (Tab | undefined)[]
 
 function readModel<Owner extends WorkbookBase>(pkg: Package, budget: Budget, owner: Owner) {
   const path = pkg.workbook;
-  const metadata = readMetadata(
-    pkg.propertyPart('core-properties'),
-    pkg.propertyPart('extended-properties'),
-  );
+  const properties = pkg.propertyPart('extended-properties');
+  const metadata = readMetadata(pkg.propertyPart('core-properties'), properties);
   const book = pkg.read(path, 'workbook');
   const date1904 = uses1904(book);
   const rels = pkg.relationships(path);
@@ -81,7 +80,12 @@ function readModel<Owner extends WorkbookBase>(pkg: Package, budget: Budget, own
     });
   const dynamicCells = pkg.dynamicCells();
   const { images, imageIds } = pkg.media();
-  const keptParts = new KeptParts(pkg, budget, { imageIds, numberFormats: custom, differentials });
+  const keptParts = new KeptParts(pkg, budget, {
+    imageIds,
+    numberFormats: custom,
+    differentials,
+    excel2007: isExcel2007(properties, book),
+  });
   const sheets = new Map<number, Worksheet<Owner>>();
   const tableNames = new Set<string>();
   const { positions, tabs } = catalog(book, rels, budget);

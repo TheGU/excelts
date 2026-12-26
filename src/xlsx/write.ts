@@ -3,6 +3,7 @@ import { themeContentType } from './theme.js';
 import type { writeSettings } from './write-options.js';
 import { imageContentType, type ImagePart } from '../core/image.js';
 import { drawingXml } from './drawing.js';
+import { excel2007 } from './excel-2007.js';
 import { drawingContents, KeptWriter } from './kept-writer.js';
 import { relsPath } from './reader/paths.js';
 import { noteParts, type NoteCell } from './notes.js';
@@ -61,7 +62,7 @@ function workbookParts(
   date1904: boolean,
   dynamicArrays: boolean,
   filters: ReadonlyMap<Worksheet, string>,
-  pivotCaches: readonly (readonly [id: number, path: string])[],
+  kept: KeptWriter,
   staged?: ReadonlyMap<number, StagedRows>,
 ): void {
   const sheets = book.registeredWorksheets;
@@ -95,7 +96,8 @@ function workbookParts(
       `<Relationship Id="strings" Type="${officeRels}/sharedStrings" Target="sharedStrings.xml"/>`,
     );
   }
-  const caches = pivotCaches.map(([id, path], i) => {
+  const version = kept.excel2007 ? excel2007 : { properties: '', workbook: '' };
+  const caches = kept.pivotCaches.map(([id, path], i) => {
     links.push(
       `<Relationship Id="pivotCache${i + 1}" Type="${officeRels}/pivotCacheDefinition" Target="${path}"/>`,
     );
@@ -120,7 +122,7 @@ function workbookParts(
     );
   }
 
-  emit('app', 'docProps/app.xml', appXml(book, sheets));
+  emit('app', 'docProps/app.xml', appXml(book, sheets, version.properties));
   emit(
     'contentTypes',
     '[Content_Types].xml',
@@ -131,7 +133,7 @@ function workbookParts(
   emit(
     'workbook',
     'xl/workbook.xml',
-    `${declaration}<workbook xmlns="${spreadsheet}" xmlns:r="${officeRels}">${date1904 ? '<workbookPr date1904="1"/>' : ''}${bookViewsXml(book.views)}<sheets>${tabs.join('')}</sheets>${namesXml(sheets, book.definedNames, filters)}${calcXml(book.calcProperties)}${caches.length ? `<pivotCaches>${caches.join('')}</pivotCaches>` : ''}</workbook>`,
+    `${declaration}<workbook xmlns="${spreadsheet}" xmlns:r="${officeRels}">${version.workbook}${date1904 ? '<workbookPr date1904="1"/>' : ''}${bookViewsXml(book.views)}<sheets>${tabs.join('')}</sheets>${namesXml(sheets, book.definedNames, filters)}${calcXml(book.calcProperties)}${caches.length ? `<pivotCaches>${caches.join('')}</pivotCaches>` : ''}</workbook>`,
   );
   emit('workbookRels', 'xl/_rels/workbook.xml.rels', relationships(links));
   if (dynamicArrays) emit('workbook', 'xl/metadata.xml', dynamicArrayMetadata);
@@ -340,7 +342,7 @@ export function renderPackage(
     date1904,
     dynamicArrays,
     filters,
-    kept.pivotCaches,
+    kept,
     staged,
   );
   emit('styles', 'xl/styles.xml', styles.toXml());

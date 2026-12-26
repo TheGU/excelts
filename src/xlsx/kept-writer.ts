@@ -75,6 +75,8 @@ export class KeptWriter {
   readonly #paths = new Map<KeptPart, string>();
   readonly #counts = new Map<string, number>();
   readonly #caches = new Map<KeptPart, number>();
+  /** Whether a written chart depends on the defaults of Excel 2007. */
+  excel2007 = false;
 
   constructor(
     /** Receives a path below xl/ and the relationships of the part. */
@@ -192,6 +194,7 @@ export class KeptWriter {
     const relationships = part.relationships.map(
       ({ id, target }) => `<Relationship Id="${markupAttribute(id)}" ${this.#target(target)}/>`,
     );
+    if (part.excel2007) this.excel2007 = true;
     const { content, kind } = part;
     if (isBytes(content)) {
       this.types.add(

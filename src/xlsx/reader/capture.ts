@@ -20,6 +20,8 @@ export interface CaptureRules {
   /** An element that is left out or replaced includes everything inside. */
   element?(node: XmlNode, parent: XmlNode | undefined): 'omit' | 'replace' | undefined;
   replace?(node: XmlNode, prefix: string): CornerSlot;
+  /** Receives an element with its text. */
+  close?(node: XmlNode): void;
 }
 
 // The parser looks prefixes up in an object. An undeclared one such as
@@ -123,6 +125,7 @@ class ElementCapture implements MarkupSink {
       this.#fill(this.rules.replace?.(node, this.#replaced) ?? invalid('UNSUPPORTED'));
       return;
     }
+    this.rules.close?.(node);
     const name = this.#names.pop()!;
     this.#add(this.#open ? '/>' : `</${name}>`);
     this.#open = false;

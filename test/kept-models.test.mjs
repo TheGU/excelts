@@ -157,6 +157,8 @@ test('kept content can be null, and wrong content changes nothing', async () => 
       void (item.relationships[0].target.kind = 'chartStyle'),
     'bytes for markup': ({ drawings: [item] }) =>
       void (item.relationships[0].target.content = new Uint8Array(1)),
+    'other version': ({ drawings: [item] }) =>
+      void (item.relationships[0].target.excel2007 = false),
     cycle: ({ drawings: [item] }) => {
       const { target } = item.relationships[0];
       target.relationships.push({
