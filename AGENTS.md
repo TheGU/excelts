@@ -16,7 +16,7 @@
 
 ## Keep routine verification local
 
-- Run `npm run check` for routine changes. Use `npm run verify:local` with openpyxl installed for XLSX changes. See the [offline instructions](README.md#local-verification) for setup, ExcelJS comparisons and optional Trivy scans.
+- Run `npm run check` for routine changes. Use `npm run verify:local` with openpyxl installed for XLSX changes. See the [offline instructions](CONTRIBUTING.md#local-verification) for setup, ExcelJS comparisons and optional Trivy scans.
 - GitHub Actions minutes are limited. Keep workflows manual. Never trigger or rerun a hosted job for routine pushes, pull requests or handoffs. Reserve manual runs for releases or important checks that cannot be reproduced locally. Use the smallest sufficient matrix.
 
 ## Work in small verified steps

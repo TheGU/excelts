@@ -149,6 +149,19 @@ test('writers wait for a password hash that protect() has not finished', async (
   }
 });
 
+// 100,000 calls of Web Crypto take seconds.
+test('Node hashes the rounds of a password itself and lets other work run', async (context) => {
+  const digest = context.mock.method(crypto.subtle, 'digest');
+  const sheet = new Workbook().addWorksheet();
+  let turns = 0;
+  const timer = setInterval(() => turns++, 1);
+  await sheet.protect('secret');
+  clearInterval(timer);
+  assert.equal(sheet.sheetProtection.spinCount, 100000);
+  assert.ok(digest.mock.callCount() < 10, digest.mock.callCount() + ' calls');
+  assert.ok(turns > 5, turns + ' turns');
+});
+
 test('a failed password hash rejects both protect and the waiting write', async (context) => {
   const book = new Workbook();
   const sheet = book.addWorksheet();

@@ -26,6 +26,9 @@ export function encodeStreamText(
   checkSize(bytes.length);
   return bytes;
 }
+export async function hashRound(algorithm: string, bytes: Uint8Array<ArrayBuffer>) {
+  return new Uint8Array(await crypto.subtle.digest(algorithm, bytes));
+}
 // The ZIP writer calls this only for tuned zlib options.
 export function deflateRaw(): never {
   throw new Error('Only the zip level and store options work outside Node.js');

@@ -16,6 +16,8 @@ const meta = JSON.parse(readFileSync('package.json', 'utf8'));
 assert.equal(pkg.filename, meta.name + '-' + meta.version + '.tgz');
 assert.equal(pkg.name, meta.name);
 assert.equal(pkg.version, meta.version);
+// TypeScript with moduleResolution node10 does not read exports.
+assert.deepEqual({ types: meta.types, default: meta.main }, meta.exports['.']);
 const bundles = ['dist/excelts.js', 'dist/excelts.min.js'];
 const aliases = ['dist/excelts.bare.js', 'dist/excelts.bare.min.js'];
 const expected = new Set([

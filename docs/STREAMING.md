@@ -351,7 +351,7 @@ On Node 24.22.3, the [dimension model comparison](../test/compare-range-model.mj
 
 The same exception occurred in the [reader surface comparison](../test/compare-reader-surface.mjs) on Node 24.22.3. The dimension, reader example, surface and [field](../test/compare-reader-fields.mjs) comparisons now place workbook metadata before worksheet entries for the ExcelJS streaming reader. The [runtime inventory sample](../test/runtime-samples.mjs) also uses metadata first for both implementations after a Node 24 failure at the same line. It asserts that the streaming reader exposes the intended worksheet before recording its methods. The [fixture helper](../test/reader-fixture.mjs) preserves the contents of every member. ExcelTS reads both entry orders. This isolates the reference timing issue from the API comparisons and leaves production package ordering unchanged.
 
-After [installing the isolated reference](../README.md#local-verification), set `prefix` to its directory and run this from the repository root. Each import reruns the test in one Node process. The reference-only mode skips loading ExcelTS.
+After [installing the isolated reference](../CONTRIBUTING.md#local-verification), set `prefix` to its directory and run this from the repository root. Each import reruns the test in one Node process. The reference-only mode skips loading ExcelTS.
 
 ```sh
 node --input-type=module - "$prefix" --reference <<'JS'

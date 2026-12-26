@@ -1,10 +1,26 @@
 # ExcelTS
 
-ExcelTS is an early TypeScript implementation of common [ExcelJS](https://github.com/exceljs/exceljs) workflows. It reads, edits and creates a subset of formatted XLSX reports in memory. The package is private in `package.json` to prevent accidental publication. See [release readiness](https://github.com/TheGU/excelts/blob/main/docs/RELEASE-READINESS.md) for the current pilot scope and outstanding checks.
+Read, edit and write XLSX and CSV files in Node.js and the browser. ExcelTS is written in TypeScript and has the API of [ExcelJS](https://github.com/exceljs/exceljs) 4.4.0, so most programs only change the import. It does not contain or need ExcelJS.
 
-## Try it locally
+ExcelTS adds what reports often need:
 
-Use Node.js 22.13+ and npm. From the repository root run `npm ci --ignore-scripts` and `npm run check`. Save the example as `example.mjs` in the root and run `node example.mjs`. It writes `users.xlsx` in the current directory.
+- [Headers above several columns](#headers-above-several-columns), column widths in [table definitions](#tables) and [sorted rows](#sorting-rows)
+- [Charts](#charts), [shapes, text boxes](#add-shapes-and-text-boxes) and [pivot tables](#add-a-pivot-table)
+- [Templates made in Excel](#charts-shapes-and-pivot-tables), whose charts, shapes and pivot tables stay when you save
+- [Files with a password](#open-and-save-files-with-a-password), and pictures in cells, headers and footers
+- [Reading](#read-xlsx-rows) and [writing](#write-a-large-xlsx-file) large files as streams, also in the browser
+
+Version 0.1 is the first release. Until 1.0, a new minor version can change the API. The [changelog](https://github.com/TheGU/excelts/blob/main/CHANGELOG.md) lists the changes.
+
+## Install
+
+```sh
+npm install excelts
+```
+
+ExcelTS needs Node.js 22.13 or later, or a current browser. Type declarations are included.
+
+## Quick start
 
 ```js
 import ExcelTS from 'excelts';
@@ -21,6 +37,16 @@ sheet.getCell('B3').value = 'Lin Chen';
 
 await book.xlsx.writeFile('users.xlsx');
 ```
+
+## Move from ExcelJS
+
+1. Run `npm install excelts` and change `exceljs` to `excelts` in the imports. ExcelJS can stay installed while you compare.
+2. Read the [differences from ExcelJS](#differences-from-exceljs-440). Most of them correct files that Excel would repair or show wrongly.
+3. Compare the files of both versions in Excel, and keep the originals of files that you load and save again. [Some content](#differences-from-exceljs-440), such as macros and form controls, is lost, as in ExcelJS.
+
+A TypeScript project that compiles to CommonJS works with `"module": "nodenext"` from TypeScript 5.8 on, or with the older `"moduleResolution": "node"` if `skipLibCheck` is on. `"module": "node16"` reports an error for the import.
+
+## Cells, rows and columns
 
 Use `sheet.getCell('B3')` or `sheet.getCell(3, 2)` to create or retrieve a cell. You can forward an optional column with a `number | string` row or address. A numeric row requires a column at runtime. A local range selects its first endpoint. For example, `sheet.getCell('C3:B2')` returns C3. Both endpoints must be valid. The two-coordinate form also accepts decimal strings, as do row arguments such as `sheet.getRow('2')`. In a worksheet coordinate pair, a decimal string from `'1'` to `'16384'` without leading zeros selects a column by number. If column D has key `'3'`, `sheet.getCell(2, '3')` selects C2 and `sheet.getRow(2).getCell('3')` selects D2. This corrects earlier ExcelTS builds that sent both writes to D2. Use the row method for a key or a numeric index for a position. `sheet.findCell('3', '2')` looks up B3 and returns `undefined` for an absent position.
 
@@ -39,6 +65,8 @@ Assigning `column.defn = { header: 'Amount', style }` keeps the supplied style o
 Clearing `column.defn` with `null` or `undefined` keeps existing cells, column visibility and key lookups. It clears the declared key and column defaults. Object rows can still use the original key. To remove the lookup, call `sheet.deleteColumnKey(key)`.
 
 ExcelTS preserves key aliases, deletions and rebindings through worksheet and workbook models. When the active keys differ from the column definitions, `model.columnKeys` contains the complete ordered list of `[key, columnNumber]` pairs. Delete this optional field to rebuild the keys from edited `model.cols`. Replacing `sheet.columns` also rebuilds the keys. ExcelJS 4.4.0 can retain keys pointing to old columns after replacement. XLSX stores the cell values only. Register keys again after loading a file.
+
+### Headers above several columns
 
 A column definition with `children` is a header above several columns. ExcelTS merges the header cells.
 
@@ -61,7 +89,7 @@ Groups can hold groups. A group takes only `header` and `children`. An empty `ch
 
 ## Use a browser script
 
-After `npm run build`, copy `dist/excelts.min.js` to your web server. Load it once as a classic script before your application code. The readable `dist/excelts.js` exposes the same `ExcelTS` global.
+Copy `node_modules/excelts/dist/excelts.min.js` to your web server. Load it once as a classic script before your application code. The readable `dist/excelts.js` exposes the same `ExcelTS` global.
 
 ```html
 <script src="./excelts.min.js"></script>
@@ -896,78 +924,10 @@ Rectangular print areas, qualified named ranges and picture ranges accept either
 
 Join print areas with `&&`, for example `A1:G10&&A11:G20`. ExcelTS and openpyxl read both areas from ExcelTS output. ExcelJS 4.4.0 reads only the first. Use a single print area if a downstream ExcelJS application needs to re-export the file.
 
-## Contributing and resuming
+## Contributing and security
 
-Start with [AGENTS.md](https://github.com/TheGU/excelts/blob/main/AGENTS.md), [current handoff](https://github.com/TheGU/excelts/blob/main/docs/HANDOFF.md), [roadmap](https://github.com/TheGU/excelts/blob/main/docs/ROADMAP.md) and [architecture decisions](https://github.com/TheGU/excelts/blob/main/docs/ARCHITECTURE.md). The project uses the MIT license. ExcelJS 4.4.0 serves as an external reference.
+Report errors and ideas as [issues](https://github.com/TheGU/excelts/issues), and security problems [in private](https://github.com/TheGU/excelts/blob/main/SECURITY.md). [CONTRIBUTING](https://github.com/TheGU/excelts/blob/main/CONTRIBUTING.md) explains how to build and check the project.
 
-## Local verification
+## License
 
-Run `npm run check` for routine changes. It checks formatting, builds JavaScript and declarations, runs the Node tests and type-checks a consumer. With dependencies installed it works offline. A clean checkout can also use `npm ci --offline --ignore-scripts` if the npm cache already contains the locked packages.
-
-For XLSX changes, set up the reference readers once outside the repository. These setup commands use the network. The ExcelJS installation is optional and isolated from the package dependencies.
-
-```sh
-reference="$HOME/.cache/excelts-reference"
-python3 -m venv "$reference/reader"
-"$reference/reader/bin/python" -m pip install openpyxl==3.1.5 et-xmlfile==2.0.0
-npm install --prefix "$reference" --ignore-scripts --no-audit --no-fund exceljs@4.4.0
-```
-
-Run the checks offline from the repository root in a POSIX shell. The first check includes `npm run check` and the openpyxl readback. The second runs every ExcelJS runtime comparison, repeats date-sensitive examples in three time zones and verifies the runtime and workflow inventories. It stops on the first error. To repeat one comparison, run its printed filename with Node and the reference prefix, for example `node test/compare-image-examples.mjs "$reference"`.
-
-```sh
-reference="$HOME/.cache/excelts-reference"
-. "$reference/reader/bin/activate"
-npm run verify:local
-sh test/compare-all.sh "$reference"
-```
-
-`npm run check:package` verifies that the offline npm dry run contains exactly the expected sources, JavaScript, declarations, source maps, all four browser script files with license notices and package metadata. It runs in `verify:local`. If obsolete compiler output is detected, move the previous `dist` and `lib` directories aside and rebuild. The compiler now writes the ESM library to `lib`. Browser assets stay in `dist`.
-
-To [check TypeScript migrations](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#typescript-migration-fixtures), install TypeScript 5.9.3 in the isolated reference prefix and run `node test/consumer-compatibility.mjs "$reference"`. Pass a second prefix if the compiler is installed separately. With Bluebird available in the isolated prefix, run `node test/promise-provider.mjs "$reference"` to check the optional Promise integration.
-
-To check the newer features in desktop Excel, run `node test/excel-sample.mjs <folder>` and open the two workbooks. The script says what to look for.
-
-To repeat random row and column edits in LibreOffice and compare the references, run `node test/reference-moves.mjs`. It needs `soffice` on PATH and the `uno` module of Python.
-
-To recalculate uncached table totals in a local English-language LibreOffice installation, run `node test/table-calculation.mjs "$reference"` with `soffice` on PATH.
-
-For an optional independent streaming reader check, install XlsxWriter 3.2.9 in the same virtual environment and run `python3 test/reader-input.py` offline.
-
-For an optional independent drawing check, install Pillow 13.0.0 in the same virtual environment and run `python3 test/image-readback.py` offline.
-
-With the npm cache populated, `sh test/packed.sh` installs the tarball offline and verifies a TypeScript consumer, Node and all three browser builds in a VM. The project pins esbuild as a development dependency. Pass additional Node executable paths as arguments. For an optional real browser test, install Python Playwright separately and set the path to a local Chromium executable.
-
-```sh
-EXCELTS_CHROMIUM=/usr/bin/chromium sh test/packed.sh
-```
-
-Set `EXCELTS_PACK_OUT` to a new local filename ending in `.tgz` when running `test/packed.sh` to retain the tested archive for an isolated migration pilot. A file at that path is never overwritten.
-
-For dependency changes, a local Trivy installation with a previously downloaded vulnerability database can scan the lockfile. Refresh the database when online before relying on the result for a release.
-
-```sh
-trivy fs --scanners vuln --offline-scan --skip-db-update --skip-java-db-update --severity HIGH,CRITICAL --exit-code 1 .
-```
-
-### Upstream specs and sample workbooks
-
-ExcelJS's own 4.4.0 specs and the XlsxWriter comparison workbooks are optional external checks. Clone them and install the spec dependencies listed in the ExcelJS checkout's `package.json` once. Later runs work offline:
-
-```sh
-reference="$HOME/.cache/excelts-reference"
-git clone --depth 1 --branch v4.4.0 https://github.com/exceljs/exceljs "$reference/exceljs"
-git clone --depth 1 https://github.com/jmcnamara/XlsxWriter "$reference/XlsxWriter"
-npm install --prefix "$reference/specs" --ignore-scripts --no-audit --no-fund mocha@^7.2.0 chai@^4.2.0 chai-datetime@^1.7.0 chai-xml@^0.3.2 dirty-chai@^2.0.1 express@^4.16.4 got@^9.0.0 archiver@^5.0.0 dayjs@^1.8.34 fast-csv@^4.3.1 jszip@^3.10.1 readable-stream@^3.6.0 saxes@^5.0.1 tmp@^0.2.0 unzipper@^0.10.11 uuid@^8.3.0
-node test/upstream-specs.mjs "$reference/exceljs" "$reference/specs"
-node test/corpus.mjs "$reference" "$reference/exceljs/spec/integration/data" "$reference/XlsxWriter/xlsxwriter/test/comparison"
-"$reference/reader/bin/python" test/resave-readback.py "$reference/exceljs/spec/integration/data" "$reference/XlsxWriter/xlsxwriter/test/comparison"
-"$reference/reader/bin/python" test/kept-parts.py "$reference/exceljs/spec/integration/data" "$reference/XlsxWriter/xlsxwriter/test/comparison"
-node test/chart-files.mjs "$reference/XlsxWriter/xlsxwriter/test/comparison/xlsx_files"
-```
-
-Run all five after `npm run build`. The first lists known differences and fails on anything else, including an incomplete run. Add `--reference` to run the specs against ExcelJS as a control. The second opens each workbook with both libraries, then saves and reloads it with ExcelTS. The third saves each workbook with ExcelTS and fails if openpyxl finds content missing or changed in the copy, apart from the differences listed in the script. It compares pictures only when Pillow is installed. The fourth compares the XML of every chart, shape and pivot table before and after the save. The fifth builds charts of Excel again with `addChart` and compares their XML and stored values. Keep both checkouts outside the repository.
-
-## Hosted verification
-
-Pushes and pull requests do not start GitHub Actions. Reserve **Actions → Manual verification → Run workflow** for releases or important checks that require a hosted runner. The default uses one Node 24 job with openpyxl. Select `full_matrix` to add Node 22 and 26. Each job has a 10-minute timeout. The workflow only verifies the code and never publishes a package.
+[MIT](https://github.com/TheGU/excelts/blob/main/LICENSE). ExcelTS follows the public API and the documented behavior of ExcelJS, which Guyon Roche and its contributors publish under the MIT license. The project is not affiliated with ExcelJS or with Microsoft. Excel is a trademark of Microsoft.

@@ -1,4 +1,5 @@
 // The password hashing that OOXML shares between protection and encryption.
+import { hashRound } from '#file';
 
 /** Excel takes no more hash rounds than this. */
 export const maxSpinCount = 10_000_000;
@@ -12,14 +13,14 @@ export async function saltedHash(
   algorithm: string,
   salt: Uint8Array,
   password: string,
-): Promise<ArrayBuffer> {
+): Promise<Uint8Array> {
   const input = new Uint8Array(salt.length + password.length * 2);
   input.set(salt);
   const chars = new DataView(input.buffer, salt.length);
   for (let i = 0; i < password.length; i++) chars.setUint16(2 * i, password.charCodeAt(i), true);
   const hash = await crypto.subtle.digest(algorithm, input);
   input.fill(0);
-  return hash;
+  return new Uint8Array(hash);
 }
 
 /** Hash the last hash with the round number, `spinCount` times. Encryption puts
@@ -27,19 +28,19 @@ export async function saltedHash(
  * says that nothing waits for the result. */
 export async function spunHash(
   algorithm: string,
-  first: ArrayBuffer,
+  first: Uint8Array,
   spinCount: number,
   numberFirst: boolean,
   proceed: () => boolean,
-): Promise<ArrayBuffer | null> {
+): Promise<Uint8Array | null> {
   let hash = first;
   const block = new Uint8Array(first.byteLength + 4);
   const number = new DataView(block.buffer, numberFirst ? 0 : first.byteLength, 4);
   for (let i = 0; i < spinCount; i++) {
     if (!proceed()) return null;
-    block.set(new Uint8Array(hash), numberFirst ? 4 : 0);
+    block.set(hash, numberFirst ? 4 : 0);
     number.setUint32(0, i, true);
-    hash = await crypto.subtle.digest(algorithm, block);
+    hash = await hashRound(algorithm, block, i);
   }
   return hash;
 }

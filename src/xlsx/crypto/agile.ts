@@ -96,7 +96,7 @@ async function passwordKeys(
   proceed: () => boolean,
 ) {
   const first = await saltedHash(hash, salt, password);
-  const spun = new Uint8Array((await spunHash(hash, first, spinCount, true, proceed)) ?? broken());
+  const spun = (await spunHash(hash, first, spinCount, true, proceed)) ?? broken();
   return async (block: readonly number[]) =>
     aesKey(fit(await digest(hash, concat(spun, Uint8Array.from(block))), keySize));
 }

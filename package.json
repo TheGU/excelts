@@ -1,14 +1,31 @@
 {
   "name": "excelts",
-  "version": "0.0.0",
-  "private": true,
-  "description": "TypeScript workbook model and XLSX reader and writer with an ExcelJS-compatible API subset",
+  "version": "0.1.0",
+  "description": "Read, edit and write XLSX and CSV files with the API of ExcelJS, in Node.js and the browser. Adds charts, pivot tables, sorting, passwords and column groups.",
+  "keywords": [
+    "excel",
+    "xlsx",
+    "csv",
+    "spreadsheet",
+    "workbook",
+    "exceljs",
+    "typescript",
+    "chart",
+    "pivot-table",
+    "streaming"
+  ],
+  "homepage": "https://github.com/TheGU/excelts#readme",
+  "bugs": {
+    "url": "https://github.com/TheGU/excelts/issues"
+  },
   "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/TheGU/excelts.git"
   },
   "type": "module",
+  "main": "./lib/index.js",
+  "types": "./lib/index.d.ts",
   "exports": {
     ".": {
       "types": "./lib/index.d.ts",
@@ -55,7 +72,8 @@
     "format": "prettier --write .",
     "check": "prettier --check . && npm test && npm run typecheck",
     "check:package": "npm pack --offline --ignore-scripts --dry-run --json | node test/package-contents.mjs",
-    "verify:local": "npm --offline run check && npm --offline run check:package && python3 test/readback.py && python3 test/gradient-readback.py && python3 test/selection-readback.py"
+    "verify:local": "npm --offline run check && npm --offline run check:package && python3 test/readback.py && python3 test/gradient-readback.py && python3 test/selection-readback.py",
+    "prepublishOnly": "npm run check && npm run check:package"
   },
   "dependencies": {
     "@zip.js/zip.js": "2.27.0",

@@ -74,4 +74,4 @@ The owner approved the start on 2026-12-26. The [active plan](HANDOFF.md#active-
 
 ## Release readiness
 
-See the [current release checklist and local pilot instructions](RELEASE-READINESS.md). Before any npm release, confirm package naming and ownership, license and attribution, supported runtimes, security reporting, maintainer responsibilities, changelog, versioning and rollback procedure. Verify the packed artifact, CI, provenance and publishing permissions. Require explicit owner approval to remove the publish guard and release. Reserve 1.0 for a documented compatibility target validated by adopters.
+See the [release steps](RELEASE-READINESS.md#release-steps). The owner decided on 2026-12-26 to publish 0.1.0 and is the only one who publishes. Reserve 1.0 for a documented compatibility target validated by adopters.

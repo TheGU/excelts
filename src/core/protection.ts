@@ -105,7 +105,7 @@ async function hashPassword(
     hash && {
       algorithmName: 'SHA-512',
       saltValue: base64(salt),
-      hashValue: base64(new Uint8Array(hash)),
+      hashValue: base64(hash),
     }
   );
 }

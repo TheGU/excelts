@@ -1,8 +1,10 @@
 import { PassThrough, Readable, Stream } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { createDeflateRaw, crc32, type ZlibOptions } from 'node:zlib';
+import { createHash } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { close, createReadStream, open, read } from 'node:fs';
+import { setImmediate } from 'node:timers/promises';
 
 // Buffer accepts both Base64 alphabets and ignores whitespace. It also
 // silently skips invalid characters, so check the complete payload first.
@@ -67,6 +69,17 @@ export function encodeStreamText(
   const bytes = Buffer.alloc(length);
   if (bytes.write(text, encoding) !== length) throw new TypeError('Incomplete stream encoding');
   return bytes;
+}
+
+/** One of many hashes in a row. Web Crypto takes 25 times as long for them. */
+export function hashRound(
+  algorithm: string,
+  bytes: Uint8Array,
+  round: number,
+): Uint8Array | Promise<Uint8Array> {
+  const hash = createHash(algorithm.replace('-', '')).update(bytes).digest();
+  // Timers, aborts and other work get a turn in between.
+  return round % 1000 ? hash : setImmediate(hash);
 }
 
 export function validateFileEncoding(encoding?: string) {

@@ -1,6 +1,6 @@
 # Session handoff
 
-Updated 2026-12-26. M0 through M3 and the features of [M5](ROADMAP.md#m5--features-beyond-exceljs) are complete. So is the code of [M4](ROADMAP.md#m4--scale-and-broader-compatibility). Two independent reviews of the features are done and their findings are fixed. What remains needs the owner. Read [AGENTS.md](../AGENTS.md). Keep routine checks local, Actions manual and publishing disabled.
+Updated 2026-12-26. M0 through M3 and the features of [M5](ROADMAP.md#m5--features-beyond-exceljs) are complete. So is the code of [M4](ROADMAP.md#m4--scale-and-broader-compatibility). Two independent reviews of the features are done and their findings are fixed. What remains needs the owner. Read [AGENTS.md](../AGENTS.md). Keep routine checks local and Actions manual. Only the owner publishes.
 
 ## Objective and state
 
@@ -38,7 +38,7 @@ All checks ran on commit `9047f49`, which has every feature of M5 and the fixes 
 
 ## Reproduce
 
-- `npm run check` for routine changes. `npm run verify:local` with openpyxl 3.1.5 on `python3` for XLSX changes. See [local verification](../README.md#local-verification) for the comparison, corpus, packed and optional reader checks.
+- `npm run check` for routine changes. `npm run verify:local` with openpyxl 3.1.5 on `python3` for XLSX changes. See [local verification](../CONTRIBUTING.md#local-verification) for the comparison, corpus, packed and optional reader checks.
 - Run the unit tests on another Node version with its bin directory first on PATH. Node 22.13.0 uses `node --test --experimental-test-isolation=none test/*.test.mjs`. Later versions use `--test-isolation=none`.
 - `sh test/compare-all.sh "$reference"` runs the comparison scripts one after another. They are independent, so several can run in parallel if each has its own `TMPDIR`.
 - `compare-reader-model.mjs` and `compare-reader-model-inputs.mjs` fail about once in eight runs with `ENOENT` for `/tmp/tmp-*`. ExcelJS's own streaming reader removes a temporary file that it still reads. Run the script again. `compare-unstyled-cells.mjs`, `compare-empty-formats.mjs` and `compare-extended-errors.mjs` can fail inside the same reader with `Cannot read properties of undefined (reading 'sheets')`. It also misses hyperlink parts, mostly on a busy machine, so `compare-hyperlink-reader.mjs` repeats its reads, but never those of ExcelTS. `compare-reader-order.mjs` rarely loses a deferred sheet, twice in 230 runs under load and both times in ExcelJS. Its message names the library. A miss in ExcelTS is a defect. `compare-reader-examples.mjs` can miss the last sheet for the same reason: under load, ExcelJS lost it in 8 of 1,672 reads and ExcelTS in none of 2,538. `compare-partial-colors.mjs` can get a row without its styles from it: 2 of 2,284 reads in ExcelJS, none of 2,284 in ExcelTS. The specs of ExcelJS have a limit of five seconds each, and the one for `huge.xlsx` needs two seconds of processor time, so run them when the machine is not busy. `compare-shared-styles.mjs` loses the style for the same reason: ExcelJS in 31 of 9,322 reads, ExcelTS in none of 9,322. `compare-clock-serials.mjs` can fail with the `sheets` message.

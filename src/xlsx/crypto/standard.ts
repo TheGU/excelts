@@ -33,7 +33,7 @@ async function deriveKey(
     budget.checkpoint();
     return true;
   });
-  const hash = await digest('SHA-1', concat(new Uint8Array(spun!), counter(0)));
+  const hash = await digest('SHA-1', concat(spun!, counter(0)));
   // Two more hashes give enough bytes for a long key.
   async function half(fill: number) {
     const block = new Uint8Array(64).fill(fill);
