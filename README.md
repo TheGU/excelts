@@ -156,6 +156,7 @@ See the [compatibility matrix](https://github.com/TheGU/excelts/blob/main/docs/C
 - A second read of a streamed sheet throws. ExcelJS returns no rows.
 - Comments on cells that have no cell record are kept. ExcelJS drops them.
 - [Charts, shapes and pivot tables](#charts-shapes-and-pivot-tables) of a loaded file are kept. ExcelJS drops them.
+- `sheet.addPivotTable` [adds a pivot table](#add-a-pivot-table). ExcelJS 4.4.0 has no such method.
 
 As in ExcelJS, [content the model cannot hold](https://github.com/TheGU/excelts/blob/main/docs/READER.md#preservation-and-errors), such as macros, form controls, slicers and chart sheets, is skipped on import without a warning. It is lost when the workbook is saved, so keep the original file.
 
@@ -199,7 +200,7 @@ workbook.getWorksheet('Data').getCell('B2').value = 120;
 await workbook.xlsx.writeFile('sales.xlsx'); // Has the charts of the template
 ```
 
-- You cannot list, edit or create these objects. They belong to their sheet and disappear when you remove it.
+- You cannot edit these objects, and only pivot tables can be listed and [added](#add-a-pivot-table). The objects belong to their sheet and disappear when you remove it.
 - `worksheet.model` and `workbook.model` carry them in the field `preserved`. Copy this field as it is.
 - References inside charts and pivot tables do not change when you insert or delete rows or columns or rename a sheet. The objects also keep their position. Keep the source ranges in place.
 - A chart stores the values that it last showed. Excel reads the cells again when it opens the file. A pivot table shows its old result until you refresh it, unless it is set to refresh on opening.
@@ -210,6 +211,39 @@ await workbook.xlsx.writeFile('sales.xlsx'); // Has the charts of the template
 - To load a file without its drawings, pass `{ ignoreNodes: ['drawing'] }`.
 
 LibreOffice and openpyxl read the saved files. They were not checked in desktop Excel.
+
+### Add a pivot table
+
+```js
+const workbook = new ExcelTS.Workbook();
+const data = workbook.addWorksheet('Data');
+data.addRows([
+  ['Region', 'Month', 'Amount'],
+  ['East', 'May', 120],
+  ['West', 'May', 80],
+]);
+const report = workbook.addWorksheet('Report');
+report.addPivotTable({
+  name: 'Sales', // default PivotTable1
+  ref: 'A3', // first cell of the table, filters go above it
+  source: 'Data!A1:C3', // or { table: 'SalesTable' }
+  rows: ['Region'],
+  filters: ['Month'],
+  values: [{ field: 'Amount', function: 'sum', numFmt: '#,##0' }],
+});
+await workbook.xlsx.writeFile('report.xlsx');
+```
+
+The first row of the source holds the field names. A field is in at most one of `rows`, `columns` and `filters`. A value cannot take the name of a field. The functions are `sum`, `count`, `countNumbers`, `average`, `max`, `min`, `product`, `stdDev`, `stdDevP`, `var` and `varP`. `layout` is `compact`, `outline` or `tabular`. `style` takes a pivot style name such as `PivotStyleMedium9`, or null. `rowGrandTotals` and `columnGrandTotals` switch the totals off.
+
+**The file has no calculated cells.** It holds the definition of the pivot table, and the application calculates it on opening. LibreOffice does this too, but version 24.2 shows a wrong column when three values use one field. In the protected view of Excel the area stays empty until you enable editing. A program that only reads cells, such as ExcelTS, finds nothing there.
+
+- ExcelTS reads the header row when it saves. A missing or repeated header fails the save with the cell address. A table source grows with its table.
+- ExcelTS does not know how far the calculated table reaches. Leave room below and to the right of it.
+- A source given by address does not change when you insert or delete rows or columns or rename its sheet.
+- `sheet.getPivotTables()` lists added and loaded pivot tables, and loaded ones have `loaded: true`. `sheet.removePivotTable(pivot)` removes one. The cells of a loaded one stay. To change a pivot table, remove it and add another.
+- `worksheet.model` and `workbook.model` carry added pivot tables in `pivotTables`.
+- The streaming writer has no `addPivotTable`.
 
 ExcelTS reads ExcelJS data bars with an empty extension ID. A nonempty ID with no matching extension can occur after a second save in ExcelJS. ExcelTS then keeps the standard bar.
 

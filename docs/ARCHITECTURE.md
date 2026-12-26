@@ -544,6 +544,8 @@ Tradeoffs and details:
 - Pivot caches can be as large as the data. They count toward the usual limits, so a file near a limit can now exceed it.
 - [An independent check](../test/kept-parts.py) compares canonical XML, relationships and content types of all sample workbooks before and after a save. Excel itself was not available.
 
+A new pivot table is plain data in the [model](../src/core/pivot-table.ts). At save, it [becomes a kept part](../src/xlsx/pivot-table.ts) with its cache, so the package has one path for both. The cache has no records and the sheet gets no cells. To calculate them, ExcelTS would have to group, total and format as Excel does, and a difference would be a wrong number in the file. For a loaded pivot table, the reader notes what `getPivotTables` shows while it captures the parts. The captured markup is what gets written.
+
 ## Table registration and column handles
 
 One dictionary with a null prototype stores worksheet tables under their original registration keys. Expose a read-only view on demand. All mutations pass through worksheet registration and removal so a failed draft cannot replace a table or shadow inherited keys. A column handle keeps its original index and forwards field edits to a draft column by identity. Keeping the handle separate from the field prevents owner references from entering model snapshots.

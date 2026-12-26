@@ -1883,3 +1883,18 @@ const pictureError: import('excelts').CellImageValue = { image: cellPicture };
 // @ts-expect-error A picture only goes with the #VALUE! error.
 const wrongPictureError: import('excelts').CellImageValue = { error: '#N/A', image: cellPicture };
 void [pictureError, wrongPictureError];
+
+const pivot = sheet.addPivotTable({
+  ref: 'J3',
+  source: { table: 'Wide' },
+  rows: ['a'],
+  values: [{ field: 'a', function: 'countNumbers' }],
+});
+const pivots: import('excelts').PivotTable[] = sheet.getPivotTables();
+sheet.removePivotTable(pivot);
+// A listed one can be added again.
+if (!pivots[0]!.loaded) sheet.addPivotTable(pivots[0]!);
+// @ts-expect-error The source is required.
+sheet.addPivotTable({ ref: 'A3' });
+// @ts-expect-error Not a function of Excel.
+sheet.addPivotTable({ ref: 'A3', source: 'a!A1:B2', values: [{ field: 'a', function: 'median' }] });
