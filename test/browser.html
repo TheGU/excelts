@@ -363,7 +363,7 @@
       modelLinkStyle.font.italic
     )
       throw new Error('Model component sharing');
-    modelLinks.getCell('A1').numFmt = '0.000';
+    modelLinks.getCell('A1').style.numFmt = '0.000';
     if (
       modelLinks.getColumn(1).numFmt !== '0.000' ||
       modelLinks.getColumn(2).numFmt !== '0%' ||
@@ -501,7 +501,7 @@
     if (
       modelWalk.getCell('A1').constructor.Types !== ExcelTS.ValueType ||
       !book.xlsx.constructor.RelType.Hyperlink.endsWith('/hyperlink') ||
-      ExcelTS.Anchor.asInstance({ col: 1.5, row: 2.25 }).nativeRowOff !== 45000
+      ExcelTS.Anchor.asInstance({ col: 1.5, row: 2.25 }).nativeRowOff !== 47625
     )
       throw new Error('Constructor fields');
     const browserColumns = modelWalk.getColumn(1).constructor;
@@ -1679,7 +1679,7 @@
       await (await fetch('locale.xlsx')).arrayBuffer(),
     );
     if (
-      regional.getWorksheet().getCell('A1').value !== 45292.5 ||
+      +regional.getWorksheet().getCell('A1').value !== Date.UTC(2024, 0, 1, 12) ||
       regional.getWorksheet().getCell('B28').result !== 0.5
     )
       throw new Error('Regional number formats');
