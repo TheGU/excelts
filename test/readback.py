@@ -2237,7 +2237,7 @@ with TemporaryDirectory() as directory:
     assert windows.sheetnames[-1] == reset_name and windows[reset_name]["A1"].value == 42
     assert list(windows.defined_names["ResetValue"].destinations) == [(reset_name, "$A$1")]
     jump = windows["Split"]["A2"].hyperlink
-    assert jump.target == jump.location == "#Split!H7:D3"
+    assert (jump.target, jump.location) == (None, "Split!H7:D3")
     assert str(windows["Split"].print_area) == "'Split'!$C$1:$H$8"
     assert not windows["Frozen"].print_area
     assert list(windows.defined_names["FilterStart"].destinations) == [("Split", "$D$3")]
@@ -2598,10 +2598,11 @@ with TemporaryDirectory() as directory:
         assert values["A5"].value == datetime(2017, 3, 15).astimezone().astimezone(timezone.utc).replace(tzinfo=None)
         assert values["A6"].hyperlink.target == "http://www.mylink.com"
         assert values["A6"].hyperlink.tooltip == "www.mylink.com"
-        assert values["A7"].hyperlink.target == "#'Sheet2'!A1"
-        assert values["A8"].hyperlink.target == "#Item.Price"
+        assert values["A7"].hyperlink.location == "'Sheet2'!A1"
+        assert values["A8"].hyperlink.location == "Item.Price"
         for ref, expected_link in (("A11", "#Sheet2!Item.Price"), ("A12", "#'Sheet2'!東京_円")):
-            assert values[ref].hyperlink.target == values[ref].hyperlink.location == expected_link
+            link = values[ref].hyperlink
+            assert (link.target, link.location) == (None, expected_link[1:])
         assert list(value_book.defined_names["Item.Price"].destinations) == [("Sheet2", "$A$1")]
         assert values["A9"].value is True and values["A10"].value is False
         assert [values[f"B{i}"].value for i in range(1, 8)] == [
@@ -2947,13 +2948,15 @@ with TemporaryDirectory() as directory:
             assert linked.value == label and type(linked.value) is type(label), (address, label, linked.value, linked.data_type)
         assert linked.hyperlink.target == "https://example.org/" + address
         assert linked.hyperlink.tooltip == "Label " + address
-    assert roundtrip.active["C2"].hyperlink.location == "#'Archive'!A1"
-    assert roundtrip.active["D2"].hyperlink.location == "#Items"
-    assert roundtrip.active["D2"].hyperlink.target == "#Items"
-    assert roundtrip.active["E2"].hyperlink.target == roundtrip.active["E2"].hyperlink.location == "#'Archive'!Item.Price"
-    assert roundtrip.active["F2"].hyperlink.target == roundtrip.active["F2"].hyperlink.location == "#'Archive'!$C:$E"
-    assert roundtrip.active["G2"].hyperlink.target == roundtrip.active["G2"].hyperlink.location == "#1:3"
-    assert roundtrip.active["C2"].hyperlink.target == "#'Archive'!A1"
+    for address, location in {
+        "C2": "'Archive'!A1",
+        "D2": "Items",
+        "E2": "'Archive'!Item.Price",
+        "F2": "'Archive'!$C:$E",
+        "G2": "1:3",
+    }.items():
+        link = roundtrip.active[address].hyperlink
+        assert (link.target, link.location) == (None, location), address
     assert roundtrip.active.freeze_panes == "B2"
     assert roundtrip.active.auto_filter.ref == "A1:D2"
     assert str(roundtrip.active.print_area).endswith("!$A$1:$D$12")
