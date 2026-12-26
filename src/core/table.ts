@@ -899,6 +899,33 @@ export class Table {
         row[j] = value;
       }
   }
+  /** @internal Stage moved references in the stored rows, the draft and the columns.
+   * Grouped formulas follow the cells with `refreshFormulas`. */
+  prepareReferences(move: (formula: string) => string): () => void {
+    const { rows, metadata } = this.#layout!;
+    const updates: (() => void)[] = [];
+    const stage = (target: object, key: PropertyKey, value: unknown): void => {
+      if (Object.isFrozen(target))
+        throw new Error('Cannot change a table with read-only rows or columns');
+      updates.push(() => Reflect.set(target, key, value));
+    };
+    for (const row of [...rows, ...this.rows])
+      for (const [j, value] of row.entries()) {
+        if (!value || typeof value !== 'object' || !isFormulaMaster(value) || value.ref) continue;
+        const formula = move(value.formula);
+        if (formula !== value.formula) stage(row, j, Object.freeze({ ...value, formula }));
+      }
+    for (const column of [...metadata.columns, ...this.columns])
+      for (const key of ['calculatedColumnFormula', 'totalsRowFormula'] as const) {
+        const text = column[key];
+        if (typeof text !== 'string') continue;
+        const formula = move(text);
+        if (formula !== text) stage(column, key, formula);
+      }
+    return () => {
+      for (const apply of updates) apply();
+    };
+  }
   /** @internal */
   detach(): void {
     this.#detached = true;

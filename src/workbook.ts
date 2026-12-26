@@ -162,6 +162,10 @@ export abstract class WorkbookBase {
   calcProperties: CalculationProperties = { fullCalcOnLoad: true };
   properties: WorkbookProperties = { date1904: false };
   #images: WorkbookImage[] = [];
+  /** @internal A streaming writer cannot change the sheets that it has written. */
+  get movesReferences(): boolean {
+    return false;
+  }
   /** @internal */
   protected get streamingImages(): boolean {
     return false;
@@ -484,6 +488,23 @@ export abstract class StreamingWorkbook extends WorkbookBase {
 }
 
 export class Workbook extends WorkbookBase {
+  #adjustReferences = false;
+  /** Move references as Excel does when rows or columns are inserted or deleted. This
+   * covers formulas, rules, names, ranges and pictures in every sheet. It is off by
+   * default, as in ExcelJS. Files and models do not carry it. */
+  get adjustReferences(): boolean {
+    return this.#adjustReferences;
+  }
+  set adjustReferences(value: boolean | null | undefined) {
+    if (value != null && typeof value !== 'boolean')
+      throw new TypeError('Expected a boolean for adjustReferences');
+    this.#adjustReferences = value ?? false;
+  }
+  /** @internal */
+  override get movesReferences(): boolean {
+    return this.#adjustReferences;
+  }
+
   override get worksheets(): readonly Worksheet<this>[] {
     return this.registeredWorksheets;
   }

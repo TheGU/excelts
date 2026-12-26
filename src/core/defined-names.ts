@@ -20,6 +20,7 @@ import { Range, type Location } from './range.js';
 import { RangeIndex } from './range-index.js';
 import { namedRectangles, subtract } from './regions.js';
 import type { Cell } from './cell.js';
+import type { ReferenceMoves } from './reference-moves.js';
 import type { Worksheet } from './worksheet.js';
 
 export interface DefinedNamesRanges extends NameAttributes {
@@ -213,7 +214,7 @@ export class NameRegistry {
       if (formulas.has(name) || constants.has(name) || this.#members.has(name))
         throw new RangeError('Duplicate defined name');
       checkText(formula);
-      if (!isNameFormula(formula)) throw new RangeError('Invalid defined name formula');
+      if (!isNameFormula(formula, true)) throw new RangeError('Invalid defined name formula');
       formulas.set(name, { name, formula, ...attributesOf(record) });
     }
     this.#constants = constants;
@@ -554,6 +555,18 @@ export class NameRegistry {
       this.#definitions = next;
     };
   }
+  /** @internal Stage moved references. A reference without a sheet name stays, because
+   * it means the sheet that uses the name. */
+  prepareFormulas(move: ReferenceMoves): () => void {
+    const updates: [DefinedNameFormula, string][] = [];
+    for (const record of this.#formulas.values()) {
+      const formula = move(record.formula, false);
+      if (formula !== record.formula) updates.push([record, formula]);
+    }
+    return () => {
+      for (const [record, formula] of updates) record.formula = formula;
+    };
+  }
   /** @internal */
   removeSheet(sheet: Worksheet): void {
     this.#bind();
@@ -789,6 +802,10 @@ export class DefinedNames {
     for (const registry of this.#scopes())
       moves.push(registry.prepareSplice(sheet, axis, start, remove, insert));
     for (const move of moves) move();
+  }
+  /** @internal */
+  prepareFormulas(move: ReferenceMoves): (() => void)[] {
+    return Array.from(this.#scopes(), (registry) => registry.prepareFormulas(move));
   }
   *#scopes() {
     yield this.#current;

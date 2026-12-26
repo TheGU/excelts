@@ -1,17 +1,18 @@
 import { MAX_COLUMNS, MAX_ROWS } from './address.js';
+import { MAX_FORMULA } from './value.js';
 import { pointText, rewriteReferences, type ReferencePoint } from './references.js';
 import { netSplice, spliceSpan, type GridSplice } from './splice.js';
 
-/** Move references as Excel does when rows or columns are inserted or deleted. The
- * result takes a formula, and whether it belongs to the edited sheet. */
-export function referenceMoves(
-  sheet: string,
-  splice: GridSplice,
-): (formula: string, own: boolean) => string {
+/** Takes a formula, and whether it belongs to the edited sheet. */
+export type ReferenceMoves = (formula: string, own: boolean) => string;
+
+/** Move references as Excel does when rows or columns are inserted or deleted. Only a
+ * registered sheet has a name that other references can use. */
+export function referenceMoves(sheet: string | undefined, splice: GridSplice): ReferenceMoves {
   const lines = netSplice(splice);
   const rows = lines.axis === 'row';
   const max = rows ? MAX_ROWS : MAX_COLUMNS;
-  const name = sheet.toLowerCase();
+  const name = sheet?.toLowerCase();
   // Few formulas have a sheet name that no other one has.
   const names = new Map<string, boolean>();
   const edited = (text: string) => {
@@ -25,8 +26,8 @@ export function referenceMoves(
   const at = (point: ReferencePoint, line: number) =>
     rows ? pointText(point, line, point.col) : pointText(point, point.row, line);
 
-  return (formula, own) =>
-    rewriteReferences(formula, (reference) => {
+  return (formula, own) => {
+    const next = rewriteReferences(formula, (reference) => {
       const { kind, first, last } = reference;
       if (kind !== 'cell' && kind !== lines.axis) return undefined;
       if (reference.sheet === undefined ? !own : !edited(reference.sheet)) return undefined;
@@ -48,4 +49,10 @@ export function referenceMoves(
       const [from, to] = start <= end ? [lo, hi] : [hi, lo];
       return at(first, from) + formula.slice(first.end, last.start) + at(last, to);
     });
+    if (next !== formula && next.length > MAX_FORMULA)
+      throw new RangeError(
+        `The edit would make a formula longer than ${MAX_FORMULA} characters: ${formula.slice(0, 40)}…`,
+      );
+    return next;
+  };
 }

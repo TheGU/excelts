@@ -397,9 +397,10 @@ export function formulaText(formula: unknown): string {
   return typeof formula === 'string' ? formula.replace(/^\s*=\s*/, '') : (formula as string);
 }
 
+export const MAX_FORMULA = 8192;
 export function checkFormula(formula: string): void {
   checkText(formula);
-  if (!formula.trim() || formula.trimStart().startsWith('=') || formula.length > 8192)
+  if (!formula.trim() || formula.trimStart().startsWith('=') || formula.length > MAX_FORMULA)
     throw new RangeError('Provide a formula without a leading equals sign, up to 8192 characters');
 }
 

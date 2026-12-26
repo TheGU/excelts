@@ -75,6 +75,7 @@ import {
   columnNumber,
   decimalIndex,
   MAX_COLUMNS,
+  MAX_ROWS,
   parseAddress,
   rowNumber,
 } from './address.js';
@@ -90,6 +91,7 @@ import { prepareColumnSplice } from './column-splice.js';
 import { Row, type RowValues, type RowInput } from './row.js';
 import { sortRequest, stageRowSort, type RowSortKey, type RowSortOptions } from './row-sort.js';
 import { translateFormula } from './translate.js';
+import { referenceMoves, type ReferenceMoves } from './reference-moves.js';
 
 export type WorksheetState = 'visible' | 'hidden' | 'veryHidden';
 function checkState(state: WorksheetState): void {
@@ -132,6 +134,12 @@ type SheetImage = ImagePlacement | { readonly type: 'background'; readonly image
 function insertionStyle(style: unknown): string {
   return typeof style === 'string' ? style : 'n';
 }
+
+type MoveFormula = (formula: string) => string;
+const nestedEdit = () =>
+  new Error('Cannot insert or delete rows or columns while a row edit reads its values');
+// The cells of another sheet stay in place. Only their references move.
+const unmoved: GridSplice = { axis: 'row', start: MAX_ROWS + 1, remove: 0, insert: 0 };
 
 export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
   #committedThrough = 0;
@@ -1359,8 +1367,8 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
       throw new Error('Cannot splice after row commit');
     const { axis, start, remove, insert, onlyRow } = splice;
     // The outer edit has already decided where every row goes.
-    if (this.#prepareRowView && onlyRow === undefined)
-      throw new Error('Cannot insert or delete rows or columns while a row edit reads its values');
+    if (this.#prepareRowView && onlyRow === undefined) throw nestedEdit();
+    const moves = this.#prepareMoves(splice);
     const tables: TableEdit[] = [];
     // A committed rename keeps the original registry key until reload.
     for (const [key, table] of Object.entries(this.#tables)) {
@@ -1369,7 +1377,8 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
       else if (edit) tables.push(edit);
     }
     const merges = new MergeEdits(this.#merges, splice);
-    const formulas = new FormulaEdits(splice);
+    const move: MoveFormula = (formula) => moves?.(formula, true) ?? formula;
+    const formulas = new FormulaEdits(splice, moves && move);
     // An equal-size replacement leaves every coordinate past its end in
     // place. A size change can also move any later cell on this axis.
     const end = remove === insert ? start + remove - 1 : Infinity;
@@ -1382,7 +1391,47 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
         }
         formulas.check(cell);
       }
-    return { tables, merges, formulas };
+    const references = moves ? this.#stageReferences(moves) : [];
+    return { tables, merges, formulas, references, move };
+  }
+
+  // Only whole rows and columns of a workbook that adjusts references move them.
+  #prepareMoves(splice: GridSplice): ReferenceMoves | undefined {
+    const { workbook } = this;
+    if (
+      !workbook.movesReferences ||
+      splice.onlyRow !== undefined ||
+      splice.remove === splice.insert
+    )
+      return undefined;
+    const sheets = workbook.registeredWorksheets;
+    // Staged rows would miss the moves of a nested edit.
+    if (sheets.some((sheet) => sheet.#prepareRowView)) throw nestedEdit();
+    return referenceMoves(sheets.includes(this) ? this.name : undefined, splice);
+  }
+
+  // Every sheet and name can refer to the edited sheet. The cells of the
+  // sheet itself are staged together with their move.
+  #stageReferences(moves: ReferenceMoves): (() => void)[] {
+    const { workbook } = this;
+    const sheets = workbook.registeredWorksheets;
+    const registered = sheets.includes(this);
+    const updates = registered ? workbook.definedNames.prepareFormulas(moves) : [];
+    for (const sheet of registered ? sheets : [this]) {
+      const own = sheet === this;
+      const move = (formula: string) => moves(formula, own);
+      if (!own) {
+        const formulas = new FormulaEdits(unmoved, move);
+        for (const row of sheet.#rows.values())
+          for (const cell of row.storedCells()) formulas.check(cell);
+        updates.push(() => {
+          formulas.publish();
+          if (formulas.changed) sheet.#refreshTables();
+        });
+      }
+      for (const table of sheet.getTables()) updates.push(table.prepareReferences(move));
+    }
+    return updates;
   }
 
   insertRow<T>(pos: number | string, value: ImportedRow<T>, style?: string): Row;
@@ -1432,7 +1481,7 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
       for (let col = range.left; col <= range.right; col++) delete values[col];
     // Reuse one sparse row for plain values. Only the grouped records need
     // different coordinates in each copy, before the staged rows go live.
-    const grouped = new Map<number, (rows: number) => CellValue>();
+    const grouped = new Map<number, (rows: number, move: MoveFormula) => CellValue>();
     const extended = new Set<Cell>();
     values.forEach((value, col) => {
       if (!value || typeof value !== 'object') return;
@@ -1440,6 +1489,11 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
         // A link from a file can have a longer tip than a new one may get.
         if ('hyperlink' in value) {
           grouped.set(col, () => value);
+          delete values[col];
+        }
+        // The copy repeats the formula that its source has after the edit.
+        if (insert && isFormulaMaster(value) && this.workbook.movesReferences) {
+          grouped.set(col, (_rows, move) => ({ ...value, formula: move(value.formula) }));
           delete values[col];
         }
         return;
@@ -1462,8 +1516,8 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
         !array && (range ? range.top < rowNum || range.bottom > rowNum : origin.row < rowNum);
       if (master !== cell) {
         // A merge repeats the formula of its first cell, which alone is in the group.
-        grouped.set(col, (rows) =>
-          ungroupedFormula(value, translateFormula(formula!, joined ? rows : 0, 0)),
+        grouped.set(col, (rows, move) =>
+          ungroupedFormula(value, translateFormula(move(formula!), joined ? rows : 0, 0)),
         );
         delete values[col];
         return;
@@ -1474,14 +1528,17 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
         if (isFormulaMaster(value)) values[col] = sharedFollower(value, origin.address);
         return;
       }
-      grouped.set(col, (rows) => offsetFormulaGroup(value, rows, 0));
+      grouped.set(col, (rows, move) => {
+        const source = isFormulaMaster(value) ? { ...value, formula: move(value.formula) } : value;
+        return offsetFormulaGroup(source, rows, 0);
+      });
       delete values[col];
     });
     const copyStyles = source.duplicationStyles();
     this.#editRows(start, remove, Array<RowInput>(count).fill(values), 'n', {
-      fill: (target) => {
+      fill: (target, move) => {
         for (const [col, value] of grouped)
-          target.getCell(col).loadValue(value(target.number - rowNum));
+          target.getCell(col).loadValue(value(target.number - rowNum, move));
         copyStyles(target);
       },
       // The masters are above the edited rows. These assignments cannot fail.
@@ -1606,7 +1663,7 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     count: number,
     values: readonly RowInput[],
     style: string,
-    duplicate?: { fill: (target: Row) => void; publish: () => void },
+    duplicate?: { fill: (target: Row, move: MoveFormula) => void; publish: () => void },
   ): Row[] {
     checkSplice('row', start, count, values.length);
     if (!count && !values.length) return [];
@@ -1654,7 +1711,7 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     );
     // A getter assigned a new model. All staged rows belong to the old one.
     if (grid !== this.#rows) return added;
-    if (duplicate) added.forEach(duplicate.fill);
+    if (duplicate) for (const row of added) duplicate.fill(row, edits.move);
     const previous = style.startsWith('i') ? this.#formatSource(start - 1) : undefined;
     const original = style.startsWith('o');
     const mode = style.endsWith('+') ? 'all' : 'populated';
@@ -1694,6 +1751,7 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     formulas.publish();
     duplicate?.publish();
     for (const apply of tables) apply();
+    for (const apply of edits.references) apply();
     if (duplicate || formulas.changed) this.#refreshTables();
     this.#recountRows();
     return inserted;
@@ -1778,6 +1836,7 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     for (const edit of pending.values()) edit.publish();
     formulas.publish();
     for (const apply of tables) apply();
+    for (const apply of edits.references) apply();
     if (formulas.changed) this.#refreshTables();
     for (const [n, row] of rows) {
       this.#rows.set(n, row);

@@ -60,7 +60,8 @@ function selectorEnd(text: string, start: number): number {
 // Defined names have no type tag in XLSX. Recognize an expression only
 // after seeing an operation, call or explicit table reference. A lone literal
 // or cell reference must still pass through the constant or range reader.
-export function isNameFormula(text: string): boolean {
+// A deleted cell leaves #REF!. The reader drops such a name.
+export function isNameFormula(text: string, lostReferences = false): boolean {
   if (!text || text.length > 8192 || (!text.includes('[') && !/[()+*/^%&=<>-]/.test(text)))
     return false;
   const string = /"(?:[^"]|"")*"/y;
@@ -134,7 +135,8 @@ export function isNameFormula(text: string): boolean {
         } catch {
           return false;
         }
-      } else if (sheet) return false;
+      } else if (lostReferences && text.startsWith('#REF!', index)) index += 5;
+      else if (sheet) return false;
       else if (!take(number)) {
         const name = take(identifier);
         if (!name) return false;

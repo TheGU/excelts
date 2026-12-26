@@ -22,6 +22,8 @@ interface Origin {
   /** The master's address if it moves together with its followers. */
   readonly next: string;
   formula?: string;
+  /** The formula with its references after the edit. */
+  moved?: string;
   ref?: Range | undefined;
 }
 
@@ -94,9 +96,13 @@ export class CoveredGroups {
  *
  * Followers keep their link while the master stays in place, and move with it
  * otherwise. When a group comes apart, each remaining cell gets an ordinary
- * formula, translated from the master to the position after the edit. */
+ * formula, translated from the master to the position after the edit.
+ *
+ * If the workbook adjusts references, each cell keeps the references that it had.
+ * A follower keeps its link only if the master's formula still gives them. */
 export class FormulaEdits {
   readonly #splice: GridSplice;
+  readonly #move: ((formula: string) => string) | undefined;
   readonly #after: number;
   readonly #delta: number;
   readonly #origins = new Map<string, Origin>();
@@ -105,8 +111,9 @@ export class FormulaEdits {
   // Cells that stay in place, with a new range or without their group.
   readonly #updates: (() => void)[] = [];
 
-  constructor(splice: GridSplice) {
+  constructor(splice: GridSplice, move?: (formula: string) => string) {
     this.#splice = splice;
+    this.#move = move;
     this.#after = splice.start + splice.remove;
     this.#delta = splice.insert - splice.remove;
   }
@@ -141,15 +148,27 @@ export class FormulaEdits {
   check(cell: Cell): void {
     const value = cell.storedFormula;
     if (!value) return;
-    if (isFormulaFollower(value)) this.#checkFollower(cell, value);
-    else if (value.ref) this.#checkMaster(cell, value, Range.parse(value.ref));
+    if (isFormulaFollower(value)) return this.#checkFollower(cell, value);
+    const ref = value.ref && this.#checkMaster(cell, value, Range.parse(value.ref));
+    if (this.#fate(cell.row, cell.col) !== 'kept') return;
+    const formula = this.#moved(value.formula);
+    if (ref || formula !== value.formula)
+      this.#update(cell, { ...value, formula, ...(ref && { ref }) });
+  }
+
+  #moved(formula: string): string {
+    return this.#move ? this.#move(formula) : formula;
   }
 
   #checkFollower(cell: Cell, value: CellSharedFormulaValue): void {
     const address = value.sharedFormula;
     const origin = this.#origin(address);
     const fate = this.#fate(cell.row, cell.col);
-    if (origin.fate === 'kept' && fate === 'kept') return;
+    if (origin.fate === 'kept' && fate === 'kept') {
+      const formula = this.#move && this.#ownFormula(cell, origin, address);
+      if (formula !== undefined) this.#update(cell, ungroupedFormula(value, formula));
+      return;
+    }
     this.changed = true;
     // Validate links even for cells about to be removed.
     if (origin.formula === undefined) {
@@ -160,10 +179,12 @@ export class FormulaEdits {
       throw new Error('Invalid shared formula master at ' + cell.address);
     if (origin.ref && !origin.ref.containsEx(cell))
       throw new Error('Shared formula outside its declared range');
-    if (fate === 'kept') this.#update(cell, this.#ungrouped(value, origin, cell.row, cell.col));
+    if (fate === 'kept')
+      this.#update(cell, this.#ungrouped(value, origin, cell, cell.row, cell.col));
   }
 
-  #checkMaster(cell: Cell, value: CellFormulaValue, range: Range): void {
+  /** The next range of a master that stays in place, if it changes. */
+  #checkMaster(cell: Cell, value: CellFormulaValue, range: Range): string | undefined {
     const { axis, start, remove, insert, onlyRow } = this.#splice;
     const fate = this.#fate(cell.row, cell.col);
     const [first, last] = axis === 'row' ? [range.top, range.bottom] : [range.left, range.right];
@@ -173,7 +194,7 @@ export class FormulaEdits {
       (!local || (range.top <= onlyRow && range.bottom >= onlyRow)) &&
       last >= start &&
       (remove !== insert || first < this.#after);
-    if (!affected && fate === 'kept') return;
+    if (!affected && fate === 'kept') return undefined;
     this.changed = true;
     if (range.tl !== cell.address) throw new Error('Invalid formula group origin');
     const tall = local && range.top !== range.bottom;
@@ -183,23 +204,56 @@ export class FormulaEdits {
         throw new Error(`Cannot change part of the array formula group ${value.ref}`);
       // Followers can be absent, so check even the unallocated corner.
       if (fate === 'moved') this.#offset(range);
-      return;
+      return undefined;
     }
-    if (tall) return;
+    if (tall) return undefined;
     if (fate === 'moved') this.#offset(range);
-    else if (fate === 'kept') {
-      const next = spliceRectangle(range, this.#splice)!;
-      if (next !== range) this.#update(cell, { ...value, ref: next.range });
-    }
+    if (fate !== 'kept') return undefined;
+    const next = spliceRectangle(range, this.#splice)!;
+    return next === range ? undefined : next.range;
   }
 
   #update(cell: Cell, value: CellValue): void {
-    this.#updates.push(cell.prepareValue(value));
+    this.changed = true;
+    const former = cell.storedFormula;
+    const apply = cell.prepareValue(value);
+    // A getter of an inserted row can have assigned another value since.
+    this.#updates.push(() => {
+      if (!this.#move || cell.storedFormula === former) apply();
+    });
   }
 
-  #ungrouped(stored: GroupedFormula, origin: Origin, row: number, col: number): CellValue {
+  #ungrouped(
+    stored: GroupedFormula,
+    origin: Origin,
+    cell: Cell,
+    row: number,
+    col: number,
+  ): CellFormulaValue {
+    // References that move belong to the former position of the cell.
+    if (this.#move) ({ row, col } = cell);
     const formula = translateFormula(origin.formula!, row - origin.row, col - origin.col);
-    return ungroupedFormula(stored, formula);
+    return ungroupedFormula(stored, this.#moved(formula));
+  }
+
+  /** The formula of a follower that its master no longer gives. Both stay in place or
+   * move, or only the follower does. */
+  #ownFormula(cell: Cell, origin: Origin, address: string, delta = 0): string | undefined {
+    const formula = origin.formula ?? cell.worksheet.formulaSource(address)?.formula;
+    // A link without a master has no formula to move.
+    if (formula === undefined) return undefined;
+    origin.formula = formula;
+    origin.moved ??= this.#moved(formula);
+    const rows = cell.row - origin.row;
+    const cols = cell.col - origin.col;
+    const own = this.#moved(translateFormula(formula, rows, cols));
+    const byRow = this.#splice.axis === 'row';
+    const linked = translateFormula(
+      origin.moved,
+      byRow ? rows + delta : rows,
+      byRow ? cols : cols + delta,
+    );
+    return own === linked ? undefined : own;
   }
 
   /** The formula of a checked cell at its next position. The cell moves with
@@ -214,16 +268,28 @@ export class FormulaEdits {
         onlyRow !== undefined &&
         (origin.row !== onlyRow || (origin.ref && origin.ref.top !== origin.ref.bottom));
       if (!moved || origin.fate === 'removed' || (origin.fate === 'kept' && leaves))
-        return this.#ungrouped(stored, origin, row, col);
+        return this.#ungrouped(stored, origin, cell, row, col);
+      const own =
+        this.#move &&
+        this.#ownFormula(
+          cell,
+          origin,
+          stored.sharedFormula,
+          origin.fate === 'kept' ? this.#delta : 0,
+        );
+      if (own !== undefined) return ungroupedFormula(stored, own);
       return { ...stored, sharedFormula: origin.next };
     }
+    if (this.#move) stored = { ...stored, formula: this.#move(stored.formula) };
     if (!stored.ref) return stored;
     const range = Range.parse(stored.ref);
     if (stored.shareType !== 'array') {
       if (!moved)
         return ungroupedFormula(
           stored,
-          translateFormula(stored.formula, row - cell.row, col - cell.col),
+          this.#move
+            ? stored.formula
+            : translateFormula(stored.formula, row - cell.row, col - cell.col),
         );
       if (onlyRow !== undefined && range.top !== range.bottom)
         return ungroupedFormula(stored, stored.formula);
