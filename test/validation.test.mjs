@@ -644,7 +644,7 @@ test('validations in the extension block load and save as ordinary ones', async 
 const validationEntries = (bytes, index = 1) =>
   [
     ...strFromU8(unzipSync(bytes)[`xl/worksheets/sheet${index}.xml`]).matchAll(
-      /<dataValidation [^>]*sqref="([^"]+)"[^>]*>(.*?)<\/dataValidation>/g,
+      /<dataValidation [^>]*sqref="([^"]+)"[^>]*(?<!\/)>(.*?)<\/dataValidation>/g,
     ),
   ].map(([, sqref, body]) => [sqref, body.replaceAll('&quot;', '"')]);
 
@@ -1134,4 +1134,92 @@ test('new formulas of a copied rule count from its own cell', async () => {
   read.formulae[0] = '$B2>0';
   second.getCell('C2').dataValidation = read;
   assert.deepEqual(await saved(copy, 2), [['C2', '$B2>0']]);
+});
+
+test('copied rules check the same relative cells after any mix of copies, reads and transfers', async () => {
+  let seed = 11;
+  const random = (limit) => {
+    seed = (seed * 48271) % 2147483647;
+    return seed % limit;
+  };
+  const cell = () => ({ col: 12 + random(3), row: 12 + random(6) });
+  const label = ({ col, row }) => String.fromCharCode(64 + col) + row;
+  // Every formula is one relative reference and a number that names its rule.
+  const checks = async (book, index) => {
+    const result = {};
+    for (const [ref, body] of validationEntries(await book.xlsx.writeBuffer(), index + 1)) {
+      const formula = /<formula1>([A-Z])(\d+)&gt;(\d+)</.exec(body);
+      if (!formula) continue;
+      const areas = ref.split(' ').map((area) => area.split(':'));
+      const firsts = areas.map(([first]) => [first.charCodeAt(0) - 64, Number(first.slice(1))]);
+      const [left, top] = firsts.sort((a, b) => a[0] - b[0] || a[1] - b[1])[0];
+      const offset = [formula[1].charCodeAt(0) - 64 - left, Number(formula[2]) - top, formula[3]];
+      for (const [first, last = first] of areas)
+        for (let col = first.charCodeAt(0); col <= last.charCodeAt(0); col++)
+          for (let row = Number(first.slice(1)); row <= Number(last.slice(1)); row++)
+            result[String.fromCharCode(col) + row] = offset.join();
+    }
+    return result;
+  };
+  for (let round = 0; round < 30; round++) {
+    let book = new Workbook();
+    const own = Array.from({ length: 2 }, (_, i) => {
+      const target = cell();
+      return { target, rule: { type: 'custom', formulae: [`${label(target)}>${i}`] } };
+    });
+    for (const name of ['A', 'B']) book.addWorksheet(name);
+    const expected = [{}, {}];
+    const steps = [];
+    let held;
+    for (let step = 0; step < 10; step++) {
+      const [from, to] = [random(2), random(2)];
+      const [source, target] = [book.worksheets[from], book.worksheets[to]];
+      const [a, b] = [label(cell()), cell()];
+      const kind = step ? random(9) : 0;
+      steps.push([kind, from, to, a, label(b)].join(' '));
+      if (kind < 2) {
+        const id = random(2);
+        const { target: reference, rule } = own[id];
+        const last = { col: b.col, row: b.row + random(4) };
+        target.dataValidations.add(`${label(b)}:${label(last)}`, rule);
+        for (let row = b.row; row <= last.row; row++)
+          expected[to][label({ ...b, row })] = [
+            reference.col - b.col,
+            reference.row - b.row,
+            id,
+          ].join();
+      } else if (kind < 5) {
+        const read = source.getCell(a).dataValidation;
+        target.getCell(label(b)).dataValidation = kind === 2 && read ? { ...read } : read;
+        expected[to][label(b)] = expected[from][a];
+      } else if (kind === 5) {
+        // A record that was read earlier keeps its meaning.
+        if (held) {
+          target.getCell(label(b)).dataValidation = held.read;
+          expected[to][label(b)] = held.offset;
+        }
+        held = { read: source.getCell(a).dataValidation, offset: expected[from][a] };
+      } else if (kind === 6) {
+        source.getCell(a).dataValidation = undefined;
+        expected[from][a] = undefined;
+        JSON.stringify(target.dataValidations.model);
+      } else if (kind === 7) {
+        target.dataValidations.model = { ...source.dataValidations.model };
+        expected[to] = { ...expected[from] };
+      } else {
+        const next = new Workbook();
+        if (random(2)) next.model = book.model;
+        else await next.xlsx.load(await book.xlsx.writeBuffer());
+        book = next;
+      }
+      for (const index of [0, 1])
+        assert.deepEqual(
+          Object.entries(await checks(book, index)).sort(),
+          Object.entries(expected[index])
+            .filter(([, offset]) => offset)
+            .sort(),
+          `round ${round}, sheet ${index}: ${steps.join(', ')}`,
+        );
+    }
+  }
 });
