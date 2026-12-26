@@ -67,6 +67,7 @@ The owner approved the differences from ExcelJS and the start of the features on
 | 38   | `wip/sort`    | new `src/core/row-sort.ts`                                                                  | `sheet.sortRows(range, keys, options)` in the order of Excel. Refuses merges and array formulas before any change                                                                      |
 | 22   | `wip/keep`    | new files, `src/xlsx/reader/package.ts`, `src/xlsx/write.ts`                                | Keep charts, shapes, SmartArt and pivot tables of a loaded file, attached to their sheet                                                                                               |
 | 30   | `wip/encrypt` | new `src/xlsx/crypto/`, `src/workbook.ts`, `src/xlsx/reader/archive.ts`, `write-options.ts` | `password` for load, read, readFile, write, writeBuffer and writeFile. Agile and Standard encryption with Web Crypto, no new dependency. A path that cannot encrypt refuses a password |
+| 33   | `wip/hfpics`  | `src/core/header-footer.ts`, `src/xlsx/header-footer.ts`, new files                         | `headerFooter.pictures` by header and section with `imageId`, `width` and `height`. Saving refuses a picture whose section text has no `&G`, because Excel would not draw it           |
 
 Merged so far, each with `npm run verify:local`, the 23 listed ExcelJS spec differences and nothing else, and all 349 comparison runs on Node 24.22.3:
 
