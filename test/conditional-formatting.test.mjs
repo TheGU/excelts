@@ -1190,7 +1190,11 @@ test('font flags of rule formats keep on, off and not set', async () => {
         formulae: ['1'],
         style: { font: { bold: false, italic: false, strike: false, underline: false } },
       },
-      { type: 'expression', formulae: ['1'], style: { font: { bold: true, outline: false } } },
+      {
+        type: 'expression',
+        formulae: ['1'],
+        style: { font: { bold: true, outline: false, shadow: false, extend: true } },
+      },
     ],
   });
   let current = book;
@@ -1201,7 +1205,10 @@ test('font flags of rule formats keep on, off and not set', async () => {
       styles.includes('<font><b val="0"/><i val="0"/><strike val="0"/><u val="none"/></font>'),
       styles,
     );
-    assert.ok(styles.includes('<font><b/><outline val="0"/></font>'), styles);
+    assert.ok(
+      styles.includes('<font><b/><extend/><outline val="0"/><shadow val="0"/></font>'),
+      styles,
+    );
     current = await new Workbook().xlsx.load(bytes);
     const [first, second] = current.getWorksheet().conditionalFormattings[0].rules;
     assert.deepEqual(first.style.font, {
@@ -1210,7 +1217,12 @@ test('font flags of rule formats keep on, off and not set', async () => {
       strike: false,
       underline: 'none',
     });
-    assert.deepEqual(second.style.font, { bold: true, outline: false });
+    assert.deepEqual(second.style.font, {
+      bold: true,
+      outline: false,
+      shadow: false,
+      extend: true,
+    });
   }
 });
 

@@ -66,6 +66,9 @@ test('every font flag passes the streaming writer and reader, and an off flag is
   const cell = sheet.getCell('A1');
   cell.value = { richText: [{ text: 'Title', font }] };
   cell.font = font;
+  // A font can take its settings from a prototype.
+  const inherited = { name: 'Inherited' };
+  sheet.getCell('C1').font = Object.assign(Object.create(font), inherited);
   sheet.getCell('B1').font = { name: 'Arial', shadow: 0, condense: false, extend: null };
   for (const flag of ['shadow', 'condense', 'extend'])
     assert.throws(() => (cell.font = { [flag]: 'maybe' }), /style flag/);
@@ -74,6 +77,10 @@ test('every font flag passes the streaming writer and reader, and an off flag is
   const styles = strFromU8(unzipSync(bytes)['xl/styles.xml']);
   assert.match(styles, /<font><condense\/><extend\/><outline\/><shadow\/><\/font>/);
   assert.match(styles, /<font><name val="Arial"\/><\/font>/);
+  assert.match(
+    styles,
+    /<name val="Inherited"\/><condense\/><extend\/><outline\/><shadow\/><\/font>/,
+  );
   const reader = new stream.xlsx.WorkbookReader(Readable.from([bytes]), {
     styles: 'cache',
     sharedStrings: 'cache',
