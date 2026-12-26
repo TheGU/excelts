@@ -8,7 +8,7 @@ ExcelJS 4.4.0 is the compatibility baseline. Its public examples, declaration fi
 
 Decided 2026-12-25 after measuring real workbooks. Rejecting unknown content protected callers from silent loss but refused 745 of the 1,082 sample workbooks that ExcelJS 4.4.0 opens. Applications cannot migrate on those terms.
 
-- **Reading.** Skip whatever ExcelJS 4.4.0 skips. This includes unknown parts, relationships, sections and drawing objects, charts, macros, external workbook data and optional parts that are missing or malformed. Skipped content is absent after saving. Always save to a new file.
+- **Reading.** Skip whatever ExcelJS 4.4.0 skips. This includes unknown parts, relationships and sections, macros, external workbook data and optional parts that are missing or malformed. Skipped content is absent after saving. Always save to a new file. Charts, shapes and pivot tables are the exception. ExcelJS loses them, and its users [report that as a bug](EXCELJS-ISSUES.md). ExcelTS [keeps them](#kept-charts-shapes-and-pivot-tables).
 - **Editing and writing.** Accept input that ExcelJS accepts when the result is a valid workbook. Match its messages where callers can reasonably depend on them.
 - **Exceptions.** Stay stricter when ExcelJS would write a workbook that Excel has to repair, such as a defined name containing a hyphen, or when it would hide that the input is no workbook at all. Keep better fidelity where reproducing ExcelJS would lose data. Document each exception in the README.
 - **Unchanged.** Resource limits, ZIP integrity, XML well-formedness, cancellation and atomic replacement still apply to everything that is read. A theme part that is not well-formed is skipped. Never fetch, execute or evaluate skipped content.
@@ -508,6 +508,25 @@ An image placement owns its anchors. Assigning a position copies the corner coor
 2026-12-23. Give each workbook model capture and restore its own weak map of source buffers to detached bytes. Use the view itself as the key. Using the backing store could link unrelated slices of a pooled Node buffer or expose bytes outside a view. Always validate each registration, including repeated uses of one buffer. Exports keep separate byte snapshots so asynchronous file reads cannot expose later edits.
 
 Keep image IDs separate from filenames. Each sheet references the workbook registration by zero-based ID. Both writers generate paths from the ID, a validated extension and the writer mode. Imported stems are descriptive metadata and never control ZIP destinations or filesystem reads. Model restore rejects filenames and inconsistent indices. Public lookups share the registration and its bytes. Registration copies the outer fields and records explicit file sources by object identity in a workbook-local weak set. Assigning a filename to a loaded image, an embedded registration or a new array entry cannot grant file access. Capture reads supported fields once, checks the source and metadata and copies the bytes before waiting for any file. This costs an extra copy for binary inputs during export and keeps asynchronous writes independent of subsequent edits. Public Media metadata accepts strings like the ExcelJS declaration. Only validated ImagePart records reach the XLSX writer.
+
+## Kept charts, shapes and pivot tables
+
+2026-12-26. ExcelTS has no model for these objects but writes them again. Three steps have their own modules, and later features can use each of them alone.
+
+1. [Capture](../src/xlsx/reader/capture.ts) runs on the same parser, limits and rejections as every other part. It writes canonical XML from the parsed names, values and text. No markup of the file is copied, so the result is well-formed whatever the file contained. The result is a list of strings with [slots](../src/core/preserved.ts) at the places that the rest of the saved file decides: cell corners, relationship IDs in a drawing, differential styles, number formats and pivot cache IDs.
+2. The [graph](../src/xlsx/reader/kept-parts.ts) follows a fixed table of relationship types from each kind of part. Excel repairs a workbook with a reference that leads nowhere. So one unknown, missing or malformed part drops the whole object, and nothing else. A part that two objects use is one object in memory.
+3. The [writer](../src/xlsx/kept-writer.ts) chooses all paths, numbers and content types. None of them comes from the file. It fills the slots and writes each part once.
+
+Tradeoffs and details:
+
+- The alternative was to copy the original bytes. That is faster and keeps comments. But every reference must be read anyway, and copied markup would make each malformed or hostile file a problem of the reader that opens the copy.
+- A drawing is cut into its anchors, because pictures have a model and the other objects do not. Each anchor repeats the namespace declarations of the old root if they differ from those of the new one. Pictures take numbers that no kept shape has, since connectors refer to shapes by number.
+- A group with a picture is listed as an image and kept as a group. The kept drawing holds a copy of the image placement. It is written while an equal placement exists on the sheet. Comparing values survives model copies and needs no hidden link.
+- SmartArt data contains an ID of the drawing around it. This part is written for each use, since the ID can differ.
+- Charts of Excel 2007, and of XlsxWriter, leave out elements whose default the standard defines in another way. Applications decide by the version in the file. A chart that comes from such a file is marked, and a workbook with a marked chart [names Excel 2007](../src/xlsx/excel-2007.ts). Without this, LibreOffice draws extra tick marks. Filling in all defaults would need a table of every chart element.
+- Models carry the content in one field. Copies are checked for structure, names and references, but the strings between the slots are not parsed again. A caller who edits them can produce a broken file.
+- Pivot caches can be as large as the data. They count toward the usual limits, so a file near a limit can now exceed it.
+- [An independent check](../test/kept-parts.py) compares canonical XML, relationships and content types of all sample workbooks before and after a save. Excel itself was not available.
 
 ## Table registration and column handles
 

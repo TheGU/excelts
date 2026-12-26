@@ -136,8 +136,9 @@ See the [compatibility matrix](https://github.com/TheGU/excelts/blob/main/docs/C
 - Text beside a formula in a file is its result. ExcelJS reads `NaN` there.
 - A second read of a streamed sheet throws. ExcelJS returns no rows.
 - Comments on cells that have no cell record are kept. ExcelJS drops them.
+- [Charts, shapes and pivot tables](#charts-shapes-and-pivot-tables) of a loaded file are kept. ExcelJS drops them.
 
-As in ExcelJS, [content the model cannot hold](https://github.com/TheGU/excelts/blob/main/docs/READER.md#preservation-and-errors), such as charts, macros, pivot tables, shapes, form controls and slicers, is skipped on import without a warning. It is lost when the workbook is saved, so keep the original file.
+As in ExcelJS, [content the model cannot hold](https://github.com/TheGU/excelts/blob/main/docs/READER.md#preservation-and-errors), such as macros, form controls, slicers and chart sheets, is skipped on import without a warning. It is lost when the workbook is saved, so keep the original file.
 
 ## Read and edit a workbook
 
@@ -166,7 +167,30 @@ The [document properties](https://github.com/TheGU/excelts/blob/main/docs/COMPAT
 
 Buffered XLSX edits preserve the Office theme family name and its family and variant identifiers in `workbook.model.themes.theme1`. Use `workbook.clearThemes()` to restore the default Office theme on export. Other theme extensions may be discarded.
 
-**Keep the original file.** Export rebuilds supported workbook data. Custom document properties, unsupported print settings and unsupported formatting can be lost. Charts, shapes and other content that the model cannot hold are skipped without a warning. A what-if data table keeps its computed value without its inputs. See [limits and preservation](https://github.com/TheGU/excelts/blob/main/docs/READER.md) before processing external workbooks.
+**Keep the original file.** Export rebuilds supported workbook data. Custom document properties, unsupported print settings and unsupported formatting can be lost. Macros, slicers and other content that the model cannot hold are skipped without a warning. A what-if data table keeps its computed value without its inputs. See [limits and preservation](https://github.com/TheGU/excelts/blob/main/docs/READER.md) before processing external workbooks.
+
+### Charts, shapes and pivot tables
+
+ExcelTS keeps the charts, shapes, text boxes, connectors, groups, SmartArt and pivot tables of a loaded XLSX file and writes them again on save. Use this to fill in a template that you made in Excel:
+
+```js
+const workbook = new ExcelTS.Workbook();
+await workbook.xlsx.readFile('sales-template.xlsx');
+workbook.getWorksheet('Data').getCell('B2').value = 120;
+await workbook.xlsx.writeFile('sales.xlsx'); // Has the charts of the template
+```
+
+- You cannot list, edit or create these objects. They belong to their sheet and disappear when you remove it.
+- `worksheet.model` and `workbook.model` carry them in the field `preserved`. Copy this field as it is.
+- References inside charts and pivot tables do not change when you insert or delete rows or columns or rename a sheet. The objects also keep their position. Keep the source ranges in place.
+- A chart stores the values that it last showed. Excel reads the cells again when it opens the file. A pivot table shows its old result until you refresh it, unless it is set to refresh on opening.
+- An object is dropped if it needs something that ExcelTS does not keep, such as a form control, a slicer, a linked picture, another workbook or an external data source. The conditional formats of a pivot table stay on their cells but no longer grow with the table.
+- `getImages()` still lists the last picture inside a group. If you change that picture, it replaces the group in the saved file.
+- Files in the Strict Open XML format lose these objects. Save them as a normal workbook in Excel first.
+- The streaming reader and writer do not carry these objects.
+- To load a file without its drawings, pass `{ ignoreNodes: ['drawing'] }`.
+
+LibreOffice and openpyxl read the saved files. They were not checked in desktop Excel.
 
 ExcelTS reads ExcelJS data bars with an empty extension ID. A nonempty ID with no matching extension can occur after a second save in ExcelJS. ExcelTS then keeps the standard bar.
 
@@ -626,9 +650,10 @@ npm install --prefix "$reference/specs" --ignore-scripts --no-audit --no-fund mo
 node test/upstream-specs.mjs "$reference/exceljs" "$reference/specs"
 node test/corpus.mjs "$reference" "$reference/exceljs/spec/integration/data" "$reference/XlsxWriter/xlsxwriter/test/comparison"
 "$reference/reader/bin/python" test/resave-readback.py "$reference/exceljs/spec/integration/data" "$reference/XlsxWriter/xlsxwriter/test/comparison"
+"$reference/reader/bin/python" test/kept-parts.py "$reference/exceljs/spec/integration/data" "$reference/XlsxWriter/xlsxwriter/test/comparison"
 ```
 
-Run all three after `npm run build`. The first lists known differences and fails on anything else, including an incomplete run. Add `--reference` to run the specs against ExcelJS as a control. The second opens each workbook with both libraries, then saves and reloads it with ExcelTS. The third saves each workbook with ExcelTS and fails if openpyxl finds content missing or changed in the copy, apart from the differences listed in the script. It compares pictures only when Pillow is installed. Keep both checkouts outside the repository.
+Run all four after `npm run build`. The first lists known differences and fails on anything else, including an incomplete run. Add `--reference` to run the specs against ExcelJS as a control. The second opens each workbook with both libraries, then saves and reloads it with ExcelTS. The third saves each workbook with ExcelTS and fails if openpyxl finds content missing or changed in the copy, apart from the differences listed in the script. It compares pictures only when Pillow is installed. The fourth compares the XML of every chart, shape and pivot table before and after the save. Keep both checkouts outside the repository.
 
 ## Hosted verification
 
