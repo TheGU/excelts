@@ -641,9 +641,9 @@ test('validations in the extension block load and save as ordinary ones', async 
   });
 });
 
-const validationEntries = (bytes) =>
+const validationEntries = (bytes, index = 1) =>
   [
-    ...strFromU8(unzipSync(bytes)['xl/worksheets/sheet1.xml']).matchAll(
+    ...strFromU8(unzipSync(bytes)[`xl/worksheets/sheet${index}.xml`]).matchAll(
       /<dataValidation [^>]*sqref="([^"]+)"[^>]*>(.*?)<\/dataValidation>/g,
     ),
   ].map(([, sqref, body]) => [sqref, body.replaceAll('&quot;', '"')]);
@@ -762,9 +762,9 @@ test('a rule keeps its meaning in each of its areas', async () => {
     );
     return new Workbook().xlsx.load(zipSync(files));
   };
-  const formulas = async (book) =>
+  const formulas = async (book, index) =>
     Object.fromEntries(
-      validationEntries(await book.xlsx.writeBuffer()).map(([sqref, body]) => [
+      validationEntries(await book.xlsx.writeBuffer(), index).map(([sqref, body]) => [
         sqref,
         body.replace(/<.?formula1>/g, ''),
       ]),
@@ -789,7 +789,7 @@ test('a rule keeps its meaning in each of its areas', async () => {
   assert.equal(other.getCell('C3').dataValidation.formulae[0], 'A1=0');
   const third = book.addWorksheet('View');
   third.dataValidations.model = sheet.dataValidations.model;
-  assert.equal(third.getCell('E8').dataValidation.formulae[0], 'C6=0');
+  assert.deepEqual(await formulas(book, 3), { 'E8:E9': 'C6=0', C3: 'A1=0' });
   sheet.getCell('C3').dataValidation = undefined;
   assert.deepEqual(await formulas(book), { 'E8:E9': 'C6=0' });
 
@@ -872,7 +872,7 @@ test('a rule read from a cell of a range keeps its meaning in other cells', asyn
     ['E3:E5', 'B1&gt;0'],
   ]);
 
-  // A new formula, and a rule that was read from its only cell, mean what they say.
+  // A new formula means what it says. A rule that was read from its only cell moves.
   other.target.dataValidations.model = {};
   other.target.getCell('C4').dataValidation = {
     ...other.sheet.getCell('C4').dataValidation,
@@ -881,6 +881,138 @@ test('a rule read from a cell of a range keeps its meaning in other cells', asyn
   other.target.getCell('H7').dataValidation = other.target.getCell('C4').dataValidation;
   assert.deepEqual(await saved(other.book, 2), [
     ['C4', 'B1=1'],
-    ['H7', 'B1=1'],
+    ['H7', 'G4=1'],
   ]);
+});
+
+test('a read never changes what the own rule of a caller means', async () => {
+  const saved = async (book, index = 1) =>
+    Object.fromEntries(
+      validationEntries(await book.xlsx.writeBuffer(), index).map(([sqref, body]) => [
+        sqref,
+        body.replace(/<.?formula1>/g, '').replace('&gt;', '>'),
+      ]),
+    );
+  const cells = (column, first, last) =>
+    Array.from({ length: last - first + 1 }, (_, i) => `${column}${first + i}`);
+  const start = (formula, ...ranges) => {
+    const book = new Workbook();
+    const [sheet, target] = [book.addWorksheet('Source'), book.addWorksheet('Target')];
+    const rule = { type: 'custom', formulae: [formula] };
+    for (const range of ranges) sheet.dataValidations.add(range, rule);
+    return { book, sheet, target, rule };
+  };
+
+  for (const read of [
+    (sheet) => sheet.getCell('C12').dataValidation,
+    (sheet) => sheet.getCell('C13').dataValidation.formulae[0],
+    (sheet) => sheet.dataValidations.find('C12:C13'),
+    (sheet) => ({ ...sheet.dataValidations.model }),
+    (sheet) => JSON.stringify(sheet.dataValidations.model),
+  ])
+    for (const use of [
+      (sheet, rule) => sheet.dataValidations.add('C2:C4', rule),
+      (sheet, rule) => (sheet.dataValidations.model = { 'C2:C4': rule }),
+      (sheet, rule) => (sheet.dataValidations.model['C2:C4'] = rule),
+      (sheet, rule) => sheet.dataValidations.add('C2:C4', { ...rule }),
+    ]) {
+      const { book, sheet, target, rule } = start('$B2>0', 'C12:C14');
+      read(sheet);
+      use(target, rule);
+      assert.deepEqual(await saved(book, 2), { 'C2:C4': '$B2>0' });
+      assert.deepEqual(await saved(book), { 'C12:C14': '$B2>0' });
+    }
+
+  // Rules of one object keep the cell they were read from, whatever is read later.
+  for (const between of [
+    () => {},
+    (sheet) => JSON.stringify(sheet.dataValidations.model),
+    (sheet) => sheet.model,
+  ])
+    for (const copy of [(rule) => rule, (rule) => ({ ...rule })]) {
+      const { book, sheet, target } = start('B1>0', 'C1:C3', 'E11:E13');
+      const read = [...cells('C', 1, 3), ...cells('E', 11, 13)].map((cell) => [
+        cell,
+        copy(sheet.getCell(cell).dataValidation),
+      ]);
+      between(sheet);
+      for (const [cell, rule] of read) target.getCell(cell).dataValidation = rule;
+      assert.deepEqual(await saved(book, 2), { 'C1:C3': 'B1>0', 'E11:E13': 'B1>0' });
+    }
+
+  // A spread view does not depend on the order of its keys.
+  const { book, sheet, target } = start('B1>0');
+  sheet.getCell('F9').dataValidation = undefined;
+  sheet.dataValidations.add('C1:C4', { type: 'custom', formulae: ['B1>0'] });
+  sheet.getCell('F9').dataValidation = sheet.getCell('C2').dataValidation;
+  target.dataValidations.model = { ...sheet.dataValidations.model };
+  for (const index of [1, 2])
+    assert.deepEqual(await saved(book, index), { F9: 'E9>0', 'C1:C4': 'B1>0' });
+});
+
+test('a rule read from one cell moves with it, and typed text stays', async () => {
+  const saved = async (book) =>
+    validationEntries(await book.xlsx.writeBuffer()).map(([sqref, body]) => [
+      sqref,
+      body.replace(/<.?formula1>/g, '').replace('&gt;', '>'),
+    ]);
+  const template = { type: 'custom', formulae: ['$B2>0'] };
+  for (const loaded of [false, true])
+    for (const copy of [(rule) => rule, (rule) => ({ ...rule })]) {
+      let book = new Workbook();
+      book.addWorksheet().getCell('C2').dataValidation = template;
+      if (loaded) book = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+      const sheet = book.getWorksheet();
+      for (const row of [3, 4, 7])
+        sheet.getCell(`C${row}`).dataValidation = copy(sheet.getCell('C2').dataValidation);
+      assert.deepEqual(await saved(book), [
+        ['C2:C4', '$B2>0'],
+        ['C7', '$B7>0'],
+      ]);
+    }
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  for (const cell of ['C2', 'C3']) sheet.getCell(cell).dataValidation = template;
+  assert.deepEqual(await saved(book), [
+    ['C2', '$B2>0'],
+    ['C3', '$B2>0'],
+  ]);
+});
+
+test('a rule that a caller reads stays linked to the assigned rule', async () => {
+  const sheet = new Workbook().addWorksheet();
+  const rule = { type: 'custom', formulae: ['B1>0'], prompt: 'Old' };
+  assert.equal(sheet.dataValidations.add('C1:C4', rule), rule);
+  const read = sheet.getCell('C2').dataValidation;
+  assert.equal(sheet.getCell('C3').dataValidation, read);
+  assert.deepEqual(read, rule);
+  assert.deepEqual(structuredClone(read), rule);
+  assert.deepEqual(JSON.parse(JSON.stringify(read)), rule);
+  assert.ok(Array.isArray(read.formulae));
+
+  read.prompt = 'New';
+  read.error = 'Added';
+  read.formulae[0] = 'B1>1';
+  const expected = { type: 'custom', formulae: ['B1>1'], prompt: 'New', error: 'Added' };
+  assert.deepEqual(rule, expected);
+  assert.deepEqual({ ...read }, expected);
+  rule.formulae = ['B1>2'];
+  rule.promptTitle = 'Title';
+  delete rule.error;
+  assert.equal(read.formulae[0], 'B1>2');
+  assert.deepEqual(sheet.getCell('C4').dataValidation, rule);
+  read.formulae = ['B1>3'];
+  assert.deepEqual(rule.formulae, ['B1>3']);
+  // A deletion cannot reach the assigned rule, so it fails instead of being lost.
+  assert.throws(() => delete read.prompt, TypeError);
+  read.prompt = undefined;
+  assert.equal(rule.prompt, undefined);
+
+  // Reading and assigning on the same cells keeps the rule of the caller.
+  sheet.dataValidations.add('C1:C4', read);
+  rule.prompt = 'Last';
+  assert.equal(sheet.getCell('C1').dataValidation.prompt, 'Last');
+  assert.equal(sheet.dataValidations.add('C2', undefined), undefined);
+  assert.equal(sheet.dataValidations.add('H1', undefined), undefined);
+  assert.equal(sheet.getCell('C2').dataValidation, undefined);
 });

@@ -3,6 +3,7 @@ import {
   type DataValidation,
   type DataValidations,
   type ValidationRecord,
+  hasRelativeReference,
   moveRule,
   ValidationCopies,
   validationFlags,
@@ -16,7 +17,6 @@ import { type Budget, optional } from './reader/budget.js';
 import { storedFormula } from './functions.js';
 import { formulaText } from '../core/value.js';
 import { Range } from '../core/range.js';
-import { translateFormula } from '../core/translate.js';
 import { foreign, x14, xm } from './visual-rules.js';
 
 function sameRule(a: DataValidation, b: DataValidation | undefined): boolean {
@@ -35,21 +35,10 @@ function sameRule(a: DataValidation, b: DataValidation | undefined): boolean {
   return true;
 }
 
-// In a range each cell reads a relative reference from its own position, so
-// cells with the same formula text would no longer check the same cells.
-function hasRelativeReference({ formulae }: DataValidation): boolean {
-  return !!formulae?.some((value) => {
-    if (typeof value !== 'string') return false;
-    const text = formulaText(value);
-    return translateFormula(text, 1, 1) !== translateFormula(text, 0, 0);
-  });
-}
-
 // Two rules with relative references agree if both count from the same origin.
 function sameMeaning(a: ValidationRecord, b: ValidationRecord | undefined, relative: boolean) {
   if (!b || !sameRule(a.rule!, b.rule)) return false;
-  if (!relative) return true;
-  return !!a.origin && a.origin.row === b.origin?.row && a.origin.col === b.origin.col;
+  return !relative || (a.origin.row === b.origin.row && a.origin.col === b.origin.col);
 }
 
 type ValidationEntry = [string, DataValidation | undefined];
@@ -61,7 +50,7 @@ function validationRanges(rules: DataValidations): ValidationEntry[] {
   const ranges: ValidationEntry[] = [];
   const cells: ValidationRecord[] = [];
   function write(ref: string, { rule, origin, cell }: ValidationRecord) {
-    ranges.push([ref, rule && origin ? moveRule(rule, origin, cell) : rule]);
+    ranges.push([ref, rule && moveRule(rule, origin, cell)]);
   }
   for (const record of rules.records()) {
     if (/[: ]/.test(record.ref) || !record.rule) write(record.ref, record);
@@ -75,13 +64,9 @@ function validationRanges(rules: DataValidations): ValidationEntry[] {
   // matches as we go so a later rectangle cannot overlap a previous one.
   cells.sort(({ cell: a }, { cell: b }) => a.col - b.col || a.row - b.row);
   for (const record of cells) {
-    const { ref, origin } = record;
+    const { ref } = record;
     if (!pending.has(ref)) continue;
     const relative = hasRelativeReference(record.rule!);
-    if (relative && !origin) {
-      write(ref, record);
-      continue;
-    }
     const { row, col } = record.cell;
     const left = columnLabel(col);
     let bottom = row;
