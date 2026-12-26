@@ -79,6 +79,7 @@ function readModel<Owner extends WorkbookBase>(pkg: Package, budget: Budget, own
     });
   const dynamicCells = pkg.dynamicCells();
   const { images, imageIds } = pkg.media();
+  const cellImages = pkg.cellImages(imageIds);
   const sheets = new Map<number, Worksheet<Owner>>();
   const tableNames = new Set<string>();
   const { positions, tabs } = catalog(book, rels, budget);
@@ -97,6 +98,7 @@ function readModel<Owner extends WorkbookBase>(pkg: Package, budget: Budget, own
       readConditionals,
       differentials,
       dynamicCells,
+      cellImages,
       strings,
       tableNames,
       imageIds,

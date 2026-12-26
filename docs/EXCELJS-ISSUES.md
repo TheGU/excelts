@@ -103,7 +103,7 @@ The verdicts come from probes in this environment, existing tests or the documen
 | [2601](https://github.com/exceljs/exceljs/issues/2601) |     4 | L    | Shapes and text boxes read/write                                      | [#26](https://github.com/TheGU/excelts/issues/26) |
 | [1144](https://github.com/exceljs/exceljs/issues/1144) |     3 | M    | Default font for a worksheet                                          | Not planned                                       |
 | [1147](https://github.com/exceljs/exceljs/issues/1147) |     3 | L    | Shapes and text boxes lost on save                                    | [#22](https://github.com/TheGU/excelts/issues/22) |
-| [1592](https://github.com/exceljs/exceljs/issues/1592) |     3 | L    | Open password-encrypted XLSX                                          | [#30](https://github.com/TheGU/excelts/issues/30) |
+| [1592](https://github.com/exceljs/exceljs/issues/1592) |     3 | L    | Open password-encrypted XLSX                                          | Fixed                                             |
 | [1933](https://github.com/exceljs/exceljs/issues/1933) |     3 | S    | Auto-size note box                                                    | Fixed                                             |
 | [161](https://github.com/exceljs/exceljs/issues/161)   |     2 | S    | columns.push after columns = [] then crash at write                   |                                                   |
 | [377](https://github.com/exceljs/exceljs/issues/377)   |     2 | S    | sheet.columns.push() to append a column                               |                                                   |
@@ -156,14 +156,14 @@ The verdicts come from probes in this environment, existing tests or the documen
 | [2641](https://github.com/exceljs/exceljs/issues/2641) |     0 | M    | Copy a sheet with images to another workbook                          |                                                   |
 | [2644](https://github.com/exceljs/exceljs/issues/2644) |     0 | L    | Write XLSB                                                            |                                                   |
 | [2706](https://github.com/exceljs/exceljs/issues/2706) |     0 | M    | Custom sort and move a column                                         | Fixed                                             |
-| [2721](https://github.com/exceljs/exceljs/issues/2721) |     0 | L    | Encrypt the file with a password                                      | [#30](https://github.com/TheGU/excelts/issues/30) |
+| [2721](https://github.com/exceljs/exceljs/issues/2721) |     0 | L    | Encrypt the file with a password                                      | Fixed                                             |
 | [2801](https://github.com/exceljs/exceljs/issues/2801) |     0 | L    | Get the displayed (formatted) text of a cell                          |                                                   |
 | [2805](https://github.com/exceljs/exceljs/issues/2805) |     0 | S    | Custom paper size                                                     |                                                   |
 | [2809](https://github.com/exceljs/exceljs/issues/2809) |     0 | S    | Preserve/set quotePrefix so text starting with = stays text           | Fixed for loaded files                            |
 | [2830](https://github.com/exceljs/exceljs/issues/2830) |     0 | M    | Named cell styles (cellStyleXfs) are dropped on save                  | Fixed                                             |
 | [2845](https://github.com/exceljs/exceljs/issues/2845) |     0 | M    | Unlock all cells by default without bloating the file                 |                                                   |
 | [2850](https://github.com/exceljs/exceljs/issues/2850) |     0 | S    | Symbol.iterator on worksheet, row, column                             |                                                   |
-| [2855](https://github.com/exceljs/exceljs/issues/2855) |     0 | M    | Read inline (in-cell) images                                          | [#34](https://github.com/TheGU/excelts/issues/34) |
+| [2855](https://github.com/exceljs/exceljs/issues/2855) |     0 | M    | Read inline (in-cell) images                                          | Fixed                                             |
 | [2857](https://github.com/exceljs/exceljs/issues/2857) |     0 | S    | Set image rotation                                                    | Fixed                                             |
 | [2859](https://github.com/exceljs/exceljs/issues/2859) |     0 | M    | Streaming row iterator for CSV input                                  |                                                   |
 | [2867](https://github.com/exceljs/exceljs/issues/2867) |     0 | M    | Styled writes spend most time registering styles                      |                                                   |
@@ -178,7 +178,7 @@ The verdicts come from probes in this environment, existing tests or the documen
 | [2996](https://github.com/exceljs/exceljs/issues/2996) |     0 | L    | Pivot cache: XML escaping and empty values                            | [#27](https://github.com/TheGU/excelts/issues/27) |
 | [2997](https://github.com/exceljs/exceljs/issues/2997) |     0 | L    | Pivot option to keep column widths                                    | [#27](https://github.com/TheGU/excelts/issues/27) |
 | [3002](https://github.com/exceljs/exceljs/issues/3002) |     0 | S    | Stream reader does not report merged cells                            |                                                   |
-| [3004](https://github.com/exceljs/exceljs/issues/3004) |     0 | M    | Embed a picture inside a cell (Place in Cell)                         | [#34](https://github.com/TheGU/excelts/issues/34) |
+| [3004](https://github.com/exceljs/exceljs/issues/3004) |     0 | M    | Embed a picture inside a cell (Place in Cell)                         | Fixed                                             |
 | [3012](https://github.com/exceljs/exceljs/issues/3012) |     0 | M    | Render HTML into a cell                                               |                                                   |
 | [3021](https://github.com/exceljs/exceljs/issues/3021) |     0 | L    | Page (report filter) fields on created pivot tables                   | [#27](https://github.com/TheGU/excelts/issues/27) |
 

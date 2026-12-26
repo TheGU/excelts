@@ -7,7 +7,7 @@ import { headerDrawing, headerRelationship } from './header-pictures.js';
 import { noteParts, type NoteCell } from './notes.js';
 import { tableXml } from './table.js';
 import { namesXml } from './names.js';
-import { dynamicArrayMetadata } from './dynamic-arrays.js';
+import { sheetMetadata } from './dynamic-arrays.js';
 import { strToU8, zipSync } from 'fflate';
 import type { WorkbookBase } from '../workbook.js';
 import type { Worksheet } from '../core/worksheet.js';
@@ -16,6 +16,7 @@ import { workbookProtectionXml } from './protection.js';
 import { bookViewsXml, calcXml } from './workbook-views.js';
 import { SharedStrings } from './shared-strings.js';
 import { Styles } from './styles.js';
+import { CellImages } from './cell-images.js';
 import { worksheetXml, type captureSheetSettings, type ExportContext } from './worksheet.js';
 import { declaration, escapeAttribute, officeRels, spreadsheet } from './xml.js';
 
@@ -63,6 +64,8 @@ function workbookParts(
   hasTheme: boolean,
   date1904: boolean,
   dynamicArrays: boolean,
+  pictures: CellImages,
+  media: readonly ImagePart[],
   filters: ReadonlyMap<Worksheet, string>,
   staged?: ReadonlyMap<number, StagedRows>,
 ): void {
@@ -81,13 +84,23 @@ function workbookParts(
     types.push(`<Override PartName="/xl/theme/theme1.xml" ContentType="${themeContentType}"/>`);
     links.push(`<Relationship Id="theme" Type="${officeRels}/theme" Target="theme/theme1.xml"/>`);
   }
-  if (dynamicArrays) {
+  const metadata = dynamicArrays || pictures.size > 0;
+  if (metadata) {
     types.push(
       `<Override PartName="/xl/metadata.xml" ContentType="${contentType}.sheetMetadata+xml"/>`,
     );
     links.push(
       `<Relationship Id="metadata" Type="${officeRels}/sheetMetadata" Target="metadata.xml"/>`,
     );
+  }
+  if (pictures.size) {
+    const rich = pictures.parts(media);
+    for (const { id, type, path, content, contentType: mime } of rich.parts) {
+      types.push(`<Override PartName="/xl/${path}" ContentType="${mime}"/>`);
+      links.push(`<Relationship Id="${id}" Type="${type}" Target="${path}"/>`);
+      emit('workbook', 'xl/' + path, content);
+    }
+    emit('workbook', 'xl/richData/_rels/richValueRel.xml.rels', relationships(rich.relationships));
   }
   if (shared) {
     types.push(
@@ -130,7 +143,7 @@ function workbookParts(
     `${declaration}<workbook xmlns="${spreadsheet}" xmlns:r="${officeRels}">${date1904 ? '<workbookPr date1904="1"/>' : ''}${workbookProtectionXml(book.workbookProtection)}${bookViewsXml(book.views)}<sheets>${tabs.join('')}</sheets>${namesXml(sheets, book.definedNames, filters)}${calcXml(book.calcProperties)}</workbook>`,
   );
   emit('workbookRels', 'xl/_rels/workbook.xml.rels', relationships(links));
-  if (dynamicArrays) emit('workbook', 'xl/metadata.xml', dynamicArrayMetadata);
+  if (metadata) emit('workbook', 'xl/metadata.xml', sheetMetadata(dynamicArrays, pictures.size));
 }
 
 /** What a streamed sheet leaves for the parts written after it. */
@@ -178,6 +191,7 @@ export function packageParts(
   theme?: string,
   staged?: ReadonlyMap<number, StagedRows>,
   startup?: ReturnType<typeof startPackage>,
+  pictures?: CellImages,
 ) {
   const files: Record<string, Uint8Array> = {};
   renderPackage(
@@ -196,6 +210,7 @@ export function packageParts(
     strings,
     theme,
     staged,
+    pictures,
   );
   return files;
 }
@@ -210,6 +225,8 @@ export function renderPackage(
   strings: SharedStrings | undefined,
   theme?: string,
   staged?: ReadonlyMap<number, StagedRows>,
+  // Streamed rows have taken their numbers already.
+  pictures = new CellImages(),
 ) {
   const {
     registeredWorksheets: sheets,
@@ -299,6 +316,7 @@ export function renderPackage(
           strings,
           styles,
           date1904,
+          pictures,
           links: [],
           relationships: targets,
           uses,
@@ -321,7 +339,19 @@ export function renderPackage(
       emit('worksheets', `xl/worksheets/_rels/sheet${sheet.id}.xml.rels`, relationships(targets));
   }
   emit('core', 'docProps/core.xml', coreXml(book, staged ? book : documentDefaults(book)));
-  workbookParts(emit, book, extras, !!strings, !!theme, date1904, dynamicArrays, filters, staged);
+  workbookParts(
+    emit,
+    book,
+    extras,
+    !!strings,
+    !!theme,
+    date1904,
+    dynamicArrays,
+    pictures,
+    media,
+    filters,
+    staged,
+  );
   emit('styles', 'xl/styles.xml', styles.toXml());
   if (strings) emit('sharedStrings', 'xl/sharedStrings.xml', strings.toXml());
 }

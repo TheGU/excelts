@@ -52,6 +52,8 @@ export type {
   CellHyperlinkValue,
   Scalar,
   CellErrorValue,
+  CellImage,
+  CellImageValue,
   CellJsonValue,
   EditableRichText as RichText,
   EditableRichTextValue as CellRichTextValue,

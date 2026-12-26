@@ -16,6 +16,7 @@ import {
   isFormulaMaster,
   readValue,
   snapshotValue,
+  checkCellImage,
   storeFormulaResult,
 } from './value.js';
 import { StylePatch } from './style.js';
@@ -237,12 +238,19 @@ function position(index: number, count: number, limit: number): void {
   )
     throw new RangeError('Invalid table index');
 }
-function checkedValues(values: readonly CellValue[], limit: number): StoredCellValue[] {
+function checkedValues(
+  values: readonly CellValue[],
+  limit: number,
+  images?: Worksheet['workbook'],
+): StoredCellValue[] {
   if (!Array.isArray(values) || values.length > limit)
     throw new RangeError('Table values exceed the available positions');
   // A row keeps its original length and holes. Only supplied entries
   // visit the destination, including explicit undefined, which clears it.
-  return values.map((v) => snapshotValue(v ?? null));
+  return values.map((v) => {
+    const value = snapshotValue(v ?? null);
+    return images ? checkCellImage(value, images) : value;
+  });
 }
 function linkTip(value: StoredCellValue | undefined): string | undefined {
   return value && typeof value === 'object' && 'hyperlink' in value ? value.tooltip : undefined;
@@ -636,7 +644,7 @@ export class Table {
   addRow(values: readonly CellValue[], index?: number): void;
   addRow(values: readonly CellValue[], index = this.rows.length): void {
     const at = spliceStart(index, this.rows.length);
-    this.rows.splice(at, 0, checkedValues(values, this.columns.length));
+    this.rows.splice(at, 0, checkedValues(values, this.columns.length, this.#sheet.workbook));
   }
   removeRows(index: number, count = 1): void {
     const at = spliceStart(index, this.rows.length);
@@ -650,7 +658,7 @@ export class Table {
   addColumn(column: ColumnInput, values: readonly CellValue[], index?: number): void;
   addColumn(column: ColumnInput, values: readonly CellValue[], index = this.columns.length): void {
     const at = spliceStart(index, this.columns.length);
-    const data = checkedValues(values, this.rows.length);
+    const data = checkedValues(values, this.rows.length, this.#sheet.workbook);
     this.columns.splice(at, 0, new TableField(column));
     // Splice clamps the index to each row's end. A missing column value
     // still inserts a blank, even when the input stops before the last row.
@@ -937,7 +945,9 @@ export class Table {
       keys.add(key);
       return column;
     });
-    const rows = Array.from(this.rows, (r) => checkedValues(r, columns.length));
+    // An imported table can precede the images of its workbook.
+    const images = importing ? undefined : this.#sheet.workbook;
+    const rows = Array.from(this.rows, (r) => checkedValues(r, columns.length, images));
     if (!importing) this.#checkTips(rows);
     return {
       range,

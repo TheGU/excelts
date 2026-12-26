@@ -5,7 +5,7 @@ import { StyleEditor } from '../../core/field-editor.js';
 import type { Cell } from '../../core/cell.js';
 import { Row } from '../../core/row.js';
 import { ValueType } from '../../core/enums.js';
-import { isFormulaFollower, isHyperlinkLabel } from '../../core/value.js';
+import { isFormulaFollower, isHyperlinkLabel, type CellImage } from '../../core/value.js';
 import { CoveredGroups, ungroupedFormula } from '../../core/formula-groups.js';
 import { readDrawing } from '../drawing.js';
 import { readNotes } from '../notes.js';
@@ -56,6 +56,8 @@ interface RowContext {
   keepsRows?: boolean;
   /** The cm values of dynamic array formulas. */
   dynamicCells?: ReadonlySet<number> | undefined;
+  /** The pictures in cells, by vm number. */
+  cellImages?: ReadonlyMap<number, CellImage> | undefined;
   /** Refuse records that the model would lose, for rows on their way to a file. */
   strict?: boolean;
   /** Collects the masters of shared formulas by address, for links to released rows. */
@@ -279,7 +281,12 @@ export function rowDecoder(sheet: Worksheet, context: RowContext) {
             context.dynamicCells?.has(Number(c.attrs.cm))
           )
             value.dynamic = true;
-          cell.value = value;
+          const image = context.cellImages?.get(Number(c.attrs.vm));
+          // The workbook gets its images after the sheets, so skip its check.
+          const failed =
+            value && typeof value === 'object' && 'error' in value && value.error === '#VALUE!';
+          if (image && failed) cell.loadValue({ error: '#VALUE!', image });
+          else cell.value = value;
         }
       }
 

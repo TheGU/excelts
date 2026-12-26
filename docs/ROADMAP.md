@@ -60,8 +60,9 @@ The owner approved the start on 2026-12-26. The [active plan](HANDOFF.md#active-
 - [x] Note size, picture rotation, alternative text and removal ([#31](https://github.com/TheGU/excelts/issues/31), [#32](https://github.com/TheGU/excelts/issues/32)).
 - [ ] Keep charts, shapes and pivot tables on save, and move references with rows and columns ([#22](https://github.com/TheGU/excelts/issues/22), [#25](https://github.com/TheGU/excelts/issues/25)).
 - [x] Pictures in headers and footers ([#33](https://github.com/TheGU/excelts/issues/33)).
-- [ ] Create charts, shapes, text boxes and pivot tables, and pictures in cells ([#23](https://github.com/TheGU/excelts/issues/23), [#26](https://github.com/TheGU/excelts/issues/26), [#27](https://github.com/TheGU/excelts/issues/27), [#34](https://github.com/TheGU/excelts/issues/34)).
-- [ ] Streaming in the browser and encrypted files ([#28](https://github.com/TheGU/excelts/issues/28), [#30](https://github.com/TheGU/excelts/issues/30)).
+- [x] Pictures in cells and encrypted files ([#34](https://github.com/TheGU/excelts/issues/34), [#30](https://github.com/TheGU/excelts/issues/30)).
+- [ ] Create charts, shapes, text boxes and pivot tables ([#23](https://github.com/TheGU/excelts/issues/23), [#26](https://github.com/TheGU/excelts/issues/26), [#27](https://github.com/TheGU/excelts/issues/27)).
+- [ ] Streaming in the browser ([#28](https://github.com/TheGU/excelts/issues/28)).
 
 **Exit** Each feature has tests, an independent readback and a README section. The default behavior stays that of ExcelJS.
 

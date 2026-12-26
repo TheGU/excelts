@@ -25,6 +25,7 @@ import {
 } from '../xlsx/write-options.js';
 import { invalid } from '../xlsx/reader/budget.js';
 import { SharedStrings } from '../xlsx/shared-strings.js';
+import { CellImages } from '../xlsx/cell-images.js';
 import {
   captureSheetSettings,
   columnsXml,
@@ -126,6 +127,7 @@ class SheetRows implements StagedRows {
     readonly sheet: WorksheetWriter,
     private readonly strings: SharedStrings,
     styles: Styles,
+    pictures: CellImages,
     private readonly registerComments: () => void,
   ) {
     this.#initialFit = sheet.pageSetup.fitToPage ?? false;
@@ -144,6 +146,7 @@ class SheetRows implements StagedRows {
     this.context = {
       strings: undefined,
       styles,
+      pictures,
       links: [],
       relationships: [],
       uses: {},
@@ -293,6 +296,7 @@ export class WorkbookWriter extends StreamingWorkbook {
   readonly #output: ReturnType<typeof createOutput>;
   readonly #styles: Styles;
   readonly #strings = new SharedStrings();
+  readonly #pictures = new CellImages();
   readonly #beforeRegistration = () => {
     this.#cancel.signal.throwIfAborted();
     if (this.#started) throw new Error('Workbook already finalized');
@@ -529,7 +533,7 @@ export class WorkbookWriter extends StreamingWorkbook {
     // Unlike the document workbook, ExcelJS takes the default name here.
     const sheet = this.addSheet(WorksheetWriter<this>, name || undefined, options);
     sheet.useSharedStrings = shared;
-    const rows = new SheetRows(sheet, this.#strings, this.#styles, () => {
+    const rows = new SheetRows(sheet, this.#strings, this.#styles, this.#pictures, () => {
       this.#commentRefs.push(commentReference(sheet.id));
     });
     this.#sheets.set(sheet.id, rows);
@@ -612,6 +616,7 @@ export class WorkbookWriter extends StreamingWorkbook {
         this.themeForExport ?? this.#defaultTheme,
         this.#sheets,
         this.#startup,
+        this.#pictures,
       );
       return new Map(Object.entries(parts));
     } catch (error) {

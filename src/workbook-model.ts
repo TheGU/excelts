@@ -210,6 +210,7 @@ export function restoreWorkbook<Owner extends WorkbookBase>(
   const checkImage = (id: number) => {
     if (!Number.isInteger(id) || !images[id]) throw new RangeError('Unknown workbook image');
   };
+  context.checkImage = checkImage;
   const sheets = new Map<number, Worksheet<Owner>>();
   const names = new Set<string>();
   // Workbook tab descriptors and worksheet bodies can arrive in different
