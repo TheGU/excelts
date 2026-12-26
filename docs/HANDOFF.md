@@ -69,12 +69,12 @@ The owner asked on 2026-12-25 to raise the default limits, questioned whether st
    - Tables without rows, function prefixes with `LET` and `LAMBDA` parameters, and dynamic arrays: issues 4, 6 and 7 are merged. Not checked in Excel, which matters most for `insertRow`.
    - Input gaps are merged: Strict Open XML files (2695), a column with a header and no width beside `defaultColWidth` (1884), a rule with `priority: 0` (1529), `protect()` without arguments (2664).
    - Validations and conditional rules: issues 5, 8, 15, 16 and 20 are merged. Not checked in Excel, and no extension block written by Excel was at hand. Assigning a link with a loaded tip over 255 characters to a cell throws, also through `row.values = other.values`.
-   - `wip/formats`, in progress: issues 2, 9 and 19.
+   - Default font, named styles, palette, quote prefix and East Asian dates: issues 2, 9 and 19 are merged. Formatting on the first cell format of a file is still dropped for cells without a format. A streaming writer writes only the style Normal.
    - Load time of large styled files, confirmed and not changed: one million styled cells take 7.9 s of CPU time against 4.4 s in ExcelJS. Half of it is the `sax` parser. Parsing this sheet alone takes 3.2 s with `sax` and namespaces, 2.0 s with `sax` without namespaces and 1.7 s with `saxes`, the parser of ExcelJS, whose last release is from 2021. Two ways to improve it are to resolve namespaces in `src/xlsx/reader/xml.ts` or to change the parser. The second replaces a dependency that reads untrusted input, so the owner decides.
 4. **Source review.** The owner asked on 2026-12-25 to confirm behavior from the ExcelJS 4.4.0 source instead of inferring it. The source is MIT licensed. Read it to settle how a feature works and why, then implement from the ExcelTS model and test both libraries. Do not copy code. If a substantial part is ever copied, add the ExcelJS copyright and license notice to the repository and the package. All of `lib` is reviewed. The lead reproduced the main findings. Each becomes a fix that matches ExcelJS:
    - Loose model inputs, custom fields on cells, rows, columns and worksheets, and assignable sheet properties: merged.
    - File reading is merged: rows and cells in any order, repeated rows, late or repeated `cols` and `sheetData`, inline text beside a formula or in `v`, merge records that are no range, a leading slash in entry names, an empty `core.xml`, sizes outside the limits of Excel, archives whose directory lacks the data descriptor flag of their entries (fflate `Zip` writes them), `Blob`, binary string, number array and promise as input, ISO text as a date limit, font `shadow`, `condense` and `extend`, `border.color`. Coordinates outside the grid stay an error, because the saved file would need a repair.
-   - `wip/formats`: `cell.font`, `cell.fill` and `cell.border` report the first record for a formatted cell. Today they are undefined and `cell.font.name` throws.
+   - `cell.font`, `cell.fill` and `cell.border` of a formatted cell report the first record of the file: merged.
    - CSV: merged.
    - Stream life cycle is merged: a worksheet reader kept after the loop, a `break` or the next sheet can still be read, as in ExcelJS. Also empty sheet names, loose writer options, `null` options, the value of `commit()` and messages for missing files. A program that skips sheets keeps its temporary file until collection, the time limit, an abort or exit.
 
@@ -82,4 +82,4 @@ First step of each item: reproduce the behavior in a small script against ExcelJ
 
 ## Next action
 
-Review and merge `wip/formats` with `npm run verify:local` and all comparison scripts. Then an independent review of the merged result and the full final checks on three Node versions. The branches exist only in the working environment until they are merged.
+Fix what the independent review of the merged result confirms. Then run the full final checks on three Node versions and record them above. `wip/picture-features` exists only in the working environment.

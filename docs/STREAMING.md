@@ -137,7 +137,7 @@ The [transform probes](../test/compare-writer-style-transforms.mjs) call each of
 | `parse` with events from the saved part                       | XML contains `[object Object]`               | Same                                                       |
 | `parseStream`                                                 | Drains the supplied entry without parsing    | Parses the saved part, then XML contains `[object Object]` |
 
-These operations switch or modify internal codec state. ExcelTS keeps them unavailable on the writer. Replacing a format table can invalidate IDs in rows already written. Use the streaming reader with `styles: 'cache'` to read styles. Register new formats on the writer and inspect the resulting XML with `render` or `toXml`. Direct manipulation of the transform model remains a compatibility gap.
+These operations switch or modify internal codec state. ExcelTS keeps them unavailable on the writer. Replacing a format table can invalidate IDs in rows already written. Use the streaming reader with `styles: 'cache'` to read styles. Its `defaultFont` is then the default font of the file. Register new formats on the writer and inspect the resulting XML with `render` or `toXml`. Direct manipulation of the transform model remains a compatibility gap.
 
 ### Archive observers
 
