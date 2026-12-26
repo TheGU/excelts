@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Workbook } from 'excelts';
+import { PassThrough } from 'node:stream';
+import { buffer } from 'node:stream/consumers';
+import { Workbook, stream } from 'excelts';
 import { unzipSync, strFromU8 } from 'fflate';
 
 // An Excel table always covers at least one data row. ExcelJS 4.4.0 writes a
@@ -101,4 +103,25 @@ test('worksheet splices treat the blank row as a data row', async () => {
   above.sheet.spliceRows(1, 0, []);
   assert.deepEqual(above.table.rows, []);
   assert.match((await part(above.book)).xml, / ref="B3:C4" insertRow="1"/);
+});
+
+test('a streamed table knows the values of its blank row after they are released', async () => {
+  for (const filled of [false, true]) {
+    const output = new PassThrough();
+    const received = buffer(output);
+    const writer = new stream.xlsx.WorkbookWriter({ stream: output });
+    const sheet = writer.addWorksheet('Data');
+    sheet.addTable({ name: 'Stock', ref: 'A1', columns: [{ name: 'a' }, { name: 'b' }], rows: [] });
+    // The value lands in the blank row of the table.
+    if (filled) sheet.addRow([1, 2]).commit();
+    else sheet.addRow([]).commit();
+    sheet.addRow([3, 4]).commit();
+    await writer.commit();
+    const bytes = await received;
+    const xml = strFromU8(unzipSync(bytes)['xl/tables/table1.xml']);
+    assert.match(xml, / ref="A1:B2"/);
+    assert.equal(xml.includes('insertRow'), !filled);
+    const { table } = await load(bytes);
+    assert.deepEqual(table.rows, filled ? [[1, 2]] : []);
+  }
 });

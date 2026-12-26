@@ -558,9 +558,16 @@ export class Table {
    * in it was entered on the grid, and a later load reads it as a data row. */
   get insertRow(): boolean {
     const { range, metadata, rows } = this.#layout!;
-    if (rows.length) return false;
+    if (rows.length || this.#releasedValues) return false;
     const row = this.#sheet.findRow(range.top + Number(metadata.headerRow));
     return !metadata.columns.some((_, i) => row?.storedCell(range.left + i)?.value != null);
+  }
+  // A streaming commit drops its rows. Remember that the blank row held values.
+  #releasedValues = false;
+  /** @internal */
+  release(row: number): void {
+    const { range, metadata } = this.#layout!;
+    if (row === range.top + Number(metadata.headerRow)) this.#releasedValues = !this.insertRow;
   }
   get theme() {
     return this.style.theme;

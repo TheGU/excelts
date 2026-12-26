@@ -122,6 +122,7 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
   /** @internal */
   releaseThrough(number: number): void {
     this.#keepSize(number);
+    for (const table of this.getTables()) table.release(number);
     this.#rows.delete(number);
     this.#committedThrough = number;
   }
