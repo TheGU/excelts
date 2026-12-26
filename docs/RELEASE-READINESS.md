@@ -1,6 +1,6 @@
 # npm release readiness
 
-Reviewed 2026-12-26 against ExcelJS 4.4.0. The code of [M4](ROADMAP.md#m4--scale-and-broader-compatibility) is complete. Migration trials with adopters are open. ExcelTS is suitable for controlled local trials on copies of reports. Keep publishing disabled. A published prerelease requires a scoped compatibility promise and owner approval. The [differences](../README.md#differences-from-exceljs-440) need owner approval before a compatibility claim.
+Reviewed 2026-12-26 against ExcelJS 4.4.0. The code of [M4](ROADMAP.md#m4--scale-and-broader-compatibility) is complete. Migration trials with adopters are open. ExcelTS is suitable for controlled local trials on copies of reports. Keep publishing disabled. A published prerelease requires a scoped compatibility promise and owner approval. The owner approved the [differences](../README.md#differences-from-exceljs-440) on 2026-12-26.
 
 ## Current evidence
 

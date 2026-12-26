@@ -50,10 +50,22 @@ Start with the [reader design and acceptance checks](READER.md).
 
 **Exit** Published runtime and memory claims are reproducible and migration examples cover actual adopter needs.
 
+## M5 · Features beyond ExcelJS
+
+The owner approved the start on 2026-12-26. The [active plan](HANDOFF.md#active-plan) has the order.
+
+- [ ] Multi-level column headers, column widths in table definitions and sorting rows ([#36](https://github.com/TheGU/excelts/issues/36), [#37](https://github.com/TheGU/excelts/issues/37), [#38](https://github.com/TheGU/excelts/issues/38)). The owner needs these often.
+- [ ] Small additions: link look, workbook protection, note size, picture rotation, alternative text and removal, hidden error marks ([#24](https://github.com/TheGU/excelts/issues/24), [#29](https://github.com/TheGU/excelts/issues/29), [#31](https://github.com/TheGU/excelts/issues/31), [#32](https://github.com/TheGU/excelts/issues/32), [#35](https://github.com/TheGU/excelts/issues/35)).
+- [ ] Keep charts, shapes and pivot tables on save, and move references with rows and columns ([#22](https://github.com/TheGU/excelts/issues/22), [#25](https://github.com/TheGU/excelts/issues/25)).
+- [ ] Create charts, shapes, text boxes and pivot tables, pictures in headers and in cells ([#23](https://github.com/TheGU/excelts/issues/23), [#26](https://github.com/TheGU/excelts/issues/26), [#27](https://github.com/TheGU/excelts/issues/27), [#33](https://github.com/TheGU/excelts/issues/33), [#34](https://github.com/TheGU/excelts/issues/34)).
+- [ ] Streaming in the browser and encrypted files ([#28](https://github.com/TheGU/excelts/issues/28), [#30](https://github.com/TheGU/excelts/issues/30)).
+
+**Exit** Each feature has tests, an independent readback and a README section. The default behavior stays that of ExcelJS.
+
 ## Full compatibility gate
 
 - [x] Eliminate missing public exports and API members. Check overloads, type compatibility and runtime behavior separately. See the [declaration](API-GAPS.md) and [runtime](RUNTIME-GAPS.md) reports.
-- [ ] Run the full public workflow inventory through reference comparisons, packaged consumers, independent readers and supported runtime targets. Reconcile every known deviation. Document any owner-approved exceptions explicitly. The checks ran on 2026-12-26. The owner has not yet approved the listed differences.
+- [x] Run the full public workflow inventory through reference comparisons, packaged consumers, independent readers and supported runtime targets. Reconcile every known deviation. Document any owner-approved exceptions explicitly. The checks ran on 2026-12-26. The owner approved the listed differences on the same day.
 - [ ] Recheck dependencies, resource limits, unsupported input handling, migration notes and reproducible performance before claiming parity. Checked on 2026-12-26 with the higher default read limits. Open: the owner's decision on a faster XML parser.
 
 ## Release readiness

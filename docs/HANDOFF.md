@@ -58,6 +58,22 @@ The library code is that of commit `3f0985b`. Unit tests, comparisons, stress sc
 
 ## Active plan
 
+### Feature stage
+
+The owner approved the differences from ExcelJS and the start of the features on 2026-12-26, and named issues 36 to 38 as often needed. The default behavior stays that of ExcelJS, so an existing program writes the same file as before. Every feature needs a failing test first, a check with an independent reader, declarations, and a README section. Nothing can be opened in Excel here, so say so where it matters. One owner and one local branch each:
+
+| Work       | Branch             | Files                                                             | Behavior                                                                                                            |
+| ---------- | ------------------ | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| 36, 37     | `wip/headers`      | `src/core/column.ts`, `worksheet.ts`, `table.ts`                  | `children` in a column definition merges the header cells. `width` in a table column sets the worksheet column once |
+| 38         | `wip/sort`         | new `src/core/row-sort.ts`                                        | `sheet.sortRows(range, keys, options)` in the order of Excel. Refuses merges and array formulas before any change   |
+| 32, 31     | `wip/pictures`     | `src/core/image.ts`, `note.ts`, `src/xlsx/drawing.ts`, `notes.ts` | `rotation` and `altText` of a picture, `sheet.removeImage(picture)`, `autoSize` of a note                           |
+| 29, 35, 24 | `wip/marks`        | `src/workbook.ts`, `src/xlsx/write.ts`, `worksheet.ts`, reader    | `workbook.protect()` and `unprotect()`, `sheet.ignoredErrors`, a write option for the link style                    |
+| 22         | lead, design first | `src/xlsx/reader/package.ts`, `src/xlsx/write.ts`                 | Keep parts the model does not know, attached to their sheet                                                         |
+
+Then 25, 23, 26, 27, 33, 34, 28 and 30. First step of each: a test in `test/` that fails on `d2831d4`. Acceptance: the "Done when" list of the issue and `npm run verify:local`.
+
+### Finished: limits, bugs and gaps against ExcelJS
+
 The owner asked on 2026-12-25 to raise the default limits, questioned whether streaming works like ExcelJS, and asked to fix bugs and missing features that ExcelJS still has open.
 
 1. **Limits.** Merged. See [the defaults](READER.md#default-budgets). The clock stands still while a caller holds a row. An index by row replaced the scans that made merges, validation rules and name ranges slow in large sheets.
@@ -88,6 +104,6 @@ First step of each item: reproduce the behavior in a small script against ExcelJ
 
 ## Next action
 
-The bugs of the active plan are fixed. The next step needs one decision from the owner: approve the [listed differences](../README.md#differences-from-exceljs-440), or name the ones to change. Then the feature stage can start with issue 32, whose untested draft `wip/picture-features` exists only in the working environment.
+Merge the branches of the feature stage one by one after a review, each with `npm run verify:local` and the comparison run. The `wip` branches exist only in the working environment.
 
-Also open for the owner: a migration trial in a real project, the package name and release, and whether to change the XML parser for faster loading (point 3).
+Open for the owner: a migration trial in a real project, the package name and release, and whether to change the XML parser for faster loading.

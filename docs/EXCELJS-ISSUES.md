@@ -88,16 +88,16 @@ The verdicts come from probes in this environment, existing tests or the documen
 | [750](https://github.com/exceljs/exceljs/issues/750)   |    15 | L    | Print the workbook or convert it to PDF                               |                                                   |
 | [1459](https://github.com/exceljs/exceljs/issues/1459) |    13 | M    | Set cell content from HTML                                            |                                                   |
 | [1228](https://github.com/exceljs/exceljs/issues/1228) |    11 | L    | Streaming XLSX writer in the browser                                  | [#28](https://github.com/TheGU/excelts/issues/28) |
-| [1889](https://github.com/exceljs/exceljs/issues/1889) |    11 | M    | Nested (multi-level) column headers                                   |                                                   |
+| [1889](https://github.com/exceljs/exceljs/issues/1889) |    11 | M    | Nested (multi-level) column headers                                   | [#36](https://github.com/TheGU/excelts/issues/36) |
 | [1173](https://github.com/exceljs/exceljs/issues/1173) |    10 | L    | Charts are lost when a template is loaded and saved                   | [#22](https://github.com/TheGU/excelts/issues/22) |
 | [261](https://github.com/exceljs/exceljs/issues/261)   |     9 | L    | Pivot table lost on save (also font colour change)                    | [#22](https://github.com/TheGU/excelts/issues/22) |
 | [2785](https://github.com/exceljs/exceljs/issues/2785) |     9 | S    | Center a picture inside a cell or range                               |                                                   |
-| [1643](https://github.com/exceljs/exceljs/issues/1643) |     8 | S    | Set width in a table column definition                                |                                                   |
+| [1643](https://github.com/exceljs/exceljs/issues/1643) |     8 | S    | Set width in a table column definition                                | [#37](https://github.com/TheGU/excelts/issues/37) |
 | [365](https://github.com/exceljs/exceljs/issues/365)   |     5 | S    | Column key as nested path (Address.PostCode)                          |                                                   |
 | [1734](https://github.com/exceljs/exceljs/issues/1734) |     5 | L    | Charts lost on read and write                                         | [#22](https://github.com/TheGU/excelts/issues/22) |
 | [2006](https://github.com/exceljs/exceljs/issues/2006) |     5 | S    | IFS shown with @ / #NAME                                              | Fixed                                             |
 | [2077](https://github.com/exceljs/exceljs/issues/2077) |     5 | L    | Add, list and keep basic shapes                                       | [#26](https://github.com/TheGU/excelts/issues/26) |
-| [363](https://github.com/exceljs/exceljs/issues/363)   |     4 | M    | Sort rows by column                                                   |                                                   |
+| [363](https://github.com/exceljs/exceljs/issues/363)   |     4 | M    | Sort rows by column                                                   | [#38](https://github.com/TheGU/excelts/issues/38) |
 | [993](https://github.com/exceljs/exceljs/issues/993)   |     4 | L    | Create charts                                                         | [#23](https://github.com/TheGU/excelts/issues/23) |
 | [1569](https://github.com/exceljs/exceljs/issues/1569) |     4 | L    | Chart support                                                         | [#23](https://github.com/TheGU/excelts/issues/23) |
 | [2601](https://github.com/exceljs/exceljs/issues/2601) |     4 | L    | Shapes and text boxes read/write                                      | [#26](https://github.com/TheGU/excelts/issues/26) |
@@ -155,7 +155,7 @@ The verdicts come from probes in this environment, existing tests or the documen
 | [2600](https://github.com/exceljs/exceljs/issues/2600) |     0 | M    | Cells without explicit formatting report no font                      | Fixed                                             |
 | [2641](https://github.com/exceljs/exceljs/issues/2641) |     0 | M    | Copy a sheet with images to another workbook                          |                                                   |
 | [2644](https://github.com/exceljs/exceljs/issues/2644) |     0 | L    | Write XLSB                                                            |                                                   |
-| [2706](https://github.com/exceljs/exceljs/issues/2706) |     0 | M    | Custom sort and move a column                                         |                                                   |
+| [2706](https://github.com/exceljs/exceljs/issues/2706) |     0 | M    | Custom sort and move a column                                         | [#38](https://github.com/TheGU/excelts/issues/38) |
 | [2721](https://github.com/exceljs/exceljs/issues/2721) |     0 | L    | Encrypt the file with a password                                      | [#30](https://github.com/TheGU/excelts/issues/30) |
 | [2801](https://github.com/exceljs/exceljs/issues/2801) |     0 | L    | Get the displayed (formatted) text of a cell                          |                                                   |
 | [2805](https://github.com/exceljs/exceljs/issues/2805) |     0 | S    | Custom paper size                                                     |                                                   |
