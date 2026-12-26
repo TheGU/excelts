@@ -7,7 +7,7 @@ import { adapt } from '../promise.js';
 import { createOutput, createSpool, nextTurn } from '#file';
 import { StreamingWorkbook, Workbook, type AddWorksheetOptions } from '../workbook.js';
 import type { WorkbookModel, WorkbookModelInput } from '../workbook-model.js';
-import type { ByteSink } from '../platform/streams.js';
+import type { ByteSink, WebSink } from '../platform/streams.js';
 import type { Image, ImagePart } from '../core/image.js';
 import { isFormulaFollower, isFormulaMaster, type CellFormulaValue } from '../core/value.js';
 import type { Cell } from '../core/cell.js';
@@ -46,8 +46,9 @@ import {
 import { WorkbookArchive } from './writer-archive.js';
 import { zipArchive, zipOptions, type ArchiverZipOptions, type Part } from './zip.js';
 
-export interface WorkbookWriterOptions {
-  stream?: ByteSink;
+export interface WorkbookWriterOptions<Sink extends ByteSink | WebSink = ByteSink> {
+  /** A Node writable or a web WritableStream. The browser takes the latter. */
+  stream?: Sink;
   filename?: string;
   useStyles?: boolean;
   /** Workbook-wide budget for generated cell styles, across all commits. */
@@ -56,7 +57,9 @@ export interface WorkbookWriterOptions {
   /** Give linked cells without a font the built-in cell style Hyperlink. */
   linkStyle?: boolean;
 }
-export interface WorkbookStreamWriterOptions extends WorkbookWriterOptions {
+export interface WorkbookStreamWriterOptions<
+  Sink extends ByteSink | WebSink = ByteSink,
+> extends WorkbookWriterOptions<Sink> {
   creator?: string;
   lastModifiedBy?: string;
   created?: Date;
@@ -401,7 +404,7 @@ export class WorkbookWriter extends StreamingWorkbook {
   #done = false;
   #started = false;
   readonly #abort = () => this.abort(this.#signal?.reason);
-  constructor(options: WorkbookStreamWriterOptions = {}) {
+  constructor(options: WorkbookStreamWriterOptions<ByteSink | WebSink> = {}) {
     super();
     // As in ExcelJS, null options are no options.
     options ??= {};

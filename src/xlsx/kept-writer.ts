@@ -1,3 +1,4 @@
+import type { AddedChart } from '../core/chart.js';
 import { imageContentType, type ImagePart, type ImagePlacement } from '../core/image.js';
 import {
   isBytes,
@@ -22,7 +23,10 @@ export interface DrawingContents {
   readonly images: readonly ImagePlacement[];
   /** Each kept drawing with the number of these images that lie below it. */
   readonly drawings: readonly (readonly [KeptDrawing, number])[];
+  /** The same for each new chart. They lie above the kept drawings. */
+  readonly charts: readonly (readonly [AddedChart, number])[];
 }
+type NewDrawing = Pick<KeptDrawing, 'xml' | 'relationships'>;
 
 /** What a sheet draws, or undefined if it needs no drawing part. */
 export function drawingContents(sheet: Worksheet): DrawingContents | undefined {
@@ -34,26 +38,31 @@ export function drawingContents(sheet: Worksheet): DrawingContents | undefined {
   const current = kept.filter((_, i) => found[i]);
   let position = 0;
   let below = 0;
-  for (const drawing of current) {
-    for (; position < Math.min(drawing.index, all.length); position++)
+  const countBelow = (index: number) => {
+    for (; position < Math.min(index, all.length); position++)
       if (!shown.has(all[position])) below++;
-    drawings.push([drawing, below]);
-  }
+    return below;
+  };
+  for (const drawing of current) drawings.push([drawing, countBelow(drawing.index)]);
+  const charts = sheet.addedCharts().map(([chart, index]) => [chart, countBelow(index)] as const);
   const images = shown.size ? all.filter((image) => !shown.has(image)) : all;
-  return images.length || drawings.length ? { images, drawings } : undefined;
+  return images.length || drawings.length || charts.length
+    ? { images, drawings, charts }
+    : undefined;
 }
 
 /** How kept anchors take part in a drawing that also holds pictures. */
 export interface KeptAnchors {
-  /** An ID for each picture that no kept shape has. */
+  /** An ID for each picture that no other object has. */
   readonly ids: readonly number[];
   combine(pictures: readonly string[]): string;
 }
 
-function pictureIds({ images, drawings }: DrawingContents): number[] {
+/** The IDs of the pictures and then of the new charts. */
+function freeIds({ images, drawings, charts }: DrawingContents): number[] {
   const taken = new Set(drawings.flatMap(([{ shapeIds }]) => shapeIds));
   let id = 0;
-  return images.map(() => {
+  return [...images, ...charts].map(() => {
     while (taken.has(++id));
     return id;
   });
@@ -77,19 +86,29 @@ export class KeptWriter {
     private readonly types: Set<string>,
     private readonly media: readonly ImagePart[],
     private readonly styles: Styles,
+    private readonly draw: (chart: AddedChart, sheet: Worksheet, id: number) => NewDrawing,
   ) {}
 
-  anchors(contents: DrawingContents, relationships: string[]): KeptAnchors | undefined {
-    const { drawings } = contents;
-    if (!drawings.length) return undefined;
+  anchors(
+    sheet: Worksheet,
+    contents: DrawingContents,
+    relationships: string[],
+  ): KeptAnchors | undefined {
+    const { images, drawings, charts } = contents;
+    if (!drawings.length && !charts.length) return undefined;
+    const ids = freeIds(contents);
+    const added = charts.map(([chart, below], i) => {
+      const id = ids[images.length + i]!;
+      return [this.draw(chart, sheet, id), below] as const;
+    });
     return {
-      ids: pictureIds(contents),
+      ids,
       combine: (pictures) => {
         // Anchors that show the same picture or chart share a relationship.
         const known = new Map<string, string>();
         const content: string[] = [];
         let next = 0;
-        for (const [drawing, below] of drawings) {
+        for (const [drawing, below] of [...drawings, ...added]) {
           while (next < below) content.push(pictures[next++]!);
           content.push(this.#anchor(drawing, known, relationships));
         }
@@ -97,7 +116,7 @@ export class KeptWriter {
       },
     };
   }
-  #anchor(drawing: KeptDrawing, known: Map<string, string>, relationships: string[]): string {
+  #anchor(drawing: NewDrawing, known: Map<string, string>, relationships: string[]): string {
     const ids = new Map<string, string>();
     const isData = ({ target }: KeptRelationship) =>
       'kind' in target && target.kind === 'diagramData';

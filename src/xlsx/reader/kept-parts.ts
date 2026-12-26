@@ -7,11 +7,14 @@ import {
   type KeptPart,
   type KeptRelationship,
 } from '../../core/preserved.js';
+import type { LoadedChartOptions } from '../../core/chart-options.js';
 import { isImageExtension } from '../../core/image.js';
 import { embeddedWorkbook, keptFacts } from '../kept-kinds.js';
 import { invalid, optionalPart, type Budget } from './budget.js';
 import { captureXml } from './capture.js';
-import { partRules, type StyleTables } from './kept-rules.js';
+import { ChartSummary, otherChart } from './chart-summary.js';
+import { partRules, PivotRules, type PivotRecord, type StyleTables } from './kept-rules.js';
+import { pivotSummary } from './pivot-summary.js';
 import type { Package, Relationships } from './package.js';
 
 const isKeptKind = (kind: string): kind is KeptKind => Object.hasOwn(keptKinds, kind);
@@ -26,6 +29,8 @@ interface KeptContext extends StyleTables {
 export class KeptParts {
   // A part that is being read, or that failed, has no value.
   readonly #parts = new Map<string, KeptPart | undefined>();
+  readonly #charts = new Map<KeptPart, LoadedChartOptions>();
+  readonly #caches = new WeakMap<KeptPart, PivotRecord>();
 
   constructor(
     private readonly pkg: Package,
@@ -42,6 +47,11 @@ export class KeptParts {
       if (rels.get(id)?.kind !== 'diagramDrawing') invalid('PACKAGE');
       else if (!known.has(id)) found.push(this.#relationship(id, rels, drawingKinds, 1));
     return found;
+  }
+  /** What was read of a chart. Undefined for any other target. */
+  chart(target: KeptRelationship['target']): LoadedChartOptions | undefined {
+    if (!('kind' in target)) return undefined;
+    return target.kind === 'chartEx' ? otherChart : this.#charts.get(target);
   }
   pivotTables(rels: Relationships): KeptPart[] {
     return [...rels.values()].flatMap(({ kind, target }) =>
@@ -95,25 +105,41 @@ export class KeptParts {
   #markup(path: string, kind: KeptKind, bytes: Uint8Array, depth: number): KeptPart {
     const { uri, root } = keptFacts[kind].markup ?? invalid();
     const rules = partRules(kind, this.budget, this.context);
+    const summary = kind === 'chart' ? new ChartSummary() : undefined;
     const content = captureXml(bytes, this.budget, {
       attribute: (attribute, element) => rules.attribute(attribute, element),
       formula: (node) => rules.formula(node),
       element(node, parent) {
         if (!parent && (node.name !== root || node.uri !== uri)) invalid('PACKAGE');
-        return rules.element(node, parent);
+        const action = rules.element(node, parent);
+        if (!action) summary?.open(node);
+        return action;
       },
-      close: (node) => rules.close(node),
+      close(node) {
+        rules.close(node);
+        summary?.close(node);
+      },
     });
     rules.finish();
     const rels = this.pkg.optionalRelationships(path) ?? invalid('PACKAGE');
     const relationships = this.#below(kind, rels, rules.references, depth + 1);
-    const part: KeptPart = {
+    let part: KeptPart = {
       kind,
       content,
       relationships,
       ...(kind === 'chart' && this.context.excel2007 && { excel2007: true }),
     };
-    if (kind === 'pivotTable' && !pivotCache(part)) invalid('PACKAGE');
+    if (rules instanceof PivotRules) {
+      if (kind === 'pivotCacheDefinition') this.#caches.set(part, rules.record);
+      if (kind === 'pivotTable') {
+        const cache = this.#caches.get(pivotCache(part) ?? invalid('PACKAGE'));
+        const pivot = optionalPart(() =>
+          pivotSummary(rules.record, cache!, this.context.numberFormats),
+        );
+        if (pivot) part = { ...part, pivot };
+      }
+    }
+    if (summary) this.#charts.set(part, summary.options);
     return part;
   }
   #below(kind: KeptKind, rels: Relationships, needed: ReadonlySet<string>, depth: number) {

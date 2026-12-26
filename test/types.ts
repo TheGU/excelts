@@ -1888,3 +1888,71 @@ const pictureError: import('excelts').CellImageValue = { image: cellPicture };
 // @ts-expect-error A picture only goes with the #VALUE! error.
 const wrongPictureError: import('excelts').CellImageValue = { error: '#N/A', image: cellPicture };
 void [pictureError, wrongPictureError];
+
+const chartOptions: import('excelts').ChartOptions = {
+  type: 'column',
+  title: 'Sales by month',
+  series: [
+    {
+      name: { ref: 'B1' },
+      categories: 'A2:A13',
+      values: 'B2:B13',
+      color: { theme: 4, tint: -0.25 },
+    },
+  ],
+  stacked: 'percent',
+  axes: { category: { title: 'Month' }, value: { min: 0, numFmt: '0%', gridlines: false } },
+  legend: false,
+  dataLabels: { value: true },
+};
+const newChart: import('excelts').AddedChart = sheet.addChart(chartOptions, 'D2:K20');
+sheet.addChart(newChart.options, { tl: { col: 3, row: 21 }, ext: { width: 480, height: 280 } });
+// @ts-expect-error A chart needs a position.
+sheet.addChart(chartOptions);
+// @ts-expect-error Radar charts can only be loaded.
+sheet.addChart({ type: 'radar', series: [{ values: 'B2:B13' }] }, 'D2:K20');
+// @ts-expect-error The options are a frozen copy.
+newChart.options.title = 'Other';
+for (const chart of sheet.getCharts()) {
+  const chartType: import('excelts').ChartType | 'other' = chart.type;
+  const chartValues: string | undefined = chart.options.series[0]?.values;
+  // Only a new chart has everything that another new one needs.
+  if (!chart.loaded) sheet.addChart(chart.options, chart.range);
+  chart.range.tl.row += 1;
+  const chartRemoved: boolean = sheet.removeChart(chart);
+  void [chartType, chartValues, chartRemoved];
+}
+const chartModels: import('excelts').ChartModel[] | undefined = sheet.model.charts;
+void chartModels;
+
+const pivot = sheet.addPivotTable({
+  ref: 'J3',
+  source: { table: 'Wide' },
+  rows: ['a'],
+  values: [{ field: 'a', function: 'countNumbers' }],
+});
+const pivots: import('excelts').PivotTable[] = sheet.getPivotTables();
+sheet.removePivotTable(pivot);
+// A listed one can be added again.
+if (!pivots[0]!.loaded) sheet.addPivotTable(pivots[0]!);
+// @ts-expect-error The source is required.
+sheet.addPivotTable({ ref: 'A3' });
+// @ts-expect-error Not a function of Excel.
+sheet.addPivotTable({ ref: 'A3', source: 'a!A1:B2', values: [{ field: 'a', function: 'median' }] });
+
+// Web streams are destinations of the buffered writers too.
+void new ExcelTS.Workbook().xlsx.write(new WritableStream<Uint8Array>());
+void new ExcelTS.Workbook().csv.write(new TransformStream<Uint8Array, Uint8Array>().writable);
+declare const fileStream: WritableStream<BufferSource>;
+void new ExcelTS.Workbook().xlsx.write(fileStream);
+// @ts-expect-error A stream of text cannot take a workbook.
+void new ExcelTS.Workbook().xlsx.write(new WritableStream<string>());
+// The streaming reader takes web inputs.
+new ExcelTS.stream.xlsx.WorkbookReader(new Blob());
+new ExcelTS.stream.xlsx.WorkbookReader(new ReadableStream<Uint8Array>());
+// The streaming writer takes a web stream.
+new ExcelTS.stream.xlsx.WorkbookWriter({ stream: new TransformStream<Uint8Array>().writable });
+const webWriter: stream.xlsx.WorkbookStreamWriterOptions<WritableStream<Uint8Array>> = {
+  stream: new WritableStream<Uint8Array>(),
+};
+new ExcelTS.stream.xlsx.WorkbookWriter(webWriter);

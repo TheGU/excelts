@@ -17,12 +17,28 @@ import { defaultCellLimit } from './limits.js';
 import { assignedSheetName, sheetNameOrDefault } from './sheet-name.js';
 import type { PreservedContent } from './preserved.js';
 import {
+  loadedPivotTables,
+  newPivotTable,
+  type NewPivotTable,
+  type PivotTable,
+  type PivotTableOptions,
+} from './pivot-table.js';
+import {
   isPlacement,
   placement,
   type ImageRange,
   type ImagePosition,
   type ImagePlacement,
 } from './image.js';
+import type { ChartOptions } from './chart-options.js';
+import {
+  isChart,
+  LoadedCharts,
+  newChart,
+  type AddedChart,
+  type Chart,
+  type ChartPosition,
+} from './chart.js';
 import { Table, type TableEdit, type TableProperties } from './table.js';
 import {
   protectSheet,
@@ -267,7 +283,7 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     for (const n of this.#rows.keys()) this.#lastRow = Math.max(this.#lastRow, n);
     for (const range of this.#merges.keys()) this.#lastRow = Math.max(this.#lastRow, range.bottom);
   }
-  readonly #media: SheetImage[] = [];
+  readonly #media: (SheetImage | AddedChart)[] = [];
   addImage(imageId: number, range: string | ImageRange | ImagePosition): void {
     this.#media.push(placement(this, this.workbook.checkImage(imageId), range));
   }
@@ -294,16 +310,87 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
   }
   /** @internal Preserve interleaved drawing and background records in model snapshots. */
   mediaEntries() {
-    return this.#media.values();
+    return this.#media.filter((entry): entry is SheetImage => !('loaded' in entry));
   }
+  /** Add a chart over a range such as `'D2:K20'`. It takes the same positions as a picture. */
+  addChart(options: ChartOptions, range: string | ChartPosition): AddedChart {
+    const chart = newChart(this, options, range);
+    this.#media.push(chart);
+    return chart;
+  }
+  /** The loaded and the added charts, from the lowest to the highest. */
+  getCharts(): Chart[] {
+    return [
+      ...this.#loadedCharts.list(this.#preserved),
+      ...this.addedCharts().map(([chart]) => chart),
+    ];
+  }
+  /** Remove a chart returned by getCharts. */
+  removeChart(chart: Chart): boolean {
+    if (!isChart(chart)) throw new TypeError('Expected a chart');
+    if (chart.loaded) {
+      const content = this.#preserved;
+      this.#preserved = this.#loadedCharts.without(content, chart);
+      return this.#preserved !== content;
+    }
+    const index = this.#media.indexOf(chart);
+    if (index >= 0) this.#media.splice(index, 1);
+    return index >= 0;
+  }
+  /** @internal Each new chart with the number of pictures below it. */
+  addedCharts(): [chart: AddedChart, below: number][] {
+    let below = 0;
+    return this.#media.flatMap((entry): [AddedChart, number][] => {
+      if ('loaded' in entry) return [[entry, below]];
+      if (entry.type === 'image') below++;
+      return [];
+    });
+  }
+  /** @internal Place a chart of a model above this many pictures. */
+  loadChart(chart: AddedChart, below: number): void {
+    const above = this.getImages()[below];
+    this.#media.splice(above ? this.#media.indexOf(above) : this.#media.length, 0, chart);
+  }
+  readonly #loadedCharts = new LoadedCharts(this);
   #preserved: PreservedContent | undefined;
   /** @internal Charts and other content of a loaded file that has no model of its own. */
   get preserved(): PreservedContent | undefined {
-    return this.#preserved;
+    return (this.#preserved = this.#loadedCharts.placed(this.#preserved));
   }
   /** @internal Only after validating the referenced workbook images. */
   loadPreserved(content: PreservedContent | undefined): void {
     this.#preserved = content;
+  }
+  #pivotTables: NewPivotTable[] = [];
+  /** Add a pivot table. The application calculates it when it opens the file. */
+  addPivotTable(options: PivotTableOptions): NewPivotTable {
+    const pivot = newPivotTable(this, options, this.#pivotTables);
+    this.#pivotTables.push(pivot);
+    return pivot;
+  }
+  /** The pivot tables of a loaded file, and those that were added. */
+  getPivotTables(): PivotTable[] {
+    return [...loadedPivotTables(this.#preserved).map(([pivot]) => pivot), ...this.#pivotTables];
+  }
+  /** Remove a pivot table returned by getPivotTables. The cells of a loaded one stay. */
+  removePivotTable(pivot: PivotTable): boolean {
+    if (!pivot || typeof pivot !== 'object' || !('source' in pivot || pivot.loaded))
+      throw new TypeError('Expected a pivot table of getPivotTables');
+    const index = this.#pivotTables.indexOf(pivot as NewPivotTable);
+    if (index >= 0) return !!this.#pivotTables.splice(index, 1);
+    const part = loadedPivotTables(this.#preserved).find(([other]) => other === pivot)?.[1];
+    if (!part) return false;
+    const pivotTables = this.#preserved!.pivotTables!.filter((other) => other !== part);
+    this.#preserved = { ...this.#preserved, pivotTables };
+    return true;
+  }
+  /** @internal */
+  get newPivotTables(): readonly NewPivotTable[] {
+    return this.#pivotTables;
+  }
+  /** Only for checked ones. */
+  loadPivotTables(pivots: readonly NewPivotTable[]): void {
+    this.#pivotTables = [...pivots];
   }
   /** @internal Only after validating the referenced workbook images. */
   loadImages(entries: readonly SheetImage[], background?: number): void {

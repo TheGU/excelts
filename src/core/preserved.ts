@@ -1,5 +1,8 @@
 import type { IAnchor } from './anchor.js';
+import type { LoadedChartOptions } from './chart-options.js';
 import type { ImagePlacement, ImagePlacementModel } from './image.js';
+import type { PivotSource, PivotValue } from './pivot-table.js';
+import type { ObjectRange } from './position.js';
 import { Range } from './range.js';
 import type { CellStyle } from './style.js';
 
@@ -146,6 +149,19 @@ export interface KeptPart {
   readonly relationships: readonly KeptRelationship[];
   /** A chart that depends on the defaults of Excel 2007. */
   readonly excel2007?: true;
+  /** What a pivot table shows, for getPivotTables. The content alone is written. */
+  readonly pivot?: PivotSummary;
+}
+
+export interface PivotSummary {
+  readonly name: string;
+  /** The range of the body, as the file states it. */
+  readonly area: string;
+  readonly source?: PivotSource;
+  readonly rows: readonly string[];
+  readonly columns: readonly string[];
+  readonly filters: readonly string[];
+  readonly values: readonly PivotValue[];
 }
 
 export interface KeptRelationship {
@@ -157,6 +173,11 @@ export interface KeptRelationship {
     | { readonly imageId: number }
     /** A hyperlink. One that is not external names a place in the workbook. */
     | { readonly link: string; readonly external: boolean };
+}
+
+/** What was read of a chart, beside its markup. The corners in the anchor place it. */
+export interface KeptChart extends Pick<ObjectRange, 'editAs' | 'ext'> {
+  readonly options: LoadedChartOptions;
 }
 
 /** An anchor with a chart, shape or other object that is no plain picture. */
@@ -171,6 +192,8 @@ export interface KeptDrawing {
   /** The images of the worksheet that this drawing shows, such as one inside a group.
    * If one of them has changed, the images are written instead. */
   readonly pictures?: readonly ImagePlacementModel[];
+  /** Set if the anchor holds a chart directly, so not for one inside a group. */
+  readonly chart?: KeptChart;
 }
 
 /** Content of a loaded worksheet that is written again but has no other place in the model. */

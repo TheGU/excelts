@@ -23,7 +23,20 @@ interface BaseStream extends PipeSource {
 
 export type DocumentInput<T> =
   AsyncIterable<T> | BaseStream | (PipeSource & { readonly readable: boolean });
-export type DocumentOutput = ByteSink | BaseStream;
+// Bytes that are not in shared memory.
+type OwnBytes = Uint8Array & { readonly buffer: ArrayBuffer };
+// The same for a WritableStream of bytes, so that no DOM types are needed.
+export interface WebSink {
+  getWriter(): {
+    readonly ready: Promise<unknown>;
+    readonly closed: Promise<unknown>;
+    write(chunk: Uint8Array<ArrayBuffer>): Promise<unknown>;
+    close(): Promise<unknown>;
+    abort(reason?: unknown): Promise<unknown>;
+    releaseLock(): void;
+  };
+}
+export type DocumentOutput = ByteSink | BaseStream | WebSink;
 
 export function readableInput<T>(source: DocumentInput<T>): AsyncIterable<T> {
   if (source && Symbol.asyncIterator in source) return source;
@@ -32,6 +45,29 @@ export function readableInput<T>(source: DocumentInput<T>): AsyncIterable<T> {
   const legacy = legacyInput<T>(source);
   if (legacy) return legacy;
   throw new TypeError('Expected a readable stream or async iterable');
+}
+
+// Streams of another realm fail instanceof.
+export function isWebSink(stream: DocumentOutput): stream is WebSink {
+  return !!stream && 'getWriter' in stream && typeof stream.getWriter === 'function';
+}
+
+async function writeWeb(sink: WebSink, source: OwnBytes | (() => Promise<OwnBytes>)) {
+  // Throws for a locked stream, before any work.
+  const writer = sink.getWriter();
+  try {
+    const bytes = typeof source === 'function' ? await source() : source;
+    await writer.ready;
+    // A plain view, also for a Node Buffer.
+    await writer.write(new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength));
+    await writer.close();
+  } catch (error) {
+    // A stream that failed by itself refuses this, and the first error stays.
+    await writer.abort(error).catch(() => {});
+    throw error;
+  } finally {
+    writer.releaseLock();
+  }
 }
 
 export function writableOutput(stream: DocumentOutput): ByteSink {
@@ -156,8 +192,9 @@ export function outputClosed(stream: ObservedSink) {
 
 export function writeBytes(
   destination: DocumentOutput,
-  source: Uint8Array | (() => Promise<Uint8Array>),
+  source: OwnBytes | (() => Promise<OwnBytes>),
 ): Promise<void> {
+  if (isWebSink(destination)) return writeWeb(destination, source);
   return new Promise((resolve, reject) => {
     const stream: ObservedSink = writableOutput(destination);
     let settled = false;

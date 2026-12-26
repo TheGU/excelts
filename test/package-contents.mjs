@@ -71,7 +71,17 @@ for (const [i, path] of aliases.entries()) {
 }
 const [readable, minified] = bundles.map((path) => readFileSync(path, 'utf8'));
 assert.ok(minified.length < readable.length, 'Expected a smaller minified script');
+// Each platform keeps its own adapter.
+for (const file of expected.size ? [] : pkg.files) {
+  if (file.path.startsWith('lib/platform/browser') || !/^lib\/.*\.js$/.test(file.path)) continue;
+  assert.doesNotMatch(readFileSync(file.path, 'utf8'), /from '[./]*(platform\/)?browser[-.]/);
+}
+// This dependency has no declarations of its own, so consumers cannot resolve its types.
+for (const { path } of pkg.files)
+  if (path.endsWith('.d.ts'))
+    assert.doesNotMatch(readFileSync(path, 'utf8'), /['"]sax['"]/, 'Untyped import in ' + path);
 for (const script of [readable, minified]) {
+  assert.doesNotMatch(script, /["']node:/, 'Node modules in a browser script');
   for (const path of [
     'LICENSE',
     'node_modules/fflate/LICENSE',

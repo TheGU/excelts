@@ -15,6 +15,17 @@ export type { ColumnGroup } from './core/column-groups.js';
 export type { Worksheet, WorksheetState, RowIterationOptions } from './core/worksheet.js';
 export type { Row, RowValues } from './core/row.js';
 export type { RowSortKey, RowSortOptions } from './core/row-sort.js';
+export type {
+  PivotTable,
+  NewPivotTable,
+  LoadedPivotTable,
+  PivotTableOptions,
+  PivotValue,
+  PivotValueOptions,
+  PivotFunction,
+  PivotLayout,
+  PivotSource,
+} from './core/pivot-table.js';
 export type { Cell, CellValue } from './core/cell.js';
 
 export * from './core/enums.js';
@@ -35,6 +46,19 @@ export type FillPattern = Editable<StyleRecord.FillPattern>;
 export type FillGradientAngle = Editable<StyleRecord.FillGradientAngle>;
 export type FillGradientPath = Editable<StyleRecord.FillGradientPath>;
 export type Fill = Editable<StyleRecord.Fill>;
+
+export type { AddedChart, Chart, ChartModel, ChartPosition, LoadedChart } from './core/chart.js';
+export type {
+  ChartAxis,
+  ChartColor,
+  ChartDataLabels,
+  ChartOptions,
+  ChartSeries,
+  ChartText,
+  ChartType,
+  LoadedChartOptions,
+  LoadedChartSeries,
+} from './core/chart-options.js';
 
 export type { Location } from './core/range.js';
 export type { Range } from './core/dimensions.js';

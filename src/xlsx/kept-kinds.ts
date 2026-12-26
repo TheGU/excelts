@@ -1,8 +1,7 @@
 import type { KeptKind } from '../core/preserved.js';
-import { drawingMain, officeRels, spreadsheet } from './xml.js';
+import { chartMain, drawingMain, officeRels, spreadsheet } from './xml.js';
 
 const office = 'application/vnd.openxmlformats-officedocument.';
-const chart = 'http://schemas.openxmlformats.org/drawingml/2006/chart';
 const diagram = 'http://schemas.openxmlformats.org/drawingml/2006/diagram';
 export const drawnDiagram = 'http://schemas.microsoft.com/office/drawing/2008/diagram';
 const chartStyle = 'http://schemas.microsoft.com/office/drawing/2012/chartStyle';
@@ -26,7 +25,7 @@ export const keptFacts: Readonly<Record<KeptKind, PackageFacts>> = {
   chart: {
     type: officeRels + '/chart',
     path: 'charts/chart',
-    markup: { contentType: office + 'drawingml.chart+xml', uri: chart, root: 'chartSpace' },
+    markup: { contentType: office + 'drawingml.chart+xml', uri: chartMain, root: 'chartSpace' },
   },
   chartEx: {
     type: 'http://schemas.microsoft.com/office/2014/relationships/chartEx',
@@ -40,7 +39,11 @@ export const keptFacts: Readonly<Record<KeptKind, PackageFacts>> = {
   chartUserShapes: {
     type: officeRels + '/chartUserShapes',
     path: 'drawings/chartShapes',
-    markup: { contentType: office + 'drawingml.chartshapes+xml', uri: chart, root: 'userShapes' },
+    markup: {
+      contentType: office + 'drawingml.chartshapes+xml',
+      uri: chartMain,
+      root: 'userShapes',
+    },
   },
   chartStyle: {
     type: microsoftRels + '/chartStyle',

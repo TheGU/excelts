@@ -2,7 +2,7 @@ import { byteChunk } from '../../core/bytes.js';
 import { readableInput, sourceChunks, type DocumentInput } from '../../platform/streams.js';
 import sax from 'sax';
 import { type Budget, invalid, XlsxReadError } from './budget.js';
-import type { XmlNode } from './node.js';
+import type { XmlNode, XmlTag } from './node.js';
 import { officeRels, spreadsheet, transitional } from '../xml.js';
 
 // An XML processor sees every literal CRLF or CR as one LF (section 2.11).
@@ -25,7 +25,7 @@ type OnClose = (node: XmlNode, parent: XmlNode, section: XmlNode) => boolean;
 
 /** Receives every element and text of a part in document order, after the checks here. */
 export interface MarkupSink {
-  open(tag: sax.QualifiedTag, node: XmlNode, parent: XmlNode | undefined): void;
+  open(tag: XmlTag, node: XmlNode, parent: XmlNode | undefined): void;
   text(text: string): void;
   close(node: XmlNode): void;
 }
