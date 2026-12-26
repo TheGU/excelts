@@ -16,10 +16,27 @@ export class WorkbookInput {
     this.#base64 = base64;
   }
 
-  snapshot(input: Uint8Array | ArrayBuffer | string): Uint8Array {
-    if (typeof input === 'string' && this.#base64) {
+  /** The bytes of a loaded document. Bytes that the caller can still change are
+   * copied before the first await. */
+  async bytes(source: unknown): Promise<Uint8Array> {
+    let input = source;
+    // The other types that JSZip reads for ExcelJS.
+    if (isThenable(input)) input = await this.budget.wait(async () => source);
+    let owned = false;
+    if (isBlob(input)) {
+      const blob = input;
+      this.budget.check('maxInputBytes', blob.size);
+      input = await this.budget.wait(() => blob.arrayBuffer());
+      owned = true;
+    }
+    if (typeof input === 'string') {
       this.budget.check('maxInputBytes', input.length);
-      return this.#decode(input);
+      return this.#base64 ? this.#decode(input) : binaryBytes(input);
+    }
+    if (Array.isArray(input)) {
+      this.budget.check('maxInputBytes', input.length);
+      input = Uint8Array.from(input as number[]);
+      owned = true;
     }
     const bytes = byteView(input);
     // The message ExcelJS surfaces from JSZip for the same input.
@@ -28,7 +45,8 @@ export class WorkbookInput {
         "Can't read the data of 'the loaded zip file'. Is it in a supported JavaScript type (String, Blob, ArrayBuffer, etc) ?",
       );
     this.budget.check('maxInputBytes', bytes.byteLength);
-    return this.#base64 ? this.#decode(bytes) : bytes.slice();
+    if (this.#base64) return this.#decode(bytes);
+    return owned ? bytes : bytes.slice();
   }
 
   async collect(source: AsyncIterable<Uint8Array>): Promise<Uint8Array> {
@@ -45,11 +63,26 @@ export class WorkbookInput {
       return invalid('ARCHIVE');
     }
     this.budget.checkpoint();
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    const bytes = binaryBytes(binary);
     this.budget.checkpoint();
     return bytes;
   }
+}
+
+function isThenable(input: unknown): boolean {
+  return typeof (input as PromiseLike<unknown> | null | undefined)?.then === 'function';
+}
+
+// A Blob or File of another window has its own class but the same tag.
+function isBlob(input: unknown): input is Blob {
+  return /^\[object (?:Blob|File)\]$/.test(Object.prototype.toString.call(input));
+}
+
+// The low byte of every character, as in JSZip.
+function binaryBytes(text: string): Uint8Array {
+  const bytes = new Uint8Array(text.length);
+  for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+  return bytes;
 }
 
 // atob accepts ASCII whitespace and omitted padding. Normalize URL-safe

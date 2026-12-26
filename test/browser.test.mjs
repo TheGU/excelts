@@ -52,6 +52,14 @@ for (const file of [
     const copy = new api.Workbook();
     await copy.xlsx.load(bytes);
     assert.equal(copy.getWorksheet('Items').getCell('B1').value, 3);
+    for (const input of [
+      new Blob([bytes]),
+      Array.from(bytes),
+      Promise.resolve(new Blob([bytes])),
+    ]) {
+      const loaded = await new api.Workbook().xlsx.load(input);
+      assert.equal(loaded.getWorksheet('Items').getCell('B1').value, 3);
+    }
     await assert.rejects(copy.xlsx.readFile('unavailable.xlsx'), /requires Node/);
   });
 }

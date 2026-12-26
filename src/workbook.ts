@@ -72,6 +72,8 @@ export interface Xlsx<Owner = Workbook> extends PartReaders, PartWriters {
   readonly workbook: Owner;
   /** @deprecated Use read instead. */
   createInputStream(options?: XlsxReadOptions): never;
+  /** Load a document from its bytes. As in ExcelJS, a call without type checks may
+   * also pass a Blob, a File, a binary string, an array of byte values or a promise. */
   load(
     ...args:
       | [input: Uint8Array | ArrayBuffer, options?: XlsxReadOptions]
@@ -371,7 +373,7 @@ export abstract class WorkbookBase {
   readonly xlsx: Xlsx<this> = xlsxAdapter<this>(this, {
     load: async (...[input, options]) => {
       const document = new WorkbookInput(options);
-      return this.#load(document.snapshot(input), document.budget);
+      return this.#load(await document.bytes(input), document.budget);
     },
     read: async (source, options) => {
       const document = new WorkbookInput(options);

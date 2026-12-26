@@ -69,6 +69,59 @@ function change(bytes, name, before, after) {
   return zipSync(files);
 }
 
+test('a document loads from every input type that ExcelJS accepts, within the input limit', async () => {
+  const source = new Workbook();
+  source.addWorksheet().addRow(['梅', 42]);
+  const bytes = await source.xlsx.writeBuffer();
+  const exact = { limits: { maxInputBytes: bytes.length } };
+  const short = { limits: { maxInputBytes: bytes.length - 1 } };
+  const inputs = {
+    blob: () => new Blob([bytes]),
+    file: () => new File([bytes], 'report.xlsx'),
+    binary: () => bytes.toString('latin1'),
+    array: () => Array.from(bytes),
+    thenable: () => ({ then: (resolve) => resolve(bytes) }),
+  };
+  for (const [name, create] of Object.entries(inputs))
+    for (const input of [create, async () => create()]) {
+      const book = new Workbook();
+      const sheet = book.addWorksheet('Kept');
+      await assert.rejects(book.xlsx.load(input(), short), { limit: 'maxInputBytes' }, name);
+      assert.equal(book.getWorksheet(), sheet);
+      assert.equal(await book.xlsx.load(input(), exact), book);
+      assert.deepEqual(book.getWorksheet().getRow(1).values, [, '梅', 42], name);
+    }
+  const text = bytes.toString('base64');
+  const copy = await new Workbook().xlsx.load(new Blob([text]), { base64: true });
+  assert.equal(copy.getWorksheet().getCell('B1').value, 42);
+
+  // Refused by size alone, before any byte is read.
+  const large = Object.assign(new Blob(), { arrayBuffer: () => assert.fail('read') });
+  Object.defineProperty(large, 'size', { value: bytes.length });
+  await assert.rejects(new Workbook().xlsx.load(large, short), { limit: 'maxInputBytes' });
+
+  // A caller can change its bytes right after the call.
+  const array = Array.from(bytes);
+  const pending = new Workbook().xlsx.load(array);
+  array.fill(0);
+  assert.equal((await pending).getWorksheet().getCell('B1').value, 42);
+
+  const failure = new Error('download failed');
+  await assert.rejects(new Workbook().xlsx.load(Promise.reject(failure)), failure);
+  const never = new Promise(() => {});
+  await assert.rejects(new Workbook().xlsx.load(never, { limits: { timeoutMs: 20 } }), {
+    limit: 'timeoutMs',
+  });
+  const abort = new AbortController();
+  const stopped = new Workbook().xlsx.load(never, { signal: abort.signal });
+  abort.abort();
+  await assert.rejects(stopped, { code: 'ABORTED' });
+  for (const input of [undefined, null, 5, {}, new Response(bytes), new Uint16Array(4)])
+    await assert.rejects(new Workbook().xlsx.load(input), /supported JavaScript type/);
+  for (const input of ['', 'text', [], [80, 75]])
+    await assert.rejects(new Workbook().xlsx.load(input), { code: 'ARCHIVE' });
+});
+
 test('read errors are typed and private, including a late failure on the second sheet', async () => {
   const source = report(Workbook);
   const bytes = await source.xlsx.writeBuffer();

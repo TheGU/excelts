@@ -84,8 +84,8 @@ test('base64 is explicit, reads settings once and snapshots visible bytes before
   await pending;
   assert.equal(reads, 1);
   assert.equal(target.getWorksheet().getCell('A2').result, 42);
-  await assert.rejects(target.xlsx.load(text), TypeError);
-  await assert.rejects(target.xlsx.load(text, { base64: false }), TypeError);
+  for (const options of [undefined, { base64: false }])
+    await assert.rejects(target.xlsx.load(text, options), { code: 'ARCHIVE' });
   await assert.rejects(target.xlsx.load(bytes, { base64: 'true' }), TypeError);
   await assert.rejects(target.xlsx.load(bytes, { base64: null }), TypeError);
   let opened = false;
