@@ -1,7 +1,7 @@
 import { looseFlag } from './loose.js';
 import type { ConditionalFormattingBaseRule } from './conditional-formatting.js';
 import { copyColor, type Color } from './style.js';
-import { checkText } from './value.js';
+import { checkText, formulaText } from './value.js';
 
 const icons = [
   '5Arrows',
@@ -83,7 +83,7 @@ function threshold({ type, value }: Cvfo): Cvfo {
       if (typeof value !== 'string' && !Number.isFinite(value))
         throw new RangeError('Invalid threshold formula');
       checkText(String(value));
-      if (!String(value).trim() || String(value).length > 8192)
+      if (!formulaText(String(value)).trim() || String(value).length > 8192)
         throw new RangeError('Invalid threshold formula');
       return Object.freeze({ type, value: String(value) });
     case 'num':

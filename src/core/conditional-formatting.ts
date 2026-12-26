@@ -2,7 +2,7 @@ import { looseFlag, looseNumber } from './loose.js';
 import { checkedVisual, type VisualRule } from './visual-rules.js';
 import { Range } from './range.js';
 import { copyStyle, type ConditionalStyle, type Style } from './style.js';
-import { checkText } from './value.js';
+import { checkText, formulaText } from './value.js';
 import { axisBounds, MAX_COLUMNS, MAX_ROWS } from './address.js';
 
 export const MAX_RULE_PRIORITY = 2147483647;
@@ -130,7 +130,11 @@ function checkedRule(
       Array.from(rule.formulae, (value: FormulaOperand) => {
         if (typeof value === 'boolean') return value;
         if (typeof value === 'number' && Number.isFinite(value)) return value;
-        if (typeof value !== 'string' || !value.trim() || value.length > MAX_FORMULA_LENGTH)
+        if (
+          typeof value !== 'string' ||
+          !formulaText(value).trim() ||
+          value.length > MAX_FORMULA_LENGTH
+        )
           throw new RangeError('Invalid conditional formula');
         checkText(value);
         return value;

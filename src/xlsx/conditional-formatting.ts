@@ -21,6 +21,7 @@ import { child, children, type XmlNode } from './reader/node.js';
 import type { Styles } from './styles.js';
 import { differentialFormatIds, readDifferential } from './differential.js';
 import { storedFormula } from './functions.js';
+import { formulaText } from '../core/value.js';
 
 function ruleXml(
   rule: CapturedFormatting['rules'][number],
@@ -68,7 +69,9 @@ function ruleXml(
   }
   const body =
     formulae
-      ?.map((value) => `<formula>${escapeText(storedFormula(String(value)))}</formula>`)
+      ?.map(
+        (value) => `<formula>${escapeText(storedFormula(formulaText(String(value))))}</formula>`,
+      )
       .join('') ?? '';
   return `<cfRule ${attrs.join(' ')}>${body}</cfRule>`;
 }

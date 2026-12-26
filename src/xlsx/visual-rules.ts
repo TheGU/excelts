@@ -12,20 +12,24 @@ import { escapeText, escapeAttribute, decodeText } from './xml.js';
 import { child, children, type XmlNode } from './reader/node.js';
 import { invalid, type Budget } from './reader/budget.js';
 import { storedFormula } from './functions.js';
+import { formulaText } from '../core/value.js';
 
 export const x14 = 'http://schemas.microsoft.com/office/spreadsheetml/2009/9/main';
 export const xm = 'http://schemas.microsoft.com/office/excel/2006/main';
 const extensionUri = '{78C0D931-6437-407d-A8EE-F0AAD7539E65}';
 const linkUri = '{B025F937-C7B1-47D3-B67F-A62EFF666E3E}';
+function cfvoText(value: string | number): string {
+  return storedFormula(formulaText(String(value)));
+}
 function stopsXml(stops: readonly Cvfo[], extended = false): string {
   return stops
     .map(({ type, value }) => {
       if (extended)
         return value === undefined
           ? `<x14:cfvo type="${type}"/>`
-          : `<x14:cfvo type="${type}"><xm:f>${escapeText(storedFormula(String(value)))}</xm:f></x14:cfvo>`;
+          : `<x14:cfvo type="${type}"><xm:f>${escapeText(cfvoText(value))}</xm:f></x14:cfvo>`;
       const standard = type === 'autoMin' ? 'min' : type === 'autoMax' ? 'max' : type;
-      return `<cfvo type="${standard}"${value === undefined ? '' : ` val="${escapeAttribute(storedFormula(String(value)))}"`}/>`;
+      return `<cfvo type="${standard}"${value === undefined ? '' : ` val="${escapeAttribute(cfvoText(value))}"`}/>`;
     })
     .join('');
 }

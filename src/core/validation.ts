@@ -3,7 +3,7 @@ import { isDate } from './date.js';
 import { Range } from './range.js';
 import { RangeIndex } from './range-index.js';
 import { subtract } from './regions.js';
-import { checkText } from './value.js';
+import { checkText, formulaText } from './value.js';
 
 const kinds = ['list', 'whole', 'decimal', 'date', 'time', 'textLength', 'custom'] as const;
 export const errorStyles: readonly string[] = ['stop', 'warning', 'information', 'error'];
@@ -73,7 +73,7 @@ export class ValidationCopies {
 function copyFormula(value: ValidationFormula, copies?: ValidationCopies): ValidationFormula {
   if (typeof value === 'string') {
     checkText(value);
-    if (!value) throw new RangeError('Empty validation formula');
+    if (!formulaText(value)) throw new RangeError('Empty validation formula');
     return value;
   }
   if (typeof value === 'boolean') return value;

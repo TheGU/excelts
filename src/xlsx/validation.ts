@@ -12,6 +12,8 @@ import { escapeAttribute, escapeText, decodeText } from './xml.js';
 import { child, children, type XmlNode } from './reader/node.js';
 import { type Budget, optional } from './reader/budget.js';
 import { storedFormula } from './functions.js';
+import { formulaText } from '../core/value.js';
+import { translateFormula } from '../core/translate.js';
 import { foreign, x14, xm } from './visual-rules.js';
 
 function sameRule(a: DataValidation, b: DataValidation | undefined): boolean {
@@ -28,6 +30,16 @@ function sameRule(a: DataValidation, b: DataValidation | undefined): boolean {
       return false;
   }
   return true;
+}
+
+// In a range each cell reads a relative reference from its own position, so
+// cells with the same formula text would no longer check the same cells.
+function hasRelativeReference({ formulae }: DataValidation): boolean {
+  return !!formulae?.some((value) => {
+    if (typeof value !== 'string') return false;
+    const text = formulaText(value);
+    return translateFormula(text, 1, 1) !== translateFormula(text, 0, 0);
+  });
 }
 
 type ValidationEntry = [string, DataValidation | undefined];
@@ -52,6 +64,10 @@ function validationRanges(rules: DataValidations): ValidationEntry[] {
   for (const { ref, row, col } of cells) {
     const rule = pending.get(ref);
     if (!rule) continue;
+    if (hasRelativeReference(rule)) {
+      ranges.push([ref, rule]);
+      continue;
+    }
     const left = columnLabel(col);
     let bottom = row;
     while (bottom < MAX_ROWS && sameRule(rule, pending.get(left + (bottom + 1)))) bottom++;
@@ -96,7 +112,7 @@ export function validationsXml(rules: DataValidations, date1904: boolean): strin
     if (!rule.formulae?.length) return `<dataValidation ${attrs.join(' ')}/>`;
     const values = rule.formulae.map((value, i) => {
       const text = value instanceof Date ? String(dateSerial(value, date1904)) : String(value);
-      return `<formula${i + 1}>${escapeText(storedFormula(text))}</formula${i + 1}>`;
+      return `<formula${i + 1}>${escapeText(storedFormula(formulaText(text)))}</formula${i + 1}>`;
     });
     return `<dataValidation ${attrs.join(' ')}>${values.join('')}</dataValidation>`;
   });

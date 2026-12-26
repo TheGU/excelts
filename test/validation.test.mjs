@@ -612,3 +612,64 @@ test('validations in the extension block load and save as ordinary ones', async 
     limit: 'maxValidationRanges',
   });
 });
+
+const validationEntries = (bytes) =>
+  [
+    ...strFromU8(unzipSync(bytes)['xl/worksheets/sheet1.xml']).matchAll(
+      /<dataValidation [^>]*sqref="([^"]+)"[^>]*>(.*?)<\/dataValidation>/g,
+    ),
+  ].map(([, sqref, body]) => [sqref, body.replaceAll('&quot;', '"')]);
+
+test('neighbors merge only when each cell keeps its own references', async () => {
+  for (const [formula, merged] of [
+    ['A1>0', false],
+    ['=A1>0', false],
+    ['$A1>0', false],
+    ['A$1>0', false],
+    ['SUM(A:A)>0', false],
+    ['COUNTA(1:1)>0', false],
+    ['Sheet2!A1:A3', false],
+    ["'O''Brien'!a1", false],
+    ['$A$1>0', true],
+    ['=$A$1>0', true],
+    ['SUM($A:$A,$1:$1)>0', true],
+    ['Lists!$A$1:$A$3', true],
+    ['"A1,B2"', true],
+    ['AllowedNames', true],
+    ['LOG10(5)>0', true],
+  ]) {
+    const book = new Workbook();
+    const sheet = book.addWorksheet();
+    for (const address of ['B1', 'B2'])
+      sheet.getCell(address).dataValidation = { type: 'custom', formulae: [formula] };
+    const stored = `<formula1>${formula.replace(/^=/, '')}</formula1>`.replaceAll('>0', '&gt;0');
+    assert.deepEqual(
+      validationEntries(await book.xlsx.writeBuffer()).map(([sqref, body]) => [
+        sqref,
+        body.replaceAll('&apos;', "'"),
+      ]),
+      merged
+        ? [['B1:B2', stored]]
+        : [
+            ['B1', stored],
+            ['B2', stored],
+          ],
+      formula,
+    );
+    assert.equal(sheet.getCell('B1').dataValidation.formulae[0], formula);
+  }
+  const cell = new Workbook().addWorksheet().getCell('A1');
+  assert.throws(() => (cell.dataValidation = { type: 'custom', formulae: ['='] }), /Empty/);
+});
+
+test('a leading equals sign is removed once from validation bounds', async () => {
+  const book = new Workbook();
+  book.addWorksheet().getCell('A1').dataValidation = {
+    type: 'whole',
+    operator: 'between',
+    formulae: ['=$B$1', ' == 2'],
+  };
+  assert.deepEqual(validationEntries(await book.xlsx.writeBuffer()), [
+    ['A1', '<formula1>$B$1</formula1><formula2>= 2</formula2>'],
+  ]);
+});

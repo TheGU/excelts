@@ -1213,3 +1213,39 @@ test('font flags of rule formats keep on, off and not set', async () => {
     assert.deepEqual(second.style.font, { bold: true, outline: false });
   }
 });
+
+test('a leading equals sign is removed from conditional formulas and thresholds', async () => {
+  const book = new Workbook();
+  book.addWorksheet().addConditionalFormatting({
+    ref: 'A1:A3',
+    rules: [
+      { type: 'expression', formulae: ['=A1>1'] },
+      { type: 'cellIs', operator: 'between', formulae: ['= $B$1', '=$B$2'] },
+      {
+        type: 'colorScale',
+        cfvo: [
+          { type: 'num', value: '=$B$1' },
+          { type: 'formula', value: '=MAX($A:$A)' },
+        ],
+        color: [{ argb: 'FFFF0000' }, { argb: 'FF00FF00' }],
+      },
+      { type: 'dataBar', cfvo: [{ type: 'formula', value: '=$B$1' }, { type: 'max' }] },
+    ],
+  });
+  const xml = sheetXml(await book.xlsx.writeBuffer());
+  for (const part of [
+    '<formula>A1&gt;1</formula>',
+    '<formula>$B$1</formula><formula>$B$2</formula>',
+    '<cfvo type="num" val="$B$1"/><cfvo type="formula" val="MAX($A:$A)"/>',
+    '<cfvo type="formula" val="$B$1"/>',
+    '<xm:f>$B$1</xm:f>',
+  ])
+    assert.ok(xml.includes(part), part);
+  assert.throws(
+    () =>
+      book
+        .getWorksheet()
+        .addConditionalFormatting({ ref: 'A1', rules: [{ type: 'expression', formulae: ['='] }] }),
+    /Invalid conditional formula/,
+  );
+});
