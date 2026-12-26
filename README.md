@@ -250,6 +250,8 @@ To change a shape, remove it and add another. The `options` of a loaded shape ho
 
 `worksheet.model` and `workbook.model` carry added shapes in `shapes`. The streaming writer adds them until `sheet.commit()`.
 
+LibreOffice shows the new shapes. They were not checked in desktop Excel.
+
 ### Add a pivot table
 
 ```js

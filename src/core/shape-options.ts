@@ -118,10 +118,17 @@ function withNone<T extends object>(input: unknown, options: T): T {
   });
 }
 
+const shapeType: Reader<ShapeType> = (value, name) => {
+  const found = shapeTypes.find((item) => item === value);
+  if (found) return found;
+  const Kind = typeof value === 'string' ? RangeError : TypeError;
+  throw new Kind(invalid(name, 'expected a preset shape, such as rect or ellipse'));
+};
+
 /** A checked and frozen copy of the options of a new shape. */
 export function shapeOptions(input: unknown): ShapeOptions {
   const options = settings<ShapeOptions>(input, '', {
-    type: (value, name) => oneOf(shapeTypes, value, name),
+    type: shapeType,
     ...readers,
   });
   return withNone(input, options);
@@ -130,7 +137,7 @@ export function shapeOptions(input: unknown): ShapeOptions {
 /** The same for what was read of a loaded shape. */
 export function loadedShapeOptions(input: unknown): LoadedShapeOptions {
   const options = settings<LoadedShapeOptions>(input, '', {
-    type: (value, name) => oneOf([...shapeTypes, 'other'], value, name),
+    type: (value, name) => (value === 'other' ? value : shapeType(value, name)),
     ...readers,
   });
   if (!options.type) throw new TypeError('Missing shape setting type');

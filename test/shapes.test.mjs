@@ -100,6 +100,14 @@ test('rich text, no fill and no line', async () => {
   assert.match(await drawing(book), /<a:noFill\/><a:ln><a:noFill\/><\/a:ln>/);
 });
 
+test('an unknown type is refused without the list of all names', () => {
+  const sheet = new Workbook().addWorksheet('Data');
+  for (const type of ['star', 5])
+    assert.throws(() => sheet.addShape({ type }, 'A1:B2'), {
+      message: 'Invalid shape setting type: expected a preset shape, such as rect or ellipse',
+    });
+});
+
 test('wrong options throw before anything changes', () => {
   const { sheet } = blank();
   const cases = [
