@@ -30,7 +30,7 @@ import { spreadsheet } from '../xml.js';
 import { type Budget, invalid, optional } from './budget.js';
 import { child, children, type XmlNode } from './node.js';
 import { first, type Package, type Relationships } from './package.js';
-import { isDateFormat } from './styles.js';
+import { isDateStyle } from './styles.js';
 import {
   type SharedMaster,
   type SharedString,
@@ -261,7 +261,7 @@ export function rowDecoder(sheet: Worksheet, context: RowContext) {
             strings,
             date1904,
             // A row format alone does not turn a numeric formula cache into a date.
-            isDateFormat(cell.numFmt) && (id !== 0 || !child(c, 'f')),
+            isDateStyle(cell.styleSnapshot) && (id !== 0 || !child(c, 'f')),
             { row: n, col },
             shared,
             context.strict,

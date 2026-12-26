@@ -13,7 +13,7 @@ import { officeRelationship } from '../xml.js';
 import { Budget, invalid, type XlsxReadOptions } from './budget.js';
 import { resolveTarget } from './paths.js';
 import type { PartName, Relationship } from './parts.js';
-import { isDateFormat } from './styles.js';
+import { isDateStyle } from './styles.js';
 import { expression, groupRange, sharedFormulas } from './values.js';
 import type {
   Cell,
@@ -70,7 +70,7 @@ function bindValue(
     cell.value = value;
     if (typeof value !== 'string') cell.type = ValueType.RichText;
   }
-  if (isDateFormat(cell.style?.numFmt)) {
+  if (cell.style && isDateStyle(cell.style)) {
     if (cell.type === ValueType.Number && typeof cell.value === 'number') {
       cell.value = fromSerial(cell.value, date1904);
       if (cell.value instanceof Date) cell.type = ValueType.Date;

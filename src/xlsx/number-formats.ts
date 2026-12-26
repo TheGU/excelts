@@ -32,6 +32,11 @@ const formats = new Map<number, string>([
 
 const ids = new Map(Array.from(formats, ([id, code]) => [code, id] as const));
 
+/** The East Asian dates, whose pattern depends on the language (ECMA-376, 18.8.30). */
+export function isLocaleDate(id: number | undefined): boolean {
+  return id !== undefined && ((id >= 27 && id <= 36) || (id >= 50 && id <= 58));
+}
+
 export function builtinFormatCode(id: number): string | undefined {
   return formats.get(id);
 }

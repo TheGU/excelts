@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Workbook, ModelContainer, ValueType as T } from 'excelts';
+import { Workbook, ModelContainer, ValueType as T, stream } from 'excelts';
 import { Readable } from 'node:stream';
+import { strFromU8, unzipSync } from 'fflate';
+import { localeBytes } from './accounting-fixture.mjs';
 
 const ns = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const rel = (Id, kind, Target) => ({ Id, Type: ns + '/' + kind, Target });
@@ -182,6 +184,23 @@ test('reconciliation accepts standalone XML parser results for names, relationsh
   };
   xlsx.reconcile(model);
   assert.equal(model.worksheets[0].rows[0].cells[0].value, 'Value');
+});
+test('reconciliation reads an East Asian built-in format as a date', async () => {
+  const bytes = await localeBytes({ Workbook }, true, [27, 59]);
+  const reader = new stream.xlsx.WorkbookReader(Readable.from([bytes]), { styles: 'cache' });
+  for await (const sheet of reader) for await (const row of sheet) assert.ok(row);
+  const model = fixture();
+  model.styles = reader.styles;
+  const row = model.worksheetHash['xl/worksheets/sheet8.xml'].rows[1];
+  const xml = strFromU8(unzipSync(bytes)['xl/worksheets/sheet1.xml']);
+  const styleId = (address) => Number(xml.match(new RegExp(`r="${address}"[^>]* s="(\\d+)"`))[1]);
+  row.cells[2].styleId = styleId('A1');
+  row.cells[3].styleId = styleId('A2');
+  new Workbook().xlsx.reconcile(model);
+  const [, b, c] = model.worksheets[0].rows[0].cells;
+  assert.equal(b.type, T.Date);
+  assert.equal(b.value.toISOString(), '1904-01-02T00:00:00.000Z');
+  assert.equal(c.result, 1);
 });
 test('failed reconciliation leaves the source records and owner intact', () => {
   const book = new Workbook();

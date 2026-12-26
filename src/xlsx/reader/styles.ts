@@ -2,10 +2,17 @@ import type { ValueType } from '../../core/enums.js';
 import { cachedRegistration } from './style-registration.js';
 import { Styles, styleXmlMethods } from '../styles.js';
 import { readFormatCode, supported } from '../style-fields.js';
-import { builtinFormatCode } from '../number-formats.js';
+import { builtinFormatCode, isLocaleDate } from '../number-formats.js';
 import { StyleEditor } from '../../core/field-editor.js';
 import { readDifferential } from '../differential.js';
-import { checkedDefaultFont, copyStyle, isLocaleFormat, type CellStyle } from '../../core/style.js';
+import {
+  checkedDefaultFont,
+  copyStyle,
+  formatDetails,
+  isLocaleFormat,
+  isSnapshot,
+  type CellStyle,
+} from '../../core/style.js';
 import type { ModelDetails } from '../../workbook-model.js';
 import { readFont } from '../font.js';
 import { readFill } from '../fill.js';
@@ -26,6 +33,17 @@ export function isDateFormat(code: string | undefined): boolean {
     .replace(/[_*]./g, '')
     .toLowerCase();
   return /[ymdhs]/.test(normalized);
+}
+
+const dates = new WeakMap<CellStyle, boolean>();
+/** Cells share the snapshot of their format, so test each one only once. */
+export function isDateStyle(style: CellStyle): boolean {
+  let known = dates.get(style);
+  if (known === undefined) {
+    known = isDateFormat(style.numFmt) || isLocaleDate(formatDetails(style).numFmtId);
+    if (isSnapshot(style)) dates.set(style, known);
+  }
+  return known;
 }
 
 function entries(root: XmlNode, table: string, name = table.slice(0, -1)): XmlNode[] {

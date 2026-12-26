@@ -5,10 +5,12 @@ import {
   accountingBytes,
   accountingIds,
   exportedNumberFormats,
+  isLocaleDate,
   localeBytes,
   localeIds,
+  serialDate,
 } from './accounting-fixture.mjs';
-import { ModelContainer, Workbook, stream } from 'excelts';
+import { ModelContainer, ValueType, Workbook, stream } from 'excelts';
 import { Readable } from 'node:stream';
 import { strFromU8, strToU8, zipSync, unzipSync } from 'fflate';
 
@@ -114,8 +116,10 @@ test('an empty number format supersedes a retained regional ID on edit or model 
   assert.equal(other.numFmt, '');
   assert.equal(other.model.style.numFmtId, undefined);
   const again = (await new Workbook().xlsx.load(await book.xlsx.writeBuffer())).getWorksheet();
-  assert.equal(again.getCell('A1').value, 45292.5);
-  assert.equal(again.getCell('B1').result, 0.5);
+  // The value is a date, which takes the date format when it has none of its own.
+  assert.equal(again.getCell('A1').numFmt, 'mm-dd-yy');
+  assert.deepEqual(again.getCell('A1').value, serialDate(45292.5));
+  assert.deepEqual(again.getCell('B1').result, serialDate(0.5));
 });
 
 async function unstyledNumbers(date1904, axis, zero) {
@@ -1053,15 +1057,61 @@ test('a table column style patch only replaces accounting when it specifies a fo
   assert.equal((await formats()).get('A2'), 2);
 });
 
-test('locale-specific built-ins retain numeric values and formula caches in either calendar', async () => {
+test('East Asian built-in formats load as dates in both readers and keep their IDs', async () => {
+  for (const calendar of [false, true]) {
+    const bytes = await localeBytes({ Workbook }, calendar);
+    const date = serialDate(45292.5, calendar);
+    const time = serialDate(0.5, calendar);
+    const check = (row, id) => {
+      const [a, b, c] = [1, 2, 3].map((col) => row.getCell(col));
+      assert.deepEqual(a.value, isLocaleDate(id) ? date : 45292.5, 'ID ' + id);
+      assert.deepEqual(b.result, isLocaleDate(id) ? time : 0.5, 'ID ' + id);
+      assert.equal(a.type, isLocaleDate(id) ? ValueType.Date : ValueType.Number);
+      assert.equal(a.numFmt, undefined);
+      assert.equal(c.value, 45292.5);
+    };
+    const book = await new Workbook().xlsx.load(bytes);
+    for (const [i, id] of localeIds.entries()) check(book.getWorksheet().getRow(i + 1), id);
+    for (const styles of ['cache', 'ignore']) {
+      const reader = new stream.xlsx.WorkbookReader(Readable.from([bytes]), { styles });
+      for await (const sheet of reader)
+        for await (const row of sheet)
+          check(row, styles === 'cache' ? localeIds[row.number - 1] : 0);
+    }
+    // A new date keeps the format of its cell. It does not become mm-dd-yy.
+    book.getWorksheet().getCell('A1').value = new Date(0);
+    const { cells } = exportedNumberFormats(await book.xlsx.writeBuffer());
+    for (const [i, id] of localeIds.entries())
+      assert.deepEqual([cells.get('A' + (i + 1)), cells.get('B' + (i + 1))], [id, id]);
+  }
+});
+
+test('a file that spells out an East Asian format decides whether it is a date', async () => {
+  for (const [code, expected] of [
+    ['0.00', 45292.5],
+    ['yyyy-mm-dd', serialDate(45292.5)],
+  ]) {
+    const files = unzipSync(await localeBytes({ Workbook }, false, [31]));
+    const part = 'xl/styles.xml';
+    files[part] = strToU8(
+      strFromU8(files[part]).replace(
+        '<fonts',
+        `<numFmts count="1"><numFmt numFmtId="31" formatCode="${code}"/></numFmts><fonts`,
+      ),
+    );
+    const cell = (await new Workbook().xlsx.load(zipSync(files))).getWorksheet().getCell('A1');
+    assert.equal(cell.numFmt, code);
+    assert.deepEqual(cell.value, expected);
+  }
+});
+
+test('locale-specific built-ins retain values and formula caches in either calendar', async () => {
   for (const calendar of [false, true]) {
     const book = await new Workbook().xlsx.load(await localeBytes({ Workbook }, calendar));
     const sheet = book.getWorksheet();
     assert.equal(sheet.rowCount, localeIds.length);
     for (const i of localeIds.keys()) {
       const row = sheet.getRow(i + 1);
-      assert.equal(row.getCell(1).value, 45292.5);
-      assert.equal(row.getCell(2).result, 0.5);
       assert.equal(row.getCell(1).numFmt, undefined);
       assert.equal(row.getCell(2).numFmt, undefined);
       assert.equal(row.getCell(3).value, 45292.5);
@@ -1076,12 +1126,13 @@ test('locale-specific built-ins retain numeric values and formula caches in eith
     assert.equal(cells.get('B1'), 27);
     assert.equal(cells.get('A2'), 10);
     assert.equal(cells.get('B2'), 28);
-    assert.equal(cells.get('A3'), 0);
+    // A date without a format of its own takes mm-dd-yy.
+    assert.equal(cells.get('A3'), 14);
     assert.equal(cells.get('B3'), 29);
     const loaded = await new Workbook().xlsx.load(bytes);
     assert.equal(loaded.properties.date1904 ?? false, calendar);
-    assert.equal(loaded.getWorksheet().getCell('A1').value, 1234);
-    assert.equal(loaded.getWorksheet().getCell('B1').result, 0.5);
+    assert.deepEqual(loaded.getWorksheet().getCell('A1').value, serialDate(1234, calendar));
+    assert.deepEqual(loaded.getWorksheet().getCell('B1').result, serialDate(0.5, calendar));
   }
 });
 
@@ -1165,8 +1216,11 @@ test('workbook and worksheet copies preserve regional numbers and formula caches
       const { cells } = exportedNumberFormats(await book.xlsx.writeBuffer());
       for (const [i, id] of localeIds.entries()) {
         const row = sheet.getRow(i + 1);
-        assert.equal(row.getCell(1).value, 45292.5);
-        assert.equal(row.getCell(2).result, 0.5);
+        const [value, result] = [45292.5, 0.5].map((serial) =>
+          isLocaleDate(id) ? serialDate(serial, calendar) : serial,
+        );
+        assert.deepEqual(row.getCell(1).value, value);
+        assert.deepEqual(row.getCell(2).result, result);
         assert.equal(row.getCell(2).formula, 'A' + (i + 1));
         assert.equal(row.getCell(1).numFmt, undefined);
         assert.equal(cells.get('A' + (i + 1)), id, transfer);

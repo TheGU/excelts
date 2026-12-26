@@ -1695,7 +1695,7 @@ clonedAccounts.model=structuredClone(accounting.model);
 const clonedFormats=exportedNumberFormats(await clonedAccounts.xlsx.writeBuffer());
 assert.deepEqual(accountingIds.map((_,i)=>clonedFormats.cells.get('A'+(i+1))),accountingIds);
 const regional = await new Workbook().xlsx.load(readFileSync('locale.xlsx'));
-assert.equal(regional.getWorksheet().getCell('B1').result,0.5);
+assert.equal(regional.getWorksheet().getCell('B1').result.toISOString(),'1899-12-30T12:00:00.000Z');
 regional.getWorksheet().getCell('D1').numFmt='0"_x0041_"';
 const regionalCopy=await new Workbook().xlsx.load(await regional.xlsx.writeBuffer());
 assert.equal(regionalCopy.getWorksheet().getCell('D1').numFmt,'0"_x0041_"');

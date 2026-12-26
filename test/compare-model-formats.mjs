@@ -8,8 +8,10 @@ import {
   accountingBytes,
   accountingIds,
   exportedNumberFormats,
+  isLocaleDate,
   localeBytes,
   localeIds,
+  serialDate,
 } from './accounting-fixture.mjs';
 
 const referenceOnly = process.argv.includes('--reference');
@@ -29,6 +31,7 @@ function expectedCells(kind, ids) {
   return out;
 }
 
+// ExcelTS reads the East Asian dates as dates, ExcelJS as numbers.
 function checkCells(workbook, kind, ids) {
   const sheet = workbook.getWorksheet(kind === 'accounting' ? 'Accounting' : 'Locale');
   assert.ok(sheet);
@@ -39,10 +42,12 @@ function checkCells(workbook, kind, ids) {
       assert.equal(a.value, -1234.56, a.address);
       assert.equal(row.getCell(2).value, -1234.56, row.getCell(2).address);
     } else {
-      assert.equal(a.value, 45292.5, a.address);
-      assert.equal(
+      const dates = !(workbook instanceof ExcelJS.Workbook) && isLocaleDate(id);
+      const [value, result] = [45292.5, 0.5].map((serial) => (dates ? serialDate(serial) : serial));
+      assert.deepEqual(a.value, value, a.address);
+      assert.deepEqual(
         row.getCell(2).value?.result ?? row.getCell(2).value,
-        0.5,
+        result,
         row.getCell(2).address,
       );
       assert.equal(
@@ -82,7 +87,7 @@ for (const [kind, ids] of [
       // Reload the transferred output with each available reader, checking cached values too.
       for (const Next of libraries) {
         const reloaded = await new Next.Workbook().xlsx.load(saved);
-        checkCells(reloaded, kind, ids);
+        checkCells(reloaded, kind, Reader === ExcelJS ? ids.map(() => 0) : ids);
         readerWriterPairs++;
       }
       modelTransfers++;

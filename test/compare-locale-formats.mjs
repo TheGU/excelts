@@ -6,7 +6,13 @@ import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { Readable } from 'node:stream';
 import { metadataFirst } from './reader-fixture.mjs';
-import { localeBytes, localeIds as ids, exportedNumberFormats } from './accounting-fixture.mjs';
+import {
+  exportedNumberFormats,
+  isLocaleDate,
+  localeBytes,
+  localeIds as ids,
+  serialDate,
+} from './accounting-fixture.mjs';
 
 const referenceOnly = process.argv.includes('--reference');
 const prefix = process.argv.find((arg, index) => index > 1 && arg !== '--reference');
@@ -25,19 +31,25 @@ function checkFormats(bytes, expected) {
   }
 }
 
-function checkRow(row, i) {
+// ExcelTS reads the East Asian dates as dates. ExcelJS reads their serial numbers
+// and drops the format on a save, after which both libraries read a number.
+function checkRow(Reader, row, i, formats, date1904) {
+  const dates = Reader !== ExcelJS && isLocaleDate(formats[i]);
+  const [value, result] = [45292.5, 0.5].map((serial) =>
+    dates ? serialDate(serial, date1904) : serial,
+  );
   const a = row.getCell(1);
   const b = row.getCell(2);
   const c = row.getCell(3);
-  assert.equal(a.value, 45292.5, a.address);
-  assert.deepEqual(b.value, { formula: 'A' + (i + 1), result: 0.5 }, b.address);
+  assert.deepEqual(a.value, value, a.address);
+  assert.deepEqual(b.value, { formula: 'A' + (i + 1), result }, b.address);
   assert.equal(c.value, 45292.5, c.address);
   assert.equal(a.numFmt, undefined, a.address);
   assert.equal(b.numFmt, undefined, b.address);
   assert.equal(c.numFmt, undefined, c.address);
 }
 
-async function streamRead(Reader, bytes) {
+async function streamRead(Reader, bytes, date1904) {
   const input = Reader === ExcelJS ? metadataFirst(bytes) : bytes;
   const reader = new Reader.stream.xlsx.WorkbookReader(Readable.from([input]), {
     styles: 'cache',
@@ -47,7 +59,7 @@ async function streamRead(Reader, bytes) {
   for await (const sheet of reader) {
     for await (const row of sheet) {
       assert.equal(row.number, ++rows);
-      checkRow(row, rows - 1);
+      checkRow(Reader, row, rows - 1, ids, date1904);
     }
   }
   assert.equal(rows, ids.length);
@@ -64,8 +76,8 @@ for (const date1904 of [false, true]) {
       assert.equal(Boolean(book.properties.date1904), date1904);
       const sheet = book.getWorksheet('Locale');
       assert.equal(sheet.rowCount, ids.length);
-      for (const i of ids.keys()) checkRow(sheet.getRow(i + 1), i);
-      await streamRead(Reader, bytes);
+      for (const i of ids.keys()) checkRow(Reader, sheet.getRow(i + 1), i, ids, date1904);
+      await streamRead(Reader, bytes, date1904);
       reads++;
       const second = await book.xlsx.writeBuffer();
       const expected = Reader === ExcelJS ? ids.map(() => 0) : ids;
@@ -75,7 +87,7 @@ for (const date1904 of [false, true]) {
         assert.equal(Boolean(reloaded.properties.date1904), date1904);
         const nextSheet = reloaded.getWorksheet('Locale');
         assert.equal(nextSheet.rowCount, ids.length);
-        for (const i of ids.keys()) checkRow(nextSheet.getRow(i + 1), i);
+        for (const i of ids.keys()) checkRow(Next, nextSheet.getRow(i + 1), i, expected, date1904);
         saves++;
       }
     }

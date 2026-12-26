@@ -8,6 +8,12 @@ export const localeIds = [
   68, 69, 70, 81,
 ];
 
+/** East Asian dates (ECMA-376, 18.8.30). ExcelJS 4.4.0 reads them as numbers. */
+export const isLocaleDate = (id) => (id >= 27 && id <= 36) || (id >= 50 && id <= 58);
+/** The date behind a serial number of the fixtures. */
+export const serialDate = (serial, date1904 = false) =>
+  new Date(Date.UTC(1899, 11, 30) + (serial + (date1904 ? 1462 : 0)) * 86_400_000);
+
 export function accountingBytes(Lib, date1904 = false, configure) {
   return builtinBytes(
     Lib,
