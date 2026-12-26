@@ -51,7 +51,7 @@ The library code is that of commit `9e8cd2c`. Later commits change only document
 
 ## Remaining risks
 
-- The default [read limits](READER.md#default-budgets) reject ordinary large workbooks. A 1.4 MB file with 260,000 cells exceeds `maxCells`, which ExcelJS opens. Callers can raise each limit.
+- An 850 kB hostile file can take 35 seconds and 1.9 GB in the document reader before it is rejected. A file near several limits at once can exhaust a 2 GB heap. [READER](READER.md#default-budgets) tells callers to lower the limits for untrusted files.
 - A producer that never yields to Node sends nothing until it does, and spills to disk meanwhile.
 - Saving has no limits. A small hostile file can take long to save again.
 - Dependencies have newer releases: zip.js 2.28.2, sax 2.0.0 and TypeScript 7.1.2. `npm audit` reports no known vulnerability in the locked versions.
@@ -60,7 +60,7 @@ The library code is that of commit `9e8cd2c`. Later commits change only document
 
 The owner asked on 2026-12-25 to raise the default limits, questioned whether streaming works like ExcelJS, and asked to fix bugs and missing features that ExcelJS still has open.
 
-1. **Limits.** Owner: limits worker, branch `wip/limits`. Files: `src/xlsx/reader/budget.ts`, `src/csv`, `src/core/worksheet.ts`, `src/stream/worksheet-reader.ts`, [READER](READER.md). Ordinary large workbooks open with default options in both readers and CSV. The time limit stops counting while a caller handles a row. A program that handled 50,000 rows slowly stopped at row 28,993 after ten seconds, and ExcelJS read them all. Accept when a workbook of 2.1 million cells opens by default, a slow consumer reads every row, hostile input still stops and work stays close to linear at the new ceilings.
+1. **Limits.** Merged. See [the defaults](READER.md#default-budgets). The clock stands still while a caller holds a row. An index by row replaced the scans that made merges, validation rules and name ranges slow in large sheets.
 2. **Live output.** Merged. The ZIP is sent while rows are committed, at the same points as in ExcelJS. See [STREAMING](STREAMING.md).
 3. **ExcelJS backlog.** The triage of all 840 open issues and pull requests is complete. See [the results](EXCELJS-ISSUES.md). The owner decided on 2026-12-25 to fix clear bugs now and to start new features only when ExcelTS matches ExcelJS. Issues 1 to 21 in this repository are the bugs, 22 to 35 the features. Work packages, one owner and branch each, a failing test first:
    - `wip/styles`: issue 1. In progress. Each style editor counts the cells, rows and columns that hold it. A setter edits in place for one holder and otherwise detaches its target. Merged cells count as one holder. Editing a shared style object still changes everything that uses it.
@@ -68,13 +68,13 @@ The owner asked on 2026-12-25 to raise the default limits, questioned whether st
    - `wip/links`: issues 10, 11, 13, 14, 17 and 18, `themes: {}` and numeric strings in color flags. In progress. ExcelJS 4.4.0 cannot read internal links written the way Excel writes them. This cost is accepted.
    - Tables without rows, function prefixes with `LET` and `LAMBDA` parameters, and dynamic arrays: issues 4, 6 and 7 are merged. Not checked in Excel, which matters most for `insertRow`.
    - Input gaps are merged: Strict Open XML files (2695), a column with a header and no width beside `defaultColWidth` (1884), a rule with `priority: 0` (1529), `protect()` without arguments (2664).
-   - `wip/rules`, after `wip/limits`: issues 5, 8, 15, 16 and 20.
+   - `wip/rules`, next: issues 5, 8, 15, 16 and 20.
    - `wip/formats`, after `wip/styles`: issues 2, 9 and 19.
    - `wip/speed`: a styled workbook of one million cells read in 6.6 s against 3.0 s in ExcelJS (one run each). Confirm, then find the cause.
 4. **Source review.** The owner asked on 2026-12-25 to confirm behavior from the ExcelJS 4.4.0 source instead of inferring it. The source is MIT licensed. Read it to settle how a feature works and why, then implement from the ExcelTS model and test both libraries. Do not copy code. If a substantial part is ever copied, add the ExcelJS copyright and license notice to the repository and the package. All of `lib` is reviewed. The lead reproduced the main findings. Each becomes a fix that matches ExcelJS:
    - `wip/styles`: `cell.style = Object.create(cell.style)` followed by a change must not reach other cells. `cell.style = false` and `numFmt = false` are accepted.
    - `wip/model`: row heights up to 409.5 and above, sheet names such as `2024` quoted in references, object rows and values with getters or inherited fields, `rows.forEach(sheet.addRow, sheet)`, custom fields and replaced methods on cells, rows, columns and worksheets (they are frozen today), assignable `rowBreaks`, `sheetProtection`, `dataValidations`, `tables`, `id` and `media`, table row positions like `Array.splice`, addresses with outer spaces, pictures without `tl`, gradients without `degree`, and loose flags, enums, image ids and formula types. In progress.
-   - `wip/reader`, after `wip/links`, `wip/tables` and `wip/gaps`: rows and cells in any order, repeated rows, late or repeated `cols` and `sheetData`, inline text beside a formula or in `v`, merge records that are no range, a leading slash in entry names, an empty `core.xml`, sizes outside the limits of Excel, `Blob`, binary string, number array and promise as input, ISO text as a date limit, font `shadow`, `condense` and `extend`, `border.color`. Coordinates outside the grid stay an error, because the saved file would need a repair.
+   - `wip/reader`, after `wip/links`, `wip/tables` and `wip/gaps`: rows and cells in any order, repeated rows, late or repeated `cols` and `sheetData`, inline text beside a formula or in `v`, merge records that are no range, a leading slash in entry names, an empty `core.xml`, sizes outside the limits of Excel, archives whose directory lacks the data descriptor flag of their entries (fflate `Zip` writes them), `Blob`, binary string, number array and promise as input, ISO text as a date limit, font `shadow`, `condense` and `extend`, `border.color`. Coordinates outside the grid stay an error, because the saved file would need a repair.
    - `wip/rules`: extra formulas and missing priorities in rules, data bar lengths that default to 10 and 90, `mc:Ignorable` for `x14ac`.
    - `wip/formats`: `cell.font`, `cell.fill` and `cell.border` report the first record for a formatted cell. Today they are undefined and `cell.font.name` throws.
    - CSV: merged.
