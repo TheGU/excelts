@@ -276,8 +276,12 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     clear();
     try {
       for (const table of next)
-        if (listed.includes(table)) this.#register(table);
-        else this.importTable(table.model);
+        if (listed.includes(table)) {
+          // A table of another sheet listed before this one can overlap it.
+          const { name, displayName } = table.metadata;
+          this.checkTable(table, name, displayName, table.range, true);
+          this.#register(table);
+        } else this.importTable(table.model);
     } catch (error) {
       clear();
       for (const [key, table] of previous) this.#tables[key] = table;

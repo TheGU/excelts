@@ -83,3 +83,40 @@ test('assigned sheet properties are checked like a model', async () => {
   const writer = new stream.xlsx.WorkbookWriter({});
   assert.throws(() => (writer.addWorksheet('S').id = 2), TypeError);
 });
+
+test('assigned tables cannot overlap in any order', async () => {
+  const { sheet } = await source();
+  const book = new Workbook();
+  const target = book.addWorksheet('Target');
+  const own = target.addTable({
+    name: 'Own',
+    ref: 'C2',
+    columns: [{ name: 'a' }, { name: 'b' }],
+    rows: [[1, 2]],
+  });
+  const other = target.addTable({ name: 'Other', ref: 'H1', columns: [{ name: 'a' }], rows: [] });
+  const before = target.model;
+  for (const tables of [
+    { ...sheet.tables, ...target.tables },
+    { ...target.tables, ...sheet.tables },
+    { Other: other, ...sheet.tables, Own: own },
+  ]) {
+    assert.throws(() => (target.tables = tables), /Overlapping tables/);
+    assert.deepEqual(target.getTables(), [own, other]);
+    assert.deepEqual(target.model, before);
+    assert.equal(target.getTable('Own'), own);
+  }
+  own.addRow([3, 4]);
+  own.commit();
+  target.tables = { Other: other, Own: own };
+  assert.deepEqual(target.getTables(), [other, own]);
+  target.tables = { ...sheet.tables, Other: other };
+  assert.deepEqual(
+    target.getTables().map((table) => [table.name, table.range.range]),
+    [
+      ['T', 'D1:D2'],
+      ['Other', 'H1:H2'],
+    ],
+  );
+  assert.throws(() => own.commit(), /Detached table/);
+});
