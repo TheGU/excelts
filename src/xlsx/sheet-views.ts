@@ -98,8 +98,11 @@ function parseView(node: XmlNode): WorksheetView {
     const value = attrs[key];
     if (value !== undefined) common[key] = value === '1' || value === 'true';
   }
-  // Excel writes zero for a zoom that follows the default.
-  for (const key of zooms) if (Number(attrs[key])) common[key] = Number(attrs[key]);
+  for (const key of zooms) {
+    const zoom = Math.trunc(Number(attrs[key]));
+    // Excel writes zero for a zoom that follows the default. It allows 10 to 400.
+    if (zoom) common[key] = Math.min(Math.max(zoom, 10), 400);
+  }
   const style = attrs.view;
   const presentation = style === 'pageLayout' || style === 'pageBreakPreview' ? { style } : {};
   const pane = child(node, 'pane')?.attrs;

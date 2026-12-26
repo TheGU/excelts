@@ -436,6 +436,39 @@ test('skipped parts still pass through the archive budgets and integrity checks'
   assert.equal(book.getWorksheet(), keep);
 });
 
+test('sizes beyond the limits of Excel read as the nearest one it allows', async () => {
+  const sheet =
+    (inner) =>
+    ({ change }) => {
+      change(sheetPath, /<sheetViews>.*<\/sheetViews>|(?=<sheetFormatPr)/, inner.views ?? '');
+      change(
+        sheetPath,
+        /<sheetFormatPr[^>]*>/,
+        '<sheetFormatPr defaultColWidth="300"/>' + inner.cols,
+      );
+      change('xl/styles.xml', /<sz val="11"\/>/, `<sz val="${inner.size}"/>`);
+    };
+  const view = (zoom) =>
+    `<sheetViews><sheetView showGridLines="0" zoomScale="${zoom}" workbookViewId="0"/></sheetViews>`;
+  for (const [zoom, scale] of [
+    [500, 400],
+    [5, 10],
+    ['85.5', 85],
+    [0, 100],
+    ['x', 100],
+  ]) {
+    const cols = '<cols><col min="8" max="8" width="300"/><col min="9" max="9" width="-1"/></cols>';
+    const book = await accepts(sheet({ views: view(zoom), cols, size: 500 }));
+    const data = book.getWorksheet('Data');
+    assert.equal(data.views[0].zoomScale, scale);
+    assert.equal(data.views[0].showGridLines, false);
+    assert.equal(data.properties.defaultColWidth, 255);
+    assert.equal(data.getColumn(8).width, 255);
+    assert.equal(data.getColumn(9).width, undefined);
+    assert.equal(data.getCell('B2').font.size, 409);
+  }
+});
+
 test('one leading slash in an entry name is dropped, and the other name checks still apply', async () => {
   const rename = (names) => (path) => (names.test(path) ? '/' + path : path);
   const zipped = async (name) =>

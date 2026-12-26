@@ -96,6 +96,9 @@ function readAxis(
   }
 }
 
+// Other writers exceed the 255 characters that Excel allows.
+const columnWidth = (text: string | undefined) => Math.min(Number(text), 255);
+
 function readProperties(root: XmlNode, sheet: Worksheet): void {
   const { properties } = sheet;
   // One unsupported setting must not affect the others.
@@ -112,7 +115,7 @@ function readProperties(root: XmlNode, sheet: Worksheet): void {
       'defaultColWidth',
       'defaultRowHeight',
     ] as const) {
-      const value = Number(format[key]);
+      const value = key === 'defaultColWidth' ? columnWidth(format[key]) : Number(format[key]);
       // A zero size in a file is damage. Only the outline levels may be zero.
       if (format[key] !== undefined && (value || key.startsWith('outline')))
         assign({ [key]: value });
@@ -150,7 +153,7 @@ function readColumns(node: XmlNode, sheet: Worksheet | undefined, context: RowCo
     const { attrs } = range;
     for (let i = min; i <= max; i++) {
       const column = sheet.getColumn(i);
-      if (attrs.width !== undefined) optional(() => (column.width = Number(attrs.width)));
+      if (attrs.width !== undefined) optional(() => (column.width = columnWidth(attrs.width)));
       readAxis(column, attrs, context, attrs.style);
     }
   }

@@ -52,7 +52,8 @@ export function readFont(node: XmlNode, rich = false, differential = false): Fon
     if (differential ? child(node, key) : enabled(key)) effects[key] = enabled(key);
   return {
     ...(name !== undefined && { name: decodeText(name) }),
-    ...(size !== undefined && { size: Number(size) }),
+    // Other writers exceed the 409 points that Excel allows.
+    ...(size !== undefined && { size: Math.min(Number(size), 409) }),
     ...(family !== undefined && { family: Number(family) }),
     ...(charset !== undefined && { charset: Number(charset) }),
     ...(scheme && { scheme }),
