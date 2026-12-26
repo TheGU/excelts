@@ -153,6 +153,8 @@ test('a link tooltip holds 255 characters unless a file already holds more', asy
   // Moving the cell keeps what it holds.
   tab.spliceRows(1, 0, []);
   assert.equal(tab.getCell('A3').value.tooltip.length, 300);
+  tab.duplicateRow(3, 2, true);
+  assert.equal(tab.getCell('A5').value.tooltip.length, 300);
   const saved = await new Workbook().xlsx.load(await loaded.xlsx.writeBuffer());
   assert.equal(saved.getWorksheet().getCell('A3').value.tooltip.length, 300);
   const copy = new Workbook();

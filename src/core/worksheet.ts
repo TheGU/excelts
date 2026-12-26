@@ -1352,7 +1352,14 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     const extended = new Set<Cell>();
     values.forEach((value, col) => {
       if (!value || typeof value !== 'object') return;
-      if (!isFormulaFollower(value) && !(isFormulaMaster(value) && value.ref)) return;
+      if (!isFormulaFollower(value) && !(isFormulaMaster(value) && value.ref)) {
+        // A link from a file can have a longer tip than a new one may get.
+        if ('hyperlink' in value) {
+          grouped.set(col, () => value);
+          delete values[col];
+        }
+        return;
+      }
       const cell = source.findCell(col)!;
       const { master, formula } = cell;
       const array = isFormulaMaster(value) && value.shareType === 'array';
@@ -1390,7 +1397,7 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     this.#editRows(start, remove, Array<RowInput>(count).fill(values), 'n', {
       fill: (target) => {
         for (const [col, value] of grouped)
-          target.getCell(col).value = value(target.number - rowNum);
+          target.getCell(col).loadValue(value(target.number - rowNum));
         copyStyles(target);
       },
       // The masters are above the edited rows. These assignments cannot fail.
