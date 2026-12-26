@@ -1,6 +1,6 @@
 # Session handoff
 
-Updated 2026-12-25. M0 through M3 are complete. The code of [M4](ROADMAP.md#m4--scale-and-broader-compatibility) is complete. What remains needs the owner. Read [AGENTS.md](../AGENTS.md). Keep routine checks local, Actions manual and publishing disabled.
+Updated 2026-12-26. M0 through M3 are complete. The code of [M4](ROADMAP.md#m4--scale-and-broader-compatibility) is complete. What remains needs the owner. Read [AGENTS.md](../AGENTS.md). Keep routine checks local, Actions manual and publishing disabled.
 
 ## Objective and state
 
@@ -39,7 +39,7 @@ The library code is that of commit `9e8cd2c`. Later commits change only document
 - `npm run check` for routine changes. `npm run verify:local` with openpyxl 3.1.5 on `python3` for XLSX changes. See [local verification](../README.md#local-verification) for the comparison, corpus, packed and optional reader checks.
 - Run the unit tests on another Node version with its bin directory first on PATH. Node 22.13.0 uses `node --test --experimental-test-isolation=none test/*.test.mjs`. Later versions use `--test-isolation=none`.
 - `sh test/compare-all.sh "$reference"` runs the comparison scripts one after another. They are independent, so several can run in parallel if each has its own `TMPDIR`.
-- `compare-reader-model.mjs` and `compare-reader-model-inputs.mjs` fail about once in eight runs with `ENOENT` for `/tmp/tmp-*`. ExcelJS's own streaming reader removes a temporary file that it still reads. Run the script again. `compare-unstyled-cells.mjs` failed once in 13 runs inside the same reader with `Cannot read properties of undefined (reading 'sheets')`.
+- `compare-reader-model.mjs` and `compare-reader-model-inputs.mjs` fail about once in eight runs with `ENOENT` for `/tmp/tmp-*`. ExcelJS's own streaming reader removes a temporary file that it still reads. Run the script again. `compare-unstyled-cells.mjs` and `compare-empty-formats.mjs` can fail inside the same reader with `Cannot read properties of undefined (reading 'sheets')`. On a busy machine it also misses a hyperlink part, and `compare-hyperlink-reader.mjs` then reports `ExcelJS read no link part`. In 28 misses over 86 loaded runs none came from ExcelTS.
 - Chromium refuses its sandbox when it runs as root. Point `EXCELTS_CHROMIUM` at a wrapper outside the repository that adds `--no-sandbox`.
 - Remove `lib` and `dist` before a build that follows deleted or renamed sources. Otherwise `npm run check:package` reports obsolete files.
 
@@ -79,8 +79,7 @@ The owner asked on 2026-12-25 to raise the default limits, questioned whether st
    - Stream life cycle is merged: a worksheet reader kept after the loop, a `break` or the next sheet can still be read, as in ExcelJS. Also empty sheet names, loose writer options, `null` options, the value of `commit()` and messages for missing files. A program that skips sheets keeps its temporary file until collection, the time limit, an abort or exit.
 
 5. **Independent review of the merged result, 2026-12-26.** Two reviewers read all source changes since `86e6c08` and reproduced each finding. Fix with a failing test first:
-   - `wip/copies` (`src/core/validation.ts`, `src/xlsx/validation.ts`): a rule read from a cell of a range counts its references from the first cell of that range. Assigned to other cells one by one, every cell then checks the first row. Accept when a copy on the same cells, a spread copy and a spread `model` keep the meaning after a save.
-   - `wip/fix-model` (`src/core/table.ts`, `worksheet.ts`, `src/xlsx/functions.ts`, `names.ts`, `conditional-formatting.ts`, `src/core/column.ts`): table edits that stop halfway at a loaded link tip over 255 characters, `_xlpm.` in front of a sheet name, overlapping tables through the `tables` setter, `_xlnm._FilterDatabase` in a model from ExcelJS, `dxfId` on icon sets of the extension block, the default column width beside a style, `fillFormula` over a part of a shared group.
+   - Validations copied from a cell of a range, table edits beside long link tips, parameters of `LET` and `LAMBDA`, overlapping tables through the `tables` setter, `_xlnm._FilterDatabase` in a model from ExcelJS, the format of icon sets in the extension block, the default column width beside a format, and `fillFormula` over a part of a shared group: merged. A fill over a master without a `ref` still makes the save throw if followers lie outside the range.
    - `wip/fix-input` (`src/csv`, `src/platform`, `src/xlsx/reader`, `src/core/range-index.ts`, `defined-names.ts`): a CSV import that ends silently at row 1,048,576, a response that closed before the writer was created, `abort()` that leaves a response open, more than linear time for many tall links, rules, merges and repeated names, attributes over 64 KiB, null options, and three false sentences in the documents.
    - Known and left: `gte="0"` of icon set thresholds is dropped, as in ExcelJS. `unMergeCells` over many merges is quadratic, but faster than before.
 
@@ -88,4 +87,4 @@ First step of each item: reproduce the behavior in a small script against ExcelJ
 
 ## Next action
 
-Merge the three branches of point 5. Then run the full final checks on three Node versions and record them above. The `wip` branches exist only in the working environment.
+Merge `wip/fix-input` of point 5. Then run the full final checks on three Node versions and record them above. The `wip` branches exist only in the working environment.
