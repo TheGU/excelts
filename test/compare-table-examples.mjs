@@ -37,8 +37,10 @@ for (const edit of [changeRows, changeColumns]) {
   for (const lib of libraries) {
     const sheet = new lib.Workbook().addWorksheet();
     const table = sheet.addTable(exampleTable());
+    // ExcelTS refuses values beyond the table, which ExcelJS keeps or ignores.
+    // Positions follow Array.splice in both libraries.
     if (lib === ExcelTS) {
-      assert.throws(() => edit(table), /Invalid table index/);
+      assert.throws(() => edit(table), /Table values exceed/);
       assert.equal(sheet.getCell('B1').value, 'Amount');
       assert.equal(sheet.getCell('A2').value.toISOString(), '2019-07-20T00:00:00.000Z');
     } else if (edit === changeRows) {

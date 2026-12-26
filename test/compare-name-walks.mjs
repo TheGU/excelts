@@ -133,7 +133,15 @@ const expected = {
   namesDuringWalk: ['First:A1', 'Second:B1'],
 };
 
-for (const Lib of libraries) assert.deepEqual(exercise(Lib), expected);
+// Known difference: ExcelJS leaves a sheet name starting with a digit bare, which
+// does not resolve. ExcelTS quotes it.
+for (const Lib of libraries)
+  assert.deepEqual(exercise(Lib), {
+    ...expected,
+    ...(Lib === ExcelTS && {
+      ranges: expected.ranges.map((ref) => ref.replace(/^(2|02)!/, "'$1'!")),
+    }),
+  });
 const sparseExpected = {
   lengthsAfterRemoval: { row: 5, last: 3, grid: 5 },
   first: ['A1', 'C1', 'C3'],

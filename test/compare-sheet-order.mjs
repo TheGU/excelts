@@ -9,8 +9,8 @@ if (!prefix) throw new Error('Pass the isolated ExcelJS prefix');
 const ref = createRequire(resolve(prefix, 'package.json'));
 assert.equal(ref('exceljs/package.json').version, '4.4.0');
 const ExcelJS = ref('exceljs');
-const libraries = [ExcelJS];
-if (!referenceOnly) libraries.push(await import('excelts'));
+const ExcelTS = referenceOnly ? undefined : await import('excelts');
+const libraries = ExcelTS ? [ExcelJS, ExcelTS] : [ExcelJS];
 
 function state(book) {
   return {
@@ -71,9 +71,15 @@ function expected() {
   };
 }
 
+// Known difference: ExcelTS quotes the sheet name C, which Excel reads as a column.
+function difference(value, library) {
+  if (library === ExcelTS) value.named.ranges = ["'C'!$A$1"];
+  return value;
+}
+
 async function roundTrip(Writer, Reader) {
   const book = seed(Writer);
-  assert.deepEqual(state(book), expected());
+  assert.deepEqual(state(book), difference(expected(), Writer));
   const bytes = await book.xlsx.writeBuffer();
   const copy = await new Reader.Workbook().xlsx.load(bytes);
   const loaded = expected();
@@ -83,7 +89,7 @@ async function roundTrip(Writer, Reader) {
     [3, 'C', 1],
     [1, 'A', 2],
   ];
-  assert.deepEqual(state(copy), loaded);
+  assert.deepEqual(state(copy), difference(loaded, Reader));
 }
 
 for (const Writer of libraries) {
@@ -102,10 +108,7 @@ for (const Writer of libraries) {
   );
   assert.equal(restored.getWorksheet()?.id, 1);
   assert.equal(restored.getWorksheet('C').getCell('A1').value, 'charlie');
-  assert.deepEqual(restored.definedNames.getRanges('ForC'), {
-    name: 'ForC',
-    ranges: ['C!$A$1'],
-  });
+  assert.deepEqual(restored.definedNames.getRanges('ForC'), difference(expected(), Writer).named);
   assert.equal(restored.getWorksheet('A').pageSetup.printArea, 'A1:A2');
 }
 console.log(
