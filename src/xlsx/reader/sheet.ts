@@ -6,7 +6,7 @@ import type { Cell } from '../../core/cell.js';
 import { Row } from '../../core/row.js';
 import { ValueType } from '../../core/enums.js';
 import { isFormulaFollower, isHyperlinkLabel } from '../../core/value.js';
-import { ungroupedFormula } from '../../core/formula-groups.js';
+import { CoveredGroups, ungroupedFormula } from '../../core/formula-groups.js';
 import { readDrawing } from '../drawing.js';
 import { readNotes } from '../notes.js';
 import { filterRange, restoreFilterCriteria } from '../../core/filter.js';
@@ -193,6 +193,9 @@ export function rowDecoder(sheet: Worksheet, context: RowContext) {
     return sheet.replaceRow(n);
   }
   return {
+    get hasGroups(): boolean {
+      return masters.size > 0;
+    },
     linkedCell(row: number, col: number): Cell | undefined {
       const cell = sheet.findCell(row, col);
       return cell ?? (blanks.has(position(row, col)) ? sheet.getCell(row, col) : undefined);
@@ -363,17 +366,19 @@ function cellIndex(sheet: Worksheet) {
     columns = lines(cells, 'col', 'row');
   return function* (range: Range, examine: () => void): Generator<Cell> {
     const { top, left, bottom, right } = range;
-    const span = (all: Line[], from: number, to: number) =>
-      all.slice(
-        firstFrom(all, from, ([key]) => key),
-        firstFrom(all, to + 1, ([key]) => key),
-      );
+    const span = (all: Line[], from: number, to: number) => ({
+      all,
+      start: firstFrom(all, from, ([key]) => key),
+      end: firstFrom(all, to + 1, ([key]) => key),
+    });
     let picked = span(rows, top, bottom),
       order: 'row' | 'col' = 'col',
       [from, to] = [left, right];
     const across = span(columns, left, right);
-    if (across.length < picked.length) [picked, order, from, to] = [across, 'row', top, bottom];
-    for (const [, group] of picked) {
+    if (across.end - across.start < picked.end - picked.start)
+      [picked, order, from, to] = [across, 'row', top, bottom];
+    for (let line = picked.start; line < picked.end; line++) {
+      const [, group] = picked.all[line]!;
       examine();
       for (let i = firstFrom(group, from, (cell) => cell[order]); i < group.length; i++) {
         const cell = group[i]!;
@@ -444,7 +449,8 @@ export function readSheet(pkg: Package, path: string, sheet: Worksheet, context:
   const rels = pkg.relationships(path);
   const skipData = budget.ignores('sheetData');
   let rows = 0,
-    cells = 0;
+    cells = 0,
+    stored = 0;
   const root = pkg.read(path, 'worksheet', (node, parent, section) => {
     if (section.uri !== spreadsheet || !sections.has(section.name)) return true;
     if (
@@ -455,7 +461,10 @@ export function readSheet(pkg: Package, path: string, sheet: Worksheet, context:
     )
       budget.take('maxConditionalRules');
     if (node.uri === spreadsheet && parent.uri === spreadsheet) {
-      if (node.name === 'c' && parent.name === 'row') budget.take('maxCells');
+      if (node.name === 'c' && parent.name === 'row') {
+        budget.take('maxCells');
+        stored++;
+      }
       if (node.name === 'row' && parent.name === 'sheetData') budget.take('maxRows');
     }
     if (budget.ignores(section.name)) {
@@ -523,9 +532,14 @@ export function readSheet(pkg: Package, path: string, sheet: Worksheet, context:
       const ref = merge.attrs.ref ?? invalid();
       // ExcelJS reduces other text, such as #REF!, to some cell.
       if (!cellRange.test(ref)) continue;
-      sheet.mergeLoadedCells(Range.parseCorners(ref), (formula) =>
-        budget.take('maxText', formula.length),
-      );
+      const range = Range.parseCorners(ref);
+      const lines = ({ top, bottom }: Range) => Math.min(bottom - top, rows) / 10;
+      // Merging looks at each row of the range, and at each cell of the shared formulas
+      // that lose their master. Ten rows or three cells take about as long as an element.
+      const reach = decoder.hasGroups && new CoveredGroups(sheet.cellsWithin(range), range).reach;
+      const work = reach ? lines(reach) + Math.min(reach.count, stored) / 3 : 0;
+      budget.take('maxElements', Math.floor(lines(range) + work));
+      sheet.mergeLoadedCells(range, (formula) => budget.take('maxText', formula.length));
     }
   const links = child(root, 'hyperlinks');
   if (links && !skipData) readLinks(children(links, 'hyperlink'), rels, sheet, decoder, budget);

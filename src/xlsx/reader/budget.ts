@@ -1,8 +1,10 @@
 import { defaultCellLimit } from '../../core/limits.js';
+import { visitedRanges } from '../../core/range-index.js';
 
 // A document of 5 million ordinary cells fits the 2 GB heap that Node often has by
-// default. The other limits keep the time and memory that a small hostile file can
-// take close to those of such a document.
+// default. The other limits aim to keep a small hostile file near the time and memory
+// of such a document. Most work grows with the parts that they count. Where ranges or
+// rows are searched again for each other range, that work counts as elements too.
 const defaults = {
   maxInputBytes: 256 * 1024 * 1024,
   // The most that a ZIP directory counts without ZIP64.
@@ -78,6 +80,10 @@ export function invalid(code: XlsxErrorCode = 'DATA'): never {
 // synchronous work, so concurrent loads cannot see each other's.
 let active: Budget | undefined;
 let records = 0;
+/** The part of visitedRanges() that is charged, or belongs to other work. */
+let charged = 0;
+// Looking at this many ranges takes no longer than reading one XML element.
+const rangesPerElement = 64;
 
 /** Omit a record that the model cannot represent, as ExcelJS skips content it
  * does not know. Exhausted budgets, cancellation and broken XML still stop the read. */
@@ -198,6 +204,7 @@ export class Budget {
   /** Run synchronous reading with these limits applied to every optional record. */
   run<T>(read: () => T): T {
     const previous = active;
+    if (previous !== this) charged = visitedRanges();
     active = this;
     try {
       return read();
@@ -206,6 +213,11 @@ export class Budget {
     }
   }
   checkpoint(): void {
+    if (active === this) {
+      const elements = Math.floor((visitedRanges() - charged) / rangesPerElement);
+      charged += elements * rangesPerElement;
+      if (elements) this.take('maxElements', elements);
+    }
     if (this.signal?.aborted) invalid('ABORTED');
     if (this.#held === undefined && performance.now() >= this.#end)
       throw new XlsxReadError('LIMIT', 'timeoutMs');
