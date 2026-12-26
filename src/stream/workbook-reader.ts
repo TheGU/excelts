@@ -11,16 +11,25 @@ import type { Relationships } from '../xlsx/reader/package.js';
 import type { SharedString } from '../xlsx/reader/values.js';
 import { StreamEvents, initializeEvents, installEvents } from './reader-events.js';
 import { readPackage, type StringEvent } from './read-package.js';
-import { StagedArchive } from './staged-archive.js';
+import { StagedArchive, type StreamInput } from './staged-archive.js';
+import { isBlob } from '../platform/blob-input.js';
+import { isWebSource } from '../platform/web-source.js';
 import { WorksheetReader, type WorkbookStreamReaderOptions } from './worksheet-reader.js';
 
 type ArchiveSheet = WorksheetReader<AsyncIterable<Uint8Array>, WorkbookReader>;
-type Input = string | AsyncIterable<Uint8Array>;
 type Link = { type: RelationshipType; rId: string; target: string; targetMode: 'External' };
 type LinkEvents = { hyperlink: Link; finished: void; error: unknown };
 // The text of an object says nothing, and that of a buffer is the whole file.
 function describe(input: unknown) {
   return Object(input) === input ? Object.prototype.toString.call(input) : String(input);
+}
+function isAsyncIterable(input: unknown): input is AsyncIterable<Uint8Array> {
+  return (
+    !!input &&
+    typeof input === 'object' &&
+    Symbol.asyncIterator in input &&
+    typeof input[Symbol.asyncIterator] === 'function'
+  );
 }
 // A detached, single-use view of the already validated relationship part.
 async function* relationshipXml(bytes: Uint8Array) {
@@ -155,7 +164,7 @@ export class WorkbookReader extends StreamingWorkbook {
     return this.#workbookRels;
   }
   constructor(
-    readonly input: Input,
+    readonly input: StreamInput,
     options: WorkbookStreamReaderOptions = {},
   ) {
     super();
@@ -171,7 +180,8 @@ export class WorkbookReader extends StreamingWorkbook {
     // As in ExcelJS, null keeps the input and options of the constructor.
     input ||= this.input;
     options ??= this.options;
-    if (typeof input !== 'string' && typeof input?.[Symbol.asyncIterator] !== 'function')
+    const iterable = isAsyncIterable(input);
+    if (typeof input !== 'string' && !iterable && !isBlob(input) && !isWebSource(input))
       throw new Error('Could not recognise input: ' + describe(input));
     const config = options === this.#defaults ? this.#defaults : settings(options);
     const budget = new Budget(config, streamingDefaults);
@@ -182,7 +192,7 @@ export class WorkbookReader extends StreamingWorkbook {
     this.sharedStrings = undefined;
     this.#workbookRels = undefined;
     this.#styles = this.#emptyStyles;
-    this.#stream = typeof input === 'string' ? undefined : input;
+    this.#stream = isAsyncIterable(input) ? input : undefined;
     try {
       const archive = await StagedArchive.open(input, budget, (stream) => {
         this.#stream = stream;

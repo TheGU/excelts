@@ -13,7 +13,8 @@ import { embeddedWorkbook, keptFacts } from '../kept-kinds.js';
 import { invalid, optionalPart, type Budget } from './budget.js';
 import { captureXml } from './capture.js';
 import { ChartSummary, otherChart } from './chart-summary.js';
-import { partRules, type StyleTables } from './kept-rules.js';
+import { partRules, PivotRules, type PivotRecord, type StyleTables } from './kept-rules.js';
+import { pivotSummary } from './pivot-summary.js';
 import type { Package, Relationships } from './package.js';
 
 const isKeptKind = (kind: string): kind is KeptKind => Object.hasOwn(keptKinds, kind);
@@ -29,6 +30,7 @@ export class KeptParts {
   // A part that is being read, or that failed, has no value.
   readonly #parts = new Map<string, KeptPart | undefined>();
   readonly #charts = new Map<KeptPart, LoadedChartOptions>();
+  readonly #caches = new WeakMap<KeptPart, PivotRecord>();
 
   constructor(
     private readonly pkg: Package,
@@ -120,13 +122,22 @@ export class KeptParts {
     rules.finish();
     const rels = this.pkg.optionalRelationships(path) ?? invalid('PACKAGE');
     const relationships = this.#below(kind, rels, rules.references, depth + 1);
-    const part: KeptPart = {
+    let part: KeptPart = {
       kind,
       content,
       relationships,
       ...(kind === 'chart' && this.context.excel2007 && { excel2007: true }),
     };
-    if (kind === 'pivotTable' && !pivotCache(part)) invalid('PACKAGE');
+    if (rules instanceof PivotRules) {
+      if (kind === 'pivotCacheDefinition') this.#caches.set(part, rules.record);
+      if (kind === 'pivotTable') {
+        const cache = this.#caches.get(pivotCache(part) ?? invalid('PACKAGE'));
+        const pivot = optionalPart(() =>
+          pivotSummary(rules.record, cache!, this.context.numberFormats),
+        );
+        if (pivot) part = { ...part, pivot };
+      }
+    }
     if (summary) this.#charts.set(part, summary.options);
     return part;
   }

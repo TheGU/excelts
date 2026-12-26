@@ -8,6 +8,25 @@ export interface XmlNode {
   text: string;
 }
 
+/** An attribute as the parser delivers it, with its prefix. */
+export interface XmlAttribute {
+  name: string;
+  prefix: string;
+  local: string;
+  uri: string;
+  value: string;
+}
+
+/** A start tag as the parser delivers it. The declarations of the package cannot name
+ * the types of the parser, because consumers do not have them. */
+export interface XmlTag {
+  name: string;
+  prefix: string;
+  local: string;
+  uri: string;
+  attributes: Record<string, XmlAttribute>;
+}
+
 export function children(node: XmlNode, name: string): XmlNode[] {
   return node.children.filter((item) => item.uri === node.uri && item.name === name);
 }

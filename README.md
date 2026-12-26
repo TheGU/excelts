@@ -73,7 +73,7 @@ After `npm run build`, copy `dist/excelts.min.js` to your web server. Load it on
 </script>
 ```
 
-Use a modern browser with Web Streams and native raw deflate decompression for XLSX input. Use a secure context for password protection and encrypted files. File paths and streaming workbooks require Node. These scripts include their license notices and ship without legacy polyfills. The alternate filenames `dist/excelts.bare.js` and `dist/excelts.bare.min.js` contain the same readable and minified code. Choose one script and use the `ExcelTS` global. Legacy ES5 browsers remain unsupported.
+Use a modern browser with Web Streams and native raw deflate decompression for XLSX input. Use a secure context for password protection and encrypted files. File paths require Node. [Streaming reads](#read-xlsx-rows) and [streaming writes](#write-a-large-xlsx-file) work in the browser too. These scripts include their license notices and ship without legacy polyfills. The alternate filenames `dist/excelts.bare.js` and `dist/excelts.bare.min.js` contain the same readable and minified code. Choose one script and use the `ExcelTS` global. Legacy ES5 browsers remain unsupported.
 
 To locate a script in an installed package for copying or serving, use `require.resolve('excelts/dist/excelts.bare.min.js')` in CommonJS or `import.meta.resolve('excelts/dist/excelts.bare.min.js')` in ESM. All four scripts support CommonJS and anonymous AMD modules. For example, `const ExcelTS = require('excelts/dist/excelts.min.js')` loads a separate browser build. Use `require('excelts')` for Node file access and streaming workbooks. Each browser file has its own constructors and configuration.
 
@@ -156,6 +156,7 @@ See the [compatibility matrix](https://github.com/TheGU/excelts/blob/main/docs/C
 - A second read of a streamed sheet throws. ExcelJS returns no rows.
 - Comments on cells that have no cell record are kept. ExcelJS drops them.
 - [Charts, shapes and pivot tables](#charts-shapes-and-pivot-tables) of a loaded file are kept. ExcelJS drops them.
+- `sheet.addPivotTable` [adds a pivot table](#add-a-pivot-table). ExcelJS 4.4.0 has no such method.
 
 As in ExcelJS, [content the model cannot hold](https://github.com/TheGU/excelts/blob/main/docs/READER.md#preservation-and-errors), such as macros, form controls, slicers and chart sheets, is skipped on import without a warning. It is lost when the workbook is saved, so keep the original file.
 
@@ -168,7 +169,7 @@ imported.getWorksheet('Users').getCell('B2').value = 'Johanna';
 await imported.xlsx.writeFile('edited.xlsx');
 ```
 
-`xlsx.load(bytes, options)` accepts a Uint8Array, Node Buffer or ArrayBuffer. As in ExcelJS, untyped code can also pass a Blob or File, a binary string, an array of byte values, or a promise of any of these. `xlsx.read(source, options)` consumes an async iterable of byte chunks. `xlsx.write(destination)` ends a Node writable and waits for completion. These methods buffer the entire file. Use `{ ignoreNodes: ['dataValidations', 'sheetViews'] }` to [skip worksheet sections](https://github.com/TheGU/excelts/blob/main/docs/READER.md#selective-worksheet-import) on every sheet. Read options accept an AbortSignal as `signal` and positive integer `limits`. Timeouts and cancellation also apply while waiting for the next input chunk. A failed read leaves the previous workbook intact. Parse errors expose `XlsxReadError.code` and the exceeded `limit` when applicable.
+`xlsx.load(bytes, options)` accepts a Uint8Array, Node Buffer or ArrayBuffer. As in ExcelJS, untyped code can also pass a Blob or File, a binary string, an array of byte values, or a promise of any of these. `xlsx.read(source, options)` consumes an async iterable of byte chunks. `xlsx.write(destination)` ends a Node writable and waits for completion. It also takes a web `WritableStream`, in every runtime, and resolves once that stream is closed. `csv.write` does the same. These methods buffer the entire file. Use `{ ignoreNodes: ['dataValidations', 'sheetViews'] }` to [skip worksheet sections](https://github.com/TheGU/excelts/blob/main/docs/READER.md#selective-worksheet-import) on every sheet. Read options accept an AbortSignal as `signal` and positive integer `limits`. Timeouts and cancellation also apply while waiting for the next input chunk. A failed read leaves the previous workbook intact. Parse errors expose `XlsxReadError.code` and the exceeded `limit` when applicable.
 
 For a Base64 document, call `await workbook.xlsx.load(text, { base64: true })`. The same option accepts encoded bytes in `load`, byte chunks in `read` and a text file in `readFile`. Standard and URL-safe alphabets work with line breaks or omitted padding. Strip any data URI prefix first. The input limit (256 MiB by default) includes whitespace and padding. Malformed input fails with `ARCHIVE`. Writes still produce binary XLSX.
 
@@ -188,6 +189,14 @@ Buffered XLSX edits preserve the Office theme family name and its family and var
 
 **Keep the original file.** Export rebuilds supported workbook data. Custom document properties, unsupported print settings and unsupported formatting can be lost. Macros, slicers and other content that the model cannot hold are skipped without a warning. A what-if data table keeps its computed value without its inputs. See [limits and preservation](https://github.com/TheGU/excelts/blob/main/docs/READER.md) before processing external workbooks.
 
+ExcelTS reads ExcelJS data bars with an empty extension ID. A nonempty ID with no matching extension can occur after a second save in ExcelJS. ExcelTS then keeps the standard bar.
+
+For a single uncompressed XML part, `xlsx.parseWorkbook`, `xlsx.parseRels` and `xlsx.parseSharedStrings` accept async streams of text, UTF-8 bytes or both. Legacy readable Node streams also work. Pass a stream even for a single XML string. Optional read limits count the UTF-8 bytes. They require standard OOXML namespaces and return [detached records](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#standalone-xml-parts). Relationship targets are untrusted strings. These helpers do not open links or validate the surrounding package.
+
+Use [`xlsx.reconcile(records)`](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#intermediate-records) only for trusted, detached ExcelJS parser records. It connects sheets, shared values and related parts in place. Use `xlsx.load` or `xlsx.read` for workbook files.
+
+For an existing archive integration, [individual part writers](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#individual-package-writers) accept a destination with `append(data, { name })`. Prepare a detached model once and use the same adapter for all parts. This buffers the package in memory and requires embedded images. The caller closes the archive.
+
 ### Charts, shapes and pivot tables
 
 ExcelTS keeps the charts, shapes, text boxes, connectors, groups, SmartArt and pivot tables of a loaded XLSX file and writes them again on save. Use this to fill in a template that you made in Excel:
@@ -199,7 +208,7 @@ workbook.getWorksheet('Data').getCell('B2').value = 120;
 await workbook.xlsx.writeFile('sales.xlsx'); // Has the charts of the template
 ```
 
-- `getCharts()` lists the charts, and `removeChart` removes one. You can also [create charts](#charts). You cannot list, edit or create the other objects. All of them belong to their sheet and disappear when you remove it.
+- `getCharts()` lists the charts and `getPivotTables()` the pivot tables, and you can remove them. You can also create [charts](#charts) and [pivot tables](#add-a-pivot-table). You cannot list, edit or create the other objects. All of them belong to their sheet and disappear when you remove it.
 - `worksheet.model` and `workbook.model` carry them in the field `preserved`. Copy this field as it is.
 - References inside charts and pivot tables do not change when you insert or delete rows or columns or rename a sheet. The objects also keep their position. Keep the source ranges in place.
 - A chart stores the values that it last showed. Excel reads the cells again when it opens the file. A pivot table shows its old result until you refresh it, unless it is set to refresh on opening.
@@ -211,13 +220,38 @@ await workbook.xlsx.writeFile('sales.xlsx'); // Has the charts of the template
 
 LibreOffice and openpyxl read the saved files. They were not checked in desktop Excel.
 
-ExcelTS reads ExcelJS data bars with an empty extension ID. A nonempty ID with no matching extension can occur after a second save in ExcelJS. ExcelTS then keeps the standard bar.
+### Add a pivot table
 
-For a single uncompressed XML part, `xlsx.parseWorkbook`, `xlsx.parseRels` and `xlsx.parseSharedStrings` accept async streams of text, UTF-8 bytes or both. Legacy readable Node streams also work. Pass a stream even for a single XML string. Optional read limits count the UTF-8 bytes. They require standard OOXML namespaces and return [detached records](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#standalone-xml-parts). Relationship targets are untrusted strings. These helpers do not open links or validate the surrounding package.
+```js
+const workbook = new ExcelTS.Workbook();
+const data = workbook.addWorksheet('Data');
+data.addRows([
+  ['Region', 'Month', 'Amount'],
+  ['East', 'May', 120],
+  ['West', 'May', 80],
+]);
+const report = workbook.addWorksheet('Report');
+report.addPivotTable({
+  name: 'Sales', // default PivotTable1
+  ref: 'A3', // first cell of the table, filters go above it
+  source: 'Data!A1:C3', // or { table: 'SalesTable' }
+  rows: ['Region'],
+  filters: ['Month'],
+  values: [{ field: 'Amount', function: 'sum', numFmt: '#,##0' }],
+});
+await workbook.xlsx.writeFile('report.xlsx');
+```
 
-Use [`xlsx.reconcile(records)`](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#intermediate-records) only for trusted, detached ExcelJS parser records. It connects sheets, shared values and related parts in place. Use `xlsx.load` or `xlsx.read` for workbook files.
+The first row of the source holds the field names. A field is in at most one of `rows`, `columns` and `filters`. A value cannot take the name of a field. The functions are `sum`, `count`, `countNumbers`, `average`, `max`, `min`, `product`, `stdDev`, `stdDevP`, `var` and `varP`. `layout` is `compact`, `outline` or `tabular`. `style` takes a pivot style name such as `PivotStyleMedium9`, or null. `rowGrandTotals: false` drops the column of totals at the right, and `columnGrandTotals: false` the row of totals at the bottom.
 
-For an existing archive integration, [individual part writers](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#individual-package-writers) accept a destination with `append(data, { name })`. Prepare a detached model once and use the same adapter for all parts. This buffers the package in memory and requires embedded images. The caller closes the archive.
+**The file has no calculated cells.** It holds the definition of the pivot table, and the application calculates it on opening. LibreOffice does this too, but version 24.2 shows a wrong column when three values use one field. In the protected view of Excel the area stays empty until you enable editing. A program that only reads cells, such as ExcelTS, finds nothing there.
+
+- ExcelTS reads the header row when it saves. A missing or repeated header fails the save with the cell address. A table source grows with its table.
+- ExcelTS does not know how far the calculated table reaches. Leave room below and to the right of it. Excel also fits the column widths to it.
+- A source given by address does not change when you insert or delete rows or columns or rename its sheet.
+- `sheet.getPivotTables()` lists added and loaded pivot tables, and loaded ones have `loaded: true`. `sheet.removePivotTable(pivot)` removes one. The cells of a loaded one stay. To change a pivot table, remove it and add another.
+- `worksheet.model` and `workbook.model` carry added pivot tables in `pivotTables`.
+- The streaming writer has no `addPivotTable`.
 
 ## Open and save files with a password
 
@@ -234,7 +268,7 @@ The writers encrypt as current Excel does: Agile encryption with AES-256 and SHA
 
 The streaming workbooks do not support passwords. The streaming writer and the other writers that cannot encrypt throw a `TypeError` when they get one. Browsers offer the needed Web Crypto functions only on HTTPS pages and other secure contexts. Some browsers, such as Chrome, have no AES-192, so they cannot open the rare files that use it. Excel itself has not checked the files that ExcelTS writes. LibreOffice and msoffcrypto-tool open them.
 
-## Write a large XLSX file on Node
+## Write a large XLSX file
 
 ```js
 import { stream } from 'excelts';
@@ -281,7 +315,20 @@ Call `sheet.stream.toBuffer()` to inspect a copy of the active worksheet XML byt
 
 The writer also accepts [XML row fragments](https://github.com/TheGU/excelts/blob/main/docs/STREAMING.md#worksheet-row-streams) through `await sheet.stream.write(xml)`. You may split a row across writes, including inside a UTF-8 character when sending bytes. On this stream, `setEncoding()` records a label and `cork()` leaves row processing enabled. Pass the input encoding to each write. For encoded strings, supply the encoding on each write, for example `await sheet.stream.write(chunk, 'base64')`. Encode each chunk independently. The decoded bytes must form UTF-8 XML. Unknown labels on strings and malformed encodings abort the writer. Use increasing row numbers. The adapter validates and commits each row as it closes. Finish any pending row before committing ordinary rows or ending the stream. XML rows can use shared string and style IDs already registered on the same writer. Use `writer.sharedStrings.add(text)` and, with styles enabled, `writer.styles.addStyleModel(style)` to obtain them. It does not expose the underlying ZIP stream.
 
-## Read XLSX rows on Node
+In the browser, pass a `WritableStream` as `stream`, such as the one from `showSaveFilePicker().createWritable()` or one side of a `TransformStream`. Node takes such a stream too. File names, memory output and worksheet stream pipes need Node.
+
+```js
+const { readable, writable } = new TransformStream();
+const blob = new Response(readable).blob();
+const writer = new ExcelTS.stream.xlsx.WorkbookWriter({ stream: writable });
+const sheet = writer.addWorksheet('Report');
+for await (const item of items) sheet.addRow([item.name, item.total]).commit();
+await writer.commit();
+```
+
+Start reading `readable` before the rows, as above. Rows that wait are kept in Blobs, outside the JavaScript heap. See [streaming in the browser](https://github.com/TheGU/excelts/blob/main/docs/STREAMING.md#the-browser).
+
+## Read XLSX rows
 
 ```js
 import { stream } from 'excelts';
@@ -289,6 +336,14 @@ import { stream } from 'excelts';
 const reader = new stream.xlsx.WorkbookReader('users.xlsx', { styles: 'cache' });
 for await (const sheet of reader) {
   for await (const row of sheet) console.log(sheet.name, row.number, row.values);
+}
+```
+
+The reader also works in the browser. Pass it a `File` from a file input, a `Blob`, a `ReadableStream` such as `response.body`, or any async iterable of bytes. Only a file path needs Node.
+
+```js
+for await (const sheet of new ExcelTS.stream.xlsx.WorkbookReader(input.files[0])) {
+  for await (const row of sheet) console.log(row.values);
 }
 ```
 

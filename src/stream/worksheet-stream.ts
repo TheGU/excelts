@@ -456,6 +456,13 @@ export class WorksheetWriter<
     this.#checkUncommitted();
     return super.removeChart(chart);
   }
+  // The rows with the field names can be gone from memory.
+  override addPivotTable(..._args: Parameters<Worksheet['addPivotTable']>): never {
+    throw new Error('A streaming worksheet cannot hold a pivot table');
+  }
+  override loadPivotTables(pivots: Parameters<Worksheet['loadPivotTables']>[0]): void {
+    if (pivots.length) this.addPivotTable(pivots[0]!);
+  }
   override removeTable(name: string): void {
     this.#checkUncommitted();
     super.removeTable(name);

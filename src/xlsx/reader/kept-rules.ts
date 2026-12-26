@@ -1,11 +1,10 @@
-import type sax from 'sax';
 import type { AttributeSlot, KeptKind } from '../../core/preserved.js';
 import type { CellStyle } from '../../core/style.js';
 import { drawnDiagram, keptFacts } from '../kept-kinds.js';
 import { chartMain, drawingMain, officeRels, spreadsheet } from '../xml.js';
 import { invalid, type Budget } from './budget.js';
 import type { CaptureRules } from './capture.js';
-import type { XmlNode } from './node.js';
+import type { XmlAttribute, XmlNode } from './node.js';
 
 // Other objects, such as slicers and web extensions, need parts that are left out.
 const graphics = new Set([
@@ -20,7 +19,7 @@ const charts = [keptFacts.chart, keptFacts.chartEx].map(({ markup }) => markup?.
 export class ReferenceRules implements CaptureRules {
   readonly references = new Set<string>();
 
-  attribute(attribute: sax.QualifiedAttribute, element: XmlNode): AttributeSlot | null | undefined {
+  attribute(attribute: XmlAttribute, element: XmlNode): AttributeSlot | null | undefined {
     const { name, uri, value } = attribute;
     // An empty ID is the default of a picture and names no relationship.
     if (uri !== officeRels || !value) return undefined;
@@ -52,7 +51,7 @@ export class ReferenceRules implements CaptureRules {
 
 /** The data of SmartArt also refers to a part of the drawing around it. */
 class DiagramRules extends ReferenceRules {
-  override attribute(attribute: sax.QualifiedAttribute, element: XmlNode) {
+  override attribute(attribute: XmlAttribute, element: XmlNode) {
     const { name, value } = attribute;
     if (name === 'relId' && element.name === 'dataModelExt' && element.uri === drawnDiagram)
       return { slot: 'relationship', attribute: name, id: value } as const;
@@ -68,8 +67,34 @@ export interface StyleTables {
 }
 const firstOwnFormat = 164;
 
+/** What a pivot table or its cache says about itself, for getPivotTables. */
+export class PivotRecord {
+  name: string | undefined;
+  location: string | undefined;
+  source: Readonly<Record<string, string>> | undefined;
+  /** Names of the cache fields. */
+  readonly fields: string[] = [];
+  /** Field numbers of each axis, and the data fields. */
+  readonly rows: string[] = [];
+  readonly columns: string[] = [];
+  readonly filters: string[] = [];
+  readonly values: Readonly<Record<string, string>>[] = [];
+
+  read({ name, attrs }: XmlNode, parent: XmlNode | undefined): void {
+    if (name === 'pivotTableDefinition') this.name = attrs.name;
+    else if (name === 'location') this.location = attrs.ref;
+    else if (name === 'worksheetSource') this.source = attrs;
+    else if (name === 'cacheField') this.fields.push(attrs.name ?? '');
+    else if (name === 'dataField') this.values.push(attrs);
+    else if (name === 'pageField') this.filters.push(attrs.fld ?? '');
+    else if (name === 'field' && parent?.name === 'rowFields') this.rows.push(attrs.x ?? '');
+    else if (name === 'field' && parent?.name === 'colFields') this.columns.push(attrs.x ?? '');
+  }
+}
+
 /** Pivot tables and caches name styles by numbers that the writer assigns again. */
-class PivotRules extends ReferenceRules {
+export class PivotRules extends ReferenceRules {
+  readonly record = new PivotRecord();
   // Whether the part has what Excel cannot do without.
   #complete;
   constructor(
@@ -80,7 +105,7 @@ class PivotRules extends ReferenceRules {
     super();
     this.#complete = kind === 'pivotCacheRecords';
   }
-  override attribute(attribute: sax.QualifiedAttribute, element: XmlNode) {
+  override attribute(attribute: XmlAttribute, element: XmlNode) {
     const { name, value } = attribute;
     const id = Number(value);
     if (name === 'cacheId' && element.name === 'pivotTableDefinition') {
@@ -102,6 +127,7 @@ class PivotRules extends ReferenceRules {
   }
   override element(node: XmlNode, parent: XmlNode | undefined) {
     if (node.uri === spreadsheet) {
+      this.record.read(node, parent);
       // They name rules of the sheet by a priority that the writer assigns again.
       if (node.name === 'conditionalFormats') return 'omit';
       if (node.name === 'cacheSource') {

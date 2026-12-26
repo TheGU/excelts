@@ -17,6 +17,13 @@ import { defaultCellLimit } from './limits.js';
 import { assignedSheetName, sheetNameOrDefault } from './sheet-name.js';
 import type { PreservedContent } from './preserved.js';
 import {
+  loadedPivotTables,
+  newPivotTable,
+  type NewPivotTable,
+  type PivotTable,
+  type PivotTableOptions,
+} from './pivot-table.js';
+import {
   isPlacement,
   placement,
   type ImageRange,
@@ -328,6 +335,37 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
   /** @internal Only after validating the referenced workbook images. */
   loadPreserved(content: PreservedContent | undefined): void {
     this.#preserved = content;
+  }
+  #pivotTables: NewPivotTable[] = [];
+  /** Add a pivot table. The application calculates it when it opens the file. */
+  addPivotTable(options: PivotTableOptions): NewPivotTable {
+    const pivot = newPivotTable(this, options, this.#pivotTables);
+    this.#pivotTables.push(pivot);
+    return pivot;
+  }
+  /** The pivot tables of a loaded file, and those that were added. */
+  getPivotTables(): PivotTable[] {
+    return [...loadedPivotTables(this.#preserved).map(([pivot]) => pivot), ...this.#pivotTables];
+  }
+  /** Remove a pivot table returned by getPivotTables. The cells of a loaded one stay. */
+  removePivotTable(pivot: PivotTable): boolean {
+    if (!pivot || typeof pivot !== 'object' || !('source' in pivot || pivot.loaded))
+      throw new TypeError('Expected a pivot table of getPivotTables');
+    const index = this.#pivotTables.indexOf(pivot as NewPivotTable);
+    if (index >= 0) return !!this.#pivotTables.splice(index, 1);
+    const part = loadedPivotTables(this.#preserved).find(([other]) => other === pivot)?.[1];
+    if (!part) return false;
+    const pivotTables = this.#preserved!.pivotTables!.filter((other) => other !== part);
+    this.#preserved = { ...this.#preserved, pivotTables };
+    return true;
+  }
+  /** @internal */
+  get newPivotTables(): readonly NewPivotTable[] {
+    return this.#pivotTables;
+  }
+  /** Only for checked ones. */
+  loadPivotTables(pivots: readonly NewPivotTable[]): void {
+    this.#pivotTables = [...pivots];
   }
   /** @internal Only after validating the referenced workbook images. */
   loadImages(entries: readonly SheetImage[], background?: number): void {

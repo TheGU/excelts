@@ -76,6 +76,7 @@ import {
 import { chartModel, restoreChart, type ChartModel } from './chart.js';
 import { copyPreserved } from './preserved-model.js';
 import type { PreservedContent } from './preserved.js';
+import { restorePivotTables, type NewPivotTable, type PivotTableOptions } from './pivot-table.js';
 
 type SheetMedia = { type: 'background'; imageId: number } | ImagePlacementModel;
 type ColumnModel = ColumnDefinition & { min: number; max: number; style?: ModelStyle };
@@ -112,6 +113,8 @@ export interface WorksheetModel extends DefinedNameValues {
   /** Charts, shapes and pivot tables of a loaded file. ExcelTS writes them again but does not
    * interpret them. The structure can change between versions. */
   preserved?: PreservedContent;
+  /** Added pivot tables. Those of a loaded file are in `preserved`. */
+  pivotTables?: NewPivotTable[];
 }
 
 // ExcelJS may attach a local number format ID to a rule or column during export.
@@ -121,10 +124,17 @@ type TableInput = (Omit<TableProperties, 'columns'> | Omit<GridTable, 'columns'>
 };
 export type WorksheetModelInput = Omit<
   WorksheetModel,
-  'tables' | 'rowBreaks' | 'conditionalFormattings' | 'pageSetup' | 'preserved' | 'charts'
+  | 'tables'
+  | 'rowBreaks'
+  | 'conditionalFormattings'
+  | 'pageSetup'
+  | 'preserved'
+  | 'pivotTables'
+  | 'charts'
 > & {
   charts?: ChartModel[] | null | undefined;
   preserved?: PreservedContent | null | undefined;
+  pivotTables?: readonly PivotTableOptions[] | null | undefined;
   pageSetup: PageSetupModelInput;
   rowBreaks: (Omit<RowBreak, 'min'> & { min?: number })[];
   tables: TableInput[];
@@ -444,6 +454,9 @@ export function worksheetModel(
     mergeCells: snapshot.merges,
     ...(charts.length && { charts }),
     ...(preserved && { preserved }),
+    ...(sheet.newPivotTables.length && {
+      pivotTables: structuredClone([...sheet.newPivotTables]),
+    }),
     ...(sharedMergeStyles.length && { sharedMergeStyles }),
     // The same detached style may occur in both a column and a cell.
     cols: columns.map((c) => ({
@@ -583,6 +596,8 @@ export function applyWorksheetModel(
         )
       : undefined,
   );
+  // They must not cover the merges, tables and pivot tables restored above.
+  sheet.loadPivotTables(restorePivotTables(sheet, model.pivotTables));
 }
 
 export function checkTableNames(sheets: Iterable<Worksheet>): void {
