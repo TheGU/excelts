@@ -70,6 +70,7 @@ export type { ByteSink } from './platform/streams.js';
 export type { WorkbookView, CalculationProperties } from './xlsx/workbook-views.js';
 export type { WorksheetProperties } from './core/properties.js';
 export type { HeaderFooter } from './core/header-footer.js';
+export type { HeaderFooterPicture, HeaderPictureSet, HeaderSide } from './core/header-pictures.js';
 export type { AutoFilter } from './core/filter.js';
 export type {
   DataValidation,

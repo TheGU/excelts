@@ -136,6 +136,15 @@ export class Package {
       return false;
     });
   }
+  /** A broken part costs only the header pictures. */
+  headerDrawing(path: string): XmlNode | undefined {
+    try {
+      return this.noteDrawing(path);
+    } catch (error) {
+      if (error instanceof XlsxReadError && error.code === 'XML') return undefined;
+      throw error;
+    }
+  }
   propertyPart(kind: 'core-properties' | 'extended-properties'): XmlNode | undefined {
     const path = first(this.relationships(''), kind);
     return path === undefined ? undefined : this.#readable(path);
@@ -151,7 +160,9 @@ export class Package {
     const result = new Map<string, Relationship>();
     this.#relationships.set(source, result);
     if (!this.parts.has(path)) return result;
-    const root = this.#xml(path);
+    // A VML part links only header pictures, which a sheet can do without.
+    const root = source.endsWith('.vml') ? this.#readable(path) : this.#xml(path);
+    if (!root) return result;
     if (root.name !== 'Relationships' || root.uri !== pkg + '/relationships') invalid('PACKAGE');
     const ids = new Set<string>();
     for (const { uri, name, attrs } of root.children) {

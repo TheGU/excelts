@@ -343,6 +343,10 @@ split.topLeftCell = undefined;
 grid.views = [split, { state: 'normal', showGridLines: false, zoomScale: 125 }];
 grid.autoFilter = { from: 'A1', to: { row: 2, column: 4 } };
 grid.headerFooter.oddHeader = '&CReport';
+const headerPicture: import('excelts').HeaderFooterPicture = { imageId: 0, width: 120, height: 40 };
+grid.headerFooter.pictures = { oddHeader: { left: headerPicture } };
+// @ts-expect-error A section is left, center or right.
+grid.headerFooter.pictures = { oddHeader: { middle: headerPicture } };
 // @ts-expect-error Worksheet tabs use a boolean selection flag.
 grid.views = [{ tabSelected: 1 }];
 // @ts-expect-error Split panes use one of the four known positions.
