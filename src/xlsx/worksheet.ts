@@ -34,7 +34,7 @@ export interface ExportContext {
   styles: Styles;
   date1904: boolean;
   /** Workbook parts that the cells need. Shared, so that copies of a context report too. */
-  uses: { dynamicArrays?: boolean };
+  uses: { dynamicArrays?: boolean; filterRange?: string };
 }
 
 // Readers take an error code as it stands, without the _x escapes of strings.
@@ -290,9 +290,12 @@ export function captureSheetSettings(
   initialFit?: boolean,
 ) {
   const page = pageSetup(sheet.pageSetup, initialFit);
+  const background = sheet.backgroundForExport();
+  const filter = captureFilter(sheet);
+  if (filter.filterRange !== undefined) context.uses.filterRange = filter.filterRange;
   return {
-    background: sheet.backgroundForExport(),
-    ...captureFilter(sheet),
+    background,
+    ...filter,
     validationsXml: validationsXml(sheet.dataValidations, context.date1904),
     rowBreaksXml: breaksXml(sheet.rowBreaks),
     fitToPage: page.fitToPage,

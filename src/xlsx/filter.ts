@@ -140,5 +140,5 @@ export function captureFilter(sheet: Worksheet) {
   const contents =
     (columns?.map(filterColumnXml).join('') ?? '') + (sortState ? sortStateXml(sortState) : '');
   const filterXml = contents ? `${start}>${contents}</autoFilter>` : start + '/>';
-  return { filterXml, filterMode };
+  return { filterXml, filterMode, filterRange: ref };
 }

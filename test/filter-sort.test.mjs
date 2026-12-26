@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
-import { Workbook } from 'excelts';
+import { Workbook, stream } from 'excelts';
+import { PassThrough } from 'node:stream';
 
 const path = 'xl/worksheets/sheet1.xml';
 const list =
@@ -48,7 +49,11 @@ test('reversed worksheet and database references resolve to the same filter with
   files[path] = strToU8(
     strFromU8(files[path]).replace('<autoFilter ref="A1:B4"', '<autoFilter ref="B4:A1"'),
   );
-  const original = strFromU8(files['xl/workbook.xml']);
+  // The fixture brings its own database name. Replace it with each case.
+  const original = strFromU8(files['xl/workbook.xml']).replace(
+    /<definedNames>.*<\/definedNames>/,
+    '',
+  );
   const withDatabase = (ref) => {
     const database =
       '<definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">Stock!' +
@@ -143,5 +148,35 @@ test('malformed worksheet sort records are skipped and the filter range stays', 
     const sheet = (await new Workbook().xlsx.load(await fixture(content))).getWorksheet();
     assert.equal(sheet.autoFilter, 'A1:B4');
     assert.equal(sheet.model.autoFilterCriteria?.sortState, undefined, content);
+  }
+});
+
+test('both writers name the range of each filter and loads keep it out of the names', async () => {
+  const fill = (book) => {
+    const first = book.addWorksheet("O'Brien");
+    first.autoFilter = 'A1:C5';
+    const plain = book.addWorksheet('Plain');
+    const last = book.addWorksheet('Data');
+    last.autoFilter = { from: { row: 2, column: 2 }, to: { row: 9, column: 4 } };
+    return [first, plain, last];
+  };
+  const book = new Workbook();
+  fill(book);
+  const streamed = new stream.xlsx.WorkbookWriter({ stream: new PassThrough() });
+  const chunks = [];
+  streamed.stream.on('data', (chunk) => chunks.push(chunk));
+  for (const sheet of fill(streamed)) sheet.commit();
+  await streamed.commit();
+  for (const bytes of [await book.xlsx.writeBuffer(), Buffer.concat(chunks)]) {
+    const xml = strFromU8(unzipSync(bytes)['xl/workbook.xml']);
+    const name = '<definedName name="_xlnm._FilterDatabase" localSheetId=';
+    assert.ok(xml.includes(`${name}"0" hidden="1">'O''Brien'!$A$1:$C$5</definedName>`), xml);
+    assert.ok(xml.includes(`${name}"2" hidden="1">'Data'!$B$2:$D$9</definedName>`), xml);
+    assert.equal(xml.split('_FilterDatabase').length, 3);
+    const loaded = await new Workbook().xlsx.load(bytes);
+    assert.deepEqual(loaded.definedNames.model, []);
+    assert.equal(loaded.getWorksheet('Data').autoFilter, 'B2:D9');
+    const again = strFromU8(unzipSync(await loaded.xlsx.writeBuffer())['xl/workbook.xml']);
+    assert.equal(again.split('_FilterDatabase').length, 3);
   }
 });

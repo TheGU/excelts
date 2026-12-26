@@ -58,6 +58,7 @@ function workbookParts(
   hasTheme: boolean,
   date1904: boolean,
   dynamicArrays: boolean,
+  filters: ReadonlyMap<Worksheet, string>,
   staged?: ReadonlyMap<number, StagedRows>,
 ): void {
   const sheets = book.registeredWorksheets;
@@ -121,7 +122,7 @@ function workbookParts(
   emit(
     'workbook',
     'xl/workbook.xml',
-    `${declaration}<workbook xmlns="${spreadsheet}" xmlns:r="${officeRels}">${date1904 ? '<workbookPr date1904="1"/>' : ''}${bookViewsXml(book.views)}<sheets>${tabs.join('')}</sheets>${namesXml(sheets, book.definedNames)}${calcXml(book.calcProperties)}</workbook>`,
+    `${declaration}<workbook xmlns="${spreadsheet}" xmlns:r="${officeRels}">${date1904 ? '<workbookPr date1904="1"/>' : ''}${bookViewsXml(book.views)}<sheets>${tabs.join('')}</sheets>${namesXml(sheets, book.definedNames, filters)}${calcXml(book.calcProperties)}</workbook>`,
   );
   emit('workbookRels', 'xl/_rels/workbook.xml.rels', relationships(links));
   if (dynamicArrays) emit('workbook', 'xl/metadata.xml', dynamicArrayMetadata);
@@ -223,6 +224,7 @@ export function renderPackage(
   let tableId = 0;
   let noteBlock = 1;
   let dynamicArrays = false;
+  const filters = new Map<Worksheet, string>();
   for (const sheet of sheets) {
     const rows = staged?.get(sheet.id);
     // The asynchronous startup and media steps can yield after row commit.
@@ -301,11 +303,12 @@ export function renderPackage(
         }),
       );
     dynamicArrays ||= !!uses.dynamicArrays;
+    if (uses.filterRange !== undefined) filters.set(sheet, uses.filterRange);
     if (targets.length)
       emit('worksheets', `xl/worksheets/_rels/sheet${sheet.id}.xml.rels`, relationships(targets));
   }
   emit('core', 'docProps/core.xml', coreXml(book, staged ? book : documentDefaults(book)));
-  workbookParts(emit, book, extras, !!strings, !!theme, date1904, dynamicArrays, staged);
+  workbookParts(emit, book, extras, !!strings, !!theme, date1904, dynamicArrays, filters, staged);
   emit('styles', 'xl/styles.xml', styles.toXml());
   if (strings) emit('sharedStrings', 'xl/sharedStrings.xml', strings.toXml());
 }

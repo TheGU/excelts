@@ -86,13 +86,26 @@ function nameXml(
   return `<definedName name="${escapeAttribute(name)}"${scope}${visibility}${note}>${escapeText(text)}</definedName>`;
 }
 
-export function namesXml(sheets: readonly Worksheet[], defined: DefinedNames): string {
+/** The filter ranges are those the worksheet parts were written with. */
+export function namesXml(
+  sheets: readonly Worksheet[],
+  defined: DefinedNames,
+  filters: ReadonlyMap<Worksheet, string>,
+): string {
   const names: string[] = [];
   function appendValues(values: DefinedNameValues, index?: number) {
     for (const record of values.definedNameConstants ?? []) names.push(nameXml(record, index));
     for (const record of values.definedNameFormulas ?? []) names.push(nameXml(record, index));
   }
   sheets.forEach((sheet, i) => {
+    // LibreOffice shows the buttons of a filter only with this name, as Excel writes it.
+    const filter = filters.get(sheet);
+    if (filter !== undefined) {
+      const range = Range.parse(filter).$range;
+      names.push(
+        `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">${escapeText(prefix(sheet.name) + range)}</definedName>`,
+      );
+    }
     for (const record of localDefinedNames(sheet) ?? []) names.push(nameXml(record, i));
     appendValues(localNameValues(sheet), i);
     const { printArea, printTitlesColumn, printTitlesRow } = sheet.pageSetup;
