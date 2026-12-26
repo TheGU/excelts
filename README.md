@@ -40,6 +40,25 @@ Clearing `column.defn` with `null` or `undefined` keeps existing cells, column v
 
 ExcelTS preserves key aliases, deletions and rebindings through worksheet and workbook models. When the active keys differ from the column definitions, `model.columnKeys` contains the complete ordered list of `[key, columnNumber]` pairs. Delete this optional field to rebuild the keys from edited `model.cols`. Replacing `sheet.columns` also rebuilds the keys. ExcelJS 4.4.0 can retain keys pointing to old columns after replacement. XLSX stores the cell values only. Register keys again after loading a file.
 
+A column definition with `children` is a header above several columns. ExcelTS merges the header cells.
+
+```js
+sheet.columns = [
+  { header: 'Region', key: 'region', width: 14 },
+  {
+    header: '2026',
+    children: [
+      { header: 'Q1', key: 'q1' },
+      { header: 'Q2', key: 'q2' },
+    ],
+  },
+];
+// Row 1: Region | 2026 (B1:C1). Row 2: Q1 | Q2. Region covers A1:A2.
+sheet.addRow({ region: 'North', q1: 10, q2: 12 }); // row 3
+```
+
+Groups can hold groups. A group takes only `header` and `children`. Set width, key and style on the child columns. A column whose header ends above the last header row is merged down to it. A column without a header leaves its cells empty. Afterwards `sheet.columns` is a flat list, and `header` holds all lines, such as `['2026', 'Q1']`. A list header without any group is not merged. ExcelTS rejects header cells that overlap other merged cells or a table merge. In a streaming worksheet, set the columns before the first row is committed. A loaded file has the merges as plain merged cells.
+
 ## Use a browser script
 
 After `npm run build`, copy `dist/excelts.min.js` to your web server. Load it once as a classic script before your application code. The readable `dist/excelts.js` exposes the same `ExcelTS` global.
