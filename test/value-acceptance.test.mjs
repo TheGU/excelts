@@ -172,7 +172,7 @@ test('unstyled blank cells are counted but not created', async () => {
   assert.equal(sheet.findCell('B1'), undefined);
   assert.equal(sheet.findCell('AMJ1'), undefined);
   await assert.rejects(loadSheet(rows, '', { limits: { maxCells: 2 } }), { limit: 'maxCells' });
-  await assert.rejects(loadSheet('<row r="1"><c r="B1"/><c r="A1"/></row>'));
+  await assert.rejects(loadSheet('<row r="1"><c r="B1"/><c r="A2"/></row>'));
   const linked = await loadSheet(
     '<row r="1"><c r="B1"/></row>',
     '<hyperlinks><hyperlink ref="B1" location="Data!A1"/><hyperlink ref="C1" location="Data!A1"/></hyperlinks>',

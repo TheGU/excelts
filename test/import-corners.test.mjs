@@ -80,11 +80,14 @@ test('reordered corners respect worksheet limits, overlaps and failed load rollb
   for (const [merges, areas] of [
     [['D6:B3', 'F8:C4'], 'H6:F3'],
     [['XFE3:A1'], 'H6:F3'],
-    [['A1:Data!C4'], 'H6:F3'],
+    [['A1:C1048577'], 'H6:F3'],
   ]) {
     await assert.rejects(book.xlsx.load(await fixture(merges, areas)), { code: 'DATA' });
     assert.equal(book.getWorksheet(), held);
   }
+  // A merge of another form is skipped.
+  const [sheet] = (await new Workbook().xlsx.load(await fixture(['A1:Data!C4'], 'H6'))).worksheets;
+  assert.equal(sheet.hasMerges, false);
   // A later area wins its cells. Only an area that cannot be used is skipped.
   for (const [areas, kept] of [
     ['H6:F3 G5:J3', ['F3:F5', 'F6:H6', 'G3:J5']],

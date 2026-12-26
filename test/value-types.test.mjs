@@ -817,8 +817,8 @@ test('an empty inline string container reads as null and unknown string content 
   for await (const sheet of reader)
     for await (const row of sheet) values.push(row.getCell(1).value, row.getCell(2).value);
   assert.deepEqual(values, [null, 42]);
-  await assert.rejects(target.xlsx.load(replace('<is/><v>0</v>')), { code: 'DATA' });
   for (const [xml, value] of [
+    ['<is/><v>0</v>', '0'],
     ['<is>raw</is>', ''],
     ['<is><r/></is>', { richText: [{ text: '' }] }],
     ['<is><bad/></is>', ''],

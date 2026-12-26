@@ -72,11 +72,12 @@ function rawValue(
   const value = child(node, 'v');
   const inline = child(node, 'is');
   let text = value?.text ?? '';
+  // ExcelJS streams a rich label with zero runs as <is/>. Its document
+  // reader treats the cell as blank. A lone empty run still has a child.
+  const blank = inline && !inline.children.length && !inline.text.trim();
+  if (blank && !value) return null;
   // ExcelJS finds the text of a cell in either element, whatever its type.
-  if (inline && (type === 'inlineStr' || !value)) {
-    // ExcelJS streams a rich label with zero runs as <is/>. Its document
-    // reader treats the cell as blank. A lone empty run still has a child.
-    if (!inline.children.length && !inline.text.trim()) return null;
+  if (inline && !blank && (type === 'inlineStr' || !value)) {
     const label = readString(inline, true);
     if (type === 'inlineStr' || type === 'str') return label;
     text = plainText(label);
