@@ -211,6 +211,7 @@ export class Column extends Axis {
     }
     return { column, lines };
   }
+
   get worksheet(): Worksheet {
     return this.#sheet;
   }
