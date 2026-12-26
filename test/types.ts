@@ -1883,3 +1883,11 @@ const pictureError: import('excelts').CellImageValue = { image: cellPicture };
 // @ts-expect-error A picture only goes with the #VALUE! error.
 const wrongPictureError: import('excelts').CellImageValue = { error: '#N/A', image: cellPicture };
 void [pictureError, wrongPictureError];
+
+// Web streams are destinations of the buffered writers too.
+void new ExcelTS.Workbook().xlsx.write(new WritableStream<Uint8Array>());
+void new ExcelTS.Workbook().csv.write(new TransformStream<Uint8Array, Uint8Array>().writable);
+declare const fileStream: WritableStream<BufferSource>;
+void new ExcelTS.Workbook().xlsx.write(fileStream);
+// @ts-expect-error A stream of text cannot take a workbook.
+void new ExcelTS.Workbook().xlsx.write(new WritableStream<string>());
