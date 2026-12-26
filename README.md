@@ -250,7 +250,7 @@ To change a shape, remove it and add another. The `options` of a loaded shape ho
 
 `worksheet.model` and `workbook.model` carry added shapes in `shapes`. The streaming writer adds them until `sheet.commit()`.
 
-LibreOffice shows the new shapes. They were not checked in desktop Excel.
+LibreOffice shows the new shapes. [A sample](https://github.com/TheGU/excelts/blob/main/test/excel-sample.mjs) with a text box and an arrow opens in desktop Excel without a repair message.
 
 ### Add a pivot table
 
@@ -839,7 +839,7 @@ sheet.addChart({ ...chart.options, title: 'Sales 2026' }, chart.range);
 - With the streaming writer, call `addChart` before `sheet.commit()`. The rows are gone by then, so the file has the references without the values. Excel reads the cells when it opens the file. LibreOffice does too, but it shows dates on an axis as numbers unless you set `numFmt`.
 - Combined charts, a second axis, trend lines, error bars and date axes are not available.
 
-openpyxl reads the new charts and LibreOffice shows them. They were not checked in desktop Excel.
+openpyxl reads the new charts and LibreOffice shows them. [A sample](https://github.com/TheGU/excelts/blob/main/test/excel-sample.mjs) with a column chart and a pie chart opens in desktop Excel without a repair message.
 
 ## Display and print settings
 
@@ -925,6 +925,8 @@ sh test/compare-all.sh "$reference"
 `npm run check:package` verifies that the offline npm dry run contains exactly the expected sources, JavaScript, declarations, source maps, all four browser script files with license notices and package metadata. It runs in `verify:local`. If obsolete compiler output is detected, move the previous `dist` and `lib` directories aside and rebuild. The compiler now writes the ESM library to `lib`. Browser assets stay in `dist`.
 
 To [check TypeScript migrations](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#typescript-migration-fixtures), install TypeScript 5.9.3 in the isolated reference prefix and run `node test/consumer-compatibility.mjs "$reference"`. Pass a second prefix if the compiler is installed separately. With Bluebird available in the isolated prefix, run `node test/promise-provider.mjs "$reference"` to check the optional Promise integration.
+
+To check the newer features in desktop Excel, run `node test/excel-sample.mjs <folder>` and open the two workbooks. The script says what to look for.
 
 To repeat random row and column edits in LibreOffice and compare the references, run `node test/reference-moves.mjs`. It needs `soffice` on PATH and the `uno` module of Python.
 

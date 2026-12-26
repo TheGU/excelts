@@ -48,7 +48,7 @@ All checks ran on commit `9047f49`, which has every feature of M5 and the fixes 
 ## Not verified
 
 - Desktop Excel. The unlisted error codes, a list rule without a formula, overlapping array formulas, the sheet name `history` in lower case, names such as `A1` and a workbook whose sheets are all hidden follow ExcelJS or the file format without a check in Excel.
-- No file with a feature of M5 was opened in Excel. The README says for each one what checked it instead.
+- Most of M5 in Excel. The owner opened the two workbooks of `test/excel-sample.mjs` on 2026-12-26 without a repair message. The Excel version was not recorded. They cover grouped headers, table column widths, a sorted range, a rotated picture, a picture in a cell and in a header, a note, a column and a pie chart, two shapes, a pivot table and a password. Kept charts, shapes and pivot tables of loaded files, moved references, protection, `ignoredErrors`, the other chart types and shapes, and streamed files with these features are still unchecked there.
 - Firefox, Safari and Windows or macOS.
 - Real migration projects. The sample files are public test workbooks.
 
@@ -156,4 +156,4 @@ First step of each item: reproduce the behavior in a small script against ExcelJ
 
 Wait for the decisions of the owner below, or for a new issue. Finished and verified work goes to `main` without a pull request, as the owner decided on 2026-12-26 while the project is this young. Name an issue in the commit message (`Fixes #n`) and check afterwards that it is closed.
 
-Open for the owner: opening files with new charts, shapes, pivot tables, cell and header pictures and passwords in Excel, a migration trial in a real project, the package name and release, and whether to change the XML parser for faster loading.
+Open for the owner: a migration trial in a real project, the package name and release, and whether to change the XML parser for faster loading.
