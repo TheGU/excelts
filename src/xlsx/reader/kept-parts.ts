@@ -89,7 +89,7 @@ export class KeptParts {
     if (kind === 'image' ? !isImageExtension(extension) : extension !== embeddedWorkbook.extension)
       invalid('UNSUPPORTED');
     this.budget.take('maxKeptBytes', content.length);
-    return { kind, content, extension, relationships: [] };
+    return { kind, content, ...(kind === 'image' && { extension }), relationships: [] };
   }
   #markup(path: string, kind: KeptKind, bytes: Uint8Array, depth: number): KeptPart {
     const { uri, root } = keptFacts[kind].markup ?? invalid();

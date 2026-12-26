@@ -72,6 +72,8 @@ import {
   placement,
   placementModel,
 } from './image.js';
+import { copyPreserved } from './preserved-model.js';
+import type { PreservedContent } from './preserved.js';
 
 type SheetMedia = { type: 'background'; imageId: number } | ImagePlacementModel;
 type ColumnModel = ColumnDefinition & { min: number; max: number; style?: ModelStyle };
@@ -102,6 +104,9 @@ export interface WorksheetModel extends DefinedNameValues {
   dataValidations: Record<string, DataValidation | undefined>;
   conditionalFormattings: Worksheet['conditionalFormattings'];
   sheetProtection: SheetProtection | null;
+  /** Charts, shapes and pivot tables of a loaded file. ExcelTS writes them again but does not
+   * interpret them. The structure can change between versions. */
+  preserved?: PreservedContent;
 }
 
 // ExcelJS may attach a local number format ID to a rule or column during export.
@@ -111,8 +116,9 @@ type TableInput = (Omit<TableProperties, 'columns'> | Omit<GridTable, 'columns'>
 };
 export type WorksheetModelInput = Omit<
   WorksheetModel,
-  'tables' | 'rowBreaks' | 'conditionalFormattings' | 'pageSetup'
+  'tables' | 'rowBreaks' | 'conditionalFormattings' | 'pageSetup' | 'preserved'
 > & {
+  preserved?: PreservedContent | null | undefined;
   pageSetup: PageSetupModelInput;
   rowBreaks: (Omit<RowBreak, 'min'> & { min?: number })[];
   tables: TableInput[];
@@ -408,6 +414,14 @@ export function worksheetModel(
   }));
   // Keep implicit pane origins implicit across an in-memory model transfer.
   normalizeViews(settings.views);
+  const preserved =
+    sheet.preserved &&
+    copyPreserved(
+      sheet.preserved,
+      context.keptParts,
+      (id) => sheet.workbook.checkImage(id),
+      structuredClone<ImagePlacementModel>,
+    );
   if (settings.autoFilter !== null) filterRange(settings.autoFilter);
   for (const group of settings.conditionalFormattings) conditionalGroup(group);
   return {
@@ -416,6 +430,7 @@ export function worksheetModel(
     // Rules are already detached and can be shared with other worksheets.
     dataValidations: sheet.dataValidations.snapshot(context.validations),
     mergeCells: snapshot.merges,
+    ...(preserved && { preserved }),
     ...(sharedMergeStyles.length && { sharedMergeStyles }),
     // The same detached style may occur in both a column and a cell.
     cols: columns.map((c) => ({
@@ -537,6 +552,19 @@ export function applyWorksheetModel(
     } else throw new RangeError('Unknown worksheet media');
   }
   sheet.loadImages(images);
+  sheet.loadPreserved(
+    model.preserved
+      ? copyPreserved(
+          model.preserved,
+          context.keptParts,
+          checkImage,
+          ({ imageId, range, hyperlinks }) => {
+            checkImage(imageId);
+            return placement(sheet, imageId, range, hyperlinks).model;
+          },
+        )
+      : undefined,
+  );
 }
 
 export function checkTableNames(sheets: Iterable<Worksheet>): void {

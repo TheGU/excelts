@@ -56,6 +56,8 @@ export const keptKinds = {
   pivotCacheRecords: [],
 } as const satisfies Record<string, readonly string[]>;
 export type KeptKind = keyof typeof keptKinds;
+/** Kinds whose content is not XML. */
+export const opaqueKinds: readonly KeptKind[] = ['image', 'package'];
 
 /** What the drawing of a worksheet may refer to. */
 export const drawingKinds: readonly string[] = [
@@ -96,7 +98,7 @@ export function pivotCache({ relationships }: KeptPart): KeptPart | undefined {
 export interface KeptPart {
   readonly kind: KeptKind;
   readonly content: KeptXml | Uint8Array;
-  /** The file name extension of bytes. */
+  /** The file name extension of an image. */
   readonly extension?: string;
   readonly relationships: readonly KeptRelationship[];
 }

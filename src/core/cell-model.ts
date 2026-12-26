@@ -1,4 +1,5 @@
 import { ValidationCopies } from './validation.js';
+import type { KeptCopies } from './preserved-model.js';
 import { addressCoordinates, parseAddress, type Address } from './address.js';
 import { Range, type Location } from './range.js';
 import type { Axis } from './axis.js';
@@ -81,6 +82,10 @@ export class ModelContext<T> implements ModelValues {
   }
   get dates() {
     return this.validations.dates;
+  }
+  #keptParts?: KeptCopies;
+  get keptParts() {
+    return (this.#keptParts ??= new Map());
   }
   #errors?: ModelValues['errors'];
   get errors() {

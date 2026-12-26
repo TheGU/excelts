@@ -186,17 +186,17 @@ export class KeptWriter {
     const { path: stem, markup } = keptFacts[part.kind];
     const number = (this.#counts.get(stem) ?? 0) + 1;
     this.#counts.set(stem, number);
-    const path = `${stem}${number}.${markup ? 'xml' : part.extension}`;
+    const extension = markup ? 'xml' : (part.extension ?? embeddedWorkbook.extension);
+    const path = `${stem}${number}.${extension}`;
     if (part.kind !== 'diagramData') this.#paths.set(part, path);
     const relationships = part.relationships.map(
       ({ id, target }) => `<Relationship Id="${markupAttribute(id)}" ${this.#target(target)}/>`,
     );
     const { content, kind } = part;
     if (isBytes(content)) {
-      const extension = (part.extension ?? invalid()).toLowerCase();
       this.types.add(
         kind === 'image'
-          ? `<Default Extension="${extension}" ContentType="${imageContentType(extension)}"/>`
+          ? `<Default Extension="${extension.toLowerCase()}" ContentType="${imageContentType(extension)}"/>`
           : `<Override PartName="/xl/${path}" ContentType="${embeddedWorkbook.contentType}"/>`,
       );
       this.emit(path, content, relationships);
