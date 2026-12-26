@@ -28,7 +28,9 @@ import {
   type FillGradientAngle,
   defaultStyle,
   isLocaleFormat,
-  retainedFormatId,
+  checkedStyleName,
+  formatDetails,
+  hasDetails,
   type CellStyle,
 } from './style.js';
 import {
@@ -44,8 +46,15 @@ import {
   type FormulaResult,
 } from './value.js';
 
-/** A built-in format with no fixed spelling is carried only on detached models. */
-export type ModelStyle = CellStyle & { numFmtId?: number };
+/** Detached models also carry what a file holds beside the fields of ExcelJS. */
+export type ModelStyle = CellStyle & {
+  /** A built-in number format with no fixed spelling. */
+  numFmtId?: number;
+  /** The text was entered with a leading apostrophe. */
+  quotePrefix?: boolean;
+  /** The name of a cell style of the workbook. */
+  cellStyle?: string;
+};
 
 // Each capture or restore gets its own map. Immutable defaults may share
 // storage without sharing any public mutations. On restore use the first
@@ -248,7 +257,7 @@ export interface RowModel {
   collapsed: boolean;
 }
 
-function styleModel(
+export function styleModel(
   style: CellStyle,
   context?: CaptureContext | RestoreContext,
   identities?: ComponentIdentities,
@@ -259,8 +268,10 @@ function styleModel(
   const model: Editable<ModelStyle> = context
     ? context.editableCopy(fields, identities)
     : structuredClone(fields);
-  const id = retainedFormatId(style);
-  if (id !== undefined) model.numFmtId = id;
+  const { numFmtId, quotePrefix, cellStyle } = formatDetails(style);
+  if (numFmtId !== undefined) model.numFmtId = numFmtId;
+  if (quotePrefix) model.quotePrefix = true;
+  if (cellStyle !== undefined) model.cellStyle = cellStyle;
   return model;
 }
 
@@ -286,8 +297,20 @@ export function decodeStyleModel(
     )
       throw new RangeError('Invalid model format ID');
   }
+  const { quotePrefix = false, cellStyle } = style;
+  if (typeof quotePrefix !== 'boolean') throw new TypeError('Invalid quote prefix');
   // A caller-supplied format, including an explicit clear, supersedes the ID.
-  return copyStyle(fields, Object.hasOwn(style, 'numFmt') ? undefined : id, copies);
+  const numFmtId = Object.hasOwn(style, 'numFmt') ? undefined : id;
+  if (kind === 'differential') return copyStyle(fields, { numFmtId }, copies);
+  return copyStyle(
+    fields,
+    {
+      numFmtId,
+      quotePrefix: quotePrefix || undefined,
+      cellStyle: cellStyle === undefined ? undefined : checkedStyleName(cellStyle),
+    },
+    copies,
+  );
 }
 
 const defaultInset = [0.13, 0.13, 0.25, 0.25];
@@ -333,7 +356,7 @@ function captureStyleRecord(
   const patch = key && context.partialPatches?.get(key);
   if (
     patch &&
-    retainedFormatId(snapshot) === undefined &&
+    !hasDetails(snapshot) &&
     styleKeys.every((field) => snapshot[field] === undefined || Object.hasOwn(patch, field))
   ) {
     context.styles.set(key, patch);

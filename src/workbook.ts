@@ -202,6 +202,10 @@ export abstract class WorkbookBase {
     return images;
   }
   /** @internal */
+  get stylesForExport(): Pick<ModelDetails, 'cellStyles' | 'indexedColors'> {
+    return this.#details;
+  }
+  /** @internal */
   get themeForExport(): string | undefined {
     return this.#details.themes?.theme1;
   }

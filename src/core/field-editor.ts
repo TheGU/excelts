@@ -8,7 +8,7 @@ import {
   checkedStyle,
   copyStyle,
   isSnapshot,
-  retainedFormatId,
+  formatDetails,
   withStyleField,
 } from './style.js';
 
@@ -240,9 +240,9 @@ export class StyleEditor extends FieldEditor<CellStyle> {
       if (key !== 'numFmt') Reflect.set((this.#live ??= {}), key, patch.live[key]);
     }
   }
-  /** @internal Accounting formats can have a retained ID without a public code. */
-  get formatId() {
-    return retainedFormatId(this.current);
+  /** @internal */
+  get details() {
+    return formatDetails(this.current);
   }
   override get snapshot() {
     return this.#snapshot();
@@ -267,7 +267,7 @@ export class StyleEditor extends FieldEditor<CellStyle> {
         ...(alignment && { alignment }),
         ...(protection && { protection }),
       },
-      retainedFormatId(this.current),
+      this.details,
       copies,
     );
   }

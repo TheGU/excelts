@@ -15,8 +15,10 @@ export function uses1904(book: XmlNode) {
 export function styleSheet(pkg: Package, path: string, budget: Budget) {
   return pkg.read(path, 'styleSheet', (node, parent) => {
     if (
-      (node.name === 'xf' && parent.name === 'cellXfs') ||
-      (node.name === 'dxf' && parent.name === 'dxfs')
+      (node.name === 'xf' && (parent.name === 'cellXfs' || parent.name === 'cellStyleXfs')) ||
+      (node.name === 'dxf' && parent.name === 'dxfs') ||
+      (node.name === 'cellStyle' && parent.name === 'cellStyles') ||
+      (node.name === 'rgbColor' && parent.name === 'indexedColors')
     )
       budget.take('maxStyles');
     return false;

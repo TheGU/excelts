@@ -30,7 +30,7 @@ export function alignmentXml({
   return attrs.length ? `<alignment ${attrs.join(' ')}/>` : '';
 }
 
-function flag(text: string | undefined): boolean | undefined {
+export function flag(text: string | undefined): boolean | undefined {
   if (text === '1' || text === 'true') return true;
   if (text === '0' || text === 'false') return false;
   return undefined;

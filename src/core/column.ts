@@ -4,7 +4,7 @@ import { checkColumn, columnLabel, MAX_COLUMNS, MAX_ROWS } from './address.js';
 import { snapshotValue, assignCellValue, type CellValue } from './value.js';
 import { fillFollowers, hasOwnValue } from './value-rows.js';
 import type { Cell } from './cell.js';
-import { defaultStyle, hasStyle, type CellStyle } from './style.js';
+import { defaultStyle, hasStyle, sameDetails, type CellStyle } from './style.js';
 import { looseNumber } from './loose.js';
 import { Axis } from './axis.js';
 
@@ -332,7 +332,7 @@ export class Column extends Axis {
     if (this.hidden !== other.hidden || this.outlineLevel !== other.outlineLevel) return false;
     const left = this.styleEditor;
     const right = other.styleEditor;
-    return left.formatId === right.formatId && sameColumnStyle(left.view, right.view);
+    return sameDetails(left.details, right.details) && sameColumnStyle(left.view, right.view);
   }
   override toString(): string {
     const headers = this.headers;

@@ -1214,6 +1214,12 @@ const defaultFontName: string | undefined = book.defaultFont.name;
 book.defaultFont = undefined;
 new stream.xlsx.WorkbookWriter({ useStyles: true }).defaultFont = { size: 9 };
 book.model = { ...workbookSnapshot, defaultFont: { name: defaultFontName ?? 'Arial' } };
+const loadedCellStyles: ExcelTS.NamedCellStyle[] = workbookSnapshot.cellStyles ?? [];
+const cellStyleName: string | undefined = loadedCellStyles[0]?.name;
+const paletteColor: string | undefined = workbookSnapshot.indexedColors?.[0];
+void [cellStyleName, paletteColor, sheet.getCell('A1').model.style.quotePrefix];
+// @ts-expect-error A cell reports its cell style on a model only.
+void sheet.getCell('A1').style.cellStyle;
 // @ts-expect-error A default font is a font, not its name.
 book.defaultFont = 'Arial';
 

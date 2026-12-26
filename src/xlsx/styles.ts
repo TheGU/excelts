@@ -10,13 +10,16 @@ import {
   defaultStyle,
   isSnapshot,
   newWorkbookFont,
-  retainedFormatId,
+  formatDetails,
   type CellStyle,
   type Font,
   type Fill,
 } from '../core/style.js';
 import type { Cell } from '../core/cell.js';
+import { decodeStyleModel } from '../core/cell-model.js';
 import { StyleEditor } from '../core/field-editor.js';
+import type { ModelDetails } from '../workbook-model.js';
+import { cellStyleXml, ordinary, type NamedCellStyle } from './cell-styles.js';
 import { ValueType } from '../core/enums.js';
 import { declaration, escapeAttribute, spreadsheet } from './xml.js';
 
@@ -45,6 +48,39 @@ class Records {
 }
 
 const base = '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>';
+// What a cell format is compared with: the component IDs and the last two as XML.
+interface FormatParts {
+  readonly formatId: number;
+  readonly fontId: number;
+  readonly fillId: number;
+  readonly borderId: number;
+  readonly align: string;
+  readonly protect: string;
+}
+interface StyleOwner {
+  readonly defaultFont: Font;
+  readonly stylesForExport: Pick<ModelDetails, 'cellStyles' | 'indexedColors'>;
+}
+const newWorkbook: StyleOwner = { defaultFont: newWorkbookFont, stylesForExport: {} };
+
+/** A cell style applies its components unless it says otherwise. */
+function styleXf(
+  { style, parts }: { style: CellStyle; parts: FormatParts },
+  index: number,
+): string {
+  const { formatId, fontId, fillId, borderId, align, protect } = parts;
+  const { numFmt, font, fill, border, alignment, protection } = style;
+  const attrs =
+    `numFmtId="${formatId}" fontId="${fontId}" fillId="${fillId}" borderId="${borderId}"` +
+    (numFmt === undefined && !formatId ? ' applyNumberFormat="0"' : '') +
+    // Normal always has the default font.
+    (font || !index ? '' : ' applyFont="0"') +
+    (fill ? '' : ' applyFill="0"') +
+    (border ? '' : ' applyBorder="0"') +
+    (alignment ? '' : ' applyAlignment="0"') +
+    (protection ? '' : ' applyProtection="0"');
+  return align || protect ? `<xf ${attrs}>${align}${protect}</xf>` : `<xf ${attrs}/>`;
+}
 
 // Both style views expose ExcelJS inspection hooks. Capture XML before calling
 // a sink because the callback can register more formats.
@@ -68,12 +104,37 @@ export class Styles {
   constructor(
     readonly useStyles = true,
     private remainingImplicitCells = defaultImplicitStyleLimit,
-    private readonly book: { readonly defaultFont: Font } = { defaultFont: newWorkbookFont },
+    private readonly book = newWorkbook,
     private readonly streaming = false,
   ) {
     // A streaming writer can choose its default font after writing rows. Until
     // then a cell with the same font needs a record of its own.
     this.#fonts = new Records(streaming ? '' : fontXml(book.defaultFont));
+    // Register the components of the cell styles first, so that a second save
+    // assigns the same IDs.
+    const { cellStyles } = book.stylesForExport;
+    this.#cellStyles = ((useStyles && cellStyles) || [ordinary]).map((entry, index) => {
+      const style = decodeStyleModel(entry.style);
+      const formatId = formatDetails(style).numFmtId ?? this.#formatId(style.numFmt);
+      // An empty record stands for the defaults, as if the file had none.
+      const { protection, ...rest } = style;
+      const locks = protection && Object.keys(protection).length ? { protection } : {};
+      const parts = this.#parts({ ...rest, ...locks }, formatId);
+      this.#styleIds.set(entry.name.toLowerCase(), index);
+      return { entry, style, parts };
+    });
+  }
+  readonly #cellStyles: { entry: NamedCellStyle; style: CellStyle; parts: FormatParts }[];
+  readonly #styleIds = new Map<string, number>();
+  #parts({ font, fill, border, alignment, protection }: CellStyle, formatId: number): FormatParts {
+    return {
+      formatId,
+      fontId: font ? this.#fonts.add(fontXml(font)) : 0,
+      fillId: fill ? this.#fillId(fill) : 0,
+      borderId: border ? this.#borders.add(borderXml(border)) : 0,
+      align: alignment ? alignmentXml(alignment) : '',
+      protect: protection ? protectionXml(protection) : '',
+    };
   }
 
   readonly #captured = new Map<StyleEditor, CellStyle>();
@@ -199,44 +260,51 @@ export class Styles {
     return this.indexOf(this.capture(style), date);
   }
 
-  readonly #indexes = [new WeakMap<CellStyle, number>(), new WeakMap<CellStyle, number>()] as const;
-  indexOf(style: CellStyle, isDate: boolean): number {
-    const known = this.#indexes[isDate ? 1 : 0];
+  readonly #indexes = {
+    text: new WeakMap<CellStyle, number>(),
+    date: new WeakMap<CellStyle, number>(),
+    other: new WeakMap<CellStyle, number>(),
+  };
+  /** Only text and blank cells keep a quote prefix. It would turn a formula into text. */
+  indexOf(style: CellStyle, isDate: boolean, isText = !isDate): number {
+    const known = this.#indexes[isDate ? 'date' : isText ? 'text' : 'other'];
     let index = known.get(style);
     if (index === undefined) {
-      index = this.#register(style, isDate);
+      index = this.#register(this.useStyles ? style : defaultStyle, isDate, isText);
       if (isSnapshot(style)) known.set(style, index);
     }
     return index;
   }
-  #register(style: CellStyle, isDate: boolean): number {
+  #register(style: CellStyle, isDate: boolean, isText: boolean): number {
     if (!this.useStyles && !isDate) return 0;
-    const { numFmt, font, fill, alignment, border, protection } = this.useStyles ? style : {};
-    const retained = this.useStyles ? retainedFormatId(style) : undefined;
+    const { numFmt, font, fill, alignment, border, protection } = style;
+    const details = formatDetails(style);
+    const retained = details.numFmtId;
+    const quoted = isText && details.quotePrefix;
+    const xfId = (details.cellStyle && this.#styleIds.get(details.cellStyle.toLowerCase())) || 0;
     const code = numFmt || (isDate && retained === undefined ? 'mm-dd-yy' : undefined);
     const formatId = retained ?? this.#formatId(code);
-    const applyNumberFormat = formatId !== 0 || numFmt === 'General';
-    if (!applyNumberFormat && !font && !fill && !alignment && !border && !protection) return 0;
-    const fontId = font ? this.#fonts.add(fontXml(font)) : 0;
-    const fillId = fill ? this.#fillId(fill) : 0;
-    const borderId = border ? this.#borders.add(borderXml(border)) : 0;
-    const protect = protection ? protectionXml(protection) : '';
-    const align = alignment ? alignmentXml(alignment) : '';
+    const explicit = formatId !== 0 || numFmt === 'General';
+    if (!explicit && !font && !fill && !alignment && !border && !protection && !quoted && !xfId)
+      return 0;
+    const parts = this.#parts(style, formatId);
+    const named = this.#cellStyles[xfId]!.parts;
+    const { fontId, fillId, borderId, align, protect } = parts;
+    const flags = [
+      formatId !== named.formatId || numFmt === 'General' ? ' applyNumberFormat="1"' : '',
+      fontId !== named.fontId ? ' applyFont="1"' : '',
+      fillId !== named.fillId ? ' applyFill="1"' : '',
+      borderId !== named.borderId ? ' applyBorder="1"' : '',
+      align !== named.align ? ' applyAlignment="1"' : '',
+      protect !== named.protect ? ' applyProtection="1"' : '',
+    ].join('');
+    const quote = quoted ? ' quotePrefix="1"' : '';
+    const attrs = `numFmtId="${formatId}" fontId="${fontId}" fillId="${fillId}" borderId="${borderId}" xfId="${xfId}"${quote}${flags}`;
+    let xml = align || protect ? `<xf ${attrs}>${align}${protect}</xf>` : `<xf ${attrs}/>`;
     // A format that turns off the fill or border of its row or column needs a
     // record of its own, or a blank cell with it would be left out.
-    const flags =
-      [
-        applyNumberFormat ? ' applyNumberFormat="1"' : '',
-        fontId ? ' applyFont="1"' : '',
-        fillId ? ' applyFill="1"' : '',
-        borderId ? ' applyBorder="1"' : '',
-        align ? ' applyAlignment="1"' : '',
-        protect ? ' applyProtection="1"' : '',
-      ].join('') || (fill || border ? ' applyFill="1" applyBorder="1"' : '');
-    const attrs = `numFmtId="${formatId}" fontId="${fontId}" fillId="${fillId}" borderId="${borderId}" xfId="0"${flags}`;
-    const id = this.#formats.add(
-      align || protect ? `<xf ${attrs}>${align}${protect}</xf>` : `<xf ${attrs}/>`,
-    );
+    if (xml === base && (fill || border)) xml = `<xf ${attrs} applyFill="1" applyBorder="1"/>`;
+    const id = this.#formats.add(xml);
     if (!this.useStyles && isDate) this.#dateId = id;
     if (this.#models && this.#models[id] === undefined) {
       this.#models[id] = copyStyle(
@@ -248,7 +316,7 @@ export class Styles {
           border,
           protection,
         },
-        retained,
+        details,
       );
     }
     return id;
@@ -259,6 +327,12 @@ export class Styles {
       this.#custom,
       ([code, id]) => `<numFmt numFmtId="${id}" formatCode="${escapeAttribute(code)}"/>`,
     );
+    const styles = this.#cellStyles;
+    const names = styles.map(({ entry }, index) => cellStyleXml(entry, index));
+    const { indexedColors } = this.book.stylesForExport;
+    const palette = indexedColors?.length
+      ? indexedColors.map((argb) => `<rgbColor rgb="${argb}"/>`)
+      : undefined;
     return [
       declaration,
       `<styleSheet xmlns="${spreadsheet}">`,
@@ -266,10 +340,11 @@ export class Styles {
       this.#fonts.xml('fonts', fontXml(this.book.defaultFont)),
       this.#fills.xml('fills'),
       this.#borders.xml('borders'),
-      '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>',
+      `<cellStyleXfs count="${styles.length}">${styles.map(styleXf).join('')}</cellStyleXfs>`,
       this.#formats.xml('cellXfs'),
-      '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>',
+      `<cellStyles count="${styles.length}">${names.join('')}</cellStyles>`,
       `<dxfs count="${this.#differentials.length}">${this.#differentials.join('')}</dxfs>`,
+      palette ? `<colors><indexedColors>${palette.join('')}</indexedColors></colors>` : '',
       '</styleSheet>',
     ].join('');
   }

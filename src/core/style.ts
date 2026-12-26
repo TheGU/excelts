@@ -436,18 +436,37 @@ export function isLocaleFormat(id: number): boolean {
   );
 }
 
-// A validated snapshot may have a built-in number format with no fixed
-// spelling. Keep its ID off public style objects and tied to the snapshot.
-const snapshots = new WeakMap<CellStyle, number | undefined>([[defaultStyle, undefined]]);
-export function retainedFormatId(style: CellStyle): number | undefined {
-  return snapshots.get(style);
+/** What a loaded format holds beside the fields of ExcelJS. */
+export interface FormatDetails {
+  /** A built-in number format with no fixed spelling. */
+  readonly numFmtId?: number | undefined;
+  /** Text that looks like a number or formula was entered with an apostrophe. */
+  readonly quotePrefix?: boolean | undefined;
+  /** The name of a cell style. A workbook without that style uses Normal. */
+  readonly cellStyle?: string | undefined;
+}
+const noDetails: FormatDetails = Object.freeze({});
+// Keep the details off public style objects and tied to a validated snapshot.
+const snapshots = new WeakMap<CellStyle, FormatDetails>([[defaultStyle, noDetails]]);
+export function formatDetails(style: CellStyle): FormatDetails {
+  return snapshots.get(style) ?? noDetails;
+}
+export function hasDetails(style: CellStyle): boolean {
+  return !sameDetails(formatDetails(style), noDetails);
+}
+export function sameDetails(a: FormatDetails, b: FormatDetails): boolean {
+  return (
+    a.numFmtId === b.numFmtId && a.quotePrefix === b.quotePrefix && a.cellStyle === b.cellStyle
+  );
+}
+export function checkedStyleName(name: string): string {
+  checkString(name, 255);
+  return name;
 }
 
 export function hasStyle(style: CellStyle): boolean {
   const { numFmt, font, fill, alignment, border, protection } = style;
-  return Boolean(
-    numFmt || font || fill || alignment || border || protection || retainedFormatId(style),
-  );
+  return Boolean(numFmt || font || fill || alignment || border || protection || hasDetails(style));
 }
 
 const underlines: readonly unknown[] = [
@@ -565,14 +584,19 @@ export function isSnapshot(style: CellStyle): boolean {
   return snapshots.has(style);
 }
 
+// Any number format, including an explicit clear, supersedes the ID.
+function withoutFormatId(details: FormatDetails): FormatDetails {
+  return details.numFmtId === undefined ? details : { ...details, numFmtId: undefined };
+}
+
 export function copyStyle(
   input: ConditionalStyle,
-  formatId?: number,
+  details = noDetails,
   copies?: StyleCopies,
 ): CellStyle {
   if (isSnapshot(input as CellStyle)) return input as CellStyle;
   const snapshot = Object.freeze(checkedStyle(input, copies));
-  snapshots.set(snapshot, snapshot.numFmt === undefined ? formatId : undefined);
+  snapshots.set(snapshot, snapshot.numFmt === undefined ? details : withoutFormatId(details));
   return snapshot;
 }
 
@@ -584,7 +608,8 @@ export function withStyleField<K extends keyof CellStyle>(
 ): CellStyle {
   const field = copyStyle({ [key]: value })[key];
   const result = Object.freeze({ ...source, [key]: field });
-  snapshots.set(result, key === 'numFmt' ? undefined : retainedFormatId(source));
+  const details = formatDetails(source);
+  snapshots.set(result, key === 'numFmt' ? withoutFormatId(details) : details);
   return result;
 }
 
@@ -605,7 +630,8 @@ export class StylePatch {
 
   apply(source: CellStyle): CellStyle {
     const result = Object.freeze({ ...source, ...this.snapshot });
-    snapshots.set(result, this.keys.includes('numFmt') ? undefined : retainedFormatId(source));
+    const details = formatDetails(source);
+    snapshots.set(result, this.keys.includes('numFmt') ? withoutFormatId(details) : details);
     return result;
   }
 

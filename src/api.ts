@@ -169,3 +169,4 @@ export type {
   WorksheetModelAssignment,
 } from './core/worksheet-model.js';
 export type { WorkbookModel, WorkbookModelInput } from './workbook-model.js';
+export type { NamedCellStyle } from './xlsx/cell-styles.js';

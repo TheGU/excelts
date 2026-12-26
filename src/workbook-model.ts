@@ -31,12 +31,17 @@ import {
   type WorkbookView,
   type CalculationProperties,
 } from './xlsx/workbook-views.js';
+import { checkedCellStyles, checkedPalette, type NamedCellStyle } from './xlsx/cell-styles.js';
 import { copyRevision, documentAuthors, type DocumentProperties } from './xlsx/metadata.js';
 
 export interface ModelDetails {
   themes?: Record<string, string>;
   /** Absent until a load or an assignment. The workbook then uses Calibri 11. */
   defaultFont?: Font;
+  /** The named cell styles of a loaded file, starting with Normal. */
+  cellStyles?: NamedCellStyle[];
+  /** The palette of a loaded file as ARGB values. */
+  indexedColors?: string[];
 }
 
 export interface WorkbookModel extends DocumentProperties, ModelDetails, DefinedNameValues {
@@ -183,6 +188,9 @@ export function restoreWorkbook<Owner extends WorkbookBase>(
     if (themes) details.themes = themes;
   }
   if (model.defaultFont) details.defaultFont = checkedDefaultFont(model.defaultFont);
+  const cellStyles = model.cellStyles && checkedCellStyles(model.cellStyles);
+  if (cellStyles) details.cellStyles = cellStyles;
+  if (model.indexedColors) details.indexedColors = checkedPalette(model.indexedColors);
   const date1904 = model.properties?.date1904 ?? false;
   // A missing setting takes the default. ExcelJS writes a null one as false.
   const calc = model.calcProperties?.fullCalcOnLoad;

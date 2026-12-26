@@ -17,13 +17,14 @@ from pathlib import Path
 
 import openpyxl
 from openpyxl.cell.cell import Cell
+from openpyxl.styles.colors import COLOR_INDEX
 from openpyxl.utils import get_column_letter
 
 MAX_BYTES = 5 * 1024 * 1024
 STALL_SECONDS = 15
 WORKERS = 3
 MAX_COLUMNS = 16384
-FORMAT_PARTS = ('font', 'fill', 'border', 'fmt', 'align', 'prot')
+FORMAT_PARTS = ('font', 'fill', 'border', 'fmt', 'align', 'prot', 'style', 'quote')
 
 # Files openpyxl opens and ExcelTS rejects on purpose. A listed file that is accepted fails the run.
 EXPECTED_REJECTIONS = {
@@ -76,6 +77,16 @@ expect(
     'openpyxl cannot read the whole row or column in the original; ExcelJS writes NaN there',
     'print_area03.xlsx',
     'print_area05.xlsx',
+)
+expect(
+    'style',
+    'openpyxl miscounts the original, whose first records have no name; the file says Comma',
+    '1519293514-KRISHNAPATNAM_LINE_UP.xlsx',
+)
+expect(
+    'styles',
+    'Normal gets the built-in ID that the original lacks',
+    '1519293514-KRISHNAPATNAM_LINE_UP.xlsx',
 )
 
 # Writes one JSON line per [source, copy] pair read from stdin.
@@ -180,6 +191,8 @@ def cell_format(cell):
             bool(align.shrinkToFit),
         ),
         (cell.protection.locked, cell.protection.hidden),
+        cell.style,
+        bool(cell.quotePrefix),
     )
 
 
@@ -271,6 +284,11 @@ def snapshot(path):
     facts = {
         ('sheets', ''): {'': [(s.title, s.sheet_state) for s in book.worksheets]},
         ('names', ''): names(book),
+        ('styles', ''): {
+            style.name: (style.builtinId, bool(style.hidden)) for style in book._named_styles
+        },
+        # A file that lists only recent colors has the default palette.
+        ('palette', ''): {'': tuple(book._colors) or COLOR_INDEX},
     }
     formats = {}
     default = None

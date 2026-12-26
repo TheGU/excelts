@@ -98,7 +98,12 @@ function cellXml(
       value = value.result ?? null;
     } else if ('hyperlink' in value) value = value.text;
   }
-  const index = styles.indexOf(styles.capture(heldStyle), value instanceof Date);
+  const isText =
+    !formula &&
+    (value === null ||
+      typeof value === 'string' ||
+      (typeof value === 'object' && ('richText' in value || 'sharedString' in value)));
+  const index = styles.indexOf(styles.capture(heldStyle), value instanceof Date, isText);
   const attrs = `r="${address}"` + (index ? ` s="${index}"` : '') + metadata;
   if (value && typeof value === 'object' && 'sharedString' in value) {
     if (

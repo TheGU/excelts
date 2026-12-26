@@ -10,8 +10,11 @@ import type { ModelDetails } from '../../workbook-model.js';
 import { readFont } from '../font.js';
 import { readFill } from '../fill.js';
 import { readBorder } from '../border.js';
-import { readAlignment, readProtection } from '../xf.js';
-import { spreadsheet } from '../xml.js';
+import { flag, readAlignment, readProtection } from '../xf.js';
+import { decodeText, spreadsheet } from '../xml.js';
+import { styleModel } from '../../core/cell-model.js';
+import { checkedCellStyles, checkedPalette, isBuiltinStyle, isStyleLevel } from '../cell-styles.js';
+import { optional } from './budget.js';
 import { child, children, type XmlNode } from './node.js';
 
 export function isDateFormat(code: string | undefined): boolean {
@@ -34,6 +37,46 @@ function numberAttr(node: XmlNode | undefined, attr: string, fallback = 0): numb
   const value = Number(node.attrs[attr]);
   return Number.isSafeInteger(value) && value >= 0 ? value : fallback;
 }
+function cellFields(xf: XmlNode): Pick<CellStyle, 'alignment' | 'protection'> {
+  const align = child(xf, 'alignment');
+  const protection = child(xf, 'protection');
+  return {
+    ...(align && { alignment: supported('alignment', readAlignment(align)) }),
+    // Ordinary cell formats have implicit defaults. Differential records
+    // keep only explicit flags so they can overlay an existing format.
+    ...(protection && {
+      protection: { locked: true, hidden: false, ...readProtection(protection) },
+    }),
+  };
+}
+
+function readCellStyles(root: XmlNode, format: (xf: XmlNode) => CellStyle) {
+  const records = entries(root, 'cellStyleXfs', 'xf').map(format);
+  const listed = entries(root, 'cellStyles').flatMap(({ attrs }) => {
+    const xfId = Number(attrs.xfId || NaN);
+    const style = records[xfId];
+    if (!style) return [];
+    const builtinId = Number(attrs.builtinId || NaN);
+    const iLevel = Number(attrs.iLevel || NaN);
+    return {
+      name: decodeText(attrs.name ?? ''),
+      ...(isBuiltinStyle(builtinId) && { builtinId }),
+      ...(isStyleLevel(iLevel) && { iLevel }),
+      ...(flag(attrs.hidden) && { hidden: true }),
+      ...(flag(attrs.customBuiltin) && { customBuiltin: true }),
+      style: styleModel(style),
+      xfId,
+    };
+  });
+  const cellStyles = checkedCellStyles(listed, true);
+  // Cells refer to the first name of a record. Normal goes without saying.
+  const kept = new Set(cellStyles?.slice(1).map(({ name }) => name));
+  const names = new Map<number, string>();
+  for (const { name, xfId } of listed)
+    if (kept.has(name) && !names.has(xfId)) names.set(xfId, name);
+  return { cellStyles, names };
+}
+
 const noFill: CellStyle['fill'] = Object.freeze({ type: 'pattern', pattern: 'none' });
 
 function readTable<T>(
@@ -55,6 +98,24 @@ function readTable<T>(
     i ? supported('fill', readFill(node)) : noFill,
   );
   const borders = entries(root, 'borders').map((node) => supported('border', readBorder(node)));
+  const { cellStyles, names } = readCellStyles(root, (xf) => {
+    // A cell style can leave a component to the cell. Only then is it absent here.
+    const part = <T>(name: string, value: T) =>
+      flag(xf.attrs['apply' + name]) === false ? undefined : value;
+    const fmtId = numberAttr(xf, 'numFmtId');
+    const { alignment = {}, protection = {} } = cellFields(xf);
+    return copyStyle(
+      {
+        numFmt: part('NumberFormat', custom.get(fmtId) ?? builtinFormatCode(fmtId)),
+        font: part('Font', fonts[numberAttr(xf, 'fontId')]),
+        fill: part('Fill', fills[numberAttr(xf, 'fillId')]),
+        border: part('Border', borders[numberAttr(xf, 'borderId')]),
+        alignment: part('Alignment', alignment),
+        protection: part('Protection', protection),
+      },
+      { numFmtId: part('NumberFormat', isLocaleFormat(fmtId) ? fmtId : undefined) },
+    );
+  });
   const styles = entries(root, 'cellXfs', 'xf').map((xf) => {
     const fmtId = numberAttr(xf, 'numFmtId');
     const fontId = numberAttr(xf, 'fontId');
@@ -72,27 +133,32 @@ function readTable<T>(
     const font = fonts[fontId];
     const fill = fills[fillId];
     const border = borders[borderId];
-    const align = child(xf, 'alignment');
-    const protection = child(xf, 'protection');
     const style = copyStyle(
       {
         ...(fmt !== undefined && { numFmt: fmt }),
         ...(font && { font }),
         ...(fill && { fill }),
-        ...(align && { alignment: supported('alignment', readAlignment(align)) }),
-        // Ordinary cell formats have implicit defaults. Differential records
-        // keep only explicit flags so they can overlay an existing format.
-        ...(protection && {
-          protection: { locked: true, hidden: false, ...readProtection(protection) },
-        }),
+        ...cellFields(xf),
         ...(border && { border }),
       },
-      retained,
+      {
+        numFmtId: retained,
+        quotePrefix: flag(xf.attrs.quotePrefix) || undefined,
+        cellStyle: names.get(numberAttr(xf, 'xfId')),
+      },
     );
     return format(style, fontId, fillId, borderId);
   });
   const defaultFont = fonts[0] && checkedDefaultFont(fonts[0]);
-  return { styles, custom, details: { ...(defaultFont && { defaultFont }) } };
+  const palette = child(root, 'colors');
+  const colors = palette ? entries(palette, 'indexedColors', 'rgbColor').slice(0, 64) : [];
+  const indexedColors = optional(() => checkedPalette(colors.map(({ attrs }) => attrs.rgb ?? '')));
+  const details: ModelDetails = {
+    ...(defaultFont && { defaultFont }),
+    ...(cellStyles && { cellStyles }),
+    ...(indexedColors?.length && { indexedColors }),
+  };
+  return { styles, custom, details };
 }
 
 export function readStyles(root: XmlNode): CellStyle[] {

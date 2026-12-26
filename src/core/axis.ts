@@ -10,7 +10,7 @@ import {
 } from './field-editor.js';
 import {
   copyStyle,
-  retainedFormatId,
+  formatDetails,
   defaultStyle,
   type CellStyle,
   type ConditionalStyle,
@@ -191,16 +191,20 @@ export function combineDefaults(row: CellStyle, column: CellStyle = defaultStyle
   // An explicit clear stays on its owner. Only nonempty codes are inherited.
   if (row === defaultStyle && column.numFmt !== '') return column;
   if (column === defaultStyle && row.numFmt !== '') return row;
-  const rowFormat = retainedFormatId(row);
+  const details = formatDetails(row);
   return copyStyle(
     {
       font: row.font ?? column.font,
-      numFmt: rowFormat === undefined ? row.numFmt || column.numFmt || undefined : undefined,
+      numFmt: details.numFmtId === undefined ? row.numFmt || column.numFmt || undefined : undefined,
       fill: row.fill ?? column.fill,
       border: row.border ?? column.border,
       protection: row.protection ?? column.protection,
       alignment: row.alignment ?? column.alignment,
     },
-    rowFormat ?? retainedFormatId(column),
+    {
+      numFmtId: details.numFmtId ?? formatDetails(column).numFmtId,
+      quotePrefix: details.quotePrefix ?? formatDetails(column).quotePrefix,
+      cellStyle: details.cellStyle ?? formatDetails(column).cellStyle,
+    },
   );
 }

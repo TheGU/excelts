@@ -170,7 +170,8 @@ test('the style budget includes each detached column format and its gradient sto
   const bytes = await book.xlsx.writeBuffer();
   const xml = strFromU8(unzipSync(bytes)[styles]);
   assert.match(xml, /<dxfs count="1">/);
-  const records = Number(xml.match(/<cellXfs count="(\d+)"/)[1]) + 1;
+  // The differential format counts too, and so do the format and the name of Normal.
+  const records = Number(xml.match(/<cellXfs count="(\d+)"/)[1]) + 3;
   const limited = (maxStyles) => new Workbook().xlsx.load(bytes, { limits: { maxStyles } });
   await assert.rejects(limited(records + 5), { code: 'LIMIT', limit: 'maxStyles' });
   const copy = await limited(records + 6);
