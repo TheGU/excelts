@@ -38,7 +38,8 @@ export type RowHashArray = [string, unknown][];
 export type Rows = RowArray | RowMap | RowHashArray;
 
 // Mapped worksheet fields may still be numbers, booleans or user-supplied values.
-export type TransformResult = Rows | readonly unknown[] | null | undefined;
+// null, undefined, false and an empty string skip the row.
+export type TransformResult = Rows | readonly unknown[] | false | '' | null | undefined;
 export type RowTransformCallback = (error?: Error | null, row?: TransformResult) => void;
 export type RowTransformFunction = (
   row: unknown[],

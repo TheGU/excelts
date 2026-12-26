@@ -153,7 +153,8 @@ export async function writeCsv(
     lines.push(line.join(delimiter));
   }
   function record(result: TransformResult) {
-    if (result == null) return;
+    // fast-csv drops any falsy result, so a transform can act as a filter.
+    if (!result) return;
     let fields: readonly unknown[];
     if (Array.isArray(result)) {
       // A blank row names no columns. Infer headers from the first filled one.

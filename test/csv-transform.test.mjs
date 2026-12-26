@@ -326,3 +326,14 @@ test('CSV formatter captures scalar settings and the header list once', async ()
   );
   assert.deepEqual(seen.sort(), ['headers', 'mode', 'quote']);
 });
+
+test('CSV transform results that are false or empty skip the row', async () => {
+  const book = workbook();
+  const write = async (transform) =>
+    decode(await book.csv.writeBuffer({ formatterOptions: { transform } }));
+  assert.equal(await write((row) => row[0] !== 1 && row), '2,Ben');
+  assert.equal(await write((row, done) => done(null, row[0] === 1 && row)), '1,Ada');
+  for (const skipped of [false, '', 0, null, undefined]) {
+    assert.equal(await write(() => skipped), '');
+  }
+});
