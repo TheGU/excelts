@@ -471,6 +471,28 @@ sheet.getCell('D2').value = { text: 'Project', hyperlink: 'https://github.com/Th
 - Row and column style setters affect shared merges even before a follower is read. For example, setting `sheet.getRow(3).font = { bold: true }` after merging B2:D4 makes the shared group bold. Other cells with the same format keep it. A cell with its own replacement style receives the change only if it lies in row 3. When the master holds a date or a formula with a cached date, styled XLSX exports apply the automatic date format to followers that share its style. Replacing the whole style on one cell detaches it.
 - Merge with `sheet.mergeCells('A1:C1')`. The top-left cell owns the value and style. Merge and unmerge accept corners in either order. Sheet names in the input leave the operation on the current worksheet. Use `sheet.mergeCellsWithoutStyle('A1', 'C1')` to keep independent cell formatting until unmerge. As in ExcelJS, merging replaces the values of the other cells and, with `mergeCells`, their styles. Notes stay. Unmerging leaves those cells blank with the current row and column defaults. Overlapping merges are rejected. Use `sheet.unMergeCells('A1')` before replacing a merged row.
 
+### Sorting rows
+
+```js
+sheet.sortRows('A2:D100', 'B');
+sheet.sortRows('A2:D100', [{ column: 'B', descending: true }, 'C'], { caseSensitive: true });
+```
+
+`sortRows` sorts the rows of a range as Excel's Sort does. Leave the header row out of the range. A key is a column letter, a number or a column key. You can pass up to 64 keys.
+
+- **Order.** Numbers and dates come first, then text, `false`, `true` and errors. `descending` reverses this. Blank cells are always last, and rows with equal keys keep their order. A formula sorts by its cached result. A formula without one in a key column is an error.
+- **What moves.** Only the cells inside the range move, with their values, formats, notes and links. Row heights, validation rules, conditional formats, pictures and defined names stay. Cells in hidden rows also stay, as in Excel.
+- **Formulas.** Relative references of a moved formula follow its new row. In `B5*$F$1`, `B5` changes and `$F$1` does not. As in Excel, references with a sheet name stay unchanged, even if they name the same sheet. In a formula such as `Sales!B5*2` on the sheet Sales, remove `Sales!` before you sort. Formulas that point at a sorted cell still point at the same address. ExcelTS does not calculate, so results that depend on the order of rows change when Excel opens the file.
+- **Tables.** You can sort all data rows of a table or some of them. The range must cover every table column and leave out the header and totals rows. Commit pending table changes first.
+- **Refused ranges.** Merged cells, array formulas, dynamic arrays and committed streaming rows cannot take part. The same applies to a formula whose reference would leave the worksheet. The error names the cell, and nothing has changed.
+
+Text ignores case, or puts lower case first with `caseSensitive`. Apostrophes and hyphens do not count, unless two texts differ only by hyphens. Accents count. The order does not depend on the language of the computer. It can differ from Excel in these ways:
+
+- Punctuation comes before digits. Excel puts digits first.
+- Language rules do not apply. For example, `ä` is always next to `a`, and Chinese characters follow their character codes.
+- Excel leaves cell borders in place when it sorts. ExcelTS moves the whole format.
+- Excel keeps the detail rows of an outline together. ExcelTS sorts each row alone.
+
 ## Names and validation
 
 ```js

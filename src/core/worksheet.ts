@@ -88,6 +88,7 @@ import {
 } from './column-groups.js';
 import { prepareColumnSplice } from './column-splice.js';
 import { Row, type RowValues, type RowInput } from './row.js';
+import { sortRequest, stageRowSort, type RowSortKey, type RowSortOptions } from './row-sort.js';
 import { translateFormula } from './translate.js';
 
 export type WorksheetState = 'visible' | 'hidden' | 'veryHidden';
@@ -188,6 +189,11 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
       return run && run.from <= number ? run : undefined;
     }
     return this.findRow(number);
+  }
+  readonly #releasedArrays: Range[] = [];
+  /** @internal The array formula of a released row also covers later rows. */
+  keepArray(range: Range): void {
+    this.#releasedArrays.push(range);
   }
   /** @internal */
   closeRows(reason?: Error): void {
@@ -702,10 +708,15 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     return this.#columns.slice(0, count);
   }
 
-  getColumn(column: number | string): Column {
+  #columnNumber(column: number | string): number {
     const number =
       typeof column === 'number' ? column : (this.#keys.get(column) ?? columnNumber(column));
     checkColumn(number);
+    return number;
+  }
+
+  getColumn(column: number | string): Column {
+    const number = this.#columnNumber(column);
     this.#extendColumns(number);
     this.#definedThrough = Math.max(this.#definedThrough, number);
     return this.#columns[number - 1]!;
@@ -1864,6 +1875,32 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
   allocatedRows(): Row[] {
     this.#prepareRowView?.();
     return [...this.#rows.values()].sort((a, b) => a.number - b.number);
+  }
+
+  /** Sort the rows of a range by one or more of its columns, in the order of Excel.
+   * Only the cells of the range move, with their formats, notes and links. */
+  sortRows(
+    range: string,
+    keys: RowSortKey | readonly RowSortKey[],
+    options?: RowSortOptions | null,
+  ): void {
+    const request = sortRequest(range, keys, options, (column) => this.#columnNumber(column));
+    this.#checkSort(request.range);
+    const publish = stageRowSort(this, request);
+    publish();
+  }
+
+  #checkSort(range: Range): void {
+    const refuse = (reason: string) => new Error(`Cannot sort ${range.range}: ${reason}`);
+    if (this.#prepareRowView) throw refuse('a row edit reads its values');
+    if (this.#activeFills) throw refuse('a formula fill is in progress');
+    if (!this.#closeReason && range.top <= this.#committedThrough)
+      throw refuse(`row ${Math.min(range.bottom, this.#committedThrough)} has been committed`);
+    this.#checkOpen(range.top);
+    const [merge] = this.#merges.find(range);
+    if (merge) throw refuse(`unmerge ${merge.range} first`);
+    const array = this.#releasedArrays.find((area) => area.intersects(range));
+    if (array) throw refuse(`the array formula in ${array.tl} covers ${array.range}`);
   }
 
   #checkMergeLimit(remaining: number, merges = this.#merges): void {

@@ -67,6 +67,20 @@ A column key assignment checks the destination first, then removes the old bindi
 
 Replacing `row.values` validates a detached row first, then swaps its cell map. ExcelJS also detaches old cells. This trades temporary memory during replacement for atomic validation. The [sparse grid map](../src/core/grid-map.ts) merges sorted initial keys, lazy follower spans and keys added by callbacks. Each active walk queues only new positions ahead of it within its original bounds. Nested callbacks forward additions to outer walks and restore tracking in a finally block. No queue or sorted index persists after the walk. Explicit `includeEmpty` snapshots the last coordinate and materializes gaps to match ExcelJS.
 
+### Row sorting · 2026-12-26
+
+[Row sorting](../src/core/row-sort.ts) stages the complete result and then publishes it without a step that can fail. Rows and cells stay at their addresses. Their content moves, together with the live style and note objects. Each content lands in exactly one cell, so the holder counts behind independent cell formats stay right without counting again. Moving the cell objects instead would leave handles of the caller at other addresses.
+
+Only stored rows are visited. Rows without cells have blank keys, and their places follow from the number of rows before them. A range of a million empty rows therefore costs nothing.
+
+Excel adjusts a sorted formula like a copy, with one exception. It leaves a reference with a sheet name unchanged, also if it names the own sheet. Microsoft calls this [intended](https://learn.microsoft.com/en-us/answers/questions/5000976/sort-function-introduces-errors). LibreOffice 24.2 shifts references to the own sheet. `translateFormula` has a switch for this, because every other caller needs the copy rule. A moved cell of a shared group gets an ordinary formula, and so do the cells that lose their master.
+
+[Excel does not move hidden rows](https://support.microsoft.com/en-us/office/sort-data-in-a-range-or-table-in-excel-62d0b95d-2a90-4610-a6ae-2e545c4a4654). The same rule keeps a filtered view correct, because the hidden flag belongs to the row. LibreOffice sorts these rows too.
+
+Text uses one `Intl.Collator` with a fixed locale. Each distinct text gets a rank first, so rows compare as numbers. Chrome and the supported Node versions agree on all characters of the same Unicode version except Chinese ones and five radicals. Chinese characters are replaced by private characters that follow their code. An own table of weights would add much data for little gain.
+
+A table keeps its own rows. The sort moves them with the cells, so a later commit writes the same order. A range that cuts through table columns would mix up records, and a header cell must match its column name. Both are refused.
+
 ## Formatting and expressions · 2026-12-14
 
 Keep the optional column on the public `Worksheet.getCell` signature so wrappers can forward the same inputs as ExcelJS. A numeric row with no column always throws. Its narrower overload returns `never` so a caller cannot read a cell property from that result. Keep the check in the worksheet before allocating the row.

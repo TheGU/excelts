@@ -474,6 +474,13 @@ void book.csv.writeBuffer({
 
 const rectangle: import('excelts').Location = { top: 2, left: 2, bottom: 3, right: 3 };
 sheet.fillFormula(rectangle, 'A1*2', (r, c) => r + c);
+const sortKeys: import('excelts').RowSortKey[] = [{ column: 2, descending: true }, 'C', 4];
+const sortOptions: import('excelts').RowSortOptions = { caseSensitive: true };
+sheet.sortRows('A2:D9', 'B');
+sheet.sortRows('A2:D9', sortKeys, sortOptions);
+new stream.xlsx.WorkbookWriter().addWorksheet('Sorted').sortRows('A2:D9', sortKeys);
+// @ts-expect-error A sort key needs a column.
+sheet.sortRows('A2:D9', { descending: true });
 sheet.fillFormula(
   'D1:E2',
   'A1:B2',

@@ -195,6 +195,7 @@ class SheetRows implements StagedRows {
               declared: true,
               index: this.#groups.size,
             });
+          else if (range.bottom > cell.row) sheet.keepArray(range);
         }
       }
       // A commit may also flush ordinary rows. Only this validated fragment

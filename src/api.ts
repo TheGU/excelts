@@ -14,6 +14,7 @@ export type { Column, ColumnDefinition } from './core/column.js';
 export type { ColumnGroup } from './core/column-groups.js';
 export type { Worksheet, WorksheetState, RowIterationOptions } from './core/worksheet.js';
 export type { Row, RowValues } from './core/row.js';
+export type { RowSortKey, RowSortOptions } from './core/row-sort.js';
 export type { Cell, CellValue } from './core/cell.js';
 
 export * from './core/enums.js';

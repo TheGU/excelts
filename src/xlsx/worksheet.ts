@@ -23,7 +23,7 @@ import { declaration, spreadsheet, escapeText, escapeAttribute, officeRels } fro
 import { stringXml, type SharedStrings } from './shared-strings.js';
 
 import type { Styles } from './styles.js';
-import { dateSerial } from './date.js';
+import { dateSerial } from '../core/date.js';
 
 export interface ExportContext {
   links: string[];
