@@ -658,7 +658,7 @@ These stay as they are: link targets such as `#Sales!A5`, references over severa
 
 A loaded chart keeps the values that it last showed until Excel reads the cells again.
 
-In random edits LibreOffice moves formulas, names, ranges, pictures, charts, shapes and pivot tables to the same places. It differs when all cells of a series are deleted, because it keeps the former ones. How rules split was not compared. Desktop Excel was not available.
+In random edits LibreOffice moves formulas, names, ranges, pictures, charts, shapes and pivot tables to the same places. It differs in two ways: a series keeps its former cells when all of them are deleted, and a chart gets its former size again when its data moves. How rules split was not compared. Desktop Excel was not available.
 
 ## Names and validation
 

@@ -88,7 +88,9 @@ function build(seed, pictures) {
     };
     const tl = { col: next(1, 8), row: next(2, 12) };
     const br = { col: tl.col + 3, row: tl.row + 8 };
-    sheet.addChart(chart, { tl, br, editAs: pictures ? 'twoCell' : 'absolute' });
+    const range = { tl, br, editAs: pictures ? 'twoCell' : 'absolute' };
+    sheet.addChart(chart, range);
+    sheet.addShape({ altText: 'Chart frame' }, range);
   }
   const sales = workbook.addWorksheet('Sales');
   const top = next(2, 6);

@@ -148,6 +148,10 @@ def main():
             for item in case["edits"]:
                 edit(document, *item)
             expected = describe(document)
+            # LibreOffice gives a chart its former size again whenever the data of the chart
+            # moves. The shape with the same corners says where the chart belongs.
+            for sheet, kind, name in [key for key in expected if key[1:] == ("object", "Chart")]:
+                expected[sheet, kind, name] = expected[sheet, kind, "Chart frame"]
             document.close(True)
             document = load(case["after"])
             actual = describe(document)
