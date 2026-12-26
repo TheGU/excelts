@@ -63,16 +63,15 @@ The owner asked on 2026-12-25 to raise the default limits, questioned whether st
 1. **Limits.** Merged. See [the defaults](READER.md#default-budgets). The clock stands still while a caller holds a row. An index by row replaced the scans that made merges, validation rules and name ranges slow in large sheets.
 2. **Live output.** Merged. The ZIP is sent while rows are committed, at the same points as in ExcelJS. See [STREAMING](STREAMING.md).
 3. **ExcelJS backlog.** The triage of all 840 open issues and pull requests is complete. See [the results](EXCELJS-ISSUES.md). The owner decided on 2026-12-25 to fix clear bugs now and to start new features only when ExcelTS matches ExcelJS. Issues 1 to 21 in this repository are the bugs, 22 to 35 the features. Work packages, one owner and branch each, a failing test first:
-   - `wip/styles`: issue 1. In progress. Each style editor counts the cells, rows and columns that hold it. A setter edits in place for one holder and otherwise detaches its target. Merged cells count as one holder. Editing a shared style object still changes everything that uses it.
+   - Cell style isolation: issue 1 is merged. A setter on a cell that shares its format costs about 0.4 to 0.6 times more than before, because the cell now gets its own style.
    - Pictures and note ids: issues 3, 12 and 21 are merged. XlsxWriter writes the same corners and note ids. `wip/picture-features` keeps an untested draft of issue 32 (rotation, alternative text, removal).
    - Links, sheet names, names on whole rows and columns, text ahead of runs and CSV numbers: issues 10, 11, 13, 14, 17 and 18 are merged. ExcelJS 4.4.0 cannot read internal links written the way Excel writes them. This cost is accepted.
    - Tables without rows, function prefixes with `LET` and `LAMBDA` parameters, and dynamic arrays: issues 4, 6 and 7 are merged. Not checked in Excel, which matters most for `insertRow`.
    - Input gaps are merged: Strict Open XML files (2695), a column with a header and no width beside `defaultColWidth` (1884), a rule with `priority: 0` (1529), `protect()` without arguments (2664).
    - `wip/rules`, in progress: issues 5, 8, 15, 16 and 20.
-   - `wip/formats`, after `wip/styles`: issues 2, 9 and 19.
+   - `wip/formats`, in progress: issues 2, 9 and 19.
    - `wip/speed`: a styled workbook of one million cells read in 6.6 s against 3.0 s in ExcelJS (one run each). Confirm, then find the cause.
 4. **Source review.** The owner asked on 2026-12-25 to confirm behavior from the ExcelJS 4.4.0 source instead of inferring it. The source is MIT licensed. Read it to settle how a feature works and why, then implement from the ExcelTS model and test both libraries. Do not copy code. If a substantial part is ever copied, add the ExcelJS copyright and license notice to the repository and the package. All of `lib` is reviewed. The lead reproduced the main findings. Each becomes a fix that matches ExcelJS:
-   - `wip/styles`: `cell.style = Object.create(cell.style)` followed by a change must not reach other cells. `cell.style = false` and `numFmt = false` are accepted.
    - Loose model inputs, custom fields on cells, rows, columns and worksheets, and assignable sheet properties: merged.
    - `wip/reader`, in progress: rows and cells in any order, repeated rows, late or repeated `cols` and `sheetData`, inline text beside a formula or in `v`, merge records that are no range, a leading slash in entry names, an empty `core.xml`, sizes outside the limits of Excel, archives whose directory lacks the data descriptor flag of their entries (fflate `Zip` writes them), `Blob`, binary string, number array and promise as input, ISO text as a date limit, font `shadow`, `condense` and `extend`, `border.color`. Coordinates outside the grid stay an error, because the saved file would need a repair.
    - `wip/rules`: extra formulas and missing priorities in rules, data bar lengths that default to 10 and 90, `mc:Ignorable` for `x14ac`.
@@ -84,4 +83,4 @@ First step of each item: reproduce the behavior in a small script against ExcelJ
 
 ## Next action
 
-Review and merge the `wip/` branches one at a time, each with `npm run check` and its comparison scripts, starting with `wip/limits` and `wip/live`. Then start `wip/rules` and `wip/formats` and add the source review results here. The branches exist only in the working environment until they are merged.
+Review and merge `wip/rules`, `wip/reader` and `wip/stream` one at a time, each with `npm run check` and all comparison scripts. Then `wip/formats` and `wip/speed`, an independent review of the merged result and the full final checks on three Node versions. The branches exist only in the working environment until they are merged.
