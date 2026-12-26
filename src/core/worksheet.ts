@@ -72,6 +72,12 @@ import {
 } from './address.js';
 import { Cell } from './cell.js';
 import { Column, type ColumnDefinition } from './column.js';
+import {
+  checkHeaderSize,
+  columnLayout,
+  type ColumnGroup,
+  type ColumnLayout,
+} from './column-groups.js';
 import { prepareColumnSplice } from './column-splice.js';
 import { Row, type RowValues, type RowInput } from './row.js';
 import { translateFormula } from './translate.js';
@@ -700,8 +706,10 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     return this.#columns[number - 1]!;
   }
 
-  set columns(definitions: readonly ColumnDefinition[]) {
-    this.#setColumns(definitions, true);
+  /** A group becomes a merged header above its child columns. */
+  set columns(definitions: readonly (ColumnDefinition | ColumnGroup)[]) {
+    const layout = columnLayout(definitions);
+    this.#setColumns(layout.leaves, true, undefined, layout.groups && layout);
   }
   /** @internal A header assignment starts at row one. Check it before
    * replacing any definitions, column keys or styles. */
@@ -722,12 +730,18 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     definitions: readonly ColumnDefinition[],
     applyHeaders: boolean,
     bindings?: WorksheetModel['columnKeys'],
+    grouped?: ColumnLayout,
   ) {
     if (definitions.length > MAX_COLUMNS) throw new RangeError('Too many columns');
     const keys = new Map<string, number>();
     const headers: CellValue[][] = [];
     const columns = Array.from(definitions, (definition, index) => {
-      const { column, lines } = Column.prepare(this, index + 1, definition);
+      const { column, lines } = Column.prepare(
+        this,
+        index + 1,
+        definition,
+        grouped?.groups?.[index],
+      );
       headers.push(lines);
       // The last column with a key owns it, as in ExcelJS.
       if (bindings === undefined && column.key !== undefined) keys.set(column.key, column.number);
@@ -756,6 +770,7 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     const cells = applyHeaders
       ? headers.map((lines) => lines.map((line) => assignCellValue(line)))
       : [];
+    const merges = grouped ? this.#headerMerges(cells, grouped) : [];
     // Existing rows resolve keys through this same map, even after reconfiguration.
     this.#columns = columns;
     this.#columnView = undefined;
@@ -763,6 +778,29 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     this.#keys.clear();
     for (const [key, col] of keys) this.#keys.set(key, col);
     cells.forEach((lines, index) => columns[index]!.applyHeader(lines));
+    for (const range of merges) this.#merge(range, true);
+  }
+  // The merges that grouped headers still need. Refuses any other merge there.
+  #headerMerges(cells: readonly CellValue[][], { groups, spans }: ColumnLayout): Range[] {
+    const depth = cells.reduce((most, lines) => Math.max(most, lines.length), 0);
+    checkHeaderSize(depth, cells.length);
+    const planned = [...spans];
+    cells.forEach(({ length }, i) => {
+      // A header that ends above the deepest row covers the rows below it.
+      if (length > groups![i]!.length && length < depth)
+        planned.push(new Range(length, i + 1, depth, i + 1));
+    });
+    const missing = new Map(planned.map((range) => [range.range, range]));
+    for (const merge of this.#merges.find(new Range(1, 1, depth, cells.length)))
+      if (!missing.delete(merge.range))
+        throw new Error(`Column headers overlap the merged cells ${merge.range}`);
+    for (const range of missing.values()) {
+      if (this.#tableList.some((table) => table.range.intersects(range)))
+        throw new Error('Column headers would merge cells of a table');
+      for (const cell of this.#existingCells(range))
+        if (cell.isMerged) throw new Error(`Column headers overlap merged cell ${cell.address}`);
+    }
+    return [...missing.values()];
   }
   /** @internal */
   existingColumn(n: number): Column | undefined {

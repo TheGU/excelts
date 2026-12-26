@@ -23,6 +23,7 @@ import type { Row } from './row.js';
 import { spliceSpan, type GridSplice } from './splice.js';
 import { regroupedFormula } from './formula-groups.js';
 import { columnLabel, parseAddress } from './address.js';
+import { checkedWidth } from './column.js';
 
 import type { CellValue, DynamicArray, FormulaResult, StoredCellValue } from './value.js';
 import type { EditableStyle, StyleInput } from './field-editor.js';
@@ -61,6 +62,8 @@ class TableField {
       if (Object.hasOwn(input, key)) Reflect.set(this, key, input[key]);
   }
   name: string;
+  /** The width of the worksheet column. The next commit sets it once and clears it. */
+  width?: number;
   filterButton?: boolean;
   /** List choices are metadata. A commit does not change which rows are hidden. */
   filters?: FilterValues;
@@ -386,6 +389,8 @@ interface Layout {
   // Retain field identities separately from the validated column snapshots.
   fields: readonly TableColumnProperties[];
   patches: (StylePatch | undefined)[];
+  // Widths belong to the worksheet columns, so the metadata has none.
+  widths: (number | undefined)[];
   metadata: TableMetadata;
   range: Range;
   rows: StoredCellValue[][];
@@ -842,12 +847,14 @@ export class Table {
     this.#sheet.checkTable(this, name, displayName, range, importing);
     const keys = new Set<string>();
     const patches: Layout['patches'] = [];
+    const widths: Layout['widths'] = [];
     const fields = Array.from(this.columns);
     const columns = fields.map((c, i) => {
       const column: ColumnInput = checkedColumn(c, i, name, totalsRow);
       const style = c.style;
       const patch = style && new StylePatch(style);
       patches.push(patch);
+      widths.push(checkedWidth(c.width));
       if (patch) column.style = patch.snapshot;
       const key = column.name.toLowerCase();
       if (keys.has(key)) throw new RangeError('Duplicate table column');
@@ -860,6 +867,7 @@ export class Table {
       range,
       rows,
       patches,
+      widths,
       fields,
       metadata: {
         name,
@@ -890,8 +898,19 @@ export class Table {
     if (!importing) this.#apply(layout);
     this.#publish(layout);
   }
+  #applyWidths({ widths, range }: Layout, target: Worksheet): void {
+    widths.forEach((width, i) => {
+      if (width !== undefined) target.getColumn(range.left + i).width = width;
+    });
+  }
+  // Applied by a commit, or ignored by an import. A frozen field keeps its own.
+  #dropWidths({ fields }: Layout): void {
+    for (const field of fields)
+      if (field.width !== undefined) Reflect.set(field, 'width', undefined);
+  }
   #publish(layout: Layout): void {
     this.#normalize(layout);
+    this.#dropWidths(layout);
     this.#layout = layout;
     this.#cached = undefined;
   }
@@ -901,7 +920,8 @@ export class Table {
     this.columns.forEach((column, index) => {
       const checked = metadata.columns[index]!;
       // Preserve the caller's editable style across validation and commits.
-      const { style: _snapshot, ...fields } = new TableField(checked);
+      // A validation without a commit keeps the pending width.
+      const { style: _snapshot, width: _pending, ...fields } = new TableField(checked);
       Object.assign(column, fields);
       if (hasAutomaticLabel(checked))
         Object.defineProperty(column, 'totalsRowLabel', automaticLabel);
@@ -915,7 +935,8 @@ export class Table {
     // The editable draft must not mutate the last committed layout.
     this.rows = layout.rows.map((row) => row.map(readValue));
   }
-  #apply({ range, metadata, rows, patches }: Layout, target = this.#sheet): void {
+  #apply(layout: Layout, target = this.#sheet): void {
+    const { range, metadata, rows, patches } = layout;
     const { columns, headerRow, totalsRow } = metadata;
     const previous = target === this.#sheet ? (this.#cached ?? this.#layout?.range) : undefined;
     if (previous) {
@@ -971,10 +992,13 @@ export class Table {
             : (column.totalsRowLabel ?? null),
         );
       });
+    this.#applyWidths(layout, target);
   }
   commit(): void {
     const next = this.#prepare(false);
     if (!this.#cached && this.#layout && sameGrid(this.#layout, next)) {
+      this.#applyWidths(next, this.#sheet);
+      this.#dropWidths(next);
       this.#layout = next;
       return;
     }
