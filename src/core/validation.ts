@@ -3,6 +3,7 @@ import { isDate } from './date.js';
 import { Range } from './range.js';
 import { RangeIndex } from './range-index.js';
 import { subtract } from './regions.js';
+import { translateFormula } from './translate.js';
 import { checkText, formulaText } from './value.js';
 
 const kinds = ['list', 'whole', 'decimal', 'date', 'time', 'textLength', 'custom'] as const;
@@ -181,9 +182,40 @@ function prepareRule(
   return result;
 }
 
+// The relative references of a rule count from one cell. An area names it only
+// if that is not its own first cell, after a split or beside another area.
+interface RuleSource {
+  readonly row: number;
+  readonly col: number;
+  /** The areas of the record in the file. */
+  readonly areas: ReadonlySet<string>;
+}
+// The file format does not say which of several areas counts. LibreOffice takes
+// the first column, then the first row.
+function ruleSource(areas: readonly Range[]): RuleSource {
+  let { top: row, left: col } = areas[0]!;
+  for (const { top, left } of areas)
+    if (left < col || (left === col && top < row)) [row, col] = [top, left];
+  return { row, col, areas: new Set(areas.map((range) => range.shortRange)) };
+}
+
 interface Region {
   range: Range;
   rule: DataValidation | undefined;
+  source?: RuleSource | undefined;
+}
+/** The rule with references that count from the first cell of this area. */
+function ownRule({ range, rule, source }: Region): DataValidation | undefined {
+  const formulae = rule?.formulae;
+  if (!source || !formulae) return rule;
+  const moved = formulae.map((value) =>
+    typeof value === 'string'
+      ? translateFormula(value, range.top - source.row, range.left - source.col)
+      : value,
+  );
+  return moved.some((value, i) => value !== formulae[i])
+    ? ({ ...rule, formulae: moved } as DataValidation)
+    : rule;
 }
 // Regions are disjoint. One without its own entry for a cell can hold that cell
 // only in a larger area, so setting one rule per cell skips the other cells.
@@ -213,23 +245,35 @@ class Regions extends Map<string, Region> {
 }
 type ValidationMap = Record<string, DataValidation | undefined>;
 
-function put(regions: Regions, range: Range, rule: DataValidation | undefined): void {
-  regions.set(range.shortRange, { range, rule });
+function put(
+  regions: Regions,
+  range: Range,
+  rule: DataValidation | undefined,
+  source?: RuleSource,
+): void {
+  regions.set(range.shortRange, { range, rule, source });
 }
 
 // Maintain disjoint rectangles. Clearing a cell inside a larger region creates
 // an exception without allocating the other cells or adding a redundant rule.
-function replace(regions: Regions, range: Range, rule: DataValidation | undefined): void {
+function replace(
+  regions: Regions,
+  range: Range,
+  rule: DataValidation | undefined,
+  source?: RuleSource,
+): void {
   if (!regions.has(range.shortRange)) {
     let split = false;
     for (const current of regions.near(range)) {
       regions.delete(current.range.shortRange);
-      for (const part of subtract(current.range, range)) put(regions, part, current.rule);
+      const { top: row, left: col } = current.range;
+      const former = current.source ?? { row, col, areas: new Set() };
+      for (const part of subtract(current.range, range)) put(regions, part, current.rule, former);
       split = true;
     }
     if (split && !rule) return;
   }
-  put(regions, range, rule);
+  put(regions, range, rule, source);
 }
 
 function insertDisjoint(regions: Regions, range: Range, rule: DataValidation | undefined) {
@@ -247,8 +291,9 @@ function mapRange(key: PropertyKey): Range {
 
 // Keep one index for lookup and enumeration. A held view captures its original
 // index, so replacing the entire model detaches the old view without copying it.
+const views = new WeakMap<object, Regions>();
 function addressMap(regions: Regions): ValidationMap {
-  return new Proxy<ValidationMap>(
+  const view = new Proxy<ValidationMap>(
     {},
     {
       get(target, key, receiver) {
@@ -278,6 +323,8 @@ function addressMap(regions: Regions): ValidationMap {
       preventExtensions: () => false,
     },
   );
+  views.set(view, regions);
+  return view;
 }
 
 export class DataValidations {
@@ -290,14 +337,21 @@ export class DataValidations {
     return rule;
   }
   /** @internal A later XLSX record wins over the cells it shares with an
-   * earlier one, as in ExcelJS. Returns how many extra pieces that left, so
-   * the reader can bound the growth. */
-  loadRange(address: string, validation: DataValidation, copies: ValidationCopies): number {
-    const range = Range.parseCorners(address);
+   * earlier one, as in ExcelJS. Reports the extra pieces that each area left,
+   * so the reader can bound the growth. */
+  loadRanges(
+    ranges: readonly Range[],
+    validation: DataValidation,
+    copies: ValidationCopies,
+    grow: (pieces: number) => void,
+  ): void {
     const rule = prepareRule(validation, 'snapshot', copies);
-    const before = this.#regions.size;
-    replace(this.#regions, range, rule);
-    return Math.max(0, this.#regions.size - before - 1);
+    const source = ranges.length > 1 ? ruleSource(ranges) : undefined;
+    for (const range of ranges) {
+      const before = this.#regions.size;
+      replace(this.#regions, range, rule, source);
+      grow(Math.max(0, this.#regions.size - before - 1));
+    }
   }
   /** @internal Rectangles of one model must be disjoint. */
   importRange(
@@ -333,7 +387,8 @@ export class DataValidations {
       this.#regions.get(merge.shortRange) ??
       this.#regions.near(Range.parse(from))[0];
     if (!region?.rule) return;
-    const { range, rule } = region;
+    const { range } = region;
+    const rule = ownRule(region);
     if (merge.contains(range.tl) && merge.contains(range.br))
       this.#regions.delete(range.shortRange);
     else if (range.contains(to)) return;
@@ -353,7 +408,8 @@ export class DataValidations {
     for (const key of Reflect.ownKeys(input)) {
       if (typeof key !== 'string') throw new TypeError('Expected a validation address');
       const range = mapRange(key);
-      const value = input[key];
+      const region = views.get(input)?.get(key);
+      const value = region ? ownRule(region) : input[key];
       insertDisjoint(next, range, value === undefined ? undefined : prepareRule(value, 'live'));
     }
     this.#regions = next;
@@ -362,8 +418,39 @@ export class DataValidations {
   /** @internal Revalidate live edits and detach arrays and dates before publication. */
   snapshot(copies?: ValidationCopies): ValidationMap {
     const result: ValidationMap = {};
-    for (const [key, { rule }] of this.#regions)
+    for (const [key, region] of this.#regions) {
+      const rule = ownRule(region);
       result[key] = rule === undefined ? undefined : prepareRule(rule, 'snapshot', copies);
+    }
+    return result;
+  }
+  /** @internal Each rule with its areas, for a file. A record with relative
+   * references that still has all its areas keeps their list. Its meaning then
+   * never depends on the choice of the cell in ruleSource. */
+  records(): [string, DataValidation | undefined][] {
+    const states = new Map<RuleSource, { missing: number; relative: boolean }>();
+    for (const [key, region] of this.#regions) {
+      const { source } = region;
+      if (!source?.areas.has(key)) continue;
+      const state = states.get(source) ?? { missing: source.areas.size, relative: false };
+      state.missing--;
+      state.relative ||= ownRule(region) !== region.rule;
+      states.set(source, state);
+    }
+    const result: [string, DataValidation | undefined][] = [];
+    const written = new Set<RuleSource>();
+    for (const [key, region] of this.#regions) {
+      const { source } = region;
+      const state = source && states.get(source);
+      const whole = state?.relative && !state.missing ? source : undefined;
+      if (whole && written.has(whole)) continue;
+      if (whole) written.add(whole);
+      const rule = whole ? region.rule : ownRule(region);
+      result.push([
+        whole ? [...whole.areas].join(' ') : key,
+        rule && prepareRule(rule, 'snapshot'),
+      ]);
+    }
     return result;
   }
 }

@@ -232,7 +232,7 @@ function readConditionals(
       const linked = new Set(nodes.map(linkedId));
       const priorities = new Set(rules.map((rule) => rule.priority));
       for (const node of extended)
-        if (!linked.has(node.attrs.id ?? ''))
+        if (!node.attrs.id || !linked.has(node.attrs.id))
           rules.push(...read(node).filter((rule) => !priorities.has(rule.priority)));
       rules.sort((a, b) => (a.priority ?? 0) - (b.priority ?? 0));
     }

@@ -718,3 +718,64 @@ test('assigning texts beyond the limits of Excel throws and loaded files keep th
   copy.model = loaded.model;
   assert.equal(copy.getWorksheet().getCell('A1').dataValidation.prompt, long);
 });
+
+test('a rule keeps its meaning in each of its areas', async () => {
+  const path = 'xl/worksheets/sheet1.xml';
+  const load = async (sqref, formula) => {
+    const book = new Workbook();
+    book.addWorksheet('Data').addRow([1]);
+    const files = unzipSync(await book.xlsx.writeBuffer());
+    const rule = `<dataValidation type="custom" sqref="${sqref}"><formula1>${formula}</formula1></dataValidation>`;
+    files[path] = strToU8(
+      strFromU8(files[path]).replace(
+        '</sheetData>',
+        `</sheetData><dataValidations count="1">${rule}</dataValidations>`,
+      ),
+    );
+    return new Workbook().xlsx.load(zipSync(files));
+  };
+  const formulas = async (book) =>
+    Object.fromEntries(
+      validationEntries(await book.xlsx.writeBuffer()).map(([sqref, body]) => [
+        sqref,
+        body.replace(/<.?formula1>/g, ''),
+      ]),
+    );
+  // The order of the areas is that of the file, whichever cell counts.
+  for (const sqref of ['B1 D5:D6', 'E8:E9 C3', 'E3 C9', 'B1 B2']) {
+    const book = await load(sqref, 'A1=0');
+    assert.deepEqual(await formulas(book), { [sqref]: 'A1=0' });
+    const [first, second] = sqref.split(' ').map((area) => area.split(':')[0]);
+    const sheet = book.getWorksheet();
+    const rule = sheet.getCell(first).dataValidation;
+    assert.equal(sheet.getCell(second).dataValidation, rule);
+    rule.formulae[0] = 'A2=0';
+    assert.deepEqual(await formulas(book), { [sqref]: 'A2=0' });
+  }
+
+  const book = await load('E8:E9 C3', 'A1=0');
+  const sheet = book.getWorksheet();
+  const other = book.addWorksheet('Copy');
+  other.model = { ...sheet.model, name: 'Copy' };
+  assert.equal(other.getCell('E8').dataValidation.formulae[0], 'C6=0');
+  assert.equal(other.getCell('C3').dataValidation.formulae[0], 'A1=0');
+  const third = book.addWorksheet('View');
+  third.dataValidations.model = sheet.dataValidations.model;
+  assert.equal(third.getCell('E8').dataValidation.formulae[0], 'C6=0');
+  sheet.getCell('C3').dataValidation = undefined;
+  assert.deepEqual(await formulas(book), { 'E8:E9': 'C6=0' });
+
+  const split = new Workbook();
+  const cells = split.addWorksheet();
+  cells.dataValidations.add('B1:B5', { type: 'custom', formulae: ['A1=$C1'] });
+  cells.getCell('B2').dataValidation = { type: 'custom', formulae: ['A9=0'] };
+  cells.getCell('B4').dataValidation = undefined;
+  assert.deepEqual(await formulas(split), {
+    B1: 'A1=$C1',
+    B2: 'A9=0',
+    B3: 'A3=$C3',
+    B5: 'A5=$C5',
+  });
+  const loaded = await new Workbook().xlsx.load(await split.xlsx.writeBuffer());
+  assert.deepEqual(await formulas(loaded), await formulas(split));
+});

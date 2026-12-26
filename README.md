@@ -82,7 +82,7 @@ See the [compatibility matrix](https://github.com/TheGU/excelts/blob/main/docs/C
 - XML errors are reported by code, without the parser's text.
 - Defined names with characters that Excel does not allow, such as hyphens or spaces, and names starting with `_xlnm.` are rejected on assignment.
 - A defined name can precede its worksheet, but writing fails if that worksheet is still missing. ExcelJS writes the broken reference.
-- One leading equals sign is removed from a formula, on assignment and on import. ExcelJS writes it to the file, where Excel has to repair it.
+- One leading equals sign is removed from a formula, on assignment and on import, and from validation and conditional formulas when they are written. ExcelJS writes it to the file, where Excel has to repair it.
 - Loose JavaScript settings follow ExcelJS: null means unset, and numeric strings and 0 or 1 are converted. A null flag of a data bar or icon set takes its default, where ExcelJS writes false. In style records the words `'true'` and `'false'` are flags, where ExcelJS takes both as true. Values that would produce a damaged file still throw, such as NaN in a cell, `#FF0000` as a color, a table name with a space or a column width above 255.
 - Setting `font`, `fill`, `border`, `alignment`, `protection` or `numFmt` on a cell, row or column changes only that target, or its merge. ExcelJS also changes every other cell that shares the style, such as all cells with the same format after a load.
 - Row edits through a merge, a shared formula or a table resize it as Excel does. ExcelJS leaves overlapping merges, stale table ranges or broken formulas. Array formulas and column edits through a table refuse a partial edit.
@@ -123,7 +123,12 @@ See the [compatibility matrix](https://github.com/TheGU/excelts/blob/main/docs/C
 - A failed CSV import leaves no worksheet. ExcelJS keeps a partly filled one.
 - CSV export writes rich text as plain text and keeps every blank row before the first data row. ExcelJS writes JSON and one blank row fewer.
 - January and February 1900 dates follow Excel's calendar. ExcelJS is [one day off](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#exceljs-compatibility) for those serials.
-- Conditional rules that ExcelJS reads but cannot write, such as `beginsWith` and `duplicateValues`, are [left out on import](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#conditional-formatting).
+- Every [conditional rule type](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#conditional-formatting) of the file format loads and saves, and rule formats keep font flags that are switched off. ExcelJS drops both.
+- Validations and conditional rules from Excel's extension block, such as lists on another sheet, load and are saved in the ordinary elements. ExcelJS drops them.
+- Equal validations on adjacent cells are joined only if their formulas have no relative reference, and a rule keeps its meaning when its range is split. ExcelJS joins them, so they check other cells.
+- A typed list over 255 characters, a validation title over 32, and a validation message or link tip over 255 throw on assignment. Excel cannot open such texts without a repair. Loaded files keep theirs.
+- Both writers add the hidden name `_xlnm._FilterDatabase` for a filtered sheet, as Excel does. LibreOffice needs it to show the filter.
+- A data bar without lengths in a file reads as 10 and 90, the defaults of the format. ExcelJS reads 0 and 100.
 - Comments on cells that have no cell record are kept. ExcelJS drops them.
 
 As in ExcelJS, [content the model cannot hold](https://github.com/TheGU/excelts/blob/main/docs/READER.md#preservation-and-errors), such as charts, macros, pivot tables, shapes, form controls and slicers, is skipped on import without a warning. It is lost when the workbook is saved, so keep the original file.

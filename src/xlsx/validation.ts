@@ -13,6 +13,7 @@ import { child, children, type XmlNode } from './reader/node.js';
 import { type Budget, optional } from './reader/budget.js';
 import { storedFormula } from './functions.js';
 import { formulaText } from '../core/value.js';
+import { Range } from '../core/range.js';
 import { translateFormula } from '../core/translate.js';
 import { foreign, x14, xm } from './visual-rules.js';
 
@@ -50,8 +51,8 @@ function validationRanges(rules: DataValidations): ValidationEntry[] {
   const pending = new Map<string, DataValidation>();
   const ranges: ValidationEntry[] = [];
   const cells = [];
-  for (const [ref, rule] of Object.entries(rules.snapshot())) {
-    if (ref.includes(':') || rule === undefined) ranges.push([ref, rule]);
+  for (const [ref, rule] of rules.records()) {
+    if (/[: ]/.test(ref) || rule === undefined) ranges.push([ref, rule]);
     else {
       pending.set(ref, rule);
       cells.push({ ref, ...parseAddress(ref) });
@@ -194,11 +195,18 @@ export function readValidations(
   for (const entry of children(node, 'dataValidation')) {
     const rule = optional(() => readRule(entry, date1904));
     if (!rule) continue;
+    const ranges: Range[] = [];
     for (const [ref] of (entry.attrs.sqref ?? '').matchAll(/\S+/g)) {
       budget.checkpoint();
       budget.take('maxValidationRanges');
-      const pieces = optional(() => rules.loadRange(ref, rule, copies));
-      if (pieces) budget.take('maxValidationRanges', pieces);
+      const range = optional(() => Range.parseCorners(ref));
+      if (range) ranges.push(range);
     }
+    optional(() =>
+      rules.loadRanges(ranges, rule, copies, (pieces) => {
+        budget.checkpoint();
+        budget.take('maxValidationRanges', pieces);
+      }),
+    );
   }
 }
