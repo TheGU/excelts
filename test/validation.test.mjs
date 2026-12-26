@@ -807,3 +807,80 @@ test('a rule keeps its meaning in each of its areas', async () => {
   const loaded = await new Workbook().xlsx.load(await split.xlsx.writeBuffer());
   assert.deepEqual(await formulas(loaded), await formulas(split));
 });
+
+test('a rule read from a cell of a range keeps its meaning in other cells', async () => {
+  const saved = async (book, index = 1) =>
+    [
+      ...strFromU8(
+        unzipSync(await book.xlsx.writeBuffer())[`xl/worksheets/sheet${index}.xml`],
+      ).matchAll(/<dataValidation [^>]*sqref="([^"]+)"[^>]*(?<!\/)><formula1>(.*?)<\/formula1>/g),
+    ].map(([, sqref, formula]) => [sqref, formula]);
+  const source = () => {
+    const book = new Workbook();
+    const sheet = book.addWorksheet('Source');
+    sheet.dataValidations.add('C1:C5', { type: 'custom', formulae: ['B1=$A$1'] });
+    return { book, sheet, target: book.addWorksheet('Target') };
+  };
+  const cells = ['C1', 'C2', 'C3', 'C4', 'C5'];
+  for (const copy of [(rule) => rule, (rule) => ({ ...rule }), Object.freeze]) {
+    const { book, sheet, target } = source();
+    for (const cell of cells)
+      target.getCell(cell).dataValidation = copy(sheet.getCell(cell).dataValidation);
+    assert.deepEqual(await saved(book, 2), [['C1:C5', 'B1=$A$1']]);
+    // The text stays that of the range, as in ExcelJS.
+    assert.equal(target.getCell('C3').dataValidation.formulae[0], 'B1=$A$1');
+    target.getCell('E9').dataValidation = target.getCell('C3').dataValidation;
+    assert.deepEqual(await saved(book, 2), [
+      ['C1:C5', 'B1=$A$1'],
+      ['E9', 'D9=$A$1'],
+    ]);
+  }
+
+  const { book, sheet, target } = source();
+  for (const cell of cells)
+    sheet.getCell(cell).dataValidation = { ...sheet.getCell(cell).dataValidation, error: 'No' };
+  assert.deepEqual(await saved(book), [['C1:C5', 'B1=$A$1']]);
+  sheet.getCell('C2').dataValidation = undefined;
+  target.dataValidations.model = { ...sheet.dataValidations.model };
+  for (const index of [1, 2])
+    assert.deepEqual((await saved(book, index)).toSorted(), [
+      ['C1', 'B1=$A$1'],
+      ['C3:C5', 'B3=$A$1'],
+    ]);
+  // A model transfer gives each entry its own text.
+  const single = ['C1', 'C3', 'C4', 'C5'].map((cell) => [cell, `B${cell[1]}=$A$1`]);
+  target.model = { ...target.model, dataValidations: sheet.dataValidations.model };
+  assert.deepEqual((await saved(book, 2)).toSorted(), single);
+
+  book.model = {
+    ...book.model,
+    worksheets: book.model.worksheets.map((model) => ({
+      ...model,
+      dataValidations: sheet.dataValidations.model,
+    })),
+  };
+  assert.deepEqual((await saved(book, 2)).toSorted(), single);
+
+  // One rule object for two ranges counts from the first cell of each.
+  const shared = { type: 'custom', formulae: ['B1>0'] };
+  const other = source();
+  other.sheet.dataValidations.add('C1:C5', shared);
+  other.sheet.dataValidations.add('E3:E5', shared);
+  other.target.dataValidations.model = { ...other.sheet.dataValidations.model };
+  assert.deepEqual(await saved(other.book, 2), [
+    ['C1:C5', 'B1&gt;0'],
+    ['E3:E5', 'B1&gt;0'],
+  ]);
+
+  // A new formula, and a rule that was read from its only cell, mean what they say.
+  other.target.dataValidations.model = {};
+  other.target.getCell('C4').dataValidation = {
+    ...other.sheet.getCell('C4').dataValidation,
+    formulae: ['B1=1'],
+  };
+  other.target.getCell('H7').dataValidation = other.target.getCell('C4').dataValidation;
+  assert.deepEqual(await saved(other.book, 2), [
+    ['C4', 'B1=1'],
+    ['H7', 'B1=1'],
+  ]);
+});

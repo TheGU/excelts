@@ -53,7 +53,7 @@ import {
   type RowModel,
   restoreModelStyle,
 } from './cell-model.js';
-import type { DataValidation } from './validation.js';
+import { plainRules, type DataValidation } from './validation.js';
 import { barColorKeys } from './visual-rules.js';
 import { styleKeys, type Color } from './style.js';
 import { tableBounds, tableFromGrid, type GridTable } from './table-import.js';
@@ -141,6 +141,14 @@ function checkPlacements(media: SheetMedia[] | Media[]): asserts media is SheetM
   for (const item of media) {
     if (!('imageId' in item)) throw new TypeError('Worksheet media requires a registered image ID');
   }
+}
+
+/** A model that structuredClone accepts, also with the live rules of a worksheet. */
+export function cloneableModel<T extends Partial<Pick<WorksheetModel, 'dataValidations'>>>(
+  model: T,
+): T {
+  const { dataValidations } = model;
+  return dataValidations ? { ...model, dataValidations: plainRules(dataValidations) } : model;
 }
 
 export function worksheetAssignment(

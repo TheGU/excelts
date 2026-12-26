@@ -184,9 +184,11 @@ function prepareRule(
 
 // The relative references of a rule count from one cell. An area names it only
 // if that is not its own first cell, after a split or beside another area.
-interface RuleSource {
+interface RuleCell {
   readonly row: number;
   readonly col: number;
+}
+interface RuleSource extends RuleCell {
   /** The areas of the record in the file. */
   readonly areas: ReadonlySet<string>;
 }
@@ -204,18 +206,57 @@ interface Region {
   rule: DataValidation | undefined;
   source?: RuleSource | undefined;
 }
-/** The rule with references that count from the first cell of this area. */
-function ownRule({ range, rule, source }: Region): DataValidation | undefined {
-  const formulae = rule?.formulae;
-  if (!source || !formulae) return rule;
-  const moved = formulae.map((value) =>
+/** The rule with references that count from another cell. */
+export function moveRule(rule: DataValidation, from: RuleCell, to: RuleCell): DataValidation {
+  const { formulae } = rule;
+  const moved = formulae?.map((value) =>
     typeof value === 'string'
-      ? translateFormula(value, range.top - source.row, range.left - source.col)
+      ? translateFormula(value, to.row - from.row, to.col - from.col)
       : value,
   );
-  return moved.some((value, i) => value !== formulae[i])
+  return moved?.some((value, i) => value !== formulae?.[i])
     ? ({ ...rule, formulae: moved } as DataValidation)
     : rule;
+}
+/** The rule with references that count from the first cell of this area. */
+function ownRule({ range, rule, source }: Region): DataValidation | undefined {
+  return rule && source ? moveRule(rule, source, { row: range.top, col: range.left }) : rule;
+}
+
+// A rule that was read from a cell of a larger area still counts from the first
+// cell of that area. Remember it, so that the rule keeps its meaning when the
+// caller assigns it or a spread copy to other cells, as a copy in Excel does.
+// One rule can serve several areas. The last read decides.
+const readFrom = new WeakMap<object, RuleSource>();
+const noAreas: ReadonlySet<string> = new Set();
+function handOut(rule: DataValidation | undefined, origin: RuleCell | undefined) {
+  const formulae = rule?.formulae;
+  if (!formulae) return rule;
+  const known = readFrom.get(formulae);
+  if (!origin) {
+    if (known) readFrom.delete(formulae);
+  } else if (known?.row !== origin.row || known.col !== origin.col)
+    readFrom.set(formulae, { row: origin.row, col: origin.col, areas: noAreas });
+  return rule;
+}
+function cellRule({ range, rule, source }: Region): DataValidation | undefined {
+  const { top: row, left: col, bottom, right } = range;
+  return handOut(rule, source ?? (row === bottom && col === right ? undefined : { row, col }));
+}
+function sourceOf(rule: DataValidation | undefined): RuleSource | undefined {
+  return rule?.formulae && readFrom.get(rule.formulae);
+}
+/** @internal A model setter clones its input, which neither a live view nor the
+ * link to another cell survives. References then count from the first cell of a key. */
+export function plainRules<T extends DataValidation | undefined>(input: Record<string, T>) {
+  const result: Record<string, T | DataValidation> = {};
+  for (const key of Object.keys(input)) {
+    const rule = input[key]!;
+    const source = sourceOf(rule);
+    const { top: row, left: col } = source ? Range.parseCorners(key) : { top: 1, left: 1 };
+    result[key] = source ? moveRule(rule!, source, { row, col }) : rule;
+  }
+  return result;
 }
 // Regions are disjoint. One without its own entry for a cell can hold that cell
 // only in a larger area, so setting one rule per cell skips the other cells.
@@ -276,10 +317,15 @@ function replace(
   put(regions, range, rule, source);
 }
 
-function insertDisjoint(regions: Regions, range: Range, rule: DataValidation | undefined) {
+function insertDisjoint(
+  regions: Regions,
+  range: Range,
+  rule: DataValidation | undefined,
+  source?: RuleSource,
+) {
   if (regions.has(range.shortRange) || regions.near(range).length)
     throw new RangeError('Overlapping validation rules');
-  put(regions, range, rule);
+  put(regions, range, rule, source);
 }
 
 function mapRange(key: PropertyKey): Range {
@@ -289,15 +335,24 @@ function mapRange(key: PropertyKey): Range {
   return range;
 }
 
+function assign(regions: Regions, range: Range, input: DataValidationInput | undefined) {
+  const rule = input === undefined ? undefined : prepareRule(input, 'live');
+  // A frozen input was copied, so look at the input itself.
+  replace(regions, range, rule, sourceOf(input as DataValidation | undefined));
+  return rule;
+}
+
 // Keep one index for lookup and enumeration. A held view captures its original
 // index, so replacing the entire model detaches the old view without copying it.
+// The key of a view already names the cell that most rules count from.
+const viewRule = ({ rule, source }: Region) => handOut(rule, source);
 const views = new WeakMap<object, Regions>();
 function addressMap(regions: Regions): ValidationMap {
   const view = new Proxy<ValidationMap>(
     {},
     {
       get(target, key, receiver) {
-        if (typeof key === 'string' && regions.has(key)) return regions.get(key)?.rule;
+        if (typeof key === 'string' && regions.has(key)) return viewRule(regions.get(key)!);
         return Reflect.get(target, key, receiver);
       },
       has(target, key) {
@@ -307,11 +362,16 @@ function addressMap(regions: Regions): ValidationMap {
       getOwnPropertyDescriptor(_target, key) {
         const region = typeof key === 'string' ? regions.get(key) : undefined;
         if (!region) return undefined;
-        return { value: region.rule, configurable: true, enumerable: true, writable: true };
+        return {
+          value: viewRule(region),
+          configurable: true,
+          enumerable: true,
+          writable: true,
+        };
       },
       set(_target, key, value: DataValidationInput | undefined) {
         const range = mapRange(key);
-        replace(regions, range, value === undefined ? undefined : prepareRule(value, 'live'));
+        assign(regions, range, value);
         return true;
       },
       deleteProperty(_target, key) {
@@ -327,14 +387,19 @@ function addressMap(regions: Regions): ValidationMap {
   return view;
 }
 
+export interface ValidationRecord {
+  readonly ref: string;
+  /** The first cell. */
+  readonly cell: RuleCell;
+  readonly rule: DataValidation | undefined;
+  readonly origin: RuleCell | undefined;
+}
+
 export class DataValidations {
   #regions = new Regions();
   #model: ValidationMap | undefined;
   add(address: string, validation: DataValidationInput): DataValidation {
-    const range = Range.parse(address);
-    const rule = prepareRule(validation, 'live');
-    replace(this.#regions, range, rule);
-    return rule;
+    return assign(this.#regions, Range.parse(address), validation)!;
   }
   /** @internal A later XLSX record wins over the cells it shares with an
    * earlier one, as in ExcelJS. Reports the extra pieces that each area left,
@@ -370,11 +435,13 @@ export class DataValidations {
   }
   find(address: string): DataValidation | undefined {
     const exact = this.#regions.get(address);
-    if (exact) return exact.rule;
+    if (exact) return cellRule(exact);
     const target = Range.parse(address);
-    for (const { range, rule } of this.#regions.near(target))
+    for (const region of this.#regions.near(target)) {
+      const { range } = region;
       if (range.contains(target.top, target.left) && range.contains(target.bottom, target.right))
-        return rule;
+        return cellRule(region);
+    }
     return undefined;
   }
   /** @internal The value of a merge moves from a deleted master to a remaining
@@ -410,7 +477,8 @@ export class DataValidations {
       const range = mapRange(key);
       const region = views.get(input)?.get(key);
       const value = region ? ownRule(region) : input[key];
-      insertDisjoint(next, range, value === undefined ? undefined : prepareRule(value, 'live'));
+      const rule = value === undefined ? undefined : prepareRule(value, 'live');
+      insertDisjoint(next, range, rule, region ? undefined : sourceOf(value as DataValidation));
     }
     this.#regions = next;
     this.#model = undefined;
@@ -426,8 +494,9 @@ export class DataValidations {
   }
   /** @internal Each rule with its areas, for a file. A record with relative
    * references that still has all its areas keeps their list. Its meaning then
-   * never depends on the choice of the cell in ruleSource. */
-  records(): [string, DataValidation | undefined][] {
+   * never depends on the choice of the cell in ruleSource. The references of
+   * another rule count from its origin, if it has one, instead of its cell. */
+  records(): ValidationRecord[] {
     const states = new Map<RuleSource, { missing: number; relative: boolean }>();
     for (const [key, region] of this.#regions) {
       const { source } = region;
@@ -437,19 +506,20 @@ export class DataValidations {
       state.relative ||= ownRule(region) !== region.rule;
       states.set(source, state);
     }
-    const result: [string, DataValidation | undefined][] = [];
+    const result: ValidationRecord[] = [];
     const written = new Set<RuleSource>();
     for (const [key, region] of this.#regions) {
-      const { source } = region;
+      const { source, range } = region;
       const state = source && states.get(source);
       const whole = state?.relative && !state.missing ? source : undefined;
       if (whole && written.has(whole)) continue;
       if (whole) written.add(whole);
-      const rule = whole ? region.rule : ownRule(region);
-      result.push([
-        whole ? [...whole.areas].join(' ') : key,
-        rule && prepareRule(rule, 'snapshot'),
-      ]);
+      result.push({
+        ref: whole ? [...whole.areas].join(' ') : key,
+        cell: { row: range.top, col: range.left },
+        rule: region.rule && prepareRule(region.rule, 'snapshot'),
+        origin: whole ? undefined : source,
+      });
     }
     return result;
   }

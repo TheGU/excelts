@@ -1,7 +1,9 @@
-import { columnLabel, MAX_COLUMNS, MAX_ROWS, parseAddress } from '../core/address.js';
+import { columnLabel, MAX_COLUMNS, MAX_ROWS } from '../core/address.js';
 import {
   type DataValidation,
   type DataValidations,
+  type ValidationRecord,
+  moveRule,
   ValidationCopies,
   validationFlags,
   validationText,
@@ -43,50 +45,64 @@ function hasRelativeReference({ formulae }: DataValidation): boolean {
   });
 }
 
+// Two rules with relative references agree if both count from the same origin.
+function sameMeaning(a: ValidationRecord, b: ValidationRecord | undefined, relative: boolean) {
+  if (!b || !sameRule(a.rule!, b.rule)) return false;
+  if (!relative) return true;
+  return !!a.origin && a.origin.row === b.origin?.row && a.origin.col === b.origin.col;
+}
+
 type ValidationEntry = [string, DataValidation | undefined];
 
 // Only group single-cell assignments. A region can already cover an entire
 // sheet, and a removed entry must keep its own empty record.
 function validationRanges(rules: DataValidations): ValidationEntry[] {
-  const pending = new Map<string, DataValidation>();
+  const pending = new Map<string, ValidationRecord>();
   const ranges: ValidationEntry[] = [];
-  const cells = [];
-  for (const [ref, rule] of rules.records()) {
-    if (/[: ]/.test(ref) || rule === undefined) ranges.push([ref, rule]);
+  const cells: ValidationRecord[] = [];
+  function write(ref: string, { rule, origin, cell }: ValidationRecord) {
+    ranges.push([ref, rule && origin ? moveRule(rule, origin, cell) : rule]);
+  }
+  for (const record of rules.records()) {
+    if (/[: ]/.test(record.ref) || !record.rule) write(record.ref, record);
     else {
-      pending.set(ref, rule);
-      cells.push({ ref, ...parseAddress(ref) });
+      pending.set(record.ref, record);
+      cells.push(record);
     }
   }
 
   // Numeric column order keeps Z before AA and row 9 before 10. Consume
   // matches as we go so a later rectangle cannot overlap a previous one.
-  cells.sort((a, b) => a.col - b.col || a.row - b.row);
-  for (const { ref, row, col } of cells) {
-    const rule = pending.get(ref);
-    if (!rule) continue;
-    if (hasRelativeReference(rule)) {
-      ranges.push([ref, rule]);
+  cells.sort(({ cell: a }, { cell: b }) => a.col - b.col || a.row - b.row);
+  for (const record of cells) {
+    const { ref, origin } = record;
+    if (!pending.has(ref)) continue;
+    const relative = hasRelativeReference(record.rule!);
+    if (relative && !origin) {
+      write(ref, record);
       continue;
     }
+    const { row, col } = record.cell;
     const left = columnLabel(col);
     let bottom = row;
-    while (bottom < MAX_ROWS && sameRule(rule, pending.get(left + (bottom + 1)))) bottom++;
+    while (bottom < MAX_ROWS && sameMeaning(record, pending.get(left + (bottom + 1)), relative))
+      bottom++;
     let right = col;
     columns: while (right < MAX_COLUMNS) {
       const next = columnLabel(right + 1);
-      for (let r = row; r <= bottom; r++) if (!sameRule(rule, pending.get(next + r))) break columns;
+      for (let r = row; r <= bottom; r++)
+        if (!sameMeaning(record, pending.get(next + r), relative)) break columns;
       right++;
     }
     if (right === col && bottom === row) {
-      ranges.push([ref, rule]);
+      write(ref, record);
       continue;
     }
     for (let c = col; c <= right; c++) {
       const label = columnLabel(c);
       for (let r = row; r <= bottom; r++) pending.delete(label + r);
     }
-    ranges.push([`${ref}:${columnLabel(right)}${bottom}`, rule]);
+    write(`${ref}:${columnLabel(right)}${bottom}`, record);
   }
   return ranges;
 }

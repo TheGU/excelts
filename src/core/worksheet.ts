@@ -7,6 +7,7 @@ import {
   applyWorksheetModel,
   checkTableNames,
   checkWorksheetId,
+  cloneableModel,
   worksheetAssignment,
   type WorksheetModel,
   type WorksheetModelAssignment,
@@ -575,7 +576,7 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     return worksheetModel(this);
   }
   set model(input: WorksheetModelAssignment) {
-    const source = structuredClone(input);
+    const source = structuredClone(cloneableModel(input));
     if (source.id !== undefined) checkWorksheetId(source.id);
     if (source.state !== undefined) checkState(source.state);
     const model = worksheetAssignment(source, {

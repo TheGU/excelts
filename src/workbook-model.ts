@@ -15,6 +15,7 @@ import {
   applyWorksheetModel,
   checkTableNames,
   checkWorksheetId,
+  cloneableModel,
   captureSheetSettings,
   restoreSheetSettings,
   worksheetModel,
@@ -134,10 +135,10 @@ function worksheetBodies(input: WorkbookModelInput['worksheets']): WorksheetMode
   let index = 0;
   return items.map((item) => {
     if (item instanceof Worksheet) return snapshots[index++]!;
-    if (!('getRow' in item)) return item;
+    if (!('getRow' in item)) return cloneableModel(item);
     if (typeof item.getRow !== 'function') throw new TypeError('Expected a worksheet');
     const { id, name, state, model } = item;
-    return worksheetAssignment(model, { id, name, state });
+    return worksheetAssignment(cloneableModel(model), { id, name, state });
   });
 }
 
