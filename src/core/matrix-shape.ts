@@ -1,7 +1,7 @@
 import { MAX_COLUMNS, MAX_ROWS } from './address.js';
 import type { Range } from './range.js';
 
-type Band = { top: number; bottom: number; width: number };
+type Band = { readonly top: number; readonly bottom: number; readonly width: number };
 
 // A removed point leaves a hole. Its row still exists, and neither array
 // shrinks. Keep these lengths separately from the rectangles exported to XLSX.
@@ -10,17 +10,21 @@ export class MatrixShape {
   length = 0;
   #bands: Band[] = [];
 
-  width(row: number): number | undefined {
+  /** The position of the first band that ends at this row or below it. */
+  #from(row: number): number {
     let start = 0,
       end = this.#bands.length;
     while (start < end) {
       const mid = Math.floor((start + end) / 2);
-      const band = this.#bands[mid]!;
-      if (row < band.top) end = mid;
-      else if (row > band.bottom) start = mid + 1;
-      else return band.width;
+      if (this.#bands[mid]!.bottom < row) start = mid + 1;
+      else end = mid;
     }
-    return undefined;
+    return start;
+  }
+
+  width(row: number): number | undefined {
+    const band = this.#bands[this.#from(row)];
+    return band && band.top <= row ? band.width : undefined;
   }
 
   *rows() {
@@ -30,18 +34,27 @@ export class MatrixShape {
   #append(top: number, bottom: number, width: number) {
     if (top > bottom || top > MAX_ROWS) return;
     bottom = Math.min(bottom, MAX_ROWS);
-    const last = this.#bands.at(-1);
-    if (last && last.bottom + 1 === top && last.width === width) last.bottom = bottom;
-    else this.#bands.push({ top, bottom, width });
+    const bands = this.#bands;
+    const last = bands.at(-1);
+    // An earlier list can share the last band.
+    if (last && last.bottom + 1 === top && last.width === width)
+      bands[bands.length - 1] = { ...last, bottom };
+    else bands.push({ top, bottom, width });
   }
 
   // Replace an interval, preserving wider rows only for range additions.
   #write(top: number, bottom: number, width?: number, grow = false) {
-    const bands = this.#bands;
-    if (top > (bands.at(-1)?.bottom ?? 0)) {
+    const all = this.#bands;
+    if (top > (all.at(-1)?.bottom ?? 0)) {
       if (width !== undefined) this.#append(top, bottom, width);
       return;
     }
+    // Rebuild only the bands in these rows and the two that can join them. An
+    // active walk keeps the former list.
+    const first = Math.max(0, this.#from(top) - 1);
+    let end = first + 1;
+    while (end < all.length && all[end - 1]!.top <= bottom) end++;
+    const bands = all.slice(first, end);
     this.#bands = [];
     let next = top;
     const fill = (end: number) => {
@@ -67,6 +80,7 @@ export class MatrixShape {
       }
     }
     if (next <= bottom) fill(bottom);
+    this.#bands = all.slice(0, first).concat(this.#bands, all.slice(end));
   }
 
   include({ top, bottom, right }: Range) {

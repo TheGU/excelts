@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Workbook } from 'excelts';
+import { MatrixShape } from '../lib/core/matrix-shape.js';
 
 test('matrix lookups and edits share the live defined name without allocating worksheet cells', async () => {
   const b = new Workbook(),
@@ -2324,4 +2325,32 @@ test('unqualified or ambiguous location inputs fail before mutating named grids'
   assert.deepEqual(Object.keys(external), []);
   assert.deepEqual(Object.keys(matrix.sheets), ['Data']);
   assert.deepEqual(names.model, before);
+});
+
+test('matrix rows keep their widths while names add and remove areas in any order', () => {
+  let seed = 5;
+  const random = (limit) => {
+    seed = (seed * 48271) % 2147483647;
+    return seed % limit;
+  };
+  for (let round = 0; round < 400; round++) {
+    const shape = new MatrixShape();
+    const widths = new Map();
+    for (let step = 0; step < 12; step++) {
+      const top = 1 + random(30);
+      const bottom = Math.min(30, top + random(8));
+      const right = 1 + random(4);
+      const kind = random(3);
+      if (kind) shape.include({ top, bottom, right });
+      else shape.fillRows(top, bottom, undefined);
+      for (let row = top; row <= bottom; row++)
+        if (kind) widths.set(row, Math.max(widths.get(row) ?? 0, right + 1));
+        else widths.delete(row);
+      for (let row = 0; row <= 31; row++) assert.equal(shape.width(row), widths.get(row));
+      assert.deepEqual(
+        [...shape.rows()],
+        [...widths.keys()].sort((a, b) => a - b),
+      );
+    }
+  }
 });

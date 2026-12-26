@@ -108,6 +108,24 @@ function join(a: Range, b: Range): Range | undefined {
   return undefined;
 }
 
+type FiledRanges = Map<Worksheet, RangeIndex<Range>>;
+function fileRange(filed: FiledRanges, { sheet, range }: Entry): void {
+  const index = filed.get(sheet) ?? new RangeIndex();
+  filed.set(sheet, index);
+  index.add(range);
+}
+// A file can hold thousands of records of one name. Keep the index of a list between
+// them. Every other edit replaces the list, and its index goes with it.
+const filedLists = new WeakMap<readonly Entry[], FiledRanges>();
+function filedRanges(entries: readonly Entry[]): FiledRanges {
+  let filed = filedLists.get(entries);
+  if (!filed) {
+    filedLists.set(entries, (filed = new Map()));
+    for (const entry of entries) fileRange(filed, entry);
+  }
+  return filed;
+}
+
 // Attributes belong to the active definition. An empty matrix may outlive it.
 interface RangeDefinition {
   entries: Entry[];
@@ -353,28 +371,29 @@ export class NameRegistry {
         previous.attributes.comment !== attributes.comment)
     )
       throw new RangeError('Conflicting defined name attributes');
-    const entries = previous?.entries.slice() ?? [];
+    const known = previous && filedRanges(previous.entries);
     const added = new Map<Worksheet, RangeIndex<Range>>();
+    const items: Entry[] = [];
     for (const address of ranges) {
       checkpoint?.();
       if (typeof address !== 'string') throw new TypeError('Expected a qualified range');
       const item = this.#resolve(address, targets);
       const { sheet, range } = item;
       const index = added.get(sheet) ?? new RangeIndex();
-      if (
-        index.find(range).length ||
-        previous?.entries.some((e) => e.sheet === sheet && e.range.intersects(range))
-      )
+      if (index.find(range).length || known?.get(sheet)?.find(range).length)
         throw new RangeError('Overlapping name ranges');
       added.set(sheet, index);
       index.add(range);
+      items.push(item);
+    }
+    // No walk can hold the list of a staged registry, so records of one name share it.
+    const entries = previous?.entries ?? [];
+    for (const item of items) {
       entries.push(item);
+      if (known) fileRange(known, item);
+      this.#register(name, item.sheet).get(item.sheet)!.include(item.range);
     }
-    this.#definitions.set(name, { entries, attributes });
-    for (let i = previous?.entries.length ?? 0; i < entries.length; i++) {
-      const { sheet, range } = entries[i]!;
-      this.#register(name, sheet).get(sheet)!.include(range);
-    }
+    if (!previous) this.#definitions.set(name, { entries, attributes });
   }
   removeEx(input: Input, name: string): void {
     this.#remove(this.#resolve(input), name);

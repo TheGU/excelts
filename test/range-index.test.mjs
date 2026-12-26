@@ -188,3 +188,23 @@ test('merges that take large shared formulas apart count toward the element limi
   assert.equal(sheet.model.merges.length, 300);
   await assert.rejects(load(files, { maxElements: 8000 }), { code: 'LIMIT', limit: 'maxElements' });
 });
+
+test('many records of one name join, and one that overlaps them is left out', async () => {
+  const name = (...refs) =>
+    `<definedName name="Parts">${refs.map((ref) => 'Data!$A$' + ref).join(',')}</definedName>`;
+  const names = [
+    // The second area of the second record repeats a row of the first.
+    ...[[11], [21, 11], [21], [31, 41, 31], [31]].map((refs) => name(...refs)),
+    list(2000, (n) => name(10_000 - 2 * n)),
+  ].join('');
+  const { book, visits } = await load({
+    'xl/workbook.xml': (xml) =>
+      xml.replace('</sheets>', `</sheets><definedNames>${names}</definedNames>`),
+  });
+  const [{ ranges }] = book.definedNames.model;
+  assert.equal(ranges.length, 2003);
+  for (const ref of ['Data!$A$11', 'Data!$A$21', 'Data!$A$31', 'Data!$A$6000'])
+    assert.ok(ranges.includes(ref), ref);
+  assert.ok(!ranges.includes('Data!$A$41'));
+  assert.ok(visits < 2000 * 10, `${visits} visits`);
+});
