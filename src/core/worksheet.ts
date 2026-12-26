@@ -36,6 +36,7 @@ import { MergeEdits } from './merge-splice.js';
 import { CoveredGroups, FormulaEdits, sharedFollower, ungroupedFormula } from './formula-groups.js';
 import { ClearedCells } from './cleared-cells.js';
 import { DataValidations } from './validation.js';
+import { checkedIgnoredError, type IgnoredError } from './ignored-errors.js';
 import { importedBreak, pageSetup, type PageSetup, type RowBreak } from './page-setup.js';
 import type { HeaderFooter } from './header-footer.js';
 import { filterRange, restoreFilterCriteria, type AutoFilter } from './filter.js';
@@ -448,6 +449,17 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
   }
   set rowBreaks(value: RowBreak[]) {
     this.#breaks = Array.from(value ?? [], importedBreak);
+  }
+  #ignoredErrors: IgnoredError[] = [];
+  /** Where a spreadsheet application hides its green error marks. */
+  get ignoredErrors(): IgnoredError[] {
+    return this.#ignoredErrors;
+  }
+  /** Copies the records, such as another sheet's. null or undefined removes them. */
+  set ignoredErrors(value: readonly IgnoredError[] | null | undefined) {
+    if (value != null && !Array.isArray(value))
+      throw new TypeError('Expected a list of ignored errors');
+    this.#ignoredErrors = Array.from(value ?? [], checkedIgnoredError);
   }
   #page: Partial<PageSetup> = pageSetup();
   get pageSetup(): Partial<PageSetup> {

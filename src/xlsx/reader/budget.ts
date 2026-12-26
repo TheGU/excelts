@@ -36,6 +36,7 @@ const defaults = {
   maxTables: 10_000,
   maxTableCells: defaultCellLimit,
   maxMerges: 500_000,
+  maxIgnoredErrors: 100_000,
   timeoutMs: 300_000,
 };
 export type XlsxReadLimits = Readonly<typeof defaults>;

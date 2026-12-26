@@ -91,6 +91,7 @@ Override individual fields via `options.limits`. See the [budget definitions](..
 | Tables                                                 |                                                                                         10,000 |
 | Cells covered by table rectangles                      |                                                                                      5 million |
 | Merged ranges                                          |                                                                                        500,000 |
+| Ignored error records and areas                        |                                                                                        100,000 |
 | Time                                                   |       5 minutes of work and waiting for input, with cancellation checks between bounded chunks |
 
 Repeated searches also count toward the XML element limit, because a small file can cause very many of them. One element stands for 64 ranges examined while the reader looks for overlaps between merges, validation rules or areas of a name. It also stands for ten stored rows below a tall merge, or three cells of a shared formula whose first cell a merge covers. This adds little to ordinary files.
@@ -117,7 +118,7 @@ PNG, GIF and JPEG data in xl/media are treated as opaque bytes. The reader enfor
 
 ## Selective worksheet import
 
-`ignoreNodes` accepts a list of exact, case-sensitive top-level worksheet section names. The list is snapshotted for each load, read or readFile. Unrecognized names have no effect. It covers sheetPr, dimension, sheetViews, sheetFormatPr, cols, sheetData, autoFilter, mergeCells, rowBreaks, hyperlinks, pageMargins, dataValidations, pageSetup, headerFooter, printOptions, picture, drawing, sheetProtection, tableParts, conditionalFormatting and extLst. Skipping a section discards its original settings. On export, both libraries rebuild dimensions, sheet data, sheet format defaults and data bar extensions from the remaining model. ExcelTS also writes default margins and page setup. Save to a new file.
+`ignoreNodes` accepts a list of exact, case-sensitive top-level worksheet section names. The list is snapshotted for each load, read or readFile. Unrecognized names have no effect. It covers sheetPr, dimension, sheetViews, sheetFormatPr, cols, sheetData, autoFilter, mergeCells, rowBreaks, ignoredErrors, hyperlinks, pageMargins, dataValidations, pageSetup, headerFooter, printOptions, picture, drawing, sheetProtection, tableParts, conditionalFormatting and extLst. Skipping a section discards its original settings. On export, both libraries rebuild dimensions, sheet data, sheet format defaults and data bar extensions from the remaining model. ExcelTS also writes default margins and page setup. Save to a new file.
 
 Named style formats, style names and palette colors each consume one `maxStyles` unit. Each table column that references a differential format consumes one additional unit plus one per copied gradient stop. The reader checks the table rectangle against `maxTableCells` before expanding its column formats. `dataDxfId` takes precedence over the ExcelJS `dxfId`. A column whose reference has no record is read without a style.
 

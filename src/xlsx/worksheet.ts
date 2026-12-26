@@ -10,6 +10,7 @@ import { validationsXml } from './validation.js';
 import { pageSetup } from '../core/page-setup.js';
 import { pageXml, breaksXml } from './page-setup.js';
 import { sheetViewsXml } from './sheet-views.js';
+import { ignoredErrorsXml } from './ignored-errors.js';
 import { headerFooterXml } from './header-footer.js';
 import { captureFilter } from './filter.js';
 import type { Axis } from '../core/axis.js';
@@ -309,6 +310,7 @@ export function captureSheetSettings(
     ...filter,
     validationsXml: validationsXml(sheet.dataValidations, context.date1904),
     rowBreaksXml: breaksXml(sheet.rowBreaks),
+    ignoredErrorsXml: ignoredErrorsXml(sheet.ignoredErrors),
     fitToPage: page.fitToPage,
     pageXml: pageXml(page),
     headerFooterXml: headerFooterXml(sheet.headerFooter),
@@ -337,6 +339,7 @@ export function worksheetEnd(
     captured.pageXml,
     captured.headerFooterXml,
     captured.rowBreaksXml,
+    captured.ignoredErrorsXml,
     context.drawingId ? `<drawing r:id="${context.drawingId}"/>` : '',
     context.legacyId ? `<legacyDrawing r:id="${context.legacyId}"/>` : '',
     context.backgroundId ? `<picture r:id="${context.backgroundId}"/>` : '',

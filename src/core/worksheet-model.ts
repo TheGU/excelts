@@ -60,6 +60,7 @@ import { tableBounds, tableFromGrid, type GridTable } from './table-import.js';
 import { defaultCellLimit } from './limits.js';
 import type { EditableStyle } from './field-editor.js';
 import { conditionalGroup } from './conditional-formatting.js';
+import type { IgnoredError } from './ignored-errors.js';
 import { checkedProtection, type SheetProtection } from './protection.js';
 import { checkColumn, checkRow, parseAddress } from './address.js';
 import { Range } from './range.js';
@@ -83,6 +84,7 @@ export interface WorksheetModel extends DefinedNameValues {
   pageSetup: Partial<PageSetup>;
   headerFooter: HeaderFooter;
   rowBreaks: RowBreak[];
+  ignoredErrors?: IgnoredError[];
   views: WorksheetView[];
   autoFilter: AutoFilter | null;
   autoFilterCriteria?: AutoFilterCriteria;
@@ -393,6 +395,7 @@ export function worksheetModel(
     name: sheet.name,
     state: sheet.state,
     rowBreaks: sheet.rowBreaks,
+    ...(sheet.ignoredErrors.length && { ignoredErrors: sheet.ignoredErrors }),
     ...(criteria && { autoFilterCriteria: criteria }),
     ...(localNames && { localDefinedNames: localNames }),
     ...localNameValues(sheet),
@@ -500,6 +503,7 @@ export function applyWorksheetModel(
   if (model.autoFilterCriteria !== undefined)
     restoreFilterCriteria(sheet, model.autoFilterCriteria);
   for (const item of model.rowBreaks ?? []) sheet.rowBreaks.push(importedBreak(item));
+  sheet.ignoredErrors = model.ignoredErrors;
   if (model.sheetProtection) sheet.loadProtection(checkedProtection(model.sheetProtection));
   let last = 0;
   const columns: ColumnDefinition[] = [];

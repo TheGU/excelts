@@ -12,6 +12,7 @@ import { readNotes } from '../notes.js';
 import { filterRange, restoreFilterCriteria } from '../../core/filter.js';
 import { readFilterColumns } from '../filter.js';
 import { readTable } from '../table.js';
+import { readIgnoredErrors } from '../ignored-errors.js';
 import { readProtection } from '../protection.js';
 import { x14 } from '../visual-rules.js';
 import type { conditionalReader } from '../conditional-formatting.js';
@@ -310,6 +311,7 @@ const sections = new Set([
   'pageMargins',
   'pageSetup',
   'rowBreaks',
+  'ignoredErrors',
   'printOptions',
   'extLst',
 ]);
@@ -507,6 +509,8 @@ export function readSheet(pkg: Package, path: string, sheet: Worksheet, context:
   sheet.pageSetup = readPage(root);
   const breaks = child(root, 'rowBreaks');
   if (breaks) for (const brk of readBreaks(breaks)) sheet.rowBreaks.push(brk);
+  const ignored = child(root, 'ignoredErrors');
+  if (ignored) sheet.ignoredErrors = readIgnoredErrors(ignored, budget);
   const views = child(root, 'sheetViews');
   if (views) {
     sheet.views = readSheetViews(views);
