@@ -1,5 +1,6 @@
 import type { IAnchor } from './anchor.js';
 import type { ImagePlacementModel } from './image.js';
+import type { PivotSource, PivotValue } from './pivot-table.js';
 import type { CellStyle } from './style.js';
 
 /** The corner of a drawing anchor, in place of its `from` or `to` element. */
@@ -103,6 +104,19 @@ export interface KeptPart {
   readonly relationships: readonly KeptRelationship[];
   /** A chart that depends on the defaults of Excel 2007. */
   readonly excel2007?: true;
+  /** What a pivot table shows, for getPivotTables. The content alone is written. */
+  readonly pivot?: PivotSummary;
+}
+
+export interface PivotSummary {
+  readonly name: string;
+  /** The range of the body, as the file states it. */
+  readonly area: string;
+  readonly source?: PivotSource;
+  readonly rows: readonly string[];
+  readonly columns: readonly string[];
+  readonly filters: readonly string[];
+  readonly values: readonly PivotValue[];
 }
 
 export interface KeptRelationship {

@@ -5,6 +5,7 @@ import { imageContentType, type ImagePart } from '../core/image.js';
 import { drawingXml } from './drawing.js';
 import { excel2007 } from './excel-2007.js';
 import { drawingContents, KeptWriter } from './kept-writer.js';
+import { pivotParts } from './pivot-table.js';
 import { relsPath } from './reader/paths.js';
 import { headerDrawing, headerRelationship } from './header-pictures.js';
 import { noteParts, type NoteCell } from './notes.js';
@@ -267,6 +268,7 @@ export function renderPackage(
     styles,
   );
   const filters = new Map<Worksheet, string>();
+  const pivots = pivotParts(book);
   for (const sheet of sheets) {
     const rows = staged?.get(sheet.id);
     // The asynchronous startup and media steps can yield after row commit.
@@ -356,7 +358,7 @@ export function renderPackage(
     }
     dynamicArrays ||= !!uses.dynamicArrays;
     if (uses.filterRange !== undefined) filters.set(sheet, uses.filterRange);
-    for (const table of sheet.preserved?.pivotTables ?? [])
+    for (const table of [...(sheet.preserved?.pivotTables ?? []), ...(pivots.get(sheet) ?? [])])
       targets.push(
         `<Relationship Id="rId${targets.length + 1}" Type="${officeRels}/pivotTable" Target="../${kept.part(table)}"/>`,
       );
