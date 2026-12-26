@@ -40,6 +40,7 @@ import {
 } from './conditional-formatting.js';
 import { checkSplice, type GridSplice } from './splice.js';
 import { MergeEdits } from './merge-splice.js';
+import { moveDrawings } from './drawing-moves.js';
 import { CoveredGroups, FormulaEdits, sharedFollower, ungroupedFormula } from './formula-groups.js';
 import { ClearedCells } from './cleared-cells.js';
 import { DataValidations } from './validation.js';
@@ -1449,6 +1450,10 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     return updates;
   }
 
+  *#storedCells(): Iterable<Cell> {
+    for (const row of this.#rows.values()) yield* row.storedCells();
+  }
+
   // Rules can refer to the edited sheet from every sheet. The other ranges belong
   // to this one. All inserted values have been read, so no getter runs any more.
   #stageRanges(moves: ReferenceMoves, merges: MergeEdits): (() => void)[] {
@@ -1484,6 +1489,7 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
           restoreFilterCriteria(this, moved);
         });
     }
+    updates.push(moveDrawings(this, () => this.#storedCells(), lines));
     const page = this.#page;
     const print = movePrintRanges(page, lines);
     if (print.size) {

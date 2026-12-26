@@ -57,6 +57,18 @@ function checkedAnchor(value: string): string {
   return numbers.join(', ');
 }
 
+/** The numbers of a valid anchor. */
+export function anchorNumbers(anchor: string): number[] {
+  return checkedAnchor(anchor).split(',').map(Number);
+}
+export function isAnchor(text: string): boolean {
+  try {
+    return checkedAnchor(text) === text;
+  } catch {
+    return false;
+  }
+}
+
 function marginNumber(input: unknown): number {
   if (typeof input === 'number') return input;
   try {

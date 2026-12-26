@@ -96,7 +96,10 @@ function rowHeight(sheet: AnchorWorksheet | undefined, row: number): number {
 }
 
 type FractionalPosition = Pick<IAnchor, 'col' | 'row'>;
-type NativePosition = Pick<IAnchor, 'nativeCol' | 'nativeRow' | 'nativeColOff' | 'nativeRowOff'>;
+export type NativePosition = Pick<
+  IAnchor,
+  'nativeCol' | 'nativeRow' | 'nativeColOff' | 'nativeRowOff'
+>;
 
 function standalonePosition(input: object = {}): NativePosition | FractionalPosition {
   if (!input || typeof input !== 'object' || Array.isArray(input))
