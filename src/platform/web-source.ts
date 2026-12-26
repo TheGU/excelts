@@ -34,7 +34,8 @@ export function webChunks(source: WebSource): AsyncIterable<Uint8Array> {
         async next() {
           if (!open) return end;
           const item = await reader.read();
-          if (!item.done && item.value) return { done: false, value: item.value };
+          // The caller checks what the stream delivers.
+          if (!item.done) return { done: false, value: item.value as Uint8Array };
           release();
           return end;
         },

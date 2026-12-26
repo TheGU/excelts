@@ -177,18 +177,36 @@ for (const [platform, api] of platforms)
     assert.ok(source.pulls < 8, String(source.pulls));
   });
 
-test('the browser reader cancels a stalled stream and takes no path', async () => {
-  let cancelled = false;
-  const stalled = new ReadableStream({
-    cancel() {
-      cancelled = true;
-    },
+for (const [platform, api] of platforms)
+  test(`${platform} cancels a stalled stream`, async () => {
+    let cancelled = false;
+    const stalled = new ReadableStream({
+      cancel() {
+        cancelled = true;
+      },
+    });
+    const abort = new AbortController();
+    setTimeout(() => abort.abort(), 50);
+    const reader = new api.stream.xlsx.WorkbookReader(stalled, { signal: abort.signal });
+    await assert.rejects(reader[Symbol.asyncIterator]().next(), { code: 'ABORTED' });
+    assert.equal(cancelled, true);
+    assert.equal(stalled.locked, false);
   });
-  const reader = new browser.stream.xlsx.WorkbookReader(stalled, {
-    signal: AbortSignal.timeout(50),
+
+for (const [platform, api] of platforms)
+  test(`${platform} rejects a stream whose chunks are no bytes`, async () => {
+    for (const chunk of [undefined, null, '', 0]) {
+      const stream = new ReadableStream({
+        start(controller) {
+          controller.enqueue(chunk);
+          controller.close();
+        },
+      });
+      await assert.rejects(rows(api, stream), /chunks must be Uint8Array/);
+      assert.equal(stream.locked, false);
+    }
   });
-  await assert.rejects(reader[Symbol.asyncIterator]().next(), { code: 'ABORTED' });
-  assert.equal(cancelled, true);
-  assert.equal(stalled.locked, false);
+
+test('the browser reader takes no path', async () => {
   await assert.rejects(rows(browser, 'report.xlsx'), /requires Node/);
 });
