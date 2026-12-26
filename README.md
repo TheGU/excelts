@@ -73,7 +73,7 @@ After `npm run build`, copy `dist/excelts.min.js` to your web server. Load it on
 </script>
 ```
 
-Use a modern browser with Web Streams and native raw deflate decompression for XLSX input. Use a secure context for password protection. File paths and streaming workbooks require Node. These scripts include their license notices and ship without legacy polyfills. The alternate filenames `dist/excelts.bare.js` and `dist/excelts.bare.min.js` contain the same readable and minified code. Choose one script and use the `ExcelTS` global. Legacy ES5 browsers remain unsupported.
+Use a modern browser with Web Streams and native raw deflate decompression for XLSX input. Use a secure context for password protection and encrypted files. File paths and streaming workbooks require Node. These scripts include their license notices and ship without legacy polyfills. The alternate filenames `dist/excelts.bare.js` and `dist/excelts.bare.min.js` contain the same readable and minified code. Choose one script and use the `ExcelTS` global. Legacy ES5 browsers remain unsupported.
 
 To locate a script in an installed package for copying or serving, use `require.resolve('excelts/dist/excelts.bare.min.js')` in CommonJS or `import.meta.resolve('excelts/dist/excelts.bare.min.js')` in ESM. All four scripts support CommonJS and anonymous AMD modules. For example, `const ExcelTS = require('excelts/dist/excelts.min.js')` loads a separate browser build. Use `require('excelts')` for Node file access and streaming workbooks. Each browser file has its own constructors and configuration.
 
@@ -194,6 +194,21 @@ For a single uncompressed XML part, `xlsx.parseWorkbook`, `xlsx.parseRels` and `
 Use [`xlsx.reconcile(records)`](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#intermediate-records) only for trusted, detached ExcelJS parser records. It connects sheets, shared values and related parts in place. Use `xlsx.load` or `xlsx.read` for workbook files.
 
 For an existing archive integration, [individual part writers](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#individual-package-writers) accept a destination with `append(data, { name })`. Prepare a detached model once and use the same adapter for all parts. This buffers the package in memory and requires embedded images. The caller closes the archive.
+
+## Open and save files with a password
+
+```js
+await workbook.xlsx.readFile('report.xlsx', { password: 'secret' });
+await workbook.xlsx.writeFile('copy.xlsx', { password: 'secret' });
+```
+
+`load`, `read`, `readFile`, `write`, `writeFile` and `writeBuffer` take `password`. An empty password counts as none, so the writers then save a plain file. A workbook does not remember the password of the file it came from. Pass it again when you save.
+
+The writers encrypt as current Excel does: Agile encryption with AES-256 and SHA-512. The readers open Agile files (Excel 2010 and later) and Standard files (Excel 2007 and some other programs). They do not open RC4 encryption or old binary `.xls` files. As Excel does, they open files with the fixed password `VelvetSweatshop` without asking. See [reader errors](https://github.com/TheGU/excelts/blob/main/docs/READER.md#encrypted-files) for the error codes.
+
+**Nobody can recover a lost password.** Neither ExcelTS nor Excel can open the file without it.
+
+The streaming workbooks do not support passwords. The streaming writer and the other writers that cannot encrypt throw a `TypeError` when they get one. Browsers offer the needed Web Crypto functions only on HTTPS pages and other secure contexts. Some browsers, such as Chrome, have no AES-192, so they cannot open the rare files that use it. Excel itself has not checked the files that ExcelTS writes. LibreOffice and msoffcrypto-tool open them.
 
 ## Write a large XLSX file on Node
 

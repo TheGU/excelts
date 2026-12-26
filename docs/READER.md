@@ -47,7 +47,7 @@ Defined constants accept decimal numbers with an optional exponent, TRUE and FAL
 - Shared and inline strings accept [phonetic guides](../test/phonetic-strings.test.mjs) after the base text or rich runs. The parser checks the structure of each guide and counts its text and elements against the XML limits. It discards the pronunciation and optional display settings. It does not resolve the guide font or interpret the pronunciation.
 - Some producer metadata is accepted but discarded. Examples include custom document properties, unrecognized theme extensions, additional workbook and sheet view details, unsupported print settings, calculation settings beyond fullCalcOnLoad, extensions, unreferenced parts and unsupported style attributes. There is no byte-preservation guarantee.
 - A [data bar extension](../test/compare-bar-links.mjs) with an empty `<x14:id/>` is accepted. The marker consumes no extension record. A nonempty ID adds the matching detail record on the same sheet and range. When the ID is broken, missing or repeated, the reader keeps the standard bar and skips the extension record.
-- `XlsxReadError` exposes a category of `ARCHIVE`, `XML`, `PACKAGE`, `DATA`, `UNSUPPORTED`, `ABORTED` or `LIMIT`. Limit errors name the limit. Errors about the length of cell text or a formula name it in the message only, because no option raises it. Parser errors omit source text and private paths. File and stream errors from the caller’s environment propagate separately. Invalid options throw a RangeError. Unknown modes of the streaming reader act as `ignore`, as in ExcelJS.
+- `XlsxReadError` exposes a category of `ARCHIVE`, `XML`, `PACKAGE`, `DATA`, `UNSUPPORTED`, `ENCRYPTED`, `PASSWORD`, `ABORTED` or `LIMIT`. Limit errors name the limit. Errors about the length of cell text or a formula name it in the message only, because no option raises it. Parser errors omit source text and private paths. File and stream errors from the caller’s environment propagate separately. Invalid options throw a RangeError. Unknown modes of the streaming reader act as `ignore`, as in ExcelJS.
 - [Document and standalone XML reads](../test/streams.test.mjs) stop waiting for a pending chunk when the time budget expires or the signal aborts. A failed read destroys a Node readable or cancels a web stream and releases its reader lock. Other iterators receive a best-effort return call and can retain resources if they ignore it. Synchronous code is still cooperative and cannot be interrupted in the middle of a parser call. The limits apply to reading only. A small file can repeat one long rich text in many cells and take much longer to save than to load. Limits bound specific quantities, with additional memory for decoders, staged models, parser internals, and output buffers. Isolate work in a resource-limited worker or process for hostile input. No independent security audit has been completed.
 
 ## Scope and trust boundary
@@ -129,6 +129,22 @@ Ignoring sheetData skips cell values, row properties and attached notes and link
 The [paired comparison](../test/compare-ignore-nodes.mjs) extracts all 21 names from the pinned README and verifies that the [input](../test/selection-fixture.mjs) contains each top-level section. It checks worksheet values, exported XML and reloaded values for each individual omission and a control in each library. ExcelJS loses the manual row break even without a selection. ExcelTS preserves it unless explicitly omitted. When skipping sheet data leaves a blank C1:D1 merge, both public extents start at D1 while the serialized dimension covers C1:D1. Both libraries recompute dimensions even when the dimension tag is ignored. [Independent checks](../test/selection-readback.py) inspect seven re-exports with XML and openpyxl.
 
 The [selection checks](../test/ignore-nodes.test.mjs) exercise whole operations and rollback. The parser still validates the XML structure and counts physical rows, cells, rules and XML resources. Package, relationship, media and shared string processing still runs. Excluded data bypasses semantic decoding and the associated model allocation limits. Selection is not a security boundary.
+
+## Encrypted files
+
+`load`, `read` and `readFile` open an encrypted file when `password` holds its password. A plain file ignores the option, as in Excel. A password that is not a string throws a `TypeError` before any input is read.
+
+| Code          | Meaning                                                                                                                          |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `ENCRYPTED`   | The file needs a password. The streaming reader throws it for every encrypted file, with the message `Use the document reader`.  |
+| `PASSWORD`    | Wrong password.                                                                                                                  |
+| `UNSUPPORTED` | An unknown encryption scheme, such as RC4 or a certificate without a password. An old binary `.xls` file has the same container. |
+| `ARCHIVE`     | The container is broken, or an Agile file fails its integrity check.                                                             |
+| `LIMIT`       | A file asks for more than 10,000,000 password hash rounds. This error names no limit.                                            |
+
+The container is a compound file as in [MS-CFB] and the encryption follows [MS-OFFCRYPTO]. Agile files use SHA-1 or SHA-2 with AES in CBC mode. Their integrity is checked before decryption. Standard files have no integrity check, so damage can show as a later error or as changed content.
+
+`maxInputBytes` counts the encrypted file. The decrypted package passes all the usual checks. The time limit and the abort signal also stop the password hashing, which takes a second or more for a file from Excel. Decryption holds the encrypted and the decrypted bytes in memory at once.
 
 ## Workbook themes
 

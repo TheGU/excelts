@@ -233,6 +233,8 @@ Stage list and matrix fills before writing. For callback fills, create the curre
 
 The reader loads lazily, snapshots input and builds a detached sheet map. Workbook ownership changes once, after validation and a final cancellation check. ZIP validation uses the native zip.js core and XML events use sax. [Adapter experiments](READER.md) record candidate versions, measured costs and tradeoffs. Both dependency families need continued review on upgrades. The reader retains expanded parts during import but releases completed row and shared-string XML subtrees. Promise-based file and byte stream methods use the same bounded document codec. The separate streaming reader owns its input until iteration ends.
 
+`src/xlsx/crypto/` holds password encryption. It sits around the codec: the reader decrypts to the ordinary package before any ZIP work, and the writer encrypts the finished package. It uses only Web Crypto. Office encrypts without padding, which Web Crypto does not offer, so one block of padding is added before decryption and cut off after encryption. The compound file reader copies only the streams that it needs, and the decrypted package gets the same checks as any input. A password never enters the workbook or a model, so every write names it. Writers that cannot encrypt refuse it, because plain output would leak the content.
+
 ## CSV input and output
 
 Read supported CSV parser settings once before opening the source. A field mapper or an asynchronous iterator can mutate the caller's options between records. Holding the scalar settings and header callback keeps parsing independent of chunk boundaries without copying unrelated properties or evaluating their getters. Reusing the same options for a new import picks up the new settings.
