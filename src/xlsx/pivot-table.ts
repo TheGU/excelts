@@ -9,6 +9,7 @@ import {
 import type { KeptPart, KeptSlot, KeptXml } from '../core/preserved.js';
 import { columnLabel } from '../core/address.js';
 import { isDate } from '../core/date.js';
+import { ValueType } from '../core/enums.js';
 import type { Worksheet } from '../core/worksheet.js';
 import type { WorkbookBase } from '../workbook.js';
 import { escapeAttribute, officeRels, spreadsheet } from './xml.js';
@@ -31,7 +32,13 @@ interface Source {
 }
 
 function header(sheet: Worksheet, row: number, col: number): string {
-  let value = sheet.findCell(row, col)?.value;
+  const cell = sheet.findCell(row, col);
+  // The rest of a merged area is empty in the file, although it shows the value of its first cell.
+  if (cell?.type === ValueType.Merge)
+    throw new Error(
+      `Expected a header text in ${rangeName(sheet, row, col)}, which is covered by a merged cell`,
+    );
+  let value = cell?.value;
   if (value && typeof value === 'object' && !isDate(value)) {
     if ('richText' in value) value = value.richText.map((run) => run.text).join('');
     else if ('result' in value) value = value.result;

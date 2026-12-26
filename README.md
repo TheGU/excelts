@@ -278,7 +278,7 @@ The first row of the source holds the field names. A field is in at most one of 
 
 **The file has no calculated cells.** It holds the definition of the pivot table, and the application calculates it on opening. LibreOffice does this too, but version 24.2 shows a wrong column when three values use one field. In the protected view of Excel the area stays empty until you enable editing. A program that only reads cells, such as ExcelTS, finds nothing there.
 
-- ExcelTS reads the header row when it saves. A missing or repeated header fails the save with the cell address. A table source grows with its table.
+- ExcelTS reads the header row when it saves. A missing or repeated header fails the save with the cell address. So does one that is covered by a merged cell, because the file has no text there. This happens beside column groups (`children`), where a header without a group is merged down. Write such a column as `{ header: '', children: [{ header: 'Region' }] }`, which puts its text into the last header row. A table source grows with its table.
 - ExcelTS does not know how far the calculated table reaches. Leave room below and to the right of it. Excel also fits the column widths to it.
 - By default, inserting or deleting rows and columns changes neither `ref` nor a source given by address. With [`adjustReferences`](#moving-references-with-rows-and-columns), both move with the cells. Give a column that you insert into the source a header before you save. Renaming the sheet never changes the source.
 - `sheet.getPivotTables()` lists added and loaded pivot tables, and loaded ones have `loaded: true`. `sheet.removePivotTable(pivot)` removes one. The cells of a loaded one stay. To change a pivot table, remove it and add another.

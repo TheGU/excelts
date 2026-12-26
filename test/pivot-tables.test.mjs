@@ -217,6 +217,27 @@ test('the source is checked at save', async () => {
   );
 });
 
+// Excel sees an empty cell there and refuses the table. LibreOffice leaves the field out.
+test('a header that is covered by a merged cell is refused at save', async () => {
+  const grouped = (region) => {
+    const book = new Workbook();
+    const data = book.addWorksheet('Data');
+    data.columns = [
+      region,
+      { header: 'Sales', children: [{ header: 'Volume' }, { header: 'Price' }] },
+    ];
+    data.addRow(['East', 10, 2]);
+    const report = book.addWorksheet('Report');
+    report.addPivotTable({ ref: 'A3', source: 'Data!A2:C3', rows: ['Region'], values: [volume] });
+    return book;
+  };
+  await assert.rejects(grouped({ header: 'Region' }).xlsx.writeBuffer(), {
+    message: 'Expected a header text in Data!A2, which is covered by a merged cell',
+  });
+  const parts = await files(grouped({ header: '', children: [{ header: 'Region' }] }));
+  assert.match(cache(parts), /<cacheField name="Region" /);
+});
+
 test('loaded pivot tables are listed and can be removed', async () => {
   const { book, report } = setup();
   report.addPivotTable(
