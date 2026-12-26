@@ -31,6 +31,8 @@ const defaults = {
   maxImages: 10_000,
   maxImageBytes: 256 * 1024 * 1024,
   maxImageAnchors: 100_000,
+  maxKeptParts: 10_000,
+  maxKeptBytes: 256 * 1024 * 1024,
   maxNotes: 100_000,
   maxNoteShapes: 100_000,
   maxTables: 10_000,
@@ -107,6 +109,16 @@ export function optional<T>(read: () => T): T | undefined {
     if (error instanceof XlsxReadError && !['PACKAGE', 'UNSUPPORTED', 'DATA'].includes(error.code))
       throw error;
     return undefined;
+  }
+}
+
+/** Like optional(), for a whole part. One that is not well-formed is left out as well. */
+export function optionalPart<T>(read: () => T): T | undefined {
+  try {
+    return optional(read);
+  } catch (error) {
+    if (error instanceof XlsxReadError && error.code === 'XML') return undefined;
+    throw error;
   }
 }
 

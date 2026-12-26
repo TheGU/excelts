@@ -6,10 +6,12 @@ import type { CellImage } from '../../core/value.js';
 import { isImageExtension, type WorkbookImage } from '../../core/image.js';
 import { isAnchor } from '../drawing.js';
 import { drawingNs, officeRelationship, spreadsheet } from '../xml.js';
-import { type Budget, invalid, optional, XlsxReadError } from './budget.js';
+import { drawingKinds, keptKinds } from '../../core/preserved.js';
+import { vendorRelationship } from '../kept-kinds.js';
+import { type Budget, invalid, optional, optionalPart, XlsxReadError } from './budget.js';
 import { type XmlNode } from './node.js';
 import { resolveTarget, relsPath } from './paths.js';
-import { parseXml } from './xml.js';
+import { type MarkupSink, parseXml } from './xml.js';
 
 const pkg = 'http://schemas.openxmlformats.org/package/2006';
 type Kind = 'workbook' | 'worksheet' | 'table' | 'comments' | 'styleSheet' | 'sst';
@@ -34,6 +36,15 @@ const consumed = new Set([
   'rdRichValueStructure',
 ]);
 
+// What the reader keeps without a model, by the kind of part that refers to it.
+const kept: Readonly<Record<string, readonly string[]>> = {
+  ...keptKinds,
+  drawing: drawingKinds,
+  worksheet: ['pivotTable'],
+};
+// A VML part links only header pictures, and a rich value list only pictures in cells.
+const optionalSources = ['vmlDrawing', 'richValueRel'];
+
 // The parts of pictures in cells have types of Microsoft, not of the standard.
 const richTypes = new Map(
   [
@@ -50,6 +61,8 @@ export interface Relationship {
   /** The Office relationship name, or an empty string for any other type. */
   kind: string;
   target: string;
+  /** Whether a hyperlink leaves the workbook. */
+  external?: boolean;
 }
 export type Relationships = ReadonlyMap<string, Relationship>;
 
@@ -61,8 +74,7 @@ export function first(rels: Relationships, kind: string): string | undefined {
 
 export class Package {
   readonly #relationships = new Map<string, Relationships>();
-  /** Sources whose relationships only an optional feature needs. */
-  readonly #optional = new Set<string>();
+  readonly #broken = new Set<string>();
   constructor(
     private readonly parts: ReadonlyMap<string, Uint8Array>,
     private readonly budget: Budget,
@@ -72,25 +84,35 @@ export class Package {
     const root = this.#xml('[Content_Types].xml');
     if (root.name !== 'Types' || root.uri !== pkg + '/content-types') invalid('PACKAGE');
   }
-  #xml(path: string, consume?: Parameters<typeof parseXml>[2]): XmlNode {
-    return parseXml(this.parts.get(path) ?? invalid('PACKAGE'), this.budget, consume);
+  #xml(path: string, consume?: Parameters<typeof parseXml>[2], sink?: MarkupSink): XmlNode {
+    return parseXml(this.parts.get(path) ?? invalid('PACKAGE'), this.budget, consume, sink);
   }
   get workbook(): string {
     const path = first(this.relationships(''), 'officeDocument') ?? 'xl/workbook.xml';
     return this.parts.has(path) ? path : invalid('PACKAGE');
   }
-  /** Parts to extract, found by following only the consumed relationship types. */
+  /** Parts to extract, found by following only the consumed and kept relationship types. */
   needed(): Set<string> {
-    const found = new Set([this.workbook]);
-    const follow = (source: string) => {
-      for (const { kind, target } of this.relationships(source).values())
-        if (consumed.has(kind)) found.add(target);
+    const found = new Map([[this.workbook, 'workbook']]);
+    const follow = (source: string, from: string) => {
+      const only = Object.hasOwn(keptKinds, from);
+      const rels =
+        only || optionalSources.includes(from)
+          ? this.optionalRelationships(source)
+          : this.relationships(source);
+      for (const { kind, target } of rels?.values() ?? [])
+        if ((!only && consumed.has(kind)) || (kind !== 'hyperlink' && kept[from]?.includes(kind)))
+          if (!found.has(target)) found.set(target, kind);
     };
-    follow('');
+    follow('', '');
     // The walk also visits the parts it adds.
-    for (const source of found) follow(source);
-    for (const name of this.parts.keys()) if (name.startsWith('xl/media/')) found.add(name);
-    return found;
+    for (const [source, kind] of found) follow(source, kind);
+    const names = new Set(found.keys());
+    for (const name of this.parts.keys()) if (name.startsWith('xl/media/')) names.add(name);
+    return names;
+  }
+  bytes(path: string): Uint8Array | undefined {
+    return this.parts.get(path);
   }
   read(path: string, kind: Kind, consume?: Parameters<typeof parseXml>[2]): XmlNode {
     const root = this.#xml(path, consume);
@@ -114,11 +136,11 @@ export class Package {
       structures = part('rdRichValueStructure'),
       metadata = links && values && structures && part('sheetMetadata');
     if (!metadata) return undefined;
-    const targets = this.relationships(linkPath!);
+    const targets = this.optionalRelationships(linkPath!);
     return cellImages(
       { metadata, values: values!, structures: structures!, links: links! },
       (id) => {
-        const target = targets.get(id)?.target;
+        const target = targets?.get(id)?.target;
         return target === undefined ? undefined : imageIds.get(target);
       },
     );
@@ -160,13 +182,14 @@ export class Package {
     }
     return { images, imageIds };
   }
-  drawing(path: string): XmlNode {
-    const root = this.#xml(path, (node, parent) => {
+  drawing(path: string, sink?: MarkupSink): XmlNode {
+    const count = (node: XmlNode, parent: XmlNode) => {
       // Count the direct records and the anchors inside their wrappers.
       if ((parent?.name === 'wsDr' && parent.uri === drawingNs) || isAnchor(node))
         this.budget.take('maxImageAnchors');
       return false;
-    });
+    };
+    const root = this.#xml(path, count, sink);
     if (root.name !== 'wsDr' || root.uri !== drawingNs) invalid('PACKAGE');
     return root;
   }
@@ -179,16 +202,19 @@ export class Package {
   }
   /** A broken part costs only the header pictures. */
   headerDrawing(path: string): XmlNode | undefined {
-    try {
-      return this.noteDrawing(path);
-    } catch (error) {
-      if (error instanceof XlsxReadError && error.code === 'XML') return undefined;
-      throw error;
-    }
+    return optionalPart(() => this.noteDrawing(path));
   }
   propertyPart(kind: 'core-properties' | 'extended-properties'): XmlNode | undefined {
     const path = first(this.relationships(''), kind);
     return path === undefined ? undefined : this.#readable(path);
+  }
+  /** The relationships of a part that the workbook can do without. Undefined if they are broken. */
+  optionalRelationships(source: string): Relationships | undefined {
+    const rels = this.#broken.has(source)
+      ? undefined
+      : optionalPart(() => this.relationships(source));
+    if (!rels) this.#broken.add(source);
+    return rels;
   }
   /** Relationships whose targets are usable. Any other record is skipped. */
   relationships(
@@ -201,15 +227,8 @@ export class Package {
     const result = new Map<string, Relationship>();
     this.#relationships.set(source, result);
     if (!this.parts.has(path)) return result;
-    // A VML part links only header pictures, and a rich value list only
-    // pictures in cells. A workbook can do without both.
-    const spare = source.endsWith('.vml') || this.#optional.has(source);
-    const root = spare ? this.#readable(path) : this.#xml(path);
-    if (!root) return result;
-    if (root.name !== 'Relationships' || root.uri !== pkg + '/relationships') {
-      if (this.#optional.has(source)) return result;
-      invalid('PACKAGE');
-    }
+    const root = this.#xml(path);
+    if (root.name !== 'Relationships' || root.uri !== pkg + '/relationships') invalid('PACKAGE');
     const ids = new Set<string>();
     for (const { uri, name, attrs } of root.children) {
       this.budget.take('maxRelationships');
@@ -227,15 +246,15 @@ export class Package {
         // LibreOffice spells the rest of this type differently.
         Type.endsWith('/metadata/core-properties')
           ? 'core-properties'
-          : (richTypes.get(Type) ?? officeRelationship(Type));
+          : (richTypes.get(Type) ?? (officeRelationship(Type) || vendorRelationship(Type)));
       // Link targets are inert text. Only internal parts are ever resolved.
-      if (kind === 'hyperlink') result.set(Id, { kind, target: Target });
+      if (kind === 'hyperlink')
+        result.set(Id, { kind, target: Target, external: TargetMode === 'External' });
       else if ((TargetMode ?? 'Internal') === 'Internal') {
         const target = optional(() => resolveTarget(source, Target));
         if (target === undefined) continue;
         // A chart sheet still has a tab position when its part is missing.
         if (!consumed.has(kind) || this.parts.has(target)) result.set(Id, { kind, target });
-        if (kind === 'richValueRel') this.#optional.add(target);
       }
     }
     return result;

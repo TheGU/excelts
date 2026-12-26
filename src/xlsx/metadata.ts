@@ -126,7 +126,11 @@ export function coreXml(props: DocumentProperties, defaults: DocumentProperties 
   return `${declaration}<cp:coreProperties xmlns:cp="${core}" xmlns:dc="${dc}" xmlns:dcterms="${dcterms}" xmlns:xsi="${xsi}">${entries.join('')}</cp:coreProperties>`;
 }
 export type AppProperties = DocumentProperties & { worksheets?: readonly { name: string }[] };
-export function appXml(props: AppProperties, sheets = props.worksheets ?? []): string {
+export function appXml(
+  props: AppProperties,
+  sheets = props.worksheets ?? [],
+  version = '',
+): string {
   const entries = appFields.map(([key, tag]) =>
     // ExcelJS always writes a company, empty for any false value.
     field(tag, key === 'company' ? props[key] || '' : props[key]),
@@ -137,7 +141,7 @@ export function appXml(props: AppProperties, sheets = props.worksheets ?? []): s
     '<vt:variant><vt:lpstr>Worksheets</vt:lpstr></vt:variant>' +
     `<vt:variant><vt:i4>${sheets.length}</vt:i4></vt:variant></vt:vector></HeadingPairs>`;
   const names = `<TitlesOfParts><vt:vector size="${sheets.length}" baseType="lpstr">${titles}</vt:vector></TitlesOfParts>`;
-  return `${declaration}<Properties xmlns="${app}" xmlns:vt="${vt}">${groups}${names}${entries.join('')}</Properties>`;
+  return `${declaration}<Properties xmlns="${app}" xmlns:vt="${vt}">${groups}${names}${entries.join('')}${version}</Properties>`;
 }
 
 function find(root: XmlNode | undefined, tag: string, uri: string): string | undefined {

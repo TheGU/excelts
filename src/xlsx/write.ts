@@ -3,6 +3,9 @@ import { themeContentType } from './theme.js';
 import type { writeSettings } from './write-options.js';
 import { imageContentType, type ImagePart } from '../core/image.js';
 import { drawingXml } from './drawing.js';
+import { excel2007 } from './excel-2007.js';
+import { drawingContents, KeptWriter } from './kept-writer.js';
+import { relsPath } from './reader/paths.js';
 import { headerDrawing, headerRelationship } from './header-pictures.js';
 import { noteParts, type NoteCell } from './notes.js';
 import { tableXml } from './table.js';
@@ -67,6 +70,7 @@ function workbookParts(
   pictures: CellImages,
   media: readonly ImagePart[],
   filters: ReadonlyMap<Worksheet, string>,
+  kept: KeptWriter,
   staged?: ReadonlyMap<number, StagedRows>,
 ): void {
   const sheets = book.registeredWorksheets;
@@ -110,6 +114,13 @@ function workbookParts(
       `<Relationship Id="strings" Type="${officeRels}/sharedStrings" Target="sharedStrings.xml"/>`,
     );
   }
+  const version = kept.excel2007 ? excel2007 : { properties: '', workbook: '' };
+  const caches = kept.pivotCaches.map(([id, path], i) => {
+    links.push(
+      `<Relationship Id="pivotCache${i + 1}" Type="${officeRels}/pivotCacheDefinition" Target="${path}"/>`,
+    );
+    return `<pivotCache cacheId="${id}" r:id="pivotCache${i + 1}"/>`;
+  });
   const tabs: string[] = [];
   // Streaming layout reserves slots for styles and the theme even if the
   // optional theme is absent. Shared strings take a slot only when emitted.
@@ -129,7 +140,7 @@ function workbookParts(
     );
   }
 
-  emit('app', 'docProps/app.xml', appXml(book, sheets));
+  emit('app', 'docProps/app.xml', appXml(book, sheets, version.properties));
   emit(
     'contentTypes',
     '[Content_Types].xml',
@@ -140,7 +151,7 @@ function workbookParts(
   emit(
     'workbook',
     'xl/workbook.xml',
-    `${declaration}<workbook xmlns="${spreadsheet}" xmlns:r="${officeRels}">${date1904 ? '<workbookPr date1904="1"/>' : ''}${workbookProtectionXml(book.workbookProtection)}${bookViewsXml(book.views)}<sheets>${tabs.join('')}</sheets>${namesXml(sheets, book.definedNames, filters)}${calcXml(book.calcProperties)}</workbook>`,
+    `${declaration}<workbook xmlns="${spreadsheet}" xmlns:r="${officeRels}">${version.workbook}${date1904 ? '<workbookPr date1904="1"/>' : ''}${workbookProtectionXml(book.workbookProtection)}${bookViewsXml(book.views)}<sheets>${tabs.join('')}</sheets>${namesXml(sheets, book.definedNames, filters)}${calcXml(book.calcProperties)}${caches.length ? `<pivotCaches>${caches.join('')}</pivotCaches>` : ''}</workbook>`,
   );
   emit('workbookRels', 'xl/_rels/workbook.xml.rels', relationships(links));
   if (metadata) emit('workbook', 'xl/metadata.xml', sheetMetadata(dynamicArrays, pictures.size));
@@ -165,7 +176,7 @@ export function sheetReferences(
   let count = links;
   const next = () => 'rId' + ++count;
   const tableIds = sheet.getTables().map(next);
-  const drawingId = sheet.getImages().length ? next() : undefined;
+  const drawingId = drawingContents(sheet) ? next() : undefined;
   const backgroundId = background ? next() : undefined;
   // The comments part comes first, but only the drawing is named in the sheet.
   if (notes) count++;
@@ -246,6 +257,15 @@ export function renderPackage(
   let tableId = 0;
   let noteBlock = 1;
   let dynamicArrays = false;
+  const kept = new KeptWriter(
+    (path, content, links) => {
+      emit('drawings', 'xl/' + path, content);
+      if (links.length) emit('drawings', relsPath('xl/' + path), relationships(links));
+    },
+    extras,
+    media,
+    styles,
+  );
   const filters = new Map<Worksheet, string>();
   for (const sheet of sheets) {
     const rows = staged?.get(sheet.id);
@@ -254,7 +274,7 @@ export function renderPackage(
     if (rows && rows.context.date1904 !== date1904)
       throw new Error('Set the date system before creating streaming worksheets');
     const targets: string[] = rows?.context.relationships ?? [];
-    const images = sheet.getImages(),
+    const drawing = drawingContents(sheet),
       background = rows ? rows.background : sheet.backgroundForExport();
     const notes = noteParts(sheet, rows?.notes, noteBlock);
     const references = sheetReferences(sheet, targets.length, background !== undefined, !!notes);
@@ -270,11 +290,12 @@ export function renderPackage(
         `<Relationship Id="${references.tableIds[i]}" Type="${officeRels}/table" Target="../${path}"/>`,
       );
     });
-    if (images.length) {
+    if (drawing) {
       const name = `drawing${sheet.id}.xml`;
       const refs: string[] = [];
-      emit('drawings', 'xl/drawings/' + name, drawingXml(images, media, refs));
-      emit('drawings', `xl/drawings/_rels/${name}.rels`, relationships(refs));
+      const anchors = kept.anchors(drawing, refs);
+      emit('drawings', 'xl/drawings/' + name, drawingXml(drawing.images, media, refs, anchors));
+      if (refs.length) emit('drawings', `xl/drawings/_rels/${name}.rels`, relationships(refs));
       extras.add(
         `<Override PartName="/xl/drawings/${name}" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>`,
       );
@@ -335,6 +356,10 @@ export function renderPackage(
     }
     dynamicArrays ||= !!uses.dynamicArrays;
     if (uses.filterRange !== undefined) filters.set(sheet, uses.filterRange);
+    for (const table of sheet.preserved?.pivotTables ?? [])
+      targets.push(
+        `<Relationship Id="rId${targets.length + 1}" Type="${officeRels}/pivotTable" Target="../${kept.part(table)}"/>`,
+      );
     if (targets.length)
       emit('worksheets', `xl/worksheets/_rels/sheet${sheet.id}.xml.rels`, relationships(targets));
   }
@@ -350,6 +375,7 @@ export function renderPackage(
     pictures,
     media,
     filters,
+    kept,
     staged,
   );
   emit('styles', 'xl/styles.xml', styles.toXml());
