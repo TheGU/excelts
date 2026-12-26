@@ -1,6 +1,8 @@
 import type { Relationship as RelationshipRecord } from './parts.js';
 import { themeXml } from '../theme.js';
 import { dynamicCells } from '../dynamic-arrays.js';
+import { cellImages } from './cell-images.js';
+import type { CellImage } from '../../core/value.js';
 import { isImageExtension, type WorkbookImage } from '../../core/image.js';
 import { isAnchor } from '../drawing.js';
 import { drawingNs, officeRelationship, spreadsheet } from '../xml.js';
@@ -27,7 +29,22 @@ const consumed = new Set([
   'vmlDrawing',
   'drawing',
   'sheetMetadata',
+  'richValueRel',
+  'rdRichValue',
+  'rdRichValueStructure',
 ]);
+
+// The parts of pictures in cells have types of Microsoft, not of the standard.
+const richTypes = new Map(
+  [
+    '2022/10/relationships/richValueRel',
+    '2017/06/relationships/rdRichValue',
+    '2017/06/relationships/rdRichValueStructure',
+  ].map((name) => [
+    'http://schemas.microsoft.com/office/' + name,
+    name.slice(name.lastIndexOf('/') + 1),
+  ]),
+);
 
 export interface Relationship {
   /** The Office relationship name, or an empty string for any other type. */
@@ -44,6 +61,8 @@ export function first(rels: Relationships, kind: string): string | undefined {
 
 export class Package {
   readonly #relationships = new Map<string, Relationships>();
+  /** Sources whose relationships only an optional feature needs. */
+  readonly #optional = new Set<string>();
   constructor(
     private readonly parts: ReadonlyMap<string, Uint8Array>,
     private readonly budget: Budget,
@@ -81,6 +100,28 @@ export class Package {
   dynamicCells(): ReadonlySet<number> | undefined {
     const path = first(this.relationships(this.workbook), 'sheetMetadata');
     return path === undefined ? undefined : dynamicCells(() => this.#xml(path));
+  }
+  /** The pictures in cells, by vm number. A broken part costs only these. */
+  cellImages(imageIds: ReadonlyMap<string, number>): ReadonlyMap<number, CellImage> | undefined {
+    const rels = this.relationships(this.workbook);
+    const part = (kind: string) => {
+      const path = first(rels, kind);
+      return path === undefined ? undefined : this.#readable(path);
+    };
+    const linkPath = first(rels, 'richValueRel');
+    const links = part('richValueRel'),
+      values = part('rdRichValue'),
+      structures = part('rdRichValueStructure'),
+      metadata = links && values && structures && part('sheetMetadata');
+    if (!metadata) return undefined;
+    const targets = this.relationships(linkPath!);
+    return cellImages(
+      { metadata, values: values!, structures: structures!, links: links! },
+      (id) => {
+        const target = targets.get(id)?.target;
+        return target === undefined ? undefined : imageIds.get(target);
+      },
+    );
   }
   /** Nothing in an empty or malformed optional part can be used. */
   #readable(path: string): XmlNode | undefined {
@@ -160,10 +201,15 @@ export class Package {
     const result = new Map<string, Relationship>();
     this.#relationships.set(source, result);
     if (!this.parts.has(path)) return result;
-    // A VML part links only header pictures, which a sheet can do without.
-    const root = source.endsWith('.vml') ? this.#readable(path) : this.#xml(path);
+    // A VML part links only header pictures, and a rich value list only
+    // pictures in cells. A workbook can do without both.
+    const spare = source.endsWith('.vml') || this.#optional.has(source);
+    const root = spare ? this.#readable(path) : this.#xml(path);
     if (!root) return result;
-    if (root.name !== 'Relationships' || root.uri !== pkg + '/relationships') invalid('PACKAGE');
+    if (root.name !== 'Relationships' || root.uri !== pkg + '/relationships') {
+      if (this.#optional.has(source)) return result;
+      invalid('PACKAGE');
+    }
     const ids = new Set<string>();
     for (const { uri, name, attrs } of root.children) {
       this.budget.take('maxRelationships');
@@ -179,7 +225,9 @@ export class Package {
       }
       const kind =
         // LibreOffice spells the rest of this type differently.
-        Type.endsWith('/metadata/core-properties') ? 'core-properties' : officeRelationship(Type);
+        Type.endsWith('/metadata/core-properties')
+          ? 'core-properties'
+          : (richTypes.get(Type) ?? officeRelationship(Type));
       // Link targets are inert text. Only internal parts are ever resolved.
       if (kind === 'hyperlink') result.set(Id, { kind, target: Target });
       else if ((TargetMode ?? 'Internal') === 'Internal') {
@@ -187,6 +235,7 @@ export class Package {
         if (target === undefined) continue;
         // A chart sheet still has a tab position when its part is missing.
         if (!consumed.has(kind) || this.parts.has(target)) result.set(Id, { kind, target });
+        if (kind === 'richValueRel') this.#optional.add(target);
       }
     }
     return result;

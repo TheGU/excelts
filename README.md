@@ -471,6 +471,15 @@ sheet.getCell('D2').value = { text: 'Project', hyperlink: 'https://github.com/Th
 - Row and column style setters affect shared merges even before a follower is read. For example, setting `sheet.getRow(3).font = { bold: true }` after merging B2:D4 makes the shared group bold. Other cells with the same format keep it. A cell with its own replacement style receives the change only if it lies in row 3. When the master holds a date or a formula with a cached date, styled XLSX exports apply the automatic date format to followers that share its style. Replacing the whole style on one cell detaches it.
 - Merge with `sheet.mergeCells('A1:C1')`. The top-left cell owns the value and style. Merge and unmerge accept corners in either order. Sheet names in the input leave the operation on the current worksheet. Use `sheet.mergeCellsWithoutStyle('A1', 'C1')` to keep independent cell formatting until unmerge. As in ExcelJS, merging replaces the values of the other cells and, with `mergeCells`, their styles. Notes stay. Unmerging leaves those cells blank with the current row and column defaults. Overlapping merges are rejected. Use `sheet.unMergeCells('A1')` before replacing a merged row.
 
+To put a picture inside a cell, assign the ID of a registered picture as the value.
+
+```ts
+sheet.getCell('A1').value = { image: { imageId: logo, altText: 'Company logo' } };
+sheet.getCell('A1').value; // { error: '#VALUE!', image: { imageId: 0, altText: 'Company logo' } }
+```
+
+The picture moves and copies with the cell, without a drawing anchor. Excel stores such a cell as the error `#VALUE!` with a link to the picture, so `cell.type` is `ValueType.Error` and CSV output is `#VALUE!`. Applications without pictures in cells show that error. `altText` is optional. A loaded cell with a link to another page has the picture as the `text` of the link. The streaming reader returns the error without the picture. Other rich values, such as stock or geography data and web images, read as their error.
+
 ## Names and validation
 
 ```js

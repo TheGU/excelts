@@ -1867,3 +1867,12 @@ sheet.columns = [{ header: 'g', width: 10, children: [] }];
 sheet.columns = [{ children: [] }];
 sheet.addTable({ name: 'Wide', ref: 'H1', columns: [{ name: 'a', width: 12 }], rows: [] });
 sheet.getTable('Wide')!.getColumn(0).width = 20;
+
+const cellPicture: import('excelts').CellImage = { imageId: 0, altText: 'Logo' };
+grid.getCell('H1').value = { image: cellPicture };
+grid.getCell('H2').value = { error: '#VALUE!', image: cellPicture };
+grid.getCell('H3').value = { image: { imageId: 0 } };
+const pictureError: import('excelts').CellImageValue = { image: cellPicture };
+// @ts-expect-error A picture only goes with the #VALUE! error.
+const wrongPictureError: import('excelts').CellImageValue = { error: '#N/A', image: cellPicture };
+void [pictureError, wrongPictureError];

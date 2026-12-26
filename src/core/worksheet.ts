@@ -51,6 +51,7 @@ import type { WorkbookBase } from '../workbook.js';
 import { normalizeViews, type WorksheetView } from './views.js';
 import {
   assignCellValue,
+  checkCellImage,
   isFormulaFollower,
   isFormulaMaster,
   formulaText,
@@ -773,7 +774,9 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     }
     if (applyHeaders && headers.some((lines) => lines.length)) this.checkHeaderWrite();
     const cells = applyHeaders
-      ? headers.map((lines) => lines.map((line) => assignCellValue(line)))
+      ? headers.map((lines) =>
+          lines.map((line) => checkCellImage(assignCellValue(line), this.workbook)),
+        )
       : [];
     const merges = grouped ? this.#headerMerges(cells, grouped) : [];
     // Existing rows resolve keys through this same map, even after reconfiguration.
@@ -879,7 +882,8 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
         const result = row
           ? row[c - left]
           : (results as readonly FormulaResult[] | undefined)?.[pending.length];
-        pending.push(assignCellValue(makeValue(!pending.length, result)));
+        const value = assignCellValue(makeValue(!pending.length, result));
+        pending.push(checkCellImage(value, this.workbook));
       }
     }
     const updates = this.#ungroup(new CoveredGroups(this.#existingCells(range), range));

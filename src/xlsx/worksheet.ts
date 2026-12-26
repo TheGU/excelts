@@ -23,6 +23,7 @@ import { declaration, spreadsheet, escapeText, escapeAttribute, officeRels } fro
 import { stringXml, type SharedStrings } from './shared-strings.js';
 
 import type { Styles } from './styles.js';
+import type { CellImages } from './cell-images.js';
 import { dateSerial } from './date.js';
 
 export interface ExportContext {
@@ -36,6 +37,8 @@ export interface ExportContext {
   registeredStringCount?: number;
   styles: Styles;
   date1904: boolean;
+  /** Of the whole workbook. A cell takes the number of its picture from it. */
+  pictures: CellImages;
   /** Workbook parts that the cells need. Shared, so that copies of a context report too. */
   uses: { dynamicArrays?: boolean; filterRange?: string; headerPictures?: PlacedPicture[] };
 }
@@ -122,8 +125,10 @@ function cellXml(
     if (formula) return `<c ${attrs}>${formula}</c>`;
     return index || note !== undefined ? `<c ${attrs}/>` : '';
   }
-  if (typeof value === 'object' && 'error' in value)
-    return `<c ${attrs} t="e">${formula}<v>${errorXml(value.error)}</v></c>`;
+  if (typeof value === 'object' && 'error' in value) {
+    const picture = value.image ? ` vm="${context.pictures.index(value.image)}"` : '';
+    return `<c ${attrs} t="e"${picture}>${formula}<v>${errorXml(value.error)}</v></c>`;
+  }
   if (typeof value === 'string' && formula)
     return `<c ${attrs} t="str">${formula}<v>${escapeText(value)}</v></c>`;
   if (typeof value === 'string' || (typeof value === 'object' && 'richText' in value)) {

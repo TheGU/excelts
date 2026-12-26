@@ -10,8 +10,20 @@ export type Editable<T> = T extends Date
     ? { -readonly [K in keyof T]: Editable<T[K]> }
     : T;
 
+/** A registered picture that a cell holds as its content. */
+export interface CellImage {
+  imageId: number;
+  altText?: string;
+}
 export interface CellErrorValue {
   error: `${ErrorValue}`;
+  /** A picture in the cell. Excel stores it on a `#VALUE!` error. Not part of ExcelJS. */
+  image?: CellImage;
+}
+/** An assignment of a picture can leave out the error. Not part of ExcelJS. */
+export interface CellImageValue {
+  image: CellImage;
+  error?: '#VALUE!';
 }
 export interface RichText {
   readonly text: string;
@@ -38,7 +50,7 @@ type AdditionalError =
   | '#UNKNOWN!'
   | '#BUSY!'
   | '#CONNECT!';
-type ErrorRecord = { error: CellErrorValue['error'] | AdditionalError };
+type ErrorRecord = { error: CellErrorValue['error'] | AdditionalError; image?: CellImage };
 // A null cache is observable on cell.result and in a detached cell model.
 export type FormulaResult = Scalar | ErrorRecord | null;
 // Excel keeps adding codes, such as #PYTHON!. Accept any text of that form.
@@ -56,9 +68,35 @@ function isErrorCode(text: string): boolean {
 // editable errors, even when the caller assigns a frozen object.
 const errorEdits = new WeakMap<ErrorRecord, ErrorRecord | undefined>();
 
-export function checkedError(error: string): ErrorRecord {
+export function checkedAltText(value: unknown): string | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== 'string') throw new TypeError('Expected image alternative text');
+  checkText(value);
+  return value;
+}
+
+// The workbook checks that the picture exists, where the value enters a sheet.
+function checkedImage(input: CellImage): CellImage {
+  if (!input || typeof input !== 'object' || Array.isArray(input))
+    throw new TypeError('Expected a cell picture');
+  const { imageId } = input;
+  // As with addImage of a sheet, the text of an ID will do.
+  const id = Number(imageId);
+  if (!Number.isSafeInteger(id) || id < 0 || String(id) !== String(imageId))
+    throw new RangeError('Unknown workbook image');
+  const altText = checkedAltText(input.altText);
+  return Object.freeze({ imageId: id, ...(altText !== undefined && { altText }) });
+}
+
+export function checkedError(error: string, image?: CellImage): ErrorRecord {
   if (!isErrorCode(error)) throw new RangeError('Unknown Excel error');
-  const stored = Object.freeze({ error: error as ErrorRecord['error'] });
+  const held = image ?? undefined;
+  if (held !== undefined && error !== '#VALUE!')
+    throw new RangeError('A cell with a picture holds the #VALUE! error');
+  const stored = Object.freeze({
+    error: error as ErrorRecord['error'],
+    ...(held !== undefined && { image: checkedImage(held) }),
+  });
   errorEdits.set(stored, undefined);
   return stored;
 }
@@ -73,7 +111,7 @@ export interface ModelValues {
 function storeError(input: ErrorRecord, assigned: boolean, context?: ModelValues) {
   const existing = context?.errors.get(input);
   if (existing) return existing;
-  const stored = checkedError(input.error);
+  const stored = checkedError(input.error, input.image);
   context?.errors.set(input, stored);
   // Bulk assignments stage validated entries before installing them. Carry
   // the original handle through that second assignment, never the snapshot.
@@ -84,14 +122,38 @@ function storeError(input: ErrorRecord, assigned: boolean, context?: ModelValues
 function liveError(stored: ErrorRecord) {
   const previous = errorEdits.get(stored);
   if (previous) return previous;
-  const live = { ...stored };
+  const live = copyError(stored);
   errorEdits.set(stored, live);
   return live;
 }
 
+function copyError(stored: ErrorRecord): ErrorRecord {
+  const { image } = stored;
+  return { ...stored, ...(image && { image: { ...image } }) };
+}
+
 function captureError(stored: ErrorRecord) {
   const live = errorEdits.get(stored);
-  return live ? checkedError(live.error) : stored;
+  return live ? checkedError(live.error, live.image) : stored;
+}
+
+/** The picture of a cell. A link can have a picture cell as its text. */
+export function cellImage(value: StoredCellValue): CellImage | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  if ('error' in value) return value.image;
+  if (!('hyperlink' in value)) return undefined;
+  const { text } = value;
+  return text && typeof text === 'object' && 'error' in text ? text.image : undefined;
+}
+
+/** Refuse a value whose picture the workbook does not hold. */
+export function checkCellImage(
+  value: StoredCellValue,
+  images: { checkImage(id: number): unknown },
+): StoredCellValue {
+  const image = cellImage(value);
+  if (image) images.checkImage(image.imageId);
+  return value;
 }
 
 const snapshots = new WeakSet<CellRichTextValue>();
@@ -290,7 +352,7 @@ function storeJson(raw: object): JsonValue {
 }
 
 // A direct undefined assignment clears the cell. Stored blanks always read as null.
-export type CellValue = StoredCellValue | CellJsonValue | undefined;
+export type CellValue = StoredCellValue | CellImageValue | CellJsonValue | undefined;
 
 // A dynamic input must accept arbitrary elements of the expected shape.
 // Inferred arrays with known element types use the ordinary overload instead.
@@ -379,6 +441,8 @@ export function storeFormulaResult(
   context?: ModelValues,
 ): FormulaResult {
   if (result === null) return null;
+  if (isError(result) && (result.image ?? undefined) !== undefined)
+    throw new TypeError('A formula result cannot hold a picture');
   return isError(result)
     ? storeError(result, assigned, context)
     : scalar(result, assigned, context);
@@ -451,6 +515,16 @@ function storeValue(value: CellValue, assigned: boolean, context?: ModelValues):
   // ExcelJS treats a String object as a string. The tag also covers other realms.
   if (Object.prototype.toString.call(value) === '[object String]')
     return scalar(String(value), assigned, context);
+  // Only a record that plainly describes a picture counts. Another one with
+  // this key stays JSON.
+  const { image } = value as { image?: unknown };
+  if (image && typeof image === 'object' && 'imageId' in image) {
+    const holds = (key: string) => (Reflect.get(value, key) ?? undefined) !== undefined;
+    if (['formula', 'sharedFormula', 'sharedString', 'richText', 'hyperlink'].some(holds))
+      throw new TypeError('A cell with a picture holds nothing else');
+    if (!holds('error') && Object.keys(value).every((key) => key === 'image' || key === 'error'))
+      return checkedError('#VALUE!', image as CellImage);
+  }
   // Inherited kind keys are not a plain record. They stay an error below.
   if (kindKeys.every((key) => !(key in value))) return storeJson(value);
   const hasFormula = hasField(value, 'formula') || hasField(value, 'sharedFormula');
@@ -640,7 +714,7 @@ function modelError(stored: ErrorRecord, context: ModelValues): ErrorRecord {
   const source = errorEdits.get(stored) ?? stored;
   const previous = context.errors.get(source);
   if (previous) return previous;
-  const copy = { ...captureError(stored) };
+  const copy = copyError(captureError(stored));
   context.errors.set(source, copy);
   return copy;
 }
