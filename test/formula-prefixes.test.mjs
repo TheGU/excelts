@@ -22,6 +22,17 @@ const cases = [
   ['SUM(XLOOKUP(1,A:A,B:B),STDEV.S(A:A))', 'SUM(_xlfn.XLOOKUP(1,A:A,B:B),_xlfn.STDEV.S(A:A))'],
   ['CONCAT("IFS(",\'IFS(\'!A1,"a""MAXIFS(")', '_xlfn.CONCAT("IFS(",\'IFS(\'!A1,"a""MAXIFS(")'],
   ['_xlfn.IFS(A1,1)+_xlfn._xlws.SORT(A1:A3)', '_xlfn.IFS(A1,1)+_xlfn._xlws.SORT(A1:A3)'],
+  // Excel also marks the parameters of LET and LAMBDA, in their own scope only.
+  ['LET(x,1,x)+x', '_xlfn.LET(_xlpm.x,1,_xlpm.x)+x'],
+  [
+    'LET(Net, SUM(A1:A3,{1,2}), tax,net*0.1, "net"&NET+tax+Data!net+netto)',
+    '_xlfn.LET(_xlpm.Net, SUM(A1:A3,{1,2}), _xlpm.tax,_xlpm.net*0.1, "net"&_xlpm.NET+_xlpm.tax+Data!net+netto)',
+  ],
+  [
+    'LET(add,LAMBDA(a,b,a+b),SUM(add(1,2),a))',
+    '_xlfn.LET(_xlpm.add,_xlfn.LAMBDA(_xlpm.a,_xlpm.b,_xlpm.a+_xlpm.b),SUM(_xlpm.add(1,2),a))',
+  ],
+  ['LAMBDA(_xlpm.n,_xlpm.n+1)(1)', '_xlfn.LAMBDA(_xlpm.n,_xlpm.n+1)(1)'],
   ["SUM(Table1[IFS(x)],Table1[[#This Row],[a']IFS(]])", null],
   ['IFS+MYIFS(1)+A.IFS(1)+ÄIFS(1)+Data!SORT(1)+IFS', null],
 ];
@@ -36,7 +47,7 @@ test('cell formulas get the stored prefix and stay stable', async () => {
   const bytes = await book.xlsx.writeBuffer();
   const expected = cases.map(([formula, stored]) => stored ?? formula);
   const written = formulas(unzip(bytes)['xl/worksheets/sheet1.xml']).map((text) =>
-    text.replaceAll('&gt;', '>'),
+    text.replaceAll('&gt;', '>').replaceAll('&amp;', '&'),
   );
   for (const text of [...expected, '_xlfn.IFNA(A1,0)', '_xlfn.UNIQUE(A1:A2)'])
     assert.ok(written.includes(text), text);

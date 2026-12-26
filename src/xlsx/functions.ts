@@ -26,7 +26,7 @@ prefixes.set('FILTER', '_xlfn._xlws.').set('SORT', '_xlfn._xlws.');
 
 const call = /([A-Za-z][A-Za-z0-9.]*)\(/g;
 // Text in quotes is never a call. A bracket starts a structured or external reference.
-const token = /"(?:[^"]|"")*"?|'(?:[^']|'')*'?|\[|[\p{L}\p{N}\p{M}_.\\]+/gu;
+const token = /"(?:[^"]|"")*"?|'(?:[^']|'')*'?|[[(){},]|[\p{L}\p{N}\p{M}_.\\]+/gu;
 
 function bracketEnd(formula: string, index: number): number {
   for (let depth = 0; index < formula.length; index++) {
@@ -47,18 +47,62 @@ function mayNeedPrefix(formula: string): boolean {
   return false;
 }
 
+// An open parenthesis or array. LET and LAMBDA declare names in one, of which
+// each is known from its declaration to the closing parenthesis.
+interface Scope {
+  names: Set<string> | undefined;
+  /** LET alternates names and values. LAMBDA lists its names first. */
+  pairs: boolean;
+  argument: number;
+  start: number;
+}
+const named = /^(?!_xlpm\.)[\p{L}_\\]/u;
+const comma = /\s*,/y;
+
+function declares(formula: string, scope: Scope, start: number, end: number): boolean {
+  comma.lastIndex = end;
+  return (
+    !(scope.pairs && scope.argument % 2) &&
+    !formula.slice(scope.start, start).trim() &&
+    named.test(formula.slice(start, end)) &&
+    // The last argument is the result.
+    comma.test(formula)
+  );
+}
+
 /** The text of a formula as the file stores it. Prefixed names stay as written. */
 export function storedFormula(formula: string): string {
   if (!mayNeedPrefix(formula)) return formula;
+  const scopes: Scope[] = [];
+  let callee = '';
   let out = '';
   let start = 0;
   token.lastIndex = 0;
   for (let match; (match = token.exec(formula));) {
     const [word] = match;
     const { index } = match;
+    const end = token.lastIndex;
+    const scope = scopes.at(-1);
     if (word === '[') token.lastIndex = bracketEnd(formula, index);
-    else if (formula[token.lastIndex] === '(' && formula[index - 1] !== '!') {
-      const prefix = prefixes.get(word.toUpperCase());
+    else if (word === '(' || word === '{') {
+      const names = callee === 'LET' || callee === 'LAMBDA' ? new Set<string>() : undefined;
+      scopes.push({ names, pairs: callee === 'LET', argument: 0, start: end });
+      callee = '';
+    } else if (word === ')' || word === '}') scopes.pop();
+    else if (word === ',') {
+      if (scope) {
+        scope.argument++;
+        scope.start = end;
+      }
+    } else if (formula[index - 1] !== '!') {
+      const name = word.toUpperCase();
+      if (scope?.names && declares(formula, scope, index, end)) scope.names.add(name);
+      let prefix: string | undefined;
+      if (scopes.some(({ names }) => names?.has(name))) prefix = '_xlpm.';
+      else if (formula[end] === '(') {
+        callee = name;
+        prefix = prefixes.get(name);
+      }
       if (prefix === undefined) continue;
       out += formula.slice(start, index) + prefix;
       start = index;
