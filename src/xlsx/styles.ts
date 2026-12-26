@@ -8,6 +8,7 @@ import { alignmentXml, protectionXml } from './xf.js';
 import {
   copyStyle,
   defaultStyle,
+  newWorkbookFont,
   retainedFormatId,
   type CellStyle,
   type Font,
@@ -34,8 +35,10 @@ class Records {
     this.#ids.set(record, id);
     return id;
   }
-  xml(tag: string): string {
-    return `<${tag} count="${this.#ids.size}">${[...this.#ids.keys()].join('')}</${tag}>`;
+  xml(tag: string, first?: string): string {
+    const records = [...this.#ids.keys()];
+    if (first !== undefined) records[0] = first;
+    return `<${tag} count="${records.length}">${records.join('')}</${tag}>`;
   }
 }
 
@@ -63,14 +66,20 @@ export class Styles {
   constructor(
     readonly useStyles = true,
     private remainingImplicitCells = defaultImplicitStyleLimit,
-  ) {}
+    private readonly book: { readonly defaultFont: Font } = { defaultFont: newWorkbookFont },
+    // A streaming writer can choose its default font after writing rows. Until
+    // then a cell with the same font needs a record of its own.
+    settled = true,
+  ) {
+    this.#fonts = new Records(settled ? fontXml(book.defaultFont) : '');
+  }
 
   countImplicitCell(): void {
     if (this.remainingImplicitCells-- <= 0)
       throw new RangeError('Implicit style cell limit exceeded');
   }
   readonly #custom = new Map<string, number>();
-  readonly #fonts = new Records(fontXml({ name: 'Calibri', size: 11 }));
+  readonly #fonts: Records;
   readonly #fillIds = new WeakMap<Fill, number>();
   #fillId(fill: Fill): number {
     const known = this.#fillIds.get(fill);
@@ -224,7 +233,7 @@ export class Styles {
       declaration,
       `<styleSheet xmlns="${spreadsheet}">`,
       custom.length ? `<numFmts count="${custom.length}">${custom.join('')}</numFmts>` : '',
-      this.#fonts.xml('fonts'),
+      this.#fonts.xml('fonts', fontXml(this.book.defaultFont)),
       this.#fills.xml('fills'),
       this.#borders.xml('borders'),
       '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>',

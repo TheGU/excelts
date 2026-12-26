@@ -81,7 +81,7 @@ test('component sharing follows indexes rather than equal contents across format
   fonts.push(structuredClone(fonts[1]));
   const records = root.children.find((entry) => entry.name === 'cellXfs').children;
   records.push(node('xf', { fontId: '2', fillId: '1' }));
-  const views = documentStyles(root);
+  const views = documentStyles(root).styles;
   const a = views[2].view,
     b = views[3].view;
   assert.deepEqual(a.font, b.font);
@@ -145,7 +145,7 @@ test('formats without their own font share the first font component', () => {
   root.children.find((entry) => entry.name === 'fonts').children[0] = node('font', {}, [
     node('name', { val: 'Arial' }),
   ]);
-  const views = documentStyles(root);
+  const views = documentStyles(root).styles;
   assert.equal(views[1].view.font, views[0].view.font);
   assert.deepEqual(views[1].view.font, { name: 'Arial' });
 });

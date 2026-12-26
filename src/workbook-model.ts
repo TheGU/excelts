@@ -25,6 +25,7 @@ import {
 } from './core/worksheet-model.js';
 import { imageCapture, type Media, type WorkbookImage } from './core/image.js';
 import { checkText } from './core/value.js';
+import { checkedDefaultFont, type Font } from './core/style.js';
 import {
   captureWorkbookView,
   type WorkbookView,
@@ -34,6 +35,8 @@ import { copyRevision, documentAuthors, type DocumentProperties } from './xlsx/m
 
 export interface ModelDetails {
   themes?: Record<string, string>;
+  /** Absent until a load or an assignment. The workbook then uses Calibri 11. */
+  defaultFont?: Font;
 }
 
 export interface WorkbookModel extends DocumentProperties, ModelDetails, DefinedNameValues {
@@ -179,6 +182,7 @@ export function restoreWorkbook<Owner extends WorkbookBase>(
     const themes = modelTheme(model.themes);
     if (themes) details.themes = themes;
   }
+  if (model.defaultFont) details.defaultFont = checkedDefaultFont(model.defaultFont);
   const date1904 = model.properties?.date1904 ?? false;
   // A missing setting takes the default. ExcelJS writes a null one as false.
   const calc = model.calcProperties?.fullCalcOnLoad;

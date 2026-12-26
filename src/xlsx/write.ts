@@ -327,7 +327,7 @@ export function writeXlsx(
   const files = packageParts(
     book,
     media,
-    new Styles(useStyles, maxImplicitStyleCells),
+    new Styles(useStyles, maxImplicitStyleCells, book),
     useSharedStrings ? new SharedStrings() : undefined,
     documentTheme(book),
   );

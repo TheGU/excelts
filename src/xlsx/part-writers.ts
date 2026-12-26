@@ -41,7 +41,7 @@ function snapshot(
     },
     book,
     media,
-    new Styles(useStyles, maxImplicitStyleCells),
+    new Styles(useStyles, maxImplicitStyleCells, book),
     useSharedStrings ? new SharedStrings() : undefined,
     documentTheme(book),
   );

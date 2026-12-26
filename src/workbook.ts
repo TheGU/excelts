@@ -23,7 +23,7 @@ import { DefinedNames } from './core/defined-names.js';
 import { initialPageSetup, type PageSetup } from './core/page-setup.js';
 import type { HeaderFooter } from './core/header-footer.js';
 import type { AutoFilter } from './core/filter.js';
-import type { Color } from './core/style.js';
+import { checkedDefaultFont, newWorkbookFont, type Color, type Font } from './core/style.js';
 import type { WorksheetProperties } from './core/properties.js';
 import type { WorkbookView, CalculationProperties } from './xlsx/workbook-views.js';
 import type { WorksheetView } from './core/views.js';
@@ -343,6 +343,17 @@ export abstract class WorkbookBase {
   #details: ModelDetails = {};
   clearThemes(): void {
     delete this.#details.themes;
+  }
+  /** The font of cells that report none. It is Calibri 11 in a new workbook and the
+   * font of the file after a load. Assign a whole font to change it. An omitted name
+   * or size is that of Calibri 11. Column widths count characters of this font, so a
+   * larger one widens the columns that applications show. */
+  get defaultFont(): Font {
+    return this.#details.defaultFont ?? newWorkbookFont;
+  }
+  set defaultFont(font: Font | null | undefined) {
+    if (font == null) delete this.#details.defaultFont;
+    else this.#details.defaultFont = checkedDefaultFont(font);
   }
   /** @internal */
   protected get documentModel(): WorkbookModel {

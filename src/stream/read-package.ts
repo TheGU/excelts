@@ -93,6 +93,7 @@ export async function readPackage(
     strings,
     styles: styleTable?.styles ?? [],
     styleView: styleTable?.view,
+    defaultFont: styleTable?.defaultFont,
     metadata,
     dynamicCells,
   };

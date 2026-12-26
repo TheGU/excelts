@@ -1209,6 +1209,13 @@ book.clearThemes();
 const themeSource: string | undefined = workbookSnapshot.themes?.theme1;
 if (themeSource) book.model = { ...workbookSnapshot, themes: { theme1: themeSource } };
 void book.xlsx.readFile('theme.xlsx', { limits: { maxThemeBytes: 100000 } });
+book.defaultFont = { name: 'Arial', size: 10 };
+const defaultFontName: string | undefined = book.defaultFont.name;
+book.defaultFont = undefined;
+new stream.xlsx.WorkbookWriter({ useStyles: true }).defaultFont = { size: 9 };
+book.model = { ...workbookSnapshot, defaultFont: { name: defaultFontName ?? 'Arial' } };
+// @ts-expect-error A default font is a font, not its name.
+book.defaultFont = 'Arial';
 
 const link = sheet.getCell('C9');
 link.merge(sheet.getCell('A9'), true);

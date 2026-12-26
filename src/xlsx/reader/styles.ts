@@ -5,7 +5,14 @@ import { readFormatCode, supported } from '../style-fields.js';
 import { builtinFormatCode } from '../number-formats.js';
 import { StyleEditor } from '../../core/field-editor.js';
 import { readDifferential } from '../differential.js';
-import { copyStyle, defaultStyle, isLocaleFormat, type CellStyle } from '../../core/style.js';
+import {
+  checkedDefaultFont,
+  copyStyle,
+  defaultStyle,
+  isLocaleFormat,
+  type CellStyle,
+} from '../../core/style.js';
+import type { ModelDetails } from '../../workbook-model.js';
 import { readFont } from '../font.js';
 import { readFill } from '../fill.js';
 import { readBorder } from '../border.js';
@@ -101,7 +108,9 @@ function readTable<T>(
     );
     return format(style, fontId, fillId, borderId);
   });
-  return { styles, custom, defaults: { font: fonts[0], fill: fills[0], border: borders[0] } };
+  const defaults = { font: fonts[0], fill: fills[0], border: borders[0] };
+  const defaultFont = fonts[0] && checkedDefaultFont(fonts[0]);
+  return { styles, custom, defaults, details: { ...(defaultFont && { defaultFont }) } };
 }
 
 export function readStyles(root: XmlNode): CellStyle[] {
@@ -121,7 +130,7 @@ function componentSlots<T>() {
     return slot;
   };
 }
-export function documentStyles(root: XmlNode) {
+export function documentStyles(root: XmlNode): { styles: StyleEditor[]; details: ModelDetails } {
   const font = componentSlots<CellStyle['font']>();
   const fill = componentSlots<CellStyle['fill']>();
   const border = componentSlots<CellStyle['border']>();
@@ -133,7 +142,7 @@ export function documentStyles(root: XmlNode) {
         ...(fillId && { fill: fill(fillId) }),
         ...(borderId && { border: border(borderId) }),
       }),
-  ).styles;
+  );
 }
 
 // Resolve only views created by this codec. The public lookup adds font,
@@ -214,5 +223,5 @@ export function streamStyles(source?: { root: XmlNode; bytes: Uint8Array }) {
   // Inspecting the reader as JSON should neither decode nor include the input.
   Object.defineProperty(view, 'xml', { enumerable: false });
   streamTables.set(view, styles);
-  return { styles, view: Object.freeze(view) };
+  return { styles, view: Object.freeze(view), defaultFont: table?.details.defaultFont };
 }

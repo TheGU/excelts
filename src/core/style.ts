@@ -486,6 +486,14 @@ export function checkedFont(source: Font, copies?: StyleCopies): Font {
   return checked;
 }
 
+/** @internal The default font of a new workbook. */
+export const newWorkbookFont: Font = Object.freeze({ name: 'Calibri', size: 11 });
+/** @internal Applications measure this font, so it always has a name and a size. */
+export function checkedDefaultFont(font: Font): Font {
+  if (typeof font !== 'object') throw new TypeError('Expected a default font');
+  return Object.freeze({ ...newWorkbookFont, ...checkedFont(font) });
+}
+
 const horizontals: readonly unknown[] = [
   'left',
   'center',

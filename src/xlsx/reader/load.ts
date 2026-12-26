@@ -4,6 +4,7 @@ import { readDifferentials } from '../differential.js';
 import { DefinedNames } from '../../core/defined-names.js';
 import { readNames } from '../names.js';
 import type { WorkbookBase } from '../../workbook.js';
+import type { ModelDetails } from '../../workbook-model.js';
 import { readMetadata } from '../metadata.js';
 import { readBookViews, readCalc, type WorkbookView } from '../workbook-views.js';
 import { Worksheet } from '../../core/worksheet.js';
@@ -50,12 +51,17 @@ function readModel<Owner extends WorkbookBase>(pkg: Package, budget: Budget, own
   const rels = pkg.relationships(path);
   const themePath = first(rels, 'theme');
   const theme1 = themePath === undefined ? undefined : pkg.theme(themePath);
-  const details = theme1 === undefined ? {} : { themes: { theme1 } };
   const stylePath = first(rels, 'styles');
   const styleRoot = stylePath ? styleSheet(pkg, stylePath, budget) : undefined;
   // One lazy view per style index in this document. Independent loads
   // and the streaming reader's immutable cache never share these handles.
-  const styles = styleRoot ? documentStyles(styleRoot) : [];
+  const { styles, details: styleDetails } = styleRoot
+    ? documentStyles(styleRoot)
+    : { styles: [], details: {} };
+  const details: ModelDetails = {
+    ...styleDetails,
+    ...(theme1 !== undefined && { themes: { theme1 } }),
+  };
   const differentials = styleRoot ? readDifferentials(styleRoot) : [];
   const readConditionals = conditionalReader(differentials);
   const strings: SharedString[] = [];

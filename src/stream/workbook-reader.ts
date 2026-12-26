@@ -191,6 +191,7 @@ export class WorkbookReader extends StreamingWorkbook {
       try {
         const model = await readPackage(archive, budget, config.styles === 'cache');
         this.properties = { date1904: model.metadata.properties.date1904 ?? false };
+        this.defaultFont = model.defaultFont;
         const entry = (info: Entry) => {
           if (config.entries !== 'emit') return;
           for (const item of budget.lend(info)) this.emit('entry', item);
