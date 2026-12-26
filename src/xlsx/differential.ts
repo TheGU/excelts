@@ -10,16 +10,17 @@ import { child, children, type XmlNode } from './reader/node.js';
 export function differentialXml(
   { font, fill, numFmt, border, alignment, protection }: CellStyle,
   formatId: number,
+  tag = 'dxf',
 ): string {
   return [
-    '<dxf>',
+    `<${tag}>`,
     font ? `<font>${fontProperties(font, false, true)}</font>` : '',
     numFmt ? `<numFmt numFmtId="${formatId}" formatCode="${escapeAttribute(numFmt)}"/>` : '',
     fill ? fillXml(fill) : '',
     alignment ? alignmentXml(alignment) : '',
     border ? borderXml(border) : '',
     protection ? protectionXml(protection) : '',
-    '</dxf>',
+    `</${tag}>`,
   ].join('');
 }
 export function readDifferentials(root: XmlNode): CellStyle[] {

@@ -223,6 +223,10 @@ export class Styles {
       },
     });
   }
+  /** The format inside a conditional rule of the extension block. */
+  ownDifferential(style: CellStyle): string {
+    return differentialXml(style, this.#formatId(style.numFmt), 'x14:dxf');
+  }
   differential(style: CellStyle): number {
     return this.#registerDifferential(style, false);
   }

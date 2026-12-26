@@ -69,29 +69,34 @@ function barXml(rule: DataBarRuleType, extended: boolean): string {
   return `<x14:dataBar ${attrs.join(' ')}>${stopsXml(rule.cfvo!, true)}${colors}</x14:dataBar>`;
 }
 
+/** Icons that only the extension block can hold. Its rules have no format index. */
+export function extendedIcons(rule: { type: string; custom?: boolean; iconSet?: string }): boolean {
+  return (
+    rule.type === 'iconSet' &&
+    (!!rule.custom || ['3Stars', '3Triangles', '5Boxes', 'NoIcons'].includes(rule.iconSet!))
+  );
+}
+
 /** Collect extension records at the end of this worksheet, after the standard rules. */
 export class VisualWriter {
   readonly #groups = new Map<string, string[]>();
   #serial = 0;
   constructor(private readonly sheetId: number) {}
-  rule(rule: VisualRule, ref: string, attrs: string[]): string {
+  rule(rule: VisualRule, ref: string, attrs: string[], format: string): string {
     const wrap = (body: string) => `<cfRule ${attrs.join(' ')}>${body}</cfRule>`;
     if (rule.type === 'colorScale')
       return wrap(
         `<colorScale>${stopsXml(rule.cfvo!)}${rule.color!.map((c) => colorXml('color', c)).join('')}</colorScale>`,
       );
-    if (
-      rule.type === 'iconSet' &&
-      !rule.custom &&
-      !['3Stars', '3Triangles', '5Boxes', 'NoIcons'].includes(rule.iconSet!)
-    )
-      return wrap(iconsXml(rule, false));
+    if (rule.type === 'iconSet' && !extendedIcons(rule)) return wrap(iconsXml(rule, false));
     const id =
       `{${this.sheetId.toString(16).padStart(8, '0')}-0000-4000-8000-${(++this.#serial).toString(16).padStart(12, '0')}}`.toUpperCase();
     const group = this.#groups.get(ref) ?? [];
     this.#groups.set(ref, group);
     if (rule.type === 'iconSet') {
-      group.push(`<x14:cfRule ${attrs.join(' ')} id="${id}">${iconsXml(rule, true)}</x14:cfRule>`);
+      group.push(
+        `<x14:cfRule ${attrs.join(' ')} id="${id}">${iconsXml(rule, true)}${format}</x14:cfRule>`,
+      );
       return '';
     }
     group.push(`<x14:cfRule type="dataBar" id="${id}">${barXml(rule, true)}</x14:cfRule>`);

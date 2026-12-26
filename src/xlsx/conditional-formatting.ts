@@ -1,4 +1,12 @@
-import { VisualWriter, VisualReader, foreign, linkedId, x14, xm } from './visual-rules.js';
+import {
+  VisualWriter,
+  VisualReader,
+  extendedIcons,
+  foreign,
+  linkedId,
+  x14,
+  xm,
+} from './visual-rules.js';
 import {
   conditionalGroup,
   textFormula,
@@ -33,10 +41,16 @@ function ruleXml(
 ): string {
   const type = rule.type === 'containsText' ? rule.operator! : rule.type;
   const attrs = [`type="${type}"`, `priority="${priority}"`];
-  if (rule.style) attrs.push(`dxfId="${styles.differential(rule.style)}"`);
+  const own = extendedIcons(rule);
+  if (rule.style && !own) attrs.push(`dxfId="${styles.differential(rule.style)}"`);
   if (rule.stopIfTrue) attrs.push('stopIfTrue="1"');
   if (rule.type === 'iconSet' || rule.type === 'dataBar' || rule.type === 'colorScale')
-    return visual.rule(rule, ref, attrs);
+    return visual.rule(
+      rule,
+      ref,
+      attrs,
+      own && rule.style ? styles.ownDifferential(rule.style) : '',
+    );
   let formulae = 'formulae' in rule ? rule.formulae : undefined;
   switch (rule.type) {
     case 'cellIs':

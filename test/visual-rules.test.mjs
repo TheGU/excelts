@@ -230,6 +230,42 @@ test('custom icons retain family, explicit index and hidden positions without mu
   );
   verify((await new Workbook().xlsx.load(bytes)).getWorksheet());
 });
+test('an icon rule of the extension block holds its format itself', async () => {
+  const book = new Workbook(),
+    sheet = book.addWorksheet();
+  const style = {
+    font: { bold: true, color: { argb: 'FF112233' } },
+    numFmt: '0.000',
+    fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFFFC7CE' } },
+  };
+  const cfvo = [0, 33, 67].map((value) => ({ type: 'percent', value }));
+  sheet.addConditionalFormatting({
+    ref: 'A1:A3',
+    rules: [
+      { type: 'iconSet', iconSet: '3Stars', cfvo, style },
+      { type: 'iconSet', iconSet: '3Arrows', cfvo, style: { font: { italic: true } } },
+      { type: 'iconSet', iconSet: '3Triangles', cfvo },
+    ],
+  });
+  const bytes = await book.xlsx.writeBuffer();
+  const files = unzipSync(bytes);
+  const xml = strFromU8(files['xl/worksheets/sheet1.xml']);
+  const [stars, triangles] = xml.match(/<x14:cfRule .*?<\/x14:cfRule>/g);
+  assert.doesNotMatch(xml, /<x14:cfRule [^>]*dxfId/);
+  // The format follows the icons and takes the elements of the main namespace.
+  assert.match(stars, /<\/x14:iconSet><x14:dxf><font>.*<\/font><numFmt .*<fill>.*<\/x14:dxf>/);
+  assert.doesNotMatch(triangles, /x14:dxf/);
+  assert.match(xml, /<cfRule type="iconSet" priority="2" dxfId="0">/);
+  assert.match(strFromU8(files['xl/styles.xml']), /<dxfs count="1"><dxf><font><i\/>/);
+  const loaded = await new Workbook().xlsx.load(bytes);
+  const rules = loaded.getWorksheet().conditionalFormattings.flatMap(({ rules }) => rules);
+  const styles = Object.fromEntries(rules.map((rule) => [rule.iconSet, rule.style]));
+  assert.deepEqual(styles['3Stars'].font, style.font);
+  assert.deepEqual(styles['3Stars'].fill, style.fill);
+  assert.equal(styles['3Stars'].numFmt.formatCode, style.numFmt);
+  assert.equal(styles['3Triangles'], undefined);
+  assert.deepEqual(styles['3Arrows'].font, { italic: true });
+});
 test('invalid icon mappings roll back on assignment and are skipped on load', async () => {
   const book = new Workbook(),
     sheet = book.addWorksheet();
