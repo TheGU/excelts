@@ -13,10 +13,11 @@ import ExcelTS, { Workbook, stream } from 'excelts';
 
 assert.equal(createRequire(import.meta.url)('excelts').Workbook, Workbook);
 
-const leftovers = async () =>
-  (await readdir(tmpdir())).filter((name) => name.startsWith('excelts-')).sort();
-const before = await leftovers();
 const folder = await mkdtemp(join(tmpdir(), 'check of excelts é '));
+// Other programs can use ExcelTS at the same time, so take a temporary folder of our own.
+const temporary = await mkdtemp(join(folder, 'temporary '));
+for (const name of ['TMPDIR', 'TEMP', 'TMP']) process.env[name] = temporary;
+assert.equal(tmpdir(), temporary);
 const done = (text) => console.log('ok  ' + text);
 
 try {
@@ -89,9 +90,10 @@ try {
   await rm(damaged);
   await rm(large);
   done('stop early and reject a damaged file');
+
+  assert.deepEqual(await readdir(temporary), [], 'Temporary files are left');
+  done('no temporary file is left');
 } finally {
   await rm(folder, { recursive: true, force: true });
 }
-assert.deepEqual(await leftovers(), before, 'Temporary folders are left');
-done('no temporary folder is left');
 console.log(`\nExcelTS works here: ${process.platform} ${process.arch}, Node ${process.version}`);
