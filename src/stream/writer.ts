@@ -48,6 +48,8 @@ export interface WorkbookWriterOptions {
   /** Workbook-wide budget for generated cell styles, across all commits. */
   maxImplicitStyleCells?: number;
   useSharedStrings?: boolean;
+  /** Give linked cells without a font the built-in cell style Hyperlink. */
+  linkStyle?: boolean;
 }
 export interface WorkbookStreamWriterOptions extends WorkbookWriterOptions {
   creator?: string;
@@ -417,7 +419,12 @@ export class WorkbookWriter extends StreamingWorkbook {
     const { signal } = options;
     const useStyles = looseFlag(options.useStyles) ?? false;
     const useSharedStrings = looseFlag(options.useSharedStrings) ?? false;
-    if (typeof useStyles !== 'boolean' || typeof useSharedStrings !== 'boolean')
+    const linkStyle = looseFlag(options.linkStyle) ?? false;
+    if (
+      typeof useStyles !== 'boolean' ||
+      typeof useSharedStrings !== 'boolean' ||
+      typeof linkStyle !== 'boolean'
+    )
       throw new TypeError('Invalid streaming writer options');
     this.#zip = zipOptions(options.zip ?? undefined);
     this.#signal = signal;
@@ -433,7 +440,7 @@ export class WorkbookWriter extends StreamingWorkbook {
       filename = options.filename || undefined;
       signal?.throwIfAborted();
     }
-    this.#styles = new Styles(useStyles, maxImplicitStyleCells, this, true);
+    this.#styles = new Styles(useStyles, maxImplicitStyleCells, this, true, linkStyle);
     this.#styleView = this.#styles.view(this.#beforeRegistration);
     this.#useSharedStrings = useSharedStrings;
     this.#startup = startPackage(officeTheme);
@@ -586,6 +593,8 @@ export class WorkbookWriter extends StreamingWorkbook {
         rows.sheet.stream.finishRows();
       }
       for (const sheet of this.registeredWorksheets) sheet.commit();
+      // A password requested before the commit can still be hashing.
+      for (let pending; (pending = this.holdWorkbookProtection());) await pending;
       await this.#startup.ready;
       await this.#stageMedia();
       this.#cancel.signal.throwIfAborted();

@@ -1853,3 +1853,20 @@ const partialCell: Partial<ExcelTS.Cell> = { value: 3 };
 const partialAnchor: Partial<ExcelTS.Anchor> = { col: 1 };
 const partialAdapter: Partial<Workbook['xlsx']> = {};
 void [partialCell, partialAnchor, partialAdapter];
+
+// ExcelTS extensions, so these stay out of the shared ExcelJS fixtures.
+const region: ExcelTS.ColumnGroup = {
+  header: '2026',
+  children: [
+    { header: 'Q1', key: 'q1' },
+    { header: 'Half', children: [{ key: 'q2' }] },
+  ],
+};
+sheet.columns = [{ header: 'Region', key: 'region' }, region];
+sheet.columns = sheet.columns;
+// @ts-expect-error Width belongs to the child columns.
+sheet.columns = [{ header: 'g', width: 10, children: [] }];
+// @ts-expect-error A group needs a header.
+sheet.columns = [{ children: [] }];
+sheet.addTable({ name: 'Wide', ref: 'H1', columns: [{ name: 'a', width: 12 }], rows: [] });
+sheet.getTable('Wide')!.getColumn(0).width = 20;

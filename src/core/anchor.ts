@@ -166,6 +166,11 @@ function walk(
 
 const hiddenColumn = (sheet: AnchorWorksheet, col: number) =>
   sheet instanceof Worksheet ? sheet.existingColumn(col + 1)?.hidden : sheet.columns?.[col]?.hidden;
+// The space a column or row takes on screen.
+const shownWidth = (sheet: AnchorWorksheet, col: number) =>
+  hiddenColumn(sheet, col) ? 0 : colWidth(sheet, col);
+const shownHeight = (sheet: AnchorWorksheet, row: number) =>
+  findSize(sheet, row)?.hidden ? 0 : rowHeight(sheet, row);
 
 /** @internal The far corner of a picture of this size in EMU. */
 export function farCorner(
@@ -179,16 +184,101 @@ export function farCorner(
     from.nativeColOff,
     width,
     MAX_COLUMNS,
-    (col) => (hiddenColumn(sheet, col) ? 0 : colWidth(sheet, col)),
+    (col) => shownWidth(sheet, col),
   );
   const [nativeRow, nativeRowOff] = walk(
     from.nativeRow,
     from.nativeRowOff,
     height,
     MAX_ROWS,
-    (row) => (findSize(sheet, row)?.hidden ? 0 : rowHeight(sheet, row)),
+    (row) => shownHeight(sheet, row),
   );
   return { nativeCol, nativeColOff, nativeRow, nativeRowOff };
+}
+
+// Running distances along one side of the grid, extended only as far as asked.
+function axis(size: (index: number) => number, limit: number) {
+  const starts = [0];
+  const extend = () => starts.push(starts[starts.length - 1]! + size(starts.length - 1));
+  const start = (index: number) => {
+    while (starts.length <= index) extend();
+    return starts[index]!;
+  };
+  return {
+    start,
+    // The last corner of the grid has no cell after it.
+    point: (index: number, offset: number) =>
+      start(index) + (offset && Math.min(offset, size(index))),
+    // The last cell that starts at or before the distance. This steps over hidden
+    // cells, and a distance past the sheet ends in the last cell, as `walk` does.
+    locate(distance: number) {
+      while (starts.length < limit && starts[starts.length - 1]! <= distance) extend();
+      let low = 0;
+      let high = starts.length - 1;
+      while (low < high) {
+        const middle = (low + high + 1) >> 1;
+        if (starts[middle]! <= distance) low = middle;
+        else high = middle - 1;
+      }
+      return [low, Math.max(0, Math.min(distance - starts[low]!, size(low)))] as const;
+    },
+  };
+}
+function axes(sheet: AnchorWorksheet) {
+  return {
+    x: axis((col) => shownWidth(sheet, col), MAX_COLUMNS),
+    y: axis((row) => shownHeight(sheet, row), MAX_ROWS),
+  };
+}
+
+/** @internal Where corners of this sheet stand, in EMU from its top left. */
+export function sheetPoints(sheet: AnchorWorksheet) {
+  const { x, y } = axes(sheet);
+  return (at: NativePosition) => ({
+    x: x.point(at.nativeCol, at.nativeColOff),
+    y: y.point(at.nativeRow, at.nativeRowOff),
+  });
+}
+
+// Both ends of a length that starts in a cell. A length that would pass the end
+// of the sheet ends there and starts earlier.
+function span(
+  side: ReturnType<typeof axis>,
+  index: number,
+  offset: number,
+  length: number,
+  limit: number,
+  size: (index: number) => number,
+) {
+  const distance = side.start(index) + ((size(index) && offset) + length);
+  const to = side.locate(distance);
+  if (to[0] !== limit - 1 || to[1] < size(limit - 1)) return { from: [index, offset], to } as const;
+  return { from: side.locate(side.start(limit - 1) + size(limit - 1) - length), to } as const;
+}
+
+/**
+ * @internal Both corners of boxes of a size in EMU, kept inside the grid. Like
+ * `farCorner`, but the sheet is walked only once for all boxes.
+ */
+export function sheetBoxes(sheet: AnchorWorksheet) {
+  const { x, y } = axes(sheet);
+  const width = (col: number) => shownWidth(sheet, col);
+  const height = (row: number) => shownHeight(sheet, row);
+  return (
+    start: NativePosition,
+    across: number,
+    down: number,
+  ): [NativePosition, NativePosition] => {
+    const h = span(x, start.nativeCol, start.nativeColOff, across, MAX_COLUMNS, width);
+    const v = span(y, start.nativeRow, start.nativeRowOff, down, MAX_ROWS, height);
+    const corner = (end: 'from' | 'to'): NativePosition => ({
+      nativeCol: h[end][0]!,
+      nativeColOff: h[end][1]!,
+      nativeRow: v[end][0]!,
+      nativeRowOff: v[end][1]!,
+    });
+    return [corner('from'), corner('to')];
+  };
 }
 
 // Moving an anchor a fraction past the first cell stops at the sheet edge.

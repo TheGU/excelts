@@ -17,6 +17,8 @@ export interface ColumnDefinition {
   readonly hidden?: boolean;
   readonly outlineLevel?: number;
   readonly style?: CellStyle;
+  /** Only a `ColumnGroup` has children. */
+  readonly children?: never;
 }
 
 // Metadata retains the caller's array. Capture cell text once per assignment
@@ -39,6 +41,14 @@ function checkedKey(value: unknown): string | undefined {
   if (value === undefined || value === null || value === '') return undefined;
   if (Number.isFinite(value)) return String(value);
   if (typeof value !== 'string') throw new RangeError('Invalid column key');
+  return value;
+}
+
+/** @internal */
+export function checkedWidth(input: unknown): number | undefined {
+  const value = looseNumber(input);
+  if (value !== undefined && (!Number.isFinite(value) || value < 0 || value > 255))
+    throw new RangeError('Column width must be at least 0 and at most 255');
   return value;
 }
 
@@ -184,10 +194,21 @@ export class Column extends Axis {
     return lines;
   }
 
-  /** @internal Stage header text until every column definition has passed validation. */
-  static prepare(sheet: Worksheet, number: number, definition: ColumnDefinition | undefined) {
+  /** @internal Stage header text until every column definition has passed validation.
+   * The headers of the groups above the column come before its own lines. */
+  static prepare(
+    sheet: Worksheet,
+    number: number,
+    definition: ColumnDefinition | undefined,
+    groups?: readonly string[],
+  ) {
     const column = new Column(sheet, number);
-    const lines = definition ? column.#configure(definition) : [];
+    let lines = definition ? column.#configure(definition) : [];
+    if (groups?.length) {
+      // A null header is no line of its own.
+      lines = [...groups, ...(definition?.header == null ? [] : lines)];
+      column.#header = lines.slice() as string[];
+    }
     return { column, lines };
   }
 
@@ -229,10 +250,7 @@ export class Column extends Axis {
     return this.#width;
   }
   set width(input: number | undefined) {
-    const value = looseNumber(input);
-    if (value !== undefined && (!Number.isFinite(value) || value < 0 || value > 255))
-      throw new RangeError('Column width must be at least 0 and at most 255');
-    this.#width = value;
+    this.#width = checkedWidth(input);
     this.#impliedWidth = false;
   }
   /** @internal A definition without a width reads as 9, as in ExcelJS. That
