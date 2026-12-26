@@ -1,6 +1,8 @@
 import { columnLabel, checkRow, parseAddress, MAX_ROWS, MAX_COLUMNS } from '../core/address.js';
 import type { Cell } from '../core/cell.js';
 import { copyNote, type Comment } from '../core/note.js';
+import type { RichText } from '../core/value.js';
+import { fitAnchor } from './note-size.js';
 import type { Worksheet } from '../core/worksheet.js';
 import { runXml } from './shared-strings.js';
 import { declaration, spreadsheet, escapeText, decodeText } from './xml.js';
@@ -14,25 +16,60 @@ const office = 'urn:schemas-microsoft-com:office:office';
 const excel = 'urn:schemas-microsoft-com:office:excel';
 
 export type NoteCell = Pick<Cell, 'col' | 'row' | 'address' | 'noteSnapshot' | 'noteAuthor'>;
-function defaultAnchor(row: number, col: number, clamp = true): string {
-  const left = clamp ? Math.min(col, MAX_COLUMNS - 3) : col;
+// The column and row where a generated box starts.
+function boxStart(row: number, col: number, clamp = true) {
   const above = Math.max(0, row - 2);
-  const top = clamp ? Math.min(above, MAX_ROWS - 5) : above;
+  return clamp
+    ? { left: Math.min(col, MAX_COLUMNS - 3), top: Math.min(above, MAX_ROWS - 5) }
+    : { left: col, top: above };
+}
+function defaultAnchor(row: number, col: number, clamp = true): string {
+  const { left, top } = boxStart(row, col, clamp);
   return `${left}, 6, ${top}, 14, ${left + 2}, 2, ${top + 4}, 16`;
 }
 
-function noteShape(cell: NoteCell, id: number, note: NoteCell['noteSnapshot']): string {
-  const { margins, protection, anchor, editAs = 'absolute' } = typeof note === 'object' ? note : {};
+// A fitted box starts at the same corner as the default one.
+function textAnchor(
+  sheet: Worksheet,
+  row: number,
+  col: number,
+  runs: readonly RichText[],
+  inset: readonly number[] = defaultInset,
+): string {
+  const { left, top } = boxStart(row, col);
+  return fitAnchor(sheet, left, top, runs, inset);
+}
+
+function noteShape(
+  sheet: Worksheet,
+  cell: NoteCell,
+  id: number,
+  note: NoteCell['noteSnapshot'],
+): string {
+  const {
+    texts,
+    margins,
+    protection,
+    anchor,
+    autoSize,
+    editAs = 'absolute',
+  } = typeof note === 'object' ? note : {};
+  const box =
+    anchor ??
+    (autoSize
+      ? textAnchor(sheet, cell.row, cell.col, texts!, margins?.inset)
+      : defaultAnchor(cell.row, cell.col));
+  const fit = autoSize ? ' style="mso-fit-shape-to-text:t"' : '';
   const inset = (margins?.inset ?? defaultInset)
     .map((n) => Number((n * 10).toFixed(8)) + 'mm')
     .join(',');
   return [
     `<v:shape id="_x0000_s${id}" type="#_x0000_t202" style="position:absolute;width:108pt;height:60pt;visibility:hidden" fillcolor="#ffffe1" o:insetmode="${margins?.insetmode ?? 'auto'}">`,
-    `<v:textbox inset="${inset}"><div style="text-align:left"/></v:textbox>`,
+    `<v:textbox${fit} inset="${inset}"><div style="text-align:left"/></v:textbox>`,
     '<x:ClientData ObjectType="Note">',
     editAs === 'absolute' ? '<x:MoveWithCells/>' : '',
     editAs !== 'twoCells' ? '<x:SizeWithCells/>' : '',
-    `<x:Anchor>${anchor ?? defaultAnchor(cell.row, cell.col)}</x:Anchor>`,
+    `<x:Anchor>${box}</x:Anchor>`,
     `<x:Locked>${protection?.locked ?? 'True'}</x:Locked><x:AutoFill>False</x:AutoFill><x:LockText>${protection?.lockText ?? 'True'}</x:LockText>`,
     `<x:Row>${cell.row - 1}</x:Row><x:Column>${cell.col - 1}</x:Column>`,
     '</x:ClientData></v:shape>',
@@ -59,7 +96,7 @@ export function noteParts(
     notes.push(
       `<comment ref="${cell.address}" authorId="${authors.get(author)}"><text>${runs.map(runXml).join('')}</text></comment>`,
     );
-    shapes.push(noteShape(cell, block * 1024 + 1 + shapes.length, note));
+    shapes.push(noteShape(sheet, cell, block * 1024 + 1 + shapes.length, note));
   }
   if (!notes.length) return undefined;
   // Excel needs distinct shape ids across sheets. Each idmap entry claims a
@@ -92,13 +129,23 @@ function margin(text: string, side: number): number {
 }
 
 // Form controls and pictures share this part with the comment boxes.
+// A VML style is a list of declarations, as in CSS.
+function fitsText(style: string | undefined): boolean {
+  return !!style?.split(';').some((declaration) => {
+    const [name, value] = declaration.split(':', 2).map((part) => part.trim().toLowerCase());
+    return name === 'mso-fit-shape-to-text' && ['t', 'true', '1'].includes(value ?? '');
+  });
+}
+
 function shapeSettings(shape: XmlNode): { address: string; settings: Comment } {
   const data = shape.children.find((n) => n.uri === excel && n.name === 'ClientData') ?? invalid();
   if (data.attrs.ObjectType !== 'Note') invalid();
   const row = point(child(data, 'Row')?.text),
     col = point(child(data, 'Column')?.text);
   checkRow(row);
-  const sides = child(shape, 'textbox')?.attrs.inset?.split(',') ?? [];
+  const textbox = child(shape, 'textbox');
+  const autoSize = fitsText(textbox?.attrs.style);
+  const sides = textbox?.attrs.inset?.split(',') ?? [];
   const inset = defaultInset.map((_, side) => margin(sides[side] ?? '', side));
   // Recognize both generators before validating explicit rectangles.
   // ExcelJS can place the generated box beyond the last row or column.
@@ -106,8 +153,11 @@ function shapeSettings(shape: XmlNode): { address: string; settings: Comment } {
     ?.text.split(',', 9)
     .map((field) => field.trim())
     .join(', ');
+  // A fitted box is compared with the size of its text once that is read.
   const anchor =
-    text === defaultAnchor(row, col) || text === defaultAnchor(row, col, false) ? undefined : text;
+    !autoSize && (text === defaultAnchor(row, col) || text === defaultAnchor(row, col, false))
+      ? undefined
+      : text;
   const settings: Comment = {
     margins: {
       insetmode: shape.attrs['o:insetmode'] === 'custom' ? 'custom' : 'auto',
@@ -122,6 +172,7 @@ function shapeSettings(shape: XmlNode): { address: string; settings: Comment } {
       : child(data, 'SizeWithCells')
         ? 'oneCells'
         : 'twoCells',
+    ...(autoSize && { autoSize }),
   };
   copyNote(settings);
   if (anchor !== undefined && optional(() => copyNote({ anchor }))) settings.anchor = anchor;
@@ -151,12 +202,17 @@ export function readNotes(sheet: Worksheet, comments: XmlNode, drawing?: XmlNode
       const text = child(item, 'text');
       const texts = text ? noteRuns(text) : [];
       if (sheet.findCell(row, col)?.noteSnapshot !== undefined) invalid();
-      const settings = positions.get(columnLabel(col) + row);
+      let settings = positions.get(columnLabel(col) + row);
+      if (settings?.autoSize) {
+        const { anchor, ...rest } = settings;
+        if (anchor === textAnchor(sheet, row, col, texts, settings.margins?.inset)) settings = rest;
+      }
       const plain =
         texts.length === 1 &&
         !texts[0]!.font &&
         (!settings ||
-          (settings.anchor === undefined &&
+          (!settings.autoSize &&
+            settings.anchor === undefined &&
             settings.editAs === 'absolute' &&
             settings.margins?.insetmode === 'auto' &&
             settings.margins.inset?.every((value, i) => value === defaultInset[i]) &&

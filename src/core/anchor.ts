@@ -216,6 +216,54 @@ export function sheetPoints(sheet: AnchorWorksheet) {
   });
 }
 
+// A box that would pass the end of the sheet ends there and starts earlier.
+function startBefore(
+  from: readonly [number, number],
+  to: readonly [number, number],
+  length: number,
+  limit: number,
+  size: (index: number) => number,
+) {
+  let index = limit - 1;
+  if (to[0] !== index || to[1] < size(index)) return { from, to };
+  let rest = length;
+  while (index > 0 && size(index) < rest) rest -= size(index--);
+  return { from: [index, Math.max(0, size(index) - rest)] as const, to };
+}
+
+/** @internal Both corners of a box of this size in EMU, kept inside the grid. */
+export function boxCorners(
+  sheet: AnchorWorksheet,
+  start: NativePosition,
+  width: number,
+  height: number,
+): [NativePosition, NativePosition] {
+  const end = farCorner(sheet, start, width, height);
+  const x = startBefore(
+    [start.nativeCol, start.nativeColOff],
+    [end.nativeCol, end.nativeColOff],
+    width,
+    MAX_COLUMNS,
+    (col) => shownWidth(sheet, col),
+  );
+  const y = startBefore(
+    [start.nativeRow, start.nativeRowOff],
+    [end.nativeRow, end.nativeRowOff],
+    height,
+    MAX_ROWS,
+    (row) => shownHeight(sheet, row),
+  );
+  return [
+    {
+      nativeCol: x.from[0],
+      nativeColOff: x.from[1],
+      nativeRow: y.from[0],
+      nativeRowOff: y.from[1],
+    },
+    end,
+  ];
+}
+
 // Moving an anchor a fraction past the first cell stops at the sheet edge.
 // ExcelJS would keep a negative cell index, which Excel cannot open.
 const atEdge = (value: number) => (value < 0 && value > -1 ? 0 : value);
