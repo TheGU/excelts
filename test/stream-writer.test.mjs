@@ -1388,7 +1388,7 @@ test('a streaming commit rejects an edited image with reversed corners', async (
   const writer = Writer({});
   const image = writer.addImage({ extension: 'png', base64: 'aW1hZ2U=' });
   const sheet = writer.addWorksheet('Images');
-  sheet.addImage(image, 'A1:B2');
+  sheet.addImage(image, 'A2:B3');
   sheet.getImages()[0].range.br.row = 0;
   await assert.rejects(writer.commit(), /rectangle/);
 });

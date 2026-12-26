@@ -200,11 +200,16 @@ function set<T extends object>(record: T, key: keyof T, value: unknown): void {
   if (value === undefined) delete record[key];
   else Reflect.set(record, key, value);
 }
+// ExcelJS writes any truthy flag. The words mean what they say.
+function styleFlag(value: unknown): boolean | undefined {
+  if (value === 'true' || value === 'false') return value === 'true';
+  return looseFlag(value);
+}
 // Convert 0 and 1 in place. Any other value but a boolean is an error.
 function flags<T extends object>(record: T, ...keys: (keyof T)[]): void {
   for (const key of keys) {
     if (record[key] === undefined) continue;
-    const value = looseFlag(record[key]);
+    const value = styleFlag(record[key]);
     if (value !== undefined && typeof value !== 'boolean')
       throw new TypeError('Invalid style flag');
     set(record, key, value);
@@ -220,7 +225,8 @@ const automatic: Color = Object.freeze({});
 export function copyColor(input: Color): Color {
   // ExcelJS writes an automatic color for text in place of a color record.
   if (typeof input === 'string') return automatic;
-  let argb = input.argb ?? undefined;
+  // ExcelJS treats an empty RGB value as unset.
+  let argb = input.argb || undefined;
   let theme = looseNumber(input.theme),
     indexed = looseNumber(input.indexed),
     tint = looseNumber(input.tint);
@@ -232,13 +238,16 @@ export function copyColor(input: Color): Color {
   // deletion of the RGB value can reveal the theme again.
   const direct = argb !== undefined || theme !== undefined;
   const sources = Number(direct) + Number(indexed !== undefined) + Number(auto !== undefined);
+  // ExcelJS writes an automatic color for a tint or an empty RGB value alone. A
+  // record holding only other keys, such as rgb, stays an error.
   if (
     sources === 0 &&
-    tint === undefined &&
-    Object.prototype.toString.call(input) === '[object Object]' &&
-    Object.values(input).every((value) => value === null || value === undefined)
+    (tint !== undefined ||
+      input.argb === '' ||
+      (Object.prototype.toString.call(input) === '[object Object]' &&
+        Object.values(input).every((value) => value === null || value === undefined)))
   )
-    return Object.freeze({});
+    return automatic;
   if (sources !== 1) throw new RangeError('Expected one color source');
   if (argb !== undefined) {
     if (typeof argb !== 'string' || !/^(?:[\da-f]{6}|[\da-f]{8})$/i.test(argb))
@@ -260,12 +269,10 @@ export function copyColor(input: Color): Color {
 
 // Keep the conventional two-coordinate shape for symmetric gradients. This
 // also gives equivalent paths one style key regardless of how they were built.
-export function pathCenter({
-  left,
-  top,
-  right = left,
-  bottom = top,
-}: FillGradientPath['center']): FillGradientPath['center'] {
+export function pathCenter(input: FillGradientPath['center']): FillGradientPath['center'] {
+  // ExcelJS writes no attribute for an unset edge, which means 0.
+  const { left = 0, top = 0 } = input;
+  const { right = left, bottom = top } = input;
   return Object.freeze({
     left: numeric(left, 0, 1),
     top: numeric(top, 0, 1),
@@ -349,11 +356,13 @@ function validatedFill(fill: Fill, copies?: StyleCopies): Fill {
   }
   if (fill.type !== 'gradient') throw new RangeError('Invalid gradient fill');
   const stops = checkedStops(fill.stops, copies);
-  if (fill.gradient === 'angle')
+  // ExcelJS writes a fill without a direction or an angle, which means a
+  // linear gradient at 0 degrees.
+  if (fill.gradient === 'angle' || (fill.gradient as unknown) === undefined)
     return Object.freeze({
       type: fill.type,
-      gradient: fill.gradient,
-      degree: numeric(fill.degree, 0, 360),
+      gradient: 'angle',
+      degree: numeric((fill as FillGradientAngle).degree ?? 0, 0, 360),
       stops,
     });
   if (fill.gradient !== 'path') throw new RangeError('Invalid gradient type');
@@ -384,7 +393,7 @@ function copyBorders(border: Borders, copies?: StyleCopies): Borders {
       if (style === 'none' || style === '') set(line, 'style', undefined);
       option(line.style, lines);
       for (const key of ['up', 'down'] as const)
-        if (line[key] !== undefined) set(line, key, looseFlag(line[key]));
+        if (line[key] !== undefined) set(line, key, styleFlag(line[key]));
       checked = Object.freeze({
         ...line,
         ...(line.color && { color: checkedColor(line.color, copies) }),
@@ -446,6 +455,8 @@ export function checkedFont(source: Font, copies?: StyleCopies): Font {
     if ((font[key] as unknown) === '') delete font[key];
   if ((font.vertAlign as unknown) === 'baseline') delete font.vertAlign;
   if (font.name !== undefined) checkString(font.name, 31);
+  // ExcelJS writes no size for zero.
+  if (font.size !== undefined && looseNumber(font.size) === 0) delete font.size;
   if (font.size !== undefined) set(font, 'size', numeric(font.size, 1, 409));
   if (font.charset !== undefined) set(font, 'charset', numeric(font.charset, 0, 255, true));
   if (font.family !== undefined) set(font, 'family', numeric(font.family, 0, 14, true));

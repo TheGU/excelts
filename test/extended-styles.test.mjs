@@ -317,7 +317,6 @@ test('partial color inputs keep invalid assignments atomic and prefer RGB on imp
     { argb: 'FF112233', auto: true },
     { theme: 2, indexed: 1 },
     { theme: 1, auto: false },
-    { tint: 0.25 },
     { rgb: 'FF112233' },
     [],
     new Date(0),

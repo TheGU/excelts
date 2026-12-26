@@ -208,7 +208,7 @@ test('invalid edited placements fail at model capture and export and can be repa
   input.col = 4;
   const [rect, fixed] = sheet.getImages();
   assert.equal(rect.range.tl.col, 1);
-  rect.range.tl.col = 5;
+  rect.range.tl.col = 6;
   assert.throws(() => book.model, /rectangle/);
   await assert.rejects(book.xlsx.writeBuffer(), /rectangle/);
   rect.range.br.col = 7;
@@ -219,7 +219,7 @@ test('invalid edited placements fail at model capture and export and can be repa
   fixed.range.tl.row = 3;
   const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
   const [a, b] = copy.getWorksheet().getImages();
-  assert.equal(a.range.tl.col, 5);
+  assert.equal(a.range.tl.col, 6);
   assert.equal(a.range.br.col, 7);
   assert.equal(b.range.tl.row, 3);
 });

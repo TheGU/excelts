@@ -210,8 +210,8 @@ function checkImageBounds(tl: Anchor, br?: Anchor): void {
   // Excel saves pictures that are smaller than one of those.
   if (
     br &&
-    ((br.nativeCol - tl.nativeCol || br.nativeColOff - tl.nativeColOff) <= 0 ||
-      (br.nativeRow - tl.nativeRow || br.nativeRowOff - tl.nativeRowOff) <= 0)
+    ((br.nativeCol - tl.nativeCol || br.nativeColOff - tl.nativeColOff) < 0 ||
+      (br.nativeRow - tl.nativeRow || br.nativeRowOff - tl.nativeRowOff) < 0)
   )
     throw new RangeError('Invalid image rectangle');
 }
@@ -270,7 +270,8 @@ function placementRange(
   const hyperlinks = link ?? input.hyperlinks ?? undefined;
   if (!['oneCell', 'twoCell', 'absolute'].includes(editAs))
     throw new RangeError('Invalid image positioning mode');
-  const tl = new Anchor(sheet, corner(input.tl, 0));
+  // ExcelJS places a picture without a start at A1.
+  const tl = new Anchor(sheet, corner(input.tl ?? { col: 0, row: 0 }, 0));
   if (hyperlinks !== undefined) imageLink(hyperlinks);
   const common = {
     tl,
@@ -293,11 +294,7 @@ function placementRange(
 
 function imageExtent({ width, height }: ImagePosition['ext']) {
   for (const size of [width, height])
-    if (
-      !Number.isFinite(size) ||
-      Math.round(size * 9525) <= 0 ||
-      !Number.isSafeInteger(Math.round(size * 9525))
-    )
+    if (!Number.isFinite(size) || size < 0 || !Number.isSafeInteger(Math.round(size * 9525)))
       throw new RangeError('Invalid image dimensions');
   return { width, height };
 }

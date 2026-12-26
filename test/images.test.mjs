@@ -146,9 +146,9 @@ test('invalid sources and media budgets preserve state while missing media is sk
       hyperlinks: { hyperlink: 'bad\u0000' },
     }),
   );
-  assert.throws(() => s.addImage(id, { tl: { row: 0, col: 0 }, ext: { width: 0, height: 1 } }));
+  assert.throws(() => s.addImage(id, { tl: { row: 0, col: 0 }, ext: { width: -1, height: 1 } }));
   assert.throws(() =>
-    s.addImage(id, { tl: { row: 0, col: 0 }, ext: { width: 0.00001, height: 1 } }),
+    s.addImage(id, { tl: { row: 0, col: 0 }, ext: { width: -0.00001, height: 1 } }),
   );
   s.addImage(id, 'A1:B2');
   s.addImage(id, 'C2:E3');
@@ -593,7 +593,7 @@ test('shared picture getters run once per model and a bad later placement cannot
     const last = model.worksheets[1].media[0];
     assert.equal(last.range.ext.width, index);
     assert.equal(last.hyperlinks.tooltip, 'Tip ' + index);
-    if (index === 1) last.range.ext = { width: 0, height: 30 };
+    if (index === 1) last.range.ext = { width: -1, height: 30 };
     else last.hyperlinks = { hyperlink: 'https://example.test/', tooltip: 3 };
     assert.throws(() => {
       target.model = model;
@@ -610,10 +610,10 @@ test('late picture edits validate before model and XLSX capture and allow repair
   const hyperlinks = { hyperlink: 'https://example.org', tooltip: 'Report' };
   sheet.addImage(id, { tl: { row: 0, col: 0 }, ext, hyperlinks });
   for (const [target, key, bad] of [
-    [ext, 'width', 0],
+    [ext, 'width', -1],
     [ext, 'height', Infinity],
     [ext, 'height', Number.MAX_SAFE_INTEGER],
-    [ext, 'width', 0.00001],
+    [ext, 'width', -0.00001],
     [hyperlinks, 'hyperlink', ''],
     [hyperlinks, 'hyperlink', 'https://example.org/\u0001invalid'],
     [hyperlinks, 'tooltip', 3],
@@ -829,7 +829,7 @@ test('rejected placement models preserve the previous picture ID and anchor hand
     {
       type: 'image',
       imageId: other,
-      range: { tl: { col: 0, row: 0 }, ext: { width: 0, height: 3 } },
+      range: { tl: { col: 0, row: 0 }, ext: { width: -1, height: 3 } },
     },
     {
       type: 'image',

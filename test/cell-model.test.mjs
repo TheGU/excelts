@@ -79,7 +79,7 @@ test('invalid cell model edits and merge changes leave the original cell and anc
   const before = cell.model;
   for (const patch of [
     { type: ValueType.Boolean },
-    { style: { font: { size: 0 } } },
+    { style: { font: { size: -1 } } },
     { comment: { type: 'note', note: { texts: [{ text: {} }] } } },
     { type: ValueType.Hyperlink, hyperlink: '', text: 'Bad' },
   ]) {
