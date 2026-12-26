@@ -19,6 +19,8 @@ export function browserScript(filename, name = 'ExcelTS', loader = 'global') {
     CompressionStream,
     AbortController,
     AbortSignal,
+    DOMException,
+    Response,
     Blob,
     crypto,
     setTimeout,

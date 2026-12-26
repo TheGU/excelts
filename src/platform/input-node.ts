@@ -5,6 +5,7 @@ import { mkdtemp, open, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Budget } from '../xlsx/reader/budget.js';
+import { isWebSource, webChunks, type WebSource } from './web-source.js';
 
 // A process can end while a caller still holds a sheet or a loop.
 const folders = new Set<string>();
@@ -29,7 +30,7 @@ async function removeFolder(dir: string) {
 }
 
 export async function stageInput(
-  input: string | AsyncIterable<Uint8Array>,
+  input: string | AsyncIterable<Uint8Array> | WebSource,
   budget: Pick<Budget, 'checkpoint' | 'next' | 'check'>,
   base = tmpdir(),
   onSource?: (source: AsyncIterable<Uint8Array>) => void,
@@ -63,10 +64,15 @@ export async function stageInput(
     const file = (handle = await open(path, 'wx+', 0o600));
     let size = 0;
     const source: AsyncIterable<Uint8Array> =
-      typeof input === 'string' ? createReadStream(input) : input;
+      typeof input === 'string'
+        ? createReadStream(input)
+        : // A reader of our own can cancel a stream while a read is pending.
+          isWebSource(input)
+          ? webChunks(input)
+          : input;
     const iterator = source[Symbol.asyncIterator]();
     try {
-      onSource?.(source);
+      onSource?.(typeof input !== 'string' && Symbol.asyncIterator in input ? input : source);
       while (true) {
         budget.checkpoint();
         const step = await budget.next(iterator);

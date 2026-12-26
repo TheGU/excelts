@@ -102,7 +102,7 @@ export class WorkbookArchive extends StreamEvents<ArchiveEvents> {
           view.emit('entry', {
             name: part.name,
             type: 'file',
-            sourceType: part.body instanceof Uint8Array ? 'buffer' : 'stream',
+            sourceType: ArrayBuffer.isView(part.body) ? 'buffer' : 'stream',
             store,
           });
         signal.throwIfAborted();

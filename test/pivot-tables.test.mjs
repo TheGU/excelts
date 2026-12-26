@@ -86,6 +86,22 @@ test('equal sources share one cache', async () => {
   assert.match(cache(parts, 1) + cache(parts, 2), /sheet="Sales Data"/);
 });
 
+test('each switch drops the totals that it names', async () => {
+  const written = async (extra) => {
+    const { book, report } = setup();
+    report.addPivotTable(options({ columns: ['Month'], ...extra }));
+    return table(await files(book));
+  };
+  // The file names the totals by the direction in which they add up. LibreOffice
+  // leaves out the column at the right for colGrandTotals.
+  const right = await written({ rowGrandTotals: false });
+  assert.match(right, / colGrandTotals="0"/);
+  assert.doesNotMatch(right, / rowGrandTotals|<colItems/);
+  const bottom = await written({ columnGrandTotals: false });
+  assert.match(bottom, / rowGrandTotals="0"/);
+  assert.doesNotMatch(bottom, / colGrandTotals|<rowItems/);
+});
+
 test('every setting reaches the file', async () => {
   const { book, report } = setup();
   report.addPivotTable({

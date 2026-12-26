@@ -2,7 +2,10 @@ import { stageInput } from '#file';
 import { directory, partChunks, randomAccess } from '../xlsx/reader/archive.js';
 import { type Budget, XlsxReadError } from '../xlsx/reader/budget.js';
 import { isCompound } from '../xlsx/crypto/signature.js';
+import { blobInput, isBlob, type BlobLike } from '../platform/blob-input.js';
+import type { WebSource } from '../platform/web-source.js';
 
+export type StreamInput = string | AsyncIterable<Uint8Array> | BlobLike | WebSource;
 type StagedFile = Awaited<ReturnType<typeof stageInput>>;
 type Entries = Awaited<ReturnType<typeof directory>>['entries'];
 type Entry = Parameters<typeof partChunks>[0];
@@ -52,11 +55,14 @@ export class StagedArchive {
     this.#budget = budget;
   }
   static async open(
-    input: string | AsyncIterable<Uint8Array>,
+    input: StreamInput,
     budget: Budget,
     onSource: (source: AsyncIterable<Uint8Array>) => void,
   ) {
-    const file = await stageInput(input, budget, undefined, onSource);
+    // A Blob is read in place. Other inputs are staged first.
+    const file = isBlob(input)
+      ? blobInput(input, budget)
+      : await stageInput(input, budget, undefined, onSource);
     try {
       if (file.size >= 8 && isCompound(await file.readUint8Array(0, 8)))
         throw new XlsxReadError('ENCRYPTED', undefined, 'Use the document reader');
