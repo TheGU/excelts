@@ -85,7 +85,8 @@ See the [compatibility matrix](https://github.com/TheGU/excelts/blob/main/docs/C
 - One leading equals sign is removed from a formula, on assignment and on import, and from validation and conditional formulas when they are written. ExcelJS writes it to the file, where Excel has to repair it.
 - Loose JavaScript settings follow ExcelJS: null means unset, and numeric strings and 0 or 1 are converted. A null flag of a data bar or icon set takes its default, where ExcelJS writes false. In style records the words `'true'` and `'false'` are flags, where ExcelJS takes both as true. Values that would produce a damaged file still throw, such as NaN in a cell, `#FF0000` as a color, a table name with a space or a column width above 255.
 - Setting `font`, `fill`, `border`, `alignment`, `protection` or `numFmt` on a cell, row or column changes only that target, or its merge. ExcelJS also changes every other cell that shares the style, such as all cells with the same format after a load.
-- Row edits through a merge, a shared formula or a table resize it as Excel does. ExcelJS leaves overlapping merges, stale table ranges or broken formulas. Array formulas and column edits through a table refuse a partial edit.
+- Row edits through a merge, a shared formula or a table resize it as Excel does. ExcelJS leaves overlapping merges, stale table ranges or broken formulas. Array formulas and column edits through a table refuse a partial edit. A `fillFormula` over the first cell of a shared formula leaves the cells outside its range their former formula, where ExcelJS gives them the new one.
+- Overlapping tables are refused, also when you assign `sheet.tables`. ExcelJS saves them.
 - A streaming writer sends the ZIP while rows are committed, as ExcelJS does. The sheet being sent has no `<dimension>`, a failed export can leave a partial file, and a sheet cannot be removed once its rows are on their way. Sheets that wait their turn go to temporary files, while ExcelJS keeps them in memory.
 - A streaming reader starts after it has received the whole file. ExcelJS starts earlier.
 - A worksheet part or archive is limited to 4 GiB.
@@ -106,7 +107,7 @@ See the [compatibility matrix](https://github.com/TheGU/excelts/blob/main/docs/C
 - A picture with `ext` and an `editAs` of `absolute` or `twoCell` is saved between two corners, where Excel honors the setting. It loads with `br` instead of `ext`.
 - Note shapes have distinct ids on every sheet. ExcelJS repeats them.
 - Dates in Strict Open XML files load correctly and their notes are kept. ExcelJS misreads the dates and loses the notes. Both save Transitional files.
-- A column with an explicit width of 9 keeps it beside `defaultColWidth`. ExcelJS drops it.
+- A column with an explicit width of 9 keeps it beside `defaultColWidth`. ExcelJS drops it. A hidden, grouped or formatted column without a width takes `defaultColWidth`. ExcelJS writes 9.
 - Conditional rules without a priority, or with 0, get the next free number. ExcelJS can write the same number twice.
 - A table without rows covers one blank data row, as in Excel, and keeps `rows` empty. ExcelJS writes a table of headers only, which Excel repairs.
 - Functions that are newer than Excel 2007, such as `IFS`, `XLOOKUP` and `LET`, are saved with the `_xlfn.` prefix that Excel expects. ExcelJS writes the bare name, which Excel shows as `#NAME?`. Loaded formulas keep the prefix.
