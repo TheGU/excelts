@@ -30,7 +30,8 @@ function fill({ fill, textBox }: ShapeOptions): string {
   return fill ? fillXml(fill) : textBox ? boxFill : '';
 }
 function outline({ line, textBox }: ShapeOptions): string {
-  if (line === null) return '<a:ln><a:noFill/></a:ln>';
+  const form = textBox ? ` w="${units}" cmpd="sng"` : '';
+  if (line === null) return `<a:ln${form}><a:noFill/></a:ln>`;
   if (!line && !textBox) return '';
   const { color, width, style }: ShapeLine = line ?? {};
   const points = width === undefined ? undefined : Math.round(width * 12700);

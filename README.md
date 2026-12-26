@@ -208,17 +208,47 @@ workbook.getWorksheet('Data').getCell('B2').value = 120;
 await workbook.xlsx.writeFile('sales.xlsx'); // Has the charts of the template
 ```
 
-- `getCharts()` lists the charts and `getPivotTables()` the pivot tables, and you can remove them. You can also create [charts](#charts) and [pivot tables](#add-a-pivot-table). You cannot list, edit or create the other objects. All of them belong to their sheet and disappear when you remove it.
+- `getCharts()` lists the charts, `getShapes()` the [shapes and text boxes](#add-shapes-and-text-boxes) and `getPivotTables()` the pivot tables, and you can remove them. You can also create [charts](#charts), shapes and [pivot tables](#add-a-pivot-table). You cannot list or create the other objects. All of them belong to their sheet and disappear when you remove it.
 - `worksheet.model` and `workbook.model` carry them in the field `preserved`. Copy this field as it is.
 - References inside charts and pivot tables do not change when you insert or delete rows or columns or rename a sheet. The objects also keep their position. Keep the source ranges in place.
 - A chart stores the values that it last showed. Excel reads the cells again when it opens the file. A pivot table shows its old result until you refresh it, unless it is set to refresh on opening.
 - An object is dropped if it needs something that ExcelTS does not keep, such as a form control, a slicer, a linked picture, another workbook or an external data source. The conditional formats of a pivot table stay on their cells but no longer grow with the table.
 - `getImages()` still lists the last picture inside a group. If you change that picture, it replaces the group in the saved file.
 - Files in the Strict Open XML format lose these objects. Save them as a normal workbook in Excel first.
-- The streaming reader and writer do not carry these objects. The streaming writer can create new charts.
+- The streaming reader and writer do not carry these objects. The streaming writer can create new charts and shapes.
 - To load a file without its drawings, pass `{ ignoreNodes: ['drawing'] }`.
 
 LibreOffice and openpyxl read the saved files. They were not checked in desktop Excel.
+
+### Add shapes and text boxes
+
+```js
+const workbook = new ExcelTS.Workbook();
+const sheet = workbook.addWorksheet('Data');
+sheet.addShape({ textBox: true, text: 'Read me first' }, 'B2:D5');
+sheet.addShape(
+  {
+    type: 'rightArrow', // default 'rect'
+    text: 'Next', // or { richText: [...] } as in a cell
+    fill: { argb: 'FFFFF2CC' }, // null for none
+    line: { color: { argb: 'FFBF9000' }, width: 1, style: 'dash' }, // null for none
+    font: { size: 14, bold: true, color: { argb: 'FF000000' } },
+    align: { horizontal: 'center', vertical: 'middle' },
+    altText: 'Go to the next step',
+    rotation: 0,
+  },
+  'F2:H5',
+);
+await workbook.xlsx.writeFile('notes.xlsx');
+```
+
+`type` is one of the 187 shape names of the file format, such as `roundRect`, `ellipse` or `line`. `textBox: true` gives the white fill and thin line of a text box. Other shapes take the accent color of the theme and white text, so set a font color with a light fill. A line width is in points. A line break starts a paragraph. The position is the same as for a picture.
+
+`sheet.getShapes()` lists added shapes and the loaded ones that are not part of a group. `sheet.removeShape(shape)` removes one. A loaded shape that you leave alone keeps all of its look, and you can move it through `shape.range`.
+
+To change a shape, remove it and add another. The `options` of a loaded shape hold only what is listed above. A replacement loses the rest, such as shadows, gradients, links, a linked cell, text margins, vertical text, changed arrow heads or corners, its name and its place below other objects. A color with effects other than lightness is left out. So are connectors, which include the lines that Excel draws.
+
+`worksheet.model` and `workbook.model` carry added shapes in `shapes`. The streaming writer adds them until `sheet.commit()`.
 
 ### Add a pivot table
 
