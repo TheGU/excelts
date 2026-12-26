@@ -78,8 +78,14 @@ The owner asked on 2026-12-25 to raise the default limits, questioned whether st
    - CSV: merged.
    - Stream life cycle is merged: a worksheet reader kept after the loop, a `break` or the next sheet can still be read, as in ExcelJS. Also empty sheet names, loose writer options, `null` options, the value of `commit()` and messages for missing files. A program that skips sheets keeps its temporary file until collection, the time limit, an abort or exit.
 
+5. **Independent review of the merged result, 2026-12-26.** Two reviewers read all source changes since `86e6c08` and reproduced each finding. Fix with a failing test first:
+   - `wip/copies` (`src/core/validation.ts`, `src/xlsx/validation.ts`): a rule read from a cell of a range counts its references from the first cell of that range. Assigned to other cells one by one, every cell then checks the first row. Accept when a copy on the same cells, a spread copy and a spread `model` keep the meaning after a save.
+   - `wip/fix-model` (`src/core/table.ts`, `worksheet.ts`, `src/xlsx/functions.ts`, `names.ts`, `conditional-formatting.ts`, `src/core/column.ts`): table edits that stop halfway at a loaded link tip over 255 characters, `_xlpm.` in front of a sheet name, overlapping tables through the `tables` setter, `_xlnm._FilterDatabase` in a model from ExcelJS, `dxfId` on icon sets of the extension block, the default column width beside a style, `fillFormula` over a part of a shared group.
+   - `wip/fix-input` (`src/csv`, `src/platform`, `src/xlsx/reader`, `src/core/range-index.ts`, `defined-names.ts`): a CSV import that ends silently at row 1,048,576, a response that closed before the writer was created, `abort()` that leaves a response open, more than linear time for many tall links, rules, merges and repeated names, attributes over 64 KiB, null options, and three false sentences in the documents.
+   - Known and left: `gte="0"` of icon set thresholds is dropped, as in ExcelJS. `unMergeCells` over many merges is quadratic, but faster than before.
+
 First step of each item: reproduce the behavior in a small script against ExcelJS 4.4.0.
 
 ## Next action
 
-Fix what the independent review of the merged result confirms. Then run the full final checks on three Node versions and record them above. `wip/picture-features` exists only in the working environment.
+Merge the three branches of point 5. Then run the full final checks on three Node versions and record them above. The `wip` branches exist only in the working environment.
