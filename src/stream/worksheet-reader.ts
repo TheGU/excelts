@@ -51,6 +51,7 @@ type Context = {
   strings: readonly SharedString[];
   name: string;
   state: WorksheetState;
+  dynamicCells: ReadonlySet<number> | undefined;
 };
 
 // A standalone worksheet has no ZIP directory from which to load strings.
@@ -182,6 +183,7 @@ export class WorksheetReader<
       budget,
       styles: context?.styles ?? cached ?? [],
       sharedMaster: (address, master) => this.#masters.set(address, master),
+      dynamicCells: context?.dynamicCells,
       strings: strings ?? [],
       ignoreStyles: !useStyles,
       inheritRowStyle: useStyles,

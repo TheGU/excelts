@@ -198,6 +198,7 @@ export class WorkbookReader extends StreamingWorkbook {
               {
                 budget,
                 styles: model.styles,
+                dynamicCells: model.dynamicCells,
                 strings: owner.sharedStrings ?? [],
                 name: tab.name,
                 state: tab.state,

@@ -27,9 +27,9 @@ interface Origin {
 
 // Separate the expression and its group from the cached result and link.
 function parts(value: GroupedFormula) {
-  const { formula, sharedFormula, ref, shareType, ...cache } = value as CellFormulaValue &
+  const { formula, sharedFormula, ref, shareType, dynamic, ...cache } = value as CellFormulaValue &
     Partial<CellSharedFormulaValue>;
-  return { group: { formula, sharedFormula, ref, shareType }, cache };
+  return { group: { formula, sharedFormula, ref, shareType, dynamic }, cache };
 }
 
 /** An ordinary formula with the cache and link of a grouped one. */

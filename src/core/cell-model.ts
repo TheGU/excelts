@@ -204,6 +204,7 @@ export interface CellModel {
   result?: Editable<FormulaResult>;
   shareType?: 'shared' | 'array';
   ref?: string;
+  dynamic?: boolean;
   /** ExcelJS writer metadata on a manually linked master without an explicit ref. */
   range?: { model: Location & { sheetName?: undefined } };
   /** Writer-local shared formula index. Reassigned when saving. */
@@ -456,6 +457,7 @@ function decodeValue(
     result,
     shareType,
     ref,
+    dynamic,
     date1904,
     hyperlink,
     text,
@@ -517,6 +519,7 @@ function decodeValue(
         ...extra,
         ...(shareType !== undefined && { shareType }),
         ...(ref !== undefined && { ref }),
+        ...(dynamic !== undefined && { dynamic }),
       },
       context,
     );

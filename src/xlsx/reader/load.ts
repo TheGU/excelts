@@ -69,6 +69,7 @@ function readModel<Owner extends WorkbookBase>(pkg: Package, budget: Budget, own
       strings.push(text);
       return true;
     });
+  const dynamicCells = pkg.dynamicCells();
   const { images, imageIds } = pkg.media();
   const sheets = new Map<number, Worksheet<Owner>>();
   const tableNames = new Set<string>();
@@ -83,6 +84,7 @@ function readModel<Owner extends WorkbookBase>(pkg: Package, budget: Budget, own
       styles,
       readConditionals,
       differentials,
+      dynamicCells,
       strings,
       tableNames,
       imageIds,

@@ -6,6 +6,7 @@ import { drawingXml } from './drawing.js';
 import { noteParts, type NoteCell } from './notes.js';
 import { tableXml } from './table.js';
 import { namesXml } from './names.js';
+import { dynamicArrayMetadata } from './dynamic-arrays.js';
 import { strToU8, zipSync } from 'fflate';
 import type { WorkbookBase } from '../workbook.js';
 import type { Worksheet } from '../core/worksheet.js';
@@ -56,6 +57,7 @@ function workbookParts(
   shared: boolean,
   hasTheme: boolean,
   date1904: boolean,
+  dynamicArrays: boolean,
   staged?: ReadonlyMap<number, StagedRows>,
 ): void {
   const sheets = book.registeredWorksheets;
@@ -72,6 +74,14 @@ function workbookParts(
   if (hasTheme) {
     types.push(`<Override PartName="/xl/theme/theme1.xml" ContentType="${themeContentType}"/>`);
     links.push(`<Relationship Id="theme" Type="${officeRels}/theme" Target="theme/theme1.xml"/>`);
+  }
+  if (dynamicArrays) {
+    types.push(
+      `<Override PartName="/xl/metadata.xml" ContentType="${contentType}.sheetMetadata+xml"/>`,
+    );
+    links.push(
+      `<Relationship Id="metadata" Type="${officeRels}/sheetMetadata" Target="metadata.xml"/>`,
+    );
   }
   if (shared) {
     types.push(
@@ -114,6 +124,7 @@ function workbookParts(
     `${declaration}<workbook xmlns="${spreadsheet}" xmlns:r="${officeRels}">${date1904 ? '<workbookPr date1904="1"/>' : ''}${bookViewsXml(book.views)}<sheets>${tabs.join('')}</sheets>${namesXml(sheets, book.definedNames)}${calcXml(book.calcProperties)}</workbook>`,
   );
   emit('workbookRels', 'xl/_rels/workbook.xml.rels', relationships(links));
+  if (dynamicArrays) emit('workbook', 'xl/metadata.xml', dynamicArrayMetadata);
 }
 
 /** What a streamed sheet leaves for the parts written after it. */
@@ -211,6 +222,7 @@ export function renderPackage(
   const tableNames = new Set<string>();
   let tableId = 0;
   let noteBlock = 1;
+  let dynamicArrays = false;
   for (const sheet of sheets) {
     const rows = staged?.get(sheet.id);
     // The asynchronous startup and media steps can yield after row commit.
@@ -273,6 +285,7 @@ export function renderPackage(
         `<Relationship Id="${references.legacyId}" Type="${officeRels}/vmlDrawing" Target="../${drawing}"/>`,
       );
     }
+    const uses = rows?.context.uses ?? {};
     if (!rows)
       emit(
         'worksheets',
@@ -283,14 +296,16 @@ export function renderPackage(
           date1904,
           links: [],
           relationships: targets,
+          uses,
           ...references,
         }),
       );
+    dynamicArrays ||= !!uses.dynamicArrays;
     if (targets.length)
       emit('worksheets', `xl/worksheets/_rels/sheet${sheet.id}.xml.rels`, relationships(targets));
   }
   emit('core', 'docProps/core.xml', coreXml(book, staged ? book : documentDefaults(book)));
-  workbookParts(emit, book, extras, !!strings, !!theme, date1904, staged);
+  workbookParts(emit, book, extras, !!strings, !!theme, date1904, dynamicArrays, staged);
   emit('styles', 'xl/styles.xml', styles.toXml());
   if (strings) emit('sharedStrings', 'xl/sharedStrings.xml', strings.toXml());
 }

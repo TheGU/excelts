@@ -140,6 +140,7 @@ class SheetRows implements StagedRows {
       styles,
       links: [],
       relationships: [],
+      uses: {},
       date1904: sheet.workbook.properties.date1904,
       tableIds: [],
       drawingId: undefined,

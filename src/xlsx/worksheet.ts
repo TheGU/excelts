@@ -33,6 +33,8 @@ export interface ExportContext {
   registeredStringCount?: number;
   styles: Styles;
   date1904: boolean;
+  /** Workbook parts that the cells need. Shared, so that copies of a context report too. */
+  uses: { dynamicArrays?: boolean };
 }
 
 // Readers take an error code as it stands, without the _x escapes of strings.
@@ -51,6 +53,7 @@ function cellXml(
 ): string {
   const { strings, styles, date1904, links, relationships } = context;
   let formula = '';
+  let metadata = '';
   if (value instanceof JsonValue) value = value.text;
   if (value && typeof value === 'object' && !(value instanceof Date)) {
     if ('hyperlink' in value) {
@@ -76,11 +79,15 @@ function cellXml(
     }
     if ('formula' in value || 'sharedFormula' in value) {
       formula = formulaXml(address, value, groups);
+      if ('dynamic' in value && value.dynamic) {
+        metadata = ' cm="1"';
+        context.uses.dynamicArrays = true;
+      }
       value = value.result ?? null;
     } else if ('hyperlink' in value) value = value.text;
   }
   const index = styles.indexOf(style, value instanceof Date);
-  const attrs = `r="${address}"` + (index ? ` s="${index}"` : '');
+  const attrs = `r="${address}"` + (index ? ` s="${index}"` : '') + metadata;
   if (value && typeof value === 'object' && 'sharedString' in value) {
     if (
       context.registeredStringCount === undefined ||

@@ -1,5 +1,6 @@
 import type { Relationship as RelationshipRecord } from './parts.js';
 import { themeXml } from '../theme.js';
+import { dynamicCells } from '../dynamic-arrays.js';
 import { isImageExtension, type WorkbookImage } from '../../core/image.js';
 import { isAnchor } from '../drawing.js';
 import { drawingNs, officeRelationship, spreadsheet } from '../xml.js';
@@ -25,6 +26,7 @@ const consumed = new Set([
   'comments',
   'vmlDrawing',
   'drawing',
+  'sheetMetadata',
 ]);
 
 export interface Relationship {
@@ -75,6 +77,10 @@ export class Package {
     const root = this.#xml(path, consume);
     if (root.uri !== spreadsheet || root.name !== kind) invalid('PACKAGE');
     return root;
+  }
+  dynamicCells(): ReadonlySet<number> | undefined {
+    const path = first(this.relationships(this.workbook), 'sheetMetadata');
+    return path === undefined ? undefined : dynamicCells(() => this.#xml(path));
   }
   theme(path: string): string | undefined {
     this.budget.check('maxThemeBytes', this.parts.get(path)?.length ?? invalid('PACKAGE'));

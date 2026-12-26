@@ -191,6 +191,9 @@ export interface CellFormulaValue {
   formula: string;
   shareType?: 'shared' | 'array';
   ref?: string;
+  /** An array formula that spills, as Excel creates it since 365. Without this
+   * Excel shows a fixed `{=...}` array. Not part of ExcelJS. */
+  dynamic?: boolean;
   result?: FormulaResult;
   date1904?: boolean;
 }
@@ -501,9 +504,13 @@ function storeValue(value: CellValue, assigned: boolean, context?: ModelValues):
         ...metadata,
       });
     }
-    const { shareType, ref } = input;
+    const { shareType, ref, dynamic } = input;
     const formula = expression;
     checkFormula(formula);
+    if (dynamic !== undefined && typeof dynamic !== 'boolean')
+      throw new TypeError('Invalid dynamic array flag');
+    if (dynamic && shareType !== 'array')
+      throw new TypeError('Only an array formula can be dynamic');
     // Without a share type the range only declares where followers may go.
     if (shareType === undefined)
       return Object.freeze({
@@ -516,7 +523,13 @@ function storeValue(value: CellValue, assigned: boolean, context?: ModelValues):
     // ExcelJS names a one-cell array by its cell alone.
     const range = Range.parseCorners(ref);
     const bounds = shareType === 'array' ? range.shortRange : range.range;
-    return Object.freeze({ formula, shareType, ref: bounds, ...metadata });
+    return Object.freeze({
+      formula,
+      shareType,
+      ref: bounds,
+      ...(dynamic && { dynamic }),
+      ...metadata,
+    });
   }
   if ('hyperlink' in input && Object.hasOwn(input, 'hyperlink')) {
     const { hyperlink } = input;

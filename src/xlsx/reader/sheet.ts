@@ -44,6 +44,8 @@ interface RowContext {
   indexes?: boolean;
   /** Earlier rows stay available, so a shared formula can still widen its range. */
   keepsRows?: boolean;
+  /** The cm values of dynamic array formulas. */
+  dynamicCells?: ReadonlySet<number> | undefined;
   /** Refuse records that the model would lose, for rows on their way to a file. */
   strict?: boolean;
   sharedMaster?: (address: string, master: { formula: string; row: number; col: number }) => void;
@@ -210,6 +212,14 @@ export function rowDecoder(sheet: Worksheet, context: RowContext) {
             shared,
             context.strict,
           );
+          if (
+            value &&
+            typeof value === 'object' &&
+            'shareType' in value &&
+            value.shareType === 'array' &&
+            context.dynamicCells?.has(Number(c.attrs.cm))
+          )
+            value.dynamic = true;
           cell.value = value;
           if (
             context.sharedMaster &&

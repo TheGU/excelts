@@ -44,6 +44,9 @@ export async function readPackage({ entries }: Archive, budget: Budget, cacheSty
     styleTable = budget.run(() => streamStyles({ root, bytes }));
     parts.set(stylesPath, empty);
   }
+  const metadataPath = first(rels, 'sheetMetadata');
+  if (metadataPath) await load(metadataPath);
+  const dynamicCells = pkg.dynamicCells();
   const { tabs, relationships } = catalog(book, rels, budget);
   const metadata = workbookPart(book, budget);
   async function links(tab: Tab) {
@@ -87,5 +90,6 @@ export async function readPackage({ entries }: Archive, budget: Budget, cacheSty
     styles: styleTable?.styles ?? [],
     styleView: styleTable?.view,
     metadata,
+    dynamicCells,
   };
 }
