@@ -81,7 +81,8 @@ for (const reader of libraries) {
   }
 }
 
-// A definition without a width leaves the default width of the sheet alone.
+// A definition without a width leaves the default width of the sheet alone. ExcelJS
+// writes 9 over it once the column has a format, is hidden or belongs to a group.
 const columns = [
   { header: 'Id', key: 'id' },
   { header: 'Name', width: 12 },
@@ -111,8 +112,18 @@ for (const writer of libraries)
         ),
       );
     }
-for (const definition of definitions) assert.deepEqual(definition, definitions[0]);
-assert.equal(definitions[0].length, 4);
+const [expected] = definitions;
+assert.equal(expected.length, 4);
+const kept = expected.map((record) =>
+  record.replace('customWidth="1" ', '').replace('width="9"', 'width="20"'),
+);
+kept[0] = expected[0];
+let index = 0;
+for (const writer of libraries)
+  for (const _streaming of [false, true])
+    for (const own of [false, writer !== ExcelJS])
+      assert.deepEqual(definitions[index++], own ? kept : expected);
+assert.equal(index, definitions.length);
 
 console.log(
   `Checked worksheet properties through ${2 * libraries.length ** 2} document and streaming transfers and omitted descent`,
