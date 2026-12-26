@@ -154,9 +154,15 @@ export async function readCsv(
       if (discardUnmappedColumns && values.length > columnCount) values.length = columnCount;
     }
     const mapped = values.map((value, i) => {
-      if (!map) return convert(value, dateFormats ?? undefined);
-      const result = map(value, i, values);
-      signal?.throwIfAborted();
+      let result;
+      if (!map) result = convert(value, dateFormats ?? undefined);
+      else {
+        result = map(value, i, values);
+        signal?.throwIfAborted();
+      }
+      // The input limits bound a field. This one is for the text a cell keeps.
+      if (typeof result === 'string' && result.length > 32767)
+        throw new RangeError('CSV cell text limit exceeded');
       return result;
     });
     sheet.addRow(mapped);
@@ -215,7 +221,6 @@ export async function readCsv(
         if (onlySpace && !/\s/u.test(c)) onlySpace = false;
         field += c;
       }
-      if (field.length > 32767) throw new RangeError('CSV cell text limit exceeded');
     }
     return false;
   }

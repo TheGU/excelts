@@ -99,6 +99,7 @@ test('CSV hex and Base64 labels format the original bytes before parsing records
       Buffer.of(255).toString(encoding),
       Buffer.of(254).toString(encoding),
     ]);
-    await assert.rejects(read([Buffer.alloc(50000)], encoding), /CSV cell text limit/);
+    // The limit applies to the cell value, so avoid text that reads as a number.
+    await assert.rejects(read([Buffer.alloc(50000, 0xfb)], encoding), /CSV cell text limit/);
   }
 });

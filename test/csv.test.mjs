@@ -876,3 +876,22 @@ test('CSV formatter flags are read for truth, as ExcelJS reads them', async () =
   assert.equal(await write({ writeHeaders: null, headers: ['h', 'i'] }), 'h,i\na,b\nc,1');
   assert.equal(await write({ delimiter: null, rowDelimiter: null, escape: null }), 'a,b\nc,1');
 });
+
+test('CSV cell text limit applies to the value that reaches the cell', async () => {
+  const book = new Workbook();
+  const long = 'x'.repeat(40000);
+  const sheet = await book.csv.read(chunks(`"${long}",${long}`), {
+    map: (value) => value.slice(0, 3),
+  });
+  assert.deepEqual(sheet.getRow(1).values, [, 'xxx', 'xxx']);
+  const parsed = await book.csv.read(chunks(`{"a":1${' '.repeat(40000)}}`), {
+    map: (value) => JSON.parse(value).a,
+  });
+  assert.equal(parsed.getCell('A1').value, 1);
+  const full = await book.csv.read(chunks('x'.repeat(32767)));
+  assert.equal(full.getCell('A1').value.length, 32767);
+  for (const options of [{}, { map: (value) => value }, { map: () => long }]) {
+    await assert.rejects(book.csv.read(chunks(long), options), /CSV cell text limit exceeded/);
+  }
+  assert.equal(book.worksheets.length, 3);
+});

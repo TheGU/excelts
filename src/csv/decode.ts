@@ -1,7 +1,7 @@
 type Consume = (text: string) => boolean;
 type Decode = (bytes?: Uint8Array) => boolean;
 
-// Feed bounded blocks to the parser so expanded text hits field limits
+// Feed bounded blocks to the parser so it can count fields and stop early
 // without first allocating the entire hex or Base64 representation.
 function byteDecoder(label: string, consume: Consume): Decode {
   const base64 = label === 'base64' || label === 'base64url';
