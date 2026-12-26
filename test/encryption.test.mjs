@@ -161,12 +161,14 @@ test('write and writeFile encrypt too, and an empty password writes a plain file
     },
   });
   const magic = (bytes) => Buffer.from(bytes).subarray(0, 8).toString('hex');
-  await book.xlsx.write(sink, { password: 'secret' });
-  assert.equal(magic(Buffer.concat(chunks)), 'd0cf11e0a1b11ae1');
   const folder = await mkdtemp(join(tmpdir(), 'excelts-'));
   try {
     const path = join(folder, 'locked.xlsx');
-    await book.xlsx.writeFile(path, { password: 'secret' });
+    await Promise.all([
+      book.xlsx.write(sink, { password: 'secret' }),
+      book.xlsx.writeFile(path, { password: 'secret' }),
+    ]);
+    assert.equal(magic(Buffer.concat(chunks)), 'd0cf11e0a1b11ae1');
     assert.equal(magic(await readFile(path)), 'd0cf11e0a1b11ae1');
   } finally {
     await rm(folder, { recursive: true, force: true });
@@ -340,20 +342,28 @@ test('flipped bytes give the same content or an XlsxReadError', async () => {
     seed = (seed * 48271) % 2147483647;
     return seed % limit;
   };
+  async function check(file, password, exact) {
+    let book;
+    try {
+      book = await load(file, { password });
+    } catch (error) {
+      assert.ok(error instanceof XlsxReadError, `${password}: ${error.stack}`);
+      return;
+    }
+    // Standard files have no integrity check.
+    if (exact) checkContent(book);
+  }
   for (const [fixture, password] of fixtures) {
     const original = fixture();
-    for (let round = 0; round < (fixture === standard ? 6 : 150); round++) {
+    // The key of a Standard file takes 50,000 hash rounds, so read those at the same time.
+    const slow = fixture === standard;
+    const reads = [];
+    for (let round = 0; round < (slow ? 6 : 150); round++) {
       const file = original.slice();
       for (let flips = 1 + random(3); flips; flips--) file[random(file.length)] ^= 1 << random(8);
-      let book;
-      try {
-        book = await load(file, { password });
-      } catch (error) {
-        assert.ok(error instanceof XlsxReadError, `${password} ${round}: ${error.stack}`);
-        continue;
-      }
-      // Standard files have no integrity check.
-      if (fixture !== standard) checkContent(book);
+      reads.push(check(file, password, !slow));
+      if (!slow) await reads.pop();
     }
+    await Promise.all(reads);
   }
 });
