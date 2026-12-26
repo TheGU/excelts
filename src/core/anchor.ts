@@ -166,6 +166,11 @@ function walk(
 
 const hiddenColumn = (sheet: AnchorWorksheet, col: number) =>
   sheet instanceof Worksheet ? sheet.existingColumn(col + 1)?.hidden : sheet.columns?.[col]?.hidden;
+// The space a column or row takes on screen.
+const shownWidth = (sheet: AnchorWorksheet, col: number) =>
+  hiddenColumn(sheet, col) ? 0 : colWidth(sheet, col);
+const shownHeight = (sheet: AnchorWorksheet, row: number) =>
+  findSize(sheet, row)?.hidden ? 0 : rowHeight(sheet, row);
 
 /** @internal The far corner of a picture of this size in EMU. */
 export function farCorner(
@@ -179,16 +184,36 @@ export function farCorner(
     from.nativeColOff,
     width,
     MAX_COLUMNS,
-    (col) => (hiddenColumn(sheet, col) ? 0 : colWidth(sheet, col)),
+    (col) => shownWidth(sheet, col),
   );
   const [nativeRow, nativeRowOff] = walk(
     from.nativeRow,
     from.nativeRowOff,
     height,
     MAX_ROWS,
-    (row) => (findSize(sheet, row)?.hidden ? 0 : rowHeight(sheet, row)),
+    (row) => shownHeight(sheet, row),
   );
   return { nativeCol, nativeColOff, nativeRow, nativeRowOff };
+}
+
+// The distance to a cell from the edge of the sheet, extended as far as asked.
+function distances(size: (index: number) => number) {
+  const starts = [0];
+  return (index: number, offset: number) => {
+    for (let i = starts.length; i <= index; i++) starts.push(starts[i - 1]! + size(i - 1));
+    // The last corner of the grid has no cell after it.
+    return starts[index]! + (offset && Math.min(offset, size(index)));
+  };
+}
+
+/** @internal Where corners of this sheet stand, in EMU from its top left. */
+export function sheetPoints(sheet: AnchorWorksheet) {
+  const x = distances((col) => shownWidth(sheet, col));
+  const y = distances((row) => shownHeight(sheet, row));
+  return (at: NativePosition) => ({
+    x: x(at.nativeCol, at.nativeColOff),
+    y: y(at.nativeRow, at.nativeRowOff),
+  });
 }
 
 // Moving an anchor a fraction past the first cell stops at the sheet edge.
