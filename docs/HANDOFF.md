@@ -62,13 +62,16 @@ The library code is that of commit `3f0985b`. Unit tests, comparisons, stress sc
 
 The owner approved the differences from ExcelJS and the start of the features on 2026-12-26, and named issues 36 to 38 as often needed. The default behavior stays that of ExcelJS, so an existing program writes the same file as before. Every feature needs a failing test first, a check with an independent reader, declarations, and a README section. Nothing can be opened in Excel here, so say so where it matters. One owner and one local branch each:
 
-| Work       | Branch         | Files                                                             | Behavior                                                                                                            |
-| ---------- | -------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| 36, 37     | `wip/headers`  | `src/core/column.ts`, `worksheet.ts`, `table.ts`                  | `children` in a column definition merges the header cells. `width` in a table column sets the worksheet column once |
-| 38         | `wip/sort`     | new `src/core/row-sort.ts`                                        | `sheet.sortRows(range, keys, options)` in the order of Excel. Refuses merges and array formulas before any change   |
-| 32, 31     | `wip/pictures` | `src/core/image.ts`, `note.ts`, `src/xlsx/drawing.ts`, `notes.ts` | `rotation` and `altText` of a picture, `sheet.removeImage(picture)`, `autoSize` of a note                           |
-| 29, 35, 24 | `wip/marks`    | `src/workbook.ts`, `src/xlsx/write.ts`, `worksheet.ts`, reader    | `workbook.protect()` and `unprotect()`, `sheet.ignoredErrors`, a write option for the link style                    |
-| 22         | `wip/keep`     | new files, `src/xlsx/reader/package.ts`, `src/xlsx/write.ts`      | Keep charts, shapes, SmartArt and pivot tables of a loaded file, attached to their sheet                            |
+| Work       | Branch         | Files                                                             | Behavior                                                                                                          |
+| ---------- | -------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| 38         | `wip/sort`     | new `src/core/row-sort.ts`                                        | `sheet.sortRows(range, keys, options)` in the order of Excel. Refuses merges and array formulas before any change |
+| 32, 31     | `wip/pictures` | `src/core/image.ts`, `note.ts`, `src/xlsx/drawing.ts`, `notes.ts` | `rotation` and `altText` of a picture, `sheet.removeImage(picture)`, `autoSize` of a note                         |
+| 29, 35, 24 | `wip/marks`    | `src/workbook.ts`, `src/xlsx/write.ts`, `worksheet.ts`, reader    | `workbook.protect()` and `unprotect()`, `sheet.ignoredErrors`, a write option for the link style                  |
+| 22         | `wip/keep`     | new files, `src/xlsx/reader/package.ts`, `src/xlsx/write.ts`      | Keep charts, shapes, SmartArt and pivot tables of a loaded file, attached to their sheet                          |
+
+Merged so far, each with `npm run verify:local`, the 23 listed ExcelJS spec differences and nothing else, and all 349 comparison runs on Node 24.22.3:
+
+- 36 and 37 in `src/core/column-groups.ts`, `column.ts` and `table.ts`. 1,996 unit tests.
 
 Design of 22: kept content is parsed with the bounded XML reader and written again in canonical form, never copied as raw text. The result is text with slots for what the writer has to fill in: anchor corners, relationship ids of a drawing, differential styles, number formats and the pivot cache id. Parts form a graph below the sheet. Paths are assigned at save. Only a fixed list of relationship types is followed, without macros, controls, OLE objects, slicers and connections. If anything that an object needs cannot be kept, the whole object is dropped as before, because a dangling reference makes Excel repair the file. Strict files keep nothing. Later features build on the same slots.
 

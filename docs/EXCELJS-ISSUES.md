@@ -88,11 +88,11 @@ The verdicts come from probes in this environment, existing tests or the documen
 | [750](https://github.com/exceljs/exceljs/issues/750)   |    15 | L    | Print the workbook or convert it to PDF                               |                                                   |
 | [1459](https://github.com/exceljs/exceljs/issues/1459) |    13 | M    | Set cell content from HTML                                            |                                                   |
 | [1228](https://github.com/exceljs/exceljs/issues/1228) |    11 | L    | Streaming XLSX writer in the browser                                  | [#28](https://github.com/TheGU/excelts/issues/28) |
-| [1889](https://github.com/exceljs/exceljs/issues/1889) |    11 | M    | Nested (multi-level) column headers                                   | [#36](https://github.com/TheGU/excelts/issues/36) |
+| [1889](https://github.com/exceljs/exceljs/issues/1889) |    11 | M    | Nested (multi-level) column headers                                   | Fixed                                             |
 | [1173](https://github.com/exceljs/exceljs/issues/1173) |    10 | L    | Charts are lost when a template is loaded and saved                   | [#22](https://github.com/TheGU/excelts/issues/22) |
 | [261](https://github.com/exceljs/exceljs/issues/261)   |     9 | L    | Pivot table lost on save (also font colour change)                    | [#22](https://github.com/TheGU/excelts/issues/22) |
 | [2785](https://github.com/exceljs/exceljs/issues/2785) |     9 | S    | Center a picture inside a cell or range                               |                                                   |
-| [1643](https://github.com/exceljs/exceljs/issues/1643) |     8 | S    | Set width in a table column definition                                | [#37](https://github.com/TheGU/excelts/issues/37) |
+| [1643](https://github.com/exceljs/exceljs/issues/1643) |     8 | S    | Set width in a table column definition                                | Fixed                                             |
 | [365](https://github.com/exceljs/exceljs/issues/365)   |     5 | S    | Column key as nested path (Address.PostCode)                          |                                                   |
 | [1734](https://github.com/exceljs/exceljs/issues/1734) |     5 | L    | Charts lost on read and write                                         | [#22](https://github.com/TheGU/excelts/issues/22) |
 | [2006](https://github.com/exceljs/exceljs/issues/2006) |     5 | S    | IFS shown with @ / #NAME                                              | Fixed                                             |
