@@ -491,6 +491,19 @@ sales.addRow(['Ink', 4]);
 sales.commit();
 ```
 
+A table column takes a `width` for the worksheet column below it.
+
+```js
+sheet.addTable({
+  name: 'Log',
+  ref: 'B2',
+  columns: [{ name: 'Date', width: 12 }, { name: 'Note' }],
+  rows: [[new Date(), 'Start']],
+});
+```
+
+`addTable` sets the width once. `table.addColumn({ name: 'Total', width: 40 }, values)` and `table.getColumn(0).width = 25` set it on the next `commit()`. After that the width belongs to the worksheet column, so a later `sheet.getColumn(2).width = 30` stays. The table column reads `undefined`, and so do loaded tables. Model copies take the worksheet widths. In a streaming worksheet, add the table before the first row is committed.
+
 Set `style.theme` to `TableStyleLight1` through `TableStyleLight21`, `TableStyleMedium1` through `TableStyleMedium28`, or `TableStyleDark1` through `TableStyleDark11`. Use `null` for no theme. For checked options in TypeScript, use `satisfies TableProperties<CellValue>` to keep literal theme names and check the cell types.
 
 `TableProperties` accepts rows from an `unknown[][]` import. When reading these options, the cell type defaults to `unknown`. Use `TableProperties<CellValue>` to keep the earlier static cell type. `table.addRow` and `table.addColumn` accept imported `unknown[]` values. `table.rows` and captured worksheet models still expose checked cell values.

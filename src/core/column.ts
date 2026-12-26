@@ -42,6 +42,14 @@ function checkedKey(value: unknown): string | undefined {
   return value;
 }
 
+/** @internal */
+export function checkedWidth(input: unknown): number | undefined {
+  const value = looseNumber(input);
+  if (value !== undefined && (!Number.isFinite(value) || value < 0 || value > 255))
+    throw new RangeError('Column width must be at least 0 and at most 255');
+  return value;
+}
+
 // Compare live fields before XLSX normalization. Object key order is irrelevant,
 // but an explicit clear and the order of gradient stops are observable.
 function sameColumnStyle(left: CellStyle, right: CellStyle): boolean {
@@ -229,10 +237,7 @@ export class Column extends Axis {
     return this.#width;
   }
   set width(input: number | undefined) {
-    const value = looseNumber(input);
-    if (value !== undefined && (!Number.isFinite(value) || value < 0 || value > 255))
-      throw new RangeError('Column width must be at least 0 and at most 255');
-    this.#width = value;
+    this.#width = checkedWidth(input);
     this.#impliedWidth = false;
   }
   /** @internal A definition without a width reads as 9, as in ExcelJS. That
