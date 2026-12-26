@@ -1891,3 +1891,6 @@ declare const fileStream: WritableStream<BufferSource>;
 void new ExcelTS.Workbook().xlsx.write(fileStream);
 // @ts-expect-error A stream of text cannot take a workbook.
 void new ExcelTS.Workbook().xlsx.write(new WritableStream<string>());
+// The streaming reader takes web inputs.
+new ExcelTS.stream.xlsx.WorkbookReader(new Blob());
+new ExcelTS.stream.xlsx.WorkbookReader(new ReadableStream<Uint8Array>());

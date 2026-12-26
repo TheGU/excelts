@@ -251,6 +251,10 @@ The [reader comparison](../test/compare-reader-surface.mjs) checks all eight inh
 
 ## Reader
 
+`stream.xlsx.WorkbookReader` also takes a `Blob` or `File` and a web `ReadableStream`, in the browser and in Node. A Blob is read in place, so nothing is copied and Node writes no temporary file. The browser gathers every other input into a Blob before the first sheet, one megabyte at a time. Browsers keep large blobs outside the JavaScript heap. A file path needs Node. In the browser, the reader events come from a small emitter of its own with the order and errors of Node. The worksheet XML pipes and `sheet.stream.pipe()` need Node. The [web reader tests](../test/web-reader.test.mjs) run both platforms.
+
+The rest of this section describes a file path or async byte source on Node.
+
 The Node reader stages the complete compressed file or async byte source in a private file. The first row is available after input EOF, directory checks and required metadata. Worksheet and shared-string XML pass through an incremental decoder in chunks of at most 4,096 bytes. Pulling the next batch lets decompression continue. The XML decoder discards complete rows and keeps shared formula sources separately. [Input budgets](READER.md) apply to compressed bytes, declared and observed expansion, XML, cells, shared strings and time. The time limit does not count the time in which the caller holds a sheet or row. Stalled input waits observe abort and timeout. An input iterator under user control may ignore its return request.
 
 Before iteration, `reader.stream` and `reader.workbookRels` are undefined. During a read, stream identifies the supplied iterable or the file stream opened for that read. The reference survives completion and can point to a closed stream. The next read replaces it and clears earlier relationships. When the reader reaches the workbook relationship part in ZIP order, `workbookRels` lists each original Id, Type, Target and any explicit TargetMode in file order. These records and their array are read-only.

@@ -257,7 +257,7 @@ Call `sheet.stream.toBuffer()` to inspect a copy of the active worksheet XML byt
 
 The writer also accepts [XML row fragments](https://github.com/TheGU/excelts/blob/main/docs/STREAMING.md#worksheet-row-streams) through `await sheet.stream.write(xml)`. You may split a row across writes, including inside a UTF-8 character when sending bytes. On this stream, `setEncoding()` records a label and `cork()` leaves row processing enabled. Pass the input encoding to each write. For encoded strings, supply the encoding on each write, for example `await sheet.stream.write(chunk, 'base64')`. Encode each chunk independently. The decoded bytes must form UTF-8 XML. Unknown labels on strings and malformed encodings abort the writer. Use increasing row numbers. The adapter validates and commits each row as it closes. Finish any pending row before committing ordinary rows or ending the stream. XML rows can use shared string and style IDs already registered on the same writer. Use `writer.sharedStrings.add(text)` and, with styles enabled, `writer.styles.addStyleModel(style)` to obtain them. It does not expose the underlying ZIP stream.
 
-## Read XLSX rows on Node
+## Read XLSX rows
 
 ```js
 import { stream } from 'excelts';
@@ -265,6 +265,14 @@ import { stream } from 'excelts';
 const reader = new stream.xlsx.WorkbookReader('users.xlsx', { styles: 'cache' });
 for await (const sheet of reader) {
   for await (const row of sheet) console.log(sheet.name, row.number, row.values);
+}
+```
+
+The reader also works in the browser. Pass it a `File` from a file input, a `Blob`, a `ReadableStream` such as `response.body`, or any async iterable of bytes. Only a file path needs Node.
+
+```js
+for await (const sheet of new ExcelTS.stream.xlsx.WorkbookReader(input.files[0])) {
+  for await (const row of sheet) console.log(row.values);
 }
 ```
 

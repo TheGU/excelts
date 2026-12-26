@@ -26,20 +26,14 @@ export function createOutput(): never {
   throw new Error('Streaming workbooks require Node.js');
 }
 
-export function scheduleStreamEvent(): never {
-  throw new Error('Streaming workbooks require Node.js');
+export function scheduleStreamEvent(run: () => void): void {
+  queueMicrotask(run);
 }
-export function nextTurn(): never {
-  throw new Error('Streaming workbooks require Node.js');
+export function nextTurn(run: () => void): void {
+  setTimeout(run, 0);
 }
-export class ReaderEvents {
-  constructor() {
-    throw new Error('Streaming workbooks require Node.js');
-  }
-}
-export function stageInput(): never {
-  throw new Error('Streaming workbooks require Node.js');
-}
+export { ReaderEvents } from './browser-events.js';
+export { stageInput } from './browser-input.js';
 
 export function outputBytes(data: Uint8Array): Uint8Array {
   return data;
