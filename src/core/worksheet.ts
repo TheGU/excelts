@@ -42,6 +42,7 @@ import {
 import { checkSplice, type GridSplice } from './splice.js';
 import { MergeEdits } from './merge-splice.js';
 import { moveDrawings } from './drawing-moves.js';
+import { KeptMoves } from './kept-moves.js';
 import { CoveredGroups, FormulaEdits, sharedFollower, ungroupedFormula } from './formula-groups.js';
 import { ClearedCells } from './cleared-cells.js';
 import { DataValidations } from './validation.js';
@@ -1476,6 +1477,7 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     const registered = this.workbook.registeredWorksheets;
     const sheets = registered.includes(this) ? registered : [this];
     const validations = new Set<DataValidations>();
+    const kept = new KeptMoves(moves);
     for (const sheet of sheets) {
       const own = sheet === this;
       const formats = moveConditionalFormatting(sheet.#conditional, moves, own);
@@ -1484,6 +1486,9 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
           formats.publish();
           sheet.#conditional = formats.groups as ConditionalGroup[];
         });
+      const { preserved } = sheet;
+      const content = preserved && kept.content(preserved, own);
+      if (content !== preserved) updates.push(() => sheet.loadPreserved(content));
       const rules = sheet.#validations;
       if (!own && validations.has(rules)) continue;
       if (!own) validations.add(rules);

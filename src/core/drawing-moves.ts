@@ -3,6 +3,7 @@ import { farCorner, sheetBoxes, sheetPoints, type NativePosition } from './ancho
 import type { Cell } from './cell.js';
 import type { ImagePlacement } from './image.js';
 import { anchorNumbers, isAnchor, type CellNote } from './note.js';
+import { shownImages, type CornerSlot, type KeptXml } from './preserved.js';
 import { moveSpan, type GridSplice } from './splice.js';
 import type { Worksheet } from './worksheet.js';
 
@@ -128,6 +129,66 @@ function moveImage(
   );
 }
 
+const position = ({
+  nativeCol,
+  nativeColOff,
+  nativeRow,
+  nativeRowOff,
+}: NativePosition): NativePosition => ({ nativeCol, nativeColOff, nativeRow, nativeRowOff });
+
+/** Stage the corners in the markup of a kept drawing. Alternate content can have several
+ * anchors, and one with a size has no second corner. */
+function moveCorners(xml: KeptXml, boxes: BoxMoves): ((xml: KeptXml) => KeptXml) | undefined {
+  const moves: ((target: KeptXml[number][]) => void)[] = [];
+  const corners = xml.flatMap((slot, index): { slot: CornerSlot; index: number }[] =>
+    typeof slot !== 'string' && slot.slot === 'corner' ? [{ slot, index }] : [],
+  );
+  for (const [i, { slot, index }] of corners.entries()) {
+    const next = corners[i + 1];
+    const last = next?.slot.element === 'to' ? next : undefined;
+    const box = { start: position(slot), end: position(last?.slot ?? slot) };
+    // A file can place an object outside the sheet.
+    const inside =
+      box.start.nativeCol < MAX_COLUMNS &&
+      box.start.nativeRow < MAX_ROWS &&
+      box.end.nativeCol <= MAX_COLUMNS &&
+      box.end.nativeRow <= MAX_ROWS;
+    if (slot.element === 'to' || !inside) continue;
+    const moved = boxes.stage(box, last ? (slot.editAs ?? 'twoCell') : 'oneCell');
+    if (!moved) continue;
+    moves.push((target) => {
+      const { start, end } = moved();
+      target[index] = { ...slot, ...start };
+      if (last) target[last.index] = { ...last.slot, ...end };
+    });
+  }
+  if (!moves.length) return undefined;
+  return (current) => {
+    const target = [...current];
+    for (const move of moves) move(target);
+    return target;
+  };
+}
+
+/** Stage the kept drawings of a sheet. A picture inside a group is also one of its images. */
+function moveKeptDrawings(sheet: Worksheet, boxes: BoxMoves): () => void {
+  const drawings = sheet.preserved?.drawings ?? [];
+  const shown = shownImages(drawings, sheet.getImages());
+  const moves = drawings.map(({ xml }, i) => shown[i] && moveCorners(xml, boxes));
+  return () => {
+    if (!moves.some(Boolean)) return;
+    // Formulas in the markup can have moved before. The slots keep their order.
+    const { preserved } = sheet;
+    const next = preserved?.drawings?.map((drawing, i) => {
+      const move = moves[i];
+      if (!move) return drawing;
+      const pictures = drawing.pictures && shown[i]?.map(({ model }) => model);
+      return { ...drawing, xml: move(drawing.xml), ...(pictures && { pictures }) };
+    });
+    sheet.loadPreserved({ ...preserved, ...(next && { drawings: next }) });
+  };
+}
+
 const noteModes = { absolute: 'absolute', oneCells: 'oneCell', twoCells: 'twoCell' } as const;
 
 type BoxedNote = Exclude<CellNote, string> & { anchor: string };
@@ -154,7 +215,7 @@ const boxText = ({ start, end }: Box) =>
     ])
     .join(', ');
 
-/** Stage the pictures and explicit note boxes of a sheet. The result runs after the edit. */
+/** Stage the pictures, kept drawings and explicit note boxes of a sheet. The result runs after the edit. */
 export function moveDrawings(
   sheet: Worksheet,
   cells: () => Iterable<Cell>,
@@ -165,6 +226,7 @@ export function moveDrawings(
   const pictures = sheet
     .getImages()
     .flatMap((picture) => moveImage(picture, sheet, boxes, side) ?? []);
+  const moveKept = moveKeptDrawings(sheet, boxes);
   const notes = new Map<CellNote, () => Box>();
   for (const { note } of cells()) {
     if (!isBoxed(note) || notes.has(note)) continue;
@@ -173,6 +235,7 @@ export function moveDrawings(
   }
   return () => {
     for (const move of pictures) move();
+    moveKept();
     if (!notes.size) return;
     for (const cell of cells()) {
       const { note } = cell;

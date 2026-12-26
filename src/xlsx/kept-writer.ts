@@ -2,6 +2,7 @@ import { imageContentType, type ImagePart, type ImagePlacement } from '../core/i
 import {
   isBytes,
   pivotCache,
+  shownImages,
   type AttributeSlot,
   type KeptDrawing,
   type KeptPart,
@@ -13,7 +14,7 @@ import { anchorXml } from './drawing.js';
 import type { Styles } from './styles.js';
 import { embeddedWorkbook, keptFacts } from './kept-kinds.js';
 import { invalid } from './reader/budget.js';
-import { declaration, markupAttribute, officeRels } from './xml.js';
+import { declaration, markupAttribute, markupText, officeRels } from './xml.js';
 
 /** Everything one drawing part holds. */
 export interface DrawingContents {
@@ -27,22 +28,10 @@ export interface DrawingContents {
 export function drawingContents(sheet: Worksheet): DrawingContents | undefined {
   const all = sheet.getImages();
   const kept = sheet.preserved?.drawings ?? [];
-  const byValue = new Map<string, ImagePlacement[]>();
-  if (kept.some(({ pictures }) => pictures))
-    for (const image of all) {
-      const key = JSON.stringify(image.model);
-      const equal = byValue.get(key);
-      if (equal) equal.push(image);
-      else byValue.set(key, [image]);
-    }
-  const shown = new Set<ImagePlacement | undefined>();
+  const found = shownImages(kept, all);
+  const shown = new Set<ImagePlacement | undefined>(found.flatMap((images) => images ?? []));
   const drawings: [KeptDrawing, number][] = [];
-  const current = kept.filter(({ pictures = [] }) => {
-    const found = pictures.map((model) => byValue.get(JSON.stringify(model))?.shift());
-    if (found.includes(undefined)) return false;
-    for (const image of found) shown.add(image);
-    return true;
-  });
+  const current = kept.filter((_, i) => found[i]);
   let position = 0;
   let below = 0;
   for (const drawing of current) {
@@ -133,6 +122,10 @@ export class KeptWriter {
       .map((item) => {
         if (typeof item === 'string') return item;
         if (item.slot === 'corner') return anchorXml(item.element, item, item.prefix);
+        if (item.slot === 'cells')
+          return item.attribute === undefined
+            ? markupText(item.text)
+            : ` ${item.attribute}="${markupAttribute(item.text)}"`;
         const value = this.#value(item, ids, part);
         return value === undefined ? '' : ` ${item.attribute}="${value}"`;
       })

@@ -1,5 +1,11 @@
 import type sax from 'sax';
-import type { AttributeSlot, CornerSlot, KeptSlot, KeptXml } from '../../core/preserved.js';
+import type {
+  AttributeSlot,
+  CellsSlot,
+  CornerSlot,
+  KeptSlot,
+  KeptXml,
+} from '../../core/preserved.js';
 import { markupAttribute, markupText, transitional } from '../xml.js';
 import { invalid, optional, type Budget } from './budget.js';
 import type { XmlNode } from './node.js';
@@ -16,7 +22,12 @@ const chunkLength = 65_536;
 /** What a part means decides what is left out and what the writer fills in. */
 export interface CaptureRules {
   /** Return a slot, null to leave the attribute out, or undefined to keep it as it is. */
-  attribute?(attribute: sax.QualifiedAttribute, element: XmlNode): AttributeSlot | null | undefined;
+  attribute?(
+    attribute: sax.QualifiedAttribute,
+    element: XmlNode,
+  ): AttributeSlot | CellsSlot | null | undefined;
+  /** Whether the text of an element is a formula. */
+  formula?(node: XmlNode): boolean;
   /** An element that is left out or replaced includes everything inside. */
   element?(node: XmlNode, parent: XmlNode | undefined): 'omit' | 'replace' | undefined;
   replace?(node: XmlNode, prefix: string): CornerSlot;
@@ -42,6 +53,8 @@ class ElementCapture implements MarkupSink {
   #open = false;
   #skipped = 0;
   #replaced: string | undefined;
+  // The text of an element that holds a formula, until it closes.
+  #formula: string | undefined;
 
   constructor(
     private readonly budget: Budget,
@@ -64,6 +77,7 @@ class ElementCapture implements MarkupSink {
   }
   #fill(slot: KeptSlot): void {
     this.#flush();
+    if (slot.slot === 'cells') this.budget.take('maxKeptBytes', slot.text.length);
     this.#xml.push(slot);
   }
   #enter(): void {
@@ -76,6 +90,10 @@ class ElementCapture implements MarkupSink {
       this.#skipped++;
       return;
     }
+    // A formula has no elements inside.
+    const text = this.#formula;
+    this.#formula = undefined;
+    if (text) this.text(text);
     checkName(tag.name, tag.uri);
     const attributes = Object.values(tag.attributes);
     const action = this.rules.element?.(node, parent);
@@ -94,6 +112,7 @@ class ElementCapture implements MarkupSink {
     const seen = new Set<string>();
     for (const attribute of attributes) this.#attribute(attribute, node, seen);
     this.#open = true;
+    if (this.rules.formula?.(node)) this.#formula = '';
   }
   #attribute(attribute: sax.QualifiedAttribute, node: XmlNode, seen: Set<string>): void {
     const { name, value, prefix, local, uri } = attribute;
@@ -115,6 +134,10 @@ class ElementCapture implements MarkupSink {
   }
   text(text: string): void {
     if (this.#skipped || !text) return;
+    if (this.#formula !== undefined) {
+      this.#formula += text;
+      return;
+    }
     this.#enter();
     this.#add(markupText(text));
   }
@@ -126,6 +149,12 @@ class ElementCapture implements MarkupSink {
       return;
     }
     this.rules.close?.(node);
+    const text = this.#formula;
+    this.#formula = undefined;
+    if (text) {
+      this.#enter();
+      this.#fill({ slot: 'cells', role: 'formula', text });
+    }
     const name = this.#names.pop()!;
     this.#add(this.#open ? '/>' : `</${name}>`);
     this.#open = false;

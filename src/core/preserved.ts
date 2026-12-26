@@ -1,5 +1,6 @@
 import type { IAnchor } from './anchor.js';
-import type { ImagePlacementModel } from './image.js';
+import type { ImagePlacement, ImagePlacementModel } from './image.js';
+import { Range } from './range.js';
 import type { CellStyle } from './style.js';
 
 /** The corner of a drawing anchor, in place of its `from` or `to` element. */
@@ -11,6 +12,9 @@ export type CornerSlot = Pick<
   readonly element: 'from' | 'to';
   /** The namespace prefix of the element. Empty for the default namespace. */
   readonly prefix: string;
+  /** How the object moves with the cells, on the first corner. Without it, a second corner
+   * moves as well. */
+  readonly editAs?: 'oneCell' | 'absolute';
 };
 
 /** An attribute that refers to something the writer numbers again. */
@@ -20,7 +24,16 @@ export type AttributeSlot = { readonly attribute: string } & (
   | { readonly slot: 'numberFormat'; readonly code: string }
   | { readonly slot: 'cache'; readonly id: number }
 );
-export type KeptSlot = CornerSlot | AttributeSlot;
+
+/** Cells that the markup names, as text of an element or in an attribute. */
+export type CellsSlot = { readonly slot: 'cells'; readonly text: string } & (
+  | { readonly role: 'formula'; readonly attribute?: string }
+  /** The range on a sheet that a pivot table reads. */
+  | { readonly role: 'source'; readonly attribute: string; readonly sheet: string }
+  /** The range that a pivot table covers on its own sheet. */
+  | { readonly role: 'place'; readonly attribute: string }
+);
+export type KeptSlot = CornerSlot | AttributeSlot | CellsSlot;
 
 /** Markup of a loaded file, with a slot at each place that depends on the rest of the saved one. */
 export type KeptXml = readonly (string | KeptSlot)[];
@@ -75,6 +88,36 @@ export const drawingKinds: readonly string[] = [
 /** Bytes can come from another realm, so their class says nothing. */
 export const isBytes = (content: KeptPart['content']): content is Uint8Array =>
   !Array.isArray(content);
+
+/** The range that a slot for a source or place holds. Undefined for any other text. */
+export function slotRange(text: string): Range | undefined {
+  try {
+    return Range.parseCorners(text);
+  } catch {
+    return undefined;
+  }
+}
+
+/** The images that each drawing shows. Undefined if one of them has changed, since the
+ * images are written in place of the drawing then. */
+export function shownImages(
+  drawings: readonly KeptDrawing[],
+  images: readonly ImagePlacement[],
+): (ImagePlacement[] | undefined)[] {
+  const byValue = new Map<string, ImagePlacement[]>();
+  if (drawings.some(({ pictures }) => pictures))
+    for (const image of images) {
+      const key = JSON.stringify(image.model);
+      const equal = byValue.get(key);
+      if (equal) equal.push(image);
+      else byValue.set(key, [image]);
+    }
+  return drawings.map(({ pictures = [] }) => {
+    const found = pictures.map((model) => byValue.get(JSON.stringify(model))?.shift());
+    const shown = found.filter((image) => image !== undefined);
+    return shown.length === found.length ? shown : undefined;
+  });
+}
 
 /** SmartArt data names its drawn copy by an ID of the drawing that holds the object.
  * The part has a relationship slot for it, so each object needs a part of its own. */

@@ -16,13 +16,18 @@ export class ReferenceMoves {
     this.lines = netSplice(splice);
   }
 
+  /** Whether a plain name is that of the edited sheet. */
+  isEdited(name: string): boolean {
+    return name.toLowerCase() === this.#sheet;
+  }
+
   /** Whether the reference is about the edited sheet. A formula in that sheet is its own. */
   affects({ sheet }: Reference, own: boolean): boolean {
     if (sheet === undefined) return own;
     let match = this.#names.get(sheet);
     if (match === undefined) {
       const plain = sheet.startsWith("'") ? sheet.slice(1, -1).replaceAll("''", "'") : sheet;
-      this.#names.set(sheet, (match = plain.toLowerCase() === this.#sheet));
+      this.#names.set(sheet, (match = this.isEdited(plain)));
     }
     return match;
   }

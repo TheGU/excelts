@@ -25,6 +25,7 @@ const isDrawing = ({ uri, name }: XmlNode, names: readonly string[]) =>
 /** The rules for one anchor, or for alternate content around anchors. */
 class AnchorRules extends ReferenceRules {
   readonly shapeIds = new Set<number>();
+  #editAs: string | undefined;
   #root: XmlNode | undefined;
 
   protected override reference(attribute: string, id: string): AttributeSlot {
@@ -44,16 +45,22 @@ class AnchorRules extends ReferenceRules {
     if (parent && parent.name !== 'absoluteAnchor' && isDrawing(parent, anchors)) {
       // A picture on its own is an image placement.
       if (parent === this.#root && isDrawing(node, ['pic'])) invalid('UNSUPPORTED');
-      if (isDrawing(node, ['from', 'to'])) return 'replace';
+      if (isDrawing(node, ['from', 'to'])) {
+        this.#editAs = parent.name === 'twoCellAnchor' ? parent.attrs.editAs : undefined;
+        return 'replace';
+      }
     }
     return super.element(node, parent);
   }
   replace(node: XmlNode, prefix: string): CornerSlot {
+    const element = node.name === 'to' ? 'to' : 'from';
+    const editAs = this.#editAs;
     return {
       slot: 'corner',
-      element: node.name === 'to' ? 'to' : 'from',
+      element,
       prefix,
       ...native(node),
+      ...(element === 'from' && (editAs === 'oneCell' || editAs === 'absolute') && { editAs }),
     };
   }
 }

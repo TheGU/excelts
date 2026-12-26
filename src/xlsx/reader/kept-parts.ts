@@ -97,6 +97,7 @@ export class KeptParts {
     const rules = partRules(kind, this.budget, this.context);
     const content = captureXml(bytes, this.budget, {
       attribute: (attribute, element) => rules.attribute(attribute, element),
+      formula: (node) => rules.formula(node),
       element(node, parent) {
         if (!parent && (node.name !== root || node.uri !== uri)) invalid('PACKAGE');
         return rules.element(node, parent);

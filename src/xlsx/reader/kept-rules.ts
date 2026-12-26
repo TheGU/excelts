@@ -1,5 +1,10 @@
 import type sax from 'sax';
-import type { AttributeSlot, KeptKind } from '../../core/preserved.js';
+import {
+  slotRange,
+  type AttributeSlot,
+  type CellsSlot,
+  type KeptKind,
+} from '../../core/preserved.js';
 import type { CellStyle } from '../../core/style.js';
 import { drawnDiagram, keptFacts } from '../kept-kinds.js';
 import { drawingMain, officeRels, spreadsheet } from '../xml.js';
@@ -15,19 +20,32 @@ const graphics = new Set([
 ]);
 
 const charts = [keptFacts.chart, keptFacts.chartEx].map(({ markup }) => markup?.uri);
+// Labels and filtered series of Excel 2013.
+const chart2013 = 'http://schemas.microsoft.com/office/drawing/2012/chart';
 
 /** Notes what markup refers to, and refuses objects that need more than what is kept. */
 export class ReferenceRules implements CaptureRules {
   readonly references = new Set<string>();
 
-  attribute(attribute: sax.QualifiedAttribute, element: XmlNode): AttributeSlot | null | undefined {
+  attribute(
+    attribute: sax.QualifiedAttribute,
+    element: XmlNode,
+  ): AttributeSlot | CellsSlot | null | undefined {
     const { name, uri, value } = attribute;
+    // The cell whose text a shape shows.
+    if (name === 'textlink' && element.name === 'sp' && value)
+      return { slot: 'cells', role: 'formula', attribute: name, text: value };
     // An empty ID is the default of a picture and names no relationship.
     if (uri !== officeRels || !value) return undefined;
     // The printer settings of a chart depend on one computer.
     if (element.name === 'pageSetup' && charts.includes(element.uri)) return null;
     this.references.add(value);
     return this.reference(name, value);
+  }
+  formula({ name, uri }: XmlNode): boolean {
+    return charts.includes(uri)
+      ? name === 'f' || name === 'nf'
+      : uri === chart2013 && (name === 'f' || name === 'sqref');
   }
   /** What stands for an ID. A part keeps its own IDs, and a drawing numbers them again. */
   protected reference(_attribute: string, _id: string): AttributeSlot | undefined {
@@ -87,6 +105,13 @@ class PivotRules extends ReferenceRules {
       if (!/^\d+$/.test(value) || id >= 2 ** 32) invalid('PACKAGE');
       this.#complete = true;
       return { slot: 'cache', attribute: name, id } as const;
+    }
+    if (name === 'ref' && element.uri === spreadsheet && slotRange(value)) {
+      const cells = { slot: 'cells', attribute: name, text: value } as const;
+      const { sheet } = element.attrs;
+      if (element.name === 'location') return { ...cells, role: 'place' } as const;
+      if (['worksheetSource', 'rangeSet'].includes(element.name) && sheet)
+        return { ...cells, role: 'source', sheet } as const;
     }
     if (name === 'numFmtId' && id >= firstOwnFormat) {
       const code = this.styles.numberFormats.get(id);

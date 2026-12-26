@@ -6,6 +6,8 @@ import {
   keptKinds,
   opaqueKinds,
   pivotCache,
+  slotRange,
+  type CellsSlot,
   type KeptDrawing,
   type KeptKind,
   type KeptPart,
@@ -47,15 +49,27 @@ function name(value: unknown, pattern: RegExp): string {
 const attributeName = /^([A-Za-z_][\w.-]*:)?[A-Za-z_][\w.-]*$/;
 const prefixName = /^([A-Za-z_][\w.-]*)?$/;
 
+function copyCells(input: Input): CellsSlot {
+  const cells = { slot: 'cells', text: text(input.text) } as const;
+  const { role } = input;
+  if (role === 'formula' && input.attribute == null) return { ...cells, role };
+  const attribute = name(input.attribute, attributeName);
+  if (role === 'formula') return { ...cells, role, attribute };
+  if (!slotRange(cells.text)) invalid();
+  if (role === 'place') return { ...cells, role, attribute };
+  return role === 'source' ? { ...cells, role, attribute, sheet: text(input.sheet) } : invalid();
+}
 function copySlot(value: unknown): KeptSlot {
   const input = record(value);
   const { slot } = input;
   if (slot === 'corner') {
-    const { element } = input;
+    const { element, editAs } = input;
     if (element !== 'from' && element !== 'to') invalid();
+    if (editAs != null && editAs !== 'oneCell' && editAs !== 'absolute') invalid();
     return {
       slot,
       element,
+      ...(editAs && { editAs }),
       prefix: name(input.prefix, prefixName),
       nativeCol: count(input.nativeCol),
       nativeColOff: count(input.nativeColOff),
@@ -63,6 +77,7 @@ function copySlot(value: unknown): KeptSlot {
       nativeRowOff: count(input.nativeRowOff),
     };
   }
+  if (slot === 'cells') return copyCells(input);
   const attribute = name(input.attribute, attributeName);
   switch (slot) {
     case 'relationship':
