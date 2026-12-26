@@ -74,6 +74,7 @@ import {
   placementModel,
 } from './image.js';
 import { chartModel, restoreChart, type ChartModel } from './chart.js';
+import { isShape, restoreShape, shapeModel, type ShapeModel } from './shape.js';
 import { copyPreserved } from './preserved-model.js';
 import type { PreservedContent } from './preserved.js';
 import { restorePivotTables, type NewPivotTable, type PivotTableOptions } from './pivot-table.js';
@@ -110,6 +111,8 @@ export interface WorksheetModel extends DefinedNameValues {
   sheetProtection: SheetProtection | null;
   /** The charts that `addChart` made. Those of a loaded file are in `preserved`. */
   charts?: ChartModel[];
+  /** The shapes that `addShape` made. */
+  shapes?: ShapeModel[];
   /** Charts, shapes and pivot tables of a loaded file. ExcelTS writes them again but does not
    * interpret them. The structure can change between versions. */
   preserved?: PreservedContent;
@@ -131,8 +134,10 @@ export type WorksheetModelInput = Omit<
   | 'preserved'
   | 'pivotTables'
   | 'charts'
+  | 'shapes'
 > & {
   charts?: ChartModel[] | null | undefined;
+  shapes?: ShapeModel[] | null | undefined;
   preserved?: PreservedContent | null | undefined;
   pivotTables?: readonly PivotTableOptions[] | null | undefined;
   pageSetup: PageSetupModelInput;
@@ -441,9 +446,12 @@ export function worksheetModel(
       (id) => sheet.workbook.checkImage(id),
       structuredClone<ImagePlacementModel>,
     );
-  const charts = sheet
-    .addedCharts()
-    .map(([chart, index]): ChartModel => ({ ...chartModel(chart, sheet), index }));
+  const charts: ChartModel[] = [];
+  const shapes: ShapeModel[] = [];
+  for (const [object, index] of sheet.addedObjects())
+    if (isShape(object))
+      shapes.push({ ...shapeModel(object, sheet), index, charts: charts.length });
+    else charts.push({ ...chartModel(object, sheet), index });
   if (settings.autoFilter !== null) filterRange(settings.autoFilter);
   for (const group of settings.conditionalFormattings) conditionalGroup(group);
   return {
@@ -453,6 +461,7 @@ export function worksheetModel(
     dataValidations: sheet.dataValidations.snapshot(context.validations),
     mergeCells: snapshot.merges,
     ...(charts.length && { charts }),
+    ...(shapes.length && { shapes }),
     ...(preserved && { preserved }),
     ...(sheet.newPivotTables.length && {
       pivotTables: structuredClone([...sheet.newPivotTables]),
@@ -583,6 +592,9 @@ export function applyWorksheetModel(
   const charts = model.charts ?? [];
   if (!Array.isArray(charts)) throw new TypeError('Expected an array of charts');
   for (const chart of charts) sheet.loadChart(...restoreChart(sheet, chart));
+  const shapes = model.shapes ?? [];
+  if (!Array.isArray(shapes)) throw new TypeError('Expected an array of shapes');
+  for (const shape of shapes) sheet.loadShape(...restoreShape(sheet, shape));
   sheet.loadPreserved(
     model.preserved
       ? copyPreserved(

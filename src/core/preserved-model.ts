@@ -1,5 +1,6 @@
 import { byteView } from './bytes.js';
 import { checkedKeptChart } from './chart.js';
+import { checkedKeptShape } from './shape.js';
 import { isImageExtension, type ImagePlacementModel } from './image.js';
 import {
   drawingKinds,
@@ -7,7 +8,6 @@ import {
   keptKinds,
   opaqueKinds,
   pivotCache,
-  type KeptChart,
   type KeptDrawing,
   type KeptKind,
   type KeptPart,
@@ -188,10 +188,10 @@ export function copyPreserved(
     record(value);
     return copyPicture(value as ImagePlacementModel);
   }
-  function chart(value: unknown, xml: KeptXml): KeptChart {
+  function described<T>(value: unknown, xml: KeptXml, check: (input: T, xml: KeptXml) => T): T {
     record(value);
     try {
-      return checkedKeptChart(value as KeptChart, xml);
+      return check(value as T, xml);
     } catch {
       return invalid();
     }
@@ -216,7 +216,8 @@ export function copyPreserved(
       ...(input.pictures != null && {
         pictures: list(input.pictures, picture),
       }),
-      ...(input.chart != null && { chart: chart(input.chart, xml) }),
+      ...(input.chart != null && { chart: described(input.chart, xml, checkedKeptChart) }),
+      ...(input.shape != null && { shape: described(input.shape, xml, checkedKeptShape) }),
     };
   }
 

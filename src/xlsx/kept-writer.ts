@@ -1,4 +1,5 @@
 import type { AddedChart } from '../core/chart.js';
+import type { AddedShape } from '../core/shape.js';
 import { imageContentType, type ImagePart, type ImagePlacement } from '../core/image.js';
 import {
   isBytes,
@@ -22,9 +23,10 @@ export interface DrawingContents {
   readonly images: readonly ImagePlacement[];
   /** Each kept drawing with the number of these images that lie below it. */
   readonly drawings: readonly (readonly [KeptDrawing, number])[];
-  /** The same for each new chart. They lie above the kept drawings. */
-  readonly charts: readonly (readonly [AddedChart, number])[];
+  /** The same for each new chart and shape. They lie above the kept drawings. */
+  readonly added: readonly (readonly [AddedObject, number])[];
 }
+type AddedObject = AddedChart | AddedShape;
 type NewDrawing = Pick<KeptDrawing, 'xml' | 'relationships'>;
 
 /** What a sheet draws, or undefined if it needs no drawing part. */
@@ -55,11 +57,9 @@ export function drawingContents(sheet: Worksheet): DrawingContents | undefined {
     return below;
   };
   for (const drawing of current) drawings.push([drawing, countBelow(drawing.index)]);
-  const charts = sheet.addedCharts().map(([chart, index]) => [chart, countBelow(index)] as const);
+  const added = sheet.addedObjects().map(([item, index]) => [item, countBelow(index)] as const);
   const images = shown.size ? all.filter((image) => !shown.has(image)) : all;
-  return images.length || drawings.length || charts.length
-    ? { images, drawings, charts }
-    : undefined;
+  return images.length || drawings.length || added.length ? { images, drawings, added } : undefined;
 }
 
 /** How kept anchors take part in a drawing that also holds pictures. */
@@ -69,11 +69,11 @@ export interface KeptAnchors {
   combine(pictures: readonly string[]): string;
 }
 
-/** The IDs of the pictures and then of the new charts. */
-function freeIds({ images, drawings, charts }: DrawingContents): number[] {
+/** The IDs of the pictures and then of the new objects. */
+function freeIds({ images, drawings, added }: DrawingContents): number[] {
   const taken = new Set(drawings.flatMap(([{ shapeIds }]) => shapeIds));
   let id = 0;
-  return [...images, ...charts].map(() => {
+  return [...images, ...added].map(() => {
     while (taken.has(++id));
     return id;
   });
@@ -97,7 +97,7 @@ export class KeptWriter {
     private readonly types: Set<string>,
     private readonly media: readonly ImagePart[],
     private readonly styles: Styles,
-    private readonly draw: (chart: AddedChart, sheet: Worksheet, id: number) => NewDrawing,
+    private readonly draw: (object: AddedObject, sheet: Worksheet, id: number) => NewDrawing,
   ) {}
 
   anchors(
@@ -105,12 +105,12 @@ export class KeptWriter {
     contents: DrawingContents,
     relationships: string[],
   ): KeptAnchors | undefined {
-    const { images, drawings, charts } = contents;
-    if (!drawings.length && !charts.length) return undefined;
+    const { images, drawings, added } = contents;
+    if (!drawings.length && !added.length) return undefined;
     const ids = freeIds(contents);
-    const added = charts.map(([chart, below], i) => {
+    const drawn = added.map(([object, below], i) => {
       const id = ids[images.length + i]!;
-      return [this.draw(chart, sheet, id), below] as const;
+      return [this.draw(object, sheet, id), below] as const;
     });
     return {
       ids,
@@ -119,7 +119,7 @@ export class KeptWriter {
         const known = new Map<string, string>();
         const content: string[] = [];
         let next = 0;
-        for (const [drawing, below] of [...drawings, ...added]) {
+        for (const [drawing, below] of [...drawings, ...drawn]) {
           while (next < below) content.push(pictures[next++]!);
           content.push(this.#anchor(drawing, known, relationships));
         }

@@ -43,7 +43,7 @@ const themeColors = [
 ];
 
 /** A cell color in the terms of a drawing. As in cells, the alpha digits have no effect. */
-function fillXml({ argb, theme, tint = 0 }: ChartColor): string {
+export function fillXml({ argb, theme, tint = 0 }: ChartColor): string {
   const [name, value] =
     argb === undefined ? ['schemeClr', themeColors[theme ?? 1]] : ['srgbClr', argb.slice(-6)];
   const share = (part: number) => Math.round(part * 100000);

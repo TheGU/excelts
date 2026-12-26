@@ -47,9 +47,9 @@ export function anchorEnds(
     `<xdr:clientData/></xdr:${kind}>`,
   ];
 }
-// The anchor covers the picture after the nearest quarter turn, as Excel
+// The anchor covers the object after the nearest quarter turn, as Excel
 // stores it. The transform states the upright size around the same center.
-function xfrmXml(
+export function xfrmXml(
   turn: number,
   start: { x: number; y: number },
   width: number,
@@ -60,7 +60,7 @@ function xfrmXml(
   const [cx, cy] = swapped ? [height, width] : [width, height];
   const x = Math.round(start.x + (width - cx) / 2),
     y = Math.round(start.y + (height - cy) / 2);
-  return `<a:xfrm rot="${turn}"><a:off x="${x}" y="${y}"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm>`;
+  return `<a:xfrm${turn ? ` rot="${turn}"` : ''}><a:off x="${x}" y="${y}"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm>`;
 }
 export function drawingXml(
   images: readonly ImagePlacement[],

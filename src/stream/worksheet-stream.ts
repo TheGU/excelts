@@ -8,6 +8,7 @@ import {
 import type { ByteSink } from '../platform/streams.js';
 import { WorksheetPipes } from './worksheet-pipes.js';
 import type { AddedChart, Chart } from '../core/chart.js';
+import type { AddedShape, Shape } from '../core/shape.js';
 import type { Row } from '../core/row.js';
 import { looseFlag } from '../core/loose.js';
 import type { CellStyle } from '../core/style.js';
@@ -455,6 +456,14 @@ export class WorksheetWriter<
   override removeChart(chart: Chart): boolean {
     this.#checkUncommitted();
     return super.removeChart(chart);
+  }
+  override addShape(...args: Parameters<Worksheet['addShape']>): AddedShape {
+    this.#checkUncommitted();
+    return super.addShape(...args);
+  }
+  override removeShape(shape: Shape): boolean {
+    this.#checkUncommitted();
+    return super.removeShape(shape);
   }
   // The rows with the field names can be gone from memory.
   override addPivotTable(..._args: Parameters<Worksheet['addPivotTable']>): never {
