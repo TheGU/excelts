@@ -855,7 +855,7 @@ test('invalid streaming options do not register sheets or enable an unused strin
   const writer = Writer({ useSharedStrings: true });
   for (const invalid of [
     { useSharedStrings: 'yes' },
-    { useSharedStrings: null },
+    { useSharedStrings: 2 },
     { tabColor: { indexed: 256 } },
     { autoFilter: 'A0:B1' },
   ])
@@ -876,7 +876,18 @@ test('live string storage settings apply to pending commits and newly created sh
   assert.equal(first.useSharedStrings, false);
   assert.equal(second.useSharedStrings, true);
   for (const target of [writer, first]) {
-    for (const invalid of [1, null, undefined, 'false'])
+    for (const [value, expected] of [
+      [1, true],
+      [0, false],
+      [true, true],
+      [null, false],
+      [1, true],
+      [undefined, false],
+    ]) {
+      target.useSharedStrings = value;
+      assert.equal(target.useSharedStrings, expected);
+    }
+    for (const invalid of [2, 'false'])
       assert.throws(() => {
         target.useSharedStrings = invalid;
       }, TypeError);
@@ -2089,4 +2100,67 @@ test('commit resolves to the writer', async () => {
   });
   assert.equal(await writer.commit(), writer);
   assert.equal((await new Workbook().xlsx.load(bytes)).worksheets[0].getCell('A1').value, 1);
+});
+
+test('per-sheet string storage takes 0, 1 and null', async () => {
+  const writer = Writer({ useSharedStrings: true });
+  const modes = [
+    [1, 's'],
+    [0, 'inlineStr'],
+    [null, 'inlineStr'],
+    [undefined, 's'],
+  ];
+  for (const [useSharedStrings] of modes)
+    writer.addWorksheet('', { useSharedStrings }).addRow(['text']);
+  await writer.commit();
+  const files = unzipSync(writer.stream.read());
+  for (const [index, [, type]] of modes.entries())
+    assert.match(
+      strFromU8(files['xl/worksheets/sheet' + (index + 1) + '.xml']),
+      new RegExp('<c r="A1" t="' + type + '">'),
+    );
+});
+
+test('ZIP settings take null, 0, 1 and numeric strings', async () => {
+  const plain = {
+    comment: '',
+    forceLocalTime: false,
+    forceZip64: false,
+    store: false,
+    zlib: { level: 1 },
+  };
+  for (const [zip, expected] of [
+    [{ comment: null, store: null, zlib: null, forceZip64: null, forceLocalTime: null }, {}],
+    [{ store: 0, forceZip64: 0, forceLocalTime: 0 }, {}],
+    [{ store: 1 }, { store: true }],
+    [
+      { forceZip64: 1, forceLocalTime: 1 },
+      { forceZip64: true, forceLocalTime: true },
+    ],
+    [{ zlib: { level: null, windowBits: null, dictionary: null } }, {}],
+    [{ zlib: { level: '9' } }, { zlib: { level: 9 } }],
+    [{ zlib: { level: '0' } }, { store: true, zlib: { level: 0 } }],
+    [{ zlib: { level: '3', windowBits: '13' } }, { zlib: { level: 3, windowBits: 13 } }],
+  ]) {
+    const writer = Writer({ zip });
+    assert.deepEqual(writer.zipOptions, { ...plain, ...expected });
+    writer.addWorksheet('Data').addRow([17]);
+    await writer.commit();
+    const copy = await new Workbook().xlsx.load(writer.stream.read());
+    assert.equal(copy.worksheets[0].getCell('A1').value, 17);
+  }
+  for (const zip of [
+    { store: 'yes' },
+    { forceZip64: 2 },
+    { forceLocalTime: 'no' },
+    { comment: 5 },
+    { zlib: 5 },
+    { zlib: { level: 'fast' } },
+    { zlib: { level: '10' } },
+    { zlib: { level: '' } },
+    { zlib: { windowBits: '7' } },
+    { zlib: { finishFlush: '2' } },
+    { zlib: { dictionary: Uint8Array.of(1) } },
+  ])
+    assert.throws(() => Writer({ zip }), /Invalid|dictionary/);
 });

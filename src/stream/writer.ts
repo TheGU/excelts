@@ -308,8 +308,9 @@ export class WorkbookWriter extends StreamingWorkbook {
     return this.#useSharedStrings;
   }
   set useSharedStrings(value: boolean) {
-    if (typeof value !== 'boolean') throw new TypeError('Invalid workbook useSharedStrings option');
-    this.#useSharedStrings = value;
+    const flag = looseFlag(value) ?? false;
+    if (typeof flag !== 'boolean') throw new TypeError('Invalid workbook useSharedStrings option');
+    this.#useSharedStrings = flag;
   }
   readonly #sheets = new Map<number, SheetRows>();
   #assignedModel: WorkbookModel | undefined;
@@ -503,9 +504,10 @@ export class WorkbookWriter extends StreamingWorkbook {
     if (typeof options === 'object') {
       if ('useSharedStrings' in options) {
         const { useSharedStrings = shared } = options;
-        if (typeof useSharedStrings !== 'boolean')
+        const flag = looseFlag(useSharedStrings) ?? false;
+        if (typeof flag !== 'boolean')
           throw new TypeError('Invalid worksheet useSharedStrings option');
-        shared = useSharedStrings;
+        shared = flag;
       }
       if ('tabColor' in options && options.tabColor !== undefined)
         options = { ...options, properties: { tabColor: options.tabColor, ...options.properties } };

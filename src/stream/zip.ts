@@ -6,6 +6,7 @@ import {
   type DeflateOptions,
   type ZipInputFile,
 } from 'fflate';
+import { looseFlag, looseNumber } from '../core/loose.js';
 import { deflateRaw } from '#file';
 
 export interface ZlibOptions {
@@ -48,7 +49,7 @@ function compressionOptions(zlib: Partial<ZlibOptions>) {
   const settings: Partial<NumericSettings> = {};
   let tuned = false;
   for (const key of Object.keys(ranges) as (keyof NumericSettings)[]) {
-    const value = zlib[key];
+    const value = looseNumber(zlib[key]);
     if (value === undefined) continue;
     const [min, max] = ranges[key];
     if (!Number.isSafeInteger(value) || value < min || value > max)
@@ -57,7 +58,7 @@ function compressionOptions(zlib: Partial<ZlibOptions>) {
     if (key !== 'level') tuned = true;
   }
   if (settings.flush === 4) throw new RangeError('Cannot finish DEFLATE on each flush');
-  const { dictionary } = zlib;
+  const dictionary = zlib.dictionary ?? undefined;
   if (
     dictionary !== undefined &&
     (!(dictionary instanceof ArrayBuffer || ArrayBuffer.isView(dictionary)) ||
@@ -77,17 +78,14 @@ function compressionOptions(zlib: Partial<ZlibOptions>) {
 export function zipOptions(options?: Partial<ArchiverZipOptions>) {
   if (options !== undefined && (!options || typeof options !== 'object' || Array.isArray(options)))
     throw new TypeError('Invalid ZIP options');
-  const {
-    comment = '',
-    store = false,
-    zlib = {},
-    forceZip64 = false,
-    forceLocalTime = false,
-  } = options ?? {};
+  const comment = options?.comment ?? '';
+  const store = looseFlag(options?.store) ?? false;
+  const forceZip64 = looseFlag(options?.forceZip64) ?? false;
+  const forceLocalTime = looseFlag(options?.forceLocalTime) ?? false;
   if (typeof store !== 'boolean') throw new TypeError('Invalid store flag');
   if (typeof forceLocalTime !== 'boolean') throw new TypeError('Invalid forceLocalTime flag');
   if (typeof forceZip64 !== 'boolean') throw new TypeError('Invalid forceZip64 flag');
-  const { snapshot, native } = compressionOptions(zlib);
+  const { snapshot, native } = compressionOptions(options?.zlib ?? {});
   const { level } = snapshot;
   if (typeof comment !== 'string' || comment.length > 65535)
     throw new RangeError('Invalid ZIP comment');

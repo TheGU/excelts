@@ -166,6 +166,8 @@ The streaming writer accepts `zip.zlib` settings at construction. Use `{ zip: { 
 | `finishFlush` | Finish (4)                                                                                   |
 | `dictionary`  | Empty ArrayBuffer or view                                                                    |
 
+The ZIP settings take null for an omitted value, 0 or 1 for a flag and a numeric string for a number. ExcelJS accepts `level: '9'` as well, but compresses at level 1.
+
 Every compressed part must finish independently. A nonempty preset dictionary would require a reader to obtain matching bytes outside the XLSX. Finishing on each input chunk can end the entry prematurely, while an incomplete final flush can leave the entry unreadable. ExcelTS rejects those settings before opening the destination. Settings are copied once. Native compression awaits the destination and propagates cancellation and sink errors. See the [paired checks](../test/compare-zlib.mjs) and [large export verification](BENCHMARKS.md#node-streaming-and-document-exports).
 
 ### In-memory workbook output

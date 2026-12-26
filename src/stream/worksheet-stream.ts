@@ -8,6 +8,7 @@ import {
 import type { ByteSink } from '../platform/streams.js';
 import { WorksheetPipes } from './worksheet-pipes.js';
 import type { Row } from '../core/row.js';
+import { looseFlag } from '../core/loose.js';
 import type { CellStyle } from '../core/style.js';
 import type { WorkbookWriter } from './writer.js';
 import type { WorksheetView } from '../core/views.js';
@@ -386,9 +387,9 @@ export class WorksheetWriter<
     return this.#useSharedStrings;
   }
   set useSharedStrings(value: boolean) {
-    if (typeof value !== 'boolean')
-      throw new TypeError('Invalid worksheet useSharedStrings option');
-    this.#useSharedStrings = value;
+    const flag = looseFlag(value) ?? false;
+    if (typeof flag !== 'boolean') throw new TypeError('Invalid worksheet useSharedStrings option');
+    this.#useSharedStrings = flag;
   }
   get conditionalFormatting(): Worksheet['conditionalFormattings'] {
     return this.conditionalFormattings;
