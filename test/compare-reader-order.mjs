@@ -107,7 +107,12 @@ for (const Writer of libraries) {
             assert.deepEqual(
               await observe(Reader, bytes, options, api),
               expected(late, options),
-              JSON.stringify({ late, api, ...options }),
+              JSON.stringify({
+                reader: lib === ExcelJS ? 'ExcelJS' : 'ExcelTS',
+                late,
+                api,
+                ...options,
+              }),
             );
             if (lib === ExcelJS) referenceCount++;
             else currentCount++;
