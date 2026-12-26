@@ -91,7 +91,9 @@ function checkRow(row: Row, { ht, hidden, outlineLevel }: XmlNode['attrs']): Row
 // TextDecoder own the partial token and UTF-8 state. Raw XML never enters the spool.
 function rowFragments({ sheet, styles, commit }: FragmentTarget) {
   // One write stays in memory as a whole. Callers can split their rows at any byte.
-  const budget = new Budget({ limits: { maxInputBytes: 64 * 1024 * 1024 } });
+  const budget = new Budget({
+    limits: { maxInputBytes: 64 * 1024 * 1024, maxTagLength: 65_536 },
+  });
   const rows = rowDecoder(sheet, {
     budget,
     styles,

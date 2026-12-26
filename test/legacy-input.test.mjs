@@ -121,13 +121,13 @@ for (const format of ['xlsx', 'csv']) {
   );
 }
 
-test('a document loads with null for its options or for a limit, signal or section list', async (t) => {
+test('a document loads with null for its options, limits, item counts or signal', async (t) => {
   const bytes = await archive();
   const dir = await mkdtemp(join(tmpdir(), 'excelts-null-options-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const path = join(dir, 'data.xlsx');
   await writeFile(path, bytes);
-  const unset = { ignoreNodes: null, limits: null, maxRows: null, signal: null };
+  const unset = { limits: null, maxCols: null, maxRows: null, signal: null };
   for (const options of [null, unset]) {
     const book = new Workbook();
     for (const run of [

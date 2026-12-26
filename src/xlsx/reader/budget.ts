@@ -135,9 +135,8 @@ export class Budget {
   }
 
   constructor(options?: XlsxReadOptions | null, base = defaults) {
-    // As in ExcelJS, null stands for no options and for no ignored sections.
-    const { limits, signal, ignoreNodes: ignored, maxRows, maxCols } = options ?? {};
-    const ignoreNodes = ignored ?? [];
+    // As in ExcelJS, null stands for no options.
+    const { limits, signal, ignoreNodes = [], maxRows, maxCols } = options ?? {};
     if (!Array.isArray(ignoreNodes) || ignoreNodes.some((name) => typeof name !== 'string'))
       throw new RangeError('Expected worksheet section names');
     this.#ignored = new Set(ignoreNodes);
