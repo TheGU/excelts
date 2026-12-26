@@ -23,11 +23,19 @@ export function styleSection(node: XmlNode) {
 
 type OnClose = (node: XmlNode, parent: XmlNode, section: XmlNode) => boolean;
 
+/** Receives every element and text of a part in document order, after the checks here. */
+export interface MarkupSink {
+  open(tag: sax.QualifiedTag, node: XmlNode, parent: XmlNode | undefined): void;
+  text(text: string): void;
+  close(node: XmlNode): void;
+}
+
 // A consumer can discard completed cell, row and shared string subtrees immediately.
 export function xmlDecoder(
   budget: Budget,
   consume?: OnClose,
   expected?: { name: string; uri: string },
+  sink?: MarkupSink,
 ) {
   const options = { xmlns: true, strictEntities: true };
   // The parser fails at the first check of its buffers after an attribute of
@@ -84,17 +92,21 @@ export function xmlDecoder(
     )
       styleSections.set(node, { namespace: tag.uri, start, openEnd: parser.position, end: 0 });
     start = undefined;
+    sink?.open(tag, node, stack.at(-1));
     stack.push(node);
   };
   parser.ontext = parser.oncdata = (text) => {
     if (illegal.test(text)) fail();
     budget.take('maxText', text.length);
     const node = stack.at(-1);
-    if (node) node.text += text;
-    else if (text.trim()) fail();
+    if (node) {
+      node.text += text;
+      sink?.text(text);
+    } else if (text.trim()) fail();
   };
   parser.onclosetag = () => {
     const node = stack.pop()!;
+    sink?.close(node);
     const parent = stack.at(-1);
     if (stack.length === 1) {
       childEnd = parser.position;
@@ -182,8 +194,13 @@ export function xmlDecoder(
   };
 }
 
-export function parseXml(bytes: Uint8Array, budget: Budget, consume?: OnClose): XmlNode {
-  const decoder = xmlDecoder(budget, consume);
+export function parseXml(
+  bytes: Uint8Array,
+  budget: Budget,
+  consume?: OnClose,
+  sink?: MarkupSink,
+): XmlNode {
+  const decoder = xmlDecoder(budget, consume, undefined, sink);
   for (let i = 0; i < bytes.length; i += 4096) decoder.write(bytes.subarray(i, i + 4096));
   return decoder.finish();
 }

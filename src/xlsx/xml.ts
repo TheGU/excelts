@@ -78,6 +78,24 @@ export function escapeAttribute(value: string): string {
     .replaceAll("'", '&apos;');
 }
 
+// Markup that came through the parser goes back as it was. OOXML escapes in it,
+// such as _x000D_, are part of the text.
+export function markupText(value: string): string {
+  if (!/[&<>\r]/.test(value)) return value;
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('\r', '&#13;');
+}
+
+export function markupAttribute(value: string): string {
+  return markupText(value)
+    .replaceAll('"', '&quot;')
+    .replaceAll('\n', '&#10;')
+    .replaceAll('\t', '&#9;');
+}
+
 export function decodeText(s: string): string {
   return s.replace(/_x([0-9a-fA-F]{4})_/g, (_, hex: string) =>
     String.fromCharCode(parseInt(hex, 16)),

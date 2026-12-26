@@ -31,6 +31,8 @@ const defaults = {
   maxImages: 10_000,
   maxImageBytes: 256 * 1024 * 1024,
   maxImageAnchors: 100_000,
+  maxKeptParts: 10_000,
+  maxKeptBytes: 256 * 1024 * 1024,
   maxNotes: 100_000,
   maxNoteShapes: 100_000,
   maxTables: 10_000,
