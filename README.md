@@ -101,6 +101,9 @@ See the [compatibility matrix](https://github.com/TheGU/excelts/blob/main/docs/C
 - Fractional picture positions follow the real size of the cell, so `{ col: 0.5 }` is half a column. ExcelJS uses a scale that is too small for columns and rows with their own size.
 - A picture with `ext` and an `editAs` of `absolute` or `twoCell` is saved between two corners, where Excel honors the setting. It loads with `br` instead of `ext`.
 - Note shapes have distinct ids on every sheet. ExcelJS repeats them.
+- Dates in Strict Open XML files load correctly and their notes are kept. ExcelJS misreads the dates and loses the notes. Both save Transitional files.
+- A column with an explicit width of 9 keeps it beside `defaultColWidth`. ExcelJS drops it.
+- Conditional rules without a priority, or with 0, get the next free number. ExcelJS can write the same number twice.
 - January and February 1900 dates follow Excel's calendar. ExcelJS is [one day off](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#exceljs-compatibility) for those serials.
 - Conditional rules that ExcelJS reads but cannot write, such as `beginsWith` and `duplicateValues`, are [left out on import](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#conditional-formatting).
 - Comments on cells that have no cell record are kept. ExcelJS drops them.

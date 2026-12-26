@@ -67,7 +67,7 @@ The owner asked on 2026-12-25 to raise the default limits, questioned whether st
    - Pictures and note ids: issues 3, 12 and 21 are merged. XlsxWriter writes the same corners and note ids. `wip/picture-features` keeps an untested draft of issue 32 (rotation, alternative text, removal).
    - `wip/links`: issues 10, 11, 13, 14, 17 and 18, `themes: {}` and numeric strings in color flags. In progress. ExcelJS 4.4.0 cannot read internal links written the way Excel writes them. This cost is accepted.
    - `wip/tables`: issues 4, 6 and 7. In progress.
-   - `wip/gaps`: inputs that ExcelJS accepts and ExcelTS does not. Strict Open XML files (2695), a column with a header and no width beside `defaultColWidth` (1884), a rule with `priority: 0` (1529), `protect()` without arguments (2664). In progress.
+   - Input gaps are merged: Strict Open XML files (2695), a column with a header and no width beside `defaultColWidth` (1884), a rule with `priority: 0` (1529), `protect()` without arguments (2664).
    - `wip/rules`, after `wip/limits`: issues 5, 8, 15, 16 and 20.
    - `wip/formats`, after `wip/styles`: issues 2, 9 and 19.
    - `wip/speed`: a styled workbook of one million cells read in 6.6 s against 3.0 s in ExcelJS (one run each). Confirm, then find the cause.

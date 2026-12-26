@@ -220,10 +220,8 @@ export function columnsXml(
 ): string {
   const columns: string[] = [];
   for (const column of sheet.storedColumns()) {
-    if (column.isDefault && (defaultColWidth === undefined || column.givenWidth === undefined))
-      continue;
     const number = column.number;
-    const width = column.width ?? (defaultColWidth === undefined ? 9 : undefined);
+    const width = column.storedWidth(defaultColWidth);
     const style = styles.indexOf(column.styleSnapshot, false);
     const attrs =
       axisAttrs(column) +

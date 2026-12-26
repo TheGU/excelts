@@ -13,6 +13,10 @@ Decided 2026-12-25 after measuring real workbooks. Rejecting unknown content pro
 - **Exceptions.** Stay stricter when ExcelJS would write a workbook that Excel has to repair, such as a defined name containing a hyphen, or when it would hide that the input is no workbook at all. Keep better fidelity where reproducing ExcelJS would lose data. Document each exception in the README.
 - **Unchanged.** Resource limits, ZIP integrity, XML well-formedness, cancellation and atomic replacement still apply to everything that is read. A theme part that is not well-formed is skipped. Never fetch, execute or evaluate skipped content.
 
+## Strict Open XML
+
+2026-12-25. ISO/IEC 29500 Strict files use other URIs for the same vocabulary. [One exact table](../src/xlsx/xml.ts) maps them to the Transitional names when XML and relationships are decoded. Every codec compares Transitional names only. Add a URI to the table, never to a codec. A name outside the table stays unknown, including look-alikes, and files can mix both sets as ExcelJS allows. No Strict file saved by Excel was available. The tests rename the URIs of Transitional files, and LibreOffice opens the result. Two spellings of the application properties come from the standard without an independent check.
+
 ## Module boundaries
 
 | Directory                         | Responsibility                                                 | Dependency rule                                                                 |

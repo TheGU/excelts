@@ -62,7 +62,7 @@ function checkedSize(size: number | undefined): number {
 const pixel = 9525;
 const point = 12700;
 // A column too narrow to show still keeps two corners apart.
-const storedWidth = (width: number) =>
+const columnSize = (width: number) =>
   width && Math.max(1, Math.trunc(((256 * width + 18) / 256) * 7)) * pixel;
 const unsizedColumn = 64 * pixel;
 
@@ -73,19 +73,14 @@ function colWidth(sheet: AnchorWorksheet | undefined, col: number): number {
     // Access existing columns only, so a lookup never defines one.
     const column = sheet.existingColumn(col + 1);
     const fallback = looseNumber(sheet.properties.defaultColWidth) || undefined;
-    // As columnsXml writes it: without a sheet default an untouched column has
-    // no record, and another stored column has at least a width of 9.
-    const width =
-      fallback === undefined && column?.isDefault !== false
-        ? undefined
-        : (column?.width ?? fallback ?? 9);
-    return width === undefined ? unsizedColumn : storedWidth(width);
+    const width = column?.storedWidth(fallback) ?? fallback;
+    return width === undefined ? unsizedColumn : columnSize(width);
   }
   const column = sheet?.columns?.[col];
   const width = column?.isCustomWidth
     ? checkedSize(column.width)
     : sheet?.properties?.defaultColWidth;
-  return width === undefined ? unsizedColumn : storedWidth(checkedSize(width));
+  return width === undefined ? unsizedColumn : columnSize(checkedSize(width));
 }
 // Prefer the sparse lookups, which do not create the row. A streaming sheet no
 // longer holds committed rows, only their sizes.

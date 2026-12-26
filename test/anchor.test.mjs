@@ -25,6 +25,27 @@ test('anchors use defined column widths and row heights', () => {
   assert.equal(anchor.nativeRowOff, 203200);
 });
 
+test('a picture is placed by the column width that the file states', async () => {
+  const styled = { style: { numFmt: '0.00' } };
+  for (const [fallback, definition, width, offset] of [
+    [20, { header: 'Id' }, undefined, 666750],
+    [20, undefined, undefined, 666750],
+    [20, { header: 'Id', ...styled }, '9', 300037],
+    [20, { width: 9 }, '9', 300037],
+    [20, { width: 30 }, '30', 1000125],
+    [undefined, { header: 'Id' }, undefined, 304800],
+    [undefined, styled, '9', 300037],
+  ]) {
+    const book = new Workbook();
+    const sheet = book.addWorksheet('S', { properties: { defaultColWidth: fallback } });
+    if (definition) sheet.columns = [definition];
+    assert.equal(new Anchor(sheet, { col: 0.5, row: 0 }).nativeColOff, offset);
+    const files = unzipSync(await book.xlsx.writeBuffer());
+    const xml = strFromU8(files['xl/worksheets/sheet1.xml']);
+    assert.equal(/<col [^>]*width="([^"]*)"/.exec(xml)?.[1], width);
+  }
+});
+
 test('native anchor positions validate integer offsets and grid bounds', () => {
   const sheet = new Workbook().addWorksheet();
   assert.throws(

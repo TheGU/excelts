@@ -18,6 +18,7 @@ These are skipped with their targets:
 
 - Unknown relationships, workbook and worksheet sections and extension lists. `mc:AlternateContent` is read only in drawings, for its pictures.
 - Chart and dialog sheets. They produce no worksheet but keep their tab position, which `localSheetId` counts. If the other sheets are hidden, show one before saving. ExcelTS writes the file as it is, and spreadsheet programs may refuse it.
+- Worksheets whose relationship type is unknown, as long as another worksheet loads. A workbook that would lose all of them this way fails with `PACKAGE`.
 - Charts, shapes, text boxes, group shapes and absolute anchors in drawings. A picture inside a group or `mc:AlternateContent` keeps the position of its anchor. As in ExcelJS, an anchor with several pictures keeps the last one.
 - Form controls and malformed shapes in legacy VML drawings.
 - Macros, external links, calculation chains, printer settings, custom XML, custom properties and digital signatures.
