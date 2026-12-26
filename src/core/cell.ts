@@ -338,6 +338,10 @@ export class Cell<Owner extends WorkbookBase = WorkbookBase> {
     const shared = this.master.#mergeStyle;
     if (shared && this.#held === shared.editor) this.#attach(shared);
   }
+  /** @internal The snapshot or the editor that the cell shares. */
+  get heldStyle(): CellStyle | StyleEditor {
+    return this.#held;
+  }
   /** @internal Read the stored style without allocating an editable object. */
   get styleSnapshot(): CellStyle {
     const style = this.#held;

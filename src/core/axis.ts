@@ -171,9 +171,14 @@ export abstract class Axis {
 }
 
 export function inheritedStyle(row: Axis, column: Axis | undefined): CellStyle | StyleEditor {
-  const style = combineDefaults(row.styleSnapshot, column?.styleSnapshot);
+  const rowStyle = row.styleSnapshot;
+  const columnStyle = column?.styleSnapshot;
+  const style = combineDefaults(rowStyle, columnStyle);
   if (!style.font && !style.border && !style.alignment && !style.fill && !style.protection)
     return style;
+  // Mostly one of the two has a format. Share its components without reading them.
+  if (column && style === columnStyle) return column.styleEditor.fork();
+  if (style === rowStyle) return row.styleEditor.fork();
   return new StyleEditor(style, {
     font: row.font ?? column?.font,
     fill: row.fill ?? column?.fill,

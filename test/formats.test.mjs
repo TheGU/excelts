@@ -803,7 +803,7 @@ test('replacing or clearing a shared component affects only its format', async (
   const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
   const again = copy.getWorksheet().getCell('B1');
   assert.deepEqual(again.font, { bold: true });
-  assert.equal(again.fill, undefined);
+  assert.deepEqual(again.fill, { type: 'pattern', pattern: 'none' });
   assert.equal(again.border.left.style, 'double');
 });
 
@@ -976,7 +976,7 @@ test('accounting IDs stay attached to styled numbers and blank cells through rep
         const cell = sheet.getCell(i + 1, 1);
         assert.equal(cell.numFmt, undefined);
         assert.equal(cell.value, -1234.56);
-        assert.deepEqual(Object.keys(cell.style), []);
+        assert.deepEqual(Object.keys(cell.style), ['font', 'fill', 'border']);
       }
       assert.equal(sheet.getCell('B9').value, null);
       const { cells } = exportedNumberFormats(await book.xlsx.writeBuffer());
@@ -1209,7 +1209,7 @@ test('individual row and cell model copies retain accounting unless a format is 
   cell.model = model;
   model.style.font.italic = false;
   assert.equal(cell.font.italic, true);
-  assert.deepEqual(Object.keys(cell.style), ['font']);
+  assert.deepEqual(Object.keys(cell.style), ['font', 'fill', 'border']);
   assert.equal(cell.numFmt, undefined);
   const changed = sheet.getCell('A3').model;
   changed.style.numFmt = '0.00%';
@@ -1228,7 +1228,11 @@ test('individual row and cell model copies retain accounting unless a format is 
   assert.equal(cell.model.style.numFmtId, 6);
   assert.equal(Object.hasOwn(sheet.getCell('A3').model.style, 'numFmtId'), false);
   cell.numFmt = undefined;
-  assert.deepEqual(cell.model.style, { font: { italic: true } });
+  assert.deepEqual(cell.model.style, {
+    font: { italic: true },
+    fill: { type: 'pattern', pattern: 'none' },
+    border: {},
+  });
 });
 
 test('model assignments reject unsupported format IDs before updating cells, rows, columns or sheets', async () => {
@@ -1381,7 +1385,7 @@ test('an imported shared style preserves its retained format and detaches on rep
   assert.equal(first.style, blank.style);
   first.style.font = { bold: true };
   assert.equal(blank.font.bold, true);
-  assert.equal(a.font, undefined);
+  assert.deepEqual(a.font, { name: 'Calibri', size: 11 });
   assert.equal(exportedNumberFormats(await next.xlsx.writeBuffer()).cells.get('B9'), 5);
   first.font = { italic: true };
   assert.equal(blank.font.bold, true);

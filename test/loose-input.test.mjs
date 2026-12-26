@@ -163,7 +163,7 @@ test('styles accept unset components, converted settings and dropped tokens', as
   assert.deepEqual(loaded.getCell('A1').font, { size: 12, bold: true });
   assert.deepEqual(loaded.getCell('A1').alignment, { wrapText: true, indent: 1 });
   assert.deepEqual(loaded.getCell('A1').protection, { locked: false, hidden: false });
-  assert.equal(loaded.getCell('A1').fill, undefined);
+  assert.deepEqual(loaded.getCell('A1').fill, { type: 'pattern', pattern: 'none' });
   assert.equal(loaded.getCell('C1').numFmt, '2');
   for (const bad of [
     { border: { top: { style: 'solid' } } },

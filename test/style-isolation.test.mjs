@@ -517,6 +517,11 @@ test('random setters match a model without shared styles', async () => {
     protection: [next.protection, base.protection],
     numFmt: ['0%', '0.00', '0.000'],
   };
+  const omitted = {
+    font: { name: 'Calibri', size: 11 },
+    fill: { type: 'pattern', pattern: 'none' },
+    border: {},
+  };
   const size = 6;
   const width = 4;
   for (let seed = 1; seed <= 60; seed++) {
@@ -604,17 +609,22 @@ test('random setters match a model without shared styles', async () => {
         assert.ok((await formats(sheet)) <= distinct.size + size);
         sheet = await reload(sheet);
         const known = merges.map(() => new Map());
+        // A loaded format also reports the components that it left out.
+        const loaded = (cell) => {
+          const set = Object.entries(cell).filter(([, value]) => value !== undefined);
+          return set.length ? { ...omitted, ...Object.fromEntries(set) } : {};
+        };
         grid = grid.map((row, r) =>
           row.map((cell, c) => {
             const m = merges.findIndex((cells) => cells.some(([y, x]) => y === r && x === c));
             const text = JSON.stringify(fields.map((key) => cell[key] ?? null));
             // Cells of a loaded merge share the format that they have in common.
-            if (m < 0 || /^\[(null,?)+\]$/.test(text)) return { ...cell };
-            if (!known[m].has(text)) known[m].set(text, { ...cell });
+            if (m < 0 || /^\[(null,?)+\]$/.test(text)) return loaded(cell);
+            if (!known[m].has(text)) known[m].set(text, loaded(cell));
             return known[m].get(text);
           }),
         );
-        columns = columns.map((column) => ({ ...column }));
+        columns = columns.map(loaded);
       },
     };
     const names = ['cell', 'cell', 'cell', 'row', 'column', ...Object.keys(edits).slice(3)];

@@ -8,6 +8,7 @@ import { alignmentXml, protectionXml } from './xf.js';
 import {
   copyStyle,
   defaultStyle,
+  isSnapshot,
   newWorkbookFont,
   retainedFormatId,
   type CellStyle,
@@ -15,6 +16,7 @@ import {
   type Fill,
 } from '../core/style.js';
 import type { Cell } from '../core/cell.js';
+import { StyleEditor } from '../core/field-editor.js';
 import { ValueType } from '../core/enums.js';
 import { declaration, escapeAttribute, spreadsheet } from './xml.js';
 
@@ -67,11 +69,24 @@ export class Styles {
     readonly useStyles = true,
     private remainingImplicitCells = defaultImplicitStyleLimit,
     private readonly book: { readonly defaultFont: Font } = { defaultFont: newWorkbookFont },
+    private readonly streaming = false,
+  ) {
     // A streaming writer can choose its default font after writing rows. Until
     // then a cell with the same font needs a record of its own.
-    settled = true,
-  ) {
-    this.#fonts = new Records(settled ? fontXml(book.defaultFont) : '');
+    this.#fonts = new Records(streaming ? '' : fontXml(book.defaultFont));
+  }
+
+  readonly #captured = new Map<StyleEditor, CellStyle>();
+  /** Many cells share a loaded style. A document is written without a pause, so
+   * one validated copy serves all of them. Streamed rows can see later edits. */
+  capture(style: CellStyle | StyleEditor): CellStyle {
+    if (!(style instanceof StyleEditor)) return style;
+    let snapshot = this.#captured.get(style);
+    if (!snapshot) {
+      snapshot = style.snapshot;
+      if (!this.streaming) this.#captured.set(style, snapshot);
+    }
+    return snapshot;
   }
 
   countImplicitCell(): void {
@@ -88,11 +103,13 @@ export class Styles {
     this.#fillIds.set(fill, id);
     return id;
   }
+  // Applications reserve these two fills. The first record of each table is
+  // the one that a loaded format without its own component reports.
   readonly #fills = new Records(
-    '<fill><patternFill patternType="none"/></fill>',
-    '<fill><patternFill patternType="gray125"/></fill>',
+    fillXml({ type: 'pattern', pattern: 'none' }),
+    fillXml({ type: 'pattern', pattern: 'gray125' }),
   );
-  readonly #borders = new Records('<border/>');
+  readonly #borders = new Records(borderXml({}));
   readonly #formats = new Records(base);
   readonly #differentials: string[] = [];
   readonly #dxfIds = new Map<string, number>();
@@ -173,16 +190,26 @@ export class Styles {
 
   // ExcelJS shares the master's automatic date format through the original
   // style object. Whole-style replacements detach only the affected cells.
-  followerIndex(master: Cell, identity: object | undefined, style: CellStyle): number {
+  followerIndex(master: Cell, style: CellStyle | StyleEditor): number {
     const date =
       this.useStyles &&
-      identity !== undefined &&
-      identity === master.styleIdentity &&
+      style instanceof StyleEditor &&
+      style.identity === master.styleIdentity &&
       master.effectiveType === ValueType.Date;
-    return this.indexOf(style, date);
+    return this.indexOf(this.capture(style), date);
   }
 
+  readonly #indexes = [new WeakMap<CellStyle, number>(), new WeakMap<CellStyle, number>()] as const;
   indexOf(style: CellStyle, isDate: boolean): number {
+    const known = this.#indexes[isDate ? 1 : 0];
+    let index = known.get(style);
+    if (index === undefined) {
+      index = this.#register(style, isDate);
+      if (isSnapshot(style)) known.set(style, index);
+    }
+    return index;
+  }
+  #register(style: CellStyle, isDate: boolean): number {
     if (!this.useStyles && !isDate) return 0;
     const { numFmt, font, fill, alignment, border, protection } = this.useStyles ? style : {};
     const retained = this.useStyles ? retainedFormatId(style) : undefined;
@@ -195,14 +222,17 @@ export class Styles {
     const borderId = border ? this.#borders.add(borderXml(border)) : 0;
     const protect = protection ? protectionXml(protection) : '';
     const align = alignment ? alignmentXml(alignment) : '';
-    const flags = [
-      applyNumberFormat ? ' applyNumberFormat="1"' : '',
-      fontId ? ' applyFont="1"' : '',
-      fillId ? ' applyFill="1"' : '',
-      borderId ? ' applyBorder="1"' : '',
-      align ? ' applyAlignment="1"' : '',
-      protect ? ' applyProtection="1"' : '',
-    ].join('');
+    // A format that turns off the fill or border of its row or column needs a
+    // record of its own, or a blank cell with it would be left out.
+    const flags =
+      [
+        applyNumberFormat ? ' applyNumberFormat="1"' : '',
+        fontId ? ' applyFont="1"' : '',
+        fillId ? ' applyFill="1"' : '',
+        borderId ? ' applyBorder="1"' : '',
+        align ? ' applyAlignment="1"' : '',
+        protect ? ' applyProtection="1"' : '',
+      ].join('') || (fill || border ? ' applyFill="1" applyBorder="1"' : '');
     const attrs = `numFmtId="${formatId}" fontId="${fontId}" fillId="${fillId}" borderId="${borderId}" xfId="0"${flags}`;
     const id = this.#formats.add(
       align || protect ? `<xf ${attrs}>${align}${protect}</xf>` : `<xf ${attrs}/>`,

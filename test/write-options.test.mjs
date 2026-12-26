@@ -44,7 +44,7 @@ test('per-write shared string and style options preserve values and defaults', a
   assert.deepEqual(copy.getCell('A2').value, book.getWorksheet().getCell('A2').value);
   assert.equal(copy.getCell('A3').hyperlink, 'https://example.com');
   assert.equal(copy.getCell('A4').value.toISOString(), '2024-01-02T03:04:05.000Z');
-  assert.equal(copy.getCell('A4').font, undefined);
+  assert.deepEqual(copy.getCell('A4').font, { name: 'Calibri', size: 11 });
   assert.equal(copy.getCell('A4').numFmt, 'mm-dd-yy');
   assert.equal(copy.getCell('A1').numFmt, undefined);
   assert.equal(copy.getRow(1).font, undefined);
@@ -102,7 +102,7 @@ test('writeFile and writable sink forward write options and produce reloadable X
       restored.getWorksheet().getCell('A4').value.toISOString(),
       '2024-01-02T03:04:05.000Z',
     );
-    assert.equal(restored.getWorksheet().getCell('A4').font, undefined);
+    assert.deepEqual(restored.getWorksheet().getCell('A4').font, { name: 'Calibri', size: 11 });
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

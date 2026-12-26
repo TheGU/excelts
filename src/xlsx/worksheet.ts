@@ -51,7 +51,7 @@ function errorXml(code: string): string {
 const bareLocation = /^(?:'[^*?:/\\[\]]+'|[^'!#*?:/\\[\]]+)![a-zA-Z]+\d+$/;
 
 function cellXml(
-  { address, valueSnapshot: value, styleSnapshot: style, note }: Cell,
+  { address, valueSnapshot: value, heldStyle, note }: Cell,
   context: ExportContext,
   groups: ReadonlyMap<string, FormulaGroup>,
 ): string {
@@ -98,7 +98,7 @@ function cellXml(
       value = value.result ?? null;
     } else if ('hyperlink' in value) value = value.text;
   }
-  const index = styles.indexOf(style, value instanceof Date);
+  const index = styles.indexOf(styles.capture(heldStyle), value instanceof Date);
   const attrs = `r="${address}"` + (index ? ` s="${index}"` : '') + metadata;
   if (value && typeof value === 'object' && 'sharedString' in value) {
     if (
@@ -248,7 +248,7 @@ function cellsXml(
 ) {
   function stored(cell: Cell) {
     if (cell.master === cell) return cellXml(cell, context, groups);
-    const index = context.styles.followerIndex(cell.master, cell.styleIdentity, cell.styleSnapshot);
+    const index = context.styles.followerIndex(cell.master, cell.heldStyle);
     return index ? `<c r="${cell.address}" s="${index}"/>` : '';
   }
   if (!implicit) return allocated.map(stored).join('');

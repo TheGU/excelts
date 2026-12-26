@@ -227,7 +227,7 @@ test('all pattern and border names round-trip through the shared style table', a
   for (const [i, pattern] of patterns.entries()) {
     const cell = sheet.getCell(i + 1, 1);
     assert.equal(cell.fill.pattern, pattern);
-    assert.equal(cell.border?.right.style, borders[i]);
+    assert.equal(cell.border.right?.style, borders[i]);
   }
 });
 

@@ -432,7 +432,7 @@ export class WorkbookWriter extends StreamingWorkbook {
       filename = options.filename || undefined;
       signal?.throwIfAborted();
     }
-    this.#styles = new Styles(useStyles, maxImplicitStyleCells, this, false);
+    this.#styles = new Styles(useStyles, maxImplicitStyleCells, this, true);
     this.#styleView = this.#styles.view(this.#beforeRegistration);
     this.#useSharedStrings = useSharedStrings;
     this.#startup = startPackage(officeTheme);

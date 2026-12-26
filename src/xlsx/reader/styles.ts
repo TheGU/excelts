@@ -5,13 +5,7 @@ import { readFormatCode, supported } from '../style-fields.js';
 import { builtinFormatCode } from '../number-formats.js';
 import { StyleEditor } from '../../core/field-editor.js';
 import { readDifferential } from '../differential.js';
-import {
-  checkedDefaultFont,
-  copyStyle,
-  defaultStyle,
-  isLocaleFormat,
-  type CellStyle,
-} from '../../core/style.js';
+import { checkedDefaultFont, copyStyle, isLocaleFormat, type CellStyle } from '../../core/style.js';
 import type { ModelDetails } from '../../workbook-model.js';
 import { readFont } from '../font.js';
 import { readFill } from '../fill.js';
@@ -40,20 +34,7 @@ function numberAttr(node: XmlNode | undefined, attr: string, fallback = 0): numb
   const value = Number(node.attrs[attr]);
   return Number.isSafeInteger(value) && value >= 0 ? value : fallback;
 }
-// Font 0 of this shape is what the writer declares, so a format can leave it
-// implicit. Any other first font must stay on the formats that select it.
-function isWrittenDefault(font: CellStyle['font']): boolean {
-  if (!font) return true;
-  const { name, size, color, family = 2, scheme = 'minor', ...rest } = font;
-  return (
-    name === 'Calibri' &&
-    size === 11 &&
-    family === 2 &&
-    scheme === 'minor' &&
-    (!color || (color.theme === 1 && Object.keys(color).length === 1)) &&
-    !Object.keys(rest).length
-  );
-}
+const noFill: CellStyle['fill'] = Object.freeze({ type: 'pattern', pattern: 'none' });
 
 function readTable<T>(
   root: XmlNode,
@@ -69,9 +50,11 @@ function readTable<T>(
     if (id && code) custom.set(id, code);
   }
   const fonts = entries(root, 'fonts').map((node) => supported('font', readFont(node)));
-  const fills = entries(root, 'fills').map((node) => supported('fill', readFill(node)));
+  // Applications draw no fill for the first record, whatever it holds.
+  const fills = entries(root, 'fills').map((node, i) =>
+    i ? supported('fill', readFill(node)) : noFill,
+  );
   const borders = entries(root, 'borders').map((node) => supported('border', readBorder(node)));
-  const baseFont = isWrittenDefault(fonts[0]) ? undefined : fonts[0];
   const styles = entries(root, 'cellXfs', 'xf').map((xf) => {
     const fmtId = numberAttr(xf, 'numFmtId');
     const fontId = numberAttr(xf, 'fontId');
@@ -85,10 +68,10 @@ function readTable<T>(
         : undefined;
     const retained = isLocaleFormat(fmtId) ? fmtId : undefined;
     const borderId = numberAttr(xf, 'borderId');
-    // Zero selects the workbook defaults. A missing component has no effect.
-    const font = fontId ? fonts[fontId] : baseFont;
-    const fill = fillId ? fills[fillId] : undefined;
-    const border = borderId ? borders[borderId] : undefined;
+    // A reference to a missing component has no effect.
+    const font = fonts[fontId];
+    const fill = fills[fillId];
+    const border = borders[borderId];
     const align = child(xf, 'alignment');
     const protection = child(xf, 'protection');
     const style = copyStyle(
@@ -108,9 +91,8 @@ function readTable<T>(
     );
     return format(style, fontId, fillId, borderId);
   });
-  const defaults = { font: fonts[0], fill: fills[0], border: borders[0] };
   const defaultFont = fonts[0] && checkedDefaultFont(fonts[0]);
-  return { styles, custom, defaults, details: { ...(defaultFont && { defaultFont }) } };
+  return { styles, custom, details: { ...(defaultFont && { defaultFont }) } };
 }
 
 export function readStyles(root: XmlNode): CellStyle[] {
@@ -138,15 +120,14 @@ export function documentStyles(root: XmlNode): { styles: StyleEditor[]; details:
     root,
     (style, fontId, fillId, borderId) =>
       new StyleEditor(style, undefined, {
-        ...((fontId || style.font) && { font: font(fontId) }),
-        ...(fillId && { fill: fill(fillId) }),
-        ...(borderId && { border: border(borderId) }),
+        font: font(fontId),
+        fill: fill(fillId),
+        border: border(borderId),
       }),
   );
 }
 
-// Resolve only views created by this codec. The public lookup adds font,
-// fill and border defaults that should not overwrite inherited row styles.
+// Resolve only views created by this codec.
 const streamTables = new WeakMap<object, readonly CellStyle[]>();
 export function streamStyleTable(view: unknown) {
   return view !== null && typeof view === 'object' ? streamTables.get(view) : undefined;
@@ -156,7 +137,6 @@ export function streamStyles(source?: { root: XmlNode; bytes: Uint8Array }) {
   const root = source?.root;
   const table = root && readTable(root, (style) => style);
   const styles = table?.styles ?? [];
-  const defaults = table ? copyStyle(table.defaults) : defaultStyle;
   const models = new Map<number, CellStyle>();
   const dxfs = root && child(root, 'dxfs');
   const nodes = dxfs ? children(dxfs, 'dxf') : [];
@@ -198,20 +178,12 @@ export function streamStyles(source?: { root: XmlNode; bytes: Uint8Array }) {
       if (!Number.isInteger(id)) return null;
       const style = styles[id];
       if (!style) return null;
-      const known = models.get(id);
-      if (known) return known;
-      const font = style.font ?? defaults.font;
-      const fill = style.fill ?? defaults.fill;
-      const border = style.border ?? defaults.border;
-      const model = Object.freeze({
-        ...(style.numFmt && style.numFmt !== 'General' && { numFmt: style.numFmt }),
-        ...(font && { font }),
-        ...(border && { border }),
-        ...(fill && { fill }),
-        ...(style.alignment && { alignment: style.alignment }),
-        ...(style.protection && { protection: style.protection }),
-      });
-      models.set(id, model);
+      if (style.numFmt !== 'General') return style;
+      let model = models.get(id);
+      if (!model) {
+        const { numFmt: _, ...rest } = style;
+        models.set(id, (model = Object.freeze(rest)));
+      }
       return model;
     },
     getDxfStyle(id: number) {

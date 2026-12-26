@@ -116,7 +116,7 @@ async function streamedFont(bytes) {
   return font;
 }
 
-test('formatted cells keep the first font of the file unless it is the written default', async () => {
+test('formatted cells report the first font of the file and keep it', async () => {
   const theme = '<color theme="1"/><family val="2"/><scheme val="minor"/>';
   for (const [xml, expected] of [
     ['<sz val="10"/><name val="Arial"/>', { size: 10, name: 'Arial' }],
@@ -126,8 +126,11 @@ test('formatted cells keep the first font of the file unless it is the written d
       '<sz val="11"/><color theme="0"/><name val="Calibri"/>',
       { size: 11, color: { theme: 0 }, name: 'Calibri' },
     ],
-    [`<sz val="11"/>${theme}<name val="Calibri"/>`, undefined],
-    ['<sz val="11"/><name val="Calibri"/>', undefined],
+    [
+      `<sz val="11"/>${theme}<name val="Calibri"/>`,
+      { size: 11, color: { theme: 1 }, name: 'Calibri', family: 2, scheme: 'minor' },
+    ],
+    ['<sz val="11"/><name val="Calibri"/>', { size: 11, name: 'Calibri' }],
   ]) {
     const bytes = await withFirstFont(xml);
     const book = await new Workbook().xlsx.load(bytes);
@@ -137,6 +140,126 @@ test('formatted cells keep the first font of the file unless it is the written d
     assert.deepEqual(await streamedFont(bytes), expected, xml);
     const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
     assert.deepEqual(copy.getWorksheet().getCell('A1').font, expected, xml);
+  }
+});
+
+const none = { type: 'pattern', pattern: 'none' };
+const solid = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFF0000' } };
+const rewrite = (bytes, part, edit) => {
+  const files = unzipSync(bytes);
+  const xml = strFromU8(files[part]);
+  const changed = edit(xml);
+  assert.notEqual(changed, xml);
+  return zipSync({ ...files, [part]: strToU8(changed) });
+};
+const stylesOf = (bytes) => strFromU8(unzipSync(bytes)['xl/styles.xml']);
+const parts = ({ font, fill, border }) => ({ font, fill, border });
+
+/** Number formats alone on a cell, a row and a column, beside an unformatted cell. */
+async function numberFormats(defaultFont) {
+  const book = new Workbook();
+  book.defaultFont = defaultFont;
+  const sheet = book.addWorksheet('Data');
+  sheet.getColumn(4).numFmt = '0.0';
+  sheet.getRow(3).numFmt = '0%';
+  sheet.addRow([1, 2, 3]);
+  sheet.getCell('A1').numFmt = '0.00';
+  sheet.getCell('B1').numFmt = '0.000';
+  sheet.getCell('B1').font = { name: 'Georgia', size: 14 };
+  return book.xlsx.writeBuffer();
+}
+
+test('a loaded format reports the font, fill and border of index 0', async () => {
+  for (const font of [
+    { name: 'Calibri', size: 11 },
+    { name: 'Arial', size: 9 },
+  ]) {
+    const bytes = await numberFormats(font);
+    const book = await new Workbook().xlsx.load(bytes);
+    const sheet = book.getWorksheet();
+    const expected = { font, fill: none, border: {} };
+    for (const target of [sheet.getCell('A1'), sheet.getRow(3), sheet.getColumn(4)]) {
+      assert.deepEqual(parts(target), expected);
+      assert.deepEqual(parts(target.style), expected);
+    }
+    // A cell of the row or column created later has them too.
+    assert.deepEqual(parts(sheet.getCell('D9')), expected);
+    assert.deepEqual(parts(sheet.getCell('A3')), expected);
+    assert.equal(sheet.getCell('B1').font.name, 'Georgia');
+    assert.deepEqual(sheet.getCell('B1').fill, none);
+    assert.deepEqual(parts(sheet.getCell('C1')), {
+      font: undefined,
+      fill: undefined,
+      border: undefined,
+    });
+    const model = structuredClone(book.model);
+    assert.deepEqual(parts(model.worksheets[0].rows[0].cells[0].style), expected);
+    const copy = new Workbook();
+    copy.model = model;
+    // The defaults add no record, whether or not a caller has read them.
+    for (const other of [book, copy, await new Workbook().xlsx.load(bytes)])
+      assert.equal(stylesOf(await other.xlsx.writeBuffer()), stylesOf(bytes));
+
+    const reader = new stream.xlsx.WorkbookReader(Readable.from([bytes]), { styles: 'cache' });
+    for await (const streamed of reader)
+      for await (const row of streamed) {
+        if (row.number !== 1) continue;
+        assert.deepEqual(parts(row.getCell(1)), expected);
+        assert.deepEqual(row.getCell(2).fill, none);
+        assert.equal(row.getCell(3).font, undefined);
+      }
+  }
+});
+
+test('an edit of the font of index 0 reaches formatted cells but not the workbook default', async () => {
+  const font = { name: 'Arial', size: 9 };
+  const load = async () => new Workbook().xlsx.load(await numberFormats(font));
+  const book = await load();
+  const sheet = book.getWorksheet();
+  sheet.getCell('A1').fill = solid;
+  sheet.getCell('A1').font = { name: 'Courier New', size: 9 };
+  assert.deepEqual(sheet.getCell('B1').fill, none);
+  assert.deepEqual(sheet.getRow(3).font, font);
+  assert.deepEqual(sheet.getColumn(4).font, font);
+  const other = await load();
+  const shared = other.getWorksheet();
+  // As for any other index, formats with one component share its record.
+  assert.equal(shared.getCell('A1').font, shared.getColumn(4).font);
+  shared.getCell('A1').font.size = 20;
+  assert.equal(shared.getCell('D9').font.size, 20);
+  assert.deepEqual(other.defaultFont, font);
+  const again = await new Workbook().xlsx.load(await other.xlsx.writeBuffer());
+  assert.equal(again.getWorksheet().getCell('A1').font.size, 20);
+  assert.equal(again.getWorksheet().getCell('C1').font, undefined);
+  assert.deepEqual(again.defaultFont, font);
+});
+
+test('index 0 draws no fill, whatever its record holds', async () => {
+  // Applications reserve the first two fills. A saved copy must not start to show this one.
+  const bytes = rewrite(await numberFormats(), 'xl/styles.xml', (xml) =>
+    xml.replace(/patternType="none"/, 'patternType="solid"'),
+  );
+  const book = await new Workbook().xlsx.load(bytes);
+  assert.deepEqual(book.getWorksheet().getCell('A1').fill, none);
+  assert.doesNotMatch(stylesOf(await book.xlsx.writeBuffer()), /patternType="solid"/);
+});
+
+test('a blank cell without a fill stays blank in a filled column', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Data');
+  sheet.getColumn(2).fill = solid;
+  sheet.getCell('B3').fill = none;
+  sheet.getCell('A5').value = 1;
+  let bytes = await book.xlsx.writeBuffer();
+  for (let i = 0; i < 3; i++) {
+    const cells = strFromU8(unzipSync(bytes)['xl/worksheets/sheet1.xml']);
+    assert.match(cells, /<c r="B3" s="[1-9]"\/>/);
+    const loaded = await new Workbook().xlsx.load(bytes);
+    assert.deepEqual(loaded.getWorksheet().getCell('B3').fill, none);
+    assert.deepEqual(loaded.getWorksheet().getCell('B4').fill, solid);
+    const saved = await loaded.xlsx.writeBuffer();
+    assert.equal(stylesOf(saved), stylesOf(bytes));
+    bytes = saved;
   }
 });
 

@@ -48,7 +48,7 @@ export function implicitStyles(
   if (styles.useStyles) {
     for (const { range, anchor, editor } of sheet.implicitStyleRanges(first, last)) {
       if (editor && anchor) {
-        const shared = styles.followerIndex(anchor, editor.identity, editor.snapshot);
+        const shared = styles.followerIndex(anchor, editor);
         if (!shared) continue;
         bands.push({ range, shared });
       } else {
