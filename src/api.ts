@@ -19,6 +19,7 @@ export type { Cell, CellValue } from './core/cell.js';
 export * from './core/enums.js';
 export { PaperSize } from './core/page-setup.js';
 export type { PageSetup, Margins, RowBreak } from './core/page-setup.js';
+export type { IgnoredError } from './core/ignored-errors.js';
 
 export type { CellStyle, BorderStyle, FillPatterns } from './core/style.js';
 export type { EditableFont as Font, EditableStyle as Style } from './core/field-editor.js';
@@ -126,7 +127,12 @@ export type IconSetRuleType = Editable<Visual.IconSetRuleType>;
 export type DataBarRuleType = Editable<Visual.DataBarRuleType>;
 export type Cvfo = Editable<Visual.Cvfo>;
 
-export type { WorksheetProtection, SheetProtection } from './core/protection.js';
+export type {
+  WorksheetProtection,
+  SheetProtection,
+  WorkbookProtection,
+  WorkbookProtectionOptions,
+} from './core/protection.js';
 
 export type {
   Table,

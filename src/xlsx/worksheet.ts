@@ -10,6 +10,7 @@ import { validationsXml } from './validation.js';
 import { pageSetup } from '../core/page-setup.js';
 import { pageXml, breaksXml } from './page-setup.js';
 import { sheetViewsXml } from './sheet-views.js';
+import { ignoredErrorsXml } from './ignored-errors.js';
 import { headerFooterXml } from './header-footer.js';
 import { captureFilter } from './filter.js';
 import type { Axis } from '../core/axis.js';
@@ -58,9 +59,11 @@ function cellXml(
   const { strings, styles, date1904, links, relationships } = context;
   let formula = '';
   let metadata = '';
+  let linked = false;
   if (value instanceof JsonValue) value = value.text;
   if (value && typeof value === 'object' && !(value instanceof Date)) {
     if ('hyperlink' in value) {
+      linked = true;
       const tip = value.tooltip === undefined ? '' : ` tooltip="${escapeAttribute(value.tooltip)}"`;
       // A place in this workbook is a location without a relationship, as Excel writes it.
       // A lone or doubled hash would not read back from a location.
@@ -103,7 +106,7 @@ function cellXml(
     (value === null ||
       typeof value === 'string' ||
       (typeof value === 'object' && ('richText' in value || 'sharedString' in value)));
-  const index = styles.indexOf(styles.capture(heldStyle), value instanceof Date, isText);
+  const index = styles.indexOf(styles.capture(heldStyle), value instanceof Date, isText, linked);
   const attrs = `r="${address}"` + (index ? ` s="${index}"` : '') + metadata;
   if (value && typeof value === 'object' && 'sharedString' in value) {
     if (
@@ -309,6 +312,7 @@ export function captureSheetSettings(
     ...filter,
     validationsXml: validationsXml(sheet.dataValidations, context.date1904),
     rowBreaksXml: breaksXml(sheet.rowBreaks),
+    ignoredErrorsXml: ignoredErrorsXml(sheet.ignoredErrors),
     fitToPage: page.fitToPage,
     pageXml: pageXml(page),
     headerFooterXml: headerFooterXml(sheet.headerFooter),
@@ -337,6 +341,7 @@ export function worksheetEnd(
     captured.pageXml,
     captured.headerFooterXml,
     captured.rowBreaksXml,
+    captured.ignoredErrorsXml,
     context.drawingId ? `<drawing r:id="${context.drawingId}"/>` : '',
     context.legacyId ? `<legacyDrawing r:id="${context.legacyId}"/>` : '',
     context.backgroundId ? `<picture r:id="${context.backgroundId}"/>` : '',

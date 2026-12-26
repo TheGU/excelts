@@ -22,6 +22,7 @@ import {
   checkedProtection,
   protectionSettings,
   requestedSpins,
+  ProtectionState,
   type WorksheetProtection,
   type SheetProtection,
 } from './protection.js';
@@ -35,6 +36,7 @@ import { MergeEdits } from './merge-splice.js';
 import { CoveredGroups, FormulaEdits, sharedFollower, ungroupedFormula } from './formula-groups.js';
 import { ClearedCells } from './cleared-cells.js';
 import { DataValidations } from './validation.js';
+import { checkedIgnoredError, type IgnoredError } from './ignored-errors.js';
 import { importedBreak, pageSetup, type PageSetup, type RowBreak } from './page-setup.js';
 import type { HeaderFooter } from './header-footer.js';
 import { filterRange, restoreFilterCriteria, type AutoFilter } from './filter.js';
@@ -353,17 +355,13 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     }
   }
 
-  #protection: SheetProtection | null = null;
-  #protectionVersion = 0;
-  #protecting: { work: Promise<SheetProtection | null>; held: boolean } | undefined;
+  readonly #protection = new ProtectionState<SheetProtection>();
   get sheetProtection(): SheetProtection | null {
-    return this.#protection;
+    return this.#protection.value;
   }
   /** Copy a protection record, such as another sheet's. null or undefined removes it. */
   set sheetProtection(value: SheetProtection | null | undefined) {
-    const next = value ? checkedProtection(value) : null;
-    this.unprotect();
-    this.#protection = next;
+    this.#protection.value = value ? checkedProtection(value) : null;
   }
   /** Restrict editing. Without a password anyone can remove the restriction. */
   protect(password?: string, options: Partial<WorksheetProtection> = {}): Promise<void> {
@@ -375,35 +373,18 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     // A rejected request must not cancel a valid operation already in progress.
     if (typeof password !== 'string') throw new TypeError('Expected a worksheet password');
     const settings = protectionSettings(options, requestedSpins);
-    const version = ++this.#protectionVersion;
-    const request = { held: false };
-    // A writer waiting for this hash still needs it after a later request.
-    const current = () => request.held || this.#protectionVersion === version;
-    const work = protectSheet(password, settings, current).then((next) => {
-      if (this.#protectionVersion === version) this.#protection = next;
-      return next;
-    });
-    this.#protecting = Object.assign(request, { work });
-    try {
-      await work;
-    } finally {
-      if (this.#protecting === request) this.#protecting = undefined;
-    }
+    await this.#protection.request((current) => protectSheet(password, settings, current));
   }
-  /** @internal The newest password hash while WebCrypto is still computing it.
-   * ExcelJS hashes synchronously, so writers wait for this before encoding. */
+  /** @internal The newest password hash while it is still being computed. */
   holdProtection(): Promise<SheetProtection | null> | undefined {
-    if (this.#protecting) this.#protecting.held = true;
-    return this.#protecting?.work;
+    return this.#protection.hold();
   }
   unprotect(): void {
-    this.#protectionVersion++;
-    this.#protecting = undefined;
-    this.#protection = null;
+    this.#protection.value = null;
   }
   /** @internal Prevalidated metadata from an imported worksheet. */
   loadProtection(value: SheetProtection): void {
-    this.#protection = value;
+    this.#protection.value = value;
   }
 
   #conditional: ConditionalGroup[] = [];
@@ -474,6 +455,17 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
   }
   set rowBreaks(value: RowBreak[]) {
     this.#breaks = Array.from(value ?? [], importedBreak);
+  }
+  #ignoredErrors: IgnoredError[] = [];
+  /** Where a spreadsheet application hides its green error marks. */
+  get ignoredErrors(): IgnoredError[] {
+    return this.#ignoredErrors;
+  }
+  /** Copies the records, such as another sheet's. null or undefined removes them. */
+  set ignoredErrors(value: readonly IgnoredError[] | null | undefined) {
+    if (value != null && !Array.isArray(value))
+      throw new TypeError('Expected a list of ignored errors');
+    this.#ignoredErrors = Array.from(value ?? [], checkedIgnoredError);
   }
   #page: Partial<PageSetup> = pageSetup();
   get pageSetup(): Partial<PageSetup> {

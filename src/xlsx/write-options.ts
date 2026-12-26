@@ -1,4 +1,5 @@
 import type { ZipOptions } from 'fflate';
+import { looseFlag } from '../core/loose.js';
 import { defaultCellLimit } from '../core/limits.js';
 import type { ByteSink } from '../platform/streams.js';
 
@@ -19,6 +20,8 @@ export interface XlsxWriteOptions {
   /** Workbook-wide limit on generated cells for implicit merge formatting. */
   maxImplicitStyleCells?: number;
   useSharedStrings?: boolean;
+  /** Give linked cells without a font the built-in cell style Hyperlink. */
+  linkStyle?: boolean;
   zip?: Partial<JSZipGeneratorOptions>;
   /** Buffered methods always use their explicit destination. */
   stream?: ByteSink;
@@ -29,10 +32,16 @@ export function writeSettings({
   useStyles = true,
   maxImplicitStyleCells = defaultImplicitStyleLimit,
   useSharedStrings = true,
+  linkStyle,
   zip = {},
 }: XlsxWriteOptions = {}) {
+  const links = looseFlag(linkStyle) ?? false;
   checkImplicitStyleLimit(maxImplicitStyleCells);
-  if (typeof useStyles !== 'boolean' || typeof useSharedStrings !== 'boolean')
+  if (
+    typeof useStyles !== 'boolean' ||
+    typeof useSharedStrings !== 'boolean' ||
+    typeof links !== 'boolean'
+  )
     throw new TypeError('Expected boolean XLSX write options');
   if (typeof zip !== 'object' || !zip || Array.isArray(zip))
     throw new TypeError('Invalid ZIP options');
@@ -46,6 +55,7 @@ export function writeSettings({
     useStyles,
     maxImplicitStyleCells,
     useSharedStrings,
+    linkStyle: links,
     level: (compression === 'STORE' ? 0 : level) as NonNullable<ZipOptions['level']>,
   };
 }
