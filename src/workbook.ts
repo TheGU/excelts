@@ -1,4 +1,5 @@
 import { relationshipTypes } from './xlsx/xml.js';
+import { isCompound } from './xlsx/crypto/signature.js';
 import { WorkbookInput } from './xlsx/reader/input.js';
 import {
   workbookModel,
@@ -378,7 +379,13 @@ export abstract class WorkbookBase {
 
   /** @internal A streaming writer cannot take over the sheets of a document. */
   protected checkDocumentImport(): void {}
-  async #load(input: Uint8Array, budget: Budget): Promise<this> {
+  async #load(file: Uint8Array, { budget, password }: WorkbookInput): Promise<this> {
+    let input = file;
+    // An encrypted package comes in a compound file. A plain one needs no password.
+    if (isCompound(file)) {
+      const { decryptPackage } = await import('./xlsx/crypto/office.js');
+      input = await decryptPackage(file, password, budget);
+    }
     const { readXlsx } = await import('./xlsx/reader/load.js');
     const model = await readXlsx(input, budget, this);
     budget.checkpoint();
@@ -431,28 +438,33 @@ export abstract class WorkbookBase {
     load: async (...[input, options]) => {
       this.checkDocumentImport();
       const document = new WorkbookInput(options);
-      return this.#load(await document.bytes(input), document.budget);
+      return this.#load(await document.bytes(input), document);
     },
     read: async (source, options) => {
       this.checkDocumentImport();
       const document = new WorkbookInput(options);
-      return this.#load(await document.collect(readableInput(source)), document.budget);
+      return this.#load(await document.collect(readableInput(source)), document);
     },
     readFile: async (path, options) => {
       this.checkDocumentImport();
       const document = new WorkbookInput(options);
-      return this.#load(await document.collect(documentSource(path)), document.budget);
+      return this.#load(await document.collect(documentSource(path)), document);
     },
     write: (stream, options) => writeBytes(stream, () => this.xlsx.writeBuffer(options)),
     writeBuffer: async (options): Promise<WrittenBytes> => {
-      const settings = writeSettings(options);
+      const settings = writeSettings(options, true);
       // Unawaited protect() calls must reach the file, as they do in ExcelJS.
       for (let pending; (pending = this.holdWorkbookProtection());) await pending;
       for (const sheet of this.registeredWorksheets)
         for (let pending; (pending = sheet.holdProtection());) await pending;
       const images = this.#images;
       const media = images.length ? await this.mediaForExport() : [];
-      const output = outputBytes(writeXlsx(this, media, settings)) as WrittenBytes;
+      let file = writeXlsx(this, media, settings);
+      if (settings.password) {
+        const { encryptPackage } = await import('./xlsx/crypto/office.js');
+        file = await encryptPackage(file, settings.password);
+      }
+      const output = outputBytes(file) as WrittenBytes;
       if (!this.streamingImages) {
         for (const [index, part] of media.entries()) {
           const image = images[index];

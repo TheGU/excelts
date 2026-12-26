@@ -8,6 +8,7 @@ import {
   type DocumentInput,
   type DocumentOutput,
 } from '../platform/streams.js';
+import { refusePassword } from '../xlsx/write-options.js';
 import { readCsv } from './read.js';
 import { writeCsv } from './write.js';
 import type { Csv, CsvReadOptions, CsvWriteOptions } from './types.js';
@@ -36,6 +37,8 @@ export function csvAdapter<Owner extends WorkbookBase>(
   }
   async function writeBuffer(options?: CsvWriteOptions | null) {
     options ??= {};
+    // CSV has no encryption. Writing plain text in its place would leak the content.
+    if ('password' in options) refusePassword(options.password);
     return outputBytes(
       await writeCsv(book.getWorksheet(options.sheetName || options.sheetId), options),
     ) as WrittenBytes;

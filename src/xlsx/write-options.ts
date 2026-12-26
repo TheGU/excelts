@@ -23,18 +23,32 @@ export interface XlsxWriteOptions {
   /** Give linked cells without a font the built-in cell style Hyperlink. */
   linkStyle?: boolean;
   zip?: Partial<JSZipGeneratorOptions>;
+  /** Encrypt the file. An empty password writes a plain one. */
+  password?: string;
   /** Buffered methods always use their explicit destination. */
   stream?: ByteSink;
   filename?: string;
 }
 
-export function writeSettings({
-  useStyles = true,
-  maxImplicitStyleCells = defaultImplicitStyleLimit,
-  useSharedStrings = true,
-  linkStyle,
-  zip = {},
-}: XlsxWriteOptions = {}) {
+/** Refuse a password where no encryption follows, or the content would leak. */
+export function refusePassword(password: unknown): void {
+  if (password != null && password !== '')
+    throw new TypeError('This writer cannot encrypt. Use xlsx.write, writeFile or writeBuffer');
+}
+
+export function writeSettings(options: XlsxWriteOptions = {}, encrypts = false) {
+  const {
+    useStyles = true,
+    maxImplicitStyleCells = defaultImplicitStyleLimit,
+    useSharedStrings = true,
+    linkStyle,
+    zip = {},
+    password: secret,
+  } = options;
+  if (!encrypts) refusePassword(secret);
+  else if (secret != null && typeof secret !== 'string')
+    throw new TypeError('Expected a password string');
+  const password = secret || undefined;
   const links = looseFlag(linkStyle) ?? false;
   checkImplicitStyleLimit(maxImplicitStyleCells);
   if (
@@ -52,6 +66,7 @@ export function writeSettings({
   if (!Number.isInteger(level) || level < 0 || level > 9)
     throw new RangeError('Invalid ZIP compression level');
   return {
+    password,
     useStyles,
     maxImplicitStyleCells,
     useSharedStrings,

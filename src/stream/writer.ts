@@ -18,7 +18,11 @@ import { Range } from '../core/range.js';
 import { streamLabels } from '../xlsx/metadata.js';
 import { protectionXml } from '../xlsx/protection.js';
 import { Styles } from '../xlsx/styles.js';
-import { checkImplicitStyleLimit, defaultImplicitStyleLimit } from '../xlsx/write-options.js';
+import {
+  checkImplicitStyleLimit,
+  defaultImplicitStyleLimit,
+  refusePassword,
+} from '../xlsx/write-options.js';
 import { invalid } from '../xlsx/reader/budget.js';
 import { SharedStrings } from '../xlsx/shared-strings.js';
 import {
@@ -396,6 +400,8 @@ export class WorkbookWriter extends StreamingWorkbook {
     super();
     // As in ExcelJS, null options are no options.
     options ??= {};
+    // Not in the options type. Refuse it before any output exists.
+    if ('password' in options) refusePassword(options.password);
     const { creator, lastModifiedBy, created, modified, lastPrinted } = options;
     // As in ExcelJS, any false value takes the default name.
     for (const name of [creator, lastModifiedBy] as unknown[])
