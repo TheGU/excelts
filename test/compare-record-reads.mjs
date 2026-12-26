@@ -114,6 +114,27 @@ for (const Writer of libraries) {
     }
   }
 }
+// ExcelJS has no model for these rules, so only ExcelTS can write them.
+if (libraries.length > 1) {
+  const book = new libraries[1].Workbook();
+  book.addWorksheet('Records').addConditionalFormatting({
+    ref: 'A1:A3',
+    rules: [
+      { type: 'duplicateValues' },
+      { type: 'containsText', operator: 'beginsWith', text: 'a' },
+    ],
+  });
+  const copy = await new libraries[1].Workbook().xlsx.load(await book.xlsx.writeBuffer());
+  assert.deepEqual(
+    copy
+      .getWorksheet('Records')
+      .conditionalFormattings[0].rules.map((rule) => [rule.type, rule.operator]),
+    [
+      ['duplicateValues', undefined],
+      ['containsText', 'beginsWith'],
+    ],
+  );
+}
 console.log(
   `Checked ${nullReads.length + presentReads.length} scalar read differences with CSV parsing and ${libraries.length ** 2} workbook ${libraries.length === 1 ? 'transfer' : 'transfers'}`,
 );

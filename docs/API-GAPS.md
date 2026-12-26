@@ -19,9 +19,12 @@ Checked 44 constants in 7 enums. Found 0 missing or changed values. This include
 Checked 10 exported aliases and 63 properties whose non-null types consist entirely of string literals. Found 0 literals that cannot be assigned to the corresponding ExcelTS types. This includes read-only properties and inherited members. It does not prove the direction of assignments in consumer code or validate runtime inputs.
 
 - `CellIsOperators` also accepts greaterThanOrEqual, lessThanOrEqual, notBetween, notEqual.
+- `ContainsTextOperators` also accepts beginsWith, endsWith, notContainsText.
 - `DataValidation.type` also accepts any, time.
 - `CellIsRuleType.operator` also accepts greaterThanOrEqual, lessThanOrEqual, notBetween, notEqual.
 - `IconSetRuleType.iconSet` also accepts 3TrafficLights.
+- `ContainsTextRuleType.operator` also accepts beginsWith, endsWith, notContainsText.
+- `ConditionalFormattingRule.type` also accepts duplicateValues, uniqueValues.
 
 ## Callable member checks
 
@@ -308,7 +311,7 @@ The [image anchor comparison](../test/compare-anchor-edits.mjs) checks coordinat
 
 ## Additional record assignments
 
-Checked 320 scalar reads and 319 writable fields on 74 additional types. ExcelTS rejected 141 reads that compile against ExcelJS. All 319 writes passed.
+Checked 320 scalar reads and 319 writable fields on 74 additional types. ExcelTS rejected 143 reads that compile against ExcelJS. All 319 writes passed.
 
 These probes cover configuration records, public models and other declarations outside the 17 runtime owners above. They include fields declared in the ExcelJS entry file, including inherited ExcelJS fields, and skip incidental members of built-in types. Each read assigns the property to its ExcelJS scalar type. Each write assigns the complete ExcelJS scalar type to the property. Related types can expose the same field. Counts describe compiler checks and do not establish runtime behavior or the number of missing features.
 
@@ -332,8 +335,8 @@ These probes cover configuration records, public models and other declarations o
 - `CommentProtection` · 2 reads, 2 writes. All passed.
 - `ConditionalFormattingBaseRule` · 1 read, 1 write. Read gaps affect `priority`.
 - `ConditionalFormattingOptions` · 1 read, 1 write. All passed.
-- `ConditionalFormattingRule` · 2 reads, 2 writes. Read gaps affect `priority`.
-- `ContainsTextRuleType` · 4 reads, 4 writes. Read gaps affect `priority`.
+- `ConditionalFormattingRule` · 2 reads, 2 writes. Read gaps affect `priority`, `type`.
+- `ContainsTextRuleType` · 4 reads, 4 writes. Read gaps affect `operator`, `priority`.
 - `CsvReadOptions` · 1 read, 1 write. Read gaps affect `sheetName`.
 - `CsvWriteOptions` · 6 reads, 6 writes. Read gaps affect `dateFormat`, `dateUTC`, `encoding`, `includeEmptyRows`, `sheetId`, `sheetName`.
 - `Cvfo` · 2 reads, 2 writes. Read gaps affect `value`.
@@ -392,9 +395,9 @@ These probes cover configuration records, public models and other declarations o
 Compiled all 427 property reads twice more against each library. The first extra assignment allows undefined in addition to the ExcelJS type. The second also allows null. The three counts in each group are mutually exclusive. All original strict assignments remain in the inventory above.
 
 - The 17 runtime owners have 38 reads that pass with undefined, 0 that also need null and 3 that still fail with both.
-- The additional records have 126 reads that pass with undefined, 7 that also need null and 8 that still fail with both.
+- The additional records have 126 reads that pass with undefined, 7 that also need null and 10 that still fail with both.
 
-The [runtime comparison](../test/compare-record-reads.mjs) covers the 18 fields that still fail after adding undefined. The other 164 original read differences pass with undefined alone. These checks concern declarations. A missing value in a real workbook still needs a guard or a default.
+The [runtime comparison](../test/compare-record-reads.mjs) covers the 20 fields that still fail after adding undefined. The other 164 original read differences pass with undefined alone. These checks concern declarations. A missing value in a real workbook still needs a guard or a default.
 
 - `Cell.col` expects `string` in ExcelJS. ExcelTS exposes `number`.
 - `Cell.row` expects `string` in ExcelJS. ExcelTS exposes `number`.
@@ -410,6 +413,8 @@ The [runtime comparison](../test/compare-record-reads.mjs) covers the 18 fields 
 - `Cvfo.value` expects `undefined | number` in ExcelJS. ExcelTS exposes `string | number | undefined`.
 - `CellIsRuleType.operator` expects `undefined | "between" | "equal" | "greaterThan" | "lessThan"` in ExcelJS. ExcelTS exposes `"between" | "notBetween" | "equal" | "notEqual" | "greaterThan" | "lessThan" | "greaterThanOrEqual" | "lessThanOrEqual" | undefined`.
 - `IconSetRuleType.iconSet` expects `undefined | "5Arrows" | "5ArrowsGray" | "5Boxes" | "5Quarters" | "5Rating" | "4Arrows" | "4ArrowsGray" | "4Rating" | "4RedToBlack" | "4TrafficLights" | "NoIcons" | "3Arrows" | "3ArrowsGray" | "3Flags" | "3Signs" | "3Stars" | "3Symbols" | "3Symbols2" | "3TrafficLights1" | "3TrafficLights2" | "3Triangles"` in ExcelJS. ExcelTS exposes `"5Arrows" | "5ArrowsGray" | "5Boxes" | "5Quarters" | "5Rating" | "4Arrows" | "4ArrowsGray" | "4Rating" | "4RedToBlack" | "4TrafficLights" | "NoIcons" | "3Arrows" | "3ArrowsGray" | "3Flags" | "3Signs" | "3Stars" | "3Symbols" | "3Symbols2" | "3TrafficLights1" | "3TrafficLights2" | "3Triangles" | "3TrafficLights" | undefined`.
+- `ContainsTextRuleType.operator` expects `undefined | "containsText" | "containsBlanks" | "notContainsBlanks" | "containsErrors" | "notContainsErrors"` in ExcelJS. ExcelTS exposes `"endsWith" | "containsText" | "containsBlanks" | "notContainsBlanks" | "containsErrors" | "notContainsErrors" | "notContainsText" | "beginsWith" | undefined`.
+- `ConditionalFormattingRule.type` expects `"containsText" | "expression" | "cellIs" | "top10" | "aboveAverage" | "colorScale" | "iconSet" | "timePeriod" | "dataBar"` in ExcelJS. ExcelTS exposes `"containsText" | "expression" | "cellIs" | "top10" | "aboveAverage" | "colorScale" | "iconSet" | "timePeriod" | "dataBar" | "duplicateValues" | "uniqueValues"`.
 - `FastCsvParserOptionsArgs.quote` expects `null | string` in ExcelJS. ExcelTS exposes `string | false | null | undefined`.
 - `Address.col` expects `string` in ExcelJS. ExcelTS exposes `string | number`.
 - `Address.row` expects `string` in ExcelJS. ExcelTS exposes `string | number`.

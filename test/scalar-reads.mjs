@@ -39,6 +39,8 @@ export const presentReads = [
   'Address.row',
   'Address.col',
   'Cvfo.value',
+  'ConditionalFormattingRule.type',
+  'ContainsTextRuleType.operator',
   'DataValidation.type',
   'IconSetRuleType.iconSet',
   'CellIsRuleType.operator',
