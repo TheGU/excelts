@@ -633,6 +633,8 @@ The [seven README examples](../test/compare-xlsx-examples.mjs) run in 48 combina
 
 ## XLSX write options
 
+ExcelTS adds `linkStyle`, which ExcelJS 4.4.0 does not have. It is off by default. [Link style tests](../test/link-style.test.mjs) cover both writers and reloading. openpyxl reports the Hyperlink style, theme color 10 and a single underline. LibreOffice opens the file. The look in Excel is unchecked.
+
 [Per-write tests](../test/write-options.test.mjs) exercise buffers, explicit paths and writable sinks. As in ExcelJS, only the method arguments choose the buffered destination. Both style and shared string options default to true. Setting `useStyles` to false omits row, column and cell styles while keeping the minimum date format needed to recover dates. Rich text runs and conditional rules retain their formatting. Setting `useSharedStrings` to false writes inline strings and omits the shared string part. ExcelJS 4.4.0 still emitted shared strings for this option in our buffered probe. Its reader can lose empty inline text. ExcelTS preserves empty strings.
 
 Use `zip.compression` with STORE or DEFLATE and `zip.compressionOptions.level` from 0 through 9. The default is DEFLATE at level 6. STORE or level 0 writes uncompressed entries. ExcelTS uses fflate and makes no byte-for-byte guarantee against JSZip. ExcelJS and openpyxl verified the inline output.

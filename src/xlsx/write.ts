@@ -323,12 +323,13 @@ export function documentTheme(book: WorkbookBase) {
 export function writeXlsx(
   book: WorkbookBase,
   media: readonly ImagePart[],
-  { useStyles, maxImplicitStyleCells, useSharedStrings, level }: ReturnType<typeof writeSettings>,
+  settings: ReturnType<typeof writeSettings>,
 ): Uint8Array {
+  const { useStyles, maxImplicitStyleCells, useSharedStrings, linkStyle, level } = settings;
   const files = packageParts(
     book,
     media,
-    new Styles(useStyles, maxImplicitStyleCells, book),
+    new Styles(useStyles, maxImplicitStyleCells, book, false, linkStyle),
     useSharedStrings ? new SharedStrings() : undefined,
     documentTheme(book),
   );
