@@ -91,6 +91,19 @@ function validationRanges(rules: DataValidations): ValidationEntry[] {
   return ranges;
 }
 
+// Dates that went through JSON are text. As a formula, 2020-01-01 is a subtraction.
+function isoDate<T>(value: T): T | Date {
+  const match =
+    typeof value === 'string' &&
+    /^(\d{4}-\d\d-\d\d)(?:(T\d\d:\d\d(?::\d\d(?:\.\d+)?)?)(Z|[+-]\d\d:\d\d)?)?$/.exec(value);
+  if (!match) return value;
+  const [, day = '', time = 'T00:00', zone = 'Z'] = match;
+  // A day that does not exist can roll over to the next month.
+  const exists = new Date(day + 'T00:00Z').toJSON()?.startsWith(day);
+  const date = new Date(day + time + zone);
+  return exists && Number.isFinite(date.getTime()) ? date : value;
+}
+
 export function validationsXml(rules: DataValidations, date1904: boolean): string {
   const entries = validationRanges(rules);
   if (!entries.length) return '';
@@ -111,7 +124,8 @@ export function validationsXml(rules: DataValidations, date1904: boolean): strin
       attrs.push(`${key}="${escapeAttribute(text)}"`);
     }
     if (!rule.formulae?.length) return `<dataValidation ${attrs.join(' ')}/>`;
-    const values = rule.formulae.map((value, i) => {
+    const values = rule.formulae.map((formula, i) => {
+      const value = rule.type === 'date' ? isoDate(formula) : formula;
       const text = value instanceof Date ? String(dateSerial(value, date1904)) : String(value);
       return `<formula${i + 1}>${escapeText(storedFormula(formulaText(text)))}</formula${i + 1}>`;
     });

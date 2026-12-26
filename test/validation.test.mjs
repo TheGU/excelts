@@ -186,6 +186,34 @@ test('rules on blank cells round-trip with prompts, formulae, dates and both dat
   }
 });
 
+test('ISO text in a date rule is written as a serial, unlike a formula or reference', async () => {
+  // A rule copied through JSON holds text where it had dates.
+  for (const [text, serials] of [
+    ['2020-01-01', ['43831', '42369']],
+    ['2020-01-01T00:00:00.000Z', ['43831', '42369']],
+    ['2020-01-01T12:00', ['43831.5', '42369.5']],
+    ['2020-01-01T06:00:00+06:00', ['43831', '42369']],
+    ['2020-02-31', ['2020-02-31', '2020-02-31']],
+    ['TODAY()', ['TODAY()', 'TODAY()']],
+    ['$B$1', ['$B$1', '$B$1']],
+    ['43831', ['43831', '43831']],
+  ])
+    for (const [i, date1904] of [false, true].entries()) {
+      const book = new Workbook();
+      book.properties.date1904 = date1904;
+      const sheet = book.addWorksheet();
+      const rule = { type: 'date', operator: 'greaterThan', formulae: [text] };
+      sheet.getCell('A1').dataValidation = rule;
+      sheet.getCell('A2').dataValidation = { ...rule, type: 'custom' };
+      const xml = strFromU8(unzipSync(await book.xlsx.writeBuffer())['xl/worksheets/sheet1.xml']);
+      assert.deepEqual(
+        Array.from(xml.matchAll(/<formula1>(.*?)<\/formula1>/g), ([, value]) => value),
+        [serials[i], text],
+      );
+      assert.deepEqual(sheet.getCell('A1').dataValidation.formulae, [text]);
+    }
+});
+
 test('range validation stays sparse and supports exceptions without overwriting neighbors', async () => {
   const book = new Workbook();
   const sheet = book.addWorksheet();
