@@ -1,3 +1,4 @@
+import { chartReference } from './chart-options.js';
 import { MAX_FORMULA } from './value.js';
 import { pointText, rewriteReferences, type Reference, type ReferencePoint } from './references.js';
 import { moveSpan, netSplice, type GridSplice } from './splice.js';
@@ -52,6 +53,17 @@ export class ReferenceMoves {
       return at(first, from) + formula.slice(first.end, last.start) + at(last, to);
     });
     return movedFormula(formula, next);
+  }
+
+  /** The cells that a new chart names, or undefined if all of them are deleted. */
+  cells(reference: string, own: boolean): string | undefined {
+    const { sheetName } = chartReference(reference);
+    if (sheetName === undefined ? !own : !this.isEdited(sheetName)) return reference;
+    // Unlike a formula, it can name a sheet with spaces without quotes, and either corner can.
+    const corners = reference.replace(/[^:]*!/g, '');
+    const moved = this.formula(corners, true);
+    if (moved === corners) return reference;
+    return moved === '#REF!' ? undefined : (/[^:]*!/.exec(reference)?.[0] ?? '') + moved;
   }
 }
 

@@ -94,7 +94,20 @@ export function moveRange(range: Range, lines: GridSplice): Range | undefined {
   return next;
 }
 
-/** The same for the text of one range, such as A1:B2, 3:5 or A:C. */
+/** The same for a range that keeps its size when lines inside it change. */
+export function moveBlock(range: Range, lines: GridSplice): Range | undefined {
+  const { top, left, bottom, right } = range;
+  const rows = lines.axis === 'row';
+  const [first, last] = rows ? [top, bottom] : [left, right];
+  if (!moveSpan(first, last, lines)) return undefined;
+  const by = (moveSpan(first, first, lines)?.[0] ?? lines.start) - first;
+  if (!by) return range;
+  return rows
+    ? new Range(top + by, left, bottom + by, right)
+    : new Range(top, left + by, bottom, right + by);
+}
+
+/** The same as moveRange for the text of one range, such as A1:B2, 3:5 or A:C. */
 export function moveArea(text: string, lines: GridSplice): string | undefined {
   const axis = axisBounds(text);
   if (!axis) {

@@ -134,7 +134,12 @@ export class PivotRules extends ReferenceRules {
     if (name === 'ref' && element.uri === spreadsheet && slotRange(value)) {
       const cells = { slot: 'cells', attribute: name, text: value } as const;
       const { sheet } = element.attrs;
-      if (element.name === 'location') return { ...cells, role: 'place' } as const;
+      if (element.name === 'location') {
+        // A blank row lies between the filters and the table.
+        const filters = Number(element.attrs.rowPageCount);
+        const above = Number.isSafeInteger(filters) && filters > 0 ? filters + 1 : 0;
+        return { ...cells, role: 'place', ...(above && { above }) } as const;
+      }
       if (['worksheetSource', 'rangeSet'].includes(element.name) && sheet)
         return { ...cells, role: 'source', sheet } as const;
     }

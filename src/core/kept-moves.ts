@@ -1,16 +1,19 @@
+import { movedChartOptions } from './chart-options.js';
+import { followPivotTable, movedBody, movedSource } from './pivot-table.js';
 import type { ReferenceMoves } from './reference-moves.js';
 import { Range } from './range.js';
-import { moveArea, moveSpan, type GridSplice } from './splice.js';
+import { moveArea } from './splice.js';
 import {
   isBytes,
   slotRange,
   type CellsSlot,
+  type KeptChart,
   type KeptDrawing,
   type KeptPart,
   type KeptRelationship,
   type KeptXml,
-  type PreservedContent,
 } from './preserved.js';
+import type { Worksheet } from './worksheet.js';
 
 /** Change the text of slots. Unchanged markup keeps its identity. */
 function refill(xml: KeptXml, text: (slot: CellsSlot) => string): KeptXml {
@@ -25,22 +28,6 @@ function refill(xml: KeptXml, text: (slot: CellsSlot) => string): KeptXml {
   return changed ? next : xml;
 }
 
-/** The place of a pivot table after an edit, or undefined without any of its cells. Its layout
- * decides its size, so an edit inside leaves the size alone. */
-function movePlace(text: string, lines: GridSplice): string | undefined {
-  const range = slotRange(text);
-  if (!range) return text;
-  const { top, left, bottom, right } = range;
-  const [first, last] = lines.axis === 'row' ? [top, bottom] : [left, right];
-  if (!moveSpan(first, last, lines)) return undefined;
-  const start = moveSpan(first, first, lines)?.[0] ?? lines.start;
-  if (start === first) return text;
-  const by = start - first;
-  return lines.axis === 'row'
-    ? new Range(top + by, left, bottom + by, right).shortRange
-    : new Range(top, left + by, bottom, right + by).shortRange;
-}
-
 /** Moves the cells that the kept charts, shapes and pivot tables of a workbook name. */
 export class KeptMoves {
   // Tables of several sheets can share a cache, and must still do so afterwards.
@@ -48,16 +35,22 @@ export class KeptMoves {
 
   constructor(private readonly moves: ReferenceMoves) {}
 
-  /** The content of one sheet after the edit. Unchanged content keeps its identity. */
-  content(content: PreservedContent, own: boolean): PreservedContent {
-    const { drawings, pivotTables } = content;
+  /** Stage the content of one sheet. Undefined if nothing changes. */
+  stage(sheet: Worksheet, own: boolean): (() => void) | undefined {
+    const { preserved } = sheet;
+    const { drawings, pivotTables } = preserved ?? {};
     const drawn = drawings?.map((drawing) => this.#drawing(drawing, own));
-    const tables = pivotTables?.flatMap((table) => this.#table(table, own) ?? []);
-    if (same(drawings, drawn) && same(pivotTables, tables)) return content;
-    return {
-      ...content,
+    const tables = pivotTables?.map((table) => [table, this.#table(table, own)] as const);
+    if (same(drawings, drawn) && !tables?.some(([before, after]) => before !== after))
+      return undefined;
+    const content = {
+      ...preserved,
       ...(drawn && { drawings: drawn }),
-      ...(tables && { pivotTables: tables }),
+      ...(tables && { pivotTables: tables.flatMap(([, after]) => after ?? []) }),
+    };
+    return () => {
+      sheet.movePreserved(content);
+      for (const [before, after] of tables ?? []) if (after) followPivotTable(before, after);
     };
   }
 
@@ -70,22 +63,47 @@ export class KeptMoves {
   #drawing(drawing: KeptDrawing, own: boolean): KeptDrawing {
     const xml = refill(drawing.xml, (slot) => this.#text(slot, own));
     const relationships = this.#relationships(drawing.relationships);
-    return xml === drawing.xml && relationships === drawing.relationships
-      ? drawing
-      : { ...drawing, xml, relationships };
+    if (xml === drawing.xml && relationships === drawing.relationships) return drawing;
+    const { chart } = drawing;
+    return {
+      ...drawing,
+      xml,
+      relationships,
+      // A chart with a workbook of its own did not change.
+      ...(chart && relationships !== drawing.relationships && { chart: this.#chart(chart) }),
+    };
+  }
+  /** What the handle of a chart says must agree with the markup. */
+  #chart(chart: KeptChart): KeptChart {
+    const options = movedChartOptions(chart.options, (text) => this.moves.formula(text, false));
+    return options ? { ...chart, options } : chart;
   }
   #table(table: KeptPart, own: boolean): KeptPart | undefined {
     const next = this.#part(table);
-    if (!own || isBytes(next.content)) return next;
+    if (isBytes(next.content)) return next;
     let gone = false;
+    let place: Range | undefined;
     const content = refill(next.content, (slot) => {
-      if (slot.role !== 'place') return slot.text;
-      const text = movePlace(slot.text, this.moves.lines);
-      gone ||= text === undefined;
-      return text ?? slot.text;
+      const range = own && slot.role === 'place' ? slotRange(slot.text) : undefined;
+      if (!range || slot.role !== 'place') return slot.text;
+      place = movedBody(range, slot.above ?? 0, this.moves.lines);
+      gone ||= !place;
+      return !place || place === range ? slot.text : place.shortRange;
     });
     if (gone) return undefined;
-    return content === next.content ? next : { ...next, content };
+    if (content === next.content && next === table) return table;
+    const { pivot } = table;
+    if (!pivot) return { ...next, content };
+    const { source } = pivot;
+    return {
+      ...next,
+      content,
+      pivot: {
+        ...pivot,
+        ...(place && { area: place.range }),
+        ...(source !== undefined && { source: movedSource(source, this.moves) }),
+      },
+    };
   }
 
   #part(part: KeptPart): KeptPart {

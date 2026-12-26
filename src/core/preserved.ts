@@ -34,7 +34,12 @@ export type CellsSlot = { readonly slot: 'cells'; readonly text: string } & (
   /** The range on a sheet that a pivot table reads. */
   | { readonly role: 'source'; readonly attribute: string; readonly sheet: string }
   /** The range that a pivot table covers on its own sheet. */
-  | { readonly role: 'place'; readonly attribute: string }
+  | {
+      readonly role: 'place';
+      readonly attribute: string;
+      /** How many rows above it belong to its filters. */
+      readonly above?: number;
+    }
 );
 export type KeptSlot = CornerSlot | AttributeSlot | CellsSlot;
 

@@ -291,6 +291,57 @@ export function chartOptions(input: unknown): ChartOptions {
   return options;
 }
 
+/** A frozen copy with other fields, without those that are undefined. The same record if
+ * nothing changes. */
+function changed<T extends object>(record: T, fields: Partial<T>): T {
+  const keys = Object.keys(fields) as (keyof T)[];
+  if (keys.every((key) => fields[key] === record[key])) return record;
+  const next: Partial<T> = { ...record, ...fields };
+  for (const key of keys) if (next[key] === undefined) delete next[key];
+  return Object.freeze(next as T);
+}
+
+type Move = (reference: string) => string | undefined;
+
+/** The options with every reference replaced, or undefined without any series left. One that
+ * has lost its cells is left out, and so is a series without values. Excel would show #REF!
+ * there, which `addChart` cannot take. */
+export function movedChartOptions<T extends ChartOptions | LoadedChartOptions>(
+  options: T,
+  move: Move,
+): T | undefined {
+  const text = (value: ChartText | undefined): ChartText | undefined => {
+    if (value === undefined || typeof value === 'string') return value;
+    const ref = move(value.ref);
+    return ref === undefined ? ref : changed(value, { ref });
+  };
+  const cells = (value: string | undefined) => (value === undefined ? value : move(value));
+  const axis = (value: ChartAxis | undefined) =>
+    value && changed(value, { title: text(value.title) });
+
+  const { title, series, axes } = options;
+  const moved = series.flatMap((item): LoadedChartSeries[] => {
+    const { name, categories, values } = item;
+    const next = cells(values);
+    if (next === undefined && values !== undefined) return [];
+    return [
+      changed<LoadedChartSeries>(item, {
+        name: text(name),
+        categories: cells(categories),
+        values: next,
+      }),
+    ];
+  });
+  if (series.length && !moved.length) return undefined;
+  const same = moved.length === series.length && moved.every((item, i) => item === series[i]);
+  // Each series of a new chart that is still here has its values.
+  return changed<ChartOptions | LoadedChartOptions>(options, {
+    title: text(title),
+    series: same ? series : Object.freeze(moved),
+    axes: axes && changed(axes, { category: axis(axes.category), value: axis(axes.value) }),
+  }) as T;
+}
+
 /** The same for what was read of a loaded chart. Its references can have any form. */
 export function loadedChartOptions(input: unknown): LoadedChartOptions {
   const anyText = chartText(text);

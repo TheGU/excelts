@@ -3,6 +3,7 @@ import { farCorner, sheetBoxes, sheetPoints, type NativePosition } from './ancho
 import type { Cell } from './cell.js';
 import type { ImagePlacement } from './image.js';
 import { anchorNumbers, isAnchor, type CellNote } from './note.js';
+import type { ObjectRange } from './position.js';
 import { shownImages, type CornerSlot, type KeptXml } from './preserved.js';
 import { moveSpan, type GridSplice } from './splice.js';
 import type { Worksheet } from './worksheet.js';
@@ -99,13 +100,14 @@ class BoxMoves {
   }
 }
 
-function moveImage(
-  picture: ImagePlacement,
+/** Stage a picture, a new chart or another object with a range. */
+function moveObject(
+  object: ImagePlacement | { readonly range: ObjectRange },
   sheet: Worksheet,
   boxes: BoxMoves,
   side: 'width' | 'height',
 ): (() => void) | undefined {
-  const { tl, br, ext, editAs } = picture.range;
+  const { tl, br, ext, editAs } = object.range;
   const start = tl.model;
   const end = br?.model ?? farCorner(sheet, start, ext!.width * pixel, ext!.height * pixel);
   const next = boxes.stage({ start, end }, editAs);
@@ -117,13 +119,16 @@ function moveImage(
       if (br) br.model = box.end;
       else if (editAs === 'twoCell') {
         const size = boxes.size(box) / pixel;
-        const { model } = picture;
-        // The caller can use the record with the size elsewhere.
-        if (Math.abs(size - ext![side]) > 1e-6)
-          picture.model = {
+        if (Math.abs(size - ext![side]) <= 1e-6) return;
+        // Only the record of a picture belongs to the caller, who can use it elsewhere.
+        if (!('model' in object)) ext![side] = size;
+        else {
+          const { model } = object;
+          object.model = {
             ...model,
             range: { ...model.range, tl: box.start, ext: { ...ext!, [side]: size } },
           };
+        }
       }
     })
   );
@@ -185,7 +190,7 @@ function moveKeptDrawings(sheet: Worksheet, boxes: BoxMoves): () => void {
       const pictures = drawing.pictures && shown[i]?.map(({ model }) => model);
       return { ...drawing, xml: move(drawing.xml), ...(pictures && { pictures }) };
     });
-    sheet.loadPreserved({ ...preserved, ...(next && { drawings: next }) });
+    sheet.movePreserved({ ...preserved, ...(next && { drawings: next }) });
   };
 }
 
@@ -215,7 +220,8 @@ const boxText = ({ start, end }: Box) =>
     ])
     .join(', ');
 
-/** Stage the pictures, kept drawings and explicit note boxes of a sheet. The result runs after the edit. */
+/** Stage the objects, kept drawings and explicit note boxes of a sheet. The result runs after the
+ * edit. */
 export function moveDrawings(
   sheet: Worksheet,
   cells: () => Iterable<Cell>,
@@ -223,9 +229,9 @@ export function moveDrawings(
 ): () => void {
   const boxes = new BoxMoves(sheet, lines);
   const side = lines.axis === 'row' ? 'height' : 'width';
-  const pictures = sheet
-    .getImages()
-    .flatMap((picture) => moveImage(picture, sheet, boxes, side) ?? []);
+  const objects = sheet
+    .drawnObjects()
+    .flatMap((object) => moveObject(object, sheet, boxes, side) ?? []);
   const moveKept = moveKeptDrawings(sheet, boxes);
   const notes = new Map<CellNote, () => Box>();
   for (const { note } of cells()) {
@@ -234,7 +240,7 @@ export function moveDrawings(
     if (next) notes.set(note, next);
   }
   return () => {
-    for (const move of pictures) move();
+    for (const move of objects) move();
     moveKept();
     if (!notes.size) return;
     for (const cell of cells()) {

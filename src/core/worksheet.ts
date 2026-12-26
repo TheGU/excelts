@@ -19,6 +19,7 @@ import type { PreservedContent } from './preserved.js';
 import {
   loadedPivotTables,
   newPivotTable,
+  stagePivotTable,
   type NewPivotTable,
   type PivotTable,
   type PivotTableOptions,
@@ -35,6 +36,7 @@ import {
   isChart,
   LoadedCharts,
   newChart,
+  stageChart,
   type AddedChart,
   type Chart,
   type ChartPosition,
@@ -337,6 +339,10 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     if (index >= 0) this.#media.splice(index, 1);
     return index >= 0;
   }
+  /** @internal Everything on the sheet that has a range. */
+  drawnObjects() {
+    return this.#media.filter((entry) => entry.type !== 'background');
+  }
   /** @internal Each new chart with the number of pictures below it. */
   addedCharts(): [chart: AddedChart, below: number][] {
     let below = 0;
@@ -359,6 +365,11 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
   }
   /** @internal Only after validating the referenced workbook images. */
   loadPreserved(content: PreservedContent | undefined): void {
+    this.#preserved = content;
+  }
+  /** @internal The same content after an edit, with the drawings in the same order. */
+  movePreserved(content: PreservedContent): void {
+    this.#loadedCharts.follow(this.#preserved, content);
     this.#preserved = content;
   }
   #pivotTables: NewPivotTable[] = [];
@@ -1573,9 +1584,16 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
           formats.publish();
           sheet.#conditional = formats.groups as ConditionalGroup[];
         });
-      const { preserved } = sheet;
-      const content = preserved && kept.content(preserved, own);
-      if (content !== preserved) updates.push(() => sheet.loadPreserved(content));
+      const content = kept.stage(sheet, own);
+      if (content) updates.push(content);
+      for (const [chart] of sheet.addedCharts()) {
+        const apply = stageChart(chart, moves, own);
+        if (apply) updates.push(() => void (apply() || sheet.removeChart(chart)));
+      }
+      for (const pivot of sheet.#pivotTables) {
+        const apply = stagePivotTable(pivot, moves, own);
+        if (apply) updates.push(() => void (apply() || sheet.removePivotTable(pivot)));
+      }
       const rules = sheet.#validations;
       if (!own && validations.has(rules)) continue;
       if (!own) validations.add(rules);

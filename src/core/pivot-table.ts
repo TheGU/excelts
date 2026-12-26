@@ -1,7 +1,10 @@
 import { columnLabel, MAX_COLUMNS, MAX_ROWS } from './address.js';
+import { heldRecord, renew } from './held-record.js';
 import type { KeptPart, PreservedContent } from './preserved.js';
 import { Range } from './range.js';
+import type { ReferenceMoves } from './reference-moves.js';
 import { quotedSheetName } from './sheet-name.js';
+import { moveBlock, moveRange, type GridSplice } from './splice.js';
 import { checkText } from './value.js';
 import type { Worksheet } from './worksheet.js';
 
@@ -58,7 +61,8 @@ export interface PivotValue {
   readonly name: string;
   readonly numFmt?: string;
 }
-/** A pivot table that was added. It is also valid as input of `addPivotTable`. */
+/** A pivot table that was added. It is also valid as input of `addPivotTable`. With
+ * `adjustReferences`, inserted and deleted rows and columns change `ref` and `source`. */
 export interface NewPivotTable {
   readonly name: string;
   readonly ref: string;
@@ -220,7 +224,7 @@ function checkedPivotTable(options: unknown, fallbackName: () => string): NewPiv
   if (ref.top < filters.length + (filters.length ? 2 : 1))
     throw new RangeError('There is no room for the filters above the pivot table');
 
-  return Object.freeze({
+  const pivot: NewPivotTable = {
     name: input.name == null ? fallbackName() : text(input.name, 'a pivot table name'),
     ref: ref.tl,
     source: checkedSource(input.source),
@@ -232,7 +236,8 @@ function checkedPivotTable(options: unknown, fallbackName: () => string): NewPiv
     style: checkedStyle(input.style),
     rowGrandTotals: flag(input.rowGrandTotals),
     columnGrandTotals: flag(input.columnGrandTotals),
-  });
+  };
+  return heldRecord(pivot, 'ref', 'source');
 }
 
 /** Where the body starts, as the location record of the file states it. */
@@ -248,21 +253,64 @@ export function pivotLayout({ rows, columns, values, filters, layout }: NewPivot
 }
 
 // The cells that a pivot table covers whatever its data is.
-function knownCells(pivot: NewPivotTable): Range[] {
+function knownBody(pivot: NewPivotTable): Range {
   const { top, left } = Range.parse(pivot.ref);
   const { firstDataRow, firstDataCol } = pivotLayout(pivot);
   const filtersOnly = firstDataRow === 0;
-  const body = new Range(
+  return new Range(
     top,
     left,
     top + (filtersOnly ? 0 : firstDataRow),
     left + (filtersOnly ? 0 : firstDataCol + Math.max(pivot.values.length, 1) - 1),
   );
+}
+function knownCells(pivot: NewPivotTable): Range[] {
+  const body = knownBody(pivot);
+  const { top, left } = body;
   const count = pivot.filters.length;
   return count ? [new Range(top - count - 1, left, top - 2, left + 1), body] : [body];
 }
 
+/** The body of a pivot table after an edit, or undefined without any of its cells. Its layout
+ * decides its size. The filters in the rows above belong to it. */
+export function movedBody(body: Range, above: number, lines: GridSplice): Range | undefined {
+  const { top, left, bottom, right } = body;
+  // A filter has a name and a value.
+  const width = Math.max(right, above && Math.min(left + 1, MAX_COLUMNS));
+  const all = new Range(Math.max(1, top - above), left, bottom, width);
+  const next = moveBlock(all, lines);
+  if (!next || next === all) return next && body;
+  const [down, across] = [next.top - all.top, next.left - all.left];
+  return new Range(top + down, left + across, bottom + down, right + across);
+}
+/** The source after an edit. Without any cell left it keeps its range, as a cache needs one. */
+export function movedSource(source: PivotSource, moves: ReferenceMoves, rows = 1): PivotSource {
+  if (typeof source !== 'string') return source;
+  const { sheet, range } = sourceRange(source);
+  const next = moves.isEdited(sheet) ? moveRange(range, moves.lines) : range;
+  if (!next || next === range || next.bottom - next.top + 1 < rows) return source;
+  return rangeSource(sheet, next);
+}
+/** Stage a new pivot table. The result says whether it has any cells left, and is undefined
+ * if nothing changes. */
+export function stagePivotTable(
+  pivot: NewPivotTable,
+  moves: ReferenceMoves,
+  own: boolean,
+): (() => boolean) | undefined {
+  const count = pivot.filters.length;
+  const ref = own ? movedBody(knownBody(pivot), count && count + 1, moves.lines)?.tl : pivot.ref;
+  // It needs a header row and a data row.
+  const source = movedSource(pivot.source, moves, 2);
+  if (ref === pivot.ref && source === pivot.source) return undefined;
+  return () => {
+    if (ref !== undefined) renew(pivot, { ref, source });
+    return ref !== undefined;
+  };
+}
+
 const descriptors = new WeakMap<KeptPart, LoadedPivotTable>();
+const firstCell = (area: string) => area.split(':')[0]!;
 
 /** The pivot tables of a loaded file, each with the part that holds it. */
 export function loadedPivotTables(
@@ -273,11 +321,20 @@ export function loadedPivotTables(
     let known = descriptors.get(part);
     if (!known) {
       const { area, ...data } = part.pivot;
-      known = Object.freeze({ ...data, ref: area.split(':')[0]!, loaded: true as const });
-      descriptors.set(part, known);
+      const loaded: LoadedPivotTable = { ...data, ref: firstCell(area), loaded: true };
+      descriptors.set(part, (known = heldRecord(loaded, 'ref', 'source')));
     }
     return [[known, part]];
   });
+}
+/** Keep the object that callers hold after an edit replaced the part. */
+export function followPivotTable(before: KeptPart, after: KeptPart): void {
+  const known = descriptors.get(before);
+  if (!known || !after.pivot || before === after) return;
+  const { area, source } = after.pivot;
+  descriptors.delete(before);
+  descriptors.set(after, known);
+  renew(known, { ref: firstCell(area), ...(source !== undefined && { source }) });
 }
 
 /** Refuse a place that would make Excel repair the file or lose cells. */

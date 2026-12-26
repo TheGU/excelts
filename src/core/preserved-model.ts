@@ -19,7 +19,7 @@ import {
   type PivotSummary,
   type PreservedContent,
 } from './preserved.js';
-import { isPivotFunction } from './pivot-table.js';
+import { isPivotFunction, rangeSource, sourceRange, type PivotSource } from './pivot-table.js';
 import { Range } from './range.js';
 import { copyStyle, type CellStyle } from './style.js';
 
@@ -61,7 +61,10 @@ function copyCells(input: Input): CellsSlot {
   const attribute = name(input.attribute, attributeName);
   if (role === 'formula') return { ...cells, role, attribute };
   if (!slotRange(cells.text)) invalid();
-  if (role === 'place') return { ...cells, role, attribute };
+  if (role === 'place') {
+    const above = input.above == null ? 0 : count(input.above);
+    return { ...cells, role, attribute, ...(above && { above }) };
+  }
   return role === 'source' ? { ...cells, role, attribute, sheet: text(input.sheet) } : invalid();
 }
 function copySlot(value: unknown): KeptSlot {
@@ -156,15 +159,18 @@ export function copyPreserved(
     copies.set(input, result);
     return result;
   }
+  function pivotSource(value: unknown): PivotSource {
+    if (typeof value !== 'string') return { table: text(record(value).table) };
+    const { sheet, range } = sourceRange(text(value));
+    return rangeSource(sheet, range);
+  }
   function summary(value: unknown): PivotSummary {
     const input = record(value);
     const { source } = input;
     return {
       name: text(input.name),
       area: Range.parse(text(input.area)).range,
-      ...(source != null && {
-        source: typeof source === 'string' ? text(source) : { table: text(record(source).table) },
-      }),
+      ...(source != null && { source: pivotSource(source) }),
       rows: list(input.rows, text),
       columns: list(input.columns, text),
       filters: list(input.filters, text),

@@ -2,10 +2,12 @@ import { Anchor } from './anchor.js';
 import {
   chartOptions,
   loadedChartOptions,
+  movedChartOptions,
   type ChartOptions,
   type ChartType,
   type LoadedChartOptions,
 } from './chart-options.js';
+import { heldRecord, renew } from './held-record.js';
 import {
   anchorModes,
   captureRange,
@@ -17,6 +19,7 @@ import {
   type ObjectRange,
 } from './position.js';
 import type { CornerSlot, KeptChart, KeptDrawing, KeptXml, PreservedContent } from './preserved.js';
+import type { ReferenceMoves } from './reference-moves.js';
 import type { Worksheet } from './worksheet.js';
 
 interface CommonPosition {
@@ -37,7 +40,8 @@ interface CommonChart {
 export interface AddedChart extends CommonChart {
   readonly loaded: false;
   readonly type: ChartType;
-  /** A frozen copy. To change a chart, remove it and add another one. */
+  /** A frozen copy. To change a chart, remove it and add another one. With `adjustReferences`,
+   * inserted and deleted rows and columns replace it. */
   readonly options: ChartOptions;
 }
 /** A chart of a loaded file. It is written again as it was. */
@@ -61,7 +65,7 @@ const charts = new WeakSet<Chart>();
 export const isChart = (value: Chart): boolean => charts.has(value);
 function register<T extends Chart>(chart: T): T {
   charts.add(chart);
-  return Object.freeze(chart);
+  return heldRecord(chart, 'options');
 }
 
 const positionKeys = ['tl', 'br', 'ext', 'editAs'];
@@ -97,6 +101,21 @@ export function newChart(
     options,
     range: plainRange(sheet, position, 'chart'),
   });
+}
+
+/** Stage the references of a new chart. The result says whether the chart has any series
+ * left, and is undefined if nothing changes. */
+export function stageChart(
+  chart: AddedChart,
+  moves: ReferenceMoves,
+  own: boolean,
+): (() => boolean) | undefined {
+  const options = movedChartOptions(chart.options, (reference) => moves.cells(reference, own));
+  if (options === chart.options) return undefined;
+  return () => {
+    if (options) renew(chart, { options });
+    return !!options;
+  };
 }
 
 export function chartModel({ options, range }: AddedChart, sheet: Worksheet): ChartModel {
@@ -196,6 +215,22 @@ export class LoadedCharts {
     if (!moved) return undefined;
     captureRange(range, this.sheet, 'chart');
     return { ...drawing, xml };
+  }
+  /** Keep the handles after an edit of the sheet replaced the drawings one by one. */
+  follow(before: PreservedContent | undefined, after: PreservedContent): void {
+    for (const [i, drawing] of (before?.drawings ?? []).entries()) {
+      const handle = this.#handles.get(drawing);
+      const next = after.drawings?.[i];
+      if (!handle || !next?.chart || next === drawing) continue;
+      this.#handles.delete(drawing);
+      this.#handles.set(next, handle);
+      renew(handle, { options: next.chart.options });
+      const { tl, br } = handle.range;
+      for (const corner of next.xml.filter(isCorner)) {
+        const anchor = corner.element === 'from' ? tl : br;
+        if (anchor) anchor.model = corner;
+      }
+    }
   }
   /** The content without this chart. The same content if the chart is not in it. */
   without(content: PreservedContent | undefined, chart: LoadedChart): PreservedContent | undefined {
