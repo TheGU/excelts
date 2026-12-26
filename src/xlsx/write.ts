@@ -2,6 +2,7 @@ import { officeTheme } from './office-theme.js';
 import { themeContentType } from './theme.js';
 import type { writeSettings } from './write-options.js';
 import { imageContentType, type ImagePart } from '../core/image.js';
+import { chartDrawing } from './chart.js';
 import { drawingXml } from './drawing.js';
 import { excel2007 } from './excel-2007.js';
 import { drawingContents, KeptWriter } from './kept-writer.js';
@@ -265,6 +266,7 @@ export function renderPackage(
     extras,
     media,
     styles,
+    (chart, sheet, id) => chartDrawing(chart, sheet, id, { sheets, date1904, streamed: !!staged }),
   );
   const filters = new Map<Worksheet, string>();
   for (const sheet of sheets) {
@@ -293,7 +295,7 @@ export function renderPackage(
     if (drawing) {
       const name = `drawing${sheet.id}.xml`;
       const refs: string[] = [];
-      const anchors = kept.anchors(drawing, refs);
+      const anchors = kept.anchors(sheet, drawing, refs);
       emit('drawings', 'xl/drawings/' + name, drawingXml(drawing.images, media, refs, anchors));
       if (refs.length) emit('drawings', `xl/drawings/_rels/${name}.rels`, relationships(refs));
       extras.add(

@@ -36,6 +36,19 @@ export type FillGradientAngle = Editable<StyleRecord.FillGradientAngle>;
 export type FillGradientPath = Editable<StyleRecord.FillGradientPath>;
 export type Fill = Editable<StyleRecord.Fill>;
 
+export type { AddedChart, Chart, ChartModel, ChartPosition, LoadedChart } from './core/chart.js';
+export type {
+  ChartAxis,
+  ChartColor,
+  ChartDataLabels,
+  ChartOptions,
+  ChartSeries,
+  ChartText,
+  ChartType,
+  LoadedChartOptions,
+  LoadedChartSeries,
+} from './core/chart-options.js';
+
 export type { Location } from './core/range.js';
 export type { Range } from './core/dimensions.js';
 export type {

@@ -73,6 +73,7 @@ import {
   placement,
   placementModel,
 } from './image.js';
+import { chartModel, restoreChart, type ChartModel } from './chart.js';
 import { copyPreserved } from './preserved-model.js';
 import type { PreservedContent } from './preserved.js';
 
@@ -106,6 +107,8 @@ export interface WorksheetModel extends DefinedNameValues {
   dataValidations: Record<string, DataValidation | undefined>;
   conditionalFormattings: Worksheet['conditionalFormattings'];
   sheetProtection: SheetProtection | null;
+  /** The charts that `addChart` made. Those of a loaded file are in `preserved`. */
+  charts?: ChartModel[];
   /** Charts, shapes and pivot tables of a loaded file. ExcelTS writes them again but does not
    * interpret them. The structure can change between versions. */
   preserved?: PreservedContent;
@@ -118,8 +121,9 @@ type TableInput = (Omit<TableProperties, 'columns'> | Omit<GridTable, 'columns'>
 };
 export type WorksheetModelInput = Omit<
   WorksheetModel,
-  'tables' | 'rowBreaks' | 'conditionalFormattings' | 'pageSetup' | 'preserved'
+  'tables' | 'rowBreaks' | 'conditionalFormattings' | 'pageSetup' | 'preserved' | 'charts'
 > & {
+  charts?: ChartModel[] | null | undefined;
   preserved?: PreservedContent | null | undefined;
   pageSetup: PageSetupModelInput;
   rowBreaks: (Omit<RowBreak, 'min'> & { min?: number })[];
@@ -427,6 +431,9 @@ export function worksheetModel(
       (id) => sheet.workbook.checkImage(id),
       structuredClone<ImagePlacementModel>,
     );
+  const charts = sheet
+    .addedCharts()
+    .map(([chart, index]): ChartModel => ({ ...chartModel(chart, sheet), index }));
   if (settings.autoFilter !== null) filterRange(settings.autoFilter);
   for (const group of settings.conditionalFormattings) conditionalGroup(group);
   return {
@@ -435,6 +442,7 @@ export function worksheetModel(
     // Rules are already detached and can be shared with other worksheets.
     dataValidations: sheet.dataValidations.snapshot(context.validations),
     mergeCells: snapshot.merges,
+    ...(charts.length && { charts }),
     ...(preserved && { preserved }),
     ...(sharedMergeStyles.length && { sharedMergeStyles }),
     // The same detached style may occur in both a column and a cell.
@@ -559,6 +567,9 @@ export function applyWorksheetModel(
     } else throw new RangeError('Unknown worksheet media');
   }
   sheet.loadImages(images);
+  const charts = model.charts ?? [];
+  if (!Array.isArray(charts)) throw new TypeError('Expected an array of charts');
+  for (const chart of charts) sheet.loadChart(...restoreChart(sheet, chart));
   sheet.loadPreserved(
     model.preserved
       ? copyPreserved(

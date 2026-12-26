@@ -1883,3 +1883,39 @@ const pictureError: import('excelts').CellImageValue = { image: cellPicture };
 // @ts-expect-error A picture only goes with the #VALUE! error.
 const wrongPictureError: import('excelts').CellImageValue = { error: '#N/A', image: cellPicture };
 void [pictureError, wrongPictureError];
+
+const chartOptions: import('excelts').ChartOptions = {
+  type: 'column',
+  title: 'Sales by month',
+  series: [
+    {
+      name: { ref: 'B1' },
+      categories: 'A2:A13',
+      values: 'B2:B13',
+      color: { theme: 4, tint: -0.25 },
+    },
+  ],
+  stacked: 'percent',
+  axes: { category: { title: 'Month' }, value: { min: 0, numFmt: '0%', gridlines: false } },
+  legend: false,
+  dataLabels: { value: true },
+};
+const newChart: import('excelts').AddedChart = sheet.addChart(chartOptions, 'D2:K20');
+sheet.addChart(newChart.options, { tl: { col: 3, row: 21 }, ext: { width: 480, height: 280 } });
+// @ts-expect-error A chart needs a position.
+sheet.addChart(chartOptions);
+// @ts-expect-error Radar charts can only be loaded.
+sheet.addChart({ type: 'radar', series: [{ values: 'B2:B13' }] }, 'D2:K20');
+// @ts-expect-error The options are a frozen copy.
+newChart.options.title = 'Other';
+for (const chart of sheet.getCharts()) {
+  const chartType: import('excelts').ChartType | 'other' = chart.type;
+  const chartValues: string | undefined = chart.options.series[0]?.values;
+  // Only a new chart has everything that another new one needs.
+  if (!chart.loaded) sheet.addChart(chart.options, chart.range);
+  chart.range.tl.row += 1;
+  const chartRemoved: boolean = sheet.removeChart(chart);
+  void [chartType, chartValues, chartRemoved];
+}
+const chartModels: import('excelts').ChartModel[] | undefined = sheet.model.charts;
+void chartModels;

@@ -7,6 +7,7 @@ import {
 } from '#file';
 import type { ByteSink } from '../platform/streams.js';
 import { WorksheetPipes } from './worksheet-pipes.js';
+import type { AddedChart, Chart } from '../core/chart.js';
 import type { Row } from '../core/row.js';
 import { looseFlag } from '../core/loose.js';
 import type { CellStyle } from '../core/style.js';
@@ -446,6 +447,14 @@ export class WorksheetWriter<
   override removeImage(...args: Parameters<Worksheet['removeImage']>): boolean {
     this.#checkUncommitted();
     return super.removeImage(...args);
+  }
+  override addChart(...args: Parameters<Worksheet['addChart']>): AddedChart {
+    this.#checkUncommitted();
+    return super.addChart(...args);
+  }
+  override removeChart(chart: Chart): boolean {
+    this.#checkUncommitted();
+    return super.removeChart(chart);
   }
   override removeTable(name: string): void {
     this.#checkUncommitted();

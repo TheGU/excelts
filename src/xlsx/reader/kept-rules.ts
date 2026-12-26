@@ -2,14 +2,14 @@ import type sax from 'sax';
 import type { AttributeSlot, KeptKind } from '../../core/preserved.js';
 import type { CellStyle } from '../../core/style.js';
 import { drawnDiagram, keptFacts } from '../kept-kinds.js';
-import { drawingMain, officeRels, spreadsheet } from '../xml.js';
+import { chartMain, drawingMain, officeRels, spreadsheet } from '../xml.js';
 import { invalid, type Budget } from './budget.js';
 import type { CaptureRules } from './capture.js';
 import type { XmlNode } from './node.js';
 
 // Other objects, such as slicers and web extensions, need parts that are left out.
 const graphics = new Set([
-  'http://schemas.openxmlformats.org/drawingml/2006/chart',
+  chartMain,
   'http://schemas.microsoft.com/office/drawing/2014/chartex',
   'http://schemas.openxmlformats.org/drawingml/2006/diagram',
 ]);

@@ -1,5 +1,7 @@
 import type { IAnchor } from './anchor.js';
+import type { LoadedChartOptions } from './chart-options.js';
 import type { ImagePlacementModel } from './image.js';
+import type { ObjectRange } from './position.js';
 import type { CellStyle } from './style.js';
 
 /** The corner of a drawing anchor, in place of its `from` or `to` element. */
@@ -116,6 +118,11 @@ export interface KeptRelationship {
     | { readonly link: string; readonly external: boolean };
 }
 
+/** What was read of a chart, beside its markup. The corners in the anchor place it. */
+export interface KeptChart extends Pick<ObjectRange, 'editAs' | 'ext'> {
+  readonly options: LoadedChartOptions;
+}
+
 /** An anchor with a chart, shape or other object that is no plain picture. */
 export interface KeptDrawing {
   /** How many of the worksheet images lie below it. */
@@ -128,6 +135,8 @@ export interface KeptDrawing {
   /** The images of the worksheet that this drawing shows, such as one inside a group.
    * If one of them has changed, the images are written instead. */
   readonly pictures?: readonly ImagePlacementModel[];
+  /** Set if the anchor holds a chart directly, so not for one inside a group. */
+  readonly chart?: KeptChart;
 }
 
 /** Content of a loaded worksheet that is written again but has no other place in the model. */

@@ -1,14 +1,22 @@
 import type sax from 'sax';
 import type { ImagePlacement } from '../../core/image.js';
-import type { AttributeSlot, CornerSlot, KeptDrawing } from '../../core/preserved.js';
+import { checkedKeptChart } from '../../core/chart.js';
+import type {
+  AttributeSlot,
+  CornerSlot,
+  KeptChart,
+  KeptDrawing,
+  KeptRelationship,
+  KeptXml,
+} from '../../core/preserved.js';
 import type { Worksheet } from '../../core/worksheet.js';
 import { descendants, native, readDrawing } from '../drawing.js';
-import { drawingBindings, drawingNs } from '../xml.js';
-import { invalid, optionalPart, type Budget } from './budget.js';
+import { drawingBindings, drawingMain, drawingNs } from '../xml.js';
+import { invalid, optional, optionalPart, type Budget } from './budget.js';
 import { ChildCaptures, compatibility } from './capture.js';
 import type { KeptParts } from './kept-parts.js';
 import { ReferenceRules } from './kept-rules.js';
-import type { XmlNode } from './node.js';
+import { child, type XmlNode } from './node.js';
 import type { Package } from './package.js';
 
 // What an anchor needs besides its object.
@@ -66,6 +74,41 @@ function isComplete({ name, children }: XmlNode): boolean {
   );
 }
 
+/** The ID of the chart that an anchor holds directly, so not of one inside a group. */
+function chartId({ children }: XmlNode): string | undefined {
+  // Excel wraps the newer charts, and shows older versions a text instead.
+  const objects = children.flatMap((node) =>
+    node.name === 'AlternateContent' && node.uri === compatibility
+      ? (node.children.find(({ name }) => name === 'Choice')?.children ?? [])
+      : [node],
+  );
+  const frame = objects.find((node) => isDrawing(node, ['graphicFrame']));
+  const inside = (node: XmlNode | undefined, name: string) =>
+    node?.children.find((item) => item.name === name && item.uri === drawingMain);
+  const chart = inside(inside(frame, 'graphic'), 'graphicData')?.children[0];
+  return chart?.name === 'chart' ? chart.attrs['r:id'] : undefined;
+}
+function readChart(
+  anchor: XmlNode,
+  xml: KeptXml,
+  relationships: readonly KeptRelationship[],
+  keptParts: KeptParts,
+): KeptChart | undefined {
+  const id = chartId(anchor);
+  const found = relationships.find((item) => item.id === id);
+  const options = found && keptParts.chart(found.target);
+  if (!options) return undefined;
+  const sized = anchor.name === 'oneCellAnchor';
+  const { cx, cy } = child(anchor, 'ext')?.attrs ?? {};
+  const chart = {
+    options,
+    editAs: (anchor.attrs.editAs ?? (sized ? 'oneCell' : 'twoCell')) as KeptChart['editAs'],
+    ...(sized && { ext: { width: Number(cx) / 9525, height: Number(cy) / 9525 } }),
+  };
+  // One without a usable place is kept but not listed.
+  return optional(() => checkedKeptChart(chart, xml));
+}
+
 /** The pictures of a drawing part as placements, and every other object as kept markup. */
 export function readDrawings(
   sheet: Worksheet,
@@ -87,14 +130,19 @@ export function readDrawings(
     if (found && inside.length && inside.every(isComplete)) {
       const { xml, rules } = found;
       const relationships = optionalPart(() => keptParts.drawing(rules.references, rels));
-      if (relationships)
+      if (relationships) {
+        const [anchor, other] = inside;
+        const chart =
+          anchor && !other ? readChart(anchor, xml, relationships, keptParts) : undefined;
         drawings.push({
           index: images.length,
           xml,
           shapeIds: [...rules.shapeIds],
           relationships,
           ...(own.length && { pictures: own.map(({ model }) => model) }),
+          ...(chart && { chart }),
         });
+      }
     }
     images.push(...own);
   }

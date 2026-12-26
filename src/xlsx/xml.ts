@@ -4,6 +4,7 @@ export const officeRels = 'http://schemas.openxmlformats.org/officeDocument/2006
 export const appProperties =
   'http://schemas.openxmlformats.org/officeDocument/2006/extended-properties';
 export const drawingMain = 'http://schemas.openxmlformats.org/drawingml/2006/main';
+export const chartMain = 'http://schemas.openxmlformats.org/drawingml/2006/chart';
 export const drawingNs = 'http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing';
 /** The declarations on the root of a written drawing. */
 export const drawingBindings: ReadonlyMap<string, string> = new Map([

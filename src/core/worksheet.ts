@@ -23,6 +23,15 @@ import {
   type ImagePosition,
   type ImagePlacement,
 } from './image.js';
+import type { ChartOptions } from './chart-options.js';
+import {
+  isChart,
+  LoadedCharts,
+  newChart,
+  type AddedChart,
+  type Chart,
+  type ChartPosition,
+} from './chart.js';
 import { Table, type TableEdit, type TableProperties } from './table.js';
 import {
   protectSheet,
@@ -242,7 +251,7 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     for (const n of this.#rows.keys()) this.#lastRow = Math.max(this.#lastRow, n);
     for (const range of this.#merges.keys()) this.#lastRow = Math.max(this.#lastRow, range.bottom);
   }
-  readonly #media: SheetImage[] = [];
+  readonly #media: (SheetImage | AddedChart)[] = [];
   addImage(imageId: number, range: string | ImageRange | ImagePosition): void {
     this.#media.push(placement(this, this.workbook.checkImage(imageId), range));
   }
@@ -269,12 +278,52 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
   }
   /** @internal Preserve interleaved drawing and background records in model snapshots. */
   mediaEntries() {
-    return this.#media.values();
+    return this.#media.filter((entry): entry is SheetImage => !('loaded' in entry));
   }
+  /** Add a chart over a range such as `'D2:K20'`. It takes the same positions as a picture. */
+  addChart(options: ChartOptions, range: string | ChartPosition): AddedChart {
+    const chart = newChart(this, options, range);
+    this.#media.push(chart);
+    return chart;
+  }
+  /** The loaded and the added charts, from the lowest to the highest. */
+  getCharts(): Chart[] {
+    return [
+      ...this.#loadedCharts.list(this.#preserved),
+      ...this.addedCharts().map(([chart]) => chart),
+    ];
+  }
+  /** Remove a chart returned by getCharts. */
+  removeChart(chart: Chart): boolean {
+    if (!isChart(chart)) throw new TypeError('Expected a chart');
+    if (chart.loaded) {
+      const content = this.#preserved;
+      this.#preserved = this.#loadedCharts.without(content, chart);
+      return this.#preserved !== content;
+    }
+    const index = this.#media.indexOf(chart);
+    if (index >= 0) this.#media.splice(index, 1);
+    return index >= 0;
+  }
+  /** @internal Each new chart with the number of pictures below it. */
+  addedCharts(): [chart: AddedChart, below: number][] {
+    let below = 0;
+    return this.#media.flatMap((entry): [AddedChart, number][] => {
+      if ('loaded' in entry) return [[entry, below]];
+      if (entry.type === 'image') below++;
+      return [];
+    });
+  }
+  /** @internal Place a chart of a model above this many pictures. */
+  loadChart(chart: AddedChart, below: number): void {
+    const above = this.getImages()[below];
+    this.#media.splice(above ? this.#media.indexOf(above) : this.#media.length, 0, chart);
+  }
+  readonly #loadedCharts = new LoadedCharts(this);
   #preserved: PreservedContent | undefined;
   /** @internal Charts and other content of a loaded file that has no model of its own. */
   get preserved(): PreservedContent | undefined {
-    return this.#preserved;
+    return (this.#preserved = this.#loadedCharts.placed(this.#preserved));
   }
   /** @internal Only after validating the referenced workbook images. */
   loadPreserved(content: PreservedContent | undefined): void {
