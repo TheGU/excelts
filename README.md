@@ -248,7 +248,7 @@ With `hyperlinks: 'emit'`, a workbook emits a [relationship reader](https://gith
 
 Set `worksheets: 'emit'` explicitly for rows. Direct readers using `iterator` skip rows when the option is omitted. The `entry` alias and WorkbookReader default to emitting them. On a direct reader, use `{ worksheets: 'ignore', hyperlinks: 'cache' }` to collect links by address without constructing rows. Read `sheet.hyperlinks?.A1` after parsing. The cache is absent in other modes. Use `hyperlinks: 'emit'` to receive events instead.
 
-A hyperlink can cover a rectangle. The streaming reader reports it once with its original reference, such as `sheet.hyperlinks?.['A1:B2']`. Buffered document import skips links that cover more than one cell.
+A hyperlink can cover a rectangle. The streaming reader reports it once with its original reference, such as `sheet.hyperlinks?.['A1:B2']`. Buffered document import gives the link to each cell of the rectangle. In a range of more than 1,000 cells, only cells that exist get it.
 
 Worksheet XML can store a shared-string index in place of text. A direct worksheet reader returns `{ sharedString: index }` without a cache. To resolve text and rich formatting, pass the WorkbookReader that cached the strings from the same file as `workbook`. The direct reader uses that table even when its own `sharedStrings` option is set to `ignore`.
 
@@ -275,7 +275,7 @@ await data.csv.writeFile('output.csv', {
 });
 ```
 
-`csv.read` accepts async chunks of bytes or text. An import adds its worksheet when the read starts, so parallel imports keep the order of the calls. A failed import removes the worksheet. The defaults allow 256 MiB and 5 million fields. Configure `maxInputBytes`, `maxCells` or `signal` as needed. Aborting a pending CSV read rejects with the signal reason and removes the worksheet. A cell holds at most 32,767 characters. A custom `map` can shorten or parse a longer field. ExcelTS destroys the active Node input or cancels and unlocks its web stream. Without a custom map, empty fields become blank and recognized numbers, dates, lowercase booleans and Excel errors become typed values.
+`csv.read` accepts async chunks of bytes or text. An import adds its worksheet when the read starts, so parallel imports keep the order of the calls. A failed import removes the worksheet. The defaults allow 256 MiB and 5 million fields. Configure `maxInputBytes`, `maxCells` or `signal` as needed. Aborting a pending CSV read rejects with the signal reason and removes the worksheet. A cell holds at most 32,767 characters. A custom `map` can shorten or parse a longer field. A CSV with more records than a worksheet has rows fails. Set `parserOptions.maxRows` to import only the first records. ExcelTS destroys the active Node input or cancels and unlocks its web stream. Without a custom map, empty fields become blank and recognized numbers, dates, lowercase booleans and Excel errors become typed values.
 
 For CSV byte input, set `parserOptions: { encoding: 'utf16le' }` for UTF-16LE files. The aliases `utf-16le`, `ucs2` and `ucs-2` also work. As in Node, `ascii` clears the high bit and `latin1` or `binary` maps each byte directly to a character. For Windows text that uses byte 0x80 for the euro sign, specify `windows-1252`. The labels `hex`, `base64` and `base64url` convert input bytes to those text representations before parsing. Other labels use TextDecoder, with UTF-8 by default. Invalid byte sequences fail the import. Text chunks are already decoded.
 
