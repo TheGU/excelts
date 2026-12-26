@@ -14,7 +14,7 @@ import { invalid, type Budget } from './reader/budget.js';
 import { storedFormula } from './functions.js';
 
 export const x14 = 'http://schemas.microsoft.com/office/spreadsheetml/2009/9/main';
-const xm = 'http://schemas.microsoft.com/office/excel/2006/main';
+export const xm = 'http://schemas.microsoft.com/office/excel/2006/main';
 const extensionUri = '{78C0D931-6437-407d-A8EE-F0AAD7539E65}';
 const linkUri = '{B025F937-C7B1-47D3-B67F-A62EFF666E3E}';
 function stopsXml(stops: readonly Cvfo[], extended = false): string {
@@ -107,7 +107,7 @@ export class VisualWriter {
   }
 }
 
-function foreign(node: XmlNode, uri: string, name: string): XmlNode | undefined {
+export function foreign(node: XmlNode, uri: string, name: string): XmlNode | undefined {
   return node.children.find((item) => item.name === name && item.uri === uri);
 }
 function readStops(node: XmlNode): Cvfo[] {
@@ -147,10 +147,18 @@ function readIcons(rule: XmlNode): IconSetRuleType {
   };
 }
 
+/** The extension record that a standard rule names as its own detail. */
+export function linkedId(rule: XmlNode): string | undefined {
+  const list = child(rule, 'extLst');
+  const link = list && children(list, 'ext').find((item) => item.attrs.uri === linkUri);
+  return link && foreign(link, x14, 'id')?.text;
+}
+
 /** Link each standard bar with at most one matching extension on the same sheet and range. */
 export class VisualReader {
   readonly #bars = new Map<string, { ref: string; node: XmlNode }>();
-  readonly icons = new Map<string, XmlNode[]>();
+  /** Extension records that are rules of their own, by their range. */
+  readonly rules = new Map<string, XmlNode[]>();
   constructor(extList: XmlNode | undefined, budget: Budget) {
     if (!extList || budget.ignores('conditionalFormatting')) return;
     for (const ext of children(extList, 'ext')) {
@@ -162,11 +170,12 @@ export class VisualReader {
         for (const rule of children(group, 'cfRule')) {
           const { id, type } = rule.attrs;
           const node = child(rule, 'dataBar');
+          // The detail of a standard bar has no priority of its own.
           if (type === 'dataBar' && id && node) this.#bars.set(id, { ref, node });
-          else if (type === 'iconSet') {
-            const list = this.icons.get(ref) ?? [];
+          if (type === 'iconSet' || rule.attrs.priority !== undefined) {
+            const list = this.rules.get(ref) ?? [];
             list.push(rule);
-            this.icons.set(ref, list);
+            this.rules.set(ref, list);
           }
         }
       }
@@ -183,14 +192,14 @@ export class VisualReader {
       };
     }
     const basic = child(rule, 'dataBar') ?? invalid();
-    const color = readColor(child(basic, 'color'));
+    // A bar of the extension block holds its detail itself.
+    const own = rule.uri === x14;
+    const color = readColor(child(basic, own ? 'fillColor' : 'color'));
     // ExcelJS can emit an empty identifier without writing any x14 detail.
-    const list = child(rule, 'extLst');
-    const link = list && children(list, 'ext').find((item) => item.attrs.uri === linkUri);
-    const id = link && foreign(link, x14, 'id')?.text;
+    const id = linkedId(rule);
     const record = this.#bars.get(id ?? '');
-    const detail = record?.ref === ref ? record.node : undefined;
-    if (detail) this.#bars.delete(id!);
+    const detail = own ? basic : record?.ref === ref ? record.node : undefined;
+    if (record && detail === record.node) this.#bars.delete(id!);
     const attrs = { ...basic.attrs, ...detail?.attrs };
     const colors: BarColors = {};
     if (detail) {

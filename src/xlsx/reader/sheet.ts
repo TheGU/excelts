@@ -16,7 +16,7 @@ import { x14 } from '../visual-rules.js';
 import type { conditionalReader } from '../conditional-formatting.js';
 import { readColor } from '../color.js';
 import { Range } from '../../core/range.js';
-import { readValidations } from '../validation.js';
+import { readValidations, extendedValidations } from '../validation.js';
 import { readPage, readBreaks } from '../page-setup.js';
 import { readSheetViews } from '../sheet-views.js';
 import { readHeaderFooter } from '../header-footer.js';
@@ -447,8 +447,13 @@ export function readSheet(pkg: Package, path: string, sheet: Worksheet, context:
   }
   const filter = child(root, 'autoFilter');
   if (filter) optional(() => readFilter(sheet, filter, child(root, 'sheetPr')?.attrs.filterMode));
+  // The ordinary element comes last, so it wins for the cells both describe.
+  const validations = budget.ignores('dataValidations')
+    ? []
+    : extendedValidations(child(root, 'extLst'));
   const validation = child(root, 'dataValidations');
-  if (validation) readValidations(validation, sheet.dataValidations, date1904, budget);
+  if (validation) validations.push(validation);
+  for (const node of validations) readValidations(node, sheet.dataValidations, date1904, budget);
   const header = child(root, 'headerFooter');
   sheet.headerFooter = header ? readHeaderFooter(header) : {};
   const merges = child(root, 'mergeCells');

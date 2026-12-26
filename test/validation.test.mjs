@@ -549,3 +549,66 @@ test('an empty error style is unset and only alert styles can be assigned or rea
   const loaded = await new Workbook().xlsx.load(zipSync(parts));
   assert.deepEqual(loaded.worksheets[0].getCell('C1').dataValidation, { ...rule, error: 'kept' });
 });
+
+// Excel keeps rules that refer to another sheet in this block in some files.
+const extension = (body) =>
+  '<extLst><ext uri="{CCE6A557-97BC-4b89-ADB6-D9C93CAAB3DF}" ' +
+  'xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main">' +
+  '<x14:dataValidations xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main">' +
+  body +
+  '</x14:dataValidations></ext></extLst>';
+const extended = (attrs, sqref, ...formulae) =>
+  `<x14:dataValidation ${attrs}>` +
+  formulae
+    .map((text, i) => `<x14:formula${i + 1}><xm:f>${text}</xm:f></x14:formula${i + 1}>`)
+    .join('') +
+  `<xm:sqref>${sqref}</xm:sqref></x14:dataValidation>`;
+
+test('validations in the extension block load and save as ordinary ones', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Entry');
+  book.addWorksheet('Lists');
+  sheet.getCell('A1').dataValidation = { type: 'list', formulae: ['"ordinary"'] };
+  const files = unzipSync(await book.xlsx.writeBuffer());
+  const path = 'xl/worksheets/sheet1.xml';
+  files[path] = strToU8(
+    strFromU8(files[path]).replace(
+      '</worksheet>',
+      extension(
+        extended(
+          'type="list" allowBlank="1" showErrorMessage="1" errorTitle="No"',
+          'A1:A3 C1',
+          'Lists!$A$1:$A$3',
+        ) + extended('type="whole"', 'B1', 'Lists!$B$1', 'Lists!$B$2'),
+      ) + '</worksheet>',
+    ),
+  );
+  const bytes = zipSync(files);
+  const check = (tab) => {
+    // The ordinary element wins for the cell that both blocks describe.
+    assert.deepEqual(tab.getCell('A1').dataValidation.formulae, ['"ordinary"']);
+    for (const address of ['A2', 'A3', 'C1'])
+      assert.deepEqual(tab.getCell(address).dataValidation, {
+        type: 'list',
+        formulae: ['Lists!$A$1:$A$3'],
+        allowBlank: true,
+        showErrorMessage: true,
+        errorTitle: 'No',
+      });
+    assert.deepEqual(tab.getCell('B1').dataValidation, {
+      type: 'whole',
+      operator: 'between',
+      formulae: ['Lists!$B$1', 'Lists!$B$2'],
+    });
+  };
+  const loaded = await new Workbook().xlsx.load(bytes);
+  check(loaded.getWorksheet('Entry'));
+  check((await new Workbook().xlsx.load(await loaded.xlsx.writeBuffer())).getWorksheet('Entry'));
+  for (const name of ['dataValidations', 'extLst']) {
+    const skipped = await new Workbook().xlsx.load(bytes, { ignoreNodes: [name] });
+    assert.equal(skipped.getWorksheet('Entry').getCell('B1').dataValidation, undefined);
+  }
+  await assert.rejects(new Workbook().xlsx.load(bytes, { limits: { maxValidationRanges: 3 } }), {
+    limit: 'maxValidationRanges',
+  });
+});

@@ -1,4 +1,4 @@
-import { VisualWriter, VisualReader } from './visual-rules.js';
+import { VisualWriter, VisualReader, foreign, linkedId, x14, xm } from './visual-rules.js';
 import {
   conditionalGroup,
   searchFormula,
@@ -14,11 +14,11 @@ import type { Editable, EditableStyle } from '../core/field-editor.js';
 import type { CellStyle } from '../core/style.js';
 import { Range } from '../core/range.js';
 import { timeFormula } from './time-period.js';
-import { decodeText, escapeText, escapeAttribute } from './xml.js';
+import { decodeText, escapeText, escapeAttribute, spreadsheet } from './xml.js';
 import { invalid, optional, type Budget } from './reader/budget.js';
 import { child, children, type XmlNode } from './reader/node.js';
 import type { Styles } from './styles.js';
-import { differentialFormatIds } from './differential.js';
+import { differentialFormatIds, readDifferential } from './differential.js';
 import { storedFormula } from './functions.js';
 
 function textFormula(operator: ContainsTextOperators, text: string, anchor: string): string {
@@ -125,7 +125,15 @@ function readRule(
     bottom,
     aboveAverage,
   } = node.attrs;
-  const style = dxfId === undefined ? undefined : styles[Number(dxfId)];
+  // The extension block holds formulas and formats in the rule itself.
+  const own = node.uri === x14;
+  const dxf = own ? foreign(node, x14, 'dxf') : undefined;
+  const style = own
+    ? // Its format has the elements of the main namespace.
+      dxf && readDifferential({ ...dxf, uri: spreadsheet })
+    : dxfId === undefined
+      ? undefined
+      : styles[Number(dxfId)];
   const common = {
     priority: Number(priority),
     ...(style && { style }),
@@ -133,7 +141,9 @@ function readRule(
   };
   if (type === 'colorScale' || type === 'dataBar' || type === 'iconSet')
     return { ...common, ...visual.read(node, ref) };
-  const formulas = children(node, 'formula');
+  const formulas = own
+    ? node.children.filter((item) => item.uri === xm && item.name === 'f')
+    : children(node, 'formula');
   const values = formulas.length ? { formulae: formulas.map((n) => decodeText(n.text)) } : {};
   switch (type) {
     case 'expression':
@@ -158,7 +168,8 @@ function readRule(
           type: 'containsText',
           operator: type as ContainsTextOperators,
           ...common,
-          ...values,
+          // A second formula names the cell that holds the searched text.
+          ...(values.formulae && { formulae: values.formulae.slice(0, 1) }),
           ...(text !== undefined && { text: decodeText(text) }),
         };
       return invalid('UNSUPPORTED');
@@ -203,25 +214,33 @@ function readConditionals(
 ): ConditionalFormattingOptions[] {
   const visual = new VisualReader(child(root, 'extLst'), budget);
   const groups: ConditionalFormattingOptions[] = [];
-  const add = (ref: string, nodes: readonly XmlNode[], sorted: boolean) => {
+  const add = (ref: string, nodes: readonly XmlNode[], extended: readonly XmlNode[]) => {
     // Omit only the rules that have no model. One area is enough to check each of them.
     const area = ref.trim().split(/\s+/, 1)[0]!;
-    const rules = nodes.flatMap((node) => {
+    const read = (node: XmlNode) => {
       const rule = optional(() => readRule(node, styles, visual, ref));
       return (rule && optional(() => conditionalGroup({ ref: area, rules: [rule] }))?.rules) ?? [];
-    });
-    if (sorted) rules.sort((a, b) => (a.priority ?? 0) - (b.priority ?? 0));
+    };
+    const rules = nodes.flatMap(read);
+    if (extended.length) {
+      // A standard rule wins over the extension record that it links or repeats.
+      const linked = new Set(nodes.map(linkedId));
+      const priorities = new Set(rules.map((rule) => rule.priority));
+      for (const node of extended)
+        if (!linked.has(node.attrs.id ?? ''))
+          rules.push(...read(node).filter((rule) => !priorities.has(rule.priority)));
+      rules.sort((a, b) => (a.priority ?? 0) - (b.priority ?? 0));
+    }
     const group = rules.length ? optional(() => conditionalGroup({ ref, rules })) : undefined;
     if (group) groups.push(group);
   };
   for (const node of children(root, 'conditionalFormatting')) {
     const ref = node.attrs.sqref ?? '';
     budget.take('maxConditionalRanges', ref.trim().split(/\s+/).length);
-    const rules = children(node, 'cfRule');
-    const icons = visual.icons.get(ref) ?? [];
-    visual.icons.delete(ref);
-    add(ref, [...rules, ...icons], icons.length > 0);
+    const extended = visual.rules.get(ref) ?? [];
+    visual.rules.delete(ref);
+    add(ref, children(node, 'cfRule'), extended);
   }
-  for (const [ref, rules] of visual.icons) add(ref, rules, false);
+  for (const [ref, extended] of visual.rules) add(ref, [], extended);
   return groups;
 }

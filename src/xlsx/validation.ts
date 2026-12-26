@@ -12,6 +12,7 @@ import { escapeAttribute, escapeText, decodeText } from './xml.js';
 import { child, children, type XmlNode } from './reader/node.js';
 import { type Budget, optional } from './reader/budget.js';
 import { storedFormula } from './functions.js';
+import { foreign, x14, xm } from './visual-rules.js';
 
 function sameRule(a: DataValidation, b: DataValidation | undefined): boolean {
   if (!b || a.type !== b.type || a.operator !== b.operator) return false;
@@ -146,6 +147,23 @@ function readRule(node: XmlNode, date1904: boolean): DataValidation {
   if (rule.errorStyle !== undefined && !errorStyles.includes(rule.errorStyle))
     delete rule.errorStyle;
   return rule;
+}
+
+/** The rules of the extension block, in the form of the ordinary element. */
+export function extendedValidations(list: XmlNode | undefined): XmlNode[] {
+  return (list ? children(list, 'ext') : []).flatMap((ext) => {
+    const block = foreign(ext, x14, 'dataValidations');
+    if (!block) return [];
+    const entries = children(block, 'dataValidation').map((entry) => ({
+      ...entry,
+      attrs: { ...entry.attrs, sqref: foreign(entry, xm, 'sqref')?.text ?? '' },
+      children: entry.children.map((item) => ({
+        ...item,
+        text: foreign(item, xm, 'f')?.text ?? item.text,
+      })),
+    }));
+    return [{ ...block, children: entries }];
+  });
 }
 
 export function readValidations(

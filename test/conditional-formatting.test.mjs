@@ -983,3 +983,97 @@ test('a loaded rule style assigned to a cell, row or column leaves a format stri
   }
   assert.deepEqual(style.numFmt, { id: 10, formatCode: '0.00%' });
 });
+
+// Excel keeps rules that refer to another sheet in this block in some files.
+const x14Groups = (groups) =>
+  '<extLst><ext uri="{78C0D931-6437-407d-A8EE-F0AAD7539E65}" ' +
+  'xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main">' +
+  '<x14:conditionalFormattings>' +
+  groups
+    .map(
+      ([ref, rules]) =>
+        '<x14:conditionalFormatting xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main">' +
+        `${rules}<xm:sqref>${ref}</xm:sqref></x14:conditionalFormatting>`,
+    )
+    .join('') +
+  '</x14:conditionalFormattings></ext></extLst>';
+const x14Rule = (attrs, formulae, extra = '') =>
+  `<x14:cfRule ${attrs} id="{00000000-0000-4000-8000-000000000009}">` +
+  formulae.map((text) => `<xm:f>${text}</xm:f>`).join('') +
+  extra +
+  '</x14:cfRule>';
+const dxf =
+  '<x14:dxf><font><b/><color rgb="FF9C0006"/></font>' +
+  '<fill><patternFill><bgColor rgb="FFFFC7CE"/></patternFill></fill></x14:dxf>';
+
+test('formula rules in the extension block load with their formats and save again', async () => {
+  const book = new Workbook();
+  book
+    .addWorksheet('Entry')
+    .addConditionalFormatting({ ref: 'A1:A3', rules: [{ type: 'expression', formulae: ['1'] }] });
+  book.addWorksheet('Lists');
+  const files = unzipSync(await book.xlsx.writeBuffer());
+  const path = 'xl/worksheets/sheet1.xml';
+  files[path] = strToU8(
+    strFromU8(files[path]).replace(
+      '</worksheet>',
+      x14Groups([
+        [
+          'A1:A3',
+          // The same priority on the same range is the ordinary rule once more.
+          x14Rule('type="expression" priority="1"', ['Lists!$A$9']) +
+            x14Rule('type="expression" priority="2" stopIfTrue="1"', ['Lists!$A$1&gt;0'], dxf),
+        ],
+        [
+          'B1:B3',
+          x14Rule('type="cellIs" priority="3" operator="between"', ['Lists!$A$1', 'Lists!$A$2']) +
+            x14Rule('type="containsText" priority="4" operator="containsText"', [
+              'NOT(ISERROR(SEARCH(Lists!$A$1,B1)))',
+              'Lists!$A$1',
+            ]),
+        ],
+        [
+          'C1:C3',
+          '<x14:cfRule type="colorScale" priority="5" id="{00000000-0000-4000-8000-000000000010}">' +
+            '<x14:colorScale><x14:cfvo type="num"><xm:f>Lists!$A$1</xm:f></x14:cfvo>' +
+            '<x14:cfvo type="max"/><x14:color rgb="FFFF0000"/><x14:color rgb="FF00FF00"/>' +
+            '</x14:colorScale></x14:cfRule>' +
+            '<x14:cfRule type="dataBar" priority="6" id="{00000000-0000-4000-8000-000000000011}">' +
+            '<x14:dataBar><x14:cfvo type="num"><xm:f>Lists!$A$1</xm:f></x14:cfvo>' +
+            '<x14:cfvo type="autoMax"/><x14:fillColor rgb="FF112233"/></x14:dataBar></x14:cfRule>',
+        ],
+      ]) + '</worksheet>',
+    ),
+  );
+  const bytes = zipSync(files);
+  const check = (tab) => {
+    const rules = Object.fromEntries(
+      tab.conditionalFormattings.flatMap(({ ref, rules }) =>
+        rules.map((rule) => [rule.priority, { ref, ...rule }]),
+      ),
+    );
+    assert.deepEqual(Object.keys(rules), ['1', '2', '3', '4', '5', '6']);
+    assert.deepEqual(rules[1].formulae, ['1']);
+    assert.deepEqual(rules[2].formulae, ['Lists!$A$1>0']);
+    assert.equal(rules[2].stopIfTrue, true);
+    assert.equal(rules[2].style.font.bold, true);
+    assert.equal(rules[2].style.fill.bgColor.argb, 'FFFFC7CE');
+    assert.deepEqual(rules[3].formulae, ['Lists!$A$1', 'Lists!$A$2']);
+    assert.equal(rules[3].operator, 'between');
+    assert.deepEqual(rules[4].formulae, ['NOT(ISERROR(SEARCH(Lists!$A$1,B1)))']);
+    assert.equal(rules[5].cfvo[0].value, 'Lists!$A$1');
+    assert.equal(rules[5].color.length, 2);
+    assert.equal(rules[6].cfvo[0].value, 'Lists!$A$1');
+    assert.equal(rules[6].color.argb, 'FF112233');
+  };
+  const loaded = await new Workbook().xlsx.load(bytes);
+  check(loaded.getWorksheet('Entry'));
+  check((await new Workbook().xlsx.load(await loaded.xlsx.writeBuffer())).getWorksheet('Entry'));
+  for (const [key, value] of [
+    ['maxConditionalRules', 6],
+    ['maxConditionalRanges', 3],
+  ])
+    await assert.rejects(new Workbook().xlsx.load(bytes, { limits: { [key]: value } }), {
+      limit: key,
+    });
+});
