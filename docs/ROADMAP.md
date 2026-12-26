@@ -55,7 +55,7 @@ Start with the [reader design and acceptance checks](READER.md).
 The owner approved the start on 2026-12-26. The [active plan](HANDOFF.md#active-plan) has the order.
 
 - [x] Multi-level column headers ([#36](https://github.com/TheGU/excelts/issues/36)) and column widths in table definitions ([#37](https://github.com/TheGU/excelts/issues/37)).
-- [ ] Sorting rows ([#38](https://github.com/TheGU/excelts/issues/38)). The owner needs these often.
+- [x] Sorting rows ([#38](https://github.com/TheGU/excelts/issues/38)). The owner needs these often.
 - [x] Workbook protection ([#29](https://github.com/TheGU/excelts/issues/29)), hidden error marks ([#35](https://github.com/TheGU/excelts/issues/35)) and the link look ([#24](https://github.com/TheGU/excelts/issues/24)).
 - [x] Note size, picture rotation, alternative text and removal ([#31](https://github.com/TheGU/excelts/issues/31), [#32](https://github.com/TheGU/excelts/issues/32)).
 - [ ] Keep charts, shapes and pivot tables on save, and move references with rows and columns ([#22](https://github.com/TheGU/excelts/issues/22), [#25](https://github.com/TheGU/excelts/issues/25)).
