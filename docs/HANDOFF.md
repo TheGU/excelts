@@ -104,6 +104,6 @@ First step of each item: reproduce the behavior in a small script against ExcelJ
 
 ## Next action
 
-Merge the branches of the feature stage one by one after a review, each with `npm run verify:local` and the comparison run. The `wip` branches exist only in the working environment.
+Merge the branches of the feature stage one by one after a review, each with `npm run verify:local` and the comparison run. The owner decided on 2026-12-26 that finished and verified work goes to `main` without a pull request while the project is this young. Name the issue in the commit message (`Fixes #n`), and check afterwards that it is closed. Issues 1 to 21 are. The `wip` branches exist only in the working environment.
 
 Open for the owner: a migration trial in a real project, the package name and release, and whether to change the XML parser for faster loading.
