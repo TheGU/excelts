@@ -1,4 +1,4 @@
-import type { EditableStyle, StyleEditor, StyleValidation } from './field-editor.js';
+import type { EditableStyle, StyleLink, StyleValidation } from './field-editor.js';
 import type { RowIterationOptions, Worksheet } from './worksheet.js';
 import { checkColumn, columnLabel, MAX_COLUMNS, MAX_ROWS } from './address.js';
 import { snapshotValue, assignCellValue, type CellValue } from './value.js';
@@ -321,7 +321,7 @@ export class Column extends Axis {
     this.outlineLevel = next.outlineLevel;
     // Preparation already validated the style. Keep its shared fields alive
     // when the header cells inherit them below.
-    this.attachStyle(next.styleEditor);
+    this.takeStyle(next);
     this.applyHeader(lines);
     this.#header = next.#header;
   }
@@ -342,12 +342,12 @@ export class Column extends Axis {
       headers: headers.length ? headers : undefined,
     });
   }
-  protected visitExisting(visit: (cell: Cell | StyleEditor) => void): void {
+  protected visitExisting(visit: (cell: Cell | StyleLink) => void): void {
     // A later column setter overrides the row default even at a blank
     // intersection. Visit stored rows only, keeping merge-only spans sparse.
     for (const row of this.worksheet.allocatedRows())
       if (row.hasValues) visit(row.getCell(this.number));
-    for (const editor of this.worksheet.implicitColumnEditors(this.number)) visit(editor);
+    for (const link of this.worksheet.implicitColumnStyles(this.number)) visit(link);
   }
   eachCell(visit: Visitor): void;
   eachCell(options: RowIterationOptions, visit: Visitor): void;

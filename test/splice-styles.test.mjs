@@ -48,10 +48,13 @@ test('cell and column splices retain assigned styles and keys across width chang
       assert.equal(movedColumn.number, axis === 'column' ? 3 + delta : 3);
       column.font.size = 17;
       cellStyle.font.size = 18;
-      sheet.getCell('A1').numFmt = '0.00';
+      sheet.getCell('A1').style.numFmt = '0.00';
       assert.equal(movedColumn.font.size, 17);
       assert.equal(moved.font.size, 18);
       assert.equal(moved.numFmt, '0.00');
+      sheet.getCell('A1').numFmt = '0.000';
+      assert.equal(moved.numFmt, '0.00');
+      assert.equal(moved.style, cellStyle);
     }
   }
 });

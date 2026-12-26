@@ -462,6 +462,7 @@ function restoreRows(sheet: Worksheet, model: WorksheetModelInput, context: Rest
     if (cell.master !== cell) {
       if (directMerge !== undefined || cell.master.address !== master)
         throw new RangeError('Invalid merge master');
+      cell.joinMergeStyle();
       continue;
     }
     const { row, col } = parseAddress(master);

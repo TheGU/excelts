@@ -73,9 +73,14 @@ test('unvisited merge positions share styles across sheets even after both maste
   other.getCell('A1').style = {};
   book.model = book.model;
   const first = book.getWorksheet(1).getCell('C3');
-  first.numFmt = '0.00';
+  first.style.numFmt = '0.00';
   assert.equal(book.getWorksheet(2).getCell('B2').style, first.style);
   assert.equal(sheet.getCell('C3').numFmt, undefined);
+  // A setter covers the followers of its own merge, read or not.
+  first.numFmt = '0%';
+  assert.equal(book.getWorksheet(1).getCell('D4').numFmt, '0%');
+  assert.equal(book.getWorksheet(2).getCell('B2').numFmt, '0.00');
+  assert.equal(book.getWorksheet(2).getCell('C2').numFmt, '0.00');
 });
 
 test('independent merges, single cells and old models keep their original defaults', () => {

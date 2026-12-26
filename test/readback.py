@@ -601,7 +601,7 @@ with TemporaryDirectory() as directory:
               cells.getCell(address).style=common;
             }
             common.font.size=20;
-            cells.getCell('F2').numFmt='0.000';
+            cells.getCell('F2').style.numFmt='0.000';
             cells.mergeCells(10,11,12,13);
             cells.findCell('M12').value='Group';
             cells.findRows(10,3)[2].findCell(13).style.font={bold:true};
@@ -1196,10 +1196,10 @@ with TemporaryDirectory() as directory:
             detailSource.font.color.argb='FF445566';
             detailSource.border.left.style='medium';
             const copiedAxis=modelBook.getWorksheet('AxisLinks');
-            copiedAxis.getCell('A1').numFmt='0.000';
+            copiedAxis.getCell('A1').style.numFmt='0.000';
             copiedAxis.getCell('A1').font.italic=true;
             copiedAxis.getCell('A2').value=2;
-            modelBook.getWorksheet('StyleLinks').getCell('A1').numFmt='0.000';
+            modelBook.getWorksheet('StyleLinks').getCell('A1').style.numFmt='0.000';
             const componentCell=modelBook.getWorksheet('StyleLinks').getCell('A1');
             componentCell.font.italic=true;
             componentCell.alignment.horizontal='right';
@@ -2707,7 +2707,7 @@ with TemporaryDirectory() as directory:
     duplicates = copies['Duplicated']['A']
     assert [c.value for c in duplicates] == [1, 2, 1]
     assert [c.font.sz for c in duplicates] == [18, 18, 13]
-    assert [c.number_format for c in duplicates] == ['0.00', '0.00', 'General']
+    assert [c.number_format for c in duplicates] == ['0.00', 'General', 'General']
     replaced = copies['Replacements']
     assert [replaced[addr].value for addr in ('A1','B1','A4')] == ['column','row','local']
     assert str(replaced.merged_cells) == 'C4:D5' and replaced['C4'].value == 'Anchor'

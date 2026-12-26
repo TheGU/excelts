@@ -1,6 +1,8 @@
 import { isDate } from './date.js';
 import {
   StyleEditor,
+  StyleLink,
+  type StyleChange,
   type StyleValidation,
   type EditableFont,
   type EditableStyle,
@@ -25,6 +27,7 @@ import {
   hasStyle,
   defaultStyle,
   type CellStyle,
+  type StylePatch,
   type ConditionalStyle,
   ownerStyle,
   type Fill,
@@ -60,10 +63,10 @@ export class Cell<Owner extends WorkbookBase = WorkbookBase> {
   declare readonly ['constructor']: Function & Partial<Pick<typeof Cell, 'Types'>>;
 
   #value: StoredCellValue = null;
-  #style: CellStyle | StyleEditor = defaultStyle;
+  #style: CellStyle | StyleEditor | StyleLink = defaultStyle;
   // Single-cell areas reserve the address but do not link it to another cell.
   #anchor: Cell | 'single' | undefined;
-  #mergeStyle: StyleEditor | undefined;
+  #mergeStyle: StyleLink | undefined;
   // A splice leaves the former cells detached, whether they moved or not.
   #state: 'direct' | 'moved' | 'removed' | undefined;
   #dependents = 0;
@@ -170,6 +173,7 @@ export class Cell<Owner extends WorkbookBase = WorkbookBase> {
     this.#value = null;
     this.#state = 'direct';
     this.setAnchor(master, !ignoreStyle);
+    if (ignoreStyle) Cell.linkStyles([master, this]);
     master.#dependents++;
   }
   release(): void {
@@ -194,11 +198,11 @@ export class Cell<Owner extends WorkbookBase = WorkbookBase> {
     row.dropCell(this);
     this.#value = null;
     this.#note = undefined;
-    this.#style = defaultStyle;
+    this.#attach(defaultStyle);
   }
   /** @internal */
   inheritStyle(row: Axis, column: Axis | undefined) {
-    this.#style = inheritedStyle(row, column);
+    this.#attach(inheritedStyle(row, column));
   }
   /** @internal */
   setAnchor(anchor: Cell | 'single' | undefined, shareStyle = true): void {
@@ -207,18 +211,33 @@ export class Cell<Owner extends WorkbookBase = WorkbookBase> {
     }
     // Capture the style once at merge time. A later whole-style replacement
     // detaches only that cell, including when a follower is first read later.
-    this.#mergeStyle = anchor === this && shareStyle ? this.#editor() : undefined;
+    this.#mergeStyle = anchor === this && shareStyle ? this.#link() : undefined;
     if (anchor instanceof Cell && anchor !== this) {
       // A follower reads its master's value. Unmerging must not restore its own.
       this.#value = null;
       const shared = !shareStyle
         ? undefined
         : this.#state === 'direct'
-          ? anchor.#editor()
+          ? anchor.#link()
           : anchor.#mergeStyle;
-      if (shared) this.#style = shared;
+      if (shared) this.#attach(shared);
     }
     this.#anchor = anchor;
+  }
+  /** @internal Setters reach the cells of a merge that had one style before it. */
+  static linkStyles(cells: Iterable<Cell>): void {
+    const first = new Map<StyleEditor, Cell>();
+    for (const cell of cells) {
+      const style = cell.#held;
+      if (!(style instanceof StyleEditor)) continue;
+      const other = first.get(style);
+      if (other) cell.#attach(other.#link());
+      else first.set(style, cell);
+    }
+  }
+  #link(): StyleLink {
+    if (!(this.#style instanceof StyleLink)) this.#attach(new StyleLink(this.#editor()));
+    return this.#style as StyleLink;
   }
 
   /** @internal Stage a move without materializing a style view or copying a follower value. */
@@ -237,7 +256,8 @@ export class Cell<Owner extends WorkbookBase = WorkbookBase> {
       cell.#note = this.#note;
       cell.#author = this.#author;
     }
-    styles.check(this.#style);
+    styles.check(this.#held);
+    // The new cell takes the place of this one among the holders of the style.
     cell.#style = this.#style;
     return cell;
   }
@@ -245,7 +265,9 @@ export class Cell<Owner extends WorkbookBase = WorkbookBase> {
   /** @internal The cell has left its position. Reads keep its former content.
    * A write would be lost, except through a style shared with the moved cell. */
   detach(moved: boolean): void {
-    this.#state = moved && this.#style instanceof StyleEditor ? 'moved' : 'removed';
+    const style = this.#style;
+    if (moved && style instanceof StyleEditor) style.displace();
+    this.#state = moved && this.#held instanceof StyleEditor ? 'moved' : 'removed';
   }
   get #detached(): boolean {
     return this.#state === 'moved' || this.#state === 'removed';
@@ -276,36 +298,59 @@ export class Cell<Owner extends WorkbookBase = WorkbookBase> {
     return this.#note !== undefined || this.#value !== null || hasStyle(style);
   }
 
+  get #held(): CellStyle | StyleEditor {
+    const style = this.#style;
+    return style instanceof StyleLink ? style.editor : style;
+  }
+  #attach(style: CellStyle | StyleEditor | StyleLink): void {
+    if (style instanceof StyleEditor) style.hold();
+    if (this.#style instanceof StyleEditor) this.#style.release();
+    this.#style = style;
+  }
   #editor(): StyleEditor {
-    if (!(this.#style instanceof StyleEditor)) this.#style = new StyleEditor(this.#style);
-    return this.#style;
+    const style = this.#held;
+    if (style instanceof StyleEditor) return style;
+    const editor = new StyleEditor(style);
+    this.#attach(editor);
+    return editor;
   }
   /** @internal Only live editors can share subsequent edits. */
   get styleIdentity(): object | undefined {
-    return this.#style instanceof StyleEditor ? this.#style.identity : undefined;
+    const style = this.#held;
+    return style instanceof StyleEditor ? style.identity : undefined;
   }
   /** @internal The original merge editor can outlive a replacement on the master. */
   get mergeStyleEditor(): StyleEditor | undefined {
+    return this.#mergeStyle?.editor;
+  }
+  /** @internal */
+  get mergeStyleLink(): StyleLink | undefined {
     return this.#mergeStyle;
   }
   /** @internal Restore only future followers. Existing cells carry their own model styles. */
   attachMergeStyle(editor: StyleEditor): void {
     if (this.#anchor !== this) throw new RangeError('Missing shared merge master');
-    this.#mergeStyle = editor;
+    this.#mergeStyle = this.#held === editor ? this.#link() : new StyleLink(editor);
+  }
+  /** @internal A restored follower belongs to the style of its merge if they are the same. */
+  joinMergeStyle(): void {
+    const shared = this.master.#mergeStyle;
+    if (shared && this.#held === shared.editor) this.#attach(shared);
   }
   /** @internal Read the stored style without allocating an editable object. */
   get styleSnapshot(): CellStyle {
-    return this.#style instanceof StyleEditor ? this.#style.snapshot : this.#style;
+    const style = this.#held;
+    return style instanceof StyleEditor ? style.snapshot : style;
   }
   get style(): EditableStyle {
+    const style = this.#held;
     // A new editable view of a detached cell would not reach the worksheet.
-    if (this.#detached && !(this.#style instanceof StyleEditor))
-      return this.#style as EditableStyle;
+    if (this.#detached && !(style instanceof StyleEditor)) return style as EditableStyle;
     return this.#editor().view;
   }
   set style(style: ConditionalStyle) {
     if (this.#state) this.#checkAttached();
-    this.#style = StyleEditor.assign(ownerStyle(style));
+    this.#attach(StyleEditor.assign(ownerStyle(style)));
   }
   /** @internal Share the editable handle without allocating its public view. */
   get styleEditor(): StyleEditor {
@@ -313,29 +358,55 @@ export class Cell<Owner extends WorkbookBase = WorkbookBase> {
   }
   /** @internal Reuse a format from a document load or row duplication. */
   attachStyle(editor: StyleEditor) {
-    this.#style = editor;
+    this.#attach(editor);
+  }
+  // Leave a style that others use, unless they are cells of the same merge.
+  #change(edit: (editor: StyleEditor) => void): void {
+    const held = this.#style;
+    const editor = this.#editor();
+    if (editor.holders <= 1) return edit(editor);
+    const link = held instanceof StyleLink ? held : undefined;
+    // The former handle of a moved cell can no longer give it a new style.
+    if (!link) this.#checkAttached();
+    const own = editor.fork();
+    edit(own);
+    if (link) link.editor = own;
+    else this.#attach(own);
   }
   #setStyle<K extends keyof CellStyle>(key: K, value: CellStyle[K]): void {
     if (this.#state !== 'moved') this.#checkAttached();
-    if (key !== 'numFmt' && !(this.#style instanceof StyleEditor))
-      this.#style = new StyleEditor(this.#style);
-    if (this.#style instanceof StyleEditor) this.#style.set(key, value);
-    else this.#style = withStyleField(this.#style, key, value);
+    const style = this.#held;
+    if (key === 'numFmt' && !(style instanceof StyleEditor))
+      this.#style = withStyleField(style, key, value);
+    else this.#change((editor) => editor.set(key, value));
+  }
+  /** @internal */
+  patchStyle(patch: StylePatch): void {
+    this.#change((editor) => editor.patch(patch));
+  }
+  /** @internal Announce this cell to a row or column setter, then change it. */
+  coverStyle(change: StyleChange<keyof CellStyle>): void {
+    change.cover(this.#style);
+  }
+  /** @internal */
+  changeStyle(change: StyleChange<keyof CellStyle>): void {
+    const style = this.#style;
+    if (style instanceof StyleLink) change.link(style);
+    else this.#attach(change.style(style));
   }
   get numFmt(): string | undefined {
-    const style = this.#style;
+    const style = this.#held;
     return style instanceof StyleEditor ? style.read('numFmt') : style.numFmt;
   }
   set numFmt(numFmt: string | undefined) {
     this.#setStyle('numFmt', numFmt);
   }
   #field<K extends keyof CellStyle>(key: K): EditableStyle[K] {
-    if (!(this.#style instanceof StyleEditor)) {
-      if (this.#style[key] === undefined) return undefined;
-      if (this.#detached) return this.#style[key] as EditableStyle[K];
-      this.#style = new StyleEditor(this.#style);
-    }
-    return this.#style.read(key);
+    const style = this.#held;
+    if (style instanceof StyleEditor) return style.read(key);
+    if (style[key] === undefined) return undefined;
+    if (this.#detached) return style[key] as EditableStyle[K];
+    return this.#editor().read(key);
   }
   get font(): EditableFont | undefined {
     return this.#field('font');
@@ -499,7 +570,7 @@ export class Cell<Owner extends WorkbookBase = WorkbookBase> {
     this.#checkAttached();
     const next = decodeCell(model, this, address, context);
     this.#value = next.value;
-    this.#style = next.style;
+    this.#attach(next.style);
     this.#note = next.note;
     this.#author = next.author;
   }

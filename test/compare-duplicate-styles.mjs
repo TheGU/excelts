@@ -13,6 +13,9 @@ const libraries = [['ExcelJS', ExcelJS]];
 if (!referenceOnly) libraries.push(['ExcelTS', (await import('excelts')).default]);
 
 async function duplicateCase([name, Writer], insert) {
+  // An ExcelJS setter changes every cell that shares the style object. In
+  // ExcelTS it changes its own cell, and only edits of the object are shared.
+  const copiedFormat = name === 'ExcelJS' ? '0.0000' : '0.00';
   const book = new Writer.Workbook();
   const sheet = book.addWorksheet('Duplicate');
   const source = sheet.getRow(1);
@@ -41,9 +44,10 @@ async function duplicateCase([name, Writer], insert) {
   assert.equal(copies[0].font.size, 15);
   actualSource.getCell(1).font.size = 18;
   actualSource.getCell(1).numFmt = '0.0000';
+  assert.equal(actualSource.getCell(1).numFmt, '0.0000');
   for (const row of copies) {
     assert.equal(row.getCell(1).font.size, 18, `${name}: live font edit`);
-    assert.equal(row.getCell(1).numFmt, '0.0000', `${name}: live numFmt edit`);
+    assert.equal(row.getCell(1).numFmt, copiedFormat, `${name}: numFmt setter`);
   }
   copies[0].getCell(1).style = structuredClone(copies[0].getCell(1).style);
   actualSource.getCell(1).font.size = 20;
@@ -78,9 +82,10 @@ async function duplicateCase([name, Writer], insert) {
     assert.equal(outCopies[0].getCell(1).font.size, 18, `${name}: ${readerName} detached style`);
     assert.equal(
       outCopies[1].getCell(1).numFmt,
-      '0.0000',
-      `${name}: ${readerName} shared live numFmt`,
+      copiedFormat,
+      `${name}: ${readerName} numFmt setter`,
     );
+    assert.equal(sourceRow.getCell(1).numFmt, '0.0000', `${name}: ${readerName} source numFmt`);
     assert.equal(outCopies[0].getCell(3).value, null, `${name}: ${readerName} blank value`);
     assert.equal(outCopies[0].getCell(3).numFmt, '0.000', `${name}: ${readerName} blank format`);
   }

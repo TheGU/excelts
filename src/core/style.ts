@@ -511,12 +511,8 @@ function copyAlignment(input: Alignment): Alignment | undefined {
   return Object.freeze(result);
 }
 
-export function copyStyle(
-  input: ConditionalStyle,
-  formatId?: number,
-  copies?: StyleCopies,
-): CellStyle {
-  if (snapshots.has(input as CellStyle)) return input as CellStyle;
+/** @internal The fields as validated copies. */
+export function checkedStyle(input: ConditionalStyle, copies?: StyleCopies): CellStyle {
   const { numFmt: format } = input;
   let { font, fill, border, protection, alignment } = input;
   // ExcelJS reloads a conditional number format as { id, formatCode }.
@@ -537,8 +533,22 @@ export function copyStyle(
     protection = Object.freeze(locks);
   } else protection = undefined;
   alignment = alignment ? copyAlignment(alignment) : undefined;
-  const snapshot = Object.freeze({ numFmt, font, fill, alignment, border, protection });
-  snapshots.set(snapshot, format === undefined ? formatId : undefined);
+  return { numFmt, font, fill, alignment, border, protection };
+}
+
+/** @internal */
+export function isSnapshot(style: CellStyle): boolean {
+  return snapshots.has(style);
+}
+
+export function copyStyle(
+  input: ConditionalStyle,
+  formatId?: number,
+  copies?: StyleCopies,
+): CellStyle {
+  if (isSnapshot(input as CellStyle)) return input as CellStyle;
+  const snapshot = Object.freeze(checkedStyle(input, copies));
+  snapshots.set(snapshot, snapshot.numFmt === undefined ? formatId : undefined);
   return snapshot;
 }
 

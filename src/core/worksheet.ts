@@ -69,7 +69,7 @@ import {
   parseAddress,
   rowNumber,
 } from './address.js';
-import type { Cell } from './cell.js';
+import { Cell } from './cell.js';
 import { Column, type ColumnDefinition } from './column.js';
 import { prepareColumnSplice } from './column-splice.js';
 import { Row, type RowValues, type RowInput } from './row.js';
@@ -932,6 +932,7 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     this.#observeColumn(range.right);
     anchor.setAnchor(range.count === 1 ? 'single' : anchor, shareStyle);
     for (const cell of cells) if (cell !== anchor) cell.setAnchor(anchor, shareStyle);
+    if (!shareStyle) Cell.linkStyles(cells);
     this.#lastRow = Math.max(this.#lastRow, range.bottom);
   }
 
@@ -953,14 +954,14 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
   }
 
   /** @internal Find a pending follower without walking unallocated row spans. */
-  *implicitColumnEditors(column: number) {
+  *implicitColumnStyles(column: number) {
     for (const [range, anchor] of this.#merges) {
       if (column < range.left || column > range.right) continue;
-      const editor = anchor.mergeStyleEditor;
-      if (!editor) continue;
+      const link = anchor.mergeStyleLink;
+      if (!link) continue;
       let row = Math.max(this.firstPendingRow, range.top + Number(column === range.left));
       while (row <= range.bottom && this.#rows.get(row)?.storedCell(column)) row++;
-      if (row <= range.bottom) yield editor;
+      if (row <= range.bottom) yield link;
     }
   }
 

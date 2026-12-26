@@ -12,7 +12,7 @@ import {
 import { rowBreak } from './page-setup.js';
 import { Axis } from './axis.js';
 import { defaultStyle } from './style.js';
-import { StyleValidation, type StyleEditor } from './field-editor.js';
+import { StyleValidation, type StyleEditor, type StyleLink } from './field-editor.js';
 import type { Worksheet } from './worksheet.js';
 import type { Range } from './range.js';
 import type { FormulaEdits } from './formula-groups.js';
@@ -78,17 +78,17 @@ export class Row extends Axis {
     const { min, max } = this.#metrics();
     return max ? { min, max } : null;
   }
-  protected visitExisting(visit: (cell: Cell | StyleEditor) => void): void {
+  protected visitExisting(visit: (cell: Cell | StyleLink) => void): void {
     for (const cell of this.#cells.values()) visit(cell);
     if (!this.#merges?.size || this.number < this.worksheet.firstPendingRow) return;
     for (const range of this.#merged()) {
-      const editor = this.#merges.get(range)!.mergeStyleEditor;
-      if (!editor) continue;
+      const link = this.#merges.get(range)!.mergeStyleLink;
+      if (!link) continue;
       // Only a missing follower still needs an implicit write. Every stored
       // cell above may have replaced its style independently.
       let col = range.left + Number(this.number === range.top);
       while (col <= range.right && this.#cells.has(col)) col++;
-      if (col <= range.right) visit(editor);
+      if (col <= range.right) visit(link);
     }
   }
   #height: number | undefined;

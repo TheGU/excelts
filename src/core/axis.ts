@@ -1,16 +1,16 @@
 import { looseNumber } from './loose.js';
 import type { Cell } from './cell.js';
 import {
+  StyleChange,
   StyleEditor,
+  StyleLink,
   type StyleValidation,
   type EditableFont,
   type EditableStyle,
-  type StyleInput,
 } from './field-editor.js';
 import {
   copyStyle,
   retainedFormatId,
-  withStyleField,
   defaultStyle,
   type CellStyle,
   type ConditionalStyle,
@@ -62,7 +62,7 @@ export abstract class Axis {
   }
   set style(style: ConditionalStyle) {
     this.checkAttached();
-    this.#style = StyleEditor.assign(ownerStyle(style));
+    this.attachStyle(StyleEditor.assign(ownerStyle(style)));
   }
   /** @internal Only live editors can share subsequent edits. */
   get styleIdentity(): object | undefined {
@@ -70,14 +70,24 @@ export abstract class Axis {
   }
   /** @internal Share the editable handle without allocating its public view. */
   get styleEditor(): StyleEditor {
-    if (!(this.#style instanceof StyleEditor)) this.#style = new StyleEditor(this.#style);
-    return this.#style;
+    if (this.#style instanceof StyleEditor) return this.#style;
+    const editor = new StyleEditor(this.#style);
+    this.attachStyle(editor);
+    return editor;
   }
   /** @internal Reuse a format from a document load or row duplication. */
   attachStyle(style: CellStyle | StyleEditor) {
+    if (style instanceof StyleEditor) style.hold();
+    if (this.#style instanceof StyleEditor) this.#style.release();
     this.#style = style;
   }
+  /** @internal Take the style of a staged axis that is about to be dropped. */
+  protected takeStyle(source: Axis): void {
+    this.attachStyle(source.styleEditor);
+    source.attachStyle(defaultStyle);
+  }
 
+  // The two methods below move a style without changing its number of holders.
   /** @internal Take over checked defaults without validating them again. */
   protected adoptDefaults(source: Axis): void {
     this.#hidden = source.#hidden;
@@ -96,24 +106,26 @@ export abstract class Axis {
     return this.#style;
   }
 
-  protected abstract visitExisting(visit: (cell: Cell | StyleEditor) => void): void;
+  /** Visit the cells of a setter, and the merges with followers that nobody has read. */
+  protected abstract visitExisting(visit: (cell: Cell | StyleLink) => void): void;
   #apply<K extends keyof CellStyle>(key: K, value: CellStyle[K]): void {
     this.checkAttached();
-    // Expose a cleared field even when nobody has read the style yet.
-    if (value === undefined) void this.styleEditor.view;
-    if (key !== 'numFmt' && !(this.#style instanceof StyleEditor))
-      this.#style = new StyleEditor(this.#style);
-    if (this.#style instanceof StyleEditor) this.#style.set(key, value);
-    else this.#style = withStyleField(this.#style, key, value);
+    const change = new StyleChange(key, value);
+    const clear = value === undefined;
+    if (clear) void this.styleEditor;
+    const cells: (Cell | StyleLink)[] = [];
+    change.cover(this.#style);
     this.visitExisting((cell) => {
-      if (cell instanceof StyleEditor) {
-        cell.set(key, value);
-        return;
-      }
-      // Assign through the cell setters, which accept read-only input arrays.
-      const fields: StyleInput = cell;
-      fields[key] = value;
+      cells.push(cell);
+      if (cell instanceof StyleLink) change.cover(cell);
+      else cell.coverStyle(change);
     });
+    const style = this.#style;
+    this.attachStyle(clear ? change.editor(style as StyleEditor, true) : change.style(style));
+    for (const cell of cells) {
+      if (cell instanceof StyleLink) change.link(cell);
+      else cell.changeStyle(change);
+    }
   }
   get numFmt() {
     const style = this.#style;
@@ -123,11 +135,8 @@ export abstract class Axis {
     this.#apply('numFmt', value);
   }
   #field<K extends keyof CellStyle>(key: K): EditableStyle[K] {
-    if (!(this.#style instanceof StyleEditor)) {
-      if (this.#style[key] === undefined) return undefined;
-      this.#style = new StyleEditor(this.#style);
-    }
-    return this.#style.read(key);
+    if (!(this.#style instanceof StyleEditor) && this.#style[key] === undefined) return undefined;
+    return this.styleEditor.read(key);
   }
   get font(): EditableFont | undefined {
     return this.#field('font');

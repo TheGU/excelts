@@ -937,7 +937,7 @@ export class Table {
       // Editing a cell date must not mutate the committed layout.
       cell.value = readValue((value ?? null) as StoredCellValue);
       const patch = patches[i];
-      if (patch) cell.styleEditor.patch(patch);
+      if (patch) cell.patchStyle(patch);
     };
     if (headerRow) columns.forEach((column, i) => write(range.top, i, column.name));
     rows.forEach((row, n) =>

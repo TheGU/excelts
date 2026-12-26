@@ -114,10 +114,17 @@ test('duplicateRow shares row and cell formatting until a whole style is replace
     assert.equal(first.getCell(1).note, undefined);
     first.style.font.size = 14;
     first.getCell(1).font.size = 16;
-    last.getCell(1).numFmt = '0.00';
+    last.getCell(1).style.numFmt = '0.00';
     assert.equal(source.font.size, 14);
     assert.equal(cell.font.size, 16);
     assert.equal(cell.numFmt, '0.00');
+    // A setter changes its own cell or row alone.
+    last.getCell(5).numFmt = '0.000';
+    last.font = { size: 30 };
+    assert.equal(cell.font.size, 16);
+    assert.equal(source.getCell(5).numFmt, undefined);
+    assert.equal(first.getCell(5).numFmt, undefined);
+    assert.equal(source.font.size, 14);
     last.style = { font: { size: 20 } };
     last.getCell(1).style = { font: { size: 21 } };
     last.getCell(1).value = 2;

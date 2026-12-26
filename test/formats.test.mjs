@@ -576,11 +576,20 @@ test('assigning a whole style shares caller edits, property writes and replaceme
   assert.equal(a.style, style);
   assert.equal(b.style, style);
   style.font.size = 20;
-  a.numFmt = '0.00';
+  a.style.numFmt = '0.00';
   assert.equal(b.numFmt, '0.00');
   assert.equal(style.numFmt, '0.00');
-  b.alignment = { horizontal: 'right' };
+  b.style.alignment = { horizontal: 'right' };
   assert.equal(a.alignment, style.alignment);
+  // A setter changes one cell and leaves the shared object to the others.
+  const c = sheet.getCell('C1');
+  c.style = style;
+  c.numFmt = '0%';
+  c.alignment = { horizontal: 'center' };
+  assert.equal(a.numFmt, '0.00');
+  assert.equal(b.alignment.horizontal, 'right');
+  assert.equal(style.alignment.horizontal, 'right');
+  assert.equal(c.font, style.font);
   delete style.alignment;
   assert.equal(a.alignment, undefined);
   const model = book.model;
@@ -631,7 +640,12 @@ test('rows and columns share whole style inputs and keep inherited fields after 
   assert.equal(cell.font, common.font);
   common.font.size = 18;
   assert.equal(cell.font.size, 18);
-  row.numFmt = '0.00';
+  row.style.numFmt = '0.00';
+  assert.equal(column.numFmt, '0.00');
+  assert.equal(common.numFmt, '0.00');
+  row.numFmt = '0.000';
+  assert.equal(row.numFmt, '0.000');
+  assert.equal(row.font, common.font);
   assert.equal(column.numFmt, '0.00');
   assert.equal(common.numFmt, '0.00');
   row.style = { numFmt: '0' };
@@ -661,8 +675,12 @@ test('document imports share nondefault style indexes only within one load', asy
   assert.notEqual(a.style, separate.getWorksheet('One').getCell('A1').style);
   assert.notEqual(first.getCell('D1').style, first.getCell('E1').style);
   a.style.font.size = 17;
-  b.numFmt = '0.0000';
+  b.style.numFmt = '0.0000';
   assert.equal(second.font.size, 17);
+  assert.equal(second.numFmt, '0.0000');
+  b.numFmt = '0.00000';
+  assert.equal(b.font, second.font);
+  assert.equal(a.numFmt, '0.0000');
   assert.equal(second.numFmt, '0.0000');
   assert.equal(separate.getWorksheet('One').getCell('A1').font.size, 12);
   a.style = { font: { size: 8 } };
@@ -1057,9 +1075,9 @@ test('locale-specific built-ins retain numeric values and formula caches in eith
     assert.equal(cells.get('A1'), 27);
     assert.equal(cells.get('B1'), 27);
     assert.equal(cells.get('A2'), 10);
-    assert.equal(cells.get('B2'), 10);
+    assert.equal(cells.get('B2'), 28);
     assert.equal(cells.get('A3'), 0);
-    assert.equal(cells.get('B3'), 0);
+    assert.equal(cells.get('B3'), 29);
     const loaded = await new Workbook().xlsx.load(bytes);
     assert.equal(loaded.properties.date1904 ?? false, calendar);
     assert.equal(loaded.getWorksheet().getCell('A1').value, 1234);
@@ -1322,7 +1340,7 @@ test('restoring a shared model style links only cells using that object within o
     assert.notEqual(a.style, cells[0].style);
     cells[0].style.font.bold = false;
     assert.equal(a.font.bold, true);
-    a.numFmt = '0.000';
+    a.style.numFmt = '0.000';
     assert.equal(b.numFmt, '0.000');
     assert.equal(c.numFmt, '0%');
     assert.equal(cells[0].style.numFmt, '0%');
@@ -1330,6 +1348,8 @@ test('restoring a shared model style links only cells using that object within o
     if (scope !== 'row') assert.equal(tab.getCell('A2').style, a.style);
     if (scope === 'workbook')
       assert.equal(target.getWorksheet('Second').getCell('A1').style, a.style);
+    a.numFmt = '0.0';
+    assert.equal(b.numFmt, '0.000');
     a.style = { numFmt: '@' };
     assert.equal(b.numFmt, '0.000');
   }
@@ -1359,10 +1379,13 @@ test('an imported shared style preserves its retained format and detaches on rep
   const first = next.getWorksheet().getCell('A1'),
     blank = next.getWorksheet().getCell('B9');
   assert.equal(first.style, blank.style);
-  first.font = { bold: true };
+  first.style.font = { bold: true };
   assert.equal(blank.font.bold, true);
   assert.equal(a.font, undefined);
   assert.equal(exportedNumberFormats(await next.xlsx.writeBuffer()).cells.get('B9'), 5);
+  first.font = { italic: true };
+  assert.equal(blank.font.bold, true);
+  assert.equal(exportedNumberFormats(await next.xlsx.writeBuffer()).cells.get('A1'), 5);
   blank.style = { numFmt: '0%' };
   assert.equal(first.model.style.numFmtId, 5);
   assert.equal(blank.model.style.numFmtId, undefined);
@@ -1405,10 +1428,14 @@ test('allocated merge followers and other cells retain the same editable style a
     const copy = target.getWorksheet();
     const linked = copy.getCell('B1');
     assert.equal(linked.master, copy.getCell('A1'));
-    linked.numFmt = '0.00';
+    linked.style.numFmt = '0.00';
     assert.equal(copy.getCell('A1').numFmt, '0.00');
     assert.equal(copy.getCell('C1').numFmt, '0.00');
     assert.equal(master.numFmt, undefined);
+    // A setter reaches the linked cells and leaves the third one alone.
+    linked.numFmt = '0%';
+    assert.equal(copy.getCell('A1').numFmt, '0%');
+    assert.equal(copy.getCell('C1').numFmt, '0.00');
   }
 });
 
@@ -1419,10 +1446,12 @@ test('explicitly shared empty styles stay connected without coupling untouched c
   sheet.getCell('A1').style = empty;
   sheet.getCell('B1').style = empty;
   sheet.model = sheet.model;
-  sheet.getCell('A1').numFmt = '0%';
+  sheet.getCell('A1').style.numFmt = '0%';
   sheet.getCell('C1').numFmt = '0.000';
   assert.equal(sheet.getCell('B1').numFmt, '0%');
   assert.equal(sheet.getCell('D1').numFmt, undefined);
+  sheet.getCell('A1').numFmt = '0.0';
+  assert.equal(sheet.getCell('B1').numFmt, '0%');
 });
 
 function modelParts() {
@@ -1670,7 +1699,7 @@ for (const whole of [true, false]) {
       const target = copy.getWorksheet();
       const cell = target.getCell('A1');
       cell.font.italic = true;
-      cell.numFmt = '0.000';
+      cell.style.numFmt = '0.000';
       assert.equal(target.getRow(1).font.italic, undefined);
       assert.equal(target.getRow(1).numFmt, '0%');
       assert.equal(target.getCell('B1').font.italic, undefined);
@@ -1685,6 +1714,10 @@ for (const whole of [true, false]) {
       assert.equal(axis.numFmt, whole ? '0.000' : '0%');
       assert.equal(target.getCell('A2').numFmt, axis.numFmt);
       assert.equal(target.getCell('A2').font.italic, true);
+      const format = axis.numFmt;
+      cell.numFmt = '0.0';
+      assert.equal(axis.numFmt, format);
+      assert.equal(cell.font, axis.font);
     }
   });
 }
@@ -1703,9 +1736,12 @@ test('grouped columns and allocated merge followers retain shared styles across 
   const copy = new Workbook();
   copy.model = model;
   const columns = copy.getWorksheet('Other').columns;
-  copy.getWorksheet('Source').getCell('B1').numFmt = '0%';
+  copy.getWorksheet('Source').getCell('B1').style.numFmt = '0%';
   assert.equal(columns[2].numFmt, '0%');
   assert.equal(columns[3].numFmt, '0%');
+  columns[3].numFmt = '0.0';
+  assert.equal(columns[2].numFmt, '0%');
+  assert.equal(copy.getWorksheet('Source').getCell('A1').numFmt, '0%');
   columns[0].style.numFmt = '0.00';
   assert.equal(columns[1].numFmt, undefined);
   assert.equal(other.getColumn(3).numFmt, undefined);
@@ -1750,8 +1786,12 @@ test('column links retain built-in IDs and a late invalid cell does not replace 
   delete last.numFmtId;
   sheet.model = model;
   assert.equal(sheet.model.cols[4].style.numFmtId, 5);
-  sheet.getCell('A1').numFmt = '0%';
-  assert.equal(sheet.getColumn(5).numFmt, '0%');
+  sheet.getCell('A1').numFmt = '0.0';
+  assert.equal(sheet.getColumn(5).numFmt, undefined);
+  assert.equal(sheet.model.cols[4].style.numFmtId, 5);
+  sheet.getColumn(5).style.numFmt = '0%';
+  assert.equal(sheet.getCell('A1').numFmt, '0.0');
+  assert.equal(sheet.getCell('B9').numFmt, '0%');
   assert.equal(model.cols[4].style.numFmtId, 5);
 });
 

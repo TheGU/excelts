@@ -75,7 +75,7 @@ function exercise(book, kind) {
     links,
     kind + ' style identity',
   );
-  a.numFmt = '0.000';
+  a.style.numFmt = '0.000';
   const expected = ['0.000', ...links.map((shared) => (shared ? '0.000' : '0%'))];
   assert.deepEqual(
     cells(book).map((cell) => cell.numFmt),
