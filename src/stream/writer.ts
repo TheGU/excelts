@@ -640,7 +640,8 @@ export class WorkbookWriter extends StreamingWorkbook {
     return this.#stage('xl/workbook.xml');
   }
   commit(): Promise<void> {
-    return (this.#completion ??= adapt(this.#finish()));
+    // ExcelJS resolves to the writer, although its declarations say otherwise.
+    return (this.#completion ??= adapt(this.#finish().then(() => this as unknown as void)));
   }
   async #finish() {
     try {

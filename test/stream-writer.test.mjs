@@ -2079,3 +2079,14 @@ test('an empty or null sheet name takes the default name', async () => {
   const copy = await new Workbook().xlsx.load(writer.stream.read());
   assert.equal(copy.worksheets.length, 3);
 });
+
+test('commit resolves to the writer', async () => {
+  const writer = Writer();
+  writer.addWorksheet('Data').addRow([1]);
+  const bytes = await writer.commit().then((done) => {
+    assert.equal(done, writer);
+    return done.stream.read();
+  });
+  assert.equal(await writer.commit(), writer);
+  assert.equal((await new Workbook().xlsx.load(bytes)).worksheets[0].getCell('A1').value, 1);
+});
