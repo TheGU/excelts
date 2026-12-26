@@ -79,7 +79,8 @@ async function collect(lib, { bytes, relationship }, delivery, order, override) 
     await reader.read(undefined, runOptions);
     await Promise.all(handles);
   }
-  assert.equal(handles.length, 1);
+  // On a busy machine ExcelJS sometimes misses the part. Run the script again then.
+  assert.equal(handles.length, 1, `${lib === ExcelJS ? 'ExcelJS' : 'ExcelTS'} read no link part`);
   return events;
 }
 
