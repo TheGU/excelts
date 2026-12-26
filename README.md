@@ -210,7 +210,7 @@ await workbook.xlsx.writeFile('sales.xlsx'); // Has the charts of the template
 
 - `getCharts()` lists the charts, `getShapes()` the [shapes and text boxes](#add-shapes-and-text-boxes) and `getPivotTables()` the pivot tables, and you can remove them. You can also create [charts](#charts), shapes and [pivot tables](#add-a-pivot-table). You cannot list or create the other objects. All of them belong to their sheet and disappear when you remove it.
 - `worksheet.model` and `workbook.model` carry them in the field `preserved`. Copy this field as it is.
-- References inside charts and pivot tables do not change when you insert or delete rows or columns or rename a sheet. The objects also keep their position. Keep the source ranges in place, or set [`adjustReferences`](#moving-references-with-rows-and-columns) so that inserted and deleted rows and columns move both. Renaming a sheet never changes them.
+- By default, inserting or deleting rows and columns changes neither the references nor the position of these objects, so keep the source ranges in place. With [`adjustReferences`](#moving-references-with-rows-and-columns), both move with the cells. Renaming a sheet never changes the references.
 - A chart stores the values that it last showed. Excel reads the cells again when it opens the file. A pivot table shows its old result until you refresh it, unless it is set to refresh on opening.
 - An object is dropped if it needs something that ExcelTS does not keep, such as a form control, a slicer, a linked picture, another workbook or an external data source. The conditional formats of a pivot table stay on their cells but no longer grow with the table.
 - `getImages()` still lists the last picture inside a group. If you change that picture, it replaces the group in the saved file.
@@ -280,7 +280,7 @@ The first row of the source holds the field names. A field is in at most one of 
 
 - ExcelTS reads the header row when it saves. A missing or repeated header fails the save with the cell address. A table source grows with its table.
 - ExcelTS does not know how far the calculated table reaches. Leave room below and to the right of it. Excel also fits the column widths to it.
-- A source given by address does not change when you insert or delete rows or columns or rename its sheet.
+- By default, inserting or deleting rows and columns changes neither `ref` nor a source given by address. With [`adjustReferences`](#moving-references-with-rows-and-columns), both move with the cells. Give a column that you insert into the source a header before you save. Renaming the sheet never changes the source.
 - `sheet.getPivotTables()` lists added and loaded pivot tables, and loaded ones have `loaded: true`. `sheet.removePivotTable(pivot)` removes one. The cells of a loaded one stay. To change a pivot table, remove it and add another.
 - `worksheet.model` and `workbook.model` carry added pivot tables in `pivotTables`.
 - The streaming writer has no `addPivotTable`.
@@ -644,18 +644,21 @@ sheet.getCell('A5').formula; // 'SUM(A1:A4)'
 
 The setting is off by default. It belongs to the open workbook, so files and models do not carry it. It applies to `insertRow`, `insertRows`, `spliceRows`, `spliceColumns` and `duplicateRow` with insertion.
 
-- **In every sheet.** The references in cell formulas, conditional formats, validation rules, table columns, defined names, and the charts, shapes and pivot tables of a loaded file.
-- **On the edited sheet.** The ranges of conditional formats, validation rules, the filter, print areas and titles, page breaks and `ignoredErrors`. Pictures and kept drawings follow their `editAs` mode, and so do notes with an `anchor`. A kept pivot table moves but keeps its size.
-- **Deleted cells.** A reference whose cells are all deleted becomes `#REF!`. A rule, name or filter without any cell left is removed. A picture stays, even if nothing of its height or width is left.
+- **In every sheet.** The references in cell formulas, conditional formats, validation rules, table columns, defined names, charts, the sources of pivot tables, and loaded shapes that show the text of a cell.
+- **On the edited sheet.** The ranges of conditional formats, validation rules, the filter, print areas and titles, page breaks and `ignoredErrors`. Pictures, charts and shapes follow their `editAs` mode, and so do notes with an `anchor`. A pivot table moves together with its filters but keeps its size.
+- **Deleted cells.** A reference whose cells are all deleted becomes `#REF!`. A rule, name, filter or pivot table without any cell left is removed. A picture, chart or shape stays, even if nothing of its height or width is left.
+- **Charts.** A chart that you added cannot name deleted cells. It leaves out a series whose values are deleted, and also deleted names, categories and titles. Without any series left, the chart is removed. A chart of a loaded file keeps all of its series and has `#REF!` in place of the deleted cells.
+- **Pivot tables.** If the whole source is deleted, the pivot table keeps its former source range. One that you added also does so if only the header row is left.
+- **Your objects.** Those from `getCharts`, `getShapes` and `getPivotTables` stay valid. A chart gets new `options`, and a pivot table a new `ref` and `source`.
 - **Replaced rows.** `spliceRows(5, 2, row)` replaces row 5 and deletes row 6. References to row 5 stay.
 - **New values.** ExcelTS takes them as they are. Write their formulas for the sheet after the edit. A row below the last one of a range does not join the range.
 - **Rules.** Each cell of a rule keeps its own references. If the formulas of its cells no longer fit one text, the rule splits into several with the same settings. A rule with many relative references can split into many parts, but never into more than it has rows or columns. This follows from the file format and was not checked in Excel. A changed rule is a new object, so read `sheet.conditionalFormattings` and `sheet.dataValidations` again after the edit.
 
-These stay as they are: link targets such as `#Sales!A5`, references over several sheets such as `Jan:Dec!A1`, and text in quotes. `row.splice` and the row methods of a table do not move references. The streaming writer does not have the setting, since it cannot change rows that it has already written.
+These stay as they are: link targets such as `#Sales!A5`, references over several sheets such as `Jan:Dec!A1`, text in quotes, and loaded charts that have a workbook of their own inside. `row.splice` and the row methods of a table do not move references. The streaming writer does not have the setting, since it cannot change rows that it has already written.
 
-A chart keeps the values that it last showed until Excel reads the cells again. A pivot table whose source is deleted keeps its former source range.
+A loaded chart keeps the values that it last showed until Excel reads the cells again.
 
-In random edits LibreOffice moves formulas, names, ranges, pictures and kept drawings to the same places. The same holds for the sources of charts and pivot tables when lines are inserted. How rules split was not compared. Desktop Excel was not available.
+In random edits LibreOffice moves formulas, names, ranges, pictures, charts, shapes and pivot tables to the same places. It differs when all cells of a series are deleted, because it keeps the former ones. How rules split was not compared. Desktop Excel was not available.
 
 ## Names and validation
 
@@ -830,7 +833,7 @@ sheet.addChart({ ...chart.options, title: 'Sales 2026' }, chart.range);
 
 - An unknown or unsuitable setting throws an error with its name. A reference to a missing sheet throws when you save.
 - The file stores the values that the cells have when you save. Formulas count with their stored result, because ExcelTS does not calculate. As in Excel, a text among the values counts as zero, and hidden rows and columns are not shown.
-- References do not change when you insert or delete rows or columns. A reference without a sheet name stays with the sheet of its chart when you rename it.
+- By default, inserting or deleting rows and columns changes neither the references nor the position of a chart. With [`adjustReferences`](#moving-references-with-rows-and-columns), both move with the cells, and `chart.options` shows the new references. A reference without a sheet name stays with the sheet of its chart when you rename it.
 - For a loaded chart, `loaded` is `true` and `options` holds only what could be read. That is the title, the series, the axis titles, the legend and the stacking, without colors, labels or limits. The chart itself is saved as it was. If you remove it and add another one from these options, the rest is lost. Its type is `'other'` if ExcelTS cannot create it.
 - `getCharts()` leaves out charts inside a group and charts with a fixed position on the page. They are still saved.
 - With the streaming writer, call `addChart` before `sheet.commit()`. The rows are gone by then, so the file has the references without the values. Excel reads the cells when it opens the file. LibreOffice does too, but it shows dates on an axis as numbers unless you set `numFmt`.
