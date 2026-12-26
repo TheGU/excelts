@@ -20,6 +20,9 @@ beforeEach(() => {
 });
 after(() => rmSync(base, { recursive: true, force: true }));
 const staged = () => readdirSync(folder);
+const exitListeners = process.listenerCount('exit');
+setFlagsFromString('--expose-gc');
+const gc = runInNewContext('gc');
 
 async function until(done) {
   for (let i = 0; i < 200 && !done(); i++) await sleep(10);
@@ -114,7 +117,6 @@ test('moving on leaves unread and unfinished sheets alone', async () => {
 });
 
 test('a loop that read all its sheets leaves nothing behind', async () => {
-  const listeners = process.listenerCount('exit');
   for await (const sheet of open(large)) await read(sheet);
   assert.deepEqual(staged(), []);
   for await (const sheet of open(large)) {
@@ -124,7 +126,11 @@ test('a loop that read all its sheets leaves nothing behind', async () => {
   assert.deepEqual(staged(), []);
   await open(large).read();
   assert.deepEqual(staged(), []);
-  assert.equal(process.listenerCount('exit'), listeners);
+  // The sheets that earlier tests skipped can hold their files until they are collected.
+  await until(() => {
+    gc();
+    return process.listenerCount('exit') === exitListeners;
+  });
 });
 
 test('a kept sheet stays with its own file when the reader is used again', async () => {
@@ -209,11 +215,11 @@ test('a kept sheet that nobody reads expires with the time limit', async () => {
   assert.equal(staged().length, 1);
   await until(() => !staged().length);
   await assert.rejects(second.read(), { code: 'LIMIT', limit: 'timeoutMs' });
-  // An abandoned read does not hold the file for longer either. Several blocks of the ZIP
-  // are left, so it needs the file again.
+  // An abandoned read does not hold the file for longer either. The sheet is well above the
+  // 400 KB that are read ahead, so it needs the file again.
   const book = new Workbook();
   const numbers = book.addWorksheet('Numbers');
-  for (let n = 0; n < 3000; n++) numbers.addRow(Array.from({ length: 10 }, Math.random));
+  for (let n = 0; n < 12000; n++) numbers.addRow(Array.from({ length: 10 }, Math.random));
   const [abandoned] = await collect(open(await book.xlsx.writeBuffer(), { limits }));
   const iterator = abandoned[Symbol.asyncIterator]();
   await iterator.next();
@@ -227,8 +233,6 @@ test('a kept sheet that nobody reads expires with the time limit', async () => {
 });
 
 test('skipped sheets and abandoned loops release the file once they are collected', async () => {
-  setFlagsFromString('--expose-gc');
-  const gc = runInNewContext('gc');
   const collected = () => {
     gc();
     return !staged().length;
