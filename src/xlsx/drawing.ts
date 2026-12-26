@@ -6,6 +6,7 @@ import {
   type ImagePlacement,
   type ImagePosition,
 } from '../core/image.js';
+import type { ObjectRange } from '../core/position.js';
 import type { Worksheet } from '../core/worksheet.js';
 import type { KeptAnchors } from './kept-writer.js';
 import {
@@ -28,6 +29,23 @@ export function anchorXml(name: 'from' | 'to', anchor: Corner, prefix = 'xdr'): 
   const { nativeCol, nativeColOff, nativeRow, nativeRowOff } = anchor;
   const p = prefix && prefix + ':';
   return `<${p}${name}><${p}col>${nativeCol}</${p}col><${p}colOff>${nativeColOff}</${p}colOff><${p}row>${nativeRow}</${p}row><${p}rowOff>${nativeRowOff}</${p}rowOff></${p}${name}>`;
+}
+/** The markup before and after an object that lies in this range of the sheet. */
+export function anchorEnds(
+  worksheet: Worksheet,
+  { tl, br, ext, editAs }: ObjectRange,
+): [start: string, end: string] {
+  const cx = ext && Math.round(ext.width * units),
+    cy = ext && Math.round(ext.height * units);
+  // Excel honors editAs only between two corners, so a sized object that
+  // asks for another behavior needs the corner its size reaches.
+  const to = br ?? (editAs === 'oneCell' ? undefined : farCorner(worksheet, tl, cx!, cy!));
+  const kind = to ? 'twoCellAnchor' : 'oneCellAnchor';
+  const size = to ? anchorXml('to', to) : `<xdr:ext cx="${cx}" cy="${cy}"/>`;
+  return [
+    `<xdr:${kind}${to ? ` editAs="${editAs}"` : ''}>${anchorXml('from', tl)}${size}`,
+    `<xdr:clientData/></xdr:${kind}>`,
+  ];
 }
 // The anchor covers the picture after the nearest quarter turn, as Excel
 // stores it. The transform states the upright size around the same center.
@@ -62,17 +80,9 @@ export function drawingXml(
         `<Relationship Id="${ref}" Type="${officeRels}/image" Target="../media/${image.name}.${image.extension}"/>`,
       );
     }
-    const { tl, br, ext, editAs, hyperlinks, rotation, altText } = captureImageRange(
-      range,
-      worksheet,
-    );
-    const cx = ext && Math.round(ext.width * units),
-      cy = ext && Math.round(ext.height * units);
-    // Excel honors editAs only between two corners, so a sized picture that
-    // asks for another behavior needs the corner its size reaches.
-    const to = br ?? (editAs === 'oneCell' ? undefined : farCorner(worksheet, tl, cx!, cy!));
-    const kind = to ? 'twoCellAnchor' : 'oneCellAnchor';
-    const size = to ? anchorXml('to', to) : `<xdr:ext cx="${cx}" cy="${cy}"/>`;
+    const place = captureImageRange(range, worksheet);
+    const { tl, br, ext, hyperlinks, rotation, altText } = place;
+    const [open, close] = anchorEnds(worksheet, place);
     const descr = altText ? ` descr="${escapeAttribute(altText)}"` : '';
     // Rotation is in 60000ths of a degree.
     const turn = Math.round((rotation ?? 0) * 60000) % 21600000;
@@ -84,8 +94,8 @@ export function drawingXml(
       xfrm = xfrmXml(
         turn,
         start,
-        end ? Math.max(0, end.x - start.x) : cx!,
-        end ? Math.max(0, end.y - start.y) : cy!,
+        end ? Math.max(0, end.x - start.x) : Math.round(ext!.width * units),
+        end ? Math.max(0, end.y - start.y) : Math.round(ext!.height * units),
       );
     }
     let link = '';
@@ -104,13 +114,11 @@ export function drawingXml(
       link = `<a:hlinkClick r:id="${id}"${tip}/>`;
     }
     return [
-      `<xdr:${kind}${to ? ` editAs="${editAs}"` : ''}>`,
-      anchorXml('from', tl),
-      size,
+      open,
       `<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="${kept?.ids[index] ?? index + 1}" name="Picture ${index + 1}"${descr}>${link}</xdr:cNvPr><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr>`,
       `<xdr:blipFill><a:blip r:embed="${ref}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>`,
       `<xdr:spPr>${xfrm}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic>`,
-      `<xdr:clientData/></xdr:${kind}>`,
+      close,
     ].join('');
   });
   return `${declaration}<xdr:wsDr xmlns:xdr="${drawingNs}" xmlns:a="${drawingMain}" xmlns:r="${officeRels}">${kept?.combine(anchors) ?? anchors.join('')}</xdr:wsDr>`;

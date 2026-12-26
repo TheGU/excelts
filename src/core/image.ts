@@ -1,9 +1,15 @@
 import { byteView } from './bytes.js';
-import { Anchor, type IAnchor } from './anchor.js';
-import { Range } from './range.js';
+import type { Anchor } from './anchor.js';
+import {
+  captureRange,
+  checkedExtent,
+  objectRange,
+  type AnchorMode,
+  type Corner,
+  type Extent,
+} from './position.js';
 import type { Worksheet } from './worksheet.js';
 import { checkedAltText, checkHyperlink, checkText, checkTooltip } from './value.js';
-import { MAX_COLUMNS, MAX_ROWS, parseAddress } from './address.js';
 
 export interface Image {
   extension: 'jpeg' | 'gif' | 'png';
@@ -75,12 +81,9 @@ export interface ImageHyperlinkValue {
   hyperlink: string;
   tooltip?: string;
 }
-type Position =
-  | Pick<IAnchor, 'col' | 'row'>
-  | Pick<IAnchor, 'nativeCol' | 'nativeRow' | 'nativeColOff' | 'nativeRowOff'>;
 interface CommonPosition {
-  readonly tl: Position;
-  readonly editAs?: 'oneCell' | 'twoCell' | 'absolute';
+  readonly tl: Corner;
+  readonly editAs?: AnchorMode;
   readonly hyperlinks?: ImageHyperlinkValue;
   /** Degrees clockwise. Kept from 0 up to 360. */
   readonly rotation?: number | undefined;
@@ -88,10 +91,10 @@ interface CommonPosition {
   readonly altText?: string | undefined;
 }
 export interface ImageRange extends CommonPosition {
-  readonly br: Position;
+  readonly br: Corner;
 }
 export interface ImagePosition extends CommonPosition {
-  readonly ext: { width: number; height: number };
+  readonly ext: Extent;
 }
 export interface ImagePlacementModel {
   type: 'image';
@@ -111,8 +114,8 @@ export interface ImagePlacement {
   readonly range: {
     readonly tl: Anchor;
     readonly br?: Anchor;
-    readonly ext?: ImagePosition['ext'];
-    readonly editAs: NonNullable<CommonPosition['editAs']>;
+    readonly ext?: Extent;
+    readonly editAs: AnchorMode;
     readonly hyperlinks?: ImageHyperlinkValue;
     /** Degrees clockwise. An assigned angle is kept from 0 up to 360. */
     rotation?: number | undefined;
@@ -213,21 +216,6 @@ function imageLink({ hyperlink, tooltip }: ImageHyperlinkValue): ImageHyperlinkV
   return tooltip === undefined ? { hyperlink } : { hyperlink, tooltip };
 }
 
-// Both corners are independently editable. Check them together at capture
-// so callers can move either endpoint first without losing the other handle.
-function checkImageBounds(tl: Anchor, br?: Anchor): void {
-  if (tl.col >= MAX_COLUMNS || tl.row >= MAX_ROWS)
-    throw new RangeError('Image starts outside sheet');
-  // Compare the stored cell offsets. Fractions clamp to a narrow column, and
-  // Excel saves pictures that are smaller than one of those.
-  if (
-    br &&
-    ((br.nativeCol - tl.nativeCol || br.nativeColOff - tl.nativeColOff) < 0 ||
-      (br.nativeRow - tl.nativeRow || br.nativeRowOff - tl.nativeRowOff) < 0)
-  )
-    throw new RangeError('Invalid image rectangle');
-}
-
 export function placement(
   sheet: Worksheet,
   imageId: number,
@@ -260,50 +248,19 @@ export function placement(
   return Object.freeze(handle);
 }
 
-// An address names a whole cell, as in a range string: the picture starts at
-// its top left and ends at its bottom right. The declarations omit this form.
-function corner(input: ImageRange['tl'], end: 0 | 1): ImageRange['tl'] {
-  const value: unknown = input;
-  if (typeof value !== 'string') return input;
-  const { row, col } = parseAddress(value);
-  return { col: col - 1 + end, row: row - 1 + end };
-}
-
 function placementRange(
   sheet: Worksheet,
   input: string | ImageRange | ImagePosition,
   link?: ImageHyperlinkValue,
 ): ImagePlacement['range'] {
-  if (typeof input === 'string') {
-    const { top, left, bottom, right } = Range.parseCorners(input);
-    input = { tl: { col: left - 1, row: top - 1 }, br: { col: right, row: bottom } };
-  }
-  // As in ExcelJS, unset settings take their defaults.
-  const editAs = input.editAs || 'oneCell';
-  const hyperlinks = link ?? input.hyperlinks ?? undefined;
-  if (!['oneCell', 'twoCell', 'absolute'].includes(editAs))
-    throw new RangeError('Invalid image positioning mode');
-  // ExcelJS places a picture without a start at A1.
-  const tl = new Anchor(sheet, corner(input.tl ?? { col: 0, row: 0 }, 0));
+  const { tl, editAs, ...size } = objectRange(sheet, input, 'image');
+  const settings: Partial<CommonPosition> = typeof input === 'string' ? {} : input;
+  const hyperlinks = link ?? settings.hyperlinks ?? undefined;
   if (hyperlinks !== undefined) checkTooltip(imageLink(hyperlinks).tooltip);
-  const common = {
-    tl,
-    editAs,
-    ...(hyperlinks !== undefined && { hyperlinks }),
-  };
-  const look = imageLook(input);
-  const end = 'br' in input ? (input.br ?? undefined) : undefined;
-  const ext = 'ext' in input ? input.ext : undefined;
-  if (end !== undefined) {
-    const br = new Anchor(sheet, corner(end, 1));
-    checkImageBounds(tl, br);
-    // As in ExcelJS, the corner decides the size when both are given.
-    return withLook({ ...common, br }, look);
-  }
-  checkImageBounds(tl);
-  if (ext === undefined) throw new RangeError('Missing image dimensions');
-  imageExtent(ext);
-  return withLook({ ...common, ext }, look);
+  return withLook(
+    { tl, editAs, ...(hyperlinks !== undefined && { hyperlinks }), ...size },
+    imageLook(settings),
+  );
 }
 
 function imageRotation(value: unknown): number | undefined {
@@ -347,12 +304,7 @@ function withLook<T extends object>(range: T, look: ImageLook) {
   );
 }
 
-function imageExtent({ width, height }: ImagePosition['ext']) {
-  for (const size of [width, height])
-    if (!Number.isFinite(size) || size < 0 || !Number.isSafeInteger(Math.round(size * 9525)))
-      throw new RangeError('Invalid image dimensions');
-  return { width, height };
-}
+const imageExtent = (size: Extent) => checkedExtent(size, 'image');
 
 // A transfer may reuse the validated size or link of a previous placement.
 // Coordinates always belong to the individual picture.
@@ -382,10 +334,6 @@ export function captureImageRange(
   const { tl, br, editAs, ext, hyperlinks } = range;
   const link = hyperlinks && fields.link(hyperlinks);
   const size = ext && fields.extent(ext);
-  // Native offsets are serialized onto the picture's own sheet. Validate
-  // both corners at that scale, even when the caller edits at another one.
-  const atOwner = (anchor: Anchor) =>
-    anchor.worksheet === worksheet ? anchor : new Anchor(worksheet, anchor.model);
-  checkImageBounds(atOwner(tl), br && atOwner(br));
+  captureRange(range, worksheet, 'image');
   return { tl, br, editAs, ext: size, hyperlinks: link, ...imageLook(range) };
 }
