@@ -2193,3 +2193,29 @@ test('errors tell a released row from a committed sheet', async () => {
     assert.throws(use, reason);
   await assert.rejects(writer.commit(), reason);
 });
+
+test('a CSV import into a streaming writer fails before it reads and leaves the report intact', async () => {
+  const writer = Writer();
+  writer.addWorksheet('Data').addRow([1]).commit();
+  let opened = false;
+  const source = {
+    [Symbol.asyncIterator]() {
+      opened = true;
+      return [][Symbol.iterator]();
+    },
+  };
+  for (const run of [
+    () => writer.csv.read(source, { sheetName: 'Import' }),
+    () => writer.csv.readFile('missing.csv'),
+  ])
+    await assert.rejects(run(), {
+      message: 'A streaming workbook cannot import CSV. Add its rows to a worksheet instead',
+    });
+  assert.equal(opened, false);
+  await writer.commit();
+  const copy = await new Workbook().xlsx.load(writer.stream.read());
+  assert.deepEqual(
+    copy.worksheets.map((sheet) => sheet.name),
+    ['Data'],
+  );
+});

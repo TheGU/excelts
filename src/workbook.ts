@@ -248,6 +248,11 @@ export abstract class WorkbookBase {
     return this.addSheet(Worksheet<this>, name, options);
   }
 
+  /** @internal A streaming writer has no sheets that an import could fill. */
+  protected addImportedSheet(name?: string): Worksheet<this> {
+    return this.addSheet(Worksheet<this>, name);
+  }
+
   /** @internal Document and streaming sheets share registration and option handling. */
   protected addSheet<T extends Worksheet<this>>(
     Sheet: new (
@@ -383,7 +388,7 @@ export abstract class WorkbookBase {
     this.#names = model.definedNames;
   }
 
-  readonly csv: Csv<this> = csvAdapter(this, (name) => this.addSheet(Worksheet<this>, name));
+  readonly csv: Csv<this> = csvAdapter(this, (name) => this.addImportedSheet(name));
 
   readonly xlsx: Xlsx<this> = xlsxAdapter<this>(this, {
     load: async (...[input, options]) => {

@@ -533,6 +533,10 @@ export class WorkbookWriter extends StreamingWorkbook {
     });
     return sheet;
   }
+  /** @internal */
+  protected override addImportedSheet(): never {
+    throw new Error('A streaming workbook cannot import CSV. Add its rows to a worksheet instead');
+  }
   override removeWorksheetEx(sheet: Worksheet): void {
     if (this.#started) throw new Error('Workbook already finalized');
     const rows = this.#sheets.get(sheet.id);
