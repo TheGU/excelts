@@ -68,11 +68,6 @@ expect(
     'test-issue-877.xlsx',
 )
 expect(
-    'cf',
-    'as the README lists, rules such as beginsWith are left out, as ExcelJS cannot write them',
-    'cond_format25.xlsx',
-)
-expect(
     'print',
     'openpyxl cannot read the whole row or column in the original; ExcelJS writes NaN there',
     'print_area03.xlsx',

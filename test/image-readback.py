@@ -37,11 +37,11 @@ def check_examples(path, background, number):
     ranges = sorted((p.anchor for p in pictures if hasattr(p.anchor, "to")),
                     key=lambda a: (a._from.col, a._from.colOff))
     exact, whole, half = ranges
-    assert exact._from.colOff == 72000 and exact._from.rowOff == 72000
-    assert exact.to.colOff == 64670 and exact.to.rowOff == 71999
+    assert exact._from.colOff == 68580 and exact._from.rowOff == 76200
+    assert exact.to.colOff == 61598 and exact.to.rowOff == 76200
     assert (whole._from.col, whole._from.row, whole.to.col, whole.to.row) == (1, 1, 4, 6)
-    assert half._from.colOff == half.to.colOff == 320000
-    assert half._from.rowOff == half.to.rowOff == 90000
+    assert half._from.colOff == half.to.colOff == 304800
+    assert half._from.rowOff == half.to.rowOff == 95250
     assert all(anchor.editAs == "oneCell" for anchor in ranges)
     fixed = [p.anchor for p in pictures if hasattr(p.anchor, "ext")]
     assert len(fixed) == 2
@@ -95,9 +95,9 @@ with TemporaryDirectory() as directory:
         scaleSheet.getRow(2).height=32;
         picture.range.tl.worksheet=scaleSheet;
         picture.range.tl.row=1.5;
-        assert.equal(picture.range.tl.nativeRowOff,160000);
+        assert.equal(picture.range.tl.nativeRowOff,203200);
         picture.range.tl.col=2.5;
-        assert.equal(picture.range.tl.nativeColOff,75000);
+        assert.equal(picture.range.tl.nativeColOff,500062);
         assert.equal(picture.worksheet,sheet);
         sheet.addImage(picture.imageId,'$G$6:$E$3');
         const [original, added]=sheet.getImages();
@@ -105,7 +105,7 @@ with TemporaryDirectory() as directory:
         const changed=added.model;
         changed.range.br.nativeRowOff=80000;
         added.model=changed;
-        assert.equal(added.range.br.rowHeight,180000);
+        assert.equal(added.range.br.rowHeight,190500);
         const ext={width:50,height:10};
         const hyperlinks={hyperlink:'https://example.org',tooltip:'Before'};
         sheet.addImage(picture.imageId,{tl:new Anchor({col:1.5,row:3.25}),ext,hyperlinks});
@@ -237,11 +237,11 @@ with TemporaryDirectory() as directory:
     assert all(image._data() == png for image in images)
     anchors = {image.anchor._from.col: image.anchor for image in images}
     assert anchors[2]._from.row == 1
-    assert anchors[2]._from.colOff == 75000 and anchors[2]._from.rowOff == 160000
+    assert anchors[2]._from.colOff == 500062 and anchors[2]._from.rowOff == 203200
     assert anchors[4]._from.row == 2 and anchors[4].to.rowOff == 80000
     assert anchors[4].to.col == 7 and anchors[4].to.row == 6
-    assert anchors[1]._from.colOff == 320000
-    assert anchors[1]._from.row == 3 and anchors[1]._from.rowOff == 45000
+    assert anchors[1]._from.colOff == 304800
+    assert anchors[1]._from.row == 3 and anchors[1]._from.rowOff == 47625
     assert anchors[1].ext.cx == 100 * 9525 and anchors[1].ext.cy == 25 * 9525
     book.close()
     book = load_workbook(streamed)
@@ -250,7 +250,7 @@ with TemporaryDirectory() as directory:
     assert image._data() == png
     assert image.anchor._from.col == 2 and image.anchor._from.row == 1
     assert image.anchor.to.col == 4 and image.anchor.to.row == 3
-    assert image.anchor.to.colOff == 160000
+    assert image.anchor.to.colOff == 152400
     book.close()
     book = load_workbook(assembled)
     assert len(book.active._images) == 3

@@ -25,7 +25,7 @@ async function fixture(writer) {
   return { bytes, relationship: Buffer.from(parts['xl/worksheets/_rels/sheet1.xml.rels']) };
 }
 
-async function collect(lib, { bytes, relationship }, delivery, order, override) {
+async function collect(lib, { bytes, relationship }, delivery, order, override, attempts = 50) {
   const options = { hyperlinks: 'emit', worksheets: 'emit', entries: 'emit' };
   const reader = new lib.stream.xlsx.WorkbookReader(
     Readable.from([bytes]),
@@ -79,7 +79,9 @@ async function collect(lib, { bytes, relationship }, delivery, order, override) 
     await reader.read(undefined, runOptions);
     await Promise.all(handles);
   }
-  // On a busy machine ExcelJS sometimes misses the part. Run the script again then.
+  // ExcelJS sometimes misses the part, mostly on a busy machine. Read it again then.
+  if (lib === ExcelJS && !handles.length && attempts > 1)
+    return collect(lib, { bytes, relationship }, delivery, order, override, attempts - 1);
   assert.equal(handles.length, 1, `${lib === ExcelJS ? 'ExcelJS' : 'ExcelTS'} read no link part`);
   return events;
 }

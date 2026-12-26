@@ -74,12 +74,48 @@ const expected = referenceOnly
         'options passed to read() add to the documented defaults, so shared text is resolved',
       ],
       [
-        'WorkbookReader #readFile Row limit should fail fast on a huge file',
-        'the default byte limit stops this file first',
+        'WorkbookReader with a spreadsheet that contains images with image`s tl anchor Should anchor width equals to column width when custom',
+        'picture positions follow the real size of the cell',
       ],
       [
-        'WorkbookReader #readFile Column limit should fail fast on a huge file',
-        'the default byte limit stops this file first',
+        'WorkbookReader with a spreadsheet that contains images with image`s br anchor Should anchor width equals to column width when custom',
+        'picture positions follow the real size of the cell',
+      ],
+      [
+        'WorkbookReader with a spreadsheet that contains images with image`s tl anchor Should anchor height equals to row height',
+        'picture positions follow the real size of the cell',
+      ],
+      [
+        'WorkbookReader with a spreadsheet that contains images with image`s br anchor Should anchor height equals to row height',
+        'picture positions follow the real size of the cell',
+      ],
+      [
+        'Anchor colWidth should colWidth equals 640000 when worksheet is undefined',
+        'picture positions follow the real size of the cell',
+      ],
+      [
+        'Anchor colWidth should colWidth equals 640000 when column has not set custom width',
+        'picture positions follow the real size of the cell',
+      ],
+      [
+        'Anchor colWidth should colWidth equals column width',
+        'picture positions follow the real size of the cell',
+      ],
+      [
+        'Anchor rowHeight should rowHeight equals 180000 when worksheet is undefined',
+        'picture positions follow the real size of the cell',
+      ],
+      [
+        'Anchor rowHeight should rowHeight equals 180000 when row has not set height',
+        'picture positions follow the real size of the cell',
+      ],
+      [
+        'Anchor rowHeight should rowHeight equals row height',
+        'picture positions follow the real size of the cell',
+      ],
+      [
+        'Workbook Images stores embedded image with hyperlinks',
+        'a sized picture with editAs "absolute" is stored between two corners, as Excel requires',
       ],
       [
         'Worksheet Merge Cells preserves merges after row inserts',
