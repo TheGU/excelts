@@ -141,7 +141,7 @@ test('reversed merges enforce overlap, content and bounds checks without expandi
   assert.equal(sheet.hasMerges, false);
 });
 
-test('worksheet models and XML reject malformed, out-of-bounds and non-local merge corners', async () => {
+test('worksheet models reject malformed merge corners and XML reads only local ones', async () => {
   const book = new Workbook();
   const sheet = book.addWorksheet('Data');
   const title = sheet.getCell('A3');
@@ -155,7 +155,11 @@ test('worksheet models and XML reject malformed, out-of-bounds and non-local mer
       sheet.model = { ...sheet.model, merges: [ref] };
     }, RangeError);
     files[path] = strToU8(xml.replace('<mergeCell ref="A3:C5"', '<mergeCell ref="' + ref + '"'));
-    await assert.rejects(book.xlsx.load(zipSync(files)), XlsxReadError);
+    // A file can hold text that is no local range, which the reader skips.
+    if (/[!]|:.*:/.test(ref)) {
+      const { worksheets } = await new Workbook().xlsx.load(zipSync(files));
+      assert.deepEqual(worksheets[0].model.merges, []);
+    } else await assert.rejects(book.xlsx.load(zipSync(files)), XlsxReadError);
     assert.equal(book.getWorksheet(), sheet);
     assert.equal(sheet.getCell('C5').master, title);
     assert.equal(title.value, 'kept');

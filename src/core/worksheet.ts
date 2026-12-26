@@ -130,10 +130,23 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
   }
   /** @internal */
   releaseThrough(number: number): void {
-    this.#keepSize(number);
-    for (const table of this.#tableList) table.release(number);
+    // Only a reader can come to a row that is already released.
+    if (number > this.#committedThrough) {
+      this.#keepSize(number);
+      for (const table of this.#tableList) table.release(number);
+      this.#committedThrough = number;
+    }
     this.#rows.delete(number);
-    this.#committedThrough = number;
+  }
+  /** @internal A reader replaces a repeated row, also after releasing the first record. */
+  replaceRow(number: number): Row {
+    checkRow(number);
+    return this.#createRow(number);
+  }
+  /** @internal A reader found another data section. */
+  discardRows(): void {
+    this.#rows = new GridMap<Row>();
+    this.#lastRow = this.#seenThrough = 0;
   }
   // Pictures are placed by row sizes. Runs of equal rows stay small.
   readonly #sizes: { from: number; to: number; height: number | undefined; hidden: boolean }[] = [];

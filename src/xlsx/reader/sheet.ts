@@ -5,7 +5,8 @@ import { StyleEditor } from '../../core/field-editor.js';
 import type { Cell } from '../../core/cell.js';
 import { Row } from '../../core/row.js';
 import { ValueType } from '../../core/enums.js';
-import { isHyperlinkLabel } from '../../core/value.js';
+import { isFormulaFollower, isHyperlinkLabel } from '../../core/value.js';
+import { ungroupedFormula } from '../../core/formula-groups.js';
 import { readDrawing } from '../drawing.js';
 import { readNotes } from '../notes.js';
 import { filterRange, restoreFilterCriteria } from '../../core/filter.js';
@@ -30,7 +31,14 @@ import { type Budget, invalid, optional } from './budget.js';
 import { child, children, type XmlNode } from './node.js';
 import { first, type Package, type Relationships } from './package.js';
 import { isDateFormat } from './styles.js';
-import { type SharedString, decodeText, readValue, sharedFormulas } from './values.js';
+import {
+  type SharedMaster,
+  type SharedString,
+  decodeText,
+  ownFormula,
+  readValue,
+  sharedFormulas,
+} from './values.js';
 
 interface RowContext {
   styles: readonly (CellStyle | StyleEditor)[];
@@ -48,7 +56,8 @@ interface RowContext {
   dynamicCells?: ReadonlySet<number> | undefined;
   /** Refuse records that the model would lose, for rows on their way to a file. */
   strict?: boolean;
-  sharedMaster?: (address: string, master: { formula: string; row: number; col: number }) => void;
+  /** Collects the masters of shared formulas by address, for links to released rows. */
+  masters?: Map<string, SharedMaster>;
 }
 interface Context extends RowContext {
   differentials: readonly CellStyle[];
@@ -148,44 +157,86 @@ function readColumns(node: XmlNode, sheet: Worksheet | undefined, context: RowCo
 }
 
 export function rowDecoder(sheet: Worksheet, context: RowContext) {
-  const { strings, date1904 } = context;
+  const { strings, date1904, masters = new Map<string, SharedMaster>() } = context;
   const shared = sharedFormulas(
     context.budget,
+    masters,
     context.keepsRows
       ? ({ top, left, bottom, right }) => sheet.getCell(top, left).extendSharedRange(bottom, right)
       : undefined,
   );
-  let previous = 0;
+  let previous = 0,
+    last = 0;
   let hasColumns = false;
+  let lostMaster = false;
   // Skipped blanks by grid position, so that a link can still select one.
   const blanks = new Set<number>();
   const position = (row: number, col: number) => (row - 1) * MAX_COLUMNS + col;
+  // The records of a file need no order, and ExcelJS keeps the last one for a
+  // position. A reader that releases its rows returns every record instead.
+  function replace(cell: Cell) {
+    const master = masters.get(cell.address);
+    if (master) lostMaster = master.replaced = true;
+  }
+  function openRow(n: number): Row {
+    previous = n;
+    if (n > last) {
+      last = n;
+      return sheet.getRow(n);
+    }
+    if (context.strict) invalid();
+    if (context.keepsRows && masters.size)
+      for (const cell of sheet.findRow(n)?.storedCells() ?? []) replace(cell);
+    return sheet.replaceRow(n);
+  }
   return {
     linkedCell(row: number, col: number): Cell | undefined {
       const cell = sheet.findCell(row, col);
       return cell ?? (blanks.has(position(row, col)) ? sheet.getCell(row, col) : undefined);
     },
     columns(node: XmlNode, apply = true) {
-      if (previous || hasColumns) invalid();
+      // The last of several lists replaces the others, as in ExcelJS.
+      if (hasColumns && apply) sheet.loadColumns([]);
       hasColumns = true;
       readColumns(node, apply ? sheet : undefined, context);
     },
+    /** Followers get their own expression if a later record replaced their master. */
+    finish() {
+      if (!lostMaster) return;
+      for (const cell of sheet.cellsWithin(new Range(1, 1, MAX_ROWS, MAX_COLUMNS))) {
+        const value = cell.storedFormula;
+        const master = value && isFormulaFollower(value) && masters.get(value.sharedFormula);
+        if (!master || !master.replaced) continue;
+        context.budget.checkpoint();
+        cell.value = ungroupedFormula(value, ownFormula(master, cell, context.budget));
+      }
+    },
     row(node: XmlNode) {
       const n = node.attrs.r === undefined ? previous + 1 : index(node.attrs.r);
-      if (n <= previous) invalid();
-      previous = n;
-      const row = sheet.getRow(n);
+      const row = openRow(n);
       readAxis(row, node.attrs, context, node.attrs.s);
       if (node.attrs.ht !== undefined) optional(() => (row.height = Number(node.attrs.ht)));
-      let col = 0;
+      let col = 0,
+        lastCol = 0;
       for (const c of node.children) {
         if (c.name !== 'c' || c.uri !== spreadsheet) continue;
         if (c.attrs.r !== undefined) {
           const ref = parseAddress(c.attrs.r);
-          if (ref.row !== n || ref.col <= col) invalid();
+          if (ref.row !== n) invalid();
           col = ref.col;
         } else col++;
         const id = context.ignoreStyles ? 0 : index(c.attrs.s ?? '0');
+        if (col > lastCol) lastCol = col;
+        else {
+          if (context.strict) invalid();
+          const cell = row.storedCell(col);
+          // An unstyled blank says nothing about the cell. ExcelJS skips it too.
+          if (cell && !id && !c.children.length) continue;
+          if (cell) {
+            replace(cell);
+            row.dropCell(cell);
+          }
+        }
         // Empty placeholders, including blank merge followers, inherit on document lookup.
         const blank = !id && !c.children.length && !context.inheritRowStyle;
         if (blank && context.skipBlanks) {
@@ -221,14 +272,6 @@ export function rowDecoder(sheet: Worksheet, context: RowContext) {
           )
             value.dynamic = true;
           cell.value = value;
-          if (
-            context.sharedMaster &&
-            value &&
-            typeof value === 'object' &&
-            'shareType' in value &&
-            value.shareType === 'shared'
-          )
-            context.sharedMaster(cell.address, { formula: value.formula, row: n, col });
         }
       }
 
@@ -236,6 +279,9 @@ export function rowDecoder(sheet: Worksheet, context: RowContext) {
     },
   };
 }
+
+// The form of a cell or range. Its coordinates can still lie outside the grid.
+const cellRange = /^\$?[a-z]+\$?\d+(?::\$?[a-z]+\$?\d+)?$/i;
 
 // ExcelJS skips all other worksheet sections too.
 const sections = new Set([
@@ -389,7 +435,9 @@ function readLinks(
 
 export function readSheet(pkg: Package, path: string, sheet: Worksheet, context: Context): void {
   const { date1904, budget } = context;
-  const decoder = rowDecoder(sheet, { ...context, skipBlanks: true, keepsRows: true });
+  const openData = () => rowDecoder(sheet, { ...context, skipBlanks: true, keepsRows: true });
+  let decoder = openData();
+  let data: XmlNode | undefined;
   const rels = pkg.relationships(path);
   const skipData = budget.ignores('sheetData');
   let rows = 0,
@@ -408,12 +456,19 @@ export function readSheet(pkg: Package, path: string, sheet: Worksheet, context:
       if (node.name === 'row' && parent.name === 'sheetData') budget.take('maxRows');
     }
     if (budget.ignores(section.name)) {
-      // Keep the required sheetData shell and linked drawing references below.
-      if (section.name === 'sheetData') return node !== section;
+      // Keep the linked drawing references below.
       if (section.name !== 'drawing' && section.name !== 'legacyDrawing') return true;
     }
     if (section.name === 'sheetData') {
-      if (node === section) return false;
+      if (section !== data) {
+        // The last of several sections replaces the others, as in ExcelJS.
+        if (data) {
+          sheet.discardRows();
+          decoder = openData();
+        }
+        data = section;
+      }
+      if (node === section) return true;
       if (parent !== section) {
         if (node.name === 'c' && parent.name === 'row') budget.checkCols(++cells);
         return false;
@@ -427,10 +482,11 @@ export function readSheet(pkg: Package, path: string, sheet: Worksheet, context:
     }
     if (node.uri !== spreadsheet || parent.uri !== spreadsheet) return false;
     if (node.name === 'extLst' && parent.name === 'cfRule' && budget.ignores('extLst')) return true;
-    if (node.name === 'cols' && parent.name === 'worksheet') decoder.columns(node);
     return false;
   });
-  if (children(root, 'sheetData').length !== 1) invalid();
+  decoder.finish();
+  const columns = children(root, 'cols').at(-1);
+  if (columns) decoder.columns(columns);
   for (const group of context.readConditionals(root, budget))
     sheet.conditionalFormattings.push(group);
   readProperties(root, sheet);
@@ -461,7 +517,10 @@ export function readSheet(pkg: Package, path: string, sheet: Worksheet, context:
     for (const merge of children(merges, 'mergeCell')) {
       budget.take('maxMerges');
       budget.checkpoint();
-      sheet.mergeLoadedCells(Range.parseCorners(merge.attrs.ref ?? invalid()), (formula) =>
+      const ref = merge.attrs.ref ?? invalid();
+      // ExcelJS reduces other text, such as #REF!, to some cell.
+      if (!cellRange.test(ref)) continue;
+      sheet.mergeLoadedCells(Range.parseCorners(ref), (formula) =>
         budget.take('maxText', formula.length),
       );
     }

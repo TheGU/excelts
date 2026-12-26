@@ -7,14 +7,8 @@ import { Range as Rectangle } from '../core/range.js';
 import type { CellStyle } from '../core/style.js';
 import type { Row } from '../core/row.js';
 import { spreadsheet, decodeText } from '../xlsx/xml.js';
-import {
-  Budget,
-  invalid,
-  optional,
-  streamingDefaults,
-  type XlsxReadLimits,
-} from '../xlsx/reader/budget.js';
-import type { SharedString } from '../xlsx/reader/values.js';
+import { Budget, optional, streamingDefaults, type XlsxReadLimits } from '../xlsx/reader/budget.js';
+import type { SharedMaster, SharedString } from '../xlsx/reader/values.js';
 import { streamStyleTable } from '../xlsx/reader/styles.js';
 import { rowDecoder } from '../xlsx/reader/sheet.js';
 import { partBytes, xmlEvents } from '../xlsx/reader/xml.js';
@@ -87,10 +81,13 @@ export class WorksheetReader<
     | { context?: undefined; chunks: AsyncIterable<string | Uint8Array>; defaultRows: boolean };
   #budget?: Budget;
   #links?: Record<string, SheetLink>;
-  readonly #masters = new Map<string, { formula: string; row: number; col: number }>();
+  readonly #masters = new Map<string, SharedMaster>();
   /** @internal */
   override formulaSource(address: string) {
-    return this.#masters.get(address) ?? super.formulaSource(address);
+    const master = this.#masters.get(address);
+    if (!master) return super.formulaSource(address);
+    const { formula, range } = master;
+    return { formula, row: range.top, col: range.left };
   }
   #started = false;
   /** Settles when the consumer that started this sheet has finished with it. */
@@ -189,7 +186,7 @@ export class WorksheetReader<
     const decoder = rowDecoder(this, {
       budget,
       styles: context?.styles ?? cached ?? [],
-      sharedMaster: (address, master) => this.#masters.set(address, master),
+      masters: this.#masters,
       dynamicCells: context?.dynamicCells,
       strings: strings ?? [],
       ignoreStyles: !useStyles,
@@ -199,7 +196,6 @@ export class WorksheetReader<
         : strings === undefined,
       date1904: (context?.properties ?? this.workbook.properties).date1904,
     });
-    let data = false;
     const batches = xmlEvents<Event>(
       source,
       budget,
@@ -215,16 +211,10 @@ export class WorksheetReader<
           return false;
         }
         if (section.name === 'sheetData') {
-          if (node === section) {
-            if (data || node.children.length) invalid();
-            data = true;
-            return true;
-          }
-          if (node.uri !== spreadsheet) return true;
+          if (node === section || node.uri !== spreadsheet) return true;
           if (node.name === 'c' && parent.name === 'row') budget.take('maxCells');
           if (parent === section) {
             if (node.name !== 'row') return true;
-            if (data) invalid();
             budget.take('maxRows');
             if (!rows) return true;
             const row = decoder.row(node);
@@ -263,7 +253,6 @@ export class WorksheetReader<
         budget.checkpoint();
         yield* budget.lend(events);
       }
-      if (!data) invalid();
     } finally {
       this.closeRows();
     }

@@ -443,14 +443,19 @@ test('a what-if data table keeps the value it computed', async () => {
   check(await new Workbook().xlsx.load(bytes));
 });
 
-test('missing strings, malformed style indexes and repeated cells stay errors', async () => {
+test('missing strings, malformed style indexes and cells outside their row stay errors', async () => {
   const book = new Workbook();
   const keep = book.addWorksheet('Keep');
   for (const [from, to] of [
     ['<v>0</v>', '<v>9999</v>'],
     [/ s="\d+"/, ' s="x"'],
-    ['r="B1"', 'r="A1"'],
+    ['r="B1"', 'r="B2"'],
     ['r="B1"', 'r="1B"'],
+    ['r="B1"', 'r="XFE1"'],
+    ['<row r="1"', '<row r="0"'],
+    ['<row r="3"', '<row r="1048577"'],
+    ['</sheetData>', '</sheetData><mergeCells><mergeCell ref="A5:XFE5"/></mergeCells>'],
+    ['</sheetData>', '</sheetData><mergeCells><mergeCell ref="A0:B5"/></mergeCells>'],
   ]) {
     const bytes = await pack(({ change }) => change(sheetPath, from, to));
     await assert.rejects(book.xlsx.load(bytes), { code: 'DATA' }, String(to));
@@ -916,4 +921,212 @@ test('a time without a date reads like the serial of that time', async () => {
       new Workbook().xlsx.load(await grid(data(record(1, `<c r="A1" t="d"><v>${text}</v></c>`)))),
       { code: 'DATA' },
     );
+});
+
+test('rows and cells may come in any order', async () => {
+  await reads(
+    data(
+      record(3, '<c r="C3"><v>9</v></c>', '<c r="A3" s="2"><v>7</v></c>', '<c><v>8</v></c>'),
+      record(1, '<c r="B1"><v>2</v></c>', '<c r="A1"><v>1</v></c>'),
+      // A record without a number follows the one before it, not the last row.
+      '<row><c r="A2"><v>4</v></c></row>',
+    ),
+    { A1: [1], B1: [2], A2: [4], A3: [7, undefined, '0.00'], B3: [8], C3: [9] },
+  );
+  // The streaming reader keeps the order of the file, as in ExcelJS.
+  const bytes = await grid(
+    data(record(2, '<c r="A2"><v>2</v></c>'), record(1, '<c r="A1"><v>1</v></c>')),
+  );
+  assert.deepEqual(await rows(bytes), [
+    ['sheet1', 2],
+    ['sheet1', 1],
+  ]);
+  const { rowCount, columns } = (await new Workbook().xlsx.load(bytes)).getWorksheet();
+  assert.deepEqual([rowCount, columns.length], [2, 1]);
+});
+
+test('the last of two records for a row or cell wins', async () => {
+  const xml = data(
+    '<row r="1" ht="30" hidden="1" outlineLevel="2" s="2"><c r="A1"><v>1</v></c><c r="D1"/></row>',
+    record(2, '<c r="A2" s="2"><v>2</v></c>', '<c r="A2"><v>3</v></c>'),
+    record(3, '<c r="A3" s="2"><v>4</v></c>', '<c r="A3"/>', '<c r="B3"><v>5</v></c>'),
+    record(3, '<c r="A3" s="2"><v>4</v></c>', '<c r="A3"/>', '<c r="B3"/>', '<c r="B3" s="2"/>'),
+    record(1, '<c r="B1"><v>6</v></c>'),
+  );
+  const bytes = await grid(xml);
+  const sheet = (await new Workbook().xlsx.load(bytes)).getWorksheet();
+  assert.deepEqual(values(sheet.getRows(1, 3)), {
+    B1: [6],
+    A2: [3],
+    // An unstyled blank is no content. ExcelJS leaves the earlier cell alone.
+    A3: [4, undefined, '0.00'],
+    B3: [null, undefined, '0.00'],
+  });
+  const { height, hidden, outlineLevel, numFmt } = sheet.getRow(1);
+  assert.deepEqual([height, hidden, outlineLevel, numFmt], [undefined, false, 0, undefined]);
+  assert.equal(sheet.rowCount, 3);
+  // Every record of a row reaches the caller of the streaming reader.
+  for (const styles of ['cache', 'ignore']) {
+    const seen = [];
+    const reader = new stream.xlsx.WorkbookReader(Readable.from([bytes]), { styles });
+    for await (const sheet of reader)
+      for await (const row of sheet) seen.push([row.number, row.height, row.values.slice(1)]);
+    assert.deepEqual(seen, [
+      [1, 30, [1]],
+      [2, undefined, [3]],
+      [3, undefined, [4, 5]],
+      [3, undefined, [4]],
+      [1, undefined, [, 6]],
+    ]);
+  }
+  const limits = { maxRows: 4 };
+  await assert.rejects(new Workbook().xlsx.load(bytes, { limits }), { limit: 'maxRows' });
+  await assert.rejects(new Workbook().xlsx.load(bytes, { limits: { maxCells: 11 } }), {
+    limit: 'maxCells',
+  });
+});
+
+test('formulas keep their expression when a later record replaces their shared master', async () => {
+  await reads(
+    data(
+      record(1, master('C1', 'C1:C3', 'A1'), follower('D1')),
+      record(2, follower('C2')),
+      // This row replaces the master. Its own group cannot use the same address.
+      record(1, master('C1', 'C1:C3', 'B1*2', 1), follower('D1', 1)),
+      record(3, follower('C3', 1), follower('D3')),
+    ),
+    {
+      C1: alone('B1*2', 1),
+      D1: alone('C1*2'),
+      C2: linked('C1', 'A2'),
+      C3: alone('B3*2'),
+      D3: alone('B3'),
+    },
+    {
+      C1: alone('B1*2', 1),
+      D1: alone('C1*2'),
+      C2: alone('A2'),
+      C3: alone('B3*2'),
+      D3: alone('B3'),
+    },
+  );
+  await reads(
+    data(
+      record(1, master('C1', 'C1:D2', 'A1'), follower('D1'), '<c r="C1"><v>5</v></c>'),
+      record(2, follower('D2'), follower('E2')),
+    ),
+    { C1: [5], D1: linked('C1', 'B1'), D2: alone('B2'), E2: alone('C2') },
+    { C1: [5], D1: alone('B1'), D2: alone('B2'), E2: alone('C2') },
+  );
+});
+
+test('many repeated records take time and memory in proportion to their number', async () => {
+  const n = 40_000;
+  const { columns } = new Workbook().addWorksheet().getCell('GU1').worksheet;
+  const wide = columns.slice(3).map(({ letter }) => follower(letter + 1));
+  const bytes = await grid(
+    data(
+      ...Array.from({ length: n }, (_, i) => record(i + 1, `<c r="A${i + 1}"><v>1</v></c>`)),
+      ...Array.from({ length: n }, () => record(n, master('C' + n, 'C1:C' + n, 'A1'))),
+      record(n + 1, master('C' + (n + 1), 'A1:XFD1048576', 'A1')),
+      ...Array.from({ length: 200 }, () => record(1, master('C1', 'C1:XFD1048576', 'A1'), ...wide)),
+    ),
+  );
+  const start = performance.now();
+  const sheet = (await new Workbook().xlsx.load(bytes)).getWorksheet();
+  assert.equal(sheet.rowCount, n + 1);
+  assert.equal(sheet.getCell('D1').formula, 'B1');
+  // A second is ample. A scan of the sheet for each record takes minutes.
+  assert.ok(performance.now() - start < 20_000);
+});
+
+test('columns may follow the data and the last of several lists wins', async () => {
+  const cols = (n, width) => `<cols><col min="${n}" max="${n}" width="${width}"/></cols>`;
+  const cells = data(record(1, '<c r="C1"><v>1</v></c>'));
+  for (const [xml, widths] of [
+    [cells + cols(1, 20), [20, undefined, undefined]],
+    [cols(1, 20) + cols(2, 30) + cells, [undefined, 30, undefined]],
+    [cols(1, 20) + cells + cols(2, 30), [undefined, 30, undefined]],
+  ]) {
+    const bytes = await grid(xml);
+    const sheet = (await new Workbook().xlsx.load(bytes)).getWorksheet();
+    assert.deepEqual(
+      sheet.columns.map(({ width }) => width),
+      widths,
+    );
+    for await (const sheet of new stream.xlsx.WorkbookReader(Readable.from([bytes]))) {
+      for await (const row of sheet) assert.equal(row.getCell(3).value, 1);
+      assert.deepEqual([sheet.getColumn(1).width, sheet.getColumn(2).width], widths.slice(0, 2));
+    }
+  }
+});
+
+test('sheet data may be missing, and the last of several sections wins', async () => {
+  const first = data(record(1, '<c r="A1"><v>1</v></c>'), record(4, '<c r="D4"><v>4</v></c>'));
+  const second = data(record(1, '<c r="B1"><v>2</v></c>'));
+  for (const [xml, expected, columns, streamed] of [
+    ['', {}, 0, []],
+    [first + '<sheetData/>', {}, 0, [1, 4]],
+    [first + second, { B1: [2] }, 2, [1, 4, 1]],
+  ]) {
+    const bytes = await grid(xml);
+    const sheet = (await new Workbook().xlsx.load(bytes)).getWorksheet();
+    assert.deepEqual(values(sheet.getRows(1, sheet.rowCount) ?? []), expected);
+    assert.equal(sheet.columns.length, columns);
+    const seen = [];
+    for await (const sheet of new stream.xlsx.WorkbookReader(Readable.from([bytes])))
+      for await (const row of sheet) seen.push(row.number);
+    assert.deepEqual(seen, streamed);
+  }
+});
+
+test('inline text counts beside a formula, in another type and without its element', async () => {
+  const cell = (address, attrs, xml) => `<c r="${address}"${attrs}>${xml}</c>`;
+  const inline = ' t="inlineStr"';
+  const text = '<is><t>ab</t></is>';
+  const runs = '<is><r><t>a</t></r><r><rPr><b/></rPr><t>b</t></r></is>';
+  await reads(
+    data(
+      record(
+        1,
+        cell('A1', inline, '<f>B1</f>' + text),
+        cell('B1', inline, '<f>C1</f>' + runs),
+        cell('C1', inline, '<f>D1</f><v>ab</v>'),
+        cell('D1', ' t="str"', '<f>E1</f>' + text),
+        cell('E1', ' t="str"', text),
+        cell('F1', inline, '<v>5</v>'),
+        cell('G1', inline, '<v>a_x005F_x0009_</v>'),
+        cell('H1', ' t="str"', '<is><t>a_x005F_x0009_</t></is>'),
+        cell('I1', '', '<is><t>12</t></is>'),
+        cell('J1', ' t="b"', '<is><t>1</t></is>'),
+        // Text in a numeric cell reads as blank, wherever it is.
+        cell('K1', '', text),
+        cell('L1', inline, '<v/>'),
+        cell('M1', inline, '<v>5</v>' + text),
+      ),
+    ),
+    {
+      A1: alone('B1', 'ab'),
+      B1: alone('C1', 'ab'),
+      C1: alone('D1', 'ab'),
+      D1: alone('E1', 'ab'),
+      E1: ['ab'],
+      F1: ['5'],
+      G1: ['a_x0009_'],
+      H1: ['a_x0009_'],
+      I1: [12],
+      J1: [true],
+      M1: ['ab'],
+    },
+  );
+});
+
+test('a merge reference that is not a cell range is skipped', async () => {
+  const refs = ['#REF!', 'A:B', '1:2', '', 'A1:B', 'A1:B2:C3', 'A1 B2', 'Sheet1!A1:B1', 'A1:B2'];
+  const merges = refs.map((ref) => `<mergeCell ref="${ref}"/>`).join('');
+  const bytes = await grid(
+    data(record(1, '<c r="A1"><v>1</v></c>')) + `<mergeCells>${merges}</mergeCells>`,
+  );
+  const sheet = (await new Workbook().xlsx.load(bytes)).getWorksheet();
+  assert.deepEqual(sheet.model.merges, ['A1:B2']);
 });

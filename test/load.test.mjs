@@ -75,7 +75,7 @@ test('read errors are typed and private, including a late failure on the second 
   const old = source.getWorksheet();
   for (const [name, before, after] of [
     [path, 'r="A1"', 'r="privateMarker"'],
-    [path, 'r="B1"', 'r="A1"'],
+    [path, 'r="B1"', 'r="B2"'],
     [path, 'r="B1"', 's="privateMarker" r="B1"'],
     [path, '<v>0</v>', '<v>999</v>'],
     ['xl/worksheets/sheet2.xml', '</row>', '</privateMarker>'],
