@@ -33,7 +33,7 @@ import {
 import type { ChartOptions } from './chart-options.js';
 import {
   isChart,
-  LoadedCharts,
+  loadedCharts,
   newChart,
   type AddedChart,
   type Chart,
@@ -326,7 +326,7 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     const above = this.getImages()[below];
     this.#media.splice(above ? this.#media.indexOf(above) : this.#media.length, 0, chart);
   }
-  readonly #loadedCharts = new LoadedCharts(this);
+  readonly #loadedCharts = loadedCharts(this);
   #preserved: PreservedContent | undefined;
   /** @internal Charts and other content of a loaded file that has no model of its own. */
   get preserved(): PreservedContent | undefined {
