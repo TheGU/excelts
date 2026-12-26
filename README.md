@@ -73,7 +73,7 @@ After `npm run build`, copy `dist/excelts.min.js` to your web server. Load it on
 </script>
 ```
 
-Use a modern browser with Web Streams and native raw deflate decompression for XLSX input. Use a secure context for password protection and encrypted files. File paths and streaming workbooks require Node. These scripts include their license notices and ship without legacy polyfills. The alternate filenames `dist/excelts.bare.js` and `dist/excelts.bare.min.js` contain the same readable and minified code. Choose one script and use the `ExcelTS` global. Legacy ES5 browsers remain unsupported.
+Use a modern browser with Web Streams and native raw deflate decompression for XLSX input. Use a secure context for password protection and encrypted files. File paths require Node. [Streaming reads](#read-xlsx-rows) and [streaming writes](#write-a-large-xlsx-file) work in the browser too. These scripts include their license notices and ship without legacy polyfills. The alternate filenames `dist/excelts.bare.js` and `dist/excelts.bare.min.js` contain the same readable and minified code. Choose one script and use the `ExcelTS` global. Legacy ES5 browsers remain unsupported.
 
 To locate a script in an installed package for copying or serving, use `require.resolve('excelts/dist/excelts.bare.min.js')` in CommonJS or `import.meta.resolve('excelts/dist/excelts.bare.min.js')` in ESM. All four scripts support CommonJS and anonymous AMD modules. For example, `const ExcelTS = require('excelts/dist/excelts.min.js')` loads a separate browser build. Use `require('excelts')` for Node file access and streaming workbooks. Each browser file has its own constructors and configuration.
 
@@ -210,7 +210,7 @@ The writers encrypt as current Excel does: Agile encryption with AES-256 and SHA
 
 The streaming workbooks do not support passwords. The streaming writer and the other writers that cannot encrypt throw a `TypeError` when they get one. Browsers offer the needed Web Crypto functions only on HTTPS pages and other secure contexts. Some browsers, such as Chrome, have no AES-192, so they cannot open the rare files that use it. Excel itself has not checked the files that ExcelTS writes. LibreOffice and msoffcrypto-tool open them.
 
-## Write a large XLSX file on Node
+## Write a large XLSX file
 
 ```js
 import { stream } from 'excelts';
@@ -256,6 +256,19 @@ Calling `sheet.destroy()` on a streaming reader or writer throws and leaves the 
 Call `sheet.stream.toBuffer()` to inspect a copy of the active worksheet XML bytes. The default window holds up to 64 KiB. It can start or end inside a row or UTF-8 character. A corked sheet retains additional blocks on temporary disk. Taking a snapshot then allocates the full retained size in memory. Calling `uncork()` or committing the sheet clears the window. In ExcelTS, `sheet.stream.read(n)` consumes up to n observed bytes and `read()` drains the window. Neither changes the saved workbook. Avoid consuming worksheet reads on ExcelJS 4.4.0 because they can remove XML from the saved file. For the complete XLSX file, await workbook commit and use the workbook output.
 
 The writer also accepts [XML row fragments](https://github.com/TheGU/excelts/blob/main/docs/STREAMING.md#worksheet-row-streams) through `await sheet.stream.write(xml)`. You may split a row across writes, including inside a UTF-8 character when sending bytes. On this stream, `setEncoding()` records a label and `cork()` leaves row processing enabled. Pass the input encoding to each write. For encoded strings, supply the encoding on each write, for example `await sheet.stream.write(chunk, 'base64')`. Encode each chunk independently. The decoded bytes must form UTF-8 XML. Unknown labels on strings and malformed encodings abort the writer. Use increasing row numbers. The adapter validates and commits each row as it closes. Finish any pending row before committing ordinary rows or ending the stream. XML rows can use shared string and style IDs already registered on the same writer. Use `writer.sharedStrings.add(text)` and, with styles enabled, `writer.styles.addStyleModel(style)` to obtain them. It does not expose the underlying ZIP stream.
+
+In the browser, pass a `WritableStream` as `stream`, such as the one from `showSaveFilePicker().createWritable()` or one side of a `TransformStream`. Node takes such a stream too. File names, memory output and worksheet stream pipes need Node.
+
+```js
+const { readable, writable } = new TransformStream();
+const blob = new Response(readable).blob();
+const writer = new ExcelTS.stream.xlsx.WorkbookWriter({ stream: writable });
+const sheet = writer.addWorksheet('Report');
+for await (const item of items) sheet.addRow([item.name, item.total]).commit();
+await writer.commit();
+```
+
+Start reading `readable` before the rows, as above. Rows that wait are kept in Blobs, outside the JavaScript heap. See [streaming in the browser](https://github.com/TheGU/excelts/blob/main/docs/STREAMING.md#the-browser).
 
 ## Read XLSX rows
 

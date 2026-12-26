@@ -249,6 +249,18 @@ The [method inventory](API-GAPS.md#declared-methods-on-live-instances) compares 
 
 The [reader comparison](../test/compare-reader-surface.mjs) checks all eight inherited workbook methods before and after consuming two populated rows. ExcelJS exposes none of them on the streaming reader. In ExcelTS the inherited worksheet collection is separate from the streamed sheets. Calling getWorksheet with the uploaded sheet name returns undefined. Use the worksheet reader yielded by the iterator. Read its columns and dimensions as properties. Both readers report the same bounds. ExcelJS returned default widths and visibility in this example. ExcelTS retained the first column's width of 19 and the hidden second column.
 
+## The browser
+
+`new stream.xlsx.WorkbookWriter({ stream })` takes a web `WritableStream` in the browser and in Node. The writer waits for `writer.ready` of the destination, as it waits for `drain` of a Node stream. Commit resolves after the stream has closed. `abort`, an abort signal and a failed export abort the stream with the reason. A locked stream throws a `TypeError` in the constructor. `writer.stream` is then a small Node-like sink over your stream.
+
+Rows that the destination has not taken wait in Blobs, one for each 64 KiB of XML. A producer that never yields fills them, as it fills temporary files in Node. Yield between batches, for example by awaiting the next page of data. A corked `sheet.stream` keeps its observed XML in memory.
+
+The browser needs a `stream`. A `filename` and the memory output throw a `TypeError`. `sheet.stream.pipe()`, `writer.zip.pipe()` and the worksheet XML pipes need Node. Only the zip `level` and `store` settings work, and other zlib settings fail the export. `sheet.stream.write` takes bytes or UTF-8 text. Web workers are untested.
+
+Compression uses fflate, which the writer already uses in Node. In Chromium 159, fflate at the default level 1 took 405 ms for 26 MB of worksheet XML and `CompressionStream` took 288 ms. `CompressionStream` has no level setting.
+
+One million rows of six cells were written to a `WritableStream` and read back from a Blob in headless Chromium 159. The live JavaScript heap, measured after forced garbage collection, stayed at 8 MB or less for 100,000 and for 1,000,000 rows. Without forced collection the used heap, garbage included, peaked at 146 MB. Writing took 25 seconds and reading 46 seconds on a shared 4 core machine. The file was 37 MB. openpyxl opened a smaller file from the same script and matched every value. The [web writer tests](../test/web-writer.test.mjs) run both platforms. Other browsers are untested.
+
 ## Reader
 
 `stream.xlsx.WorkbookReader` also takes a `Blob` or `File` and a web `ReadableStream`, in the browser and in Node. A Blob is read in place, so nothing is copied and Node writes no temporary file. The browser gathers every other input into a Blob before the first sheet, one megabyte at a time. Browsers keep large blobs outside the JavaScript heap. A file path needs Node. In the browser, the reader events come from a small emitter of its own with the order and errors of Node. The worksheet XML pipes and `sheet.stream.pipe()` need Node. The [web reader tests](../test/web-reader.test.mjs) run both platforms.

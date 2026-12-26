@@ -1,4 +1,4 @@
-// The part of Node's EventEmitter that the streaming reader uses.
+// The part of Node's EventEmitter that the streaming reader and writer use.
 type Name = string | symbol;
 interface Listener {
   (...args: unknown[]): unknown;
@@ -15,6 +15,14 @@ export class ReaderEvents {
 
   on(name: Name, listener: Listener): this {
     return this.#add(name, listener, false);
+  }
+  once(name: Name, listener: Listener): this {
+    const wrapper: Listener = (...args) => {
+      this.removeListener(name, wrapper);
+      return Reflect.apply(listener, this, args);
+    };
+    wrapper.listener = listener;
+    return this.#add(name, wrapper, false);
   }
   prependListener(name: Name, listener: Listener): this {
     return this.#add(name, listener, true);

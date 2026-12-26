@@ -1894,3 +1894,9 @@ void new ExcelTS.Workbook().xlsx.write(new WritableStream<string>());
 // The streaming reader takes web inputs.
 new ExcelTS.stream.xlsx.WorkbookReader(new Blob());
 new ExcelTS.stream.xlsx.WorkbookReader(new ReadableStream<Uint8Array>());
+// The streaming writer takes a web stream.
+new ExcelTS.stream.xlsx.WorkbookWriter({ stream: new TransformStream<Uint8Array>().writable });
+const webWriter: stream.xlsx.WorkbookStreamWriterOptions<WritableStream<Uint8Array>> = {
+  stream: new WritableStream<Uint8Array>(),
+};
+new ExcelTS.stream.xlsx.WorkbookWriter(webWriter);

@@ -200,7 +200,8 @@ export interface Part {
 
 async function* partChunks({ body }: Part, signal: AbortSignal) {
   let size = 0;
-  for await (const data of body instanceof Uint8Array ? [body] : body) {
+  // Not instanceof, which fails for bytes of another realm.
+  for await (const data of ArrayBuffer.isView(body) ? [body] : body) {
     size += data.length;
     if (size >= 0xffffffff) throw new RangeError('ZIP64 required');
     for (let i = 0; i < data.length; i += 65536) {

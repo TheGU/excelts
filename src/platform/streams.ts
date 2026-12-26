@@ -26,9 +26,10 @@ export type DocumentInput<T> =
 // Bytes that are not in shared memory.
 type OwnBytes = Uint8Array & { readonly buffer: ArrayBuffer };
 // The same for a WritableStream of bytes, so that no DOM types are needed.
-interface WebSink {
+export interface WebSink {
   getWriter(): {
     readonly ready: Promise<unknown>;
+    readonly closed: Promise<unknown>;
     write(chunk: Uint8Array<ArrayBuffer>): Promise<unknown>;
     close(): Promise<unknown>;
     abort(reason?: unknown): Promise<unknown>;
@@ -47,7 +48,7 @@ export function readableInput<T>(source: DocumentInput<T>): AsyncIterable<T> {
 }
 
 // Streams of another realm fail instanceof.
-function isWebSink(stream: DocumentOutput): stream is WebSink {
+export function isWebSink(stream: DocumentOutput): stream is WebSink {
   return !!stream && 'getWriter' in stream && typeof stream.getWriter === 'function';
 }
 

@@ -1,7 +1,9 @@
 import { createWriteStream } from 'node:fs';
 import { Readable, Writable } from 'node:stream';
 import { setImmediate } from 'node:timers';
-import { outputClosed, type ByteSink, type ObservedSink } from './streams.js';
+import { isWebSink, type ByteSink, type ObservedSink, type WebSink } from './streams.js';
+import { observeOutput } from './output.js';
+import { webOutput } from './web-output.js';
 
 const empty = Buffer.alloc(0);
 // ExcelJS retains a partially filled 1 MiB block after a sized read.
@@ -200,87 +202,17 @@ class MemoryOutput extends Writable {
   }
 }
 
-/** Observe errors from construction through finish, including between writes. */
 export function createOutput(
-  stream: ByteSink | undefined,
+  stream: ByteSink | WebSink | undefined,
   filename: string | undefined,
   onFailure: (reason: Error) => void,
 ) {
+  if (stream && isWebSink(stream)) {
+    const web = webOutput(stream);
+    return observeOutput(web, onFailure, web);
+  }
   // An HTTP response and streams from other packages are no Node Writable.
   const target: ObservedSink =
     stream ?? (filename === undefined ? new MemoryOutput() : createWriteStream(filename));
-  let failed: Error | undefined;
-  let complete = false;
-  let resolvePending: (() => void) | undefined;
-  let rejectPending: ((reason: Error) => void) | undefined;
-  function fail(reason: unknown) {
-    if (complete || failed) return;
-    failed = reason instanceof Error ? reason : new Error('Output failed', { cause: reason });
-    rejectPending?.(failed);
-    onFailure(failed);
-  }
-  function close() {
-    fail(new Error('Output closed before finish'));
-  }
-  target.once('error', fail);
-  target.once('close', close);
-  function cleanup() {
-    target.removeListener('error', fail);
-    target.removeListener('close', close);
-  }
-  function wait(event: 'drain' | 'finish', run: () => boolean): Promise<void> {
-    if (failed) return Promise.reject(failed);
-    // A destination can have closed before the observer was attached.
-    if (outputClosed(target)) return Promise.reject(new Error('Output closed before finish'));
-    return new Promise<void>((resolve, reject) => {
-      function clear() {
-        target.removeListener(event, done);
-        resolvePending = undefined;
-        rejectPending = undefined;
-      }
-      function done() {
-        clear();
-        if (event === 'finish') {
-          complete = true;
-          cleanup();
-        }
-        resolve();
-      }
-      resolvePending = done;
-      rejectPending = (error) => {
-        clear();
-        reject(error);
-      };
-      target.once(event, done);
-      try {
-        if (run()) done();
-      } catch (error) {
-        fail(error);
-      }
-    });
-  }
-  return {
-    stream: target,
-    write: (chunk: Uint8Array) => wait('drain', () => target.write(chunk) !== false),
-    finish: () =>
-      wait('finish', () => {
-        target.end();
-        return false;
-      }),
-    // A secondary pipe may be removed during a blocked drain.
-    detach() {
-      complete = true;
-      resolvePending?.();
-      cleanup();
-    },
-    abort(reason: Error) {
-      if (complete) return;
-      failed ??= reason;
-      rejectPending?.(failed);
-      if (target.closed) return cleanup();
-      // A pending file open or write can still emit an error before close.
-      target.once('close', cleanup);
-      target.destroy?.();
-    },
-  };
+  return observeOutput(target, onFailure);
 }
