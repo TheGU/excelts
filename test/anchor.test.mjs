@@ -30,7 +30,7 @@ test('a picture is placed by the column width that the file states', async () =>
   for (const [fallback, definition, width, offset] of [
     [20, { header: 'Id' }, undefined, 666750],
     [20, undefined, undefined, 666750],
-    [20, { header: 'Id', ...styled }, '9', 300037],
+    [20, { header: 'Id', ...styled }, '20', 666750],
     [20, { width: 9 }, '9', 300037],
     [20, { width: 30 }, '30', 1000125],
     [undefined, { header: 'Id' }, undefined, 304800],

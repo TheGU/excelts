@@ -200,7 +200,7 @@ test('grouped columns receive a default export width without overriding a sheet 
   const copy = await new Workbook().xlsx.load(await book.xlsx.writeBuffer());
   assert.equal(copy.getWorksheet('Standard').getColumn(5).width, 9);
   assert.equal(copy.getWorksheet('Custom').properties.defaultColWidth, 14);
-  assert.equal(copy.getWorksheet('Custom').getColumn(5).width, undefined);
+  assert.equal(copy.getWorksheet('Custom').getColumn(5).width, 14);
 });
 
 test('insertion through gaps uses the preceding row or each shifted original', () => {

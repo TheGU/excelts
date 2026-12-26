@@ -240,10 +240,10 @@ export class Column extends Axis {
   get givenWidth(): number | undefined {
     return this.#impliedWidth ? undefined : this.#width;
   }
-  /** @internal The width in the file. Without one the sheet default applies. */
+  /** @internal The own width in the file. Without one the sheet default applies. */
   storedWidth(sheetDefault: number | undefined): number | undefined {
-    if (sheetDefault === undefined) return this.isDefault ? undefined : (this.width ?? 9);
-    return this.isDefault ? this.givenWidth : this.width;
+    if (sheetDefault !== undefined) return this.givenWidth;
+    return this.isDefault ? undefined : (this.width ?? 9);
   }
   get collapsed(): boolean {
     return this.outlineLevel > 0 && this.outlineLevel >= this.worksheet.properties.outlineLevelCol;
@@ -265,8 +265,7 @@ export class Column extends Axis {
       ...this.#properties(),
       header: Array.isArray(header) ? (checkedHeader(header).lines as string[]) : header,
       // A copy must not take the implied width for one that replaces the sheet default.
-      ...(this.worksheet.properties.defaultColWidth !== undefined &&
-        this.isDefault && { width: this.givenWidth }),
+      ...(this.worksheet.properties.defaultColWidth !== undefined && { width: this.givenWidth }),
     };
   }
   /** @internal Stage metadata without replaying header cells over edited values. */

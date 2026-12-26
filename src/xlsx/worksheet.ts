@@ -235,11 +235,13 @@ export function columnsXml(sheet: Worksheet, styles: Styles): string {
     const number = column.number;
     const width = column.storedWidth(defaultColWidth);
     const style = styles.indexOf(column.styleSnapshot, false);
-    const attrs =
-      axisAttrs(column) +
-      (width === undefined ? '' : ` width="${width}" customWidth="1"`) +
-      (style ? ` style="${style}"` : '');
-    if (attrs) columns.push(`<col min="${number}" max="${number}"${attrs}/>`);
+    const axis = axisAttrs(column);
+    if (!axis && !style && width === undefined) continue;
+    // openpyxl and LibreOffice do not apply the default of the sheet to a
+    // record without a width. Excel repeats it without the custom flag.
+    const size = width === undefined ? `"${defaultColWidth}"` : `"${width}" customWidth="1"`;
+    const attrs = `${axis} width=${size}` + (style ? ` style="${style}"` : '');
+    columns.push(`<col min="${number}" max="${number}"${attrs}/>`);
   }
   return columns.length ? `<cols>${columns.join('')}</cols>` : '';
 }

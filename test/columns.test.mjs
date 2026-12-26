@@ -128,26 +128,37 @@ test('a definition without a width leaves the default width of the sheet alone',
     ],
   );
 
-  // Another setting needs the record, which then carries the width ExcelJS writes.
-  const formatted = await saved((sheet) => {
+  // Another setting needs the record. openpyxl and LibreOffice read one without
+  // a width at their own default, so it repeats the default of the sheet.
+  const format = (sheet) => {
     sheet.columns = [
       { header: 'A', style: { numFmt: '0.00' } },
       { header: 'B' },
       { header: 'C', hidden: true },
       { header: 'D', outlineLevel: 1 },
+      { header: 'E', hidden: true, width: 9 },
     ];
-  });
+    sheet.getColumn(6).font = { bold: true };
+  };
+  const formatted = await saved(format);
+  const records = [
+    { min: '1', max: '1', width: '20', style: '1' },
+    { min: '3', max: '3', hidden: '1', width: '20' },
+    { min: '4', max: '4', outlineLevel: '1', collapsed: '1', width: '20' },
+    { min: '5', max: '5', hidden: '1', width: '9', customWidth: '1' },
+    { min: '6', max: '6', width: '20', style: '2' },
+  ];
+  assert.deepEqual(formatted.cols, records);
+  assert.equal(formatted.book.getWorksheet().getColumn(1).width, 9);
+  const copied = new Workbook();
+  copied.model = formatted.book.model;
+  assert.deepEqual(cols(await copied.xlsx.writeBuffer()), records);
+  // Without a default on the sheet the width that ExcelJS writes stays.
+  const bare = new Workbook();
+  format(bare.addWorksheet());
   assert.deepEqual(
-    formatted.cols.map(({ min, width, style, hidden, outlineLevel }) => [
-      min,
-      width,
-      style ?? hidden ?? outlineLevel,
-    ]),
-    [
-      ['1', '9', '1'],
-      ['3', '9', '1'],
-      ['4', '9', '1'],
-    ],
+    cols(await bare.xlsx.writeBuffer()).map(({ width, customWidth }) => [width, customWidth]),
+    records.map(() => ['9', '1']),
   );
   // A width of 9 that somebody chose differs from the default and is kept.
   const nine = [{ min: '1', max: '1', width: '9', customWidth: '1' }];
