@@ -15,7 +15,13 @@ import {
 import { Range as Dimensions, mergeRange } from './dimensions.js';
 import { defaultCellLimit } from './limits.js';
 import { assignedSheetName, sheetNameOrDefault } from './sheet-name.js';
-import { placement, type ImageRange, type ImagePosition, type ImagePlacement } from './image.js';
+import {
+  isPlacement,
+  placement,
+  type ImageRange,
+  type ImagePosition,
+  type ImagePlacement,
+} from './image.js';
 import { Table, type TableEdit, type TableProperties } from './table.js';
 import {
   protectSheet,
@@ -234,6 +240,13 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
   }
   getImages(): ImagePlacement[] {
     return this.#media.filter((entry) => entry.type === 'image');
+  }
+  /** Remove a picture returned by getImages. Its registered image stays in the workbook. */
+  removeImage(picture: ImagePlacement): boolean {
+    if (!isPlacement(picture)) throw new TypeError('Expected a picture placement');
+    const index = this.#media.indexOf(picture);
+    if (index >= 0) this.#media.splice(index, 1);
+    return index >= 0;
   }
   addBackgroundImage(input: number): void {
     const imageId = this.workbook.checkImage(input);

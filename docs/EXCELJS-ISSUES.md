@@ -104,7 +104,7 @@ The verdicts come from probes in this environment, existing tests or the documen
 | [1144](https://github.com/exceljs/exceljs/issues/1144) |     3 | M    | Default font for a worksheet                                          | Not planned                                       |
 | [1147](https://github.com/exceljs/exceljs/issues/1147) |     3 | L    | Shapes and text boxes lost on save                                    | [#22](https://github.com/TheGU/excelts/issues/22) |
 | [1592](https://github.com/exceljs/exceljs/issues/1592) |     3 | L    | Open password-encrypted XLSX                                          | [#30](https://github.com/TheGU/excelts/issues/30) |
-| [1933](https://github.com/exceljs/exceljs/issues/1933) |     3 | S    | Auto-size note box                                                    | [#31](https://github.com/TheGU/excelts/issues/31) |
+| [1933](https://github.com/exceljs/exceljs/issues/1933) |     3 | S    | Auto-size note box                                                    | Fixed                                             |
 | [161](https://github.com/exceljs/exceljs/issues/161)   |     2 | S    | columns.push after columns = [] then crash at write                   |                                                   |
 | [377](https://github.com/exceljs/exceljs/issues/377)   |     2 | S    | sheet.columns.push() to append a column                               |                                                   |
 | [979](https://github.com/exceljs/exceljs/issues/979)   |     2 | S    | IFS and other new functions show #NAME without \_xlfn. prefix         | Fixed                                             |
@@ -134,7 +134,7 @@ The verdicts come from probes in this environment, existing tests or the documen
 | [1268](https://github.com/exceljs/exceljs/issues/1268) |     0 | M    | Dropdowns stored as x14 extension validations are lost on re-save     | Fixed                                             |
 | [1287](https://github.com/exceljs/exceljs/issues/1287) |     0 | M    | duplicateRow/insertRow do not adjust formula references               | [#25](https://github.com/TheGU/excelts/issues/25) |
 | [1345](https://github.com/exceljs/exceljs/issues/1345) |     0 | S    | Table handling: also define a table over existing cells               |                                                   |
-| [1370](https://github.com/exceljs/exceljs/issues/1370) |     0 | S    | Picture rotation is lost on load and save                             | [#32](https://github.com/TheGU/excelts/issues/32) |
+| [1370](https://github.com/exceljs/exceljs/issues/1370) |     0 | S    | Picture rotation is lost on load and save                             | Fixed                                             |
 | [1398](https://github.com/exceljs/exceljs/issues/1398) |     0 | S    | Range cannot be constructed from the package                          |                                                   |
 | [1400](https://github.com/exceljs/exceljs/issues/1400) |     0 | S    | isMergeMaster / isMergeChild properties                               |                                                   |
 | [1567](https://github.com/exceljs/exceljs/issues/1567) |     0 | M    | Streaming reader does not expose merged ranges, so copies lose them   |                                                   |
@@ -142,10 +142,10 @@ The verdicts come from probes in this environment, existing tests or the documen
 | [1608](https://github.com/exceljs/exceljs/issues/1608) |     0 | M    | What-if data table formula removed on save                            |                                                   |
 | [1652](https://github.com/exceljs/exceljs/issues/1652) |     0 | L    | Add checkboxes and developer form controls                            | [#26](https://github.com/TheGU/excelts/issues/26) |
 | [1728](https://github.com/exceljs/exceljs/issues/1728) |     0 | S    | Number stored as text warnings                                        | Fixed                                             |
-| [1789](https://github.com/exceljs/exceljs/issues/1789) |     0 | S    | Picture alt text and decorative flag                                  | [#32](https://github.com/TheGU/excelts/issues/32) |
+| [1789](https://github.com/exceljs/exceljs/issues/1789) |     0 | S    | Picture alt text and decorative flag                                  | Fixed                                             |
 | [1837](https://github.com/exceljs/exceljs/issues/1837) |     0 | L    | Write data with charts                                                | [#23](https://github.com/TheGU/excelts/issues/23) |
 | [2041](https://github.com/exceljs/exceljs/issues/2041) |     0 | M    | Styled writes spend most time registering styles                      |                                                   |
-| [2049](https://github.com/exceljs/exceljs/issues/2049) |     0 | S    | Image rotation option                                                 | [#32](https://github.com/TheGU/excelts/issues/32) |
+| [2049](https://github.com/exceljs/exceljs/issues/2049) |     0 | S    | Image rotation option                                                 | Fixed                                             |
 | [2086](https://github.com/exceljs/exceljs/issues/2086) |     0 | L    | Shapes lost on save                                                   | [#22](https://github.com/TheGU/excelts/issues/22) |
 | [2090](https://github.com/exceljs/exceljs/issues/2090) |     0 | M    | Images do not move when rows or columns are inserted or removed       | [#25](https://github.com/TheGU/excelts/issues/25) |
 | [2116](https://github.com/exceljs/exceljs/issues/2116) |     0 | S    | duplicateRows for a block of rows                                     |                                                   |
@@ -164,13 +164,13 @@ The verdicts come from probes in this environment, existing tests or the documen
 | [2845](https://github.com/exceljs/exceljs/issues/2845) |     0 | M    | Unlock all cells by default without bloating the file                 |                                                   |
 | [2850](https://github.com/exceljs/exceljs/issues/2850) |     0 | S    | Symbol.iterator on worksheet, row, column                             |                                                   |
 | [2855](https://github.com/exceljs/exceljs/issues/2855) |     0 | M    | Read inline (in-cell) images                                          | [#34](https://github.com/TheGU/excelts/issues/34) |
-| [2857](https://github.com/exceljs/exceljs/issues/2857) |     0 | S    | Set image rotation                                                    | [#32](https://github.com/TheGU/excelts/issues/32) |
+| [2857](https://github.com/exceljs/exceljs/issues/2857) |     0 | S    | Set image rotation                                                    | Fixed                                             |
 | [2859](https://github.com/exceljs/exceljs/issues/2859) |     0 | M    | Streaming row iterator for CSV input                                  |                                                   |
 | [2867](https://github.com/exceljs/exceljs/issues/2867) |     0 | M    | Styled writes spend most time registering styles                      |                                                   |
 | [2885](https://github.com/exceljs/exceljs/issues/2885) |     0 | L    | Pivot table count metric                                              | [#27](https://github.com/TheGU/excelts/issues/27) |
 | [2886](https://github.com/exceljs/exceljs/issues/2886) |     0 | M    | Default style for a whole worksheet                                   |                                                   |
 | [2901](https://github.com/exceljs/exceljs/issues/2901) |     0 | L    | Export a cell range as an image                                       |                                                   |
-| [2903](https://github.com/exceljs/exceljs/issues/2903) |     0 | S    | Remove images from a worksheet                                        | [#32](https://github.com/TheGU/excelts/issues/32) |
+| [2903](https://github.com/exceljs/exceljs/issues/2903) |     0 | S    | Remove images from a worksheet                                        | Fixed                                             |
 | [2919](https://github.com/exceljs/exceljs/issues/2919) |     0 | L    | Read value formatted per numFmt                                       |                                                   |
 | [2938](https://github.com/exceljs/exceljs/issues/2938) |     0 | M    | Import CSV and XLSX codecs separately                                 |                                                   |
 | [2981](https://github.com/exceljs/exceljs/issues/2981) |     0 | S    | column.equivalentTo is not a function                                 |                                                   |
