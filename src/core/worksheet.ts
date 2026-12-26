@@ -15,6 +15,7 @@ import {
 import { Range as Dimensions, mergeRange } from './dimensions.js';
 import { defaultCellLimit } from './limits.js';
 import { assignedSheetName, sheetNameOrDefault } from './sheet-name.js';
+import type { PreservedContent } from './preserved.js';
 import {
   isPlacement,
   placement,
@@ -67,6 +68,7 @@ import type { WorkbookBase } from '../workbook.js';
 import { normalizeViews, type WorksheetView } from './views.js';
 import {
   assignCellValue,
+  checkCellImage,
   isFormulaFollower,
   isFormulaMaster,
   formulaText,
@@ -292,6 +294,15 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
   /** @internal Preserve interleaved drawing and background records in model snapshots. */
   mediaEntries() {
     return this.#media.values();
+  }
+  #preserved: PreservedContent | undefined;
+  /** @internal Charts and other content of a loaded file that has no model of its own. */
+  get preserved(): PreservedContent | undefined {
+    return this.#preserved;
+  }
+  /** @internal Only after validating the referenced workbook images. */
+  loadPreserved(content: PreservedContent | undefined): void {
+    this.#preserved = content;
   }
   /** @internal Only after validating the referenced workbook images. */
   loadImages(entries: readonly SheetImage[], background?: number): void {
@@ -808,7 +819,9 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     }
     if (applyHeaders && headers.some((lines) => lines.length)) this.checkHeaderWrite();
     const cells = applyHeaders
-      ? headers.map((lines) => lines.map((line) => assignCellValue(line)))
+      ? headers.map((lines) =>
+          lines.map((line) => checkCellImage(assignCellValue(line), this.workbook)),
+        )
       : [];
     const merges = grouped ? this.#headerMerges(cells, grouped) : [];
     // Existing rows resolve keys through this same map, even after reconfiguration.
@@ -914,7 +927,8 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
         const result = row
           ? row[c - left]
           : (results as readonly FormulaResult[] | undefined)?.[pending.length];
-        pending.push(assignCellValue(makeValue(!pending.length, result)));
+        const value = assignCellValue(makeValue(!pending.length, result));
+        pending.push(checkCellImage(value, this.workbook));
       }
     }
     const updates = this.#ungroup(new CoveredGroups(this.#existingCells(range), range));

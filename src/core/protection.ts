@@ -1,4 +1,5 @@
 import { looseFlag, looseNumber } from './loose.js';
+import { base64, maxSpinCount, saltedHash, spunHash } from './password.js';
 export const permissions = [
   'objects',
   'scenarios',
@@ -57,7 +58,7 @@ export interface WorkbookProtection {
 }
 
 export function checkedSpins(value: number): number {
-  if (!Number.isSafeInteger(value) || value < 0 || value > 10000000)
+  if (!Number.isSafeInteger(value) || value < 0 || value > maxSpinCount)
     throw new RangeError('Invalid protection spin count');
   return value;
 }
@@ -90,10 +91,6 @@ export function protectionSettings(
   return result;
 }
 
-function base64(bytes: Uint8Array): string {
-  return btoa(String.fromCharCode(...bytes));
-}
-
 type Hash = { algorithmName: string; saltValue: string; hashValue: string };
 // The verifier of the OOXML standard. Resolves to null once nothing waits for it.
 async function hashPassword(
@@ -102,25 +99,15 @@ async function hashPassword(
   current: () => boolean,
 ): Promise<Hash | null> {
   const salt = crypto.getRandomValues(new Uint8Array(16));
-  const initial = new Uint8Array(salt.length + password.length * 2);
-  initial.set(salt);
-  const chars = new DataView(initial.buffer, salt.length);
-  for (let i = 0; i < password.length; i++) chars.setUint16(2 * i, password.charCodeAt(i), true);
-  let hash = await crypto.subtle.digest('SHA-512', initial);
-  initial.fill(0);
-  const block = new Uint8Array(68);
-  const counter = new DataView(block.buffer, 64);
-  for (let i = 0; i < spinCount; i++) {
-    if (!current()) return null;
-    block.set(new Uint8Array(hash));
-    counter.setUint32(0, i, true);
-    hash = await crypto.subtle.digest('SHA-512', block);
-  }
-  return {
-    algorithmName: 'SHA-512',
-    saltValue: base64(salt),
-    hashValue: base64(new Uint8Array(hash)),
-  };
+  const first = await saltedHash('SHA-512', salt, password);
+  const hash = await spunHash('SHA-512', first, spinCount, false, current);
+  return (
+    hash && {
+      algorithmName: 'SHA-512',
+      saltValue: base64(salt),
+      hashValue: base64(new Uint8Array(hash)),
+    }
+  );
 }
 
 /** Excel's worksheet verifier is for editing restrictions. It provides no file encryption. */

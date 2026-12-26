@@ -41,6 +41,7 @@ import { Range } from './range.js';
 import { ValueType, FormulaType } from './enums.js';
 import {
   assignCellValue,
+  checkCellImage,
   captureCellValue,
   liveCellValue,
   isFormulaFollower,
@@ -626,7 +627,7 @@ export class Cell<Owner extends WorkbookBase = WorkbookBase> {
    * The undo leaves a value alone that has been assigned since. */
   prepareValue(value: CellValue): () => () => void {
     void this.valueSnapshot;
-    const next = assignCellValue(value, true);
+    const next = checkCellImage(assignCellValue(value, true), this.worksheet.workbook);
     return () => {
       const previous = this.#value;
       this.#value = next;
@@ -676,6 +677,6 @@ export class Cell<Owner extends WorkbookBase = WorkbookBase> {
   set value(value: CellValue) {
     const target = this.master;
     if (target.#state) target.#checkAttached();
-    target.#value = assignCellValue(value);
+    target.#value = checkCellImage(assignCellValue(value), target.worksheet.workbook);
   }
 }

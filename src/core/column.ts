@@ -1,7 +1,7 @@
 import type { EditableStyle, StyleLink, StyleValidation } from './field-editor.js';
 import type { RowIterationOptions, Worksheet } from './worksheet.js';
 import { checkColumn, columnLabel, MAX_COLUMNS, MAX_ROWS } from './address.js';
-import { snapshotValue, assignCellValue, type CellValue } from './value.js';
+import { snapshotValue, assignCellValue, checkCellImage, type CellValue } from './value.js';
 import { fillFollowers, hasOwnValue } from './value-rows.js';
 import type { Cell } from './cell.js';
 import { defaultStyle, hasStyle, sameDetails, type CellStyle } from './style.js';
@@ -231,7 +231,8 @@ export class Column extends Axis {
   }
   set header(value: Header | undefined) {
     const { source, lines } = checkedHeader(value);
-    this.applyHeader(lines.map((line) => assignCellValue(line)));
+    const { workbook } = this.worksheet;
+    this.applyHeader(lines.map((line) => checkCellImage(assignCellValue(line), workbook)));
     this.#header = source;
   }
   get headers(): (string | undefined)[] {
@@ -392,7 +393,8 @@ export class Column extends Axis {
     if (values.length > MAX_ROWS + 1 - offset) throw new RangeError('Too many rows');
     // map and forEach skip holes. An explicit undefined is a write that
     // clears the value. Validate the entire batch before allocating cells.
-    const pending = values.map((value) => assignCellValue(value));
+    const { workbook } = this.worksheet;
+    const pending = values.map((value) => checkCellImage(assignCellValue(value), workbook));
     pending.forEach((value, i) => {
       this.worksheet.getCell(i + offset, this.number).value = value;
     });

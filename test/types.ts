@@ -343,6 +343,10 @@ split.topLeftCell = undefined;
 grid.views = [split, { state: 'normal', showGridLines: false, zoomScale: 125 }];
 grid.autoFilter = { from: 'A1', to: { row: 2, column: 4 } };
 grid.headerFooter.oddHeader = '&CReport';
+const headerPicture: import('excelts').HeaderFooterPicture = { imageId: 0, width: 120, height: 40 };
+grid.headerFooter.pictures = { oddHeader: { left: headerPicture } };
+// @ts-expect-error A section is left, center or right.
+grid.headerFooter.pictures = { oddHeader: { middle: headerPicture } };
 // @ts-expect-error Worksheet tabs use a boolean selection flag.
 grid.views = [{ tabSelected: 1 }];
 // @ts-expect-error Split panes use one of the four known positions.
@@ -1870,3 +1874,12 @@ sheet.columns = [{ header: 'g', width: 10, children: [] }];
 sheet.columns = [{ children: [] }];
 sheet.addTable({ name: 'Wide', ref: 'H1', columns: [{ name: 'a', width: 12 }], rows: [] });
 sheet.getTable('Wide')!.getColumn(0).width = 20;
+
+const cellPicture: import('excelts').CellImage = { imageId: 0, altText: 'Logo' };
+grid.getCell('H1').value = { image: cellPicture };
+grid.getCell('H2').value = { error: '#VALUE!', image: cellPicture };
+grid.getCell('H3').value = { image: { imageId: 0 } };
+const pictureError: import('excelts').CellImageValue = { image: cellPicture };
+// @ts-expect-error A picture only goes with the #VALUE! error.
+const wrongPictureError: import('excelts').CellImageValue = { error: '#N/A', image: cellPicture };
+void [pictureError, wrongPictureError];

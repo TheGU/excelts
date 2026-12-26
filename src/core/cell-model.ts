@@ -1,4 +1,5 @@
 import { ValidationCopies } from './validation.js';
+import type { KeptCopies } from './preserved-model.js';
 import { addressCoordinates, parseAddress, type Address } from './address.js';
 import { Range, type Location } from './range.js';
 import type { Axis } from './axis.js';
@@ -38,6 +39,7 @@ import {
   ModelRichText,
   type ModelValues,
   snapshotValue,
+  cellImage,
   JsonValue,
   valueType,
   type Editable,
@@ -75,12 +77,18 @@ class EditableGradients {
 export class ModelContext<T> implements ModelValues {
   readonly styles = new WeakMap<object, T>();
   partialPatches?: WeakMap<object, EditableStyle>;
+  /** For the pictures of a model that brings its own images. */
+  checkImage?: (id: number) => unknown;
   #validations?: ValidationCopies;
   get validations() {
     return (this.#validations ??= new ValidationCopies());
   }
   get dates() {
     return this.validations.dates;
+  }
+  #keptParts?: KeptCopies;
+  get keptParts() {
+    return (this.#keptParts ??= new Map());
   }
   #errors?: ModelValues['errors'];
   get errors() {
@@ -628,6 +636,9 @@ export function decodeCell(
 ) {
   context ??= new ModelContext();
   const value = decodeValue(model, address, context);
+  const image = cellImage(value);
+  if (image)
+    (context.checkImage ?? ((id) => cell.worksheet.workbook.checkImage(id)))(image.imageId);
   const source = model.style;
   const style = source
     ? restoreModelStyle(cell, source, context)

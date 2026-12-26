@@ -631,6 +631,12 @@ Both writers omit an empty window list. ExcelTS reads a missing list as `[]` and
 
 The [seven README examples](../test/compare-xlsx-examples.mjs) run in 48 combinations. Each library writes a file, sends bytes to a Node writable and produces a buffer. Both libraries read each output from a file, a chunked stream and a buffer, then repeat the buffer read with `dataValidations` ignored. Checks cover workbook identity, completion, named sheets, metadata, text, numbers, dates and formatting, a cached formula, a merge and selective validation removal. The [installed consumer](../test/packed.sh) also connects the writer and reader through a Node PassThrough. [Chromium](../test/browser.html) checks selective loading from a Blob stream.
 
+## Encrypted files
+
+ExcelJS 4.4.0 cannot open or save files with a password. ExcelTS takes `password` in `load`, `read`, `readFile`, `write`, `writeFile` and `writeBuffer`. It writes Agile encryption with AES-256-CBC, SHA-512, 100,000 spins and 16 byte salts. It reads Agile and Standard files.
+
+[Encryption tests](../test/encryption.test.mjs) open files from msoffcrypto-tool 6.1.2 (Agile) and LibreOffice 24.2 (Standard). The other direction was checked by hand with these versions: msoffcrypto-tool verified the integrity value and decrypted the output for openpyxl, and LibreOffice opened it with the password. Files of 1 KB and 20 MB were used. Chrome 159 ran the browser script both ways. Excel itself is unchecked.
+
 ## XLSX write options
 
 ExcelTS adds `linkStyle`, which ExcelJS 4.4.0 does not have. It is off by default. [Link style tests](../test/link-style.test.mjs) cover both writers and reloading. openpyxl reports the Hyperlink style, theme color 10 and a single underline. LibreOffice opens the file. The look in Excel is unchecked.

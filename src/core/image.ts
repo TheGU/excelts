@@ -2,7 +2,7 @@ import { byteView } from './bytes.js';
 import { Anchor, type IAnchor } from './anchor.js';
 import { Range } from './range.js';
 import type { Worksheet } from './worksheet.js';
-import { checkHyperlink, checkText, checkTooltip } from './value.js';
+import { checkedAltText, checkHyperlink, checkText, checkTooltip } from './value.js';
 import { MAX_COLUMNS, MAX_ROWS, parseAddress } from './address.js';
 
 export interface Image {
@@ -314,15 +314,9 @@ function imageRotation(value: unknown): number | undefined {
   // Adding zero turns -0 into 0. A tiny negative angle rounds up to 360.
   return rest < 0 ? (rest + 360) % 360 : rest + 0;
 }
-function imageAltText(value: unknown): string | undefined {
-  if (value === undefined || value === null) return undefined;
-  if (typeof value !== 'string') throw new TypeError('Expected image alternative text');
-  checkText(value);
-  return value;
-}
 function imageLook(input: ImageLook): ImageLook {
   const rotation = imageRotation(input.rotation),
-    altText = imageAltText(input.altText);
+    altText = checkedAltText(input.altText);
   return {
     ...(rotation !== undefined && { rotation }),
     ...(altText !== undefined && { altText }),
@@ -346,7 +340,7 @@ function withLook<T extends object>(range: T, look: ImageLook) {
         enumerable: true,
         get: () => altText,
         set: (value: unknown) => {
-          altText = imageAltText(value);
+          altText = checkedAltText(value);
         },
       },
     }),

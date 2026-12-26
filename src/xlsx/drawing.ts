@@ -7,6 +7,7 @@ import {
   type ImagePosition,
 } from '../core/image.js';
 import type { Worksheet } from '../core/worksheet.js';
+import type { KeptAnchors } from './kept-writer.js';
 import {
   declaration,
   drawingMain,
@@ -23,9 +24,10 @@ const units = 9525;
 
 type Corner = Pick<IAnchor, 'nativeCol' | 'nativeColOff' | 'nativeRow' | 'nativeRowOff'>;
 
-function anchorXml(name: 'from' | 'to', anchor: Corner): string {
+export function anchorXml(name: 'from' | 'to', anchor: Corner, prefix = 'xdr'): string {
   const { nativeCol, nativeColOff, nativeRow, nativeRowOff } = anchor;
-  return `<xdr:${name}><xdr:col>${nativeCol}</xdr:col><xdr:colOff>${nativeColOff}</xdr:colOff><xdr:row>${nativeRow}</xdr:row><xdr:rowOff>${nativeRowOff}</xdr:rowOff></xdr:${name}>`;
+  const p = prefix && prefix + ':';
+  return `<${p}${name}><${p}col>${nativeCol}</${p}col><${p}colOff>${nativeColOff}</${p}colOff><${p}row>${nativeRow}</${p}row><${p}rowOff>${nativeRowOff}</${p}rowOff></${p}${name}>`;
 }
 // The anchor covers the picture after the nearest quarter turn, as Excel
 // stores it. The transform states the upright size around the same center.
@@ -43,9 +45,10 @@ function xfrmXml(
   return `<a:xfrm rot="${turn}"><a:off x="${x}" y="${y}"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm>`;
 }
 export function drawingXml(
-  images: ImagePlacement[],
+  images: readonly ImagePlacement[],
   media: readonly ImagePart[],
   relationships: string[],
+  kept?: KeptAnchors,
 ): string {
   const refs = new Map<number, string>();
   let points: ReturnType<typeof sheetPoints> | undefined;
@@ -104,16 +107,16 @@ export function drawingXml(
       `<xdr:${kind}${to ? ` editAs="${editAs}"` : ''}>`,
       anchorXml('from', tl),
       size,
-      `<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="${index + 1}" name="Picture ${index + 1}"${descr}>${link}</xdr:cNvPr><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr>`,
+      `<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="${kept?.ids[index] ?? index + 1}" name="Picture ${index + 1}"${descr}>${link}</xdr:cNvPr><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr>`,
       `<xdr:blipFill><a:blip r:embed="${ref}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>`,
       `<xdr:spPr>${xfrm}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic>`,
       `<xdr:clientData/></xdr:${kind}>`,
     ].join('');
   });
-  return `${declaration}<xdr:wsDr xmlns:xdr="${drawingNs}" xmlns:a="${drawingMain}" xmlns:r="${officeRels}">${anchors.join('')}</xdr:wsDr>`;
+  return `${declaration}<xdr:wsDr xmlns:xdr="${drawingNs}" xmlns:a="${drawingMain}" xmlns:r="${officeRels}">${kept?.combine(anchors) ?? anchors.join('')}</xdr:wsDr>`;
 }
 
-function native(node: XmlNode) {
+export function native(node: XmlNode) {
   // Producers can omit an offset or place a corner outside the sheet.
   const value = (key: string) =>
     Math.max(0, Number.parseInt(child(node, key)?.text ?? '', 10) || 0);
@@ -145,7 +148,7 @@ export function isAnchor({ uri, name }: XmlNode): boolean {
 }
 
 // The outermost matching elements, in document order.
-function descendants(node: XmlNode, names: readonly string[]): XmlNode[] {
+export function descendants(node: XmlNode, names: readonly string[]): XmlNode[] {
   return node.children.flatMap((item) =>
     item.uri === drawingNs && names.includes(item.name) ? [item] : descendants(item, names),
   );

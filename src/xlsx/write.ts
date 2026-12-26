@@ -3,10 +3,14 @@ import { themeContentType } from './theme.js';
 import type { writeSettings } from './write-options.js';
 import { imageContentType, type ImagePart } from '../core/image.js';
 import { drawingXml } from './drawing.js';
+import { excel2007 } from './excel-2007.js';
+import { drawingContents, KeptWriter } from './kept-writer.js';
+import { relsPath } from './reader/paths.js';
+import { headerDrawing, headerRelationship } from './header-pictures.js';
 import { noteParts, type NoteCell } from './notes.js';
 import { tableXml } from './table.js';
 import { namesXml } from './names.js';
-import { dynamicArrayMetadata } from './dynamic-arrays.js';
+import { sheetMetadata } from './dynamic-arrays.js';
 import { strToU8, zipSync } from 'fflate';
 import type { WorkbookBase } from '../workbook.js';
 import type { Worksheet } from '../core/worksheet.js';
@@ -15,11 +19,15 @@ import { workbookProtectionXml } from './protection.js';
 import { bookViewsXml, calcXml } from './workbook-views.js';
 import { SharedStrings } from './shared-strings.js';
 import { Styles } from './styles.js';
+import { CellImages } from './cell-images.js';
 import { worksheetXml, type captureSheetSettings, type ExportContext } from './worksheet.js';
 import { declaration, escapeAttribute, officeRels, spreadsheet } from './xml.js';
 
 const packageNamespace = 'http://schemas.openxmlformats.org/package/2006';
 const contentType = 'application/vnd.openxmlformats-officedocument.spreadsheetml';
+
+const vmlType =
+  '<Default Extension="vml" ContentType="application/vnd.openxmlformats-officedocument.vmlDrawing"/>';
 
 export function commentReference(sheetId: number) {
   return Object.freeze({ commentName: 'comments' + sheetId, vmlDrawing: 'vmlDrawing' + sheetId });
@@ -59,7 +67,10 @@ function workbookParts(
   hasTheme: boolean,
   date1904: boolean,
   dynamicArrays: boolean,
+  pictures: CellImages,
+  media: readonly ImagePart[],
   filters: ReadonlyMap<Worksheet, string>,
+  kept: KeptWriter,
   staged?: ReadonlyMap<number, StagedRows>,
 ): void {
   const sheets = book.registeredWorksheets;
@@ -77,13 +88,23 @@ function workbookParts(
     types.push(`<Override PartName="/xl/theme/theme1.xml" ContentType="${themeContentType}"/>`);
     links.push(`<Relationship Id="theme" Type="${officeRels}/theme" Target="theme/theme1.xml"/>`);
   }
-  if (dynamicArrays) {
+  const metadata = dynamicArrays || pictures.size > 0;
+  if (metadata) {
     types.push(
       `<Override PartName="/xl/metadata.xml" ContentType="${contentType}.sheetMetadata+xml"/>`,
     );
     links.push(
       `<Relationship Id="metadata" Type="${officeRels}/sheetMetadata" Target="metadata.xml"/>`,
     );
+  }
+  if (pictures.size) {
+    const rich = pictures.parts(media);
+    for (const { id, type, path, content, contentType: mime } of rich.parts) {
+      types.push(`<Override PartName="/xl/${path}" ContentType="${mime}"/>`);
+      links.push(`<Relationship Id="${id}" Type="${type}" Target="${path}"/>`);
+      emit('workbook', 'xl/' + path, content);
+    }
+    emit('workbook', 'xl/richData/_rels/richValueRel.xml.rels', relationships(rich.relationships));
   }
   if (shared) {
     types.push(
@@ -93,6 +114,13 @@ function workbookParts(
       `<Relationship Id="strings" Type="${officeRels}/sharedStrings" Target="sharedStrings.xml"/>`,
     );
   }
+  const version = kept.excel2007 ? excel2007 : { properties: '', workbook: '' };
+  const caches = kept.pivotCaches.map(([id, path], i) => {
+    links.push(
+      `<Relationship Id="pivotCache${i + 1}" Type="${officeRels}/pivotCacheDefinition" Target="${path}"/>`,
+    );
+    return `<pivotCache cacheId="${id}" r:id="pivotCache${i + 1}"/>`;
+  });
   const tabs: string[] = [];
   // Streaming layout reserves slots for styles and the theme even if the
   // optional theme is absent. Shared strings take a slot only when emitted.
@@ -112,7 +140,7 @@ function workbookParts(
     );
   }
 
-  emit('app', 'docProps/app.xml', appXml(book, sheets));
+  emit('app', 'docProps/app.xml', appXml(book, sheets, version.properties));
   emit(
     'contentTypes',
     '[Content_Types].xml',
@@ -123,10 +151,10 @@ function workbookParts(
   emit(
     'workbook',
     'xl/workbook.xml',
-    `${declaration}<workbook xmlns="${spreadsheet}" xmlns:r="${officeRels}">${date1904 ? '<workbookPr date1904="1"/>' : ''}${workbookProtectionXml(book.workbookProtection)}${bookViewsXml(book.views)}<sheets>${tabs.join('')}</sheets>${namesXml(sheets, book.definedNames, filters)}${calcXml(book.calcProperties)}</workbook>`,
+    `${declaration}<workbook xmlns="${spreadsheet}" xmlns:r="${officeRels}">${version.workbook}${date1904 ? '<workbookPr date1904="1"/>' : ''}${workbookProtectionXml(book.workbookProtection)}${bookViewsXml(book.views)}<sheets>${tabs.join('')}</sheets>${namesXml(sheets, book.definedNames, filters)}${calcXml(book.calcProperties)}${caches.length ? `<pivotCaches>${caches.join('')}</pivotCaches>` : ''}</workbook>`,
   );
   emit('workbookRels', 'xl/_rels/workbook.xml.rels', relationships(links));
-  if (dynamicArrays) emit('workbook', 'xl/metadata.xml', dynamicArrayMetadata);
+  if (metadata) emit('workbook', 'xl/metadata.xml', sheetMetadata(dynamicArrays, pictures.size));
 }
 
 /** What a streamed sheet leaves for the parts written after it. */
@@ -148,7 +176,7 @@ export function sheetReferences(
   let count = links;
   const next = () => 'rId' + ++count;
   const tableIds = sheet.getTables().map(next);
-  const drawingId = sheet.getImages().length ? next() : undefined;
+  const drawingId = drawingContents(sheet) ? next() : undefined;
   const backgroundId = background ? next() : undefined;
   // The comments part comes first, but only the drawing is named in the sheet.
   if (notes) count++;
@@ -174,6 +202,7 @@ export function packageParts(
   theme?: string,
   staged?: ReadonlyMap<number, StagedRows>,
   startup?: ReturnType<typeof startPackage>,
+  pictures?: CellImages,
 ) {
   const files: Record<string, Uint8Array> = {};
   renderPackage(
@@ -192,6 +221,7 @@ export function packageParts(
     strings,
     theme,
     staged,
+    pictures,
   );
   return files;
 }
@@ -206,6 +236,8 @@ export function renderPackage(
   strings: SharedStrings | undefined,
   theme?: string,
   staged?: ReadonlyMap<number, StagedRows>,
+  // Streamed rows have taken their numbers already.
+  pictures = new CellImages(),
 ) {
   const {
     registeredWorksheets: sheets,
@@ -225,6 +257,15 @@ export function renderPackage(
   let tableId = 0;
   let noteBlock = 1;
   let dynamicArrays = false;
+  const kept = new KeptWriter(
+    (path, content, links) => {
+      emit('drawings', 'xl/' + path, content);
+      if (links.length) emit('drawings', relsPath('xl/' + path), relationships(links));
+    },
+    extras,
+    media,
+    styles,
+  );
   const filters = new Map<Worksheet, string>();
   for (const sheet of sheets) {
     const rows = staged?.get(sheet.id);
@@ -233,7 +274,7 @@ export function renderPackage(
     if (rows && rows.context.date1904 !== date1904)
       throw new Error('Set the date system before creating streaming worksheets');
     const targets: string[] = rows?.context.relationships ?? [];
-    const images = sheet.getImages(),
+    const drawing = drawingContents(sheet),
       background = rows ? rows.background : sheet.backgroundForExport();
     const notes = noteParts(sheet, rows?.notes, noteBlock);
     const references = sheetReferences(sheet, targets.length, background !== undefined, !!notes);
@@ -249,11 +290,12 @@ export function renderPackage(
         `<Relationship Id="${references.tableIds[i]}" Type="${officeRels}/table" Target="../${path}"/>`,
       );
     });
-    if (images.length) {
+    if (drawing) {
       const name = `drawing${sheet.id}.xml`;
       const refs: string[] = [];
-      emit('drawings', 'xl/drawings/' + name, drawingXml(images, media, refs));
-      emit('drawings', `xl/drawings/_rels/${name}.rels`, relationships(refs));
+      const anchors = kept.anchors(drawing, refs);
+      emit('drawings', 'xl/drawings/' + name, drawingXml(drawing.images, media, refs, anchors));
+      if (refs.length) emit('drawings', `xl/drawings/_rels/${name}.rels`, relationships(refs));
       extras.add(
         `<Override PartName="/xl/drawings/${name}" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>`,
       );
@@ -270,9 +312,7 @@ export function renderPackage(
     }
     if (notes) {
       noteBlock += notes.blocks;
-      extras.add(
-        '<Default Extension="vml" ContentType="application/vnd.openxmlformats-officedocument.vmlDrawing"/>',
-      );
+      extras.add(vmlType);
       const { commentName, vmlDrawing } = commentReference(sheet.id);
       const comments = commentName + '.xml',
         drawing = 'drawings/' + vmlDrawing + '.vml';
@@ -297,19 +337,47 @@ export function renderPackage(
           strings,
           styles,
           date1904,
+          pictures,
           links: [],
           relationships: targets,
           uses,
           ...references,
         }),
       );
+    if (uses.headerPictures) {
+      const name = `vmlDrawingHF${sheet.id}.vml`;
+      const part = headerDrawing(uses.headerPictures, media, noteBlock++);
+      extras.add(vmlType);
+      emit('drawings', 'xl/drawings/' + name, part.drawing);
+      emit('drawings', `xl/drawings/_rels/${name}.rels`, relationships(part.relationships));
+      targets.push(
+        `<Relationship Id="${headerRelationship}" Type="${officeRels}/vmlDrawing" Target="../drawings/${name}"/>`,
+      );
+    }
     dynamicArrays ||= !!uses.dynamicArrays;
     if (uses.filterRange !== undefined) filters.set(sheet, uses.filterRange);
+    for (const table of sheet.preserved?.pivotTables ?? [])
+      targets.push(
+        `<Relationship Id="rId${targets.length + 1}" Type="${officeRels}/pivotTable" Target="../${kept.part(table)}"/>`,
+      );
     if (targets.length)
       emit('worksheets', `xl/worksheets/_rels/sheet${sheet.id}.xml.rels`, relationships(targets));
   }
   emit('core', 'docProps/core.xml', coreXml(book, staged ? book : documentDefaults(book)));
-  workbookParts(emit, book, extras, !!strings, !!theme, date1904, dynamicArrays, filters, staged);
+  workbookParts(
+    emit,
+    book,
+    extras,
+    !!strings,
+    !!theme,
+    date1904,
+    dynamicArrays,
+    pictures,
+    media,
+    filters,
+    kept,
+    staged,
+  );
   emit('styles', 'xl/styles.xml', styles.toXml());
   if (strings) emit('sharedStrings', 'xl/sharedStrings.xml', strings.toXml());
 }

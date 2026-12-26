@@ -73,7 +73,7 @@ After `npm run build`, copy `dist/excelts.min.js` to your web server. Load it on
 </script>
 ```
 
-Use a modern browser with Web Streams and native raw deflate decompression for XLSX input. Use a secure context for password protection. File paths and streaming workbooks require Node. These scripts include their license notices and ship without legacy polyfills. The alternate filenames `dist/excelts.bare.js` and `dist/excelts.bare.min.js` contain the same readable and minified code. Choose one script and use the `ExcelTS` global. Legacy ES5 browsers remain unsupported.
+Use a modern browser with Web Streams and native raw deflate decompression for XLSX input. Use a secure context for password protection and encrypted files. File paths and streaming workbooks require Node. These scripts include their license notices and ship without legacy polyfills. The alternate filenames `dist/excelts.bare.js` and `dist/excelts.bare.min.js` contain the same readable and minified code. Choose one script and use the `ExcelTS` global. Legacy ES5 browsers remain unsupported.
 
 To locate a script in an installed package for copying or serving, use `require.resolve('excelts/dist/excelts.bare.min.js')` in CommonJS or `import.meta.resolve('excelts/dist/excelts.bare.min.js')` in ESM. All four scripts support CommonJS and anonymous AMD modules. For example, `const ExcelTS = require('excelts/dist/excelts.min.js')` loads a separate browser build. Use `require('excelts')` for Node file access and streaming workbooks. Each browser file has its own constructors and configuration.
 
@@ -155,8 +155,9 @@ See the [compatibility matrix](https://github.com/TheGU/excelts/blob/main/docs/C
 - Text beside a formula in a file is its result. ExcelJS reads `NaN` there.
 - A second read of a streamed sheet throws. ExcelJS returns no rows.
 - Comments on cells that have no cell record are kept. ExcelJS drops them.
+- [Charts, shapes and pivot tables](#charts-shapes-and-pivot-tables) of a loaded file are kept. ExcelJS drops them.
 
-As in ExcelJS, [content the model cannot hold](https://github.com/TheGU/excelts/blob/main/docs/READER.md#preservation-and-errors), such as charts, macros, pivot tables, shapes, form controls and slicers, is skipped on import without a warning. It is lost when the workbook is saved, so keep the original file.
+As in ExcelJS, [content the model cannot hold](https://github.com/TheGU/excelts/blob/main/docs/READER.md#preservation-and-errors), such as macros, form controls, slicers and chart sheets, is skipped on import without a warning. It is lost when the workbook is saved, so keep the original file.
 
 ## Read and edit a workbook
 
@@ -185,7 +186,30 @@ The [document properties](https://github.com/TheGU/excelts/blob/main/docs/COMPAT
 
 Buffered XLSX edits preserve the Office theme family name and its family and variant identifiers in `workbook.model.themes.theme1`. Use `workbook.clearThemes()` to restore the default Office theme on export. Other theme extensions may be discarded.
 
-**Keep the original file.** Export rebuilds supported workbook data. Custom document properties, unsupported print settings and unsupported formatting can be lost. Charts, shapes and other content that the model cannot hold are skipped without a warning. A what-if data table keeps its computed value without its inputs. See [limits and preservation](https://github.com/TheGU/excelts/blob/main/docs/READER.md) before processing external workbooks.
+**Keep the original file.** Export rebuilds supported workbook data. Custom document properties, unsupported print settings and unsupported formatting can be lost. Macros, slicers and other content that the model cannot hold are skipped without a warning. A what-if data table keeps its computed value without its inputs. See [limits and preservation](https://github.com/TheGU/excelts/blob/main/docs/READER.md) before processing external workbooks.
+
+### Charts, shapes and pivot tables
+
+ExcelTS keeps the charts, shapes, text boxes, connectors, groups, SmartArt and pivot tables of a loaded XLSX file and writes them again on save. Use this to fill in a template that you made in Excel:
+
+```js
+const workbook = new ExcelTS.Workbook();
+await workbook.xlsx.readFile('sales-template.xlsx');
+workbook.getWorksheet('Data').getCell('B2').value = 120;
+await workbook.xlsx.writeFile('sales.xlsx'); // Has the charts of the template
+```
+
+- You cannot list, edit or create these objects. They belong to their sheet and disappear when you remove it.
+- `worksheet.model` and `workbook.model` carry them in the field `preserved`. Copy this field as it is.
+- References inside charts and pivot tables do not change when you insert or delete rows or columns or rename a sheet. The objects also keep their position. Keep the source ranges in place.
+- A chart stores the values that it last showed. Excel reads the cells again when it opens the file. A pivot table shows its old result until you refresh it, unless it is set to refresh on opening.
+- An object is dropped if it needs something that ExcelTS does not keep, such as a form control, a slicer, a linked picture, another workbook or an external data source. The conditional formats of a pivot table stay on their cells but no longer grow with the table.
+- `getImages()` still lists the last picture inside a group. If you change that picture, it replaces the group in the saved file.
+- Files in the Strict Open XML format lose these objects. Save them as a normal workbook in Excel first.
+- The streaming reader and writer do not carry these objects.
+- To load a file without its drawings, pass `{ ignoreNodes: ['drawing'] }`.
+
+LibreOffice and openpyxl read the saved files. They were not checked in desktop Excel.
 
 ExcelTS reads ExcelJS data bars with an empty extension ID. A nonempty ID with no matching extension can occur after a second save in ExcelJS. ExcelTS then keeps the standard bar.
 
@@ -194,6 +218,21 @@ For a single uncompressed XML part, `xlsx.parseWorkbook`, `xlsx.parseRels` and `
 Use [`xlsx.reconcile(records)`](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#intermediate-records) only for trusted, detached ExcelJS parser records. It connects sheets, shared values and related parts in place. Use `xlsx.load` or `xlsx.read` for workbook files.
 
 For an existing archive integration, [individual part writers](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#individual-package-writers) accept a destination with `append(data, { name })`. Prepare a detached model once and use the same adapter for all parts. This buffers the package in memory and requires embedded images. The caller closes the archive.
+
+## Open and save files with a password
+
+```js
+await workbook.xlsx.readFile('report.xlsx', { password: 'secret' });
+await workbook.xlsx.writeFile('copy.xlsx', { password: 'secret' });
+```
+
+`load`, `read`, `readFile`, `write`, `writeFile` and `writeBuffer` take `password`. An empty password counts as none, so the writers then save a plain file. A workbook does not remember the password of the file it came from. Pass it again when you save.
+
+The writers encrypt as current Excel does: Agile encryption with AES-256 and SHA-512. The readers open Agile files (Excel 2010 and later) and Standard files (Excel 2007 and some other programs). They do not open RC4 encryption or old binary `.xls` files. As Excel does, they open files with the fixed password `VelvetSweatshop` without asking. See [reader errors](https://github.com/TheGU/excelts/blob/main/docs/READER.md#encrypted-files) for the error codes.
+
+**Nobody can recover a lost password.** Neither ExcelTS nor Excel can open the file without it.
+
+The streaming workbooks do not support passwords. The streaming writer and the other writers that cannot encrypt throw a `TypeError` when they get one. Browsers offer the needed Web Crypto functions only on HTTPS pages and other secure contexts. Some browsers, such as Chrome, have no AES-192, so they cannot open the rare files that use it. Excel itself has not checked the files that ExcelTS writes. LibreOffice and msoffcrypto-tool open them.
 
 ## Write a large XLSX file on Node
 
@@ -471,6 +510,15 @@ sheet.getCell('D2').value = { text: 'Project', hyperlink: 'https://github.com/Th
 - Row and column style setters affect shared merges even before a follower is read. For example, setting `sheet.getRow(3).font = { bold: true }` after merging B2:D4 makes the shared group bold. Other cells with the same format keep it. A cell with its own replacement style receives the change only if it lies in row 3. When the master holds a date or a formula with a cached date, styled XLSX exports apply the automatic date format to followers that share its style. Replacing the whole style on one cell detaches it.
 - Merge with `sheet.mergeCells('A1:C1')`. The top-left cell owns the value and style. Merge and unmerge accept corners in either order. Sheet names in the input leave the operation on the current worksheet. Use `sheet.mergeCellsWithoutStyle('A1', 'C1')` to keep independent cell formatting until unmerge. As in ExcelJS, merging replaces the values of the other cells and, with `mergeCells`, their styles. Notes stay. Unmerging leaves those cells blank with the current row and column defaults. Overlapping merges are rejected. Use `sheet.unMergeCells('A1')` before replacing a merged row.
 
+To put a picture inside a cell, assign the ID of a registered picture as the value.
+
+```ts
+sheet.getCell('A1').value = { image: { imageId: logo, altText: 'Company logo' } };
+sheet.getCell('A1').value; // { error: '#VALUE!', image: { imageId: 0, altText: 'Company logo' } }
+```
+
+The picture moves and copies with the cell, without a drawing anchor. Excel stores such a cell as the error `#VALUE!` with a link to the picture, so `cell.type` is `ValueType.Error` and CSV output is `#VALUE!`. Applications without pictures in cells show that error. `altText` is optional. A loaded cell with a link to another page has the picture as the `text` of the link. The streaming reader returns the error without the picture. Other rich values, such as stock or geography data and web images, read as their error.
+
 ### Sorting rows
 
 ```js
@@ -593,7 +641,17 @@ Use `sheet.pageSetup.printArea = 'C:E'` for whole columns or `'1:3'` for whole r
 
 You can pass `autoFilter` when creating a worksheet in either writer. Use `book.addWorksheet('Sales', { autoFilter: 'A1:C20', properties: { tabColor: { argb: 'FF336699' } } })`. ExcelTS also accepts a legacy tab color string or color object as the second argument. The streaming writer accepts the older top-level `tabColor` option.
 
-For A3 paper, use `sheet.pageSetup.paperSize = 8` or import `PaperSize` from `excelts` and use `PaperSize.A3`. The ExcelJS 4.4.0 README lists A3, but its TypeScript enum omits it. Leave the size unset for the documented Letter default. Header and footer strings preserve formatting commands including `&G`. Embedding a picture in a header or footer is unsupported.
+For A3 paper, use `sheet.pageSetup.paperSize = 8` or import `PaperSize` from `excelts` and use `PaperSize.A3`. The ExcelJS 4.4.0 README lists A3, but its TypeScript enum omits it. Leave the size unset for the documented Letter default. Header and footer strings preserve formatting commands including `&G`.
+
+To put a picture in a header or footer, write `&G` in a section of the text and name the picture for that section.
+
+```js
+const logo = workbook.addImage({ filename: 'logo.png', extension: 'png' });
+sheet.headerFooter.oddHeader = '&L&G&CReport';
+sheet.headerFooter.pictures = { oddHeader: { left: { imageId: logo, width: 120, height: 40 } } };
+```
+
+The sections are `left`, `center` and `right` of `oddHeader`, `oddFooter`, `evenHeader`, `evenFooter`, `firstHeader` and `firstFooter`. Width and height are pixels at 96 dpi. `altText` is optional. Excel shows one picture per section, and only where the text has `&G`, so saving a picture without it throws an error. Loading keeps the pictures, sizes and alternative text. Cropping, black and white and brightness settings of a loaded picture are lost.
 
 Worksheet creation copies the top-level properties and shares nested tab colors and outline settings. Assigning `sheet.properties` directly keeps your object. The document writer includes later edits. For streaming sheets, supply these properties when you create the sheet. Six-digit RGB tab colors keep their original spelling until model capture or export.
 
@@ -685,9 +743,10 @@ npm install --prefix "$reference/specs" --ignore-scripts --no-audit --no-fund mo
 node test/upstream-specs.mjs "$reference/exceljs" "$reference/specs"
 node test/corpus.mjs "$reference" "$reference/exceljs/spec/integration/data" "$reference/XlsxWriter/xlsxwriter/test/comparison"
 "$reference/reader/bin/python" test/resave-readback.py "$reference/exceljs/spec/integration/data" "$reference/XlsxWriter/xlsxwriter/test/comparison"
+"$reference/reader/bin/python" test/kept-parts.py "$reference/exceljs/spec/integration/data" "$reference/XlsxWriter/xlsxwriter/test/comparison"
 ```
 
-Run all three after `npm run build`. The first lists known differences and fails on anything else, including an incomplete run. Add `--reference` to run the specs against ExcelJS as a control. The second opens each workbook with both libraries, then saves and reloads it with ExcelTS. The third saves each workbook with ExcelTS and fails if openpyxl finds content missing or changed in the copy, apart from the differences listed in the script. It compares pictures only when Pillow is installed. Keep both checkouts outside the repository.
+Run all four after `npm run build`. The first lists known differences and fails on anything else, including an incomplete run. Add `--reference` to run the specs against ExcelJS as a control. The second opens each workbook with both libraries, then saves and reloads it with ExcelTS. The third saves each workbook with ExcelTS and fails if openpyxl finds content missing or changed in the copy, apart from the differences listed in the script. It compares pictures only when Pillow is installed. The fourth compares the XML of every chart, shape and pivot table before and after the save. Keep both checkouts outside the repository.
 
 ## Hosted verification
 

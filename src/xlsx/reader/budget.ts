@@ -31,6 +31,8 @@ const defaults = {
   maxImages: 10_000,
   maxImageBytes: 256 * 1024 * 1024,
   maxImageAnchors: 100_000,
+  maxKeptParts: 10_000,
+  maxKeptBytes: 256 * 1024 * 1024,
   maxNotes: 100_000,
   maxNoteShapes: 100_000,
   maxTables: 10_000,
@@ -49,6 +51,8 @@ export const streamingDefaults: XlsxReadLimits = {
   maxText: 1_000_000_000,
 };
 export interface XlsxReadOptions {
+  /** Open an encrypted document in load, read or readFile. */
+  password?: string;
   /** Decode a Base64-encoded document in load, read or readFile. */
   base64?: boolean;
   limits?: Partial<XlsxReadLimits>;
@@ -61,7 +65,15 @@ export interface XlsxReadOptions {
 }
 
 export type XlsxErrorCode =
-  'LIMIT' | 'ABORTED' | 'ARCHIVE' | 'XML' | 'PACKAGE' | 'UNSUPPORTED' | 'DATA';
+  | 'LIMIT'
+  | 'ABORTED'
+  | 'ARCHIVE'
+  | 'XML'
+  | 'PACKAGE'
+  | 'UNSUPPORTED'
+  | 'DATA'
+  | 'ENCRYPTED'
+  | 'PASSWORD';
 export class XlsxReadError extends Error {
   constructor(
     readonly code: XlsxErrorCode,
@@ -97,6 +109,16 @@ export function optional<T>(read: () => T): T | undefined {
     if (error instanceof XlsxReadError && !['PACKAGE', 'UNSUPPORTED', 'DATA'].includes(error.code))
       throw error;
     return undefined;
+  }
+}
+
+/** Like optional(), for a whole part. One that is not well-formed is left out as well. */
+export function optionalPart<T>(read: () => T): T | undefined {
+  try {
+    return optional(read);
+  } catch (error) {
+    if (error instanceof XlsxReadError && error.code === 'XML') return undefined;
+    throw error;
   }
 }
 

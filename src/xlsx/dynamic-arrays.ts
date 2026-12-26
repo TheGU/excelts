@@ -8,8 +8,33 @@ import { declaration, spreadsheet } from './xml.js';
 const namespace = 'http://schemas.microsoft.com/office/spreadsheetml/2017/dynamicarray';
 const type = 'XLDAPR';
 
-/** The one record that every dynamic formula refers to, as cm="1". */
-export const dynamicArrayMetadata = `${declaration}<metadata xmlns="${spreadsheet}" xmlns:xda="${namespace}"><metadataTypes count="1"><metadataType name="${type}" minSupportedVersion="120000" copy="1" pasteAll="1" pasteValues="1" merge="1" splitFirst="1" rowColShift="1" clearFormats="1" clearComments="1" assign="1" coerce="1" cellMeta="1"/></metadataTypes><futureMetadata name="${type}" count="1"><bk><extLst><ext uri="{bdbb8cdc-fa1e-496e-a857-3c3f30c029c3}"><xda:dynamicArrayProperties fDynamic="1" fCollapsed="0"/></ext></extLst></bk></futureMetadata><cellMetadata count="1"><bk><rc t="1" v="0"/></bk></cellMetadata></metadata>`;
+const schema = 'http://schemas.microsoft.com/office/spreadsheetml';
+const behavior =
+  'minSupportedVersion="120000" copy="1" pasteAll="1" pasteValues="1" merge="1" splitFirst="1" rowColShift="1" clearFormats="1" clearComments="1" assign="1" coerce="1"';
+
+/** The part has one record for all dynamic formulas, as cm="1", and one record
+ * for each rich value, as vm="1" and up. XlsxWriter builds it the same way. */
+export function sheetMetadata(dynamic: boolean, values: number): string {
+  const namespaces =
+    (values ? ` xmlns:xlrd="${schema}/2017/richdata"` : '') +
+    (dynamic ? ` xmlns:xda="${namespace}"` : '');
+  const types =
+    (dynamic ? `<metadataType name="${type}" ${behavior} cellMeta="1"/>` : '') +
+    (values ? `<metadataType name="XLRICHVALUE" ${behavior}/>` : '');
+  const records = (record: (index: number) => string) =>
+    Array.from({ length: values }, (_, i) => `<bk>${record(i)}</bk>`).join('');
+  let future = '',
+    cells = '';
+  if (dynamic) {
+    future += `<futureMetadata name="${type}" count="1"><bk><extLst><ext uri="{bdbb8cdc-fa1e-496e-a857-3c3f30c029c3}"><xda:dynamicArrayProperties fDynamic="1" fCollapsed="0"/></ext></extLst></bk></futureMetadata>`;
+    cells += '<cellMetadata count="1"><bk><rc t="1" v="0"/></bk></cellMetadata>';
+  }
+  if (values) {
+    future += `<futureMetadata name="XLRICHVALUE" count="${values}">${records((i) => `<extLst><ext uri="{3e2802c4-a4d2-4d8b-9148-e3be6c30e623}"><xlrd:rvb i="${i}"/></ext></extLst>`)}</futureMetadata>`;
+    cells += `<valueMetadata count="${values}">${records((i) => `<rc t="${dynamic ? 2 : 1}" v="${i}"/>`)}</valueMetadata>`;
+  }
+  return `${declaration}<metadata xmlns="${spreadsheet}"${namespaces}><metadataTypes count="${Number(dynamic) + Number(values > 0)}">${types}</metadataTypes>${future}${cells}</metadata>`;
+}
 
 function isDynamic(record: XmlNode): boolean {
   const list = child(record, 'extLst');

@@ -5,10 +5,12 @@ import { StyleEditor } from '../../core/field-editor.js';
 import type { Cell } from '../../core/cell.js';
 import { Row } from '../../core/row.js';
 import { ValueType } from '../../core/enums.js';
-import { isFormulaFollower, isHyperlinkLabel } from '../../core/value.js';
+import { isFormulaFollower, isHyperlinkLabel, type CellImage } from '../../core/value.js';
 import { CoveredGroups, ungroupedFormula } from '../../core/formula-groups.js';
-import { readDrawing } from '../drawing.js';
+import { readDrawings } from './kept-drawings.js';
+import type { KeptParts } from './kept-parts.js';
 import { readNotes } from '../notes.js';
+import { readHeaderPictures } from '../header-pictures.js';
 import { filterRange, restoreFilterCriteria } from '../../core/filter.js';
 import { readFilterColumns } from '../filter.js';
 import { readTable } from '../table.js';
@@ -55,6 +57,8 @@ interface RowContext {
   keepsRows?: boolean;
   /** The cm values of dynamic array formulas. */
   dynamicCells?: ReadonlySet<number> | undefined;
+  /** The pictures in cells, by vm number. */
+  cellImages?: ReadonlyMap<number, CellImage> | undefined;
   /** Refuse records that the model would lose, for rows on their way to a file. */
   strict?: boolean;
   /** Collects the masters of shared formulas by address, for links to released rows. */
@@ -64,6 +68,7 @@ interface Context extends RowContext {
   differentials: readonly CellStyle[];
   tableNames: Set<string>;
   imageIds: ReadonlyMap<string, number>;
+  keptParts: KeptParts;
   readConditionals: ReturnType<typeof conditionalReader>;
 }
 
@@ -278,7 +283,12 @@ export function rowDecoder(sheet: Worksheet, context: RowContext) {
             context.dynamicCells?.has(Number(c.attrs.cm))
           )
             value.dynamic = true;
-          cell.value = value;
+          const image = context.cellImages?.get(Number(c.attrs.vm));
+          // The workbook gets its images after the sheets, so skip its check.
+          const failed =
+            value && typeof value === 'object' && 'error' in value && value.error === '#VALUE!';
+          if (image && failed) cell.loadValue({ error: '#VALUE!', image });
+          else cell.value = value;
         }
       }
 
@@ -296,6 +306,7 @@ const sections = new Set([
   'sheetProtection',
   'tableParts',
   'legacyDrawing',
+  'legacyDrawingHF',
   'drawing',
   'picture',
   'sheetViews',
@@ -550,12 +561,21 @@ export function readSheet(pkg: Package, path: string, sheet: Worksheet, context:
 
   const background = context.imageIds.get(linkedPart(rels, child(root, 'picture'), 'image') ?? '');
   const drawing = linkedPart(rels, child(root, 'drawing'), 'drawing');
-  sheet.loadImages(
+  const { images, drawings } =
     drawing === undefined || budget.ignores('drawing')
-      ? []
-      : readDrawing(sheet, pkg.drawing(drawing), pkg.relationships(drawing), context.imageIds),
-    background,
-  );
+      ? { images: [], drawings: [] }
+      : readDrawings(sheet, pkg, drawing, context);
+  sheet.loadImages(images, background);
+  const pivotTables = context.keptParts.pivotTables(rels);
+  if (drawings.length || pivotTables.length)
+    sheet.loadPreserved({
+      ...(drawings.length && { drawings }),
+      ...(pivotTables.length && { pivotTables }),
+    });
+  const headers = linkedPart(rels, child(root, 'legacyDrawingHF'), 'vmlDrawing');
+  const shapes = headers === undefined ? undefined : pkg.headerDrawing(headers);
+  const pictures = shapes && pkg.optionalRelationships(headers!);
+  if (pictures) readHeaderPictures(sheet, shapes, pictures, context.imageIds);
   const comments = first(rels, 'comments');
   if (comments && !skipData) {
     const records = pkg.read(comments, 'comments', (node) => {

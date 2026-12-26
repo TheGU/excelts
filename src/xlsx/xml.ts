@@ -5,6 +5,12 @@ export const appProperties =
   'http://schemas.openxmlformats.org/officeDocument/2006/extended-properties';
 export const drawingMain = 'http://schemas.openxmlformats.org/drawingml/2006/main';
 export const drawingNs = 'http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing';
+/** The declarations on the root of a written drawing. */
+export const drawingBindings: ReadonlyMap<string, string> = new Map([
+  ['xmlns:xdr', drawingNs],
+  ['xmlns:a', drawingMain],
+  ['xmlns:r', officeRels],
+]);
 
 // ISO/IEC 29500 Strict files name the same vocabulary with other URIs. The
 // readers compare Transitional names only. Any URI missing here stays unknown.
@@ -76,6 +82,24 @@ export function escapeAttribute(value: string): string {
     .replaceAll('\t', '&#9;')
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&apos;');
+}
+
+// Markup that came through the parser goes back as it was. OOXML escapes in it,
+// such as _x000D_, are part of the text.
+export function markupText(value: string): string {
+  if (!/[&<>\r]/.test(value)) return value;
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('\r', '&#13;');
+}
+
+export function markupAttribute(value: string): string {
+  return markupText(value)
+    .replaceAll('"', '&quot;')
+    .replaceAll('\n', '&#10;')
+    .replaceAll('\t', '&#9;');
 }
 
 export function decodeText(s: string): string {

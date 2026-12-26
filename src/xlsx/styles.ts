@@ -281,6 +281,9 @@ export class Styles {
     return id;
   }
 
+  numberFormat(code: string): number {
+    return this.#formatId(code);
+  }
   #formatId(format: string | undefined): number {
     if (!format) return 0;
     const known = builtinFormatId(format) ?? this.#custom.get(format);

@@ -196,7 +196,11 @@ function componentSlots<T>() {
     return slot;
   };
 }
-export function documentStyles(root: XmlNode): { styles: StyleEditor[]; details: ModelDetails } {
+export function documentStyles(root: XmlNode): {
+  styles: StyleEditor[];
+  custom: ReadonlyMap<number, string>;
+  details: ModelDetails;
+} {
   const font = componentSlots<CellStyle['font']>();
   const fill = componentSlots<CellStyle['fill']>();
   const border = componentSlots<CellStyle['border']>();
