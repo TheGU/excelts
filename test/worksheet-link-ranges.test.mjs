@@ -161,3 +161,49 @@ test('a link on a range reaches its cells, a merge master and only existing cell
     limit: 'maxCells',
   });
 });
+
+test('large links walk only the cells near their range', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet('Data');
+  for (let row = 1; row <= 200; row++) sheet.addRow([row]);
+  sheet.getCell('D7').value = 'near';
+  const parts = unzipSync(await book.xlsx.writeBuffer());
+  const path = 'xl/worksheets/sheet1.xml';
+  const refs = [...Array(50).fill('C1:C1048576'), 'D1:D1048576', 'A150:XFD150'];
+  const links = refs.map((ref) => `<hyperlink ref="${ref}" location="Data!A1"/>`);
+  parts[path] = strToU8(
+    strFromU8(parts[path]).replace(
+      '</sheetData>',
+      `</sheetData><hyperlinks>${links.join('')}</hyperlinks>`,
+    ),
+  );
+  const row = Object.getPrototypeOf(sheet.getRow(1));
+  const { allocatedCells } = row;
+  let walks = 0;
+  row.allocatedCells = function () {
+    walks++;
+    return allocatedCells.call(this);
+  };
+  let loaded;
+  try {
+    // The links examine only D7, A150 and their two lines.
+    loaded = await new Workbook().xlsx.load(zipSync(parts), { limits: { maxCells: 201 } });
+  } finally {
+    row.allocatedCells = allocatedCells;
+  }
+  assert.ok(walks <= 400, `${walks} row walks`);
+  const data = loaded.getWorksheet();
+  assert.equal(data.getCell('D7').hyperlink, '#Data!A1');
+  assert.equal(data.getCell('A150').hyperlink, '#Data!A1');
+  assert.equal(data.getCell('A149').value, 149);
+});
+
+test('a model assignment checks and shortens the sheet name as before', () => {
+  const sheet = new Workbook().addWorksheet('Data');
+  for (const name of ['a/b', '', 'History', "'a"]) {
+    assert.throws(() => (sheet.model = { ...sheet.model, name }), JSON.stringify(name));
+    assert.equal(sheet.name, 'Data');
+  }
+  sheet.model = { ...sheet.model, name: 'n'.repeat(40) };
+  assert.equal(sheet.name, 'n'.repeat(31));
+});

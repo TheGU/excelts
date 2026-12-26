@@ -22,7 +22,7 @@ import { readSheetViews } from '../sheet-views.js';
 import { readHeaderFooter } from '../header-footer.js';
 import { sheetProperties, type WorksheetProperties } from '../../core/properties.js';
 import type { Axis } from '../../core/axis.js';
-import { MAX_COLUMNS, parseAddress } from '../../core/address.js';
+import { MAX_COLUMNS, parseAddress, MAX_ROWS } from '../../core/address.js';
 import type { CellStyle } from '../../core/style.js';
 import type { Worksheet } from '../../core/worksheet.js';
 import { spreadsheet } from '../xml.js';
@@ -282,6 +282,60 @@ function linkTarget(rels: Relationships, node: XmlNode): string {
 // column, reaches only the cells that the sheet already has.
 const filledLinkArea = 1000;
 
+// The existing cells by row and by column, so that each large link can walk the
+// shorter side of its range instead of every row of the sheet.
+type Line = [number, Cell[]];
+function lines(cells: readonly Cell[], key: 'row' | 'col', order: 'row' | 'col'): Line[] {
+  const groups = new Map<number, Cell[]>();
+  for (const cell of cells) {
+    const group = groups.get(cell[key]);
+    if (group) group.push(cell);
+    else groups.set(cell[key], [cell]);
+  }
+  for (const group of groups.values()) group.sort((a, b) => a[order] - b[order]);
+  return [...groups].sort(([a], [b]) => a - b);
+}
+
+/** The position of the first item that does not come before the limit. */
+function firstFrom<T>(items: readonly T[], limit: number, value: (item: T) => number): number {
+  let start = 0,
+    end = items.length;
+  while (start < end) {
+    const middle = (start + end) >> 1;
+    if (value(items[middle]!) < limit) start = middle + 1;
+    else end = middle;
+  }
+  return start;
+}
+
+function cellIndex(sheet: Worksheet) {
+  const cells = [...sheet.cellsWithin(new Range(1, 1, MAX_ROWS, MAX_COLUMNS))];
+  const rows = lines(cells, 'row', 'col'),
+    columns = lines(cells, 'col', 'row');
+  return function* (range: Range, examine: () => void): Generator<Cell> {
+    const { top, left, bottom, right } = range;
+    const span = (all: Line[], from: number, to: number) =>
+      all.slice(
+        firstFrom(all, from, ([key]) => key),
+        firstFrom(all, to + 1, ([key]) => key),
+      );
+    let picked = span(rows, top, bottom),
+      order: 'row' | 'col' = 'col',
+      [from, to] = [left, right];
+    const across = span(columns, left, right);
+    if (across.length < picked.length) [picked, order, from, to] = [across, 'row', top, bottom];
+    for (const [, group] of picked) {
+      examine();
+      for (let i = firstFrom(group, from, (cell) => cell[order]); i < group.length; i++) {
+        const cell = group[i]!;
+        if (cell[order] > to) break;
+        examine();
+        yield cell;
+      }
+    }
+  };
+}
+
 // Merges come first, so that a link on a merged range goes to its master.
 function readLinks(
   links: readonly XmlNode[],
@@ -290,8 +344,11 @@ function readLinks(
   decoder: ReturnType<typeof rowDecoder>,
   budget: Budget,
 ): void {
-  // Ranges can overlap without end. Bound the cells that all of them visit.
+  // Ranges can overlap without end. Bound what all of them examine.
   let spanned = 0;
+  const examine = () => budget.check('maxCells', ++spanned);
+  // Built once. A cell that a later link creates already has that link.
+  let existing: ReturnType<typeof cellIndex> | undefined;
   for (const link of links)
     optional(() => {
       const { attrs } = link;
@@ -313,15 +370,13 @@ function readLinks(
       if (count === 1) return apply(decoder.linkedCell(top, left) ?? invalid());
       budget.checkpoint();
       if (count > filledLinkArea) {
-        for (const cell of sheet.cellsWithin(range)) {
-          budget.check('maxCells', ++spanned);
-          apply(cell);
-        }
+        existing ??= cellIndex(sheet);
+        for (const cell of existing(range, examine)) apply(cell);
         return;
       }
       for (let row = top; row <= bottom; row++)
         for (let col = left; col <= right; col++) {
-          budget.check('maxCells', ++spanned);
+          examine();
           let cell = decoder.linkedCell(row, col);
           if (!cell) {
             budget.take('maxCells');
