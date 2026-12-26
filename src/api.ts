@@ -125,7 +125,12 @@ export type IconSetRuleType = Editable<Visual.IconSetRuleType>;
 export type DataBarRuleType = Editable<Visual.DataBarRuleType>;
 export type Cvfo = Editable<Visual.Cvfo>;
 
-export type { WorksheetProtection, SheetProtection } from './core/protection.js';
+export type {
+  WorksheetProtection,
+  SheetProtection,
+  WorkbookProtection,
+  WorkbookProtectionOptions,
+} from './core/protection.js';
 
 export type {
   Table,

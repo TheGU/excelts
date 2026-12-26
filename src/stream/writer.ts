@@ -585,6 +585,8 @@ export class WorkbookWriter extends StreamingWorkbook {
         rows.sheet.stream.finishRows();
       }
       for (const sheet of this.registeredWorksheets) sheet.commit();
+      // A password requested before the commit can still be hashing.
+      for (let pending; (pending = this.holdWorkbookProtection());) await pending;
       await this.#startup.ready;
       await this.#stageMedia();
       this.#cancel.signal.throwIfAborted();

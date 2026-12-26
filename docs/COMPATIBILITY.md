@@ -483,7 +483,13 @@ The [two worksheet protection examples](../test/compare-protection-examples.mjs)
 
 ExcelTS validates options before starting an asynchronous request. A later valid request supersedes an earlier one. Invalid options leave a pending request intact. Calling `unprotect()` cancels pending work and clears the permissions. ExcelJS performs its work synchronously before returning the promise.
 
-[Protection tests](../test/protection.test.mjs) cover all fifteen permission flags, password-free protection, Unicode passwords, randomized salts and unprotect during a pending hash. A password uses Web Crypto SHA-512 with 100,000 iterations by default. Writers wait for a `protect` call that is still hashing. Await it to catch errors. Smaller counts used by synthetic tests are for test speed. The importer never checks a password. It keeps a salted hash or a legacy hex verifier that a workbook model accepts, and drops others. The sheet stays protected either way. Permission flags control editing in spreadsheet applications. The data remains readable and the model remains editable. Workbook encryption and workbook-level protection remain unsupported.
+[Protection tests](../test/protection.test.mjs) cover all fifteen permission flags, password-free protection, Unicode passwords, randomized salts and unprotect during a pending hash. A password uses Web Crypto SHA-512 with 100,000 iterations by default. Writers wait for a `protect` call that is still hashing. Await it to catch errors. Smaller counts used by synthetic tests are for test speed. The importer never checks a password. It keeps a salted hash or a legacy hex verifier that a workbook model accepts, and drops others. The sheet stays protected either way. Permission flags control editing in spreadsheet applications. The data remains readable and the model remains editable. Workbook encryption remains unsupported.
+
+## Workbook protection
+
+ExcelJS 4.4.0 has no workbook protection. `await workbook.protect(password, options)` locks the structure by default. `lockStructure`, `lockWindows` and `spinCount` are the options. The password uses the same SHA-512 verifier as a worksheet. `workbook.workbookProtection` holds the attributes of the file, including revision settings and legacy verifiers, and copies with `workbook.model`. A load drops malformed values and keeps the rest.
+
+[Protection tests](../test/workbook-protection.test.mjs) check the hash with an independent calculation, both writers, loading and model copies. openpyxl reads the written record. LibreOffice 24.2 opens the file but does not apply the lock, so the behavior in Excel is unchecked.
 
 ## Tables
 

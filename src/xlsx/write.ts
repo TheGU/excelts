@@ -11,6 +11,7 @@ import { strToU8, zipSync } from 'fflate';
 import type { WorkbookBase } from '../workbook.js';
 import type { Worksheet } from '../core/worksheet.js';
 import { coreXml, appXml, documentDefaults } from './metadata.js';
+import { workbookProtectionXml } from './protection.js';
 import { bookViewsXml, calcXml } from './workbook-views.js';
 import { SharedStrings } from './shared-strings.js';
 import { Styles } from './styles.js';
@@ -122,7 +123,7 @@ function workbookParts(
   emit(
     'workbook',
     'xl/workbook.xml',
-    `${declaration}<workbook xmlns="${spreadsheet}" xmlns:r="${officeRels}">${date1904 ? '<workbookPr date1904="1"/>' : ''}${bookViewsXml(book.views)}<sheets>${tabs.join('')}</sheets>${namesXml(sheets, book.definedNames, filters)}${calcXml(book.calcProperties)}</workbook>`,
+    `${declaration}<workbook xmlns="${spreadsheet}" xmlns:r="${officeRels}">${date1904 ? '<workbookPr date1904="1"/>' : ''}${workbookProtectionXml(book.workbookProtection)}${bookViewsXml(book.views)}<sheets>${tabs.join('')}</sheets>${namesXml(sheets, book.definedNames, filters)}${calcXml(book.calcProperties)}</workbook>`,
   );
   emit('workbookRels', 'xl/_rels/workbook.xml.rels', relationships(links));
   if (dynamicArrays) emit('workbook', 'xl/metadata.xml', dynamicArrayMetadata);
