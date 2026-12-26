@@ -1,7 +1,7 @@
 import { createWriteStream } from 'node:fs';
 import { Readable, Writable } from 'node:stream';
 import { setImmediate } from 'node:timers';
-import type { ByteSink } from './streams.js';
+import { outputClosed, type ByteSink, type ObservedSink } from './streams.js';
 
 const empty = Buffer.alloc(0);
 // ExcelJS retains a partially filled 1 MiB block after a sized read.
@@ -206,7 +206,8 @@ export function createOutput(
   filename: string | undefined,
   onFailure: (reason: Error) => void,
 ) {
-  const target =
+  // An HTTP response and streams from other packages are no Node Writable.
+  const target: ObservedSink =
     stream ?? (filename === undefined ? new MemoryOutput() : createWriteStream(filename));
   let failed: Error | undefined;
   let complete = false;
@@ -230,8 +231,7 @@ export function createOutput(
   function wait(event: 'drain' | 'finish', run: () => boolean): Promise<void> {
     if (failed) return Promise.reject(failed);
     // A destination can have closed before the observer was attached.
-    if (target instanceof Writable && (target.destroyed || target.writableEnded))
-      return Promise.reject(new Error('Output closed before finish'));
+    if (outputClosed(target)) return Promise.reject(new Error('Output closed before finish'));
     return new Promise<void>((resolve, reject) => {
       function clear() {
         target.removeListener(event, done);
@@ -277,11 +277,10 @@ export function createOutput(
       if (complete) return;
       failed ??= reason;
       rejectPending?.(failed);
+      if (target.closed) return cleanup();
       // A pending file open or write can still emit an error before close.
-      if (target instanceof Writable && !target.closed) {
-        target.once('close', cleanup);
-        target.destroy();
-      } else cleanup();
+      target.once('close', cleanup);
+      target.destroy?.();
     },
   };
 }

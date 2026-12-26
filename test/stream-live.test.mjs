@@ -1,8 +1,9 @@
 // The writer sends ZIP parts while the caller is still producing rows.
 import assert from 'node:assert/strict';
-import { once } from 'node:events';
+import { EventEmitter, once } from 'node:events';
 import { mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { createServer, get } from 'node:http';
+import * as http2 from 'node:http2';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough, Writable } from 'node:stream';
@@ -438,6 +439,116 @@ test('a client that disconnects during production stops the writer', async (t) =
   request.destroy();
   await assert.rejects(failed.promise, /closed before finish/);
 });
+
+// The handler starts once the client has left, as after a slow query.
+async function abandoned(t, server, request) {
+  const served = Promise.withResolvers();
+  server.on('request', (_request, response) => {
+    response.once('close', () => served.resolve(response));
+    request.leave();
+  });
+  t.after(() => server.close());
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  request.start(server.address().port);
+  return served.promise;
+}
+
+for (const [name, server, request] of [
+  [
+    'HTTP',
+    createServer(),
+    {
+      start(port) {
+        this.message = get({ port, host: '127.0.0.1', agent: false }).on('error', () => {});
+      },
+      leave() {
+        this.message.destroy();
+      },
+    },
+  ],
+  [
+    'HTTP/2',
+    http2.createServer(),
+    {
+      start(port) {
+        this.session = http2.connect('http://127.0.0.1:' + port).on('error', () => {});
+        this.session.request({ ':path': '/' }).on('error', () => {});
+      },
+      leave() {
+        this.session.destroy();
+      },
+    },
+  ],
+])
+  test(`a writer for an ${name} response that is already closed stops at once`, async (t) => {
+    const response = await abandoned(t, server, request);
+    const writer = Writer({ stream: response });
+    fill(writer.addWorksheet('Download'), 1, 100);
+    await assert.rejects(writer.commit(), /closed before finish/);
+    const book = new Workbook();
+    book.addWorksheet('Download');
+    await assert.rejects(book.xlsx.write(response), /closed before finish/);
+  });
+
+test('aborting a download breaks the connection of the client', async (t) => {
+  const aborted = Promise.withResolvers();
+  const received = Promise.withResolvers();
+  const { response } = await serve(t, async (output) => {
+    const writer = Writer({ stream: output });
+    fillNoise(writer.addWorksheet('Download'), 1, 1000);
+    await received.promise;
+    writer.abort(new Error('query failed'));
+    await assert.rejects(writer.commit(), /query failed/);
+    await once(output, 'close');
+    aborted.resolve(output);
+  });
+  await assert.rejects(
+    async () => {
+      for await (const chunk of response) if (chunk.length) received.resolve();
+    },
+    { code: 'ECONNRESET' },
+  );
+  const output = await aborted.promise;
+  assert.equal(output.destroyed, true);
+  assert.equal(output.listenerCount('error'), 0);
+});
+
+// Streams of other packages share no class with node:stream.
+class ForeignSink extends EventEmitter {
+  destroyed = false;
+  #pending = Promise.withResolvers();
+  writing = this.#pending.promise;
+  write() {
+    this.#pending.resolve();
+    return false;
+  }
+  end() {}
+}
+class DestroyableSink extends ForeignSink {
+  destroy() {
+    this.destroyed = true;
+  }
+}
+for (const [name, Sink] of [
+  ['with', DestroyableSink],
+  ['without', ForeignSink],
+])
+  test(`a late write error of an aborted sink ${name} destroy() is handled`, async () => {
+    const sink = new Sink();
+    const writer = Writer({ stream: sink });
+    writer.addWorksheet('Rows').addRow([1]).commit();
+    const committing = writer.commit();
+    await sink.writing;
+    writer.abort(new Error('stopped'));
+    await assert.rejects(committing, /stopped/);
+    assert.equal(sink.destroyed, sink instanceof DestroyableSink);
+    // Without a listener this would throw here.
+    sink.emit('error', new Error('disk full'));
+    sink.emit('close');
+    for (const event of ['error', 'close', 'drain', 'finish'])
+      assert.equal(sink.listenerCount(event), 0, event);
+  });
 
 test('an archive copy cannot start after the first byte', async () => {
   const target = collect();

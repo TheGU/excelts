@@ -13,7 +13,7 @@ ExcelJS 4.4.0 exposes the streaming classes on Node. In a local writer probe, co
 
 Supply views when creating a sheet, for example `writer.addWorksheet('Report', { views: [{ state: 'frozen', ySplit: 1 }] })`. Both ExcelJS and ExcelTS [capture those settings](../test/compare-view-edits.mjs) at creation. The view array remains accessible. Replacing it throws, and later edits to entries leave output unchanged.
 
-[Writer destination selection](../test/compare-writer-destinations.mjs) covers an explicit stream, a stream with a path, a stream with a throwing path getter, a file, implicit memory and an empty filename. A supplied stream takes priority, preserving any file at the fallback path. When no stream is supplied, use a nonempty filename to write a file. Empty and omitted filenames both select in-memory output. The [selection tests](../test/writer-destinations.test.mjs) check failures and cancellation before listeners are attached.
+[Writer destination selection](../test/compare-writer-destinations.mjs) covers an explicit stream, a stream with a path, a stream with a throwing path getter, a file, implicit memory, an empty filename and a stream from the `readable-stream` package. A supplied stream takes priority, preserving any file at the fallback path. When no stream is supplied, use a nonempty filename to write a file. Empty and omitted filenames both select in-memory output. The [selection tests](../test/writer-destinations.test.mjs) check failures and cancellation before listeners are attached.
 
 [Merged style output](../test/compare-stream-merge-styles.mjs) follows the commit boundary. With `useStyles: true`, committing row 3 of B2:D4 writes the formatted cells through D3. Closing the sheet or workbook flushes row 4 even when it was never accessed. The Node writer accepts `maxImplicitStyleCells` (5 million by default) for all generated style records across the workbook. Stored cells do not consume this budget. Exceeding it aborts the writer. As with other commit failures, an external destination may retain partial output.
 
@@ -28,7 +28,7 @@ The [live output comparison](../test/compare-live-output.mjs) checks both librar
 - Streamed worksheets have no dimension element because it precedes the rows. ExcelJS omits it too. Both document readers calculate the used range from the cells.
 - `writer.removeWorksheet(id)` works until the first block of that sheet has been handed to the archive. After that it throws and leaves the sheet in place.
 
-A failed, closed or aborted destination stops the writer at once, even between two calls. Temporary files are removed. New rows throw, committing a row that was already pending throws the reason and `writer.commit()` rejects with it. The [live output tests](../test/stream-live.test.mjs) cover these cases along with slow destinations and disconnecting clients.
+A failed, closed or aborted destination stops the writer at once, even between two calls. Temporary files are removed. New rows throw, committing a row that was already pending throws the reason and `writer.commit()` rejects with it. Stopping the writer also destroys its destination if that has a `destroy()` method, as every Node stream, HTTP response and `readable-stream` does. The client of an aborted download then sees a broken connection instead of waiting for more. The [live output tests](../test/stream-live.test.mjs) cover these cases along with slow destinations and disconnecting clients.
 
 ### Current writer limits
 

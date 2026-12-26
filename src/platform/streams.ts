@@ -135,15 +135,23 @@ export async function collectBytes(
 
 // Node may have emitted both finish and close before the caller passed us
 // the sink. Purely structural sinks can omit these lifecycle properties.
-interface ObservedSink extends ByteSink {
+export interface ObservedSink extends ByteSink {
   destroyed?: boolean;
   writableEnded?: boolean;
   closed?: boolean;
   errored?: unknown;
+  /** An HTTP/2 response reports only the end of its stream. */
+  stream?: { destroyed?: boolean };
+  destroy?(): unknown;
 }
 
-function outputClosed(stream: ObservedSink) {
-  return stream.destroyed === true || stream.writableEnded === true || stream.closed === true;
+export function outputClosed(stream: ObservedSink) {
+  return (
+    stream.destroyed === true ||
+    stream.writableEnded === true ||
+    stream.closed === true ||
+    stream.stream?.destroyed === true
+  );
 }
 
 export function writeBytes(

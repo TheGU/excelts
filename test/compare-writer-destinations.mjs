@@ -11,6 +11,8 @@ if (!prefix) throw new Error('Pass the isolated ExcelJS prefix');
 const ref = createRequire(resolve(prefix, 'package.json'));
 assert.equal(ref('exceljs/package.json').version, '4.4.0');
 const ExcelJS = ref('exceljs');
+// The stream package that archivers and upload clients bring along.
+const { PassThrough: ForeignPassThrough, Writable: ForeignWritable } = ref('readable-stream');
 const libraries = [ExcelJS];
 if (!referenceOnly) libraries.push(await import('excelts'));
 
@@ -19,9 +21,9 @@ async function verify(Writer) {
   const filename = join(directory, 'selected.xlsx');
   const sentinel = join(directory, 'unused.xlsx');
   await writeFile(sentinel, 'unchanged');
-  for (const mode of ['stream', 'both', 'lazy', 'file', 'memory', 'empty']) {
+  for (const mode of ['stream', 'both', 'lazy', 'file', 'memory', 'empty', 'foreign']) {
     const chunks = [];
-    const stream = new PassThrough();
+    const stream = mode === 'foreign' ? new ForeignPassThrough() : new PassThrough();
     stream.on('data', (chunk) => chunks.push(Buffer.from(chunk)));
     const options = {
       stream: { stream },
@@ -35,6 +37,7 @@ async function verify(Writer) {
       file: { filename },
       memory: {},
       empty: { filename: '' },
+      foreign: { stream },
     }[mode];
     const book = new Writer.stream.xlsx.WorkbookWriter(options);
     if (options.stream) assert.equal(book.stream, stream, mode);
@@ -54,10 +57,32 @@ async function verify(Writer) {
     if (mode === 'file') await rm(filename);
   }
 }
+// ExcelJS cannot stop a write, and waits forever for a stream that is closed.
+async function verifyStops({ stream: { xlsx } }) {
+  let writing;
+  const started = new Promise((resolve) => (writing = resolve));
+  const sink = new ForeignWritable({
+    write: (_chunk, _encoding, done) => writing(done),
+  });
+  const book = new xlsx.WorkbookWriter({ stream: sink });
+  book.addWorksheet('Original').addRow([17]).commit();
+  const committing = book.commit();
+  const done = await started;
+  book.abort(new Error('stopped'));
+  await assert.rejects(committing, /stopped/);
+  assert.equal(sink.destroyed, true);
+  // Fails the process unless the writer still observes its destination.
+  done(new Error('disk full'));
+  await new Promise((resolve) => setImmediate(resolve));
+  const late = new xlsx.WorkbookWriter({ stream: sink });
+  late.addWorksheet('Original');
+  await assert.rejects(late.commit(), /closed before finish/);
+}
 try {
   for (const Writer of libraries) await verify(Writer);
+  if (!referenceOnly) await verifyStops(libraries[1]);
   console.log(
-    `Verified six writer destinations in ${6 * libraries.length ** 2} workbook transfers`,
+    `Verified seven writer destinations in ${7 * libraries.length ** 2} workbook transfers`,
   );
 } finally {
   await rm(directory, { recursive: true, force: true });
