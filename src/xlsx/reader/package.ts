@@ -82,17 +82,20 @@ export class Package {
     const path = first(this.relationships(this.workbook), 'sheetMetadata');
     return path === undefined ? undefined : dynamicCells(() => this.#xml(path));
   }
-  theme(path: string): string | undefined {
-    this.budget.check('maxThemeBytes', this.parts.get(path)?.length ?? invalid('PACKAGE'));
-    let root: XmlNode;
+  /** Nothing in an empty or malformed optional part can be used. */
+  #readable(path: string): XmlNode | undefined {
     try {
-      root = this.#xml(path);
+      return this.#xml(path);
     } catch (error) {
-      // Nothing in an empty or malformed theme can be used. Exports have a default.
       if (error instanceof XlsxReadError && error.code === 'XML') return undefined;
       throw error;
     }
-    return optional(() => themeXml(root, this.budget, true));
+  }
+  theme(path: string): string | undefined {
+    this.budget.check('maxThemeBytes', this.parts.get(path)?.length ?? invalid('PACKAGE'));
+    // Exports have a default.
+    const root = this.#readable(path);
+    return root && optional(() => themeXml(root, this.budget, true));
   }
   media(): { images: WorkbookImage[]; imageIds: Map<string, number> } {
     const images: WorkbookImage[] = [],
@@ -135,7 +138,7 @@ export class Package {
   }
   propertyPart(kind: 'core-properties' | 'extended-properties'): XmlNode | undefined {
     const path = first(this.relationships(''), kind);
-    return path === undefined ? undefined : this.#xml(path);
+    return path === undefined ? undefined : this.#readable(path);
   }
   /** Relationships whose targets are usable. Any other record is skipped. */
   relationships(

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
 import test from 'node:test';
 import { Workbook, stream } from 'excelts';
-import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { strFromU8, strToU8, unzipSync, Zip, ZipDeflate, ZipPassThrough, zipSync } from 'fflate';
 
 const office = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const sheetPath = 'xl/worksheets/sheet1.xml';
@@ -434,6 +434,114 @@ test('skipped parts still pass through the archive budgets and integrity checks'
   stored[Buffer.from(stored).indexOf('xxxxxxxx')] ^= 1;
   await assert.rejects(book.xlsx.load(stored), { code: 'ARCHIVE' });
   assert.equal(book.getWorksheet(), keep);
+});
+
+test('one leading slash in an entry name is dropped, and the other name checks still apply', async () => {
+  const rename = (names) => (path) => (names.test(path) ? '/' + path : path);
+  const zipped = async (name) =>
+    zipSync(
+      Object.fromEntries(
+        Object.entries(unzipSync(await pack())).map(([path, bytes]) => [name(path), bytes]),
+      ),
+    );
+  for (const names of [/./, /sheet1|rels|media/]) {
+    const bytes = await zipped(rename(names));
+    check(await new Workbook().xlsx.load(bytes));
+    assert.equal((await rows(bytes)).length, 4);
+  }
+  const parts = unzipSync(await pack());
+  for (const bytes of [
+    await zipped((path) => '//' + path),
+    await zipped((path) => '/../' + path),
+    zipSync({ ...parts, ['/' + sheetPath]: parts[sheetPath] }),
+    zipSync({ ...parts, ['/' + sheetPath.toUpperCase()]: parts[sheetPath] }),
+  ]) {
+    await assert.rejects(new Workbook().xlsx.load(bytes), { code: 'ARCHIVE' });
+    await assert.rejects(rows(bytes), { code: 'ARCHIVE' });
+  }
+});
+
+test('empty and malformed document properties leave the defaults', async () => {
+  for (const name of ['docProps/core.xml', 'docProps/app.xml'])
+    for (const text of ['', ' ', '<cp:coreProperties', '<!DOCTYPE a [<!ENTITY b "c">]><a>&b;</a>'])
+      await accepts(({ add }) => add(name, text));
+  const bytes = await pack(({ add }) => add('docProps/core.xml', '<a>'.repeat(100)));
+  await assert.rejects(new Workbook().xlsx.load(bytes), { limit: 'maxDepth' });
+});
+
+// The offsets of the local header, the data descriptor and the directory record.
+function records(bytes) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+  const found = [];
+  let at = view.getUint32(bytes.length - 6, true);
+  while (view.getUint32(at, true) === 0x02014b50) {
+    const [name, extra, comment] = [28, 30, 32].map((field) => view.getUint16(at + field, true));
+    const local = view.getUint32(at + 42, true);
+    const data = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
+    const path = strFromU8(bytes.subarray(at + 46, at + 46 + name));
+    found.push({ path, listed: at, local, data, end: data + view.getUint32(at + 20, true) });
+    at += 46 + name + extra + comment;
+  }
+  return found;
+}
+
+test('a directory without the descriptor flag of its entries opens if nothing else differs', async () => {
+  const parts = { ...unzipSync(await pack()), 'custom/empty.bin': new Uint8Array() };
+  for (const Entry of [ZipDeflate, ZipPassThrough]) {
+    const chunks = [];
+    const zip = new Zip((error, chunk) => {
+      assert.ifError(error);
+      chunks.push(chunk);
+    });
+    for (const [name, bytes] of Object.entries(parts)) {
+      const entry = new Entry(name);
+      zip.add(entry);
+      entry.push(bytes.subarray(0, 9));
+      entry.push(bytes.subarray(9), true);
+    }
+    zip.end();
+    const bytes = Buffer.concat(chunks);
+    check(await new Workbook().xlsx.load(bytes));
+    assert.equal((await rows(bytes)).length, 4);
+
+    const found = records(bytes);
+    for (const path of [sheetPath, 'custom/empty.bin']) {
+      const { listed, local, data, end } = found.find((record) => record.path === path);
+      // fflate writes no signature or a signature before the checksum.
+      const descriptor = bytes.readUInt32LE(end) === 0x08074b50 ? end + 4 : end;
+      assert.equal(bytes.readUInt16LE(local + 6) & 8, 8);
+      assert.equal(bytes.readUInt16LE(listed + 8) & 8, 0);
+      for (const [name, offset, bits] of [
+        ['encryption flag', local + 6, 1],
+        ['UTF-8 flag', local + 7, 8],
+        ['compression method', local + 8, 8],
+        ['file name', local + 30, 1],
+        ['checksum in the descriptor', descriptor, 1],
+        ['compressed size in the descriptor', descriptor + 4, 1],
+        ['size in the descriptor', descriptor + 8, 1],
+        ['checksum in the directory', listed + 16, 1],
+        ['size in the directory', listed + 24, 1],
+        ['encryption flag of the directory', listed + 8, 1],
+        ...(end > data ? [['data', data + 40, 1]] : []),
+      ]) {
+        const changed = Buffer.from(bytes);
+        changed[offset] ^= bits;
+        await assert.rejects(
+          new Workbook().xlsx.load(changed),
+          (error) => ['ARCHIVE', 'UNSUPPORTED'].includes(error.code),
+          name,
+        );
+      }
+      // The opposite difference leaves no descriptor to compare.
+      const opposite = Buffer.from(bytes);
+      opposite[local + 6] ^= 8;
+      opposite[listed + 8] ^= 8;
+      await assert.rejects(new Workbook().xlsx.load(opposite), { code: 'ARCHIVE' });
+    }
+    const overlapping = Buffer.from(bytes);
+    overlapping.writeUInt32LE(found[0].local, found[1].listed + 42);
+    await assert.rejects(new Workbook().xlsx.load(overlapping), { code: 'ARCHIVE' });
+  }
 });
 
 test('a what-if data table keeps the value it computed', async () => {

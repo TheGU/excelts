@@ -2,6 +2,7 @@ import {
   Reader,
   ZipReader,
   Uint8ArrayReader,
+  type EntryGetDataOptions,
   type FileEntry,
 } from '@zip.js/zip.js/lib/zip-core-native.js';
 import { type Budget, invalid, XlsxReadError } from './budget.js';
@@ -34,6 +35,8 @@ export async function directory(input: Reader<unknown>, budget: Budget) {
     checkSignature: true,
     checkOverlappingEntry: true,
     useWebWorkers: false,
+    // ExcelJS drops a leading slash too. The checks below see the name without it.
+    normalizeFilename: (name) => (name.startsWith('/') ? name.slice(1) : undefined),
     ...(budget.signal && { signal: budget.signal }),
   });
   const entries = new Map<string, FileEntry>();
@@ -72,6 +75,15 @@ export async function directory(input: Reader<unknown>, budget: Budget) {
   }
 }
 
+// The streaming Zip class of fflate sets the data descriptor flag in the local
+// headers and omits it in the directory. All bits that zip.js compares count here.
+function omitsDescriptorFlag({ rawBitFlag: listed = 0, localDirectory }: FileEntry): boolean {
+  const compared = 0x849,
+    descriptor = 0x8;
+  const local = localDirectory?.rawBitFlag ?? 0;
+  return ((local ^ listed) & compared) === descriptor && (local & descriptor) !== 0;
+}
+
 async function extract(
   entry: FileEntry,
   budget: Budget,
@@ -79,10 +91,18 @@ async function extract(
   signal?: AbortSignal,
 ) {
   let offset = 0;
-  try {
-    await entry.getData(
+  let flagged = false;
+  // Without its own check, zip.js lists all differences between the headers.
+  // Accept the flag alone, with a descriptor that repeats the directory.
+  function checkHeaders() {
+    if (flagged && !(entry.warnings?.length === 1 && entry.localDirectory?.dataDescriptor))
+      invalid('ARCHIVE');
+  }
+  const read = (options?: EntryGetDataOptions) =>
+    entry.getData(
       new WritableStream<Uint8Array>({
         write(chunk) {
+          checkHeaders();
           budget.checkpoint();
           budget.take('maxExpandedBytes', chunk.length);
           offset += chunk.length;
@@ -90,8 +110,17 @@ async function extract(
           return write(chunk);
         },
       }),
-      signal ? { signal } : undefined,
+      { ...options, ...(signal && { signal }) },
     );
+  try {
+    try {
+      await read();
+    } catch (error) {
+      if (offset || !omitsDescriptorFlag(entry)) throw error;
+      flagged = true;
+      await read({ checkLocalDirectory: false, checkLocalFilename: true });
+      checkHeaders();
+    }
     if (offset !== entry.uncompressedSize) invalid('ARCHIVE');
   } catch (error) {
     archiveError(error, budget);
