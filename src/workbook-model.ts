@@ -1,3 +1,4 @@
+import { checkedWorkbookProtection, type WorkbookProtection } from './core/protection.js';
 import { loadedSheetNames } from './core/sheet-name.js';
 import { looseFlag } from './core/loose.js';
 import { dateTime } from './core/date.js';
@@ -55,6 +56,7 @@ export interface WorkbookModel extends DocumentProperties, ModelDetails, Defined
   views: WorkbookView[];
   calcProperties: CalculationProperties;
   media: WorkbookImage[];
+  workbookProtection?: WorkbookProtection;
 }
 
 // ExcelJS declares live worksheets but normally supplies snapshots at runtime.
@@ -165,6 +167,7 @@ export function workbookModel(
     ...metadata(book, context.dates),
     ...documentAuthors(book),
     ...structuredClone(details),
+    ...(book.workbookProtection && { workbookProtection: { ...book.workbookProtection } }),
     properties: { ...book.properties },
     worksheets,
     sheets: worksheets.slice(),
@@ -199,10 +202,15 @@ export function restoreWorkbook<Owner extends WorkbookBase>(
   if (typeof date1904 !== 'boolean' || typeof fullCalcOnLoad !== 'boolean')
     throw new TypeError('Invalid workbook properties');
   const views = (model.views ?? []).map(mapOnce(captureWorkbookView));
+  const workbookProtection =
+    model.workbookProtection == null
+      ? undefined
+      : checkedWorkbookProtection(model.workbookProtection);
   const images = Array.from(model.media ?? [], imageCapture('model'));
   const checkImage = (id: number) => {
     if (!Number.isInteger(id) || !images[id]) throw new RangeError('Unknown workbook image');
   };
+  context.checkImage = checkImage;
   const sheets = new Map<number, Worksheet<Owner>>();
   const names = new Set<string>();
   // Workbook tab descriptors and worksheet bodies can arrive in different
@@ -244,5 +252,6 @@ export function restoreWorkbook<Owner extends WorkbookBase>(
     date1904,
     calcProperties: { fullCalcOnLoad },
     details,
+    workbookProtection,
   };
 }

@@ -41,6 +41,7 @@ import { Range } from './range.js';
 import { ValueType, FormulaType } from './enums.js';
 import {
   assignCellValue,
+  checkCellImage,
   captureCellValue,
   liveCellValue,
   isFormulaFollower,
@@ -56,6 +57,14 @@ import {
   type FormulaResult,
 } from './value.js';
 export type { CellValue } from './value.js';
+
+/** What a sort moves to another address, with the live objects of the caller. */
+export interface CellContent {
+  readonly value: StoredCellValue;
+  readonly style: CellStyle | StyleEditor | StyleLink;
+  readonly note: CellNote | undefined;
+  readonly author: string;
+}
 
 export class Cell<Owner extends WorkbookBase = WorkbookBase> {
   static readonly Types = ValueType;
@@ -261,6 +270,25 @@ export class Cell<Owner extends WorkbookBase = WorkbookBase> {
     // The new cell takes the place of this one among the holders of the style.
     cell.#style = this.#style;
     return cell;
+  }
+
+  /** @internal */
+  get content(): CellContent {
+    return { value: this.#value, style: this.#style, note: this.#note, author: this.#author };
+  }
+  /** @internal The cell stays at its address. A sort gives every content to exactly
+   * one cell, so each style keeps its number of holders without counting again. */
+  set content({ value, style, note, author }: CellContent) {
+    this.#value = value;
+    this.#style = style;
+    this.#note = note;
+    this.#author = author;
+  }
+  /** @internal The content of a new cell, for an address that a sort empties. */
+  static blankContent(row: Axis, column: Axis | undefined): CellContent {
+    const style = inheritedStyle(row, column);
+    if (style instanceof StyleEditor) style.hold();
+    return { value: null, style, note: undefined, author: 'Author' };
   }
 
   /** @internal The cell has left its position. Reads keep its former content.
@@ -599,7 +627,7 @@ export class Cell<Owner extends WorkbookBase = WorkbookBase> {
    * The undo leaves a value alone that has been assigned since. */
   prepareValue(value: CellValue): () => () => void {
     void this.valueSnapshot;
-    const next = assignCellValue(value, true);
+    const next = checkCellImage(assignCellValue(value, true), this.worksheet.workbook);
     return () => {
       const previous = this.#value;
       this.#value = next;
@@ -649,6 +677,6 @@ export class Cell<Owner extends WorkbookBase = WorkbookBase> {
   set value(value: CellValue) {
     const target = this.master;
     if (target.#state) target.#checkAttached();
-    target.#value = assignCellValue(value);
+    target.#value = checkCellImage(assignCellValue(value), target.worksheet.workbook);
   }
 }

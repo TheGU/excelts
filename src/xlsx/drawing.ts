@@ -1,4 +1,4 @@
-import { farCorner, type IAnchor } from '../core/anchor.js';
+import { farCorner, sheetPoints, type IAnchor } from '../core/anchor.js';
 import {
   captureImageRange,
   placement,
@@ -29,6 +29,21 @@ export function anchorXml(name: 'from' | 'to', anchor: Corner, prefix = 'xdr'): 
   const p = prefix && prefix + ':';
   return `<${p}${name}><${p}col>${nativeCol}</${p}col><${p}colOff>${nativeColOff}</${p}colOff><${p}row>${nativeRow}</${p}row><${p}rowOff>${nativeRowOff}</${p}rowOff></${p}${name}>`;
 }
+// The anchor covers the picture after the nearest quarter turn, as Excel
+// stores it. The transform states the upright size around the same center.
+function xfrmXml(
+  turn: number,
+  start: { x: number; y: number },
+  width: number,
+  height: number,
+): string {
+  const half = turn % 10800000;
+  const swapped = half >= 2700000 && half < 8100000;
+  const [cx, cy] = swapped ? [height, width] : [width, height];
+  const x = Math.round(start.x + (width - cx) / 2),
+    y = Math.round(start.y + (height - cy) / 2);
+  return `<a:xfrm rot="${turn}"><a:off x="${x}" y="${y}"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm>`;
+}
 export function drawingXml(
   images: readonly ImagePlacement[],
   media: readonly ImagePart[],
@@ -36,6 +51,7 @@ export function drawingXml(
   kept?: KeptAnchors,
 ): string {
   const refs = new Map<number, string>();
+  let points: ReturnType<typeof sheetPoints> | undefined;
   const anchors = images.map(({ imageId, range, worksheet }, index) => {
     let ref = refs.get(imageId);
     if (!ref) {
@@ -46,7 +62,10 @@ export function drawingXml(
         `<Relationship Id="${ref}" Type="${officeRels}/image" Target="../media/${image.name}.${image.extension}"/>`,
       );
     }
-    const { tl, br, ext, editAs, hyperlinks } = captureImageRange(range, worksheet);
+    const { tl, br, ext, editAs, hyperlinks, rotation, altText } = captureImageRange(
+      range,
+      worksheet,
+    );
     const cx = ext && Math.round(ext.width * units),
       cy = ext && Math.round(ext.height * units);
     // Excel honors editAs only between two corners, so a sized picture that
@@ -54,6 +73,21 @@ export function drawingXml(
     const to = br ?? (editAs === 'oneCell' ? undefined : farCorner(worksheet, tl, cx!, cy!));
     const kind = to ? 'twoCellAnchor' : 'oneCellAnchor';
     const size = to ? anchorXml('to', to) : `<xdr:ext cx="${cx}" cy="${cy}"/>`;
+    const descr = altText ? ` descr="${escapeAttribute(altText)}"` : '';
+    // Rotation is in 60000ths of a degree.
+    const turn = Math.round((rotation ?? 0) * 60000) % 21600000;
+    let xfrm = '';
+    if (turn) {
+      points ??= sheetPoints(worksheet);
+      const start = points(tl);
+      const end = br && points(br);
+      xfrm = xfrmXml(
+        turn,
+        start,
+        end ? Math.max(0, end.x - start.x) : cx!,
+        end ? Math.max(0, end.y - start.y) : cy!,
+      );
+    }
     let link = '';
     if (hyperlinks) {
       const id = 'rId' + (relationships.length + 1);
@@ -73,9 +107,9 @@ export function drawingXml(
       `<xdr:${kind}${to ? ` editAs="${editAs}"` : ''}>`,
       anchorXml('from', tl),
       size,
-      `<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="${kept?.ids[index] ?? index + 1}" name="Picture ${index + 1}">${link}</xdr:cNvPr><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr>`,
+      `<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="${kept?.ids[index] ?? index + 1}" name="Picture ${index + 1}"${descr}>${link}</xdr:cNvPr><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr>`,
       `<xdr:blipFill><a:blip r:embed="${ref}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>`,
-      '<xdr:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic>',
+      `<xdr:spPr>${xfrm}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic>`,
       `<xdr:clientData/></xdr:${kind}>`,
     ].join('');
   });
@@ -142,16 +176,23 @@ function readAnchor(
     (node.name === 'oneCellAnchor' ? 'oneCell' : 'twoCell')) as NonNullable<
     ImagePosition['editAs']
   >;
+  const props = child(pic, 'nvPicPr');
+  const identity = props && child(props, 'cNvPr');
+  const shape = child(pic, 'spPr');
+  const xfrm = shape?.children.find((n) => n.uri === drawingMain && n.name === 'xfrm');
+  const rotation = Number(xfrm?.attrs.rot) / 60000;
+  const descr = identity?.attrs.descr;
+  const look = {
+    ...(Number.isFinite(rotation) && rotation !== 0 && { rotation }),
+    ...(descr && { altText: decodeText(descr) }),
+  };
   const corner = child(node, 'to');
   const { cx, cy } = child(node, 'ext')?.attrs ?? {};
   const position =
     node.name === 'twoCellAnchor'
-      ? { tl, editAs, br: native(corner ?? invalid()) }
-      : { tl, editAs, ext: { width: Number(cx) / units, height: Number(cy) / units } };
-  const props = child(pic, 'nvPicPr');
-  const link =
-    props &&
-    child(props, 'cNvPr')?.children.find((n) => n.uri === drawingMain && n.name === 'hlinkClick');
+      ? { tl, editAs, ...look, br: native(corner ?? invalid()) }
+      : { tl, editAs, ...look, ext: { width: Number(cx) / units, height: Number(cy) / units } };
+  const link = identity?.children.find((n) => n.uri === drawingMain && n.name === 'hlinkClick');
   const target = rels.get(link?.attrs['r:id'] ?? '');
   if (link && target?.kind === 'hyperlink') {
     const { tooltip } = link.attrs;

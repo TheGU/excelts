@@ -343,6 +343,10 @@ split.topLeftCell = undefined;
 grid.views = [split, { state: 'normal', showGridLines: false, zoomScale: 125 }];
 grid.autoFilter = { from: 'A1', to: { row: 2, column: 4 } };
 grid.headerFooter.oddHeader = '&CReport';
+const headerPicture: import('excelts').HeaderFooterPicture = { imageId: 0, width: 120, height: 40 };
+grid.headerFooter.pictures = { oddHeader: { left: headerPicture } };
+// @ts-expect-error A section is left, center or right.
+grid.headerFooter.pictures = { oddHeader: { middle: headerPicture } };
 // @ts-expect-error Worksheet tabs use a boolean selection flag.
 grid.views = [{ tabSelected: 1 }];
 // @ts-expect-error Split panes use one of the four known positions.
@@ -470,6 +474,13 @@ void book.csv.writeBuffer({
 
 const rectangle: import('excelts').Location = { top: 2, left: 2, bottom: 3, right: 3 };
 sheet.fillFormula(rectangle, 'A1*2', (r, c) => r + c);
+const sortKeys: import('excelts').RowSortKey[] = [{ column: 2, descending: true }, 'C', 4];
+const sortOptions: import('excelts').RowSortOptions = { caseSensitive: true };
+sheet.sortRows('A2:D9', 'B');
+sheet.sortRows('A2:D9', sortKeys, sortOptions);
+new stream.xlsx.WorkbookWriter().addWorksheet('Sorted').sortRows('A2:D9', sortKeys);
+// @ts-expect-error A sort key needs a column.
+sheet.sortRows('A2:D9', { descending: true });
 sheet.fillFormula(
   'D1:E2',
   'A1:B2',
@@ -1846,3 +1857,29 @@ const partialCell: Partial<ExcelTS.Cell> = { value: 3 };
 const partialAnchor: Partial<ExcelTS.Anchor> = { col: 1 };
 const partialAdapter: Partial<Workbook['xlsx']> = {};
 void [partialCell, partialAnchor, partialAdapter];
+
+// ExcelTS extensions, so these stay out of the shared ExcelJS fixtures.
+const region: ExcelTS.ColumnGroup = {
+  header: '2026',
+  children: [
+    { header: 'Q1', key: 'q1' },
+    { header: 'Half', children: [{ key: 'q2' }] },
+  ],
+};
+sheet.columns = [{ header: 'Region', key: 'region' }, region];
+sheet.columns = sheet.columns;
+// @ts-expect-error Width belongs to the child columns.
+sheet.columns = [{ header: 'g', width: 10, children: [] }];
+// @ts-expect-error A group needs a header.
+sheet.columns = [{ children: [] }];
+sheet.addTable({ name: 'Wide', ref: 'H1', columns: [{ name: 'a', width: 12 }], rows: [] });
+sheet.getTable('Wide')!.getColumn(0).width = 20;
+
+const cellPicture: import('excelts').CellImage = { imageId: 0, altText: 'Logo' };
+grid.getCell('H1').value = { image: cellPicture };
+grid.getCell('H2').value = { error: '#VALUE!', image: cellPicture };
+grid.getCell('H3').value = { image: { imageId: 0 } };
+const pictureError: import('excelts').CellImageValue = { image: cellPicture };
+// @ts-expect-error A picture only goes with the #VALUE! error.
+const wrongPictureError: import('excelts').CellImageValue = { error: '#N/A', image: cellPicture };
+void [pictureError, wrongPictureError];

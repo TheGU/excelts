@@ -54,11 +54,15 @@ Start with the [reader design and acceptance checks](READER.md).
 
 The owner approved the start on 2026-12-26. The [active plan](HANDOFF.md#active-plan) has the order.
 
-- [ ] Multi-level column headers, column widths in table definitions and sorting rows ([#36](https://github.com/TheGU/excelts/issues/36), [#37](https://github.com/TheGU/excelts/issues/37), [#38](https://github.com/TheGU/excelts/issues/38)). The owner needs these often.
-- [ ] Small additions: link look, workbook protection, note size, picture rotation, alternative text and removal, hidden error marks ([#24](https://github.com/TheGU/excelts/issues/24), [#29](https://github.com/TheGU/excelts/issues/29), [#31](https://github.com/TheGU/excelts/issues/31), [#32](https://github.com/TheGU/excelts/issues/32), [#35](https://github.com/TheGU/excelts/issues/35)).
+- [x] Multi-level column headers ([#36](https://github.com/TheGU/excelts/issues/36)) and column widths in table definitions ([#37](https://github.com/TheGU/excelts/issues/37)).
+- [x] Sorting rows ([#38](https://github.com/TheGU/excelts/issues/38)). The owner needs these often.
+- [x] Workbook protection ([#29](https://github.com/TheGU/excelts/issues/29)), hidden error marks ([#35](https://github.com/TheGU/excelts/issues/35)) and the link look ([#24](https://github.com/TheGU/excelts/issues/24)).
+- [x] Note size, picture rotation, alternative text and removal ([#31](https://github.com/TheGU/excelts/issues/31), [#32](https://github.com/TheGU/excelts/issues/32)).
 - [ ] Keep charts, shapes and pivot tables on save, and move references with rows and columns ([#22](https://github.com/TheGU/excelts/issues/22), [#25](https://github.com/TheGU/excelts/issues/25)).
-- [ ] Create charts, shapes, text boxes and pivot tables, pictures in headers and in cells ([#23](https://github.com/TheGU/excelts/issues/23), [#26](https://github.com/TheGU/excelts/issues/26), [#27](https://github.com/TheGU/excelts/issues/27), [#33](https://github.com/TheGU/excelts/issues/33), [#34](https://github.com/TheGU/excelts/issues/34)).
-- [ ] Streaming in the browser and encrypted files ([#28](https://github.com/TheGU/excelts/issues/28), [#30](https://github.com/TheGU/excelts/issues/30)).
+- [x] Pictures in headers and footers ([#33](https://github.com/TheGU/excelts/issues/33)).
+- [x] Pictures in cells and encrypted files ([#34](https://github.com/TheGU/excelts/issues/34), [#30](https://github.com/TheGU/excelts/issues/30)).
+- [ ] Create charts, shapes, text boxes and pivot tables ([#23](https://github.com/TheGU/excelts/issues/23), [#26](https://github.com/TheGU/excelts/issues/26), [#27](https://github.com/TheGU/excelts/issues/27)).
+- [ ] Streaming in the browser ([#28](https://github.com/TheGU/excelts/issues/28)).
 
 **Exit** Each feature has tests, an independent readback and a README section. The default behavior stays that of ExcelJS.
 

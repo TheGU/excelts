@@ -10,7 +10,10 @@ import { validationsXml } from './validation.js';
 import { pageSetup } from '../core/page-setup.js';
 import { pageXml, breaksXml } from './page-setup.js';
 import { sheetViewsXml } from './sheet-views.js';
+import { ignoredErrorsXml } from './ignored-errors.js';
 import { headerFooterXml } from './header-footer.js';
+import { headerPictures, headerRelationship, type PlacedPicture } from './header-pictures.js';
+import { captureHeaderFooter } from '../core/header-footer.js';
 import { captureFilter } from './filter.js';
 import type { Axis } from '../core/axis.js';
 import type { Cell } from '../core/cell.js';
@@ -20,7 +23,8 @@ import { declaration, spreadsheet, escapeText, escapeAttribute, officeRels } fro
 import { stringXml, type SharedStrings } from './shared-strings.js';
 
 import type { Styles } from './styles.js';
-import { dateSerial } from './date.js';
+import type { CellImages } from './cell-images.js';
+import { dateSerial } from '../core/date.js';
 
 export interface ExportContext {
   links: string[];
@@ -33,8 +37,10 @@ export interface ExportContext {
   registeredStringCount?: number;
   styles: Styles;
   date1904: boolean;
+  /** Of the whole workbook. A cell takes the number of its picture from it. */
+  pictures: CellImages;
   /** Workbook parts that the cells need. Shared, so that copies of a context report too. */
-  uses: { dynamicArrays?: boolean; filterRange?: string };
+  uses: { dynamicArrays?: boolean; filterRange?: string; headerPictures?: PlacedPicture[] };
 }
 
 // Readers take an error code as it stands, without the _x escapes of strings.
@@ -58,9 +64,11 @@ function cellXml(
   const { strings, styles, date1904, links, relationships } = context;
   let formula = '';
   let metadata = '';
+  let linked = false;
   if (value instanceof JsonValue) value = value.text;
   if (value && typeof value === 'object' && !(value instanceof Date)) {
     if ('hyperlink' in value) {
+      linked = true;
       const tip = value.tooltip === undefined ? '' : ` tooltip="${escapeAttribute(value.tooltip)}"`;
       // A place in this workbook is a location without a relationship, as Excel writes it.
       // A lone or doubled hash would not read back from a location.
@@ -103,7 +111,7 @@ function cellXml(
     (value === null ||
       typeof value === 'string' ||
       (typeof value === 'object' && ('richText' in value || 'sharedString' in value)));
-  const index = styles.indexOf(styles.capture(heldStyle), value instanceof Date, isText);
+  const index = styles.indexOf(styles.capture(heldStyle), value instanceof Date, isText, linked);
   const attrs = `r="${address}"` + (index ? ` s="${index}"` : '') + metadata;
   if (value && typeof value === 'object' && 'sharedString' in value) {
     if (
@@ -117,8 +125,10 @@ function cellXml(
     if (formula) return `<c ${attrs}>${formula}</c>`;
     return index || note !== undefined ? `<c ${attrs}/>` : '';
   }
-  if (typeof value === 'object' && 'error' in value)
-    return `<c ${attrs} t="e">${formula}<v>${errorXml(value.error)}</v></c>`;
+  if (typeof value === 'object' && 'error' in value) {
+    const picture = value.image ? ` vm="${context.pictures.index(value.image)}"` : '';
+    return `<c ${attrs} t="e"${picture}>${formula}<v>${errorXml(value.error)}</v></c>`;
+  }
   if (typeof value === 'string' && formula)
     return `<c ${attrs} t="str">${formula}<v>${escapeText(value)}</v></c>`;
   if (typeof value === 'string' || (typeof value === 'object' && 'richText' in value)) {
@@ -304,14 +314,19 @@ export function captureSheetSettings(
   const background = sheet.backgroundForExport();
   const filter = captureFilter(sheet);
   if (filter.filterRange !== undefined) context.uses.filterRange = filter.filterRange;
+  // Read once, for the texts and the pictures.
+  const header = captureHeaderFooter(sheet.headerFooter);
+  const pictures = headerPictures(header, sheet);
+  if (pictures.length) context.uses.headerPictures = pictures;
   return {
     background,
     ...filter,
     validationsXml: validationsXml(sheet.dataValidations, context.date1904),
     rowBreaksXml: breaksXml(sheet.rowBreaks),
+    ignoredErrorsXml: ignoredErrorsXml(sheet.ignoredErrors),
     fitToPage: page.fitToPage,
     pageXml: pageXml(page),
-    headerFooterXml: headerFooterXml(sheet.headerFooter),
+    headerFooterXml: headerFooterXml(header),
     conditionalFormattings: sheet.commitConditionalFormatting(),
   };
 }
@@ -337,8 +352,10 @@ export function worksheetEnd(
     captured.pageXml,
     captured.headerFooterXml,
     captured.rowBreaksXml,
+    captured.ignoredErrorsXml,
     context.drawingId ? `<drawing r:id="${context.drawingId}"/>` : '',
     context.legacyId ? `<legacyDrawing r:id="${context.legacyId}"/>` : '',
+    context.uses.headerPictures ? `<legacyDrawingHF r:id="${headerRelationship}"/>` : '',
     context.backgroundId ? `<picture r:id="${context.backgroundId}"/>` : '',
     context.tableIds.length
       ? `<tableParts count="${context.tableIds.length}">${context.tableIds.map((id) => `<tablePart r:id="${id}"/>`).join('')}</tableParts>`

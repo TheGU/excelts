@@ -1,6 +1,8 @@
 import type { Relationship as RelationshipRecord } from './parts.js';
 import { themeXml } from '../theme.js';
 import { dynamicCells } from '../dynamic-arrays.js';
+import { cellImages } from './cell-images.js';
+import type { CellImage } from '../../core/value.js';
 import { isImageExtension, type WorkbookImage } from '../../core/image.js';
 import { isAnchor } from '../drawing.js';
 import { drawingNs, officeRelationship, spreadsheet } from '../xml.js';
@@ -29,6 +31,9 @@ const consumed = new Set([
   'vmlDrawing',
   'drawing',
   'sheetMetadata',
+  'richValueRel',
+  'rdRichValue',
+  'rdRichValueStructure',
 ]);
 
 // What the reader keeps without a model, by the kind of part that refers to it.
@@ -37,6 +42,20 @@ const kept: Readonly<Record<string, readonly string[]>> = {
   drawing: drawingKinds,
   worksheet: ['pivotTable'],
 };
+// A VML part links only header pictures, and a rich value list only pictures in cells.
+const optionalSources = ['vmlDrawing', 'richValueRel'];
+
+// The parts of pictures in cells have types of Microsoft, not of the standard.
+const richTypes = new Map(
+  [
+    '2022/10/relationships/richValueRel',
+    '2017/06/relationships/rdRichValue',
+    '2017/06/relationships/rdRichValueStructure',
+  ].map((name) => [
+    'http://schemas.microsoft.com/office/' + name,
+    name.slice(name.lastIndexOf('/') + 1),
+  ]),
+);
 
 export interface Relationship {
   /** The Office relationship name, or an empty string for any other type. */
@@ -77,7 +96,10 @@ export class Package {
     const found = new Map([[this.workbook, 'workbook']]);
     const follow = (source: string, from: string) => {
       const only = Object.hasOwn(keptKinds, from);
-      const rels = only ? this.keptRelationships(source) : this.relationships(source);
+      const rels =
+        only || optionalSources.includes(from)
+          ? this.optionalRelationships(source)
+          : this.relationships(source);
       for (const { kind, target } of rels?.values() ?? [])
         if ((!only && consumed.has(kind)) || (kind !== 'hyperlink' && kept[from]?.includes(kind)))
           if (!found.has(target)) found.set(target, kind);
@@ -100,6 +122,28 @@ export class Package {
   dynamicCells(): ReadonlySet<number> | undefined {
     const path = first(this.relationships(this.workbook), 'sheetMetadata');
     return path === undefined ? undefined : dynamicCells(() => this.#xml(path));
+  }
+  /** The pictures in cells, by vm number. A broken part costs only these. */
+  cellImages(imageIds: ReadonlyMap<string, number>): ReadonlyMap<number, CellImage> | undefined {
+    const rels = this.relationships(this.workbook);
+    const part = (kind: string) => {
+      const path = first(rels, kind);
+      return path === undefined ? undefined : this.#readable(path);
+    };
+    const linkPath = first(rels, 'richValueRel');
+    const links = part('richValueRel'),
+      values = part('rdRichValue'),
+      structures = part('rdRichValueStructure'),
+      metadata = links && values && structures && part('sheetMetadata');
+    if (!metadata) return undefined;
+    const targets = this.optionalRelationships(linkPath!);
+    return cellImages(
+      { metadata, values: values!, structures: structures!, links: links! },
+      (id) => {
+        const target = targets?.get(id)?.target;
+        return target === undefined ? undefined : imageIds.get(target);
+      },
+    );
   }
   /** Nothing in an empty or malformed optional part can be used. */
   #readable(path: string): XmlNode | undefined {
@@ -156,12 +200,16 @@ export class Package {
       return false;
     });
   }
+  /** A broken part costs only the header pictures. */
+  headerDrawing(path: string): XmlNode | undefined {
+    return optionalPart(() => this.noteDrawing(path));
+  }
   propertyPart(kind: 'core-properties' | 'extended-properties'): XmlNode | undefined {
     const path = first(this.relationships(''), kind);
     return path === undefined ? undefined : this.#readable(path);
   }
   /** The relationships of a part that the workbook can do without. Undefined if they are broken. */
-  keptRelationships(source: string): Relationships | undefined {
+  optionalRelationships(source: string): Relationships | undefined {
     const rels = this.#broken.has(source)
       ? undefined
       : optionalPart(() => this.relationships(source));
@@ -198,7 +246,7 @@ export class Package {
         // LibreOffice spells the rest of this type differently.
         Type.endsWith('/metadata/core-properties')
           ? 'core-properties'
-          : officeRelationship(Type) || vendorRelationship(Type);
+          : (richTypes.get(Type) ?? (officeRelationship(Type) || vendorRelationship(Type)));
       // Link targets are inert text. Only internal parts are ever resolved.
       if (kind === 'hyperlink')
         result.set(Id, { kind, target: Target, external: TargetMode === 'External' });

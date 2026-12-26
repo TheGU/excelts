@@ -16,13 +16,20 @@ import { Range as Dimensions, mergeRange } from './dimensions.js';
 import { defaultCellLimit } from './limits.js';
 import { assignedSheetName, sheetNameOrDefault } from './sheet-name.js';
 import type { PreservedContent } from './preserved.js';
-import { placement, type ImageRange, type ImagePosition, type ImagePlacement } from './image.js';
+import {
+  isPlacement,
+  placement,
+  type ImageRange,
+  type ImagePosition,
+  type ImagePlacement,
+} from './image.js';
 import { Table, type TableEdit, type TableProperties } from './table.js';
 import {
   protectSheet,
   checkedProtection,
   protectionSettings,
   requestedSpins,
+  ProtectionState,
   type WorksheetProtection,
   type SheetProtection,
 } from './protection.js';
@@ -36,6 +43,7 @@ import { MergeEdits } from './merge-splice.js';
 import { CoveredGroups, FormulaEdits, sharedFollower, ungroupedFormula } from './formula-groups.js';
 import { ClearedCells } from './cleared-cells.js';
 import { DataValidations } from './validation.js';
+import { checkedIgnoredError, type IgnoredError } from './ignored-errors.js';
 import { importedBreak, pageSetup, type PageSetup, type RowBreak } from './page-setup.js';
 import type { HeaderFooter } from './header-footer.js';
 import { filterRange, restoreFilterCriteria, type AutoFilter } from './filter.js';
@@ -44,6 +52,7 @@ import type { WorkbookBase } from '../workbook.js';
 import { normalizeViews, type WorksheetView } from './views.js';
 import {
   assignCellValue,
+  checkCellImage,
   isFormulaFollower,
   isFormulaMaster,
   formulaText,
@@ -73,8 +82,15 @@ import {
 } from './address.js';
 import { Cell } from './cell.js';
 import { Column, type ColumnDefinition } from './column.js';
+import {
+  checkHeaderSize,
+  columnLayout,
+  type ColumnGroup,
+  type ColumnLayout,
+} from './column-groups.js';
 import { prepareColumnSplice } from './column-splice.js';
 import { Row, type RowValues, type RowInput } from './row.js';
+import { sortRequest, stageRowSort, type RowSortKey, type RowSortOptions } from './row-sort.js';
 import { translateFormula } from './translate.js';
 
 export type WorksheetState = 'visible' | 'hidden' | 'veryHidden';
@@ -176,6 +192,11 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     }
     return this.findRow(number);
   }
+  readonly #releasedArrays: Range[] = [];
+  /** @internal The array formula of a released row also covers later rows. */
+  keepArray(range: Range): void {
+    this.#releasedArrays.push(range);
+  }
   /** @internal */
   closeRows(reason?: Error): void {
     this.#closed = true;
@@ -227,6 +248,13 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
   }
   getImages(): ImagePlacement[] {
     return this.#media.filter((entry) => entry.type === 'image');
+  }
+  /** Remove a picture returned by getImages. Its registered image stays in the workbook. */
+  removeImage(picture: ImagePlacement): boolean {
+    if (!isPlacement(picture)) throw new TypeError('Expected a picture placement');
+    const index = this.#media.indexOf(picture);
+    if (index >= 0) this.#media.splice(index, 1);
+    return index >= 0;
   }
   addBackgroundImage(input: number): void {
     const imageId = this.workbook.checkImage(input);
@@ -357,17 +385,13 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     }
   }
 
-  #protection: SheetProtection | null = null;
-  #protectionVersion = 0;
-  #protecting: { work: Promise<SheetProtection | null>; held: boolean } | undefined;
+  readonly #protection = new ProtectionState<SheetProtection>();
   get sheetProtection(): SheetProtection | null {
-    return this.#protection;
+    return this.#protection.value;
   }
   /** Copy a protection record, such as another sheet's. null or undefined removes it. */
   set sheetProtection(value: SheetProtection | null | undefined) {
-    const next = value ? checkedProtection(value) : null;
-    this.unprotect();
-    this.#protection = next;
+    this.#protection.value = value ? checkedProtection(value) : null;
   }
   /** Restrict editing. Without a password anyone can remove the restriction. */
   protect(password?: string, options: Partial<WorksheetProtection> = {}): Promise<void> {
@@ -379,35 +403,18 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     // A rejected request must not cancel a valid operation already in progress.
     if (typeof password !== 'string') throw new TypeError('Expected a worksheet password');
     const settings = protectionSettings(options, requestedSpins);
-    const version = ++this.#protectionVersion;
-    const request = { held: false };
-    // A writer waiting for this hash still needs it after a later request.
-    const current = () => request.held || this.#protectionVersion === version;
-    const work = protectSheet(password, settings, current).then((next) => {
-      if (this.#protectionVersion === version) this.#protection = next;
-      return next;
-    });
-    this.#protecting = Object.assign(request, { work });
-    try {
-      await work;
-    } finally {
-      if (this.#protecting === request) this.#protecting = undefined;
-    }
+    await this.#protection.request((current) => protectSheet(password, settings, current));
   }
-  /** @internal The newest password hash while WebCrypto is still computing it.
-   * ExcelJS hashes synchronously, so writers wait for this before encoding. */
+  /** @internal The newest password hash while it is still being computed. */
   holdProtection(): Promise<SheetProtection | null> | undefined {
-    if (this.#protecting) this.#protecting.held = true;
-    return this.#protecting?.work;
+    return this.#protection.hold();
   }
   unprotect(): void {
-    this.#protectionVersion++;
-    this.#protecting = undefined;
-    this.#protection = null;
+    this.#protection.value = null;
   }
   /** @internal Prevalidated metadata from an imported worksheet. */
   loadProtection(value: SheetProtection): void {
-    this.#protection = value;
+    this.#protection.value = value;
   }
 
   #conditional: ConditionalGroup[] = [];
@@ -478,6 +485,17 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
   }
   set rowBreaks(value: RowBreak[]) {
     this.#breaks = Array.from(value ?? [], importedBreak);
+  }
+  #ignoredErrors: IgnoredError[] = [];
+  /** Where a spreadsheet application hides its green error marks. */
+  get ignoredErrors(): IgnoredError[] {
+    return this.#ignoredErrors;
+  }
+  /** Copies the records, such as another sheet's. null or undefined removes them. */
+  set ignoredErrors(value: readonly IgnoredError[] | null | undefined) {
+    if (value != null && !Array.isArray(value))
+      throw new TypeError('Expected a list of ignored errors');
+    this.#ignoredErrors = Array.from(value ?? [], checkedIgnoredError);
   }
   #page: Partial<PageSetup> = pageSetup();
   get pageSetup(): Partial<PageSetup> {
@@ -701,17 +719,24 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     return this.#columns.slice(0, count);
   }
 
-  getColumn(column: number | string): Column {
+  #columnNumber(column: number | string): number {
     const number =
       typeof column === 'number' ? column : (this.#keys.get(column) ?? columnNumber(column));
     checkColumn(number);
+    return number;
+  }
+
+  getColumn(column: number | string): Column {
+    const number = this.#columnNumber(column);
     this.#extendColumns(number);
     this.#definedThrough = Math.max(this.#definedThrough, number);
     return this.#columns[number - 1]!;
   }
 
-  set columns(definitions: readonly ColumnDefinition[]) {
-    this.#setColumns(definitions, true);
+  /** A group becomes a merged header above its child columns. */
+  set columns(definitions: readonly (ColumnDefinition | ColumnGroup)[]) {
+    const layout = columnLayout(definitions);
+    this.#setColumns(layout.leaves, true, undefined, layout.groups && layout);
   }
   /** @internal A header assignment starts at row one. Check it before
    * replacing any definitions, column keys or styles. */
@@ -732,12 +757,18 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     definitions: readonly ColumnDefinition[],
     applyHeaders: boolean,
     bindings?: WorksheetModel['columnKeys'],
+    grouped?: ColumnLayout,
   ) {
     if (definitions.length > MAX_COLUMNS) throw new RangeError('Too many columns');
     const keys = new Map<string, number>();
     const headers: CellValue[][] = [];
     const columns = Array.from(definitions, (definition, index) => {
-      const { column, lines } = Column.prepare(this, index + 1, definition);
+      const { column, lines } = Column.prepare(
+        this,
+        index + 1,
+        definition,
+        grouped?.groups?.[index],
+      );
       headers.push(lines);
       // The last column with a key owns it, as in ExcelJS.
       if (bindings === undefined && column.key !== undefined) keys.set(column.key, column.number);
@@ -764,8 +795,11 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     }
     if (applyHeaders && headers.some((lines) => lines.length)) this.checkHeaderWrite();
     const cells = applyHeaders
-      ? headers.map((lines) => lines.map((line) => assignCellValue(line)))
+      ? headers.map((lines) =>
+          lines.map((line) => checkCellImage(assignCellValue(line), this.workbook)),
+        )
       : [];
+    const merges = grouped ? this.#headerMerges(cells, grouped) : [];
     // Existing rows resolve keys through this same map, even after reconfiguration.
     this.#columns = columns;
     this.#columnView = undefined;
@@ -773,6 +807,29 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     this.#keys.clear();
     for (const [key, col] of keys) this.#keys.set(key, col);
     cells.forEach((lines, index) => columns[index]!.applyHeader(lines));
+    for (const range of merges) this.#merge(range, true);
+  }
+  // The merges that grouped headers still need. Refuses any other merge there.
+  #headerMerges(cells: readonly CellValue[][], { groups, spans }: ColumnLayout): Range[] {
+    const depth = cells.reduce((most, lines) => Math.max(most, lines.length), 0);
+    checkHeaderSize(depth, cells.length);
+    const planned = [...spans];
+    cells.forEach(({ length }, i) => {
+      // A header that ends above the deepest row covers the rows below it.
+      if (length > groups![i]!.length && length < depth)
+        planned.push(new Range(length, i + 1, depth, i + 1));
+    });
+    const missing = new Map(planned.map((range) => [range.range, range]));
+    for (const merge of this.#merges.find(new Range(1, 1, depth, cells.length)))
+      if (!missing.delete(merge.range))
+        throw new Error(`Column headers overlap the merged cells ${merge.range}`);
+    for (const range of missing.values()) {
+      if (this.#tableList.some((table) => table.range.intersects(range)))
+        throw new Error('Column headers would merge cells of a table');
+      for (const cell of this.#existingCells(range))
+        if (cell.isMerged) throw new Error(`Column headers overlap merged cell ${cell.address}`);
+    }
+    return [...missing.values()];
   }
   /** @internal */
   existingColumn(n: number): Column | undefined {
@@ -846,7 +903,8 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
         const result = row
           ? row[c - left]
           : (results as readonly FormulaResult[] | undefined)?.[pending.length];
-        pending.push(assignCellValue(makeValue(!pending.length, result)));
+        const value = assignCellValue(makeValue(!pending.length, result));
+        pending.push(checkCellImage(value, this.workbook));
       }
     }
     const updates = this.#ungroup(new CoveredGroups(this.#existingCells(range), range));
@@ -1831,6 +1889,32 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
   allocatedRows(): Row[] {
     this.#prepareRowView?.();
     return [...this.#rows.values()].sort((a, b) => a.number - b.number);
+  }
+
+  /** Sort the rows of a range by one or more of its columns, in the order of Excel.
+   * Only the cells of the range move, with their formats, notes and links. */
+  sortRows(
+    range: string,
+    keys: RowSortKey | readonly RowSortKey[],
+    options?: RowSortOptions | null,
+  ): void {
+    const request = sortRequest(range, keys, options, (column) => this.#columnNumber(column));
+    this.#checkSort(request.range);
+    const publish = stageRowSort(this, request);
+    publish();
+  }
+
+  #checkSort(range: Range): void {
+    const refuse = (reason: string) => new Error(`Cannot sort ${range.range}: ${reason}`);
+    if (this.#prepareRowView) throw refuse('a row edit reads its values');
+    if (this.#activeFills) throw refuse('a formula fill is in progress');
+    if (!this.#closeReason && range.top <= this.#committedThrough)
+      throw refuse(`row ${Math.min(range.bottom, this.#committedThrough)} has been committed`);
+    this.#checkOpen(range.top);
+    const [merge] = this.#merges.find(range);
+    if (merge) throw refuse(`unmerge ${merge.range} first`);
+    const array = this.#releasedArrays.find((area) => area.intersects(range));
+    if (array) throw refuse(`the array formula in ${array.tl} covers ${array.range}`);
   }
 
   #checkMergeLimit(remaining: number, merges = this.#merges): void {

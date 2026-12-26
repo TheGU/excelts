@@ -7,12 +7,17 @@ import { Budget, invalid, type XlsxReadOptions } from './budget.js';
 export class WorkbookInput {
   readonly budget: Budget;
   readonly #base64: boolean;
+  /** An empty password counts as none. */
+  readonly password: string | undefined;
 
   constructor(options?: XlsxReadOptions | null) {
     this.budget = new Budget(options);
     this.budget.checkpoint();
-    const { base64 = false } = options ?? {};
+    const { base64 = false, password } = options ?? {};
     if (typeof base64 !== 'boolean') throw new TypeError('Expected a boolean base64 option');
+    if (password != null && typeof password !== 'string')
+      throw new TypeError('Expected a password string');
+    this.password = password || undefined;
     this.#base64 = base64;
   }
 

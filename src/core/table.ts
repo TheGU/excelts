@@ -12,8 +12,11 @@ import {
   checkText,
   checkTooltip,
   formulaText,
+  isFormulaFollower,
+  isFormulaMaster,
   readValue,
   snapshotValue,
+  checkCellImage,
   storeFormulaResult,
 } from './value.js';
 import { StylePatch } from './style.js';
@@ -21,8 +24,10 @@ import { namePattern } from './defined-name.js';
 import type { Worksheet } from './worksheet.js';
 import type { Row } from './row.js';
 import { spliceSpan, type GridSplice } from './splice.js';
-import { regroupedFormula } from './formula-groups.js';
+import { regroupedFormula, ungroupedFormula } from './formula-groups.js';
+import { translateFormula } from './translate.js';
 import { columnLabel, parseAddress } from './address.js';
+import { checkedWidth } from './column.js';
 
 import type { CellValue, DynamicArray, FormulaResult, StoredCellValue } from './value.js';
 import type { EditableStyle, StyleInput } from './field-editor.js';
@@ -61,6 +66,8 @@ class TableField {
       if (Object.hasOwn(input, key)) Reflect.set(this, key, input[key]);
   }
   name: string;
+  /** The width of the worksheet column. The next commit sets it once and clears it. */
+  width?: number;
   filterButton?: boolean;
   /** List choices are metadata. A commit does not change which rows are hidden. */
   filters?: FilterValues;
@@ -231,12 +238,19 @@ function position(index: number, count: number, limit: number): void {
   )
     throw new RangeError('Invalid table index');
 }
-function checkedValues(values: readonly CellValue[], limit: number): StoredCellValue[] {
+function checkedValues(
+  values: readonly CellValue[],
+  limit: number,
+  images?: Worksheet['workbook'],
+): StoredCellValue[] {
   if (!Array.isArray(values) || values.length > limit)
     throw new RangeError('Table values exceed the available positions');
   // A row keeps its original length and holes. Only supplied entries
   // visit the destination, including explicit undefined, which clears it.
-  return values.map((v) => snapshotValue(v ?? null));
+  return values.map((v) => {
+    const value = snapshotValue(v ?? null);
+    return images ? checkCellImage(value, images) : value;
+  });
 }
 function linkTip(value: StoredCellValue | undefined): string | undefined {
   return value && typeof value === 'object' && 'hyperlink' in value ? value.tooltip : undefined;
@@ -386,6 +400,8 @@ interface Layout {
   // Retain field identities separately from the validated column snapshots.
   fields: readonly TableColumnProperties[];
   patches: (StylePatch | undefined)[];
+  // Widths belong to the worksheet columns, so the metadata has none.
+  widths: (number | undefined)[];
   metadata: TableMetadata;
   range: Range;
   rows: StoredCellValue[][];
@@ -448,6 +464,11 @@ function sameGrid(previous: Layout, next: Layout): boolean {
 
 /** Reads the inserted rows of a splice before returning its publication. */
 export type TableEdit = (added: readonly Row[]) => () => void;
+/** Stages the order of a sort. `sources` lists the former row of every row in the range. */
+export type TableSort = (
+  sources: readonly number[],
+  moved: (value: StoredCellValue, row: number, col: number, to: number) => StoredCellValue,
+) => () => void;
 
 export class Table {
   #draft: TableModel;
@@ -623,7 +644,7 @@ export class Table {
   addRow(values: readonly CellValue[], index?: number): void;
   addRow(values: readonly CellValue[], index = this.rows.length): void {
     const at = spliceStart(index, this.rows.length);
-    this.rows.splice(at, 0, checkedValues(values, this.columns.length));
+    this.rows.splice(at, 0, checkedValues(values, this.columns.length, this.#sheet.workbook));
   }
   removeRows(index: number, count = 1): void {
     const at = spliceStart(index, this.rows.length);
@@ -637,7 +658,7 @@ export class Table {
   addColumn(column: ColumnInput, values: readonly CellValue[], index?: number): void;
   addColumn(column: ColumnInput, values: readonly CellValue[], index = this.columns.length): void {
     const at = spliceStart(index, this.columns.length);
-    const data = checkedValues(values, this.rows.length);
+    const data = checkedValues(values, this.rows.length, this.#sheet.workbook);
     this.columns.splice(at, 0, new TableField(column));
     // Splice clamps the index to each row's end. A missing column value
     // still inserts a blank, even when the input stops before the last row.
@@ -716,15 +737,15 @@ export class Table {
     if (first >= after)
       return this.#prepareRange(axis === 'row' ? range.offset(delta, 0) : range.offset(0, delta));
     if (whole) {
-      this.#checkCommitted('removing the table');
+      this.#checkCommitted('removing the table with a splice');
       return 'remove';
     }
     return this.#prepareRows(splice);
   }
-  // A worksheet splice must not silently discard pending grid edits.
+  // An edit of the worksheet must not silently discard pending grid edits.
   #checkCommitted(action: string): void {
     if (this.#cached || !sameGrid(this.#layout!, this.#prepare(false)))
-      throw new Error(`Commit pending table changes before ${action} with a splice`);
+      throw new Error(`Commit pending table changes before ${action}`);
   }
   // Replaced rows stay in the table. Only the difference inserts or deletes rows.
   #prepareRows({ start, remove, insert }: GridSplice): TableEdit | undefined {
@@ -760,7 +781,7 @@ export class Table {
     const inserted = Math.max(0, Math.min(split, end) - from) + grown;
     if (from < end && to > from && !(height - (to - from) + inserted))
       throw new Error(`Cannot delete every data row of table ${name}`);
-    this.#checkCommitted('changing its rows');
+    this.#checkCommitted('changing its rows with a splice');
     if (!Object.isExtensible(this.rows))
       throw new Error('Cannot change a table with read-only rows');
     const apply = this.#prepareRange(new Range(first, range.left, last, range.right));
@@ -799,6 +820,74 @@ export class Table {
       Object.assign(draft, next);
       this.#layout = { ...layout, metadata, range };
       if (this.#cached) this.#cached = range;
+    };
+  }
+  /** @internal Check whether a sort may move rows of this table. */
+  prepareSort(area: Range): TableSort | undefined {
+    const { range, metadata, rows } = this.#layout!;
+    if (!range.intersects(area)) return undefined;
+    const { name, headerRow, totalsRow } = metadata;
+    const data = new Range(
+      range.top + Number(headerRow),
+      range.left,
+      range.bottom - Number(totalsRow),
+      range.right,
+    );
+    // Header cells repeat the column names, and half a row would mix up its records.
+    if (
+      area.top < data.top ||
+      area.bottom > data.bottom ||
+      area.left > data.left ||
+      area.right < data.right
+    )
+      throw new Error(
+        `Cannot sort ${area.range}: of table ${name} only data rows can move, with all their columns. They are in ${data.range}`,
+      );
+    this.#checkCommitted(`sorting table ${name}`);
+    // The blank row of an empty table stays where it is.
+    if (!rows.length) return undefined;
+    if (!Object.isExtensible(this.rows))
+      throw new Error('Cannot change a table with read-only rows');
+    return (sources, moved) => this.#stageSort(area, data.top, sources, moved);
+  }
+  // The worksheet sorts the cells. The stored rows and the draft follow.
+  #stageSort(area: Range, top: number, ...[sources, moved]: Parameters<TableSort>): () => void {
+    const { range, rows } = this.#layout!;
+    const former = (i: number) => (sources[top + i - area.top] ?? top + i) - top;
+    // The cells may have lost a formula group that the stored rows still have.
+    const ungrouped = (stored: StoredCellValue, i: number, j: number): StoredCellValue => {
+      if (!stored || typeof stored !== 'object' || !isFormulaFollower(stored)) return stored;
+      const { row, col } = parseAddress(stored.sharedFormula);
+      const master = rows[row - top]?.[col - range.left];
+      if (!master || typeof master !== 'object' || !isFormulaMaster(master)) return stored;
+      if (former(i) === i && former(row - top) === row - top) return stored;
+      const formula = translateFormula(master.formula, top + i - row, range.left + j - col);
+      return Object.freeze(ungroupedFormula(stored, formula));
+    };
+    const updates: (() => void)[] = [];
+    // The caller may have used one array for several rows.
+    const repeated = new Set(this.rows).size < this.rows.length;
+    for (const to of rows.keys()) {
+      const from = former(to);
+      const changed: [number, CellValue][] = [];
+      // map keeps the gaps of a short or sparse row.
+      const row = rows[from]!.map((stored, j) => {
+        const own = ungrouped(stored, from, j);
+        const value = moved(own, top + from, range.left + j, top + to);
+        if (value !== stored) changed.push([j, readValue(value)]);
+        return value;
+      });
+      if (from === to && !changed.length) continue;
+      let pending = this.rows[from]!;
+      if (changed.length && (repeated || Object.isFrozen(pending))) pending = pending.slice();
+      updates.push(() => {
+        for (const [j, value] of changed) pending[j] = value;
+        rows[to] = row;
+        this.rows[to] = pending;
+      });
+    }
+    return () => {
+      for (const apply of updates) apply();
     };
   }
   /** @internal A splice can move the links of a formula group, or end the group.
@@ -842,24 +931,29 @@ export class Table {
     this.#sheet.checkTable(this, name, displayName, range, importing);
     const keys = new Set<string>();
     const patches: Layout['patches'] = [];
+    const widths: Layout['widths'] = [];
     const fields = Array.from(this.columns);
     const columns = fields.map((c, i) => {
       const column: ColumnInput = checkedColumn(c, i, name, totalsRow);
       const style = c.style;
       const patch = style && new StylePatch(style);
       patches.push(patch);
+      widths.push(checkedWidth(c.width));
       if (patch) column.style = patch.snapshot;
       const key = column.name.toLowerCase();
       if (keys.has(key)) throw new RangeError('Duplicate table column');
       keys.add(key);
       return column;
     });
-    const rows = Array.from(this.rows, (r) => checkedValues(r, columns.length));
+    // An imported table can precede the images of its workbook.
+    const images = importing ? undefined : this.#sheet.workbook;
+    const rows = Array.from(this.rows, (r) => checkedValues(r, columns.length, images));
     if (!importing) this.#checkTips(rows);
     return {
       range,
       rows,
       patches,
+      widths,
       fields,
       metadata: {
         name,
@@ -890,8 +984,19 @@ export class Table {
     if (!importing) this.#apply(layout);
     this.#publish(layout);
   }
+  #applyWidths({ widths, range }: Layout, target: Worksheet): void {
+    widths.forEach((width, i) => {
+      if (width !== undefined) target.getColumn(range.left + i).width = width;
+    });
+  }
+  // Applied by a commit, or ignored by an import. A frozen field keeps its own.
+  #dropWidths({ fields }: Layout): void {
+    for (const field of fields)
+      if (field.width !== undefined) Reflect.set(field, 'width', undefined);
+  }
   #publish(layout: Layout): void {
     this.#normalize(layout);
+    this.#dropWidths(layout);
     this.#layout = layout;
     this.#cached = undefined;
   }
@@ -901,7 +1006,8 @@ export class Table {
     this.columns.forEach((column, index) => {
       const checked = metadata.columns[index]!;
       // Preserve the caller's editable style across validation and commits.
-      const { style: _snapshot, ...fields } = new TableField(checked);
+      // A validation without a commit keeps the pending width.
+      const { style: _snapshot, width: _pending, ...fields } = new TableField(checked);
       Object.assign(column, fields);
       if (hasAutomaticLabel(checked))
         Object.defineProperty(column, 'totalsRowLabel', automaticLabel);
@@ -915,7 +1021,8 @@ export class Table {
     // The editable draft must not mutate the last committed layout.
     this.rows = layout.rows.map((row) => row.map(readValue));
   }
-  #apply({ range, metadata, rows, patches }: Layout, target = this.#sheet): void {
+  #apply(layout: Layout, target = this.#sheet): void {
+    const { range, metadata, rows, patches } = layout;
     const { columns, headerRow, totalsRow } = metadata;
     const previous = target === this.#sheet ? (this.#cached ?? this.#layout?.range) : undefined;
     if (previous) {
@@ -971,10 +1078,13 @@ export class Table {
             : (column.totalsRowLabel ?? null),
         );
       });
+    this.#applyWidths(layout, target);
   }
   commit(): void {
     const next = this.#prepare(false);
     if (!this.#cached && this.#layout && sameGrid(this.#layout, next)) {
+      this.#applyWidths(next, this.#sheet);
+      this.#dropWidths(next);
       this.#layout = next;
       return;
     }

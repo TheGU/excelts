@@ -1,4 +1,5 @@
 import { relationshipTypes } from './xlsx/xml.js';
+import { isCompound } from './xlsx/crypto/signature.js';
 import { WorkbookInput } from './xlsx/reader/input.js';
 import {
   workbookModel,
@@ -27,6 +28,15 @@ import { checkedDefaultFont, newWorkbookFont, type Color, type Font } from './co
 import type { WorksheetProperties } from './core/properties.js';
 import type { WorkbookView, CalculationProperties } from './xlsx/workbook-views.js';
 import type { WorksheetView } from './core/views.js';
+import {
+  ProtectionState,
+  protectBook,
+  workbookSettings,
+  checkedWorkbookProtection,
+  type WorkbookProtection,
+  type WorkbookProtectionOptions,
+} from './core/protection.js';
+import { adapt, promised } from './promise.js';
 import { Budget, type XlsxReadOptions } from './xlsx/reader/budget.js';
 import {
   collectBytes,
@@ -37,7 +47,6 @@ import {
 } from './platform/streams.js';
 import { createPartWriters, type PartWriters } from './xlsx/part-writers.js';
 import { partReaders, type PartReaders, type WorkbookPart } from './xlsx/reader/parts.js';
-import { promised } from './promise.js';
 import { documentSource, fileSource, outputBytes, saveFile } from '#file';
 import { Worksheet, type WorksheetState } from './core/worksheet.js';
 import { assignedSheetName, sheetNameOrDefault } from './core/sheet-name.js';
@@ -233,6 +242,32 @@ export abstract class WorkbookBase {
 
   abstract get worksheets(): readonly ListedWorksheet[];
 
+  readonly #protection = new ProtectionState<WorkbookProtection>();
+  get workbookProtection(): WorkbookProtection | undefined {
+    return this.#protection.value ?? undefined;
+  }
+  /** Copy a protection record, such as another workbook's. null or undefined removes it. */
+  set workbookProtection(value: WorkbookProtection | null | undefined) {
+    this.#protection.value = value == null ? null : checkedWorkbookProtection(value);
+  }
+  /** Restrict changes to the sheets. It does not encrypt the file. */
+  protect(password?: string, options: WorkbookProtectionOptions = {}): Promise<void> {
+    return adapt(this.#protect(password, options));
+  }
+  async #protect(input: unknown, options: WorkbookProtectionOptions): Promise<void> {
+    const password = input ?? '';
+    if (typeof password !== 'string') throw new TypeError('Expected a workbook password');
+    const settings = workbookSettings(options);
+    await this.#protection.request((current) => protectBook(password, settings, current));
+  }
+  unprotect(): void {
+    this.#protection.value = null;
+  }
+  /** @internal Writers wait for a password that is still hashing. */
+  holdWorkbookProtection(): Promise<WorkbookProtection | null> | undefined {
+    return this.#protection.hold();
+  }
+
   /** @internal Only these registered tabs participate in workbook operations. */
   get registeredWorksheets(): readonly Worksheet<this>[] {
     return [...this.#sheets.values()].sort((a, b) => a.orderNo - b.orderNo || a.id - b.id);
@@ -344,7 +379,13 @@ export abstract class WorkbookBase {
 
   /** @internal A streaming writer cannot take over the sheets of a document. */
   protected checkDocumentImport(): void {}
-  async #load(input: Uint8Array, budget: Budget): Promise<this> {
+  async #load(file: Uint8Array, { budget, password }: WorkbookInput): Promise<this> {
+    let input = file;
+    // An encrypted package comes in a compound file. A plain one needs no password.
+    if (isCompound(file)) {
+      const { decryptPackage } = await import('./xlsx/crypto/office.js');
+      input = await decryptPackage(file, password, budget);
+    }
     const { readXlsx } = await import('./xlsx/reader/load.js');
     const model = await readXlsx(input, budget, this);
     budget.checkpoint();
@@ -378,6 +419,7 @@ export abstract class WorkbookBase {
     model: Omit<ReturnType<typeof restoreWorkbook<this>>, 'details'> & { details?: ModelDetails },
   ): void {
     this.#details = model.details ?? {};
+    this.#protection.value = model.workbookProtection ?? null;
     const { created, modified, ...fields } = model.metadata;
     Object.assign(this, fields);
     this.created = created ?? new Date();
@@ -396,27 +438,33 @@ export abstract class WorkbookBase {
     load: async (...[input, options]) => {
       this.checkDocumentImport();
       const document = new WorkbookInput(options);
-      return this.#load(await document.bytes(input), document.budget);
+      return this.#load(await document.bytes(input), document);
     },
     read: async (source, options) => {
       this.checkDocumentImport();
       const document = new WorkbookInput(options);
-      return this.#load(await document.collect(readableInput(source)), document.budget);
+      return this.#load(await document.collect(readableInput(source)), document);
     },
     readFile: async (path, options) => {
       this.checkDocumentImport();
       const document = new WorkbookInput(options);
-      return this.#load(await document.collect(documentSource(path)), document.budget);
+      return this.#load(await document.collect(documentSource(path)), document);
     },
     write: (stream, options) => writeBytes(stream, () => this.xlsx.writeBuffer(options)),
     writeBuffer: async (options): Promise<WrittenBytes> => {
-      const settings = writeSettings(options);
+      const settings = writeSettings(options, true);
       // Unawaited protect() calls must reach the file, as they do in ExcelJS.
+      for (let pending; (pending = this.holdWorkbookProtection());) await pending;
       for (const sheet of this.registeredWorksheets)
         for (let pending; (pending = sheet.holdProtection());) await pending;
       const images = this.#images;
       const media = images.length ? await this.mediaForExport() : [];
-      const output = outputBytes(writeXlsx(this, media, settings)) as WrittenBytes;
+      let file = writeXlsx(this, media, settings);
+      if (settings.password) {
+        const { encryptPackage } = await import('./xlsx/crypto/office.js');
+        file = await encryptPackage(file, settings.password);
+      }
+      const output = outputBytes(file) as WrittenBytes;
       if (!this.streamingImages) {
         for (const [index, part] of media.entries()) {
           const image = images[index];

@@ -11,6 +11,7 @@ import { readBookViews, readCalc, type WorkbookView } from '../workbook-views.js
 import { Worksheet } from '../../core/worksheet.js';
 import { checkText } from '../../core/value.js';
 import { spreadsheet } from '../xml.js';
+import { readWorkbookProtection } from '../protection.js';
 import { openArchive } from './archive.js';
 import { type Budget, invalid, XlsxReadError } from './budget.js';
 import { child } from './node.js';
@@ -86,6 +87,7 @@ function readModel<Owner extends WorkbookBase>(pkg: Package, budget: Budget, own
     differentials,
     excel2007: isExcel2007(properties, book),
   });
+  const cellImages = pkg.cellImages(imageIds);
   const sheets = new Map<number, Worksheet<Owner>>();
   const tableNames = new Set<string>();
   const { positions, tabs } = catalog(book, rels, budget);
@@ -104,6 +106,7 @@ function readModel<Owner extends WorkbookBase>(pkg: Package, budget: Budget, own
       readConditionals,
       differentials,
       dynamicCells,
+      cellImages,
       strings,
       tableNames,
       imageIds,
@@ -122,8 +125,10 @@ function readModel<Owner extends WorkbookBase>(pkg: Package, budget: Budget, own
       budget,
       renamed,
     );
+  const protection = child(book, 'workbookProtection');
   budget.checkpoint();
   return {
+    workbookProtection: protection && readWorkbookProtection(protection),
     sheets,
     images,
     definedNames,

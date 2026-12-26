@@ -104,7 +104,7 @@ export class KeptParts {
       close: (node) => rules.close(node),
     });
     rules.finish();
-    const rels = this.pkg.keptRelationships(path) ?? invalid('PACKAGE');
+    const rels = this.pkg.optionalRelationships(path) ?? invalid('PACKAGE');
     const relationships = this.#below(kind, rels, rules.references, depth + 1);
     const part: KeptPart = {
       kind,

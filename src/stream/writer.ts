@@ -18,9 +18,14 @@ import { Range } from '../core/range.js';
 import { streamLabels } from '../xlsx/metadata.js';
 import { protectionXml } from '../xlsx/protection.js';
 import { Styles } from '../xlsx/styles.js';
-import { checkImplicitStyleLimit, defaultImplicitStyleLimit } from '../xlsx/write-options.js';
+import {
+  checkImplicitStyleLimit,
+  defaultImplicitStyleLimit,
+  refusePassword,
+} from '../xlsx/write-options.js';
 import { invalid } from '../xlsx/reader/budget.js';
 import { SharedStrings } from '../xlsx/shared-strings.js';
+import { CellImages } from '../xlsx/cell-images.js';
 import {
   captureSheetSettings,
   columnsXml,
@@ -48,6 +53,8 @@ export interface WorkbookWriterOptions {
   /** Workbook-wide budget for generated cell styles, across all commits. */
   maxImplicitStyleCells?: number;
   useSharedStrings?: boolean;
+  /** Give linked cells without a font the built-in cell style Hyperlink. */
+  linkStyle?: boolean;
 }
 export interface WorkbookStreamWriterOptions extends WorkbookWriterOptions {
   creator?: string;
@@ -120,6 +127,7 @@ class SheetRows implements StagedRows {
     readonly sheet: WorksheetWriter,
     private readonly strings: SharedStrings,
     styles: Styles,
+    pictures: CellImages,
     private readonly registerComments: () => void,
   ) {
     this.#initialFit = sheet.pageSetup.fitToPage ?? false;
@@ -138,6 +146,7 @@ class SheetRows implements StagedRows {
     this.context = {
       strings: undefined,
       styles,
+      pictures,
       links: [],
       relationships: [],
       uses: {},
@@ -193,6 +202,7 @@ class SheetRows implements StagedRows {
               declared: true,
               index: this.#groups.size,
             });
+          else if (range.bottom > cell.row) sheet.keepArray(range);
         }
       }
       // A commit may also flush ordinary rows. Only this validated fragment
@@ -286,6 +296,7 @@ export class WorkbookWriter extends StreamingWorkbook {
   readonly #output: ReturnType<typeof createOutput>;
   readonly #styles: Styles;
   readonly #strings = new SharedStrings();
+  readonly #pictures = new CellImages();
   readonly #beforeRegistration = () => {
     this.#cancel.signal.throwIfAborted();
     if (this.#started) throw new Error('Workbook already finalized');
@@ -394,6 +405,8 @@ export class WorkbookWriter extends StreamingWorkbook {
     super();
     // As in ExcelJS, null options are no options.
     options ??= {};
+    // Not in the options type. Refuse it before any output exists.
+    if ('password' in options) refusePassword(options.password);
     const { creator, lastModifiedBy, created, modified, lastPrinted } = options;
     // As in ExcelJS, any false value takes the default name.
     for (const name of [creator, lastModifiedBy] as unknown[])
@@ -416,7 +429,12 @@ export class WorkbookWriter extends StreamingWorkbook {
     const { signal } = options;
     const useStyles = looseFlag(options.useStyles) ?? false;
     const useSharedStrings = looseFlag(options.useSharedStrings) ?? false;
-    if (typeof useStyles !== 'boolean' || typeof useSharedStrings !== 'boolean')
+    const linkStyle = looseFlag(options.linkStyle) ?? false;
+    if (
+      typeof useStyles !== 'boolean' ||
+      typeof useSharedStrings !== 'boolean' ||
+      typeof linkStyle !== 'boolean'
+    )
       throw new TypeError('Invalid streaming writer options');
     this.#zip = zipOptions(options.zip ?? undefined);
     this.#signal = signal;
@@ -432,7 +450,7 @@ export class WorkbookWriter extends StreamingWorkbook {
       filename = options.filename || undefined;
       signal?.throwIfAborted();
     }
-    this.#styles = new Styles(useStyles, maxImplicitStyleCells, this, true);
+    this.#styles = new Styles(useStyles, maxImplicitStyleCells, this, true, linkStyle);
     this.#styleView = this.#styles.view(this.#beforeRegistration);
     this.#useSharedStrings = useSharedStrings;
     this.#startup = startPackage(officeTheme);
@@ -515,7 +533,7 @@ export class WorkbookWriter extends StreamingWorkbook {
     // Unlike the document workbook, ExcelJS takes the default name here.
     const sheet = this.addSheet(WorksheetWriter<this>, name || undefined, options);
     sheet.useSharedStrings = shared;
-    const rows = new SheetRows(sheet, this.#strings, this.#styles, () => {
+    const rows = new SheetRows(sheet, this.#strings, this.#styles, this.#pictures, () => {
       this.#commentRefs.push(commentReference(sheet.id));
     });
     this.#sheets.set(sheet.id, rows);
@@ -585,6 +603,8 @@ export class WorkbookWriter extends StreamingWorkbook {
         rows.sheet.stream.finishRows();
       }
       for (const sheet of this.registeredWorksheets) sheet.commit();
+      // A password requested before the commit can still be hashing.
+      for (let pending; (pending = this.holdWorkbookProtection());) await pending;
       await this.#startup.ready;
       await this.#stageMedia();
       this.#cancel.signal.throwIfAborted();
@@ -596,6 +616,7 @@ export class WorkbookWriter extends StreamingWorkbook {
         this.themeForExport ?? this.#defaultTheme,
         this.#sheets,
         this.#startup,
+        this.#pictures,
       );
       return new Map(Object.entries(parts));
     } catch (error) {

@@ -483,7 +483,13 @@ The [two worksheet protection examples](../test/compare-protection-examples.mjs)
 
 ExcelTS validates options before starting an asynchronous request. A later valid request supersedes an earlier one. Invalid options leave a pending request intact. Calling `unprotect()` cancels pending work and clears the permissions. ExcelJS performs its work synchronously before returning the promise.
 
-[Protection tests](../test/protection.test.mjs) cover all fifteen permission flags, password-free protection, Unicode passwords, randomized salts and unprotect during a pending hash. A password uses Web Crypto SHA-512 with 100,000 iterations by default. Writers wait for a `protect` call that is still hashing. Await it to catch errors. Smaller counts used by synthetic tests are for test speed. The importer never checks a password. It keeps a salted hash or a legacy hex verifier that a workbook model accepts, and drops others. The sheet stays protected either way. Permission flags control editing in spreadsheet applications. The data remains readable and the model remains editable. Workbook encryption and workbook-level protection remain unsupported.
+[Protection tests](../test/protection.test.mjs) cover all fifteen permission flags, password-free protection, Unicode passwords, randomized salts and unprotect during a pending hash. A password uses Web Crypto SHA-512 with 100,000 iterations by default. Writers wait for a `protect` call that is still hashing. Await it to catch errors. Smaller counts used by synthetic tests are for test speed. The importer never checks a password. It keeps a salted hash or a legacy hex verifier that a workbook model accepts, and drops others. The sheet stays protected either way. Permission flags control editing in spreadsheet applications. The data remains readable and the model remains editable. Workbook encryption remains unsupported.
+
+## Workbook protection
+
+ExcelJS 4.4.0 has no workbook protection. `await workbook.protect(password, options)` locks the structure by default. `lockStructure`, `lockWindows` and `spinCount` are the options. The password uses the same SHA-512 verifier as a worksheet. `workbook.workbookProtection` holds the attributes of the file, including revision settings and legacy verifiers, and copies with `workbook.model`. A load drops malformed values and keeps the rest.
+
+[Protection tests](../test/workbook-protection.test.mjs) check the hash with an independent calculation, both writers, loading and model copies. openpyxl reads the written record. LibreOffice 24.2 opens the file but does not apply the lock, so the behavior in Excel is unchecked.
 
 ## Tables
 
@@ -625,7 +631,15 @@ Both writers omit an empty window list. ExcelTS reads a missing list as `[]` and
 
 The [seven README examples](../test/compare-xlsx-examples.mjs) run in 48 combinations. Each library writes a file, sends bytes to a Node writable and produces a buffer. Both libraries read each output from a file, a chunked stream and a buffer, then repeat the buffer read with `dataValidations` ignored. Checks cover workbook identity, completion, named sheets, metadata, text, numbers, dates and formatting, a cached formula, a merge and selective validation removal. The [installed consumer](../test/packed.sh) also connects the writer and reader through a Node PassThrough. [Chromium](../test/browser.html) checks selective loading from a Blob stream.
 
+## Encrypted files
+
+ExcelJS 4.4.0 cannot open or save files with a password. ExcelTS takes `password` in `load`, `read`, `readFile`, `write`, `writeFile` and `writeBuffer`. It writes Agile encryption with AES-256-CBC, SHA-512, 100,000 spins and 16 byte salts. It reads Agile and Standard files.
+
+[Encryption tests](../test/encryption.test.mjs) open files from msoffcrypto-tool 6.1.2 (Agile) and LibreOffice 24.2 (Standard). The other direction was checked by hand with these versions: msoffcrypto-tool verified the integrity value and decrypted the output for openpyxl, and LibreOffice opened it with the password. Files of 1 KB and 20 MB were used. Chrome 159 ran the browser script both ways. Excel itself is unchecked.
+
 ## XLSX write options
+
+ExcelTS adds `linkStyle`, which ExcelJS 4.4.0 does not have. It is off by default. [Link style tests](../test/link-style.test.mjs) cover both writers and reloading. openpyxl reports the Hyperlink style, theme color 10 and a single underline. LibreOffice opens the file. The look in Excel is unchecked.
 
 [Per-write tests](../test/write-options.test.mjs) exercise buffers, explicit paths and writable sinks. As in ExcelJS, only the method arguments choose the buffered destination. Both style and shared string options default to true. Setting `useStyles` to false omits row, column and cell styles while keeping the minimum date format needed to recover dates. Rich text runs and conditional rules retain their formatting. Setting `useSharedStrings` to false writes inline strings and omits the shared string part. ExcelJS 4.4.0 still emitted shared strings for this option in our buffered probe. Its reader can lose empty inline text. ExcelTS preserves empty strings.
 

@@ -39,6 +39,7 @@ import {
   ModelRichText,
   type ModelValues,
   snapshotValue,
+  cellImage,
   JsonValue,
   valueType,
   type Editable,
@@ -76,6 +77,8 @@ class EditableGradients {
 export class ModelContext<T> implements ModelValues {
   readonly styles = new WeakMap<object, T>();
   partialPatches?: WeakMap<object, EditableStyle>;
+  /** For the pictures of a model that brings its own images. */
+  checkImage?: (id: number) => unknown;
   #validations?: ValidationCopies;
   get validations() {
     return (this.#validations ??= new ValidationCopies());
@@ -327,6 +330,7 @@ function commentModel(note: NoteInput, author: string): NonNullable<CellModel['c
     note: structuredClone({
       texts: content.texts ?? [],
       ...(content.anchor !== undefined && { anchor: content.anchor }),
+      ...(content.autoSize !== undefined && { autoSize: content.autoSize }),
       margins: { insetmode: 'auto', inset: defaultInset, ...content.margins },
       protection: { locked: 'True', lockText: 'True', ...content.protection },
       editAs: content.editAs ?? 'absolute',
@@ -567,6 +571,7 @@ function decodeNote(input: NoteAssignment): CellNote {
   const { texts, margins, protection, editAs } = note;
   if (
     note.anchor === undefined &&
+    !note.autoSize &&
     texts?.length === 1 &&
     !texts[0]!.font &&
     (!editAs || editAs === 'absolute') &&
@@ -631,6 +636,9 @@ export function decodeCell(
 ) {
   context ??= new ModelContext();
   const value = decodeValue(model, address, context);
+  const image = cellImage(value);
+  if (image)
+    (context.checkImage ?? ((id) => cell.worksheet.workbook.checkImage(id)))(image.imageId);
   const source = model.style;
   const style = source
     ? restoreModelStyle(cell, source, context)

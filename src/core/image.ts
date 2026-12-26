@@ -2,7 +2,7 @@ import { byteView } from './bytes.js';
 import { Anchor, type IAnchor } from './anchor.js';
 import { Range } from './range.js';
 import type { Worksheet } from './worksheet.js';
-import { checkHyperlink, checkText, checkTooltip } from './value.js';
+import { checkedAltText, checkHyperlink, checkText, checkTooltip } from './value.js';
 import { MAX_COLUMNS, MAX_ROWS, parseAddress } from './address.js';
 
 export interface Image {
@@ -82,6 +82,10 @@ interface CommonPosition {
   readonly tl: Position;
   readonly editAs?: 'oneCell' | 'twoCell' | 'absolute';
   readonly hyperlinks?: ImageHyperlinkValue;
+  /** Degrees clockwise. Kept from 0 up to 360. */
+  readonly rotation?: number | undefined;
+  /** Alternative text for screen readers. */
+  readonly altText?: string | undefined;
 }
 export interface ImageRange extends CommonPosition {
   readonly br: Position;
@@ -110,8 +114,16 @@ export interface ImagePlacement {
     readonly ext?: ImagePosition['ext'];
     readonly editAs: NonNullable<CommonPosition['editAs']>;
     readonly hyperlinks?: ImageHyperlinkValue;
+    /** Degrees clockwise. An assigned angle is kept from 0 up to 360. */
+    rotation?: number | undefined;
+    altText?: string | undefined;
   };
 }
+type ImageLook = Pick<CommonPosition, 'rotation' | 'altText'>;
+
+const placements = new WeakSet<ImagePlacement>();
+/** @internal */
+export const isPlacement = (value: ImagePlacement): boolean => placements.has(value);
 // ExcelJS keeps any media type. The extension becomes part of a ZIP path and a
 // content type default, so it cannot replace one of the XML defaults.
 export function isImageExtension(extension: unknown): boolean {
@@ -244,6 +256,7 @@ export function placement(
     },
   };
   Object.defineProperty(handle, 'model', { enumerable: false });
+  placements.add(handle);
   return Object.freeze(handle);
 }
 
@@ -278,18 +291,60 @@ function placementRange(
     editAs,
     ...(hyperlinks !== undefined && { hyperlinks }),
   };
+  const look = imageLook(input);
   const end = 'br' in input ? (input.br ?? undefined) : undefined;
   const ext = 'ext' in input ? input.ext : undefined;
   if (end !== undefined) {
     const br = new Anchor(sheet, corner(end, 1));
     checkImageBounds(tl, br);
     // As in ExcelJS, the corner decides the size when both are given.
-    return Object.freeze({ ...common, br });
+    return withLook({ ...common, br }, look);
   }
   checkImageBounds(tl);
   if (ext === undefined) throw new RangeError('Missing image dimensions');
   imageExtent(ext);
-  return Object.freeze({ ...common, ext });
+  return withLook({ ...common, ext }, look);
+}
+
+function imageRotation(value: unknown): number | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== 'number') throw new TypeError('Expected an image rotation in degrees');
+  if (!Number.isFinite(value)) throw new RangeError('Invalid image rotation');
+  const rest = value % 360;
+  // Adding zero turns -0 into 0. A tiny negative angle rounds up to 360.
+  return rest < 0 ? (rest + 360) % 360 : rest + 0;
+}
+function imageLook(input: ImageLook): ImageLook {
+  const rotation = imageRotation(input.rotation),
+    altText = checkedAltText(input.altText);
+  return {
+    ...(rotation !== undefined && { rotation }),
+    ...(altText !== undefined && { altText }),
+  };
+}
+
+// The range is frozen. These two settings can still change, and are checked
+// at the assignment.
+function withLook<T extends object>(range: T, look: ImageLook) {
+  let { rotation, altText } = look;
+  return Object.freeze(
+    Object.defineProperties(range as T & ImagePlacement['range'], {
+      rotation: {
+        enumerable: true,
+        get: () => rotation,
+        set: (value: unknown) => {
+          rotation = imageRotation(value);
+        },
+      },
+      altText: {
+        enumerable: true,
+        get: () => altText,
+        set: (value: unknown) => {
+          altText = checkedAltText(value);
+        },
+      },
+    }),
+  );
 }
 
 function imageExtent({ width, height }: ImagePosition['ext']) {
@@ -307,8 +362,8 @@ export function placementModel(
   { imageId, range, worksheet }: Pick<ImagePlacement, 'imageId' | 'range' | 'worksheet'>,
   fields = imageFields,
 ): ImagePlacementModel {
-  const { tl, br, ext, hyperlinks, editAs } = captureImageRange(range, worksheet, fields);
-  const start = { tl: tl.model, editAs };
+  const { tl, br, ext, hyperlinks, editAs, ...look } = captureImageRange(range, worksheet, fields);
+  const start = { tl: tl.model, editAs, ...look };
   return {
     type: 'image',
     imageId,
@@ -332,5 +387,5 @@ export function captureImageRange(
   const atOwner = (anchor: Anchor) =>
     anchor.worksheet === worksheet ? anchor : new Anchor(worksheet, anchor.model);
   checkImageBounds(atOwner(tl), br && atOwner(br));
-  return { tl, br, editAs, ext: size, hyperlinks: link };
+  return { tl, br, editAs, ext: size, hyperlinks: link, ...imageLook(range) };
 }

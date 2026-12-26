@@ -175,6 +175,26 @@ test('a changed picture takes the place of its group', async () => {
   assert.ok(!names((await saved(book)).text[drawing]).includes('Group 2'));
 });
 
+test('a group keeps a picture that is turned and described', async () => {
+  const turned = picture(3, 'one')
+    .replace('name="Photo 3"', '$& descr="A &quot;red&quot; dot"')
+    .replace('<a:xfrm>', '<a:xfrm rot="2700000">');
+  const { book, text } = await resave(
+    await drawingFile({
+      anchors: anchor(group(2, turned)),
+      links: [['one', 'image', '../media/image1.png']],
+    }),
+  );
+  const [{ range }] = book.getWorksheet('Data').getImages();
+  assert.deepEqual([range.rotation, range.altText], [45, 'A "red" dot']);
+  assert.deepEqual(names(text[drawing]), ['Group 2', 'Photo 3']);
+  const copy = new Workbook();
+  copy.model = book.model;
+  assert.equal((await saved(copy)).text[drawing], text[drawing]);
+  copy.getWorksheet('Data').getImages()[0].range.rotation = 0;
+  assert.deepEqual(names((await saved(copy)).text[drawing]), ['Picture 1']);
+});
+
 test('two equal groups each stand for one picture', async () => {
   const item = anchor(group(2, picture(3, 'one')));
   const { book, text } = await resave(

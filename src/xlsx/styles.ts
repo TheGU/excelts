@@ -27,6 +27,14 @@ function fontXml(font: Font): string {
   return `<font>${fontProperties(font)}</font>`;
 }
 
+function indexCaches() {
+  return {
+    text: new WeakMap<CellStyle, number>(),
+    date: new WeakMap<CellStyle, number>(),
+    other: new WeakMap<CellStyle, number>(),
+  };
+}
+
 /** Generated XML has a fixed attribute order, independent of the input object's key order. */
 class Records {
   readonly #ids = new Map<string, number>();
@@ -106,6 +114,7 @@ export class Styles {
     private remainingImplicitCells = defaultImplicitStyleLimit,
     private readonly book = newWorkbook,
     private readonly streaming = false,
+    private readonly linkStyle = false,
   ) {
     // A streaming writer can choose its default font after writing rows. Until
     // then a cell with the same font needs a record of its own.
@@ -123,6 +132,34 @@ export class Styles {
       this.#styleIds.set(entry.name.toLowerCase(), index);
       return { entry, style, parts };
     });
+  }
+  // Stands for the link font of a streaming writer, whose default font can
+  // still change. toXml replaces it.
+  #pendingLinkFont: number | undefined;
+  #link: { xfId: number; fontId: number; font: Font } | undefined;
+  #linkFont(): Font {
+    return { ...this.book.defaultFont, color: { theme: 10 }, underline: true };
+  }
+  /** The built-in Hyperlink style. The one of a loaded file stays as it is. */
+  #hyperlink() {
+    if (this.#link) return this.#link;
+    let xfId = this.#cellStyles.findIndex(({ entry }) => entry.builtinId === 8);
+    if (xfId < 0) xfId = this.#styleIds.get('hyperlink') ?? -1;
+    const loaded = this.#cellStyles[xfId];
+    if (loaded?.style.font)
+      return (this.#link = { xfId, fontId: loaded.parts.fontId, font: loaded.style.font });
+    const font = this.#linkFont();
+    const fontId = this.streaming
+      ? (this.#pendingLinkFont = this.#fonts.add('<link/>'))
+      : this.#fonts.add(fontXml(font));
+    if (!loaded) {
+      xfId = this.#cellStyles.length;
+      const entry = { name: 'Hyperlink', builtinId: 8 };
+      const parts = { ...this.#parts({}, 0), fontId };
+      this.#cellStyles.push({ entry: { ...entry, style: { font } }, style: { font }, parts });
+      this.#styleIds.set('hyperlink', xfId);
+    }
+    return (this.#link = { xfId, fontId, font });
   }
   readonly #cellStyles: { entry: NamedCellStyle; style: CellStyle; parts: FormatParts }[];
   readonly #styleIds = new Map<string, number>();
@@ -267,28 +304,31 @@ export class Styles {
     return this.indexOf(this.capture(style), date);
   }
 
-  readonly #indexes = {
-    text: new WeakMap<CellStyle, number>(),
-    date: new WeakMap<CellStyle, number>(),
-    other: new WeakMap<CellStyle, number>(),
-  };
+  readonly #indexes = indexCaches();
+  readonly #linkIndexes = indexCaches();
   /** Only text and blank cells keep a quote prefix. It would turn a formula into text. */
-  indexOf(style: CellStyle, isDate: boolean, isText = !isDate): number {
-    const known = this.#indexes[isDate ? 'date' : isText ? 'text' : 'other'];
+  indexOf(style: CellStyle, isDate: boolean, isText = !isDate, linked = false): number {
+    const link = linked && this.linkStyle && this.useStyles && !style.font;
+    const indexes = link ? this.#linkIndexes : this.#indexes;
+    const known = indexes[isDate ? 'date' : isText ? 'text' : 'other'];
     let index = known.get(style);
     if (index === undefined) {
-      index = this.#register(this.useStyles ? style : defaultStyle, isDate, isText);
+      index = this.#register(this.useStyles ? style : defaultStyle, isDate, isText, link);
       if (isSnapshot(style)) known.set(style, index);
     }
     return index;
   }
-  #register(style: CellStyle, isDate: boolean, isText: boolean): number {
+  #register(style: CellStyle, isDate: boolean, isText: boolean, link: boolean): number {
     if (!this.useStyles && !isDate) return 0;
-    const { numFmt, font, fill, alignment, border, protection } = style;
+    const hyperlink = link ? this.#hyperlink() : undefined;
+    const font = hyperlink?.font ?? style.font;
+    const { numFmt, fill, alignment, border, protection } = style;
     const details = formatDetails(style);
     const retained = details.numFmtId;
     const quoted = isText && details.quotePrefix;
-    const xfId = (details.cellStyle && this.#styleIds.get(details.cellStyle.toLowerCase())) || 0;
+    const xfId =
+      hyperlink?.xfId ??
+      ((details.cellStyle && this.#styleIds.get(details.cellStyle.toLowerCase())) || 0);
     const code = numFmt || (isDate && retained === undefined ? 'mm-dd-yy' : undefined);
     const formatId = retained ?? this.#formatId(code);
     const explicit = formatId !== 0 || numFmt === 'General';
@@ -296,7 +336,8 @@ export class Styles {
       return 0;
     const parts = this.#parts(style, formatId);
     const named = this.#cellStyles[xfId]!.parts;
-    const { fontId, fillId, borderId, align, protect } = parts;
+    const { fillId, borderId, align, protect } = parts;
+    const fontId = hyperlink?.fontId ?? parts.fontId;
     const flags = [
       formatId !== named.formatId || numFmt === 'General' ? ' applyNumberFormat="1"' : '',
       fontId !== named.fontId ? ' applyFont="1"' : '',
@@ -340,11 +381,14 @@ export class Styles {
     const palette = indexedColors?.length
       ? indexedColors.map((argb) => `<rgbColor rgb="${argb}"/>`)
       : undefined;
+    let fonts = this.#fonts.xml('fonts', fontXml(this.book.defaultFont));
+    if (this.#pendingLinkFont !== undefined)
+      fonts = fonts.replace('<link/>', () => fontXml(this.#linkFont()));
     return [
       declaration,
       `<styleSheet xmlns="${spreadsheet}">`,
       custom.length ? `<numFmts count="${custom.length}">${custom.join('')}</numFmts>` : '',
-      this.#fonts.xml('fonts', fontXml(this.book.defaultFont)),
+      fonts,
       this.#fills.xml('fills'),
       this.#borders.xml('borders'),
       `<cellStyleXfs count="${styles.length}">${styles.map(styleXf).join('')}</cellStyleXfs>`,

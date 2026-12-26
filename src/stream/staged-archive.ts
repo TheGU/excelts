@@ -1,6 +1,7 @@
 import { stageInput } from '#file';
 import { directory, partChunks, randomAccess } from '../xlsx/reader/archive.js';
-import type { Budget } from '../xlsx/reader/budget.js';
+import { type Budget, XlsxReadError } from '../xlsx/reader/budget.js';
+import { isCompound } from '../xlsx/crypto/signature.js';
 
 type StagedFile = Awaited<ReturnType<typeof stageInput>>;
 type Entries = Awaited<ReturnType<typeof directory>>['entries'];
@@ -57,6 +58,8 @@ export class StagedArchive {
   ) {
     const file = await stageInput(input, budget, undefined, onSource);
     try {
+      if (file.size >= 8 && isCompound(await file.readUint8Array(0, 8)))
+        throw new XlsxReadError('ENCRYPTED', undefined, 'Use the document reader');
       const { entries } = await directory(randomAccess(file), budget);
       return new StagedArchive(file, entries, budget);
     } catch (error) {

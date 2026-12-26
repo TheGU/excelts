@@ -40,6 +40,25 @@ Clearing `column.defn` with `null` or `undefined` keeps existing cells, column v
 
 ExcelTS preserves key aliases, deletions and rebindings through worksheet and workbook models. When the active keys differ from the column definitions, `model.columnKeys` contains the complete ordered list of `[key, columnNumber]` pairs. Delete this optional field to rebuild the keys from edited `model.cols`. Replacing `sheet.columns` also rebuilds the keys. ExcelJS 4.4.0 can retain keys pointing to old columns after replacement. XLSX stores the cell values only. Register keys again after loading a file.
 
+A column definition with `children` is a header above several columns. ExcelTS merges the header cells.
+
+```js
+sheet.columns = [
+  { header: 'Region', key: 'region', width: 14 },
+  {
+    header: '2026',
+    children: [
+      { header: 'Q1', key: 'q1' },
+      { header: 'Q2', key: 'q2' },
+    ],
+  },
+];
+// Row 1: Region | 2026 (B1:C1). Row 2: Q1 | Q2. Region covers A1:A2.
+sheet.addRow({ region: 'North', q1: 10, q2: 12 }); // row 3
+```
+
+Groups can hold groups. A group takes only `header` and `children`. Set width, key and style on the child columns. A column whose header ends above the last header row is merged down to it. A column without a header leaves its cells empty. Afterwards `sheet.columns` is a flat list, and `header` holds all lines, such as `['2026', 'Q1']`. A list header without any group is not merged. ExcelTS rejects header cells that overlap other merged cells or a table merge. In a streaming worksheet, set the columns before the first row is committed. A loaded file has the merges as plain merged cells.
+
 ## Use a browser script
 
 After `npm run build`, copy `dist/excelts.min.js` to your web server. Load it once as a classic script before your application code. The readable `dist/excelts.js` exposes the same `ExcelTS` global.
@@ -54,7 +73,7 @@ After `npm run build`, copy `dist/excelts.min.js` to your web server. Load it on
 </script>
 ```
 
-Use a modern browser with Web Streams and native raw deflate decompression for XLSX input. Use a secure context for password protection. File paths and streaming workbooks require Node. These scripts include their license notices and ship without legacy polyfills. The alternate filenames `dist/excelts.bare.js` and `dist/excelts.bare.min.js` contain the same readable and minified code. Choose one script and use the `ExcelTS` global. Legacy ES5 browsers remain unsupported.
+Use a modern browser with Web Streams and native raw deflate decompression for XLSX input. Use a secure context for password protection and encrypted files. File paths and streaming workbooks require Node. These scripts include their license notices and ship without legacy polyfills. The alternate filenames `dist/excelts.bare.js` and `dist/excelts.bare.min.js` contain the same readable and minified code. Choose one script and use the `ExcelTS` global. Legacy ES5 browsers remain unsupported.
 
 To locate a script in an installed package for copying or serving, use `require.resolve('excelts/dist/excelts.bare.min.js')` in CommonJS or `import.meta.resolve('excelts/dist/excelts.bare.min.js')` in ESM. All four scripts support CommonJS and anonymous AMD modules. For example, `const ExcelTS = require('excelts/dist/excelts.min.js')` loads a separate browser build. Use `require('excelts')` for Node file access and streaming workbooks. Each browser file has its own constructors and configuration.
 
@@ -199,6 +218,21 @@ For a single uncompressed XML part, `xlsx.parseWorkbook`, `xlsx.parseRels` and `
 Use [`xlsx.reconcile(records)`](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#intermediate-records) only for trusted, detached ExcelJS parser records. It connects sheets, shared values and related parts in place. Use `xlsx.load` or `xlsx.read` for workbook files.
 
 For an existing archive integration, [individual part writers](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#individual-package-writers) accept a destination with `append(data, { name })`. Prepare a detached model once and use the same adapter for all parts. This buffers the package in memory and requires embedded images. The caller closes the archive.
+
+## Open and save files with a password
+
+```js
+await workbook.xlsx.readFile('report.xlsx', { password: 'secret' });
+await workbook.xlsx.writeFile('copy.xlsx', { password: 'secret' });
+```
+
+`load`, `read`, `readFile`, `write`, `writeFile` and `writeBuffer` take `password`. An empty password counts as none, so the writers then save a plain file. A workbook does not remember the password of the file it came from. Pass it again when you save.
+
+The writers encrypt as current Excel does: Agile encryption with AES-256 and SHA-512. The readers open Agile files (Excel 2010 and later) and Standard files (Excel 2007 and some other programs). They do not open RC4 encryption or old binary `.xls` files. As Excel does, they open files with the fixed password `VelvetSweatshop` without asking. See [reader errors](https://github.com/TheGU/excelts/blob/main/docs/READER.md#encrypted-files) for the error codes.
+
+**Nobody can recover a lost password.** Neither ExcelTS nor Excel can open the file without it.
+
+The streaming workbooks do not support passwords. The streaming writer and the other writers that cannot encrypt throw a `TypeError` when they get one. Browsers offer the needed Web Crypto functions only on HTTPS pages and other secure contexts. Some browsers, such as Chrome, have no AES-192, so they cannot open the rare files that use it. Excel itself has not checked the files that ExcelTS writes. LibreOffice and msoffcrypto-tool open them.
 
 ## Write a large XLSX file on Node
 
@@ -443,6 +477,7 @@ sheet.getCell('D2').value = { text: 'Project', hyperlink: 'https://github.com/Th
 - `insertRow`, `insertRows`, `duplicateRow`, `spliceRows`, `spliceColumns` and `row.splice` use one-based positions. Use `i` to inherit the preceding row's style or `o` to copy the original row's style on insertion. Append `+` to include formatted blanks. **`duplicateRow(2)` overwrites row 3** with one copy of row 2. Use `duplicateRow(2, 1, true)` to insert the copy and move later rows down. The default follows the ExcelJS 4.4.0 runtime. Its README lists insertion as the default. The copies have independent values and share the original row and cell styles. Setting a field such as `cell.font` changes one copy. Editing `cell.style` or an object inside it changes them all. Each copy of a horizontal shared or array formula group gets its own range. The expression and cached values stay the same. Copying a row of a multi-row shared group adds the copy to it. For example, copying row 4 twice in `C3:E4` keeps the master at C3 and expands its range to `C3:E6`. The new formulas translate relative references and keep the source results until recalculation. An array group refuses such a copy. Inserting a copy inside a taller merge extends the merge. Other copies of merged cells are unmerged. When you splice whole rows above a merge or whole columns to its left, the rectangle and its title move together by the net change in size. Within one row, `row.splice` can also move a horizontal merge. It leaves workbook names at their original coordinates. Deleting or replacing every row or every column of a merge removes it. For example, after `sheet.mergeCells('C3:D4')`, `sheet.spliceRows(3, 2)` removes the entire merge. Deleting only row 3 leaves the title in a merge of `C3:D3`. Row and column splices keep existing style references as cells move. A row handle keeps its number, so get rows and cells again to follow moved content. Review [reference movement and restrictions](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#grid-editing) before editing.
 - On a data bar, `color` sets the standard fill. Set `negativeBarColorSameAsPositive: false` and `negativeFillColor: { argb: 'FFCC0000' }` to distinguish negative values. Custom icon sets take an `icons` array with one entry per threshold. Use `{ iconSet: 'NoIcons' }` to hide a position.
 - Set `cell.value = {text: 'Price', hyperlink: '#Item.Price', tooltip: 'View price'}` to link to a workbook name. ExcelTS preserves tabs and line breaks in tooltips. ExcelJS can lose tooltips during streaming export or import.
+- Pass `{ linkStyle: true }` to `write`, `writeFile`, `writeBuffer` or the streaming `WorkbookWriter` to give links the usual blue, underlined look. Each linked cell without a `font` of its own is written with the built-in Hyperlink cell style. It keeps its fill, border, number format, alignment and protection. The cell in memory does not change. A file that already has a Hyperlink style uses that one. A loaded cell with any other format already has a `font`, so set `cell.font = undefined` to restyle it. `useStyles: false` writes no style.
 - Set `sheet.properties.outlineProperties = {summaryBelow: false, summaryRight: false}` for summaries above rows and to the left of columns. Each flag defaults to true when omitted in JavaScript. Grouped blank rows survive export.
 - The ExcelJS README name `3TrafficLights` is accepted on an icon set rule. ExcelTS writes and reloads it as `3TrafficLights1`. Use the standard spelling for TypeScript shared with ExcelJS. When migrating color scales with formula thresholds, load the original workbook directly. ExcelJS 4.4.0 can replace the formula with `NaN` on re-export.
 - When editing a loaded `containsText` or `timePeriod` rule, the saved formula takes precedence. To regenerate it after moving the range or changing the criterion, set the desired `text` or `timePeriod` and use `delete rule.formulae`. Keep custom formulas if you want their original behavior. Generated text searches must fit the 8,192-character formula limit after doubling quotes and inserting the starting cell.
@@ -450,16 +485,20 @@ sheet.getCell('D2').value = { text: 'Project', hyperlink: 'https://github.com/Th
 - For conditional formatting, `formulae: [false]` and `formulae: [true]` work in expression and cell comparison rules. Models retain the booleans. Both ExcelJS and ExcelTS return formula text such as `['false']` after an XLSX round trip.
 - Use `sheet.addConditionalFormatting({ref: 'C2:C100', rules: [{type: 'cellIs', operator: 'lessThan', formulae: [0], style: {font: {color: {argb: 'FFCC0000'}}}}]})` to highlight negative values. Edit ranges, formulas and styles in `sheet.conditionalFormattings` before export. Rules loaded from the same differential format ID share style edits. A workbook model copy preserves links between conditional rules on different sheets, including shared formulas, styles and thresholds. Separate worksheet copies are independent. Links between a rule and a cell or column also survive a model copy. If they share only a color, changing the color affects both, while changing the font weight affects only the edited font. A row's own style is independent after restore. Export validates the current groups and assigns missing priorities to writable rules. Omitted priorities follow explicit ones unless they would exceed 2147483647. In that case they take the lowest unused positive numbers and may run first. See [supported rules](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#conditional-formatting).
 - Use `await sheet.protect(password, {sort: true})` to restrict editing and `sheet.unprotect()` to remove the restriction. Passwords require Web Crypto. Writers wait for a `protect` call that is still hashing. Await it to catch invalid settings. Invalid settings do not cancel an earlier valid request. [Worksheet protection](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#worksheet-protection) leaves the file readable.
+- Use `await workbook.protect('secret')` to block adding, deleting, renaming and moving sheets in a spreadsheet application, and `workbook.unprotect()` to remove the block. Pass `{ lockWindows: true }` to keep the window layout too. `workbook.workbookProtection` returns the stored record. Both XLSX writers wait for a password that is still hashing. [Workbook protection](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#workbook-protection) leaves the file readable.
+- Set `sheet.ignoredErrors = [{ ref: 'A2:A500', numberStoredAsText: true }]` to hide the green error marks of a spreadsheet application. A `ref` holds one range, or several separated by spaces. The flags are those of the file: `evalError`, `twoDigitTextYear`, `numberStoredAsText`, `formula`, `formulaRange`, `unlockedFormula`, `emptyCellReference`, `listDataValidation` and `calculatedColumn`. ExcelTS keeps them on load. Row and column edits do not move the ranges.
 - `Anchor.asInstance(position)` converts standalone coordinates and preserves an existing anchor, `null` or `undefined`. ExcelJS 4.4.0 treats a plain position as a worksheet and returns an anchor at the origin.
 - Use `new Anchor()` for the origin or `new Anchor({ col: 1.5, row: 2.25 })` for a fixed position using default cell sizes. Pass the sheet first to use its column widths and row heights. Assign `anchor.worksheet = scaleSheet` to use an ExcelTS or ExcelJS worksheet for fractional edits. The `AnchorWorksheet` type exposes the common sizing methods. Keep the source worksheet handle for other operations. This keeps the native offsets and the picture’s original sheet. Assign `undefined` to return to default sizes. To move a placed image, set `sheet.getImages()[0].range.tl.col = 1.5` or edit the corresponding row. Coordinates start at zero. For two-cell placements the bottom-right corner must be below and to the right of the top-left corner when saving.
 - Get a placement with `const picture = sheet.getImages()[0]`. Its `worksheet` is the owning sheet. Read `picture.model` for a copy of its native coordinates, dimensions and link. Assign a complete model to replace the placement, for example `picture.model = { ...picture.model, range: 'D3:F6' }`. The image ID must be registered with that workbook. Anchor `colWidth` and `rowHeight` report the current scale used to convert fractional coordinates to native offsets.
 - To extract a picture after loading an XLSX file, pass the placement's `imageId` to `workbook.getImage(id)`. The result includes the image bytes, extension, filename stem and zero-based index. `workbook.media[id]` and `getImage(id)` return the same editable registration. Registration shares the supplied bytes. Pass a copy if you plan to reuse the buffer. Keep exactly one source per image. Only registrations created with a filename can read a local file. Workbook model copies preserve sharing between registrations that use the same buffer object. Editing those bytes in the copy leaves the original untouched. Separate views are copied independently, and export generates fresh part names.
 - A worksheet can display one background. If you call `addBackgroundImage` more than once, the document getter returns the first ID and the exported file uses the last image. The streaming writer returns the latest ID.
 - Register a picture with `const id = workbook.addImage({ extension: 'png', buffer: bytes })`, then use `sheet.addImage(id, 'A1:C5')` or `sheet.addBackgroundImage(id)`. For a clickable picture, pass `{tl: {col: 0, row: 0}, ext: {width: 500, height: 200}, hyperlinks: {hyperlink: "https://example.org", tooltip: "Report"}}` as the second argument to `sheet.addImage`. Edit `range.hyperlinks` and `range.ext` through `sheet.getImages()` before export. Placements that share these objects share edits. Copying a worksheet or workbook through its model keeps those links inside the copy, with independent positions for each picture. After an XLSX round trip, each picture has its own size and link. See [image sources and placement](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#images).
+- Turn a picture with `rotation`, in degrees clockwise, and describe it for screen readers with `altText`, as in `sheet.addImage(id, {tl: {col: 0, row: 0}, ext: {width: 200, height: 100}, rotation: 90, altText: 'Company logo'})`. Change either through `picture.range`, and set it to `undefined` to remove it. `tl`, `br` and `ext` describe the area the picture covers after the nearest quarter turn, as Excel stores it. From 45 up to 135 degrees, and from 225 up to 315, that area is as wide as the upright picture is tall. So the example above shows a picture 100 wide and 200 high before it is turned. `sheet.removeImage(picture)` removes a placement from `getImages()` and returns `false` if the sheet does not hold it. The registered image stays in the workbook.
 - Set `cell.note = 'Check source'` or assign a [rich note](https://github.com/TheGU/excelts/blob/main/docs/COMPATIBILITY.md#cell-notes). A rich note keeps the supplied object when its margins use ordinary numbers. ExcelTS also accepts the boxed numbers allowed by ExcelJS’s `Number[]` declaration. For those inputs, it creates an editable copy with primitive numbers. You can edit individual runs, fonts, margins and protection flags. Assigning the same note to two cells shares those edits. ExcelTS validates the note on assignment and checks live changes when taking a model, exporting or committing a streaming row. Set `cell.note = undefined` to remove it.
 - Set `cell.note = { texts: [] }` to create a note you can fill later. Clearing the run list keeps the note and its settings. An empty string reloads as a string.
 - A single plain note with default settings reloads as a string. ExcelTS keeps an object if it carries nondefault margins, protection or placement, including custom inset values in automatic mode. ExcelJS 4.4.0 can discard those settings when reading one plain run. Check `typeof cell.note` before editing the text.
 - To keep a custom note box in a fixed position, set `cell.note.anchor` on a rich note to a string such as `'1, 34, 2, 9, 4, 51, 8, 4'`. Each corner gives the zero-based column, horizontal offset, zero-based row and vertical offset. Delete the field to restore automatic placement. ExcelTS keeps custom rectangles through XLSX saves. ExcelJS 4.4.0 resets them on save.
+- To size a note box to its text, set `autoSize`, as in `cell.note = { texts: [{ text: 'A longer explanation' }], autoSize: true }`. Excel does not resize a box when it opens a file, so ExcelTS estimates the size from the text, the run font sizes and bold, and the sheet's column widths and row heights. Font names are ignored, so the box can be somewhat larger than needed. Lines wrap at about 300 pixels. The file also turns on Excel's automatic size. An explicit `anchor` keeps its rectangle.
 - Insert or delete whole rows above a table or columns to its left to move the table with its filter. For example, `sheet.insertRow(1, ['Report'])` adds a title above a table starting at A1. Commit pending changes to `table.ref` first. Rows inserted or deleted between the header and totals rows resize the table. Use table methods to edit its columns.
 - Deleting or replacing all rows or all columns of a table with a worksheet splice removes its definition too. For a table covering C3:D6, `sheet.spliceRows(3, 4)` removes it and shifts later rows up. Commit pending table edits first. The old table handle becomes detached. Check formulas that reference the removed table because their text stays unchanged. To remove just the definition and keep the cells, use `sheet.removeTable(name)`.
 - Whole row and column edits before a shared or array formula group move the group and its cached values together. ExcelTS leaves the source expression unchanged. Review references to any inputs that also moved. To remove a whole group at C3:D4, use `sheet.spliceRows(3, 2)` or `sheet.spliceColumns(3, 2)`. Both operations remove the formulas and cached results. Within one row, `row.splice` can move or remove a horizontal group. An edit that cuts a shared group keeps every remaining expression and cached result. Cells that lose their master become ordinary formulas. An array group refuses a partial edit, as in Excel.
@@ -470,6 +509,37 @@ sheet.getCell('D2').value = { text: 'Project', hyperlink: 'https://github.com/Th
 - ExcelTS preserves styles on untouched followers when copying a workbook or worksheet via `.model`. The optional `sharedMergeStyles` list holds one style reference per shared merge. Use XLSX to transfer formatted merges to ExcelJS 4.4.0. Its model setters can discard follower formatting even when reading its own models.
 - Row and column style setters affect shared merges even before a follower is read. For example, setting `sheet.getRow(3).font = { bold: true }` after merging B2:D4 makes the shared group bold. Other cells with the same format keep it. A cell with its own replacement style receives the change only if it lies in row 3. When the master holds a date or a formula with a cached date, styled XLSX exports apply the automatic date format to followers that share its style. Replacing the whole style on one cell detaches it.
 - Merge with `sheet.mergeCells('A1:C1')`. The top-left cell owns the value and style. Merge and unmerge accept corners in either order. Sheet names in the input leave the operation on the current worksheet. Use `sheet.mergeCellsWithoutStyle('A1', 'C1')` to keep independent cell formatting until unmerge. As in ExcelJS, merging replaces the values of the other cells and, with `mergeCells`, their styles. Notes stay. Unmerging leaves those cells blank with the current row and column defaults. Overlapping merges are rejected. Use `sheet.unMergeCells('A1')` before replacing a merged row.
+
+To put a picture inside a cell, assign the ID of a registered picture as the value.
+
+```ts
+sheet.getCell('A1').value = { image: { imageId: logo, altText: 'Company logo' } };
+sheet.getCell('A1').value; // { error: '#VALUE!', image: { imageId: 0, altText: 'Company logo' } }
+```
+
+The picture moves and copies with the cell, without a drawing anchor. Excel stores such a cell as the error `#VALUE!` with a link to the picture, so `cell.type` is `ValueType.Error` and CSV output is `#VALUE!`. Applications without pictures in cells show that error. `altText` is optional. A loaded cell with a link to another page has the picture as the `text` of the link. The streaming reader returns the error without the picture. Other rich values, such as stock or geography data and web images, read as their error.
+
+### Sorting rows
+
+```js
+sheet.sortRows('A2:D100', 'B');
+sheet.sortRows('A2:D100', [{ column: 'B', descending: true }, 'C'], { caseSensitive: true });
+```
+
+`sortRows` sorts the rows of a range as Excel's Sort does. Leave the header row out of the range. A key is a column letter, a number or a column key. You can pass up to 64 keys.
+
+- **Order.** Numbers and dates come first, then text, `false`, `true` and errors. `descending` reverses this. Blank cells are always last, and rows with equal keys keep their order. A formula sorts by its cached result. A formula without one in a key column is an error.
+- **What moves.** Only the cells inside the range move, with their values, formats, notes and links. Row heights, validation rules, conditional formats, pictures and defined names stay. Cells in hidden rows also stay, as in Excel.
+- **Formulas.** Relative references of a moved formula follow its new row. In `B5*$F$1`, `B5` changes and `$F$1` does not. As in Excel, references with a sheet name stay unchanged, even if they name the same sheet. In a formula such as `Sales!B5*2` on the sheet Sales, remove `Sales!` before you sort. Formulas that point at a sorted cell still point at the same address. ExcelTS does not calculate, so results that depend on the order of rows change when Excel opens the file.
+- **Tables.** You can sort all data rows of a table or some of them. The range must cover every table column and leave out the header and totals rows. Commit pending table changes first.
+- **Refused ranges.** Merged cells, array formulas, dynamic arrays and committed streaming rows cannot take part. The same applies to a formula whose reference would leave the worksheet. The error names the cell, and nothing has changed.
+
+Text ignores case, or puts lower case first with `caseSensitive`. Apostrophes and hyphens do not count, unless two texts differ only by hyphens. Accents count. The order does not depend on the language of the computer. It can differ from Excel in these ways:
+
+- Punctuation comes before digits. Excel puts digits first.
+- Language rules do not apply. For example, `ä` is always next to `a`, and Chinese characters follow their character codes.
+- Excel leaves cell borders in place when it sorts. ExcelTS moves the whole format.
+- Excel keeps the detail rows of an outline together. ExcelTS sorts each row alone.
 
 ## Names and validation
 
@@ -515,6 +585,19 @@ sales.addRow(['Ink', 4]);
 sales.commit();
 ```
 
+A table column takes a `width` for the worksheet column below it.
+
+```js
+sheet.addTable({
+  name: 'Log',
+  ref: 'B2',
+  columns: [{ name: 'Date', width: 12 }, { name: 'Note' }],
+  rows: [[new Date(), 'Start']],
+});
+```
+
+`addTable` sets the width once. `table.addColumn({ name: 'Total', width: 40 }, values)` and `table.getColumn(0).width = 25` set it on the next `commit()`. After that the width belongs to the worksheet column, so a later `sheet.getColumn(2).width = 30` stays. The table column reads `undefined`, and so do loaded tables. Model copies take the worksheet widths. In a streaming worksheet, add the table before the first row is committed.
+
 Set `style.theme` to `TableStyleLight1` through `TableStyleLight21`, `TableStyleMedium1` through `TableStyleMedium28`, or `TableStyleDark1` through `TableStyleDark11`. Use `null` for no theme. For checked options in TypeScript, use `satisfies TableProperties<CellValue>` to keep literal theme names and check the cell types.
 
 `TableProperties` accepts rows from an `unknown[][]` import. When reading these options, the cell type defaults to `unknown`. Use `TableProperties<CellValue>` to keep the earlier static cell type. `table.addRow` and `table.addColumn` accept imported `unknown[]` values. `table.rows` and captured worksheet models still expose checked cell values.
@@ -558,7 +641,17 @@ Use `sheet.pageSetup.printArea = 'C:E'` for whole columns or `'1:3'` for whole r
 
 You can pass `autoFilter` when creating a worksheet in either writer. Use `book.addWorksheet('Sales', { autoFilter: 'A1:C20', properties: { tabColor: { argb: 'FF336699' } } })`. ExcelTS also accepts a legacy tab color string or color object as the second argument. The streaming writer accepts the older top-level `tabColor` option.
 
-For A3 paper, use `sheet.pageSetup.paperSize = 8` or import `PaperSize` from `excelts` and use `PaperSize.A3`. The ExcelJS 4.4.0 README lists A3, but its TypeScript enum omits it. Leave the size unset for the documented Letter default. Header and footer strings preserve formatting commands including `&G`. Embedding a picture in a header or footer is unsupported.
+For A3 paper, use `sheet.pageSetup.paperSize = 8` or import `PaperSize` from `excelts` and use `PaperSize.A3`. The ExcelJS 4.4.0 README lists A3, but its TypeScript enum omits it. Leave the size unset for the documented Letter default. Header and footer strings preserve formatting commands including `&G`.
+
+To put a picture in a header or footer, write `&G` in a section of the text and name the picture for that section.
+
+```js
+const logo = workbook.addImage({ filename: 'logo.png', extension: 'png' });
+sheet.headerFooter.oddHeader = '&L&G&CReport';
+sheet.headerFooter.pictures = { oddHeader: { left: { imageId: logo, width: 120, height: 40 } } };
+```
+
+The sections are `left`, `center` and `right` of `oddHeader`, `oddFooter`, `evenHeader`, `evenFooter`, `firstHeader` and `firstFooter`. Width and height are pixels at 96 dpi. `altText` is optional. Excel shows one picture per section, and only where the text has `&G`, so saving a picture without it throws an error. Loading keeps the pictures, sizes and alternative text. Cropping, black and white and brightness settings of a loaded picture are lost.
 
 Worksheet creation copies the top-level properties and shares nested tab colors and outline settings. Assigning `sheet.properties` directly keeps your object. The document writer includes later edits. For streaming sheets, supply these properties when you create the sheet. Six-digit RGB tab colors keep their original spelling until model capture or export.
 

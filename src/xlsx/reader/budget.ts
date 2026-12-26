@@ -38,6 +38,7 @@ const defaults = {
   maxTables: 10_000,
   maxTableCells: defaultCellLimit,
   maxMerges: 500_000,
+  maxIgnoredErrors: 100_000,
   timeoutMs: 300_000,
 };
 export type XlsxReadLimits = Readonly<typeof defaults>;
@@ -50,6 +51,8 @@ export const streamingDefaults: XlsxReadLimits = {
   maxText: 1_000_000_000,
 };
 export interface XlsxReadOptions {
+  /** Open an encrypted document in load, read or readFile. */
+  password?: string;
   /** Decode a Base64-encoded document in load, read or readFile. */
   base64?: boolean;
   limits?: Partial<XlsxReadLimits>;
@@ -62,7 +65,15 @@ export interface XlsxReadOptions {
 }
 
 export type XlsxErrorCode =
-  'LIMIT' | 'ABORTED' | 'ARCHIVE' | 'XML' | 'PACKAGE' | 'UNSUPPORTED' | 'DATA';
+  | 'LIMIT'
+  | 'ABORTED'
+  | 'ARCHIVE'
+  | 'XML'
+  | 'PACKAGE'
+  | 'UNSUPPORTED'
+  | 'DATA'
+  | 'ENCRYPTED'
+  | 'PASSWORD';
 export class XlsxReadError extends Error {
   constructor(
     readonly code: XlsxErrorCode,
