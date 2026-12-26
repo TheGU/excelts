@@ -23,3 +23,64 @@ export type KeptSlot = CornerSlot | AttributeSlot;
 
 /** Markup of a loaded file, with a slot at each place that depends on the rest of the saved one. */
 export type KeptXml = readonly (string | KeptSlot)[];
+
+const chartKinds = [
+  'chartUserShapes',
+  'image',
+  'hyperlink',
+  'themeOverride',
+  'package',
+  'chartStyle',
+  'chartColorStyle',
+] as const;
+
+/** What each kind of kept part may refer to. All other content of a file is left out, and so is
+ * whatever needs it: Excel repairs a workbook with a reference that leads nowhere. */
+export const keptKinds = {
+  chart: chartKinds,
+  chartEx: chartKinds,
+  chartUserShapes: ['image', 'chart', 'hyperlink'],
+  chartStyle: [],
+  chartColorStyle: [],
+  themeOverride: [],
+  package: [],
+  image: [],
+} as const satisfies Record<string, readonly string[]>;
+export type KeptKind = keyof typeof keptKinds;
+
+/** A part of the file that the model does not interpret. Two references to one part share the
+ * object, and it is written once. The writer chooses its path. */
+export interface KeptPart {
+  readonly kind: KeptKind;
+  readonly content: KeptXml | Uint8Array;
+  /** The file name extension of bytes. */
+  readonly extension?: string;
+  readonly relationships: readonly KeptRelationship[];
+}
+
+export interface KeptRelationship {
+  /** The ID that the markup of the owner uses. */
+  readonly id: string;
+  readonly target:
+    | KeptPart
+    /** An image of the workbook, as in a placement. */
+    | { readonly imageId: number }
+    /** A hyperlink. One that is not external names a place in the workbook. */
+    | { readonly link: string; readonly external: boolean };
+}
+
+/** An anchor with a chart, shape or other object that is no plain picture. */
+export interface KeptDrawing {
+  /** How many of the worksheet images lie below it. */
+  readonly index: number;
+  /** The anchor. The root around it binds the prefixes xdr, a and r. */
+  readonly xml: KeptXml;
+  /** IDs that pictures cannot use, because connectors refer to shapes by ID. */
+  readonly shapeIds: readonly number[];
+  readonly relationships: readonly KeptRelationship[];
+}
+
+/** Content of a loaded worksheet that is written again but has no other place in the model. */
+export interface PreservedContent {
+  readonly drawings?: readonly KeptDrawing[];
+}

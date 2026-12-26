@@ -3,6 +3,8 @@ import { themeContentType } from './theme.js';
 import type { writeSettings } from './write-options.js';
 import { imageContentType, type ImagePart } from '../core/image.js';
 import { drawingXml } from './drawing.js';
+import { drawingContents, KeptWriter } from './kept-writer.js';
+import { relsPath } from './reader/paths.js';
 import { noteParts, type NoteCell } from './notes.js';
 import { tableXml } from './table.js';
 import { namesXml } from './names.js';
@@ -147,7 +149,7 @@ export function sheetReferences(
   let count = links;
   const next = () => 'rId' + ++count;
   const tableIds = sheet.getTables().map(next);
-  const drawingId = sheet.getImages().length ? next() : undefined;
+  const drawingId = drawingContents(sheet) ? next() : undefined;
   const backgroundId = background ? next() : undefined;
   // The comments part comes first, but only the drawing is named in the sheet.
   if (notes) count++;
@@ -224,6 +226,14 @@ export function renderPackage(
   let tableId = 0;
   let noteBlock = 1;
   let dynamicArrays = false;
+  const kept = new KeptWriter(
+    (path, content, links) => {
+      emit('drawings', 'xl/' + path, content);
+      if (links.length) emit('drawings', relsPath('xl/' + path), relationships(links));
+    },
+    extras,
+    media,
+  );
   const filters = new Map<Worksheet, string>();
   for (const sheet of sheets) {
     const rows = staged?.get(sheet.id);
@@ -232,7 +242,7 @@ export function renderPackage(
     if (rows && rows.context.date1904 !== date1904)
       throw new Error('Set the date system before creating streaming worksheets');
     const targets: string[] = rows?.context.relationships ?? [];
-    const images = sheet.getImages(),
+    const drawing = drawingContents(sheet),
       background = rows ? rows.background : sheet.backgroundForExport();
     const notes = noteParts(sheet, rows?.notes, noteBlock);
     const references = sheetReferences(sheet, targets.length, background !== undefined, !!notes);
@@ -248,11 +258,12 @@ export function renderPackage(
         `<Relationship Id="${references.tableIds[i]}" Type="${officeRels}/table" Target="../${path}"/>`,
       );
     });
-    if (images.length) {
+    if (drawing) {
       const name = `drawing${sheet.id}.xml`;
       const refs: string[] = [];
-      emit('drawings', 'xl/drawings/' + name, drawingXml(images, media, refs));
-      emit('drawings', `xl/drawings/_rels/${name}.rels`, relationships(refs));
+      const anchors = kept.anchors(drawing, refs);
+      emit('drawings', 'xl/drawings/' + name, drawingXml(drawing.images, media, refs, anchors));
+      if (refs.length) emit('drawings', `xl/drawings/_rels/${name}.rels`, relationships(refs));
       extras.add(
         `<Override PartName="/xl/drawings/${name}" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>`,
       );

@@ -4,10 +4,12 @@ import { dynamicCells } from '../dynamic-arrays.js';
 import { isImageExtension, type WorkbookImage } from '../../core/image.js';
 import { isAnchor } from '../drawing.js';
 import { drawingNs, officeRelationship, spreadsheet } from '../xml.js';
-import { type Budget, invalid, optional, XlsxReadError } from './budget.js';
+import { keptKinds } from '../../core/preserved.js';
+import { vendorRelationship } from '../kept-kinds.js';
+import { type Budget, invalid, optional, optionalPart, XlsxReadError } from './budget.js';
 import { type XmlNode } from './node.js';
 import { resolveTarget, relsPath } from './paths.js';
-import { parseXml } from './xml.js';
+import { type MarkupSink, parseXml } from './xml.js';
 
 const pkg = 'http://schemas.openxmlformats.org/package/2006';
 type Kind = 'workbook' | 'worksheet' | 'table' | 'comments' | 'styleSheet' | 'sst';
@@ -29,10 +31,18 @@ const consumed = new Set([
   'sheetMetadata',
 ]);
 
+// What the reader keeps without a model, by the kind of part that refers to it.
+const kept: Readonly<Record<string, readonly string[]>> = {
+  ...keptKinds,
+  drawing: ['chart', 'chartEx', 'image'],
+};
+
 export interface Relationship {
   /** The Office relationship name, or an empty string for any other type. */
   kind: string;
   target: string;
+  /** Whether a hyperlink leaves the workbook. */
+  external?: boolean;
 }
 export type Relationships = ReadonlyMap<string, Relationship>;
 
@@ -44,6 +54,7 @@ export function first(rels: Relationships, kind: string): string | undefined {
 
 export class Package {
   readonly #relationships = new Map<string, Relationships>();
+  readonly #broken = new Set<string>();
   constructor(
     private readonly parts: ReadonlyMap<string, Uint8Array>,
     private readonly budget: Budget,
@@ -53,25 +64,32 @@ export class Package {
     const root = this.#xml('[Content_Types].xml');
     if (root.name !== 'Types' || root.uri !== pkg + '/content-types') invalid('PACKAGE');
   }
-  #xml(path: string, consume?: Parameters<typeof parseXml>[2]): XmlNode {
-    return parseXml(this.parts.get(path) ?? invalid('PACKAGE'), this.budget, consume);
+  #xml(path: string, consume?: Parameters<typeof parseXml>[2], sink?: MarkupSink): XmlNode {
+    return parseXml(this.parts.get(path) ?? invalid('PACKAGE'), this.budget, consume, sink);
   }
   get workbook(): string {
     const path = first(this.relationships(''), 'officeDocument') ?? 'xl/workbook.xml';
     return this.parts.has(path) ? path : invalid('PACKAGE');
   }
-  /** Parts to extract, found by following only the consumed relationship types. */
+  /** Parts to extract, found by following only the consumed and kept relationship types. */
   needed(): Set<string> {
-    const found = new Set([this.workbook]);
-    const follow = (source: string) => {
-      for (const { kind, target } of this.relationships(source).values())
-        if (consumed.has(kind)) found.add(target);
+    const found = new Map([[this.workbook, 'workbook']]);
+    const follow = (source: string, from: string) => {
+      const only = Object.hasOwn(keptKinds, from);
+      const rels = only ? this.keptRelationships(source) : this.relationships(source);
+      for (const { kind, target } of rels?.values() ?? [])
+        if ((!only && consumed.has(kind)) || (kind !== 'hyperlink' && kept[from]?.includes(kind)))
+          if (!found.has(target)) found.set(target, kind);
     };
-    follow('');
+    follow('', '');
     // The walk also visits the parts it adds.
-    for (const source of found) follow(source);
-    for (const name of this.parts.keys()) if (name.startsWith('xl/media/')) found.add(name);
-    return found;
+    for (const [source, kind] of found) follow(source, kind);
+    const names = new Set(found.keys());
+    for (const name of this.parts.keys()) if (name.startsWith('xl/media/')) names.add(name);
+    return names;
+  }
+  bytes(path: string): Uint8Array | undefined {
+    return this.parts.get(path);
   }
   read(path: string, kind: Kind, consume?: Parameters<typeof parseXml>[2]): XmlNode {
     const root = this.#xml(path, consume);
@@ -119,13 +137,14 @@ export class Package {
     }
     return { images, imageIds };
   }
-  drawing(path: string): XmlNode {
-    const root = this.#xml(path, (node, parent) => {
+  drawing(path: string, sink?: MarkupSink): XmlNode {
+    const count = (node: XmlNode, parent: XmlNode) => {
       // Count the direct records and the anchors inside their wrappers.
       if ((parent?.name === 'wsDr' && parent.uri === drawingNs) || isAnchor(node))
         this.budget.take('maxImageAnchors');
       return false;
-    });
+    };
+    const root = this.#xml(path, count, sink);
     if (root.name !== 'wsDr' || root.uri !== drawingNs) invalid('PACKAGE');
     return root;
   }
@@ -139,6 +158,14 @@ export class Package {
   propertyPart(kind: 'core-properties' | 'extended-properties'): XmlNode | undefined {
     const path = first(this.relationships(''), kind);
     return path === undefined ? undefined : this.#readable(path);
+  }
+  /** The relationships of a part that the workbook can do without. Undefined if they are broken. */
+  keptRelationships(source: string): Relationships | undefined {
+    const rels = this.#broken.has(source)
+      ? undefined
+      : optionalPart(() => this.relationships(source));
+    if (!rels) this.#broken.add(source);
+    return rels;
   }
   /** Relationships whose targets are usable. Any other record is skipped. */
   relationships(
@@ -168,9 +195,12 @@ export class Package {
       }
       const kind =
         // LibreOffice spells the rest of this type differently.
-        Type.endsWith('/metadata/core-properties') ? 'core-properties' : officeRelationship(Type);
+        Type.endsWith('/metadata/core-properties')
+          ? 'core-properties'
+          : officeRelationship(Type) || vendorRelationship(Type);
       // Link targets are inert text. Only internal parts are ever resolved.
-      if (kind === 'hyperlink') result.set(Id, { kind, target: Target });
+      if (kind === 'hyperlink')
+        result.set(Id, { kind, target: Target, external: TargetMode === 'External' });
       else if ((TargetMode ?? 'Internal') === 'Internal') {
         const target = optional(() => resolveTarget(source, Target));
         if (target === undefined) continue;

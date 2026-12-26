@@ -14,6 +14,7 @@ import { openArchive } from './archive.js';
 import { type Budget, invalid, XlsxReadError } from './budget.js';
 import { child } from './node.js';
 import { catalog, styleSheet, uses1904, type Tab } from './catalog.js';
+import { KeptParts } from './kept-parts.js';
 import { first, Package } from './package.js';
 import { readSheet } from './sheet.js';
 import { documentStyles } from './styles.js';
@@ -78,6 +79,7 @@ function readModel<Owner extends WorkbookBase>(pkg: Package, budget: Budget, own
     });
   const dynamicCells = pkg.dynamicCells();
   const { images, imageIds } = pkg.media();
+  const keptParts = new KeptParts(pkg, budget, imageIds);
   const sheets = new Map<number, Worksheet<Owner>>();
   const tableNames = new Set<string>();
   const { positions, tabs } = catalog(book, rels, budget);
@@ -99,6 +101,7 @@ function readModel<Owner extends WorkbookBase>(pkg: Package, budget: Budget, own
       strings,
       tableNames,
       imageIds,
+      keptParts,
     });
     sheets.set(id, sheet);
   }

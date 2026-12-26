@@ -101,6 +101,16 @@ export function optional<T>(read: () => T): T | undefined {
   }
 }
 
+/** Like optional(), for a whole part. One that is not well-formed is left out as well. */
+export function optionalPart<T>(read: () => T): T | undefined {
+  try {
+    return optional(read);
+  } catch (error) {
+    if (error instanceof XlsxReadError && error.code === 'XML') return undefined;
+    throw error;
+  }
+}
+
 function itemLimit(value: number | undefined): number {
   // ExcelJS treats zero like an omitted option.
   if (!value) return Infinity;

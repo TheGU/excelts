@@ -1,12 +1,13 @@
 import type sax from 'sax';
 import type { AttributeSlot, CornerSlot, KeptSlot, KeptXml } from '../../core/preserved.js';
 import { markupAttribute, markupText, transitional } from '../xml.js';
-import { invalid, type Budget } from './budget.js';
+import { invalid, optional, type Budget } from './budget.js';
 import type { XmlNode } from './node.js';
 import { parseXml, type MarkupSink } from './xml.js';
 
 const xmlNamespace = 'http://www.w3.org/XML/1998/namespace';
 const reserved = new Set([xmlNamespace, 'http://www.w3.org/2000/xmlns/']);
+export const compatibility = 'http://schemas.openxmlformats.org/markup-compatibility/2006';
 // All vocabularies in a workbook use such names. The parser also splits a name
 // with several colons at the first one and drops the rest.
 const rawName = /^(?:[A-Za-z_][\w.-]*:)?[A-Za-z_][\w.-]*$/;
@@ -43,8 +44,8 @@ class ElementCapture implements MarkupSink {
   constructor(
     private readonly budget: Budget,
     private readonly rules: CaptureRules,
-    /** Attributes that the element has from the place it is taken from. */
-    private readonly inherited: ReadonlyMap<string, string> = new Map(),
+    /** Attributes of the parent that keep their meaning only if the element has them too. */
+    private readonly inherited: readonly sax.QualifiedAttribute[] = [],
   ) {}
 
   #flush(): void {
@@ -84,12 +85,10 @@ class ElementCapture implements MarkupSink {
       return;
     }
     this.#enter();
-    const first = !this.#names.length;
+    if (!this.#names.length)
+      attributes.unshift(...this.inherited.filter(({ name }) => !(name in tag.attributes)));
     this.#names.push(tag.name);
     this.#add('<' + tag.name);
-    if (first)
-      for (const [name, value] of this.inherited)
-        if (!Object.hasOwn(tag.attributes, name)) this.#add(` ${name}="${markupAttribute(value)}"`);
     const seen = new Set<string>();
     for (const attribute of attributes) this.#attribute(attribute, node, seen);
     this.#open = true;
@@ -140,4 +139,55 @@ export function captureXml(bytes: Uint8Array, budget: Budget, rules: CaptureRule
   // The rules see every element when it opens. Only a replaced one needs its content.
   parseXml(bytes, budget, rules.replace ? undefined : () => true, capture);
   return capture.finish();
+}
+
+/** Reads each child of a root element by itself. One that cannot be kept is left out alone. */
+export class ChildCaptures<Rules extends CaptureRules> implements MarkupSink {
+  readonly found = new Map<XmlNode, { xml: KeptXml; rules: Rules }>();
+  #inherited: sax.QualifiedAttribute[] = [];
+  #depth = 0;
+  #current: { capture: ElementCapture; rules: Rules } | undefined;
+
+  constructor(
+    private readonly budget: Budget,
+    private readonly rules: () => Rules,
+    /** Declarations that the writer repeats on its own root. */
+    private readonly bound: ReadonlyMap<string, string>,
+  ) {}
+
+  #step(action: (capture: ElementCapture) => void): void {
+    const capture = this.#current?.capture;
+    if (!capture) return;
+    const done = optional(() => {
+      action(capture);
+      return true;
+    });
+    if (!done) this.#current = undefined;
+  }
+  open(tag: sax.QualifiedTag, node: XmlNode, parent: XmlNode | undefined): void {
+    const depth = this.#depth++;
+    if (!depth) {
+      this.#inherited = Object.values(tag.attributes).filter(
+        ({ name, prefix, uri, value }) =>
+          (prefix === 'xmlns' && this.bound.get(name) !== value) || uri === compatibility,
+      );
+      return;
+    }
+    if (depth === 1) {
+      const rules = this.rules();
+      const capture = new ElementCapture(this.budget, rules, this.#inherited);
+      this.#current = { capture, rules };
+    }
+    this.#step((capture) => capture.open(tag, node, depth === 1 ? undefined : parent));
+  }
+  text(text: string): void {
+    this.#step((capture) => capture.text(text));
+  }
+  close(node: XmlNode): void {
+    this.#step((capture) => capture.close(node));
+    if (--this.#depth !== 1 || !this.#current) return;
+    const { capture, rules } = this.#current;
+    this.found.set(node, { xml: capture.finish(), rules });
+    this.#current = undefined;
+  }
 }

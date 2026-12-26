@@ -15,6 +15,7 @@ import {
 import { Range as Dimensions, mergeRange } from './dimensions.js';
 import { defaultCellLimit } from './limits.js';
 import { assignedSheetName, sheetNameOrDefault } from './sheet-name.js';
+import type { PreservedContent } from './preserved.js';
 import { placement, type ImageRange, type ImagePosition, type ImagePlacement } from './image.js';
 import { Table, type TableEdit, type TableProperties } from './table.js';
 import {
@@ -241,6 +242,15 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
   /** @internal Preserve interleaved drawing and background records in model snapshots. */
   mediaEntries() {
     return this.#media.values();
+  }
+  #preserved: PreservedContent | undefined;
+  /** @internal Charts and other content of a loaded file that has no model of its own. */
+  get preserved(): PreservedContent | undefined {
+    return this.#preserved;
+  }
+  /** @internal Only after validating the referenced workbook images. */
+  loadPreserved(content: PreservedContent | undefined): void {
+    this.#preserved = content;
   }
   /** @internal Only after validating the referenced workbook images. */
   loadImages(entries: readonly SheetImage[], background?: number): void {
