@@ -96,11 +96,11 @@ The verdicts come from probes in this environment, existing tests or the documen
 | [365](https://github.com/exceljs/exceljs/issues/365)   |     5 | S    | Column key as nested path (Address.PostCode)                          |                                                           |
 | [1734](https://github.com/exceljs/exceljs/issues/1734) |     5 | L    | Charts lost on read and write                                         | Fixed                                                     |
 | [2006](https://github.com/exceljs/exceljs/issues/2006) |     5 | S    | IFS shown with @ / #NAME                                              | Fixed                                                     |
-| [2077](https://github.com/exceljs/exceljs/issues/2077) |     5 | L    | Add, list and keep basic shapes                                       | [#26](https://github.com/TheGU/excelts/issues/26)         |
+| [2077](https://github.com/exceljs/exceljs/issues/2077) |     5 | L    | Add, list and keep basic shapes                                       | Fixed                                                     |
 | [363](https://github.com/exceljs/exceljs/issues/363)   |     4 | M    | Sort rows by column                                                   | Fixed                                                     |
 | [993](https://github.com/exceljs/exceljs/issues/993)   |     4 | L    | Create charts                                                         | Fixed                                                     |
 | [1569](https://github.com/exceljs/exceljs/issues/1569) |     4 | L    | Chart support                                                         | Fixed                                                     |
-| [2601](https://github.com/exceljs/exceljs/issues/2601) |     4 | L    | Shapes and text boxes read/write                                      | [#26](https://github.com/TheGU/excelts/issues/26)         |
+| [2601](https://github.com/exceljs/exceljs/issues/2601) |     4 | L    | Shapes and text boxes read/write                                      | Fixed                                                     |
 | [1144](https://github.com/exceljs/exceljs/issues/1144) |     3 | M    | Default font for a worksheet                                          | Not planned                                               |
 | [1147](https://github.com/exceljs/exceljs/issues/1147) |     3 | L    | Shapes and text boxes lost on save                                    | Fixed                                                     |
 | [1592](https://github.com/exceljs/exceljs/issues/1592) |     3 | L    | Open password-encrypted XLSX                                          | Fixed                                                     |
@@ -140,7 +140,7 @@ The verdicts come from probes in this environment, existing tests or the documen
 | [1567](https://github.com/exceljs/exceljs/issues/1567) |     0 | M    | Streaming reader does not expose merged ranges, so copies lose them   |                                                           |
 | [1590](https://github.com/exceljs/exceljs/issues/1590) |     0 | M    | Workbook structure protection                                         | Fixed                                                     |
 | [1608](https://github.com/exceljs/exceljs/issues/1608) |     0 | M    | What-if data table formula removed on save                            |                                                           |
-| [1652](https://github.com/exceljs/exceljs/issues/1652) |     0 | L    | Add checkboxes and developer form controls                            | [#26](https://github.com/TheGU/excelts/issues/26)         |
+| [1652](https://github.com/exceljs/exceljs/issues/1652) |     0 | L    | Add checkboxes and developer form controls                            | Fixed                                                     |
 | [1728](https://github.com/exceljs/exceljs/issues/1728) |     0 | S    | Number stored as text warnings                                        | Fixed                                                     |
 | [1789](https://github.com/exceljs/exceljs/issues/1789) |     0 | S    | Picture alt text and decorative flag                                  | Fixed                                                     |
 | [1837](https://github.com/exceljs/exceljs/issues/1837) |     0 | L    | Write data with charts                                                | Fixed                                                     |

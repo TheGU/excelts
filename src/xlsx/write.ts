@@ -3,6 +3,8 @@ import { themeContentType } from './theme.js';
 import type { writeSettings } from './write-options.js';
 import { imageContentType, type ImagePart } from '../core/image.js';
 import { chartDrawing } from './chart.js';
+import { shapeWriter } from './shape.js';
+import { isShape } from '../core/shape.js';
 import { drawingXml } from './drawing.js';
 import { excel2007 } from './excel-2007.js';
 import { drawingContents, KeptWriter } from './kept-writer.js';
@@ -259,6 +261,7 @@ export function renderPackage(
   let tableId = 0;
   let noteBlock = 1;
   let dynamicArrays = false;
+  const drawShape = shapeWriter();
   const kept = new KeptWriter(
     (path, content, links) => {
       emit('drawings', 'xl/' + path, content);
@@ -267,7 +270,10 @@ export function renderPackage(
     extras,
     media,
     styles,
-    (chart, sheet, id) => chartDrawing(chart, sheet, id, { sheets, date1904, streamed: !!staged }),
+    (object, sheet, id) =>
+      isShape(object)
+        ? drawShape(object, sheet, id)
+        : chartDrawing(object, sheet, id, { sheets, date1904, streamed: !!staged }),
   );
   const filters = new Map<Worksheet, string>();
   const pivots = pivotParts(book);

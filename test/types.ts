@@ -1925,6 +1925,20 @@ for (const chart of sheet.getCharts()) {
 const chartModels: import('excelts').ChartModel[] | undefined = sheet.model.charts;
 void chartModels;
 
+const newShape: import('excelts').AddedShape = sheet.addShape(
+  { type: 'ellipse', text: { richText: [{ text: 'a', font: { bold: true } }] }, fill: null },
+  'B2:D5',
+);
+sheet.addShape({ textBox: true, text: 'b', line: { width: 2, style: 'dash' } }, newShape.range);
+// @ts-expect-error A shape needs a position.
+sheet.addShape({ type: 'rect' });
+// @ts-expect-error Not a shape of the format.
+sheet.addShape({ type: 'square' }, 'B2:D5');
+for (const shape of sheet.getShapes()) {
+  if (!shape.loaded) sheet.addShape(shape.options, shape.range);
+  sheet.removeShape(shape);
+}
+
 const pivot = sheet.addPivotTable({
   ref: 'J3',
   source: { table: 'Wide' },

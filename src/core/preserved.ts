@@ -1,5 +1,6 @@
 import type { IAnchor } from './anchor.js';
 import type { LoadedChartOptions } from './chart-options.js';
+import type { LoadedShapeOptions } from './shape-options.js';
 import type { ImagePlacement, ImagePlacementModel } from './image.js';
 import type { PivotSource, PivotValue } from './pivot-table.js';
 import type { ObjectRange } from './position.js';
@@ -185,6 +186,11 @@ export interface KeptChart extends Pick<ObjectRange, 'editAs' | 'ext'> {
   readonly options: LoadedChartOptions;
 }
 
+/** The same for a shape. */
+export interface KeptShape extends Pick<ObjectRange, 'editAs' | 'ext'> {
+  readonly options: LoadedShapeOptions;
+}
+
 /** An anchor with a chart, shape or other object that is no plain picture. */
 export interface KeptDrawing {
   /** How many of the worksheet images lie below it. */
@@ -199,6 +205,8 @@ export interface KeptDrawing {
   readonly pictures?: readonly ImagePlacementModel[];
   /** Set if the anchor holds a chart directly, so not for one inside a group. */
   readonly chart?: KeptChart;
+  /** The same for a shape or text box. */
+  readonly shape?: KeptShape;
 }
 
 /** Content of a loaded worksheet that is written again but has no other place in the model. */

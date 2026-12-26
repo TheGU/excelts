@@ -9,6 +9,7 @@ import {
   drawingFile,
   resave,
   saved,
+  shape,
 } from './kept-fixture.mjs';
 
 function setup(adjustReferences = true) {
@@ -158,7 +159,7 @@ test('a chart without any series is removed', async () => {
   assert.equal(Object.keys((await saved(book)).text).filter((n) => /charts\/c/.test(n)).length, 1);
 });
 
-test('new charts move like pictures', () => {
+test('new charts and shapes move like pictures', () => {
   const { book, data, other } = setup();
   const options = { type: 'pie', series: [{ values: "'Bob''s list'!A1:A3" }] };
   const id = book.addImage({ extension: 'png', base64: 'AAAA' });
@@ -167,16 +168,25 @@ test('new charts move like pictures', () => {
   const pairs = ['twoCell', 'oneCell', 'absolute'].flatMap((editAs) =>
     [corner, size].map((position) => {
       data.addImage(id, { ...position, editAs });
-      return [data.addChart(options, { ...position, editAs }), data.getImages().at(-1)];
+      return [
+        data.addChart(options, { ...position, editAs }),
+        data.getImages().at(-1),
+        data.addShape({ text: 'See A5' }, { ...position, editAs }),
+      ];
     }),
   );
   const ranges = pairs.map(([chart]) => chart.range);
+  const shapes = pairs.map(([, , shape]) => [shape, shape.range, shape.options]);
   const agree = (what) => {
-    for (const [i, [chart, picture]] of pairs.entries()) {
-      assert.deepEqual(chart.range.tl.model, picture.range.tl.model, `${what} ${i}`);
-      assert.deepEqual(chart.range.br?.model, picture.range.br?.model, `${what} ${i}`);
-      assert.deepEqual(chart.range.ext, picture.range.ext, `${what} ${i}`);
+    for (const [i, [chart, picture, shape]] of pairs.entries()) {
+      for (const { range } of [chart, shape]) {
+        assert.deepEqual(range.tl.model, picture.range.tl.model, `${what} ${i}`);
+        assert.deepEqual(range.br?.model, picture.range.br?.model, `${what} ${i}`);
+        assert.deepEqual(range.ext, picture.range.ext, `${what} ${i}`);
+      }
       assert.equal(chart.range, ranges[i]);
+      assert.deepEqual([shape, shape.range, shape.options], shapes[i]);
+      assert.equal(shape.options, shapes[i][2]);
     }
   };
   data.insertRow(7, []);
@@ -195,6 +205,10 @@ test('new charts move like pictures', () => {
   agree('another sheet');
   assert.deepEqual(pairs[0][0].options.series, [{ values: "'Bob''s list'!A2:A4" }]);
   assert.equal(data.getCharts().length, 6);
+  assert.deepEqual(
+    data.getShapes(),
+    shapes.map(([shape]) => shape),
+  );
 });
 
 test('an edit that throws leaves charts and pivot tables alone', () => {
@@ -230,16 +244,18 @@ const series = (formula) =>
   chartXml('Sales', '')
     .replace('Data!$A$1:$A$3', formula)
     .replace('<c:val>', '<c:tx><c:strRef><c:f>Data!$B$9</c:f></c:strRef></c:tx><c:val>');
+const links = [
+  ['c', 'chart', 'chart1'],
+  ['d', 'chart', 'chart2'],
+];
+const parts = { chart1: series('Data!$A$1:$A$3'), chart2: series('Other!$A$1:$A$3') };
 const file = (extra = {}) =>
   drawingFile({
     anchors:
       anchor(chartFrame(1, 'c'), 4, 5) +
       `<xdr:oneCellAnchor>${corners(1, 20).replace(/<xdr:to>.*/, '')}<xdr:ext cx="952500" cy="476250"/>${chartFrame(2, 'd')}<xdr:clientData/></xdr:oneCellAnchor>`,
-    links: [
-      ['c', 'chart', 'chart1'],
-      ['d', 'chart', 'chart2'],
-    ],
-    parts: { chart1: series('Data!$A$1:$A$3'), chart2: series('Other!$A$1:$A$3') },
+    links,
+    parts,
     ...extra,
   });
 
@@ -280,6 +296,32 @@ test('a loaded chart says the same as its moved markup', async () => {
   const copy = new Workbook();
   copy.model = book.model;
   assert.deepEqual(plain(copy.worksheets[0].getCharts()), plain([second]));
+});
+
+test('a loaded shape keeps its object and says where its markup is', async () => {
+  const linked = shape(2, 'one').replace('textlink=""', 'textlink="$A$2"');
+  const { book } = await resave(
+    await drawingFile({ anchors: anchor(chartFrame(1, 'c')) + anchor(linked, 2, 5), links, parts }),
+  );
+  book.adjustReferences = true;
+  const [sheet] = book.worksheets;
+  const [one] = sheet.getShapes();
+  const { options } = one;
+  sheet.insertRow(1, []);
+  sheet.spliceColumns(3, 0, []);
+  assert.equal(sheet.getShapes()[0], one);
+  assert.equal(one.options, options);
+  assert.deepEqual(at(one.range), [3, 6, 7, 12]);
+  one.range.br.nativeRow = 20;
+  sheet.insertRow(9, []);
+  assert.deepEqual(at(one.range), [3, 6, 7, 21]);
+  const { bytes, text } = await saved(book);
+  assert.match(text['xl/drawings/drawing1.xml'], /textlink="\$A\$3"/);
+  const [again] = (await new Workbook().xlsx.load(bytes)).worksheets[0].getShapes();
+  assert.deepEqual(at(again.range), [3, 6, 7, 21]);
+  assert.equal(sheet.removeShape(one), true);
+  assert.deepEqual(sheet.getShapes(), []);
+  assert.equal(sheet.getCharts().length, 1);
 });
 
 test('a loaded chart with an embedded workbook says what it said', async () => {

@@ -1,6 +1,5 @@
 import { Range } from './dimensions.js';
-import { copyColor, type Color } from './style.js';
-import { checkText } from './value.js';
+import { settingsReader, type DrawingColor, type Reader } from './settings.js';
 
 /** What decides how each type is drawn and which settings it has. */
 const typeTraits = {
@@ -18,12 +17,7 @@ export const legendPositions = ['right', 'left', 'top', 'bottom'] as const;
 /** A text, or a cell that holds it. */
 export type ChartText = string | { readonly ref: string };
 /** An `argb` or `theme` color, as in a cell font. */
-export interface ChartColor {
-  readonly argb?: string | undefined;
-  readonly theme?: number | undefined;
-  /** From -1 for black to 1 for white. */
-  readonly tint?: number | undefined;
-}
+export type ChartColor = DrawingColor;
 export interface ChartSeries {
   /** One row or column of cells, such as `B2:B13` or `'My data'!B2:B13`. For a scatter
    * chart, the y values. Without a sheet name, the cells are on the sheet of the chart. */
@@ -91,86 +85,13 @@ export interface LoadedChartOptions extends Pick<
 
 export const maxSeries = 255;
 
-/** Reads a set value. `name` is its place in the options, such as `series[0].name`. */
-type Reader<T> = (value: unknown, name: string) => T;
-type Readers<T> = { readonly [K in keyof T]-?: Reader<NonNullable<T[K]>> };
+const { invalid, settings, needed, checked, text, flag, number, positive, oneOf, color } =
+  settingsReader('chart');
 
-const invalid = (name: string, reason: string) => `Invalid chart setting ${name}: ${reason}`;
-
-/** Copies the settings of a record. An unknown one throws, since the chart would lack it.
- * null and undefined mean that a setting is not set. */
-function settings<T extends object>(value: unknown, name: string, readers: Readers<T>): Partial<T> {
-  if (value === null || typeof value !== 'object' || Array.isArray(value))
-    throw new TypeError(invalid(name || 'options', 'expected an object'));
-  const input = value as Partial<Record<string, unknown>>;
-  const prefix = name && name + '.';
-  for (const key in input)
-    if (!Object.hasOwn(readers, key) && input[key] != null)
-      throw new TypeError('Unknown chart setting ' + prefix + key);
-  const result: Partial<T> = {};
-  for (const key of Object.keys(readers) as (keyof T & string)[]) {
-    const item = input[key];
-    if (item != null) result[key] = readers[key](item, prefix + key);
-  }
-  return Object.freeze(result);
-}
-function needed<T extends object, K extends keyof T & string>(
-  record: Partial<T>,
-  name: string,
-  keys: readonly K[],
-): Partial<T> & Pick<T, K> {
-  for (const key of keys)
-    if (record[key] === undefined)
-      throw new TypeError(`Missing chart setting ${name && name + '.'}${key}`);
-  return record as Partial<T> & Pick<T, K>;
-}
-/** Runs a check that does not know the name of the setting. */
-function checked<T>(name: string, check: () => T): T {
-  try {
-    return check();
-  } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error);
-    const Kind = error instanceof TypeError ? TypeError : RangeError;
-    throw new Kind(invalid(name, reason), { cause: error });
-  }
-}
-
-const text: Reader<string> = (value, name) => {
-  if (typeof value !== 'string') throw new TypeError(invalid(name, 'expected a string'));
-  checked(name, () => checkText(value));
-  return value;
-};
-const flag: Reader<boolean> = (value, name) => {
-  if (typeof value !== 'boolean') throw new TypeError(invalid(name, 'expected true or false'));
-  return value;
-};
-const number: Reader<number> = (value, name) => {
-  if (typeof value !== 'number') throw new TypeError(invalid(name, 'expected a number'));
-  if (!Number.isFinite(value)) throw new RangeError(invalid(name, 'expected a finite number'));
-  return value;
-};
-const positive: Reader<number> = (value, name) => {
-  const result = number(value, name);
-  if (result <= 0) throw new RangeError(invalid(name, 'expected a number above zero'));
-  return result;
-};
 const format: Reader<string> = (value, name) => {
   const code = text(value, name);
   if (!code) throw new RangeError(invalid(name, 'expected a number format'));
   return code;
-};
-function oneOf<T extends string>(items: readonly T[], value: unknown, name: string): T {
-  const found = items.find((item) => item === value);
-  if (found !== undefined) return found;
-  const Kind = typeof value === 'string' ? RangeError : TypeError;
-  throw new Kind(invalid(name, 'expected ' + items.join(', ')));
-}
-const color: Reader<ChartColor> = (value, name) => {
-  const given = settings<ChartColor>(value, name, { argb: text, theme: number, tint: number });
-  const copy = checked(name, () => copyColor(given as Color));
-  if (copy.argb === undefined && copy.theme === undefined)
-    throw new RangeError(invalid(name, 'expected argb or theme'));
-  return copy;
 };
 const chartText =
   (cell: Reader<string>): Reader<ChartText> =>

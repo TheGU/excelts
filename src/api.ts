@@ -48,6 +48,15 @@ export type FillGradientPath = Editable<StyleRecord.FillGradientPath>;
 export type Fill = Editable<StyleRecord.Fill>;
 
 export type { AddedChart, Chart, ChartModel, ChartPosition, LoadedChart } from './core/chart.js';
+export type { AddedShape, Shape, ShapeModel, ShapePosition, LoadedShape } from './core/shape.js';
+export type {
+  ShapeAlign,
+  ShapeColor,
+  ShapeLine,
+  ShapeOptions,
+  ShapeType,
+  LoadedShapeOptions,
+} from './core/shape-options.js';
 export type {
   ChartAxis,
   ChartColor,

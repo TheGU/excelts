@@ -34,13 +34,22 @@ import {
 import type { ChartOptions } from './chart-options.js';
 import {
   isChart,
-  LoadedCharts,
+  loadedCharts,
   newChart,
   stageChart,
   type AddedChart,
   type Chart,
   type ChartPosition,
 } from './chart.js';
+import type { ShapeOptions } from './shape-options.js';
+import {
+  isShape,
+  loadedShapes,
+  newShape,
+  type AddedShape,
+  type Shape,
+  type ShapePosition,
+} from './shape.js';
 import { Table, type TableEdit, type TableProperties } from './table.js';
 import {
   protectSheet,
@@ -285,7 +294,8 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     for (const n of this.#rows.keys()) this.#lastRow = Math.max(this.#lastRow, n);
     for (const range of this.#merges.keys()) this.#lastRow = Math.max(this.#lastRow, range.bottom);
   }
-  readonly #media: (SheetImage | AddedChart)[] = [];
+  // Pictures, new charts and new shapes, from the lowest to the highest.
+  readonly #media: (SheetImage | AddedChart | AddedShape)[] = [];
   addImage(imageId: number, range: string | ImageRange | ImagePosition): void {
     this.#media.push(placement(this, this.workbook.checkImage(imageId), range));
   }
@@ -324,7 +334,7 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
   getCharts(): Chart[] {
     return [
       ...this.#loadedCharts.list(this.#preserved),
-      ...this.addedCharts().map(([chart]) => chart),
+      ...this.addedObjects().flatMap(([object]) => (isShape(object) ? [] : [object])),
     ];
   }
   /** Remove a chart returned by getCharts. */
@@ -343,10 +353,35 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
   drawnObjects() {
     return this.#media.filter((entry) => entry.type !== 'background');
   }
-  /** @internal Each new chart with the number of pictures below it. */
-  addedCharts(): [chart: AddedChart, below: number][] {
+  /** Add a shape or text box over a range such as `'B2:D5'`. */
+  addShape(options: ShapeOptions, range: string | ShapePosition): AddedShape {
+    const shape = newShape(this, options, range);
+    this.#media.push(shape);
+    return shape;
+  }
+  /** The loaded and the added shapes, from the lowest to the highest. */
+  getShapes(): Shape[] {
+    return [
+      ...this.#loadedShapes.list(this.#preserved),
+      ...this.addedObjects().flatMap(([object]) => (isShape(object) ? [object] : [])),
+    ];
+  }
+  /** Remove a shape returned by getShapes. */
+  removeShape(shape: Shape): boolean {
+    if (!isShape(shape)) throw new TypeError('Expected a shape');
+    if (shape.loaded) {
+      const content = this.#preserved;
+      this.#preserved = this.#loadedShapes.without(content, shape);
+      return this.#preserved !== content;
+    }
+    const index = this.#media.indexOf(shape);
+    if (index >= 0) this.#media.splice(index, 1);
+    return index >= 0;
+  }
+  /** @internal Each new chart and shape with the number of pictures below it. */
+  addedObjects(): [object: AddedChart | AddedShape, below: number][] {
     let below = 0;
-    return this.#media.flatMap((entry): [AddedChart, number][] => {
+    return this.#media.flatMap((entry): [AddedChart | AddedShape, number][] => {
       if ('loaded' in entry) return [[entry, below]];
       if (entry.type === 'image') below++;
       return [];
@@ -357,11 +392,24 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
     const above = this.getImages()[below];
     this.#media.splice(above ? this.#media.indexOf(above) : this.#media.length, 0, chart);
   }
-  readonly #loadedCharts = new LoadedCharts(this);
+  /** @internal Place a shape of a model above this many pictures and new charts. */
+  loadShape(shape: AddedShape, pictures: number, charts: number): void {
+    let picture = 0;
+    let chart = 0;
+    const above = this.#media.findIndex((entry) => {
+      if (isShape(entry)) return false;
+      if ('loaded' in entry) return chart++ >= charts;
+      return entry.type === 'image' && picture++ >= pictures;
+    });
+    this.#media.splice(above < 0 ? this.#media.length : above, 0, shape);
+  }
+  readonly #loadedCharts = loadedCharts(this);
+  readonly #loadedShapes = loadedShapes(this);
   #preserved: PreservedContent | undefined;
   /** @internal Charts and other content of a loaded file that has no model of its own. */
   get preserved(): PreservedContent | undefined {
-    return (this.#preserved = this.#loadedCharts.placed(this.#preserved));
+    const charts = this.#loadedCharts.placed(this.#preserved);
+    return (this.#preserved = this.#loadedShapes.placed(charts));
   }
   /** @internal Only after validating the referenced workbook images. */
   loadPreserved(content: PreservedContent | undefined): void {
@@ -370,6 +418,7 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
   /** @internal The same content after an edit, with the drawings in the same order. */
   movePreserved(content: PreservedContent): void {
     this.#loadedCharts.follow(this.#preserved, content);
+    this.#loadedShapes.follow(this.#preserved, content);
     this.#preserved = content;
   }
   #pivotTables: NewPivotTable[] = [];
@@ -1586,9 +1635,11 @@ export class Worksheet<Owner extends WorkbookBase = WorkbookBase> {
         });
       const content = kept.stage(sheet, own);
       if (content) updates.push(content);
-      for (const [chart] of sheet.addedCharts()) {
-        const apply = stageChart(chart, moves, own);
-        if (apply) updates.push(() => void (apply() || sheet.removeChart(chart)));
+      for (const [object] of sheet.addedObjects()) {
+        // The text of a shape is no reference.
+        if (isShape(object)) continue;
+        const apply = stageChart(object, moves, own);
+        if (apply) updates.push(() => void (apply() || sheet.removeChart(object)));
       }
       for (const pivot of sheet.#pivotTables) {
         const apply = stagePivotTable(pivot, moves, own);
