@@ -32,6 +32,12 @@ def area(item):
     return (item.Sheet, item.StartColumn, item.StartRow, item.EndColumn, item.EndRow)
 
 
+def source(sequence):
+    # After an edit, LibreOffice writes one cell as a range.
+    text = sequence and sequence.SourceRangeRepresentation
+    return text and re.sub(r"(\$[A-Z]+\$\d+):\1$", r"\1", text)
+
+
 def describe(document):
     """Everything the check compares. LibreOffice writes the formulas of both workbooks."""
     found = {}
@@ -50,9 +56,20 @@ def describe(document):
             item.Range.RangeAddressesAsString
             for item in sheet.ConditionalFormats.getConditionalFormats()
         )
-        for picture in sheet.DrawPage:
-            at, size = picture.Position, picture.Size
-            found[sheet.Name, picture.Description] = (at.X, at.Y, size.Width, size.Height)
+        for shape in sheet.DrawPage:
+            at, size = shape.Position, shape.Size
+            place = (at.X, at.Y, size.Width, size.Height)
+            found[sheet.Name, "object", shape.Description] = place
+        for index in range(sheet.Charts.Count):
+            chart = sheet.Charts.getByIndex(index).EmbeddedObject
+            found[sheet.Name, "chart", index] = [
+                (source(item.Label), source(item.Values)) for item in chart.getDataSequences()
+            ]
+        for index in range(sheet.DataPilotTables.Count):
+            pivot = sheet.DataPilotTables.getByIndex(index)
+            # Blank rows in the source change the rows that the pivot table shows.
+            start = pivot.OutputRange.StartColumn, pivot.OutputRange.StartRow
+            found[sheet.Name, "pivot", pivot.Name] = (area(pivot.SourceRange), start)
     for name in document.NamedRanges:
         # ExcelTS removes a name whose cells are all deleted.
         if "#REF!" not in name.Content:
@@ -64,7 +81,7 @@ def same(key, before, after):
     if key[1] == "titles" and after is None:
         # LibreOffice keeps one row when all title rows are deleted.
         return before is None or before[0] == before[1]
-    if isinstance(key[1], str) and key[1].startswith("Picture") and before and after:
+    if key[1] == "object" and before and after:
         # LibreOffice measures columns with a font of its own. The narrowest one has 1482 units.
         limits = (300, 4, 300, 4)
         return all(abs(a - b) <= limit for a, b, limit in zip(before, after, limits))
@@ -114,6 +131,7 @@ def main():
         ]
     )
     failures = 0
+    desktop = None
     try:
         context = connect(pipe)
         desktop = context.ServiceManager.createInstanceWithContext(
@@ -139,8 +157,9 @@ def main():
                 if not same(key, expected.get(key), actual.get(key)):
                     failures += 1
                     print(case["edits"], key, expected.get(key), actual.get(key), sep="\n  ")
-        desktop.terminate()
     finally:
+        if desktop:
+            desktop.terminate()
         try:
             office.wait(30)
         except subprocess.TimeoutExpired:

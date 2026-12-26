@@ -116,20 +116,24 @@ function edit(next, sheet, { shift, size } = top) {
   return { axis, base, ids, what: `${axis} ${start} -${remove} +${insert}` };
 }
 
+/** What a reference covers after an edit. */
+function covered(target, { axis, base, ids }, own) {
+  if (!target || target === 'off') return target;
+  if (target.sheet ? target.sheet !== 'Data' : !own) return target;
+  const lines = target[axis];
+  if (!lines) return target;
+  const left = ids.flatMap((id, i) => (id >= lines[0] && id <= lines[1] ? [base + i + 1] : []));
+  return left.length ? { ...target, [axis]: [left[0], left.at(-1)] } : null;
+}
+
 /** Compare every surviving cell, and the inserted cells with the one above or before. */
-function compare(before, after, { axis, base, ids, what }, own, message) {
+function compare(before, after, change, own, message) {
+  const { axis, base, ids, what } = change;
   const place = (line) => {
     const at = ids.indexOf(line);
     return at < 0 ? undefined : base + at + 1;
   };
-  const moved = (target) => {
-    if (!target || target === 'off') return target;
-    if (target.sheet ? target.sheet !== 'Data' : !own) return target;
-    const lines = target[axis];
-    if (!lines) return target;
-    const left = ids.flatMap((id, i) => (id >= lines[0] && id <= lines[1] ? [base + i + 1] : []));
-    return left.length ? { ...target, [axis]: [left[0], left.at(-1)] } : null;
-  };
+  const moved = (target) => covered(target, change, own);
   let count = 0;
   for (const [key, list] of before) {
     const [row, col] = key.split(',').map(Number);
@@ -314,4 +318,147 @@ test('formulas of cells and ranges of names cover the same lines through random 
       compare(before[2], after[2], change, false, `name ${seed}`);
     }
   }
+});
+
+const origin = { row: 1, col: 1 };
+const target = (text) => text && targets(text, origin, origin)[0];
+
+/** The references of a chart, each with its sheet. */
+function chartTargets({ options }, sheet) {
+  const read = (value) => {
+    if (value === undefined) return undefined;
+    const found = target(value.ref ?? value);
+    return found && { ...found, sheet: found.sheet ?? sheet.name };
+  };
+  const text = (value) => (typeof value === 'string' ? value : read(value));
+  const { title, axes, series } = options;
+  return {
+    titles: [title, axes?.category?.title, axes?.value?.title].map(text),
+    series: series.map(({ name, categories, values }) => [
+      read(values),
+      text(name),
+      read(categories),
+    ]),
+  };
+}
+/** A new chart drops what is lost. A loaded one says so. */
+function movedChart({ titles, series }, change, loaded) {
+  const move = (item) => {
+    if (typeof item !== 'object') return item;
+    return covered(item, change, false) ?? (loaded ? null : undefined);
+  };
+  const next = series.map((items) => items.map(move));
+  return { titles: titles.map(move), series: loaded ? next : next.filter(([values]) => values) };
+}
+
+function randomChart(next) {
+  const cells = (single) => {
+    const [row, col] = [next(1, 20), next(1, 16)];
+    const [down, across] = single ? [0, 0] : next(0, 1) ? [next(0, 6), 0] : [0, next(0, 6)];
+    const mark = () => (next(0, 1) ? '$' : '');
+    const point = (r, c) => mark() + letter(c) + mark() + r;
+    const area = point(row, col) + (single ? '' : ':' + point(row + down, col + across));
+    return ['', 'Data!', 'Other!'][next(0, 2)] + area;
+  };
+  const text = () => [undefined, 'A5', { ref: cells(true) }][next(0, 2)];
+  return {
+    type: 'line',
+    title: text(),
+    axes: { category: { title: text() }, value: { title: text() } },
+    series: Array.from({ length: next(1, 3) }, () => ({
+      name: text(),
+      categories: next(0, 1) ? cells(false) : undefined,
+      values: cells(false),
+    })),
+  };
+}
+
+test('charts name the same cells through random edits', async () => {
+  let gone = 0;
+  let shorter = 0;
+  for (let seed = 1; seed <= rounds; seed++) {
+    const next = random(seed + 13000);
+    const workbook = new Workbook();
+    for (const name of ['Data', 'Other']) {
+      const sheet = workbook.addWorksheet(name);
+      sheet.addChart(randomChart(next), 'T1:Z9');
+      sheet.addChart(randomChart(next), 'T10:Z19');
+    }
+    // Some workbooks are loaded, and then the markup must say the same as the chart.
+    const loaded = seed % 10 === 0;
+    const read = async (book) => new Workbook().xlsx.load(await book.xlsx.writeBuffer());
+    const book = loaded ? await read(workbook) : workbook;
+    book.adjustReferences = true;
+    const charts = book.worksheets.flatMap((sheet) =>
+      sheet.getCharts().map((chart) => ({ sheet, chart })),
+    );
+    for (let step = 0; step < 3; step++) {
+      const before = charts.map(({ sheet, chart }) => chartTargets(chart, sheet));
+      const listed = charts.map(({ sheet, chart }) => sheet.getCharts().includes(chart));
+      const change = edit(next, book.worksheets[0]);
+      for (const [i, { sheet, chart }] of charts.entries()) {
+        const expected = movedChart(before[i], change, loaded);
+        const has = listed[i] && expected.series.length > 0;
+        const message = `chart ${seed} ${i} after ${change.what}`;
+        assert.equal(sheet.getCharts().includes(chart), has, message);
+        if (has) assert.deepEqual(chartTargets(chart, sheet), expected, message);
+        gone += Number(listed[i] && !has);
+        shorter += Number(has && expected.series.length < before[i].series.length);
+      }
+    }
+    if (!loaded) continue;
+    const again = await read(book);
+    const said = ({ worksheets }) =>
+      worksheets.map((sheet) => sheet.getCharts().map(({ options }) => options));
+    assert.deepEqual(said(again), said(book), `file ${seed}`);
+  }
+  assert.ok(gone > 5 && shorter > 5, `${gone} ${shorter}`);
+});
+
+test('pivot tables keep their place and source through random edits', () => {
+  let gone = 0;
+  for (let seed = 1; seed <= rounds; seed++) {
+    const next = random(seed + 17000);
+    const workbook = new Workbook();
+    workbook.adjustReferences = true;
+    const pivots = ['Data', 'Other'].map((name) => {
+      const own = name === 'Data';
+      // A pivot table cannot lie on its source.
+      const [row, col] = [next(1, 14), own ? 20 : next(1, 16)];
+      const source = `Data!${letter(col)}${row}:${letter(col + next(1, 5))}${row + next(1, 6)}`;
+      const filters = ['a', 'b'].slice(0, next(0, 2));
+      const above = filters.length && filters.length + 1;
+      const ref = letter(next(1, 14)) + next(4, 16);
+      const options = { ref, source, filters, rows: ['c'], values: [{ field: 'd' }] };
+      const sheet = workbook.addWorksheet(name);
+      return { sheet, own, above, pivot: sheet.addPivotTable(options) };
+    });
+    for (let step = 0; step < 3; step++) {
+      const before = pivots.map(({ pivot }) => ({ ...pivot }));
+      const listed = pivots.map(({ sheet, pivot }) => sheet.getPivotTables().includes(pivot));
+      const change = edit(next, workbook.worksheets[0]);
+      for (const [i, { sheet, own, above, pivot }] of pivots.entries()) {
+        const message = `pivot ${seed} ${i} after ${change.what}`;
+        const at = target(before[i].ref);
+        // The filters, a header and one row, with a name and a value.
+        const [first, last] =
+          change.axis === 'rows'
+            ? [at.rows[0] - above, at.rows[0] + 1]
+            : [at.cols[0], at.cols[0] + 1];
+        const left = change.ids.find((id) => id >= first && id <= last);
+        const has = listed[i] && (!own || left !== undefined);
+        assert.equal(sheet.getPivotTables().includes(pivot), has, message);
+        gone += Number(listed[i] && !has);
+        if (!has) continue;
+        const by = own ? change.ids.indexOf(left) + 1 - first : 0;
+        const [down, across] = change.axis === 'rows' ? [by, 0] : [0, by];
+        assert.equal(pivot.ref, letter(at.cols[0] + across) + (at.rows[0] + down), message);
+        const from = target(before[i].source);
+        const source = covered(from, change, false);
+        const usable = source && source.rows[0] < source.rows[1];
+        assert.deepEqual(target(pivot.source), usable ? source : from, message);
+      }
+    }
+  }
+  assert.ok(gone > 5, String(gone));
 });

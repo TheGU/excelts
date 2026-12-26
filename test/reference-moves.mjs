@@ -69,21 +69,96 @@ function build(seed, pictures) {
       const tl = { col: col + 0.5, row: row + next(0, 1) / 2 };
       const br = { col: col + next(1, 3), row: row + next(2, 8) };
       sheet.addImage(id, { tl, br, editAs, altText: `Picture ${i}` });
+      if (editAs !== 'oneCell') sheet.addShape({ altText: `Shape ${i}` }, { tl, br, editAs });
     }
+    const line = () => {
+      const [row, col, length] = [next(1, 25), next(1, 9), next(0, 4)];
+      const [down, across] = next(0, 1) ? [length, 0] : [0, length];
+      const prefix = ['', 'Data!', "'Bob''s list'!"][next(0, 2)];
+      return `${prefix}${letter(col)}${row}:${letter(col + across)}${row + down}`;
+    };
+    const chart = {
+      type: 'column',
+      series: Array.from({ length: next(1, 3) }, () => ({
+        name: { ref: `'Bob''s list'!${letter(next(1, 12))}${next(1, 30)}` },
+        categories: line(),
+        values: line(),
+      })),
+      altText: 'Chart',
+    };
+    const tl = { col: next(1, 8), row: next(2, 12) };
+    const br = { col: tl.col + 3, row: tl.row + 8 };
+    sheet.addChart(chart, { tl, br, editAs: pictures ? 'twoCell' : 'absolute' });
   }
+  const sales = workbook.addWorksheet('Sales');
+  const top = next(2, 6);
+  const report = workbook.addWorksheet('Report');
+  for (const sheet of [sales, report]) sheet.properties.defaultColWidth = 12;
+  const rows = Array.from({ length: next(3, 9) }, (_, i) => ['EWN'[i % 3], 'ab'[i % 2], i + 1]);
+  sales.insertRows(top, [['Region', 'Item', 'Amount'], ...rows]);
+  report.addPivotTable({
+    ref: 'D8',
+    source: `Sales!A${top}:C${top + rows.length}`,
+    rows: ['Region'],
+    filters: next(0, 1) ? ['Item'] : [],
+    values: [{ field: 'Amount' }],
+  });
   return { workbook, next };
 }
 
 // LibreOffice keeps the size of a picture whose last line is deleted, and removes one whose
 // lines are all deleted. ExcelTS keeps a picture and moves its corners to the next line.
-const cutsPicture = (sheet, rows, at, lines) =>
-  sheet.getImages().some(({ range: { tl, br, editAs } }) => {
+const cutsObject = (sheet, rows, at, lines) =>
+  [sheet.getImages(), sheet.getCharts(), sheet.getShapes()].flat().some(({ range }) => {
+    const { tl, br, editAs } = range;
     if (editAs === 'absolute') return false;
     const corners = rows ? [tl.nativeRow, br.nativeRow] : [tl.nativeCol, br.nativeCol];
     return [corners[0] + 1, corners[1], corners[1] + 1].some(
       (line) => line >= at && line < at + lines,
     );
   });
+
+const spans = (text, rows) => {
+  const [, sheet, area] = /^(?:(.+)!)?(.+)$/.exec(text);
+  const lines = area.split(':').map((point) => {
+    const [, col, row] = /^([A-Z]+)(\d+)$/.exec(point);
+    return rows ? Number(row) : col.charCodeAt(0) - 64;
+  });
+  return { sheet: sheet?.replace(/^'(.*)'$/, '$1').replaceAll("''", "'"), lines };
+};
+// LibreOffice keeps the former cells of a series when all of them are deleted. ExcelTS leaves
+// the series out.
+const emptiesChart = ({ workbook, name }, rows, at, lines) =>
+  workbook.worksheets.some((own) =>
+    own.getCharts().some(({ options }) =>
+      options.series
+        .flatMap((series) => [series.name.ref, series.categories, series.values])
+        .map((text) => spans(text, rows))
+        .some(
+          ({ sheet = own.name, lines: [first, last = first] }) =>
+            sheet === name && first >= at && last < at + lines,
+        ),
+    ),
+  );
+
+// LibreOffice refuses an edit inside a pivot table. The source needs its columns, its header
+// row and a data row.
+function breaksPivot(sheet, rows, insert, at, lines) {
+  const { workbook, name } = sheet;
+  const [pivot] = workbook.getWorksheet('Report').getPivotTables();
+  const after = at + (insert ? 0 : lines);
+  if (name === 'Report') {
+    const {
+      lines: [first],
+    } = spans(pivot.ref, rows);
+    return after > first - (rows && pivot.filters.length ? 2 : 0);
+  }
+  const {
+    lines: [first, last],
+  } = spans(pivot.source, rows);
+  if (name !== 'Sales' || after <= first || at > last) return false;
+  return !rows || (!insert && (at <= first || (at === first + 1 && after > last)));
+}
 
 // A line inserted below or behind a conditional format takes its rules in LibreOffice.
 const extendsFormat = (sheet, rows, at) =>
@@ -96,7 +171,7 @@ const work = await mkdtemp(join(tmpdir(), 'excelts-references-'));
 try {
   const cases = [];
   for (let seed = 1; seed <= count; seed++) {
-    // Every second workbook has pictures, and its edits leave their corners in place.
+    // Every second workbook has pictures and shapes, and its edits leave their corners in place.
     const { workbook, next } = build(seed, seed % 2 === 0);
     const before = join(work, `${seed}-before.xlsx`);
     const after = join(work, `${seed}-after.xlsx`);
@@ -105,11 +180,13 @@ try {
     const edits = [];
     // An insertion in LibreOffice gives a deleted reference a cell again.
     let deleted = false;
-    for (let i = 0; i < 3; i++) {
-      const [sheet, rows, insert] = [next(0, 1), next(0, 2) > 0, !deleted && next(0, 1) > 0];
+    for (let i = 0; i < 5; i++) {
+      const [sheet, rows, insert] = [next(0, 3), next(0, 2) > 0, !deleted && next(0, 1) > 0];
       const [at, lines] = [next(1, rows ? 28 : 10), next(1, rows ? 6 : 3)];
       const target = workbook.worksheets[sheet];
-      if (insert ? extendsFormat(target, rows, at) : cutsPicture(target, rows, at, lines)) continue;
+      if (insert ? extendsFormat(target, rows, at) : cutsObject(target, rows, at, lines)) continue;
+      if (!insert && emptiesChart(target, rows, at, lines)) continue;
+      if (breaksPivot(target, rows, insert, at, lines)) continue;
       deleted ||= !insert;
       const blank = Array.from({ length: insert ? lines : 0 }, () => []);
       if (rows) target.spliceRows(at, insert ? 0 : lines, ...blank);
