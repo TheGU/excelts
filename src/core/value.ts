@@ -590,8 +590,18 @@ function isRich(value: StoredCellValue): value is CellRichTextValue {
   return value !== null && typeof value === 'object' && 'richText' in value;
 }
 
-export function assignCellValue(input: CellValue): StoredCellValue {
-  return storeValue(input, true);
+// Excel holds no more in the tip of a link.
+export function checkTooltip(tooltip: string | undefined): void {
+  if ((tooltip?.length ?? 0) > 255)
+    throw new RangeError('Hyperlink tooltip exceeds 255 characters');
+}
+
+/** A value that the workbook already holds keeps a tip of any length. */
+export function assignCellValue(input: CellValue, held = false): StoredCellValue {
+  const stored = storeValue(input, true);
+  if (!held && stored && typeof stored === 'object' && 'hyperlink' in stored)
+    checkTooltip(stored.tooltip);
+  return stored;
 }
 
 export function liveCellValue(stored: StoredCellValue): LiveCellValue {

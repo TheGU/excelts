@@ -2,7 +2,7 @@ import { byteView } from './bytes.js';
 import { Anchor, type IAnchor } from './anchor.js';
 import { Range } from './range.js';
 import type { Worksheet } from './worksheet.js';
-import { checkHyperlink, checkText } from './value.js';
+import { checkHyperlink, checkText, checkTooltip } from './value.js';
 import { MAX_COLUMNS, MAX_ROWS, parseAddress } from './address.js';
 
 export interface Image {
@@ -272,7 +272,7 @@ function placementRange(
     throw new RangeError('Invalid image positioning mode');
   // ExcelJS places a picture without a start at A1.
   const tl = new Anchor(sheet, corner(input.tl ?? { col: 0, row: 0 }, 0));
-  if (hyperlinks !== undefined) imageLink(hyperlinks);
+  if (hyperlinks !== undefined) checkTooltip(imageLink(hyperlinks).tooltip);
   const common = {
     tl,
     editAs,

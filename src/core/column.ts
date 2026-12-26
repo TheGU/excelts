@@ -375,7 +375,7 @@ export class Column extends Axis {
     if (values.length > MAX_ROWS + 1 - offset) throw new RangeError('Too many rows');
     // map and forEach skip holes. An explicit undefined is a write that
     // clears the value. Validate the entire batch before allocating cells.
-    const pending = values.map(assignCellValue);
+    const pending = values.map((value) => assignCellValue(value));
     pending.forEach((value, i) => {
       this.worksheet.getCell(i + offset, this.number).value = value;
     });

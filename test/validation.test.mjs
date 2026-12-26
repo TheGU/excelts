@@ -673,3 +673,48 @@ test('a leading equals sign is removed once from validation bounds', async () =>
     ['A1', '<formula1>$B$1</formula1><formula2>= 2</formula2>'],
   ]);
 });
+
+test('assigning texts beyond the limits of Excel throws and loaded files keep them', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  const cell = sheet.getCell('A1');
+  const list = (length) => ({ type: 'list', formulae: [`"${'x'.repeat(length - 2)},y"`] });
+  // Doubled quotes are one character of the list.
+  cell.dataValidation = { type: 'list', formulae: [`"${'""'.repeat(255)}"`] };
+  cell.dataValidation = list(255);
+  cell.dataValidation = { type: 'list', formulae: ['Lists!' + 'A'.repeat(300)] };
+  cell.dataValidation = { type: 'custom', formulae: [`A1="${'x'.repeat(300)}"`] };
+  assert.throws(() => (cell.dataValidation = list(256)), /255 characters.*range/);
+  assert.throws(() => sheet.dataValidations.add('B1', list(256)), RangeError);
+  assert.throws(() => (sheet.dataValidations.model.B1 = list(256)), RangeError);
+  assert.throws(() => (sheet.dataValidations.model = { B1: list(256) }), RangeError);
+  for (const [key, limit] of [
+    ['promptTitle', 32],
+    ['errorTitle', 32],
+    ['prompt', 255],
+    ['error', 255],
+  ]) {
+    cell.dataValidation = { type: 'any', [key]: 'x'.repeat(limit) };
+    assert.throws(
+      () => (cell.dataValidation = { type: 'any', [key]: 'x'.repeat(limit + 1) }),
+      new RegExp(`${key}.*${limit}`),
+    );
+  }
+  cell.dataValidation = { type: 'list', formulae: ['"a"'], prompt: 'short' };
+  const files = unzipSync(await book.xlsx.writeBuffer());
+  const path = 'xl/worksheets/sheet1.xml';
+  const long = 'x'.repeat(300);
+  files[path] = strToU8(
+    strFromU8(files[path])
+      .replace('prompt="short"', `prompt="${long}" promptTitle="${long}"`)
+      .replace('&quot;a&quot;', `&quot;${long}&quot;`)
+      .replace('<formula1>"a"', `<formula1>"${long}"`),
+  );
+  const loaded = await new Workbook().xlsx.load(zipSync(files));
+  const saved = await new Workbook().xlsx.load(await loaded.xlsx.writeBuffer());
+  const rule = saved.getWorksheet().getCell('A1').dataValidation;
+  assert.deepEqual([rule.prompt, rule.formulae], [long, [`"${long}"`]]);
+  const copy = new Workbook();
+  copy.model = loaded.model;
+  assert.equal(copy.getWorksheet().getCell('A1').dataValidation.prompt, long);
+});

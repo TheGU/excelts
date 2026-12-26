@@ -107,6 +107,23 @@ function copyFormulae(
   return result;
 }
 
+// Excel repairs or refuses a file with longer texts. Loaded rules keep theirs.
+const textLimits = { errorTitle: 32, promptTitle: 32, error: 255, prompt: 255 } as const;
+
+function checkLimits(rule: DataValidation): void {
+  for (const [key, limit] of Object.entries(textLimits) as [keyof typeof textLimits, number][])
+    if ((rule[key]?.length ?? 0) > limit)
+      throw new RangeError(`Validation ${key} exceeds ${limit} characters`);
+  const list = rule.type === 'list' ? rule.formulae?.[0] : undefined;
+  if (typeof list !== 'string') return;
+  // Only a list typed into the rule counts, not a reference to cells.
+  const items = /^"(.*)"$/s.exec(formulaText(list))?.[1];
+  if (items !== undefined && items.replaceAll('""', '"').length > 255)
+    throw new RangeError(
+      'A typed validation list exceeds 255 characters. Refer to a range of cells instead',
+    );
+}
+
 function prepareRule(
   rule: DataValidationInput,
   mode: 'live' | 'snapshot',
@@ -151,6 +168,7 @@ function prepareRule(
     checkText(value);
     result[key] = value;
   }
+  if (mode === 'live') checkLimits(result);
   copies?.rules.set(rule, result);
   // Retain ordinary caller records after validation. Frozen inputs need an editable copy.
   if (

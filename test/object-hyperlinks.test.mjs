@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runInNewContext } from 'node:vm';
 import { Workbook, ValueType, stream } from 'excelts';
-import { unzipSync, strFromU8 } from 'fflate';
+import { unzipSync, zipSync, strFromU8, strToU8 } from 'fflate';
 
 const url = 'https://example.org/notes';
 const link = (text) => ({ text, hyperlink: url, tooltip: 'Read more' });
@@ -123,4 +123,39 @@ test('linked objects validate edits at capture and reject ambiguous or nested la
     cell.value = link('fixed');
     await book.xlsx.writeBuffer();
   }
+});
+
+test('a link tooltip holds 255 characters unless a file already holds more', async () => {
+  const book = new Workbook();
+  const sheet = book.addWorksheet();
+  const link = (length) => ({
+    text: 'a',
+    hyperlink: 'https://example.com',
+    tooltip: 't'.repeat(length),
+  });
+  sheet.getCell('A2').value = link(255);
+  for (const value of [link(256), { formula: 'B1', result: 'a', ...link(256) }])
+    assert.throws(() => (sheet.getCell('A1').value = value), /tooltip.*255/);
+  const image = book.addImage({ extension: 'png', base64: 'aW1hZ2U=' });
+  const hyperlinks = { hyperlink: 'https://example.com', tooltip: 't'.repeat(256) };
+  assert.throws(
+    () =>
+      sheet.addImage(image, { tl: { col: 2, row: 2 }, ext: { width: 5, height: 5 }, hyperlinks }),
+    /tooltip.*255/,
+  );
+  assert.equal(sheet.getImages().length, 0);
+  const files = unzipSync(await book.xlsx.writeBuffer());
+  const path = 'xl/worksheets/sheet1.xml';
+  files[path] = strToU8(strFromU8(files[path]).replace('t'.repeat(255), 't'.repeat(300)));
+  const loaded = await new Workbook().xlsx.load(zipSync(files));
+  const tab = loaded.getWorksheet();
+  assert.equal(tab.getCell('A2').value.tooltip.length, 300);
+  // Moving the cell keeps what it holds.
+  tab.spliceRows(1, 0, []);
+  assert.equal(tab.getCell('A3').value.tooltip.length, 300);
+  const saved = await new Workbook().xlsx.load(await loaded.xlsx.writeBuffer());
+  assert.equal(saved.getWorksheet().getCell('A3').value.tooltip.length, 300);
+  const copy = new Workbook();
+  copy.model = loaded.model;
+  assert.equal(copy.getWorksheet().getCell('A3').value.tooltip.length, 300);
 });

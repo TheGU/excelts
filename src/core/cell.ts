@@ -249,6 +249,7 @@ export class Cell<Owner extends WorkbookBase = WorkbookBase> {
       const live = this.value;
       cell.#value = assignCellValue(
         this.storedFormula ? formulas.value(this, live as GroupedFormula, row, col) : live,
+        true,
       );
     } else cell.#value = value;
     if (this.#note !== undefined) {
@@ -593,7 +594,7 @@ export class Cell<Owner extends WorkbookBase = WorkbookBase> {
   /** @internal Check a value now and install it once the whole edit is valid. */
   prepareValue(value: CellValue): () => void {
     void this.valueSnapshot;
-    const next = assignCellValue(value);
+    const next = assignCellValue(value, true);
     return () => {
       this.#value = next;
     };
@@ -611,6 +612,10 @@ export class Cell<Owner extends WorkbookBase = WorkbookBase> {
       Math.max(range.right, right),
     );
     this.#value = Object.freeze({ ...value, ref });
+  }
+  /** @internal A value from a file keeps what Excel would not accept as input. */
+  loadValue(value: CellValue): void {
+    this.master.#value = assignCellValue(value, true);
   }
   /** @internal A public read and re-assignment would detach live rich text
    * and error objects. Return a way to restore the exact previous value. */

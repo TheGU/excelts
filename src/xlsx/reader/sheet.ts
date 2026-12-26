@@ -361,8 +361,8 @@ function readLinks(
         if (cell.master !== cell) return;
         const value = cell.value ?? '';
         // The first of two links owns the cell. A formula stays beside its link.
-        if (isHyperlinkLabel(value)) cell.value = { text: value, ...target };
-        else if (cell.type === ValueType.Formula) cell.value = { ...value, ...target };
+        if (isHyperlinkLabel(value)) cell.loadValue({ text: value, ...target });
+        else if (cell.type === ValueType.Formula) cell.loadValue({ ...value, ...target });
       };
       const { top, left, bottom, right, count } = range;
       // Only a cell already counted by the row decoder can carry a single link.
