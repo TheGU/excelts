@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Workbook } from 'excelts';
+import { Readable } from 'node:stream';
+import { Workbook, stream } from 'excelts';
 import { unzipSync, strFromU8, strToU8, zipSync } from 'fflate';
 
 const stops = [
@@ -20,6 +21,9 @@ const extended = {
     charset: 1,
     strike: true,
     outline: true,
+    shadow: true,
+    condense: true,
+    extend: true,
     color: { theme: 4, tint: -0.25 },
   },
   alignment: {
@@ -54,6 +58,32 @@ test('extended styles survive the style table and rich text runs', async () => {
   const copy = (await new Workbook().xlsx.load(bytes)).getWorksheet().getCell('B2');
   for (const [key, value] of Object.entries(extended)) assert.deepEqual(copy[key], value, key);
   assert.deepEqual(copy.value.richText[0].font, extended.font);
+});
+test('every font flag passes the streaming writer and reader, and an off flag is not written', async () => {
+  const font = { shadow: true, condense: true, extend: true, outline: true };
+  const writer = new stream.xlsx.WorkbookWriter({ useStyles: true, useSharedStrings: true });
+  const sheet = writer.addWorksheet();
+  const cell = sheet.getCell('A1');
+  cell.value = { richText: [{ text: 'Title', font }] };
+  cell.font = font;
+  sheet.getCell('B1').font = { name: 'Arial', shadow: 0, condense: false, extend: null };
+  for (const flag of ['shadow', 'condense', 'extend'])
+    assert.throws(() => (cell.font = { [flag]: 'maybe' }), /style flag/);
+  await writer.commit();
+  const bytes = writer.stream.toBuffer();
+  const styles = strFromU8(unzipSync(bytes)['xl/styles.xml']);
+  assert.match(styles, /<font><condense\/><extend\/><outline\/><shadow\/><\/font>/);
+  assert.match(styles, /<font><name val="Arial"\/><\/font>/);
+  const reader = new stream.xlsx.WorkbookReader(Readable.from([bytes]), {
+    styles: 'cache',
+    sharedStrings: 'cache',
+    worksheets: 'emit',
+  });
+  for await (const tab of reader)
+    for await (const row of tab) {
+      assert.deepEqual(row.getCell(1).font, font);
+      assert.deepEqual(row.getCell(1).value.richText[0].font, font);
+    }
 });
 test('axis defaults cover borders and cell protection, pattern and angle fills, vertical text', async () => {
   const w = new Workbook(),

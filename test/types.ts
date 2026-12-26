@@ -656,7 +656,7 @@ const presentation: import('excelts').Style = {
   fill: { type: 'gradient', gradient: 'angle', degree: 90, stops },
   protection: { locked: false },
   alignment: { textRotation: 'vertical', readingOrder: 'rtl' },
-  font: { strike: true, underline: 'doubleAccounting' },
+  font: { strike: true, shadow: true, condense: false, underline: 'doubleAccounting' },
 };
 sheet.getCell('A1').style = presentation;
 sheet.getColumn('A').border = borders;

@@ -15,7 +15,10 @@ export function fontProperties(font: Font, rich = false, differential = false): 
     toggle('b', font.bold),
     toggle('i', font.italic),
     toggle('strike', font.strike),
+    toggle('condense', font.condense),
+    toggle('extend', font.extend),
     toggle('outline', font.outline),
+    toggle('shadow', font.shadow),
     font.color ? colorXml('color', font.color) : '',
     size === undefined ? '' : `<sz val="${size}"/>`,
     underline === true
@@ -30,6 +33,7 @@ export function fontProperties(font: Font, rich = false, differential = false): 
   ].join('');
 }
 
+const effectKeys = ['strike', 'outline', 'shadow', 'condense', 'extend'] as const;
 export function readFont(node: XmlNode, rich = false, differential = false): Font {
   const get = (name: string) => child(node, name)?.attrs.val;
   const enabled = (name: string) =>
@@ -43,6 +47,9 @@ export function readFont(node: XmlNode, rich = false, differential = false): Fon
   const color = readColor(child(node, 'color'));
   const u = get('u');
   const underline = enabled('u') ? ((u ?? true) as NonNullable<Font['underline']>) : false;
+  const effects: Partial<Record<(typeof effectKeys)[number], boolean>> = {};
+  for (const key of effectKeys)
+    if (differential ? child(node, key) : enabled(key)) effects[key] = enabled(key);
   return {
     ...(name !== undefined && { name: decodeText(name) }),
     ...(size !== undefined && { size: Number(size) }),
@@ -55,11 +62,6 @@ export function readFont(node: XmlNode, rich = false, differential = false): Fon
     ...((rich ? enabled('b') : child(node, 'b')) && { bold: enabled('b') }),
     ...((rich ? enabled('i') : child(node, 'i')) && { italic: enabled('i') }),
     ...((rich ? underline : child(node, 'u')) && { underline }),
-    ...((differential ? child(node, 'strike') : enabled('strike')) && {
-      strike: enabled('strike'),
-    }),
-    ...((differential ? child(node, 'outline') : enabled('outline')) && {
-      outline: enabled('outline'),
-    }),
+    ...effects,
   };
 }

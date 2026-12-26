@@ -20,6 +20,11 @@ export interface Font {
   readonly vertAlign?: 'superscript' | 'subscript';
   readonly strike?: boolean;
   readonly outline?: boolean;
+  readonly shadow?: boolean;
+  /** Squeeze the characters together. A Macintosh setting that Excel ignores elsewhere. */
+  readonly condense?: boolean;
+  /** Spread the characters out. A Macintosh setting that Excel ignores elsewhere. */
+  readonly extend?: boolean;
   readonly color?: Color;
 }
 const patterns = [
@@ -184,6 +189,9 @@ const fontKeys = [
   'vertAlign',
   'strike',
   'outline',
+  'shadow',
+  'condense',
+  'extend',
 ];
 const fillKeys = ['type', 'pattern', 'fgColor', 'bgColor', 'gradient', 'degree', 'center', 'stops'];
 const lineKeys = ['style', 'color', 'up', 'down'];
@@ -464,7 +472,7 @@ export function checkedFont(source: Font, copies?: StyleCopies): Font {
   option(font.vertAlign, ['superscript', 'subscript']);
   // ExcelJS writes no underline for an unknown token.
   if (font.underline !== undefined && !underlines.includes(font.underline)) delete font.underline;
-  flags(font, 'strike', 'bold', 'italic', 'outline');
+  flags(font, 'strike', 'bold', 'italic', 'outline', 'shadow', 'condense', 'extend');
   if (font.color) font = { ...font, color: checkedColor(font.color, copies) };
   const checked = Object.freeze(font);
   copies?.fonts.set(source, checked);
