@@ -132,7 +132,7 @@ The verdicts come from probes in this environment, existing tests or the documen
 | [1010](https://github.com/exceljs/exceljs/issues/1010) |     0 | L    | Pivot table becomes plain cells after save                            | Fixed                                                     |
 | [1061](https://github.com/exceljs/exceljs/issues/1061) |     0 | S    | Set fill for a whole range                                            |                                                           |
 | [1268](https://github.com/exceljs/exceljs/issues/1268) |     0 | M    | Dropdowns stored as x14 extension validations are lost on re-save     | Fixed                                                     |
-| [1287](https://github.com/exceljs/exceljs/issues/1287) |     0 | M    | duplicateRow/insertRow do not adjust formula references               | [#25](https://github.com/TheGU/excelts/issues/25)         |
+| [1287](https://github.com/exceljs/exceljs/issues/1287) |     0 | M    | duplicateRow/insertRow do not adjust formula references               | Fixed                                                     |
 | [1345](https://github.com/exceljs/exceljs/issues/1345) |     0 | S    | Table handling: also define a table over existing cells               |                                                           |
 | [1370](https://github.com/exceljs/exceljs/issues/1370) |     0 | S    | Picture rotation is lost on load and save                             | Fixed                                                     |
 | [1398](https://github.com/exceljs/exceljs/issues/1398) |     0 | S    | Range cannot be constructed from the package                          |                                                           |
@@ -147,7 +147,7 @@ The verdicts come from probes in this environment, existing tests or the documen
 | [2041](https://github.com/exceljs/exceljs/issues/2041) |     0 | M    | Styled writes spend most time registering styles                      |                                                           |
 | [2049](https://github.com/exceljs/exceljs/issues/2049) |     0 | S    | Image rotation option                                                 | Fixed                                                     |
 | [2086](https://github.com/exceljs/exceljs/issues/2086) |     0 | L    | Shapes lost on save                                                   | Fixed                                                     |
-| [2090](https://github.com/exceljs/exceljs/issues/2090) |     0 | M    | Images do not move when rows or columns are inserted or removed       | [#25](https://github.com/TheGU/excelts/issues/25)         |
+| [2090](https://github.com/exceljs/exceljs/issues/2090) |     0 | M    | Images do not move when rows or columns are inserted or removed       | Fixed                                                     |
 | [2116](https://github.com/exceljs/exceljs/issues/2116) |     0 | S    | duplicateRows for a block of rows                                     |                                                           |
 | [2178](https://github.com/exceljs/exceljs/issues/2178) |     0 | S    | duplicateValues rules are lost (ExcelJS also corrupts the save)       | Fixed                                                     |
 | [2252](https://github.com/exceljs/exceljs/issues/2252) |     0 | S    | getColumns(start, count)                                              |                                                           |

@@ -58,7 +58,7 @@ The owner approved the start on 2026-12-26. The [active plan](HANDOFF.md#active-
 - [x] Sorting rows ([#38](https://github.com/TheGU/excelts/issues/38)). The owner needs these often.
 - [x] Workbook protection ([#29](https://github.com/TheGU/excelts/issues/29)), hidden error marks ([#35](https://github.com/TheGU/excelts/issues/35)) and the link look ([#24](https://github.com/TheGU/excelts/issues/24)).
 - [x] Note size, picture rotation, alternative text and removal ([#31](https://github.com/TheGU/excelts/issues/31), [#32](https://github.com/TheGU/excelts/issues/32)).
-- [ ] Keep charts, shapes and pivot tables on save, and move references with rows and columns ([#22](https://github.com/TheGU/excelts/issues/22), [#25](https://github.com/TheGU/excelts/issues/25)).
+- [x] Keep charts, shapes and pivot tables on save, and move references with rows and columns ([#22](https://github.com/TheGU/excelts/issues/22), [#25](https://github.com/TheGU/excelts/issues/25)).
 - [x] Pictures in headers and footers ([#33](https://github.com/TheGU/excelts/issues/33)).
 - [x] Pictures in cells and encrypted files ([#34](https://github.com/TheGU/excelts/issues/34), [#30](https://github.com/TheGU/excelts/issues/30)).
 - [x] Create charts, shapes, text boxes and pivot tables ([#23](https://github.com/TheGU/excelts/issues/23), [#26](https://github.com/TheGU/excelts/issues/26), [#27](https://github.com/TheGU/excelts/issues/27)).
