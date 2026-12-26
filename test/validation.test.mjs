@@ -1039,6 +1039,30 @@ test('a rule that a caller reads stays linked to the assigned rule', async () =>
     assert.equal(sheet.getCell(cell).dataValidation.formulae[1].getUTCFullYear(), 2025);
   }
 
+  // Putting back what was read is no new formula, whichever cell it came from.
+  const own = { type: 'custom', formulae: ['$B2>0'] };
+  const [first, second] = [book.addWorksheet(), book.addWorksheet()];
+  first.getCell('C2').dataValidation = own;
+  second.getCell('C7').dataValidation = first.getCell('C2').dataValidation;
+  Object.assign(first.getCell('C2').dataValidation, {
+    ...second.getCell('C7').dataValidation,
+    prompt: 'Put back',
+  });
+  assert.equal(own.prompt, 'Put back');
+  assert.deepEqual(await saved(book, 3), [['C7', '$B7>0']]);
+  // An object that inherits from the record keeps its own fields.
+  const derived = Object.create(first.getCell('C2').dataValidation);
+  derived.prompt = 'Derived';
+  assert.equal(own.prompt, 'Put back');
+  // Formulas taken from another rule count from the cell that gets them.
+  first.getCell('C8').dataValidation = { type: 'custom', formulae: ['$A8>0'] };
+  first.getCell('C8').dataValidation.formulae = first.getCell('C2').dataValidation.formulae;
+  second.model = {
+    ...second.model,
+    dataValidations: { C8: { ...first.getCell('C8').dataValidation } },
+  };
+  assert.deepEqual(await saved(book, 3), [['C8', '$B2>0']]);
+
   // A caller can freeze the rule after a read.
   const frozen = { type: 'custom', formulae: ['B1>0'] };
   sheet.getCell('M1').dataValidation = frozen;
@@ -1083,8 +1107,11 @@ test('new formulas of a copied rule count from its own cell', async () => {
     const list = await start('TRUE', loaded);
     const [first, second] = list.worksheets;
     second.getCell('F9').dataValidation = first.getCell('C2').dataValidation;
-    second.getCell('F9').dataValidation.formulae[0] = 'INDIRECT(E9)';
+    const edited = second.getCell('F9').dataValidation;
+    edited.formulae[0] = 'INDIRECT(E9)';
     assert.deepEqual(await saved(list, 2), [['F9', 'INDIRECT(E9)']]);
+    first.getCell('F9').dataValidation = edited;
+    assert.deepEqual((await saved(list)).at(-1), ['F9', 'INDIRECT(E9)']);
 
     // A record that was read before its formulas were replaced holds typed text.
     const range = await start('B1>0', loaded, 'C1:C4');

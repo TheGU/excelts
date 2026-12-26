@@ -98,7 +98,7 @@ function copyFormulae(
 ): ValidationFormula[] | undefined {
   if (input === undefined) return undefined;
   if (!Array.isArray(input)) throw new TypeError('Expected validation formulae');
-  input = linkedArrays.get(input) ?? input;
+  input = plainArray(input);
   let result = copies?.arrays.get(input);
   if ((result ?? input).length > 2) throw new RangeError('Invalid validation formula count');
   if (!result) {
@@ -248,15 +248,17 @@ function ownRule(region: Region): DataValidation | undefined {
 // that several areas of one model share it.
 const origins = new WeakMap<readonly ValidationFormula[], RuleCell | null>();
 const links = new WeakMap<object, { rule: DataValidation; origin: Origin }>();
-const linkedArrays = new WeakMap<readonly ValidationFormula[], ValidationFormula[]>();
+const linkedArrays = new WeakMap<readonly ValidationFormula[], readonly ValidationFormula[]>();
+const plainArray = (formulae: readonly ValidationFormula[]) =>
+  linkedArrays.get(formulae) ?? formulae;
 
 const sameCell = (a: RuleCell | null | undefined, b: RuleCell) =>
   a?.row === b.row && a.col === b.col;
 
-/** Mark a rule that no caller holds yet. */
+/** Mark a rule that no caller holds yet. A constant rule counts from no cell. */
 function mark(rule: DataValidation, { row, col }: RuleCell): DataValidation {
   const { formulae } = rule;
-  if (formulae) {
+  if (formulae && hasRelativeReference(rule)) {
     const known = origins.get(formulae);
     if (known === undefined) origins.set(formulae, { row, col });
     else if (!sameCell(known, { row, col })) origins.set(formulae, null);
@@ -280,15 +282,19 @@ function linkRule(
 ): DataValidation {
   const linked = new Proxy(formulae, {});
   origins.set(linked, { row, col });
-  linkedArrays.set(linked, formulae);
-  const link = new Proxy(rule, {
+  linkedArrays.set(linked, plainArray(formulae));
+  const link: DataValidation = new Proxy(rule, {
     get(target, key) {
       const value: unknown = Reflect.get(target, key);
       if (key !== 'formulae' || value !== formulae) return value;
       // A proxy must report the value of a field that a caller froze later.
       return Object.getOwnPropertyDescriptor(target, key)?.writable === false ? value : linked;
     },
-    set: (target, key, value) => Reflect.set(target, key, value === linked ? formulae : value),
+    set(target, key, value, receiver) {
+      // Callers assign what they read. Another area can link the same array.
+      if (key === 'formulae' && plainArray(value) === plainArray(formulae)) value = formulae;
+      return Reflect.set(target, key, value, receiver === link ? target : receiver);
+    },
   });
   links.set(link, { rule, origin: { row, col, formulae } });
   return link;
