@@ -54,6 +54,7 @@ All checks ran on commit `943f1fa`, version 0.1.0, on Linux x64, Node 22.13.0, 2
 
 ## Remaining risks
 
+- Jest cannot load the package as it is, because the package is an ES module. Checked on 2026-12-30 with Jest 29.7.0 and 30.5.2. Without settings every version fails. `node --experimental-vm-modules` helps with Jest 30.5.2 on Node 24.22.3 and 26.15.0, not on 22.13.0. A bundle works everywhere: `esbuild @thegu/excelts --bundle --platform=node --format=cjs --outfile=.jest/excelts.cjs`, with `moduleNameMapper` from `^@thegu/excelts$` to that file. Vitest 5.1.2, webpack 5.114.5, esbuild and plain `require` work. Open: a CommonJS file for `require` in the package, or a note in the guide.
 - An 850 kB hostile file can take 35 seconds and 1.9 GB in the document reader before it is rejected. A file near several limits at once can exhaust a 2 GB heap. [READER](READER.md#default-budgets) tells callers to lower the limits for untrusted files.
 - A producer that never yields to Node sends nothing until it does, and spills to disk meanwhile.
 - Saving has no limits. A small hostile file can take long to save again.
