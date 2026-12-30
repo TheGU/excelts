@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Workbook } from 'excelts';
+import { Workbook } from '@thegu/excelts';
 import { unzipSync, zipSync, strFromU8, strToU8 } from 'fflate';
 
 const thresholds = [

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Workbook } from 'excelts';
+import { Workbook } from '@thegu/excelts';
 import { pivotFile, pivotTable, saved } from './kept-fixture.mjs';
 
 const rows = [

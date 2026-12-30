@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Anchor, Workbook, ModelContainer, ValueType, stream } from 'excelts';
+import { Anchor, Workbook, ModelContainer, ValueType, stream } from '@thegu/excelts';
 import { png } from './image-examples.mjs';
 
 test('cell constructors expose the same value type codes in document and streaming rows', async () => {

@@ -1,7 +1,7 @@
 // Run after npm run build with node --max-old-space-size=96 test/merge-splice-stress.mjs.
 // Use ordinary array splices as an independent model of the surviving axis positions.
 import assert from 'node:assert/strict';
-import { Workbook } from 'excelts';
+import { Workbook } from '@thegu/excelts';
 
 const blocks = [
   [2, 3],

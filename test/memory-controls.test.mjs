@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Writable } from 'node:stream';
 import { finished } from 'node:stream/promises';
-import { Workbook, stream } from 'excelts';
+import { Workbook, stream } from '@thegu/excelts';
 
 function largeReport(options) {
   const writer = new stream.xlsx.WorkbookWriter({ zip: { store: true }, ...options });

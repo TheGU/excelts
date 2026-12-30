@@ -210,7 +210,7 @@ async function probe(lib) {
 }
 
 const reference = await probe(ExcelJS);
-const actual = await probe(await import('excelts'));
+const actual = await probe(await import('@thegu/excelts'));
 for (const [name] of cases) assert.deepEqual(actual[name], reference[name], name);
 assert.deepEqual(reference.punctuation, Buffer.from('........,.v,w.,x'));
 assert.deepEqual(actual.punctuation, Buffer.from('.a..b.,.v,w.,x'));

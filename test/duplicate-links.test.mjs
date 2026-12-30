@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Workbook, stream } from 'excelts';
+import { Workbook, stream } from '@thegu/excelts';
 
 for (const insert of [true, false]) {
   test(

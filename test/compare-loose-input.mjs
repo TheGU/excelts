@@ -7,7 +7,7 @@ import { once } from 'node:events';
 import { createRequire } from 'node:module';
 import { PassThrough } from 'node:stream';
 import { resolve } from 'node:path';
-import * as ExcelTS from 'excelts';
+import * as ExcelTS from '@thegu/excelts';
 
 if (!process.argv[2]) throw new Error('Pass the isolated ExcelJS prefix');
 const ref = createRequire(resolve(process.argv[2], 'package.json'));

@@ -13,7 +13,7 @@ if (!prefix) throw new Error('Pass the isolated ExcelJS package path');
 const ref = createRequire(resolve(prefix, 'package.json'));
 assert.equal(ref('exceljs/package.json').version, '4.4.0');
 const ExcelJS = ref('exceljs');
-const { default: ExcelTS } = await import('excelts');
+const { default: ExcelTS } = await import('@thegu/excelts');
 
 const png = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',

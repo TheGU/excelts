@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Workbook, stream } from 'excelts';
+import { Workbook, stream } from '@thegu/excelts';
 
 test('find calls resolve active merge handles and leave misses outside the rectangle sparse', () => {
   for (const method of ['mergeCells', 'mergeCellsWithoutStyle']) {

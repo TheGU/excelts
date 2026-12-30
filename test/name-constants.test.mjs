@@ -1,7 +1,7 @@
 import test from 'node:test';
 import { Readable } from 'node:stream';
 import assert from 'node:assert/strict';
-import { ModelContainer, Workbook, stream } from 'excelts';
+import { ModelContainer, Workbook, stream } from '@thegu/excelts';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 
 const path = 'xl/workbook.xml';

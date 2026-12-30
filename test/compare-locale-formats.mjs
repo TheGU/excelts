@@ -20,7 +20,7 @@ if (!prefix) throw new Error('Pass the isolated ExcelJS package path');
 const requireRef = createRequire(resolve(prefix, 'package.json'));
 assert.equal(requireRef('exceljs/package.json').version, '4.4.0');
 const ExcelJS = requireRef('exceljs');
-const libraries = referenceOnly ? [ExcelJS] : [ExcelJS, await import('excelts')];
+const libraries = referenceOnly ? [ExcelJS] : [ExcelJS, await import('@thegu/excelts')];
 
 function checkFormats(bytes, expected) {
   const { cells } = exportedNumberFormats(bytes);

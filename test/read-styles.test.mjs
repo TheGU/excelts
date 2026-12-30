@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readStyles, documentStyles, isDateFormat } from '../lib/xlsx/reader/styles.js';
-import { Workbook, stream } from 'excelts';
+import { Workbook, stream } from '@thegu/excelts';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { Readable } from 'node:stream';
 

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 import { strFromU8, unzipSync } from 'fflate';
-import { Workbook, ValueType, stream } from 'excelts';
+import { Workbook, ValueType, stream } from '@thegu/excelts';
 
 const data = { a: 1, b: ['x"y', null], at: new Date('2024-01-02T03:04:05Z') };
 const text = '{"a":1,"b":["x\\"y",null],"at":"2024-01-02T03:04:05.000Z"}';

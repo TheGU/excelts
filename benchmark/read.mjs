@@ -1,6 +1,6 @@
 // Invoked by benchmark/stream.mjs in a fresh process with a generated workbook.
 import assert from 'node:assert/strict';
-import { stream } from 'excelts';
+import { stream } from '@thegu/excelts';
 const [, , file, rowCount, colCount] = process.argv;
 const rows = Number(rowCount),
   columns = Number(colCount);

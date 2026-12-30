@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { Readable, Stream } from 'node:stream';
 import { setImmediate as tick } from 'node:timers/promises';
 import test from 'node:test';
-import { Workbook, ModelContainer } from 'excelts';
+import { Workbook, ModelContainer } from '@thegu/excelts';
 
 const main = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
 const start = '<sst xmlns="' + main + '" count="1"><si><t>';

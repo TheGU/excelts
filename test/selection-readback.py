@@ -40,7 +40,7 @@ with TemporaryDirectory() as directory:
             """
             import { join } from 'node:path';
             import { writeFile } from 'node:fs/promises';
-            import { Workbook } from 'excelts';
+            import { Workbook } from '@thegu/excelts';
             import { selectionBytes } from './test/selection-fixture.mjs';
             const bytes = await selectionBytes();
             await writeFile(join(process.argv[1], 'original.xlsx'), bytes);

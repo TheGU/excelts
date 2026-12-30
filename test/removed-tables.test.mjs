@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Workbook, stream } from 'excelts';
+import { Workbook, stream } from '@thegu/excelts';
 
 function sales(sheet, name = 'Sales', ref = 'C3') {
   return sheet.addTable({

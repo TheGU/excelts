@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
 import test from 'node:test';
 import { unzipSync, zipSync, strToU8 } from 'fflate';
-import { Workbook, stream } from 'excelts';
+import { Workbook, stream } from '@thegu/excelts';
 
 const rels = 'xl/_rels/workbook.xml.rels';
 const first = 'xl/worksheets/sheet1.xml';

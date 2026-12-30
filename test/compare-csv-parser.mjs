@@ -99,7 +99,7 @@ async function read(lib, text, parserOptions) {
 }
 
 const ExcelJS = requireRef('exceljs');
-const ExcelTS = referenceOnly ? undefined : await import('excelts');
+const ExcelTS = referenceOnly ? undefined : await import('@thegu/excelts');
 for (const [name, text, options] of cases) {
   const result = await read(ExcelJS, text, options);
   if (!ExcelTS) console.log(name, result);

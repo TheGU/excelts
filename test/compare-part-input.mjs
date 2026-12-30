@@ -53,7 +53,7 @@ async function probe(lib, ownerName, makeInput) {
   return results;
 }
 
-const ExcelTS = referenceOnly ? undefined : await import('excelts');
+const ExcelTS = referenceOnly ? undefined : await import('@thegu/excelts');
 let count = 0;
 for (const ownerName of ['Workbook', 'ModelContainer']) {
   for (const [inputName, makeInput] of Object.entries(inputs)) {

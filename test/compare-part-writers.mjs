@@ -159,7 +159,7 @@ verify(reference);
 if (referenceOnly) {
   console.log('ExcelJS reference part writer probe passed');
 } else {
-  const ExcelTS = await import('excelts');
+  const ExcelTS = await import('@thegu/excelts');
   const actual = await writeParts(ExcelTS);
   verify(actual);
   for (const [source, reader] of [

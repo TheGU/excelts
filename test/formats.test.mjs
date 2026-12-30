@@ -10,7 +10,7 @@ import {
   localeIds,
   serialDate,
 } from './accounting-fixture.mjs';
-import { ModelContainer, ValueType, Workbook, stream } from 'excelts';
+import { ModelContainer, ValueType, Workbook, stream } from '@thegu/excelts';
 import { Readable } from 'node:stream';
 import { strFromU8, strToU8, zipSync, unzipSync } from 'fflate';
 

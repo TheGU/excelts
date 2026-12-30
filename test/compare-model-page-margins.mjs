@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
-import ExcelTS from 'excelts';
+import ExcelTS from '@thegu/excelts';
 
 if (!process.argv[2]) throw new Error('Pass the isolated ExcelJS package path');
 const ref = createRequire(resolve(process.argv[2], 'package.json'));

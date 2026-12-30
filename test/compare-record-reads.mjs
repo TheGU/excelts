@@ -12,7 +12,7 @@ const ref = createRequire(resolve(prefix, 'package.json'));
 assert.equal(ref('exceljs/package.json').version, '4.4.0');
 const ExcelJS = ref('exceljs');
 const libraries = [ExcelJS];
-if (!process.argv.includes('--reference')) libraries.push((await import('excelts')).default);
+if (!process.argv.includes('--reference')) libraries.push((await import('@thegu/excelts')).default);
 const extras = ['notEqual', 'notBetween', 'lessThanOrEqual', 'greaterThanOrEqual'];
 const formula = '$C$1+1';
 

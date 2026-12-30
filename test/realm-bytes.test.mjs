@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
-import { Workbook, stream } from 'excelts';
+import { Workbook, stream } from '@thegu/excelts';
 import { browserScript } from './browser-vm.mjs';
 
 const ForeignBytes = runInNewContext('Uint8Array');

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { strFromU8, unzipSync, zipSync, strToU8 } from 'fflate';
-import * as ExcelTS from 'excelts';
+import * as ExcelTS from '@thegu/excelts';
 
 if (!process.argv[2]) throw new Error('Pass the isolated ExcelJS prefix');
 const ref = createRequire(resolve(process.argv[2], 'package.json'));

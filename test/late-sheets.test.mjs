@@ -9,7 +9,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { setFlagsFromString } from 'node:v8';
 import { runInNewContext } from 'node:vm';
 import { unzipSync, zipSync } from 'fflate';
-import { Workbook, stream } from 'excelts';
+import { Workbook, stream } from '@thegu/excelts';
 
 // The reader of each test stages its files in an own folder, which shows any leftovers.
 const base = mkdtempSync(join(tmpdir(), 'late-sheets-'));
@@ -284,7 +284,7 @@ test('a kept sheet neither holds the process nor survives it', () => {
   const start = `
     import { Readable } from 'node:stream';
     import { readdirSync } from 'node:fs';
-    import { Workbook, stream } from 'excelts';
+    import { Workbook, stream } from '@thegu/excelts';
     const book = new Workbook();
     for (const name of ['One', 'Two']) book.addWorksheet(name).addRow([name]);
     const bytes = Buffer.from(await book.xlsx.writeBuffer());

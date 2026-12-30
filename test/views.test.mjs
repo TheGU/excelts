@@ -28,7 +28,7 @@ test('rejects invalid frozen views and scroll origins inside the frozen region',
   assert.equal(moved.topLeftCell, 'B3');
 });
 
-import { Workbook, stream } from 'excelts';
+import { Workbook, stream } from '@thegu/excelts';
 import { unzipSync, strFromU8, strToU8, zipSync } from 'fflate';
 test('frozen settings use the correct active pane and clear cleanly', async () => {
   const book = new Workbook();

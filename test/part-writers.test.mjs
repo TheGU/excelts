@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import test from 'node:test';
-import { ModelContainer, Workbook } from 'excelts';
+import { ModelContainer, Workbook } from '@thegu/excelts';
 import { strToU8, unzipSync, zipSync } from 'fflate';
 
 function fixture() {

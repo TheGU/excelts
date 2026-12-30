@@ -12,7 +12,7 @@ if (!prefix) throw new Error('Pass the isolated ExcelJS package path');
 const requireRef = createRequire(resolve(prefix, 'package.json'));
 assert.equal(requireRef('exceljs/package.json').version, '4.4.0');
 const ExcelJS = requireRef('exceljs');
-const ExcelTS = referenceOnly ? undefined : await import('excelts');
+const ExcelTS = referenceOnly ? undefined : await import('@thegu/excelts');
 const libraries = ExcelTS ? [ExcelJS, ExcelTS] : [ExcelJS];
 
 const text = '# note,ignored\n Name , "City, UTF-8" \n a ,"München"\n\n c ,"東京"\n';

@@ -11,7 +11,7 @@ if (!prefix) throw new Error('Pass the isolated ExcelJS package path');
 const ref = createRequire(resolve(prefix, 'package.json'));
 assert.equal(ref('exceljs/package.json').version, '4.4.0');
 const ExcelJS = ref('exceljs');
-const ExcelTS = referenceOnly ? undefined : (await import('excelts')).default;
+const ExcelTS = referenceOnly ? undefined : (await import('@thegu/excelts')).default;
 const readers = ExcelTS ? [ExcelJS, ExcelTS] : [ExcelJS];
 const cases = [
   { address: 'A1', kind: 'date', serial: 45292.5, label: new Date(Date.UTC(2024, 0, 1, 12)) },

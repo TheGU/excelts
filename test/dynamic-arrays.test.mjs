@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PassThrough, Readable } from 'node:stream';
-import { Workbook, stream } from 'excelts';
+import { Workbook, stream } from '@thegu/excelts';
 import { unzipSync, strFromU8, strToU8, zipSync } from 'fflate';
 
 // A dynamic array formula is an array formula whose cell refers to the XLDAPR

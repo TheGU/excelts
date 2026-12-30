@@ -14,7 +14,7 @@ if (!prefix) throw new Error('Pass the isolated ExcelJS package path');
 const requireRef = createRequire(resolve(prefix, 'package.json'));
 assert.equal(requireRef('exceljs/package.json').version, '4.4.0');
 const ExcelJS = requireRef('exceljs');
-const libraries = referenceOnly ? [ExcelJS] : [ExcelJS, (await import('excelts')).default];
+const libraries = referenceOnly ? [ExcelJS] : [ExcelJS, (await import('@thegu/excelts')).default];
 const timestamp = new Date('2024-01-02T03:04:05Z');
 
 function serial(bytes) {

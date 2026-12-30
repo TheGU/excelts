@@ -1,7 +1,7 @@
 import { storedCell, storedRow } from './sparse-handles.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Workbook } from 'excelts';
+import { Workbook } from '@thegu/excelts';
 import { strFromU8, unzipSync } from 'fflate';
 
 test('merge links existing and future cells and serializes one anchor', async () => {
@@ -328,7 +328,7 @@ test('direct links contribute once even with a null master', () => {
 });
 
 test('one-cell merges reserve their address but only the streaming writer emits a merge', async () => {
-  const { stream } = await import('excelts');
+  const { stream } = await import('@thegu/excelts');
   for (const streaming of [false, true]) {
     const book = streaming ? new stream.xlsx.WorkbookWriter() : new Workbook();
     const sheet = book.addWorksheet('One');

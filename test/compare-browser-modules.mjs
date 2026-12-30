@@ -32,7 +32,7 @@ function addModules(require, path, name) {
 
 for (const suffix of ['.js', '.min.js', '.bare.js', '.bare.min.js']) {
   addModules(requireRef, 'exceljs/dist/exceljs' + suffix, 'ExcelJS');
-  if (!referenceOnly) addModules(requireSelf, 'excelts/dist/excelts' + suffix, 'ExcelTS');
+  if (!referenceOnly) addModules(requireSelf, '@thegu/excelts/dist/excelts' + suffix, 'ExcelTS');
 }
 const transfers = await browserTransfers(libraries);
 assert.equal(transfers, referenceOnly ? 64 : 256);

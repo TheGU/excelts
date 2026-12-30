@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 import { Writable } from 'node:stream';
 import { finished } from 'node:stream/promises';
 import { unzipSync } from 'fflate';
-import * as ExcelTS from 'excelts';
+import * as ExcelTS from '@thegu/excelts';
 import { writeRows } from './writer-examples.mjs';
 if (!process.argv[2]) throw new Error('Pass the isolated ExcelJS prefix');
 const ref = createRequire(resolve(process.argv[2], 'package.json'));

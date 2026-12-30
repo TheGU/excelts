@@ -1,7 +1,7 @@
 import { storedRow } from './sparse-handles.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Workbook } from 'excelts';
+import { Workbook } from '@thegu/excelts';
 
 test('duplicateRow copies a vertically merged source without moving its merge', () => {
   for (const touchFollower of [false, true]) {

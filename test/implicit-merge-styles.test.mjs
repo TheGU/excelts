@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { strFromU8, unzipSync } from 'fflate';
-import { Workbook } from 'excelts';
+import { Workbook } from '@thegu/excelts';
 
 function styledCells(bytes) {
   const xml = strFromU8(unzipSync(bytes)['xl/worksheets/sheet1.xml']);

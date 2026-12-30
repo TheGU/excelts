@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Workbook } from 'excelts';
+import { Workbook } from '@thegu/excelts';
 import { strFromU8, unzipSync } from 'fflate';
 import { report } from './fixture.mjs';
 

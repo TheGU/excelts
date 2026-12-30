@@ -10,7 +10,7 @@ const ref = createRequire(resolve(prefix, 'package.json'));
 assert.equal(ref('exceljs/package.json').version, '4.4.0');
 const ExcelJS = ref('exceljs');
 const libraries = [['ExcelJS', ExcelJS]];
-if (!referenceOnly) libraries.push(['ExcelTS', (await import('excelts')).default]);
+if (!referenceOnly) libraries.push(['ExcelTS', (await import('@thegu/excelts')).default]);
 
 async function duplicateCase([name, Writer], insert) {
   // An ExcelJS setter changes every cell that shares the style object. In

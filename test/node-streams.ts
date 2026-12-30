@@ -1,7 +1,7 @@
 // A direction erased to the base Stream type is checked by the adapter.
 // Keep concrete misuses visible to TypeScript.
 import type { Readable, Writable } from 'node:stream';
-import { stream, type Workbook } from 'excelts';
+import { stream, type Workbook } from '@thegu/excelts';
 
 declare const book: Workbook;
 declare const legacySource: import('node:stream').Stream & { readable: boolean };
@@ -35,7 +35,7 @@ void book.csv.read(output);
 void book.csv.write(input);
 
 // Callers with Node declarations can forward the standard encoding union.
-declare const sheetStream: import('excelts').stream.xlsx.WorksheetStream;
+declare const sheetStream: import('@thegu/excelts').stream.xlsx.WorksheetStream;
 sheetStream.pipe(output);
 sheetStream.unpipe(output);
 // @ts-expect-error A worksheet pipe needs a writable destination.
@@ -45,7 +45,7 @@ const completed: Promise<boolean> = sheetStream.write('PHJvdyByPSI0Ii8+', label)
 void completed;
 sheetStream.end('', label);
 
-declare const writer: import('excelts').stream.xlsx.WorkbookWriter;
+declare const writer: import('@thegu/excelts').stream.xlsx.WorkbookWriter;
 const first = (bytes: Uint8Array) => Buffer.from(bytes).readUInt8();
 writer.stream.prependListener?.('data', first);
 writer.stream.removeListener('data', first);

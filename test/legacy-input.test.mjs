@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { Readable, Stream } from 'node:stream';
 import { setImmediate as tick } from 'node:timers/promises';
 import test from 'node:test';
-import { Workbook, ModelContainer } from 'excelts';
+import { Workbook, ModelContainer } from '@thegu/excelts';
 
 function legacy() {
   return Object.assign(new Stream(), { readable: true });

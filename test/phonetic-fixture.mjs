@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
-import { Workbook } from 'excelts';
+import { Workbook } from '@thegu/excelts';
 
 const guides =
   '<rPh sb="0" eb="1"><t>とう</t></rPh><rPh sb="1" eb="2"><t>きょう</t></rPh>' +

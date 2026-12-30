@@ -1,7 +1,7 @@
 import { storedRow } from './sparse-handles.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import ExcelTS, { Workbook } from 'excelts';
+import ExcelTS, { Workbook } from '@thegu/excelts';
 
 function data(book = new Workbook()) {
   const sheet = book.addWorksheet('Data');

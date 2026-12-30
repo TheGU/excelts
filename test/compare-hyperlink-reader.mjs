@@ -15,7 +15,7 @@ const require = createRequire(resolve(prefix, 'package.json'));
 assert.equal(require('exceljs/package.json').version, '4.4.0');
 const ExcelJS = require('exceljs');
 const libraries = [ExcelJS];
-if (!referenceOnly) libraries.push(await import('excelts'));
+if (!referenceOnly) libraries.push(await import('@thegu/excelts'));
 
 async function fixture(writer) {
   const book = new writer.Workbook();

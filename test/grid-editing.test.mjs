@@ -1,7 +1,7 @@
 import { storedRow } from './sparse-handles.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Workbook } from 'excelts';
+import { Workbook } from '@thegu/excelts';
 
 function fixture() {
   const book = new Workbook();

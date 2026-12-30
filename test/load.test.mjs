@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ModelContainer, Workbook, XlsxReadError } from 'excelts';
+import { ModelContainer, Workbook, XlsxReadError } from '@thegu/excelts';
 import { unzipSync, zipSync, strFromU8, strToU8 } from 'fflate';
 import { report, editedReport, datedReport, snapshot } from './fixture.mjs';
 import { orderReport } from '../examples/report.mjs';

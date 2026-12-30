@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Workbook, stream } from 'excelts';
+import { Workbook, stream } from '@thegu/excelts';
 import { Range } from '../lib/core/dimensions.js';
 import { strFromU8, unzipSync } from 'fflate';
 

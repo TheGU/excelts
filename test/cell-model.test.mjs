@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Workbook, ValueType } from 'excelts';
+import { Workbook, ValueType } from '@thegu/excelts';
 test('cell models describe typed values, rich strings, notes, links and formula results', () => {
   const sheet = new Workbook().addWorksheet();
   const row = sheet.addRow([

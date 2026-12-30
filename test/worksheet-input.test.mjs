@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { Readable, Stream, Writable } from 'node:stream';
 import { setImmediate as tick } from 'node:timers/promises';
 import test from 'node:test';
-import { Workbook, stream } from 'excelts';
+import { Workbook, stream } from '@thegu/excelts';
 
 const xml =
   '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>' +

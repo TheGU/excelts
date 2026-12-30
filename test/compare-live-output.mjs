@@ -16,7 +16,7 @@ if (!prefix) throw new Error('Pass the isolated ExcelJS prefix');
 const ref = createRequire(resolve(prefix, 'package.json'));
 assert.equal(ref('exceljs/package.json').version, '4.4.0');
 const libraries = [ref('exceljs')];
-if (!referenceOnly) libraries.push(await import('excelts'));
+if (!referenceOnly) libraries.push(await import('@thegu/excelts'));
 const nameOf = (Library) => (Library === libraries[0] ? 'ExcelJS' : 'ExcelTS');
 
 const rowCount = 1500;

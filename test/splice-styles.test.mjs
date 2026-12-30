@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Workbook } from 'excelts';
+import { Workbook } from '@thegu/excelts';
 
 test('moving a duplicate retains shared cell and row edits across insertions and deletions', () => {
   for (const [move, index] of [

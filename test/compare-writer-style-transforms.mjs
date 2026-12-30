@@ -13,7 +13,7 @@ assert.equal(ref('exceljs/package.json').version, '4.4.0');
 const ExcelJS = ref('exceljs');
 const parseSax = ref('exceljs/lib/utils/parse-sax');
 const readers = [ExcelJS];
-if (!referenceOnly) readers.push(await import('excelts'));
+if (!referenceOnly) readers.push(await import('@thegu/excelts'));
 
 // A parser can replace the serializer's state. Keep each probe independent
 // and verify the saved bytes before touching that state.

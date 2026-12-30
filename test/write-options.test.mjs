@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Writable } from 'node:stream';
-import { Workbook } from 'excelts';
+import { Workbook } from '@thegu/excelts';
 import { unzipSync, strFromU8 } from 'fflate';
 
 function workbook() {

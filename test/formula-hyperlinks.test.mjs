@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Workbook, ValueType, FormulaType, stream } from 'excelts';
+import { Workbook, ValueType, FormulaType, stream } from '@thegu/excelts';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 
 const path = 'xl/worksheets/sheet1.xml';

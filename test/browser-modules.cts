@@ -1,7 +1,7 @@
-import Readable = require('excelts/dist/excelts.js');
-import Minified = require('excelts/dist/excelts.min.js');
-import Bare = require('excelts/dist/excelts.bare.js');
-import BareMin = require('excelts/dist/excelts.bare.min.js');
+import Readable = require('@thegu/excelts/dist/excelts.js');
+import Minified = require('@thegu/excelts/dist/excelts.min.js');
+import Bare = require('@thegu/excelts/dist/excelts.bare.js');
+import BareMin = require('@thegu/excelts/dist/excelts.bare.min.js');
 
 const book: Readable.Workbook = new Minified.Workbook();
 const sheet: Bare.Worksheet = book.addWorksheet('Report');

@@ -1,5 +1,5 @@
-import ExcelTS, { Workbook } from 'excelts/dist/es5';
-import { ModelContainer, type Worksheet } from 'excelts/dist/es5/index.js';
+import ExcelTS, { Workbook } from '@thegu/excelts/dist/es5';
+import { ModelContainer, type Worksheet } from '@thegu/excelts/dist/es5/index.js';
 
 const book: ExcelTS.Workbook = new Workbook();
 const sheet: Worksheet = book.addWorksheet('Report');

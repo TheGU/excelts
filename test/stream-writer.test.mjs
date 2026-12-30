@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PassThrough, Writable } from 'node:stream';
-import ExcelTS, { Workbook } from 'excelts';
+import ExcelTS, { Workbook } from '@thegu/excelts';
 import { unzipSync, strFromU8 } from 'fflate';
 
 const Writer = (options) => new ExcelTS.stream.xlsx.WorkbookWriter(options);

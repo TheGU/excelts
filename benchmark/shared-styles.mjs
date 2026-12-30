@@ -1,7 +1,7 @@
 // One large fill referenced by many cells should require one editable copy.
 import assert from 'node:assert/strict';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
-import { Workbook } from 'excelts';
+import { Workbook } from '@thegu/excelts';
 const count = 10000;
 const stops = 512;
 const input = new Workbook();

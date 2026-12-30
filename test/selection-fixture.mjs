@@ -1,4 +1,4 @@
-import { Workbook } from 'excelts';
+import { Workbook } from '@thegu/excelts';
 
 // Give each documented worksheet section a distinct value we can observe after import.
 export async function selectionBytes() {

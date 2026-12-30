@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { format } from 'prettier';
 import { scalarReads, nullReads, presentReads } from './scalar-reads.mjs';
 import { samples } from './runtime-samples.mjs';
-import ExcelTS from 'excelts';
+import ExcelTS from '@thegu/excelts';
 import { primitiveCalls } from './primitive-calls.mjs';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';

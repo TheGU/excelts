@@ -7,7 +7,9 @@ import { resolve } from 'node:path';
 const ref = createRequire(resolve(process.argv[2], 'package.json'));
 assert.equal(ref('exceljs/package.json').version, '4.4.0');
 const ExcelJS = ref('exceljs');
-const ExcelTS = process.argv.includes('--reference') ? null : (await import('excelts')).default;
+const ExcelTS = process.argv.includes('--reference')
+  ? null
+  : (await import('@thegu/excelts')).default;
 const libs = ExcelTS
   ? [
       ['ExcelJS', ExcelJS],

@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { Workbook } from 'excelts';
+import { Workbook } from '@thegu/excelts';
 import { resourceUsage } from 'node:process';
 import { fileURLToPath } from 'node:url';
 

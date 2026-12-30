@@ -13,7 +13,7 @@ if (!prefix) throw new Error('Pass the isolated ExcelJS package path');
 const requireRef = createRequire(resolve(prefix, 'package.json'));
 assert.equal(requireRef('exceljs/package.json').version, '4.4.0');
 const libraries = [requireRef('exceljs')];
-if (!referenceOnly) libraries.push(await import('excelts'));
+if (!referenceOnly) libraries.push(await import('@thegu/excelts'));
 const errors = ['#NULL!', '#DIV/0!', '#VALUE!', '#REF!', '#NAME?', '#NUM!', '#N/A'];
 const labels = ['true', 'false', ...errors];
 const row = [...labels, '123', '', '2024-07-12', 'end'];

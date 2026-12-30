@@ -12,7 +12,7 @@ if (!prefix) throw new Error('Pass the isolated ExcelJS prefix');
 const ref = createRequire(resolve(prefix, 'package.json'));
 assert.equal(ref('exceljs/package.json').version, '4.4.0');
 const ExcelJS = ref('exceljs');
-const ExcelTS = referenceOnly ? undefined : (await import('excelts')).default;
+const ExcelTS = referenceOnly ? undefined : (await import('@thegu/excelts')).default;
 const libraries = ExcelTS ? [ExcelJS, ExcelTS] : [ExcelJS];
 
 const margins = { left: 0.7, right: 0.7, top: 0.75, bottom: 0.75, header: 0.3, footer: 0.3 };

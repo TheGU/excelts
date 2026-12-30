@@ -30,7 +30,7 @@ test('contains validates coordinates and intersection includes touching cells', 
   assert.equal(range.intersects(Range.parse('D3:E4')), false);
 });
 
-import { Workbook } from 'excelts';
+import { Workbook } from '@thegu/excelts';
 import { strFromU8, unzipSync } from 'fflate';
 
 test('used dimensions follow data and formatting without populating gaps', async () => {

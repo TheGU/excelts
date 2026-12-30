@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { metadata as metadataKeys } from './scalar-reads.mjs';
-import ExcelTS, { Workbook } from 'excelts';
+import ExcelTS, { Workbook } from '@thegu/excelts';
 import { datedReport, editedReport, report, snapshot } from './fixture.mjs';
 
 const prefix = process.argv[2];

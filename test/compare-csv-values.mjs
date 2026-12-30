@@ -84,7 +84,7 @@ async function probe(lib) {
 }
 
 const reference = await probe(ExcelJS);
-const actual = await probe(await import('excelts'));
+const actual = await probe(await import('@thegu/excelts'));
 const expectedReference = {
   plain: '17,plain',
   quoted: '"say, ""hi"""',

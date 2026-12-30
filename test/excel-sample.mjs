@@ -10,7 +10,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { crc32, deflateSync } from 'node:zlib';
-import { Workbook } from 'excelts';
+import { Workbook } from '@thegu/excelts';
 
 const [folder] = process.argv.slice(2);
 if (!folder) throw new Error('Name the folder for the workbooks');

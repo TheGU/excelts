@@ -101,7 +101,7 @@ async function exercise(Lib) {
   return { low, beforeWrite, indexed, bytes };
 }
 
-const ExcelTS = referenceOnly ? undefined : await import('excelts');
+const ExcelTS = referenceOnly ? undefined : await import('@thegu/excelts');
 const libraries = ExcelTS ? [ExcelJS, ExcelTS] : [ExcelJS];
 const expected = ['B2', 'C3', 'C4'];
 let referenceViews;

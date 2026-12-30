@@ -11,7 +11,7 @@ import { pipeline } from 'node:stream/promises';
 import test from 'node:test';
 import { setImmediate as turn } from 'node:timers/promises';
 import { strFromU8, unzipSync } from 'fflate';
-import { Workbook, stream } from 'excelts';
+import { Workbook, stream } from '@thegu/excelts';
 import { randomBytes } from 'node:crypto';
 
 const created = new Date('2024-01-01T00:00:00Z');

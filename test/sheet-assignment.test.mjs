@@ -1,7 +1,7 @@
 // Sheet copy code assigns one property after another, as ExcelJS allows.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Workbook, stream } from 'excelts';
+import { Workbook, stream } from '@thegu/excelts';
 import { strFromU8, unzipSync } from 'fflate';
 
 const png =

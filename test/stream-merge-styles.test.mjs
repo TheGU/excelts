@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { strFromU8, unzipSync } from 'fflate';
-import { Workbook, stream } from 'excelts';
+import { Workbook, stream } from '@thegu/excelts';
 
 const Writer = stream.xlsx.WorkbookWriter;
 const addresses = (xml) => [...xml.matchAll(/<c r="([A-Z]+\d+)" s="\d+"/g)].map((m) => m[1]);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Workbook } from 'excelts';
+import { Workbook } from '@thegu/excelts';
 
 test('a successful row replacement detaches old cells, a failed one preserves them', () => {
   const row = new Workbook().addWorksheet().addRow([1, 2, 3]);

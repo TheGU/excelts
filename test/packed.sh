@@ -11,7 +11,7 @@ cp test/assignment-inputs.ts "$work/assignment-inputs.mts"
 cp test/types.ts "$work/consumer.mts"
 cp test/browser-modules.cts test/import-paths.mts test/import-paths.cts "$work/"
 for fixture in test/consumers/*.mts test/consumers/*.cts; do
-  sed "s/'exceljs'/'excelts'/g" "$fixture" >"$work/${fixture##*/}"
+  sed "s|'exceljs'|'@thegu/excelts'|g" "$fixture" >"$work/${fixture##*/}"
 done
 cd "$work"
 npm install --ignore-scripts --no-audit --no-fund --offline "./$archive"
@@ -19,7 +19,7 @@ npm install --ignore-scripts --no-audit --no-fund --offline "./$archive"
 # fixtures importing Node built-ins need the project's pinned @types/node.
 # A non-module TypeScript consumer can load the UMD namespace through a type reference.
 cat > browser-global.ts <<'TS'
-/// <reference types="excelts/dist/excelts.js" />
+/// <reference types="@thegu/excelts/dist/excelts.js" />
 const globalBook: ExcelTS.Workbook = new ExcelTS.Workbook();
 globalBook.addWorksheet('Report').addRow([42]);
 // @ts-expect-error sheet names must be strings
@@ -39,7 +39,7 @@ cp "$root/test/accounting-fixture.mjs" .
 node --input-type=module <<'JS'
 import {writeFileSync} from 'node:fs';
 import {strFromU8,strToU8,unzipSync,zipSync} from 'fflate';
-import * as ExcelTS from 'excelts';
+import * as ExcelTS from '@thegu/excelts';
 import {accountingBytes, localeBytes} from './accounting-fixture.mjs';
 import {phoneticBytes} from './phonetic-fixture.mjs';
 const filtered = new ExcelTS.Workbook();
@@ -67,19 +67,19 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { mock } from 'node:test';
 import { getMaxListeners, setMaxListeners, getEventListeners, once as eventOnce } from 'node:events';
-import ExcelTS, { Workbook } from 'excelts';
+import ExcelTS, { Workbook } from '@thegu/excelts';
 assert.equal(Workbook, ExcelTS.Workbook);
 const require = createRequire(import.meta.url);
-assert.equal(Workbook, require('excelts').Workbook);
-for(const path of ['excelts/dist/es5','excelts/dist/es5/index.js']){
-  assert.equal(require.resolve(path),require.resolve('excelts'));
-  assert.equal(require(path),require('excelts'));
-  assert.equal(await import(path),await import('excelts'));
+assert.equal(Workbook, require('@thegu/excelts').Workbook);
+for(const path of ['@thegu/excelts/dist/es5','@thegu/excelts/dist/es5/index.js']){
+  assert.equal(require.resolve(path),require.resolve('@thegu/excelts'));
+  assert.equal(require(path),require('@thegu/excelts'));
+  assert.equal(await import(path),await import('@thegu/excelts'));
 }
-assert.throws(()=>require.resolve('excelts/dist/es5/doc/workbook'),{code:'ERR_PACKAGE_PATH_NOT_EXPORTED'});
+assert.throws(()=>require.resolve('@thegu/excelts/dist/es5/doc/workbook'),{code:'ERR_PACKAGE_PATH_NOT_EXPORTED'});
 const resolveAsset = require.resolve;
 for(const suffix of ['.js','.min.js','.bare.js','.bare.min.js']){
-  const asset='excelts/dist/excelts'+suffix;
+  const asset='@thegu/excelts/dist/excelts'+suffix;
   const installed=fileURLToPath(new URL('./node_modules/'+asset,import.meta.url));
   assert.equal(resolveAsset(asset),installed);
   assert.equal(fileURLToPath(import.meta.resolve(asset)),installed);
@@ -102,7 +102,7 @@ for(const suffix of ['.js','.min.js','.bare.js','.bare.min.js']){
   assert.deepEqual([scalePoint.nativeColOff,scalePoint.nativeRowOff],[666750,203200]);
   await assert.rejects(report.xlsx.readFile('unavailable.xlsx'),/requires Node/);
 }
-for(const internal of ['excelts/dist/core/cell.js','excelts/lib/core/cell.js','excelts/dist/package.json'])
+for(const internal of ['@thegu/excelts/dist/core/cell.js','@thegu/excelts/lib/core/cell.js','@thegu/excelts/dist/package.json'])
   assert.throws(()=>resolveAsset(internal),{code:'ERR_PACKAGE_PATH_NOT_EXPORTED'});
 assert.equal(new ExcelTS.Anchor().col,0);
 assert.equal(new ExcelTS.Anchor({col:1.5,row:2.25}).nativeRowOff,47625);
@@ -124,7 +124,7 @@ const sampleAnchor=ExcelTS.Anchor.asInstance({col:1.5,row:2.25});
 assert.equal(sampleAnchor.constructor.asInstance(sampleAnchor),sampleAnchor);
 assert.equal(sampleAnchor.nativeRowOff,47625);
 const {PassThrough, Stream} = await import('node:stream');
-const {stream: legacyStream} = require('excelts/dist/es5');
+const {stream: legacyStream} = require('@thegu/excelts/dist/es5');
 const styledWriter=new legacyStream.xlsx.WorkbookWriter({useStyles:true,maxImplicitStyleCells:8});
 const styledOutput=styledWriter.addWorksheet('Styled');
 styledOutput.getCell('B2').value='title';
@@ -254,7 +254,7 @@ assert.deepEqual(references,[]);
 mixed.useSharedStrings=memoryWriter.useSharedStrings;
 assert.equal(mixed.useSharedStrings,true);
 const piped = new PassThrough();
-const {Workbook: LegacyWorkbook} = await import('excelts/dist/es5/index.js');
+const {Workbook: LegacyWorkbook} = await import('@thegu/excelts/dist/es5/index.js');
 const pipedCopy = new LegacyWorkbook().xlsx.read(piped);
 memoryWriter.stream.pipe(piped);
 await memoryWriter.commit();
@@ -2104,7 +2104,7 @@ for runtime in node "$@"; do
 done
 
 # Exercise both the consumer's own build and the shipped classic scripts.
-"$root/node_modules/.bin/esbuild" excelts --bundle --platform=browser --format=iife --global-name=ExcelTS --outfile=browser.js
+"$root/node_modules/.bin/esbuild" @thegu/excelts --bundle --platform=browser --format=iife --global-name=ExcelTS --outfile=browser.js
 cp "$root/test/browser-vm.mjs" .
 cat > smoke-browser.mjs <<'JS'
 import assert from 'node:assert/strict';
@@ -2382,7 +2382,7 @@ await dates.csv.read((async function*(){ yield '2024-02-29 12:03:00 +0000'; })()
 assert.equal(new TextDecoder().decode(await dates.csv.writeBuffer({dateUTC:true,dateFormat:'D MMMM YYYY h:mm a ZZ'})), '29 February 2024 12:03 pm +0000');
 console.log(process.argv[2], 'passed without Node globals');
 JS
-scripts=node_modules/excelts/dist
+scripts=node_modules/@thegu/excelts/dist
 set -- browser.js "$scripts/excelts.js" "$scripts/excelts.min.js" "$scripts/excelts.bare.js" "$scripts/excelts.bare.min.js"
 for script do
   node smoke-browser.mjs "$script"

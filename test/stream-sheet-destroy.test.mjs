@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
 import test from 'node:test';
-import { Workbook, stream } from 'excelts';
+import { Workbook, stream } from '@thegu/excelts';
 
 function rejectDestroy(sheet) {
   assert.throws(() => sheet.destroy(), { name: 'Error', message: 'Invalid Operation: destroy' });

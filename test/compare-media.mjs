@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
-import * as ExcelTS from 'excelts';
+import * as ExcelTS from '@thegu/excelts';
 import { jpeg, png } from './image-examples.mjs';
 
 const referenceOnly = process.argv.includes('--reference');

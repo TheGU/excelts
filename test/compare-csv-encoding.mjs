@@ -76,7 +76,7 @@ for (const [key, value] of Object.entries(ref)) {
 }
 if (referenceOnly) console.log(ref);
 else {
-  const actual = await probe(await import('excelts'));
+  const actual = await probe(await import('@thegu/excelts'));
   assert.deepEqual(actual, ref);
   console.log('ExcelJS and ExcelTS CSV bytes and encoding errors match in all 30 cases');
 }

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Readable } from 'node:stream';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
-import { Workbook } from 'excelts';
+import { Workbook } from '@thegu/excelts';
 
 const rate = {
   name: 'Rate',

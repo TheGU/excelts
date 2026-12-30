@@ -89,7 +89,7 @@ async function write(lib) {
 }
 
 const zone = process.env.TZ ?? '(system default)';
-const ExcelTS = referenceOnly ? undefined : await import('excelts');
+const ExcelTS = referenceOnly ? undefined : await import('@thegu/excelts');
 for (const year of [2024, 2023]) {
   mock.timers.enable({ apis: ['Date'], now: new Date(year, 6, 13, 12) });
   try {

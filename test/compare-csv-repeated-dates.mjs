@@ -14,7 +14,7 @@ assert.equal(requireRef('exceljs/package.json').version, '4.4.0');
 const ExcelJS = requireRef('exceljs');
 
 const libraries = [ExcelJS];
-if (!referenceOnly) libraries.push(await import('excelts'));
+if (!referenceOnly) libraries.push(await import('@thegu/excelts'));
 const local = (...time) => new Date(2024, 6, 10, ...time);
 // Every pair starts with a matching value. The second stays text unless a
 // later format matches or the expected result is supplied explicitly.

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
-import { Workbook } from 'excelts';
+import { Workbook } from '@thegu/excelts';
 
 const spreadsheet = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
 export const office = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';

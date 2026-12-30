@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import ExcelTS from 'excelts';
+import ExcelTS from '@thegu/excelts';
 import { totalsTable } from './table-examples.mjs';
 
 const prefix = process.argv[2];

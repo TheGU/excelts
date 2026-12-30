@@ -159,7 +159,7 @@ async function probe(lib, data) {
 const ref = await probe(ExcelJS, ordered);
 if (referenceOnly) console.log(JSON.stringify(ref, null, 2));
 if (!referenceOnly) {
-  const ExcelTS = await import('excelts');
+  const ExcelTS = await import('@thegu/excelts');
   assert.deepEqual(await probe(ExcelTS, ordered), ref);
   assert.deepEqual(await probe(ExcelTS, original), ref);
   console.log(

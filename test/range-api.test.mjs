@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Workbook } from 'excelts';
+import { Workbook } from '@thegu/excelts';
 
 test('worksheet dimensions are independent editable snapshots with an initially empty extent', () => {
   const sheet = new Workbook().addWorksheet();

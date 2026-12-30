@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
-import ExcelTS from 'excelts';
+import ExcelTS from '@thegu/excelts';
 import { totalsTable } from './table-examples.mjs';
 
 const prefix = process.argv[2];

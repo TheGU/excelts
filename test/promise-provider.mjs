@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
-import Excel from 'excelts';
+import Excel from '@thegu/excelts';
 const prefix = process.argv[2];
 if (!prefix) throw new Error('Pass the isolated Bluebird installation prefix');
 const provider = createRequire(resolve(prefix, 'package.json'))('bluebird');

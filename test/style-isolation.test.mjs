@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { strFromU8, unzipSync } from 'fflate';
-import { Workbook, stream } from 'excelts';
+import { Workbook, stream } from '@thegu/excelts';
 
 const fields = ['font', 'fill', 'border', 'alignment', 'protection', 'numFmt'];
 const solid = (argb) => ({ type: 'pattern', pattern: 'solid', fgColor: { argb } });

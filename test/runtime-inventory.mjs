@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 import { samples } from './runtime-samples.mjs';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import ExcelTS from 'excelts';
+import ExcelTS from '@thegu/excelts';
 const prefix = process.argv[2];
 if (!prefix) throw new Error('Pass an isolated ExcelJS prefix');
 const reference = createRequire(resolve(prefix, 'package.json'));

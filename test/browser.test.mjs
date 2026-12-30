@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import * as ExcelTS from 'excelts';
+import * as ExcelTS from '@thegu/excelts';
 import { browserScript } from './browser-vm.mjs';
 
 for (const file of [
@@ -12,7 +12,7 @@ for (const file of [
   'dist/excelts.bare.min.js',
 ]) {
   test(file + ' supports CommonJS without changing the global or the Node adapter', async () => {
-    const path = 'excelts/' + file;
+    const path = '@thegu/excelts/' + file;
     const before = globalThis.ExcelTS;
     const api = createRequire(import.meta.url)(path);
     assert.equal(typeof api.Workbook, 'function');
@@ -29,7 +29,7 @@ for (const file of [
   });
 
   test(file + ' registers an anonymous AMD module without installing a global', async () => {
-    const path = createRequire(import.meta.url).resolve('excelts/' + file);
+    const path = createRequire(import.meta.url).resolve('@thegu/excelts/' + file);
     const { api } = browserScript(path, 'ExcelTS', 'amd');
     const book = new api.Workbook();
     book.addWorksheet('Items').addRow([42]);
@@ -38,7 +38,7 @@ for (const file of [
   });
 
   test(file + ' exposes the public exports and round-trips browser bytes', async () => {
-    const specifier = 'excelts/' + file;
+    const specifier = '@thegu/excelts/' + file;
     const resolved = createRequire(import.meta.url).resolve(specifier);
     assert.equal(resolved, fileURLToPath(new URL('../' + file, import.meta.url)));
     assert.equal(resolved, fileURLToPath(import.meta.resolve(specifier)));

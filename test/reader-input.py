@@ -45,7 +45,7 @@ with TemporaryDirectory() as directory:
     run(["node", "--input-type=module", "-e", """
         import assert from 'node:assert/strict';
         import { createReadStream } from 'node:fs';
-        import { Workbook, stream } from 'excelts';
+        import { Workbook, stream } from '@thegu/excelts';
         const file = process.argv[1];
         const late = new stream.xlsx.WorkbookReader(file+'.late.xlsx', {entries:'emit'});
         const timeline = [];

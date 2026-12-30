@@ -224,7 +224,7 @@ Use a dedicated Node writable for each copy. Attach before committing rows or dr
 
 ```ts
 import { createWriteStream } from 'node:fs';
-import { stream } from 'excelts';
+import { stream } from '@thegu/excelts';
 
 const writer = new stream.xlsx.WorkbookWriter({ filename: 'report.xlsx' });
 const sheet = writer.addWorksheet('Report');

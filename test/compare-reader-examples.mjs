@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { Readable } from 'node:stream';
-import * as ExcelTS from 'excelts';
+import * as ExcelTS from '@thegu/excelts';
 import { metadataFirst } from './reader-fixture.mjs';
 if (!process.argv[2]) throw new Error('Pass the isolated ExcelJS prefix');
 const ref = createRequire(resolve(process.argv[2], 'package.json'));

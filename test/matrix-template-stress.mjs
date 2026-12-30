@@ -1,7 +1,7 @@
 // Run after building with node --max-old-space-size=96 test/matrix-template-stress.mjs.
 // A small, eager grid serves as an independent oracle for sparse template edits.
 import assert from 'node:assert/strict';
-import { Workbook } from 'excelts';
+import { Workbook } from '@thegu/excelts';
 
 let state = 271828;
 function next(n) {

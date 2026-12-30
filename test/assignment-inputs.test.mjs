@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
-import { Workbook } from 'excelts';
+import { Workbook } from '@thegu/excelts';
 
 function makeCell() {
   const book = new Workbook();

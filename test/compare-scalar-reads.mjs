@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { Readable } from 'node:stream';
 import { unzipSync, zipSync } from 'fflate';
-import ExcelTS from 'excelts';
+import ExcelTS from '@thegu/excelts';
 import { metadata, scalarReads } from './scalar-reads.mjs';
 
 const prefix = process.argv[2];

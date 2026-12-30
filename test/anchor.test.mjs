@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { strFromU8, unzipSync } from 'fflate';
-import { Anchor, Workbook, stream } from 'excelts';
+import { Anchor, Workbook, stream } from '@thegu/excelts';
 
 test('fractional anchors convert to native coordinates and back', () => {
   const sheet = new Workbook().addWorksheet();

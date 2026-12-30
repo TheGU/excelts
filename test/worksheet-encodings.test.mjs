@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Workbook, stream } from 'excelts';
+import { Workbook, stream } from '@thegu/excelts';
 
 const xml = '<row r="2"><c r="B2" t="inlineStr"><is><t>李 &amp; Ada 🌱</t></is></c></row>';
 const bytes = Buffer.from(xml);

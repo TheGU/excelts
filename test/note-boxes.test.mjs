@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Workbook } from 'excelts';
+import { Workbook } from '@thegu/excelts';
 import { farCorner, sheetBoxes } from '../lib/core/anchor.js';
 
 const columns = 16384,

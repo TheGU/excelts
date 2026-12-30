@@ -5,7 +5,7 @@ import { openAsBlob } from 'node:fs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import * as ExcelTS from 'excelts';
+import * as ExcelTS from '@thegu/excelts';
 import { browserScript } from './browser-vm.mjs';
 
 const browser = browserScript('dist/excelts.min.js').api;

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { unzipSync } from 'fflate';
-import * as ExcelTS from 'excelts';
+import * as ExcelTS from '@thegu/excelts';
 import { addExampleNotes, exampleNote } from './note-examples.mjs';
 
 if (!process.argv[2]) throw new Error('Pass the isolated ExcelJS prefix');

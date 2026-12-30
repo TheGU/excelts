@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PassThrough, Readable } from 'node:stream';
-import { Workbook, stream, XlsxReadError } from 'excelts';
+import { Workbook, stream, XlsxReadError } from '@thegu/excelts';
 import { strToU8, unzipSync, zipSync } from 'fflate';
 
 async function sample() {

@@ -84,7 +84,7 @@ test('illegal XML characters, malformed UTF-8 and oversized opening tags fail cl
 });
 
 test('an attribute of thousands of areas loads up to the limit for opening tags', async () => {
-  const { Workbook, stream } = await import('excelts');
+  const { Workbook, stream } = await import('@thegu/excelts');
   const seed = new Workbook();
   seed.addWorksheet('input').getCell('A1').value = 1;
   const parts = unzipSync(await seed.xlsx.writeBuffer());
@@ -119,7 +119,7 @@ test('an attribute of thousands of areas loads up to the limit for opening tags'
 });
 
 test('small deterministic mutations leave the prior model intact on rejection', async () => {
-  const { Workbook } = await import('excelts');
+  const { Workbook } = await import('@thegu/excelts');
   const seed = new Workbook();
   seed.addWorksheet('input').addRow(['privateMarker', 3, false]);
   const bytes = await seed.xlsx.writeBuffer();

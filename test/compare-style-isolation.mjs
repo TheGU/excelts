@@ -9,7 +9,7 @@ if (!prefix) throw new Error('Pass the isolated ExcelJS prefix');
 const ref = createRequire(resolve(prefix, 'package.json'));
 assert.equal(ref('exceljs/package.json').version, '4.4.0');
 const ExcelJS = ref('exceljs');
-const { default: ExcelTS } = await import('excelts');
+const { default: ExcelTS } = await import('@thegu/excelts');
 
 const red = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFF0000' } };
 const all = 'A1 B1 C1 A2 B2 C2 A3 B3 C3';

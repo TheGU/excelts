@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PassThrough } from 'node:stream';
-import { Workbook, stream } from 'excelts';
+import { Workbook, stream } from '@thegu/excelts';
 import { unzipSync, strFromU8 } from 'fflate';
 
 // Excel stores functions added after 2007 with a prefix and shows #NAME?

@@ -75,7 +75,7 @@ async function probe(lib) {
 const ref = await probe(ExcelJS);
 if (referenceOnly) console.log(JSON.stringify(ref, null, 2));
 if (!referenceOnly) {
-  const actual = await probe(await import('excelts'));
+  const actual = await probe(await import('@thegu/excelts'));
   // ExcelJS emits raw shared strings from parse but skips the read callback.
   const isString = ({ event }) => event === 'shared-strings';
   assert.deepEqual(ref.events.filter(isString), []);

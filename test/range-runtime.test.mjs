@@ -1,4 +1,4 @@
-import { Workbook } from 'excelts';
+import { Workbook } from '@thegu/excelts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 test('range runtime setters normalize reversed corners and enumerate by column', () => {

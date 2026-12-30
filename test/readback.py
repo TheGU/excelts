@@ -270,7 +270,7 @@ with TemporaryDirectory() as directory:
             "--input-type=module",
             "-e",
             """
-            import { Workbook, PaperSize, stream } from 'excelts';
+            import { Workbook, PaperSize, stream } from '@thegu/excelts';
             import { mock } from 'node:test';
             mock.timers.enable({apis:['Date'], now:new Date(2024, 6, 13, 12, 34, 57)});
             const streaming = new stream.xlsx.WorkbookWriter({filename:process.argv[1]+'.stream.xlsx',zip:{forceZip64:true,forceLocalTime:true,comment:'Report 梅',zlib:{level:3,strategy:1,memLevel:5,windowBits:13,chunkSize:2048,flush:2,finishFlush:4}},useStyles:true,creator:'Reporter',created:new Date('2024-03-21T01:02:03Z'),lastPrinted:new Date('2024-04-01T02:03:04Z')});

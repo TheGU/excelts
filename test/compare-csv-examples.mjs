@@ -133,7 +133,7 @@ const expected = {
   mappedTabFile: Buffer.from('Label\tWhen\tFormula\tAmount\nentry "A"\t2022-03-05\t3\t19'),
 };
 assert.deepEqual(ref, expected, 'published CSV workflows');
-const actual = await probe(await import('excelts'));
+const actual = await probe(await import('@thegu/excelts'));
 assert.deepEqual(actual, ref);
 console.log(
   'Matched all four CSV reading examples and five writing examples from the ExcelJS README',

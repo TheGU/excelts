@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Workbook, ValueType } from 'excelts';
+import { Workbook, ValueType } from '@thegu/excelts';
 
 test('standalone row models include active followers without attaching cells to the grid', () => {
   for (const method of ['mergeCells', 'mergeCellsWithoutStyle']) {

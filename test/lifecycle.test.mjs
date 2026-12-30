@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Workbook } from 'excelts';
+import { Workbook } from '@thegu/excelts';
 
 test('direct cell merge shares master value and style and unmerge releases it', () => {
   const sheet = new Workbook().addWorksheet();

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { stream, Workbook } from 'excelts';
+import { stream, Workbook } from '@thegu/excelts';
 import { mkdtemp, rm, stat } from 'node:fs/promises';
 import { createWriteStream } from 'node:fs';
 import { tmpdir } from 'node:os';

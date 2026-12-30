@@ -1,7 +1,7 @@
 // Arguments ExcelJS 4.4.0 accepts loosely.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import * as library from 'excelts';
+import * as library from '@thegu/excelts';
 
 const { Workbook, ValueType } = library;
 const load = async (book) => new Workbook().xlsx.load(await book.xlsx.writeBuffer());

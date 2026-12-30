@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Workbook, Anchor, stream } from 'excelts';
+import { Workbook, Anchor, stream } from '@thegu/excelts';
 import { strFromU8, unzipSync } from 'fflate';
 
 test('column lookup, stable identity, key precedence, and width mutation', () => {

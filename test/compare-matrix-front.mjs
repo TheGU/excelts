@@ -101,7 +101,7 @@ function occupiedZeroCase(Lib) {
 }
 
 const libraries = [ExcelJS];
-if (!referenceOnly) libraries.push(await import('excelts'));
+if (!referenceOnly) libraries.push(await import('@thegu/excelts'));
 let transfers = 0;
 for (const Writer of libraries) {
   const bytes = await roundTripCase(Writer);

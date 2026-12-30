@@ -1,4 +1,4 @@
-import type { Cell, Worksheet, DataValidationOperator } from 'excelts';
+import type { Cell, Worksheet, DataValidationOperator } from '@thegu/excelts';
 
 // ExcelJS 4.4.0 declares a const enum without the A3 extension.
 const enum OriginalPaper {
@@ -30,7 +30,7 @@ cell.note = { margins: { inset: ['1'] } };
 // ExcelJS declares the worksheet settings and workbook media records. A live
 // worksheet snapshot also contains row data and registered image placements.
 declare const legacySheet: Pick<
-  import('excelts').WorksheetModel,
+  import('@thegu/excelts').WorksheetModel,
   | 'id'
   | 'name'
   | 'properties'
@@ -40,16 +40,16 @@ declare const legacySheet: Pick<
   | 'views'
   | 'autoFilter'
   | 'merges'
-> & { media: import('excelts').Media[] };
+> & { media: import('@thegu/excelts').Media[] };
 sheet.model = legacySheet;
 sheet.model = { ...legacySheet, rows: sheet.model.rows };
-const restoredRows: import('excelts').RowModel[] = sheet.model.rows;
+const restoredRows: import('@thegu/excelts').RowModel[] = sheet.model.rows;
 const registeredId: number = sheet.model.media[0]!.imageId;
 void [restoredRows, registeredId];
 // @ts-expect-error A partial worksheet assignment is not a complete snapshot.
-const snapshot: import('excelts').WorksheetModel = legacySheet;
+const snapshot: import('@thegu/excelts').WorksheetModel = legacySheet;
 void snapshot;
-declare const destination: import('excelts').Workbook;
+declare const destination: import('@thegu/excelts').Workbook;
 // @ts-expect-error The workbook boundary needs complete models for its tabs.
 destination.model = { worksheets: [{ ...legacySheet, state: 'visible' }] };
 // @ts-expect-error Partial inputs cannot use arbitrary image records.
@@ -66,9 +66,9 @@ declare const scaleSheet: {
   getRow(row: number): { height: number };
   findRow(row: number): { height: number } | undefined;
 };
-declare const point: import('excelts').Anchor;
+declare const point: import('@thegu/excelts').Anchor;
 point.worksheet = scaleSheet;
-const currentScale: import('excelts').AnchorWorksheet | undefined = point.worksheet;
+const currentScale: import('@thegu/excelts').AnchorWorksheet | undefined = point.worksheet;
 void currentScale;
 // @ts-expect-error Scaling requires a sparse row lookup.
 point.worksheet = { ...scaleSheet, findRow: false };
@@ -80,7 +80,7 @@ void concreteSheet;
 declare const sheetFromLegacy: {
   id: number;
   name: string;
-  state: import('excelts').WorksheetState;
+  state: import('@thegu/excelts').WorksheetState;
   getRow(index: number): { height: number };
   model: typeof legacySheet;
 };
@@ -88,20 +88,20 @@ declare const legacyBook: {
   worksheets: (typeof sheetFromLegacy)[];
   sheets: (typeof legacySheet)[];
   themes: string[];
-  media: import('excelts').Media[];
+  media: import('@thegu/excelts').Media[];
 };
-declare const writer: import('excelts').stream.xlsx.WorkbookWriter;
+declare const writer: import('@thegu/excelts').stream.xlsx.WorkbookWriter;
 destination.model = legacyBook;
 writer.model = legacyBook;
 writer.model = { worksheets: [sheet], themes: [] };
-const firstBody: import('excelts').WorksheetModel = destination.model.worksheets[0]!;
+const firstBody: import('@thegu/excelts').WorksheetModel = destination.model.worksheets[0]!;
 const themePart: string | undefined = writer.model.themes?.theme1;
 void [firstBody, themePart];
 // @ts-expect-error A list of filenames cannot supply workbook image bytes.
 writer.model = { ...legacyBook, media: ['image1.png'] };
 // @ts-expect-error Theme entries are XML strings.
 destination.model = { ...legacyBook, themes: [{}] };
-declare const workbookReader: import('excelts').stream.xlsx.WorkbookReader;
+declare const workbookReader: import('@thegu/excelts').stream.xlsx.WorkbookReader;
 workbookReader.model = legacyBook;
 workbookReader.model = destination.model;
 workbookReader.model = undefined;

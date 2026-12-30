@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Readable } from 'node:stream';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
-import { Workbook, stream, ValueType } from 'excelts';
+import { Workbook, stream, ValueType } from '@thegu/excelts';
 import { metadataFirst } from './reader-fixture.mjs';
 
 const path = 'xl/styles.xml';

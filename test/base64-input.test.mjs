@@ -3,7 +3,7 @@ import test from 'node:test';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Workbook, ModelContainer, XlsxReadError } from 'excelts';
+import { Workbook, ModelContainer, XlsxReadError } from '@thegu/excelts';
 
 async function fixture() {
   const source = new Workbook();

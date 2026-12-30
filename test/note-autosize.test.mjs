@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PassThrough } from 'node:stream';
-import { Workbook, stream } from 'excelts';
+import { Workbook, stream } from '@thegu/excelts';
 import { unzipSync, zipSync, strFromU8, strToU8 } from 'fflate';
 
 const vml = 'xl/drawings/vmlDrawing1.vml';

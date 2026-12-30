@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import ExcelTS, { ModelContainer, Workbook, config } from 'excelts';
+import ExcelTS, { ModelContainer, Workbook, config } from '@thegu/excelts';
 import { Readable } from 'node:stream';
 
 function report() {

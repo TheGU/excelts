@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Workbook, ValueType, stream } from 'excelts';
+import { Workbook, ValueType, stream } from '@thegu/excelts';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 
 const link = { text: '', hyperlink: 'https://example.test/blank', tooltip: 'No label' };

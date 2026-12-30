@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
-import { Workbook, stream } from 'excelts';
+import { Workbook, stream } from '@thegu/excelts';
 import { unzipSync, zipSync, strToU8, strFromU8 } from 'fflate';
 import { metadataFirst } from './reader-fixture.mjs';
 

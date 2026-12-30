@@ -11,7 +11,7 @@ if (!prefix) throw new Error('Pass the isolated ExcelJS package path');
 const ref = createRequire(resolve(prefix, 'package.json'));
 assert.equal(ref('exceljs/package.json').version, '4.4.0');
 const libraries = [ref('exceljs')];
-if (!process.argv.includes('--reference')) libraries.push(await import('excelts'));
+if (!process.argv.includes('--reference')) libraries.push(await import('@thegu/excelts'));
 
 const deadline = 15000;
 const rowCount = 130;

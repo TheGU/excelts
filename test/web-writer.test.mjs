@@ -1,7 +1,7 @@
 // The streaming writer with a WritableStream, in Node and from the browser script.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import * as ExcelTS from 'excelts';
+import * as ExcelTS from '@thegu/excelts';
 import { browserScript } from './browser-vm.mjs';
 
 const browser = browserScript('dist/excelts.min.js').api;

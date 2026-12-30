@@ -11,7 +11,7 @@ const ref = createRequire(resolve(prefix, 'package.json'));
 assert.equal(ref('exceljs/package.json').version, '4.4.0');
 const ExcelJS = ref('exceljs');
 const libraries = [ExcelJS];
-if (!process.argv.includes('--reference')) libraries.push(await import('excelts'));
+if (!process.argv.includes('--reference')) libraries.push(await import('@thegu/excelts'));
 
 const styleModel = { numFmt: '0.00', font: { bold: true } };
 const fragment = '<row r="2"><c r="A2" t="s"><v>0</v></c><c r="B2" s="1"><v>4.5</v></c></row>';

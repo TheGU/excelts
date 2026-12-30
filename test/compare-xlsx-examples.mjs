@@ -102,7 +102,7 @@ async function read(lib, method, data, dir) {
   checkWorkbook(workbook, method === 'selective');
 }
 
-const libraries = { ExcelJS, ExcelTS: await import('excelts') };
+const libraries = { ExcelJS, ExcelTS: await import('@thegu/excelts') };
 const dir = await mkdtemp(join(tmpdir(), 'excelts-xlsx-examples-'));
 const paths = new Set();
 try {

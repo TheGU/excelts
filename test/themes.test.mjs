@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Workbook } from 'excelts';
+import { Workbook } from '@thegu/excelts';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 const ns = 'http://schemas.openxmlformats.org/drawingml/2006/main';
 const xml = `<a:theme xmlns:a="${ns}" name="Custom &amp; Blue"><a:themeElements><a:clrScheme name="Custom"><a:accent1><a:srgbClr val="1248AC"/></a:accent1></a:clrScheme><a:fontScheme name="Sans"/><a:fmtScheme name="Basic"/></a:themeElements></a:theme>`;

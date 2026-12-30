@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Workbook, stream } from 'excelts';
+import { Workbook, stream } from '@thegu/excelts';
 import { strFromU8, strToU8, zipSync, unzipSync } from 'fflate';
 
 test('worksheet range lookups use the first written address without allocating the far endpoint', async () => {

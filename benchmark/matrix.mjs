@@ -1,6 +1,6 @@
 // A whole-grid name must remain a small collection of rectangles.
 import assert from 'node:assert/strict';
-import { Workbook } from 'excelts';
+import { Workbook } from '@thegu/excelts';
 
 const book = new Workbook();
 const sheet = book.addWorksheet('Data');

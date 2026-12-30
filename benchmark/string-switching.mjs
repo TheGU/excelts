@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { stream } from 'excelts';
+import { stream } from '@thegu/excelts';
 
 const rows = 50000;
 const labels = Array.from({ length: 5 }, (_, i) => 'Group ' + i);

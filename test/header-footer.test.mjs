@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Workbook } from 'excelts';
+import { Workbook } from '@thegu/excelts';
 import { headerFooterXml, readHeaderFooter } from '../lib/xlsx/header-footer.js';
 import { parseXml } from '../lib/xlsx/reader/xml.js';
 import { Budget } from '../lib/xlsx/reader/budget.js';

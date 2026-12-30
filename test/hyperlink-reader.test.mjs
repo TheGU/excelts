@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
 import test from 'node:test';
 import { unzipSync, strFromU8, strToU8, zipSync } from 'fflate';
-import { Workbook, stream, RelationshipType } from 'excelts';
+import { Workbook, stream, RelationshipType } from '@thegu/excelts';
 
 const path = 'xl/worksheets/_rels/sheet1.xml.rels';
 const target = 'https://example.org/report?year=2025&item=2';

@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { unzipSync } from 'fflate';
-import * as ExcelTS from 'excelts';
+import * as ExcelTS from '@thegu/excelts';
 import { jpeg, png, url, addImageExamples } from './image-examples.mjs';
 
 if (!process.argv[2]) throw new Error('Pass the isolated ExcelJS prefix');

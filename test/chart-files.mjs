@@ -7,7 +7,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { strFromU8, unzipSync } from 'fflate';
 import sax from 'sax';
-import { Workbook } from 'excelts';
+import { Workbook } from '@thegu/excelts';
 
 const [folder] = process.argv.slice(2);
 if (!folder) throw new Error('Name the folder of the workbooks');

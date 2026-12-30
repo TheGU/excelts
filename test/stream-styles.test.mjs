@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
 import { strFromU8, unzipSync } from 'fflate';
-import { Workbook, stream, ValueType } from 'excelts';
+import { Workbook, stream, ValueType } from '@thegu/excelts';
 
 const readerFor = (bytes, styles) =>
   new stream.xlsx.WorkbookReader(Readable.from([bytes]), { styles });

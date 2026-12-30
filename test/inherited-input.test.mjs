@@ -1,7 +1,7 @@
 // ExcelJS reads class instances and prototype fields. Object.prototype stays out.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Workbook } from 'excelts';
+import { Workbook } from '@thegu/excelts';
 
 const load = async (book) => new Workbook().xlsx.load(await book.xlsx.writeBuffer());
 // Fields that only a class getter or a prototype supplies.

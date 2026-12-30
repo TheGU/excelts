@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { strToU8, unzipSync, zipSync } from 'fflate';
-import { Workbook } from 'excelts';
+import { Workbook } from '@thegu/excelts';
 import { RangeIndex, visitedRanges } from '../lib/core/range-index.js';
 
 // A fixed seed gives every run the same rectangles.

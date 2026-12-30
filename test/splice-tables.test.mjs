@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Workbook, ModelContainer, stream } from 'excelts';
+import { Workbook, ModelContainer, stream } from '@thegu/excelts';
 
 function fixture() {
   const book = new Workbook();

@@ -10,7 +10,7 @@ if (!refPath) throw new Error('Pass the isolated ExcelJS package path');
 const ref = createRequire(resolve(refPath, 'package.json'));
 assert.equal(ref('exceljs/package.json').version, '4.4.0');
 const ExcelJS = ref('exceljs');
-const ExcelTS = await import('excelts');
+const ExcelTS = await import('@thegu/excelts');
 const libraries = [ExcelJS, ExcelTS];
 
 const group = (ref, formulae) => ({

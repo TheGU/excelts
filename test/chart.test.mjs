@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Workbook } from 'excelts';
+import { Workbook } from '@thegu/excelts';
 
 const types = ['column', 'bar', 'line', 'area', 'pie', 'doughnut', 'scatter'];
 const series = [{ values: 'B2:B4' }];

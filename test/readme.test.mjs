@@ -15,7 +15,7 @@ test('the examples of the README run one after another', async () => {
   try {
     const names = [...text.matchAll(/```js\n(.*?)```/gs)].map(([, code], index) => ({
       name: `example${index}.mjs`,
-      code: code.replace("'excelts'", library),
+      code: code.replace("'@thegu/excelts'", library),
     }));
     assert.ok(names.length > 5);
     for (const { name, code } of names) await writeFile(join(folder, name), code);

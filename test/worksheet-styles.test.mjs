@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
 import test from 'node:test';
 import { unzipSync } from 'fflate';
-import { stream, Workbook } from 'excelts';
+import { stream, Workbook } from '@thegu/excelts';
 
 const date = new Date('2025-01-09T00:00:00Z');
 async function fixture(date1904 = false, format = '0.00') {

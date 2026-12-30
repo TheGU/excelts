@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
 import { strFromU8, unzipSync } from 'fflate';
-import { stream, Workbook } from 'excelts';
+import { stream, Workbook } from '@thegu/excelts';
 import { chartNs, main, png, saved } from './kept-fixture.mjs';
 
 /** Months and two columns of numbers. */

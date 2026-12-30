@@ -1,4 +1,4 @@
-import ExcelTS, { Workbook, type Worksheet, type CellValue, type Row } from 'excelts';
+import ExcelTS, { Workbook, type Worksheet, type CellValue, type Row } from '@thegu/excelts';
 
 const book: Workbook = new ExcelTS.Workbook();
 const xlsxOwner: Workbook = book.xlsx.workbook;
@@ -101,7 +101,7 @@ book.removeWorksheet(null);
 // @ts-expect-error A boolean cannot select the first worksheet.
 book.getWorksheet(false);
 
-const column: import('excelts').Column = sheet.getColumn('id');
+const column: import('@thegu/excelts').Column = sheet.getColumn('id');
 const compressedColumns = column.constructor.toModel!(sheet.columns);
 const expandedColumns: ExcelTS.Column[] | null = column.constructor.fromModel!(
   sheet,
@@ -185,14 +185,14 @@ styled.font = editedFont;
 styled.font!.color!.argb = 'FF223344';
 // @ts-expect-error Font size remains numeric.
 styled.font!.size = '20';
-const nullResult: import('excelts').FormulaResult = null;
+const nullResult: import('@thegu/excelts').FormulaResult = null;
 sheet.getCell('C5').value = { formula: 'A1', result: nullResult };
 sheet.getCell('C6').value = { sharedFormula: 'C5', result: null };
 sheet.fillFormula('D5:D6', 'A1', [null, 0]);
 sheet.fillFormula('E5:E6', 'A1', () => null, 'array');
 // @ts-expect-error A formula result cannot contain another expression.
 sheet.getCell('C1').value = { formula: '1', result: { formula: '2' } };
-const readOptions: import('excelts').XlsxReadOptions = {
+const readOptions: import('@thegu/excelts').XlsxReadOptions = {
   limits: { maxCells: 1000 },
   signal: new AbortController().signal,
 };
@@ -220,11 +220,11 @@ book.xlsx.load(new Uint8Array(), { base64: 'true' });
 book.xlsx.load('data', { base64: false });
 // @ts-expect-error XLSX strings cannot be inferred as Base64.
 book.xlsx.load('data');
-const runs: import('excelts').RichText[] = [
+const runs: import('@thegu/excelts').RichText[] = [
   { text: 'Hello', font: { bold: true } },
   { text: ' world' },
 ];
-const rich: import('excelts').CellRichTextValue = { richText: runs };
+const rich: import('@thegu/excelts').CellRichTextValue = { richText: runs };
 const emptyRichCell = sheet.getCell('H4');
 emptyRichCell.value = { richText: [] };
 if (
@@ -233,7 +233,7 @@ if (
   'richText' in emptyRichCell.value
 )
   emptyRichCell.value.richText.push({ text: 'Later' });
-const error: import('excelts').CellErrorValue = { error: ExcelTS.ErrorValue.Ref };
+const error: import('@thegu/excelts').CellErrorValue = { error: ExcelTS.ErrorValue.Ref };
 const standardCode: `${ExcelTS.ErrorValue}` = error.error;
 const spill: CellValue = { error: '#SPILL!' };
 const calculatedError: CellValue = { formula: 'NA()', result: { error: '#CALC!' } };
@@ -244,7 +244,7 @@ error.error = '#SPILL!';
 // @ts-expect-error Unknown cached error codes are invalid.
 sheet.getCell('Q3').value = { formula: 'NA()', result: { error: '#BAD!' } };
 sheet.addRows([[rich, error, { formula: 'NA()', result: error }]]);
-const dataType: import('excelts').ValueType = sheet.getCell('A1').type;
+const dataType: import('@thegu/excelts').ValueType = sheet.getCell('A1').type;
 void dataType;
 sheet.findCell('A1')?.toCsvString();
 sheet.dimensions.contains('A1');
@@ -258,7 +258,7 @@ void sheet.getSheetValues({ maxMergedCells: 'large' });
 void numericRowExtent;
 // @ts-expect-error Invalid Excel error code.
 sheet.getCell('B1').value = { error: '#NOT_REAL' };
-const state: import('excelts').WorksheetState = 'veryHidden';
+const state: import('@thegu/excelts').WorksheetState = 'veryHidden';
 const extra = book.addWorksheet('Extra', { state, autoFilter: 'A1:B3' });
 book.addWorksheet('Legacy string', 'FF224466');
 book.addWorksheet('Legacy color', { theme: 2, tint: 0.2 });
@@ -271,7 +271,7 @@ extra.name = null;
 extra.name = 42;
 extra.name = 'Hidden';
 const owner: Workbook = extra.getCell('A2').workbook;
-const view: import('excelts').WorkbookView = {
+const view: import('@thegu/excelts').WorkbookView = {
   x: 10,
   y: 20,
   width: 500,
@@ -333,7 +333,7 @@ grid.getColumn(2).style.alignment = { horizontal: 'center' };
 grid.eachColumnKey((col, key) => {
   if (col && key === 'customer') col.width = 24;
 });
-const split: import('excelts').WorksheetView = {
+const split: import('@thegu/excelts').WorksheetView = {
   state: 'split',
   tabSelected: true,
   xSplit: 1500,
@@ -343,7 +343,11 @@ split.topLeftCell = undefined;
 grid.views = [split, { state: 'normal', showGridLines: false, zoomScale: 125 }];
 grid.autoFilter = { from: 'A1', to: { row: 2, column: 4 } };
 grid.headerFooter.oddHeader = '&CReport';
-const headerPicture: import('excelts').HeaderFooterPicture = { imageId: 0, width: 120, height: 40 };
+const headerPicture: import('@thegu/excelts').HeaderFooterPicture = {
+  imageId: 0,
+  width: 120,
+  height: 40,
+};
 grid.headerFooter.pictures = { oddHeader: { left: headerPicture } };
 // @ts-expect-error A section is left, center or right.
 grid.headerFooter.pictures = { oddHeader: { middle: headerPicture } };
@@ -351,7 +355,7 @@ grid.headerFooter.pictures = { oddHeader: { middle: headerPicture } };
 grid.views = [{ tabSelected: 1 }];
 // @ts-expect-error Split panes use one of the four known positions.
 grid.views = [{ state: 'split', activePane: 'middle' }];
-const page: Partial<import('excelts').PageSetup> = {
+const page: Partial<import('@thegu/excelts').PageSetup> = {
   paperSize: ExcelTS.PaperSize.A4,
   orientation: 'landscape',
   printArea: 'A1:G12',
@@ -362,13 +366,13 @@ grid.pageSetup = page;
 grid.pageSetup.paperSize = ExcelTS.PaperSize.A3;
 grid.pageSetup.paperSize = 8;
 grid.getRow(4).addPageBreak(1, 12);
-const validation: import('excelts').DataValidation = {
+const validation: import('@thegu/excelts').DataValidation = {
   type: 'list',
   formulae: ['"One,Two"'],
   allowBlank: true,
 };
 grid.getCell('A2').dataValidation = validation;
-const timeRule: import('excelts').DataValidation = {
+const timeRule: import('@thegu/excelts').DataValidation = {
   type: 'time',
   operator: 'greaterThan',
   formulae: ['TIME(10,0,0)'],
@@ -382,7 +386,7 @@ grid.dataValidations.add('D10', {
 // @ts-expect-error Unknown validation types are rejected.
 grid.getCell('D11').dataValidation = { type: 'clock', formulae: [0, 1] };
 grid.dataValidations.add('B2:B100', validation);
-const readonlyRule: import('excelts').DataValidationInput = {
+const readonlyRule: import('@thegu/excelts').DataValidationInput = {
   type: 'whole',
   operator: 'between',
   formulae: [1, 5] as const,
@@ -416,12 +420,12 @@ grid.dataValidations.model = { A1: readonlyRule, B2: undefined };
 addresses.C3 = true;
 // @ts-expect-error unsupported validation operator
 grid.getCell('B4').dataValidation = { type: 'whole', operator: 'gte', formulae: [5] };
-const names: import('excelts').DefinedNames = book.definedNames;
+const names: import('@thegu/excelts').DefinedNames = book.definedNames;
 names.add('Grid!$C$2:$C$10', 'Values');
 grid.getCell('A1').names = ['Label', 'Title'];
 grid.getCell('A1').removeName('Title');
-const nameModel: import('excelts').DefinedNamesModel = names.model;
-const rangeRecord: import('excelts').DefinedNamesRanges = {
+const nameModel: import('@thegu/excelts').DefinedNamesModel = names.model;
+const rangeRecord: import('@thegu/excelts').DefinedNamesRanges = {
   name: 'Rate',
   ranges: ['Grid!$A$1'],
   hidden: true,
@@ -434,14 +438,14 @@ void rangeComment;
 rangeRecord.hidden = 1;
 // @ts-expect-error A range comment must be text.
 rangeRecord.comment = false;
-const csv: import('excelts').Csv = book.csv;
-const csvOptions: import('excelts').CsvReadOptions = {
+const csv: import('@thegu/excelts').Csv = book.csv;
+const csvOptions: import('@thegu/excelts').CsvReadOptions = {
   sheetName: 'Import',
   parserOptions: { delimiter: ';', trim: true, quote: false },
   map: (value, index) => (index ? Number(value) : value),
 };
 void csvOptions.map?.('001', 0);
-const recordRead: import('excelts').CsvReadOptions = {
+const recordRead: import('@thegu/excelts').CsvReadOptions = {
   map(value, index, record) {
     if (record && !index) {
       record[1] = value;
@@ -472,10 +476,10 @@ void book.csv.writeBuffer({
   escapeFormulas: true,
 });
 
-const rectangle: import('excelts').Location = { top: 2, left: 2, bottom: 3, right: 3 };
+const rectangle: import('@thegu/excelts').Location = { top: 2, left: 2, bottom: 3, right: 3 };
 sheet.fillFormula(rectangle, 'A1*2', (r, c) => r + c);
-const sortKeys: import('excelts').RowSortKey[] = [{ column: 2, descending: true }, 'C', 4];
-const sortOptions: import('excelts').RowSortOptions = { caseSensitive: true };
+const sortKeys: import('@thegu/excelts').RowSortKey[] = [{ column: 2, descending: true }, 'C', 4];
+const sortOptions: import('@thegu/excelts').RowSortOptions = { caseSensitive: true };
 sheet.sortRows('A2:D9', 'B');
 sheet.sortRows('A2:D9', sortKeys, sortOptions);
 new stream.xlsx.WorkbookWriter().addWorksheet('Sorted').sortRows('A2:D9', sortKeys);
@@ -490,9 +494,12 @@ sheet.fillFormula(
   ],
   'array',
 );
-const follower: import('excelts').CellSharedFormulaValue = { sharedFormula: 'B2', result: false };
+const follower: import('@thegu/excelts').CellSharedFormulaValue = {
+  sharedFormula: 'B2',
+  result: false,
+};
 sheet.getCell('B3').value = follower;
-const inferredMaster: import('excelts').CellModel = {
+const inferredMaster: import('@thegu/excelts').CellModel = {
   address: 'C3',
   type: ExcelTS.ValueType.Formula,
   style: {},
@@ -510,7 +517,12 @@ sheet.unMergeCells(rectangle);
 sheet.mergeCellsWithoutStyle([2, 2, 3, 3] as const);
 sheet.unMergeCells(['B2', 'C3', 'Users']);
 
-const address: import('excelts').Address = { row: '1', col: '1', address: 'A1', $col$row: '$A$1' };
+const address: import('@thegu/excelts').Address = {
+  row: '1',
+  col: '1',
+  address: 'A1',
+  $col$row: '$A$1',
+};
 row.getCellEx(address);
 row.splice(1, 0, 'text', false);
 declare const importedCells: readonly unknown[];
@@ -600,26 +612,26 @@ sheet.spliceRows(1, 2, [9]);
 sheet.spliceColumns(2, 0, ['column', 1, 2]);
 sheet.addRows([[1], [2]], 'i');
 
-const borders: import('excelts').Borders = {
+const borders: import('@thegu/excelts').Borders = {
   diagonal: { up: true, style: 'thin', color: { theme: 1 } },
 };
-const stops: import('excelts').GradientStop[] = [
+const stops: import('@thegu/excelts').GradientStop[] = [
   { position: 0, color: { theme: 2 } },
   { position: 1, color: { argb: 'FF112233' } },
 ];
-const pathFill: import('excelts').FillGradientPath = {
+const pathFill: import('@thegu/excelts').FillGradientPath = {
   type: 'gradient',
   gradient: 'path',
   center: { left: 0.2, top: 0.15, right: 0, bottom: 0.75 },
   stops,
 };
 sheet.getCell('A4').fill = pathFill;
-const immutableStops: readonly import('excelts').GradientStop[] = stops;
+const immutableStops: readonly import('@thegu/excelts').GradientStop[] = stops;
 const gradientInput = { ...pathFill, stops: immutableStops };
 sheet.getCell('A4').fill = gradientInput;
 sheet.getRow(4).style = { fill: gradientInput };
 sheet.getColumn(4).fill = gradientInput;
-const inputColumns: import('excelts').TableProperties['columns'] = [
+const inputColumns: import('@thegu/excelts').TableProperties['columns'] = [
   { name: 'Units', style: { fill: gradientInput } },
 ];
 const decoratedTable = sheet.addTable({
@@ -654,7 +666,7 @@ if (worksheetCriteria) {
   // @ts-expect-error Only value-based sort keys are supported.
   worksheetCriteria.sortState.conditions.push({ ref: 'B2:B4', sortBy: 'icon' });
 }
-const comparisonColumn: import('excelts').TableColumnProperties = {
+const comparisonColumn: import('@thegu/excelts').TableColumnProperties = {
   name: 'Label',
   customFilters: { rules: [{ value: 'P*' }, { operator: 'notEqual', value: 'Pen' }] },
 };
@@ -667,7 +679,7 @@ calculatedColumn.calculatedColumnFormulaIsArray = 1;
 const tableFill = decoratedTable.getColumn(0).style?.fill;
 if (tableFill?.type === 'gradient')
   tableFill.stops.splice(1, 0, { position: 0.5, color: { theme: 3 } });
-const presentation: import('excelts').Style = {
+const presentation: import('@thegu/excelts').Style = {
   border: borders,
   fill: { type: 'gradient', gradient: 'angle', degree: 90, stops },
   protection: { locked: false },
@@ -677,7 +689,7 @@ const presentation: import('excelts').Style = {
 sheet.getCell('A1').style = presentation;
 sheet.getColumn('A').border = borders;
 row.protection = { hidden: true };
-const conditional: import('excelts').ConditionalFormattingOptions = {
+const conditional: import('@thegu/excelts').ConditionalFormattingOptions = {
   ref: 'A1:A10',
   rules: [
     { type: 'expression', formulae: ['A1>1'], style: { font: { bold: true } } },
@@ -696,7 +708,7 @@ sheet.removeConditionalFormatting(null);
 sheet.removeConditionalFormatting('A1');
 // @ts-expect-error The group list is an array of formatting groups.
 sheet.removeConditionalFormatting((_group, _index, groups: string[]) => groups.length);
-const thresholds: import('excelts').Cvfo[] = [{ type: 'min' }, { type: 'max' }];
+const thresholds: import('@thegu/excelts').Cvfo[] = [{ type: 'min' }, { type: 'max' }];
 sheet.addConditionalFormatting({
   ref: 'A1:A4',
   rules: [
@@ -726,7 +738,7 @@ sheet.addConditionalFormatting({
   ],
 });
 
-const permissions: Partial<import('excelts').WorksheetProtection> = {
+const permissions: Partial<import('@thegu/excelts').WorksheetProtection> = {
   spinCount: 100000,
   sort: true,
 };
@@ -736,7 +748,7 @@ void protectedSheet;
 const withoutPassword: Promise<void>[] = [sheet.protect(), sheet.protect(undefined, permissions)];
 void withoutPassword;
 sheet.unprotect();
-const orders: import('excelts').Table = sheet.addTable({
+const orders: import('@thegu/excelts').Table = sheet.addTable({
   name: 'Orders',
   ref: 'G1',
   totalsRow: true,
@@ -791,7 +803,7 @@ orders.removeColumns(1, 1);
 orders.commit();
 sheet.getTable('Orders')?.removeRows(0, 1);
 sheet.removeTable('Orders');
-const comment: import('excelts').Comment = {
+const comment: import('@thegu/excelts').Comment = {
   texts: [{ text: 'Check', font: { bold: true } }],
   editAs: 'oneCells',
   margins: { insetmode: 'custom', inset: [0.1, 0.2, 0.3, 0.4] },
@@ -815,9 +827,10 @@ sheet.getCell('D1').note = { texts: [] as const, editAs: 'twoCells' };
 sheet.getCell('E1').note = {};
 // @ts-expect-error Empty note objects accept an omitted list or an array of runs.
 sheet.getCell('F1').note = { texts: '' };
-const pixel: import('excelts').Image = { extension: 'png', buffer: new Uint8Array([1, 2]) };
+const pixel: import('@thegu/excelts').Image = { extension: 'png', buffer: new Uint8Array([1, 2]) };
 const pictureId = book.addImage(pixel);
-const mediaEntry: Readonly<import('excelts').WorkbookImage> | undefined = book.media[pictureId];
+const mediaEntry: Readonly<import('@thegu/excelts').WorkbookImage> | undefined =
+  book.media[pictureId];
 const imageIndex: number | undefined = book.getImage(pictureId)?.index;
 const imageName: string | undefined = mediaEntry?.name;
 void [imageName, imageIndex];
@@ -850,14 +863,14 @@ detachedAnchor.worksheet = sheet;
 detachedAnchor.worksheet = undefined;
 // @ts-expect-error The anchor needs a worksheet for scaling.
 detachedAnchor.worksheet = {};
-const origin: import('excelts').IAnchor | undefined = sheet.getImages()[0]?.range.tl;
+const origin: import('@thegu/excelts').IAnchor | undefined = sheet.getImages()[0]?.range.tl;
 void origin;
 
-const zipSettings: import('excelts').JSZipGeneratorOptions = {
+const zipSettings: import('@thegu/excelts').JSZipGeneratorOptions = {
   compression: 'DEFLATE',
   compressionOptions: { level: 2 },
 };
-const writeOptions: import('excelts').XlsxWriteOptions = {
+const writeOptions: import('@thegu/excelts').XlsxWriteOptions = {
   zip: zipSettings,
   maxImplicitStyleCells: 500_000,
   useSharedStrings: false,
@@ -868,7 +881,7 @@ void book.xlsx.writeBuffer(writeOptions);
 void book.xlsx.writeBuffer({ maxImplicitStyleCells: '500' });
 // @ts-expect-error Unsupported ZIP compression method.
 void book.xlsx.writeFile('out.xlsx', { zip: { compression: 'BZIP2' } });
-const selective: import('excelts').XlsxReadOptions = {
+const selective: import('@thegu/excelts').XlsxReadOptions = {
   ignoreNodes: ['dataValidations', 'sheetViews'],
 };
 void book.xlsx.load(new Uint8Array(), selective);
@@ -886,7 +899,7 @@ import type {
   Rows,
   RowTransformCallback,
   RowTransformFunction,
-} from 'excelts';
+} from '@thegu/excelts';
 const headers: HeaderArray = ['id', null, 'value'];
 const rename: HeaderTransformFunction = (names) => names.map((name) => name?.toLowerCase());
 void book.csv.readFile('a.csv', { parserOptions: { headers } });
@@ -904,7 +917,7 @@ const transform: RowTransformFunction = (input, done: RowTransformCallback) =>
   done(null, variants[input.length]);
 void book.csv.writeBuffer({ formatterOptions: { quoteColumns: quoted, transform, headers: true } });
 void book.csv.writeBuffer({ formatterOptions: { transform: (row) => ({ id: row[0] }) } });
-const extent: import('excelts').Range = sheet.dimensions;
+const extent: import('@thegu/excelts').Range = sheet.dimensions;
 extent.model = { top: 1, left: 2, bottom: 3, right: 4 };
 extent.model.sheetName = 'Data';
 extent.model.right = 5;
@@ -920,7 +933,7 @@ extent.sheetName = 'New';
 extent.decode(extent);
 // @ts-expect-error A single numeric coordinate is incomplete.
 extent.decode(1);
-const matrix: import('excelts').CellMatrix = book.definedNames.getMatrix('Items');
+const matrix: import('@thegu/excelts').CellMatrix = book.definedNames.getMatrix('Items');
 matrix.template = { review: { tags: ['input'] }, priority: 1 };
 const templateField: unknown = matrix.getCell('Users!B1').review;
 void templateField;
@@ -1052,7 +1065,7 @@ if (matrixRow) {
 }
 book.definedNames.getRanges('Alias', matrix);
 
-const cellState: import('excelts').CellModel = row.getCell(1).model;
+const cellState: import('@thegu/excelts').CellModel = row.getCell(1).model;
 if (cellState.style.font) cellState.style.font.bold = true;
 row.getCell(1).model = cellState;
 const declaredModel: ExcelTS.CellModelInput = {
@@ -1073,7 +1086,7 @@ const wrongSnapshot: ExcelTS.CellModel = declaredModel;
 void wrongSnapshot;
 // @ts-expect-error Address records include both A1 spellings and both coordinates.
 row.getCell(2).model = { ...declaredModel, address: { row: 2, col: 2 } };
-const rowState: import('excelts').RowModel | null = row.model;
+const rowState: import('@thegu/excelts').RowModel | null = row.model;
 row.model = rowState;
 row.model = { height: 18, hidden: false };
 const sparseModel = [
@@ -1088,7 +1101,7 @@ row.getCell(1).model = sparseModel[1];
 row.model = { cells: [{ ...cellState, address: 3 }] };
 // @ts-expect-error Cell models use A1 address strings.
 row.getCell(1).model = { ...cellState, address: 1 };
-const unmarkedLink: import('excelts').CellModel = {
+const unmarkedLink: import('@thegu/excelts').CellModel = {
   address: 'B2',
   type: ExcelTS.ValueType.Merge,
   style: {},
@@ -1096,8 +1109,8 @@ const unmarkedLink: import('excelts').CellModel = {
 };
 const linkStyle: 'shared' | 'independent' | undefined = unmarkedLink.directMerge;
 void linkStyle;
-const workbookSnapshot: import('excelts').WorkbookModel = book.model;
-const worksheetSnapshot: import('excelts').WorksheetModel = sheet.model;
+const workbookSnapshot: import('@thegu/excelts').WorkbookModel = book.model;
+const worksheetSnapshot: import('@thegu/excelts').WorksheetModel = sheet.model;
 const loadedSheet = {
   ...worksheetSnapshot,
   rowBreaks: [{ id: 4, max: 16838, man: 1 }],
@@ -1112,7 +1125,7 @@ const loadedSheet = {
   ],
 };
 sheet.model = loadedSheet;
-const writtenSheet: import('excelts').WorksheetModelInput = {
+const writtenSheet: import('@thegu/excelts').WorksheetModelInput = {
   ...loadedSheet,
   pageSetup: { orientation: 'landscape', margins: null },
   tables: [
@@ -1168,7 +1181,7 @@ const writtenRule = writtenSheet.conditionalFormattings[0]!.rules[0]!;
 writtenRule.style = { numFmt: '0.00', numFmtId: '2' };
 // @ts-expect-error Writer IDs are not part of live conditional styles.
 void sheet.conditionalFormattings[0]!.rules[0]!.style?.numFmtId;
-const restoredTableRows: readonly (readonly import('excelts').CellValue[])[] =
+const restoredTableRows: readonly (readonly import('@thegu/excelts').CellValue[])[] =
   sheet.model.tables[0]!.rows;
 const breakStart: number = sheet.model.rowBreaks[0]!.min;
 void [restoredTableRows, breakStart];
@@ -1176,14 +1189,14 @@ void [restoredTableRows, breakStart];
 sheet.model = { ...loadedSheet, rowBreaks: [{ id: 4, max: '16838', man: 1 }] };
 // @ts-expect-error A draft with an explicit top-left ref must supply its rows.
 sheet.model = { ...loadedSheet, tables: [{ ...loadedSheet.tables[0]!, ref: 'A1' }] };
-const namedAmount: import('excelts').DefinedNameConstant = {
+const namedAmount: import('@thegu/excelts').DefinedNameConstant = {
   name: 'Amount',
   value: -125,
   comment: 'Tax & fee',
 };
 workbookSnapshot.definedNameConstants = [namedAmount, { name: 'Enabled', value: false }];
 worksheetSnapshot.definedNameConstants = [{ name: 'Caption', value: 'January', hidden: true }];
-const namedRevenue: import('excelts').DefinedNameFormula = {
+const namedRevenue: import('@thegu/excelts').DefinedNameFormula = {
   name: 'Revenue',
   formula: 'Amount*2',
   hidden: false,
@@ -1199,7 +1212,7 @@ worksheetSnapshot.definedNameFormulas = [namedAmount];
 namedAmount.value = { formula: '1+1' };
 // @ts-expect-error Name visibility must be a boolean.
 worksheetSnapshot.definedNameConstants[0]!.hidden = 1;
-const scopedRate: import('excelts').LocalDefinedName = {
+const scopedRate: import('@thegu/excelts').LocalDefinedName = {
   name: 'Rate',
   ranges: ['East!$A$1'],
   hidden: true,
@@ -1250,7 +1263,7 @@ row.commit();
 sheet.commit();
 row.destroy();
 
-import { stream } from 'excelts';
+import { stream } from '@thegu/excelts';
 const compression: Partial<stream.xlsx.ZlibOptions> = { level: 5 };
 const streamZip: Partial<stream.xlsx.ArchiverZipOptions> = { zlib: compression };
 const writerOptions: stream.xlsx.WorkbookStreamWriterOptions = {
@@ -1531,7 +1544,7 @@ for await (const s of streamReader) {
   void streamOwner;
   const archivedXml: AsyncIterable<Uint8Array> = s.iterator;
   void archivedXml;
-  const column: import('excelts').Column = s.getColumn(2);
+  const column: import('@thegu/excelts').Column = s.getColumn(2);
   for await (const r of s) void r.getCell(column.number).text;
 }
 const sheetReaderOptions = {
@@ -1664,7 +1677,7 @@ sheetReader.on('row', (n: number) => void n);
 // @ts-expect-error Reader styles have no emit mode.
 new stream.xlsx.WorkbookReader('report.xlsx', { styles: 'emit' });
 
-import { ModelContainer, config, type Buffer as ExcelBuffer, type RowValues } from 'excelts';
+import { ModelContainer, config, type Buffer as ExcelBuffer, type RowValues } from '@thegu/excelts';
 const bufferData: ExcelBuffer = await book.xlsx.writeBuffer();
 const arrayData: ExcelBuffer = new ArrayBuffer(4);
 void book.xlsx.load(bufferData.slice(0, bufferData.byteLength));
@@ -1714,14 +1727,14 @@ runtimeMatrix.forEachInSheet('Users', (cell, r, c) => void [cell.address, r, c])
 book.definedNames.normaliseMatrix(runtimeMatrix, 'Users');
 const runtimeGrid = runtimeMatrix.findSheet('Users!A3', true)!;
 runtimeGrid[3] = [undefined, runtimeMatrix.getCell('Users!A3')];
-const matrixPoint: import('excelts').MatrixAddress | undefined = runtimeGrid[3]?.[1];
+const matrixPoint: import('@thegu/excelts').MatrixAddress | undefined = runtimeGrid[3]?.[1];
 delete runtimeGrid[3];
 runtimeGrid.length = 4;
 void matrixPoint;
 book.definedNames.spliceColumns('Users', 1, 0, 1);
 const runtimeTable = sheet.getTable('Sample');
 if (runtimeTable) {
-  const state: import('excelts').TableModel = runtimeTable.model;
+  const state: import('@thegu/excelts').TableModel = runtimeTable.model;
   runtimeTable.model = state;
   runtimeTable.validate();
   runtimeTable.cacheState();
@@ -1732,7 +1745,7 @@ if (runtimeTable) {
 
 sheet.getCell('D4').value = { text: 'Sheet2', hyperlink: "#'Sheet2'!A1", tooltip: 'Details' };
 
-const partSink: import('excelts').XlsxPartSink = {
+const partSink: import('@thegu/excelts').XlsxPartSink = {
   append(data, { name }) {
     const payload: string | Uint8Array = data;
     void [payload, name];
@@ -1770,7 +1783,7 @@ book.revision = new Date();
 // @ts-expect-error Revision accepts text, a number or a date.
 book.revision = true;
 
-const intermediate: import('excelts').XlsxReconcileModel = {
+const intermediate: import('@thegu/excelts').XlsxReconcileModel = {
   ...(await book.xlsx.parseWorkbook(xmlPart)),
   workbookRels: await book.xlsx.parseRels(xmlPart),
   sharedStrings: await book.xlsx.parseSharedStrings(xmlPart),
@@ -1781,7 +1794,7 @@ void reconciled;
 // @ts-expect-error raw XML is not a parser record graph.
 book.xlsx.reconcile('xml');
 
-const csvCallback: import('excelts').CsvWriteOptions = {
+const csvCallback: import('@thegu/excelts').CsvWriteOptions = {
   formatterOptions: {
     transform(input, done) {
       done(null, input);
@@ -1791,7 +1804,7 @@ const csvCallback: import('excelts').CsvWriteOptions = {
 void book.csv.writeBuffer(csvCallback);
 // @ts-expect-error Callback-only transforms must be given a completion function.
 csvCallback.formatterOptions!.transform!(['a']);
-const directFormatter: import('excelts').FastCsvFormatterOptionsArgs = {
+const directFormatter: import('@thegu/excelts').FastCsvFormatterOptionsArgs = {
   transform: (input) => input,
 };
 void directFormatter.transform!(['a']);
@@ -1800,7 +1813,7 @@ void book.csv.writeBuffer({
   formatterOptions: { transform: async ([key, qty]) => ({ key, qty }) },
 });
 
-const tableTheme: import('excelts').TableStyleProperties = { theme: 'TableStyleDark11' };
+const tableTheme: import('@thegu/excelts').TableStyleProperties = { theme: 'TableStyleDark11' };
 tableTheme.theme = 'TableStyleLight21';
 tableTheme.theme = 'TableStyleMedium28';
 tableTheme.theme = null;
@@ -1813,7 +1826,7 @@ tableTheme.theme = 'TableStyleMedium29';
 // @ts-expect-error Zero-padded themes are not defined.
 tableTheme.theme = 'TableStyleDark01';
 
-declare const editableTableColumn: import('excelts').TableColumn;
+declare const editableTableColumn: import('@thegu/excelts').TableColumn;
 editableTableColumn.style = { font: { italic: true }, numFmt: '0.0000' };
 const columnFormatCode: string | undefined = editableTableColumn.style?.numFmt;
 void columnFormatCode;
@@ -1880,16 +1893,19 @@ sheet.columns = [{ children: [] }];
 sheet.addTable({ name: 'Wide', ref: 'H1', columns: [{ name: 'a', width: 12 }], rows: [] });
 sheet.getTable('Wide')!.getColumn(0).width = 20;
 
-const cellPicture: import('excelts').CellImage = { imageId: 0, altText: 'Logo' };
+const cellPicture: import('@thegu/excelts').CellImage = { imageId: 0, altText: 'Logo' };
 grid.getCell('H1').value = { image: cellPicture };
 grid.getCell('H2').value = { error: '#VALUE!', image: cellPicture };
 grid.getCell('H3').value = { image: { imageId: 0 } };
-const pictureError: import('excelts').CellImageValue = { image: cellPicture };
-// @ts-expect-error A picture only goes with the #VALUE! error.
-const wrongPictureError: import('excelts').CellImageValue = { error: '#N/A', image: cellPicture };
+const pictureError: import('@thegu/excelts').CellImageValue = { image: cellPicture };
+const wrongPictureError: import('@thegu/excelts').CellImageValue = {
+  // @ts-expect-error A picture only goes with the #VALUE! error.
+  error: '#N/A',
+  image: cellPicture,
+};
 void [pictureError, wrongPictureError];
 
-const chartOptions: import('excelts').ChartOptions = {
+const chartOptions: import('@thegu/excelts').ChartOptions = {
   type: 'column',
   title: 'Sales by month',
   series: [
@@ -1905,7 +1921,7 @@ const chartOptions: import('excelts').ChartOptions = {
   legend: false,
   dataLabels: { value: true },
 };
-const newChart: import('excelts').AddedChart = sheet.addChart(chartOptions, 'D2:K20');
+const newChart: import('@thegu/excelts').AddedChart = sheet.addChart(chartOptions, 'D2:K20');
 sheet.addChart(newChart.options, { tl: { col: 3, row: 21 }, ext: { width: 480, height: 280 } });
 // @ts-expect-error A chart needs a position.
 sheet.addChart(chartOptions);
@@ -1914,7 +1930,7 @@ sheet.addChart({ type: 'radar', series: [{ values: 'B2:B13' }] }, 'D2:K20');
 // @ts-expect-error The options are a frozen copy.
 newChart.options.title = 'Other';
 for (const chart of sheet.getCharts()) {
-  const chartType: import('excelts').ChartType | 'other' = chart.type;
+  const chartType: import('@thegu/excelts').ChartType | 'other' = chart.type;
   const chartValues: string | undefined = chart.options.series[0]?.values;
   // Only a new chart has everything that another new one needs.
   if (!chart.loaded) sheet.addChart(chart.options, chart.range);
@@ -1922,10 +1938,10 @@ for (const chart of sheet.getCharts()) {
   const chartRemoved: boolean = sheet.removeChart(chart);
   void [chartType, chartValues, chartRemoved];
 }
-const chartModels: import('excelts').ChartModel[] | undefined = sheet.model.charts;
+const chartModels: import('@thegu/excelts').ChartModel[] | undefined = sheet.model.charts;
 void chartModels;
 
-const newShape: import('excelts').AddedShape = sheet.addShape(
+const newShape: import('@thegu/excelts').AddedShape = sheet.addShape(
   { type: 'ellipse', text: { richText: [{ text: 'a', font: { bold: true } }] }, fill: null },
   'B2:D5',
 );
@@ -1945,7 +1961,7 @@ const pivot = sheet.addPivotTable({
   rows: ['a'],
   values: [{ field: 'a', function: 'countNumbers' }],
 });
-const pivots: import('excelts').PivotTable[] = sheet.getPivotTables();
+const pivots: import('@thegu/excelts').PivotTable[] = sheet.getPivotTables();
 sheet.removePivotTable(pivot);
 // A listed one can be added again.
 if (!pivots[0]!.loaded) sheet.addPivotTable(pivots[0]!);

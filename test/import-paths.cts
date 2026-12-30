@@ -1,5 +1,5 @@
-import ExcelTS = require('excelts/dist/es5/index.js');
-import Legacy = require('excelts/dist/es5');
+import ExcelTS = require('@thegu/excelts/dist/es5/index.js');
+import Legacy = require('@thegu/excelts/dist/es5');
 
 const writer = new ExcelTS.stream.xlsx.WorkbookWriter();
 writer.addWorksheet('Report').addRow(['Total', 42]);

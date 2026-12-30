@@ -72,7 +72,7 @@ async function exercise(Lib) {
   return { pushed, returned, afterPop, afterReinsert, rowPop, bytes };
 }
 
-const ExcelTS = referenceOnly ? undefined : await import('excelts');
+const ExcelTS = referenceOnly ? undefined : await import('@thegu/excelts');
 const libraries = ExcelTS ? [ExcelJS, ExcelTS] : [ExcelJS];
 let reference;
 for (const Writer of libraries) {

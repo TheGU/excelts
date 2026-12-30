@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Workbook, ModelContainer, ValueType as T, stream } from 'excelts';
+import { Workbook, ModelContainer, ValueType as T, stream } from '@thegu/excelts';
 import { Readable } from 'node:stream';
 import { strFromU8, unzipSync } from 'fflate';
 import { localeBytes } from './accounting-fixture.mjs';

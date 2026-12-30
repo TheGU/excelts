@@ -108,7 +108,7 @@ assert.deepEqual(reference.cells[0].find((c) => c.address === 'F1').note, ['comp
 assert.equal(reference.cells[0].find((c) => c.address === 'C2').sharedFormula, 'C1');
 if (referenceOnly) console.log(JSON.stringify(reference, null, 2));
 else {
-  const ExcelTS = await import('excelts');
+  const ExcelTS = await import('@thegu/excelts');
   const actual = await readWith((model, options) =>
     new ExcelTS.Workbook().xlsx.reconcile(model, options),
   );

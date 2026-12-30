@@ -1,7 +1,7 @@
 import { storedCell, storedRow } from './sparse-handles.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Workbook } from 'excelts';
+import { Workbook } from '@thegu/excelts';
 
 test('row values snapshot horizontal followers with one-based sparse slots', () => {
   const sheet = new Workbook().addWorksheet();

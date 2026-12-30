@@ -12,7 +12,7 @@ const ref = createRequire(resolve(prefix, 'package.json'));
 assert.equal(ref('exceljs/package.json').version, '4.4.0');
 const ExcelJS = ref('exceljs');
 const libraries = [ExcelJS];
-if (!referenceOnly) libraries.push((await import('excelts')).default);
+if (!referenceOnly) libraries.push((await import('@thegu/excelts')).default);
 
 const link = { hyperlink: 'https://example.com/image', tooltip: 'image tip' };
 // Known difference: ExcelJS offsets are width * 10000 and a default cell is

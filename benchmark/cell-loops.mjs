@@ -1,6 +1,6 @@
 // One rule, lookup or merge per row must not scan the rest of a long sheet.
 import assert from 'node:assert/strict';
-import { Workbook } from 'excelts';
+import { Workbook } from '@thegu/excelts';
 const count = 50000;
 const sheet = new Workbook().addWorksheet('Loops');
 const time = (work) => {

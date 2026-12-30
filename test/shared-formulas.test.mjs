@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Workbook, FormulaType, ValueType } from 'excelts';
+import { Workbook, FormulaType, ValueType } from '@thegu/excelts';
 import { strFromU8, unzipSync, zipSync, strToU8 } from 'fflate';
 
 test('explicit expressions on shared records take priority over the link', async () => {

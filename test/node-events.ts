@@ -8,7 +8,7 @@ import {
   once,
   setMaxListeners,
 } from 'node:events';
-import { stream } from 'excelts';
+import { stream } from '@thegu/excelts';
 
 declare const reader: stream.xlsx.WorkbookReader;
 declare const writer: stream.xlsx.WorkbookWriter;

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runInNewContext } from 'node:vm';
-import { Workbook, ValueType, stream } from 'excelts';
+import { Workbook, ValueType, stream } from '@thegu/excelts';
 import { unzipSync, zipSync, strFromU8, strToU8 } from 'fflate';
 
 const url = 'https://example.org/notes';

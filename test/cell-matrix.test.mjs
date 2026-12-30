@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Workbook } from 'excelts';
+import { Workbook } from '@thegu/excelts';
 import { MatrixShape } from '../lib/core/matrix-shape.js';
 
 test('matrix lookups and edits share the live defined name without allocating worksheet cells', async () => {

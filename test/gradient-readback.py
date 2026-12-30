@@ -29,7 +29,7 @@ with TemporaryDirectory() as directory:
         [
             "node", "--input-type=module", "-e",
             """
-            import { Workbook } from 'excelts';
+            import { Workbook } from '@thegu/excelts';
             const book = new Workbook();
             await book.xlsx.readFile(process.argv[1]);
             const sheet = book.getWorksheet(1);

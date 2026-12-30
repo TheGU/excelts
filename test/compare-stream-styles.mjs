@@ -11,7 +11,7 @@ const ref = createRequire(resolve(prefix, 'package.json'));
 assert.equal(ref('exceljs/package.json').version, '4.4.0');
 const ExcelJS = ref('exceljs');
 const libraries = [ExcelJS];
-if (!referenceOnly) libraries.push(await import('excelts'));
+if (!referenceOnly) libraries.push(await import('@thegu/excelts'));
 
 const date = new Date('2024-01-02T03:04:05.000Z');
 const snapshot = (value) => JSON.parse(JSON.stringify(value));

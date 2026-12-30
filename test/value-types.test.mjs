@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import ExcelTS, { Workbook, ValueType, FormulaType, ErrorValue } from 'excelts';
+import ExcelTS, { Workbook, ValueType, FormulaType, ErrorValue } from '@thegu/excelts';
 import { Readable } from 'node:stream';
 import { unzipSync, strFromU8, strToU8, zipSync } from 'fflate';
 test('runtime type constants and cell accessors cover primitives, formulas and merged cells', () => {

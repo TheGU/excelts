@@ -13,7 +13,7 @@ const ref = createRequire(resolve(prefix, 'package.json'));
 assert.equal(ref('exceljs/package.json').version, '4.4.0');
 const ExcelJS = ref('exceljs');
 const libraries = [ExcelJS];
-if (!process.argv.includes('--reference')) libraries.push(await import('excelts'));
+if (!process.argv.includes('--reference')) libraries.push(await import('@thegu/excelts'));
 
 const guide = '<rPh sb="0" eb="2"><t>とうきょう</t></rPh><phoneticPr fontId="0"/>';
 const runs = [

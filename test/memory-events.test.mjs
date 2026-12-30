@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { Writable } from 'node:stream';
 import { finished } from 'node:stream/promises';
 import test from 'node:test';
-import { stream, Workbook } from 'excelts';
+import { stream, Workbook } from '@thegu/excelts';
 
 function report(options) {
   const writer = new stream.xlsx.WorkbookWriter(options);

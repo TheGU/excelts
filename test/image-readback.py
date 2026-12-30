@@ -79,7 +79,7 @@ with TemporaryDirectory() as directory:
     book.close()
     run([
         "node", "--input-type=module", "-e", """
-        import { Anchor, Workbook, stream } from 'excelts';
+        import { Anchor, Workbook, stream } from '@thegu/excelts';
         import assert from 'node:assert/strict';
         const book=await new Workbook().xlsx.readFile(process.argv[1]);
         const sheet=book.getWorksheet();
@@ -89,7 +89,7 @@ with TemporaryDirectory() as directory:
         assert.equal(picture.range.tl.col,2);
         assert.equal(picture.range.tl.row,1);
         assert.equal(picture.range.ext.width,1);
-        const {default: browser}=await import('excelts/dist/excelts.js');
+        const {default: browser}=await import('@thegu/excelts/dist/excelts.js');
         const scaleSheet = new browser.Workbook().addWorksheet('Other');
         scaleSheet.getColumn(3).width=15;
         scaleSheet.getRow(2).height=32;

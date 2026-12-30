@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Workbook } from 'excelts';
+import { Workbook } from '@thegu/excelts';
 
 const list = () => ({ type: 'list', formulae: ['"Red,Blue"'] });
 const hint = () => ({ type: 'any', prompt: 'Choose a color' });

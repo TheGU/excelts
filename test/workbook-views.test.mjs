@@ -1,4 +1,4 @@
-import { Workbook, stream } from 'excelts';
+import { Workbook, stream } from '@thegu/excelts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { bookViewsXml, calcXml, readBookViews, readCalc } from '../lib/xlsx/workbook-views.js';

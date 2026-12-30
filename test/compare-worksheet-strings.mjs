@@ -15,7 +15,7 @@ const ref = createRequire(resolve(prefix, 'package.json'));
 assert.equal(ref('exceljs/package.json').version, '4.4.0');
 const ExcelJS = ref('exceljs');
 const libraries = [ExcelJS];
-if (!referenceOnly) libraries.push(await import('excelts'));
+if (!referenceOnly) libraries.push(await import('@thegu/excelts'));
 
 const strings = ['one', { richText: [{ text: 'Bold', font: { bold: true } }, { text: ' plain' }] }];
 const source = new ExcelJS.Workbook();

@@ -1,5 +1,5 @@
 import test from 'node:test';
-import { Workbook } from 'excelts';
+import { Workbook } from '@thegu/excelts';
 import assert from 'node:assert/strict';
 import { parseCsvDate, formatCsvDate } from '../lib/csv/dates.js';
 

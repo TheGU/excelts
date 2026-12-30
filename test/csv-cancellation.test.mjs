@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { getEventListeners } from 'node:events';
 import { PassThrough } from 'node:stream';
-import { Workbook } from 'excelts';
+import { Workbook } from '@thegu/excelts';
 
 test(
   'CSV abort interrupts a pending Node read and never attaches the staged sheet',

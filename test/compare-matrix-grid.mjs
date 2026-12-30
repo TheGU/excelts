@@ -128,7 +128,7 @@ async function exerciseSheetOnly(Lib) {
   return { observed, bytes };
 }
 
-const ExcelTS = referenceOnly ? undefined : await import('excelts');
+const ExcelTS = referenceOnly ? undefined : await import('@thegu/excelts');
 const libraries = ExcelTS ? [ExcelJS, ExcelTS] : [ExcelJS];
 let reference;
 for (const Writer of libraries) {

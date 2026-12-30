@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
 import test from 'node:test';
-import { Workbook, stream } from 'excelts';
+import { Workbook, stream } from '@thegu/excelts';
 import { metadataFirst } from './reader-fixture.mjs';
 
 const instant = new Date('2024-01-02T03:04:05.000Z');

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Workbook, ValueType } from 'excelts';
+import { Workbook, ValueType } from '@thegu/excelts';
 
 const address = Object.freeze({ row: '2', col: '2', address: 'B2', $col$row: '$B$2' });
 const value = Object.freeze({ type: ValueType.Number, address, style: {}, value: 23, master: '' });

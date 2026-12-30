@@ -13,7 +13,7 @@ assert.equal(ref('exceljs/package.json').version, '4.4.0');
 const referencePaths = ['exceljs/dist/es5', 'exceljs/dist/es5/index.js'];
 const exceljs = referencePaths.map((path) => ref(path));
 const ownRequire = createRequire(import.meta.url);
-const exceltsPaths = ['excelts/dist/es5', 'excelts/dist/es5/index.js'];
+const exceltsPaths = ['@thegu/excelts/dist/es5', '@thegu/excelts/dist/es5/index.js'];
 const excelts = referenceOnly ? [] : exceltsPaths.map((path) => ownRequire(path));
 
 function checkExports(api) {
@@ -28,7 +28,7 @@ assert.equal(exceljs[0].Workbook, exceljs[1].Workbook);
 assert.equal(exceljs[0].ModelContainer, exceljs[1].ModelContainer);
 // ExcelJS ships two implementations. ExcelTS aliases its single modern build.
 assert.notEqual(exceljs[0].Workbook, ref('exceljs').Workbook);
-for (const api of excelts) assert.equal(api, ownRequire('excelts'));
+for (const api of excelts) assert.equal(api, ownRequire('@thegu/excelts'));
 
 function checkReport(book) {
   const sheet = book.getWorksheet('Import paths');

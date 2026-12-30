@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import test from 'node:test';
-import ExcelTS, { Workbook } from 'excelts';
+import ExcelTS, { Workbook } from '@thegu/excelts';
 import { report, snapshot } from './fixture.mjs';
 
 test('both import styles and Node require share the same class', () => {
   assert.equal(ExcelTS.Workbook, Workbook);
-  assert.equal(createRequire(import.meta.url)('excelts').Workbook, Workbook);
+  assert.equal(createRequire(import.meta.url)('@thegu/excelts').Workbook, Workbook);
 });
 
 test('ExcelJS 4.4.0 workflow retains values, types and order', () => {

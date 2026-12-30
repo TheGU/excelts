@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Workbook } from 'excelts';
+import { Workbook } from '@thegu/excelts';
 import { unzipSync, strFromU8 } from 'fflate';
 
 test('only explicit formulas produce expressions, with correctly typed caches', async () => {

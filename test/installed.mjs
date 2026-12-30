@@ -2,16 +2,16 @@
 //
 // Copy this file to an empty folder and run there:
 //   npm init -y
-//   npm install excelts
+//   npm install @thegu/excelts
 //   node installed.mjs
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { mkdtemp, open, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import ExcelTS, { Workbook, stream } from 'excelts';
+import ExcelTS, { Workbook, stream } from '@thegu/excelts';
 
-assert.equal(createRequire(import.meta.url)('excelts').Workbook, Workbook);
+assert.equal(createRequire(import.meta.url)('@thegu/excelts').Workbook, Workbook);
 
 const folder = await mkdtemp(join(tmpdir(), 'check of excelts é '));
 // Other programs can use ExcelTS at the same time, so take a temporary folder of our own.

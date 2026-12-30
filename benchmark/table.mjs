@@ -1,6 +1,6 @@
 // Exercise comparison across the entire draft, including mutable Date values.
 import assert from 'node:assert/strict';
-import { Workbook } from 'excelts';
+import { Workbook } from '@thegu/excelts';
 
 const sheet = new Workbook().addWorksheet('Grid');
 let reads = 0;

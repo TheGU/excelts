@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { strFromU8, unzipSync } from 'fflate';
-import { Workbook, stream } from 'excelts';
+import { Workbook, stream } from '@thegu/excelts';
 
 const writer = (useSharedStrings = false) =>
   new stream.xlsx.WorkbookWriter({ useStyles: true, useSharedStrings });

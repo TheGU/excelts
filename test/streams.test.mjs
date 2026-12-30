@@ -1,5 +1,5 @@
 import { PassThrough, Readable, Stream, Writable } from 'node:stream';
-import { Workbook } from 'excelts';
+import { Workbook } from '@thegu/excelts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';

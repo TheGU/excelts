@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PassThrough } from 'node:stream';
 import { buffer } from 'node:stream/consumers';
-import { Workbook, stream } from 'excelts';
+import { Workbook, stream } from '@thegu/excelts';
 
 const reload = async (book) => new Workbook().xlsx.load(await book.xlsx.writeBuffer());
 const solid = (argb) => ({ type: 'pattern', pattern: 'solid', fgColor: { argb } });

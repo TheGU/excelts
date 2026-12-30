@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Writable } from 'node:stream';
-import { Workbook } from 'excelts';
+import { Workbook } from '@thegu/excelts';
 
 const deferred = () => {
   let resolve;

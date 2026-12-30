@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Workbook, ValueType } from 'excelts';
+import { Workbook, ValueType } from '@thegu/excelts';
 
 const value = (address, number) => ({ address, type: ValueType.Number, value: number, style: {} });
 test('row assignment resolves consecutive omitted addresses without changing frozen inputs', async () => {

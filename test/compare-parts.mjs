@@ -32,7 +32,7 @@ async function probe(lib) {
 const reference = await probe(ExcelJS);
 if (referenceOnly) console.log(JSON.stringify(reference, null, 2));
 if (!referenceOnly) {
-  const actual = await probe(await import('excelts'));
+  const actual = await probe(await import('@thegu/excelts'));
   assert.deepEqual(actual, reference);
   console.log('ExcelTS workbook, shared string, and relationship part parsers match ExcelJS');
 }

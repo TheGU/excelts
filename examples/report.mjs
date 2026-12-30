@@ -1,4 +1,4 @@
-import { Workbook } from 'excelts';
+import { Workbook } from '@thegu/excelts';
 
 export function orderReport() {
   const book = new Workbook();

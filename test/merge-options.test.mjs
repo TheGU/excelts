@@ -1,7 +1,7 @@
 import { storedRow } from './sparse-handles.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Workbook, XlsxReadError } from 'excelts';
+import { Workbook, XlsxReadError } from '@thegu/excelts';
 import { unzipSync, zipSync, strFromU8, strToU8 } from 'fflate';
 
 test('mergeCells accepts public range overloads', () => {

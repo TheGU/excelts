@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
-import { Workbook, PaperSize, stream } from 'excelts';
+import { Workbook, PaperSize, stream } from '@thegu/excelts';
 
 test('page setup derives fit mode and validates numeric input on assignment and export', async () => {
   const book = new Workbook();

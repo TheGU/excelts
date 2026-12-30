@@ -10,7 +10,7 @@ const ref = createRequire(resolve(prefix, 'package.json'));
 assert.equal(ref('exceljs/package.json').version, '4.4.0');
 const ExcelJS = ref('exceljs');
 const libraries = [ExcelJS];
-if (!process.argv.includes('--reference')) libraries.push(await import('excelts'));
+if (!process.argv.includes('--reference')) libraries.push(await import('@thegu/excelts'));
 
 async function verify(Writer) {
   const book = new Writer.stream.xlsx.WorkbookWriter({ useSharedStrings: false });

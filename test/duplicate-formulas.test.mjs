@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Workbook, stream } from 'excelts';
+import { Workbook, stream } from '@thegu/excelts';
 
 function source(sheet) {
   sheet.fillFormula('C3:E3', 'A1+$B$1', [0, false, 4]);

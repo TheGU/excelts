@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Workbook } from 'excelts';
+import { Workbook } from '@thegu/excelts';
 import { unzipSync, strFromU8, strToU8, zipSync } from 'fflate';
 import { totalsTable } from './table-examples.mjs';
 const sales = () => ({

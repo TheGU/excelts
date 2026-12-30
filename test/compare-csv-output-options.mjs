@@ -15,7 +15,7 @@ const requireRef = createRequire(resolve(prefix, 'package.json'));
 assert.equal(requireRef('exceljs/package.json').version, '4.4.0');
 const ExcelJS = requireRef('exceljs');
 const libraries = [ExcelJS];
-if (!referenceOnly) libraries.push(await import('excelts'));
+if (!referenceOnly) libraries.push(await import('@thegu/excelts'));
 const operations = ['writeBuffer', 'write', 'writeFile'];
 
 async function output(book, method, options, path) {

@@ -13,7 +13,7 @@ npm ci --ignore-scripts
 npm run check
 ```
 
-`npm run format` corrects the formatting. Examples in the checkout can import `excelts` by its name.
+`npm run format` corrects the formatting. Examples in the checkout can import `@thegu/excelts` by its name.
 
 A change needs a test that fails without it. Describe a new option or a difference from ExcelJS in the [guide](docs/GUIDE.md), and add a line to the [changelog](CHANGELOG.md).
 

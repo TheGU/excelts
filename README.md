@@ -17,7 +17,7 @@ Version 0.1 is the first release. Until 1.0, a new minor version can change the 
 ## Install
 
 ```sh
-npm install excelts
+npm install @thegu/excelts
 ```
 
 ExcelTS needs Node.js 22.13 or later, or a current browser. Type declarations are included.
@@ -25,7 +25,7 @@ ExcelTS needs Node.js 22.13 or later, or a current browser. Type declarations ar
 ## Quick start
 
 ```js
-import { Workbook } from 'excelts';
+import { Workbook } from '@thegu/excelts';
 
 const workbook = new Workbook();
 const sheet = workbook.addWorksheet('Users');
@@ -43,14 +43,14 @@ await copy.xlsx.readFile('users.xlsx');
 console.log(copy.getWorksheet('Users').getCell('B2').value); // John
 ```
 
-`writeBuffer()` and `load(bytes)` do the same without a file. `require('excelts')` works too.
+`writeBuffer()` and `load(bytes)` do the same without a file. `require('@thegu/excelts')` works too.
 
 ## Reports
 
 Group columns below a shared header, sort the rows and add a chart:
 
 ```js
-import { Workbook } from 'excelts';
+import { Workbook } from '@thegu/excelts';
 
 const workbook = new Workbook();
 const sheet = workbook.addWorksheet('Sales');
@@ -89,7 +89,7 @@ More in the guide: [formats](https://github.com/TheGU/excelts/blob/main/docs/GUI
 ### Tables and pivot tables
 
 ```js
-import { Workbook } from 'excelts';
+import { Workbook } from '@thegu/excelts';
 
 const workbook = new Workbook();
 workbook.addWorksheet('Data').addTable({
@@ -119,7 +119,7 @@ Excel calculates the pivot table when it opens the file. See [tables](https://gi
 Charts, shapes and pivot tables that you made in Excel stay in the file:
 
 ```js
-import { Workbook } from 'excelts';
+import { Workbook } from '@thegu/excelts';
 
 const template = new Workbook();
 await template.xlsx.readFile('sales.xlsx');
@@ -132,7 +132,7 @@ Keep the original file. Macros, form controls, slicers and other [content that E
 ## Passwords
 
 ```js
-import { Workbook } from 'excelts';
+import { Workbook } from '@thegu/excelts';
 
 const workbook = new Workbook();
 await workbook.xlsx.readFile('sales.xlsx');
@@ -147,7 +147,7 @@ The file is encrypted as in current Excel. Nobody can recover a lost password. S
 The streaming writer and reader keep only a small part of the rows in memory:
 
 ```js
-import { stream } from 'excelts';
+import { stream } from '@thegu/excelts';
 
 const writer = new stream.xlsx.WorkbookWriter({ filename: 'rows.xlsx' });
 const sheet = writer.addWorksheet('Rows');
@@ -165,7 +165,7 @@ See [writing](https://github.com/TheGU/excelts/blob/main/docs/GUIDE.md#write-a-l
 ## CSV
 
 ```js
-import { Workbook } from 'excelts';
+import { Workbook } from '@thegu/excelts';
 
 const workbook = new Workbook();
 await workbook.xlsx.readFile('users.xlsx');
@@ -178,7 +178,7 @@ See [CSV files and streams](https://github.com/TheGU/excelts/blob/main/docs/GUID
 
 ## Browser
 
-Bundlers pick the browser build of `import { Workbook } from 'excelts'` on their own. Without a bundler, serve `node_modules/excelts/dist/excelts.min.js`:
+Bundlers pick the browser build of `import { Workbook } from '@thegu/excelts'` on their own. Without a bundler, serve `node_modules/@thegu/excelts/dist/excelts.min.js`:
 
 ```html
 <script src="./excelts.min.js"></script>
@@ -196,7 +196,7 @@ See [the browser script](https://github.com/TheGU/excelts/blob/main/docs/GUIDE.m
 
 ## Move from ExcelJS
 
-1. Run `npm install excelts` and change `exceljs` to `excelts` in the imports. ExcelJS can stay installed while you compare.
+1. Run `npm install @thegu/excelts` and change `exceljs` to `@thegu/excelts` in the imports. ExcelJS can stay installed while you compare.
 2. Read the [differences from ExcelJS](https://github.com/TheGU/excelts/blob/main/docs/GUIDE.md#differences-from-exceljs-440). Most of them correct files that Excel would repair or show wrongly.
 3. Compare the files of both versions in Excel, and keep the originals of files that you load and save again.
 

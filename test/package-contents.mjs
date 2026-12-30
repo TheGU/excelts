@@ -13,7 +13,9 @@ assert.ok(
 );
 const [pkg] = packages;
 const meta = JSON.parse(readFileSync('package.json', 'utf8'));
-assert.equal(pkg.filename, meta.name + '-' + meta.version + '.tgz');
+// npm writes the archive of @scope/name as scope-name.
+const archive = meta.name.replace(/^@/, '').replace('/', '-');
+assert.equal(pkg.filename, archive + '-' + meta.version + '.tgz');
 assert.equal(pkg.name, meta.name);
 assert.equal(pkg.version, meta.version);
 // TypeScript with moduleResolution node10 does not read exports.

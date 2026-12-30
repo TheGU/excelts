@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import test from 'node:test';
-import * as root from 'excelts';
+import * as root from '@thegu/excelts';
 
 const require = createRequire(import.meta.url);
-const paths = ['excelts/dist/es5', 'excelts/dist/es5/index.js'];
+const paths = ['@thegu/excelts/dist/es5', '@thegu/excelts/dist/es5/index.js'];
 
 for (const path of paths) {
   test(path + ' shares the root API across ESM and CommonJS', async () => {
@@ -30,7 +30,7 @@ test('a streaming writer and a document reader can use different import paths', 
 });
 
 test('compatibility aliases keep internal module paths private', async () => {
-  const path = 'excelts/dist/es5/doc/workbook';
+  const path = '@thegu/excelts/dist/es5/doc/workbook';
   const error = { code: 'ERR_PACKAGE_PATH_NOT_EXPORTED' };
   assert.throws(() => require.resolve(path), error);
   await assert.rejects(import(path), error);

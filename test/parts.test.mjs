@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
 import test from 'node:test';
-import { Workbook, ModelContainer } from 'excelts';
+import { Workbook, ModelContainer } from '@thegu/excelts';
 
 const main = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
 const rels = 'http://schemas.openxmlformats.org/package/2006/relationships';

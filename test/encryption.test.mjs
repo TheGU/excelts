@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable, Writable } from 'node:stream';
 import { strToU8 } from 'fflate';
-import { Workbook, XlsxReadError, stream } from 'excelts';
+import { Workbook, XlsxReadError, stream } from '@thegu/excelts';
 import { readCompound, writeCompound } from '../lib/xlsx/crypto/compound.js';
 import { decryptPackage, encryptPackage } from '../lib/xlsx/crypto/office.js';
 import { Budget } from '../lib/xlsx/reader/budget.js';

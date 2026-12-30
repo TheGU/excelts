@@ -11,7 +11,7 @@ const requireRef = createRequire(resolve(prefix, 'package.json'));
 assert.equal(requireRef('exceljs/package.json').version, '4.4.0');
 const ExcelJS = requireRef('exceljs');
 const libraries = [['ExcelJS', ExcelJS]];
-if (!referenceOnly) libraries.push(['ExcelTS', (await import('excelts')).default]);
+if (!referenceOnly) libraries.push(['ExcelTS', (await import('@thegu/excelts')).default]);
 
 const cases = [
   ['spliceRows', (sheet) => sheet.spliceRows(1, 1, ['row']), 'row', 'A1'],

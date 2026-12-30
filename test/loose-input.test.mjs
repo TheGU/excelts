@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { strFromU8, unzipSync } from 'fflate';
-import { Workbook, stream } from 'excelts';
+import { Workbook, stream } from '@thegu/excelts';
 
 async function save(fill, streaming = false) {
   const book = streaming ? new stream.xlsx.WorkbookWriter({ useStyles: true }) : new Workbook();

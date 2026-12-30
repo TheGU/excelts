@@ -1,6 +1,6 @@
 # Guide
 
-The full manual of ExcelTS. The [README](../README.md) has a first example. The code below uses `import ExcelTS from 'excelts'`, and `sheet` stands for a worksheet.
+The full manual of ExcelTS. The [README](../README.md) has a first example. The code below uses `import ExcelTS from '@thegu/excelts'`, and `sheet` stands for a worksheet.
 
 - **Start:** [cells, rows and columns](#cells-rows-and-columns), [reading and editing](#read-and-edit-a-workbook), [browser script](#use-a-browser-script), [current scope](#current-scope)
 - **Moving from ExcelJS:** [differences from ExcelJS 4.4.0](#differences-from-exceljs-440)
@@ -11,9 +11,9 @@ The full manual of ExcelTS. The [README](../README.md) has a first example. The 
 
 Use `sheet.getCell('B3')` or `sheet.getCell(3, 2)` to create or retrieve a cell. You can forward an optional column with a `number | string` row or address. A numeric row requires a column at runtime. A local range selects its first endpoint. For example, `sheet.getCell('C3:B2')` returns C3. Both endpoints must be valid. The two-coordinate form also accepts decimal strings, as do row arguments such as `sheet.getRow('2')`. In a worksheet coordinate pair, a decimal string from `'1'` to `'16384'` without leading zeros selects a column by number. If column D has key `'3'`, `sheet.getCell(2, '3')` selects C2 and `sheet.getRow(2).getCell('3')` selects D2. This corrects earlier ExcelTS builds that sent both writes to D2. Use the row method for a key or a numeric index for a position. `sheet.findCell('3', '2')` looks up B3 and returns `undefined` for an absent position.
 
-The default import works as a type namespace in TypeScript, including `ExcelTS.Workbook`, `ExcelTS.Worksheet` and `ExcelTS.CellValue`. Named imports (`import { Workbook } from 'excelts'`) and modern Node `require('excelts')` use the same build. Use `await book.xlsx.writeBuffer()` for a Node Buffer or browser Uint8Array. The declared type fits `Blob`, `Response` and `Buffer.from`. Node Buffer slices share storage. Use `Uint8Array.from(bytes)` for an independent copy.
+The default import works as a type namespace in TypeScript, including `ExcelTS.Workbook`, `ExcelTS.Worksheet` and `ExcelTS.CellValue`. Named imports (`import { Workbook } from '@thegu/excelts'`) and modern Node `require('@thegu/excelts')` use the same build. Use `await book.xlsx.writeBuffer()` for a Node Buffer or browser Uint8Array. The declared type fits `Blob`, `Response` and `Buffer.from`. Node Buffer slices share storage. Use `Uint8Array.from(bytes)` for an independent copy.
 
-When migrating a Node application that used `exceljs/dist/es5` or `exceljs/dist/es5/index.js`, you can change the package name to `excelts` and keep the suffix. Both paths load the same modern code and TypeScript declarations as `excelts`. They require Node 22.13+ and provide no ES5 transpilation or polyfills.
+When migrating a Node application that used `exceljs/dist/es5` or `exceljs/dist/es5/index.js`, you can change the package name to `@thegu/excelts` and keep the suffix. Both paths load the same modern code and TypeScript declarations as `@thegu/excelts`. They require Node 22.13+ and provide no ES5 transpilation or polyfills.
 
 The [runtime inventory](RUNTIME-GAPS.md) covers APIs missing from the ExcelJS declarations. `new ExcelTS.ModelContainer(book.model)` provides XLSX operations on a plain model. The documented `ExcelTS.config.setValue('promise', Constructor)` selects a Promise implementation for public operations across this package instance. Use `Promise` to restore native promises. See [compatibility notes](COMPATIBILITY.md#runtime-exports-and-types).
 
@@ -50,7 +50,7 @@ Groups can hold groups. A group takes only `header` and `children`. An empty `ch
 
 ## Use a browser script
 
-Copy `node_modules/excelts/dist/excelts.min.js` to your web server. Load it once as a classic script before your application code. The readable `dist/excelts.js` exposes the same `ExcelTS` global.
+Copy `node_modules/@thegu/excelts/dist/excelts.min.js` to your web server. Load it once as a classic script before your application code. The readable `dist/excelts.js` exposes the same `ExcelTS` global.
 
 ```html
 <script src="./excelts.min.js"></script>
@@ -64,9 +64,9 @@ Copy `node_modules/excelts/dist/excelts.min.js` to your web server. Load it once
 
 Use a modern browser with Web Streams and native raw deflate decompression for XLSX input. Use a secure context for password protection and encrypted files. File paths require Node. [Streaming reads](#read-xlsx-rows) and [streaming writes](#write-a-large-xlsx-file) work in the browser too. These scripts include their license notices and ship without legacy polyfills. The alternate filenames `dist/excelts.bare.js` and `dist/excelts.bare.min.js` contain the same readable and minified code. Choose one script and use the `ExcelTS` global. Legacy ES5 browsers remain unsupported.
 
-To locate a script in an installed package for copying or serving, use `require.resolve('excelts/dist/excelts.bare.min.js')` in CommonJS or `import.meta.resolve('excelts/dist/excelts.bare.min.js')` in ESM. All four scripts support CommonJS and anonymous AMD modules. For example, `const ExcelTS = require('excelts/dist/excelts.min.js')` loads a separate browser build. Use `require('excelts')` for Node file access and streaming workbooks. Each browser file has its own constructors and configuration.
+To locate a script in an installed package for copying or serving, use `require.resolve('@thegu/excelts/dist/excelts.bare.min.js')` in CommonJS or `import.meta.resolve('@thegu/excelts/dist/excelts.bare.min.js')` in ESM. All four scripts support CommonJS and anonymous AMD modules. For example, `const ExcelTS = require('@thegu/excelts/dist/excelts.min.js')` loads a separate browser build. Use `require('@thegu/excelts')` for Node file access and streaming workbooks. Each browser file has its own constructors and configuration.
 
-For a TypeScript application using a classic script tag, add `/// <reference types="excelts/dist/excelts.js" />` to a script file to declare the `ExcelTS` global. Load the JavaScript separately in your HTML. Use the package root for ESM named imports.
+For a TypeScript application using a classic script tag, add `/// <reference types="@thegu/excelts/dist/excelts.js" />` to a script file to declare the `ExcelTS` global. Load the JavaScript separately in your HTML. Use the package root for ESM named imports.
 
 ## Current scope
 
@@ -292,7 +292,7 @@ The streaming workbooks do not support passwords. The streaming writer and the o
 ## Write a large XLSX file
 
 ```js
-import { stream } from 'excelts';
+import { stream } from '@thegu/excelts';
 
 const writer = new stream.xlsx.WorkbookWriter({ filename: 'rows.xlsx' });
 try {
@@ -352,7 +352,7 @@ Start reading `readable` before the rows, as above. Rows that wait are kept in B
 ## Read XLSX rows
 
 ```js
-import { stream } from 'excelts';
+import { stream } from '@thegu/excelts';
 
 const reader = new stream.xlsx.WorkbookReader('users.xlsx', { styles: 'cache' });
 for await (const sheet of reader) {
@@ -845,7 +845,7 @@ Use `sheet.pageSetup.printArea = 'C:E'` for whole columns or `'1:3'` for whole r
 
 You can pass `autoFilter` when creating a worksheet in either writer. Use `book.addWorksheet('Sales', { autoFilter: 'A1:C20', properties: { tabColor: { argb: 'FF336699' } } })`. ExcelTS also accepts a legacy tab color string or color object as the second argument. The streaming writer accepts the older top-level `tabColor` option.
 
-For A3 paper, use `sheet.pageSetup.paperSize = 8` or import `PaperSize` from `excelts` and use `PaperSize.A3`. The ExcelJS 4.4.0 README lists A3, but its TypeScript enum omits it. Leave the size unset for the documented Letter default. A loaded sheet without page setup is saved without it, as in ExcelJS, so it keeps the paper of the printer. Its `pageSetup` holds only the margins, `fitToPage` and the print options. Header and footer strings preserve formatting commands including `&G`.
+For A3 paper, use `sheet.pageSetup.paperSize = 8` or import `PaperSize` from `@thegu/excelts` and use `PaperSize.A3`. The ExcelJS 4.4.0 README lists A3, but its TypeScript enum omits it. Leave the size unset for the documented Letter default. A loaded sheet without page setup is saved without it, as in ExcelJS, so it keeps the paper of the printer. Its `pageSetup` holds only the margins, `fitToPage` and the print options. Header and footer strings preserve formatting commands including `&G`.
 
 To put a picture in a header or footer, write `&G` in a section of the text and name the picture for that section.
 

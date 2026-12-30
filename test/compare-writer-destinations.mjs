@@ -14,7 +14,7 @@ const ExcelJS = ref('exceljs');
 // The stream package that archivers and upload clients bring along.
 const { PassThrough: ForeignPassThrough, Writable: ForeignWritable } = ref('readable-stream');
 const libraries = [ExcelJS];
-if (!referenceOnly) libraries.push(await import('excelts'));
+if (!referenceOnly) libraries.push(await import('@thegu/excelts'));
 
 const directory = await mkdtemp(join(tmpdir(), 'excelts-writer-destinations-'));
 async function verify(Writer) {

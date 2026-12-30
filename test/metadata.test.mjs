@@ -1,7 +1,7 @@
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 import assert from 'node:assert/strict';
-import { Workbook, XlsxReadError, ModelContainer, stream } from 'excelts';
+import { Workbook, XlsxReadError, ModelContainer, stream } from '@thegu/excelts';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 
 const props = {

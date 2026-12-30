@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { unzipSync, strFromU8 } from 'fflate';
 import sax from 'sax';
-import * as ExcelTS from 'excelts';
+import * as ExcelTS from '@thegu/excelts';
 import { selectionBytes } from './selection-fixture.mjs';
 
 const prefix = process.argv[2];
