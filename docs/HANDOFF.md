@@ -170,6 +170,6 @@ First step of each item: reproduce the behavior in a small script against ExcelJ
 
 ## Next action
 
-Version 0.1.0 is on npm. Ask the owner about the tag `v0.1.0` on commit `0af8da3` and a GitHub release with the text of the changelog. After that, use the package in a real project of the owner and fix what turns up. Trusted publishing is possible from now on, but its workflow file needs the owner. Finished and verified work goes to `main` without a pull request, as the owner decided on 2026-12-26 while the project is this young. Name an issue in the commit message (`Fixes #n`) and check afterwards that it is closed.
+Version 0.1.0 is on npm. The owner wants the tag `v0.1.0` and a GitHub release with the text of the changelog, and creates both with the release form of GitHub, because this session may not push tags or create releases. Until then, change no file of the package on `main`, or tag commit `0af8da3` instead. Check afterwards that the tag builds the published archive. After that, use the package in a real project of the owner and fix what turns up. Trusted publishing is possible from now on, but its workflow file needs the owner. Finished and verified work goes to `main` without a pull request, as the owner decided on 2026-12-26 while the project is this young. Name an issue in the commit message (`Fixes #n`) and check afterwards that it is closed.
 
 Open for the owner: a migration trial in a real project, and whether to change the XML parser for faster loading.

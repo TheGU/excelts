@@ -95,9 +95,9 @@ Version numbers follow the [changelog](../CHANGELOG.md): before 1.0, a new minor
 1. Check that `git status` is clean and `main` is up to date. Set the new version with `npm version <version> --no-git-tag-version` and describe it in the changelog.
 2. Run the [local verification](../CONTRIBUTING.md#local-verification), with the comparison and packed checks. Run `npm audit`. Compare the newer versions of the three runtime dependencies.
 3. Make the archive with `EXCELTS_PACK_OUT=thegu-excelts-<version>.tgz sh test/packed.sh`. Install it in an empty folder on Windows and run [the check of an installed package](../test/installed.mjs) there.
-4. Commit, push to `main`, and tag the commit as `v<version>`.
+4. Commit and push to `main`.
 5. The owner runs `npm login` and `npm publish ./thegu-excelts-<version>.tgz --access public`. npm asks for the second factor. This publishes the tested file. `npm publish` without a file builds and checks the checkout first, through `prepublishOnly`. npm then [scans the upload](https://github.blog/changelog/2026-07-28-npm-publish-time-malware-scanning-and-dual-use-metadata/) before it releases the version, usually for some minutes. Wait and do not publish again. The first version showed the placeholder `0.0.0-stage` for six minutes.
-6. Look at `https://www.npmjs.com/package/@thegu/excelts`, install the package from npm in an empty folder, and run the check again. Create a GitHub release from the tag.
+6. Look at `https://www.npmjs.com/package/@thegu/excelts`, install the package from npm in an empty folder, and run the check again. The owner creates the tag `v<version>` and a GitHub release with the text of the changelog. Cloud sessions of Claude Code may do neither.
 
 If a release is broken, publish a fixed patch version and mark the broken one with `npm deprecate @thegu/excelts@<version> "<reason>"`. `npm unpublish` works freely for 72 hours if no other package depends on it. Later it has [conditions](https://docs.npmjs.com/policies/unpublish).
 
