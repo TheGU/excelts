@@ -74,4 +74,4 @@ The owner approved the start on 2026-12-26. The [active plan](HANDOFF.md#active-
 
 ## Release readiness
 
-See the [release steps](RELEASE-READINESS.md#release-steps). The owner decided on 2026-12-26 to publish 0.1.0 and is the only one who publishes. Reserve 1.0 for a documented compatibility target validated by adopters.
+See the [release steps](RELEASE-READINESS.md#release-steps). The owner published 0.1.0 on 2026-12-30 and is the only one who publishes. Reserve 1.0 for a documented compatibility target validated by adopters.

@@ -1,6 +1,6 @@
 # npm release readiness
 
-Reviewed 2026-12-26 against ExcelJS 4.4.0. The code of [M4](ROADMAP.md#m4--scale-and-broader-compatibility) is complete. Migration trials with adopters are open. The owner checked [the sample workbooks](../test/excel-sample.mjs) in Excel for Windows on 2026-12-26 and decided to publish. [Release steps](#release-steps) says how. Only the owner publishes. The owner approved the [differences](GUIDE.md#differences-from-exceljs-440) on 2026-12-26.
+Reviewed 2026-12-26 against ExcelJS 4.4.0. The code of [M4](ROADMAP.md#m4--scale-and-broader-compatibility) is complete. Migration trials with adopters are open. The owner checked [the sample workbooks](../test/excel-sample.mjs) in Excel for Windows on 2026-12-26 and published [version 0.1.0](https://www.npmjs.com/package/@thegu/excelts) on 2026-12-30. [Release steps](#release-steps) says how. Only the owner publishes. The owner approved the [differences](GUIDE.md#differences-from-exceljs-440) on 2026-12-26.
 
 ## Current evidence
 
@@ -96,9 +96,9 @@ Version numbers follow the [changelog](../CHANGELOG.md): before 1.0, a new minor
 2. Run the [local verification](../CONTRIBUTING.md#local-verification), with the comparison and packed checks. Run `npm audit`. Compare the newer versions of the three runtime dependencies.
 3. Make the archive with `EXCELTS_PACK_OUT=thegu-excelts-<version>.tgz sh test/packed.sh`. Install it in an empty folder on Windows and run [the check of an installed package](../test/installed.mjs) there.
 4. Commit, push to `main`, and tag the commit as `v<version>`.
-5. The owner runs `npm login` and `npm publish ./thegu-excelts-<version>.tgz --access public`. npm asks for the second factor. This publishes the tested file. `npm publish` without a file builds and checks the checkout first, through `prepublishOnly`.
+5. The owner runs `npm login` and `npm publish ./thegu-excelts-<version>.tgz --access public`. npm asks for the second factor. This publishes the tested file. `npm publish` without a file builds and checks the checkout first, through `prepublishOnly`. npm then [scans the upload](https://github.blog/changelog/2026-07-28-npm-publish-time-malware-scanning-and-dual-use-metadata/) before it releases the version, usually for some minutes. Wait and do not publish again. The first version showed the placeholder `0.0.0-stage` for six minutes.
 6. Look at `https://www.npmjs.com/package/@thegu/excelts`, install the package from npm in an empty folder, and run the check again. Create a GitHub release from the tag.
 
 If a release is broken, publish a fixed patch version and mark the broken one with `npm deprecate @thegu/excelts@<version> "<reason>"`. `npm unpublish` works freely for 72 hours if no other package depends on it. Later it has [conditions](https://docs.npmjs.com/policies/unpublish).
 
-After the first release, a workflow on GitHub can publish without a password and with proof of its source, through [trusted publishing](https://docs.npmjs.com/trusted-publishers). It needs an existing package, so it is not set up.
+After the first release, a workflow on GitHub can publish without a password and with proof of its source, through [trusted publishing](https://docs.npmjs.com/trusted-publishers). It is not set up.

@@ -73,7 +73,7 @@ The owner checked the sample workbooks in Excel for Windows on 2026-12-26, sent 
 
 6. On 2026-12-30 the owner ran `test/installed.mjs` with the archive on Windows, x64, Node 26.4.0: everything passed. npm then refused the name `excelts` as too similar to `exceljs` and proposed `@thegu/excelts`. Nothing was published. Rename the package to `@thegu/excelts` with `publishConfig.access: public`, because npm keeps scoped packages private otherwise. Files: `package.json`, the lockfile, every import of the package by name in tests, benchmarks, the example and the documentation. The names of the scripts (`dist/excelts.js`), the global `ExcelTS`, the temporary folders and the repository stay. Check: no import of `excelts` is left, `npm run check`, the comparisons, the packed check, and `npm publish --dry-run` with public access.
 
-All steps are done, except that the owner publishes.
+All steps are done. The owner published `@thegu/excelts` 0.1.0 on 2026-12-30, built from commit `0af8da3`. npm released it six minutes after the upload and serves the tested file. Installed from npm, it passes `test/installed.mjs` on the three Node versions on Linux, and the first README example runs as ESM, CommonJS and TypeScript 5.9.3.
 
 Acceptance: a project outside the repository installs the archive and runs the first README example in ESM, CommonJS and TypeScript.
 
@@ -170,6 +170,6 @@ First step of each item: reproduce the behavior in a small script against ExcelJ
 
 ## Next action
 
-The owner publishes `thegu-excelts-0.1.0.tgz`, see the [release steps](RELEASE-READINESS.md#release-steps). After that, tag the commit as `v0.1.0`, install `@thegu/excelts` from npm in an empty project, run `test/installed.mjs`, and offer trusted publishing for later versions. Finished and verified work goes to `main` without a pull request, as the owner decided on 2026-12-26 while the project is this young. Name an issue in the commit message (`Fixes #n`) and check afterwards that it is closed.
+Version 0.1.0 is on npm. Ask the owner about the tag `v0.1.0` on commit `0af8da3` and a GitHub release with the text of the changelog. After that, use the package in a real project of the owner and fix what turns up. Trusted publishing is possible from now on, but its workflow file needs the owner. Finished and verified work goes to `main` without a pull request, as the owner decided on 2026-12-26 while the project is this young. Name an issue in the commit message (`Fixes #n`) and check afterwards that it is closed.
 
 Open for the owner: a migration trial in a real project, and whether to change the XML parser for faster loading.
