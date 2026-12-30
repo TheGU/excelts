@@ -19,7 +19,8 @@ assert.equal(pkg.filename, archive + '-' + meta.version + '.tgz');
 assert.equal(pkg.name, meta.name);
 assert.equal(pkg.version, meta.version);
 // TypeScript with moduleResolution node10 does not read exports.
-assert.deepEqual({ types: meta.types, default: meta.main }, meta.exports['.']);
+assert.equal(meta.types, meta.exports['.'].types);
+assert.equal(meta.main, meta.exports['.'].default);
 const bundles = ['dist/excelts.js', 'dist/excelts.min.js'];
 const aliases = ['dist/excelts.bare.js', 'dist/excelts.bare.min.js'];
 const expected = new Set([
@@ -28,6 +29,7 @@ const expected = new Set([
   'README.md',
   'dist/package.json',
   'dist/excelts.d.cts',
+  'dist/excelts.cjs',
   ...bundles,
   ...aliases,
 ]);

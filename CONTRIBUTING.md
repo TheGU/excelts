@@ -63,6 +63,8 @@ EXCELTS_CHROMIUM=/usr/bin/chromium sh test/packed.sh
 
 Set `EXCELTS_PACK_OUT` to a new local filename ending in `.tgz` when running `test/packed.sh` to retain the tested archive for an isolated migration pilot. A file at that path is never overwritten.
 
+For changes to the entry points of the package, run [test/jest.mjs](test/jest.mjs) with the archive in folders with Jest 28, 29 and 30. The head of the script has the commands.
+
 For dependency changes, a local Trivy installation with a previously downloaded vulnerability database can scan the lockfile. Refresh the database when online before relying on the result for a release.
 
 ```sh

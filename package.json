@@ -1,6 +1,6 @@
 {
   "name": "@thegu/excelts",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Read, edit and write XLSX and CSV files with the API of ExcelJS, in Node.js and the browser. Adds charts, pivot tables, sorting, passwords and column groups.",
   "keywords": [
     "excel",
@@ -32,14 +32,32 @@
   "exports": {
     ".": {
       "types": "./lib/index.d.ts",
+      "module-sync": "./lib/index.js",
+      "module": "./lib/index.js",
+      "require": {
+        "node": "./dist/excelts.cjs",
+        "default": "./dist/excelts.bare.js"
+      },
       "default": "./lib/index.js"
     },
     "./dist/es5": {
       "types": "./lib/index.d.ts",
+      "module-sync": "./lib/index.js",
+      "module": "./lib/index.js",
+      "require": {
+        "node": "./dist/excelts.cjs",
+        "default": "./dist/excelts.bare.js"
+      },
       "default": "./lib/index.js"
     },
     "./dist/es5/index.js": {
       "types": "./lib/index.d.ts",
+      "module-sync": "./lib/index.js",
+      "module": "./lib/index.js",
+      "require": {
+        "node": "./dist/excelts.cjs",
+        "default": "./dist/excelts.bare.js"
+      },
       "default": "./lib/index.js"
     },
     "./dist/excelts.js": {

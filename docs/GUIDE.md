@@ -2,7 +2,7 @@
 
 The full manual of ExcelTS. The [README](../README.md) has a first example. The code below uses `import ExcelTS from '@thegu/excelts'`, and `sheet` stands for a worksheet.
 
-- **Start:** [cells, rows and columns](#cells-rows-and-columns), [reading and editing](#read-and-edit-a-workbook), [browser script](#use-a-browser-script), [current scope](#current-scope)
+- **Start:** [cells, rows and columns](#cells-rows-and-columns), [reading and editing](#read-and-edit-a-workbook), [browser script](#use-a-browser-script), [Jest](#test-with-jest), [current scope](#current-scope)
 - **Moving from ExcelJS:** [differences from ExcelJS 4.4.0](#differences-from-exceljs-440)
 - **Reports:** [formats](#formatted-reports), [headers above several columns](#headers-above-several-columns), [sorting](#sorting-rows), [tables](#tables), [charts](#charts), [shapes](#add-shapes-and-text-boxes), [pivot tables](#add-a-pivot-table), [print settings](#display-and-print-settings), [names and validation](#names-and-validation)
 - **Files:** [passwords](#open-and-save-files-with-a-password), [writing large files](#write-a-large-xlsx-file), [reading rows](#read-xlsx-rows), [CSV](#csv-files-and-streams)
@@ -148,6 +148,25 @@ See the [compatibility matrix](COMPATIBILITY.md) for examples, differences from 
 - `sheet.addPivotTable` [adds a pivot table](#add-a-pivot-table). ExcelJS 4.4.0 has no such method.
 
 As in ExcelJS, [content the model cannot hold](READER.md#preservation-and-errors), such as macros, form controls, slicers and chart sheets, is skipped on import without a warning. It is lost when the workbook is saved, so keep the original file.
+
+## Test with Jest
+
+Jest 28 and later load ExcelTS without settings in the default environment `node`. The environment `jsdom` lacks streams, text encoders and `structuredClone`, which ExcelTS needs. If a test works with files and not with a page, start it with `/** @jest-environment node */`. If it needs both, add this environment to the project and name it in the test or in `testEnvironment`:
+
+```js
+const { TestEnvironment } = require('jest-environment-jsdom');
+
+// Take from Node what jsdom does not have.
+module.exports = class extends TestEnvironment {
+  async setup() {
+    await super.setup();
+    for (const name of Object.getOwnPropertyNames(globalThis))
+      if (!(name in this.global)) this.global[name] = globalThis[name];
+  }
+};
+```
+
+Jest runs a CommonJS copy of the library. Outside Jest, `import` and `require` return the same classes. Vitest needs no settings.
 
 ## Read and edit a workbook
 

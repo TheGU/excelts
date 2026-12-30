@@ -2,6 +2,10 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor version can change the API.
 
+## 0.1.1
+
+- Jest 28 and later load the package without settings. The package has a CommonJS file for tools that cannot `require` an ES module. Node.js and bundlers use the same files as before. For the `jsdom` environment see [the guide](docs/GUIDE.md#test-with-jest).
+
 ## 0.1.0
 
 The first release.

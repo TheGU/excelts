@@ -202,6 +202,8 @@ See [the browser script](https://github.com/TheGU/excelts/blob/main/docs/GUIDE.m
 
 A TypeScript project that compiles to CommonJS works with `"module": "nodenext"` from TypeScript 5.8 on, or with the older `"moduleResolution": "node"` if `skipLibCheck` is on. `"module": "node16"` reports an error for the import.
 
+Jest 28 and later need no settings. See [the guide](https://github.com/TheGU/excelts/blob/main/docs/GUIDE.md#test-with-jest) for the environment `jsdom`.
+
 ## Contributing and security
 
 Report errors and ideas as [issues](https://github.com/TheGU/excelts/issues), and security problems [in private](https://github.com/TheGU/excelts/blob/main/SECURITY.md). [CONTRIBUTING](https://github.com/TheGU/excelts/blob/main/CONTRIBUTING.md) explains how to build and check the project.

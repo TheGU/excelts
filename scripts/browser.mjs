@@ -1,4 +1,4 @@
-// Build classic scripts from the same public entry point as ESM consumers.
+// Build classic scripts and a CommonJS file from the same public entry point as ESM consumers.
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { build } from 'esbuild';
 
@@ -14,6 +14,7 @@ const licenses = [
   if (text.includes('*/')) throw new Error('Review license comment in ' + path);
   return name + '\n' + text;
 });
+const notices = '/*!\n' + licenses.join('\n\n') + '\n*/';
 
 // Keep the public .js filenames usable by both script tags and Node require.
 // The library and its declarations live in the root ESM package scope.
@@ -45,9 +46,22 @@ for (const minify of [false, true]) {
     minify,
     legalComments: 'eof',
     banner: { js: wrapper },
-    footer: { js: 'return ExcelTS;\n});\n/*!\n' + licenses.join('\n\n') + '\n*/' },
+    footer: { js: 'return ExcelTS;\n});\n' + notices },
   });
   // Static script tags need actual files. Both standard bundles already
   // run without polyfills, so the bare names reuse the exact same bytes.
   copyFileSync(outfile, 'dist/excelts.bare' + suffix);
 }
+
+// Jest cannot require an ES module. Node itself never selects this file, so
+// import and require share one implementation there.
+await build({
+  entryPoints: ['lib/index.js'],
+  outfile: 'dist/excelts.cjs',
+  platform: 'node',
+  target: 'node22',
+  bundle: true,
+  format: 'cjs',
+  legalComments: 'eof',
+  footer: { js: notices },
+});
