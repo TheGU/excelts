@@ -44,11 +44,15 @@ test('declarations and markup cannot pass through as text', () => {
 test('odd names and namespace declarations are refused', () => {
   rejected('<p:a/>', 'XML');
   rejected('<a p:b="1"/>', 'XML');
-  // The parser finds these prefixes on the prototype of its namespace table.
-  rejected('<constructor:a/>', 'UNSUPPORTED');
-  rejected('<__proto__:a/>', 'UNSUPPORTED');
-  rejected('<a toString:b="1"/>', 'UNSUPPORTED');
-  // It also splits a name at the first of several colons.
+  // Names on Object.prototype are unbound unless explicitly declared.
+  rejected('<constructor:a/>', 'XML');
+  rejected('<__proto__:a/>', 'XML');
+  rejected('<a toString:b="1"/>', 'XML');
+  for (const prefix of ['constructor', '__proto__', 'toString']) {
+    const bound = `<${prefix}:a xmlns:${prefix}="urn:a"/>`;
+    assert.equal(written(bound), bound);
+  }
+  // The parser splits a name at the first of several colons.
   rejected('<a:b:c xmlns:a="urn:a"/>', 'UNSUPPORTED');
   rejected('<:a/>', 'UNSUPPORTED');
   rejected('<a xmlns:="urn:a"/>', 'UNSUPPORTED');

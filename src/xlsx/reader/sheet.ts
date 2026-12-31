@@ -230,14 +230,25 @@ export function rowDecoder(sheet: Worksheet, context: RowContext) {
       if (node.attrs.ht !== undefined) optional(() => (row.height = Number(node.attrs.ht)));
       let col = 0,
         lastCol = 0;
+      const rowText = String(n);
       for (const c of node.children) {
         if (c.name !== 'c' || c.uri !== spreadsheet) continue;
         if (c.attrs.r !== undefined) {
-          const ref = parseAddress(c.attrs.r);
-          if (ref.row !== n) invalid();
-          col = ref.col;
+          const code = c.attrs.r.charCodeAt(0);
+          if (
+            code >= 65 &&
+            code <= 90 &&
+            c.attrs.r.length === rowText.length + 1 &&
+            c.attrs.r.endsWith(rowText)
+          ) {
+            col = code - 64;
+          } else {
+            const ref = parseAddress(c.attrs.r);
+            if (ref.row !== n) invalid();
+            col = ref.col;
+          }
         } else col++;
-        const id = context.ignoreStyles ? 0 : index(c.attrs.s ?? '0');
+        const id = context.ignoreStyles || c.attrs.s === undefined ? 0 : index(c.attrs.s);
         if (col > lastCol) lastCol = col;
         else {
           if (context.strict) invalid();

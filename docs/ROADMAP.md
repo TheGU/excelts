@@ -46,7 +46,7 @@ Start with the [reader design and acceptance checks](READER.md).
 - [x] [Plan streaming](STREAMING.md) around backpressure, cancellation, cleanup and measured peak memory. [Validate on large generated workbooks](BENCHMARKS.md).
 - [x] Open every workbook that ExcelJS 4.4.0 opens in the [sample corpus](ARCHITECTURE.md#acceptance-policy) and pass its own specs apart from documented exceptions.
 - [x] Complete the outstanding workbook, grid, expression, style, annotation, validation, table, image, CSV, stream and distribution workflows in the feature inventory. Verify the public behavior and declarations of each feature. An audit of every open item on 2026-12-25 found 24 gaps. They are closed or listed as [differences](GUIDE.md#differences-from-exceljs-440).
-- [ ] Test migrations in consenting projects using sanitized fixtures. Record API differences, benchmarks and regressions.
+- [ ] Test migrations in consenting projects using sanitized fixtures. Record API differences, benchmarks and regressions. The first trial led to [a mixed worksheet benchmark](BENCHMARKS.md#mixed-worksheet-imports). A repeat with the original application is still open.
 
 **Exit** Published runtime and memory claims are reproducible and migration examples cover actual adopter needs.
 
@@ -70,7 +70,7 @@ The owner approved the start on 2026-12-26. The [active plan](HANDOFF.md#active-
 
 - [x] Eliminate missing public exports and API members. Check overloads, type compatibility and runtime behavior separately. See the [declaration](API-GAPS.md) and [runtime](RUNTIME-GAPS.md) reports.
 - [x] Run the full public workflow inventory through reference comparisons, packaged consumers, independent readers and supported runtime targets. Reconcile every known deviation. Document any owner-approved exceptions explicitly. The checks ran on 2026-12-26. The owner approved the listed differences on the same day.
-- [ ] Recheck dependencies, resource limits, unsupported input handling, migration notes and reproducible performance before claiming parity. Checked on 2026-12-26 with the higher default read limits. Open: the owner's decision on a faster XML parser.
+- [ ] Recheck dependencies, resource limits, unsupported input handling, migration notes and reproducible performance before claiming parity. Checked on 2026-12-26 with the higher default read limits. The owner chose to keep sax and all reader safeguards. Recheck performance in the migration project before claiming parity.
 
 ## Release readiness
 

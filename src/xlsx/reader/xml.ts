@@ -23,6 +23,12 @@ export function styleSection(node: XmlNode) {
 
 type OnClose = (node: XmlNode, parent: XmlNode, section: XmlNode) => boolean;
 
+// Only complete, unprefixed cells with fixed, distinct attribute names and
+// short ASCII values. No entity, declaration, escape or nested markup can
+// match. The worksheet decoder still validates coordinates, types and values.
+const scalarCell =
+  /(<c r="([A-Z]{1,3}\d{1,7})"(?: s="(\d{1,10})")?(?: t="([bns])")?>)<v>([0-9eE+.\-]{1,32})<\/v><\/c>/g;
+
 /** Receives every element and text of a part in document order, after the checks here. */
 export interface MarkupSink {
   open(tag: XmlTag, node: XmlNode, parent: XmlNode | undefined): void;
@@ -37,32 +43,52 @@ export function xmlDecoder(
   expected?: { name: string; uri: string },
   sink?: MarkupSink,
 ) {
-  const options = { xmlns: true, strictEntities: true };
-  // The parser fails at the first check of its buffers after an attribute of
-  // 64 KiB. Postpone the check inside a tag, where maxTagLength applies instead.
-  const parser: sax.SAXParser & { bufferCheckPosition?: number } = sax.parser(true, options);
+  const parser = sax.parser(true, { xmlns: true, strictEntities: true });
   const stack: XmlNode[] = [];
   let root: XmlNode | undefined;
   let childEnd: number | undefined;
+  let cellBoundary: number | undefined;
   const attributes = new Set<string>();
   let start: number | undefined;
   const illegal = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/u;
   const fail = () => invalid('XML');
-  parser.onerror = fail;
+  function element(depth: number) {
+    budget.take('maxElements');
+    budget.check('maxDepth', depth);
+  }
+  function attribute(count: number, value: string) {
+    budget.check('maxAttributes', count);
+    budget.take('maxText', value.length);
+  }
+  function append(node: XmlNode, parent: XmlNode) {
+    // The direct child of the part root identifies the section even for nested records.
+    if (!consume?.(node, parent, stack[1] ?? node)) parent.children.push(node);
+  }
+  parser.onerror = (error) => {
+    // sax 2 checks every unfinished token against 64 KiB after write().
+    // Only attribute buffers inside a measured opening tag may grow past it.
+    // A different diagnostic (including a changed sax message) fails closed.
+    if (
+      start !== undefined &&
+      /^Max buffer length exceeded: attrib(Name|Value)\n/.test(error.message)
+    ) {
+      budget.check('maxTagLength', parser.position - start);
+      parser.resume();
+      return;
+    }
+    fail();
+  };
   parser.ondoctype = fail;
   parser.onsgmldeclaration = fail;
   parser.onopentagstart = (tag) => {
     start = parser.position - tag.name.length - 2;
-    budget.take('maxElements');
-    budget.check('maxDepth', stack.length + 1);
+    element(stack.length + 1);
     attributes.clear();
-    parser.bufferCheckPosition = Infinity;
   };
   parser.onattribute = (attr) => {
     if (attributes.has(attr.name) || illegal.test(attr.value)) fail();
     attributes.add(attr.name);
-    budget.check('maxAttributes', attributes.size);
-    budget.take('maxText', attr.value.length);
+    attribute(attributes.size, attr.value);
   };
   parser.onopentag = (tag) => {
     if (!('local' in tag) || root || start === undefined) return fail();
@@ -70,7 +96,6 @@ export function xmlDecoder(
     if (!stack.length && expected && (tag.local !== expected.name || uri !== expected.uri))
       invalid('PACKAGE');
     budget.check('maxTagLength', parser.position - start);
-    parser.bufferCheckPosition = parser.position;
     const attrs: Record<string, string> = Object.create(null);
     for (const attr of Object.values(tag.attributes)) {
       const office = transitional(attr.uri) === officeRels;
@@ -94,6 +119,18 @@ export function xmlDecoder(
     start = undefined;
     sink?.open(tag, node, stack.at(-1));
     stack.push(node);
+    // An unprefixed row proves which default namespace its unprefixed
+    // children inherit, even when an ancestor has rebound it.
+    if (
+      stack.length === 3 &&
+      tag.name === 'row' &&
+      uri === spreadsheet &&
+      stack[1]?.name === 'sheetData' &&
+      stack[1].uri === spreadsheet &&
+      stack[0]?.name === 'worksheet' &&
+      stack[0].uri === spreadsheet
+    )
+      cellBoundary = parser.position;
   };
   parser.ontext = parser.oncdata = (text) => {
     if (illegal.test(text)) fail();
@@ -108,6 +145,10 @@ export function xmlDecoder(
     const node = stack.pop()!;
     sink?.close(node);
     const parent = stack.at(-1);
+    if (cellBoundary !== undefined) {
+      if (stack.length === 3) cellBoundary = parser.position;
+      else if (stack.length < 3) cellBoundary = undefined;
+    }
     if (stack.length === 1) {
       childEnd = parser.position;
       if (parent?.name === 'styleSheet') {
@@ -116,8 +157,7 @@ export function xmlDecoder(
       }
     }
     if (!parent) root = node;
-    // The direct child of the part root identifies the section even for nested records.
-    else if (!consume?.(node, parent, stack[1] ?? node)) parent.children.push(node);
+    else append(node, parent);
   };
   const decoder = new TextDecoder('utf-8', { fatal: true });
   let afterReturn = false;
@@ -127,18 +167,50 @@ export function xmlDecoder(
     if (chunk) afterReturn = chunk.endsWith('\r');
     return normalizeLines(repeat ? chunk.slice(1) : chunk);
   }
-  // Literal whitespace in an attribute is a space, unlike a character
-  // reference (section 3.3.3). Between attributes the change has no effect.
+  // Strict sax 2 normalizes literal attribute whitespace itself.
   function feed(text: string) {
-    let from = 0;
-    for (const { index } of text.matchAll(/[\t\n]/g)) {
-      parser.write(text.slice(from, index));
-      from = index;
-      if (start === undefined) continue;
-      parser.write(' ');
-      from++;
+    if (!consume || sink || !text.includes('<c r="')) {
+      parser.write(text);
+      return;
     }
-    parser.write(text.slice(from));
+    let from = 0;
+    for (const match of text.matchAll(scalarCell)) {
+      if (from < match.index) parser.write(text.slice(from, match.index));
+      from = match.index;
+      // Only SAX can establish a boundary. Any intervening input, even
+      // part of a comment, CDATA or a start tag, advances its position.
+      // A complete cell leaves the parser in the same state for its sibling.
+      if (cellBoundary !== parser.position) continue;
+      const opening = match[1]!,
+        ref = match[2]!,
+        style = match[3],
+        type = match[4],
+        value = match[5]!;
+      const attrs: XmlNode['attrs'] = Object.create(null);
+      element(stack.length + 1);
+      attribute(1, ref);
+      attrs.r = ref;
+      if (style) {
+        attribute(2, style);
+        attrs.s = style;
+      }
+      if (type) {
+        attribute(style ? 3 : 2, type);
+        attrs.t = type;
+      }
+      budget.check('maxTagLength', opening.length);
+      element(stack.length + 2);
+      budget.check('maxTagLength', 3); // <v>
+      budget.take('maxText', value.length);
+      const cell: XmlNode = { name: 'c', uri: spreadsheet, attrs, children: [], text: '' };
+      append(
+        { name: 'v', uri: spreadsheet, attrs: Object.create(null), children: [], text: value },
+        cell,
+      );
+      append(cell, stack[2]!);
+      from += match[0].length;
+    }
+    if (from < text.length) parser.write(text.slice(from));
   }
   // The parser reports its own errors through fail(). Any other error comes
   // from a consumer that rejected the content of a well-formed record.

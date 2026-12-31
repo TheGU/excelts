@@ -66,6 +66,37 @@ Set `BENCH_VERIFY=reader` to start a fresh Node process on the generated file. T
 
 These are single Linux x86_64 samples with Node 24.22.3 on 2026-12-18. Skips and delayed consumers have separate regression coverage in [reader tests](../test/stream-reader.test.mjs).
 
+## Mixed worksheet imports
+
+A migration trial reported 13.85 s for ExcelTS 0.1.0 and 4.61 s for ExcelJS 4.4.0 on one ExcelJS export. Bypassing application compatibility code left 13.52 s. The trial used a custom ExcelJS importer and included application work. Its workbooks were unavailable here.
+
+[This benchmark](../benchmark/worksheet-read.mjs) generates a separate file with the same mix of 950,000 numbers, 500,000 shared strings, 400,000 dates and 100,000 booleans. Two worksheets of 50,000 rows each contain 74,559,558 bytes of XML. Every read checks row order, width and each value, including date timestamps.
+
+Linux x64, Node 26.15.1, two CPUs, three fresh processes per case, one reader at a time on 2026-12-31. The baseline is `043dde3` with sax 1.6.1. The installed 0.1.2 archive uses sax 2.0.1 and the [cell optimizations](ARCHITECTURE.md#xlsx-input--2026-12-14). On this file they cut median time by 60.4% on the complete XLSX. ExcelTS 0.1.2 took 9.1% less time than ExcelJS on the workbook and 12.8% less time than ExcelJS on the worksheet XML. The ranges overlap with ExcelJS for both operations. Inline text, formulas, prefixes or small chunks may see less benefit.
+
+| Timed operation | Reader            |   Median |           Range | Median peak RSS |
+| --------------- | ----------------- | -------: | --------------: | --------------: |
+| Complete XLSX   | ExcelTS `043dde3` | 21.196 s | 19.785–22.573 s |         221 MiB |
+| Complete XLSX   | ExcelTS 0.1.2     |  8.392 s |  5.995–10.574 s |         195 MiB |
+| Complete XLSX   | ExcelJS 4.4.0     |  9.232 s |  8.501–11.895 s |         287 MiB |
+| Worksheet XML   | ExcelTS `043dde3` | 19.760 s | 17.461–20.459 s |         253 MiB |
+| Worksheet XML   | ExcelTS 0.1.2     |  5.744 s |   5.076–6.136 s |         224 MiB |
+| Worksheet XML   | ExcelJS 4.4.0     |  6.590 s |   4.693–6.645 s |         332 MiB |
+
+All timings include cell access and verification. Each streaming workbook reader starts with the same in-memory XLSX, a Blob for ExcelTS and a Node readable stream for ExcelJS. The worksheet timer starts with decompressed bytes and primed style and string caches. Both worksheet readers get identical 16 KiB chunks. Peak RSS covers the whole process, including setup. There was no 512 MiB container limit. Results describe this synthetic workbook and these readers. The original application still needs a repeat.
+
+Set `reference` to the [isolated ExcelJS installation](../CONTRIBUTING.md#local-verification). Choose an unused file outside the repository. Generate once and reuse the same file for each version. For the baseline, copy the benchmark script into the `benchmark` directory of a separate build of `043dde3`.
+
+```sh
+npm run build
+file=../mixed.xlsx
+node benchmark/worksheet-read.mjs generate "$file" "$reference"
+node benchmark/worksheet-read.mjs workbook "$file"
+node benchmark/worksheet-read.mjs reference-workbook "$file" "$reference"
+node benchmark/worksheet-read.mjs xml "$file"
+node benchmark/worksheet-read.mjs reference "$file" "$reference"
+```
+
 ## Whole-grid named range
 
 The matrix check assigns a template before adding all worksheet coordinates in one rectangle. It removes and recreates the final point, verifies its independent metadata and confirms that the remaining rectangle requires no point records.

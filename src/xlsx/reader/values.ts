@@ -68,9 +68,10 @@ function rawValue(
   date1904: boolean,
   isDate: boolean,
   strict: boolean,
+  onlyValue?: XmlNode,
 ): FormulaResult | CellRichTextValue | null {
-  const value = child(node, 'v');
-  const inline = child(node, 'is');
+  const value = onlyValue ?? child(node, 'v');
+  const inline = onlyValue ? undefined : child(node, 'is');
   let text = value?.text ?? '';
   // ExcelJS streams a rich label with zero runs as <is/>. Its document
   // reader treats the cell as blank. A lone empty run still has a child.
@@ -223,6 +224,9 @@ export function readValue(
   strict = false,
 ): StoredCellValue {
   if (node.name !== 'c') invalid();
+  const only = node.children.length === 1 ? node.children[0] : undefined;
+  if (only?.name === 'v' && only.uri === node.uri)
+    return rawValue(node, node.attrs.t, strings, date1904, isDate, strict, only);
   const record = child(node, 'f');
   const tags = new Set<string>();
   for (const item of node.children) {

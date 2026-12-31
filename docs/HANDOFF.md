@@ -1,6 +1,6 @@
 # Session handoff
 
-Updated 2026-12-26. M0 through M3 and the features of [M5](ROADMAP.md#m5--features-beyond-exceljs) are complete. So is the code of [M4](ROADMAP.md#m4--scale-and-broader-compatibility). Two independent reviews of the features are done and their findings are fixed. What remains needs the owner. Read [AGENTS.md](../AGENTS.md). Keep routine checks local and Actions manual. Only the owner publishes.
+Updated 2026-12-31. M0 through M3 and the features of [M5](ROADMAP.md#m5--features-beyond-exceljs) are complete. So is the code of [M4](ROADMAP.md#m4--scale-and-broader-compatibility). Two independent reviews of the features are done and their findings are fixed. What remains needs the owner. Read [AGENTS.md](../AGENTS.md). Keep routine checks local and Actions manual. Only the owner publishes.
 
 ## Objective and state
 
@@ -53,16 +53,85 @@ All checks ran on commit `943f1fa`, version 0.1.0, on Linux x64, Node 22.13.0, 2
 - Desktop Excel. The unlisted error codes, a list rule without a formula, overlapping array formulas, the sheet name `history` in lower case, names such as `A1` and a workbook whose sheets are all hidden follow ExcelJS or the file format without a check in Excel.
 - Most of M5 in Excel. The owner opened the two workbooks of `test/excel-sample.mjs` in Excel for Windows on 2026-12-26 without a repair message. The ribbon is that of Microsoft 365. Screenshots show the headers, sorted rows, both pictures, note, table, charts, shapes and pivot totals as intended. Nobody reported on the look of the header picture. They cover grouped headers, table column widths, a sorted range, a rotated picture, a picture in a cell and in a header, a note, a column and a pie chart, two shapes, a pivot table and a password. Kept charts, shapes and pivot tables of loaded files, moved references, protection, `ignoredErrors`, the other chart types and shapes, and streamed files with these features are still unchecked there.
 - Firefox, Safari and macOS. On Windows only `test/installed.mjs` ran, on Node 26.4.0 on 2026-12-30. The unit tests did not.
-- Real migration projects. The sample files are public test workbooks.
+- The original files of the first migration trial. The owner supplied measurements and profiles. Only the synthetic workload ran locally.
 
 ## Remaining risks
 
 - An 850 kB hostile file can take 35 seconds and 1.9 GB in the document reader before it is rejected. A file near several limits at once can exhaust a 2 GB heap. [READER](READER.md#default-budgets) tells callers to lower the limits for untrusted files.
 - A producer that never yields to Node sends nothing until it does, and spills to disk meanwhile.
 - Saving has no limits. A small hostile file can take long to save again.
-- Dependencies have newer releases: zip.js 2.29.0, sax 2.0.0 and TypeScript 7.1.2. `npm audit` reports no known vulnerability in the locked versions.
+- The reader uses sax 2.0.1. A newer zip.js 2.31.1 is available. `npm audit` reports no known vulnerability in the locked versions.
 
 ## Active plan
+
+### Reader release 0.1.2 · 2026-12-31
+
+The owner requested sax 2.0.1, the measured cell optimizations, full checks and
+publication on GitHub and npm. The lead updated the XML decoder, row and value
+handling and the three most frequent budget counters. The new long-attribute
+test reproduced a buffer failure and now passes. The markup test requires
+an XML error for undeclared prototype names and verifies explicitly bound
+prefixes. All 4,000 generated XML examples matched the previous decoder.
+
+- `npm run verify:local` passed on Node 24.22.3, npm 11.19.1, Linux x64.
+  All 2,366 tests passed without skips on Node 22.13.0, 24.22.3 and 26.15.1.
+  Two listener timeout tests needed a rerun with fewer competing processes.
+- All 349 comparisons and inventory checks passed against ExcelJS 4.4.0.
+  All 26 consumer fixtures compiled against both libraries with TypeScript 5.9.3.
+  On rerun without the other comparison suites, the 330 upstream specs had
+  only the 23 expected differences. XlsxWriter and openpyxl checks passed.
+- An offline clean install and `test/packed.sh` verified 980 package files,
+  2,837,906 compressed bytes. Five bundles passed in a VM and Chromium 156.
+  The installed code matched the checkout byte for byte. `test/installed.mjs`
+  passed on all three Linux runtimes. Windows and desktop Excel were unavailable.
+- `npm audit` reported no known vulnerabilities. The publish dry run passed.
+  SHA-256 of `thegu-excelts-0.1.2.tgz` is
+  `19836be18c0d726ac21c7ebe55b3931514e15ee348d992cf077a5700adf96e28`.
+
+The corpus at ExcelJS v4.4.0 and XlsxWriter `ce14035` had 1,112 eligible files.
+Each library opened 1,110. The only file ExcelJS opened and ExcelTS rejected
+was the expected `missing-bits.xlsx`. There were no unexpected streaming,
+save or reload failures. A separate stream of the excluded `huge.xlsx` yielded
+150,002 nonempty rows in both libraries.
+
+The [installed package comparison](BENCHMARKS.md#mixed-worksheet-imports)
+verified every value in all 18 runs. The median XLSX time fell from 21.196 s
+to 8.392 s. ExcelJS took 9.232 s. The original application is still unmeasured.
+npm web login returned HTTP 403 while checking the login status.
+
+## Previous plans
+
+### Large worksheet imports · 2026-12-31
+
+The first migration trial reported 13.85 s against 4.61 s on the same file.
+Bypassing the application's adapters left 13.52 s. The owner requested a local
+optimization with sax and the existing safeguards. See the [design](ARCHITECTURE.md#xlsx-input--2026-12-14)
+and the [benchmark and reproduction steps](BENCHMARKS.md#mixed-worksheet-imports).
+The original workbooks and application are unavailable here.
+
+The lead changed `src/xlsx/reader/xml.ts` to recognize a bounded subset of cells at
+row boundaries established by sax. The existing row and cell decoders stay in use.
+`test/worksheet-cells.test.mjs` failed on redundant SAX work before the change.
+Its other checks cover byte splits, namespaces, malformed input, budget boundaries
+and atomic document loads. A local comparison on 4,000 varied inputs also matched
+the old decoder's events and errors.
+
+- Baseline `043dde3`, Node 24.22.3, npm 11.19.1. `npm ci --ignore-scripts` and
+  `npm run check` passed, 2,358 tests. The synthetic XLSX read fell from 26.143 s
+  to 9.870 s. Every import checked all 1.95 million cells.
+- 34 comparisons passed with an isolated ExcelJS 4.4.0 installation. Run
+  `node test/compare-<name>.mjs "$reference"` with an absolute prefix for
+  `worksheet-*`, `reader-*`, `stream-reader`, `ignore-nodes`, `exceljs-output`,
+  `hyperlink-reader`, `stream-styles` and `shared-styles`.
+- `sh test/packed.sh` passed with Node 24.22.3 and 26.15.1 and five browser
+  bundles in a VM. The installed package matched `src`, `lib` and `dist` byte
+  for byte. Node 26.15.1 passed 32 focused reader tests.
+- `npm run verify:local` passed on Node 24.22.3 with 2,363 tests, no skips,
+  the type and package checks, and openpyxl 3.1.5 readbacks.
+
+The same workbook on Node 26.15.1 took a median of 25.061 s on the baseline
+and 8.841 s with the installed local package. The local checks are complete.
+The original application still needs a repeat. No version change or publication.
 
 ### First release on npm
 
@@ -168,7 +237,7 @@ The owner asked on 2026-12-25 to raise the default limits, questioned whether st
    - Input gaps are merged: Strict Open XML files (2695), a column with a header and no width beside `defaultColWidth` (1884), a rule with `priority: 0` (1529), `protect()` without arguments (2664).
    - Validations and conditional rules: issues 5, 8, 15, 16 and 20 are merged. Not checked in Excel, and no extension block written by Excel was at hand. Assigning a link with a loaded tip over 255 characters to a cell throws, also through `row.values = other.values`.
    - Default font, named styles, palette, quote prefix and East Asian dates: issues 2, 9 and 19 are merged. Formatting on the first cell format of a file is still dropped for cells without a format. A streaming writer writes only the style Normal.
-   - Load time of large styled files, confirmed and not changed: one million styled cells take 7.9 s of CPU time against 4.4 s in ExcelJS. Half of it is the `sax` parser. Parsing this sheet alone takes 3.2 s with `sax` and namespaces, 2.0 s with `sax` without namespaces and 1.7 s with `saxes`, the parser of ExcelJS, whose last release is from 2021. Two ways to improve it are to resolve namespaces in `src/xlsx/reader/xml.ts` or to change the parser. The second replaces a dependency that reads untrusted input, so the owner decides.
+   - Load time of large styled files before the [scalar cell shortcut](BENCHMARKS.md#mixed-worksheet-imports): one million styled cells take 7.9 s of CPU time against 4.4 s in ExcelJS. Half of it is the `sax` parser. Parsing this sheet alone takes 3.2 s with `sax` and namespaces, 2.0 s with `sax` without namespaces and 1.7 s with `saxes`, the parser of ExcelJS, whose last release is from 2021. On 2026-12-31 the owner chose to keep sax and the existing safeguards.
 4. **Source review.** The owner asked on 2026-12-25 to confirm behavior from the ExcelJS 4.4.0 source instead of inferring it. The source is MIT licensed. Read it to settle how a feature works and why, then implement from the ExcelTS model and test both libraries. Do not copy code. If a substantial part is ever copied, add the ExcelJS copyright and license notice to the repository and the package. All of `lib` is reviewed. The lead reproduced the main findings. Each becomes a fix that matches ExcelJS:
    - Loose model inputs, custom fields on cells, rows, columns and worksheets, and assignable sheet properties: merged.
    - File reading is merged: rows and cells in any order, repeated rows, late or repeated `cols` and `sheetData`, inline text beside a formula or in `v`, merge records that are no range, a leading slash in entry names, an empty `core.xml`, sizes outside the limits of Excel, archives whose directory lacks the data descriptor flag of their entries (fflate `Zip` writes them), `Blob`, binary string, number array and promise as input, ISO text as a date limit, font `shadow`, `condense` and `extend`, `border.color`. Coordinates outside the grid stay an error, because the saved file would need a repair.
@@ -186,6 +255,7 @@ First step of each item: reproduce the behavior in a small script against ExcelJ
 
 ## Next action
 
-Version 0.1.1 is ready. The owner publishes the archive and creates the GitHub release, see the [release steps](RELEASE-READINESS.md#release-steps). Check then that npm serves the tested file and that the tag builds it. The owner also replaces ExcelJS in a real project. Fix what turns up there, with a failing test first. Trusted publishing is possible from now on, but its workflow file needs the owner. Finished and verified work goes to `main` without a pull request, as the owner decided on 2026-12-26 while the project is this young. Name an issue in the commit message (`Fixes #n`) and check afterwards that it is closed.
-
-Open for the owner: a migration trial in a real project, and whether to change the XML parser for faster loading.
+Finish the [release steps](RELEASE-READINESS.md#release-steps) for 0.1.2.
+Repeat the same-file migration benchmark on both exports in the original
+application with its adapters enabled. Compare result hashes, elapsed time and
+peak memory. The original workbooks are unavailable here.

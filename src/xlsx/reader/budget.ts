@@ -136,6 +136,10 @@ export class Budget {
   #working = 1;
   /** When the caller took control. Undefined while any reader is at work. */
   #held: number | undefined;
+  // These counters are charged for nearly every cell. Keep them off the map.
+  #elements = 0;
+  #text = 0;
+  #cells = 0;
   readonly #used = new Map<keyof XlsxReadLimits, number>();
 
   readonly #ignored: ReadonlySet<string>;
@@ -249,6 +253,21 @@ export class Budget {
       throw new XlsxReadError('LIMIT', key);
   }
   take(key: keyof XlsxReadLimits, amount = 1): void {
+    if (key === 'maxElements') {
+      this.check(key, this.#elements + amount);
+      this.#elements += amount;
+      return;
+    }
+    if (key === 'maxText') {
+      this.check(key, this.#text + amount);
+      this.#text += amount;
+      return;
+    }
+    if (key === 'maxCells') {
+      this.check(key, this.#cells + amount);
+      this.#cells += amount;
+      return;
+    }
     const total = (this.#used.get(key) ?? 0) + amount;
     this.check(key, total);
     this.#used.set(key, total);
