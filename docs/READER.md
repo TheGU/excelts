@@ -115,6 +115,12 @@ The isolated npm audit reported no known advisories for the candidates on the te
 - **sax 1.6.1** (BlueOak-1.0.0, July 2026) and saxes 6.0.0 (ISC, May 2022) handled namespaces, rejected mismatched tags and stopped at the throwing DTD and cancellation callbacks. With 4 KiB input chunks, sax emitted an 80 KiB text node in two parts of 69,632 and 12,288 characters. saxes emitted one 81,920-character token. Select sax in strict namespace and XML entity mode for earlier text delivery and more recent maintenance. The isolated minified bundles measured 21.6 and 27.5 KiB respectively. Bound input size and decoded output independently of the parser's internal buffers.
 - Reproduce with `npm install --prefix "$prefix" --ignore-scripts @zip.js/zip.js@2.27.0 sax@1.6.1 saxes@6.0.0` in a separate directory, then run `node test/probes/zip.mjs "$prefix"` and `node test/probes/xml.mjs "$prefix"`. The ZIP probe checks a two-byte budget and cancellation before extraction. It does not measure hard memory ceilings or mid-inflate termination.
 
+## ZIP reader update, 2027-01-01
+
+The development branch updates `@zip.js/zip.js` from the 2.27.0 shipped in ExcelTS 0.1.2 to 2.33.0. The [archive adapter](../src/xlsx/reader/archive.ts) continues to use the native core, strict directory validation, signature and overlap checks, and byte accounting on the expanded data. The reader accepts a single leading slash and checks for duplicate names after normalization.
+
+Run `node test/probes/zip.mjs .` after `npm ci --ignore-scripts`. With both versions the stored and deflated fixtures produced five bytes, missing footers and CRC mismatches failed, and both a two-byte budget and cancellation stopped extraction. See [reader acceptance tests](../test/reader-acceptance.test.mjs) for the workbook cases.
+
 ## XML parser update, 2026-12-31
 
 Version 0.1.2 pins sax 2.0.1, which supplies its own declarations and normalizes literal whitespace in attributes in strict mode. The same XML probe still emits text in chunks of 69,632 and 12,288 characters. The namespace table no longer resolves undeclared prefixes inherited from `Object.prototype`. Unbound names fail earlier with `XML` instead of `UNSUPPORTED` in the markup capture tests.
