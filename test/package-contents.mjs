@@ -18,6 +18,18 @@ const archive = meta.name.replace(/^@/, '').replace('/', '-');
 assert.equal(pkg.filename, archive + '-' + meta.version + '.tgz');
 assert.equal(pkg.name, meta.name);
 assert.equal(pkg.version, meta.version);
+// The README promises three runtime packages, with no transitive installs.
+const runtime = ['@zip.js/zip.js', 'fflate', 'sax'];
+assert.deepEqual(Object.keys(meta.dependencies).sort(), runtime);
+const lock = JSON.parse(readFileSync('package-lock.json', 'utf8'));
+const installed = Object.entries(lock.packages)
+  .filter(([path, entry]) => path && !entry.dev)
+  .map(([path]) => path)
+  .sort();
+assert.deepEqual(
+  installed,
+  runtime.map((name) => 'node_modules/' + name),
+);
 // TypeScript with moduleResolution node10 does not read exports.
 assert.equal(meta.types, meta.exports['.'].types);
 assert.equal(meta.main, meta.exports['.'].default);

@@ -1,10 +1,10 @@
-# Open ExcelJS issues
+# ExcelJS issue review, 2026-12-25
 
-On 2026-12-25 the ExcelJS repository had 673 open issues and 167 open pull requests. All 840 were compared with ExcelTS. 369 already work, 68 are also wrong here, 100 ask for something neither library has, 22 ask for a behavior that ExcelTS copies from ExcelJS on purpose, and 281 do not apply. The last group holds questions, packaging trouble of ExcelJS, spreadsheet application behavior and 52 reports that need a file or application that was not available.
+The review covered 673 open ExcelJS issues and 167 pull requests. At the time, 369 cases already worked in ExcelTS, 68 showed the same bug, 100 requested features missing from both libraries, and 22 reflected behavior ExcelTS retained for compatibility. The other 281 included questions, ExcelJS packaging problems, spreadsheet application behavior and 52 reports that needed an unavailable file or application.
 
-The verdicts come from probes in this environment, existing tests or the documentation. Nothing was opened in Excel. A title describes the problem in our words. Confirmed bugs and useful Excel features have an issue in this repository. The [handoff](HANDOFF.md#active-plan) tracks the work.
+These results came from probes, existing tests and documentation. The review did not include opening files in Excel. The [original review notes](https://github.com/TheGU/excelts/blob/v0.1.2/docs/HANDOFF.md#finished-limits-bugs-and-gaps-against-exceljs) track the follow-up work. Later releases addressed many of these issues. See the [feature inventory](FEATURES.md) and [migration notes](GUIDE.md#differences-from-exceljs-440) for current behavior.
 
-## Also wrong in ExcelTS
+## Bugs shared at the time of review
 
 | Issue                                                  | Votes | Size | Problem                                                                                                                                             | ExcelTS issue                                     |
 | ------------------------------------------------------ | ----: | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |

@@ -1,18 +1,19 @@
 # ExcelTS
 
-Read, edit and write XLSX and CSV files in Node.js and the browser. ExcelTS is written in TypeScript and has the API of [ExcelJS](https://github.com/exceljs/exceljs) 4.4.0, so most programs only change the import. It does not contain or need ExcelJS.
+Read, edit and write XLSX and CSV files in Node.js and the browser. ExcelTS is a TypeScript library for applications that use the [ExcelJS 4.4.0](https://github.com/exceljs/exceljs/tree/v4.4.0) API. It works independently of ExcelJS.
 
-ExcelTS adds what reports often need:
+**Three runtime dependencies, zero transitive dependencies.** ExcelTS uses zip.js to read ZIP archives, fflate to write them and sax to parse XML.
 
-- Headers above several columns, column widths in table definitions, and sorted rows
-- Charts, shapes, text boxes and pivot tables
-- Templates made in Excel, whose charts, shapes and pivot tables stay when you save
-- Files with a password, and pictures in cells, headers and footers
-- Large files as streams, also in the browser
+| Clean production install | Direct dependencies | Total installed dependencies |
+| ------------------------ | ------------------: | ---------------------------: |
+| ExcelTS 0.1.2            |                   3 |                            3 |
+| ExcelJS 4.4.0            |                   9 |                          193 |
 
-**[Guide](https://github.com/TheGU/excelts/blob/main/docs/GUIDE.md)** · [Differences from ExcelJS](https://github.com/TheGU/excelts/blob/main/docs/GUIDE.md#differences-from-exceljs-440) · [Changelog](https://github.com/TheGU/excelts/blob/main/CHANGELOG.md)
+The total includes direct and transitive packages, counting separate installations of the same package. Counts can vary by npm version and resolution date. [See the method and reproduce the comparison](https://github.com/TheGU/excelts/blob/main/docs/DEPENDENCIES.md).
 
-Version 0.1 is the first release. Until 1.0, a new minor version can change the API.
+Use ExcelTS to build reports with grouped column headers, sorted rows, charts, shapes and pivot tables. You can also fill an existing template, encrypt a workbook or stream rows in Node.js and the browser.
+
+**[Guide](https://github.com/TheGU/excelts/blob/main/docs/GUIDE.md)** · [Migration notes](#move-from-exceljs) · [Benchmarks](https://github.com/TheGU/excelts/blob/main/docs/BENCHMARKS.md#mixed-worksheet-imports) · [Changelog](https://github.com/TheGU/excelts/blob/main/CHANGELOG.md)
 
 ## Install
 
@@ -20,7 +21,7 @@ Version 0.1 is the first release. Until 1.0, a new minor version can change the 
 npm install @thegu/excelts
 ```
 
-ExcelTS needs Node.js 22.13 or later, or a current browser. Type declarations are included.
+ExcelTS runs in modern browsers and on Node.js 22.13 or later. Type declarations are included. Before 1.0, a new minor version can change the API. See the [latest npm release](https://www.npmjs.com/package/@thegu/excelts) and [roadmap](https://github.com/TheGU/excelts/blob/main/docs/ROADMAP.md).
 
 ## Quick start
 
@@ -144,7 +145,7 @@ The file is encrypted as in current Excel. Nobody can recover a lost password. S
 
 ## Large files
 
-The streaming writer and reader keep only a small part of the rows in memory:
+Use the streaming API when you can process rows in order. Commit each row to release it. Shared strings, styles and other workbook metadata can still use memory.
 
 ```js
 import { stream } from '@thegu/excelts';
@@ -161,6 +162,8 @@ console.log(sum); // 5000050000
 ```
 
 See [writing](https://github.com/TheGU/excelts/blob/main/docs/GUIDE.md#write-a-large-xlsx-file) and [reading](https://github.com/TheGU/excelts/blob/main/docs/GUIDE.md#read-xlsx-rows).
+
+For uploads, set [read limits](https://github.com/TheGU/excelts/blob/main/docs/READER.md#default-budgets) appropriate to the application and isolate untrusted files. The defaults allow large reports.
 
 ## CSV
 
@@ -196,9 +199,11 @@ See [the browser script](https://github.com/TheGU/excelts/blob/main/docs/GUIDE.m
 
 ## Move from ExcelJS
 
-1. Run `npm install @thegu/excelts` and change `exceljs` to `@thegu/excelts` in the imports. ExcelJS can stay installed while you compare.
-2. Read the [differences from ExcelJS](https://github.com/TheGU/excelts/blob/main/docs/GUIDE.md#differences-from-exceljs-440). Most of them correct files that Excel would repair or show wrongly.
-3. Compare the files of both versions in Excel, and keep the originals of files that you load and save again.
+1. Install `@thegu/excelts` alongside `exceljs` and change imports in one workflow at a time.
+2. Review the [differences from ExcelJS 4.4.0](https://github.com/TheGU/excelts/blob/main/docs/GUIDE.md#differences-from-exceljs-440). Compare parsed values on the same inputs, including dates, cached formulas and literal text escapes.
+3. Keep the originals and check exported files in Excel. Test large files with your own upload limits and memory budget. Remove ExcelJS when your application no longer imports it.
+
+In a [100,000-row benchmark](https://github.com/TheGU/excelts/blob/main/docs/BENCHMARKS.md#mixed-worksheet-imports) with 1.95 million verified values, the median streaming read took 8.39 s with ExcelTS 0.1.2 and 9.23 s with ExcelJS 4.4.0. The timing ranges overlapped. Results depend on workbook contents and the reader options.
 
 A TypeScript project that compiles to CommonJS works with `"module": "nodenext"` from TypeScript 5.8 on, or with the older `"moduleResolution": "node"` if `skipLibCheck` is on. `"module": "node16"` reports an error for the import.
 

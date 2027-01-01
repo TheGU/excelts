@@ -1,4 +1,6 @@
-# Streaming work plan
+# Streaming XLSX files
+
+For working examples, see [writing large workbooks](GUIDE.md#write-a-large-xlsx-file) and [reading rows](GUIDE.md#read-xlsx-rows). This document covers resource use, lifecycle and compatibility with ExcelJS 4.4.0.
 
 ## Scope and observations
 

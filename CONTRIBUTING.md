@@ -19,6 +19,8 @@ A change needs a test that fails without it. Describe a new option or a differen
 
 Maintainers and coding agents start with [AGENTS.md](AGENTS.md), the [current handoff](docs/HANDOFF.md), the [roadmap](docs/ROADMAP.md) and the [architecture decisions](docs/ARCHITECTURE.md). [Release readiness](docs/RELEASE-READINESS.md#release-steps) has the steps of a release.
 
+When the checks pass, open a pull request against `main` or merge the verified change into `main` if you have approval. Confirm the commit reached the intended branch. Tag releases from the verified commit on `main`.
+
 ## Local verification
 
 Run `npm run check` for routine changes. It checks formatting, builds JavaScript and declarations, runs the Node tests and type-checks a consumer. With dependencies installed it works offline. A clean checkout can also use `npm ci --offline --ignore-scripts` if the npm cache already contains the locked packages.
@@ -55,7 +57,7 @@ For an optional independent streaming reader check, install XlsxWriter 3.2.9 in 
 
 For an optional independent drawing check, install Pillow 13.0.0 in the same virtual environment and run `python3 test/image-readback.py` offline.
 
-With the npm cache populated, `sh test/packed.sh` installs the tarball offline and verifies a TypeScript consumer, Node and all three browser builds in a VM. The project pins esbuild as a development dependency. Pass additional Node executable paths as arguments. For an optional real browser test, install Python Playwright separately and set the path to a local Chromium executable.
+With the npm cache populated, `sh test/packed.sh` installs the tarball offline and verifies a TypeScript consumer, Node and the consumer bundle and all four browser scripts in a VM. The project pins esbuild as a development dependency. Pass additional Node executable paths as arguments. For an optional real browser test, install Python Playwright separately and set the path to a local Chromium executable.
 
 ```sh
 EXCELTS_CHROMIUM=/usr/bin/chromium sh test/packed.sh
@@ -64,6 +66,8 @@ EXCELTS_CHROMIUM=/usr/bin/chromium sh test/packed.sh
 Set `EXCELTS_PACK_OUT` to a new local filename ending in `.tgz` when running `test/packed.sh` to retain the tested archive for an isolated migration pilot. A file at that path is never overwritten.
 
 For changes to the entry points of the package, run [test/jest.mjs](test/jest.mjs) with the archive in folders with Jest 28, 29 and 30. The head of the script has the commands.
+
+For runtime dependency changes, compare [clean installs](docs/DEPENDENCIES.md) and run `npm audit --ignore-scripts` and `npm outdated --omit=dev`. Check the installed package as well as the lockfile. Use `node test/probes/zip.mjs .` after a zip.js update.
 
 For dependency changes, a local Trivy installation with a previously downloaded vulnerability database can scan the lockfile. Refresh the database when online before relying on the result for a release.
 

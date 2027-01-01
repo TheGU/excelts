@@ -1,4 +1,8 @@
-# XLSX export benchmark
+# ExcelTS benchmarks
+
+For the same-file comparison with ExcelJS 4.4.0, see [mixed worksheet imports](#mixed-worksheet-imports). Each section records its own workload and environment. Measurements from earlier builds are historical baselines.
+
+## XLSX export benchmark
 
 Run `npm run build && node benchmark/export.mjs` offline from the repository root. The script launches fresh Node processes for dense and sparse reports. To run without a subprocess launcher use `node benchmark/export.mjs dense` and `node benchmark/export.mjs sparse` separately. Set `BENCH_ROWS` and `BENCH_COLUMNS` to change the grid size.
 

@@ -17,16 +17,23 @@ Decided 2026-12-25 after measuring real workbooks. Rejecting unknown content pro
 
 2026-12-25. ISO/IEC 29500 Strict files use other URIs for the same vocabulary. [One exact table](../src/xlsx/xml.ts) maps them to the Transitional names when XML and relationships are decoded. Every codec compares Transitional names only. Add a URI to the table, never to a codec. A name outside the table stays unknown, including look-alikes, and files can mix both sets as ExcelJS allows. No Strict file saved by Excel was available. The tests rename the URIs of Transitional files, and LibreOffice opens the result. Two spellings of the application properties come from the standard without an independent check.
 
+## Runtime dependencies
+
+The [dependency comparison](DEPENDENCIES.md) lists the three packages and explains how to reproduce the install counts. Both input paths use the native zip.js core and strict sax settings. The writer uses fflate for ZIP records. Keep ExcelJS in an isolated reference installation so its dependencies never become part of a consumer install.
+
 ## Module boundaries
 
-| Directory                         | Responsibility                                                 | Dependency rule                                                                 |
-| --------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| `src/index.ts`, `src/workbook.ts` | Public exports, workbook ownership and coordination            | Connect model, codecs and platform adapters here                                |
-| `src/core/`                       | Values, bounds, addresses, sparse rows and sheets              | No ZIP, XML, filesystem or environment imports                                  |
-| `src/xlsx/`                       | OOXML parts, relationships, text escaping and archive creation | Read the model through its public surface. Keep export state local to one write |
-| `src/platform/`                   | Environment-specific I/O                                       | Receive bytes. Keep workbook semantics outside this layer                       |
+| Directory                                       | Responsibility                                                 | Dependency rule                                                                 |
+| ----------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `src/index.ts`, `src/api.ts`, `src/workbook.ts` | Public exports, workbook ownership and coordination            | Connect model, codecs and platform adapters here                                |
+| `src/core/`                                     | Values, bounds, addresses, sparse rows and sheets              | No ZIP, XML, filesystem or environment imports                                  |
+| `src/xlsx/`                                     | OOXML parts, relationships, text escaping and archive creation | Read the model through its public surface. Keep export state local to one write |
+| `src/xlsx/reader/`                              | Archive, XML and workbook decoding                             | Check input against workbook-wide limits before attaching imported data         |
+| `src/stream/`                                   | Worksheet and workbook readers and writers                     | Reuse the reader and serializers, delegate temporary storage to the platform    |
+| `src/csv/`                                      | Delimited input and output                                     | Convert between records and worksheet values                                    |
+| `src/platform/`                                 | Environment-specific I/O                                       | Receive bytes. Keep workbook semantics outside this layer                       |
 
-The public `Workbook` owns the ordered sheets and exposes the familiar `xlsx` methods. Keep source types authoritative and generate declarations. Export types for child objects so consumers obtain valid instances through the workbook. Add interfaces at real boundaries when multiple implementations need them.
+The public `Workbook` owns the ordered sheets and exposes the `xlsx` and `csv` methods. The `stream.xlsx` namespace exposes the streaming classes. Keep source types authoritative and generate declarations. Export types for child objects so consumers obtain valid instances through the workbook. Add interfaces at real boundaries when multiple implementations need them.
 
 ## Initial decisions
 
@@ -35,7 +42,7 @@ The public `Workbook` owns the ordered sheets and exposes the familiar `xlsx` me
 - **One-based coordinates and sparse maps.** Stable cell identity and ordered iteration matter. Sort allocated rows and cells during traversal. Measure this cost before introducing indices or caches. Validate bounds before allocating and validate row inputs before attachment.
 - **Shared strings per export.** ExcelJS 4.4.0 loses an empty inline string on read. Shared strings keep empty text distinct from missing cells and deduplicate repeated text. Unique strings consume memory. The streaming writer defaults to inline text.
 - **ZIP output.** Use fflate for ZIP output. Keep XML construction small and specific to the supported types, with centralized escaping. Never use the writer as an input parser. Only fixed names and internal numeric IDs determine archive paths.
-- **Buffered first.** The promise-based API preserves familiar call sites. XML generation and compression run synchronously and retain the archive in memory. The Node writer has a separate commit lifecycle.
+- **Buffered first.** The promise-based API preserves familiar call sites. XML generation and compression run synchronously and retain the archive in memory. The streaming writer has a separate commit lifecycle on Node and in the browser.
 
 ## Worksheet mutations · 2026-12-14
 
